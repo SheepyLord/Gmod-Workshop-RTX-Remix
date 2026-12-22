@@ -151,7 +151,7 @@ console logs and removes its own request/response files when finished.
 This directory can be shipped at rtx_debug/source using the packager's add-to-addon mapping.
 The checkout's Lua/test files are inside source/checkout, outside the add-on's executable lua root.
 
-The engine-line builds retain the checkout and four-patch history above as their starting point. Each uses the additional patch, complete changed files and matching SDK described in the [engine-line build record](engine-lines/README.md).
+The engine-line builds retain the checkout and four-patch history above as their starting point. Each uses the additional patch, complete changed files and matching SDK described in the [engine-line build record](engine-lines/README.md), and since 2026-12-21 the [lua-safety patch](lua-safety/README.md) after it, which makes the shipped module 0.2.3.
 
 The shipped client in checkout/tools discovers both executable layouts and binds the request and reply to the
 selected PID and installation. Its [source patch](client-layout/README.md) records the change. A per-build

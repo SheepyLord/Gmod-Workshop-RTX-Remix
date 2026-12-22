@@ -7,6 +7,10 @@ exists, is not empty and does not say DRAFT, before anything is built or publish
 ("Remix loader <tag>") from the tag and its body from the file, followed by the run's own link. The files are written
 for players and shown on GitHub's release page, where relative links do not work, so they use absolute links only.
 
+The script lines of `build.yml` that only a tag reaches never run in a manual run:
+[`test_build_workflow.py`](../../tools/tests/test_build_workflow.py.md) runs them as written, with stand-ins for `python`
+and `gh`. Change such a line only with that test.
+
 ## Before players are sent to a release: Windows Defender ([ADR 0324](../decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md))
 
 Loader 1.0.4's `wsock32.dll` passed every test and was released; minutes later Windows Defender's cloud reported it as a

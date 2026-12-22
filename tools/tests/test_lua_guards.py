@@ -30,7 +30,6 @@ CHANGED = {
 }
 NEW = [f'{TO_PBR}/game_source.h', 'source/model_reload_policy.h', 'source/remix_option_policy.h',
        'tests/game_source_test.cpp', 'tests/model_reload_policy_test.cpp', 'tests/remix_option_policy_test.cpp']
-OPTION_TEST = FOLDER / 'tests/remix_option_policy_test.cpp'
 # A runtime option whose value is text, a key binding or a hash list, declared on a line a runtime patch adds.
 DECLARATION = re.compile(r'\bRTX_OPTION(?:_FULL|_ENV|_FLAG|_FLAG_ENV|_ARGS)?\s*\(\s*"([^"]+)"\s*,\s*'
                          r'(std::string|VirtualKeys|fast_unordered_set|std::vector<XXH64_hash_t>)\s*,\s*([A-Za-z_]\w*)\s*,')
@@ -91,6 +90,10 @@ def newest(path):
     return [folder for folder in folders() if (folder / path).exists()][-1] / path
 
 
+# The option regression as the module is built: lua-safety, the twenty-sixth patch, gave each text option a form (ADR 0454).
+OPTION_TEST = newest('tests/remix_option_policy_test.cpp')
+
+
 def runtime_declarations():
     """Every text, key-binding or hash-list option a runtime patch declares in the runtime itself: name -> types. The
     runtime's own unit tests (files under tests/) declare options of their own that the shipped d3d9.dll does not have
@@ -136,6 +139,19 @@ def shipped_options():
         for name, _ in json.loads(text(path)).get('remix', []):
             found.setdefault(name, set()).add(path.relative_to(REPO).as_posix())
     return {name: where for name, where in found.items() if name not in READ_ONLY}, found
+
+
+def shipped_values():
+    """The values the package's data sets, 'name=value': the default map configs' rtx: lines and the content packs'
+    profiles."""
+    values = set()
+    for path in sorted((REPO / 'packages').rglob('remix_map_configs/*.txt')):
+        for name, value in re.findall(r'^[ \t]*rtx:(\S+)[ \t]*=[ \t]*(.*?)[ \t]*$', text(path), re.M):
+            values.add(f'{name}={value}')
+    for path in sorted((REPO / 'skills').rglob('astra_companion/*.json')):
+        for name, value in json.loads(text(path)).get('remix', []):
+            values.add(f'{name}={value}')
+    return values
 
 
 class LuaGuardTests(unittest.TestCase):
@@ -274,7 +290,8 @@ class LuaGuardRegressions(unittest.TestCase):
                     shutil.copytree(folder / part, tree / part, dirs_exist_ok=True)
         cls.options, _ = shipped_options()
         keys = root / 'keys.txt'
-        keys.write_text(''.join(name + '\n' for name in sorted(cls.options)), encoding='utf-8')
+        cls.values = shipped_values()
+        keys.write_text(''.join(line + '\n' for line in sorted(cls.options) + sorted(cls.values)), encoding='utf-8')
         script = root / 'run.ps1'
         script.write_text(SCRIPT, encoding='utf-8')
         cls.result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
@@ -295,9 +312,10 @@ class LuaGuardRegressions(unittest.TestCase):
 
     def test_what_the_packages_lua_sets_stays_allowed(self):
         verdicts = dict(line.split(' ', 1)[::-1] for line in self.verdicts if line.strip())
-        self.assertEqual(set(verdicts), set(self.options), self.result.stdout + self.result.stderr)
-        refused = {name: sorted(self.options[name]) for name, verdict in verdicts.items() if verdict != 'allow'}
-        self.assertEqual(refused, {}, 'the option policy refuses options the package sets')
+        self.assertGreaterEqual(len(self.values), 20)
+        self.assertEqual(set(verdicts), set(self.options) | self.values, self.result.stdout + self.result.stderr)
+        refused = sorted(line for line, verdict in verdicts.items() if verdict != 'allow')
+        self.assertEqual(refused, [], 'the option policy refuses options or values the package sets')
 
 
 if __name__ == '__main__':

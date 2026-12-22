@@ -472,6 +472,17 @@ def same_inputs(commit: str, repo: Path = REPO) -> bool | None:
     return {0: True, 1: False}.get(done.returncode)
 
 
+def ahead_of_this_checkout(published: dict, config: dict, repo: Path = REPO) -> str | None:
+    """The commit of the item's last upload when HEAD does not contain it, else None (also when the record names no
+    commit, or one this clone lacks). A build of such a HEAD takes away what that commit gave the players: the main
+    checkout was found 235 commits behind the item, and any commit made there would have started one (2026-12-21)."""
+    last = published.get('commit_sha')
+    if published.get('item') != str(config['item']) or not last:
+        return None
+    done = subprocess.run(['git', 'merge-base', '--is-ancestor', last, 'HEAD'], cwd=repo, capture_output=True)
+    return last if done.returncode == 1 else None
+
+
 def holds_this_release(published: dict, config: dict, log, repo: Path = REPO) -> bool:
     """Whether the item holds a release built on GitHub (--from-ci) from a commit whose packaging inputs
     HEAD still has, with the configuration this run uses (review R19, M1). Then a build here would only
@@ -686,6 +697,10 @@ def publish(config: dict, args, log, repo: Path = REPO) -> dict:
         want, have = git('rev-parse', '--verify', args.commit + '^{commit}', cwd=repo), git('rev-parse', 'HEAD', cwd=repo)
         if want != have:
             raise PublishError(f'this checkout is at {have[:8]}, not at {want[:8]} as asked: nothing published')
+    newer = ahead_of_this_checkout(published, config, repo)
+    if newer and not (args.force or args.dry_run):
+        raise PublishError(f'the item was built from {newer[:8]}, which this checkout does not contain: its package would '
+                           'take those changes away from the players. Bring the checkout up to date; --force uploads it anyway')
     head, head_sha = git('log', '-1', '--format=%h %s', cwd=repo), git('rev-parse', 'HEAD', cwd=repo)
     uncovered = uncovered_inputs(config, repo)
     if uncovered:
@@ -914,11 +929,20 @@ def publish_from_ci(config: dict, args, log, repo: Path = REPO) -> dict:
 LFS_MISSING = ('printf >&2 "\\nThis repository keeps packages/ in Git LFS, and git-lfs is not on the path.\\n'
                'Install Git LFS (https://git-lfs.com) and run: python tools/publish_workshop.py --install-hooks\\n"')
 
+# A main that lacks commits of origin/main would build an old package over the players' (the review of 2026-12-21). The
+# script checks that too, but a checkout runs its own copy of it, and an old one has no such check. 128: no origin/main.
+UP_TO_DATE = """git merge-base --is-ancestor refs/remotes/origin/main HEAD 2>/dev/null
+if [ $? -eq 1 ]; then
+  echo >&2 "This main lacks commits that origin/main has: the Workshop item is left as it is."
+  exit 0
+fi"""
+
 POST_COMMIT = f"""#!/bin/sh
 {HOOK_MARKER}: a commit on main updates the Workshop item in the background with a package built here
 # (tools/publish_workshop.py; ADR 0108).
 command -v git-lfs >/dev/null 2>&1 && git lfs post-commit "$@"
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || exit 0
+{UP_TO_DATE}
 python "$(git rev-parse --show-toplevel)/tools/publish_workshop.py" --background --commit "$(git rev-parse HEAD)" --reason "commit $(git rev-parse --short HEAD)" || true
 exit 0
 """
@@ -927,6 +951,7 @@ POST_MERGE = f"""#!/bin/sh
 {HOOK_MARKER}: a merge into main (how milestone branches land) updates the Workshop item too.
 command -v git-lfs >/dev/null 2>&1 && git lfs post-merge "$@"
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || exit 0
+{UP_TO_DATE}
 python "$(git rev-parse --show-toplevel)/tools/publish_workshop.py" --background --commit "$(git rev-parse HEAD)" --reason "merge $(git rev-parse --short HEAD)" || true
 exit 0
 """

@@ -90,6 +90,9 @@ uint64_t number(Lua* l,int i){double v=l->GetNumber(i);if(!std::isfinite(v)||v<0
 Json json(Lua* l,int i){return l->IsType(i,GarrysMod::Lua::Type::String)?Json::parse(stringArg(l,i)):Json::object();}
 void push(Lua* l,const Json& j){auto s=j.dump();l->PushString(s.data(),unsigned(s.size()));}
 int failure(Lua* l,const std::exception& e){l->PushNil();l->PushString(e.what());return 2;}
+// table[key] onto the stack, without metamethods: no Lua runs, so an instance looked up before is still there after it
+// (the native loader's ADR 0454). A pose comes in a plain table.
+void rawIndex(Lua* l,int table,double key){if(!l->IsType(table,GarrysMod::Lua::Type::Table))throw std::runtime_error("Expected a table");l->PushNumber(key);l->RawGet(table);}
 btVector3 vector(Lua* l,int i){auto& v=l->GetVector(i);if(!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z))throw std::runtime_error("Invalid vector");return {v.x,v.y,v.z};}
 #define FUNCTION(name) LUA_FUNCTION(name) { WorldScope realm(context?context->runtime.get():nullptr); try
 #define END_FUNCTION catch(const std::exception& e){return failure(LUA,e);} }
@@ -181,8 +184,8 @@ FUNCTION(DeleteAssets) {
  pruneSharedWork();if(!ids.empty()&&(!context->exports.empty()||!context->transfers.empty()||!context->commits.empty()))throw std::runtime_error("Finish or cancel the model transfer before deleting models");
  for(auto& [id,job]:context->jobs)if(workerRunning(job))throw std::runtime_error("Finish or cancel the import before deleting models");
  // UI releases its preview first. Drop any remaining native-only preview owners.
- for(auto& id:ids){if(context->preview)for(auto& [handle,p]:context->preview->instances)if(p->model->id==id){context->preview.reset();break;}
-  for(auto it=context->editors.begin();it!=context->editors.end();){bool found=false;for(auto& [handle,p]:it->second->instances)found|=p->model->id==id;if(found)it=context->editors.erase(it);else ++it;}}
+ for(auto& id:ids){if(context->preview)for(auto& [handle,p]:context->preview->instances)if(p->model->id==id){retireWorld(std::move(context->preview));break;}
+  for(auto it=context->editors.begin();it!=context->editors.end();){bool found=false;for(auto& [handle,p]:it->second->instances)found|=p->model->id==id;if(found){auto gone=std::move(it->second);it=context->editors.erase(it);retireWorld(std::move(gone));}else ++it;}}
  forgetAssets(ids);push(LUA,deleteAssets(context->cache,ids));return 1;
 } END_FUNCTION
 #endif
@@ -367,7 +370,7 @@ FUNCTION(GetBoneMapProposal) {auto m=asset(stringArg(LUA,1));if(!m)throw std::ru
 FUNCTION(InspectBoneMap) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Load the asset before requesting a bone map");Json options;try{options=json(LUA,2);}catch(const Json::exception&){throw std::runtime_error("Invalid bone map options");}if(!options.is_object())throw std::runtime_error("Invalid bone map options");push(LUA,inspectBoneMap(*m,options));return 1;} END_FUNCTION
 FUNCTION(CreateInstance) {auto id=stringArg(LUA,1);auto m=asset(id);if(!m){m=loadAsset(context->cache,id);context->assets[id]=m;}LUA->PushNumber(double(world().create(m,json(LUA,2))));return 1;} END_FUNCTION
 FUNCTION(SubmitSourcePose) {requireServer();auto& p=world().get(number(LUA,1));if(!p.sourceRig)throw std::runtime_error("Instance has no Source carrier");
- auto read=[&](int table,size_t count){std::vector<btTransform> out;out.reserve(count);for(size_t i=0;i<count;i++){LUA->PushNumber(double(i*2+1));LUA->GetTable(table);auto pos=vector(LUA,-1);LUA->Pop();LUA->PushNumber(double(i*2+2));LUA->GetTable(table);auto a=LUA->GetAngle(-1);LUA->Pop();if(!std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(a.z))throw std::runtime_error("Invalid Source angle");btQuaternion q;q.setEulerZYX(a.y*SIMD_RADS_PER_DEG,a.x*SIMD_RADS_PER_DEG,a.z*SIMD_RADS_PER_DEG);out.emplace_back(q,pos);}return out;};
+ auto read=[&](int table,size_t count){std::vector<btTransform> out;out.reserve(count);for(size_t i=0;i<count;i++){rawIndex(LUA,table,double(i*2+1));auto pos=vector(LUA,-1);LUA->Pop();rawIndex(LUA,table,double(i*2+2));auto a=LUA->GetAngle(-1);LUA->Pop();if(!std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(a.z))throw std::runtime_error("Invalid Source angle");btQuaternion q;q.setEulerZYX(a.y*SIMD_RADS_PER_DEG,a.x*SIMD_RADS_PER_DEG,a.z*SIMD_RADS_PER_DEG);out.emplace_back(q,pos);}return out;};
  auto physical=read(2,18),manual=read(3,p.sourceRig->bones.size());p.submitSourcePose(physical,manual,LUA->GetNumber(4),LUA->IsType(5,GarrysMod::Lua::Type::Bool)&&LUA->GetBool(5));LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(StepSources) {requireServer();std::vector<Instance*> pending;for(auto& [id,p]:world().instances)if(p->pendingSourceDelta>0&&p->sourceError.empty())pending.push_back(p.get());parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];try{p->stepSource();}catch(const std::exception& e){p->sourceError=e.what();}}});Json errors=Json::array();for(auto p:pending)if(!p->sourceError.empty())errors.push_back({{"id",p->id},{"error",p->sourceError}});push(LUA,errors);return 1;} END_FUNCTION
 FUNCTION(SetMorphs) {auto& p=world().get(number(LUA,1));auto weights=json(LUA,2);if(!weights.is_array()||weights.size()!=p.morphWeights.size())throw std::runtime_error("Morph state does not match model");bool changed=false;std::vector<float> values;for(auto& item:weights){float value=item.get<float>();if(!std::isfinite(value))throw std::runtime_error("Invalid morph weight");values.push_back(std::clamp(value,-2.f,2.f));}for(size_t i=0;i<values.size();i++)if(p.morphWeights[i]!=values[i]){p.morphWeights[i]=values[i];changed=true;}if(changed)p.updatePose();LUA->PushBool(true);return 1;} END_FUNCTION
@@ -458,7 +461,7 @@ FUNCTION(StartPackageExport) {
 FUNCTION(PollPackageExport) {
  auto it=context->packages.find(number(LUA,1));if(it==context->packages.end())throw std::runtime_error("Unknown package export");auto& job=it->second;
  if(!job.finished){
-  if(job.future.wait_for(std::chrono::seconds(0))!=std::future_status::ready){std::lock_guard lock(job.progress->lock);push(LUA,{{"state","running"},{"progress",job.progress->fraction.load()},{"stage",job.progress->stage}});return 1;}
+  if(job.future.wait_for(std::chrono::seconds(0))!=std::future_status::ready){Json running;{std::lock_guard lock(job.progress->lock);running={{"state","running"},{"progress",job.progress->fraction.load()},{"stage",job.progress->stage}};}push(LUA,running);return 1;}
   try{job.result=job.future.get();job.result["state"]="complete";}catch(const std::exception& e){job.result={{"state",job.progress->cancel?"cancelled":"failed"},{"error",e.what()}};}
   job.finished=true;
  }
@@ -601,8 +604,8 @@ static void readPresentation(GarrysMod::Lua::ILuaBase* LUA,Instance& p,int table
  if(!p.sourceRig)throw std::runtime_error("No Source rig");
  thread_local std::vector<btTransform> palette;palette.clear();palette.reserve(p.sourceRig->bones.size());
  for(size_t i=0;i<p.sourceRig->bones.size();i++){
-  LUA->PushNumber(double(i*2+1));LUA->GetTable(table);auto position=vector(LUA,-1);LUA->Pop();
-  LUA->PushNumber(double(i*2+2));LUA->GetTable(table);auto a=LUA->GetAngle(-1);LUA->Pop();
+  rawIndex(LUA,table,double(i*2+1));auto position=vector(LUA,-1);LUA->Pop();
+  rawIndex(LUA,table,double(i*2+2));auto a=LUA->GetAngle(-1);LUA->Pop();
   if(!std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(a.z))throw std::runtime_error("Invalid presentation angle");
   btQuaternion q;q.setEulerZYX(a.y*SIMD_RADS_PER_DEG,a.x*SIMD_RADS_PER_DEG,a.z*SIMD_RADS_PER_DEG);palette.emplace_back(q,position);
  }
@@ -656,7 +659,7 @@ static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,i
  thread_local std::vector<btVector3> scales;scales.clear();scales.reserve(p.sourceRig->bones.size());
  const bool previous=p.presentationBones.size()==p.sourceRig->bones.size();
  for(size_t i=0;i<p.sourceRig->bones.size();i++){
-  LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+  rawIndex(LUA,table,double(i+1));auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
   if(!matrix){LUA->Pop();throw std::runtime_error("Presentation palette entry is not a matrix");}
   // As the capture reads them (CapturePresentationBones): rotation, position and scale.
   btQuaternion fallback;const btQuaternion* hint=nullptr;const int parent=p.sourceRig->bones[i].parent;
@@ -669,9 +672,9 @@ static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,i
 FUNCTION(SubmitPresentationMatrixBatch) {
  double timestamp=LUA->GetNumber(2);auto frame=number(LUA,3);
  for(unsigned i=1;;i++){
-  LUA->PushNumber(i);LUA->GetTable(1);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
-  int entry=LUA->Top();LUA->PushNumber(1);LUA->GetTable(entry);auto& p=world().get(number(LUA,-1));LUA->Pop();
-  LUA->PushNumber(2);LUA->GetTable(entry);
+  rawIndex(LUA,1,i);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
+  int entry=LUA->Top();rawIndex(LUA,entry,1);auto& p=world().get(number(LUA,-1));LUA->Pop();
+  rawIndex(LUA,entry,2);
   if(LUA->IsType(-1,GarrysMod::Lua::Type::Bool) && LUA->GetBool(-1)){
    if(p.capturedBoneFrame!=frame)throw std::runtime_error("No carrier bone capture for this frame");
    p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,p.capturedScales,timestamp,frame);
@@ -683,9 +686,9 @@ FUNCTION(SubmitPresentationMatrixBatch) {
 FUNCTION(SubmitPresentationBatch) {
  double timestamp=LUA->GetNumber(2);auto frame=number(LUA,3);
  for(unsigned i=1;;i++){
-  LUA->PushNumber(i);LUA->GetTable(1);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
-  int entry=LUA->Top();LUA->PushNumber(1);LUA->GetTable(entry);auto& p=world().get(number(LUA,-1));LUA->Pop();
-  LUA->PushNumber(2);LUA->GetTable(entry);readPresentation(LUA,p,LUA->Top(),timestamp,frame);LUA->Pop(2);
+  rawIndex(LUA,1,i);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
+  int entry=LUA->Top();rawIndex(LUA,entry,1);auto& p=world().get(number(LUA,-1));LUA->Pop();
+  rawIndex(LUA,entry,2);readPresentation(LUA,p,LUA->Top(),timestamp,frame);LUA->Pop(2);
  }
  LUA->PushBool(true);return 1;
 } END_FUNCTION
@@ -722,7 +725,7 @@ FUNCTION(CreateEditorPreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::r
 FUNCTION(GetEditorPreviewBounds) {auto id=number(LUA,1);auto it=context->editors.find(id);if(it==context->editors.end())throw std::runtime_error("Unknown editor preview");auto& p=it->second->get(id);p.ensureSnapshot();btVector3 lo(BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT),hi=-lo;bool found=false;
  for(auto& part:p.snapshot->materials)if(part.alpha>.0001f)for(unsigned i=part.first;i<part.first+part.count;i++){auto& v=p.snapshot->vertices[p.model->indices[i]];btVector3 pos(v.x,v.y,v.z);lo.setMin(pos);hi.setMax(pos);found=true;}
  if(!found){lo={-1,-1,-1};hi={1,1,1};}push(LUA,{{"minimum",{lo.x(),lo.y(),lo.z()}},{"maximum",{hi.x(),hi.y(),hi.z()}}});return 1;} END_FUNCTION
-FUNCTION(DestroyEditorPreview) {context->editors.erase(number(LUA,1));return 0;} END_FUNCTION
+FUNCTION(DestroyEditorPreview) {if(auto it=context->editors.find(number(LUA,1));it!=context->editors.end()){auto gone=std::move(it->second);context->editors.erase(it);retireWorld(std::move(gone));}return 0;} END_FUNCTION
 FUNCTION(DrawEditorPreview) {auto id=number(LUA,1);auto it=context->editors.find(id);if(it!=context->editors.end())drawInstanceNative(it->second->get(id),unsigned(number(LUA,2)),stringArg(LUA,3),false);return 0;} END_FUNCTION
 FUNCTION(GetMaterialMesh) {
  auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");size_t index=number(LUA,2);if(index>=m->materials.size())throw std::runtime_error("Invalid material slot");float scale=float(LUA->GetNumber(3));if(!std::isfinite(scale)||scale<=0)throw std::runtime_error("Invalid mesh scale");
@@ -763,12 +766,15 @@ FUNCTION(SeparatorMesh) {
  }
  Json meta={{"posed",posed},{"asset",model.id},{"parts",parts},{"vertices",order.size()},{"triangles",triangles}};
  auto text=meta.dump(-1,' ',false,Json::error_handler_t::replace);
- LUA->PushString(text.c_str(),unsigned(text.size()));
- LUA->CreateTable();double key=1;
+ // Read before anything is pushed: a push can run Lua (the garbage collector's finalizers), which may remove the instance.
+ std::vector<float> positions;positions.reserve(order.size()*3);
  for(auto v:order){
   btVector3 pos;if(posed){const auto& d=p.snapshot->vertices[v];pos={d.x,d.y,d.z};}else pos=toSource(model.vertices[v].position)*unit;
-  for(float f:{float(pos.x()),float(pos.y()),float(pos.z())}){LUA->PushNumber(key++);LUA->PushNumber(std::isfinite(f)?double(f):0.);LUA->SetTable(-3);}
+  for(float f:{float(pos.x()),float(pos.y()),float(pos.z())})positions.push_back(std::isfinite(f)?f:0.f);
  }
+ LUA->PushString(text.c_str(),unsigned(text.size()));
+ LUA->CreateTable();double key=1;
+ for(float f:positions){LUA->PushNumber(key++);LUA->PushNumber(double(f));LUA->SetTable(-3);}
  LUA->CreateTable();key=1;
  for(auto c:corners){LUA->PushNumber(key++);LUA->PushNumber(double(c)+1);LUA->SetTable(-3);}
  return 3;
@@ -830,8 +836,8 @@ FUNCTION(PropFromMesh) {
  options["kind"]="mesh";
  LUA->PushNumber(double(launch(false,"",options)));push(LUA,origin);return 2;
 } END_FUNCTION
-FUNCTION(CreatePreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");context->preview=std::make_unique<World>();auto options=json(LUA,2);options["center"]={0,0,0};options["frozen"]=true;auto id=context->preview->create(m,options);LUA->PushNumber(double(id));return 1;} END_FUNCTION
-FUNCTION(ClearPreview) {context->preview.reset();return 0;} END_FUNCTION
+FUNCTION(CreatePreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");retireWorld(std::exchange(context->preview,std::make_unique<World>()));auto options=json(LUA,2);options["center"]={0,0,0};options["frozen"]=true;auto id=context->preview->create(m,options);LUA->PushNumber(double(id));return 1;} END_FUNCTION
+FUNCTION(ClearPreview) {retireWorld(std::move(context->preview));return 0;} END_FUNCTION
 FUNCTION(DrawPreview) {if(context->preview)drawInstanceNative(context->preview->get(number(LUA,1)),unsigned(number(LUA,2)),stringArg(LUA,3),LUA->GetBool(4));return 0;} END_FUNCTION
 FUNCTION(Draw) {RenderTint tint;if(LUA->IsType(5,GarrysMod::Lua::Type::Vector)){auto rgb=vector(LUA,5);tint.r=rgb.x();tint.g=rgb.y();tint.b=rgb.z();}if(LUA->IsType(6,GarrysMod::Lua::Type::Number))tint.a=float(LUA->GetNumber(6));for(float v:{tint.r,tint.g,tint.b,tint.a})if(!std::isfinite(v)||v<0||v>1)throw std::runtime_error("Invalid entity render tint");drawNative(number(LUA,1),unsigned(number(LUA,2)),stringArg(LUA,3),LUA->GetBool(4),tint);return 0;} END_FUNCTION
 // Per-part engine material names for the native passes, registered once per asset. "soft"
@@ -845,25 +851,31 @@ FUNCTION(SetInstanceMaterials) {auto& p=world().get(number(LUA,1));auto names=js
 // and its soft ones' core, and the translucent pass blends the soft ones; under RTX Remix
 // the opaque pass draws the firm ones and blends the soft ones.
 FUNCTION(DrawInstance) {
- auto& p=world().get(number(LUA,1));bool translucent=LUA->GetBool(2),depth=LUA->GetBool(3);
- struct ViewRestore{Instance& p;~ViewRestore(){p.renderView=0;}} restoreView{p};p.renderView=LUA->GetBool(7)?1:0;
- std::unordered_map<unsigned,std::string> overrides;
+ const bool translucent=LUA->GetBool(2),depth=LUA->GetBool(3);
+ // A part's override material, and whether it is translucent. Reading a material can run Lua (its proxies), so all are
+ // read before the instance and its names are. One that is missing stops the draw only if a drawn part uses it.
+ struct Override{std::string name;bool translucent=false;std::exception_ptr missing;};
+ std::unordered_map<unsigned,Override> overrides;
  if(LUA->IsType(4,GarrysMod::Lua::Type::String)){
   // items() is a proxy referencing its JSON owner. Iterating a temporary
   // destroyed that owner before the loop and corrupted restored submaterials.
   const auto values=json(LUA,4);
-  for(const auto& [key,value]:values.items())overrides[unsigned(std::stoul(key))]=value.get<std::string>();
+  for(const auto& [key,value]:values.items())overrides[unsigned(std::stoul(key))].name=value.get<std::string>();
+  if(!depth)for(auto& [part,item]:overrides)try{item.translucent=materialIsTranslucent(item.name);}catch(...){item.missing=std::current_exception();}
  }
  RenderTint tint;if(LUA->IsType(5,GarrysMod::Lua::Type::Vector)){auto rgb=vector(LUA,5);tint.r=rgb.x();tint.g=rgb.y();tint.b=rgb.z();}if(LUA->IsType(6,GarrysMod::Lua::Type::Number))tint.a=float(LUA->GetNumber(6));
  for(float v:{tint.r,tint.g,tint.b,tint.a})if(!std::isfinite(v)||v<0||v>1)throw std::runtime_error("Invalid entity render tint");
  if(tint.a<=0)return 0;
+ {
+ DrawScope drawing;auto& p=world().get(number(LUA,1));
+ struct ViewRestore{Instance& p;~ViewRestore(){p.renderView=0;}} restoreView{p};p.renderView=LUA->GetBool(7)?1:0;
  auto& names=depth?p.depthNames:p.colorNames;if(names.size()!=p.model->materials.size())throw std::runtime_error("Material names are not registered for this instance");
  const int softPass=depth||p.softNames.size()!=names.size()?0:softAlphaPass();
  std::vector<PartDraw> parts;parts.reserve(names.size());
  for(unsigned i=0;i<names.size();i++){
   if(i<p.materialVisible.size()&&!p.materialVisible[i])continue;
   const std::string* name=&names[i];
-  if(!depth){bool translucentPart=false;auto o=overrides.find(i);if(o!=overrides.end()){name=&o->second;translucentPart=materialIsTranslucent(*name);}
+  if(!depth){bool translucentPart=false;auto o=overrides.find(i);if(o!=overrides.end()){if(o->second.missing)std::rethrow_exception(o->second.missing);name=&o->second.name;translucentPart=o->second.translucent;}
    else if(softPass&&!p.softNames[i].empty()&&p.model->materials[i].softTriangles){
     if(softPass==2){if(!translucent){parts.push_back({i,*name,TriangleSubset::Firm});parts.push_back({i,p.softNames[i],TriangleSubset::Soft});}continue;}
     if(translucent){parts.push_back({i,p.softNames[i],TriangleSubset::Soft});continue;}
@@ -873,6 +885,7 @@ FUNCTION(DrawInstance) {
   parts.push_back({i,*name});
  }
  drawInstanceNativeBatch(p,parts,tint);
+ }
  // An error raised by an earlier draw on Source's render thread (queued mode).
  if(auto error=takeAsyncRenderError();!error.empty()){LUA->PushNil();LUA->PushString(error.c_str());return 2;}
  return 0;
@@ -968,7 +981,7 @@ FUNCTION(SetHandsProps) {
  }
  sh.props=std::move(list);return 0;
 } END_FUNCTION
-FUNCTION(HandsMissingMeshes) {auto& sh=hands::shared();std::lock_guard lock(sh.mutex);Json out=Json::array();for(auto& k:sh.missing)out.push_back(k);push(LUA,out);return 1;} END_FUNCTION
+FUNCTION(HandsMissingMeshes) {Json out=Json::array();{auto& sh=hands::shared();std::lock_guard lock(sh.mutex);for(auto& k:sh.missing)out.push_back(k);}push(LUA,out);return 1;} END_FUNCTION
 // HandsSetMesh(key, corners, bones, bind): a model's triangles (9 numbers each, model space, Source units, wound so
 // that their normal faces out), optionally each triangle's dominant bone and each bone's 3x4 bind matrix (12 numbers).
 FUNCTION(HandsSetMesh) {

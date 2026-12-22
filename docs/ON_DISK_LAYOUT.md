@@ -181,9 +181,9 @@ Implemented by `nl::config` (`loader/core/src/config.cpp`). Check what the loade
 | `remix.reshade` | `"auto"` | the RTX package's ReShade in RTX sessions ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md)): `"auto"` when the game has a ReShade (`bin\win64\ReShade.ini`) or `native-loader\reshade\ReShade.ini` exists, `"on"` always, `"off"` never |
 | `patch_sets.require_insecure` | `true` | general in-memory patch sets (M5) only with `-insecure`; the exact RTX rendering exception below is separate |
 | `patch_sets.allow_rtx_render_patches` | `true` | loader 0.9.0: allow only the seven fingerprinted rendering recipes owned by `gmod-rtx-remix` without `-insecure`; `false` disables this exception, and from loader 0.10.1 RTX then starts only where the general gate lets the recipes apply ([ADR 0056](decisions/0056-guard-and-startup-fallbacks.md)) |
-| `workshop.account` | `"auto"` | next loader ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)): `"auto"` the signed-in account's list decides when it can be read, else 0.16.0's shared Workshop record for that start; `"required"` the list decides, and when it cannot be read no Workshop package is activated, installed, updated or removed that start; `"off"` 0.16.0's shared record, the account never read |
-| `performance.processor_set` | `"off"` | next loader ([ADR 0316](decisions/0316-an-optional-processor-set-for-the-game.md)): `"one-cache"` asks Windows once to prefer the cores of one last-level cache; `"off"` leaves scheduling to Windows |
-| `load_accelerator.without_rtx` | `false` | next loader ([ADR 0318](decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)): `true` lets a start with `remix.enabled: false` grant the verified load accelerator |
+| `workshop.account` | `"auto"` | loader 1.0.4 ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)): `"auto"` the signed-in account's list decides when it can be read, else 0.16.0's shared Workshop record for that start; `"required"` the list decides, and when it cannot be read no Workshop package is activated, installed, updated or removed that start; `"off"` 0.16.0's shared record, the account never read |
+| `performance.processor_set` | `"off"` | loader 1.0.4 ([ADR 0316](decisions/0316-an-optional-processor-set-for-the-game.md)): `"one-cache"` asks Windows once to prefer the cores of one last-level cache; `"off"` leaves scheduling to Windows |
+| `load_accelerator.without_rtx` | `false` | loader 1.0.4 ([ADR 0318](decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)): `true` lets a start with `remix.enabled: false` grant the verified load accelerator |
 
 Loader 0.16.0 rejects a config with the `workshop`, `performance` or `load_accelerator` section as unknown keys:
 leave them out of a config used with it.
@@ -343,7 +343,7 @@ The M1 log header still proves entry timing. M4 appends `deployment.outcome`, `.
 `.missing_system_dependencies`, `.preloaded` (0.5.0), `.rolled_back`, `.elapsed_ms`, repeated `error`, and
 `startup.elapsed_ms` / `startup.complete`. Structured values use JSON on one key=value line.
 
-The next loader also writes `wer.early=<outcome>` right after the config is read (Windows Error Reporting's
+Loader 1.0.4 also writes `wer.early=<outcome>` right after the config is read (Windows Error Reporting's
 snapshots switched off for the process, [ADR 0314](decisions/0314-small-fixes-of-the-next-loader.md)), and the exit
 observer appends `exit_observer.stopped=` to that start's log: `<module>+0x<offset>` when it can prove where the game
 stopped, else `unavailable (<why>)`. The `capabilities` array is in `status.json` only.

@@ -26,7 +26,8 @@ region whose recorded fraction is zero still receives the input.
 `generate` passes a sheet's per-texture `rough_map` / `metal_map` (paths absolute or relative to the
 texture's folder; a missing one logs a warning and keeps the class values) to `compose` as authored
 maps, and folds their paths, sizes and times into the texture's signature, so changing one regenerates
-that sheet (2026-11-03). A sheet without them keeps its old signature.
+that sheet (2026-11-03). A sheet without them keeps its old signature. A `pattern_map` (2026-12-01, a game's
+fine print as a height for the class keys `pattern` and `pattern_rough`) is passed and signed the same way.
 
 `generate` also reads a sheet's `normal_convention` (`DirectX` or `OpenGL`; another value logs a warning
 and the convention is measured) and `ai_detail`, passes them to `compose`, and folds them into the
@@ -35,6 +36,13 @@ made (`pmx.read_uv_morphs`, `pmx.with_uv_morphs`; the log names the morphs and t
 is part of every texture's signature. A region rule's `mask` image (2026-11-17, `uvmask.rule_mask`) joins
 the signature with its size and time, so a redrawn mask regenerates the sheet. Each of these is left out
 of the signature when unused, so a sheet without them keeps its old signature.
+
+`publish` reads a sheet's per-texture `alpha` setting (2026-12-07; by the source file's name, else by its
+key) and passes it with each of the sheet's material overrides to `usda.write_model_layer`, which writes it
+as the material's own transparency in place of the game's draw state (`usda.alpha_inputs`). It is checked
+before anything is written, so a bad setting stops the publish; on a sheet with subsurface scattering it is
+logged as ignored, since scattering forces the material opaque. It is not part of the signature: changing it
+needs only a new `publish`.
 
 `hashes` decides the hash function as the runtime decides `rtx.useObsoleteHashOnTextureUpload`
 (`remixhash.resolve_obsolete_hash_option`: `user.conf`, the Remix Config files, then the DXVK Config files
@@ -58,4 +66,6 @@ The `rpai` command. Work files go to `RPAI_HOME\work\<model key>` (an old key's 
 
 ## Exit codes
 
-0 on success; 1 when a step fails (the reason is printed); 2 for a bad command line (argparse).
+0 on success; 1 when a step fails (the reason is printed), a settings file or preset with an unknown name included
+(`config.check_settings`: every command stops before it reads or writes anything else); 2 for a bad command line
+(argparse).

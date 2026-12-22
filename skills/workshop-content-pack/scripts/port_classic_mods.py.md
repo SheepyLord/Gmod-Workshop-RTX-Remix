@@ -1,16 +1,13 @@
 # port_classic_mods.py
 
 Ports a finished map's Remix mod, or the set of mod folders it was played with, from a classic install's
-`rtx-remix\mods` into one mod folder for a content pack, keeping what each hash showed. Used for the
-classic install's Poolday (three folders) and SafeHouse (one) on 2026-11-12.
+`rtx-remix\mods` into one mod folder for a content pack, keeping what each hash showed.
 
 ```powershell
-$K = '<repo>\skills\workshop-content-pack\scripts'; $e = 'E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods'
-$B = '<repo or worktree>\out\packages\pool-day-rtx'
-python -I "$K\port_classic_mods.py" --dest "$B\pool_day_rtx" --source "$e\Poolday" --source "$e\Poolday_mirror_fix" `
-  --source "$e\gmodrtx_poolday_fix" --blank-missing --drop-unreferenced --json "$B\port-report.json" --dry-run
-# then without --dry-run; one source is a plain copy under the new name:
-python -I "$K\port_classic_mods.py" --dest "<B>\safehouse_rtx" --source "$e\SafeHouse"
+$e = '<the classic install''s backup>\rtx-remix\mods'
+python -I "$K\port_classic_mods.py" --dest "$B\<map>_rtx" --source "$e\<main mod>" --source "$e\<fix mod>" `
+  --blank-missing --drop-unreferenced --json "$B\port-report.json" --dry-run
+# then without --dry-run; with one --source it is a plain copy under the new name
 ```
 
 ## Why one folder needs care
@@ -40,8 +37,7 @@ folder's override of that hash was the live one.
 5. `--blank-missing`: a texture reference to a file the source never had becomes `@@` (no texture: what
    Remix drew, minus an `err:` line in its log). Without it, missing files are refused. Missing layers
    and missing files named by binary layers are always refused.
-6. `--drop-unreferenced`: files no layer reaches are left out (Poolday's three unused MDL copies and the
-   two textures of a material a later fix took over).
+6. `--drop-unreferenced`: files no layer reaches are left out.
 7. Every copy is SHA-256-checked; the result is built as `<dest>.partial-<pid>`, renamed into place, and
    walked again: every reference must resolve.
 
@@ -68,15 +64,8 @@ sources with one folder name).
 
 Writes only `--dest` (and its `.partial-<pid>` while working) and `--json`. Reads the sources.
 
-## The 2026-11-12 ports
-
-| Pack | Sources | Result |
-|---|---|---|
-| `pool_day_rtx` | `Poolday` (20 materials, 4 lights), `Poolday_mirror_fix` (the mirror, two mesh category fixes), `gmodrtx_poolday_fix` (path-traced water) | two overlaps, neither a difference: `mat_3C0A7FF562C52317` (Poolday sets both values the mirror fix also sets), `mesh_345F539D9A62C372` (empty in Poolday: the mirror fix's override was live and stays live); 39 references to files Poolday never had blanked (20 metallic maps in a `metallness/` folder it lacks, 7 height, 6 normal and 6 roughness maps: the 39 `err:` lines R19 counted in the Remix log); 5 unreferenced files left out; 73 files, 347 MB |
-| `safehouse_rtx` | `SafeHouse` | a copy: 223 files, 2.82 GB, 16 layers of which 13 binary (Poly Haven models), every reference present |
-
-Tests: [test_port_classic_mods.py](test_port_classic_mods.py.md).
-
-## Provenance
-
-Written by Claude for this user on 2026-11-12. Standard library only; not third-party code.
+Pool Day RTX (three folders: two overlaps that change nothing, 39 references blanked, 5 files left out) and Safehouse RTX
+(one folder, 16 layers, 13 of them binary) were made with it ([ADR 0191](../../../docs/decisions/0191-classic-map-mods-ported-as-content-packs.md);
+docs/RESEARCH.md, "Classic map mods as content packs"). Tests:
+[test_port_classic_mods.py](test_port_classic_mods.py.md). Written by Claude for this user; standard library only, not
+third-party code.

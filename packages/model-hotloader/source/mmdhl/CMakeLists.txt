@@ -107,6 +107,8 @@ target_link_libraries(mmd_runtime PUBLIC nanoem_core nanoem_physics BulletSoftBo
 target_link_libraries(mmd_runtime PRIVATE mmdhl_lzma)
 if(WIN32)
   target_link_libraries(mmd_runtime PRIVATE bcrypt ole32 windowscodecs icu cabinet)
+  # Under Wine, which has no Compression API, the portable decoder reads packed models (ADR 0379).
+  target_sources(mmd_runtime PRIVATE native/xpress_huffman.cpp)
 else()
   # POSIX counterparts of the Windows services the runtime uses (native/posix.cpp).
   target_sources(mmd_runtime PRIVATE native/posix.cpp native/xpress_huffman.cpp native/dds.cpp native/codepages.cpp)
@@ -379,6 +381,12 @@ target_link_libraries(mmdhl_pinned_bone_tests PRIVATE mmd_runtime)
 target_compile_options(mmdhl_pinned_bone_tests PRIVATE ${MMDHL_UTF8})
 set_target_properties(mmdhl_pinned_bone_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_test(NAME pinned_bones COMMAND mmdhl_pinned_bone_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)
+# What a draw keeps of an instance or a world that is taken away while it runs (the native loader's ADR 0454).
+add_executable(mmdhl_draw_scope_tests tests/draw_scope_tests.cpp)
+target_link_libraries(mmdhl_draw_scope_tests PRIVATE mmd_runtime)
+target_compile_options(mmdhl_draw_scope_tests PRIVATE ${MMDHL_UTF8})
+set_target_properties(mmdhl_draw_scope_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME draw_scope COMMAND mmdhl_draw_scope_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)
 add_executable(mmdhl_broadphase_tests tests/broadphase_tests.cpp)
 target_link_libraries(mmdhl_broadphase_tests PRIVATE mmd_runtime)
 add_test(NAME secondary_broadphase COMMAND mmdhl_broadphase_tests)
@@ -437,14 +445,16 @@ if(WIN32)
   set_target_properties(mmdhl_installation_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   add_test(NAME installation_and_abi_evidence COMMAND mmdhl_installation_tests)
 endif()
-# Windows' own XPRESS Huffman output decoded on Linux: the addon's model packages were
-# packed on Windows.
-if(NOT WIN32)
-  add_executable(mmdhl_xpress_tests tests/xpress_tests.cpp)
-  target_link_libraries(mmdhl_xpress_tests PRIVATE mmd_runtime)
-  set_target_properties(mmdhl_xpress_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-  add_test(NAME windows_packed_models COMMAND mmdhl_xpress_tests "${CMAKE_SOURCE_DIR}/addon/data_static/mmdhl/files")
+# Windows' own XPRESS Huffman output decoded by the portable decoder: the addon's model packages
+# were packed on Windows. On Windows also block by block against Windows' API, and in a second
+# process whose runtime sees what Wine shows it (ADR 0379).
+add_executable(mmdhl_xpress_tests tests/xpress_tests.cpp)
+target_link_libraries(mmdhl_xpress_tests PRIVATE mmd_runtime)
+if(WIN32)
+  target_link_libraries(mmdhl_xpress_tests PRIVATE cabinet)
 endif()
+set_target_properties(mmdhl_xpress_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME windows_packed_models COMMAND mmdhl_xpress_tests "${CMAKE_SOURCE_DIR}/addon/data_static/mmdhl/files")
 add_executable(mmdhl_package_tests tests/package_tests.cpp)
 target_link_libraries(mmdhl_package_tests PRIVATE mmd_runtime)
 target_compile_options(mmdhl_package_tests PRIVATE ${MMDHL_UTF8})

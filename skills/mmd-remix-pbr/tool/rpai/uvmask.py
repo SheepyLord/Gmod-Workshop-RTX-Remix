@@ -216,7 +216,10 @@ def apply_regions(ids: np.ndarray, rgba: np.ndarray, rules: list[dict], covered:
             taken = np.nonzero(keep)[0]
             mask = np.isin(island_ids, taken[taken > 0]) & within
         else:
-            mask = ndimage.binary_opening(mask, iterations=1)
+            # "open": false keeps features under 3 texels (thin painted trims, exact island masks); the opening
+            # otherwise removed every gold pinstripe of a 2048 sheet (the Wuthering Waves pack, 2026-12-02).
+            if rule.get("open", True):
+                mask = ndimage.binary_opening(mask, iterations=1)
             mask = ndimage.binary_dilation(mask, iterations=1) & within
         out[mask] = CLASS_ID[rule["class"]]
     return out

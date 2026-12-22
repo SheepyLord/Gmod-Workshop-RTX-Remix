@@ -1,7 +1,7 @@
 # 0392. An account switch costs what changed, not what is installed
 
-- **Status** Proposed 2026-12-12, at the user's request of the same day, for the next loader release, which only the
-  user starts.
+- **Status** Accepted, released in loader 1.1.0 on 2026-12-13 (proposed 2026-12-12, at the user's request of the same
+  day).
 - **Scope** The deployer (`loader/core/src/deploy.cpp`): how it checks the files it moves, takes back and keeps; what
   its report says a start cost (`status.json`, the loader's log, `nlctl`).
 

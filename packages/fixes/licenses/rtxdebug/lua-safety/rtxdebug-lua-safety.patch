@@ -1,0 +1,550 @@
+diff --git a/source/engine/engine.cpp b/source/engine/engine.cpp
+index b21a292c9c26b6e88f07a2fe0e25d26496380ae2..9a30cee5d1b6976abd5fc1f02942852d65dc498c 100644
+--- a/source/engine/engine.cpp
++++ b/source/engine/engine.cpp
+@@ -2,6 +2,7 @@
+ #include "engine_line.h"
+ 
+ #include "../debug_context.h"
++#include "../ledger.h"
+ #include "../lua_bridge/lua_bridge.h"
+ #include "../lua_util.h"
+ #include "../memory/memory_debug.h"
+@@ -42,8 +43,8 @@ constexpr const char* kGateError = "mutation requires local single-player, sv_ch
+ constexpr const char* kLocalError = "this query is available only in local single-player";
+ 
+ struct SavedConVar {
+-    std::string name;
+-    std::string value;
++    std::string key;    // the variable's registered name
++    std::string value;  // what it was
+ };
+ 
+ // GMod x64's vstdlib gives its cvar iterator a virtual destructor ahead of the
+@@ -80,7 +81,7 @@ IVEngineClient* g_engine = nullptr;
+ IMaterialSystem* g_materials = nullptr;
+ IFileSystem* g_filesystem = nullptr;
+ // Original values of convars changed through SetConVar, in change order.
+-std::vector<SavedConVar> g_convarChanges;
++Ledger<SavedConVar> g_convarChanges;
+ 
+ ICvar* Cvar() {
+     if (!g_cvar) {
+@@ -114,11 +115,6 @@ IFileSystem* Filesystem() {
+     return g_filesystem;
+ }
+ 
+-std::vector<SavedConVar>::iterator FindSaved(const char* name) {
+-    return std::find_if(g_convarChanges.begin(), g_convarChanges.end(),
+-        [name](const SavedConVar& saved) { return saved.name == name; });
+-}
+-
+ // Offsets and limits arrive as Lua numbers; non-finite values use the fallback.
+ int ReadInt(ILuaBase* lua, int index, int fallback, int minimum, int maximum) {
+     if (!lua->IsType(index, Number)) return fallback;
+@@ -202,8 +198,7 @@ LUA_FUNCTION_STATIC(GetConVar) {
+     float boundary = 0;
+     if (variable->GetMin(boundary)) SetNumber(LUA, "min", boundary);
+     if (variable->GetMax(boundary)) SetNumber(LUA, "max", boundary);
+-    const auto saved = FindSaved(variable->GetName());
+-    if (saved != g_convarChanges.end()) SetString(LUA, "restore_value", saved->value);
++    if (const auto saved = g_convarChanges.Find(variable->GetName())) SetString(LUA, "restore_value", saved->value);
+     return 1;
+ }
+ 
+@@ -219,7 +214,7 @@ LUA_FUNCTION_STATIC(SetConVar) {
+     const std::string name = variable->GetName();
+     const std::string value = LUA->GetString(2);
+     const std::string previous = variable->GetString();
+-    if (FindSaved(name.c_str()) == g_convarChanges.end()) g_convarChanges.push_back({name, previous});
++    if (!g_convarChanges.Find(name)) g_convarChanges.Put({name, previous});
+     variable->SetValue(value.c_str());
+     Msg("[RTXDebug] convar %s: '%s' -> '%s'\n", name.c_str(), previous.c_str(), variable->GetString());
+     LUA->CreateTable();
+@@ -235,11 +230,12 @@ LUA_FUNCTION_STATIC(RestoreConVar) {
+     ICvar* console = Cvar();
+     ConVar* variable = console ? console->FindVar(LUA->GetString(1)) : nullptr;
+     if (!variable) return PushError(LUA, "convar was not found");
+-    const auto saved = FindSaved(variable->GetName());
+-    if (saved == g_convarChanges.end()) return PushError(LUA, "no session override exists for this convar");
++    const auto saved = g_convarChanges.Find(variable->GetName());
++    if (!saved) return PushError(LUA, "no session override exists for this convar");
++    // Forgotten first: the change can call Lua, which may set the variable through this module again.
++    g_convarChanges.Forget(saved->key);
+     variable->SetValue(saved->value.c_str());
+-    Msg("[RTXDebug] restored convar %s\n", saved->name.c_str());
+-    g_convarChanges.erase(saved);
++    Msg("[RTXDebug] restored convar %s\n", saved->key.c_str());
+     LUA->PushBool(true);
+     return 1;
+ }
+@@ -247,13 +243,14 @@ LUA_FUNCTION_STATIC(RestoreConVar) {
+ LUA_FUNCTION_STATIC(ConVarOverrides) {
+     if (!RTXDebug::IsMainThread()) return PushError(LUA, kGameThreadError);
+     ICvar* console = Cvar();
++    const auto changes = g_convarChanges.All();
+     LUA->CreateTable();
+     int index = 1;
+-    for (const SavedConVar& saved : g_convarChanges) {
++    for (const SavedConVar& saved : changes) {
+         LUA->CreateTable();
+-        SetString(LUA, "name", saved.name);
++        SetString(LUA, "name", saved.key);
+         SetString(LUA, "restore_value", saved.value);
+-        if (ConVar* variable = console ? console->FindVar(saved.name.c_str()) : nullptr)
++        if (ConVar* variable = console ? console->FindVar(saved.key.c_str()) : nullptr)
+             SetString(LUA, "value", variable->GetString());
+         SetArrayValue(LUA, index++);
+     }
+@@ -619,23 +616,22 @@ void Register(ILuaBase* lua) {
+ }
+ 
+ size_t ActiveOverrides() {
+-    return g_convarChanges.size();
++    return g_convarChanges.Size();
+ }
+ 
+ int RestoreConVars(std::vector<std::string>& failures) {
+     int restored = 0;
+-    ICvar* console = g_convarChanges.empty() ? nullptr : Cvar();
+-    for (auto it = g_convarChanges.rbegin(); it != g_convarChanges.rend(); ++it) {
+-        ConVar* variable = console ? console->FindVar(it->name.c_str()) : nullptr;
++    ICvar* console = g_convarChanges.Size() ? Cvar() : nullptr;
++    for (const SavedConVar& saved : g_convarChanges.TakeNewestFirst()) {
++        ConVar* variable = console ? console->FindVar(saved.key.c_str()) : nullptr;
+         if (!variable) {
+-            failures.push_back("convar " + it->name + " is no longer registered");
++            failures.push_back("convar " + saved.key + " is no longer registered");
+             continue;
+         }
+-        variable->SetValue(it->value.c_str());
+-        Msg("[RTXDebug] restored convar %s\n", it->name.c_str());
++        variable->SetValue(saved.value.c_str());
++        Msg("[RTXDebug] restored convar %s\n", saved.key.c_str());
+         ++restored;
+     }
+-    g_convarChanges.clear();
+     return restored;
+ }
+ 
+@@ -645,7 +641,7 @@ void Shutdown() {
+         RestoreConVars(failures);
+         for (const std::string& failure : failures) Warning("[RTXDebug] %s\n", failure.c_str());
+     }
+-    g_convarChanges.clear();
++    g_convarChanges.Clear();
+     g_cvar = nullptr;
+     g_engine = nullptr;
+     g_materials = nullptr;
+diff --git a/source/ledger.h b/source/ledger.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c905838e84d88d08ab31eaecce85fd22d50ee9d2
+--- /dev/null
++++ b/source/ledger.h
+@@ -0,0 +1,53 @@
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <optional>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++namespace RTXDebug {
++
++// What this module changed for the session, each with what puts it back. Lua can come back into the module while one of
++// its functions runs: RemixConfig is Lua, a console variable's change calls Lua's callbacks, and pushing a string or a
++// table can take a step of the garbage collector, whose finalizers are Lua. That Lua may set and restore values itself.
++// So the ledger only hands out copies: a function holds nothing of it across such a call, and asks again afterwards
++// (the native loader's ADR 0454). Entry has a std::string `key`. No SDK: tests/ledger_test.cpp compiles it alone.
++template <class Entry>
++class Ledger {
++public:
++    std::optional<Entry> Find(std::string_view key) const {
++        for (const Entry& entry : m_entries)
++            if (entry.key == key) return entry;
++        return std::nullopt;
++    }
++    std::vector<Entry> All() const { return m_entries; }
++    std::size_t Size() const { return m_entries.size(); }
++
++    // Replaces the entry of the same key, or adds this one as the newest.
++    void Put(Entry entry) {
++        for (Entry& existing : m_entries) {
++            if (existing.key != entry.key) continue;
++            existing = std::move(entry);
++            return;
++        }
++        m_entries.push_back(std::move(entry));
++    }
++    void Forget(std::string_view key) {
++        m_entries.erase(std::remove_if(m_entries.begin(), m_entries.end(),
++            [key](const Entry& entry) { return entry.key == key; }), m_entries.end());
++    }
++    // Takes every entry out, the newest first, to undo them. What Lua changes meanwhile is entered as new.
++    std::vector<Entry> TakeNewestFirst() {
++        std::vector<Entry> entries = std::exchange(m_entries, {});
++        std::reverse(entries.begin(), entries.end());
++        return entries;
++    }
++    void Clear() { m_entries.clear(); }
++
++private:
++    std::vector<Entry> m_entries;
++};
++
++} // namespace RTXDebug
+diff --git a/source/lua_util.h b/source/lua_util.h
+index 3103bd45486cd35b35989808d7644a0456967f63..d3257025f9a16138a4a747bcf9bafa60851fdefb 100644
+--- a/source/lua_util.h
++++ b/source/lua_util.h
+@@ -28,16 +28,17 @@ inline void AddFunction(GarrysMod::Lua::ILuaBase* lua, const char* name,
+     lua->SetField(-2, name);
+ }
+ 
+-inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const char* value) {
+-    if (value && PrivateText(value) && !CanMutate()) lua->PushNil();
+-    else lua->PushString(value ? value : "");
++// The text is a copy: pushing it can run Lua (a step of the garbage collector), which may change or free the original,
++// such as a console variable's value.
++inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const std::string& value) {
++    const std::string text = value;
++    if (PrivateText(text) && !CanMutate()) lua->PushNil();
++    else lua->PushString(text.c_str(), static_cast<unsigned int>(text.size()));
+     lua->SetField(-2, key);
+ }
+ 
+-inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const std::string& value) {
+-    if (PrivateText(value) && !CanMutate()) lua->PushNil();
+-    else lua->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
+-    lua->SetField(-2, key);
++inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const char* value) {
++    SetString(lua, key, std::string(value ? value : ""));
+ }
+ 
+ inline void SetNumber(GarrysMod::Lua::ILuaBase* lua, const char* key, double value) {
+diff --git a/source/memory/memory_debug.cpp b/source/memory/memory_debug.cpp
+index 7a0a420ec82e5613017a2975296b3b8f78220c75..8a9580ce2975589ebf6fcf5f51066f8777fc5ec5 100644
+--- a/source/memory/memory_debug.cpp
++++ b/source/memory/memory_debug.cpp
+@@ -777,9 +777,10 @@ LUA_FUNCTION(MemoryPatchRestore) {
+ // visible, and restorable, after sv_cheats is turned off.
+ LUA_FUNCTION(MemoryPatchList) {
+     if (!RestoreAllowed()) return 0;
++    const auto patches = g_patches;  // pushing can run Lua, which may define or restore one
+     LUA->CreateTable();
+     int index = 1;
+-    for (const OwnedPatch& patch : g_patches) {
++    for (const OwnedPatch& patch : patches) {
+         LUA->CreateTable();
+         SetString(LUA, "name", patch.name);
+         SetString(LUA, "module", patch.module);
+@@ -794,9 +795,10 @@ LUA_FUNCTION(MemoryPatchList) {
+ 
+ LUA_FUNCTION(MemoryWriteList) {
+     if (!RestoreAllowed()) return 0;
++    const auto writes = g_writes;  // pushing can run Lua, which may write or restore
+     LUA->CreateTable();
+     int index = 1;
+-    for (const OwnedWrite& write : g_writes) {
++    for (const OwnedWrite& write : writes) {
+         LUA->CreateTable();
+         SetNumber(LUA, "id", static_cast<double>(write.id));
+         SetString(LUA, "address", HexAddress(write.address));
+diff --git a/source/module.cpp b/source/module.cpp
+index dfdc2b5b67d680434c6fbc2a327cb098e9e70f85..a7f17a01bcb4716e0b5c8639a1b0af82eb124ce5 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -24,7 +24,7 @@
+ 
+ namespace {
+ 
+-constexpr const char* kVersion = "0.2.2";
++constexpr const char* kVersion = "0.2.3";
+ constexpr const char* kRemixApiVersion = "0.1000.1";
+ 
+ GarrysMod::Lua::ILuaBase* g_lua = nullptr;
+diff --git a/source/remix/remix_debug.cpp b/source/remix/remix_debug.cpp
+index 8fbe50b9f435c4a05b8704dc29f08c12b805e115..e5f18c7b0f6659c5ce75dd7d26665073b1b669e8 100644
+--- a/source/remix/remix_debug.cpp
++++ b/source/remix/remix_debug.cpp
+@@ -3,6 +3,7 @@
+ #include "../lua_bridge/lua_bridge.h"
+ 
+ #include "../debug_context.h"
++#include "../ledger.h"
+ #include "../lua_util.h"
+ #include "../render_policy.h"
+ 
+@@ -44,7 +45,7 @@ constexpr const char* kGameThreadError = "RTXDebug Remix calls require the game
+ const char* FixesOwner() {
+     return OptionalEngine::IsClassic() ? "gmcl_RTXFixesBinaryMain_win64.dll" : "gmcl_RTXFixesBinary_win64.dll";
+ }
+-std::vector<ConfigOverride> g_configOverrides;
++Ledger<ConfigOverride> g_configOverrides;
+ 
+ // Behind the developer gate the module writes through the Remix API itself (render_policy.h,
+ // RouteConfig): RemixConfig.SetConfigVariable takes only the options the RTX package's own Lua
+@@ -172,26 +173,20 @@ int SetSessionConfig(ILuaBase* lua, const std::string& key,
+             "Remix writes take an rtx.* option, in the client rendering context (RemixConfig's options) "
+             "or behind the developer gate (local single-player, sv_cheats 1 and -insecure)");
+     }
++    if (!Policy::IsPlainValue(value) || !Policy::IsPlainValue(restoreValue))
++        return PushError(lua, "A Remix option's value is one line of plain text without quotation marks");
+     const bool throughApi = route == Policy::ConfigRoute::RemixApi;
+ 
+-    ConfigOverride* existing = nullptr;
+-    for (auto& entry : g_configOverrides) {
+-        if (entry.key == key) {
+-            existing = &entry;
+-            break;
+-        }
+-    }
+-    if (existing && existing->restoreValue != restoreValue)
++    const auto before = g_configOverrides.Find(key);
++    if (before && before->restoreValue != restoreValue)
+         return PushError(lua, "Restore value differs from the session baseline");
+ 
+     std::string error;
+     if (!Apply(lua, key, value, throughApi, error)) return PushError(lua, error);
+-    if (existing) {
+-        existing->currentValue = value;
+-        existing->throughApi = Policy::RestoreThroughApi(existing->throughApi, route);
+-    } else {
+-        g_configOverrides.push_back({key, value, restoreValue, throughApi});
+-    }
++    // Applying may have run Lua, which may have set or restored this option: asked again.
++    const auto existing = g_configOverrides.Find(key);
++    g_configOverrides.Put({key, value, existing ? existing->restoreValue : restoreValue,
++        Policy::RestoreThroughApi(existing && existing->throughApi, route)});
+     Msg("[RTXDebug] Remix config %s set for this session%s\n", key.c_str(),
+         throughApi ? " (through the Remix API: developer gate)" : "");
+     lua->PushBool(true);
+@@ -257,23 +252,23 @@ LUA_FUNCTION_STATIC(RemixSetDebugView) {
+ LUA_FUNCTION_STATIC(RemixSessionConfig) {
+     if (!LUA->IsType(1, GarrysMod::Lua::Type::String))
+         return PushError(LUA, "SessionConfig expects an option key string");
+-    const std::string key = LUA->GetString(1);
+-    for (const auto& entry : g_configOverrides) {
+-        if (entry.key != key) continue;
+-        LUA->CreateTable();
+-        SetString(LUA, "last_set_value", entry.currentValue);
+-        SetString(LUA, "restore_value", entry.restoreValue);
+-        SetString(LUA, "route", RouteName(entry.throughApi));
++    const auto entry = g_configOverrides.Find(LUA->GetString(1));
++    if (!entry) {
++        LUA->PushNil();
+         return 1;
+     }
+-    LUA->PushNil();
++    LUA->CreateTable();
++    SetString(LUA, "last_set_value", entry->currentValue);
++    SetString(LUA, "restore_value", entry->restoreValue);
++    SetString(LUA, "route", RouteName(entry->throughApi));
+     return 1;
+ }
+ 
+ LUA_FUNCTION_STATIC(RemixOverrides) {
++    const auto entries = g_configOverrides.All();
+     LUA->CreateTable();
+     int index = 1;
+-    for (const auto& entry : g_configOverrides) {
++    for (const auto& entry : entries) {
+         LUA->CreateTable();
+         SetString(LUA, "key", entry.key);
+         SetString(LUA, "last_set_value", entry.currentValue);
+@@ -290,17 +285,14 @@ LUA_FUNCTION_STATIC(RemixRestoreConfig) {
+     if (!LUA->IsType(1, GarrysMod::Lua::Type::String))
+         return PushError(LUA, "RestoreConfig expects an option key string");
+     if (!IsMainThread()) return PushError(LUA, kGameThreadError);
+-    const std::string key = LUA->GetString(1);
+-    for (auto it = g_configOverrides.begin(); it != g_configOverrides.end(); ++it) {
+-        if (it->key != key) continue;
+-        std::string error;
+-        if (!Apply(LUA, it->key, it->restoreValue, it->throughApi, error)) return PushError(LUA, error);
+-        Msg("[RTXDebug] Restored Remix config %s\n", it->key.c_str());
+-        g_configOverrides.erase(it);
+-        LUA->PushBool(true);
+-        return 1;
+-    }
+-    return PushError(LUA, "No session override exists for this key");
++    const auto entry = g_configOverrides.Find(LUA->GetString(1));
++    if (!entry) return PushError(LUA, "No session override exists for this key");
++    std::string error;
++    if (!Apply(LUA, entry->key, entry->restoreValue, entry->throughApi, error)) return PushError(LUA, error);
++    Msg("[RTXDebug] Restored Remix config %s\n", entry->key.c_str());
++    g_configOverrides.Forget(entry->key);
++    LUA->PushBool(true);
++    return 1;
+ }
+ 
+ LUA_FUNCTION_STATIC(RemixMaterialHashes) {
+@@ -365,45 +357,44 @@ bool Register(ILuaBase* lua) {
+ }
+ 
+ size_t ActiveOverrides() {
+-    return g_configOverrides.size();
++    return g_configOverrides.Size();
+ }
+ 
+ int RestoreAll(ILuaBase* lua, std::vector<std::string>& failures) {
+     int restored = 0;
+-    for (auto it = g_configOverrides.rbegin(); it != g_configOverrides.rend(); ++it) {
++    for (const auto& entry : g_configOverrides.TakeNewestFirst()) {
+         std::string error;
+-        if (Apply(lua, it->key, it->restoreValue, it->throughApi, error)) {
+-            Msg("[RTXDebug] Restored Remix config %s\n", it->key.c_str());
++        if (Apply(lua, entry.key, entry.restoreValue, entry.throughApi, error)) {
++            Msg("[RTXDebug] Restored Remix config %s\n", entry.key.c_str());
+             ++restored;
+         } else {
+-            failures.push_back("Remix config " + it->key + ": " + error);
++            failures.push_back("Remix config " + entry.key + ": " + error);
+         }
+     }
+-    g_configOverrides.clear();
+     return restored;
+ }
+ 
+ void Shutdown(ILuaBase* lua) {
+-    if (g_configOverrides.empty()) return;
++    if (g_configOverrides.Size() == 0) return;
+     // The companion addon restores overrides from the ShutDown hook. If some
+     // are left, RemixConfig can only be called while RTXFixesBinary is loaded:
+     // after its own close it no longer has a config manager. A value written
+     // through the Remix API goes back through it: the API is the runtime's.
+     const bool remixConfig = lua && GetModuleHandleA(FixesOwner());
+-    for (auto it = g_configOverrides.rbegin(); it != g_configOverrides.rend(); ++it) {
+-        if (!it->throughApi && !remixConfig) {
++    for (const auto& entry : g_configOverrides.TakeNewestFirst()) {
++        if (!entry.throughApi && !remixConfig) {
+             Warning("[RTXDebug] Remix config %s was not restored (RTXFixesBinary is gone); "
+                 "it stays at '%s' until the game restarts\n",
+-                it->key.c_str(), it->currentValue.c_str());
++                entry.key.c_str(), entry.currentValue.c_str());
+             continue;
+         }
+         std::string error;
+-        if (Apply(lua, it->key, it->restoreValue, it->throughApi, error))
+-            Msg("[RTXDebug] Restored Remix config %s\n", it->key.c_str());
++        if (Apply(lua, entry.key, entry.restoreValue, entry.throughApi, error))
++            Msg("[RTXDebug] Restored Remix config %s\n", entry.key.c_str());
+         else
+-            Warning("[RTXDebug] Failed to restore Remix config %s: %s\n", it->key.c_str(), error.c_str());
++            Warning("[RTXDebug] Failed to restore Remix config %s: %s\n", entry.key.c_str(), error.c_str());
+     }
+-    g_configOverrides.clear();
++    g_configOverrides.Clear();
+ }
+ 
+ } // namespace RTXDebug::Remix
+diff --git a/source/render_policy.h b/source/render_policy.h
+index 4376755d960ff9068f30211ba85a7d7711525c28..3d77a60c87e034a67f0c22e56a8c54821922c0f6 100644
+--- a/source/render_policy.h
++++ b/source/render_policy.h
+@@ -16,6 +16,16 @@ inline bool IsRenderingOption(std::string_view key) {
+     return true;
+ }
+ 
++// A Remix option's value: one line of plain text, without a control character or a quotation mark. The runtime keeps it
++// as one line of a settings file, and the RTX fixes ask the same of every value from Lua (the native loader's ADR 0454).
++inline bool IsPlainValue(std::string_view value) {
++    for (char c : value) {
++        const auto byte = static_cast<unsigned char>(c);
++        if (byte < 0x20 || byte == 0x7F || c == '"') return false;
++    }
++    return true;
++}
++
+ inline bool CanConfigureRendering(bool mainThread, bool closing, bool clientRealm, bool remixApi) {
+     return mainThread && !closing && clientRealm && remixApi;
+ }
+diff --git a/tests/ledger_test.cpp b/tests/ledger_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e59c6d1732e1b41730eb503b0d6931b7ceadd75f
+--- /dev/null
++++ b/tests/ledger_test.cpp
+@@ -0,0 +1,65 @@
++// The list of what the module changed (source/ledger.h, the native loader's ADR 0454): Lua may come back into the module
++// while an entry is applied, listed or restored, and change the list. Builds alone:
++//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG tests/ledger_test.cpp
++#include "../source/ledger.h"
++
++#include <functional>
++#include <iostream>
++#include <string>
++
++namespace {
++
++int g_failures = 0;
++void Expect(bool condition, const char* what) {
++    if (condition) return;
++    std::cout << "FAIL: " << what << "\n";
++    ++g_failures;
++}
++
++struct Entry {
++    std::string key, value, restore;
++};
++RTXDebug::Ledger<Entry> g_ledger;
++
++// The module's own way of setting and restoring, over an apply() that runs `lua` first.
++void Set(const std::string& key, const std::string& value, const std::function<void()>& lua = {}) {
++    if (lua) lua();
++    const auto existing = g_ledger.Find(key);
++    g_ledger.Put({key, value, existing ? existing->restore : "baseline"});
++}
++bool Restore(const std::string& key, const std::function<void()>& lua = {}) {
++    const auto entry = g_ledger.Find(key);
++    if (!entry) return false;
++    if (lua) lua();
++    g_ledger.Forget(entry->key);
++    return entry->restore == "baseline";
++}
++
++} // namespace
++
++int main() {
++    Expect(!g_ledger.Find("a") && g_ledger.Size() == 0, "an empty ledger");
++    Set("a", "1");
++    Set("a", "2", [] { for (int i = 0; i < 100; ++i) Set("inside" + std::to_string(i), "x"); });
++    Expect(g_ledger.Find("a")->value == "2" && g_ledger.Size() == 101, "an entry set while the list grew");
++    Expect(Restore("a", [] { for (int i = 0; i < 99; ++i) Restore("inside" + std::to_string(i)); }), "a restore");
++    Expect(!g_ledger.Find("a") && g_ledger.Find("inside99") && g_ledger.Size() == 1, "only the restored entries went");
++    Expect(!Restore("a"), "an entry that is gone");
++    Set("b", "1");
++    Set("c", "1");
++    std::string order;
++    for (const Entry& entry : g_ledger.TakeNewestFirst()) {
++        order += entry.key + ' ';
++        Set("late", "x");  // what is changed meanwhile is a new entry, not lost and not undone twice
++    }
++    Expect(order == "c b inside99 ", "undone newest first");
++    Expect(g_ledger.Size() == 1 && g_ledger.Find("late"), "what came in meanwhile stays recorded");
++    for (const Entry& entry : g_ledger.All()) {
++        g_ledger.Clear();
++        Expect(entry.key == "late", "a listing is a copy");
++    }
++    Expect(g_ledger.Size() == 0, "cleared");
++    if (g_failures) return 1;
++    std::cout << "Ledger tests passed\n";
++    return 0;
++}
+diff --git a/tests/render_policy_test.cpp b/tests/render_policy_test.cpp
+index d862a6b8c2c3e3404b55d595a0c25962b1d18cc0..a4a2835d401c1f23c5c4afa11d310cb383b9ba40 100644
+--- a/tests/render_policy_test.cpp
++++ b/tests/render_policy_test.cpp
+@@ -40,6 +40,12 @@ int main() {
+     Expect(!CanSetConfig(false, false, "rtx.pathMaxBounces"), "no gate, no write");
+     Expect(CanSetConfig(true, false, "existing_single_player_option"), "the developer gate passes any call");
+ 
++    // ADR 0454: a value is one line of plain text, whichever way it goes in.
++    for (const auto value : {"", "1", "True", "0.5, 0.25", "0x1, -0x2", "A1:1,1,1;A2:1,1,1", "a folder\\file.dds"})
++        Expect(IsPlainValue(value), "a plain value");
++    for (const auto value : {"1\n2", "1\r2", "1\t2", "\n", "1\x7F", "1\x01", "\"1\""})
++        Expect(!IsPlainValue(value), "a value with a control character or a quotation mark");
++
+     // ADR 0237: where a Remix option write goes. The regression: SetDebugView behind the developer
+     // gate reached RemixConfig.SetConfigVariable, whose list (ADR 0234) refuses debug views, so the
+     // view never changed. Behind that gate the module writes through the Remix API.

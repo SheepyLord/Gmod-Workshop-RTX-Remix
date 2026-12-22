@@ -1,6 +1,7 @@
 # 0361. Reload map remasters from the menu bar
 
-- Status: Proposed on `codex/rtx-nova-compatibility`, 2026-12-05.
+- Status: Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05 on
+  `codex/rtx-nova-compatibility`.
 - Follows [ADR 0360](0360-rtx-debug-probes-are-single-player-only.md).
 
 ## Context

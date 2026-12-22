@@ -26,8 +26,11 @@ start-up stall notice and the imported characters' PBR progress; the hint's noti
 
 The schema-1 loader status must report active RTX, a selected performance-tier adapter, NVIDIA's
 vendor id (`4318`) and `non_nvidia = false`. Only recognized RTX 20/30/40/50 model names qualify.
-DLSS-G is suggested only for an RTX 40/50 with a positive live capability flag. RTX 20/30 can receive
-FSR 3 advice when its live capability flag is true. A file-only getter is never consulted.
+DLSS-G is suggested only for an RTX 40/50 with a positive live capability flag. Advice to choose FSR 3 frame
+generation (RTX 20/30, when its live capability flag is true) is paused, `FSR_ADVICE = false`: an RTX 3060 lost its
+device with it (GitHub issue 49, [ADR 0452](../../../../../docs/decisions/0452-fsr-frame-generation-by-fidelityfxs-rules.md)).
+Those cards still get the DLSS upscaling advice. Set it to `true` once a player on such a card confirms the fix. A
+file-only getter is never consulted.
 
 ## Live snapshot contract
 
@@ -64,7 +67,7 @@ suppress the hint, and DATA/JSON/native read errors never interrupt the game.
 
 One `notification.AddLegacy(..., NOTIFY_HINT, 18)` with three short lines and sandbox's water-drip
 hint sound is emitted. Wording distinguishes upscaling off, frame generation off and both, with
-DLSS-G/FSR 3 advice chosen by capabilities. All five messages and the checkbox are in all six catalogs.
+DLSS-G/FSR 3 advice chosen by capabilities (FSR 3's paused, above). All five messages and the checkbox are in all six catalogs.
 The file writes no Remix option, `user.conf` or other settings file. No exit code; runs as game Lua.
 
 Tests: [QoL harness](../../../../../tools/tests/companion_qol_harness.lua.md) and

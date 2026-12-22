@@ -1,9 +1,9 @@
 # model_names.py
 
 The **naming rule** as code (the user, 2026-11-08): a model's recorded name is the character's own
-name only, as the user uses it (`Chisa`, `Guinaifen`, `Alf`, `March 7th`), with no game or franchise
-tag (鸣潮, 星穹铁道, 原神, HSR, WuWa, Genshin, `[Arknights]`), no version, build or edition tag (`2.0`,
-`v1.2`, `Ver.3`, `合体7`), no author or uploader tag (`by_mobius`, `Tda式`) and no rating or format tag
+name only, as the user uses it, with no game or franchise tag
+(鸣潮, 星穹铁道, 原神, HSR, WuWa, Genshin, `[Arknights]`), no version, build or edition tag (`2.0`,
+`v1.2`, `Ver.3`, `合体7`), no author or uploader tag (`by_<author>`, `Tda式`) and no rating or format tag
 (`R18`, `NSFW`, `MMD`, `PMX`).
 
 This file is a byte-identical copy of `workshop-content-pack/scripts/model_names.py`, kept here so this
@@ -18,10 +18,10 @@ run with exit 1 and the reason on stderr, before anything is written.
 
 ```python
 import model_names
-model_names.find("阿芙2.0", "name")      # ["version or edition tag '2.0'"]
-model_names.find("pbr_alf_2_0", "slug")    # ["version tag '2_0'"]
-model_names.strip("阿芙2.0")                # "阿芙": rpai makes its model key from this
-model_names.refusal("--character name", "Robin")   # None: clean
+model_names.find("安娜2.0", "name")       # ["version or edition tag '2.0'"]
+model_names.find("pbr_anna_2_0", "slug")   # ["version tag '2_0'"]
+model_names.strip("安娜2.0")                # "安娜": rpai makes its model key from this
+model_names.refusal("--character name", "Anna")   # None: clean
 ```
 
 Kinds: `name` (display names; also refuses pack words such as RTX or PBR), `title` (titles, labels,

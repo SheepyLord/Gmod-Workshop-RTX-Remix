@@ -7,13 +7,13 @@ regenerating or reading textures. Uses only Python's standard library and the bu
 
 ```powershell
 # Work on a staged copy. Preview first; omit --dry-run to apply.
-python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_robin --value 15 --dry-run
+python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_<name> --value 15 --dry-run
 
 # rpai's tuned ratio on each material's own fallback, so different atlas normalisations stay.
-python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_robin --multiplier 25
+python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_<name> --multiplier 25
 
 # Explicitly opt out on supporting runtimes; older runtimes already use the unchanged fallback.
-python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_robin --value 0
+python skills/mmd-remix-pbr/scripts/set_adaptive_emission.py --mod out/pbr_<name> --value 0
 ```
 
 Pass exactly one mode:

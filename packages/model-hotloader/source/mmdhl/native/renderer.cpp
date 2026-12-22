@@ -410,7 +410,9 @@ void setupSourceLighting(float x,float y,float z){
     std::memcpy(lastSourceLights.data(),lights,sizeof(lights));lastSourceLightCount=count;lastSourceLightOrigin=center;
 }
 namespace {
-struct SourceShadow {World* host;int entity;uint64_t instance;std::vector<std::string> materials;float alpha;std::vector<std::pair<std::string,std::vector<unsigned>>> groups;};
+// groups is shared: a draw reads its own while Lua, which its materials can run, may take the shadow away.
+using ShadowGroups=std::vector<std::pair<std::string,std::vector<unsigned>>>;
+struct SourceShadow {World* host;int entity;uint64_t instance;std::vector<std::string> materials;float alpha;std::shared_ptr<const ShadowGroups> groups;};
 std::map<IClientRenderable*,SourceShadow> sourceShadows;
 using ShadowSetup=matrix3x4_t*(*)(void*,IClientRenderable*,int,int,void*,matrix3x4_t*);
 using ShadowDraw=void(*)(void*,IClientRenderable*,const void*,matrix3x4_t*);
@@ -469,9 +471,9 @@ void registerSourceShadow(int entity,uint64_t instance,const std::vector<std::st
         // emits one engine warning per draw, causing severe frame-time spikes.
         if(found&&original->GetType()!=MATERIAL_VAR_TYPE_MATERIAL){auto source=sourceMaterial(original->GetStringValue(),"Model textures");if(!source||source->IsErrorMaterial())throw std::runtime_error("Shadow source material unavailable");original->SetMaterialValue(source);}
     }
-    installSourceShadows();SourceShadow binding{&world(),entity,instance,names,alpha,{}};
-    for(size_t i=0;i<names.size();i++){auto group=std::find_if(binding.groups.begin(),binding.groups.end(),[&](const auto& g){return g.first==names[i];});if(group==binding.groups.end()){binding.groups.push_back({names[i],{}});group=binding.groups.end()-1;}group->second.push_back(unsigned(i));}
-    sourceShadows[renderable]=std::move(binding);
+    ShadowGroups groups;
+    for(size_t i=0;i<names.size();i++){auto group=std::find_if(groups.begin(),groups.end(),[&](const auto& g){return g.first==names[i];});if(group==groups.end()){groups.push_back({names[i],{}});group=groups.end()-1;}group->second.push_back(unsigned(i));}
+    installSourceShadows();sourceShadows[renderable]=SourceShadow{&world(),entity,instance,names,alpha,std::make_shared<const ShadowGroups>(std::move(groups))};
 }
 void removeSourceShadow(int entity){for(auto i=sourceShadows.begin();i!=sourceShadows.end();)if(i->second.entity==entity)i=sourceShadows.erase(i);else ++i;if(sourceShadows.empty())shutdownSourceShadows();}
 void shutdownSourceShadows(){
@@ -752,6 +754,8 @@ static void executeJob(const DrawJob& job){
     for(auto& item:job.items)executeItem(job,item,item.parts);
 }
 static void drawPrepared(Instance& instance,bool edges,RenderTint tint,bool shadow,float alphaScale,const std::function<void(DrawJob&)>& fill){
+    // Finding and binding the materials can run Lua, which may remove the instance: it stays until this returns.
+    DrawScope drawing;
     applyGpuFailures(instance);
     auto job=std::make_shared<DrawJob>();
     {Measure time{prepareMs};if(!prepareDraw(instance,*job,edges,tint))return;job->shadow=shadow;job->alphaScale=alphaScale;fill(*job);}
@@ -775,13 +779,14 @@ void shadowDraw(void* self,IClientRenderable* renderable,const void* info,matrix
     auto at=sourceShadows.find(renderable);if(at==sourceShadows.end()){originalShadowDraw(self,renderable,info,custom);return;}
     if(renderSuspended)return;
     try{
-        auto& binding=at->second;WorldScope realm(binding.host);auto found=world().instances.find(binding.instance);if(found==world().instances.end())return;auto& instance=*found->second;
+        const auto& binding=at->second;WorldScope realm(binding.host);auto found=world().instances.find(binding.instance);if(found==world().instances.end())return;auto& instance=*found->second;
         if(binding.alpha<=0)return;
+        const auto groups=binding.groups;
         // Parts sharing a shadow material draw in one bind; parts whose alpha
         // differs split into sub-groups. The depth-only pass has no order and
         // no per-part colour. The binding's alpha scales each bind where it runs.
         drawPrepared(instance,false,{},true,binding.alpha,[&](DrawJob& job){
-            for(auto& [name,members]:binding.groups){
+            for(auto& [name,members]:*groups){
                 std::vector<std::pair<int,unsigned>> keyed;keyed.reserve(members.size());
                 for(auto part:members){float alpha=part<job.snapshot->materials.size()?job.snapshot->materials[part].alpha:1.f;keyed.push_back({int(std::lround(std::clamp(alpha,0.f,1.f)*255)),part});}
                 std::sort(keyed.begin(),keyed.end());

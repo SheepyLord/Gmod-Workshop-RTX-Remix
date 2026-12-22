@@ -56,15 +56,33 @@ struct World::Impl {
         dynamics.getSolverInfo().m_solverMode&=~SOLVER_RANDMIZE_ORDER;
     }
 };
+// What a running draw keeps (DrawScope): per thread, as the world a realm's calls are bound to is.
+namespace {
+struct Retired {unsigned drawing=0;std::vector<std::unique_ptr<Instance>> instances;std::vector<std::unique_ptr<World>> worlds;};
+Retired& retired(){static thread_local Retired kept;return kept;}
+}
+static thread_local World* boundWorld=nullptr;
 World::World():impl(std::make_unique<Impl>(this)){initializeBulletScheduler();}
-World::~World(){clear();}
+World::~World(){
+    // Its own instances go before it does, those a running draw keeps included.
+    auto& kept=retired().instances;
+    for(size_t i=0;i<kept.size();)if(kept[i]->owner==this){auto gone=std::move(kept[i]);kept.erase(kept.begin()+std::ptrdiff_t(i));}else ++i;
+    endGrab();instances.clear();clear();
+    if(boundWorld==this)boundWorld=nullptr;
+}
 btSoftRigidDynamicsWorld& World::dynamics(){return impl->dynamics;}
 static std::unique_ptr<World> singleton;
-static thread_local World* boundWorld=nullptr;
 WorldScope::WorldScope(World* value):previous(boundWorld){boundWorld=value;}
 WorldScope::~WorldScope(){boundWorld=previous;}
 World& world(){if(boundWorld)return *boundWorld;if(!singleton)singleton=std::make_unique<World>();return *singleton;}
 void shutdownWorld(){singleton.reset();}
+DrawScope::DrawScope(){++retired().drawing;}
+DrawScope::~DrawScope(){
+    auto& kept=retired();if(--kept.drawing)return;
+    // An instance's world outlives it.
+    auto worlds=std::move(kept.worlds);auto instances=std::move(kept.instances);kept.worlds.clear();kept.instances.clear();
+}
+void retireWorld(std::unique_ptr<World> gone){if(gone&&retired().drawing)retired().worlds.push_back(std::move(gone));}
 // Counted per realm: file access asks whether this process also runs the server
 // (single player or listen host), which a remote server's client scripts cannot change.
 static std::atomic<unsigned> clientRealms=0,serverRealms=0;
@@ -74,8 +92,13 @@ void releaseRuntimeRealm(bool server){auto& count=server?serverRealms:clientReal
 bool localServerRealm(){return serverRealms.load()>0;}
 uint64_t World::create(std::shared_ptr<Model> m,const Json& options){auto id=next++;auto p=std::make_unique<Instance>(*this,std::move(m),id,options);instances.emplace(id,std::move(p));return id;}
 Instance& World::get(uint64_t id){auto it=instances.find(id);if(it==instances.end())throw std::runtime_error("Expired instance handle");return *it->second;}
-void World::remove(uint64_t id){if(impl->grabInstance==id)endGrab();instances.erase(id);}
-void World::clear(){endGrab();instances.clear();for(auto& [id,m]:mirrors)dynamics().removeRigidBody(m->body.get());mirrors.clear();accumulator=time=0;}
+void World::remove(uint64_t id){
+    if(impl->grabInstance==id)endGrab();
+    auto it=instances.find(id);if(it==instances.end())return;
+    auto gone=std::move(it->second);instances.erase(it);
+    if(retired().drawing)retired().instances.push_back(std::move(gone));
+}
+void World::clear(){endGrab();if(retired().drawing)for(auto& [id,p]:instances)retired().instances.push_back(std::move(p));instances.clear();for(auto& [id,m]:mirrors)dynamics().removeRigidBody(m->body.get());mirrors.clear();accumulator=time=0;}
 void World::captureBefore(){for(auto& [id,m]:mirrors)if(m->body->getInvMass()>0){
     m->beforeLinear=m->body->getLinearVelocity();m->beforeAngular=m->body->getAngularVelocity();
     // Locked axes have zero inverse inertia. Inverting that singular tensor

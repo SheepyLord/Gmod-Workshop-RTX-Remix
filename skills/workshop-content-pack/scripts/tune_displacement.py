@@ -1,7 +1,7 @@
 """Tone down a mod's parallax displacement: none on model and decal textures, a cap on world textures.
 
     python -I tune_displacement.py --mod <mod folder> --source <map item> [--source <*_dir.vpk> ...]
-        [--world-max 0.008] [--cache FILE] [--json FILE] [--dry-run]
+        [--world-max 0.008] [--json FILE] [--dry-run]
 
 Remix draws a material with a height map and `displace_in` > 0 with parallax occlusion mapping: the
 surface looks `displace_in` x one texture repeat deep. Third-party mods often set one depth for every

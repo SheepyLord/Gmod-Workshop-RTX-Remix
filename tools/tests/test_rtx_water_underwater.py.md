@@ -10,7 +10,8 @@ the water the native core gives Remix the water material as the camera's medium.
   function, no running core.
 - `UnderwaterCameraRecordTests`: `tools/ci/pins.json` lists `rtxwater-camera-medium.patch` last and both module builds
   in `packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/builds.json` record it, the patched and shared
-  trees, the fixes tree they were built on and the size and SHA-256 the fixes part indexes; the patch sends
+  trees, the headers and the project file they were built with (the fixes' own `source` tree goes into nothing of RTX
+  Water and may differ) and the size and SHA-256 the fixes part indexes; the patch sends
   `SetCameraMediumMaterial` from a render-thread job queued with the material's, clears the medium before the material
   is destroyed, registers `SetCameraInWater`, reports `cameraInWater` and Version 5, and changes only the core's
   `rtxwater.cpp` and `README.md`; `cl_native.lua` tells the core from `util.PointContents(EyePos())` and the switch,

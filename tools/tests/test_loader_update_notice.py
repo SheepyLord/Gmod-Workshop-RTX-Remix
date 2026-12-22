@@ -80,6 +80,9 @@ class LoaderUpdateNoticeMenuTests(unittest.TestCase):
     def test_with_automatic_installs_off_the_box_offers_install(self):
         self.run_case('manual')
 
+    def test_choices_that_cannot_be_read_install_nothing_by_themselves(self):
+        self.run_case('unreadable')
+
     def test_dont_install_withdraws_a_waiting_approval(self):
         self.run_case('pending')
 

@@ -5,6 +5,8 @@ alone builds it ([ADR 0033](../docs/decisions/0033-one-repository-package-inputs
 [`tools/workshop.json`](../tools/workshop.json) names the parts; each reads its folder here, unpacked
 into `out\inputs\<part>\` by [`tools/inputs.py`](../tools/inputs.py.md).
 
+The repository is public (the user made it so by 2026-11-06): everything here is published with it.
+
 ```powershell
 git lfs pull                                   # the binaries (a clone without LFS has pointers only)
 python tools\inputs.py verify                  # packages\ against the indexes
@@ -61,33 +63,40 @@ builds and work trees that never ship.
 A part changes only by an import here, reviewed and committed like code. A commit on `main` publishes
 whatever `packages\` holds (AGENTS.md rule 5), so import on a branch, build, and compare first.
 
-1. Build the part once from its new source with its packager, as before, into `out\tmp\import\<part>`:
-   the packager's `<out>.inventory.txt` lists every source file it used.
-2. Import exactly those, each source folder mapped to its place in the part; `--prune` drops files the
-   new version no longer has:
+The parts are edited here since 2026-10-30. Import only the files that change: never a whole part from its old
+repository, and never with `--prune`. In `fixes` that would drop the delivered loader update (`loader\`), the signed
+recipes (`recipes\`) and this repository's own modules, and bring back October's Lua.
+
+1. Change the file, or build it:
+   - A text file of the part: edit it in place, under `packages\<part>`.
+   - A module of the RTX fixes, RTX Water, the debug module or the material editor's bridge:
+     [`tools\ci\build_modules.ps1`](../tools/ci/build_modules.ps1.md) builds it into `out\ci\built\<part>`.
+   - The runtime: [`runtime\build_runtime.ps1`](../runtime/build_runtime.ps1.md) builds and imports it.
+   - This repository's own modules: [`repo_builds.py refresh`](#this-repositorys-own-modules).
+   - The delivered loader update, `fixes\loader\`: `python tools\loader_update_release.py import`
+     ([how](../tools/loader_update_release.py.md)).
+2. Import each changed file by name; the index keeps every other file as it is:
 
    ```powershell
-   # The RTX fixes, from their repository and the modules of their build:
-   python tools\package_fixes.py --repo <fixes repo> --modules-from <build>\lua\bin --with-debug-module --out out\tmp\import\fixes --force
-   python tools\inputs.py import fixes --inventory out\tmp\import\fixes.inventory.txt `
-       --root "<fixes repo>=" --root "<build>\lua\bin=modules" `
-       --file "<fixes repo>\garrysmod\garrysmod\cfg\autoexec.cfg=garrysmod/garrysmod/cfg/autoexec.cfg" --prune
-   # A content add-on (the folder keeps its name: it is the add-on's name in the game):
-   python tools\package_content.py --id character-motion-importer --requires-remix --addon <repo>\mmd_vmd_npc --out out\tmp\import\cmi --force
-   python tools\inputs.py import character-motion-importer --inventory out\tmp\import\cmi.inventory.txt --root "<repo>\mmd_vmd_npc=mmd_vmd_npc" --prune
-   # One file, such as a newly built runtime (runtime\build_runtime.ps1 does this itself):
-   python tools\inputs.py import runtime --file "<fork build>\src\d3d9\d3d9.dll=files/d3d9.dll"
+   # A text file edited in place:
+   python tools\inputs.py import fixes --file "packages\fixes\<path>=<path>"
+   # A module built by build_modules.ps1:
+   python tools\inputs.py import fixes --file "out\ci\built\fixes\modules\<module>.dll=modules/<module>.dll"
    ```
 
-   Sources inside this repository (the companion) are skipped: the build takes them from here.
+   One import at a time: two at once can lose an index entry.
 3. `python tools\inputs.py verify`, `python tools\build_package.py --compare out\workshop\published.json`
-   (it tells whether the content changed), then commit `packages\<part>` with what changed and why.
+   (it tells whether the content changed), then commit `packages\<part>` with what changed and why. After a change
+   to a Remix layer (`runtime/layers/*.conf`), also `python -I tools\remix_layer_options.py --tree <patched runtime
+   tree>` ([remix_layer_options.py](../tools/remix_layer_options.py.md)): the runtime ignores a key it does not have.
 
 ### This repository's own modules
 
-`fixes\modules\gmsv_nlrtxclient_win64.dll` (from `loader/client` and `nl_core`) and
-`glass\bin\gmcl_nlglass_win64.dll` (from `glass/native` and Jolt) are compiled from this repository, so
-their copies here must be what its sources build now: R20-Q found the client module still the build of
+Seven modules are compiled from this repository alone: `fixes\modules\gmsv_nlrtxclient_win64.dll` (from
+`loader/client`), `fixes\modules\gmcl_nlengineguard_win64.dll` and `gmsv_nlengineguard_win64.dll` (`engine_guard`),
+`glass\bin\gmcl_nlglass_win64.dll` (`glass/native`), `load-accelerator\bin\gmcl_nlfsaccel_win64.dll` and
+`gmsv_nlfsaccel_win64.dll` (`fs_accel`) and `vr\bin\gmcl_nlvr_win64.dll` (`vr/native`). Their copies here must be
+what its sources build now: R20-Q found the client module still the build of
 round R4, rejecting R6's configuration, in every local package since R6. Each one's entry in
 [`tools/ci/pins.json`](../tools/ci/pins.json) `repository_builds` declares its sources and records the
 SHA-256 of the stored copy and of each source when it was built (`packaged`), and
@@ -101,21 +110,21 @@ python tools\ci\repo_builds.py refresh    # build, check what the build read, co
 ```
 
 It imports (one module per `inputs.py import`) only a build that is another image than the stored copy,
-apart from what every link changes; otherwise it records the sources and adds nothing to Git LFS. A
-whole-part import of `fixes` with `--prune` under `modules` must keep the client module, or the check
-fails.
+apart from what every link changes; otherwise it records the sources and adds nothing to Git LFS. The check
+fails when one of the seven is missing from its part.
 
-The one-time move into this folder (2026-10-30) imported every part this way from the sources above;
+The one-time move into this folder (2026-10-30) imported every part whole from the sources above;
 the build from here reproduced the published package byte for byte (the same content digest,
 [RESEARCH.md](../docs/RESEARCH.md) section 30).
 
 ## Size and Git LFS
 
-The parts hold 1.8 GB and are stored in 0.6 GB (the runtime 1.23 GB in 0.41 GB: LZMA takes
-`d3d9.dll` to 17 %). GitHub Free and Pro include 10 GiB of LFS storage and 10 GiB of downloads a
-month, and GitHub Actions' downloads count too. An LFS object stays stored once pushed, so a new
-`d3d9.dll` costs about 62 MB of the storage for good; the package workflow caches the LFS objects, so a
-run downloads only those it has not seen.
+On 2026-12-21 the parts held 3.55 GB, stored in 1.47 GB (the runtime 1.64 GB in 0.48 GB: LZMA takes
+`d3d9.dll` to 14.5 %); `python tools\inputs.py list` prints today's sizes. GitHub Free and Pro include
+10 GiB of LFS storage and 10 GiB of downloads a month, and GitHub Actions' downloads count too: a fresh
+clone downloads 1.47 GB. An LFS object stays stored once pushed, so a new `d3d9.dll` costs about 93 MB of
+the storage for good. The pushed branches and tags held 5.55 GiB of the 10 on that day. The package
+workflow caches the LFS objects, so a run downloads only those it has not seen.
 
 ## Localized interfaces
 

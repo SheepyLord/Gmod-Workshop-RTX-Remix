@@ -20,8 +20,14 @@ every package input is changed ([inputs.py](inputs.py.md)), and compare the pack
 python tools\remix_defaults.py packages\runtime\layers\classic_remix_defaults.conf --out out\layers\classic_remix_defaults.conf
 python tools\inputs.py import runtime --file "out\layers\classic_remix_defaults.conf=layers/classic_remix_defaults.conf"
 python tools\inputs.py verify
+python -I tools\remix_layer_options.py --tree <patched runtime tree>
 python tools\build_package.py --compare out\workshop\published.json
 ```
+
+**Do not skip the fourth line.** A key the runtime does not declare is ignored, and no test notices: they pin the
+layer's bytes without a runtime source. [`remix_layer_options.py`](remix_layer_options.py.md) names such a key. Every
+runtime build runs it too, but a layer changed between two runtime builds would be published before the next one.
+`<patched runtime tree>` is the worktree `runtime\build_runtime.ps1` builds; nothing has to be compiled.
 
 The runtime part's packager reads the layer from `out\inputs\runtime\layers\`
 ([`tools/workshop.json`](workshop.json)), as one `--dxvk-conf` of
@@ -59,6 +65,20 @@ that install has at start-up (apart from the pinned options below).
   - path bounces (`PATH_BOUNCES`): `rtx.pathMinBounces = 1`, `rtx.pathMaxBounces = 12`
     ([ADR 0051](../docs/decisions/0051-path-bounce-defaults.md));
   - Source eyes (`EYES`): `rtx.eye.enable = True` (ADR 0220).
+- **Inert options** (`INERT`) are left out whatever the files say: the 15 options no runtime of this package declares
+  ([ADR 0447](../docs/decisions/0447-classic-options-no-runtime-reads.md), R2). The classic install's own runtime
+  ignored them too when R2 measured it on 2026-10-29, so they did not shape that picture:
+  - from the RTX fixes' stock `dxvk.conf`, written for NVIDIA's Remix: `rtx.autoExposure.evMinValue`, `evMaxValue`,
+    `useExposureCompensation` and `exposureWeightCurve0`, `1`, `3` and `4`; `rtx.localtonemap.boostLocalContrast`,
+    `exposure`, `exposurePreferenceSigma` and `highlights`; `rtx.tonemap.finalizeWithACES`; `rtx.bloom.sigma` and
+    `rtx.bloom.intensity`. The gmod fork replaced that auto exposure, local tonemapper and ACES finish on
+    2026-06-21, and NVIDIA that bloom on 2024-06-10;
+  - `rtx.occluderTextures`, the sky-occluder category of another branch's nightly runtime. The classic install ran
+    one that had it until 2026-10-25, with one texture in the list.
+
+  Kept, a later runtime that declared one of these names again would start using values the classic install no longer
+  used. [`remix_layer_options.py`](remix_layer_options.py.md) checks at each runtime build that every key of every
+  layer is an option the runtime declares.
 
 ## Output
 

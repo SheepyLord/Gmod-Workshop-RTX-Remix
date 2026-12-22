@@ -39,16 +39,20 @@ OPTIONS = {
     'rtx.atmosphere.starMapNebulaTexture': ('std::string', None, 'rtx_atmosphere.h:540-542'),
 }
 
-# These are baseline layers, not R6 tiers. Classic contains 15 obsolete keys absent from the
-# patched source (old exposure/localtonemap/bloom options, occluderTextures, finalizeWithACES).
-# Preserve its accepted high-tier bytes instead of pretending those keys are runtime options.
-# Every *.conf is scanned; any other layer must pass OPTIONS, so a new file cannot bypass it.
+# These are baseline layers, not R6 tiers. Preserve the classic layer's accepted high-tier bytes rather than
+# pinning the types of its 213 options here. Every *.conf is scanned; any other layer must pass OPTIONS, so a new
+# file cannot bypass it.
 # ADR 0220 (2026-11-14) reviewed the classic layer's change: one header line and rtx.eye.enable = True, pinned by
 # tools/remix_defaults.py (EYES); no other option changed.
 # ADR 0393 (2026-12-12, GitHub issues 39 and 40) added rtx.playerModel.horizontalDetectionDistance and
 # verticalDetectionDistance = 1000000 at the end, pinned by tools/remix_defaults.py (PLAYER_DETECTION); nothing else.
+# ADR 0447 (2026-12-21, R2) left out the 15 keys no runtime of this package declares (old exposure, local tonemap and
+# bloom options, occluderTextures, finalizeWithACES; tools/remix_defaults.py INERT) and added one header line; the
+# classic install's own runtime ignored them too, so no effective value changed. Since then every layer's keys are
+# checked against the runtime's declarations at each runtime build (tools/remix_layer_options.py); after a layer change
+# without one, run it by hand.
 BASELINE_HASHES = {
-    'classic_remix_defaults.conf': '89e7aff9dc4c90f3821aa5f1c6c1cd6bab8523023cf1629419f24a97097de2d8',
+    'classic_remix_defaults.conf': '952ba3d522b1b8526a9060b387467447288ff694202bed837b2fc8e04345fb5f',
     'compiler_threads.conf': 'fdb168ee65505699c13d8f8396825dc22e38666cf9f2864c5026677ce9f1ebb0',
 }
 
@@ -103,7 +107,9 @@ class RuntimeTierTests(unittest.TestCase):
                 self.assertTrue(pairs)
                 if path.name in BASELINE_HASHES:
                     self.assertEqual(hashlib.sha256(data).hexdigest(), BASELINE_HASHES[path.name],
-                                     'baseline changed; review its options rather than silently exempting new keys')
+                                     'baseline changed: review its options rather than silently exempting new keys, and '
+                                     'run python -I tools/remix_layer_options.py --tree <patched runtime tree>, because '
+                                     'no test here knows which options the runtime declares (ADR 0447)')
                 else:
                     used.update(validate_tier(data.decode('utf-8')))
         self.assertEqual(used, set(OPTIONS))

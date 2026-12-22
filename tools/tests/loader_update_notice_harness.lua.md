@@ -10,7 +10,9 @@ luajit tools/tests/loader_update_notice_harness.lua <repo> <scenario>
 ```
 
 Scenarios: `automatic` (installs by itself, the box, the reminder's session flag, OK), `declined` (the module's list
-and the reminder's cookie), `manual` (automatic installs off: Install, Skip this version), `pending` (an approval waits;
+and the reminder's cookie), `manual` (automatic installs off: Install, Skip this version), `unreadable` (choices the
+module cannot tell, or says nothing about: the offer, nothing by itself, a choice that is not saved said on the console,
+ADR 0454), `pending` (an approval waits;
 Don't install withdraws and declines), `dont_while_preparing` (the withdrawal waits for the consent), `failed` (the
 loader's sentence and Review update), `not_eligible`, `choice` (the tick), `language` (a catalog; a version without
 lines), `preview` (the screenshot command: the box whatever the start decided, nothing installed or stored).

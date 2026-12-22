@@ -61,7 +61,10 @@ class UnderwaterCameraRecordTests(unittest.TestCase):
                 self.assertEqual(delivery['patches'], patches)
                 self.assertEqual(delivery['patched_tree'], PINS['fixes']['rtxwater_tree'])
                 self.assertEqual(delivery['shared_open_tree'], PINS['fixes']['rtxwater_tree'])
-                self.assertEqual(delivery['fixes_tree'], PINS['fixes']['patched_tree'])
+                # RTX Water compiles source/rtx_water, the Remix API's headers under public/ and premake5.lua. The fixes'
+                # own source/ lies beside it and goes into nothing: it may change without a new build of RTX Water.
+                for part in ('public', 'premake5.lua'):
+                    self.assertEqual(delivery['fixes_tree'][part], PINS['fixes']['patched_tree'][part])
                 entry = index[delivery['path']]
                 self.assertEqual((entry['size'], entry['sha256']), (delivery['size'], delivery['sha256']))
 

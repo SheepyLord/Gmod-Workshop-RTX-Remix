@@ -2,7 +2,7 @@
 
 A Wuthering Waves character folder holds the game's textures (``Textures/T_<...>Md<5 digits><Part>_D``
 and its family) beside a PMX whose sheets are the modeller's copies of the ``_D`` maps: unchanged,
-upscaled, edited, or two families laid side by side in one atlas (Denia's ``Down01_D`` is 4096 x 2048,
+upscaled, edited, or two families laid side by side in one atlas (one ``Down01_D`` is 4096 x 2048,
 the game's ``Down01_D`` and ``Down02_D`` left and right). The game's material instances (``Materials/
 MI_*.json``) name the maps:
 
@@ -82,7 +82,16 @@ def families(game: Path) -> dict[str, dict]:
         if not m:
             continue
         stem = m.group(1)
-        members = {kind: by_name.get(f"{stem}_{kind}.png") for kind in ("n", "fx", "ftm", "rgid")}
+        members = {}
+        for kind in ("n", "fx", "ftm", "rgid"):
+            path_kind = by_name.get(f"{stem}_{kind}.png")
+            # A part's colour variants share its maps: Up01_D and Up02_D draw Up_N, and Up_Switch_D draws Up_N
+            # (2026-12-01: without this two characters' outfits found no maps).
+            for base in (re.sub(r"\d+$", "", stem), re.sub(r"_switch$", "", stem),
+                         re.sub(r"\d+$", "", re.sub(r"_switch$", "", stem))):
+                if path_kind is None and base != stem:
+                    path_kind = by_name.get(f"{base}_{kind}.png")
+            members[kind] = path_kind
         with Image.open(path) as image:
             out[stem] = {"d": path, "thumb": thumb(image), **{k: v for k, v in members.items() if v}}
     return out
@@ -116,12 +125,20 @@ def match_sheet(sheet: Image.Image, fams: dict[str, dict], min_corr: float, max_
     return (best[1], best[2]) if best else ((1, 1), [])
 
 
-def load_n(path: Path, size: tuple[int, int]) -> dict[str, np.ndarray]:
+def load_rgba(path: Path, size: tuple[int, int]) -> np.ndarray:
+    """An RGBA map at ``size`` as float 0-1, each channel resized on its own: Pillow resizes RGBA premultiplied by
+    alpha, which zeroes the colour where alpha is 0 and scales it elsewhere, and a game map's alpha is data (the
+    roughness of _N, the outline mask of _FTM), not coverage (2026-12-01: a 4096 sheet over a 2048 _N got its
+    normal scaled by its roughness)."""
     with Image.open(path) as image:
-        rgba = image.convert("RGBA")
-        if rgba.size != size:
-            rgba = rgba.resize(size, Image.BILINEAR)
-        a = np.asarray(rgba, np.float32) / 255
+        a = np.asarray(image.convert("RGBA"), np.float32) / 255
+    if a.shape[1::-1] != tuple(size):
+        a = np.dstack([np.asarray(Image.fromarray(a[..., c], "F").resize(size, Image.BILINEAR)) for c in range(4)])
+    return a
+
+
+def load_n(path: Path, size: tuple[int, int]) -> dict[str, np.ndarray]:
+    a = load_rgba(path, size)
     x, y = a[..., 0] * 2 - 1, a[..., 1] * 2 - 1
     z = np.sqrt(np.clip(1 - x * x - y * y, 0, 1))
     return {"normal": np.dstack([a[..., 0], a[..., 1], z * 0.5 + 0.5]),
@@ -130,11 +147,7 @@ def load_n(path: Path, size: tuple[int, int]) -> dict[str, np.ndarray]:
 
 
 def load_mask(path: Path, size: tuple[int, int], channel: int) -> np.ndarray:
-    with Image.open(path) as image:
-        rgba = image.convert("RGBA")
-        if rgba.size != size:
-            rgba = rgba.resize(size, Image.BILINEAR)
-        return np.asarray(rgba, np.float32)[..., channel] / 255 > 0.5
+    return load_rgba(path, size)[..., channel] > 0.5
 
 
 def to8(x: np.ndarray) -> np.ndarray:

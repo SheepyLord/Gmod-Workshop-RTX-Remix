@@ -6,6 +6,121 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The Enhanced sky: sun dogs and the other ice halos (2026-12-21)
+
+- **Where the Enhanced sky has high ice cloud (cirrus), its crystals now draw the halos real ice makes**: the 22
+  degree ring with its red inside edge and the darker sky within it, bright sun dogs on either side of a low sun, the
+  rainbow-coloured circumzenithal arc high overhead while the sun is under 32 degrees, the circumhorizontal arc far
+  below a sun over 58 degrees, the faint 46 degree halo and parhelic circle, and the upper tangent arc that grows into
+  the circumscribed halo once the sun is above about 29 degrees; at night the same around the Moon. They follow the
+  cirrus' streaks, hide behind lower clouds, fade as the ice thickens, and show in water, glass and mirrors like the
+  rest of the sky. **Halos and sun dogs** in the Enhanced sky editor's Light and mist turns them off (0) or scales
+  them; a look's **Ice halo** still sets how strongly its own cirrus draws them. Of the built-in weathers, Partly
+  cloudy has cirrus ([ADR 0446](docs/decisions/0446-ice-halos-in-the-enhanced-sky.md)).
+
+### FSR 3 frame generation: no more freeze at a change of the resolution (GitHub issue 49, 2026-12-21)
+
+- **The game no longer freezes or crashes when you change the resolution or the window's size while FSR 3 frame
+  generation is on.** It could happen with every package that has the feature.
+- **We fixed five mistakes in how the renderer uses AMD's library**, after a player with an RTX 3060 reported that the
+  game crashed seconds after FSR 3 frame generation was switched on. We could not make that crash happen on our own
+  card, so we do not know yet whether it is gone. If you had it, please try again and tell us in the issue. (Runtime
+  patch 0149, [ADR 0452](docs/decisions/0452-fsr-frame-generation-by-fidelityfxs-rules.md).)
+- **The start-up hint no longer suggests FSR 3 frame generation to owners of RTX 20 and 30 cards** until a player with
+  such a card confirms that it is stable. It is still in the RTX Remix tab and in the Remix menu (Alt+X).
+
+### Advanced MMD Animation Player: your own music from a folder (2026-12-21)
+
+- **Your own music for a dance no longer needs the Model Hotloader, or a game you host.** Put MP3, OGG or WAV files in
+  `garrysmod/data/mmd_vmd_npc/music_import` (in Steam: right-click Garry's Mod, Manage, Browse local files; the folder
+  is there once a map has loaded with this version). In the Motion Manager, select a dance and click Choose Your
+  Music…: a window lists that folder's files; choose one and click Use for This Dance. It plays instead of the dance's
+  music on your computer only; other players hear the dance's own music. A dance that is already playing switches to it
+  at once, and Use the Dance's Music switches back. Files are copied, so you may remove them from the folder afterwards.
+  Choose a File… in the same window still opens Windows' file dialog where the motion importer's file access is there
+  ([ADR 0449](docs/decisions/0449-a-players-music-from-the-music-folder.md)).
+- **Name the files with the letters A-Z and digits.** Garry's Mod may not be able to open a file whose name has other
+  letters (a Japanese title, for example) or two dots in a row; the window then asks you to rename it. If the game can
+  play such a file from the folder, it does, and the window tells you to keep it there.
+- When a dance was paused before its music began and stayed paused past that moment, the music never started. It now
+  starts when it is due.
+- The standalone Advanced MMD Animation Player (Workshop item 3718373357) plays your own music from the folder too, and
+  has the round of 2026-12-20's fixes: music in step after a lag, Play From Frame, the actors' tags drawn on the screen.
+
+### Garry's Mod on Linux (Proton): the first map loads (GitHub issues 33 and 48, 2026-12-21)
+
+- **On Linux, the game no longer closes while the first map loads.** The Model Hotloader unpacked its characters with a
+  Windows function that Proton does not have. Under Proton it now uses code of its own. You need Proton 11 or newer, an
+  NVIDIA RTX card with NVIDIA's own driver, loader 1.1.0 or newer, and these launch options:
+  `WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%`. The steps are in the
+  [README on GitHub](README.md#linux-proton). The fix ran with Proton 11 on one computer on 10 December. This finished
+  package has not run on Linux yet, so please tell us in GitHub issue 48 how it runs on yours. There is no DLSS frame
+  generation, no NVIDIA Reflex and no Neural Radiance Cache under Proton, and AMD cards are not tested
+  ([ADR 0379](docs/decisions/0379-garrys-mod-under-proton.md)).
+- **On Windows nothing changes.** Every character still unpacks with Windows' own function. Character packs made on
+  Windows open under Proton, and packs made under Proton open on Windows; those are larger, because they are not
+  compressed.
+- GitHub's package workflow can read the package's files again (`tools/inputs.py` did not start the way the workflow
+  runs it, since 2026-12-02).
+
+### RTX Remix takes 300 MB less space (2026-12-21)
+
+- **The renderer's file is 101 MB smaller**, 540 instead of 642 MB, and your computer keeps it up to three times: in the
+  Workshop download, in the game folder, and as the previous version to go back to. Its shaders held 228 exact repeats,
+  now stored once. The picture and the speed are the same (runtime patch 0151,
+  [ADR 0456](docs/decisions/0456-shaders-with-the-same-spir-v-stored-once.md)).
+
+### Safer: what maps, add-ons and servers can do in your game (2026-12-22)
+
+- **The RTX files of a Workshop item can no longer make Windows look for files on another computer.** RTX Remix now
+  refuses such paths wherever a Remix mod can name one. Maps and packs that keep their files in their own folder, as all
+  of ours do, look the same as before (runtime patch 0150,
+  [ADR 0455](docs/decisions/0455-a-mods-files-name-no-other-computer.md)).
+- **An add-on, a map or a server can set a Remix option only to a value of the kind that option takes.** Text with
+  control characters or quotation marks is refused, and the options that hold colours or strengths for textures take
+  only such lists. The console says what was refused. Nothing in the package sends other values, and the settings you
+  chose stay as they are.
+- **A few rare crashes are closed.** While the package's native files read the map, a texture or an imported character,
+  an add-on's Lua can run in between and remove what they are reading. They now keep it until they are done.
+- **If the file with your choices about loader updates cannot be read, no update installs by itself.** The main menu
+  offers the update, and you decide.
+- Four render settings that could freeze the game at absurd values have an upper limit now, and no text setting can write a
+  second line into RTX Remix's settings file.
+- For developers: what a native function may hold while Lua runs, and the checks for it, are in
+  [ADR 0454](docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md). `check_repo.py` finds Steam account
+  ids in text files. The debug module is 0.2.3.
+
+### A missing loader file is named; the README's answers on data and disk space (2026-12-21)
+
+- **If one of the loader's two files is gone, a window in the game now tells you which one.** On Garry's Mod's default
+  branch RTX Remix needs `winmm.dll` and `wsock32.dll` in `bin\win64`. The window for a game without its loader told you
+  to put back only `winmm.dll`. RTX did not come back with that, and the window did not show again. It now names both
+  files and the missing one, in all seven languages
+  ([ADR 0459](docs/decisions/0459-the-leftovers-window-names-the-missing-loader-file.md)).
+- **The README on GitHub now says what is sent over the internet.** RTX Remix sends crash reports and usage data to
+  NVIDIA only if you allow it. The Model Hotloader sends the names in a model you import to Google Translate, unless you
+  clear that box in the import window. The loader asks GitHub for a new version when you click Check for a loader update.
+- **RTX needs about 8 GB of disk space**, not 10.5: 3.5 GB for the download, 3.5 GB in the game folder and, after an
+  update, the previous version of the files that changed. The README said twice as much for the game folder.
+- For developers: AGENTS.md, which every agent session loads, is 15 KB instead of 128 KB, and a check keeps it under
+  15 KiB.
+
+### The classic install's settings, every one accounted for (R2, 2026-12-21)
+
+- **Nothing changes in the picture.** The RTX package's Remix defaults, taken from the classic RTX install in
+  October, held 15 settings that no runtime of the package reads, and that the classic install's own runtime of that
+  time did not read either: settings of an older auto exposure, an older local tonemapper and an older bloom, and a
+  texture category of another runtime's nightly. They are left out now, so a later runtime update cannot start using
+  values the classic install no longer used. The settings in effect are the same before and after: the list "Effective
+  RtxOption values" in the runtime's log
+  ([ADR 0447](docs/decisions/0447-classic-options-no-runtime-reads.md)).
+- Every runtime build now checks that each setting in the package's Remix layers is one the runtime has
+  (`tools/remix_layer_options.py`, run by `runtime/build_runtime.ps1` before compiling), so an update that drops or
+  renames one stops the build instead of the setting being lost without a word.
+- The settings file of the low performance tier now says what Remix's low-memory mode does since the runtime update of
+  2026-12-17: a Remix mod's textures larger than 2048 pixels are used at 2048, and smaller ones are not cut. The file
+  still said that all of them lose their largest size. Only this comment changed, no setting.
+
 ### Materials from RTX Water and add-ons read as they were made (2026-12-21)
 
 - **The runtime reads the materials that RTX Water and add-ons make through the RTX fixes (the Advanced Material
@@ -2013,7 +2128,6 @@ wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validat
   stays whole. Players and NPCs are blocked the same at any value
   ([ADR 0230](docs/decisions/0230-a-dance-holds-its-last-pose-and-its-bodies-weigh-its-ragdoll.md)).
 
-
 ### Imported characters: no more black patches on skirts and sleeves (the user's report of 2026-11-16)
 
 - **Under RTX, an imported character's skirt, sleeve or top no longer shows sharp black patches when the cloth swings
@@ -2315,10 +2429,8 @@ wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validat
   ladder stick deviations straight, preserves physgun push/pull while climbing, and
   keeps hand-directed noclip flight working underwater (branch-only, awaiting approval).
 
-
 - VR test transactions can pin the PoC's official depot manifests when the field game's
   Steam revision differs, preserving complete stock verification through restoration.
-
 
 - VR review: ladders preserve intended direction through head-sync jitter, and swimming follows the head equally with or without a gun. Camera cleanup removes only its owned token after other edits; trigger-only menu claims leave healthkit grabs available. Stock weapon holds use the model's authored hand bone (branch-only, awaiting approval).
 
@@ -2326,10 +2438,8 @@ wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validat
 
 - VR review: stock melee uses the posed mesh's real hand-specific strike offset; independent mesh/hand-bone and barrel/emitter witnesses reject wrong placement instead of certifying product tables. Shared hook dispatch and live competing callbacks now cover ULib snapshots and restart.
 
-
 - VR review: ending a control claim no longer activates a stale button/door touch; off-hand damage survives an off grip claim, explicit whole-hand ownership remains authoritative, and released grenades retain grab/release feedback without a fake grab.
 - VR review: camera cleanup restores only its still-owned value and always cleans the screen; pitch-sensitive movement has a shared movement basis, and emitter fallback is world-model data.
-
 
 - VR acceptance WIP: dominant-hand layout/calibration adapter groundwork is retained with pure tests; the one permitted combined-session retry hit the same pre-existing fixes-module crash, so complete acceptance and the Release gate remain pending.
 
@@ -2338,7 +2448,6 @@ wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validat
 - VR V2 draft, awaiting the user's approval: controller-frame hands, movement and comfort settings, room-scale following, wrist menus and laser-operated panels; Q4's full acceptance stopped at a native crash and is not complete.
 - VR V3 draft, awaiting the user's approval: physical contacts, grabbing/throwing, gravity gloves, ragdolls, touch Use, climbing and melee; armed-hand ownership and released-projectile grace now live in the interaction module, with the player's Keep corpses choice retained.
 - VR V4 draft, awaiting the user's approval: hand-held weapons and muzzle aim, foregrips, physical reload and ammunition display, the weapon wheel, physgun and toolgun; fresh simulation integrates all modules, while complete both-hand/Index acceptance and flat parity remain pending.
-
 
 - VR acceptance (branch only): check the selected physical grip separately from different rigs' wrist markers, retain their distances, and test actual armed noclip flight with both dominant hands.
 
@@ -4199,7 +4308,6 @@ wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validat
   separate Traditional Chinese to the remaining add-ons. Fix ambiguous material labels, untranslated
   motion-wheel states, weather status and migration buttons, and unclear terminology. Package/runtime builds now reject
   incomplete catalogs; new checks exercise language selection, placeholders and metadata updates.
-
 
 ### Fixed (emergency: frame generation off by default)
 

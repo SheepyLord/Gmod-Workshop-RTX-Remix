@@ -160,6 +160,10 @@ foreach ($path in $clones.Keys) {
     elseif (@(Invoke-Git $at status --porcelain --untracked-files=no)) { $problems += "$path has uncommitted changes" }
 }
 if ($problems) { throw "$Worktree is not what runtime\base.json builds:`n  $($problems -join "`n  ")" }
+# Every option the package's Remix layers set must be one this runtime declares (R2, ADR 0447): the runtime ignores a
+# key it does not declare without a word, so an option an upstream merge drops or renames would stop counting unseen.
+python -I (Join-Path $repo 'tools\remix_layer_options.py') --tree $Worktree
+if ($LASTEXITCODE) { throw "remix_layer_options.py: a layer in packages\runtime\layers sets an option this runtime does not declare (exit $LASTEXITCODE)" }
 
 $build = Join-Path $Worktree $base.build_dir
 $dll = Join-Path $build 'src\d3d9\d3d9.dll'

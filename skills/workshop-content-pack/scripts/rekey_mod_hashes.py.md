@@ -4,9 +4,9 @@ Re-keys a Remix mod made with Remix's default texture hash (XXH3) to the hash th
 so its materials apply under the package. Edits the mod's text layers in place (each atomically).
 
 ```powershell
-$K = '<repo>\skills\workshop-content-pack\scripts'; $C = 'H:\SteamLibrary\steamapps\workshop\content\4000'
+$C = '<SteamLibrary>\steamapps\workshop\content\4000'; $E = '<field install>\sourceengine'
 python -I "$K\rekey_mod_hashes.py" --mod <ported mod folder> --source "$C\<map item>\<file>.gma" `
-  --source H:\SteamLibrary\steamapps\common\GarrysMod\sourceengine\hl2_textures_dir.vpk --source <more *_dir.vpk> `
+  --source "$E\hl2_textures_dir.vpk" --source <more *_dir.vpk> `
   --cache <out>\vtf-cache.json --json <out>\rekey-report.json [--dry-run]
 ```
 
@@ -14,10 +14,9 @@ python -I "$K\rekey_mod_hashes.py" --mod <ported mod folder> --source "$C\<map i
 
 The RTX package's classic defaults set `rtx.useObsoleteHashOnTextureUpload = True`: the runtime keys every
 replacement material by XXH64 of the texture's top mip. A mod authored in a Remix setup left at the default
-keys them by XXH3 of the same bytes, and none of its materials ever applies under the package. Seen on
-2026-11-12: skurtyyskirts' Valley View Mall, Funkis and Country Estate mods (2025) matched 0 of their maps'
-textures by XXH64 and 303-402 by XXH3; his BigCity "Gmod Hashes Update" and HamzaPOPO's map pack were XXH64.
-Run a `--dry-run` on any mod from outside this project: it says which hash it uses.
+keys them by XXH3 of the same bytes, and none of its materials ever applies under the package. Both kinds are
+published. Run a `--dry-run` on any mod from outside this project: it says which hash it uses, and how many of its
+materials the given map explains.
 
 ## What it does
 
@@ -42,19 +41,7 @@ Run a `--dry-run` on any mod from outside this project: it says which hash it us
 0 done (or a dry run, or nothing to rename); 1 refused (no `mod.usda`, a missing source, a clash, a binary
 layer to rewrite); 2 bad command line.
 
-## The 2026-11-12 runs
-
-| Mod | Materials | Re-keyed | Already XXH64 | Not explained |
-|---|---|---|---|---|
-| Valley View Mall RTX | 420 | 418 | 0 | 2 |
-| Funkis RTX | 448 | 440 | 0 | 8 |
-| Country Estate RTX | 413 | 402 | 0 | 11 |
-| BigCity RTX | 356 | 0 | 353 | 3 |
-| Map Pack RTX's seven maps | 23-297 each | 0 | 15-295 | 0-8 |
-
-Sources each time: the map item, GMod's `garrysmod_dir.vpk` and `sourceengine\*_dir.vpk`, Half-Life 2's and
-Counter-Strike: Source's VPKs (F:\SteamLibrary). Tests: [test_rekey_fit.py](test_rekey_fit.py.md).
-
-## Provenance
-
-Written by Claude for this user on 2026-11-12. Standard library plus `xxhash`; not third-party code.
+Three mods of 2025 were XXH3: 402-440 of their 413-448 materials were re-keyed and 2-11 not explained, from the map item,
+GMod's `garrysmod_dir.vpk` and `sourceengine\*_dir.vpk`, and Half-Life 2's and Counter-Strike: Source's VPKs
+(docs/RESEARCH.md, "Other authors' map mods"). Tests: [test_rekey_fit.py](test_rekey_fit.py.md). Written by Claude for
+this user; the standard library plus `xxhash`, not third-party code.

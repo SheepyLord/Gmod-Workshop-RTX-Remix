@@ -74,9 +74,13 @@ local function run(catalog)
             state.work = { work = "withdrawing", version = state.report.journal_version, message = "" }
             return true
         end,
-        loader_update_choices = function() return { automatic = state.choices.automatic, declined = state.choices.declined } end,
+        loader_update_choices = function()
+            if state.noChoices then return end
+            return { automatic = state.choices.automatic, declined = state.choices.declined, known = not state.unreadable }
+        end,
         loader_update_choose = function(automatic, version)
             state.chosen[#state.chosen + 1] = { automatic = automatic, version = version }
+            if state.unreadable then return false end
             state.choices.automatic = automatic
             if version then state.choices.declined[#state.choices.declined + 1] = version end
             return true
@@ -134,6 +138,34 @@ function S.declined()
     run()
     eq(state.installs, 0, "installs after the reminder's own choice")
     eq(#state.configs, 0, "no box after the reminder's own choice")
+end
+
+-- The file that holds the player's choices is there and does not say what they are (ADR 0454), or the module says
+-- nothing about them: nothing installs by itself. The box offers Install; a choice that cannot be saved is said on the
+-- console, and Skip still keeps the version away through the reminder's cookie.
+function S.unreadable()
+    reset()
+    state.choices, state.unreadable = { automatic = false, declined = {} }, true
+    run()
+    eq(state.installs, 0, "nothing installs by itself")
+    eq(ids(last()), "install,ok,skip", "buttons of the offer")
+    eq(last().automatic, false, "the automatic tick is off")
+    local _, _, why = NativeLoaderUpdateNotice.Status()
+    check(why:find("does not say what the player chose", 1, true), "the status says why")
+    NativeLoaderUpdateNotice.Open("automatic-on")
+    check((state.logs[#state.logs] or ""):find("update-choices.json", 1, true), "the console names the file")
+    NativeLoaderUpdateNotice.Open("skip")
+    eq(state.cookies[COOKIE], "1.1.0", "Skip is kept in the cookie")
+    reset()
+    state.choices, state.unreadable = { automatic = false, declined = {} }, true
+    run()
+    NativeLoaderUpdateNotice.Open("install")
+    eq(state.installs, 1, "Install starts the consent")
+    reset()
+    state.noChoices = true
+    run()
+    eq(state.installs, 0, "without an answer nothing installs by itself")
+    eq(ids(last()), "install,ok,skip", "and the box offers it")
 end
 
 -- Automatic installs off: the box offers Install, Not now and Skip this version; Install starts the same consent.

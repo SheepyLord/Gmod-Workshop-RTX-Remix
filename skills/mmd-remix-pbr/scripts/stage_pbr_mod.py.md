@@ -8,7 +8,7 @@ and writes a `mod.usda` that lists them. The folder is the `--mod` input of `pac
 
 ```powershell
 & $py stage_pbr_mod.py --src <GarrysMod>\rtx-remix\mods\ai_pbr --dest out\packages\x\pbr_x `
-    --layer evernight_cf3eec2f --layer model_e2c25f9e --doc "Evernight and March 7th RTX PBR, packaged for the Workshop."
+    --layer <model key> [--layer <another>] --doc "<Name> RTX PBR, packaged for the Workshop."
 ```
 
 Layer names are the rpai model keys (`rpai status` lists them). The destination must not exist.
@@ -18,8 +18,8 @@ Nothing is written outside it.
 
 The user's rule (2026-11-08) through [model_names.py](model_names.py.md): the `--dest` folder's name
 (`pbr_<name>`, the deployed `rtx-remix\mods\pbr_<name>`) and the `--doc` text carry no game, version,
-author or rating tag. A tagged one (`pbr_alf_2_0`, `--doc "阿芙2.0 ..."`) ends the run with exit 1
-before anything is written. Keep rpai keys out of `--doc`: a key (`robin_f9c3e4b4`) is an identifier,
+author or rating tag. A tagged one (`pbr_<name>_2_0`, `--doc "<name>2.0 ..."`) ends the run with exit 1
+before anything is written. Keep rpai keys out of `--doc`: a model key is an identifier,
 not a name; inside the mod it stays a file name.
 
 Part of the `mmd-remix-pbr` skill ([SKILL.md](../SKILL.md)); the full method and every option are in

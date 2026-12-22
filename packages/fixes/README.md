@@ -15,6 +15,26 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## Nothing held while Lua may run, and text only in its option's form (2026-12-21)
+
+The twenty-sixth patch, `lua-safety`, follows `rigid-hardware`
+([ADR 0454](../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)). A Remix option takes text
+from Lua only as one plain line in the form that option's reader knows. The map reader, the texture tracker and the
+categoriser hold nothing of the module's state that Lua, running in the middle of one of their answers, could free. The
+debug module has the same change as its second patch, version 0.2.3. The part ships:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,966,080 bytes, SHA-256
+  `5b519aadf6029d057bb4da4c71615c5ce6f16a288a1cd52d99cfe6ccfecd46e1`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,958,400 bytes, SHA-256
+  `0ecfcda000abcb7ff7b91a9f7eb01cb45340cd70f54b32a943e132ff247b3aea`
+- `modules/gmcl_rtxdebug_win64.dll`, for the x86-64 branch: 449,024 bytes, SHA-256
+  `f99e34e17bdf5f2528d9f614fac5cdf87e3bd6cb4f735a4d0dc1566f926fcd36`
+- `modules/gmcl_rtxdebugMain_win64.dll`, for the others: 421,376 bytes, SHA-256
+  `7d100993d8cdba4017ab2ff62578edb72758f2e8de58ad8809b5bdb086e8696b`
+
+[Patch, tests and build record](licenses/oversized-skinning/lua-safety/README.md) ·
+[the debug module's](licenses/rtxdebug/lua-safety/README.md)
+
 ## Rigid models on the hardware path (2026-12-16)
 
 The twenty-fifth patch, `rigid-hardware`, follows `rigid-groups`
@@ -23,7 +43,8 @@ The twenty-fifth patch, `rigid-hardware`, follows `rigid-groups`
 frame, static props included, where a start from the main menu draws them on the hardware path. A model of one bone
 now draws on the hardware path in every start (`r_hwskin_rigid`, on by default and not archived); models of several
 bones keep the software path. On gm_frutiger_aero's 3,738 static props this took most of the render thread's frame.
-The part ships both builds:
+
+The builds it shipped (replaced by the twenty-sixth patch's above):
 
 - `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,946,112 bytes, SHA-256
   `33468ac9d93f23f974f2df90afe2a5f10566a858a75073640b5448d108908087`

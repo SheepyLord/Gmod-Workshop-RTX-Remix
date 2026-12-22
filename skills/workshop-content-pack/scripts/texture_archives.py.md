@@ -2,15 +2,15 @@
 
 Packs a Remix mod folder's DDS textures into a few stored `.usdz` archives, so a large mod fits a Workshop content
 package ([ADR 0340](../../../docs/decisions/0340-textures-in-usdz-archives.md)). A content package lists every file
-it deploys in `native/manifest.json`, and released native loaders read at most 1 MiB of it: about 8,000 files with
-the shortest names, about 6,600 with a map's usual ones. The RTX package's runtime (patch 0138) also finds a DDS a
-mod references in the `.usdz` files at the mod's top folder, read where it lies, so the package lists a few archives
-instead of thousands of textures. Every loader already deploys `.usdz` files into a Remix mod folder.
+it deploys in `native/manifest.json`. Loader 1.1.0 reads a manifest of 4 MiB, 1.0.5 and older only 1 MiB, which about
+5,600 files with a map's usual names fill as `package_content.py` writes them. The RTX package's runtime also finds a
+DDS that a mod references in the `.usdz` files at the mod's top folder, read where it lies, so the package lists a few
+archives instead of thousands of textures. Every loader deploys `.usdz` files into a Remix mod folder.
 
 ```powershell
-python texture_archives.py pack <mod folder> --out <new mod folder> [--max-bytes 1073741824] [--prefix textures] [--link] [--json]
-python texture_archives.py verify <new mod folder> --against <mod folder> [--json]
-python texture_archives.py list <archive> [--json]
+python -I texture_archives.py pack <mod folder> --out <new mod folder> [--max-bytes 1073741824] [--prefix textures] [--link] [--json]
+python -I texture_archives.py verify <new mod folder> --against <mod folder> [--json]
+python -I texture_archives.py list <archive> [--json]
 ```
 
 - **`pack`** copies the mod folder to `--out` (named as the mod, since `package_content.py --mod` deploys a folder
@@ -37,7 +37,7 @@ members), names with `/`, the date 1980-01-01. An archive is written as `<name>.
 `read` takes an archive by the rules the runtime reads it by (`rtx_usdz_archive.h`): one disk, no ZIP64, at most
 64 MiB of directory; a member that is compressed, encrypted, a folder, a second copy of a name or whose bytes run
 past the directory is left out. `key` is the runtime's lookup name (lower case, `/`, no `./`), and the runtime
-searches a folder's archives in reverse natural order (`textures-10` after `textures-9`), after its `.pkg`
+searches a folder's archives in reverse natural order (`textures-10` before `textures-9`), after its `.pkg`
 packages and after a loose file of the same name.
 
 **Library use:** `write_archives(out, [(name, size, source)], prefix, max_bytes)` writes archives from any byte

@@ -1,64 +1,67 @@
-# workshop-content-pack: records
+# workshop-content-pack: the record
 
-Read [SKILL.md](SKILL.md) for the procedure. This page is the skill's record: the items made with it,
-what was verified, what is open, and where its parts come from. The scripts it runs are in `scripts/`,
-each with a `.md`; depth is in `references/`.
+[SKILL.md](SKILL.md) has the procedure, `references/` the depth, `scripts/` the tools, each with a `.md`. This page
+records the items made with it, where their builds are and what is open.
 
-## Items (all hidden; dates UTC)
+## Items
 
-| Item | Package, last upload | Content | History |
+Sizes and dates are those of Steam's record on 2026-12-21. `nlctl plan <field install>` shows each item's package id and
+version, and packs that are not in this table. All items were uploaded hidden except the two marked public.
+
+| Item | Pack | Archive (bytes) | Last upload (UTC) and what to know |
 |---|---|---|---|
-| [3829348717](https://steamcommunity.com/sharedfiles/filedetails/?id=3829348717) | `guinaifen-rtx` `0.0.0-dev.202611010517+7ccac1bb` (2026-11-02) | Guinaifen (桂乃芬.pmx), 18 PBR materials, 44 DDS; about 696 MB | 2026-10-29: the user published the agent's build as this item; the agent added two texture hashes. 2026-11-02: the C-16 adaptive eye emission on her two face materials; her display name `Guinaifen (桂乃芬)` kept at the user's word (`check_pack.py --keep-name 1c2ed2fc`) |
-| [3829347093](https://steamcommunity.com/sharedfiles/filedetails/?id=3829347093) | `guinaifen-rtx` (first build) | the same pack, before the hash fix | the agent's first upload; a hidden duplicate that stays (nothing is deleted until the project is done) |
-| [3829892354](https://steamcommunity.com/sharedfiles/filedetails/?id=3829892354) | `robin-rtx` `0.0.0-dev.202611010515+3a6d9e61` (2026-11-01) | Robin (知更鸟.pmx), preset `Default`, 17 materials, 30 DDS; about 453 MB | 2026-10-30: created with the PMX's rating tag in its package id, renamed (`robin-rtx`, `mmdhl_robin`, `pbr_robin`), display name `Robin`. 2026-11-01: C-16, description brought to the rules. The Workshop title set at creation (with that tag) cannot be changed by `update`: the owner renames it on the page |
-| [3830769477](https://steamcommunity.com/sharedfiles/filedetails/?id=3830769477) | `evernight-march7th-rtx` `0.0.0-dev.202611010518+103fde9b` (2026-11-01) | Evernight and March 7th, two layers; about 1.22 GB | 2026-10-31: the first pack made with `hotloader_export.py` and `stage_pbr_mod.py` (display names 長夜月 and 三月七, no terms for March 7th); download identical to the build. 2026-10-31 22:13: rebuilt for R5 with `Evernight`, `March 7th` and both terms records, checked on the PoC, updated. 2026-11-01: C-16 (only `native/manifest.json` and the layers changed) |
+| 3829348717 | one character | 695,563,467 | 2026-11-02. The user kept its non-ASCII display name (2026-11-01): updates pass `check_pack.py --keep-name <id8>` |
+| 3829347093 | the first build of the same pack | | 2026-10-29. The duplicate that stays (pitfall 12) |
+| 3829892354 | one character | 452,591,874 | 2026-11-01. The page still has the title of its creation, with the PMX's rating tag: only the owner can rename it |
+| 3830769477 | two characters | 1,222,848,498 | 2026-11-01. The terms of one model forbid redistribution: it stays hidden |
+| 3843907092 | ten characters of one game | 4,527,731,369 | 2026-12-07, the package of 2026-11-22. The first upload was a demo pack (pitfall 37) |
+| 3829275998 | Modern House RTX, `modern-house-rtx` (map 3495468649) | 3,323,148,850 | 2026-10-30, ADR 0023 |
+| 3836505482, 3836505733 | The Backrooms - Complex RTX (map 2821179466): `gm-br-complex-rtx` with the add-on, `gm-br-pitfalls-rtx`, which needs the first | 3,845,663,403 and 3,842,173,711 | 2026-11-09 |
+| 3840675944 | lestnicha3 RTX, `lestnicha3-rtx` (map 3756151906) | 648,811,424 | 2026-11-16 |
+| 3850506859 | Site 19 RTX, `rx-site19-rtx`, textures in `.usdz` archives (ADR 0340) | 5,708,112,034 | 2026-12-08 |
+| 3797839157 | Cathedral of Mercury RTX, `gm-cathedral-of-mercury-rtx` (map 3797706957) | 2,207,392,338 | 2026-11-09, **public** |
+| 3803057911 | Korolevskiy Theater RTX, `gm-korolevskiy-theater-rtx` (map 3798883815) | 1,101,303,302 | 2026-11-09, **public** |
+| 3838671223 | Pool Day RTX, `pool-day-rtx` (map 3096281917) | 347,191,703 | 2026-11-14, with `tune_displacement.py` |
+| 3838671355 | Safehouse RTX, `safehouse-rtx` (map 944959992) | 2,818,224,776 | 2026-11-12 |
+| 3839835474 | BigCity RTX, `bigcity-rtx` (map 105982362) | 3,848,266,837 | 2026-11-15, with `retune_roughness.py`; the user made the item |
+| 3840655317 | Valley View Mall RTX, `valley-view-mall-rtx` (map 3624445216) | 3,849,358,511 | 2026-11-16, with `repbr_map_mod.py` |
+| 3840655643 | Funkis RTX, `funkis-rtx` (map 3380651069) | 3,849,371,569 | 2026-11-16, with `repbr_map_mod.py` |
+| 3840656009 | Country Estate RTX, `country-estate-rtx` (map 3394600058) | 3,849,341,493 | 2026-11-16, with `repbr_map_mod.py` |
 
-Builds: the main checkout's `out\packages\guinaifen`, `out\packages\robin` (the first Robin build in
-`out\packages\robin-r18`) and `out\packages\evernight-march7th`, each with a `pre-c16` copy. In R13
-(2026-11-03) the field install had all three deployed (`pbr_guinaifen`, `pbr_robin`,
-`pbr_evernight_march7th`); its `ai_pbr` no longer holds those characters' layers (checked
-2026-11-08).
+**Built on 2026-11-13, no upload recorded:** seven packs from HamzaPOPO's Map Pack RTX, after `tune_displacement.py`:
+Jupiter Underground (map 2381557019), Abandoned Mall (2878375438), Alley Triste (3289201411), Gold Dust (214281320),
+Old Russian Sauna (2847541813), Backrooms (2732733089), Dark Forest (3284067939).
 
-## Verified
+## Where the builds are
 
-- 2026-10-31, offline: `mmdhl_pack.py` rebuilt Robin's published Hotloader package (46 packets
-  byte-identical) and made the same 47 packets and manifest content as Model Hotloader's own exporter
-  for Evernight and March 7th; `pbr_mod.py` rebuilt Robin's published mod byte for byte (its doc
-  string has left out the rpai keys since 2026-11-08); `add_hashes.py` rebuilt Guinaifen's fixed layer
-  byte for byte; `gma_diff.py` reproduced the 77-of-77 comparison of Guinaifen's two imports.
-- 2026-10-31: `nlctl plan` on the field listed the three packs `ACTIVE ... (subscribed, content only)`;
-  the downloaded Guinaifen and Robin archives were byte-identical to their builds.
-- 2026-11-02 (C-16): `check_pack.py --deep` on the three rebuilt packs; Guinaifen's update 0 errors
-  with `--keep-name 1c2ed2fc`.
-- 2026-11-08: `test_names.py` (20 tests) covers the naming rule and every script's refusal.
+- The main checkout's `out\packages`: the character packs of before 2026-11-08 (each with a `pre-c16` copy of the
+  archive before its last update), Modern House and most of this project's remasters. It is a junction to a backup
+  drive, which may be unplugged.
+- `out\packages` of three worktrees under the main checkout's `.claude\worktrees`:
+  `gmod-pbr-maps-packaging-b6de9c` (the classic install's and the other authors' mods, with the ports, reports and the
+  earlier uploads beside them), `pbr-enhancement-workshop-upload-73b6af` (the Backrooms) and
+  `addon-migration-optimization-44b7dd` (the Astra companions).
+- Any other pack: the archive that Steam holds, `<SteamLibrary>\steamapps\workshop\content\4000\<item id>\*.gma`.
+
+Each build folder keeps the archive with its inventory, the icon, the description and gmpublish's logs.
 
 ## Open
 
-- **Not exercised:** setting Required items on an item page; whether `gmpublish create` sets the
-  page's description (its logs show no such step); a public release; a map remaster through
-  `check_pack.py`.
-- **Inferred from code, not observed:** a requires-Remix character pack lets a standalone Model
-  Hotloader delete and reinstall the model around starts without RTX; `ai_pbr` hides the packaged
-  layer on the author's machine; English readers see Guinaifen under the PMX editor's default English
-  name; Model Hotloader shows no Workshop page button for loader-deployed packages; the takeover of
-  the author's own import (`references/pitfalls.md` 25).
-- **The user's decisions:** whether character packs use `--requires-remix` (Guinaifen and Robin did,
-  Evernight did not); making anything public (R18 content; the models' terms, Evernight's forbids
-  redistribution); renaming Robin's page title.
-- **Under the naming rule (2026-11-08)** the three last builds' descriptions name the game
-  ("Honkai: Star Rail"): `check_pack.py` now reports that as an error, so the next update of each
-  takes the game out of `description.txt` (the user pastes the page description). An agent cannot sign in to Steam's website: titles after creation, descriptions, Required
-  items and visibility stay with the user.
-- Windows only for packing (`cabinet.dll`'s XPRESS Huffman codec). The offline packer does not carry
-  VRM licence records (none of these PMX models has one).
-- The published page descriptions predate the Required-items rule and the naming rule; the archives'
-  descriptions of Robin and the later builds were brought to the rules where noted.
+- **For the user to decide or do:** making anything public (R18 models, terms, other authors' maps); renaming the page
+  of 3829892354; pasting the page descriptions and setting Required items.
+- **At the next update of 3829348717, 3829892354 and 3830769477:** their descriptions still name the game the characters
+  come from, which `check_pack.py` reports as an error. The first two were built with `--requires-remix` (pitfall 22).
+- **At the next update of a map pack:** take its `<prefix>_reload` command out (pitfall 38). On 2026-12-22 the 23 map
+  packs of this project that register one had it still in the archives Steam holds, gm_construct RTX (3837739056) among
+  them: the patch of ADR 0361 was never uploaded.
+- **Not tried:** a character pack made public; whether `gmpublish create` sets the page's description (its log shows no
+  such step); packs uploaded with the public build's `gmpublish.exe`.
+- **Follows from the code, not seen in a game:** pitfall 6 (`ai_pbr` hides the packaged layer on the author's machine),
+  pitfall 22 (a standalone Model Hotloader removes and installs the model again around starts without RTX), and the
+  library's missing Workshop page button for loader-deployed packs.
+- **The offline packer** needs Windows (`cabinet.dll`) and does not carry VRM licence records.
 
 ## Provenance
 
-Written by Claude for this user on 2026-10-31 from the sessions' transcripts, their scripts and
-outputs, the repository's docs and tools, Model Hotloader's code and the mmd-remix-pbr skill; brought
-up to date on 2026-11-08 (subscriptions, the naming rule and `model_names.py`, the Hotloader takeover,
-`package_content.py` under `python -I`). The packers were written for the user by Claude in those
-sessions; `check_pack.py`, `model_names.py` and `test_names.py` are this skill's. All are this
-repository's code (MIT).
+Written by Claude for this user from 2026-10-31 on, out of the sessions that made the packs. The code is this
+repository's (MIT).

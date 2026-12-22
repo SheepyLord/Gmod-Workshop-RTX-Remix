@@ -1,9 +1,9 @@
 # 0391. Two package layouts: the loader also reads the one vanilla Garry's Mod mounts
 
-- **Status** Proposed 2026-12-12, built on the branch `loader-layouts` and merged into `loader-update` (loader 1.1.0,
+- **Status** Accepted, released in loader 1.1.0 on 2026-12-13 (proposed 2026-12-12,
   [report](../handover/loader-update-report.md)): the loader side of the design the user chose on
-  2026-12-11 ([vanilla-mount-design.md](../handover/vanilla-mount-design.md), option 1), for the next loader release,
-  which only the user starts. Nothing is switched, deployed or published by it.
+  2026-12-11 ([vanilla-mount-design.md](../handover/vanilla-mount-design.md), option 1). The builders still write
+  layout 1; the user switches the items themselves.
 - **Scope** The loader (`nl_core`'s package reader and discovery, `nlctl manifest`); the package builders, behind a
   switch whose default writes what they wrote before (`tools/package_workshop.py`, `tools/package_content.py`,
   `tools/publish_workshop.py`, `tools/build_package.py`, the shared `tools/package_layout.py`); the readers of built

@@ -1,4 +1,4 @@
-"""Recolour a skin sheet to a reference skin tone (made for Evernight, on the user's request).
+"""Recolour a skin sheet to a reference skin tone (made for one character, on the user's request).
 
 The base tone (median of bright, low-chroma texels) of the source moves to the reference's in CIELAB
 a*/b*; lightness is kept unless --match-lightness. Shading and blush keep --keep of their chroma
@@ -9,7 +9,7 @@ shift, fading with their chroma distance from the base. Alpha is copied unchange
         --pmx model.pmx --materials 0,1,2,3,4
 
 With --pmx and --materials the source base is measured only where those materials' UV triangles
-lie; without them the sheet's background fill counts too (Evernight's peach fill pushed the base
+lie; without them the sheet's background fill counts too (one sheet's peach fill pushed the base
 to b* 9.3 against 6.0 on the mesh, and the body came out cool). The result goes to a per-texture
 "albedo_source" in the model's preset (README, "Recoloured albedo").
 """

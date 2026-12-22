@@ -7,7 +7,7 @@ Rules (AGENTS.md explains why):
 3. Relative links in Markdown files point at files or folders that exist.
 4. CHANGELOG.md has an '## [Unreleased]' section.
 5. docs/COMPONENTS.md mentions every folder directly under loader/ and tools/.
-6. CLAUDE.md imports AGENTS.md.
+6. CLAUDE.md imports AGENTS.md, which stays under 15 KiB: every agent session loads it whole.
 7. runtime/base.json "packaged" matches runtime/ and packages/runtime: the stored d3d9.dll is what
    runtime/build_runtime.ps1 builds from this repository.
 8. tools/ci/pins.json "repository_builds": each native module this repository compiles and stores in
@@ -21,6 +21,10 @@ Rules (AGENTS.md explains why):
 11. No packages/<part>/files.json names an absolute local path where its origins say where the part came
    from (source, git repository, git remote): a drive (H:\\...), a rooted or UNC path, a file: URL.
    tools/inputs.py writes placeholders such as <repo>, <modding> or <SteamLibrary> (AGENTS.md rule 10).
+12. No text file, packages/ included, holds a Steam account's id: userdata\\<id>, [U:1:<id>], STEAM_0:1:<id> or a
+   64-bit id. Test folders, whose ids are made up, are left out. Nor does any hold the id of an account signed in on the
+   computer this check runs on (the folders of <Steam>\\userdata), however it is written. The credits in
+   'Workshop Page.txt' are left out of both.
 """
 
 import argparse
@@ -59,6 +63,10 @@ ACCOUNT_RULE_TESTS = {'tools/tests/test_check_repo.py'}
 # An absolute local path where an index's origins name a place: a drive (H: or H:\...), a rooted or UNC path
 # (\..., /..., \\server\share), or a file: URL. tools/inputs.py writes placeholders there instead (LOCAL_PATH).
 LOCAL_PATH_RE = re.compile(r'^(?:[A-Za-z]:|[\\/]|file:)', re.I)
+# A Steam account's id in the forms Steam and the game write it.
+STEAM_ID_RE = re.compile(r'userdata(?:\\{1,2}|/)\d{5,}|\[U:1:\d+\]|STEAM_\d:\d:\d+|7656119(?<!\d{8})\d{10}(?!\d)')
+STEAM_ID_CREDITS = {'Workshop Page.txt'}  # the public profiles of the people it thanks
+STEAM_ID64 = 0x0110000100000000  # what a person's 64-bit id adds to the account's number
 FENCE_RE = re.compile(r'^(```|~~~).*?^\1', re.S | re.M)
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
 
@@ -144,12 +152,21 @@ def check_components(root):
     return problems
 
 
+# CLAUDE.md imports AGENTS.md, so every agent session and subagent loads it whole. It had grown to 127,751 bytes by
+# 2026-12-21, 98 KB of them one status sentence and one list of reports.
+AGENTS_LIMIT = 15 * 1024
+
+
 def check_claude_md(root):
-    claude = root / 'CLAUDE.md'
-    if not (root / 'AGENTS.md').exists():
+    agents, claude = root / 'AGENTS.md', root / 'CLAUDE.md'
+    if not agents.exists():
         return ['AGENTS.md is missing']
     if not claude.exists() or '@AGENTS.md' not in claude.read_text(encoding='utf-8'):
         return ['CLAUDE.md must exist and import @AGENTS.md']
+    size = len(agents.read_bytes().replace(b'\r\n', b'\n'))  # as git stores it
+    if size >= AGENTS_LIMIT:
+        return [f'AGENTS.md: {size} bytes, not under {AGENTS_LIMIT}; every session loads it whole, so a round goes into '
+                'docs/ROADMAP.md and docs/handover/README.md']
     return []
 
 
@@ -325,6 +342,55 @@ def check_index_origins(root):
     return problems
 
 
+def _is_test(rel):
+    """Whether a path lies in a folder of tests, whose fixtures hold made-up ids."""
+    return any(part in ('test', 'tests') for part in rel.split('/')[:-1])
+
+
+def _with_packages(root, files):
+    packages = root / 'packages'
+    return list(files) + (list(_files(packages)) if packages.is_dir() else [])
+
+
+def _steam_accounts():
+    """The Steam accounts that signed in on this computer, as their ids stand in text: the number that names a folder in
+    <Steam>\\userdata, and the 64-bit id it gives. Only reads. Empty without Steam, as on a build server."""
+    folders = [Path(os.environ[name]) / 'Steam' for name in ('ProgramFiles(x86)', 'ProgramFiles') if os.environ.get(name)]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as key:
+            folders.insert(0, Path(winreg.QueryValueEx(key, 'SteamPath')[0]))
+    except (ImportError, OSError):
+        pass  # not Windows, or no Steam
+    ids = set()
+    for folder in folders:
+        try:
+            ids |= {entry.name for entry in (folder / 'userdata').iterdir() if re.fullmatch(r'[1-9]\d{4,}', entry.name)}
+        except OSError:
+            continue
+    return ids | {str(int(i) + STEAM_ID64) for i in ids}
+
+
+def check_steam_ids(root, files):
+    """No text file names a Steam account: ids of the maintainers' accounts stood in the research notes and two reports
+    until 2026-12-21, most of them as bare numbers. The problem names the file and line, never the id."""
+    own = _steam_accounts()
+    own_re = re.compile(r'(?<!\d)(?:' + '|'.join(sorted(own)) + r')(?!\d)') if own else None
+    problems = []
+    for path in _with_packages(root, files):
+        rel = _rel(path, root)
+        text = None if rel in STEAM_ID_CREDITS else _text(path)
+        if text is None:
+            continue
+        places = set() if _is_test(rel) else {match.start() for match in STEAM_ID_RE.finditer(text)}
+        if any(i in text for i in own):
+            places |= {match.start() for match in own_re.finditer(text)}
+        for line in sorted({text.count('\n', 0, at) + 1 for at in places}):
+            problems.append(f'{rel}:{line}: holds a Steam account id; the repository is public, write <account>, or '
+                            '<account A> and <account B> where two are told apart')
+    return problems
+
+
 def check_repository_builds(root):
     """tools/ci/pins.json "repository_builds" "packaged" says what each module this repository compiles and
     stores in packages/ was built from: the SHA-256 of the stored file and of each of its sources. While a
@@ -339,7 +405,7 @@ def check(root):
     return (check_script_docs(root, files) + check_module_readmes(root, files) + check_markdown_links(root, files)
             + check_changelog(root) + check_components(root) + check_claude_md(root) + check_runtime_record(root)
             + check_repository_builds(root) + check_package_user_paths(root) + check_user_paths(root, files)
-            + check_account_names(root, files) + check_index_origins(root))
+            + check_account_names(root, files) + check_index_origins(root) + check_steam_ids(root, files))
 
 
 def main(argv=None):

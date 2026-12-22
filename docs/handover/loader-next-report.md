@@ -408,7 +408,7 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
   file-backed locator; the processor-set ranking, groups and Windows builds; the grant on both routes with the shipping
   proxies and the real autorun under LuaJIT.
 
-[Testing](../TESTING.md#the-next-loaders-features-adrs-0311-0320-unreleased) lists the tests by piece.
+[Testing](../TESTING.md#the-next-loaders-features-adrs-0311-0320-released-in-loader-104) lists the tests by piece.
 
 ## What went wrong in the round, and what was learned
 

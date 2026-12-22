@@ -115,7 +115,8 @@
       "packages/fixes/licenses/oversized-skinning/render-thread-vars/render-thread-vars.patch",
       "packages/fixes/licenses/oversized-skinning/niknaks-fallback/niknaks-fallback.patch",
       "packages/fixes/licenses/oversized-skinning/rigid-groups/rigid-groups.patch",
-      "packages/fixes/licenses/oversized-skinning/rigid-hardware/rigid-hardware.patch"
+      "packages/fixes/licenses/oversized-skinning/rigid-hardware/rigid-hardware.patch",
+      "packages/fixes/licenses/oversized-skinning/lua-safety/lua-safety.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -123,7 +124,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "e3480b603c39a57c2036cfbfa421c019aeb21745",
+      "source": "55a535c4572a5e96b1a915d03b3bd1ccdf29060d",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
@@ -151,10 +152,11 @@
     "repository": "https://github.com/SheepyLord/garrys-mod-rtx-debug-module.git",
     "commit": "4fa8ab6d59e3003a8e4b1b7fd15f6373a8656575",
     "patches": [
-      "packages/fixes/licenses/rtxdebug/engine-lines/rtxdebug-engine-lines.patch"
+      "packages/fixes/licenses/rtxdebug/engine-lines/rtxdebug-engine-lines.patch",
+      "packages/fixes/licenses/rtxdebug/lua-safety/rtxdebug-lua-safety.patch"
     ],
     "patched_tree": {
-      "source": "46144d532c0f10ad29721d76fc5c4b817c7e3920",
+      "source": "a4b80166b077f158f30e3002d47a27479e98b9ae",
       "premake5.lua": "3b903a937e677b6e52d5bf864282788ea76a28d3",
       "premake_project.lua": "c89139a97f47c6174203574b94d591741a604e10"
     }
@@ -179,7 +181,7 @@
     ],
     "policy": "packages/model-hotloader/mmd_hotloader/lua/mmdhl/native_policy.lua",
     "policy_in_part": "mmd_hotloader/lua/mmdhl/native_policy.lua",
-    "why": "the shipped 2.3.1 natives were built from that commit with staged, uncommitted changes (buoyancy, secondary water); this repository keeps that source (ADR 0107), with its own changes on top, each recorded in source/Source.md with its patch: R19's review fixes (r19-changes.patch), the import progress of 2026-11-10 (import-progress.patch, ADR 0152), the back-face copies of 2026-11-16 (backface-twins.patch, ADR 0228), the mesh separator of 2026-11-16 (separator.patch, ADR 0232) the repository review's fixes of 2026-11-16 (review-fixes.patch, ADR 0234), the background install work of 2026-11-21 (install-priority.patch, ADR 0255) and the bodies without a bone of 2026-11-25 (boneless-bodies.patch, ADR 0266) and the bulk carrier pose capture of 2026-11-30 (carrier-bones.patch) and the code validation's fixes of 2026-12-01 (validation-fixes.patch, ADR 0297)"
+    "why": "the shipped 2.3.1 natives were built from that commit with staged, uncommitted changes (buoyancy, secondary water); this repository keeps that source (ADR 0107), with its own changes on top, each recorded in source/Source.md with its patch: R19's review fixes (r19-changes.patch), the import progress of 2026-11-10 (import-progress.patch, ADR 0152), the back-face copies of 2026-11-16 (backface-twins.patch, ADR 0228), the mesh separator of 2026-11-16 (separator.patch, ADR 0232) the repository review's fixes of 2026-11-16 (review-fixes.patch, ADR 0234), the background install work of 2026-11-21 (install-priority.patch, ADR 0255) and the bodies without a bone of 2026-11-25 (boneless-bodies.patch, ADR 0266) and the bulk carrier pose capture of 2026-11-30 (carrier-bones.patch) and the code validation's fixes of 2026-12-01 (validation-fixes.patch, ADR 0297), the scene collision guard, the bone tools and the physical fingers of December (scene-collision-guard.patch, bone-tools.patch, physical-fingers.patch), and the security review's fixes of 2026-12-21 (lua-safety.patch, ADR 0454)"
   },
   "delirium": {
     "repository": "https://github.com/ronokopl/delirium-physics-no-game",
@@ -352,12 +354,12 @@
         "loader/client/tests"
       ],
       "packaged": {
-        "sha256": "416318f0445b2af47a369d45f657d66d46de8ea25a15a0f1a2efc9a6b88a87d0",
+        "sha256": "84b0209b32d36e361d027af0c9dd6b60af50652bef6b56564a7f4a6f552006e6",
         "sources": {
           "CMakeLists.txt": "a91c5e1196826839ec2de619d99952a7e92bf93c3f713e183dc174d3a4e5f5fa",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "loader/CMakeLists.txt": "3effb64605e65ba8a06cc421a85ce5013d5dba6d51d0810980494fd017004ccc",
-          "loader/client": "ea33cc2d05e156f3416900e5e22a84817568ca0e1070cedbabd4ce5b2318aa7e",
+          "loader/client": "ac093d8f03f63b193215b6e368f93e51f6cdc7231a4c70dfff021001428a5126",
           "loader/core": "00445c533fe92c02a282e0c1fad8dfccfef02f7b7b08cb629dc2b87477c8e2bd",
           "loader/proxy/CMakeLists.txt": "4b0eb65b6a7ef6f60aa4144ec30ca41712866934d503a3b4588c5a2282464a71",
           "loader/proxy/activation.cpp": "284ea933f955a6881c057c00cfa6e58ef03a8b6e69620f3f171a1dfed33c1d07",
@@ -377,9 +379,9 @@
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "3a873b42039f154b4e191fe9a2b4a03af575fa9c (with uncommitted changes)",
+        "commit": "8073fe4ad168143815914ac8ebefcf261254826c",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "kept: a build of these sources is the same image"
+        "how": "imported: built from these sources"
       }
     },
     {

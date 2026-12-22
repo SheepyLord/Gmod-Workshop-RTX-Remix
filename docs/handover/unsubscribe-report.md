@@ -2,7 +2,7 @@
 
 The user's report: "when a player unsubscribes from the item, RTX is not uninstalled. The next game start still runs
 with RTX." During the work: "I just checked all 3 Steam accounts logged in on this computer, and non of them subscribed
-to the workshop addon. The rtx remix is still loaded"; "I also unsubscribed the addon using 923668359, in this case
+to the workshop addon. The rtx remix is still loaded"; "I also unsubscribed the addon using `<account B>`, in this case
 Remix was removed"; "Another field game check found that the uninstallation is not clean" (the `remixbinary` error
 below); "Loader change is not approved since we can not distribute loader changes to user currently having problems."
 Decisions the user took (2026-11-11): an in-game notice on a computer where another account still subscribes; archive
@@ -56,12 +56,12 @@ the former RTX files; clean the field at once. Done by Claude on the branch `uns
   `tools/tests/test_unsubscribed_notice.py` (13 scenarios under LuaJIT).
 - **PoC, released loader 0.16.0** (the field's own `winmm.dll`), game folder reached through a junction in a fixture
   library under `out\u` so that Steam's record and the item folder were fixtures; Steam's real files were never written;
-  the signed-in account (322575385) really did not subscribe; the field's own 1,164 earlier files put in place first.
+  the signed-in account (`<account A>`) really did not subscribe; the field's own 1,164 earlier files put in place first.
   Evidence `out\unsub\poc\<run>`:
 
   | Run | Steam's state | Package | Result |
   |---|---|---|---|
-  | `01-before-kept` | kept for account 923668359 | published (Workshop) | deployed, RTX active: the bug (this start then crashed, below) |
+  | `01-before-kept` | kept for `<account B>` | published (Workshop) | deployed, RTX active: the bug (this start then crashed, below) |
   | `02-before-removed` | removed | published | uninstalled; the earlier files stayed; console: the user's `remixbinary` error |
   | `03-after-kept` | kept | fixed | RTX active; menu: "former RTX files kept at ...: 49"; the notice (`menu.png`); quit: 1,108 adopted files released |
   | `04-after-next-start` | kept | fixed | 1,108 files installed as the loader's own, 0 adopted; RTX active, no Lua error |

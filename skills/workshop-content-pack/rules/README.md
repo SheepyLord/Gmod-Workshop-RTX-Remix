@@ -22,8 +22,8 @@ One JSON file per map: the material classes of the map's style and which texture
 }
 ```
 
-- `classes`: a recipe per class (the keys and their defaults are in repbr_map_mod.py.md). `keep`, `scan`
-  and `skip` always exist and keep the author's maps, only sized.
+- `classes`: a recipe per class (the keys and their defaults are in repbr_map_mod.py.md; a `note` says why).
+  `keep`, `scan` and `skip` always exist and keep the author's maps, only sized.
 - `rules`: ordered `[regular expression, class]` pairs, matched case-insensitively against the texture path in
   lower case, without `materials/` and `.vtf` (`concrete/concretefloor016a`,
   `models/props_c17/furniturecouch001a`). The first match wins; end with a catch-all.
@@ -37,7 +37,8 @@ One JSON file per map: the material classes of the map's style and which texture
 ## Writing one
 
 1. `repbr_map_mod.py --plan-only --json plan.json`, then read the classes of the materials with the most
-   importance; `sheet` and `--preview` show the albedo next to the game texture and the new maps lit.
+   importance; `--preview <folder> --only <name or hash>,...` writes a sheet for each: the albedo, the author's
+   normal and the new one lit by a grazing light, the roughness before and after, the height.
 2. Ranges follow the remix-map-pbr skill's "Roughness by finish": matt plaster 0.80-0.95, concrete 0.66-0.93,
    polished stone and glazed tile 0.06-0.30, satin wood 0.28-0.58, fabric 0.85-1.0. The normal target is the
    mean |xy| of the unit normals: 0.01-0.02 for polished or printed surfaces, 0.03-0.06 for paint and

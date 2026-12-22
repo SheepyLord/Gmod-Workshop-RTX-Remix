@@ -8,8 +8,8 @@ than through Model Hotloader. The PMX still holds the UVs, material names and
 original images, so only the link from a PMX material to the game's texture
 changes: the MDL lists its materials and their folders ($cdmaterials), each
 VMT names its $basetexture, and that VTF is what Remix hashes. The compile
-names its materials after the PMX ones, so they are matched by name (Robin,
-robin_zzz.mdl, 2026-10-25: 11 of 11).
+names its materials after the PMX ones, so they are matched by name (11
+of 11 on the first one, 2026-10-25).
 
 Garry's Mod mounts legacy folder addons over ``garrysmod/``, so files are
 looked up in the MDL's own addon first, then in every other folder addon,

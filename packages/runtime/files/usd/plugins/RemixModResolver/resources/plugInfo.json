@@ -1,0 +1,21 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Types": {
+                    "dxvk::RemixModResolver": {
+                        "bases": [
+                            "ArDefaultResolver"
+                        ],
+                        "implementsContexts": true
+                    }
+                }
+            },
+            "LibraryPath": "",
+            "Name": "RemixModResolver",
+            "ResourcePath": ".",
+            "Root": ".",
+            "Type": "library"
+        }
+    ]
+}

@@ -4,8 +4,9 @@
 #include <cstring>
 #ifdef _WIN32
 #include <compressapi.h>
-#else
+#endif
 #include "xpress_huffman.hpp"
+#ifndef _WIN32
 #include <sys/stat.h>
 #endif
 #include <fstream>
@@ -16,12 +17,19 @@ namespace {
 constexpr char PackedMagic[]="MMDPACK2";
 constexpr size_t PackedHeader=80;
 #ifdef _WIN32
+// Wine and Proton have no Compression API: their cabinet.dll lacks CreateCompressor and
+// CreateDecompressor, and a call ends the game (GitHub issue 33, ADR 0379). Under Wine only,
+// the codec stays closed: compressed blocks are read with the portable decoder and new blocks
+// are stored raw, as the non-Windows build does. Windows' ntdll has no such export, so there
+// every block goes through Windows as before (tests/xpress_tests.cpp checks both).
+bool underWine(){static const bool wine=GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"wine_get_version")!=nullptr;return wine;}
 struct Codec {
  COMPRESSOR_HANDLE handle=nullptr;bool decode=false;
  explicit Codec(bool decoding):decode(decoding){
+  if(underWine())return;
   if(!(decode?CreateDecompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&handle):CreateCompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&handle)))throw std::runtime_error("Windows lossless compression is unavailable");
  }
- ~Codec(){if(decode)CloseDecompressor(handle);else CloseCompressor(handle);}
+ ~Codec(){if(!handle)return;if(decode)CloseDecompressor(handle);else CloseCompressor(handle);}
 };
 #else
 // Windows' Compress() output (XPRESS Huffman in buffer mode) is decoded natively. This
@@ -45,7 +53,7 @@ Bytes packSharedBytes(std::span<const unsigned char> raw,const std::string& dige
  for(size_t at=0;at<raw.size();){
   auto count=uint32_t(std::min<size_t>(SharedBlockSize,raw.size()-at));SIZE_T written=0;
 #ifdef _WIN32
-  bool encoded=compress&&Compress(codec.handle,raw.data()+at,count,compressed.data(),compressed.size(),&written)&&written<count;
+  bool encoded=compress&&codec.handle&&Compress(codec.handle,raw.data()+at,count,compressed.data(),compressed.size(),&written)&&written<count;
 #else
   (void)compress;bool encoded=false;
 #endif
@@ -88,17 +96,16 @@ fs::path packSharedFile(const fs::path& cache,const std::string& relative,uint64
 }
 Bytes unpackSharedFile(std::span<const unsigned char> packet,uint64_t size,const std::string& digest){
  if(size>UINT32_MAX||!headerMatches(packet,size,digest))throw std::runtime_error("Invalid compressed model transfer header");
- size_t at=PackedHeader;Bytes raw;Codec codec(true);
+ size_t at=PackedHeader;Bytes raw;[[maybe_unused]] Codec codec(true);
  while(raw.size()<size){
   auto count=take<uint32_t>(packet,at),stored=take<uint32_t>(packet,at);bool uncompressed=(stored&0x80000000u)!=0;stored&=0x7fffffffu;
   if(!count||count>SharedBlockSize||count>size-raw.size()||!stored||stored>count||stored>packet.size()-at||(uncompressed&&stored!=count))throw std::runtime_error("Invalid compressed model transfer block");
   auto begin=raw.size();raw.resize(begin+count);
   if(uncompressed)std::memcpy(raw.data()+begin,packet.data()+at,count);
 #ifdef _WIN32
-  else{SIZE_T written=0;if(!Decompress(codec.handle,packet.data()+at,stored,raw.data()+begin,count,&written)||written!=count)throw std::runtime_error("Corrupt compressed model transfer");}
-#else
-  else{(void)codec;try{auto block=decodeCompressionApiBuffer(packet.subspan(at,stored),count);std::memcpy(raw.data()+begin,block.data(),count);}catch(const std::exception&){throw std::runtime_error("Corrupt compressed model transfer");}}
+  else if(codec.handle){SIZE_T written=0;if(!Decompress(codec.handle,packet.data()+at,stored,raw.data()+begin,count,&written)||written!=count)throw std::runtime_error("Corrupt compressed model transfer");}
 #endif
+  else{try{auto block=decodeCompressionApiBuffer(packet.subspan(at,stored),count);std::memcpy(raw.data()+begin,block.data(),count);}catch(const std::exception&){throw std::runtime_error("Corrupt compressed model transfer");}}
   at+=stored;
  }
  if(at!=packet.size()||hash(raw)!=digest)throw std::runtime_error("Shared file failed SHA256 verification");

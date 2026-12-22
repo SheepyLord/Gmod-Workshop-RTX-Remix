@@ -1,7 +1,7 @@
 """Set scene-adaptive emission in a published rpai mod without rebuilding textures.
 
-    python set_adaptive_emission.py --mod out/pbr_robin --value 15 --dry-run
-    python set_adaptive_emission.py --mod out/pbr_robin --multiplier 25
+    python set_adaptive_emission.py --mod out/pbr_<name> --value 15 --dry-run
+    python set_adaptive_emission.py --mod out/pbr_<name> --multiplier 25
 
 --value is the literal USD input; --multiplier scales each shader's existing fallback intensity.
 Only emissive-map shaders inside mat_<HASH> materials in ASCII .usda layers are edited.

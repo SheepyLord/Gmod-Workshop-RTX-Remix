@@ -10,10 +10,13 @@ runtime checkout, game, GPU or downloads.
 
 Every `packages/runtime/layers/*.conf` is parsed. Low, medium and any newly added layer must use
 the table: unknown/misspelt keys, wrong types, invalid enums and values outside the bounds fail.
-Classic and compiler layers are pinned by SHA-256 instead: high stays byte-identical, including
-15 obsolete classic keys ignored by this runtime, rather than declaring them real RTX options.
-A baseline edit fails until explicitly reviewed. Fixtures exercise bad assignments, duplicate
-keys, incorrect types, and each numeric/enum boundary.
+Classic and compiler layers are pinned by SHA-256 instead: high stays byte-identical, and a
+baseline edit fails until explicitly reviewed. That every key of every layer, the classic layer's
+213 included, is an option the runtime declares is not checked here, for want of a runtime source:
+[`remix_layer_options.py`](../remix_layer_options.py.md) checks it at each runtime build
+([ADR 0447](../../docs/decisions/0447-classic-options-no-runtime-reads.md)), and has to be run by
+hand after a layer change without one, as the failure's message says. Fixtures exercise bad
+assignments, duplicate keys, incorrect types, and each numeric/enum boundary.
 
 Run `python -m unittest tests.test_runtime_tiers -v` from `tools`, or `tools\test.ps1`.
 Reads only the packaged text layers, writes nothing, and uses unittest's exit code (0 on success).

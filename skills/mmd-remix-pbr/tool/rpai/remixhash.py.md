@@ -17,7 +17,7 @@ flag 0x2000 or no flag):
   hashes the pad byte as zero (`GetDefinedTexelBits`), so these hash as BGR0.
 
 Compiled addons ship block-compressed VTFs, whose blocks go up unchanged: the
-top mip's raw DXT5 data reproduced all 3 live hashes of Robin's robin_zzz.mdl
+top mip's raw DXT5 data reproduced all 3 live hashes of a compiled character
 (2026-10-25). DXT1 and DXT3 are hashed the same way.
 
 Measured 2026-11-09 on every live hash rpai and ToPBR recorded whose VTF the

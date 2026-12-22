@@ -10,6 +10,9 @@ local enabled = CreateClientConVar("nativeloader_upscaling_hint", "1", true, fal
     L("Show upscaling and frame generation hint at startup"))
 local MARKER = "nativeloader_companion/upscaling_hint_start.txt"
 local POLL, DELAY, ATTEMPTS = "nativeloader_upscaling_hint", 12, 25
+-- GitHub issue 49 (ADR 0452): an RTX 3060 lost its device with FSR 3 frame generation. Until a player on such a card
+-- confirms runtime patch 0149, the advice leaves FSR 3 out; the setting itself stays in the RTX Remix tab.
+local FSR_ADVICE = false
 
 local function status()
     local ok, value = pcall(function()
@@ -54,7 +57,7 @@ local function message(generation, state)
     if not generation then return end
     local up = state.upscaler == 0 and state.dlss_supported == true
     local dlfg = generation >= 4 and state.dlss_frame_generation_supported == true
-    local fsrfg = state.fsr_frame_generation_supported == true
+    local fsrfg = FSR_ADVICE and state.fsr_frame_generation_supported == true
     local fg = state.frame_generation == 0 and (dlfg or fsrfg)
     if up and fg then
         if dlfg then

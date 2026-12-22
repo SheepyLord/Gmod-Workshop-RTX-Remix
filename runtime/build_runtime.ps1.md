@@ -16,7 +16,7 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <existing patched tree> -Verif
 | `-Worktree` | Where the patched tree is built. Default `<Fork>\.claude\worktrees\nl-runtime` |
 | `-NoImport` | Build only; `packages\runtime` and `base.json` stay as they are |
 | `-Jobs` | Maximum concurrent Ninja jobs (default 4), to bound C++ compiler memory use; the fork's shader helper retains its separate internal parallelism |
-| `-Verify` | Only the checks of step 3, then the built `d3d9.dll`'s size and SHA-256; builds and writes nothing |
+| `-Verify` | Only the checks of step 3 (the layers' options among them), then the built `d3d9.dll`'s size and SHA-256; builds and writes nothing |
 | `-Install` | Runs `meson install --tags output` into `<Worktree>\_output` after compilation. The package workflow collects the DLLs, USD plugins and resources, and the Enhanced sky's `numos/` shaders, night data and notices. [Collector](../tools/ci/collect_runtime.py.md) |
 
 ## What it does
@@ -45,6 +45,10 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <existing patched tree> -Verif
    The scratch index and objects live under `out\tmp` and borrow the repository's objects, so the
    fork's repository is only read. Submodules inside submodules are left as the build has them: in a
    worktree some of their `.git` files point nowhere, which stops `git submodule status` itself.
+   Then, also with `-Verify`, [`tools/remix_layer_options.py`](../tools/remix_layer_options.py.md) checks that every
+   key of `packages\runtime\layers\*.conf` is an option the tree declares, and stops before anything is compiled
+   when one is not: the runtime ignores such a key without a word, so an option an upstream merge drops or renames
+   would otherwise stop counting unseen (R2, [ADR 0447](../docs/decisions/0447-classic-options-no-runtime-reads.md)).
 4. An existing source tree must already have `_CompRelease_x64\meson-private\coredata.dat`;
    a missing or empty build folder stops before Meson can configure its Debug/download defaults.
    Enters the MSVC environment (`tools\lib\VsDevEnv.psm1`) and checks Meson's saved build options:

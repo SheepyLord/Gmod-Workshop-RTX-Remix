@@ -37,6 +37,16 @@ valleys) and, over an authored roughness, ``rough_ai`` (the AI's variation aroun
 ``rough_max`` (a cap) and ``rough_own`` (the class's own ``rough`` blended over the map, 0-1). A class
 without these keys composes as before.
 
+Each material its own level over a game's maps (2026-12-01, the Wuthering Waves pack; tool README, "Contrast and
+patterns over a game's maps"): over an authored roughness, ``rough_level`` moves a class's median on the mesh to that
+level and ``rough_gain`` scales the map's variation around it (both blurred at class borders like every class
+parameter), and ``rough_min`` sets a floor. A texture's ``pattern_map`` (``extra_authored`` kind ``pattern``: a
+height stored as ``128 + 32 * h``, ``RawMaps.pattern``) is raised by the class key ``pattern`` (the median slope it
+adds where the pattern is, ``pattern_slopes``) and shown in the sheen by ``pattern_rough``; ``rough_min`` applies
+last, after every sheen. Metallic is blurred 0.5 texel at class borders, not 1-2 like the other parameters, so thin
+metal lines stay wholly metal (rpai 0.1.1). An f0 lift that leaves the albedo unchanged (a sheet without texels of the
+class) no longer publishes an albedo.
+
 Part of the `mmd-remix-pbr` skill ([SKILL.md](../../SKILL.md)); the full method and every option are in [tool/README.md](../../tool/README.md).
 
 Run with the rpai venv's Python (`%USERPROFILE%\.rpai\venv\Scripts\python.exe`).

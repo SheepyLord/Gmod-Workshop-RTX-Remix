@@ -8,9 +8,9 @@ settings (spawn preset, body groups, arms, fits, terms-of-use records) and the s
 (`addon.json` + `data_static/mmdhl/...`) that `package_content.py` takes as `--addon`.
 
 ```powershell
-& $py hotloader_export.py --game-root <GarrysMod> --asset cf3eec2f --asset e2c25f9e `
-    --title "Evernight and March 7th (Model Hotloader + RTX PBR)" --description-file desc.txt `
-    --file-name evernight-march7th --tag cartoon --out out\packages\x\mmdhl_x
+& $py hotloader_export.py --game-root <GarrysMod> --asset <id8> --asset <another id8> `
+    --title "<Name> (Model Hotloader + RTX PBR)" --description-file desc.txt `
+    --file-name <name> --tag cartoon --out out\packages\x\mmdhl_x
 ```
 
 `--asset` takes the full 64-digit id or any unique prefix. The game must be in a map (client Lua runs
@@ -22,10 +22,10 @@ defaults to `tools\gmapack\gmapack.py` of the repository this skill sits in, els
 The user's rule (2026-11-08): a model's recorded name is the character's own name only. Through
 [model_names.py](model_names.py.md) the script refuses, with exit 1 and one `error:` line per name:
 
-- a tagged `--title` (`Alf 2.0 RTX (...)`), `--file-name` or `--out` folder name (`mmdhl_alf_2_0`);
+- a tagged `--title` (`<Name> 2.0 RTX (...)`), `--file-name` or `--out` folder name (`mmdhl_<name>_2_0`);
 - a tagged library name of any `--asset`, read from `garrysmod\data\mmd_hotloader\library\<id>.json`
   (else the import's `assets\<id>\manifest.json`, else the id's first 12 digits, as `library.lua`
-  names entries): `鸣潮-千咲`, `阿芙2.0`, `Alf 合体7`. The export carries the library's names as they
+  names entries): `鸣潮-<name>`, `<name>2.0`, `<name> 合体7`. The export carries the library's names as they
   are, so either the user renames the model in Model Hotloader (ask first: it is their library) or the
   pack is built offline with workshop-content-pack's `mmdhl_pack.py`, which takes the names on its
   command line;
@@ -37,7 +37,7 @@ The user's rule (2026-11-08): a model's recorded name is the character's own nam
 The user's rule (2026-11-21), no exceptions: the export is always a Workshop package (`install =
 "workshop"`), as the dialog makes it with **Install as the player's own models (demo pack)** unticked. A demo
 pack leaves a player's own import of the same model alone, so on a machine that imported the models already it
-installs nothing (workshop-content-pack's pitfall 37: item 3843907092's first upload). After unpacking, the
+installs nothing (workshop-content-pack's pitfall 37). After unpacking, the
 script reads the package manifest and refuses one that is not a Workshop package or that carries a library
 `folder` (exit 1, `--out` removed).
 

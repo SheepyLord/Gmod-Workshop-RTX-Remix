@@ -1,0 +1,202 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:58:17 -0700
+Subject: [PATCH 151/151] Store shaders with the same SPIR-V once in the DLL
+
+Many variants of a shader compile to the same SPIR-V: the G-buffer's PSR, radiance cache and
+WBOIT axes often change nothing, and the hit shaders of the TraceRay modes are a few contents
+under many names. Each generated header held its own array, and MSVC's linker does not fold
+constant data (/OPT:ICF, /Gw or not), so 228 of 728 shaders were stored again: 101 MB of
+d3d9.dll. The runtime already gave such variants one shader object after loading them.
+
+shader_xxd.py now names the array after the SHA-256 of its contents, as an inline variable, and
+the shader's own name refers to it. A translation unit skips contents it has already seen, and
+the linker merges the copies of several units. A header still depends on its own .spv alone, so
+an incremental or a parallel build has nothing to keep in step. sizeof(code), code and #code in
+SHADER_SOURCE and GET_SHADER_VARIANT give the shader manager what they gave before.
+
+compile_shaders.py counts shader_xxd.py among its tools, so a changed header writer writes every
+header again.
+
+d3d9.dll goes from 641,790,976 to 540,446,208 bytes. Read from both DLLs' machine code and
+symbols, all 727 shader names in use still get the same bytes. test_shader_header_sharing keeps
+the sharing: it does not compile with headers from the old writer.
+---
+ docs/fork-touchpoints.md                      | 22 +++++++
+ scripts-common/compile_shaders.py             |  2 +-
+ scripts-common/shader_xxd.py                  | 12 +++-
+ tests/rtx/unit/meson.build                    | 12 ++++
+ tests/rtx/unit/test_shader_header_sharing.cpp | 62 +++++++++++++++++++
+ 5 files changed, 107 insertions(+), 3 deletions(-)
+ create mode 100644 tests/rtx/unit/test_shader_header_sharing.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 4cacde1e3..3746e62a2 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4562,3 +4562,25 @@ closed the paths in a mod's graph; this closes the rest.
+ | `src/util/config/config.cpp` | `serializeCustomConfig` leaves out a value with a line break, whoever set it |
+ | `rtx_postFx.h`, `rtx_precipitation.h`, `rtx_atmosphere.h` | Bounds for `motionBlurSampleCount`, `maxParticles`, `cloudViewSamples` and `cloudViewSamplesMax` |
+ | `src/dxvk/meson.build`, `src/usd-plugins/meson.build`, `tests/rtx/unit/meson.build` | The new files |
++
++## One copy of shaders with the same SPIR-V (GMod)
++
++Many variants of a shader compile to the same SPIR-V: 228 of the 728 generated headers held an array that another one
++held too, 101 MB of a 642 MB `d3d9.dll`, because MSVC's linker does not fold constant data. A generated header now names
++its array after the SHA-256 of its contents, as an inline variable, and the shader's own name is a reference to it. A
++translation unit that includes the same contents under another name skips them, and the linker merges the copies of
++several units. Each header still depends on its own `.spv` alone: nothing has to be written again when two variants stop
++or start being the same, and the order in which the parallel compile finishes does not matter. `sizeof(code)`, `code` and
++`#code` in `SHADER_SOURCE` and `GET_SHADER_VARIANT` give the shader manager the same size, bytes and name as before.
++
++### Fork-owned files
++
++- `tests/rtx/unit/test_shader_header_sharing.cpp`: two headers of one shader are one array, other contents are not, and
++  each name keeps its own name and size. It does not compile when a merge brings back a header writer without this.
++
++### Upstream files touched
++
++- **`scripts-common/shader_xxd.py`**: inline tweak (~10 LOC), the array's name, its guard and the reference.
++- **`scripts-common/compile_shaders.py`**: inline tweak (1 LOC), `shader_xxd.py` counts among the `tools`, so a changed
++  header writer writes every header again.
++- **`tests/rtx/unit/meson.build`**: the unit test and its three headers.
+diff --git a/scripts-common/compile_shaders.py b/scripts-common/compile_shaders.py
+index 445d9c78b..b1732744a 100644
+--- a/scripts-common/compile_shaders.py
++++ b/scripts-common/compile_shaders.py
+@@ -44,7 +44,7 @@ slangDll = os.path.join(os.path.dirname(args.slangc), 'slang.dll')
+ if not os.path.exists(slangDll):
+     slangDll = os.path.join(os.path.dirname(__file__), '..', 'external', 'slang', 'slang.dll')
+ 
+-tools = [args.glslang, args.slangc, slangDll, __file__]
++tools = [args.glslang, args.slangc, slangDll, __file__, os.path.join(os.path.dirname(__file__), 'shader_xxd.py')]
+ newestTool = max([os.path.getmtime(x) for x in tools])
+ 
+ # Note: -Os (Optimize Size) used here as while one might typically expect optimizing for size to comprimise speed optimizations,
+diff --git a/scripts-common/shader_xxd.py b/scripts-common/shader_xxd.py
+index 3be5afa15..2b4bba4a4 100644
+--- a/scripts-common/shader_xxd.py
++++ b/scripts-common/shader_xxd.py
+@@ -1,4 +1,5 @@
+ import argparse
++import hashlib
+ import os
+ 
+ parser = argparse.ArgumentParser(description = 'Convert SPV to C header')
+@@ -16,8 +17,14 @@ def xxd_c_array(data, output_filename):
+     padding = (4 - (length % 4)) % 4
+     data += b'\x00' * padding
+ 
++    # Many shader variants compile to the same SPIR-V, and MSVC's linker does not fold constant data. So the array is named
++    # after its contents and the shader's own name refers to it: a translation unit skips an array it has already seen, and
++    # the linker merges inline variables of the same name.
++    shared_name = f"spirv_{hashlib.sha256(data).hexdigest()}"
++
+     with open(output_filename, 'w', encoding='utf-8') as f:
+-        f.write(f"const uint32_t {array_name}[] = {{")
++        f.write(f"#pragma once\n#ifndef {shared_name.upper()}\n#define {shared_name.upper()}\n")
++        f.write(f"inline const uint32_t {shared_name}[] = {{")
+ 
+         for i in range(0, len(data), 4):
+             if (i // 4) % 8 == 0: # 8 columns
+@@ -25,7 +32,8 @@ def xxd_c_array(data, output_filename):
+             val = data[i] | (data[i+1] << 8) | (data[i+2] << 16) | (data[i+3] << 24)
+             f.write(f'0x{val:08x}, ')
+ 
+-        f.write("\n};\n\n")
++        f.write("\n};\n#endif\n")
++        f.write(f"static constexpr const auto& {array_name} = {shared_name};\n\n")
+         f.write(f"const size_t {array_name}_sizeInBytes = {length};\n")
+ 
+ if not os.path.exists(args.input):
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 8269e209d..bd8eb41d5 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -296,6 +296,18 @@ exe = executable('test_camera_reprojection_gpu', files('test_camera_reprojection
+ test('test_camera_reprojection_gpu', exe, env: test_env, suite: 'gpu', timeout: 60)
+ tests += exe
+ 
++# Shaders with the same SPIR-V share one array (GMod): two names for one shader, and its source as other contents
++shader_header_test_headers = []
++foreach name, contents : { 'shader_header_first' : camera_reprojection_test_spv, 'shader_header_same' : camera_reprojection_test_spv,
++                           'shader_header_other' : files('camera_reprojection_test.comp.slang') }
++  shader_header_test_headers += custom_target(name, input : contents, output : name + '.h',
++    command : [python_interpreter, files('../../../scripts-common/shader_xxd.py'), '-i', '@INPUT@', '-o', '@OUTPUT@'])
++endforeach
++exe = executable('test_shader_header_sharing', files('test_shader_header_sharing.cpp'), shader_header_test_headers,
++  include_directories : test_include_path, dependencies : [ d3d9_dep, test_unit_deps ], link_with: [ dxvk_lib ], win_subsystem : 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_shader_header_sharing', exe, env: test_env)
++tests += exe
++
+ exe = executable('test_gpu_profile', files('test_gpu_profile.cpp'),
+   include_directories : test_include_path, dependencies : [ d3d9_dep, test_unit_deps ], link_with: [ d3d9_dll, dxvk_lib ], win_subsystem : 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_gpu_profile', exe, env: test_env)
+diff --git a/tests/rtx/unit/test_shader_header_sharing.cpp b/tests/rtx/unit/test_shader_header_sharing.cpp
+new file mode 100644
+index 000000000..79aeff02b
+--- /dev/null
++++ b/tests/rtx/unit/test_shader_header_sharing.cpp
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: MIT
++// Shaders with the same SPIR-V are one array in the binary (scripts-common/shader_xxd.py), and each keeps its own name and
++// size in the macros that hand it to the shader manager.
++#include <cstdio>
++#include <cstring>
++#include <iterator>
++
++#include "../../../src/dxvk/dxvk_device.h"
++#include "../../../src/dxvk/rtx_render/rtx_shader_manager.h"
++
++#include "shader_header_first.h"
++#include "shader_header_same.h"
++#include "shader_header_other.h"
++// A header may come in twice, by itself and through a variant matrix.
++#include "shader_header_first.h"
++
++namespace dxvk {
++  Logger Logger::s_instance("test_shader_header_sharing.log");
++}
++
++namespace {
++  using namespace dxvk;
++
++#define TEST_SHADER(className, code) \
++  class className : public ManagedShader { \
++    SHADER_SOURCE(className, VK_SHADER_STAGE_COMPUTE_BIT, code) \
++    BEGIN_PARAMETER() \
++    END_PARAMETER() \
++  }
++
++  TEST_SHADER(FirstShader, shader_header_first);
++  TEST_SHADER(SameShader, shader_header_same);
++  TEST_SHADER(OtherShader, shader_header_other);
++
++  static_assert(std::begin(shader_header_first) == std::begin(shader_header_same), "The same SPIR-V must be one array");
++  static_assert(std::begin(shader_header_first) != std::begin(shader_header_other), "Different contents must not share an array");
++  static_assert(sizeof(shader_header_same) == shader_header_same_sizeInBytes, "A shader's name must have its array's size");
++
++  int failures = 0;
++
++  void check(bool condition, const char* message) {
++    if (!condition) {
++      std::fprintf(stderr, "FAILED: %s\n", message);
++      ++failures;
++    }
++  }
++}
++
++int main() {
++  check(std::strcmp(FirstShader::getName(), "shader_header_first") == 0, "the first shader's name");
++  check(std::strcmp(SameShader::getName(), "shader_header_same") == 0, "the name of a shader that shares its array");
++  check(FirstShader::getStaticCodeData() == SameShader::getStaticCodeData(), "one array for the same SPIR-V");
++  check(FirstShader::getStaticCodeSize() == SameShader::getStaticCodeSize(), "one size for the same SPIR-V");
++  check(FirstShader::getStaticCodeData()[0] == 0x07230203, "the SPIR-V's first word");
++  check(OtherShader::getStaticCodeData() != FirstShader::getStaticCodeData(), "other contents have their own array");
++
++  if (failures == 0) {
++    std::puts("All shader header sharing tests passed.");
++  }
++
++  return failures;
++}

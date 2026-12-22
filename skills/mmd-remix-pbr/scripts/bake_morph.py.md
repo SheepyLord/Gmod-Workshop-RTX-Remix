@@ -3,7 +3,7 @@
 Writes a **copy of a PMX with one morph applied for good**: an outfit or form switch that Garry's Mod
 cannot play. MMD models often switch outfits with a group morph that slides UVs across an atlas (a UV
 morph) and shows or hides parts (material morphs); the Model Hotloader plays neither, so such a switch
-cannot be turned on in game. Found on Denia (2026-12-01): her `[Morph2]` (the second form) slides
+cannot be turned on in game. One model's `[Morph2]` (its second form, 2026-12-01) slides
 42,792 vertices half a sheet right onto the atlases' second outfit and toggles ten material morphs.
 
 What it applies, group morphs expanded and weights multiplied:
@@ -17,7 +17,7 @@ weight 0 in the copy, so turning the morph on there changes nothing. Both model 
 Everything else stays byte for byte the source.
 
 ```powershell
-& $py bake_morph.py "<model.pmx>" "[Morph2]" "<model>_SecondForm.pmx" "Denia (Second Form)"
+& $py bake_morph.py "<model.pmx>" "[Morph2]" "<model>_SecondForm.pmx" "<name> (Second Form)"
 ```
 
 Write the copy beside the source (its texture paths are relative), then import it as its own character

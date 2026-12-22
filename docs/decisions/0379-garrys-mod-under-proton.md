@@ -5,6 +5,9 @@
   validate its compatibility. 1. The package should be compatible when ran by Proton on Linux. 2. The updated package
   should not have behaviour changes in native windows. Check if this is possible, report honestly if not." A loader
   change, so it waits for the user's approval and a loader release; nothing here is in a release.
+  Since then: the loader's part was released in loader 1.1.0 on 2026-12-13, at the user's word. The Model Hotloader's part
+  (decision 4) goes into the RTX package after the user's "Review and merge all items" of 2026-12-21
+  ([proton-hotloader-report.md](../handover/proton-hotloader-report.md)).
 - Report: [proton-report.md](../handover/proton-report.md). Facts: [RESEARCH.md](../RESEARCH.md#proton-and-wine-github-issue-33-2026-12-10-claude-adr-0379).
 
 ## Context

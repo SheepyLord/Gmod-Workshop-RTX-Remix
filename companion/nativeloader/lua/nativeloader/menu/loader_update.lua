@@ -140,8 +140,10 @@ local hidden = false
 local previewing = false -- nativeloader_loader_update_preview: shown for a screenshot, its buttons only hide it
 local why = "not decided"
 local state0 = getState()
-local choices = getChoices() or { automatic = true, declined = {} }
-local automatic = choices.automatic ~= false
+-- Installs by itself only when the module says so: on for a player who has not chosen, off when the file that holds the
+-- choices is there and does not say what they are (ADR 0454); the box then offers Install.
+local choices = getChoices()
+local automatic = istable(choices) and choices.automatic == true
 
 -- Decided once, when the script runs: what this start does about the update.
 if not istable(state0) then
@@ -163,7 +165,10 @@ else
         mode, why = "preparing", "installing " .. version .. " by itself"
         if not startInstall() then mode, message = "failed", "the install could not start" end
     else
-        mode, why = "offered", "automatic installs are off: " .. version .. " is offered"
+        mode = "offered"
+        why = istable(choices) and choices.known == false and
+            "native-loader/update-choices.json does not say what the player chose, so nothing installs by itself: " .. version .. " is offered" or
+            "automatic installs are off: " .. version .. " is offered"
     end
 end
 -- While this box handles the update the loader's own reminder stays away for this start: it shows only when its state
@@ -411,7 +416,9 @@ function NativeLoaderUpdateNotice.Open(which)
         hide()
     elseif which == "automatic-on" or which == "automatic-off" then
         automatic = which == "automatic-on"
-        if not choose(automatic) then MsgN("[nativeloader] loader update notice: the choice could not be saved") end
+        if not choose(automatic) then
+            MsgN("[nativeloader] loader update notice: the choice could not be saved; native-loader/update-choices.json cannot be read or written")
+        end
     elseif which == "dont" and (mode == "preparing" or mode == "approved") and version then
         -- Declined for good: this version is neither installed by itself nor offered again; an approval is withdrawn.
         choose(automatic, version)

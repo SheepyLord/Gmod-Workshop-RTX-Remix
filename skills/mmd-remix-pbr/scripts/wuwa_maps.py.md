@@ -25,7 +25,12 @@ metalness `smoothstep(B, 0.55, 0.80)`, the normal from RG with z rebuilt.
    2x2, and per tile the game base colour with the highest luminance correlation on 128 x 128
    thumbnails (from `--min-corr`, default 0.90, and a mean colour difference up to `--max-diff` 0.15).
    Among close candidates (within 0.10) one with an `_N` wins: a recolour variant without maps of its
-   own (Denia's `Up11`) can otherwise beat the family whose UVs the sheet shares (`Up01`).
+   own (`Up11`) can otherwise beat the family whose UVs the sheet shares (`Up01`). A part's colour
+   variants share its maps: `Up01_D` and `Up02_D` take `Up_N`, `Up_FTM`, `Up_RGID` and `Up_FX` when they
+   have none of their own, and so does `Up_Switch_D`.
+   Every map is resized channel by channel: Pillow resizes RGBA premultiplied by alpha, and a game map's
+   alpha is data (the `_N` roughness, the `_FTM` outlines), so a sheet larger than its game map had its
+   normal scaled by its roughness and its masks zeroed where alpha was 0.
 2. For a sheet whose every tile has an `_N`, writes `<sheet>_normal.png` (RGB, z in blue),
    `<sheet>_rough.png` and, when any texel is metal, `<sheet>_metal.png`. A sheet with a tile that has
    no `_N` (Wuthering Waves hair has only a tiling `_HN`) gets nothing: rpai's own maps stay better
@@ -44,7 +49,7 @@ Then, in the per-model preset, for each sheet with maps:
 `"textures": {"<sheet>.png": {"normal_map": "<...>_normal.png", "rough_map": "<...>_rough.png", "presets": {...}}}`
 with the sheet's classes at `normal` 1.0 (the game's relief at its own strength). A game's roughness
 is used as made unless a class says otherwise (`rough_max` caps it, `rough_own` blends the class's own
-`rough` over it; tool README, "The game's own maps"). Measured on Denia (2026-12-01): the game puts gold
+`rough` over it; tool README, "The game's own maps"). Measured on one character (2026-12-01): the game puts gold
 at 0.2/0.5 and crystals at 0.45, where a toon shader's matcap stood in for gloss, so those classes take
 their own roughness while the fabrics keep the game's.
 

@@ -337,7 +337,8 @@ local function audio_extension(head)
 end
 
 -- A dance's own music for one player (cl_music.lua, ADR 0434) takes its file the importer's way: onItem(item) gets
--- the chosen file, onError(message) a refusal (closing the dialog says nothing).
+-- the chosen file, onError(message) a refusal, or no choice ("": the player closed the dialog). One of them is always
+-- called, so whoever asked does not wait for good.
 function Importer.PickAudio(onItem, onError)
     local FA = file_access()
     if not FA then
@@ -351,11 +352,8 @@ function Importer.PickAudio(onItem, onError)
         filters = { { L("mmd_vmd_npc.import.filter_audio"), "*.mp3;*.ogg;*.wav" } },
         multiple = false,
     }, function(ok, items, extra)
-        if not ok then
-            if extra ~= "denied" and onError then onError(tostring(items or "")) end
-            return
-        end
-        if istable(items) and items[1] then onItem(items[1]) end
+        if ok and istable(items) and items[1] then return onItem(items[1]) end
+        if onError then onError((ok or extra == "denied") and "" or tostring(items or "")) end
     end)
 end
 

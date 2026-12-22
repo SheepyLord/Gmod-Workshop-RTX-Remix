@@ -1,6 +1,6 @@
 # 0346: Verified client Lua keeps its own global table
 
-- **Status:** Proposed candidate on `codex/rtx-server-trace`, 2026-12-05. The user authorized a package DLL approach and asked that server-sent Lua see no RTX traces while local RTX keeps working. The full request is **not yet met**.
+- **Status:** Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05 on `codex/rtx-server-trace`. The user authorized a package DLL approach and asked that server-sent Lua see no RTX traces while local RTX keeps working. The full request is **not yet met**.
 - **Amends:** [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md)'s owned script environment, [ADR 0246](0246-the-directx-level-servers-see.md)'s native prelude hook, and [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md)'s public `NATIVELOADER_CLIENT_PAYLOAD` record in a remote realm. Their accepted text is unchanged.
 - **Scope:** The packaged RTX client module built from `loader/client`, its embedded `bootstrap.lua`, and adjacent tests. No `winmm.dll`, field install or server code changes.
 

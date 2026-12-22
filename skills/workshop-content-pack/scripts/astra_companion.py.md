@@ -7,10 +7,9 @@ An Astra companion is a Workshop `.gma` made in September 2026 for the old route
 install with the Astra startup loader (a `d3d9.dll` proxy plus `astra_rtx_prepare_assets.exe` under
 `bin\win64\astra-startup\`) and the `AstraRTXBridge` Lua provider. It stores its Remix mod as data GMod
 mounts (`data_static/astra/<map>/rtx/*.dds.dat`, `mod.usda.dat`, `startup.json`) and a large client
-runtime that publishes it through the bridge, with PNG atlases as a fallback. The native loader
-removes that loader (legacy migration) and has no bridge, so on the new project such a companion's
-Lua waits for the bridge forever and no Remix material loads. Two exist: Cathedral of Mercury RTX
-(3797839157) and the Korolevskiy Theater's PBR resources (3803057911).
+runtime that publishes it through the bridge, with PNG atlases as a fallback. Under the native loader
+there is no bridge, so such a companion's Lua waits forever and no Remix material loads. The two that
+exist, Cathedral of Mercury (3797839157) and the Korolevskiy Theater (3803057911), are converted.
 
 ```powershell
 $K = '<repo>\skills\workshop-content-pack\scripts'
@@ -94,9 +93,8 @@ to (the members under their paths). `--bc4`, `--bc4-min-psnr DB`, `--defaults-la
 and copies the mod from an earlier conversion of the same map (its `report.json` names the map; its
 `mod.usda`'s references must be its textures), keeping that report's texture and BC4 records; the
 report gains `mod_from`. For when the archive is gone or its payloads were pruned: a Workshop update
-of the item replaces Steam's copy of the companion with the pack, so the theater's shell (2026-11-09)
-was added this way from `out\migrate\src\theater`, which had kept only the manifests. The earlier build
-must be another folder than `--out`.
+of the item replaces Steam's copy of the companion with the pack, and an extraction that kept only the
+manifests is enough. The earlier build must be another folder than `--out`.
 
 ## Requirements, side effects, exit codes
 
@@ -105,9 +103,7 @@ archive, the profile and the layer; writes only `--out` (which must be empty, or
 with `--force`). Exit 0 on success, 1 when a check refuses (the reason on stderr), 2 for a bad command
 line. A refused conversion can leave a partial `--out`; run it again with `--force`.
 
-Measured on the two companions (2026-11-09): Cathedral of Mercury 680 textures, 2.21 GB, nothing to
-re-encode (its single-channel maps were BC4 already), 2 s; the Korolevskiy Theater 513 textures, 189
-roughness and metallic maps BC7 to BC4 (236 MiB less, worst kept mip 36.1 dB, 24 kept as BC7),
-1.10 GB, 107 s.
+The theater's 189 roughness and metallic maps came to 236 MiB less as BC4 (24 kept BC7), in 107 s; the
+cathedral's were BC4 already.
 
 Tests: [test_astra_companion.py](test_astra_companion.py.md).

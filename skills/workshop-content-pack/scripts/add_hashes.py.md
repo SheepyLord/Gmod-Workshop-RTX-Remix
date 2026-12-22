@@ -1,26 +1,23 @@
 # add_hashes.py
 
-Adds Remix texture hashes to an rpai layer, and checks which live hashes a layer or a whole mod
-covers.
+Adds Remix texture hashes to an rpai layer, and checks which live hashes a layer or a whole mod covers.
 
-Remix keys a replacement material by the hash of the texture the game uploads (`over "mat_<HASH>"`).
-The same sheet can upload with another hash in another session or install: on 2026-10-29 the user's
-fresh import of Guinaifen uploaded the face sheet (`灰.jpg`) and the mouth (`sita.png`) with new hashes,
-and those sheets lost their PBR until the packaged layer had both. Adding copies the sheet's block
-under the new hash, right after the old one, and keeps the old block.
+Remix keys a replacement material by the hash of the texture the game uploads (`over "mat_<HASH>"`). The same sheet can
+upload with another hash in another session or install, and then has no PBR until the packaged layer has that hash too.
+Adding copies the sheet's block under the new hash, right after the old one, and keeps the old block.
 
-Prefer the upstream fix when the game is running: spawn the model, `rpai hashes`, `rpai publish`, stage
-the mod again (rpai keeps every hash it has seen). Use this script on a layer that is already staged.
+Prefer the upstream fix when the game is running: spawn the model, `rpai hashes`, `rpai publish`, stage the mod again
+(rpai keeps every hash it has seen). Use this script on a layer that is staged already.
 
 ```powershell
-$L = '<repo>\out\packages\guinaifen\pbr_guinaifen\models\model_1c2ed2fc.usda'
-python -I scripts\add_hashes.py $L A35D6E8412838268=37B3BC9B48184AA9 6CD8A24E251A7BE3=84168AFC8CF54915 --dry-run
-python -I scripts\add_hashes.py $L A35D6E8412838268=37B3BC9B48184AA9 6CD8A24E251A7BE3=84168AFC8CF54915
+$L = "$B\pbr_<n>\models\<key>.usda"; $H = "$env:USERPROFILE\.rpai\work\<key>\hashes.json"
+python -I scripts\add_hashes.py $L A35D6E8412838268=37B3BC9B48184AA9 --dry-run     # OLD=NEW, repeatable
+python -I scripts\add_hashes.py $L A35D6E8412838268=37B3BC9B48184AA9
 
 # which live hashes rpai recorded does the package cover?
-python -I scripts\add_hashes.py <repo>\out\packages\robin\pbr_robin --check-json "$env:USERPROFILE\.rpai\work\robin_f9c3e4b4\hashes.json"
+python -I scripts\add_hashes.py "$B\pbr_<n>" --check-json $H
 # and which of them only another character's layer covers, on this machine (every mod of the install):
-python -I scripts\add_hashes.py <field install>\rtx-remix\mods --check-json "$env:USERPROFILE\.rpai\work\robin_f9c3e4b4\hashes.json"
+python -I scripts\add_hashes.py <field install>\rtx-remix\mods --check-json $H
 ```
 
 ## Modes
@@ -48,23 +45,5 @@ The other modes only read. Standard library only; runs with `python -I`.
 
 0 done (checks passed); 1 refused, failed, or a check failed as described above; 2 bad command line.
 
-## Verified (2026-10-31)
-
-- Adding the two Guinaifen pairs to the layer as it was before the fix
-  (`out\packages\guinaifen-layer-v1.usda`, 16 materials) gave a file byte-identical to the published
-  fixed layer (18 materials). A second run reports `already there`.
-- `--check-json` on Robin's recorded hashes against the classic install's live `ai_pbr` reproduced the
-  Robin session's finding: four live hashes (bq, the ropes, 口球, Blindfold Text) are only in other
-  characters' layers, and three more sheets (黑, 颜赤, sita) have only predicted hashes, also found in
-  other layers. Against the field install's whole mods folder the same four are covered by the
-  deployed Guinaifen and Evernight packs (their layers in `pbr_guinaifen` and
-  `pbr_evernight_march7th`), and Evernight's `bq.png` by Guinaifen's.
-- On the user's re-import of Guinaifen (the re-import's `hashes.json` in rpai's work folder, `--key`
-  her packed layer's key): the published layer covers all 11 live hashes with maps, Body.png is left
-  to Remix; the layer before the fix misses the two sheets.
-
-## Provenance
-
-Written for this user by Claude in the second Guinaifen session (2026-10-29); tidied for this skill
-(2026-10-31: indentation-aware block matching, hash spellings, `--dry-run`, `--backup`, atomic write,
-the game-install guard, and the `--list`, `--check` and `--check-json` modes). Not third-party code.
+Checked on a published layer: adding its two pairs gave a file byte-identical to the one that was fixed by hand, and a
+second run reports `already there`. Written by Claude for this user; not third-party code.

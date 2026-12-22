@@ -501,7 +501,7 @@ the section below; evidence `out\unsub\poc2`; [ADR 0189](decisions/0189-steams-p
 - **Steam's per-account switch is something else.** On 2026-11-10 between 18:57:49 and 18:58:17 Steam's workshop log
   (`workshop_log.previous.txt`) has twelve lines for app 4000, each "Set 1 item(s) to disabled locally" or "... to
   enabled locally", toggled within seconds; the user had meant to unsubscribe from a few add-ons. Six items are left
-  with `"disabled_locally" "1"` in `userdata\322575385\ugc\4000_subscriptions.vdf`; each is still installed (folder,
+  with `"disabled_locally" "1"` in `userdata\<account A>\ugc\4000_subscriptions.vdf`; each is still installed (folder,
   both acf sections). GMod leaves them out of its list: `nativeloader_addon_state` printed `listed false; mounted nil;
   ShouldMountAddon true; IsSubscribed false` for three of them, and the Workshop mount counts 772 of the account's 778
   subscriptions. So in the menu such an item looks unsubscribed, and only the per-account list tells it apart.
@@ -514,7 +514,7 @@ The user unsubscribed from item 3829070317 and RTX still loaded at the next star
 evidence from that computer ([ADR 0188](decisions/0188-unsubscribing-with-the-loader-already-installed.md)):
 
 - **Steam's record lists every local subscriber.** `appworkshop_4000.acf` `WorkshopItemDetails` `subscribedby` held
-  three account ids for the RTX item (`923668359,1289192384,322575385`) and for 736 of 831 items; 22 had the
+  three account ids for the RTX item (`<account B>,<account C>,<account A>`) and for 736 of 831 items; 22 had the
   signed-in account alone, 41 no `subscribedby` (downloads). Nine items were subscribed by the other accounts only, and
   all nine were installed with their folders: Steam keeps an item for any account of the computer.
 - **What Steam logged** (`<Steam>\logs\workshop_log.txt`, the lines naming the item):
@@ -525,13 +525,13 @@ evidence from that computer ([ADR 0188](decisions/0188-unsubscribing-with-the-lo
   "its Workshop item was unsubscribed, so its files are deleted"). Section 22's "removed at the next launch from Steam"
   holds only when no other account of the computer is listed.
 - **The shared record lags; each account's own list does not.** The acf still read `subscribedby`
-  `923668359,1289192384,322575385` after the 17:20:15 unsubscribe; it was next written at 17:33:49 (then
-  `923668359` alone), three seconds after an account switch. Each account's
+  `<account B>,<account C>,<account A>` after the 17:20:15 unsubscribe; it was next written at 17:33:49 (then
+  `<account B>` alone), three seconds after an account switch. Each account's
   `<Steam>\userdata\<account>\ugc\4000_subscriptions.vdf` (`"subscribedfiles" { "appid" "4000" "time_last_updated" ...
   "<n>" { "publishedfileid" "time_subscribed" "disabled_locally" } }`) was rewritten at the moment of its own
   unsubscribe: 17:20:15.07, 17:33:39.44 and 17:36:27, and none of the three lists the item afterwards. The record also
-  kept `923668359` after the user had unsubscribed that account elsewhere, until it signed in here.
-- **The signed-in account.** `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser` (REG_DWORD) was `322575385`, and the
+  kept `<account B>` after the user had unsubscribed that account elsewhere, until it signed in here.
+- **The signed-in account.** `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser` (REG_DWORD) was `<account A>`, and the
   key's last-write time was each login (06:38:46Z on 2026-11-10, the login stamp in `config\loginusers.vdf`; 17:33:46
   local at a switch), although its `pid` value was stale (31980; Steam ran as 35400 and writes `HKLM\SOFTWARE\
   WOW6432Node\Valve\Steam\SteamPID`). `loginusers.vdf` in this client has `AutoLogin` and `timestamp` per account and no
@@ -2151,8 +2151,8 @@ sampled increase), not a map-fit guarantee. Unknown limits do not warn; subtract
   leave 1408 MiB when calculating new growth budget, not 1024 MiB. Existing budget is retained
   between soft/hard limits; it is recalculated below 1024 MiB. `lowMemoryGpu` also halves the OMM
   VRAM percentage (`.cpp:162-173`), skips the top streamed replacement-texture mip
-  (`rtx_texture_manager.cpp:1623`), and sets the low-memory AS build flag
-  (`rtx_accel_manager.cpp:292-293`).
+  (`rtx_texture_manager.cpp:1623`; since patch 0140 a cap of 2048 texels instead, see the classic layer's
+  section of 2026-12-21), and sets the low-memory AS build flag (`rtx_accel_manager.cpp:292-293`).
 - A bounce-cap stop is not an NRC query:
   `src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh:860-885` resolves NRC termination first,
   then stops at the query path's bounce cap without
@@ -2182,8 +2182,9 @@ sampled increase), not a map-fit guarantee. Unknown limits do not warn; subtract
 - `tools/tests/test_runtime_tiers.py` pins the tier option types/ranges/enums to those patched
   declarations and their UI limits (including the six sky-probe extents in
   `src/dxvk/imgui/dxvk_imgui.cpp:3390-3399`). Every layer is parsed; classic/compiler bytes are pinned
-  separately because classic contains 15 obsolete options with no matching current declaration
-  (old exposure/localtonemap/bloom keys, `rtx.occluderTextures`, `rtx.tonemap.finalizeWithACES`).
+  separately because classic contained 15 obsolete options with no matching current declaration
+  (old exposure/localtonemap/bloom keys, `rtx.occluderTextures`, `rtx.tonemap.finalizeWithACES`; left out
+  on 2026-12-21, ADR 0447).
   The source's `RtxOptions.md` SHA-256 is
   `4a457a8d1e3bb6dbf00efe05720fd9c8c4ea8621509fa72c6621313eb685cc57`. This avoids inventing
   runtime support for old high-tier keys while rejecting any new or misspelt tier key.
@@ -3029,6 +3030,25 @@ Gathered while planning M4; scripts were one-offs under `out\tmp` (`pefile`, `ct
   autoexec.cfg user-config difference. `created-or-changed.txt` records preserved Remix/Sentry logs,
   capture directories, engine crash artifacts, metrics and game-written config/cache/console changes.
   No game/Remix data was deleted for cleanup. The other RTX_c instance remained running.
+
+### Stock GMod graphics with upscaling and frame generation
+
+Reviewed [issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28) on 2026-12-07 against public
+`main` at `23b8b4d8` and the [packaged runtime](../runtime/base.json) at `e40f22e1b`.
+
+- The loader returns before runtime activation when `remix.enabled` is false (`loader/core/src/activate.cpp:267`).
+  An RTX start uses shader model 0, redirects `stdshader_dx6.dll` and applies the package's engine patches and
+  console variables. The inactive startup path restores the variables and hides RTX-only add-ons. The earlier
+  shader-model-3 run reached `gm_construct` with the runtime loaded and a raster-looking frame. [Package defaults](../packages/runtime/layers/classic_remix_defaults.conf) · [Loader startup](../loader/proxy/startup.cpp) · [Earlier game run](decisions/0008-activation-at-startup.md)
+- In the packaged fork, `src/d3d9/d3d9_rtx.cpp:1589` and `:1640` preserve the game's draws with
+  `rtx.enableRaytracing` off. In `src/dxvk/rtx_render/rtx_context.cpp:673`, the tracing and camera check gates
+  the DLSS and FSR upscalers (lines 858–871) and the DLSS and FSR frame-generation calls (966–969).
+  The path tracer writes screen-space motion and depth in `rtx_pathtracer_gbuffer.cpp:840` and `:855`.
+  The frame generators also use the scene before the HUD is drawn. [DLSS HUD handling](decisions/0223-frame-generation-gets-the-frame-before-its-ui.md)
+- The existing `test_d3d9_clear_pixels` passed in deferred mode on a hidden desktop against the release DLL whose
+  SHA-256 matches `runtime/base.json`. With tracing off it checked colour, depth and stencil through pixel
+  readbacks. The log and pixels are in `out/issue28-review/20261207T182441720Z/`. The test covers raster drawing.
+  Stock GMod visual parity, temporal upscaling and generated frames still need a game prototype.
 
 ## 11. Session side effects and automation (2026-10-28, Claude)
 
@@ -4442,8 +4462,9 @@ Exporter 2023.4.0, the one in the RTX Remix app, at `-q production`):
   `out\sky\shot_stats.py`): `1.png` p50 0.039, p90 0.35, p99 0.89; `FullNebula1.png` p50 0.007,
   p90 0.064, p99 0.47. Black space, bright nebulae, the galaxy core near white with its dust lanes.
   - In the PoC at night (1280x720, DLSS Performance, the classic tone mapping) auto exposure sits at
-    its limit (`rtx.autoExposure.evMinValue -3.45`), so the image's brightness shows one to one: the
-    same background with the image and with the procedural stars.
+    its limit (`rtx.autoExposure.maxExposure` 16; `evMinValue` is read by no runtime of this package,
+    ADR 0447), so the image's brightness shows one to one: the same background with the image and with
+    the procedural stars.
   - `starMapBrightness` 0.03, 0.06, 0.12, 0.25: p99 of the view up 0.49, 0.62, 0.76, 0.88 (session
     `b11`). 0.12 matches the mod's nebulae.
   - The weather's airglow held space at 0.176 whatever the image did (clear: `nightSkyBrightness`
@@ -13904,6 +13925,17 @@ Wine 10, 27128702 under Proton) and the RTX package `0.0.0-dev.20261209041908+36
   start finishes; the DLSS-NR warning follows 0.4-0.6 s later. Proton 11.0-3 ships `nvapi64.dll` and `nvofapi64.dll`
   from dxvk-nvapi and nothing for `NvLowLatencyVk.dll`, which reports Reflex "Not implemented in current driver
   installation".
+- **XPRESS Huffman, Windows' Compression API against the portable decoder** (2026-12-21, Windows 11 build 26300,
+  [report](handover/proton-hotloader-report.md)). `Compress()` in buffer mode writes a 24-byte header (`0a 51 e5 c0`, the
+  header's size, a check byte, algorithm 4, the data's size, the chunk size: the data's own size up to 1 MiB), then each
+  chunk after its length. A chunk whose length equals its data's size is stored, not compressed (7,474 of 67,471 random
+  buffers); a block the Hotloader keeps never holds one, because it keeps a block only when header and chunk together
+  are smaller than the data. In 60,069 compressed streams the end symbol (256) was always there, no decoder needed a
+  byte past the end, and 0 or 2 bytes were left unread; a match may cross a 64 KiB block's end, and one beyond 64 KiB
+  has a 32-bit length. `Decompress` refuses (error 605) a stream cut by one byte, one without the end symbol and one not
+  shorter than its data. It accepts bytes after the last chunk, and code tables with more codes than fit, which
+  [MS-XCA] 2.2.4 calls invalid: what it then decodes follows no simple rule (leaving the codes past the end out gave
+  other bytes). The portable decoder reads 165-190 MiB/s on a thread, Windows 300-380.
 
 ## Vanilla Garry's Mod's add-on mount and the two package layouts (2026-12-11 and 2026-12-12, ADR 0391)
 
@@ -15159,3 +15191,261 @@ RTX package `0.0.0-dev.20261220031212+904542b9`, 1920 x 1080, gm_construct).
 - **Lua may set the post effects' group**: the RTX fixes' Remix option policy (`lua-guards.patch`,
   `RemixOptionPolicy::Allowed`) allows the prefix `rtx.postfx.`, so `rtx.postfx.enableLensFlare` needs no native
   change to be set from the RTX Remix tab. The tab's `bool` rows are a combo of leave to Remix, On and Off.
+
+## The Enhanced sky's cirrus and its ice halos; Slang's inlining (2026-12-21, Claude; [ADR 0446](decisions/0446-ice-halos-in-the-enhanced-sky.md), [report](handover/ice-halos-report.md))
+
+- **NUMOS's cirrus** (`submodules/numos/shaders/numos/lib/cloud_cirrus.slangh` at the pin): a sheet at
+  `rtx.atmosphere.cloudCirrusBaseHeightMeters` 9500 (`include/numos/settings_fields.inl` 474), textured by a 1,024 x
+  1,024 map over 160 km tiles (lines 21, 24), RG16F with mips, created as "Atmosphere Cloud Cirrus Map" and baked the
+  first time the cirrus is on and again only when the noise seed changes (`src/renderer.cpp` 1569-1571, 2528-2532). Opacity along a view `1 - exp(-tau)`, `tau` the
+  optical depth times the map's column share over the slant, held at a slant cosine of 0.05 (line 43, 156-159).
+  Phase (`cirrusPhase`, 106-120): 0.8 HG(0.75) + 0.2 HG(-0.2) + 0.3 / 4 pi, and its one halo: a ring with edges at 21.8,
+  22.0, 22.2 degrees in R, G, B (line 38), a 4 degree tail, a peak of 0.2 per steradian, 30 % less light from 15 to 21.9
+  degrees, scaled by `rtx.atmosphere.cloudCirrusHaloStrength` (1, `settings_fields.inl` 486). `cirrusEyeAbove`
+  (123-125): a camera above the sheet sees it in front of what lies below.
+- **Who turns the cirrus on**: of the companion's weathers only Partly cloudy (`enhanced_weather.lua` 101-104:
+  coverage 0.45, optical depth 0.33, streaks at 110 degrees); of the built-in looks Cirrus streaks (0.7, 0.3), Mackerel
+  sky (0.25), Towering cumulus (0.15), Humid summer (0.1) and High cirrus (0.85, 0.55) (`enhanced_builtin_looks.lua`
+  14-36). The editor's look field **Ice halo** was NUMOS's ring strength until runtime patch 0148 and scales the
+  runtime's own halos since.
+- **Ice's index** (Warren and Brandt 2008, JGR 113, D14220): 1.3185, 1.31615, 1.31425, 1.3127, 1.3114, 1.31022,
+  1.30925, 1.30835, 1.3076 at 410-670 nm in steps of 32.5 nm. Halo positions at 540 nm (n = 1.3114): 22 degree halo
+  21.95 degrees (21.66 at 670 nm, 22.49 at 410 nm); 46 degree halo 46.04 (45.22 to 47.60); sun dogs 21.95, 22.59,
+  23.44, 24.70, 25.33, 26.45, 28.85, 36.50, 42.70 degrees of azimuth from a light at 0, 10, 15, 20, 22, 25, 30, 40, 45
+  degrees, none above 60.67; circumzenithal arc at 58.0, 62.5, 68.0, 80.0 degrees of elevation for a light at 0, 15,
+  22, 30, none above 31.96; circumhorizontal arc at 10.0 and 12.3 degrees for a light at 60 and 61, none below 58.04.
+- **How often** (Sassen, Zhu and Benson 2003, Appl. Opt. 42(3), 332, 1,561 h of daytime mid-latitude cirrus at Salt
+  Lake City): some 22 degree halo 37.3 %, bright and lasting about 6 %, sun dogs 8.5 %, upper tangent arc 8.6 %,
+  corona 7.2 %; refraction 83.6 % of the displays, reflection 1.9 %, diffraction 15.4 %. Van Diedenhoven (2014), JQSRT
+  146, 475-479: the 22 degree halo shows when pristine crystals take more than about 10 % of the scattering cross
+  section of compact crystals or columns (about 40 % for plates); the 46 degree halo is seen far less often.
+- **Monte Carlo study** (scratch, `out/halo/study/ice_mc.py`): hexagonal prisms with Fresnel reflection and refraction,
+  rays sampled by projected area (one ray per orientation underweights faces seen edge-on: the tangent arc came out
+  0.69 times too dim), the sun's disc of 0.2665 degrees. Shares of a population's light by path: random crystals, the
+  60 degree prism 19.6 %, the 90 degree one 5.4 %; columns (twice as long as wide), the 60 degree prism 21.3, 23.5,
+  30.0, 36.6 and 44.8 % with the light at 0, 30, 45, 60 and 80 degrees. Plates 0.2 as thick as wide: the sun dogs' path (side face to the second face on, after an even number of
+  reflections off the large faces) 44 % with the light on the horizon, 3.8 % at 15 degrees, 9.3 % at 30, the odd
+  reflections (below the horizon) 19.6 % at 15; plates 0.08 at 15 degrees: 8.8 % and 4.3 %. One thickness makes the
+  parity turn over with the elevation. Plates 0.05-0.3 (log-uniform, weighted by cross-section `2 sqrt 3 sin e +
+  (4 sqrt 3 / pi) 2h cos e`): sun dogs 42.6, 20.8, 11.2, 7.2, 5.6, 5.0, 4.8, 4.3, 3.6, 2.6, 1.6, 0.65 % from 0 to 55
+  degrees; circumzenithal arc 1.4 % at 5 degrees, 3.9 % at 15-20, 1.2 % at 30; circumhorizontal arc 5.2 % at 60, 5.9 %
+  at 62.5, 1.7 % at 80; parhelic circle outside 3.9 % at 0 degrees, 1.2 % at 30, inside 9.2 % at 30 (each 0.72-0.92
+  times the single thickness's, 600,000 rays per thickness and elevation). The model against the tracer:
+  sun dog positions within 0.3 degrees (25.33 against 25.62 at 22 degrees, the tracer's peak a bin out), light within
+  5-15 %; the circumzenithal arc at 68.0 degrees for a light at 22 and its light along the arc within 1-3 % (integral
+  0.0448 against 0.0451); the arc's width grows from 0.17 degrees above the light to 0.9 at 60 degrees round, tilt times
+  sin(psi); the tangent arc's top at e + 21.9-22.6 degrees, its light 7.5 % short, folded into the table.
+- **Slang 2025.10.4 and inlining** (the fork's `external/slang/slangc.exe`, `-emit-spirv-directly`): every function is
+  inlined into the entry point, `[noinline]` too (two calls of one `[noinline]` function gave two copies and one
+  `OpFunction`). `?:` is lowered to a branch with a variable: each inlined `nhMin`, `nhMax` or `nhClamp` written with
+  `?:` was its own `OpSelectionMerge`. The halo phase called once compiled to 97,772 bytes of SPIR-V; with `min`, `max`,
+  `clamp` and `select` as intrinsics 70,256; with one prism evaluation for the sun dogs and the tangent arcs and the
+  density's two ends and two branches in loops 46,212 (the same results to 1e-7 relative on a sky grid at 11 light
+  elevations). Copies per shader: the composite's sky variant reached `numosVisibleSky` 8 times (two calls of
+  `applySkyContribution`, each with `compositePrimarySky` and `compositeSkyLayerOverSky`, each with two calls in
+  `numosCompositeSkyPixel`), a G-buffer variant 2-3 times (the PSR resolver inlined per path; the sky provider's
+  below-horizon path). `[loop]` changed nothing: Slang keeps loops rolled without `[unroll]`.
+- **Sizes**: 0145's shaders against 0148's first build, 23.06 MB more SPIR-V in 285 shaders (composite +867 KB, a
+  heavy G-buffer variant +328 KB), `d3d9.dll` 635,486,720 to 658,608,128 bytes (its xz in `packages/runtime` 92.2 to
+  98.4 MB); after the changes 11.78 MB more in 284 shaders, the composite 3,853,640 bytes against 0145's 4,030,004 (one
+  `numosVisibleSky` call per pixel function), a heavy G-buffer variant +174 KB, `d3d9.dll` 647,338,496 bytes (xz 93.7
+  MB).
+- **In the PoC** (gm_construct, the probe's still veil: coverage 1, optical depth 0.4; [report](handover/ice-halos-report.md#measured-in-the-poc)):
+  the 22 degree halo's half-rise at 21.70-21.75 (R), 21.85-21.90 (G), 22.10-22.20 (B) degrees and its peak at
+  22.25-22.6 for lights at 5-73 degrees and the full moon; the 46 degree halo's peak 46.5-46.8; sun dogs within
+  0.01-0.70 degrees of Bravais' prediction where cirrus lies on them, the circumzenithal arc 0.13 at a 22 degree sun,
+  the circumhorizontal arc 0.11 at 73, the upper tangent arc and circumscribed halo 0.15-0.63. On cirrus streaks the
+  ring adds 2-9 % to the displayed value at its median (5-12 % at the 90th percentile), the sky inside loses 1-7 %; at
+  the row's 2, 3-8 % and 9-15 %. Cost on the RTX 5090: +0.039 ms a frame at 3840 x 2160 (7.17 ms, eight interleaved
+  pairs, standard error 0.014), +0.02 ms at 1920 x 1080.
+- **Two places cut a negative sky off** (found when the first fix changed nothing in the picture): a host function that
+  returns `max(sky, 0)`, and NUMOS's haze over a miss, `numosApplyAir` (`submodules/numos/shaders/numos/host/numos_host.slangh`,
+  the `kNumosAirMiss` branch): it splits the pixel into the clouds' share and the sky's (`radiance - cloud`) and clamps
+  each at zero to take the near air's column out. Light to be taken from the cirrus belongs in `cloudOverPixel.rgb` and
+  the radiance together, between `numosApplyCloudComposite` and `applySkyHaze`.
+- **The reflection dome's cirrus is coarse**: `AtmosphereCloudSecondaryLut` is 256 texels round, 1.4 degrees each, baked
+  with that footprint (`cloud_secondary_lut.comp.slang`). Anything drawn to match its clouds has to sample the cirrus map
+  with 2 pi / width, exactly one texel (rms error against a dome-matched halo 0.003 for Partly cloudy at one texel,
+  0.009 at two, 0.069 at a screen pixel's).
+- **Slang keeps the code behind a constant false** (2025.10.4): a `bool` argument that is always false at a call leaves the
+  whole branch in the SPIR-V, unreachable. 92 of the 200 halo copies in `d3d9.dll` were such; splitting the function
+  took 5.6 MB of SPIR-V out.
+- **The first start on a new runtime build is black for a while**: "Compiling shaders (n remaining)" stands at the bottom
+  left and the frame time is about 34 ms; a capture taken then is not a render fault.
+- **Probe pitfalls**: a `HUDShouldDraw` hook that hides every element hides `CHudGMod` too, and with it every
+  `HUDPaint` hook (a capture that waits on `HUDPaint` never comes); GMod's pitch is negative upward; the companion's
+  Partly cloudy drifts between two captures unless its wind and evolution are set to 0 (`RTXDebug.Remix.SetConfig`
+  on `rtx.atmosphere.numos.cloudWindSpeed`, `cloudEvolutionSpeed`, `cloudCirrusWindScale`).
+
+## The classic layer's options and the runtimes that read them (2026-12-21, Claude; R2, [ADR 0447](decisions/0447-classic-options-no-runtime-reads.md))
+
+- **The runtime passes over an undeclared key, and no message says so.** A layer's `key = value` lines reach only the
+  options declared with the `RTX_OPTION*` macros (`rtx_option.h` 966-982: the full name is the category argument, a dot
+  and the name argument), the DXVK and D3D9 settings read with `config.getOption<T>("name", ...)`, the NUMOS library's
+  settings (below), and the dynamic namespaces registered with `RtxOptionManager::registerDynamicNamespace` (at
+  0145 only `rtx.gpuOverride.graphicsPreset.`, `dlssMode.` and `rayReconstruction.`, `rtx_gpu_overrides.h` 38-40).
+- **Two start-up lists in the runtime's log.** "Effective Combined Config for DXVK Options" (`rtx_option_layer.cpp` 777;
+  `Config::logOptions`, `config.cpp` 1788-1795) prints every key of the `dxvk.conf` and `rtx.conf` layers, declared or
+  not: in the PoC 300 entries with the earlier classic layer, all 15 undeclared keys among them, and 285 without.
+  "Effective RtxOption values" (`RtxOptionManager::logEffectiveValues`, `rtx_option_manager.cpp` 324-335, called from
+  `RtxOptions::Create`, `rtx_options.h` 1543) prints every option whose resolved value is not its default: the way to
+  see what a layer did.
+- **Declarations the macros make.** The Moon's options come from `DECLARE_MOON_OPTIONS(N)` with the category
+  `"rtx.atmosphere.moon" #N`, invoked for 0-3 (`rtx_atmosphere.h` 424-462); the Enhanced weather's from the constant
+  `enhancedSky::weatherCategory` (`rtx_numos_policy.h` 12, `"rtx.atmosphere.numos.weather"`); the weather presets from
+  an X-macro that pastes `presetName##_##fieldName` (`rtx_weather.h` 127-129). The NUMOS settings come from the
+  library's table at start-up (`rtx_numos_settings.cpp` 97-138): each row of the clone's
+  `include/numos/settings_fields.inl` as `rtx.atmosphere.numos.` and its key without `rtx.atmosphere.`, except the rows
+  marked `NUMOS_SETTING_NO_SAVE`, which the runtime neither registers nor migrates (it never calls
+  `numos::migrateDeprecated`). The table has 235 sky rows, 38 of them deprecated, and 7 moon rows, one deprecated, for
+  `kMaxMoons` 4 moons: 221 names. Read this way the runtime of 0001-0145 declares 1,691 names in its source (the same
+  with 0147) and those 221, the classic runtime's source (the fork's `a39434bb3`, patch 0001's snapshot) 1,391. That
+  covers every name in the trees' own generated `RtxOptions.md` except the weather presets' (972 at 0145).
+- **The classic install's runtime and the 15 keys.** The classic install ran `d3d9.dll`
+  `a8e39d938d96193df27d245a7f6e72f1c44b75fb2d066a67bdc2cd974edea267` (338,675,200 bytes; the fork checkout's
+  `_CompRelease_x64\src\d3d9\d3d9.dll` of 2026-10-27, byte-identical to RTX_c's at M5). As bytes in that DLL,
+  `finalizeWithACES`, `exposureWeightCurve`, `useExposureCompensation`, `boostLocalContrast`,
+  `exposurePreferenceSigma`, `occluderTextures` and `localtonemap` occur 0 times, while names it declares do
+  (`burnIntensity` 1, `hueRestore` 1, `stochasticAlphaBlendOpacityThreshold` 1; `samplingRateResolutionExponent` 4,
+  one of the six options only patch 0001's working tree adds). Those seven strings cover 11 of the 15 keys. The other
+  four keys' names do occur, in other names (`evMinValue` 6 and `evMaxValue` 1, which `rtx.debugView` has too; `sigma`
+  16, `intensity` 55), and a full key proves nothing: category and name are stored apart, so the declared
+  `rtx.bloom.burnIntensity` occurs 0 times as well. For those four the evidence is the source: patch 0001 snapshots that
+  working tree on 2026-10-29 (the fork's `a39434bb3`), and it declares none of the 15.
+  At the fork's base `c6b48ed1a` without patch 0001, 21 classic keys are undeclared: the 15 and six sparse rendering,
+  SHaRC and ray reconstruction options of the working tree.
+- **The classic install's runtime until 2026-10-25** was the fork's build `remix-main+384581b1` of 2026-08-09, by the
+  note in the backup made that day before the update. Its `d3d9.dll` (264,673,280 bytes) holds `rtx.occluderTextures`
+  and none of the other six strings, and the `rtx.conf` beside it sets the same list as the classic layer did: until
+  then geometry with that one texture was to show the sky.
+- **Their history in the fork** (`git log -S` on the base's line): `rtx.tonemap.finalizeWithACES`, the
+  `rtx.localtonemap.*` options and NVIDIA's histogram auto exposure (`evMinValue`, `evMaxValue`,
+  `useExposureCompensation`, `exposureWeightCurve0`-`4`) went in Kim2091's "Sync Remix Plus onto NVIDIA upstream
+  2522e69a" (`c5740aae5`, 2026-06-21), which also brought `rtx.tonemap.tonemapOperator` and the PsychoV17 operator; the
+  fork's `rtx_fork_tonemap.h` says the dynamic tone curve and the local tonemapper were removed in the Remix Plus
+  refactors of 2026-05-13 and 2026-05-15. NVIDIA replaced `rtx.bloom.sigma` (default 0.1) and `rtx.bloom.intensity`
+  (0.06) with the multistep bloom (`burnIntensity`, `luminanceThreshold`, `steps`) in `ac797fc24` (2024-06-10).
+  `rtx.occluderTextures` ("textures on geometry that should act as a sky occluder ... show the sky instead of the
+  surface or any geometry behind it") came with "occluder category" (`cdee64782`, 2026-05-12, on `gmod-ex-plus`) and
+  "unity and occluder stuff" (`01fc21a6f`, `betart-*`), neither on the base's line. The RTXLauncher nightly of
+  2026-10-30 (`dxvk-remix-gmod-nightly.zip`, `d3d9.dll` `b2e68740...`) has `occluderTextures` (2 occurrences) and none
+  of the other six strings; its `evMinValue` (6) and `evMaxValue` (1) are the debug view's again.
+- **NVIDIA's `main` of 2026-12-17 still declares twelve of them**: `rtx_auto_exposure.h` 80-90 (`evMinValue` -2,
+  `evMaxValue` 5, `useExposureCompensation` false, `exposureWeightCurve0`-`4` 1), `rtx_local_tone_mapping.h` 67-73
+  (`boostLocalContrast` false, `exposure` 0.75, `highlights` 4, `exposurePreferenceSigma` 4) with
+  `rtx.tonemappingMode` Local by default (`rtx_options.h` 1216), and `rtx_tone_mapping.h` 117
+  (`rtx.tonemap.finalizeWithACES` false).
+- **Where the 14 came from.** The RTX fixes' nightly `garrys-mod-rtx-remixed-nightly-aaefa35.zip` ships a root
+  `dxvk.conf` (1,971 bytes, SHA-256 `acbf765d1a26...`, 32 keys) with exactly these 14 and these values; the legacy
+  fixture's archived `dxvk.conf` (`out\legacy-game\native-loader\backup\legacy\1`) is the same file. Its `rtx.conf`
+  sets eight options of NVIDIA's Remix that the package's runtime does not declare
+  (`rtx.localtonemap.finalizeWithACES`, `useAgX` and `exposure`; `rtx.autoExposure.evMinValue`, `evMaxValue` and
+  `exposureCenterMeteringEnabled`; `rtx.tonemap.dynamicRange`; `rtx.tonemappingMode`), none of which the user's own
+  classic `rtx.conf` kept. Remix never writes `dxvk.conf`, so its keys outlive every runtime update.
+- **The classic layer's occluder list** is one hash, `0xC8B5FA72B85EADC1`, plus five removals (`-0x465840E74A5DED7D`
+  and four more, each also in other categories: what Remix's texture menu writes when a texture changes category).
+  The same hash is in `rtx.decalTextures`, so the classic install R2 measured drew it as a decal.
+- **The other 213 classic keys at 0145**: every one declared, with the same C++ type and default as in `a39434bb3`
+  and every enum type's body unchanged, except `SkyMode` (`Numos = 1` kept, `Enhanced = 2` added by patch 0108) and
+  `rtx.pathMaxBounces`'s default (4 to 12, patch 0013; the layer pins 12). None of them lost its uses (a whole-word
+  count of each option's name outside its declaration in `src`, both trees). Of the classic runtime's 1,391 names only
+  `rtx.eye.irisDepth` is gone at 0145 (NVIDIA's merge 0093 made it `rtx.eye.irisDepthScale`); no packaged layer sets
+  it. 301 names are new, the NUMOS table's aside.
+- **What `rtx.lowMemoryGpu` does since patch 0140** (the low tier's setting; with the automatic graphics preset also the
+  runtime's own choice up to 8 GB): it halves the micromap cache's VRAM percentage (`rtx_opacity_micromap_manager.cpp`
+  183) and the video memory that one frame's new replacement meshes may add
+  (`rtx.blasBuildBudget.maxNewMemoryMBPerFrame`, `rtx_blas_build_budget.cpp` 192), sets the low-memory flag on
+  acceleration structure builds (`rtx_accel_manager.cpp` 367), and caps streamed replacement textures at 2048 texels
+  while `rtx.texturemanager.maxResolution` is 0 (`rtx_texture_manager.cpp` 1116-1123, `calcMipsWithin` in
+  `rtx_texture_streaming.cpp` 197-203). A texture of 2048 or less keeps every mip, the package's Half-Life 2 PBR for
+  one. Before patch 0140 it took the largest mip off every streamed replacement texture (`rtx_texture_manager.cpp` 1623
+  at `a39434bb3`); ADR 0064's saving on modern_house was measured then.
+- **The players' own files**: the field's and the PoC's root `rtx.conf` and `user.conf` set none of the 15, and every
+  key they set is declared at 0145, the NUMOS settings counted as the table's.
+
+## What GMod's Lua may do with a player's audio file; the MMD player's music folder (2026-12-21, Claude; [ADR 0449](decisions/0449-a-players-music-from-the-music-folder.md))
+
+Measured in the PoC's public build (gmod_win64.exe, no RTX, `-nonativeloader`) with the standalone Advanced MMD Animation
+Player and a probe, files planted in `garrysmod/data/mmd_vmd_npc/music_import` (evidence: `out\mvsync2\runs\sa-own1`
+of the main checkout, its probe's `find`, `playfile`, `imports` and `copyplay` notes):
+
+- **Names outside ASCII, on this PC only.** Its ANSI code page is 65001 (Windows' UTF-8 option, off by default; section
+  17), and the game follows it: `gmod_win64.exe` and `gmod.exe` set no code page in their manifests. There
+  `file.Find("mmd_vmd_npc/music_import/*", "DATA")` lists `テスト曲.ogg` and `Sóng Ünï.wav` in
+  UTF-8 (`e3 83 86 e3 82 b9 e3 83 88 e6 9b b2 2e 6f 67 67`), but `file.Open(path, "rb", "DATA")` gives nil,
+  `file.Exists` false and `file.Size` -1 for them, while `sound.PlayFile("data/mmd_vmd_npc/music_import/<name>",
+  "noplay", ...)` plays both (lengths 30 s and 60 s, as their ASCII copies). The wiki's note on `sound.PlayFile`
+  ("fails with unicode file names", issue 2304) did not hold for these two names here; what other PCs get is below.
+  ASCII names with spaces, brackets and upper case (`Tone A (22k mono).wav`, `LOUD TONE.MP3`) open, read and play.
+- `sound.PlayFile` on a text file named `.mp3` answers error 41, `BASS_ERROR_FILEFORM`. A 48 kHz OGG plays.
+- `file.Open(<data path>.mp3|.ogg|.wav, "wb", "DATA")` writes, and `file.Rename` within `data/` renames them (the
+  copies `zz_probe_1.wav`, `zz_probe_2.mp3`, `zz_probe_6.wav` and the motion's `.ogg`).
+- **Copy cost.** A 31,752,078-byte WAV copied in 4 MiB chunks, one chunk a frame (`timer.Simple(0, ...)`): 22 frames,
+  0.12 s, the longest frame 17.7 ms (the game's usual 60 fps frame); a 2.6 MB WAV and a 0.6 MB MP3: 3 frames each.
+- **A playing channel holds its file.** With the copy playing as a dance's music, `file.Delete` on it left it on disk
+  (`sa-own2`, `files_after_clear`). After the channel's `Stop()` (the dance switched to other music) the same delete
+  took it at once (`sa-own3`).
+
+Found by the review of the same day, outside the game (`out\review-swarm\mmd-fix` of the main checkout):
+
+- **File names on other PCs.** `filesystem_stdio.dll` lists folders with `FindFirstFileA` and `FindNextFileA` (one call
+  each, rva `0x289b4` and `0x289ea`), so Lua gets a name in the PC's ANSI code page. The same functions in test
+  processes given other code pages (`activeCodePage` in the manifest of a copy of `python.exe`), on seven files, four
+  of them here:
+
+  | Code page | `テスト曲.ogg` | `Sóng Ünï.wav` | `Āzz.mp3` | `Песня.mp3` |
+  |---|---|---|---|---|
+  | 65001 | UTF-8, opens | UTF-8, opens | UTF-8, opens | UTF-8, opens |
+  | 1252 (Western) | `????.ogg` | its bytes, opens | `Azz.mp3` | `?????.mp3` |
+  | 1251 (Cyrillic) | `????.ogg` | `Song Uni.wav` | `Azz.mp3` | its bytes, opens |
+  | 932 (Japanese) | its bytes, opens | `Song Uni.wav` | `?zz.mp3` | its bytes, opens |
+  | 936 (Simplified Chinese) | its bytes, opens | one `?` | its bytes, opens | its bytes, opens |
+  | 950 (Traditional Chinese) | `???` and one letter | `Song Uni.wav` | `?zz.mp3` | `?????.mp3` |
+  | 949 (Korean) | its bytes, opens | `Song Uni.wav` | `?zz.mp3` | its bytes, opens |
+
+  No changed name opens the file (`CreateFileA`). So a listed name without a `?` or a byte above 127 may still be
+  another name than the file's. In 932 `ソング.ogg` holds the backslash's byte (`83 5c 83 93 83 4f`): with it turned
+  into a slash, as `sound.PlayFile` does, the file is not found; and lower-casing a path byte by byte would change
+  every Shift-JIS name tried (whether the game does that is not known). Whether the game plays a name in one of these
+  code pages has not been tried in the game.
+- **Which names the file functions take** (read in `client.dll` of the PoC's public build, the check at rva `0xd2dc0`
+  they share): letters A-Z, digits and ``-_ ./*!@#$%^&()=+;',~`[]{}``; no `..`, no `./`, and under 260 characters with
+  the path. So of the names Windows allows, those with letters outside ASCII or two dots in a row are refused.
+- **`sound.PlayFile` has a check of its own** (read in `gmod_audio.dll`, rva `0x21a0`): it refuses a path that holds
+  `..`, `./` or `:`, or starts with a slash or a space, and answers error 2, `BASS_ERROR_FILEOPEN`, as for any file it
+  cannot open. A file it opens and cannot play gets BASS's own error, 41 for a text file (above). So a name with two
+  dots in a row can neither be copied nor played where it is; read in the file, not run.
+- **An `.ogg` is not always one the game plays.** Ogg Opus and Ogg FLAC files also start with `OggS`; the game's
+  `bass.dll` (2.4.18.3), opened outside the game the way `gmod_audio.dll` opens files, refuses them with error 41
+  (Vorbis, MP3 and WAV open). The same test: a seek past a song's end lands at the end, and playing it there leaves the
+  channel stopped; a channel that was never played reports stopped as well.
+- **A file that is still being written** shows its new size and a time under 0.1 s old by path while its writer holds
+  it open (NTFS, 64 KB written every 50 ms), and another program can read it meanwhile.
+
+The lag test of the same runs:
+
+- The standalone player without RTX, the round of 2026-12-20's lag test (`sa-lag`, the plan of `after1c`): drift of the
+  song against the dance (median, s) at the start -0.033; after a 1.5 s client hitch (1.001 s of game time lost)
+  -0.008 with one seek; after a 0.5 s hitch (0.013 s lost) -0.006, no seek; after a 1.0 s server hitch (1.018 s lost,
+  single player) -0.010 with one seek; after a `jpeg` (0.056 s lost) -0.010, no seek. A dance from frame 1500
+  (`sa-replay`): the song 55.94 s against the dance's 56.01 s.
+
+## Lua that runs inside a native call, and errors that pass C++ frames (2026-12-21, Claude; [ADR 0454](decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md))
+
+- **The game's Lua** (`garrysmod/bin/win64/lua_shared.dll` of the public build) is LuaJIT 2.1.0-beta3, with `newproxy`:
+  `newproxy(true)` gives a userdata with a metatable of its own (it asks `ILuaBase::PushUserType` for type 7), whose `__gc`
+  runs in whatever API call takes the next step of the collector. In the module's map reader run against that DLL, 57
+  finalizers ran inside 1,008 answers.
+- **A finalizer's error goes on** to the native function that pushed (19 of those 1,008 answers ended that way). A newer
+  LuaJIT (2.1.1720049189) only reports it, so a test on that one does not show it.
+- **What can run Lua:** pushing a string, a table, a vector or a C function (each allocates); `GetTable`, `GetField` and
+  `SetTable` where a metatable may be; a material's first use after a load and each bind (its proxies, which
+  `matproxy.Add` makes Lua functions); a console variable's change callbacks; any function of a table that Lua can
+  replace. **What cannot:** pushing a number, a boolean or nil, `RawGet` and `RawSet` on a table with room, asking a type,
+  reading a string that is one.
+- **A Lua error passes C++ frames without their destructors** in a module built with `/EHsc`, and `catch (...)` does not see
+  it. Measured with a shared pointer held in such a frame: every error left the whole map in memory (34 blocks each in the
+  stand-in, 175 in all against the game's own DLL). Built in a protected call from a frame of its own, nothing stayed.
+- **The Remix runtime keeps an option as one line of a settings file** and reads each line as an option of its own; since
+  runtime patch 0150 it refuses control characters in an option of text and leaves out a value with a line break when it
+  writes the file.

@@ -31,13 +31,15 @@ class CompanionQoLTests(unittest.TestCase):
                     self.run_case('matrix', up, fg)
 
     def test_only_supported_gpu_and_backend_suggestions(self):
-        for gpu, expected in [('RTX 2060', 'FSR 3'), ('NVIDIA GeForce RTX 3090 Ti', 'FSR 3'),
+        # FSR 3 frame generation is not recommended while GitHub issue 49 is open (ADR 0452): cards without DLSS-G
+        # get the upscaling advice alone, and none when only frame generation is off.
+        for gpu, expected in [('RTX 2060', 'Upscaling is off.'), ('NVIDIA GeForce RTX 3090 Ti', 'Upscaling is off.'),
                               ('NVIDIA GeForce RTX 4070 Laptop GPU', 'DLSS-G'), ('RTX 5090', 'DLSS-G'),
                               ('GeForce GTX 1080 Ti', 'silent'), ('RTX 6090', 'silent'), ('RTX A4000', 'silent'),
                               ('NVIDIA GeForce RTX 5090', 'mixed'), ('AMD Radeon RX 7900 XTX', 'amd')]:
             with self.subTest(gpu=gpu, expected=expected):
                 self.run_case('gpu', gpu, expected)
-        for flags, expected in [('no-dlfg', 'FSR 3'), ('no-fg', 'Upscaling is off.'),
+        for flags, expected in [('no-dlfg', 'Upscaling is off.'), ('no-fg', 'Upscaling is off.'),
                                 ('no-dlss', 'Frame generation is off.'), ('none', '')]:
             with self.subTest(flags=flags):
                 self.run_case('capabilities', flags, expected)

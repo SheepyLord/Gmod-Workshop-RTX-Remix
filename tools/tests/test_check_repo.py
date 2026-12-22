@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +89,14 @@ class CheckRepoTests(unittest.TestCase):
     def test_claude_md_imports_agents_md(self):
         self.assertEqual(self.problems({'CLAUDE.md': 'nothing here\n'}), ['CLAUDE.md must exist and import @AGENTS.md'])
 
+    def test_agents_md_stays_small(self):
+        self.assertEqual(self.problems({'AGENTS.md': 'x' * (check_repo.AGENTS_LIMIT - 1)}), [])
+        found = self.problems({'AGENTS.md': 'x' * check_repo.AGENTS_LIMIT})
+        self.assertEqual(len(found), 1)
+        self.assertIn(f'AGENTS.md: {check_repo.AGENTS_LIMIT} bytes', found[0])
+        # Written with CRLF on Windows, where this is over the limit: git stores LF, and that counts.
+        self.assertEqual(self.problems({'AGENTS.md': 'xxxxxxxxx\n' * (check_repo.AGENTS_LIMIT // 10 - 1)}), [])
+
     def test_packages_name_no_windows_account_folder(self):
         # Review finding 19: rtx_agent's README shipped a maintainer's C:\Users\<account>\ harness path in every
         # package. Any text file under packages/ fails the checks with one, however the path is written.
@@ -119,6 +128,51 @@ class CheckRepoTests(unittest.TestCase):
         (self.root / 'packages/x/bin/tool.dll').write_bytes(b'MZ\0\0C:\\Users\\some-one\\x.pdb')
         (self.root / 'packages/x/bin/tool.dll.xz').write_bytes(b'C:\\Users\\some-one\\x')
         self.assertEqual(check_repo.check(self.root), [])
+
+    def test_no_text_file_holds_a_steam_account_id(self):
+        # The security review of 2026-12-21 (ADR 0454): ids of the maintainers' accounts in the research notes and two
+        # reports. The problem names the file and line, never the id.
+        ids = ('userdata\\12345', 'userdata/123456789/ugc', '"userdata\\\\123456789\\\\x"', '[U:1:123456789]', 'STEAM_0:1:1234567',
+               '7656119' + '0123456789')
+        for n, text in enumerate(ids, 1):
+            found = self.problems({'docs/a.md': f'one\n\nsee `{text}` here\n', 'packages/x/b.txt': None})
+            self.assertEqual(found, ['docs/a.md:3: holds a Steam account id; the repository is public, write <account>, or '
+                                     '<account A> and <account B> where two are told apart'], n)
+            self.assertNotIn('123', found[0], n)
+        self.assertEqual(len(self.problems({'docs/a.md': '\n'.join(ids) + '\n'})), len(ids))
+        self.assertEqual([p.split(': ')[0] for p in self.problems({'docs/a.md': 'none\n', 'packages/x/b.lua': '-- [U:1:42]\n'})],
+                         ['packages/x/b.lua:1'])
+        # Placeholders, other numbers, test folders and the credits are fine.
+        self.assertEqual(self.problems({
+            'packages/x/b.lua': 'print(76561198)\n',
+            'docs/a.md': 'userdata\\<account A>\\ugc, userdata\\1234, [U:1:<id>], 76561190123456789012, item 3829070317\n',
+            'loader/tests/discovery.txt': ids[4] + ' ' + ids[5] + '\n',
+            'tools/x/tests/session.txt': ids[3] + '\n',
+            'docs/COMPONENTS.md': 'loader/core, loader/tests, tools/lib and tools/x\n',
+            'Workshop Page.txt': 'https://steamcommunity.com/profiles/' + ids[5] + '\n',
+        }), [])
+
+    def test_this_computers_steam_accounts_are_named_nowhere(self):
+        # Most of the ids found on 2026-12-21 were bare numbers, which no form tells from another number.
+        with mock.patch.object(check_repo, '_steam_accounts', return_value={'4000000001', '76561201960265729'}):
+            found = self.problems({'docs/a.md': 'account 4000000001\nfine: 140000000010, 400000000\nand 76561201960265729\n',
+                                   'packages/x/b.json': '{"id": "4000000001"}\n', 'loader/tests/x.txt': '4000000001\n',
+                                   'docs/COMPONENTS.md': 'loader/core, loader/tests and tools/lib\n',
+                                   'Workshop Page.txt': 'https://steamcommunity.com/profiles/76561201960265729\n'})
+            self.assertEqual(sorted(p.split(': ')[0] for p in found),
+                             ['docs/a.md:1', 'docs/a.md:3', 'loader/tests/x.txt:1', 'packages/x/b.json:1'])
+            self.assertNotIn('4000000001', ''.join(found))
+        # The ids come from the folder names in Steam's userdata, and only from those that are an id.
+        steam = self.root / 'Steam'
+        for name in ('4000000001', '0', 'ac', '123', 'anonymous'):
+            (steam / 'userdata' / name).mkdir(parents=True)
+        with mock.patch.dict('os.environ', {'ProgramFiles(x86)': str(self.root), 'ProgramFiles': str(self.root / 'none')}), \
+                mock.patch.dict('sys.modules', {'winreg': None}):
+            self.assertEqual(check_repo._steam_accounts(), {'4000000001', '76561201960265729'})
+        with mock.patch.dict('os.environ', {'ProgramFiles(x86)': str(self.root / 'none')}), \
+                mock.patch.dict('sys.modules', {'winreg': None}):
+            os.environ.pop('ProgramFiles', None)
+            self.assertEqual(check_repo._steam_accounts(), set())
 
     def test_package_indexes_name_no_local_path_where_a_part_came_from(self):
         # AGENTS.md rule 10: tools/inputs.py import wrote the importing checkout's drive paths into files.json until

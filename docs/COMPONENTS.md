@@ -86,8 +86,9 @@ and `loader/proxy/tests/test_loader_release.cpp`. The ordinary companion resourc
 harness, cover trust, version ordering, choices, lifecycle and server routes.
 R20-B adds the client [startup hint consumer](../companion/nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua.md),
 its [Lua lifecycle/decision harness](../tools/tests/companion_qol_harness.lua.md) and
-[Python test runner](../tools/tests/test_companion_qol.py.md) in `tools/tests`. The consumer requires
-an optional native live snapshot; the current packaged API cannot supply it. The existing defaults
+[Python test runner](../tools/tests/test_companion_qol.py.md) in `tools/tests`. The consumer reads
+`RemixConfig.GetUpscalingState()` (the fixes' sixth native patch over runtime patch 0040,
+[ADR 0123](decisions/0123-live-upscaling-readback.md)) and stays silent with an older runtime. The existing defaults
 autorun owns the sky's one-time old-default migration, before the sky creates its callbacks.
 R20-C's `tools/prepare_blood_particles.py` authors opacity DDSs/materials for the original procedural
 droplet and mist. Its PNG codec, safe output paths and final indexed coverage are checked by
@@ -346,7 +347,7 @@ old runtime is needed for planning or its generated regression tests.
 | Lua companion | [`companion/`](../companion/README.md) | done (M5, M6) | Normal GMod Lua addon, shipped in the RTX fixes package. Reads `garrysmod/data/native-loader/status.json` and `session.json`, shows runtime state and errors, and tells the user to restart when Steam has a newer version of a deployed Workshop package. Details in the M5 section below. |
 | Loader update notice | [`companion/nativeloader/lua/nativeloader/menu/loader_update.lua`](../companion/nativeloader/lua/nativeloader/menu/loader_update.lua.md), [`loader/client`](../loader/client/README.md) (`update_consent`) | package, from 2026-12-12 | A delivered newer loader installs by itself by default: the RTX client module records the consent the loader's own window records on Install, and a box in the main menu says so with what is new, Don't install and a choice of automatic installs ([ADR 0394](decisions/0394-loader-updates-install-by-default.md)) |
 | Notice on the x86-64 beta | [`companion/nativeloader/lua/nativeloader/menu/branch_notice.lua`](../companion/nativeloader/lua/nativeloader/menu/branch_notice.lua.md) | released with loader 1.0.4 (package) | In the x86-64 beta's game, a box below the game's warning about the beta with the three steps to move and a button to the latest release, once the package's loader record names 1.0.4 or newer; `nativeloader_branch_notice_preview` shows it before that ([ADR 0322](decisions/0322-a-notice-for-players-on-the-x86-64-branch.md)) |
-| Remix runtime package | built by [`tools/package_runtime.py`](../tools/package_runtime.py.md) | done (M4) | The package that carries the user's Remix fork build: its runtime files, a manifest with SHA-256 per file, `rtx.conf`/`dxvk.conf` layers, environment and launch arguments. There is no `packages/` recipe folder; the packager builds it from the fork's output. |
+| Remix runtime package | built by [`tools/package_runtime.py`](../tools/package_runtime.py.md) | done (M4) | The package that carries the user's Remix fork build: its runtime files, a manifest with SHA-256 per file, `rtx.conf`/`dxvk.conf` layers, environment and launch arguments. Its files, config layers and sky textures are in `packages/runtime`; the packager reads them unpacked from `out\inputs\runtime` ([ADR 0033](decisions/0033-one-repository-package-inputs-in-git-lfs.md)). |
 
 ## Runs outside the game
 
@@ -423,7 +424,7 @@ activation inside the bootstrap; real-game visual acceptance remains open as rec
 | Field snapshot and rollback | [`tools/field_snapshot.py`](../tools/field_snapshot.py.md) | done (M7) | Snapshot before the loader goes into a real install; one-command rollback (uninstall, remove what is new, restore files and registry, compare, verify depot files) |
 | Package inputs | [`packages/`](../packages/README.md), [`tools/inputs.py`](../tools/inputs.py.md), tests in [`tools/tests`](../tools/tests/test_inputs.py.md) | done (2026-10-30) | Every input of the RTX package's seventeen parts, so this repository alone builds it ([ADR 0033](decisions/0033-one-repository-package-inputs-in-git-lfs.md)): text as it is, binaries xz-compressed in Git LFS, each part indexed (`files.json`: sizes, SHA-256s, times, LFS oids, origins); `inputs.py` imports from a packager's inventory, unpacks into `out\inputs` for the packagers and verifies (LFS pointers by oid) |
 | Package build | [`tools/build_package.py`](../tools/build_package.py.md), [`tools/workflow.ps1`](../tools/workflow.ps1.md) `-Package` | done (2026-10-30) | The combined RTX package from `packages/` into `out\dist`, checked with the built `nlctl.exe`, compared with an upload's digest on request; the publisher's build without the upload |
-| CI package build | [`.github/workflows/package.yml`](../.github/workflows/package.yml) | done (2026-10-30) | GitHub Actions on `windows-2022`, on changes to the package's inputs and by hand: cached Git LFS objects, `inputs.py verify`, a Release build of the loader, `build_package.py --require-nlctl`; keeps the summary (the `.gma` when asked for) R16 ([ADR 0106](decisions/0106-the-rtx-package-built-on-github.md)); R17: only a person starts it, for a release ([ADR 0108](decisions/0108-releases-built-on-github-by-hand-development-built-here.md)). It also builds or fetches every native binary ([`tools/ci`](../tools/ci/README.md)), reports the SHA-256 of the `.gma` and every file in the run's summary ([`package_report.py`](../tools/package_report.py.md)), and keeps one `.gma` artifact (`rtx-package`) with its report. |
+| CI package build | [`.github/workflows/package.yml`](../.github/workflows/package.yml) | done (2026-10-30) | GitHub Actions on `windows-2022`, on changes to the package's inputs and by hand: cached Git LFS objects, `inputs.py verify`, a Release build of the loader, `build_package.py --require-nlctl`; keeps the summary (the `.gma` when asked for) R16 ([ADR 0106](decisions/0106-the-rtx-package-built-on-github.md)); R17: only a person starts it, for a release ([ADR 0108](decisions/0108-releases-built-on-github-by-hand-development-built-here.md)). It also builds or fetches the package's native binaries ([`tools/ci`](../tools/ci/README.md)), except `fixes/loader/` (a published loader release's signed files, [ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)) and `runtime/files/rtxio.dll` (RTX IO 7, [ADR 0423](decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)), which come from `packages/` and are listed so in the report; reports the SHA-256 of the `.gma` and every file in the run's summary ([`package_report.py`](../tools/package_report.py.md)), and keeps one `.gma` artifact (`rtx-package`) with its report. |
 | Runtime patches | [`runtime/`](../runtime/README.md), [`runtime/build_runtime.ps1`](../runtime/build_runtime.ps1.md) | done (2026-10-30) | This project's changes to the Remix runtime fork as a `format-patch` series against the fork commit in `base.json`; the script applies them in a fork worktree, builds twice (the shader stamp) and imports `d3d9.dll` into `packages/runtime` |
 | Sky texture tools | [`tools/sky`](../tools/sky/make_moon_textures.py.md) | done (2026-10-30) | Make the runtime's sky textures: the Moon's from NASA's CGI Moon Kit ([`make_moon_textures.py`](../tools/sky/make_moon_textures.py.md)), the night sky's from Night Sky HD LE ([`bake_nightsky.py`](../tools/sky/bake_nightsky.py.md), [`nif_read.py`](../tools/sky/nif_read.py.md)), and check the shader's mappings against the mod's mesh ([`nightsky_mapping.py`](../tools/sky/nightsky_mapping.py.md)) |
 | Package workflow helpers | [`tools/ci`](../tools/ci/README.md) | done (2026-11-04, R16) | What GitHub's package workflow builds the RTX package's native binaries from and how ([ADR 0106](decisions/0106-the-rtx-package-built-on-github.md)): [`pins.json`](../tools/ci/pins.json) (sources, commits, tools, fetched files and their SHA-256), [`build_modules.ps1`](../tools/ci/build_modules.ps1.md) (the fixes' modules, the debug module, the material editor's bridge), [`build_hotloader.ps1`](../tools/ci/build_hotloader.ps1.md) (the Model Hotloader's natives and hash records, [ADR 0107](decisions/0107-the-model-hotloaders-natives-built-from-a-source-copy.md)), [`collect_runtime.py`](../tools/ci/collect_runtime.py.md) (the runtime build as the runtime part), [`collect_repo_build.py`](../tools/ci/collect_repo_build.py.md) (this repository's modules), [`fetch_prebuilt.py`](../tools/ci/fetch_prebuilt.py.md) (ReShade, `stdshader_dx6.dll`, CoACD, checked against pins), [`cache_key.py`](../tools/ci/cache_key.py.md) (cache keys by source); each writes a provenance record keyed by the binary's SHA-256 for [`package_report.py`](../tools/package_report.py.md). After R20, [`repo_builds.py`](../tools/ci/repo_builds.py.md) keeps the record of what this repository's own modules in `packages/` were built from (`pins.json` `repository_builds` `packaged`, checked by `check_repo.py`) and refreshes them: build, check what the build read, import only another image ([ADR 0126](decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)) |
@@ -432,13 +433,13 @@ activation inside the bootstrap; real-game visual acceptance remains open as rec
 ## Outside this repo (used, not owned here)
 
 None of these is needed to build the loader or the RTX package ([ADR 0033](decisions/0033-one-repository-package-inputs-in-git-lfs.md)):
-what ships from them is in `packages/`. They are where a part's new version comes from, imported by hand
-([packages/README.md](../packages/README.md)).
+what ships from them is in `packages/`. The parts were imported from them once and have been changed here, file by file,
+since 2026-10-30 ([packages/README.md](../packages/README.md#updating-a-part)).
 
 | Thing | Where | Role |
 |---|---|---|
-| Remix runtime fork | `sambow23/dxvk-remix-gmod` (`gmod-numos3` at `c6b48ed1`, [runtime/base.json](../runtime/base.json)), local clone `<modding>\dxvk-remix-gmod` | The runtime the package carries (Remix API 0.1000.1); this project's changes are [runtime/patches](../runtime/README.md) |
-| RTX fixes | `SheepyLord/garrys-mod-rtx-remixed` (GPL-2.0), local clone beside this repo | `gmcl_RTXFixesBinary`, Lua add-ons, `rtx-remix/mods`: vendored unmodified as `packages/fixes` with their licence; code not copied into this repo's MIT code |
+| Remix runtime fork | `sambow23/dxvk-remix-gmod` (`gmod-numos3` at `c6b48ed1`, [runtime/base.json](../runtime/base.json)), local clone `<modding>\dxvk-remix-gmod` | The runtime the package carries (Remix API 0.1000.4); this project's changes are [runtime/patches](../runtime/README.md) |
+| RTX fixes | `SheepyLord/garrys-mod-rtx-remixed` (GPL-2.0) | `gmcl_RTXFixesBinary`, Lua add-ons, `rtx-remix/mods`: the origin of `packages/fixes`, which has been changed here since 2026-10-30, its Lua and, with the native patches `tools/ci/pins.json` lists, its modules, GPL-2.0 with the part; its code is not copied into this repo's MIT code |
 | The user's add-ons | `SheepyLord/Gmod-Model-Hotloader-with-Vulkan`, `-advanced_material_editor`, `-gmod_bullet_break_simulator`, `Gmod-Mmd-Motion-Importer`; `ipg\Remove_halo`, `ipg\!advanced_bodygroup_tool` | The sources of six parts in `packages/` |
 | RTXLauncher | `SheepyLord/RTXLauncher` | The old separate-copy workflow this project replaces |
 
@@ -450,16 +451,11 @@ script overlay under `native-loader/presentation`, served through exact read-onl
 redirects. The payload journal and the actual Workshop archives keep their existing roles. The
 proxy's `presentation.cpp` and fixture tests are listed in its component READMEs.
 
-Native map glass is supplied by the indexed Glass-Rewrite-Remix part. Its server controller and
-geometry helper preserve native brush behavior and create persistent networked debris; regression
-coverage lives in tools/tests/test_glass_map.py and glass_map_harness.lua
-([ADR 0040](decisions/0040-native-map-glass-debris.md)).
-
-Broken glass is loose physics since R5 ([ADR 0061](decisions/0061-loose-glass-breaks-again-and-expires.md)):
-the part's `glass_debris.lua` registers every piece that breaks off, from map windows and from the
-add-on's own panes, gives it a collision group players pass through, counts it in one 256-piece
-oldest-first budget and fades it out after `rtx_glass_debris_lifetime` seconds (default 120, 0 keeps
-it); pieces break again until they are dust. The same harness runs the real entity code for it.
+Map windows and spawned glass are the package's own system, `nlglass` ([`glass/addon`, `glass/native`](../glass/README.md);
+G1, [ADR 0070](decisions/0070-glass-overhaul.md)). `packages/fixes` still stores Glass-Rewrite-Remix, the GPL add-on it
+replaced ([ADR 0040](decisions/0040-native-map-glass-debris.md),
+[ADR 0061](decisions/0061-loose-glass-breaks-again-and-expires.md)), but `tools/package_fixes.py` leaves it out
+(`RETIRED_ADDONS`); `tools/tests/test_glass_map.py` covers that retired add-on only.
 
 The bundled Model Hotloader renderer now routes depth behavior by native shader-family detection.
 Coverage is in tools/tests/test_hotloader_depth.py and hotloader_depth_harness.lua; see
@@ -584,7 +580,8 @@ target answered "path not found", as Windows does) and the Model Hotloader's `mm
 ([ADR 0239](decisions/0239-the-load-accelerator-caches-links-junctions-and-character-packs.md)); the Model Hotloader
 builds its library once for a catalog burst, decodes manifests and rigs once and makes its warm characters ready once
 the map runs in a game a player hosts ([ADR 0238](decisions/0238-the-hotloaders-map-start-work-once-and-after-the-map-runs.md);
-[report](handover/load-speedup-2-report.md)).
+[report](handover/load-speedup-2-report.md)). Since [ADR 0326](decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md)
+a game a player hosts makes none ready ahead, and each character loads at its first use.
 
 The third load speed-up round (2026-11-17): the accelerator's module records which blocks of which files a map load
 reads and reads them ahead for the next load ([ADR 0242](decisions/0242-what-a-load-reads-read-ahead-for-the-next.md));
@@ -626,7 +623,7 @@ module, the module owns OpenVR, the add-on owns the game camera, and the runtime
 
 | Path | What it owns |
 |---|---|
-| [`vr/native`](../vr/native/README.md) | The C++20 client module, `gmcl_nlvr_win64.dll`: worker lifecycle, module-relative SDK discovery, input, predicted tracking, haptics, owned overlays, native quit acknowledgement and the Lua boundary. `lua_policy.h:9` refuses Lua DLL/manifest keys and limits capture/timeline names to the fixed data root. `include/rtxvr_api.h` is the version 3 wire interface, checked against the runtime's copy; it adds focus-loss and wait-error counts. IPD events are applied during pose acquisition. |
+| [`vr/native`](../vr/native/README.md) | The C++20 client module, `gmcl_nlvr_win64.dll`: worker lifecycle, module-relative SDK discovery, input, predicted tracking, haptics, owned overlays, native quit acknowledgement and the Lua boundary. `lua_policy.h:9` refuses Lua DLL/manifest keys and limits capture/timeline names to the fixed data root. `include/rtxvr_api.h` is the version 4 wire interface, checked against the runtime's copy; it adds focus-loss and wait-error counts. IPD events are applied during pose acquisition. |
 | [`vr/native/tests`](../vr/native/README.md) | Stand-in OpenVR and runtime DLLs, lifecycle/failure/security tests, pose and timeline maths, overlay placement/visibility, C ABI layout and a native real-session host. No real SDK is initialized by the offline tests. |
 | [`vr/native/probe`](../vr/native/probe/README.md) | `vrprobe.exe`, a development executable for SDK discovery, extension inventories, a reference Vulkan submission and long unworn-headset runs; parsers and CLI tests. It never ships. |
 | [`vr/native/spike_s4`](../vr/native/spike_s4/README.md) | The guarded material-queue experiment and its PoC driver. Its observations support the camera-ring decision; its private-ABI probe is absent from production. |
@@ -647,7 +644,7 @@ This repository stores their patches, not a second source checkout. The active S
 flag moves WaitGetPoses after submission on the render side. The module predicts poses without waiting for a
 frame completion ([ADR 0147](decisions/0147-frame-poses-and-render-side-pacing.md)).
 
-## VR V2/V3 integration (branch-only, 2026-11-11)
+## VR V2/V3 integration (2026-11-11, in `main` since 2026-11-12)
 
 The fixed client/server composition roots load only at Start. `vr/addon/lua/nlvr/core/`
 owns frames/play space, claimed mirrored input, overlay lifecycle, validated tick networking
@@ -677,8 +674,8 @@ client FrameNumber and server-tick denominators, callbacks, cycles and CPU time 
 
 ## V2--V4 integration components (Q4 review draft, 2026-11-12)
 
-These are branch components awaiting milestone approval; the [Q4 report](handover/VR-V4-report.md)
-records incomplete acceptance and the native-crash stop.
+In `main` since 2026-11-12 (approved by the user, `7a149d76`). What the final runs covered and what stayed open is in
+the [report](handover/VR-V4-report.md).
 
 | Folder/component | Responsibility |
 |---|---|
@@ -694,8 +691,8 @@ records incomplete acceptance and the native-crash stop.
 | `companion/tests/vr_fixture_frames.*` | Natural-palm/raw-pose test conversion and tip-origin laser aiming; preserves raw live-component status and labels recorded fallbacks. |
 | `companion/tests/vr_v4_geometry.py`, `vr_v4_meshes.lua` | All-class both-hand capture matrix and independent posed-mesh export; no production binary or game asset is committed. |
 | `companion/tests/vr_q4_flight.*`, `vr_q4_integration.*` | Actual armed noclip witnesses and one all-module, two-cycle ULib session with mandatory semantic reducers and private fixture staging. |
-| `companion/tests/vr_combined_session.py` and helpers | Full V2/V3 functional, temporal, review and overlay scenarios; fresh post-C full run is currently failed after a native crash. |
-| `tools/vr_measure.py`, `vr_flat_parity.py` | CPU/GPU accounting and alternating complete-package flat controls. New Q4 weapons-out/flat acceptance remains pending; simulated frame counts do not substitute for it. |
+| `companion/tests/vr_combined_session.py` and helpers | Full V2/V3 functional, temporal, review and overlay scenarios; their last results are in the [report](handover/VR-V4-report.md). |
+| `tools/vr_measure.py`, `vr_flat_parity.py` | CPU/GPU accounting and alternating complete-package flat controls. They were last run on packages before the final one ([report](handover/VR-V4-report.md)); simulated frame counts do not stand in for them. |
 
 
 `tools/vr_crash.py` supplies the shared driver's bounded read-only minidump/exception-stack
@@ -752,6 +749,6 @@ The loader route audit reads a game install's executables and `launcher.dll` and
 | [`tools/ci`](../tools/ci/README.md) | `build_modules.ps1` builds both fixes binaries from `pins.json`'s two sets of pins; `patches/` holds what the pinned headers need to build for 64-bit Windows and to match the game's binaries; `classic-exports/` and [`classic_exports.py`](../tools/ci/classic_exports.py.md) hold the export lists the classic import libraries are generated from |
 | [`tools/qa/hook_signature_audit.py`](../tools/qa/hook_signature_audit.py.md) | `--line X` or `--line classic`: each line's signatures against that line's DLLs |
 
-RTX Water's native module and the debug module are not ported: on the classic line the add-ons' Lua does not ask for them.
+RTX Water's native module and the debug module are built for both lines as well ([ADR 0319](decisions/0319-rtx-water-and-the-debug-module-on-both-engine-lines.md)): `gmcl_rtxwater_win64.dll` and `gmcl_rtxdebug_win64.dll` for the x86-64 branch, `gmcl_rtxwaterMain_win64.dll` and `gmcl_rtxdebugMain_win64.dll` for the others; `RTXFixesLoadNative` asks for the one of the layout it finds.
 
 The Dynamic Active Ragdoll ([ADR 0303](decisions/0303-active-ragdolls-with-delirium-physics.md), experimental and off by default) adds [`delirium/native`](../delirium/native/README.md), the Rust crate of the server module `gmsv_nldelirium_win64.dll` (Delirium Physics at a pinned commit, GPL-3.0-only as built), the package part [`packages/delirium-physics`](../packages/delirium-physics/README.md), under `tools/ci` the build script [`build_delirium.ps1`](../tools/ci/build_delirium.ps1.md) with its pin and cache key, and under `tools/tests` [`test_hotloader_active.py`](../tools/tests/test_hotloader_active.py.md) with its LuaJIT harness. The Lua is the Model Hotloader's (`mmdhl/active_model.lua`, `active.lua`, `active_ui.lua`). [Report](handover/active-ragdoll-report.md) Its second round ([ADR 0305](decisions/0305-active-ragdolls-body-shapes-and-get-up.md)) adds the server's `mmdhl/active_body.lua` (a character's 18 colliders in the game's physics), `src/getup.rs` in the crate (the engine's playroom's get-up motions, which the build script cuts out of the pinned commit: `pins.json`, `delirium.getup`), and six scenarios in the harness. [Report](handover/active-ragdoll-round2-report.md) Its third round ([ADR 0307](decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)) adds the server's `mmdhl/active_world.lua` (the ground, the walls as the engine's boxes, what breaks, deep water) and `mmdhl/active_weapon.lua` (a held weapon, who hit the body, what each hand does), each client's `mmdhl/active_hands.lua` (the fingers), six functions in the module (59: a shot that passes, a dive, an attacker and the moment for a shot, the staged fall, the takeover's ease) with a standing body's planted feet, and twelve scenarios in the harness (30). [Report](handover/active-ragdoll-round3-report.md) Its fourth round ([ADR 0310](decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)) adds the server's `mmdhl/active_drive.lua` (the loop between a ragdoll the game's physics moves and the engine: the module's `Host`, `Sync`, `Lead`), the crate's `tests/hosted.rs` (that loop against a made-up game with joints), a second change to the engine's source at build time (`pins.json`, `delirium.relay`), and three scenarios in the harness. [Report](handover/active-ragdoll-round4-report.md)

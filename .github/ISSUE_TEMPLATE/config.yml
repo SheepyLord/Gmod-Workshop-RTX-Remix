@@ -5,7 +5,7 @@ contact_links:
     about: How to install, update and remove the loader, and answers to common start-up and performance problems.
   - name: Latest loader release
     url: https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest
-    about: The newest bin\win64\winmm.dll. The Workshop package updates by itself; the loader does not.
+    about: The newest winmm.dll and wsock32.dll, for a first installation. From loader 1.0.4 on, updates come with the Workshop package.
   - name: RTX Remix on the Steam Workshop
     url: https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317
     about: The RTX package. Subscribe to it to get RTX Remix in Garry's Mod.

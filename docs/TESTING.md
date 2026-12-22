@@ -85,7 +85,7 @@ physical crouch clears the short ladder's lip. Head pitch/yaw steers ladder and 
 the rendered gun's +/-45 pose is measured separately from converged eye-command pitch.
 `out/vr/v4q/review2/medium-sim-16` passes all15 cases. Keep failed attempts01..15.
 
-Run only this limited check while the full sequence remains blocked (choose a fresh
+The limited check, written while the full sequence was blocked (choose a fresh
 evidence directory; package is not rebuilt implicitly):
 
 ```powershell
@@ -100,9 +100,12 @@ The fixture generator's complete raw-export regeneration command is in
 `../companion/tests/vr_mesh_fixture.py.md`; it reads no product grip/module data.
 The final20-run matrix evidence is `out/vr/v4q/review2/repeats-accepted/summary.json`.
 
-Q4 independent review supersedes the historical acceptance summaries below. Full V2/V3/V4
-sequences are blocked until Claude confirms the separate fixes-module repair. Do not use
-entity-removal or lighting/cvar avoidance in those full fixtures. The exact-PID WER source
+History: the fixes module was repaired ([ADR 0192](decisions/0192-the-fixes-never-read-a-queued-draws-renderable.md))
+and V2-V4 were merged on 2026-11-12. The full sequence runs with `--fixes-reviewed`; what its last runs covered and what
+stayed open is in the [V4 report](handover/VR-V4-report.md). "Blocked" and "pending" below are the state before that.
+
+Q4 independent review supersedes the historical acceptance summaries below. Do not use
+entity-removal or lighting/cvar avoidance in the full fixtures. The exact-PID WER source
 is read/copy-only; retain every failed run and follow the one-known-crash retry rule in
 [the crash review](handover/VR-V4-crash-review.md).
 
@@ -124,7 +127,7 @@ requires actual sampled weapon model/draw activity, and records the package SHA.
 GPU work, GPU elapsed span and CPU time are separate fields. Flat parity runs five plus
 five alternating launches against the hash-verified published artifact; no VR is started.
 
-After Claude's repair review only, the complete entry points are:
+The complete entry points are:
 
 ```powershell
 python companion/tests/vr_combined_session.py --case full --fixes-reviewed --simulate --package <FIXED.gma> --evidence out/vr/v4q/full-sim-fresh
@@ -332,7 +335,8 @@ What proves the two-file bootstrap, from the cheapest check to a game session.
   (`<main checkout>\out\r10\poc.lock`).
 - **Sessions:** `python tools\poc_session.py --root <copy> --evidence <folder> install --allow-local <package.gma>
   --remix on`, then `run --name <step> --addons`. The tool takes the copy's 64-bit executable by its layout.
-- **The x86-64 branch must not change.** Three sessions on the x86-64 PoC with the package under test: the new
+- **The x86-64 branch must not change.** Three sessions on the x86-64 branch's copy
+  (`<overflow>\nl\gmod\GarrysMod_X64`) with the package under test: the new
   bundle (both files), the released loader alone (`winmm.dll` of the newest release, from its GitHub release
   bundle), and the released `winmm.dll` with the new `wsock32.dll` beside it. Each must start RTX, apply the seven
   render recipes and path-trace the map; the first one's log says `proxy=winmm.dll` and `phase=exe_entry_point`,
@@ -368,7 +372,7 @@ right on both, from the cheapest check to a game session.
   console-variable interface and a shorter or longer table are refused),
   [test_fixes_selection.py](../tools/tests/test_fixes_selection.py.md) (the shipped autorun in LuaJIT: the layout
   picks the first module whatever `BRANCH` says, a mismatch asks for the other, two mismatches name both, any other
-  error is passed on; Water's and the debug module's natives are never asked for on the classic line),
+  error is passed on; Water's and the debug module's natives are chosen the same way),
   [test_classic_exports.py](../tools/tests/test_classic_exports.py.md) (the export lists the classic import
   libraries are generated from), [test_package_fixes.py](../tools/tests/test_package_fixes.py.md) (the part carries
   both binaries) and [test_ci_tools.py](../tools/tests/test_ci_tools.py.md) (both sets of pins and their cache keys).
@@ -385,7 +389,7 @@ right on both, from the cheapest check to a game session.
   | | Classic line (public, dev) | x86-64 branch |
   |---|---|---|
   | The loader's log | `phase=launcher_main`, `proxy=wsock32.dll` | `phase=exe_entry_point` |
-  | Render recipes | "patches: 3 of 7 applied" by the loader; `[NativeLoader] Applied 4 of 4 classic rendering fixes` by the guard in a process's first open, `already` in `nlengineguard.Status().render_recipes` after it | 7 of 7 by the loader; the guard's four `absent` |
+  | Render recipes | 7 of 7 by the loader (`source` `signed-file` in `session.json`); the guard's four `already` in `nlengineguard.Status().render_recipes`, and no line of the guard in the console | 7 of 7 by the loader; the guard's four `absent` |
   | The fixes | `[gmRTX - Binary Module] Module initialization completed successfully!`, `Remix API: ready`, `RTXFixesXNativeReady == false` | the same lines, `RTXFixesXNativeReady == true` |
   | The other line's module | `pcall(require, "RTXFixesBinary")` fails with "RTXFixesBinary: engine line mismatch" and changes nothing | the same for `"RTXFixesBinaryMain"` |
   | Folders | ToPBR's is `<root>\rtx-remix\mods\~gmod_topbr`; nothing is made above the root | as before |
@@ -1326,9 +1330,11 @@ non-conf files are refused before output. Existing runtime packager behavior rem
 `tools/tests/test_runtime_tiers.py` parses every `packages/runtime/layers/*.conf`. Low/medium and
 new layers must match a pinned table of real option names, C++ types and inclusive ranges/enums,
 cited to declarations in the fully patched R6 T4 runtime source. Typos, wrong types and invalid
-values fail, including numeric/enum boundary fixtures. Classic/compiler are pinned byte-identical;
-classic's 15 obsolete ignored keys are not falsely listed as real options. Refresh the table from
-the patched source when updating the runtime. No external checkout is required to run the test.
+values fail, including numeric/enum boundary fixtures. Classic/compiler are pinned byte-identical.
+That every key of every layer is an option the runtime declares needs a runtime source: it is
+checked at each runtime build, and by hand after a layer change without one
+([below](#the-packaged-layers-options-r2-adr-0447)). Refresh the table from the patched source when
+updating the runtime. No external checkout is required to run the test.
 
 `tools/tests/test_drop_top_mip.py` uses independently generated compressed DDS fixtures: legacy
 DXT1/3/5, ATI1/2, BC4U/S, BC5U/S and every accepted DX10 BC1/2/3/4/5/6H/7 variant. Each checks
@@ -1418,7 +1424,7 @@ problem shows up the way the user meets it.
      map mounted from the user's subscription alone (`--mount-workshop 3495468649 --change-map
      modern_house`) and `mat_queue_mode 2` standing in for the field's queued rendering (U1 crashed only
      with it). Put the PoC's `config.json` back from the `config.json.before-*` copy the install step kept.
-2. **Back up and record.** Copy the field's `bin\win64\winmm.dll`, `winmm.pdb`,
+2. **Back up and record.** Copy the field's `bin\win64\winmm.dll` and `wsock32.dll` with their `.pdb` files,
    `native-loader\bootstrap-install.json` and `config.json` with their SHA-256 into
    `out\field-backups\<date>-<purpose>`; record the hashes of `user.conf`, `rtx.conf` and
    `garrysmod\cfg\client.vdf`, copy `config.cfg`, and `reg export HKCU\Software\Valve\Source\garrysmod`.
@@ -1883,10 +1889,11 @@ the hold kept it at the next start, and RTX off (`remix.enabled: false`) used Sy
 
 | Install | Path | Use |
 |---|---|---|
-| PoC | `H:\SteamLibrary\steamapps\common\GarrysMod_PoC` | All development and in-game tests |
-| Field | `H:\SteamLibrary\steamapps\common\GarrysMod` | Only with the user's explicit go-ahead (AGENTS.md rule 1) |
-| RTX_c | `H:\SteamLibrary\steamapps\common\GarrysMod_RTX_c` | Reference for the expected look and file set; read-only |
-| ReShade client | `H:\SteamLibrary\steamapps\common\GarrysMod_ReShade` | A second vanilla copy (2026-10-29, `make_vanilla_copy.py`) with ReShade 6.8.0 set up for Direct3D 9 in `bin\win64` and two test effects of ours: ReShade compatibility and frame-rate runs ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md), [RESEARCH.md](RESEARCH.md) section 26) |
+| PoC | `<SteamLibrary>\steamapps\common\GarrysMod_PoC` | All development and in-game tests |
+| Field | `<SteamLibrary>\steamapps\common\GarrysMod` | Only with the user's explicit go-ahead (AGENTS.md rule 1) |
+| RTX_c | `<SteamLibrary>\steamapps\common\GarrysMod_RTX_c` | No longer a classic baseline (the user replaced it with this project's implementation on 2026-10-30); leave it untouched |
+| x86-64 branch | `<overflow>\nl\gmod\GarrysMod_X64` | Checks of the x86-64 beta; not refreshed |
+| ReShade client | gone; make it again with `make_vanilla_copy.py` when a test needs it | A second vanilla copy (2026-10-29) with ReShade 6.8.0 set up for Direct3D 9 in `bin\win64` and two test effects of ours: ReShade compatibility and frame-rate runs ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md), [RESEARCH.md](RESEARCH.md) section 26) |
 
 ### Frame-rate runs
 
@@ -1959,7 +1966,7 @@ on the overflow drive (`<overflow>\nl\gmod\GarrysMod_X64`, not refreshed). The f
 ### Launching the PoC (Steam must be running)
 
 ```powershell
-& "H:\SteamLibrary\steamapps\common\GarrysMod_PoC\bin\win64\gmod.exe" -game garrysmod -console -windowed -w 1280 -h 720 -condebug
+& "<PoC install>\gmod_win64.exe" -game garrysmod -console -windowed -w 1280 -h 720 -condebug
 ```
 
 Start it with the working directory set to the PoC root (Remix reads its configs from there).
@@ -1971,7 +1978,7 @@ depend on GMod mounting anything.
 
 1. Snapshot `bin\win64` file list and hashes, root configs, `garrysmod\lua\bin`.
 2. Install the bootstrap; launch with RTX off first: the existing DXVK `d3d9.dll` must still load.
-3. Enable the runtime package; compare against `GarrysMod_RTX_c` on the user's test save.
+3. Enable the runtime package; check the picture on the user's test save.
 4. Roll back with `uninstall-loader.ps1`; `verify_install.py` must report the depot files unchanged.
 
 Automated sessions pass `-windowed -w W -h H` and `-noworkshop`. A start from Steam carries only the
@@ -2019,7 +2026,10 @@ and a successful ordinary publish does not use the fallback. Tests never upload 
 
 ### Native map glass
 
-`tools/tests/test_glass_map.py` runs the actual shipped geometry, map-break controller and packet
+Tests of the retired add-on, Glass-Rewrite-Remix (not shipped since G1: the package's glass is `nlglass`,
+[ADR 0070](decisions/0070-glass-overhaul.md)).
+
+`tools/tests/test_glass_map.py` runs that add-on's geometry, map-break controller and packet
 writer under LuaJIT using generated physics fixtures. It checks fracture count and volume for thin,
 horizontal and rotated panes, invalid shapes, native event ordering and return values, duplicate
 breaks, unrelated entities, ordinary removal, cleanup cancellation, the debris budget, and bounded
@@ -2032,6 +2042,8 @@ The RTX run uses a fresh process-only DXVK_LOG_PATH under repository out/ for it
 cache; it does not set the flag that grants automatic upload consent or edit Remix user.conf.
 
 ### Loose broken glass (R5, ADR 0061)
+
+Tests of the retired add-on (not shipped since G1).
 
 `test_glass_map.py` also runs the real `procedural_shard.lua` (converted from GLua by the runner's
 `glua_to_lua`, with `world_functions.lua`), the debris registry `glass_debris.lua` and the map
@@ -3440,10 +3452,11 @@ frames,6.253756/5.438021 whole game-thread CPU ms/frame. No older-package figure
 
 ## Q4 V2--V4 suites and sessions (review draft, 2026-11-12)
 
-**Current stop:** read [the partial Q4 report](handover/VR-V4-report.md) and crash classification
-before any further preparation. The full combined simulation crashed during door Use and
-Q stopped under the user's crash rule. The commands below document the suites for a reviewed
-resumption; no further run or Release gate is claimed here.
+History: Q's full combined simulation crashed during door Use, in the fixes module, and Q stopped under the user's
+crash rule. The module was repaired
+([ADR 0192](decisions/0192-the-fixes-never-read-a-queued-draws-renderable.md)) and V4 merged on 2026-11-12; the full
+sequence runs with `--fixes-reviewed`, and its last results are in [the V4 report](handover/VR-V4-report.md). The rest of
+this section is the draft of that day.
 
 Focused offline suites (LuaJIT, no game/OpenVR):
 
@@ -3486,8 +3499,8 @@ nvoglv64.dll+0xe622f8 permits one fresh-folder retry; any other crash stops for 
 Windows event1000 evidence. Never substitute older package measurements for the frozen one.
 
 The last complete focused run was 626 cases, with later targeted regressions and 19 combined
-fixture cases passing. `tools/test.ps1 -Config Release` remains required and **pending** after
-crash review; these focused checks do not replace the gate.
+fixture cases passing. These focused checks do not replace `tools/test.ps1 -Config Release`, which passed on the final
+code ([report](handover/VR-V4-report.md)).
 
 
 Q4's later [reviewed crash rule](handover/VR-V4-crash-review.md) supersedes the stop policy
@@ -3500,8 +3513,8 @@ Never change fixture entity removal, r_forcehwlight or other cvars to avoid the 
 The one permitted retry now also matches the fixes crash (PID 50548). The durable parent
 retry claim is consumed and the child receipt denies retry. Do not queue a third run from
 these failed receipts.82 shared-driver cases and3 draft layout tests passed before the
-stop; the final Release gate remains unrun. Follow Claude's production-fixes review before
-any new acceptance preparation; no entity-removal/lighting/cvar workaround was used.
+stop. No entity-removal/lighting/cvar workaround was used.
+
 ## Queued draws: the fixes' crash on the render thread (2026-11-12)
 
 The RTX fixes' tenth native patch ([ADR 0192](decisions/0192-the-fixes-never-read-a-queued-draws-renderable.md),
@@ -3767,6 +3780,13 @@ The RTX fixes' eleventh and twelfth native patches and three of their Lua files
   `None` option beside a default, a renamed lag report file, broken YAML, an unknown attribute, Markdown in a
   checkbox label, a renamed sessions folder) each failed it.
 
+## The README's list for a removal by hand
+
+- [`tools/tests/test_readme_removal_list.py`](../tools/tests/test_readme_removal_list.py.md): every file and folder the
+  package puts into the game folder is in the README's list, and the list names nothing else. The package's side is
+  read from `tools/workshop.json`, `package_fixes.py`'s constants and the parts' indexes; on 2026-12-21 it equalled the
+  published package's 53 root files. Taking a name out of the list fails the test.
+
 ## The Advanced MMD Animation Player's clicks and its three options (2026-11-15, Claude, ADR 0224)
 
 Offline, in the gate (each new scenario fails on the code before the change):
@@ -4020,6 +4040,10 @@ separator now has 57 texts in each catalog.
   one after `winmm.dll` alone was deleted (the package removed, 1,910 files; 560 × 198 px, sent by the server to a
   client realm in which the companion never ran); in a two-slot listen game (`out\msep\poc_leftovers_listen.py`) the
   host saw both, by screenshot ([report](handover/leftovers-popup-report.md)).
+- Since [ADR 0459](decisions/0459-the-leftovers-window-names-the-missing-loader-file.md) the window also shows when one of
+  the loader's two files is missing and this branch's game needs it. The harness covers each branch with each file; it was
+  not run in a game. To see it: on a copy of the public build, delete `bin\win64\wsock32.dll` after an RTX start and load
+  a map in single-player.
 
 ## Linlong's PBR retuned (Claude, ADR 0236)
 
@@ -4912,9 +4936,10 @@ collect with the probe removed.
   `rtx.atmosphere.numos.groundColor` over gm_flatgrass from 510 m above its edge and through Atmospheric House's
   window; with the final package, the setting set to a red and back.
 
-## The next loader's features (ADRs 0311-0320, unreleased)
+## The next loader's features (ADRs 0311-0320, released in loader 1.0.4)
 
-All on synthetic hosts and fixtures under `out`; no game session yet ([report](handover/loader-next-report.md)).
+These tests run on synthetic hosts and fixtures under `out`; the game sessions are in the
+[report](handover/loader-next-report.md#the-game-sessions).
 
 Faster starts and updates ([ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)): the
 `nl_tests_faults_*` suites and [`deploy_faults.py`](../loader/tests/deploy_faults.py.md) stop the deployer at every
@@ -5140,14 +5165,9 @@ place.
   now stops at the fallback's include instead of at NikNaks' require.
 - **Real maps without a game:** compiled against the reader, a scratch driver parsed gm_construct, gm_flatgrass,
   gm_bank, gm_subway, Cathedral of Mercury and xuanzhou_luofu from the field install (read only) without an error.
-- **In a game:** hold `out\r10\poc.lock`, install a package built from the branch in a test install (`poc_session.py
-  install --allow-local <gma> --remix on`), and run `--addons --map <map> --lua tools\qa\niknaks_probe.lua --lua-shots
-  900 --screenshots 0`: the probe asked NikNaks and a fresh fallback the same questions and wrote both answers under the
-  game's `data/niknaks_probe/`; `tools/qa/niknaks_compare.py` listed where they differed. Both tools went with the
-  fallback in ADR 0390; `tools/qa/rtx_map_probe.lua` and `rtx_map_compare.py` compare the map interface's two sources
-  (below). A run with `--console "rtx_niknaks_fallback 1"` makes the next start use the fallback in NikNaks' place
-  (archived: put the install's `cfg\client.vdf` back afterwards); its console shows `Reading the map with the RTX fixes'
-  own reader`.
+- **In a game:** see the next section. ADR 0388's switch (`rtx_niknaks_fallback`) and its two tools went with ADR 0390;
+  `rtx_map_source reader` is the switch now.
+
 ## The RTX fixes' own map interface
 
 [ADR 0390](decisions/0390-the-rtx-fixes-own-map-interface.md): the fixes ask the map through `remixlua/rtx_map.lua`,
@@ -5284,3 +5304,49 @@ pipeline NVIDIA's accepted. Two checks cover it:
   and the menu texts in six languages, and the RTX Remix tab's Lens flare row.
 - In the PoC: the sun aimed by `NATIVELOADER_SKY.sky()` (bearing = 90 - yaw), the switch toggled with
   `RTXDebug.Remix.SetConfig("rtx.postfx.enableLensFlare", "False", "True")`, clear and overcast weather.
+
+## The Enhanced sky's ice halos (runtime patch 0148, ADR 0446)
+
+- [`tools/tests/test_runtime_ice_halos.py`](../tools/tests/test_runtime_ice_halos.py.md): the fork's
+  `test_numos_ice_halos.cpp` compiled from the patches with MSVC (the 22 and 46 degree radii from ice's index, red
+  inside, the darker sky inside the ring, the sun dogs at Bravais' minimum deviation and none above 61 degrees, the
+  circumzenithal and circumhorizontal arcs at their elevations and limits and never on the far side, the parhelic
+  circle, the tangent arc touching the 22 degree halo, the prism's inversion); NUMOS's ring off and the halo block in
+  `rtx_numos.cpp`, the cirrus map's tracking and bindings; the halos only where the screen clouds or the reflection dome
+  draw the cirrus; the camera's halos in the clouds' colour before the haze, a reflection's read with the dome's
+  footprint; one halo copy per shader (Slang inlines them at every call: one call in the composite, one in the reflected
+  sky, none in `numosVisibleSky`, intrinsics instead of `?:`); the options'
+  rows. [`test_companion_sky.py`](../tools/tests/test_companion_sky.py.md)'s
+  `test_ice_halos_are_a_saved_style_sent_to_the_runtime`: the editor's Halos and sun dogs row, saved, sent and kept
+  across weathers.
+- In the PoC ([report](handover/ice-halos-report.md)): gm_construct with the Enhanced sky set by the probe (the PoC
+  copy keeps the Standard sky saved), the camera just under the map's sky, a still cirrus veil set with
+  `RTXDebug.Remix.SetConfig` behind the developer gate (the game's weather off), pairs of captures with the RTX Remix
+  tab's row at 1 and 0 at several light heights, at night and in Partly cloudy; each halo's position in the difference
+  image against the probe's `ToScreen` of the predicted directions; frame times with the halos on and off in turns.
+- **The look inside the ring needs a picture.** On the brightest 30 % of the streaks 17 to 21.4 degrees from the sun, take
+  the ratio of the linear values with and without the halos: red must fall most and blue least (0.62 / 0.69 / 0.81 at the
+  row's 2 with a 22 degree sun), so that a streak thins out over the blue sky. Red falling least is the clamp that turned
+  streaks purple, and no unit test sees it. Look at the lake too: soft streaks, no hard dark strokes.
+
+## The packaged layers' options (R2, ADR 0447)
+
+- [`tools/tests/test_remix_layer_options.py`](../tools/tests/test_remix_layer_options.py.md): a made-up runtime tree
+  with each form of option declaration (plain, flag, env and args macros, the Moon's `"..." #N` family, a category
+  given by a named constant, the NUMOS settings file, the weather presets' pasted names, a dynamic namespace,
+  `getOption` settings); undeclared keys named with their line and exit 1, unchecked families exit 0; declarations in
+  comments and under `#if 0` (with conditions inside) that do not count, and comments and strings that hide no live
+  one; the NUMOS library's table with a deprecated, an invented and a misspelt key; a linked folder left out; `--list`
+  printing names only; and `runtime\build_runtime.ps1` calling the check before it compiles and before `-Verify`
+  returns.
+- [`tools/tests/test_remix_defaults.py`](../tools/tests/test_remix_defaults.py.md)'s
+  `test_options_no_runtime_declares_are_left_out`: the 15 inert classic keys are dropped by a merge, the keys beside
+  them kept, and no packaged layer holds one; `test_runtime_tiers.py` pins the regenerated classic layer.
+- On a runtime source tree: `python -I tools\remix_layer_options.py --tree <tree>` passes for every packaged layer
+  (232 keys on 0001-0145); on the classic layer before ADR 0447 it names the 15. **Run it by hand after any layer change
+  without a runtime build**: no test above has a runtime source.
+- In the PoC ([report](handover/r2-parity-report.md#in-the-poc)): the published package and one built from the branch,
+  gm_construct at `--camera 823,-657,-79,0,0,0` with the sky held, a third launch with the 15 keys at extreme values in
+  a `DXVK_RTX_CONFIG_FILE` copy of the PoC's `rtx.conf`; compare the runtime log's "Effective RtxOption values" (only
+  non-default values are listed), not its "Effective Combined Config for DXVK Options", which prints undeclared keys
+  too. The captures of one launch each cannot tell a small difference from chance: launch each package more than once.

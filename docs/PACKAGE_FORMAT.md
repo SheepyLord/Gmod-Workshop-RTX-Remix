@@ -6,11 +6,11 @@
 
 A **package** is an ordinary `.gma` (GMAD v1-v3, plain or LZMA-wrapped like the Workshop's
 `*_legacy.bin`) that contains `native/manifest.json`, or an unpacked **development folder** with the
-same layout. GMod mounts the rest of an archive as usual; the loader reads the file directly.
-From [ADR 0391](decisions/0391-two-package-layouts.md) the loader also reads
+same layout. Vanilla Garry's Mod refuses to mount such an archive at all, because `native/manifest.json` is not on its
+whitelist; the loader reads the file directly.
+Loaders from 1.1.0 on ([ADR 0391](decisions/0391-two-package-layouts.md)) also read
 [layout 2](#layout-2-the-package-where-vanilla-garrys-mod-mounts-it), the same package under
-`data_static/native-loader-package/<id>/`, which vanilla Garry's Mod mounts; every released loader reads layout 1
-only.
+`data_static/native-loader-package/<id>/`, which vanilla Garry's Mod mounts; loaders up to 1.0.5 read layout 1 only.
 Archives are built with [`tools/gmapack`](../tools/gmapack/gmapack.py.md); container details are in
 [tools/gmapack/GMA_FORMAT.md](../tools/gmapack/GMA_FORMAT.md) and [RESEARCH.md](RESEARCH.md) §5.
 
@@ -42,7 +42,7 @@ Paths compare without case, as Windows does; `gmad` lowercases them anyway.
 Vanilla Garry's Mod checks every name of an archive against its whitelist when it mounts it and refuses the whole
 archive at the first name off it: a layout-1 package is refused ("File not on whitelist: native/manifest.json",
 "Failed to parse addon file" on the Addons page). Layout 2 keeps the same package where Garry's Mod takes every name
-([ADR 0391](decisions/0391-two-package-layouts.md); loaders from that release read it, released loaders only layout 1):
+([ADR 0391](decisions/0391-two-package-layouts.md); loader 1.1.0 and newer read it, older ones only layout 1):
 
 ```
 data_static/native-loader-package/<id>/manifest.json   the manifest, byte for byte as layout 1's native/manifest.json
@@ -200,7 +200,7 @@ Applied only in sessions where a runtime activates, so RTX off stays vanilla
 
 | Field | Rule |
 |---|---|
-| `patch_sets` | kind `patch-set`; `module` a lowercase DLL base name (`[a-z0-9_]+.dll`), each once; per patch: `name` `[a-z0-9_]{1,64}` unique in the package, `find` 1-256 bytes as lowercase hex pairs or `??` (not all `??`), `offset` (default 0) and `replace` (lowercase hex) entirely inside the matched bytes; at most 256 patches. The bootstrap writes a patch when the DLL is mapped, only if its pattern occurs exactly once across the module's sections, and only in `-insecure` sessions unless `config.json` sets `patch_sets.require_insecure: false` |
+| `patch_sets` | kind `patch-set`; `module` a lowercase DLL base name (`[a-z0-9_]+.dll`), each once; per patch: `name` `[a-z0-9_]{1,64}` unique in the package, `find` 1-256 bytes as lowercase hex pairs or `??` (not all `??`), `offset` (default 0) and `replace` (lowercase hex) entirely inside the matched bytes; at most 256 patches. The bootstrap writes a patch when the DLL is mapped, only if its pattern occurs exactly once across the module's sections, and only in `-insecure` sessions unless `config.json` sets `patch_sets.require_insecure: false`. The RTX package's seven reviewed render recipes are the exception: the loader applies them in every RTX session unless `patch_sets.allow_rtx_render_patches` is `false` ([ADR 0052](decisions/0052-scoped-rtx-multiplayer-bootstrap.md)) |
 | `module_overrides` | kind `module-override`; `module` a lowercase DLL base name the game loads from `bin/win64` by full path; `file` a payload path listed in `files`, with the same file name. A load of exactly `<root>\bin\win64\<module>` by a game module loads `file` instead |
 | `session_cvars` | console variable assignments run through a generated `cfg/nativeloader_session.cfg`: names `[A-Za-z0-9_]{1,64}` starting with `r_`, `mat_`, `cl_`, `gmod_`, `rtx_` or `studio_` (or `sv_cheats`), values `[A-Za-z0-9_.+-]{0,32}`, at most 256. The user's archived values are recorded first and put back at the next start without RTX |
 
@@ -264,8 +264,9 @@ Such a package may hold:
 - kinds `root-files` and `lua-addon` only: no `remix`, `reshade`, `patch_sets`, `module_overrides`,
   `session_cvars` or `module_dependencies`, and no files under `native/payload/`;
 - root files under `rtx-remix/mods/<mod>/` that are Remix data: `.usd .usda .usdc .usdz .dds .png .jpg
-  .jpeg .tga .bmp .exr .hdr .mdl .json .txt`. A mod with more textures than a 1 MiB manifest lists (about 6,600)
-  keeps them in `.usdz` archives at its top, which the runtime reads from patch 0138
+  .jpeg .tga .bmp .exr .hdr .mdl .json .txt`. Loaders up to 1.0.5 read a manifest of at most 1 MiB, which lists about
+  6,600 textures (4 MiB from loader 1.1.0). A mod with more keeps them in `.usdz` archives at its top, which the
+  runtime reads from patch 0138
   ([ADR 0340](decisions/0340-textures-in-usdz-archives.md));
 - root files under `garrysmod/addons/<add-on>/` that GMod's Workshop whitelist takes (the table in
   gmad, also in [`tools/gmapack`](../tools/gmapack/gmapack.py.md)), and `addon.json`.
@@ -308,7 +309,7 @@ from a published release by `tools/loader_update_release.py import`. [ADR 0323](
 
 A signed set may include `when`, an array of zero to eight conditions. Each condition has `file` and exactly one of `contains` or `lacks`. `file` is a safe ASCII relative file path strictly below the game root's `bin/`. The search string is 1–64 printable ASCII characters and is matched as literal bytes. The loader reads each distinct file at most once per selection, through a single pinned file handle, with a 64 MiB limit. Every condition must hold. A missing, oversized or unreadable input makes the set inapplicable. An omitted or empty `when` is unconditional. The signed-document limits are 256 KiB, 64 sets, 1,024 patches in total and **32 patches across all sets naming one module**, including excluded sets. Signed groups apply only to `bin/win64/<module>`. Schema-1 manifest limits continue to govern the fallback groups. The initial document has seven recipes for each engine line, including the three shared recipes in both lines. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)
 
-The indexed file is `packages/fixes/recipes/render-recipes.json`, signed by the development key `project-dev-1`
-(`render-recipes.json.sig` beside it). `tools/recipe_inputs.py` checks both with the build's `nlctl check-recipes`
-before `tools/inputs.py import`, the fixes builder or the combiner store them; a private key or a stale signature at
+The indexed file is `packages/fixes/recipes/render-recipes.json`, signed by the development key `project-dev-1` and the
+release key `project-release-recipes-1` (`render-recipes.json.sig` beside it). `tools/recipe_inputs.py` checks both with
+the build's `nlctl check-recipes` before `tools/inputs.py import`, the fixes builder or the combiner store them; a private key or a stale signature at
 the signature's name stops the build. [Input checks](../tools/recipe_inputs.py.md)

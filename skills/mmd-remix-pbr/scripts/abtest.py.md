@@ -7,8 +7,8 @@ CalcView hook), optional part hiding through Model Hotloader's own API, variant 
 swapped into the live mod, and every view shot N times back to back, so each comparison
 carries its own noise floor ("AABB": A, A, B, B).
 
-    python abtest.py bones   --asset 9cdc990f
-    python abtest.py capture --asset 9cdc990f --model-key model_9cdc990f ^
+    python abtest.py bones   --asset <id8>
+    python abtest.py capture --asset <id8> --model-key <model key> ^
         --variant A=layer_a.usda --variant B=layer_b.usda --views views.json --repeats 2 --out run1
     python abtest.py metrics run1 --baseline A --mask skin
 

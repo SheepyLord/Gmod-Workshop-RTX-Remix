@@ -87,6 +87,22 @@ EYES = {'rtx.eye.enable': 'True'}
 
 PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PLAYER_DETECTION | PATH_BOUNCES | EYES
 
+# Options no runtime this package has shipped declares, left out of the layer (R2, ADR 0447). The classic install's
+# own runtime ignored them as well when R2 measured it (2026-10-29), so they did not shape that picture: fourteen came
+# from the RTX fixes' stock dxvk.conf, written for NVIDIA's Remix before the gmod fork replaced its auto exposure, local
+# tonemapper and ACES finish (2026-06-21) and, for the bloom pair, before NVIDIA replaced that bloom (2024-06-10);
+# rtx.occluderTextures is the sky-occluder category of another branch's nightly runtime, which the classic install ran
+# until 2026-10-25. Kept, a runtime that declared one of these names again (NVIDIA's still has twelve of them) would
+# start using values the classic install no longer used.
+INERT = frozenset({
+    'rtx.autoExposure.evMinValue', 'rtx.autoExposure.evMaxValue', 'rtx.autoExposure.useExposureCompensation',
+    'rtx.autoExposure.exposureWeightCurve0', 'rtx.autoExposure.exposureWeightCurve1',
+    'rtx.autoExposure.exposureWeightCurve3', 'rtx.autoExposure.exposureWeightCurve4',
+    'rtx.localtonemap.boostLocalContrast', 'rtx.localtonemap.exposure', 'rtx.localtonemap.exposurePreferenceSigma',
+    'rtx.localtonemap.highlights', 'rtx.tonemap.finalizeWithACES', 'rtx.bloom.sigma', 'rtx.bloom.intensity',
+    'rtx.occluderTextures',
+})
+
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -98,6 +114,9 @@ def main(argv=None) -> int:
         print('error: missing ' + ', '.join(missing), file=sys.stderr)
         return 1
     merged, origin = merge(args.inputs)
+    for key in INERT:
+        merged.pop(key, None)
+        origin.pop(key, None)
     for key, value in PINNED.items():
         merged[key] = value
         origin[key] = 'remix_defaults.py'
@@ -106,6 +125,7 @@ def main(argv=None) -> int:
               '# Frame generation is left off and at one generated frame: it depends on the GPU (ADR 0037).',
               '# Player texture categories are assigned to private local-body proxies (ADR 0043).',
               "# Source eyes use Remix's eye shading, so their irises show (ADR 0220).",
+              "# Options no runtime of this package declares are left out; the classic install's ignored them too (ADR 0447).",
               '# The player\'s own rtx.conf and user.conf in the game folder override every value here.']
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text('\n'.join(header + [f'{k} = {v}'.rstrip() for k, v in merged.items()]) + '\n', encoding='utf-8', newline='\n')

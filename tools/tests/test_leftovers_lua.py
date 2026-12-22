@@ -201,7 +201,7 @@ class GateSourceTests(unittest.TestCase):
         text = (COMPANION / 'server/nativeloader_leftovers.lua').read_text(encoding='utf-8')
         self.assertNotIn('AddCSLuaFile', text)
         self.assertLess(text.find('NativeLoaderRTXStart()'), text.find('require'))
-        # either loader file there means the loader is installed (ADR 0308)
+        # either of the loader's files keeps the package in the game (ADR 0308, ADR 0459)
         for loader in ('"bin/win64/winmm.dll"', '"bin/win64/wsock32.dll"', 'pcall(file.Exists, name, "BASE_PATH")'):
             self.assertIn(loader, text)
             self.assertLess(text.find(loader), text.find('require'), loader)
@@ -237,7 +237,7 @@ class TriggerTests(unittest.TestCase):
     def test_no_module_is_loaded_while_the_loader_is_installed(self):
         self.run_case('loader-installed')
 
-    def test_the_loaders_second_file_alone_counts_as_installed(self):
+    def test_the_loaders_second_file_alone_keeps_the_package_in_the_game(self):
         self.run_case('loader-installed-wsock32')
 
     def test_without_the_module_nothing_happens(self):

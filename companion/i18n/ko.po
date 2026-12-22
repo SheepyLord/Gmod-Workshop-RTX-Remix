@@ -821,92 +821,106 @@ msgstr "목차"
 msgid "RTX Remix guide"
 msgstr "RTX Remix 가이드"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
 msgid "RTX Remix is still in this game, but its loader is gone"
 msgstr "RTX Remix가 아직 이 게임에 있지만 로더가 없습니다"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
-msgid "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
-msgstr "RTX Remix 파일이 이 게임에 남아 있는 상태에서 네이티브 로더(bin\\win64\\winmm.dll)가 제거되었습니다. 로더가 없으면 RTX Remix는 시작할 수도, 스스로 제거될 수도 없으므로 일부가 계속 보이거나 잘못 보일 수 있습니다."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "RTX Remix 파일이 이 게임에 남아 있는 상태에서 네이티브 로더(bin\\win64의 winmm.dll과 wsock32.dll)가 제거되었습니다. 로더가 없으면 RTX Remix는 시작할 수도, 스스로 제거될 수도 없으므로 일부가 계속 보이거나 잘못 보일 수 있습니다."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+msgid "RTX Remix is still in this game, but a file of its loader is missing"
+msgstr "RTX Remix가 아직 이 게임에 있지만 로더 파일 하나가 없습니다"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#, c-format
+msgid "The native loader is two files in bin\\win64, winmm.dll and wsock32.dll, and %s is missing. Without it, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "네이티브 로더는 bin\\win64에 있는 winmm.dll과 wsock32.dll 두 파일인데, %s이 없습니다. 이 파일이 없으면 RTX Remix는 시작할 수도, 스스로 제거될 수도 없으므로 일부가 계속 보이거나 잘못 보일 수 있습니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
 #, c-format
 msgid "It could not remove itself now: %s."
 msgstr "이번에는 스스로 제거하지 못했습니다: %s."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:54
 msgid "Recommended: put the native loader back"
 msgstr "권장: 네이티브 로더를 다시 넣으세요"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
-msgid "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."
-msgstr "1. 최신 릴리스에서 winmm.dll을 내려받아(릴리스 페이지 열기) GarrysMod\\bin\\win64에 넣으세요."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:55
+msgid "1. Download the loader's zip from the latest release (Open the release page) and put both winmm.dll and wsock32.dll from it into GarrysMod\\bin\\win64."
+msgstr "1. 최신 릴리스에서 로더 zip 파일을 내려받아(릴리스 페이지 열기) 그 안의 winmm.dll과 wsock32.dll을 모두 GarrysMod\\bin\\win64에 넣으세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:56
 msgid "2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again."
 msgstr "2. RTX Remix를 계속 쓰려면: Workshop에서 구독을 유지한 채 Garry's Mod를 시작하세요. RTX가 다시 작동합니다."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
-msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll."
-msgstr "3. RTX Remix를 제거하려면: 구독을 취소하고 Garry's Mod를 한 번 시작한 뒤 종료하세요. 로더가 설치한 모든 것을 제거하고 사용자 파일을 되돌려 놓습니다. 그런 다음 GarrysMod\\bin\\win64\\winmm.dll을 삭제하세요."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:57
+msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete winmm.dll and wsock32.dll from GarrysMod\\bin\\win64."
+msgstr "3. RTX Remix를 제거하려면: 구독을 취소하고 Garry's Mod를 한 번 시작한 뒤 종료하세요. 로더가 설치한 모든 것을 제거하고 사용자 파일을 되돌려 놓습니다. 그런 다음 GarrysMod\\bin\\win64에서 winmm.dll과 wsock32.dll을 삭제하세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:58
 msgid "Or remove it by hand, with Garry's Mod closed"
 msgstr "또는 Garry's Mod를 닫은 상태에서 직접 제거하세요"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:59
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\addons: %s"
 msgstr "GarrysMod\\garrysmod\\addons에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:60
 #, c-format
 msgid "Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s"
 msgstr "GarrysMod\\garrysmod\\lua\\bin에서 다음 파일을 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:61
 #, c-format
 msgid "Delete these folders from GarrysMod\\rtx-remix\\mods: %s"
 msgstr "GarrysMod\\rtx-remix\\mods에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:62
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\data: %s"
 msgstr "GarrysMod\\garrysmod\\data에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:63
 #, c-format
 msgid "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s"
 msgstr "로더가 설치한 항목의 기록이 없습니다. GarrysMod\\garrysmod\\addons에서 RTX Remix 폴더(nativeloader, remixbinary 및 추가된 다른 폴더), GarrysMod\\garrysmod\\lua\\bin에서 해당 파일, GarrysMod\\rtx-remix\\mods에서 해당 모드를 삭제하세요. GitHub의 제거 단계에 목록이 있습니다: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:64
+#, c-format
+msgid "Delete the loader's other file from GarrysMod\\bin\\win64: %s"
+msgstr "GarrysMod\\bin\\win64에서 로더의 나머지 파일을 삭제하세요: %s"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:65
 msgid "Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first."
 msgstr "마지막으로 GarrysMod\\native-loader를 삭제하세요. 로더가 옆으로 옮겨 둔 사용자 파일은 그 backup 폴더에 있으니 필요한 것을 먼저 꺼내세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:66
 msgid "If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console."
 msgstr "다시 시작한 뒤에도 무언가 다르게 보이면(3D 스카이박스 없음, 밋밋한 조명) 콘솔에서 r_3dsky 1과 mat_specular 1을 실행하세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:67
 msgid "Open the release page"
 msgstr "릴리스 페이지 열기"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:68
 msgid "Copy these steps"
 msgstr "이 단계 복사"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:69
 msgid "Copied"
 msgstr "복사됨"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:70
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:34
 #: nativeloader/lua/nativeloader/menu/multiplayer_notice.lua:16
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:34
 msgid "Don't show this again"
 msgstr "다시 표시하지 않기"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:71
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:271
 msgid "Close"
 msgstr "닫기"
@@ -1344,7 +1358,7 @@ msgstr "가져온 캐릭터의 PBR 머티리얼을 준비하는 중: %d / %d."
 msgid "PBR materials for imported characters are ready."
 msgstr "가져온 캐릭터의 PBR 머티리얼이 준비되었습니다."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:61
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:64
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1354,7 +1368,7 @@ msgstr ""
 "RTX Remix > Remix 설정 또는 Alt+X:\n"
 "선택: 업스케일러: DLSS, 프레임 생성: DLSS-G."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:66
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1364,7 +1378,7 @@ msgstr ""
 "RTX Remix > Remix 설정 또는 Alt+X:\n"
 "선택: 업스케일러: DLSS, 프레임 생성: FSR 3."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:65
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
 msgid ""
 "Upscaling is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1374,7 +1388,7 @@ msgstr ""
 "RTX Remix > Remix 설정 또는 Alt+X:\n"
 "선택: 업스케일러: DLSS."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:71
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1384,7 +1398,7 @@ msgstr ""
 "RTX Remix > Remix 설정 또는 Alt+X:\n"
 "선택: 프레임 생성: DLSS-G."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:70
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:73
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1968,31 +1982,31 @@ msgstr "뼈 편집을 시작할 수 없습니다: 게임이 엔티티 클래스 
 msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
 msgstr "뼈 편집을 시작할 수 없습니다. 게임의 네트워크 엔티티 8192개 중 %d개가 사용 중입니다. 이유는 콘솔에 표시됩니다."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
-msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
-msgstr "로더(bin/win64/winmm.dll)가 없어서 이 게임에서 RTX Remix를 제거했습니다. 제거를 마치려면 Garry's Mod를 다시 시작하세요."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
-msgid "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
-msgstr "로더(bin/win64/winmm.dll)가 없어서 이 게임에서 RTX Remix를 일부 제거했습니다. Garry's Mod를 다시 시작하세요. 남은 항목은 콘솔에 표시됩니다."
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
+msgid "RTX Remix was removed from this game because its loader is gone. Restart Garry's Mod to finish."
+msgstr "로더가 없어서 이 게임에서 RTX Remix를 제거했습니다. 제거를 마치려면 Garry's Mod를 다시 시작하세요."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
+msgid "RTX Remix was partly removed from this game because its loader is gone. Restart Garry's Mod; the console lists what stayed."
+msgstr "로더가 없어서 이 게임에서 RTX Remix를 일부 제거했습니다. Garry's Mod를 다시 시작하세요. 남은 항목은 콘솔에 표시됩니다."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
 msgid "RTX Remix was removed from this game"
 msgstr "이 게임에서 RTX Remix를 제거했습니다"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
-msgstr "네이티브 로더(bin\\win64\\winmm.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었습니다. 마치려면 Garry's Mod를 다시 시작하세요."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:30
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
-msgstr "네이티브 로더(bin\\win64\\winmm.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었지만 일부 파일이 남았습니다. 콘솔에 목록이 있습니다. Garry's Mod를 다시 시작하세요."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
-msgid "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
-msgstr "RTX Remix를 다시 쓰려면 winmm.dll을 GarrysMod\\bin\\win64에 다시 넣고 Workshop에서 RTX Remix를 구독하세요."
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
+msgstr "네이티브 로더(bin\\win64의 winmm.dll과 wsock32.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었습니다. 마치려면 Garry's Mod를 다시 시작하세요."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:33
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
+msgstr "네이티브 로더(bin\\win64의 winmm.dll과 wsock32.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었지만 일부 파일이 남았습니다. 콘솔에 목록이 있습니다. Garry's Mod를 다시 시작하세요."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:34
+msgid "To use RTX Remix again, put both winmm.dll and wsock32.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
+msgstr "RTX Remix를 다시 쓰려면 winmm.dll과 wsock32.dll을 모두 GarrysMod\\bin\\win64에 다시 넣고 Workshop에서 RTX Remix를 구독하세요."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:35
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
 #: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
@@ -2299,8 +2313,8 @@ msgid "Ice halo"
 msgstr "빙정 헤일로"
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:48
-msgid "Brightens the ring around the Sun or Moon where light meets ice crystals."
-msgstr "빛이 얼음 결정에 닿아 해나 달 둘레에 생기는 고리를 밝게 합니다."
+msgid "How strongly this look's cirrus draws its halos: the rings around the Sun or Moon, sun dogs and arcs. 0 removes them."
+msgstr "이 하늘의 권운이 만드는 무리의 세기입니다. 해나 달 둘레의 고리, 환일, 호를 포함합니다. 0이면 사라집니다."
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:50
 msgid "Wind"
@@ -2467,82 +2481,90 @@ msgid "Scales the bow in sunlit rain. It fades as the air dries."
 msgstr "햇빛을 받는 빗속 무지개의 세기입니다. 공기가 마르면 점차 옅어집니다."
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Halos and sun dogs"
+msgstr "무리와 환일"
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Scales the rings, sun dogs and arcs that ice crystals in high cloud draw around the Sun and Moon. 1 is natural, 0 turns them off."
+msgstr "높은 구름의 얼음 결정이 해와 달 둘레에 만드는 고리, 환일, 호의 세기입니다. 1은 자연스러운 세기이고 0이면 꺼집니다."
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Night brightness"
 msgstr "밤 밝기"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Each extra stop doubles natural night light. The default is 10 stops."
 msgstr "한 스톱 올릴 때마다 자연 야간광이 두 배가 됩니다. 기본값은 10스톱입니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Moonlight"
 msgstr "달빛"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Adds or removes stops of moonlight on clouds and the ground."
 msgstr "구름과 지면을 비추는 달빛을 스톱 단위로 조절합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Starlight"
 msgstr "별빛"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Adds or removes stops of light from the stars and the Milky Way."
 msgstr "별과 은하수에서 오는 빛을 스톱 단위로 조절합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Star twinkle"
 msgstr "별의 반짝임"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Stars near the horizon twinkle most. At 0 they stay steady."
 msgstr "지평선 가까이의 별이 가장 많이 반짝입니다. 0이면 별빛이 일정합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "Cloud shadows"
 msgstr "구름 그림자"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "At 1 clouds shade the ground and air fully. At 0 their shadows disappear."
 msgstr "1이면 구름이 지면과 공기에 온전한 그림자를 드리우고 0이면 그림자가 사라집니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Ground colour"
 msgstr "지면 색"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Colours the land the sky draws below the horizon, past a map's edge and through windows. The default is close to the sky near the horizon."
 msgstr "하늘이 지평선 아래에 그리는 지면의 색입니다. 맵 가장자리 너머와 창문 너머로 보입니다. 기본값은 지평선 근처 하늘에 가까운 색입니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Mist on the map"
 msgstr "맵 안개"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Choose Enhanced mist, Remix fog near you, or Off to clear mist from the map while keeping haze in the sky."
 msgstr "향상 안개나 가까운 곳의 Remix 안개를 선택하세요. 끄기를 선택하면 하늘의 연무는 유지되고 맵의 안개가 사라집니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lamp glow in mist"
 msgstr "안갯속 조명"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lets lamps light Enhanced mist. Expect longer frame times near many lamps or with the flashlight on."
 msgstr "조명이 향상 안개를 비춥니다. 가까이에 조명이 많거나 손전등을 켜면 프레임 렌더링 시간이 길어집니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:252
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:254
 msgid "Invalid look. Check the file version, setting names and ranges."
 msgstr "유효하지 않은 하늘 설정입니다. 파일 버전과 설정 이름, 값의 범위를 확인하세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:274
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:276
 msgid "Use 1 to 32 letters, digits, hyphens or underscores. Choose a name that Windows can use for a file."
 msgstr "영문자, 숫자, 하이픈, 밑줄로 1~32자를 입력하세요. Windows 파일에 쓸 수 있는 이름이어야 합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:275
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:277
 msgid "The look file could not be written or removed."
 msgstr "하늘 설정 파일을 쓰거나 삭제할 수 없습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:315
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:317
 msgid "A look with that name already exists."
 msgstr "같은 이름의 하늘 설정이 이미 있습니다."
 

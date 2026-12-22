@@ -13,21 +13,15 @@ new. The result is a new mod folder; `--mod` is never written.
 ```
 
 `--mod` is the full-size port of the original, re-keyed (`port_classic_mods.py`, `rekey_mod_hashes.py`), not
-a fitted one: the planner needs the author's top mips. Run it with rpai's Python (torch, spandrel, the PBRify
+a fitted one: the planner needs the author's top mips. `--work` defaults to `<out>.work`; keep it, since it caches the
+hashes, the usage and the AI maps for the next run. Run it with rpai's Python (torch, spandrel, the PBRify
 models: [skills/mmd-remix-pbr/tool](../../mmd-remix-pbr/tool/README.md)); `--plan-only` runs with any Python
 that has numpy, Pillow and xxhash.
 
-## Why
-
-skurtyyskirts' mods (Valley View Mall, Funkis, Country Estate, BigCity; ModDB) were made with PBRFusion:
-PBRify's 1x NormalV3 and RoughnessV2 run on the 4x-upscaled albedo. A 1x model sees the upscale's features at
-four times the size it was trained on, so the relief came out nearly flat. Measured at full resolution on a
-512 px centre crop (mean |xy| of the unit normals), Valley View Mall's drywall was 0.009, its main floor tile
-0.027 and its grey plaster 0.025. Its terrazzo was 0.13-0.14, bumpy where polished terrazzo is flush. The
-roughness sat near 0.5 on everything (mean 0.49, 0.45 and 0.42 for the three mods). Fitting each mod to one
-item (`fit_mod.py`) then cut the top mip of 160-250 textures, the most visible floors and walls among them.
-The user asked on 2026-11-15 for the three to look better and have more detail, in each map's structure and
-style, without trusting the original.
+**Why new maps.** Mods made with PBRFusion run PBRify's 1x models on the 4x-upscaled albedo, whose features are four
+times the size the models know: the relief comes out nearly flat and the roughness near 0.5 on everything
+([pitfalls.md](../references/pitfalls.md), 34 and 35;
+[ADR 0225](../../../docs/decisions/0225-other-authors-map-mods-get-new-maps-by-class-sized-by-the-map.md)).
 
 ## What it does
 
@@ -47,15 +41,14 @@ style, without trusting the original.
    256 px, or smaller if it is smaller. The doubling with the most weight per added byte goes first: weight =
    `importance` x the class's `weight` x the role's (albedo 1, normal 0.8, roughness 0.3, height 0.25,
    metallic 0.15), divided by the doublings it already had. A material without known usage (unnamed, or drawn
-   by something the BSP does not list) gets half the median importance of the placed ones: given almost none,
-   about 150-190 materials per pack had shrunk to 256 px, posters, decals and a terrace floor among them. Each texture stops at the author's size and at
-   `--max-side` (4096) or the class's `max_side`. Costs are exact: a block-compressed mip chain with its
-   header. An author's DDS is cut by leaving out top mips (no re-encoding, as `fit_mod.py`); a one-value BC4
+   by something the BSP does not list) gets half the median importance of the placed ones. Each texture stops at the
+   author's size and at `--max-side` (4096) or the class's `max_side`. Costs are exact: a block-compressed mip chain
+   with its header. An author's DDS is cut by leaving out top mips (no re-encoding, as `fit_mod.py`); a one-value BC4
    or BC5 map keeps only its 16 px tail, which loses nothing.
 4. **AI maps.** PBRify's NormalV3, RoughnessV2 and Height (rpai's `ModelRunner`, tiled, fp16) run on the albedo
    at the game texture's scale: twice the source's side, 512-2048 px. World textures get wrap-around padding,
    so the maps tile. A class with `from_source` first upscales the game texture 4x with PBRify UpscalerV4 (the
-   alpha bicubic), and that becomes the albedo. All of it is cached in `--work/ai`.
+   alpha bicubic), and that becomes the albedo. All of it is cached in `--work\ai`.
 5. **Compose** at the planned sizes, from the class's recipe:
 
 | Key | Default | Effect |
@@ -71,6 +64,7 @@ style, without trusting the original.
 | `metal` | 0 | `metallic_constant` (the author's metallic map is blanked) |
 | `grain` | true | the game texture's grain put back by back-projection where the upscale smoothed it (`retune_roughness.restore_grain`: less than 0.8 of the source's high-pass kept, correlation at least 0.7) |
 | `from_source` | false | the albedo is the game texture upscaled 4x, not the author's |
+| `set_if_present` | none | `{input: [type, literal]}`: a material input changed only where the author set it. Both foliage classes lower `subsurface_measurement_distance` to 0.05, since the author's 1.5-3.7 made whole trees glow |
 | `albedo` | none | `{"saturation", "exposure", "max"}` colour changes |
 | `weight`, `max_side` | 1, none | the size plan's multiplier and cap |
 
@@ -81,8 +75,9 @@ style, without trusting the original.
    reference and the folder must fit the budget, or nothing is written.
 
 `--plan-only` prints the classes and their bytes (`--json` lists each material's class, why, importance and
-sizes). `--preview` with `--only` writes, per material, the whole albedo and 1:1 crops of the top size: the
-author's albedo (when replaced), the new albedo, the author's normal lit by a grazing light, the new one lit,
+sizes). Read the warning about faces whose material has no VMT, and the materials planned smaller than the build they
+replace, before you build. `--preview` with `--only` writes, per material, the whole albedo and 1:1 crops of the top
+size: the author's albedo (when replaced), the new albedo, the author's normal lit by a grazing light, the new one lit,
 the author's roughness, the new roughness and the height.
 
 ## Exit codes
@@ -94,17 +89,10 @@ the budget, no NVTT exporter); 2 bad command line.
 ## Side effects
 
 Writes `--out` (through `<out>.partial`, renamed at the end) and `--work` (`names-*.json`, `usage-*.json`,
-`ai/`; the PNGs it encodes are removed). Runs `nvtt_export.exe` in `--workers` processes and the PBRify models
+`ai\`; the PNGs it encodes are removed). Runs `nvtt_export.exe` in `--workers` processes and the PBRify models
 on the GPU.
 
-## Runs (2026-11-15)
-
-The three skurtyyskirts packs in the worktree `gmod-pbr-maps-packaging-b6de9c` (`out\pbr-maps\build_round4.py`).
-Valley View Mall: 420 materials, 345 with new maps, AI for 330 in 443 s on the RTX 5090, composed in 153 s,
-742 maps encoded in 55 s. Tests: [test_repbr_map_mod.py](test_repbr_map_mod.py.md).
-
-## Provenance
-
-Written by Claude for this user on 2026-11-15. numpy, Pillow, rpai (this repository, MIT), the PBRify models
-(Kim2091, CC0) and the Toolkit's NVTT exporter. The octahedral encoding is the Toolkit's published maths, as in
-rpai. Not third-party code.
+A mod of 420 materials got 345 new sets of maps in about 11 minutes on an RTX 5090. Tests:
+[test_repbr_map_mod.py](test_repbr_map_mod.py.md). Written by Claude for this user: numpy, Pillow, rpai (this
+repository, MIT), the PBRify models (Kim2091, CC0) and the Toolkit's NVTT exporter. The octahedral encoding is the
+Toolkit's published maths, as in rpai. Not third-party code.

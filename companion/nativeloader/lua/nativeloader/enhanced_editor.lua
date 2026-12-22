@@ -45,7 +45,7 @@ local groups = {
         field("cloudCirrusBaseHeightMeters", 1000, 15000, 0, N("Ice height (m)"), N("Real cirrus usually forms between 6,000 and 13,000 metres.")),
         field("cloudCirrusOpticalDepth", 0, 3, 2, N("Streak opacity"), N("Around 0.1 gives fine transparent streaks. At 1 they look thick.")),
         field("cloudCirrusStreakDirection", 0, 360, 0, N("Streak angle (°)"), N("Turns the streaks across the sky independently of the lower wind.")),
-        field("cloudCirrusHaloStrength", 0, 3, 2, N("Ice halo"), N("Brightens the ring around the Sun or Moon where light meets ice crystals.")),
+        field("cloudCirrusHaloStrength", 0, 3, 2, N("Ice halo"), N("How strongly this look's cirrus draws its halos: the rings around the Sun or Moon, sun dogs and arcs. 0 removes them.")),
     }},
     {N("Wind"), {
         field("cloudWindSpeed", 0, 0.10, 3, N("Drift (km/s)"), N("Moves the clouds across the map. 0.02 km/s is 20 metres each second.")),
@@ -78,6 +78,7 @@ local style = {
     field("mistStrength", 0, 2, 2, N("Mist"), N("0 clears added haze and map mist. 1 uses the look's mist. 2 doubles the added haze and fog density. A fog preset chosen in Remix settings keeps its own strength.")),
     field("rays.strength", 0, 2, 2, N("Sun rays"), N("Darkens air in cloud shadows to reveal shafts of sunlight. 1 is natural, 0 turns rays off.")),
     field("rainbow.strength", 0, 2, 2, N("Rainbow"), N("Scales the bow in sunlit rain. It fades as the air dries.")),
+    field("iceHalos.strength", 0, 2, 2, N("Halos and sun dogs"), N("Scales the rings, sun dogs and arcs that ice crystals in high cloud draw around the Sun and Moon. 1 is natural, 0 turns them off.")),
     field("nightGainStops", 0, 16, 1, N("Night brightness"), N("Each extra stop doubles natural night light. The default is 10 stops.")),
     field("moonlightGainStops", -8, 8, 1, N("Moonlight"), N("Adds or removes stops of moonlight on clouds and the ground.")),
     field("starGainStops", -8, 8, 1, N("Starlight"), N("Adds or removes stops of light from the stars and the Milky Way.")),
@@ -167,7 +168,8 @@ return function(weather)
             ed.fields[f.key] = f
         end
     end
-    local styleDefaults = {mistStrength = 1, ["rays.strength"] = 1, ["rainbow.strength"] = 1, nightGainStops = weather.mode.common.nightGainStops,
+    local styleDefaults = {mistStrength = 1, ["rays.strength"] = 1, ["rainbow.strength"] = 1, ["iceHalos.strength"] = 1,
+        nightGainStops = weather.mode.common.nightGainStops,
         moonlightGainStops = 0, starGainStops = 0, starScintillation = 1, cloudShadowStrength = 1, volumetrics = 0,
         aerialPerspectiveLocalLights = false, groundColor = {0.16, 0.21, 0.28}}
     for _, f in ipairs(style) do register(f, styleDefaults[f.key], true) ed.styles[f.key] = f end

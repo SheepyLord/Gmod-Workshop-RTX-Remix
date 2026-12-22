@@ -37,7 +37,7 @@ Install
      previous installation stays as it is, the package deploys anyway, and the log names the file.
      Steam verification (then the next start), or nlctl apply <game root> --legacy-source
      <verified vanilla root>, completes the migration.
-   - The first start after a download, or after an update of the package, unpacks it: about 7 GB,
+   - The first start after a download, or after an update of the package, unpacks it: about 3.5 GB,
      which takes a minute or more (longer on a hard disk) before the game's window opens. Keep the
      game running. Loader 0.16.0 and later show a window with the progress until the game opens.
      This shipment needs this loader (0.10.0 or later); an older loader keeps the version it has.
@@ -72,11 +72,11 @@ Install
      right after an RTX session used to get it from that session's old report.
    - Loader 0.15.0 shows a main-menu reminder when the Workshop package knows a newer loader
      release. Older loaders show it after a map loads. Later skips this start; Don't remind me
-     remembers only that release, so a newer one asks again. From loader 1.0.4, when the package
-     brings the new release, the reminder offers Review update and the loader replaces itself after
-     you approve (see "Reviewing a loader update" below). With loader 0.16.0 or older, install the
-     new release by hand once: close Garry's Mod and copy both winmm.dll and wsock32.dll from the
-     release zip into bin\win64.
+     remembers only that release, so a newer one asks again. From loader 1.0.4 the package brings
+     the new release and installs it: a box in the main menu says what is new, and the loader
+     replaces itself when you close the game (see "Loader updates" below). With loader 0.16.0 or
+     older, install the latest release by hand once: close Garry's Mod and copy both winmm.dll and
+     wsock32.dll from the release zip into bin\win64.
    - In an RTX session, the Workshop add-on shows a card before opening the multiplayer
      browser. Check the server's rules for RTX Remix and ReShade. "I understand, continue"
      opens the browser once. "Don't show this again" opens it and remembers your choice.
@@ -108,8 +108,11 @@ Graphics cards
 - Frame generation is off at first. Turn it on in the "RTX Remix" tab (Remix settings > Frame
   generation): DLSS-G needs an RTX 40 or newer, and more than one generated frame (3x, 4x) an RTX 50,
   set in Remix's menu (Alt+X).
-- On AMD and Intel: DLSS, DLSS frame generation and Reflex are NVIDIA-only. FSR (upscaling and frame
-  generation) and XeSS are there instead; they have not been tried on a Radeon or Arc card yet.
+- On AMD and Intel: DLSS, DLSS frame generation and Reflex are NVIDIA-only. RTX Remix starts with
+  TAA-U there; choose FSR or XeSS, and FSR 3 frame generation, in the "RTX Remix" tab. Radeon
+  support is young: a crash and a grey picture that Radeon owners reported were fixed in November
+  and December 2026, but we could check the picture only on a Ryzen's integrated graphics. We know
+  of no test on an Arc card.
   Without an NVIDIA GPU, Remix picks its graphics preset for your GPU at the start
   (native-loader\remix\non-nvidia.conf); a preset you choose in Remix's menu (Alt+X) and save there
   still wins. The first time each effect is used you may see a short stutter.
@@ -120,14 +123,20 @@ Linux (Proton)
 --------------
 
 - Garry's Mod's Windows build runs RTX through Proton with an NVIDIA RTX card and NVIDIA's own
-  driver (tested with Proton 11.0). In Steam, force Proton for Garry's Mod (Properties >
-  Compatibility), put winmm.dll and wsock32.dll in bin\win64 as on Windows, and set the launch
-  options to:
-    WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%
-  Without them Wine loads its own winmm.dll and wsock32.dll and the loader never starts.
+  driver (tested with Proton 11.0 on 10 December 2026). You need loader 1.1.0 or newer. With an
+  RTX package older than 2026-12-22 the game closes while the first map loads.
+  1. In Steam, force Proton 11.0 or newer for Garry's Mod (Properties > Compatibility). Older
+     versions lack a Windows library that the Model Hotloader needs.
+  2. Put winmm.dll and wsock32.dll in bin\win64 as on Windows, and nowhere else.
+  3. Set the launch options (Properties > General) to:
+       WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%
+     Both names are needed. Without them Proton uses its own winmm.dll and wsock32.dll, the
+     loader never starts, and there is no native-loader\logs folder.
 - Under Proton there is no DLSS frame generation and no Reflex (NVIDIA does not offer Reflex
-  there), and the Model Hotloader needs Proton 11 or newer. AMD cards and the Steam Deck are not
-  supported.
+  there), and no Neural Radiance Cache: RTX Remix uses its other method for indirect light. DLSS
+  upscaling works. AMD cards are not tested, and the Steam Deck is too slow for path tracing.
+- Model packages you export under Proton are not compressed, so they are larger. They open on
+  Windows, and packages from Windows open under Proton.
 - For more frames, choose Frame generation: FSR 3 in the RTX Remix tab's Remix settings, or in
   Alt+X. In our test (an RTX 4090 Laptop GPU, gm_construct) it took the frames on screen from 42 to
   70 at 3840x2400, with DLSS on as the default settings have it.
@@ -232,6 +241,15 @@ Long loads
   really froze no longer offers "Close the program"; end gmod.exe in Task Manager instead.
   Set NATIVE_LOADER_WINDOW_GHOSTING=1 to keep Windows' usual behaviour.
 
+RTX does not start
+------------------
+
+- No native-loader\logs folder means that the loader never ran. Check that winmm.dll and
+  wsock32.dll are both in bin\win64, not in the main game folder, and that you start the 64-bit
+  game (gmod_win64.exe on the default branch). On Linux, check the launch options too: both names
+  must be in WINEDLLOVERRIDES (see "Linux (Proton)" above).
+- If the folder is there, native-loader\logs\loader.log says why RTX did not start.
+
 After a crash
 -------------
 
@@ -292,11 +310,11 @@ Updating
 
 - The RTX package updates through the Workshop. Steam downloads a new version, and the next start of
   Garry's Mod deploys it. An in-game message says when a restart is needed.
-- From loader 1.0.4, a new loader comes with the RTX package: approve it with Review update in the
-  main menu and it replaces itself after you close the game (see "Reviewing a loader update").
-- From loader 0.16.0 or older, install 1.0.4 by hand once: close Garry's Mod, copy winmm.dll and
-  wsock32.dll from the release zip into bin\win64 and keep your native-loader\config.json. The
-  Workshop package alone does not replace an installed loader.
+- From loader 1.0.4, a new loader comes with the RTX package and installs itself when you close the
+  game. Don't install in the main menu's box keeps the loader you have (see "Loader updates").
+- From loader 0.16.0 or older, install the latest release by hand once: close Garry's Mod, copy
+  winmm.dll and wsock32.dll from the release zip into bin\win64 and keep your
+  native-loader\config.json. Those loaders cannot replace themselves.
 
 Removing
 --------
@@ -314,14 +332,16 @@ Removing
   restart Garry's Mod. Its own files the game had open move to native-loader\backup\in-use, which
   you can delete. With an older package, put the loader back, start the game once, then delete it.
 
-Reviewing a loader update
--------------------------
+Loader updates
+--------------
 
-You can always install the loader by hand. Close the game and copy the two DLLs from the loader release zip into bin\win64. Keep your existing native-loader\config.json. A loader installed by hand simply starts: any earlier update's record is set aside at that start. Loader 0.16.0 cannot update itself; install 1.0.4 by hand once.
+You can always install the loader by hand. Close the game and copy the two DLLs from the loader release zip into bin\win64. Keep your existing native-loader\config.json. A loader installed by hand simply starts: any earlier update's record is set aside at that start. Loader 0.16.0 and older cannot update themselves; install the latest release by hand once.
 
-With a compatible loader and RTX menu add-on, a new loader release arrives with the RTX package from the Workshop. When the package brings one this loader can install, the main menu shows a reminder with Review update; it reviews the files the package delivered and contacts nothing. Check for a loader update in the diagnostics panel also checks the project's GitHub release, and only that click does; starting the game never contacts the network. The window says whether the update was delivered with the RTX package or downloaded from GitHub. A missing or expired release record means there is no update information yet. Open the release page opens the verified release in your browser. Not now closes the window.
+From loader 1.0.4 a new loader release arrives with the RTX package from the Workshop and installs by itself. A box in the main menu says what is new and that the update is installed when you close Garry's Mod. Don't install keeps your loader, and that version is not offered again. Clear Install loader updates automatically in the box and it asks each time: Install, Not now or Skip this version.
 
-Install on restart takes the two DLLs shown (from the package, or downloads them from GitHub) and checks them. It approves only those exact files. Finish playing and close the game normally. A helper checks the signed release again, backs up your old loader and replaces its two DLLs in a moment. If you start the game again while it is still checking, the game starts normally and the helper waits for the next exit. While an approval waits, Review update shows it and lets you withdraw it; nothing has been replaced then. If the release was withdrawn by the project, or the helper cannot install it after several exits, the approval is cancelled and the review says why. On the next start the new loader tests its own startup. After two failed starts, the following start runs without the loader while the previous loader is restored. That version is then not offered by itself again; the review window lets you try it again if you choose. Look in native-loader\updates\update.log for the result.
+You can also review an update yourself. Check for a loader update in the diagnostics panel checks the RTX package and the project's GitHub release, and only that click contacts the network; starting the game never does. The window says whether the update was delivered with the RTX package or downloaded from GitHub. A missing or expired release record means there is no update information yet. Open the release page opens the verified release in your browser. Not now closes the window.
+
+Install on restart in that window takes the two DLLs shown (from the package, or downloads them from GitHub) and checks them. It approves only those exact files, as the automatic installation does. Finish playing and close the game normally. A helper checks the signed release again, backs up your old loader and replaces its two DLLs in a moment. If you start the game again while it is still checking, the game starts normally and the helper waits for the next exit. While an approval waits, Don't install in the main menu's box withdraws it, and so does Withdraw the approval in the review window; nothing has been replaced then. If the release was withdrawn by the project, or the helper cannot install it after several exits, the approval is cancelled and the review says why. On the next start the new loader tests its own startup. After two failed starts, the following start runs without the loader while the previous loader is restored. That version is then not offered by itself again; the review window lets you try it again if you choose. Look in native-loader\updates\update.log for the result.
 
 Repairing an update
 -------------------

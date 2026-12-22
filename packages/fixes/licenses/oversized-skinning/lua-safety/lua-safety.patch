@@ -1,0 +1,2670 @@
+diff --git a/source/cache_walks.h b/source/cache_walks.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f16aec321b2c7a4f1b249741f0ef44645bc2c150
+--- /dev/null
++++ b/source/cache_walks.h
+@@ -0,0 +1,46 @@
++// GPL-2.0, like the rest of the RTX fixes. The security review of 2026-12-21 (the native loader's ADR 0454): reading a
++// material can run Lua. Its first use after a load starts its proxies, and matproxy.Add makes those Lua functions. What
++// such a function asks of the texture tracker comes in on the same thread, through the tracker's recursive mutex.
++// While a hook or a scan goes over the tracker's cache, a request that would take the cache, or a material's part of it,
++// away therefore waits until the outermost walk ends. The tracker's mutex guards this class. No SDK:
++// tests/cache_walks_test.cpp compiles this file alone.
++#pragma once
++
++#include <string>
++#include <utility>
++#include <vector>
++
++class CacheWalks {
++public:
++    struct Requests {
++        bool clear = false;                  // the whole cache; the materials below are then gone with it
++        std::vector<std::string> materials;  // each once, in the order they were asked for
++    };
++
++    void Begin() { ++m_running; }
++
++    // Ends a walk. True when it was the outermost one and something waits: Take it and do it.
++    bool End() { return --m_running == 0 && (m_waiting.clear || !m_waiting.materials.empty()); }
++    Requests Take() { return std::exchange(m_waiting, Requests()); }
++
++    // Whether a request has to wait. It is kept if so; otherwise the caller does it now.
++    bool ClearWaits() {
++        if (m_running == 0) return false;
++        m_waiting.materials.clear();
++        m_waiting.clear = true;
++        return true;
++    }
++    bool MaterialWaits(const std::string& name) {
++        if (m_running == 0) return false;
++        if (!m_waiting.clear) {
++            for (const auto& waiting : m_waiting.materials)
++                if (waiting == name) return true;
++            m_waiting.materials.push_back(name);
++        }
++        return true;
++    }
++
++private:
++    int m_running = 0;
++    Requests m_waiting;
++};
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index 74f6b9b3da90589254f3ea24c76d06f2fb339380..00b6531160cefb2d1bd776f669029ac55f202d75 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -900,11 +900,19 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+     return true;
+ }
+ 
++D3D9TextureTracker::Walk::~Walk() {
++    if (!m_tracker.m_walks.End()) return;
++    const auto requests = m_tracker.m_walks.Take();
++    if (requests.clear) m_tracker.ClearCache();
++    for (const auto& material : requests.materials) m_tracker.InvalidateMaterialCache(material.c_str());
++}
++
+ size_t D3D9TextureTracker::InvalidateMaterialCache(const char* materialName) {
+     std::lock_guard<std::recursive_mutex> lock(m_mutex);
+     if (!materialName || !materialName[0]) {
+         return 0;
+     }
++    if (m_walks.MaterialWaits(materialName)) return 0;
+     
+     InvalidateBindDecisions();
+     // Normalize lookup key (same as other parts of this tracker)
+@@ -981,6 +989,7 @@ size_t D3D9TextureTracker::InvalidateMaterialCache(const char* materialName) {
+ 
+ void D3D9TextureTracker::ClearCache() {
+     std::lock_guard<std::recursive_mutex> lock(m_mutex);
++    if (m_walks.ClearWaits()) return;
+     
+     InvalidateBindDecisions();
+     // Release all texture references before clearing
+@@ -1319,6 +1328,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+ 
+     if (!skipLockedBody) {
+         std::lock_guard<std::recursive_mutex> lock(tracker.m_mutex);
++        const Walk walk(tracker);  // `textures` below refers into the cache while materials are read
+ 
+         // Always log if we have a current material to help debug
+ #ifdef _DEBUG
+@@ -2232,7 +2242,13 @@ int D3D9TextureTracker::RetryPendingHashResolution() {
+     std::vector<PendingHashResolution> stillPending;
+     int resolvedCount = 0;
+ 
+-    for (auto& pending : m_pendingHashResolution) {
++    // Materials are read below, and Lua may run and draw: the textures stay in the cache for as long as the walk lasts,
++    // and new entries go to the member while this list is gone over.
++    const Walk walk(*this);
++    std::vector<PendingHashResolution> waiting;
++    waiting.swap(m_pendingHashResolution);
++
++    for (auto& pending : waiting) {
+         auto result = g_remix->dxvk_GetTextureHash(pending.texture);
+         if (!result || result.value() == 0) {
+             stillPending.push_back(pending);
+@@ -2316,6 +2332,7 @@ int D3D9TextureTracker::RetryPendingHashResolution() {
+         resolvedCount++;
+     }
+ 
++    stillPending.insert(stillPending.end(), m_pendingHashResolution.begin(), m_pendingHashResolution.end());
+     m_pendingHashResolution = std::move(stillPending);
+ 
+     if (resolvedCount > 0 && m_enableDebugOutput) {
+@@ -2460,7 +2477,12 @@ int D3D9TextureTracker::RescanAllMaterials() {
+     
+     int categorizedCount = 0;
+     
+-    for (const auto& entry : m_textureCache) {
++    // Reading a material below may run Lua, which may draw and so add to the cache: a copy is gone over. The walk keeps
++    // its textures in the cache.
++    const Walk walk(*this);
++    const std::vector<std::pair<std::string, std::vector<IDirect3DTexture9*>>> entries(
++        m_textureCache.begin(), m_textureCache.end());
++    for (const auto& entry : entries) {
+         const std::string& materialName = entry.first;
+         const std::vector<IDirect3DTexture9*>& textures = entry.second;
+         
+diff --git a/source/d3d9_texture_tracker.h b/source/d3d9_texture_tracker.h
+index 9be0cac20fcd53731c22414f22391a73b28c1a2d..33785d464962e89af5feeda1204169a4107516ef 100644
+--- a/source/d3d9_texture_tracker.h
++++ b/source/d3d9_texture_tracker.h
+@@ -13,6 +13,7 @@
+ #include <atomic>
+ #include "material_hash_lookup.h"
+ #include "material_owner_index.h"
++#include "cache_walks.h"
+ 
+ // Forward declarations
+ class IMaterial;
+@@ -296,6 +297,17 @@ private:
+     // Cache: material name -> set of D3D9 textures (materials can have multiple texture variants)
+     std::unordered_map<std::string, std::vector<IDirect3DTexture9*>> m_textureCache;
+ 
++    // The walks over the cache that may read materials, and so run Lua: ClearCache and InvalidateMaterialCache wait
++    // for their end. Walk is one, for as long as it lives, with m_mutex held.
++    CacheWalks m_walks;
++    struct Walk {
++        explicit Walk(D3D9TextureTracker& tracker) : m_tracker(tracker) { m_tracker.m_walks.Begin(); }
++        ~Walk();
++        Walk(const Walk&) = delete;
++        Walk& operator=(const Walk&) = delete;
++        D3D9TextureTracker& m_tracker;
++    };
++
+     MaterialHashLookup m_materialHashLookup;
+     uint64_t m_textureCacheVersion = 0;
+     bool m_hashRefreshInProgress = false;
+diff --git a/source/map_reader_lua.cpp b/source/map_reader_lua.cpp
+index 22980b072e355e791ca5c70ff264f960564994f5..18d4a1ae6a459d091277f198fc7ff73099e09045 100644
+--- a/source/map_reader_lua.cpp
++++ b/source/map_reader_lua.cpp
+@@ -1,4 +1,4 @@
+-// The NikNaks fallback's native half (ADR 0388): the global table RTXMapReader. See map_reader_lua.h.
++// The RTX fixes' map reader for Lua (ADR 0388, ADR 0454): the global table RTXMapReader. See map_reader_lua.h.
+ #include "map_reader_lua.h"
+ #include "map_reader.h"
+ 
+@@ -6,10 +6,16 @@
+ #include <mathlib/vector.h>
+ #include <tier1/lzmaDecoder.h>
+ 
++#include <climits>
+ #include <cmath>
++#include <cstdio>
+ #include <cstring>
+ #include <memory>
+ #include <string>
++#include <string_view>
++#include <type_traits>
++#include <utility>
++#include <vector>
+ 
+ namespace RTXMapReader {
+ namespace {
+@@ -17,13 +23,122 @@ namespace {
+ using GarrysMod::Lua::ILuaBase;
+ namespace Type = GarrysMod::Lua::Type;
+ 
+-std::unique_ptr<rtxmap::Map> g_map;
++// Lua may run while a function below builds its answer: pushing a string, a table, a vector or a function can take a
++// step of the garbage collector, and finalizers are Lua functions. One may call Unload or Load, or raise an error. So
++// (the native loader's ADR 0454):
++//  - The map is shared. An answer holds its own share: Unload and Load end the module's, and the map an answer is
++//    reading goes when that answer is finished.
++//  - An answer is built in a protected call. This module is built with /EHsc: a Lua error that passes a C++ frame skips
++//    the frame's destructors, and a share held there would never be released. The share, and whatever else needs a
++//    destructor, live in build()'s frame, which no Lua error passes. answer() then raises the error again, from a
++//    frame without such an object.
++std::shared_ptr<const rtxmap::Map> g_map;
+ // Reads cost at most this: maps are at most a few hundred MiB and Lua strings of that size are fine.
+ constexpr double kMaxFileBytes = 4.0 * 1024 * 1024 * 1024;
+ 
+-const rtxmap::Map* loaded(ILuaBase* L) {
++// The loaded map, for a function that only computes and pushes numbers. Nothing it calls can run Lua, so it needs no
++// share of its own.
++const rtxmap::Map& current(ILuaBase* L) {
+     if (!g_map) L->ThrowError("RTXMapReader: no map is loaded");
+-    return g_map.get();
++    return *g_map;
++}
++
++// One answer being built. It lives in build()'s frame.
++struct Building {
++    std::shared_ptr<const rtxmap::Map> map;
++    std::vector<std::shared_ptr<const void>> kept;
++    int (*invoke)(ILuaBase*, Building&) = nullptr;
++    const void* body = nullptr;
++    Building* outer = nullptr;  // the answer this one interrupted, if any
++    bool started = false;
++    int badArgument = 0;
++    char failure[256]{};
++
++    // Holds `value` until the answer is finished, however its body ends. A body keeps here what needs a destructor.
++    template <class T>
++    const T& keep(T value) {
++        auto held = std::make_shared<const T>(std::move(value));
++        const T& reference = *held;
++        kept.push_back(std::move(held));
++        return reference;
++    }
++};
++Building* g_building = nullptr;  // the innermost
++
++// What a body returns instead of its number of results.
++constexpr int kFailed = INT_MIN;
++constexpr int outOfRange(int argument) { return -argument; }
++
++// Runs the innermost answer's body inside build()'s protected call. Lua can get hold of this function through the debug
++// library, so each answer is taken once and a call without one is an error.
++int runBody(lua_State* state) {
++    ILuaBase* L = state->luabase;
++    L->SetState(state);
++    Building* own = g_building;
++    if (!own || own->started) L->ThrowError("RTXMapReader: there is no answer to build");
++    own->started = true;
++    if (!own->map) L->ThrowError("RTXMapReader: no map is loaded");
++    const int results = own->invoke(L, *own);
++    if (results == kFailed) L->ThrowError(own->failure);
++    if (results >= 0) return results;
++    own->badArgument = -results;
++    return 0;
++}
++
++// A body's C++ exceptions end here: only their text goes on, as a Lua error.
++template <class Body>
++int invokeBody(ILuaBase* L, Building& own) {
++    try {
++        return (*static_cast<const Body*>(own.body))(L, *own.map, own);
++    } catch (const std::exception& e) {
++        std::snprintf(own.failure, sizeof(own.failure), "RTXMapReader: %s", e.what());
++    } catch (...) {
++        std::snprintf(own.failure, sizeof(own.failure), "RTXMapReader: the answer could not be built");
++    }
++    return kFailed;
++}
++
++// Calls runBody, which is on top of the stack: the number of results left there, outOfRange(argument), or kFailed with
++// the error left there.
++int build(ILuaBase* L, int (*invoke)(ILuaBase*, Building&), const void* body) {
++    const int before = L->Top() - 1;
++    Building own;
++    own.map = g_map;
++    own.invoke = invoke;
++    own.body = body;
++    own.outer = g_building;
++    g_building = &own;
++    const int error = L->PCall(0, -1, 0);
++    g_building = own.outer;
++    if (error != 0) return kFailed;
++    return own.badArgument ? outOfRange(own.badArgument) : L->Top() - before;
++}
++
++// A function's answer: body(L, map, own) pushes it and returns its number of results. Arguments are read before, so that
++// their errors name the function; what the map limits is checked by the body, against the map it reads.
++template <class Body>
++int answer(ILuaBase* L, const Body& body) {
++    static_assert(std::is_trivially_destructible_v<Body>, "a Lua error would skip this destructor");
++    L->PushCFunction(runBody);  // may run Lua or raise an error itself, so before build() takes its share
++    const int results = build(L, &invokeBody<Body>, &body);
++    if (results == kFailed) {
++        const char* text = L->IsType(-1, Type::String) ? L->GetString(-1) : nullptr;
++        L->ThrowError(text ? text : "RTXMapReader: an error without a text");
++    }
++    if (results < 0) L->ArgError(-results, "index out of range");
++    return results;
++}
++
++// An exception's text, copied so that the exception is gone before Lua is asked for anything.
++struct Reason {
++    char text[256]{};
++    void set(const char* what) { std::snprintf(text, sizeof(text), "%s", what); }
++};
++
++void pushText(ILuaBase* L, std::string_view value) {
++    // A length of 0 makes PushString look for the text's end itself.
++    if (value.empty()) L->PushString("");
++    else L->PushString(value.data(), static_cast<unsigned int>(value.size()));
+ }
+ 
+ void setNumber(ILuaBase* L, const char* key, double value) {
+@@ -34,8 +149,8 @@ void setBool(ILuaBase* L, const char* key, bool value) {
+     L->PushBool(value);
+     L->SetField(-2, key);
+ }
+-void setString(ILuaBase* L, const char* key, const std::string& value) {
+-    L->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
++void setString(ILuaBase* L, const char* key, std::string_view value) {
++    pushText(L, value);
+     L->SetField(-2, key);
+ }
+ void pushVector(ILuaBase* L, const rtxmap::Vec3& v) { L->PushVector(Vector(v.x, v.y, v.z)); }
+@@ -59,24 +174,17 @@ rtxmap::Vec3 vectorArg(ILuaBase* L, int at) {
+     if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) L->ArgError(at, "the vector is not finite");
+     return {v.x, v.y, v.z};
+ }
+-int intArg(ILuaBase* L, int at, int low, int high) {
++// A whole number from 0 to `high`.
++int intArg(ILuaBase* L, int at, int high = INT_MAX) {
+     const double value = L->CheckNumber(at);
+-    if (!(value >= low && value <= high) || std::floor(value) != value) L->ArgError(at, "index out of range");
++    if (!(value >= 0 && value <= high) || std::floor(value) != value) L->ArgError(at, "index out of range");
+     return static_cast<int>(value);
+ }
+ 
+-// Load(size, reader): reader(offset, length) returns the map file's bytes there (file:Seek, file:Read).
+-// Returns true, or false and the reason. The previous map is dropped either way.
+-LUA_FUNCTION_STATIC(Load) {
+-    const double size = LUA->CheckNumber(1);
+-    LUA->CheckType(2, Type::Function);
+-    g_map.reset();
+-    if (!(size >= rtxmap::kHeaderBytes && size <= kMaxFileBytes) || std::floor(size) != size) {
+-        LUA->PushBool(false);
+-        LUA->PushString("the map file's size is out of range");
+-        return 2;
+-    }
+-    ILuaBase* L = LUA;
++// Reads the map through the reader function at stack index 2 and makes it the loaded one; false with the reason. Every
++// call of the reader is protected and nothing else here can raise a Lua error, so the C++ objects are released. The
++// reader is Lua: it may call Load or Unload itself, which this map, not yet the module's, does not notice.
++bool readMap(ILuaBase* L, std::uint64_t size, Reason& why) {
+     const rtxmap::ReadAt readAt = [L](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
+         L->Push(2);
+         L->PushNumber(static_cast<double>(offset));
+@@ -105,20 +213,33 @@ LUA_FUNCTION_STATIC(Load) {
+         return lzma.Uncompress(input, out) == outSize;
+     };
+     try {
+-        g_map = std::make_unique<rtxmap::Map>(rtxmap::Map::read(static_cast<std::uint64_t>(size), readAt, inflate));
++        auto map = std::make_shared<const rtxmap::Map>(rtxmap::Map::read(size, readAt, inflate));
++        g_map = std::move(map);
++        return true;
+     } catch (const std::exception& e) {
+-        g_map.reset();
+-        LUA->PushBool(false);
+-        LUA->PushString(e.what());
+-        return 2;
++        why.set(e.what());
+     } catch (...) {
+-        g_map.reset();
+-        LUA->PushBool(false);
+-        LUA->PushString("the map could not be read");
+-        return 2;
++        why.set("the map could not be read");
+     }
+-    LUA->PushBool(true);
+-    return 1;
++    return false;
++}
++
++// Load(size, reader): reader(offset, length) returns the map file's bytes there (file:Seek, file:Read).
++// Returns true, or false and the reason. The previous map is dropped either way.
++LUA_FUNCTION_STATIC(Load) {
++    const double size = LUA->CheckNumber(1);
++    LUA->CheckType(2, Type::Function);
++    g_map.reset();
++    Reason why;
++    why.set("the map file's size is out of range");
++    if (size >= rtxmap::kHeaderBytes && size <= kMaxFileBytes && std::floor(size) == size &&
++        readMap(LUA, static_cast<std::uint64_t>(size), why)) {
++        LUA->PushBool(true);
++        return 1;
++    }
++    LUA->PushBool(false);
++    LUA->PushString(why.text);
++    return 2;
+ }
+ 
+ LUA_FUNCTION_STATIC(Unload) {
+@@ -133,51 +254,54 @@ LUA_FUNCTION_STATIC(IsLoaded) {
+ 
+ // Header(): version, revision and the number of each kind of record.
+ LUA_FUNCTION_STATIC(Header) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    setNumber(LUA, "version", map->version);
+-    setNumber(LUA, "revision", map->revision);
+-    setNumber(LUA, "faces", static_cast<double>(map->faces.size()));
+-    setNumber(LUA, "leafs", static_cast<double>(map->leafs.size()));
+-    setNumber(LUA, "nodes", static_cast<double>(map->nodes.size()));
+-    setNumber(LUA, "models", static_cast<double>(map->models.size()));
+-    setNumber(LUA, "brushes", static_cast<double>(map->brushes.size()));
+-    setNumber(LUA, "clusters", map->numClusters);
+-    setNumber(LUA, "staticPropVersion", map->staticPropVersion);
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        setNumber(L, "version", map.version);
++        setNumber(L, "revision", map.revision);
++        setNumber(L, "faces", static_cast<double>(map.faces.size()));
++        setNumber(L, "leafs", static_cast<double>(map.leafs.size()));
++        setNumber(L, "nodes", static_cast<double>(map.nodes.size()));
++        setNumber(L, "models", static_cast<double>(map.models.size()));
++        setNumber(L, "brushes", static_cast<double>(map.brushes.size()));
++        setNumber(L, "clusters", map.numClusters);
++        setNumber(L, "staticPropVersion", map.staticPropVersion);
++        return 1;
++    });
+ }
+ 
+ // Entities(): one table per entity, in lump order; each is a list of {key, value} pairs in file order.
+ LUA_FUNCTION_STATIC(Entities) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    int index = 0;
+-    for (const auto& entity : map->entities) {
+-        LUA->CreateTable();
+-        int pair = 0;
+-        for (const auto& [key, value] : entity.keys) {
+-            LUA->CreateTable();
+-            LUA->PushString(key.c_str(), static_cast<unsigned int>(key.size()));
+-            append(LUA, 1);
+-            LUA->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
+-            append(LUA, 2);
+-            append(LUA, ++pair);
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        int index = 0;
++        for (const auto& entity : map.entities) {
++            L->CreateTable();
++            int pair = 0;
++            for (const auto& [key, value] : entity.keys) {
++                L->CreateTable();
++                pushText(L, key);
++                append(L, 1);
++                pushText(L, value);
++                append(L, 2);
++                append(L, ++pair);
++            }
++            append(L, ++index);
+         }
+-        append(LUA, ++index);
+-    }
+-    return 1;
++        return 1;
++    });
+ }
+ 
+ // Textures(): the texdata string table, in order.
+ LUA_FUNCTION_STATIC(Textures) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    int index = 0;
+-    for (const auto& name : map->textureNames) {
+-        LUA->PushString(name.c_str(), static_cast<unsigned int>(name.size()));
+-        append(LUA, ++index);
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        int index = 0;
++        for (const auto& name : map.textureNames) {
++            pushText(L, name);
++            append(L, ++index);
++        }
++        return 1;
++    });
+ }
+ 
+ void pushFace(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
+@@ -204,7 +328,7 @@ void pushFace(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
+     if (f.texinfo >= 0 && std::size_t(f.texinfo) < map.texinfo.size()) {
+         const auto& t = map.texinfo[std::size_t(f.texinfo)];
+         setNumber(L, "flags", t.flags);
+-        setString(L, "texture", std::string(map.texinfoTexture(f.texinfo)));
++        setString(L, "texture", map.texinfoTexture(f.texinfo));
+     } else {
+         setNumber(L, "flags", 0);
+         setString(L, "texture", "");
+@@ -213,74 +337,79 @@ void pushFace(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
+ 
+ // Faces(): every face, 1-based in Lua (field `index` is the map's 0-based index).
+ LUA_FUNCTION_STATIC(Faces) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->faces.size(); ++i) {
+-        pushFace(LUA, *map, i);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.faces.size(); ++i) {
++            pushFace(L, map, i);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // Face(index): one face by its 0-based index, or nil.
+ LUA_FUNCTION_STATIC(Face) {
+-    const auto* map = loaded(LUA);
+     const double value = LUA->CheckNumber(1);
+-    if (!(value >= 0 && value < static_cast<double>(map->faces.size())) || std::floor(value) != value) {
+-        LUA->PushNil();
++    return answer(LUA, [value](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        if (value >= 0 && value < static_cast<double>(map.faces.size()) && std::floor(value) == value)
++            pushFace(L, map, static_cast<std::size_t>(value));
++        else
++            L->PushNil();
+         return 1;
+-    }
+-    pushFace(LUA, *map, static_cast<std::size_t>(value));
+-    return 1;
++    });
+ }
+ 
+ // FaceVertices(index): a face's corners in winding order.
+ LUA_FUNCTION_STATIC(FaceVertices) {
+-    const auto* map = loaded(LUA);
+-    const int index = intArg(LUA, 1, 0, static_cast<int>(map->faces.size()) - 1);
+-    LUA->CreateTable();
+-    int n = 0;
+-    for (const auto& v : map->faceVertices(static_cast<std::size_t>(index))) {
+-        pushVector(LUA, v);
+-        append(LUA, ++n);
+-    }
+-    return 1;
++    const auto index = static_cast<std::size_t>(intArg(LUA, 1));
++    return answer(LUA, [index](ILuaBase* L, const rtxmap::Map& map, Building& own) {
++        if (index >= map.faces.size()) return outOfRange(1);
++        const auto& corners = own.keep(map.faceVertices(index));
++        L->CreateTable();
++        int n = 0;
++        for (const auto& v : corners) {
++            pushVector(L, v);
++            append(L, ++n);
++        }
++        return 1;
++    });
+ }
+ 
+ // TexInfo(index): a texinfo record (texture and lightmap vectors as 4-number lists), or nil.
+ LUA_FUNCTION_STATIC(TexInfo) {
+-    const auto* map = loaded(LUA);
+     const double value = LUA->CheckNumber(1);
+-    if (!(value >= 0 && value < static_cast<double>(map->texinfo.size())) || std::floor(value) != value) {
+-        LUA->PushNil();
+-        return 1;
+-    }
+-    const auto& t = map->texinfo[static_cast<std::size_t>(value)];
+-    LUA->CreateTable();
+-    auto rows = [&](const char* key, const float (&m)[2][4]) {
+-        LUA->CreateTable();
+-        for (int r = 0; r < 2; ++r) {
+-            LUA->CreateTable();
+-            for (int c = 0; c < 4; ++c) {
+-                LUA->PushNumber(m[r][c]);
+-                append(LUA, c + 1);
++    return answer(LUA, [value](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        if (!(value >= 0 && value < static_cast<double>(map.texinfo.size())) || std::floor(value) != value) {
++            L->PushNil();
++            return 1;
++        }
++        const auto& t = map.texinfo[static_cast<std::size_t>(value)];
++        L->CreateTable();
++        auto rows = [L](const char* key, const float (&m)[2][4]) {
++            L->CreateTable();
++            for (int r = 0; r < 2; ++r) {
++                L->CreateTable();
++                for (int c = 0; c < 4; ++c) {
++                    L->PushNumber(m[r][c]);
++                    append(L, c + 1);
++                }
++                append(L, r + 1);
+             }
+-            append(LUA, r + 1);
++            L->SetField(-2, key);
++        };
++        rows("textureVecs", t.textureVecs);
++        rows("lightmapVecs", t.lightmapVecs);
++        setNumber(L, "flags", t.flags);
++        setNumber(L, "texdata", t.texdata);
++        setString(L, "texture", map.texinfoTexture(static_cast<int>(value)));
++        if (t.texdata >= 0 && std::size_t(t.texdata) < map.texdata.size()) {
++            const auto& d = map.texdata[std::size_t(t.texdata)];
++            setVector(L, "reflectivity", d.reflectivity);
++            setNumber(L, "width", d.width);
++            setNumber(L, "height", d.height);
+         }
+-        LUA->SetField(-2, key);
+-    };
+-    rows("textureVecs", t.textureVecs);
+-    rows("lightmapVecs", t.lightmapVecs);
+-    setNumber(LUA, "flags", t.flags);
+-    setNumber(LUA, "texdata", t.texdata);
+-    setString(LUA, "texture", std::string(map->texinfoTexture(static_cast<int>(value))));
+-    if (t.texdata >= 0 && std::size_t(t.texdata) < map->texdata.size()) {
+-        const auto& d = map->texdata[std::size_t(t.texdata)];
+-        setVector(LUA, "reflectivity", d.reflectivity);
+-        setNumber(LUA, "width", d.width);
+-        setNumber(LUA, "height", d.height);
+-    }
+-    return 1;
++        return 1;
++    });
+ }
+ 
+ void pushLeaf(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
+@@ -302,272 +431,294 @@ void pushLeaf(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
+ 
+ // Leafs(): every leaf, 1-based in Lua (field `index` is the map's 0-based index).
+ LUA_FUNCTION_STATIC(Leafs) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->leafs.size(); ++i) {
+-        pushLeaf(LUA, *map, i);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.leafs.size(); ++i) {
++            pushLeaf(L, map, i);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // LeafFaces(index): the 0-based indices of a leaf's faces.
+ LUA_FUNCTION_STATIC(LeafFaces) {
+-    const auto* map = loaded(LUA);
+-    const int index = intArg(LUA, 1, 0, static_cast<int>(map->leafs.size()) - 1);
+-    const auto& l = map->leafs[static_cast<std::size_t>(index)];
+-    LUA->CreateTable();
+-    for (unsigned i = 0; i < l.numleaffaces; ++i) {
+-        LUA->PushNumber(map->leafFaces[l.firstleafface + i]);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    const auto index = static_cast<std::size_t>(intArg(LUA, 1));
++    return answer(LUA, [index](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        if (index >= map.leafs.size()) return outOfRange(1);
++        const auto& l = map.leafs[index];
++        L->CreateTable();
++        for (unsigned i = 0; i < l.numleaffaces; ++i) {
++            L->PushNumber(map.leafFaces[l.firstleafface + i]);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // Models(): the brush models, 1-based in Lua (`index` is 0-based; model 0 is the world).
+ LUA_FUNCTION_STATIC(Models) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->models.size(); ++i) {
+-        const auto& m = map->models[i];
+-        LUA->CreateTable();
+-        setNumber(LUA, "index", static_cast<double>(i));
+-        setVector(LUA, "mins", m.mins);
+-        setVector(LUA, "maxs", m.maxs);
+-        setVector(LUA, "origin", m.origin);
+-        setNumber(LUA, "headnode", m.headnode);
+-        setNumber(LUA, "firstface", m.firstface);
+-        setNumber(LUA, "numfaces", m.numfaces);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.models.size(); ++i) {
++            const auto& m = map.models[i];
++            L->CreateTable();
++            setNumber(L, "index", static_cast<double>(i));
++            setVector(L, "mins", m.mins);
++            setVector(L, "maxs", m.maxs);
++            setVector(L, "origin", m.origin);
++            setNumber(L, "headnode", m.headnode);
++            setNumber(L, "firstface", m.firstface);
++            setNumber(L, "numfaces", m.numfaces);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // StaticProps(): every static prop, 1-based in Lua (`index` is the map's 0-based index), with its model's name.
+ LUA_FUNCTION_STATIC(StaticProps) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->staticProps.size(); ++i) {
+-        const auto& p = map->staticProps[i];
+-        LUA->CreateTable();
+-        setNumber(LUA, "index", static_cast<double>(i));
+-        setString(LUA, "model", p.propType < map->staticPropModels.size() ? map->staticPropModels[p.propType] : "");
+-        setVector(LUA, "origin", p.origin);
+-        LUA->PushAngle(QAngle(p.angles.x, p.angles.y, p.angles.z));
+-        LUA->SetField(-2, "angles");
+-        setNumber(LUA, "propType", p.propType);
+-        setNumber(LUA, "firstLeaf", p.firstLeaf);
+-        setNumber(LUA, "leafCount", p.leafCount);
+-        setNumber(LUA, "solid", p.solid);
+-        setNumber(LUA, "flags", p.flags);
+-        setNumber(LUA, "skin", p.skin);
+-        setNumber(LUA, "fadeMinDist", p.fadeMinDist);
+-        setNumber(LUA, "fadeMaxDist", p.fadeMaxDist);
+-        setVector(LUA, "lightingOrigin", p.lightingOrigin);
+-        setNumber(LUA, "forcedFadeScale", p.forcedFadeScale);
+-        setNumber(LUA, "minDXLevel", p.minDXLevel);
+-        setNumber(LUA, "maxDXLevel", p.maxDXLevel);
+-        setNumber(LUA, "minCPULevel", p.minCPULevel);
+-        setNumber(LUA, "maxCPULevel", p.maxCPULevel);
+-        setNumber(LUA, "minGPULevel", p.minGPULevel);
+-        setNumber(LUA, "maxGPULevel", p.maxGPULevel);
+-        LUA->CreateTable();
+-        for (int c = 0; c < 4; ++c) {
+-            LUA->PushNumber(p.diffuseModulation[c]);
+-            append(LUA, c + 1);
+-        }
+-        LUA->SetField(-2, "diffuseModulation");
+-        setNumber(LUA, "disableX360", p.disableX360);
+-        setNumber(LUA, "flagsEx", p.flagsEx);
+-        setNumber(LUA, "uniformScale", p.uniformScale);
+-        setNumber(LUA, "lightmapResX", p.lightmapResX);
+-        setNumber(LUA, "lightmapResY", p.lightmapResY);
+-        LUA->CreateTable();
+-        for (unsigned l = 0; l < p.leafCount; ++l) {
+-            LUA->PushNumber(map->staticPropLeafs[p.firstLeaf + l]);
+-            append(LUA, static_cast<int>(l + 1));
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.staticProps.size(); ++i) {
++            const auto& p = map.staticProps[i];
++            L->CreateTable();
++            setNumber(L, "index", static_cast<double>(i));
++            setString(L, "model", p.propType < map.staticPropModels.size()
++                                      ? std::string_view(map.staticPropModels[p.propType])
++                                      : std::string_view());
++            setVector(L, "origin", p.origin);
++            L->PushAngle(QAngle(p.angles.x, p.angles.y, p.angles.z));
++            L->SetField(-2, "angles");
++            setNumber(L, "propType", p.propType);
++            setNumber(L, "firstLeaf", p.firstLeaf);
++            setNumber(L, "leafCount", p.leafCount);
++            setNumber(L, "solid", p.solid);
++            setNumber(L, "flags", p.flags);
++            setNumber(L, "skin", p.skin);
++            setNumber(L, "fadeMinDist", p.fadeMinDist);
++            setNumber(L, "fadeMaxDist", p.fadeMaxDist);
++            setVector(L, "lightingOrigin", p.lightingOrigin);
++            setNumber(L, "forcedFadeScale", p.forcedFadeScale);
++            setNumber(L, "minDXLevel", p.minDXLevel);
++            setNumber(L, "maxDXLevel", p.maxDXLevel);
++            setNumber(L, "minCPULevel", p.minCPULevel);
++            setNumber(L, "maxCPULevel", p.maxCPULevel);
++            setNumber(L, "minGPULevel", p.minGPULevel);
++            setNumber(L, "maxGPULevel", p.maxGPULevel);
++            L->CreateTable();
++            for (int c = 0; c < 4; ++c) {
++                L->PushNumber(p.diffuseModulation[c]);
++                append(L, c + 1);
++            }
++            L->SetField(-2, "diffuseModulation");
++            setNumber(L, "disableX360", p.disableX360);
++            setNumber(L, "flagsEx", p.flagsEx);
++            setNumber(L, "uniformScale", p.uniformScale);
++            setNumber(L, "lightmapResX", p.lightmapResX);
++            setNumber(L, "lightmapResY", p.lightmapResY);
++            L->CreateTable();
++            for (unsigned l = 0; l < p.leafCount; ++l) {
++                L->PushNumber(map.staticPropLeafs[p.firstLeaf + l]);
++                append(L, static_cast<int>(l + 1));
++            }
++            L->SetField(-2, "leafs");
++            append(L, static_cast<int>(i + 1));
+         }
+-        LUA->SetField(-2, "leafs");
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++        return 1;
++    });
+ }
+ 
+ // StaticPropModels(): the static prop model dictionary, in order.
+ LUA_FUNCTION_STATIC(StaticPropModels) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    int index = 0;
+-    for (const auto& name : map->staticPropModels) {
+-        LUA->PushString(name.c_str(), static_cast<unsigned int>(name.size()));
+-        append(LUA, ++index);
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        int index = 0;
++        for (const auto& name : map.staticPropModels) {
++            pushText(L, name);
++            append(L, ++index);
++        }
++        return 1;
++    });
+ }
+ 
+ // WorldLights(hdr): the world lights of the LDR (false) or HDR (true) lump, 1-based in Lua.
+ LUA_FUNCTION_STATIC(WorldLights) {
+-    const auto* map = loaded(LUA);
+     const bool hdr = LUA->IsType(1, Type::Bool) && LUA->GetBool(1);
+-    const auto& lights = hdr ? map->worldLightsHDR : map->worldLights;
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < lights.size(); ++i) {
+-        const auto& l = lights[i];
+-        LUA->CreateTable();
+-        setVector(LUA, "origin", l.origin);
+-        setVector(LUA, "intensity", l.intensity);
+-        setVector(LUA, "normal", l.normal);
+-        setNumber(LUA, "cluster", l.cluster);
+-        setNumber(LUA, "type", l.type);
+-        setNumber(LUA, "style", l.style);
+-        setNumber(LUA, "stopdot", l.stopdot);
+-        setNumber(LUA, "stopdot2", l.stopdot2);
+-        setNumber(LUA, "exponent", l.exponent);
+-        setNumber(LUA, "radius", l.radius);
+-        setNumber(LUA, "constant_attn", l.constantAttn);
+-        setNumber(LUA, "linear_attn", l.linearAttn);
+-        setNumber(LUA, "quadratic_attn", l.quadraticAttn);
+-        setNumber(LUA, "flags", l.flags);
+-        setNumber(LUA, "texinfo", l.texinfo);
+-        setNumber(LUA, "owner", l.owner);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [hdr](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        const auto& lights = hdr ? map.worldLightsHDR : map.worldLights;
++        L->CreateTable();
++        for (std::size_t i = 0; i < lights.size(); ++i) {
++            const auto& l = lights[i];
++            L->CreateTable();
++            setVector(L, "origin", l.origin);
++            setVector(L, "intensity", l.intensity);
++            setVector(L, "normal", l.normal);
++            setNumber(L, "cluster", l.cluster);
++            setNumber(L, "type", l.type);
++            setNumber(L, "style", l.style);
++            setNumber(L, "stopdot", l.stopdot);
++            setNumber(L, "stopdot2", l.stopdot2);
++            setNumber(L, "exponent", l.exponent);
++            setNumber(L, "radius", l.radius);
++            setNumber(L, "constant_attn", l.constantAttn);
++            setNumber(L, "linear_attn", l.linearAttn);
++            setNumber(L, "quadratic_attn", l.quadraticAttn);
++            setNumber(L, "flags", l.flags);
++            setNumber(L, "texinfo", l.texinfo);
++            setNumber(L, "owner", l.owner);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // DispInfos(): every displacement's record, 1-based in Lua (`index` 0-based).
+ LUA_FUNCTION_STATIC(DispInfos) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->dispInfos.size(); ++i) {
+-        const auto& d = map->dispInfos[i];
+-        LUA->CreateTable();
+-        setNumber(LUA, "index", static_cast<double>(i));
+-        setVector(LUA, "startPosition", d.startPosition);
+-        setNumber(LUA, "dispVertStart", d.dispVertStart);
+-        setNumber(LUA, "dispTriStart", d.dispTriStart);
+-        setNumber(LUA, "power", d.power);
+-        setNumber(LUA, "minTess", d.minTess);
+-        setNumber(LUA, "smoothingAngle", d.smoothingAngle);
+-        setNumber(LUA, "contents", d.contents);
+-        setNumber(LUA, "mapFace", d.mapFace);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.dispInfos.size(); ++i) {
++            const auto& d = map.dispInfos[i];
++            L->CreateTable();
++            setNumber(L, "index", static_cast<double>(i));
++            setVector(L, "startPosition", d.startPosition);
++            setNumber(L, "dispVertStart", d.dispVertStart);
++            setNumber(L, "dispTriStart", d.dispTriStart);
++            setNumber(L, "power", d.power);
++            setNumber(L, "minTess", d.minTess);
++            setNumber(L, "smoothingAngle", d.smoothingAngle);
++            setNumber(L, "contents", d.contents);
++            setNumber(L, "mapFace", d.mapFace);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // DispVerts(): every displacement vertex record, 1-based in Lua: {vec = Vector, dist, alpha}.
+ LUA_FUNCTION_STATIC(DispVerts) {
+-    const auto* map = loaded(LUA);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < map->dispVerts.size(); ++i) {
+-        const auto& v = map->dispVerts[i];
+-        LUA->CreateTable();
+-        setVector(LUA, "vec", v.vec);
+-        setNumber(LUA, "dist", v.dist);
+-        setNumber(LUA, "alpha", v.alpha);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    return 1;
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        L->CreateTable();
++        for (std::size_t i = 0; i < map.dispVerts.size(); ++i) {
++            const auto& v = map.dispVerts[i];
++            L->CreateTable();
++            setVector(L, "vec", v.vec);
++            setNumber(L, "dist", v.dist);
++            setNumber(L, "alpha", v.alpha);
++            append(L, static_cast<int>(i + 1));
++        }
++        return 1;
++    });
+ }
+ 
+ // Displacement(index): a displacement's surface: side, positions and normals (Vectors, rows of side), alphas, triangles
+ // (each three 1-based indices into positions), or nil and the reason.
+ LUA_FUNCTION_STATIC(Displacement) {
+-    const auto* map = loaded(LUA);
+-    const int index = intArg(LUA, 1, 0, static_cast<int>(map->dispInfos.size()) - 1);
+-    rtxmap::Map::DispSurface s;
+-    try {
+-        s = map->displacement(static_cast<std::size_t>(index));
+-    } catch (const std::exception& e) {
+-        LUA->PushNil();
+-        LUA->PushString(e.what());
+-        return 2;
+-    }
+-    LUA->CreateTable();
+-    setNumber(LUA, "side", s.side);
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < s.positions.size(); ++i) {
+-        pushVector(LUA, s.positions[i]);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    LUA->SetField(-2, "positions");
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < s.normals.size(); ++i) {
+-        pushVector(LUA, s.normals[i]);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    LUA->SetField(-2, "normals");
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < s.alphas.size(); ++i) {
+-        LUA->PushNumber(s.alphas[i]);
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    LUA->SetField(-2, "alphas");
+-    LUA->CreateTable();
+-    for (std::size_t i = 0; i < s.triangles.size(); ++i) {
+-        LUA->CreateTable();
+-        for (int c = 0; c < 3; ++c) {
+-            LUA->PushNumber(s.triangles[i][static_cast<std::size_t>(c)] + 1);
+-            append(LUA, c + 1);
++    const auto index = static_cast<std::size_t>(intArg(LUA, 1));
++    return answer(LUA, [index](ILuaBase* L, const rtxmap::Map& map, Building& own) {
++        if (index >= map.dispInfos.size()) return outOfRange(1);
++        const rtxmap::Map::DispSurface* s = nullptr;
++        Reason why;
++        try {
++            s = &own.keep(map.displacement(index));
++        } catch (const std::exception& e) {
++            why.set(e.what());
+         }
+-        append(LUA, static_cast<int>(i + 1));
+-    }
+-    LUA->SetField(-2, "triangles");
+-    return 1;
++        if (!s) {
++            L->PushNil();
++            L->PushString(why.text);
++            return 2;
++        }
++        L->CreateTable();
++        setNumber(L, "side", s->side);
++        L->CreateTable();
++        for (std::size_t i = 0; i < s->positions.size(); ++i) {
++            pushVector(L, s->positions[i]);
++            append(L, static_cast<int>(i + 1));
++        }
++        L->SetField(-2, "positions");
++        L->CreateTable();
++        for (std::size_t i = 0; i < s->normals.size(); ++i) {
++            pushVector(L, s->normals[i]);
++            append(L, static_cast<int>(i + 1));
++        }
++        L->SetField(-2, "normals");
++        L->CreateTable();
++        for (std::size_t i = 0; i < s->alphas.size(); ++i) {
++            L->PushNumber(s->alphas[i]);
++            append(L, static_cast<int>(i + 1));
++        }
++        L->SetField(-2, "alphas");
++        L->CreateTable();
++        for (std::size_t i = 0; i < s->triangles.size(); ++i) {
++            L->CreateTable();
++            for (int c = 0; c < 3; ++c) {
++                L->PushNumber(s->triangles[i][static_cast<std::size_t>(c)] + 1);
++                append(L, c + 1);
++            }
++            append(L, static_cast<int>(i + 1));
++        }
++        L->SetField(-2, "triangles");
++        return 1;
++    });
+ }
+ 
+ // LeafAt(position[, node]): the 0-based index of the leaf holding the position, walking from `node` (0).
+ LUA_FUNCTION_STATIC(LeafAt) {
+-    const auto* map = loaded(LUA);
+     const auto p = vectorArg(LUA, 1);
+-    const int node = LUA->IsType(2, Type::Number) ? intArg(LUA, 2, 0, static_cast<int>(map->nodes.size())) : 0;
+-    LUA->PushNumber(map->leafAt(p, node));
++    const auto& map = current(LUA);
++    const int node = LUA->IsType(2, Type::Number) ? intArg(LUA, 2, static_cast<int>(map.nodes.size())) : 0;
++    LUA->PushNumber(map.leafAt(p, node));
+     return 1;
+ }
+ 
+ // ContentsAt(position): the contents at a position (its leaf's, with those of its brushes that hold it).
+ LUA_FUNCTION_STATIC(ContentsAt) {
+-    const auto* map = loaded(LUA);
+-    LUA->PushNumber(map->contentsAt(vectorArg(LUA, 1)));
++    const auto p = vectorArg(LUA, 1);
++    LUA->PushNumber(current(LUA).contentsAt(p));
+     return 1;
+ }
+ 
+ // LeafsInBox(mins, maxs[, node]): the 0-based indices of the leafs a box touches.
+ LUA_FUNCTION_STATIC(LeafsInBox) {
+-    const auto* map = loaded(LUA);
+     const auto mins = vectorArg(LUA, 1), maxs = vectorArg(LUA, 2);
+-    const int node = LUA->IsType(3, Type::Number) ? intArg(LUA, 3, 0, static_cast<int>(map->nodes.size())) : 0;
+-    LUA->CreateTable();
+-    int n = 0;
+-    for (const int leaf : map->leafsInBox(mins, maxs, node)) {
+-        LUA->PushNumber(leaf);
+-        append(LUA, ++n);
+-    }
+-    return 1;
++    const int node = LUA->IsType(3, Type::Number) ? intArg(LUA, 3) : 0;
++    return answer(LUA, [=](ILuaBase* L, const rtxmap::Map& map, Building& own) {
++        if (std::size_t(node) > map.nodes.size()) return outOfRange(3);
++        const auto& leafs = own.keep(map.leafsInBox(mins, maxs, node));
++        L->CreateTable();
++        int n = 0;
++        for (const int leaf : leafs) {
++            L->PushNumber(leaf);
++            append(L, ++n);
++        }
++        return 1;
++    });
+ }
+ 
+ // VisibleClusters(cluster[, pas]): the clusters a cluster can see (or hear), as a list of 0-based numbers; an
+ // empty list without visibility data or for a cluster outside the map.
+ LUA_FUNCTION_STATIC(VisibleClusters) {
+-    const auto* map = loaded(LUA);
+-    const int cluster = static_cast<int>(LUA->CheckNumber(1));
++    const double value = LUA->CheckNumber(1);
+     const bool pas = LUA->IsType(2, Type::Bool) && LUA->GetBool(2);
+-    const auto row = map->visibleClusters(cluster, pas);
+-    LUA->CreateTable();
+-    int n = 0;
+-    for (std::size_t byte = 0; byte < row.size(); ++byte)
+-        for (int bit = 0; bit < 8; ++bit)
+-            if (row[byte] & (1u << bit)) {
+-                LUA->PushNumber(static_cast<double>(byte * 8 + static_cast<std::size_t>(bit)));
+-                append(LUA, ++n);
+-            }
+-    return 1;
++    return answer(LUA, [=](ILuaBase* L, const rtxmap::Map& map, Building& own) {
++        const int cluster = value > -1 && value < map.numClusters ? static_cast<int>(value) : -1;
++        const auto& row = own.keep(map.visibleClusters(cluster, pas));
++        L->CreateTable();
++        int n = 0;
++        for (std::size_t byte = 0; byte < row.size(); ++byte)
++            for (int bit = 0; bit < 8; ++bit)
++                if (row[byte] & (1u << bit)) {
++                    L->PushNumber(static_cast<double>(byte * 8 + static_cast<std::size_t>(bit)));
++                    append(L, ++n);
++                }
++        return 1;
++    });
+ }
+ 
+ // Clusters(): the number of clusters (0 without visibility data).
+ LUA_FUNCTION_STATIC(Clusters) {
+-    LUA->PushNumber(loaded(LUA)->numClusters);
++    LUA->PushNumber(current(LUA).numClusters);
+     return 1;
+ }
+ 
+@@ -600,21 +751,17 @@ float segmentTriangle(const rtxmap::Vec3& o, const rtxmap::Vec3& d, const rtxmap
+     return f;
+ }
+ 
+-// TraceFaces(start, end): the first world face the segment meets (displacements by their surfaces), or nil.
+-// Returns {fraction, position = Vector, normal = Vector, face = 0-based index, dispinfo (or -1), texture, flags}.
+-LUA_FUNCTION_STATIC(TraceFaces) {
+-    const auto* map = loaded(LUA);
+-    const auto start = vectorArg(LUA, 1), end = vectorArg(LUA, 2);
+-    const rtxmap::Vec3 dir{end.x - start.x, end.y - start.y, end.z - start.z};
++// The first world face the segment from `start` along `dir` meets; `face` is -1 when it meets none.
++Hit nearestFace(const rtxmap::Map& map, const rtxmap::Vec3& start, const rtxmap::Vec3& dir) {
+     Hit best;
+-    const auto& world = map->models[0];
++    const auto& world = map.models[0];
+     for (int f = world.firstface; f < world.firstface + world.numfaces; ++f) {
+-        const auto& face = map->faces[std::size_t(f)];
++        const auto& face = map.faces[std::size_t(f)];
+         rtxmap::Vec3 normal;
+-        if (face.dispinfo >= 0 && std::size_t(face.dispinfo) < map->dispInfos.size()) {
++        if (face.dispinfo >= 0 && std::size_t(face.dispinfo) < map.dispInfos.size()) {
+             rtxmap::Map::DispSurface s;
+             try {
+-                s = map->displacement(std::size_t(face.dispinfo));
++                s = map.displacement(std::size_t(face.dispinfo));
+             } catch (const std::exception&) {
+                 continue;
+             }
+@@ -625,73 +772,84 @@ LUA_FUNCTION_STATIC(TraceFaces) {
+             }
+             continue;
+         }
+-        const auto corners = map->faceVertices(std::size_t(f));
++        const auto corners = map.faceVertices(std::size_t(f));
+         for (std::size_t c = 1; c + 1 < corners.size(); ++c) {
+             const float t = segmentTriangle(start, dir, corners[0], corners[c], corners[c + 1], normal);
+             if (t < best.fraction) best = {t, f, -1, normal};
+         }
+     }
+-    if (best.face < 0) {
+-        LUA->PushNil();
++    return best;
++}
++
++// TraceFaces(start, end): the first world face the segment meets (displacements by their surfaces), or nil.
++// Returns {fraction, position = Vector, normal = Vector, face = 0-based index, dispinfo (or -1), texture, flags}.
++LUA_FUNCTION_STATIC(TraceFaces) {
++    const auto start = vectorArg(LUA, 1), end = vectorArg(LUA, 2);
++    return answer(LUA, [=](ILuaBase* L, const rtxmap::Map& map, Building&) {
++        const rtxmap::Vec3 dir{end.x - start.x, end.y - start.y, end.z - start.z};
++        const Hit best = nearestFace(map, start, dir);
++        if (best.face < 0) {
++            L->PushNil();
++            return 1;
++        }
++        const auto& face = map.faces[std::size_t(best.face)];
++        // The face's normal faces the segment's start.
++        rtxmap::Vec3 n = best.normal;
++        if (n.x * dir.x + n.y * dir.y + n.z * dir.z > 0) n = {-n.x, -n.y, -n.z};
++        L->CreateTable();
++        setNumber(L, "fraction", best.fraction);
++        setVector(L, "position", {start.x + dir.x * best.fraction, start.y + dir.y * best.fraction,
++                                  start.z + dir.z * best.fraction});
++        setVector(L, "normal", n);
++        setNumber(L, "face", best.face);
++        setNumber(L, "dispinfo", best.dispinfo);
++        setString(L, "texture", map.texinfoTexture(face.texinfo));
++        setNumber(L, "flags", face.texinfo >= 0 && std::size_t(face.texinfo) < map.texinfo.size()
++                                  ? map.texinfo[std::size_t(face.texinfo)].flags
++                                  : 0);
+         return 1;
+-    }
+-    const auto& face = map->faces[std::size_t(best.face)];
+-    // The face's normal faces the segment's start.
+-    rtxmap::Vec3 n = best.normal;
+-    if (n.x * dir.x + n.y * dir.y + n.z * dir.z > 0) n = {-n.x, -n.y, -n.z};
+-    LUA->CreateTable();
+-    setNumber(LUA, "fraction", best.fraction);
+-    setVector(LUA, "position", {start.x + dir.x * best.fraction, start.y + dir.y * best.fraction,
+-                                start.z + dir.z * best.fraction});
+-    setVector(LUA, "normal", n);
+-    setNumber(LUA, "face", best.face);
+-    setNumber(LUA, "dispinfo", best.dispinfo);
+-    setString(LUA, "texture", std::string(map->texinfoTexture(face.texinfo)));
+-    setNumber(LUA, "flags", face.texinfo >= 0 && std::size_t(face.texinfo) < map->texinfo.size()
+-                                ? map->texinfo[std::size_t(face.texinfo)].flags
+-                                : 0);
+-    return 1;
++    });
+ }
+ 
+ // LeafDisplacements(): for each leaf a displacement's base face's box touches, keyed by the leaf's 0-based index,
+ // the 0-based indices of those displacements' faces.
+ LUA_FUNCTION_STATIC(LeafDisplacements) {
+-    const auto* map = loaded(LUA);
+-    const auto leafs = map->displacementLeafs();
+-    LUA->CreateTable();
+-    for (std::size_t leaf = 0; leaf < leafs.size(); ++leaf) {
+-        if (leafs[leaf].empty()) continue;
+-        LUA->PushNumber(static_cast<double>(leaf));
+-        LUA->CreateTable();
+-        int n = 0;
+-        for (const auto face : leafs[leaf]) {
+-            LUA->PushNumber(face);
+-            append(LUA, ++n);
++    return answer(LUA, [](ILuaBase* L, const rtxmap::Map& map, Building& own) {
++        const auto& leafs = own.keep(map.displacementLeafs());
++        L->CreateTable();
++        for (std::size_t leaf = 0; leaf < leafs.size(); ++leaf) {
++            if (leafs[leaf].empty()) continue;
++            L->PushNumber(static_cast<double>(leaf));
++            L->CreateTable();
++            int n = 0;
++            for (const auto face : leafs[leaf]) {
++                L->PushNumber(face);
++                append(L, ++n);
++            }
++            L->SetTable(-3);
+         }
+-        LUA->SetTable(-3);
+-    }
+-    return 1;
++        return 1;
++    });
+ }
+ 
+ // BoxOutside(mins, maxs): true when a leaf the box touches is solid outside any cluster.
+ LUA_FUNCTION_STATIC(BoxOutside) {
+-    const auto* map = loaded(LUA);
+     const auto mins = vectorArg(LUA, 1), maxs = vectorArg(LUA, 2);
+-    LUA->PushBool(map->boxOutside(mins, maxs));
++    LUA->PushBool(current(LUA).boxOutside(mins, maxs));
+     return 1;
+ }
+ 
+ // WorldFaceBounds([skipMins, skipMaxs]): the box of the world's faces that are not sky, leaving out faces wholly
+ // inside the given box (the 3D sky box); nil when no face counts.
+ LUA_FUNCTION_STATIC(WorldFaceBounds) {
+-    const auto* map = loaded(LUA);
+     const bool skip = LUA->IsType(1, Type::Vector) && LUA->IsType(2, Type::Vector);
+     rtxmap::Vec3 skipMins, skipMaxs, mins, maxs;
+     if (skip) {
+         skipMins = vectorArg(LUA, 1);
+         skipMaxs = vectorArg(LUA, 2);
+     }
+-    if (!map->worldFaceBounds(mins, maxs, skip, skipMins, skipMaxs)) {
++    // Everything read from the map is in these vectors before the first push.
++    if (!current(LUA).worldFaceBounds(mins, maxs, skip, skipMins, skipMaxs)) {
+         LUA->PushNil();
+         return 1;
+     }
+@@ -707,11 +865,15 @@ LUA_FUNCTION_STATIC(ModelBoxes) {
+     unsigned int length = 0;
+     const char* bytes = LUA->GetString(1, &length);
+     rtxmap::ModelBoxes boxes;
++    Reason why;
+     try {
+         boxes = rtxmap::modelBoxes(rtxmap::Bytes(reinterpret_cast<const std::uint8_t*>(bytes), length));
+     } catch (const std::exception& e) {
++        why.set(*e.what() ? e.what() : "the model could not be read");
++    }
++    if (*why.text) {
+         LUA->PushNil();
+-        LUA->PushString(e.what());
++        LUA->PushString(why.text);
+         return 2;
+     }
+     pushVector(LUA, boxes.hullMin);
+diff --git a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+index 272b62a867c8d81302ff6c2afddd264988d20f9c..12e8442e1b6dbaec4a4c720fa571d7d81f466270 100644
+--- a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
++++ b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+@@ -1158,6 +1158,8 @@ void ReconcileHashCategories(uint64_t hash) {
+         s_remix->RemoveTextureHash(
+             "rtx.legacyEmissiveTextures", hashStr.c_str());
+ 
++        // Reading the materials above may have run Lua, which may have changed the table: found again.
++        internalIt = s_hashToCategoryFlags.find(hash);
+         if (internalIt != s_hashToCategoryFlags.end()) {
+             internalIt->second &= ~CategoryFlags::EMISSIVE;
+             if (internalIt->second == 0) {
+diff --git a/source/remix_option_policy.h b/source/remix_option_policy.h
+index cae279b9dc2440cc5839034309114f549a851b70..3016a681721a66815c28dad9adc6492c9c68b482 100644
+--- a/source/remix_option_policy.h
++++ b/source/remix_option_policy.h
+@@ -7,7 +7,10 @@
+ // hotkeys and a texture path the upstream merge of 2026-11-14 added. Lua now sets only what the RTX
+ // package's own Lua sets: the sky, the weather and the fog, the tone curve, the game's lights, the
+ // session's texture lists and the RTX Remix tab's settings. Everything else stays with rtx.conf and the
+-// Remix menu. No SDK and no Windows header: tests/remix_option_policy_test.cpp compiles this file alone.
++// Remix menu. The security review of 2026-12-21 (the native loader's ADR 0454): a value is one line of plain
++// text (or a list of hashes), and each allowed option whose value is text takes only the form its reader in
++// the runtime knows.
++// No SDK and no Windows header: tests/remix_option_policy_test.cpp compiles this file alone.
+ #pragma once
+ 
+ #include <cctype>
+@@ -123,30 +126,120 @@ inline bool HashList(std::string_view key) {
+     return false;
+ }
+ 
+-// Comma-separated hashes, each of 1 to 16 hex digits after an optional 0x and, to take a hash out of a
+-// lower layer's list, an optional leading '-' (the runtime's HashSetLayer). Spaces around an item and
+-// empty items are fine, as the runtime skips them.
+-inline bool HashListValue(std::string_view value) {
++// One line of plain text: no control character (a line break and a tab among them) and no quotation mark. The
++// runtime keeps an option as one line of a settings file; no value the package sends needs any of these.
++inline bool PlainLine(std::string_view text) {
++    for (char c : text) {
++        const auto byte = static_cast<unsigned char>(c);
++        if (byte < 0x20 || byte == 0x7F || c == '"') return false;
++    }
++    return true;
++}
++
++// An option's name as the runtime writes it: letters, digits, dots and underscores.
++inline bool PlainName(std::string_view key) {
++    for (char c : key)
++        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '_') return false;
++    return true;
++}
++
++inline std::string_view Trimmed(std::string_view text) {
+     auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+-    size_t start = 0;
+-    while (start <= value.size()) {
+-        const size_t comma = value.find(',', start);
+-        std::string_view item = value.substr(start, comma == std::string_view::npos ? std::string_view::npos : comma - start);
+-        while (!item.empty() && space(item.front())) item.remove_prefix(1);
+-        while (!item.empty() && space(item.back())) item.remove_suffix(1);
+-        if (!item.empty()) {
+-            if (item.front() == '-') item.remove_prefix(1);
+-            if (item.size() >= 2 && item[0] == '0' && (item[1] == 'x' || item[1] == 'X')) item.remove_prefix(2);
+-            if (item.empty() || item.size() > 16) return false;
+-            for (char c : item)
+-                if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+-        }
+-        if (comma == std::string_view::npos) break;
+-        start = comma + 1;
++    while (!text.empty() && space(text.front())) text.remove_prefix(1);
++    while (!text.empty() && space(text.back())) text.remove_suffix(1);
++    return text;
++}
++
++// 1 to 16 hex digits after an optional 0x.
++inline bool Hash(std::string_view text) {
++    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) text.remove_prefix(2);
++    if (text.empty() || text.size() > 16) return false;
++    for (char c : text)
++        if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
++    return true;
++}
++
++// A decimal number of at most 32 characters: an optional sign, digits and at most one point.
++inline bool Number(std::string_view text) {
++    if (!text.empty() && (text.front() == '-' || text.front() == '+')) text.remove_prefix(1);
++    if (text.size() > 32) return false;
++    bool digit = false, point = false;
++    for (char c : text) {
++        if (c >= '0' && c <= '9') digit = true;
++        else if (c == '.' && !point) point = true;
++        else return false;
+     }
++    return digit;
++}
++
++// Whether `good` accepts every item of a list. White space around an item and empty items are fine, as the
++// runtime skips them.
++template <class Good>
++inline bool EveryItem(std::string_view list, char separator, Good good) {
++    for (;;) {
++        const size_t end = list.find(separator);
++        const std::string_view item = Trimmed(list.substr(0, end));
++        if (!item.empty() && !good(item)) return false;
++        if (end == std::string_view::npos) return true;
++        list.remove_prefix(end + 1);
++    }
++}
++
++// Comma-separated hashes, each, to take it out of a lower layer's list, with an optional leading '-' (the
++// runtime's HashSetLayer).
++inline bool HashListValue(std::string_view value) {
++    return EveryItem(value, ',', [](std::string_view item) {
++        if (item.front() == '-') item.remove_prefix(1);
++        return Hash(item);
++    });
++}
++
++// The two parts of an item at its first `separator`; false without one.
++inline bool Halves(std::string_view item, char separator, std::string_view& left, std::string_view& right) {
++    const size_t at = item.find(separator);
++    if (at == std::string_view::npos) return false;
++    left = Trimmed(item.substr(0, at));
++    right = Trimmed(item.substr(at + 1));
+     return true;
+ }
+ 
++// rtx.legacyEmissiveColorsString: "HASH:r,g,b" for each texture, separated by ';'.
++inline bool EmissiveColorsValue(std::string_view value) {
++    return EveryItem(value, ';', [](std::string_view item) {
++        std::string_view hash, rgb, r, gb, g, b;
++        return Halves(item, ':', hash, rgb) && Halves(rgb, ',', r, gb) && Halves(gb, ',', g, b) && Hash(hash) &&
++               Number(r) && Number(g) && Number(b);
++    });
++}
++
++// rtx.legacyEmissiveIntensitiesString: "HASH:intensity" for each texture, separated by ','.
++inline bool EmissiveIntensitiesValue(std::string_view value) {
++    return EveryItem(value, ',', [](std::string_view item) {
++        std::string_view hash, intensity;
++        return Halves(item, ':', hash, intensity) && Hash(hash) && Number(intensity);
++    });
++}
++
++// rtx.gmod.eyeWhiteAliases: "HASH=HASH" for each eye texture, separated by ','.
++inline bool HashPairsValue(std::string_view value) {
++    return EveryItem(value, ',', [](std::string_view item) {
++        std::string_view proxy, original;
++        return Halves(item, '=', proxy, original) && Hash(proxy) && Hash(original);
++    });
++}
++
++// The rule of an allowed option whose value is text, or nullptr for every other option (a switch, a number, a
++// vector or a hash list, which the runtime parses into its own type). An option of text without a rule here must
++// not be allowed: the regression holds the runtime's whole list against this.
++using ValueRule = bool (*)(std::string_view);
++inline ValueRule TextRule(std::string_view key) {
++    const std::string name = Normal(key);
++    if (name == "rtx.legacyemissivecolorsstring") return EmissiveColorsValue;
++    if (name == "rtx.legacyemissiveintensitiesstring") return EmissiveIntensitiesValue;
++    if (name == "rtx.gmod.eyewhitealiases") return HashPairsValue;
++    return nullptr;
++}
++
+ inline bool Refuse(std::string* reason, const char* why) {
+     if (reason) *reason = why;
+     return false;
+@@ -157,10 +250,16 @@ inline bool LuaMaySet(std::string_view key, std::string_view value, std::string*
+     if (key.empty() || key.size() > MaxKey) return Refuse(reason, "the option name is empty or longer than 256 bytes");
+     if (Refused(key)) return Refuse(reason, "Lua may not set this option");
+     if (!Allowed(key)) return Refuse(reason, "the RTX package's Lua does not set this option");
++    if (!PlainName(key)) return Refuse(reason, "the option name holds a character no option name has");
+     if (value.size() > MaxValue) return Refuse(reason, "the value is longer than 1 MiB");
++    // A hash list is only hashes, commas and white space (below), and the runtime writes it anew from the hashes.
++    if (!HashList(key) && !PlainLine(value))
++        return Refuse(reason, "the value holds a line break, another control character or a quotation mark");
+     if (LuaPathPolicy::AbsolutePathValue(value))
+         return Refuse(reason, "the value names a drive, a root, a network path or a parent folder");
+     if (HashList(key) && !HashListValue(value)) return Refuse(reason, "the value is not a list of hashes");
++    if (const auto rule = TextRule(key); rule && !rule(value))
++        return Refuse(reason, "the value does not have the form this option takes");
+     return true;
+ }
+ 
+diff --git a/source/remixapi/config_lua_bindings.cpp b/source/remixapi/config_lua_bindings.cpp
+index a7cf31469a91c587f7c41c5ba539d6c05ef40649..0be177f3c39a0d475c2db4667ede9bd23af900d1 100644
+--- a/source/remixapi/config_lua_bindings.cpp
++++ b/source/remixapi/config_lua_bindings.cpp
+@@ -8,6 +8,18 @@ using namespace GarrysMod::Lua;
+ 
+ namespace RemixAPI {
+ 
++namespace {
++
++// Every text from Lua goes through the option policy, the shortcuts' below too (the native loader's ADR 0454).
++bool TextAllowed(const char* function, const char* key, const std::string& value) {
++    std::string reason;
++    if (RemixOptionPolicy::LuaMaySet(key, value, &reason)) return true;
++    Warning("[RemixConfig] %s: refused (%s)\n", function, reason.c_str());
++    return false;
++}
++
++} // namespace
++
+ // Lua function: RemixConfig.SetConfigVariable(key, value)
+ LUA_FUNCTION(RemixConfig_SetConfigVariable) {
+     if (!LUA->IsType(1, Type::String)) {
+@@ -181,7 +193,8 @@ LUA_FUNCTION(RemixConfig_SetUpscaler) {
+     std::string upscaler = LUA->GetString(1);
+     
+     auto& configManager = RemixAPI::Instance().GetConfigManager();
+-    bool result = configManager.SetConfigVariable("rtx.upscaler", upscaler);
++    bool result = TextAllowed("SetUpscaler", "rtx.upscaler", upscaler) &&
++                  configManager.SetConfigVariable("rtx.upscaler", upscaler);
+     
+     LUA->PushBool(result);
+     return 1;
+@@ -198,7 +211,8 @@ LUA_FUNCTION(RemixConfig_SetDenoiser) {
+     std::string denoiser = LUA->GetString(1);
+     
+     auto& configManager = RemixAPI::Instance().GetConfigManager();
+-    bool result = configManager.SetConfigVariable("rtx.denoiser", denoiser);
++    bool result = TextAllowed("SetDenoiser", "rtx.denoiser", denoiser) &&
++                  configManager.SetConfigVariable("rtx.denoiser", denoiser);
+     
+     LUA->PushBool(result);
+     return 1;
+@@ -215,7 +229,8 @@ LUA_FUNCTION(RemixConfig_SetReflectionUpscaler) {
+     std::string upscaler = LUA->GetString(1);
+     
+     auto& configManager = RemixAPI::Instance().GetConfigManager();
+-    bool result = configManager.SetConfigVariable("rtx.reflectionUpscaler", upscaler);
++    bool result = TextAllowed("SetReflectionUpscaler", "rtx.reflectionUpscaler", upscaler) &&
++                  configManager.SetConfigVariable("rtx.reflectionUpscaler", upscaler);
+     
+     LUA->PushBool(result);
+     return 1;
+diff --git a/tests/cache_walks_test.cpp b/tests/cache_walks_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..635b8aafd69be3eec862ee99cc21acc9afc0dbf3
+--- /dev/null
++++ b/tests/cache_walks_test.cpp
+@@ -0,0 +1,85 @@
++// GPL-2.0. The security review of 2026-12-21 (the native loader's ADR 0454): regression for source/cache_walks.h. A
++// request to clear the texture cache or to drop a material waits while the cache is gone over, and is done once, when the
++// outermost walk ends. Compiles alone (no SDK):
++//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG tests/cache_walks_test.cpp
++#include <cassert>
++#include <iostream>
++#include <map>
++#include "../source/cache_walks.h"
++
++namespace {
++
++// The tracker's part in it, over a made-up cache.
++struct Tracker {
++    CacheWalks walks;
++    std::map<std::string, int> cache{{"a", 1}, {"b", 2}, {"c", 3}};
++    int cleared = 0, dropped = 0;
++
++    void Clear() {
++        if (walks.ClearWaits()) return;
++        cache.clear();
++        ++cleared;
++    }
++    bool Drop(const std::string& name) {
++        if (walks.MaterialWaits(name)) return false;
++        ++dropped;
++        return cache.erase(name) != 0;
++    }
++    struct Walk {
++        Tracker& tracker;
++        explicit Walk(Tracker& t) : tracker(t) { t.walks.Begin(); }
++        ~Walk() {
++            if (!tracker.walks.End()) return;
++            const auto requests = tracker.walks.Take();
++            if (requests.clear) tracker.Clear();
++            for (const auto& name : requests.materials) tracker.Drop(name);
++        }
++    };
++};
++
++}  // namespace
++
++int main() {
++    {  // Nobody walks: a request is done at once, as before.
++        Tracker t;
++        assert(t.Drop("a") && t.cache.size() == 2 && t.dropped == 1);
++        t.Clear();
++        assert(t.cache.empty() && t.cleared == 1);
++    }
++    {  // Lua clears the cache in the middle of a walk: what the walk refers to stays until it ends.
++        Tracker t;
++        int seen = 0;
++        {
++            const Tracker::Walk walk(t);
++            for (const auto& entry : t.cache) {
++                t.Clear();
++                assert(!t.Drop(entry.first));
++                seen += entry.second;
++            }
++            assert(t.cache.size() == 3 && t.cleared == 0 && t.dropped == 0);
++        }
++        assert(seen == 6 && t.cache.empty() && t.cleared == 1);  // once, and the drops went with it
++        t.cache["d"] = 4;
++        t.Clear();
++        assert(t.cache.empty() && t.cleared == 2);  // and nothing waits any more
++    }
++    {  // Walks inside walks: the outermost end counts. Each material is dropped once.
++        Tracker t;
++        {
++            const Tracker::Walk outer(t);
++            auto& kept = t.cache.at("b");
++            {
++                const Tracker::Walk inner(t);
++                assert(!t.Drop("b") && !t.Drop("a") && !t.Drop("b"));
++            }
++            assert(kept == 2 && t.cache.size() == 3);
++        }
++        assert(t.cache.size() == 1 && t.cache.count("c") == 1 && t.dropped == 2 && t.cleared == 0);
++        {
++            const Tracker::Walk walk(t);
++        }
++        assert(t.dropped == 2);
++    }
++    std::cout << "PASS cache walks: a clear and a drop wait for the outermost walk, once each, and are done at once without one\n";
++    return 0;
++}
+diff --git a/tests/fake_lua.h b/tests/fake_lua.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e41f5bb9ad90f72a1c7f97d20ff29cfb61ec5f8
+--- /dev/null
++++ b/tests/fake_lua.h
+@@ -0,0 +1,305 @@
++// A stand-in for Lua under GMod's ILuaBase, for tests that ask what happens when Lua runs in the middle of a native
++// function. Two things are as LuaJIT has them on 64-bit Windows:
++//  - Every call that can allocate asks `collector` first, before it uses its arguments: a step of the garbage collector,
++//    whose finalizers are Lua functions. The test decides what they do.
++//  - An error is a structured exception, not a C++ one. It passes C++ frames built with /EHsc without running their
++//    destructors, up to the nearest protected call.
++// Values print as text, so that two answers can be compared. An unexpected call ends the test.
++#pragma once
++
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++
++#include <GarrysMod/Lua/Interface.h>
++
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <memory>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace fake {
++
++namespace Type = GarrysMod::Lua::Type;
++using GarrysMod::Lua::CFunc;
++
++struct Value;
++using Table = std::map<std::string, Value>;
++struct Value {
++    int type = Type::Nil;
++    double number = 0;
++    bool boolean = false;
++    std::string string;
++    Vector vector;
++    CFunc function = nullptr;
++    std::shared_ptr<Table> table;
++};
++
++inline Value num(double v) {
++    Value a;
++    a.type = Type::Number;
++    a.number = v;
++    return a;
++}
++inline Value flag(bool v) {
++    Value a;
++    a.type = Type::Bool;
++    a.boolean = v;
++    return a;
++}
++inline Value vec(float x, float y, float z) {
++    Value a;
++    a.type = Type::Vector;
++    a.vector = Vector(x, y, z);
++    return a;
++}
++inline Value func(CFunc f) {
++    Value a;
++    a.type = Type::Function;
++    a.function = f;
++    return a;
++}
++inline Value text(std::string v) {
++    Value a;
++    a.type = Type::String;
++    a.string = std::move(v);
++    return a;
++}
++
++inline std::string print(const Value& v) {
++    char buffer[96];
++    switch (v.type) {
++    case Type::Nil: return "nil";
++    case Type::Number: std::snprintf(buffer, sizeof(buffer), "%.9g", v.number); return buffer;
++    case Type::Bool: return v.boolean ? "true" : "false";
++    case Type::String: return '"' + v.string + '"';
++    case Type::Vector:
++    case Type::Angle:
++        std::snprintf(buffer, sizeof(buffer), "%s(%.9g %.9g %.9g)", v.type == Type::Vector ? "V" : "A", v.vector.x,
++                      v.vector.y, v.vector.z);
++        return buffer;
++    case Type::Function: return "function";
++    default: break;
++    }
++    std::string out = "{";
++    for (const auto& [key, value] : *v.table) out += key + '=' + print(value) + ' ';
++    return out + '}';
++}
++
++constexpr DWORD kLuaError = 0xE24C4A02;
++
++class Lua final : public GarrysMod::Lua::ILuaBase {
++public:
++    std::vector<Value> stack;       // the running function's
++    std::string error;              // the text of the error being raised
++    Value globals;
++    int steps = 0;                  // calls that can allocate since the test set this to 0
++    void (*collector)(Lua&) = nullptr;
++    lua_State state{};
++
++    Lua() {
++        state.luabase = this;
++        globals.type = Type::Table;
++        globals.table = std::make_shared<Table>();
++    }
++
++    [[noreturn]] static void unexpected(const char* what = "ILuaBase") {
++        std::printf("FAIL an unexpected call of %s\n", what);
++        std::exit(3);
++    }
++    // No object with a destructor may be alive where this is called: an error raised in it passes the caller.
++    void step() {
++        ++steps;
++        if (collector) collector(*this);
++    }
++    [[noreturn]] void raise() {
++        RaiseException(kLuaError, EXCEPTION_NONCONTINUABLE, 0, nullptr);
++        std::abort();
++    }
++    int slot(int i) const { return i < 0 ? static_cast<int>(stack.size()) + i : i - 1; }
++    Value& at(int i) {
++        static Value none;
++        none.type = Type::None;
++        const int index = slot(i);
++        return index < 0 || index >= static_cast<int>(stack.size()) ? none : stack[static_cast<std::size_t>(index)];
++    }
++    Table& tableAt(int i) {
++        if (at(i).type != Type::Table) unexpected("a table function without a table");
++        return *at(i).table;
++    }
++    static std::string keyText(const Value& v) {
++        if (v.type == Type::Number) return '[' + print(v) + ']';
++        if (v.type != Type::String) unexpected("a key");
++        return v.string;
++    }
++
++    // Runs `f` with `arguments` as Lua calls a C function: its own stack. True and its results, or false and `error`.
++    bool run(CFunc f, std::vector<Value> arguments, std::vector<Value>& results) {
++        std::vector<Value> outer = std::move(stack);
++        stack = std::move(arguments);
++        int count = 0;
++        const bool good = protectedCall(f, &state, count);
++        results.clear();
++        if (good) results.assign(stack.end() - count, stack.end());
++        stack = std::move(outer);
++        return good;
++    }
++
++    int Top() override { return static_cast<int>(stack.size()); }
++    void Push(int i) override {
++        Value copy = at(i);
++        stack.push_back(std::move(copy));
++    }
++    void Pop(int n = 1) override {
++        if (n < 0 || n > Top()) unexpected("Pop");
++        stack.resize(stack.size() - static_cast<std::size_t>(n));
++    }
++    void SetField(int i, const char* key) override {
++        step();
++        Table& table = tableAt(i);
++        table[key] = std::move(stack.back());
++        stack.pop_back();
++    }
++    void SetTable(int i) override {
++        step();
++        Table& table = tableAt(i);
++        table[keyText(at(-2))] = std::move(stack.back());
++        Pop(2);
++    }
++    void CreateTable() override {
++        step();
++        Value v;
++        v.type = Type::Table;
++        v.table = std::make_shared<Table>();
++        stack.push_back(std::move(v));
++    }
++    int PCall(int arguments, int results, int handler) override {
++        if (handler != 0) unexpected("PCall with a handler");
++        const auto base = stack.size() - static_cast<std::size_t>(arguments) - 1;
++        const CFunc f = stack[base].function;
++        if (stack[base].type != Type::Function) unexpected("PCall without a function");
++        std::vector<Value> given(std::make_move_iterator(stack.begin() + static_cast<std::ptrdiff_t>(base) + 1),
++                                 std::make_move_iterator(stack.end()));
++        stack.resize(base);
++        std::vector<Value> answers;
++        const bool good = run(f, std::move(given), answers);
++        if (!good) {
++            stack.push_back(text(error));
++            return 2;
++        }
++        if (results >= 0) answers.resize(static_cast<std::size_t>(results));
++        for (auto& v : answers) stack.push_back(std::move(v));
++        return 0;
++    }
++    void Insert(int i) override {
++        const int index = slot(i);
++        Value v = std::move(stack.back());
++        stack.pop_back();
++        stack.insert(stack.begin() + index, std::move(v));
++    }
++    void Remove(int i) override { stack.erase(stack.begin() + slot(i)); }
++    [[noreturn]] void ThrowError(const char* message) override {
++        error = message;
++        raise();
++    }
++    void CheckType(int i, int type) override {
++        if (at(i).type != type) ThrowError("bad argument (type)");
++    }
++    [[noreturn]] void ArgError(int i, const char* message) override {
++        char buffer[160];
++        std::snprintf(buffer, sizeof(buffer), "bad argument #%d (%s)", i, message);
++        ThrowError(buffer);
++    }
++    const char* GetString(int i = -1, unsigned int* length = nullptr) override {
++        if (at(i).type != Type::String) return nullptr;
++        if (length) *length = static_cast<unsigned int>(at(i).string.size());
++        return at(i).string.c_str();
++    }
++    double GetNumber(int i = -1) override { return at(i).number; }
++    bool GetBool(int i = -1) override { return at(i).boolean; }
++    void PushNil() override { stack.emplace_back(); }
++    void PushString(const char* v, unsigned int length = 0) override {
++        step();
++        stack.push_back(text(std::string(v, length ? length : std::strlen(v))));
++    }
++    void PushNumber(double v) override { stack.push_back(num(v)); }
++    void PushBool(bool v) override { stack.push_back(flag(v)); }
++    void PushCFunction(CFunc f) override {
++        step();
++        stack.push_back(func(f));
++    }
++    void PushSpecial(int which) override {
++        if (which != GarrysMod::Lua::SPECIAL_GLOB) unexpected("PushSpecial");
++        stack.push_back(globals);
++    }
++    bool IsType(int i, int type) override { return at(i).type == type; }
++    int GetType(int i) override { return at(i).type; }
++    const char* CheckString(int i = -1) override {
++        CheckType(i, Type::String);
++        return GetString(i);
++    }
++    double CheckNumber(int i = -1) override {
++        CheckType(i, Type::Number);
++        return at(i).number;
++    }
++    const Vector& GetVector(int i = -1) override { return at(i).vector; }
++    void PushVector(const Vector& v) override {
++        const Vector copy = v;
++        step();
++        stack.push_back(vec(copy.x, copy.y, copy.z));
++    }
++    void PushAngle(const QAngle& v) override {
++        const QAngle copy = v;
++        step();
++        stack.push_back(vec(copy.x, copy.y, copy.z));
++        stack.back().type = Type::Angle;
++    }
++    void SetState(lua_State*) override {}
++
++    void GetTable(int) override { unexpected("GetTable"); }
++    void GetField(int, const char*) override { unexpected("GetField"); }
++    void SetMetaTable(int) override { unexpected("SetMetaTable"); }
++    bool GetMetaTable(int) override { unexpected("GetMetaTable"); }
++    void Call(int, int) override { unexpected("Call"); }
++    int Equal(int, int) override { unexpected("Equal"); }
++    int RawEqual(int, int) override { unexpected("RawEqual"); }
++    int Next(int) override { unexpected("Next"); }
++    void* NewUserdata(unsigned int) override { unexpected("NewUserdata"); }
++    void RawGet(int) override { unexpected("RawGet"); }
++    void RawSet(int) override { unexpected("RawSet"); }
++    CFunc GetCFunction(int = -1) override { unexpected("GetCFunction"); }
++    void* GetUserdata(int = -1) override { unexpected("GetUserdata"); }
++    void PushCClosure(CFunc, int) override { unexpected("PushCClosure"); }
++    void PushUserdata(void*) override { unexpected("PushUserdata"); }
++    int ReferenceCreate() override { unexpected("ReferenceCreate"); }
++    void ReferenceFree(int) override { unexpected("ReferenceFree"); }
++    void ReferencePush(int) override { unexpected("ReferencePush"); }
++    const char* GetTypeName(int) override { unexpected("GetTypeName"); }
++    void CreateMetaTableType(const char*, int) override { unexpected("CreateMetaTableType"); }
++    int ObjLen(int = -1) override { unexpected("ObjLen"); }
++    const QAngle& GetAngle(int = -1) override { unexpected("GetAngle"); }
++    int CreateMetaTable(const char*) override { unexpected("CreateMetaTable"); }
++    bool PushMetaTable(int) override { unexpected("PushMetaTable"); }
++    void PushUserType(void*, int) override { unexpected("PushUserType"); }
++    void SetUserType(int, void*) override { unexpected("SetUserType"); }
++
++private:
++    static bool protectedCall(CFunc f, lua_State* state, int& count) {
++        __try {
++            count = f(state);
++            return true;
++        } __except (GetExceptionCode() == kLuaError ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
++            return false;
++        }
++    }
++};
++
++}  // namespace fake
+diff --git a/tests/map_reader_lua_test.cpp b/tests/map_reader_lua_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6907643419f43b9808ec1abc997c98efc296e63b
+--- /dev/null
++++ b/tests/map_reader_lua_test.cpp
+@@ -0,0 +1,414 @@
++// The native loader's security review of 2026-12-21 (ADR 0454): regression for source/map_reader_lua.cpp, the global
++// table RTXMapReader. Lua may run in any call that allocates while an answer is built. Here it does, at each of those
++// calls in turn: it unloads the map, loads another one, asks for another answer or raises an error. An answer is always
++// the whole answer of the map it began with, or an error; and every map is released, an error or not.
++//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG /DGMOD_USE_SOURCESDK /I <garrysmod_common>/include /I tests/sdk
++//      tests/map_reader_lua_test.cpp
++#include <cstddef>
++#include <cstdlib>
++#include <cstring>
++#include <limits>
++#include <new>
++
++// Every block of memory is counted. A map's blocks are overwritten when they are released and stay out of use until the
++// answer is checked, so that reading one after its release shows.
++namespace memory {
++struct alignas(16) Header {
++    std::size_t size;
++    bool map;
++};
++long long live = 0;
++bool loadingMap = false;
++constexpr int kKept = 1 << 14;
++Header* released[kKept];
++int releasedCount = 0;
++void forget() {
++    while (releasedCount) std::free(released[--releasedCount]);
++}
++}  // namespace memory
++void* operator new(std::size_t size) {
++    auto* header = static_cast<memory::Header*>(std::malloc(sizeof(memory::Header) + size));
++    if (!header) throw std::bad_alloc();
++    header->size = size;
++    header->map = memory::loadingMap;
++    ++memory::live;
++    return header + 1;
++}
++void operator delete(void* block) noexcept {
++    if (!block) return;
++    auto* header = static_cast<memory::Header*>(block) - 1;
++    --memory::live;
++    std::memset(block, 0xDD, header->size);
++    if (header->map && memory::releasedCount < memory::kKept) memory::released[memory::releasedCount++] = header;
++    else std::free(header);
++}
++void operator delete(void* block, std::size_t) noexcept { operator delete(block); }
++
++// The reader itself and the map its regression makes.
++#define main map_reader_regression
++#include "map_reader_test.cpp"
++#undef main
++#include "fake_lua.h"
++#include "../source/map_reader_lua.cpp"
++
++namespace {
++
++using fake::Value;
++
++fake::Lua* g_lua = nullptr;
++const std::vector<std::uint8_t>* g_file = nullptr;  // what reader() reads
++void (*g_onRead)() = nullptr;                       // called in each reader() call
++
++int reader(lua_State*) {
++    if (g_onRead) g_onRead();
++    const auto offset = static_cast<std::size_t>(g_lua->GetNumber(1));
++    const auto length = static_cast<std::size_t>(g_lua->GetNumber(2));
++    if (offset > g_file->size() || length > g_file->size() - offset) g_lua->PushNil();
++    else g_lua->PushString(reinterpret_cast<const char*>(g_file->data() + offset), static_cast<unsigned int>(length));
++    return 1;
++}
++
++// Another map: nearly every answer about it differs from sampleMap()'s, and it has no displacement.
++std::vector<std::uint8_t> otherMap() {
++    auto l = sampleLumps();
++    const std::string entities = "{\n\"classname\" \"worldspawn\"\n\"skyname\" \"sky_night_01\"\n}\n";
++    l.data[0].assign(entities.begin(), entities.end());
++    l.data[0].push_back(0);
++    std::memcpy(l.data[43].data(), "OTHER", 5);
++    for (unsigned lump : {26u, 33u, 48u}) l.data.erase(lump);
++    std::memset(l.data[7].data() + 12, 0xff, 2);         // the face's displacement: none
++    l.data[3][2] ^= 0x40;                                // a vertex moved
++    l.data[14][2] ^= 0x40;                               // the world's box
++    for (unsigned lump : {15u, 54u}) l.data[lump].resize(88);  // one light
++    l.data[10][32 + 4] = 1;                              // leaf 1's cluster
++    l.data[10][32 + 22] = 0;                             // leaf 1's faces: none
++    l.data[6][72 + 2] ^= 0x40;                           // a texture vector
++    l.data[4][20] = 1;                                   // what cluster 0 sees
++    std::memcpy(l.data[35].data() + 24 + 128, "other", 5);  // the second prop model's name
++    auto bytes = assemble(l);
++    bytes[rtxmap::kHeaderBytes - 4] = 78;                // the map's revision
++    const auto at = 8 + 35 * 16;
++    std::uint32_t game = 0;
++    std::memcpy(&game, bytes.data() + at, 4);
++    const std::uint32_t payload = game + 4 + 16;
++    std::memcpy(bytes.data() + game + 4 + 8, &payload, 4);
++    return bytes;
++}
++
++fake::CFunc function(const char* name) {
++    return g_lua->globals.table->at("RTXMapReader").table->at(name).function;
++}
++
++// A call as Lua makes it: the printed results, or "error: " and its text.
++std::string call(const char* name, const std::vector<Value>& arguments) {
++    std::vector<Value> results;
++    if (!g_lua->run(function(name), arguments, results)) return "error: " + g_lua->error;
++    std::string out;
++    for (const auto& v : results) out += fake::print(v) + ';';
++    return out;
++}
++
++std::string load(const std::vector<std::uint8_t>& file) {
++    const auto* before = g_file;
++    const bool nested = memory::loadingMap;
++    g_file = &file;
++    memory::loadingMap = true;
++    std::vector<Value> results;
++    const bool good = g_lua->run(function("Load"), {fake::num(static_cast<double>(file.size())), fake::func(reader)}, results);
++    memory::loadingMap = nested;
++    g_file = before;
++    if (!good) return "error: " + g_lua->error;
++    return fake::print(results.at(0)) + (results.size() > 1 ? ' ' + results[1].string : "");
++}
++
++struct Case {
++    const char* name;
++    std::vector<Value> arguments;
++};
++std::vector<Case> cases() {
++    using fake::flag;
++    using fake::num;
++    const Value low = fake::vec(-100, -100, -10), high = fake::vec(100, 100, 200), above = fake::vec(3, 5, 60);
++    return {
++        {"Header", {}},
++        {"Entities", {}},
++        {"Textures", {}},
++        {"Faces", {}},
++        {"Face", {num(0)}},
++        {"Face", {num(99)}},
++        {"FaceVertices", {num(0)}},
++        {"FaceVertices", {num(99)}},
++        {"TexInfo", {num(1)}},
++        {"TexInfo", {num(0.5)}},
++        {"Leafs", {}},
++        {"LeafFaces", {num(1)}},
++        {"LeafFaces", {num(3)}},
++        {"Models", {}},
++        {"StaticProps", {}},
++        {"StaticPropModels", {}},
++        {"WorldLights", {}},
++        {"WorldLights", {flag(true)}},
++        {"DispInfos", {}},
++        {"DispVerts", {}},
++        {"Displacement", {num(0)}},
++        {"Displacement", {num(1)}},
++        {"LeafAt", {above}},
++        {"LeafAt", {above, num(1)}},
++        {"ContentsAt", {above}},
++        {"LeafsInBox", {low, high}},
++        {"LeafsInBox", {low, high, num(9)}},
++        {"VisibleClusters", {num(0)}},
++        {"VisibleClusters", {num(0), flag(true)}},
++        {"VisibleClusters", {num(1e12)}},
++        {"Clusters", {}},
++        {"TraceFaces", {fake::vec(3, 5, 200), fake::vec(3, 5, -200)}},
++        {"TraceFaces", {fake::vec(3, 5, 200), fake::vec(3, 5, 300)}},
++        {"LeafDisplacements", {}},
++        {"BoxOutside", {low, high}},
++        {"WorldFaceBounds", {}},
++        {"WorldFaceBounds", {low, high}},
++        {"ModelBoxes", {fake::text("too short")}},
++    };
++}
++
++enum class Act { Unload, LoadOther, Again, Body, Error };
++const char* const kActs[] = {"Unload", "LoadOther", "Again", "Body", "Error"};
++const std::string kNoMap = "error: RTXMapReader: no map is loaded";
++
++struct Plan {
++    int step = 0;
++    Act act = Act::Unload;
++    const Case* asked = nullptr;
++    const std::vector<std::uint8_t>* other = nullptr;
++    std::string inner;
++} g_plan;
++
++// What Lua does at the planned call. The collector does not run inside a finalizer.
++void act() {
++    switch (g_plan.act) {
++    case Act::Unload: g_plan.inner = call("Unload", {}); break;
++    case Act::LoadOther: g_plan.inner = load(*g_plan.other); break;
++    case Act::Again: g_plan.inner = call(g_plan.asked->name, g_plan.asked->arguments); break;
++    case Act::Body: {
++        // The function that builds an answer, called by Lua itself.
++        std::vector<Value> none;
++        g_plan.inner = g_lua->run(RTXMapReader::runBody, {}, none) ? "built" : "error: " + g_lua->error;
++        break;
++    }
++    case Act::Error: break;
++    }
++}
++void collect(fake::Lua& lua) {
++    if (lua.steps != g_plan.step) return;
++    lua.collector = nullptr;
++    act();
++    lua.collector = collect;
++    if (g_plan.act == Act::Error) lua.ThrowError("a finalizer's error");
++}
++
++// call(), and whether it read memory that was gone.
++int readsGoneMemory(unsigned long code) {
++    return code == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH;
++}
++void callInto(std::string* out, const Case* c) { *out = call(c->name, c->arguments); }
++bool survives(std::string* out, const Case* c) {
++    __try {
++        callInto(out, c);
++        return true;
++    } __except (readsGoneMemory(GetExceptionCode())) {
++        return false;
++    }
++}
++
++int answers = 0;
++int wrong = 0;
++void expect(bool good, const Case& c, const char* what, const std::string& got) {
++    if (good) return;
++    ++failures;
++    if (++wrong <= 40)
++        std::printf("FAIL %s, %s at call %d: %s: %.120s\n", c.name, kActs[static_cast<int>(g_plan.act)], g_plan.step, what,
++                    got.c_str());
++}
++
++void everyAnswerAtEveryCall(const std::vector<std::uint8_t>& map, const std::vector<std::uint8_t>& other) {
++    const auto all = cases();
++    std::vector<std::string> ofMap, ofOther;
++    std::vector<int> steps;
++    CHECK(load(other) == "true");
++    for (const auto& c : all) ofOther.push_back(call(c.name, c.arguments));
++    CHECK(load(map) == "true");
++    int different = 0;
++    for (const auto& c : all) {
++        g_lua->steps = 0;
++        ofMap.push_back(call(c.name, c.arguments));
++        steps.push_back(g_lua->steps);
++        different += ofMap.back() != ofOther[ofMap.size() - 1];
++    }
++    CHECK(different > 20);  // so an answer from the wrong map shows
++    call("Unload", {});
++    memory::forget();
++    g_plan.other = &other;
++    for (std::size_t i = 0; i < all.size(); ++i) {
++        const auto& c = all[i];
++        g_plan.asked = &c;
++        for (int act = 0; act < 5; ++act) {
++            for (int step = 1; step <= steps[i]; ++step) {
++                g_plan.act = static_cast<Act>(act);
++                g_plan.step = step;
++                g_plan.inner.clear();
++                const auto empty = memory::live;
++                {
++                    CHECK(load(map) == "true");
++                    std::string got, inner;
++                    got.reserve(1 << 14);
++                    g_lua->error.reserve(256);
++                    const auto before = memory::live;
++                    g_lua->steps = 0;
++                    g_lua->collector = collect;
++                    const bool survived = survives(&got, &c);
++                    g_lua->collector = nullptr;
++                    ++answers;
++                    inner = std::move(g_plan.inner);
++                    g_plan.inner = std::string();
++                    if (!survived) {
++                        expect(false, c, "it read memory that was released", "");
++                        g_lua->stack.clear();
++                        call("Unload", {});
++                        memory::forget();
++                        continue;
++                    }
++                    switch (g_plan.act) {
++                    case Act::Unload:
++                        // Before the answer began, the map was gone; after that, the answer is complete.
++                        expect(got == ofMap[i] || (step == 1 && got == kNoMap), c, "the answer changed", got);
++                        expect(call("IsLoaded", {}) == "false;", c, "the map stayed", "");
++                        break;
++                    case Act::LoadOther:
++                        expect(inner == "true", c, "the other map did not load", inner);
++                        expect(got == ofMap[i] || (step == 1 && got == ofOther[i]), c, "the answer changed", got);
++                        expect(call(c.name, c.arguments) == ofOther[i], c, "the other map is not the loaded one", "");
++                        break;
++                    case Act::Again:
++                        expect(inner == ofMap[i], c, "the answer inside changed", inner);
++                        expect(got == ofMap[i], c, "the answer changed", got);
++                        break;
++                    case Act::Body:
++                        expect(inner.compare(0, 6, "error:") == 0, c, "the builder ran without an answer to build", inner);
++                        expect(got == ofMap[i], c, "the answer changed", got);
++                        break;
++                    case Act::Error:
++                        expect(got == "error: a finalizer's error", c, "the error was lost", got);
++                        expect(call(c.name, c.arguments) == ofMap[i], c, "the next answer changed", "");
++                        break;
++                    }
++                    if (g_plan.act == Act::Error || g_plan.act == Act::Body)
++                        expect(memory::live <= before + 2, c, "memory was not released",
++                               std::to_string(memory::live - before) + " blocks");
++                    call("Unload", {});
++                }
++                expect(memory::live == empty, c, "the map was not released", std::to_string(memory::live - empty) + " blocks");
++                memory::forget();
++            }
++        }
++    }
++}
++
++int g_reads = 0;
++void onRead() {
++    if (++g_reads != g_plan.step) return;
++    auto* const again = g_onRead;
++    g_onRead = nullptr;
++    act();
++    g_onRead = again;
++    if (g_plan.act == Act::Error) g_lua->ThrowError("the reader's error");
++}
++
++// The reader is Lua too: whatever it does to the loaded map, the map being read becomes the loaded one, or, after the
++// reader's own error, none is.
++void everyReadOfALoad(const std::vector<std::uint8_t>& map, const std::vector<std::uint8_t>& other) {
++    const Case entities{"Entities", {}};
++    CHECK(load(map) == "true");
++    const std::string ofMap = call("Entities", {});
++    g_reads = 0;
++    g_plan = {};
++    g_onRead = onRead;
++    CHECK(load(map) == "true");
++    const int reads = g_reads;
++    g_onRead = nullptr;
++    CHECK(reads > 5);
++    call("Unload", {});
++    memory::forget();
++    g_plan.other = &other;
++    for (const Act action : {Act::Unload, Act::LoadOther, Act::Error}) {
++        for (int read = 1; read <= reads; ++read) {
++            g_plan.act = action;
++            g_plan.step = read;
++            g_reads = 0;
++            const auto empty = memory::live;
++            {
++                CHECK(load(other) == "true");
++                g_onRead = onRead;
++                const std::string got = load(map);
++                g_onRead = nullptr;
++                ++answers;
++                g_plan.inner = std::string();
++                if (action == Act::Error) {
++                    expect(got == "false reading the map failed: the reader's error", entities, "Load's answer changed", got);
++                    expect(call("IsLoaded", {}) == "false;", entities, "a map stayed", "");
++                } else {
++                    expect(got == "true" && call("Entities", {}) == ofMap, entities, "Load took another map", got);
++                }
++                call("Unload", {});
++            }
++            expect(memory::live == empty, entities, "Load kept memory", std::to_string(memory::live - empty) + " blocks");
++            memory::forget();
++        }
++    }
++}
++
++void theRest(const std::vector<std::uint8_t>& map) {
++    CHECK(call("Entities", {}) == kNoMap);
++    CHECK(call("Clusters", {}) == kNoMap);
++    CHECK(call("LeafAt", {fake::vec(0, 0, 0)}) == kNoMap);
++    CHECK(call("IsLoaded", {}) == "false;");
++    CHECK(load(map) == "true");
++    CHECK(call("IsLoaded", {}) == "true;");
++    // An argument's error names the argument, whether the function or the map refuses it.
++    CHECK(call("FaceVertices", {fake::num(1)}) == "error: bad argument #1 (index out of range)");
++    CHECK(call("FaceVertices", {fake::num(-1)}) == "error: bad argument #1 (index out of range)");
++    CHECK(call("LeafFaces", {fake::num(3)}) == "error: bad argument #1 (index out of range)");
++    CHECK(call("LeafsInBox", {fake::vec(0, 0, 0), fake::vec(1, 1, 1), fake::num(9)}) ==
++          "error: bad argument #3 (index out of range)");
++    CHECK(call("LeafAt", {fake::vec(0, 0, 0), fake::num(9)}) == "error: bad argument #2 (index out of range)");
++    CHECK(call("LeafAt", {fake::vec(std::numeric_limits<float>::infinity(), 0, 0)}) == "error: bad argument #1 (the vector is not finite)");
++    // A load that fails leaves no map: the previous one went first.
++    auto truncated = map;
++    truncated.resize(rtxmap::kHeaderBytes + 8);
++    CHECK(load(truncated).compare(0, 6, "false ") == 0);
++    CHECK(call("IsLoaded", {}) == "false;");
++    CHECK(load(map) == "true");
++    CHECK(load(std::vector<std::uint8_t>(16)) == "false the map file's size is out of range");
++    CHECK(call("IsLoaded", {}) == "false;");
++    memory::forget();
++}
++
++}  // namespace
++
++int main() {
++    if (map_reader_regression() != 0) return 1;
++    fake::Lua lua;
++    g_lua = &lua;
++    RTXMapReader::RegisterLua(&lua);
++    CHECK(lua.stack.empty());
++    const auto map = sampleMap(), other = otherMap();
++    theRest(map);
++    everyAnswerAtEveryCall(map, other);
++    everyReadOfALoad(map, other);
++    if (failures) {
++        std::printf("FAIL map reader in Lua: %d checks\n", failures);
++        return 1;
++    }
++    std::printf("PASS map reader in Lua: %d answers with Lua running inside, each whole or an error, every map released\n",
++                answers);
++    return 0;
++}
+diff --git a/tests/open_fixture/host.cpp b/tests/open_fixture/host.cpp
+index 3d147eb8ce86dddb72190f74a93e0138f3758997..c368229288c684354b3fe6dc1a90b03db8196c01 100644
+--- a/tests/open_fixture/host.cpp
++++ b/tests/open_fixture/host.cpp
+@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
+ #ifdef NL_TEST_HOOKS
+     optionalOpen = argc == 6;
+     if (optionalOpen && (std::strcmp(argv[4], "lifetime") == 0 || std::strcmp(argv[4], "flag") == 0 || std::strcmp(argv[4], "neighbor") == 0 || std::strcmp(argv[4], "privacy") == 0 ||
+-        std::strcmp(argv[4], "restore") == 0 || std::strcmp(argv[4], "owner") == 0 || std::strcmp(argv[4], "surface") == 0 ||
++        std::strcmp(argv[4], "restore") == 0 || std::strcmp(argv[4], "owner") == 0 || std::strcmp(argv[4], "surface") == 0 || std::strcmp(argv[4], "reenter") == 0 ||
+         std::strcmp(argv[4], "repeat") == 0 || std::strcmp(argv[4], "cleanup") == 0)) {
+         try { return behavior::run(argv); }
+         catch (const std::exception& e) { std::fprintf(stderr, "%s\n",e.what()); return 47; }
+diff --git a/tests/open_fixture/optional_behavior.h b/tests/open_fixture/optional_behavior.h
+index 1181e2f88fb5ee0df2ce92734ffdd981c0139329..62554247f9b0f3cf027ad517237e4586e165b5b9 100644
+--- a/tests/open_fixture/optional_behavior.h
++++ b/tests/open_fixture/optional_behavior.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ // Included by the GPL module-open host only. Exercise registered Lua callbacks
+ // from the actual DLLs with local, deterministic providers and a small Lua stack.
++#include <functional>
+ #include <map>
+ #include <memory>
+ #include <stdexcept>
+@@ -42,6 +43,8 @@ struct Realm {
+     V globals=V::table();
+     bool rawOnly=false;
+     std::string setting;
++    std::function<void()> inside;  // what RemixConfig.SetConfigVariable, a Lua function, does first; once
++    int applied=0;                 // how often it was called
+     V& at(int i) {
+         if(i==GarrysMod::Lua::INDEX_GLOBAL) return globals;
+         return stack.at(i<0 ? stack.size()+i : static_cast<size_t>(i-1));
+@@ -84,7 +87,13 @@ struct Realm {
+     static int setConfig(lua_State*) {return 0;}
+     static int pcall(Realm* r,int args,int results,int) {
+         check(args==2 && results==1 && r->at(-3).fn==&setConfig,"unexpected Lua protected call");
+-        r->setting=r->at(-1).text;pop(r,3);flag(r,true);return 0;
++        if(r->inside) {
++            auto action=std::move(r->inside);r->inside=nullptr;
++            auto outer=std::move(r->stack);r->stack.clear();
++            action();
++            r->stack=std::move(outer);
++        }
++        ++r->applied;r->setting=r->at(-1).text;pop(r,3);flag(r,true);return 0;
+     }
+     Realm() : table(methods.data()), stateptr(&state) {
+         methods.fill(reinterpret_cast<const void*>(&UnexpectedCall));
+@@ -165,6 +174,40 @@ inline int run(char** argv) {
+                 close(&other.state);check(lua.setting=="changed","foreign close restored the override");
+             }
+             close(&lua.state);check(lua.setting=="baseline","matching owner failed to restore on native close");
++        } else if(scenario=="reenter") {
++            // RemixConfig is Lua: it may come back into the module and change its list of options while one is set or
++            // restored (the native loader's ADR 0454).
++            auto set=[&](const std::string& key,const char* value) {
++                return yes(lua.call(remix,"SetConfig",{V::str(key),V::str(value),V::str("baseline")}));
++            };
++            auto last=[&](const char* key) {return lua.call(remix,"SessionConfig",{V::str(key)}).at(0).get("last_set_value").text;};
++            auto count=[&] {
++                const auto all=lua.call(remix,"Overrides").at(0);int n=0;
++                while(all.get("#"+std::to_string(n+1)).type==Type::Table)++n;
++                return n;
++            };
++            check(set("rtx.first","one") && last("rtx.first")=="one","first override");
++            lua.inside=[&] {for(int i=0;i<64;++i)check(set("rtx.inside"+std::to_string(i),"x"),"an override set inside");};
++            check(set("rtx.first","two"),"an override around others");
++            check(last("rtx.first")=="two" && count()==65,"the list lost a value while it grew");
++            lua.inside=[&] {
++                for(int i=0;i<60;++i)
++                    check(yes(lua.call(remix,"RestoreConfig",{V::str("rtx.inside"+std::to_string(i))})),"a restore inside");
++            };
++            check(yes(lua.call(remix,"RestoreConfig",{V::str("rtx.first")})) && lua.setting=="baseline","a restore around others");
++            check(last("rtx.first").empty() && last("rtx.inside63")=="x" && count()==4,"the list lost another entry than the restored");
++            // Not one line of plain text: refused, and not recorded.
++            for(const char* value : {"a\nb","a\rb","a\tb","a\"b"}) check(!set("rtx.plain",value),"a value of more than one plain line");
++            check(count()==4,"a refused value was recorded");
++            // Close restores what is left, each once, whatever Lua asks for in the middle of it. It takes nothing new.
++            const int before=lua.applied;
++            lua.inside=[&] {
++                check(!set("rtx.late","x"),"an override set during the close");
++                lua.call(remix,"RestoreConfig",{V::str("rtx.inside61")});
++                lua.call(debug,"RestoreAll");
++            };
++            close(&lua.state);
++            check(lua.setting=="baseline" && lua.applied-before==4,"close did not restore each override once");
+         } else check(false,"unknown debug case");
+     } else {
+         auto water=lua.globals.get("RTXWaterNative");
+diff --git a/tests/remix_option_policy_test.cpp b/tests/remix_option_policy_test.cpp
+index 564ef917937dc0579ab6f92af77bb3cd1e22e9fe..2d6a11d154bc2d73caac14803a872d48a3052de3 100644
+--- a/tests/remix_option_policy_test.cpp
++++ b/tests/remix_option_policy_test.cpp
+@@ -1,13 +1,16 @@
+-// GPL-2.0. The native loader's review of 2026-11-16 (finding 2): regression for source/remix_option_policy.h,
+-// the Remix options RemixConfig.SetConfigVariable takes from Lua. Compiles alone (no SDK):
++// GPL-2.0. The native loader's review of 2026-11-16 (finding 2) and its security review of 2026-12-21 (ADR 0454):
++// regression for source/remix_option_policy.h, the Remix options and values RemixConfig takes from Lua. Compiles
++// alone (no SDK):
+ //   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG tests/remix_option_policy_test.cpp
+-// "remix_option_policy_test --verdicts <file>" prints "allow <name>" or "refuse <name>" for each option name in
+-// the file (one a line): the loader's gate hands it every option the RTX package's Lua sets.
++// "remix_option_policy_test --verdicts <file>" prints "allow <name>" or "refuse <name>" for each line of the file,
++// "<name>" or "<name>=<value>": the loader's gate hands it every option the RTX package's Lua sets, with the value
++// where its data names one.
+ #include <cassert>
+ #include <cstdio>
+ #include <fstream>
+ #include <iostream>
+ #include <string>
++#include <vector>
+ #include "../source/remix_option_policy.h"
+ 
+ namespace {
+@@ -119,6 +122,85 @@ const RuntimeOption kRuntimeOptions[] = {
+     {"rtx.rayPortalModelTextureHashes", Expect::Refused},
+ };
+ 
++// The text options the package's Lua sets: values of the form each takes, as the package and the Remix menu write them,
++// and values of any other form.
++struct TextOption {
++    const char* name;
++    std::vector<const char*> good, bad;
++};
++const std::vector<TextOption> kTextOptions = {
++    {"rtx.legacyEmissiveColorsString",
++     {"", "A1B2C3D4E5F60718:1.000000,0.500000,0.250000",
++      "A1B2C3D4E5F60718:1.000000,0.500000,0.250000;0000000000000001:0.1,0.2,0.3", "0x1:1,1,1; 0x2: .5, 0.5 ,1.",
++      "a1:0,0,0;"},
++     {"1", "A1B2C3D4E5F60718", "A1:1,1", "A1:1,1,1,1", "A1:1,1,x", ":1,1,1", "A1:,,", "A1:1;1;1", "zz:1,1,1",
++      "12345678901234567:1,1,1", "A1:1,1,1,A2:1,1,1", "A1=1,1,1", "0x1=0x2", "A1:1,1,1 = 1", "A1:1e9,1,1",
++      "A1:--1,1,1", "A1:1.1.1,1,1"}},
++    {"rtx.legacyEmissiveIntensitiesString",
++     {"", "A1B2C3D4E5F60718:2.000000", "A1B2C3D4E5F60718:2.000000,0000000000000001:1.000000", "0x1:5, 0x2:0.1"},
++     {"1", "A1", "A1:", ":1", "A1:x", "A1:1;A2:1", "A1:1:1", "A1:1,1", "zz:1", "0x1=0x2", "A1:1 = 1", "A1:nan"}},
++    {"rtx.gmod.eyeWhiteAliases",
++     {"", "0x0000000000000001=0x0000000000000002",
++      "0x0000000000000001=0x0000000000000002,0x0000000000000003=0x0000000000000004"},
++     {"1", "0x1", "0x1=", "=0x2", "0x1=0x2=0x3", "0x1:0x2", "0x1=zz", "0x1=0x2;0x3=0x4", "0x1=0x12345678901234567"}},
++};
++
++void TextOptions() {
++    for (const auto& option : kTextOptions) {
++        assert(RemixOptionPolicy::TextRule(option.name) && !RemixOptionPolicy::HashList(option.name));
++        for (const char* value : option.good) assert(May(option.name, value) && "the form the option takes");
++        for (const char* value : option.bad) assert(!May(option.name, value) && "no other form");
++        for (const char* value : {"..\\..\\x.dds", "C:x.dds", "\\\\host\\share\\x", "x", "a b", "True"})
++            assert(!May(option.name, value) && "text Lua sets names no file");
++    }
++    // The longest the package sends: 1992 eye textures.
++    std::string pairs;
++    for (int i = 0; i < 1992; ++i) {
++        char item[48];
++        std::snprintf(item, sizeof(item), "%s0x%016X=0x%016X", i ? "," : "", i * 2 + 1, i * 2 + 2);
++        pairs += item;
++    }
++    assert(May("rtx.gmod.eyeWhiteAliases", pairs));
++}
++
++// A value is one line of plain text for every option but the hash lists, which take only hashes, commas and white
++// space.
++void OneLine() {
++    struct Case {
++        const char* name;
++        const char* value;
++    };
++    int refused = 0;
++    for (const Case& c : {Case{"rtx.skyBrightness", "1.5"}, Case{"rtx.atmosphere.moon0.color", "0.11, 0.12, 0.135"},
++                          Case{"rtx.enableRaytracing", "True"}, Case{"rtx.upscaler", "DLSS"}, Case{"rtx.denoiser", "RR"},
++                          Case{"rtx.reflectionUpscaler", "DLSS"}, Case{"rtx.ignoreTextures", "0x1, 0x2"},
++                          Case{"rtx.gmod.particleTexturesForSession", "0x1,0x2"},
++                          Case{"rtx.legacyEmissiveColorsString", "A1:1,1,1;A2:1,1,1"},
++                          Case{"rtx.legacyEmissiveIntensitiesString", "A1:1,A2:1"},
++                          Case{"rtx.gmod.eyeWhiteAliases", "0x1=0x2,0x3=0x4"}}) {
++        const std::string value = c.value;
++        assert(May(c.name, value));
++        for (int byte = 0; byte < 256; ++byte) {
++            if (byte >= 0x20 && byte != 0x7F && byte != '"') continue;
++            const bool white = byte == '\t' || byte == '\r' || byte == '\n';
++            if (white && RemixOptionPolicy::HashList(c.name)) continue;
++            for (size_t at = 0; at <= value.size(); ++at) {
++                std::string changed = value;
++                changed.insert(at, 1, static_cast<char>(byte));
++                std::string why;
++                assert(!RemixOptionPolicy::LuaMaySet(c.name, changed, &why) && !why.empty());
++                ++refused;
++            }
++        }
++        // Nor does a name carry one, or anything else no option name has.
++        for (const char* extra : {"\n", "\r", "\t", " ", "\"", "=", "#", "[", "\x7F"}) {
++            assert(!May(std::string(c.name) + extra, value) && !May(extra + std::string(c.name), value));
++            assert(!May(std::string("rtx.") + extra + std::string(c.name).substr(4), value));
++        }
++    }
++    assert(refused > 1000);
++}
++
+ void RuntimeOptions() {
+     for (const auto& option : kRuntimeOptions) {
+         switch (option.expect) {
+@@ -131,14 +213,14 @@ void RuntimeOptions() {
+                    May(option.name, "") && !May(option.name, "zz") && !May(option.name, "0x1, x") &&
+                    "a hash list Lua sets takes hashes only");
+             break;
+-        case Expect::Text:
+-            assert(!RemixOptionPolicy::HashList(option.name) &&
+-                   May(option.name, "0x0000000000000001=0x0000000000000002") &&
+-                   May(option.name, "A1B2C3D4E5F60718:1.000000,0.500000,0.250000") &&
+-                   !May(option.name, "..\\..\\x.dds") && !May(option.name, "C:x.dds") &&
+-                   !May(option.name, "\\\\host\\share\\x") && "text Lua sets names no file");
++        case Expect::Text: {
++            bool tested = false;
++            for (const auto& text : kTextOptions) tested = tested || std::string(text.name) == option.name;
++            assert(tested && RemixOptionPolicy::TextRule(option.name) &&
++                   "text Lua sets has a rule of its own, tested above");
+             break;
+         }
++        }
+     }
+ }
+ 
+@@ -208,8 +290,8 @@ void TheShippedOptions() {
+           "rtx.fallbackLightMode", "rtx.volumetrics.froxelMaxDistanceMeters", "rtx.atmosphere.cloudLayer2CoverageMean",
+           // RemixConfig's shortcuts and the atmosphere bindings
+           "rtx.enableRaytracing", "rtx.renderResolutionScale", "rtx.defaultToAdvancedUI"})
+-        assert(RemixOptionPolicy::Allowed(key) && !RemixOptionPolicy::Refused(key) && May(key, "1") &&
+-               "what the package's Lua sets stays settable");
++        assert(RemixOptionPolicy::Allowed(key) && !RemixOptionPolicy::Refused(key) &&
++               May(key, RemixOptionPolicy::TextRule(key) ? "" : "1") && "what the package's Lua sets stays settable");
+     // The values the package sends.
+     assert(May("rtx.atmosphere.moon0.color", "0.11, 0.12, 0.135"));
+     assert(May("rtx.volumetrics.transmittanceColor", "0.93, 0.97, 0.997"));
+@@ -231,10 +313,10 @@ void Values() {
+         assert(May("rtx.skyBrightness", value));
+     for (const char* value : {"", "0x1", "0x00000000DEADBEEF", "deadbeef", "DEADBEEF, 0xabc", " 0x1 ,, 0x2 ",
+                               "-0x35d7392325ed05a9", "0x41C11B59983BC9E7, -0x35D7392325ED05A9", "41C11B59983BC9E7",
+-                              "0XAB", "\t0x1\r\n"})
++                              "0XAB", "\t0x1\r\n", "0x1,\t0x2"})
+         assert(RemixOptionPolicy::HashListValue(value) && May("rtx.ignoreTextures", value));
+     for (const char* value : {"zz", "0x", "-", "0x1g", "0x12345678901234567", "1 2", "0x1;0x2", "+0x1", "--0x1",
+-                              "0x-1", "0x1, -", "C:x"})
++                              "0x-1", "0x1, -", "C:x", "0x1\nrtx.x = 1", "0x1\n0x2", "0x1\n= 1", "0x1,\"0x2\"", "0x1\x01"})
+         assert(!May("rtx.ignoreTextures", value) && "a hash list takes hashes only");
+     // Sizes: the companion's longest lists fit; a name over 256 bytes or a value over 1 MiB does not.
+     std::string list;
+@@ -262,7 +344,11 @@ int Verdicts(const char* path) {
+     while (std::getline(in, line)) {
+         if (!line.empty() && line.back() == '\r') line.pop_back();
+         if (line.empty()) continue;
+-        std::cout << (RemixOptionPolicy::LuaMaySet(line, "1") ? "allow " : "refuse ") << line << '\n';
++        const size_t equals = line.find('=');
++        const std::string name = line.substr(0, equals);
++        const std::string value = equals != std::string::npos ? line.substr(equals + 1)
++                                  : RemixOptionPolicy::TextRule(name) ? "" : "1";
++        std::cout << (RemixOptionPolicy::LuaMaySet(name, value) ? "allow " : "refuse ") << line << '\n';
+     }
+     return 0;
+ }
+@@ -272,12 +358,14 @@ int Verdicts(const char* path) {
+ int main(int argc, char** argv) {
+     if (argc == 3 && std::string(argv[1]) == "--verdicts") return Verdicts(argv[2]);
+     RuntimeOptions();
++    TextOptions();
++    OneLine();
+     TheReviewsList();
+     TheShippedOptions();
+     Values();
+     std::cout << "PASS remix option policy: " << sizeof(kRuntimeOptions) / sizeof(kRuntimeOptions[0])
+-              << " text, key and hash options of the runtime (allowed lists take hashes only, allowed text no paths), "
+-                 "the review's list kept from Lua whatever its spelling, what the package's Lua sets still settable, "
+-                 "path values, hash items and sizes\n";
++              << " text, key and hash options of the runtime (allowed lists take hashes only, each allowed text its own "
++                 "form), one line of plain text for every value, the review's list kept from Lua whatever its spelling, "
++                 "what the package's Lua sets still settable, path values, hash items and sizes\n";
+     return 0;
+ }
+diff --git a/tests/sdk/mathlib/vector.h b/tests/sdk/mathlib/vector.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4da30f37ea67f1926776894d7112f8faa42b088
+--- /dev/null
++++ b/tests/sdk/mathlib/vector.h
+@@ -0,0 +1,13 @@
++// What source/map_reader_lua.cpp uses of the Source SDK's vectors, for tests/map_reader_lua_test.cpp only.
++#pragma once
++
++struct Vector {
++    float x = 0, y = 0, z = 0;
++    Vector() = default;
++    Vector(float X, float Y, float Z) : x(X), y(Y), z(Z) {}
++};
++struct QAngle {
++    float x = 0, y = 0, z = 0;
++    QAngle() = default;
++    QAngle(float X, float Y, float Z) : x(X), y(Y), z(Z) {}
++};
+diff --git a/tests/sdk/tier1/lzmaDecoder.h b/tests/sdk/tier1/lzmaDecoder.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..29ffc0dca78cf1fdf6418cd28383f56eacec0f96
+--- /dev/null
++++ b/tests/sdk/tier1/lzmaDecoder.h
+@@ -0,0 +1,9 @@
++// The Source SDK's LZMA decoder's interface, for tests/map_reader_lua_test.cpp only: its map has no compressed lump.
++#pragma once
++
++class CLZMA {
++public:
++    bool IsCompressed(unsigned char*) { return false; }
++    unsigned int GetActualSize(unsigned char*) { return 0; }
++    unsigned int Uncompress(unsigned char*, unsigned char*) { return 0; }
++};

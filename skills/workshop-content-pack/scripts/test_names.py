@@ -161,6 +161,20 @@ class PackerTests(unittest.TestCase):
                 self.assertIn(label, err)
                 self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_mmdhl_pack_keep_title_lets_the_users_title_through(self):
+        argv = [str(self.root / "no-cache"), "deadbeef", str(self.root / "mmdhl_chisa"), "Wuthering Waves", "Chisa",
+                "SheepyLord", str(self.root / "d.txt")]
+        code, err = run(mmdhl_pack.main, argv)
+        self.assertEqual(code, 1)
+        self.assertIn("title 'Wuthering Waves'", err)
+        code, err = run(mmdhl_pack.main, argv + ["--keep-title"])
+        self.assertEqual(code, 1)
+        self.assertIn("has no assets folder", err)
+        # Only the title: a tagged item name is still refused.
+        code, err = run(mmdhl_pack.main, argv + ["--keep-title", "--item", "cafebabe=Alf 合体7"])
+        self.assertEqual(code, 1)
+        self.assertIn("--item cafebabe name", err)
+
     def test_mmdhl_pack_clean_names_reach_the_next_check(self):
         code, err = run(mmdhl_pack.main, [str(self.root / "no-cache"), "deadbeef", str(self.root / "mmdhl_chisa"),
                                           "Chisa (Model Hotloader + RTX PBR)", "Chisa", "SheepyLord",
@@ -208,6 +222,25 @@ class CheckPackTests(unittest.TestCase):
         r, out = self.report("Chisa")
         self.assertEqual(r.errors, 0)
         self.assertIn("plain ASCII display name", out)
+
+    def test_keep_title_turns_a_tagged_package_title_into_a_warning(self):
+        with tempfile.TemporaryDirectory(prefix="test-names-") as folder:
+            pid = "0" * 32
+            packages = Path(folder) / "data_static" / "mmdhl" / "packages"
+            packages.mkdir(parents=True)
+            (packages / (pid + ".json")).write_text(json.dumps({
+                "format": "mmdhl-package", "version": 1, "id": pid, "title": "Wuthering Waves", "install": "workshop",
+                "items": [self.item("Chisa")], "files": {}}), encoding="utf-8")
+            counts = []
+            for keep_title in (False, True):
+                r = check_pack.Report()
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    check_pack.check_hotloader(r, folder, False, (), keep_title)
+                counts.append((r.errors, r.warnings, out.getvalue()))
+        (errors, _, text), (kept_errors, _, kept_text) = counts
+        self.assertIn("game tag 'wuthering waves'", text)
+        self.assertEqual(errors - kept_errors, 1, text + kept_text)
+        self.assertIn("kept as the user chose (--keep-title)", kept_text)
 
     def test_folders_and_package_id(self):
         r = check_pack.Report()

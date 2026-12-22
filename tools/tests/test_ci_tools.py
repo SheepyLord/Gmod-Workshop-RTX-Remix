@@ -307,6 +307,10 @@ class CiToolTests(unittest.TestCase):
                 # And rigid-groups' before the twenty-fifth (ADR 0401).
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), 'f7570aba6037c7a0e1404263413c97a9702f1364')
+            if Path(patch).name == 'lua-safety.patch':
+                # And rigid-hardware's before the twenty-sixth (ADR 0454).
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), 'e3480b603c39a57c2036cfbfa421c019aeb21745')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

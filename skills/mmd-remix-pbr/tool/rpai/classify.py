@@ -22,11 +22,10 @@ from dataclasses import dataclass
 # broad shading painted into the albedo that is removed (compose.delight);
 # original (optional): leave these texels as Remix renders them by default (a
 # texture made only of such classes gets no override at all); aniso (optional,
-# 0 when absent): Remix anisotropy, -1..1, written as an anisotropy texture.
-# Remix's tangent follows the texture's U axis, so on a leg unwrapped with V
-# down the leg (Guinaifen's stockings) a negative value stretches highlights
-# along the leg, the nylon streak; positive widens them around it (in-game
-# probe at +-0.7, 2026-10-25). f0 (optional, 0 when absent): lift the class's
+# 0 when absent): Remix anisotropy, -1..1, written as an anisotropy texture. It
+# does nothing today: the runtime reads no such input, only a constant
+# inputs:anisotropy, 0..1 (rtx_material_data.h, looked up 2026-12-22 in every
+# build there was). f0 (optional, 0 when absent): lift the class's
 # median linear luminance on the mesh to this reflectance (compose.lift_reflectance);
 # opt-in. On Robin's import (2026-10-26) f0 0.74 brought satin gold to -10%..+4% of the
 # original brightness (satin alone -12%..-25%), with a paler halo.
@@ -85,6 +84,17 @@ CLASSES: dict[str, dict[str, float]] = {
     "eye":       {"rough": 0.06, "rough_ai": 0.0, "metal": 0.0, "normal": 0.0, "height": 0.0, "emissive": 0.04},
     "highlight": {"rough": 0.50, "rough_ai": 0.0, "metal": 0.0, "normal": 0.0, "height": 0.0, "emissive": 0.6},
 }
+
+# Every key a class can carry, above or in a settings file (tool README, "Tuning"). The composer looks keys up by name,
+# so one that is not here is read by nobody: config.check_settings refuses it. A new key joins this list.
+CLASS_KEYS = (
+    "rough", "rough_ai", "metal", "normal", "height", "emissive", "delight", "original", "aniso", "f0",
+    "sss", "sss_radius",  # subsurface scattering, on request only
+    # over a game's own maps: levels, contrast and a floor for its roughness
+    "rough_max", "rough_own", "rough_level", "rough_gain", "rough_min",
+    # fabric detail and a game's fine prints
+    "normal_ai", "grain", "grain_scale", "weave", "weave_period", "weave_rough", "pattern", "pattern_rough",
+)
 
 # Rasterisation order: a later class wins where two materials share texels.
 PRIORITY = ["default", "cloth", "stockings", "leather", "rubber", "hair", "skin", "mouth", "face", "lash", "nail",

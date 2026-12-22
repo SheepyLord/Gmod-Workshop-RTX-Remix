@@ -188,6 +188,17 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   and every bone below it, and a scale of 0 hides it instead of stopping the frame's later characters (`source/bone-tools.patch`); **Pose
   bones…** in the context menu (`mmd_hotloader/lua/mmdhl/bone_pose.lua`) poses the PMX bones the carrier does not
   drive, the bones below a posed bone following it (hair and clothing held out of the physics).
+- **2026-12-21, Proton** (GitHub issues 33 and 48; [report](../../docs/handover/proton-hotloader-report.md),
+  [ADR 0379](../../docs/decisions/0379-garrys-mod-under-proton.md)): Wine and Proton have no Compression API, so the
+  game ended at every map's start (`unimplemented function Cabinet.dll.40`). Under Wine the natives now read packed
+  models with the portable XPRESS Huffman decoder and store new blocks raw. On Windows every block still goes through
+  Windows' API (`source/proton-compression.patch`; the test `windows_packed_models` checks both).
+- **2026-12-21, nothing held while Lua may run** (the security review of that day;
+  [report](../../docs/handover/security-fixes-report.md),
+  [ADR 0454](../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)): poses are read without
+  metamethods, nothing is pushed while a lock is held, and a character, a map's characters or a preview that Lua takes
+  away while they are drawn (a material's proxies are Lua) are freed when the draw ends (`source/lua-safety.patch`; the
+  test `draw_scope`).
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 

@@ -23,8 +23,16 @@ For an emissive map it writes `float inputs:emissive_adaptive_intensity` beside 
 input, and `0` writes an explicit opt-out. `check_adaptive_intensity` rejects values outside the
 runtime's finite 0..65504 range. Adaptive values use nine significant digits.
 
-`write_model_layer` accepts `(hash, maps, fallback[, subsurface[, adaptive]])` tuples; the old
-three/four-field tuples still work. The publisher decides which maps carry eye classes and
+`write_model_layer` accepts `(hash, maps, fallback[, subsurface[, adaptive[, alpha]]])` tuples; the old
+three/four-field tuples still work.
+
+`alpha_inputs(alpha)` turns a texture's `alpha` setting into the opaque material's transparency inputs:
+`use_legacy_alpha_state = 0` (the material no longer takes the game's D3D9 blend and alpha-test state),
+`blend_enabled`, `blend_type` (`BLEND_TYPES`: `alpha` 0 ... `reverse_color` 10), `alpha_test_type`
+(`ALPHA_TESTS`: `never` 0 ... `always` 7, default `always`) and an optional `alpha_test_reference_value`
+(0-1). The enum values are the runtime's `surface_shared.h`; it reads enums as integers and the reference
+as a 0-1 float. A bad setting raises `ValueError`. With subsurface scattering (which forces the material
+opaque) the setting is not written. The publisher decides which maps carry eye classes and
 calculates the final adaptive value; this writer does not infer classes from texture filenames.
 
 ## Side effects

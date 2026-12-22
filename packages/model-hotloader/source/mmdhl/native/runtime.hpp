@@ -524,6 +524,18 @@ public:
  ~WorldScope();
 };
 void shutdownWorld();
+// While one of these lives, an instance or a world that is taken away on its thread is kept, and freed when the
+// outermost one ends. Drawing can run Lua (a material's proxies are called at its first use and at every bind), and
+// that Lua may remove the character being drawn or close its preview (the native loader's ADR 0454).
+class DrawScope {
+public:
+ DrawScope();
+ ~DrawScope();
+ DrawScope(const DrawScope&)=delete;
+ DrawScope& operator=(const DrawScope&)=delete;
+};
+// Frees a world of a preview or an editor: now, or when the draw that is running ends.
+void retireWorld(std::unique_ptr<World> gone);
 void acquireRuntimeRealm(bool server);void releaseRuntimeRealm(bool server);
 // True while the server realm's module is loaded in this process (single player or listen host).
 bool localServerRealm();

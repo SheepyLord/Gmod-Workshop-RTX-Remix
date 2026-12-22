@@ -12,13 +12,19 @@ import it. Needs `xxhash` (the system Python has it); the rest is the standard l
 | `load_cache(path)`, `save_cache(path, cache)` | the cache as one JSON file (written atomically) |
 | `Vtf(blob)` | header facts: size, flags, frames, faces, format, mip count, where the high-res data starts (7.0-7.5 layouts, the 7.3+ resource table) |
 
+A legacy `_legacy.bin` is 5 property bytes, an 8-byte size and an LZMA stream without an end marker:
+`lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(data)` gives the `.gma` inside it. Unpack it this way before
+`tools\gmapack\gmapack.py list`, which refuses these files ("LZMA output exceeds its declared size", 15 of 15 tried on
+2026-12-21).
+
 ## What is hashed
 
 The runtime hashes the CPU copy of the top mip as the game uploaded it (`HashTextureData`, `d3d9_texture_hash.h`):
 XXH64 with seed 0 when `rtx.useObsoleteHashOnTextureUpload` is True, which the RTX package's classic defaults set,
-otherwise XXH3-64, Remix's default. Block-compressed VTFs (DXT1, DXT3, DXT5, DXT1 with one-bit alpha) go up as
-stored. Uncompressed ones are converted by the game first; where the layout is not certain the module returns
-several candidates, all hashed both ways:
+otherwise XXH3-64, Remix's default. The top mip is the VTF's own only at GMod's Texture Detail High, or for a texture
+with the `NOLOD` flag. Block-compressed VTFs (DXT1, DXT3, DXT5, DXT1 with one-bit alpha) go up as stored. Uncompressed
+ones are converted by the game first; where the layout is not certain the module returns several candidates, all hashed
+both ways:
 
 | VTF format | Candidates (first is the expected one) |
 |---|---|
@@ -30,16 +36,9 @@ several candidates, all hashed both ways:
 | everything else (I8, IA88, A8, UV88, RGBA16161616F, the 16-bit formats) | as stored |
 
 A wrong candidate costs nothing: both hashes come from the same bytes, so a candidate whose XXH3 matches a
-mod's material gives that texture's XXH64 exactly, and the others match nothing.
+mod's material gives that texture's XXH64 exactly, and the others match nothing. It agrees with rpai's
+`remixhash.predict` on every VTF both read, and also reads BGR888, RGBA16161616F, BGRA8888 and I8.
 
-Checked (2026-11-12) against rpai's `remixhash.predict` on the 1,131 VTFs of three Workshop maps: the same
-XXH64 for all 726 both read (DXT and RGBA8888); this module also reads the 405 in BGR888, RGBA16161616F,
-BGRA8888 and I8. On the 2026-11-12 maps, sources of the map item plus GMod's, HL2's and CS:S's VPKs explained
-418 of Valley View Mall RTX's 420 materials (323 with the map's DXT and RGBA8888 textures alone).
-
-No side effects besides `save_cache`. Tests: [test_rekey_fit.py](test_rekey_fit.py.md).
-
-## Provenance
-
-Written by Claude for this user on 2026-11-12. The VTF, VPK and GMA layouts follow the Valve Developer
-Community's documentation and this repository's `tools/gmapack`; no third-party code.
+No side effects besides `save_cache`. Tests: [test_rekey_fit.py](test_rekey_fit.py.md). Written by Claude for this user.
+The VTF, VPK and GMA layouts follow the Valve Developer Community's documentation and this repository's `tools/gmapack`;
+no third-party code.

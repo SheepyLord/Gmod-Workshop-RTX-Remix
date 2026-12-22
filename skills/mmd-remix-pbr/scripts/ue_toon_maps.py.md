@@ -4,7 +4,7 @@ Converts an Unreal toon-shader texture set (Neverness to Everness style: `T_..._
 `T_..._id`) into grey **roughness and metallic maps** for rpai's per-texture `rough_map` /
 `metal_map` settings. The game has no roughness or metallic map; its toon material reads a LightMap
 (`_m`: R specular intensity, B specular size) and an ID map (`_id`: red 0 marks skin). The rules are an
-interpretation measured on Elyms' four outfits (2026-11-03), not the shader's own maths; they are in
+interpretation measured on one character's four outfits (2026-11-03), not the shader's own maths; they are in
 the script's header:
 
 - gloss = clip(B / 0.62); roughness = 0.78 - 0.60 gloss - 0.20 clip(R / 0.40), clipped to 0.10-0.85;
@@ -41,7 +41,4 @@ Pillow and scipy. Part of the `mmd-remix-pbr` skill ([SKILL.md](../SKILL.md)).
 
 0 on success; 1 on an unreadable image (Python's error); 2 for a bad command line (argparse).
 
-## Provenance
-
-Written for this user by Claude in the Elyms session (2026-11-03) in the installed copy of this skill;
-copied into the repository on 2026-11-08 unchanged.
+Written for this user by Claude (2026-11-03).

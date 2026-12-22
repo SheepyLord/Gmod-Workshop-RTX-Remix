@@ -1,6 +1,6 @@
 # 0348: Verified remote Lua registers no client net receivers
 
-- **Status:** Proposed candidate on `codex/rtx-server-si`, 2026-12-05. The user's full invisibility goal remains open.
+- **Status:** Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05. The user's full invisibility goal remains open.
 - **Amends:** [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md)'s verified client net adapter and [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md)'s additional RTX package Lua. The accepted records are unchanged.
 - **Scope:** Package-only change to `loader/client/bootstrap.lua` embedded in `gmsv_nlrtxclient_win64.dll`; no loader or remote-server modification.
 

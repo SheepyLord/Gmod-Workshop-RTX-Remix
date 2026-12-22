@@ -7,12 +7,15 @@ DLLs fail to load from long paths (WinError 206), and work files are large.
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+from .classify import CLASS_KEYS, CLASSES
 
 HOME = Path(os.environ.get("RPAI_HOME", Path.home() / ".rpai"))
 MODELS = HOME / "models"
@@ -43,6 +46,69 @@ def emission_multiplier(value: str | float) -> float:
     return number
 
 
+# What a sheet's entry in "textures" and a rule in "regions" may hold (tool README); see check_settings.
+TEXTURE_KEYS = ("max_size", "presets", "albedo_source", "normal_map", "normal_convention", "rough_map", "metal_map",
+                "pattern_map", "ai_detail", "alpha")
+REGION_KEYS = ("texture", "within", "class", "rect", "hue", "sat", "val", "islands", "box", "mask", "open")
+
+
+class SettingsError(ValueError):
+    """A settings file holds a name rpai does not know. The message lists every such name in the file."""
+
+
+def check_settings(data: dict, path: Path) -> None:
+    """Refuse a settings file with a key, class or setting that nothing in rpai reads.
+
+    Such a name used to be passed over in silence: after a slip of the hand, or with a preset written for a newer
+    rpai, the material stayed as it was, and a mistyped colour range made a region rule take every texel of its
+    classes. "doc" and any key that starts with an underscore are notes for people.
+    """
+    problems = []
+
+    def check(names, known, where: str, what: str, notes: bool = False) -> None:
+        for name in names:
+            if isinstance(name, str) and (name in known or notes and (name == "doc" or name.startswith("_"))):
+                continue
+            nearest = difflib.get_close_matches(str(name), known, n=1, cutoff=0.0)[0]
+            problems.append(f'{where}unknown {what} "{name}"; the nearest known one is "{nearest}"')
+
+    def is_object(value, where: str) -> bool:
+        if not isinstance(value, dict):
+            problems.append(f"{where}an object is expected")
+        return isinstance(value, dict)
+
+    def check_classes(presets, where: str) -> None:
+        for cls, params in presets.items() if is_object(presets, f"{where}presets: ") else ():
+            if cls not in CLASSES:
+                check([cls], CLASSES, where, "class")
+            elif is_object(params, f'{where}class "{cls}": '):
+                check(params, CLASS_KEYS, f'{where}class "{cls}": ', "key", notes=True)
+
+    if is_object(data, ""):
+        check(data, [*Settings.__dataclass_fields__, "include"], "", "setting", notes=True)
+        presets = data.get("presets", {})
+        if isinstance(presets, dict) and is_object(presets.get("_materials", {}), "_materials: "):
+            pins = presets.get("_materials", {})  # the class pins, for the whole model only
+            check(pins.values(), CLASSES, "_materials: ", "class")
+            problems.extend(f'_materials: "{index}" is not a material index' for index in pins if not index.isdigit())
+            presets = {cls: params for cls, params in presets.items() if cls != "_materials"}
+        check_classes(presets, "")
+        textures = data.get("textures", {})
+        for sheet, override in textures.items() if is_object(textures, "textures: ") else ():
+            if is_object(override, f'texture "{sheet}": '):
+                check(override, TEXTURE_KEYS, f'texture "{sheet}": ', "setting", notes=True)
+                check_classes(override.get("presets", {}), f'texture "{sheet}": ')
+        for number, rule in enumerate(data.get("regions", []), 1):
+            if is_object(rule, f"region rule {number}: "):
+                where = f'region rule {number} ({rule.get("texture", "no texture")}): '
+                check(rule, REGION_KEYS, where, "key", notes=True)
+                check([rule["class"]] if "class" in rule else [], CLASSES, where, "class")
+                check(rule.get("within", []), CLASSES, f"{where}within: ", "class")
+                problems.extend(f'{where}it has no "{key}"' for key in ("texture", "class") if key not in rule)
+    if problems:
+        raise SettingsError(f"{path}\n  " + "\n  ".join(problems))
+
+
 @dataclass
 class Settings:
     mod_name: str = "ai_pbr"
@@ -60,9 +126,9 @@ class Settings:
     emissive_adaptive_intensity: float = 25.0
     tile: int = 512
     presets: dict = field(default_factory=dict)  # class name -> overrides of classify.CLASSES
-    # Per texture (source file name or sha16 key): {"max_size": N or "source"}, "normal_map",
-    # "albedo_source" (a recoloured copy used and published as the albedo; README), "rough_map" and
-    # "metal_map" (converted grey maps used as the sheet's authored roughness and metallic).
+    # Per texture (source file name or sha16 key), TEXTURE_KEYS: "max_size" (N or "source"), "presets" (class keys
+    # for that sheet alone), "albedo_source" (a recoloured copy used and published as the albedo), "normal_map",
+    # "rough_map" and "metal_map" (maps used as made), "normal_convention", "pattern_map", "ai_detail", "alpha".
     # Model Hotloader caps game textures at 4096; Firefly's fishnet stockings
     # sheet is 11059x8847 and its mesh lines blur at 4096, so it opts out.
     textures: dict = field(default_factory=dict)
@@ -82,6 +148,7 @@ class Settings:
     def merge_file(self, path: Path) -> None:
         """Merge a settings file; its ``include`` list (relative paths) is merged first."""
         data = json.loads(path.read_text(encoding="utf-8"))
+        check_settings(data, path)
         for included in data.get("include", []):
             self.merge_file((path.parent / included).resolve())
         for key, value in data.items():

@@ -340,6 +340,51 @@ Not in the origin repository:
   `mmdhl_hands_solver_tests`, `mmdhl_hands_map_tests`, `mmdhl_hands_model_tests`; tests `hands_solver`, `hands_map`,
   `hands_model`) and their targets in `CMakeLists.txt`.
 
+## Changes made here (2026-12-21: Proton, without Windows' Compression API)
+
+`proton-compression.patch` applies after `physical-fingers.patch`. It holds this
+repository's change for GitHub issues 33 and 48 ([ADR 0379](../../../docs/decisions/0379-garrys-mod-under-proton.md),
+[report](../../../docs/handover/proton-hotloader-report.md)). Not in the origin repository:
+
+- `native/sharing.cpp`: under Wine (ntdll exports `wine_get_version`) the codec never opens Windows' Compression API,
+  which Wine's `cabinet.dll` lacks (`CreateDecompressor` is ordinal 40; Proton ended the game at the first map with
+  `unimplemented function Cabinet.dll.40`). Compressed blocks are read with `decodeCompressionApiBuffer`, the portable
+  decoder the non-Windows build uses, and new blocks are stored raw, which every release reads. On Windows every block
+  goes through Windows' API as before.
+- `native/xpress_huffman.cpp`: the decoder refuses a stream that ends early instead of reading up to 8 zero bytes past
+  its end, and reads a chunk that `Compress()` stored as it is (its length is the size of its data). Windows does both.
+- `CMakeLists.txt`: the Windows runtime also builds `native/xpress_huffman.cpp`, and `mmdhl_xpress_tests`
+  (`windows_packed_models`) builds and runs on Windows too.
+- `tests/xpress_tests.cpp`: the shipped packages block by block; hand-written streams (every form of a match's length,
+  matches over a 64 KiB block's end, stored chunks, streams cut anywhere, sizes that lie); on Windows also data of many
+  kinds packed by Windows, whole and damaged, a count of the calls that show every compressed block going through
+  Windows' API, and a second process whose runtime sees what Wine shows it: a `cabinet.dll` whose Compression API
+  functions end the process. Files packed on each side open on the other.
+
+The test reads the packages from `addon/data_static/mmdhl/files`, which this copy of the source does not hold: extract
+the part's `mmd_hotloader/data_static/` there first (`tools/inputs.py extract`).
+
+## Changes made here (2026-12-21: nothing held while Lua may run)
+
+`lua-safety.patch` applies after `proton-compression.patch` and gives `mmdhl/` as it is now. It holds this repository's
+fixes from the security review of 2026-12-21 for native functions that kept a character, a preview or a lock while Lua
+could run ([ADR 0454](../../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md),
+[report](../../../docs/handover/security-fixes-report.md)). Not in the origin repository:
+
+- `native/module.cpp`: a pose comes in a plain table, read without metamethods (`rawIndex`: `SubmitSourcePose`,
+  `SubmitPresentationPose` and the two batches), so no Lua runs between finding the character and using it.
+  `SeparatorMesh` reads the whole mesh before it pushes anything. `PollPackageExport` and `HandsMissingMeshes` push
+  after their lock is given back. `DrawInstance` asks whether the override materials are translucent before it finds the
+  character; an override that is missing still stops the draw only when a drawn part uses it.
+- `native/runtime.hpp`, `native/physics.cpp`: `DrawScope`. Drawing can run Lua (a material's proxies at its first use
+  and at every bind), and that Lua may remove the character being drawn, clear the map's or close the preview that
+  holds it. While a draw runs, what is taken away is kept, and freed when the outermost draw ends, an instance before
+  its world (`retireWorld` for previews and editors). Without a draw it is freed at once, as before. A world that ends
+  is no longer the one its realm's calls are bound to, if a Lua error left it bound.
+- `native/renderer.cpp`: every draw is one scope; a shadow's material groups are shared with the draw that reads them.
+- `tests/draw_scope_tests.cpp` (CMake target `mmdhl_draw_scope_tests`, test `draw_scope`) and its target in
+  `CMakeLists.txt`.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

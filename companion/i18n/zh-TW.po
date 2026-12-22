@@ -821,92 +821,106 @@ msgstr "目錄"
 msgid "RTX Remix guide"
 msgstr "RTX Remix 指南"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
 msgid "RTX Remix is still in this game, but its loader is gone"
 msgstr "RTX Remix 仍在此遊戲中，但其載入器已不存在"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
-msgid "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
-msgstr "原生載入器 (bin\\win64\\winmm.dll) 已被刪除，但 RTX Remix 的檔案仍留在此遊戲中。沒有載入器，RTX Remix 既無法啟動，也無法自行移除，因此它的部分內容可能仍會顯示或顯示異常。"
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "原生載入器（bin\\win64 中的 winmm.dll 和 wsock32.dll）已被刪除，但 RTX Remix 的檔案仍留在此遊戲中。沒有載入器，RTX Remix 既無法啟動，也無法自行移除，因此它的部分內容可能仍會顯示或顯示異常。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+msgid "RTX Remix is still in this game, but a file of its loader is missing"
+msgstr "RTX Remix 仍在此遊戲中，但其載入器缺少一個檔案"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#, c-format
+msgid "The native loader is two files in bin\\win64, winmm.dll and wsock32.dll, and %s is missing. Without it, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "原生載入器由 bin\\win64 中的 winmm.dll 和 wsock32.dll 兩個檔案組成，現在缺少 %s。沒有這個檔案，RTX Remix 既無法啟動，也無法自行移除，因此它的部分內容可能仍會顯示或顯示異常。"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
 #, c-format
 msgid "It could not remove itself now: %s."
 msgstr "這次未能自行移除：%s。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:54
 msgid "Recommended: put the native loader back"
 msgstr "建議：放回原生載入器"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
-msgid "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."
-msgstr "1. 從最新版本下載 winmm.dll（開啟發佈頁面），並放入 GarrysMod\\bin\\win64。"
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:55
+msgid "1. Download the loader's zip from the latest release (Open the release page) and put both winmm.dll and wsock32.dll from it into GarrysMod\\bin\\win64."
+msgstr "1. 從最新版本下載載入器的 zip 壓縮檔（開啟發佈頁面），並把其中的 winmm.dll 和 wsock32.dll 都放入 GarrysMod\\bin\\win64。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:56
 msgid "2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again."
 msgstr "2. 若要保留 RTX Remix：在 Workshop 上保持訂閱並啟動 Garry's Mod，RTX 即可恢復運作。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
-msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll."
-msgstr "3. 若要移除 RTX Remix：取消訂閱，啟動一次 Garry's Mod 後退出。載入器會刪除它安裝的所有內容，並放回你自己的檔案。然後刪除 GarrysMod\\bin\\win64\\winmm.dll。"
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:57
+msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete winmm.dll and wsock32.dll from GarrysMod\\bin\\win64."
+msgstr "3. 若要移除 RTX Remix：取消訂閱，啟動一次 Garry's Mod 後退出。載入器會刪除它安裝的所有內容，並放回你自己的檔案。然後從 GarrysMod\\bin\\win64 刪除 winmm.dll 和 wsock32.dll。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:58
 msgid "Or remove it by hand, with Garry's Mod closed"
 msgstr "或在關閉 Garry's Mod 後手動移除"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:59
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\addons: %s"
 msgstr "從 GarrysMod\\garrysmod\\addons 刪除這些資料夾：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:60
 #, c-format
 msgid "Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s"
 msgstr "從 GarrysMod\\garrysmod\\lua\\bin 刪除這些檔案：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:61
 #, c-format
 msgid "Delete these folders from GarrysMod\\rtx-remix\\mods: %s"
 msgstr "從 GarrysMod\\rtx-remix\\mods 刪除這些資料夾：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:62
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\data: %s"
 msgstr "從 GarrysMod\\garrysmod\\data 刪除這些資料夾：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:63
 #, c-format
 msgid "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s"
 msgstr "載入器記錄其安裝內容的檔案已不存在。請刪除 GarrysMod\\garrysmod\\addons 中的 RTX Remix 資料夾（nativeloader、remixbinary 及它新增的其他資料夾）、GarrysMod\\garrysmod\\lua\\bin 中它的檔案，以及 GarrysMod\\rtx-remix\\mods 中它的 mod；GitHub 上的解除安裝步驟列出了它們：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:64
+#, c-format
+msgid "Delete the loader's other file from GarrysMod\\bin\\win64: %s"
+msgstr "從 GarrysMod\\bin\\win64 刪除載入器的另一個檔案：%s"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:65
 msgid "Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first."
 msgstr "最後，刪除 GarrysMod\\native-loader。載入器移到一旁的你自己的檔案在它的 backup 資料夾中：請先取回需要的檔案。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:66
 msgid "If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console."
 msgstr "如果重新啟動後仍有異樣（沒有 3D 天空盒、光照平淡），請在主控台中執行 r_3dsky 1 和 mat_specular 1。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:67
 msgid "Open the release page"
 msgstr "開啟發佈頁面"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:68
 msgid "Copy these steps"
 msgstr "複製這些步驟"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:69
 msgid "Copied"
 msgstr "已複製"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:70
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:34
 #: nativeloader/lua/nativeloader/menu/multiplayer_notice.lua:16
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:34
 msgid "Don't show this again"
 msgstr "不再顯示此提示"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:71
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:271
 msgid "Close"
 msgstr "關閉"
@@ -1344,7 +1358,7 @@ msgstr "正在為匯入的角色準備 PBR 材質：%d / %d。"
 msgid "PBR materials for imported characters are ready."
 msgstr "匯入角色的 PBR 材質已就緒。"
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:61
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:64
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1354,7 +1368,7 @@ msgstr ""
 "RTX Remix > Remix 設定，或按 Alt+X：\n"
 "選擇升頻器: DLSS，畫格生成: DLSS-G。"
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:66
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1364,7 +1378,7 @@ msgstr ""
 "RTX Remix > Remix 設定，或按 Alt+X：\n"
 "選擇升頻器: DLSS，畫格生成: FSR 3。"
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:65
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
 msgid ""
 "Upscaling is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1374,7 +1388,7 @@ msgstr ""
 "RTX Remix > Remix 設定，或按 Alt+X：\n"
 "選擇升頻器: DLSS。"
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:71
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1384,7 +1398,7 @@ msgstr ""
 "RTX Remix > Remix 設定，或按 Alt+X：\n"
 "選擇畫格生成: DLSS-G。"
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:70
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:73
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1968,31 +1982,31 @@ msgstr "無法開始編輯骨骼：遊戲不認識實體類別 widget_bone，它
 msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
 msgstr "無法開始編輯骨骼，遊戲的 8192 個網路實體中已使用 %d 個。原因請見主控台。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
-msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
-msgstr "由於 RTX Remix 的載入器（bin/win64/winmm.dll）已不存在，RTX Remix 已從此遊戲中移除。請重新啟動 Garry's Mod 以完成移除。"
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
-msgid "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
-msgstr "由於 RTX Remix 的載入器（bin/win64/winmm.dll）已不存在，RTX Remix 已從此遊戲中部分移除。請重新啟動 Garry's Mod；主控台列出了保留下來的內容。"
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
+msgid "RTX Remix was removed from this game because its loader is gone. Restart Garry's Mod to finish."
+msgstr "由於 RTX Remix 的載入器已不存在，RTX Remix 已從此遊戲中移除。請重新啟動 Garry's Mod 以完成移除。"
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
+msgid "RTX Remix was partly removed from this game because its loader is gone. Restart Garry's Mod; the console lists what stayed."
+msgstr "由於 RTX Remix 的載入器已不存在，RTX Remix 已從此遊戲中部分移除。請重新啟動 Garry's Mod；主控台列出了保留下來的內容。"
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
 msgid "RTX Remix was removed from this game"
 msgstr "RTX Remix 已從此遊戲中移除"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
-msgstr "原生載入器 (bin\\win64\\winmm.dll) 已不存在，因此 RTX Remix 已從此遊戲中自行移除。請重新啟動 Garry's Mod 以完成移除。"
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:30
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
-msgstr "原生載入器 (bin\\win64\\winmm.dll) 已不存在，因此 RTX Remix 已從此遊戲中自行移除，但有些檔案仍留下；主控台列出了它們。請重新啟動 Garry's Mod。"
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
-msgid "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
-msgstr "若要再次使用 RTX Remix，請將 winmm.dll 放回 GarrysMod\\bin\\win64，並在 Workshop 上訂閱 RTX Remix。"
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
+msgstr "原生載入器（bin\\win64 中的 winmm.dll 和 wsock32.dll）已不存在，因此 RTX Remix 已從此遊戲中自行移除。請重新啟動 Garry's Mod 以完成移除。"
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:33
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
+msgstr "原生載入器（bin\\win64 中的 winmm.dll 和 wsock32.dll）已不存在，因此 RTX Remix 已從此遊戲中自行移除，但有些檔案仍留下；主控台列出了它們。請重新啟動 Garry's Mod。"
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:34
+msgid "To use RTX Remix again, put both winmm.dll and wsock32.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
+msgstr "若要再次使用 RTX Remix，請將 winmm.dll 和 wsock32.dll 都放回 GarrysMod\\bin\\win64，並在 Workshop 上訂閱 RTX Remix。"
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:35
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
 #: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
@@ -2299,8 +2313,8 @@ msgid "Ice halo"
 msgstr "冰晶光暈"
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:48
-msgid "Brightens the ring around the Sun or Moon where light meets ice crystals."
-msgstr "增強光線穿過冰晶時在太陽或月亮周圍形成的光環。"
+msgid "How strongly this look's cirrus draws its halos: the rings around the Sun or Moon, sun dogs and arcs. 0 removes them."
+msgstr "這個樣式的卷雲形成暈的強度，包括太陽或月亮周圍的光環、幻日和光弧。0 將其移除。"
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:50
 msgid "Wind"
@@ -2467,82 +2481,90 @@ msgid "Scales the bow in sunlit rain. It fades as the air dries."
 msgstr "調節陽光照到雨幕時彩虹的強度。空氣變乾後彩虹逐漸淡去。"
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Halos and sun dogs"
+msgstr "暈與幻日"
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Scales the rings, sun dogs and arcs that ice crystals in high cloud draw around the Sun and Moon. 1 is natural, 0 turns them off."
+msgstr "調整高雲中的冰晶在太陽和月亮周圍形成的光環、幻日和光弧的強度。1 是自然強度，0 關閉它們。"
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Night brightness"
 msgstr "夜間亮度"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Each extra stop doubles natural night light. The default is 10 stops."
 msgstr "每增加一級，自然夜光就加倍。預設為 10 級。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Moonlight"
 msgstr "月光"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Adds or removes stops of moonlight on clouds and the ground."
 msgstr "按級數增強或減弱照在雲與地面上的月光。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Starlight"
 msgstr "星光"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Adds or removes stops of light from the stars and the Milky Way."
 msgstr "按級數增強或減弱來自恆星與銀河的光。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Star twinkle"
 msgstr "星光閃爍"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Stars near the horizon twinkle most. At 0 they stay steady."
 msgstr "地平線附近的星星閃爍最明顯。設為 0 時星光保持穩定。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "Cloud shadows"
 msgstr "雲影"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "At 1 clouds shade the ground and air fully. At 0 their shadows disappear."
 msgstr "1 時雲會在地面與空氣中投下完整的陰影。0 時雲影消失。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Ground colour"
 msgstr "地面顏色"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Colours the land the sky draws below the horizon, past a map's edge and through windows. The default is close to the sky near the horizon."
 msgstr "天空在地平線以下繪製的地面顏色，可見於地圖邊緣之外與窗外。預設接近地平線附近天空的顏色。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Mist on the map"
 msgstr "地圖霧效"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Choose Enhanced mist, Remix fog near you, or Off to clear mist from the map while keeping haze in the sky."
 msgstr "可選擇增強霧、近處使用 Remix 霧，或選擇「關閉」清除地圖上的霧，同時保留天空中的霾。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lamp glow in mist"
 msgstr "霧中燈光"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lets lamps light Enhanced mist. Expect longer frame times near many lamps or with the flashlight on."
 msgstr "讓燈光照亮增強霧。附近燈具很多或打開手電筒時，每幀的算繪時間會變長。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:252
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:254
 msgid "Invalid look. Check the file version, setting names and ranges."
 msgstr "天空樣式無效。請檢查檔案版本、設定名稱與數值範圍。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:274
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:276
 msgid "Use 1 to 32 letters, digits, hyphens or underscores. Choose a name that Windows can use for a file."
 msgstr "名稱限 1 至 32 個英文字母、數字、連字號或底線，且必須是 Windows 可用的檔名。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:275
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:277
 msgid "The look file could not be written or removed."
 msgstr "無法寫入或刪除天空樣式檔案。"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:315
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:317
 msgid "A look with that name already exists."
 msgstr "已有同名的天空樣式。"
 

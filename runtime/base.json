@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "845a2ef9cf07f8afb377b0e29675b666d53010e5ea6a0fa1857fb5b7464b42be",
-  "built_from": "HEAD -> claude/old-client-materials ff35942b2 (with what the rest of this record names)",
+  "d3d9.dll": "6b06e61ace4f540126b1b4fed976274935029a138d63aabf490a062077a2fd16",
+  "built_from": "HEAD -> claude/main-0149 99fc5115e (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -206,6 +206,10 @@
    "patches/0144-Blur-the-reflection-cloud-dome-s-polar-rows-along-th.patch": "cae3d7e4920a8ef828231b21fdfe88af822f023b4e19f7e8cf6996633b0b22e1",
    "patches/0145-Draw-a-lens-flare-from-the-brightest-distant-light.patch": "116d13ef3b0f209a65c0427815e74b746087c37bf7f0d7d1842a637fdb18b025",
    "patches/0147-Read-old-API-clients-material-extensions-at-their-ow.patch": "cef476db97371846658c2bfac8ee702eb7fd324574198fd67b4c38e7fa023bfc",
+   "patches/0148-Draw-ice-halos-where-the-Enhanced-sky-has-cirrus.patch": "51761de797b9fb56f209809899a9246c5a52576239e1fc65e76276f6ee3371a3",
+   "patches/0149-Keep-FSR-frame-generation-to-FidelityFX-s-rules-for-.patch": "ab07466892d630b0737fb2d7340e39a7972c4bec943edbc8f19c93f4348b3d40",
+   "patches/0150-Refuse-other-computers-in-a-mod-s-USD-files-and-line.patch": "914afec800bec3c9fa14aa8f18431793d87789ab83fa34ac6e213870c167b8cd",
+   "patches/0151-Store-shaders-with-the-same-SPIR-V-once-in-the-DLL.patch": "9a8560a2320a4578c9b85103f700c5da02483936100a4c18f05b6689405cdcf5",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

@@ -1,97 +1,68 @@
 # Reviewing a character's textures before generating
 
-MMD sheets are shared atlases: one cloth sheet can hold dozens of materials, including metal
-fittings, gems and skin (the neck). Remix replaces per texture hash, so the review decides what each
-texel of each sheet is. `example-texture-analysis.md` is the full review of Guinevere and the model
-for the write-up.
+MMD sheets are shared atlases: one cloth sheet can hold dozens of materials, with metal fittings, gems and skin (the neck)
+among them. Remix replaces per texture hash, so the review decides what each texel of each sheet is.
 
 ## Steps
 
-0. **Game maps first.** List the files beside the PMX (and in folders such as `AONMPB\`, `other tex\`,
-   `法贴\`). Game rips ship packed maps the PMX does not reference: Wuthering Waves `T_*_N` (normal in
-   RG, roughness in alpha, metalness in blue), `_ID`, `_HM`; Arknights: Endfield `_N`, `_P`, `_E`;
-   Silver Palace `_N`, `_MRA`, `_E`. The RTX fixes already turn those into PBR in game ("Imported game
-   PBR", `runtime-notes.md`): look at the character in game and open the Imported game PBR panel
-   before deciding. Run rpai on such a character only for what the user asks beyond the game maps or
-   for sheets the panel shows without maps, and remember that an rpai material for a sheet replaces
-   ToPBR's for that hash.
-1. **Inventory.**
-   - Which textures does the PMX reference, and which of them exist in the folder? Missing ones are
-     skipped (`skip ... source image missing`).
-   - Note files in the folder that the PMX does not reference (alternate copies, sphere maps,
-     unreferenced normal maps). They are not processed.
-   - Only process the textures the user means. Guinevere's request was "for the texture provided in
-     the folder only".
-2. **Run `rpai hashes`, then `rpai generate`** once with the defaults or the chosen style. Read:
-   - `work/<key>/classes.json`: class and reason per PMX material;
-   - `work/<key>/masks/<texture key>_classes.png`: classes over the albedo;
-   - `work/<key>/preview.jpg`: albedo, classes, normal, roughness, metallic and emissive per
-     texture.
-3. **Outline UV islands per material.** Draw each material's UV triangles in a distinct colour over
-   the raw sheet (`rpai.pmx.read_pmx`, `model.material_triangles(material)`, `model.uv`). This
-   shows which material owns which island, for example 目 (iris), 白目 (eye white) and 目光
-   (highlight) on a face sheet.
-4. **Judge colours from the raw sheet, not the tinted class preview.** A tinted overlay once made
-   maroon panels look navy and produced a wrong "silver" rule.
+0. **Game maps first.** List the files beside the PMX and in its folders (`AONMPB\`, `other tex\`, `法贴\`). Game rips bring
+   maps the PMX does not name: Wuthering Waves `T_*_N`, `_ID`, `_HM`; Arknights: Endfield `_N`, `_P`, `_E`; Silver Palace
+   `_N`, `_MRA`, `_E`. The RTX fixes already turn those into PBR in the game ([runtime-notes.md](runtime-notes.md), "Imported
+   game PBR"): look at the character there and open that page before you decide. rpai is for what the user asks beyond the
+   game maps, or for sheets without any; its material replaces ToPBR's for that sheet.
+1. **Inventory.** Which textures the PMX names and which of them exist (a missing one is skipped: `source image missing`).
+   Files it does not name (alternate copies, sphere maps, loose normal maps) are not processed. Process only the textures
+   the user means.
+2. **Run `rpai hashes`, then `rpai generate`** once with the chosen style. Read `work/<key>/classes.json` (class and reason
+   per material), `masks/<texture key>_classes.png` (classes over the albedo) and `preview.jpg`.
+3. **Outline the UV islands per material:** each material's triangles in a colour of its own over the raw sheet
+   (`rpai.pmx.read_pmx`, `model.material_triangles(material)`, `model.uv`). It shows, for example, which island of a face
+   sheet is 目 (iris), 白目 (eye white) and 目光 (highlight).
+4. **Judge colours on the raw sheet**, not on the tinted class preview.
 5. **Decide per material and region:**
-   - Wrong class from a name? Pin it: `"_materials": {"38": "metal"}`. Keys are 0-based PMX
-     material indices.
-   - Paint that is a different material (gold trim on cloth)? Add a region rule (HSV,
-     `within` classes, optional `rect`).
-   - One material that is many things (game rips: Robin's single `Body` material is dress, skin,
-     gold, crystals and shoes on one sheet)? Profile its UV islands first: per island the share of
-     skin, gold, purple and white texels and the centroid on the body (`uvmask.islands` gives both;
-     Robin's skin islands scored 0.99-1.0 skin, the shoes and straps sat below 2.6 of 20.9 units).
-     Then use island rules (`"islands": 0.6`, optionally `"box"` for where on the body and `rect`
-     for one island), in order: skin, then gold, then what sits inside the gold. Per-texel colour
-     rules mix up champagne gold and skin shading (hue 20-35 at low saturation in both).
-   - The model ships a game normal map (`_N`, `_Normal`)? Use it as the sheet's `normal_map` with
-     its classes at `normal` 1.0, and check its log line: the convention is measured, and z is
-     rebuilt when blue holds a mask. Skin stays flat at its class strength 0. rpai reads only the
-     map's RG: a Wuthering Waves `_N`'s roughness (alpha) and metalness (blue) need grey copies as
-     the sheet's `rough_map` / `metal_map`. An Unreal toon set without such maps (`_d`, `_m`, `_id`,
-     Neverness to Everness) converts with `scripts/ue_toon_maps.py` (tool README, "The game's own
-     maps").
-   - A part that must glow (a spirit tail, a lamp) needs a class with an `emissive` weight of its own
-     on its sheet (tool README, "A part that glows").
-   - A sheet that needs its full resolution (fine mesh, small UV cells)? Use
-     `"textures": {"name.png": {"max_size": "source"}}`.
-   - Hidden parts (alpha-0 materials, morph-toggled overlays) have no live hash until shown in game
-     (`scripts/reveal_hashes.py`). Painted shadows (目影, 发影) are left out of the draw in RTX
-     sessions: they never get one and need no PBR.
-6. **Write it down.** Keep a table of texture → content → materials → decision, plus the reasons for
-   pins and regions, in the per-model preset's `doc` field and a short analysis file. Keep the
-   analysis alongside the package or the user's model folder, not in the skill. Start the `doc` with
-   the character's own name, no game, version or rating tag (`"Chisa (<pmx file>, <source folder>),
-   ..."`; SKILL.md, "Names"); a file or folder path may keep its own name. Paths under the user's
-   profile go in as `%USERPROFILE%\...` (rpai expands it), never with the account name.
+   - A wrong class from a name: pin it, `"_materials": {"38": "metal"}` (0-based PMX index).
+   - Paint that is another material (gold trim on cloth): a region rule.
+   - One material that is many things (game rips): profile its UV islands first, per island the share of skin, gold, purple
+     and white texels and the centre on the body (`uvmask.islands`). Then island rules in order: skin, gold, what sits inside
+     the gold.
+   - **Look at what every metal material covers.** Ornaments named "jewelry" may be white petals, and a metal earring may
+     hold a pearl: both came out as dark chrome. Split them off with a pin or a rule (`within: ["metal"]`, low saturation,
+     high value, a dielectric class).
+   - A normal map from the game or the author: the sheet's `normal_map`, with its classes at `normal` 1.0. Read its log line,
+     which names the measured convention.
+   - A part that glows: a class with an `emissive` of its own (tool README, "A part that glows").
+   - A sheet that needs its full resolution (fine mesh, small UV cells): `"max_size": "source"`.
+   - Hidden parts have no live hash until they are shown (`scripts/reveal_hashes.py`). Painted shadows (目影, 发影) are never
+     drawn in RTX sessions and need no PBR.
+6. **Write it down** in the per-model preset's `doc`: the character's own name first (SKILL.md, "Names"), then what each part
+   is and why each pin and rule is there. A longer analysis lies with the package or the user's model folder, not in the
+   skill.
 
-## Name rules that already exist (`classify.py`)
+## An example, shortened
 
-Rules match CJK substrings and whole English words, and the first match wins. Covered so far:
+One character's review as a table of texture, content and decision; the reasons went into the preset's `doc`.
 
-- gem first for 宝石 / 寶石 names, so 耳环宝石 and 衣链宝石 are not taken for metal by 环 / 链
-- metal: 金属, 铁, 银, 链, 环, 扣, 鑼, 首饰…
-- gem: 玻璃, 镜片, glasses (眼镜, 墨镜; Kafka's sunglasses had become an emissive iris)…
-- leather: 眼罩, 项圈, 鞋, 靴, 皮带…
-- garments that contain body-part characters: 手套, 胸罩, 绳, 腿带, and the band-aid 创口贴 (it was mouth)…
-- eye parts: 目光 / ハイライト → highlight, 白目 / 眼白 → sclera, 眉 / 睫 / 眼线 → lash, 目 / 瞳 → eye
-- rubber: 口球, 乳胶…
-- mouth: 口, 齿, 舌, sita
-- face: 颜, 脸, 表情, 目影, 赤, tear overlays (淚, 涙, 泪), shy
-- hair: 髪, 发
-- stockings: 袜, siwa
-- skin: 肌, 体, 手, 足, 腿, 淫纹…
-- cloth: 衣, 服, 裙, 带, 饰, 纱 (veils and gauze)…
+| Texture | What it holds | Decision |
+| --- | --- | --- |
+| `Body.png` 2048 | skin atlas, pale with soft pink shading in the joints | skin: left to Remix |
+| `Body normal.png` | a faint normal map the PMX does not name (1.0 degree mean tilt, no measurable convention) | not used |
+| `衣.png` 2048 | bodice with gold trim, petals, a dress with a gold border, a jade bar, the neck | cloth; the jade bar pinned to gem; the neck skin by its sphere map; gold trim to metal (region rule) |
+| `衣2.png` 2048 | embroidered skirt, a bronze gong, gold ornaments, a lacquer mallet, boots | cloth; gong and ornaments metal; the mallet pinned to leather (glossy lacquer); boots leather; embroidery to metal |
+| `siwa.png` 2048 | sheer nylon: tights, toes, gloves | stockings; the gloves pinned |
+| `髪.png` | hair strands | hair |
+| `颜.png` 1024 | face, iris, eye whites, highlight, lashes, brows, mouth, teeth, tongue | the face classes by name |
+| `颜赤.png`, `灰.jpg`, `sita.png` | blush, a grey eye shadow, a tongue: byte-identical to another model's | that model's layer owns the hashes |
+| untextured heels | the engine's shared white texture | never replaced: every untextured surface uses it |
 
-The sphere map decides before the texture name (a skin matcap marks a neck on a clothes sheet). Add
-new words to `classify.py` when a new model's naming misses, and check that existing models still
-classify the same (the 2026-10-25 additions left all 280 materials of the four earlier models
-unchanged; `%USERPROFILE%\.rpai\work\_batch_20261025\classify_before.json` / `classify_after.json`).
+## The name rules (`classify.py`)
 
-Names can still mislead in ways no rule should guess. On Kafka, Cyrene and Castorice the in-game
-check found two: a metal-named material holding non-metal ornaments (Cyrene's 首饰 "Jewelry" was
-only white rose petals and leaves, which rendered as dark chrome) and a metal earring with a white
-pearl (a dark chrome ball). Look at what every metal material covers on the raw sheet, and split
-white or pastel ornaments off with a pin or a region rule (`within: ["metal"]`, low saturation,
-high value → a dielectric class).
+Rules match Chinese and Japanese substrings and whole English words, and the first match wins. The material's name decides
+first, then its English name, its sphere map (a skin matcap marks a neck on a clothes sheet) and last the texture's name. In
+their order: gem (宝石 before metal, so that 耳环宝石 is no metal), metal (金属, 链, 环, 扣, 首饰), glass and glasses, leather
+(眼罩, 项圈, 鞋, 靴), garments that contain a body part's character (手套, 胸罩, 绳, 腿带), eye parts (目光, 白目, 眉, 睫, 目,
+瞳), rubber, mouth, nail, face, hair, stockings, skin, cloth.
+
+- **Names that mislead** and need a pin: a satin wrist cuff 手环 (metal by 环), a face mask 口罩 (mouth by 口), halo flowers
+  光环花 (metal), a neck on an outfit atlas, `Bodysuit` and `Top` on a sheet named 体 (skin), horns and head gear on the hair
+  sheet (hard parts: leather, since there is no plastic class).
+- Add a word to `classify.py` when a new model's naming misses, and check that existing models still classify the same.

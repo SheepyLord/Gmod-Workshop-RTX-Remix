@@ -4,7 +4,7 @@ Copies only the DDS files the named layers reference, checks every copy by SHA-2
 layers and writes a mod.usda that lists them. The folder is the --mod input of package_content.py.
 
     python stage_pbr_mod.py --src <GarrysMod>\\rtx-remix\\mods\\ai_pbr --dest out\\packages\\x\\pbr_x ^
-        --layer evernight_cf3eec2f --layer model_e2c25f9e --doc "Evernight and March 7th RTX PBR, packaged for the Workshop."
+        --layer <model key> [--layer <another>] --doc "<Name> RTX PBR, packaged for the Workshop."
 
 Layer names are the rpai model keys (`rpai status` lists them). The destination must not exist.
 Nothing is written outside it.

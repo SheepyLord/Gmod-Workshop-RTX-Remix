@@ -871,6 +871,7 @@ LUA_FUNCTION_STATIC(MenuLoaderUpdateChoices) {
   const auto choices = nl::client::auto_update::load_choices(verified_root);
   LUA->CreateTable();
   LUA->PushBool(choices.automatic); LUA->SetField(-2, "automatic");
+  LUA->PushBool(choices.source == nl::client::auto_update::Choices::Source::known); LUA->SetField(-2, "known");
   LUA->CreateTable();
   double index = 0;
   for (const auto& version : choices.declined) {

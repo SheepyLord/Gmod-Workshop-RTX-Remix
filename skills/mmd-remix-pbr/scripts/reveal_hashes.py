@@ -8,8 +8,8 @@ and checks the visibility matches what it was.
 
     python reveal_hashes.py [--game-root <GarrysMod>] [--settle 8] <asset id8> <material count> <pmx> [rpai options]
 
-    python reveal_hashes.py --game-root H:\\SteamLibrary\\steamapps\\common\\GarrysMod 32c908bc 76 "E:\\...\\x.pmx"
-    python reveal_hashes.py 19c0edc5 83 "<pmx>" --asset 19c0edc5      # extra options go to rpai hashes
+    python reveal_hashes.py --game-root <game> <id8> 76 "<pmx>"
+    python reveal_hashes.py <id8> 83 "<pmx>" --asset <id8>      # extra options go to rpai hashes
 
 <material count> is the PMX's material count (`classes.json` lists them; rpai prints it). Parts that a
 material morph hides, and painted shadows the companion leaves out of the draw in RTX sessions

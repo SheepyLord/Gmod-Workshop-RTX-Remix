@@ -1,5 +1,8 @@
 # Garry's Mod under Proton: GitHub issue 33 (2026-12-10)
 
+**Follow-up, 2026-12-21:** the loader's fixes are in loader 1.1.0; the Model Hotloader's fix is in
+[proton-hotloader-report.md](proton-hotloader-report.md), with a reply to GitHub issue 48.
+
 GitHub issue 33 ("Proton Compatibility", opened 2026-12-07) asked for the loader and the RTX package to work in the
 Windows build of Garry's Mod that Proton runs on Linux. The coordinating session gave it to this side session with the
 user's request: "Proton can be used for our project to fit Linux and Steam Deck, please validate its compatibility.

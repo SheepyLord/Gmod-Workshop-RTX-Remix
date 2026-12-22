@@ -45,9 +45,57 @@ def check_adaptive_intensity(value: float) -> float:
     return value
 
 
+BLEND_TYPES = {"alpha": 0, "alpha_emissive": 1, "reverse_alpha_emissive": 2, "color": 3, "color_emissive": 4,
+               "reverse_color_emissive": 5, "emissive": 6, "multiplicative": 7, "double_multiplicative": 8,
+               "reverse_alpha": 9, "reverse_color": 10}
+ALPHA_TESTS = {"never": 0, "less": 1, "equal": 2, "less_equal": 3, "greater": 4, "not_equal": 5, "greater_equal": 6,
+               "always": 7}
+
+
+def alpha_inputs(alpha: dict) -> list[str]:
+    """A texture's ``alpha`` setting as AperturePBR_Opacity inputs, replacing the game's draw state.
+
+    Remix takes a material's transparency from the game's D3D9 state unless ``use_legacy_alpha_state`` is 0. A
+    sheet painted with soft alpha (a sheer chiffon panel at alpha 0.3-0.6, 2026-12-07) that the game draws
+    alpha-tested renders as a ragged, opaque patch; ``{"blend": "alpha", "alpha_test": "always"}`` draws it
+    blended by the albedo's alpha instead. Keys: ``blend`` (a BLEND_TYPES name or 0-10; false or absent: no
+    blending), ``alpha_test`` (an ALPHA_TESTS name or 0-7, default "always") and ``alpha_test_reference`` (0-1).
+    Enum values: the runtime's surface_shared.h; enums and the reference are read as integers and a float.
+    Anything else (an unknown name, a number out of range, a setting that is not an object) raises ValueError."""
+    if not isinstance(alpha, dict):
+        raise ValueError(f"bad alpha setting {alpha!r}: an object with blend, alpha_test, alpha_test_reference")
+    blend = alpha.get("blend")
+    if isinstance(blend, str):
+        if blend not in BLEND_TYPES:
+            raise ValueError(f"bad alpha setting {alpha!r}: blend {blend!r} is none of {', '.join(BLEND_TYPES)}")
+        blend = BLEND_TYPES[blend]
+    # Identity, not equality: blend type 0 ("alpha") equals False in Python and must still blend.
+    off = blend is None or blend is False
+    test = alpha.get("alpha_test", "always")
+    if isinstance(test, str):
+        if test not in ALPHA_TESTS:
+            raise ValueError(f"bad alpha setting {alpha!r}: alpha_test {test!r} is none of {', '.join(ALPHA_TESTS)}")
+        test = ALPHA_TESTS[test]
+    if not (off or (type(blend) is int and 0 <= blend <= 10)) or type(test) is not int or not 0 <= test <= 7:
+        raise ValueError(f"bad alpha setting {alpha!r}")
+    lines = ["                bool inputs:use_legacy_alpha_state = 0",
+             f"                bool inputs:blend_enabled = {0 if off else 1}"]
+    if not off:
+        lines.append(f"                int inputs:blend_type = {int(blend)}")
+    lines.append(f"                int inputs:alpha_test_type = {int(test)}")
+    if "alpha_test_reference" in alpha:
+        reference = float(alpha["alpha_test_reference"])
+        if not 0 <= reference <= 1:
+            raise ValueError("alpha_test_reference must be in 0..1")
+        lines.append(f"                float inputs:alpha_test_reference_value = {reference:g}")
+    return lines
+
+
 def material_block(texture_hash: str, maps: dict[str, str], displacement: float, emissive_intensity: float = 0.0,
-                   subsurface: dict | None = None, emissive_adaptive_intensity: float | None = None) -> str:
-    """maps: kind -> asset path relative to the model layer; subsurface: {"radius_scale", "radius"} or None."""
+                   subsurface: dict | None = None, emissive_adaptive_intensity: float | None = None,
+                   alpha: dict | None = None) -> str:
+    """maps: kind -> asset path relative to the model layer; subsurface: {"radius_scale", "radius"} or None;
+    alpha: a texture's ``alpha`` setting (alpha_inputs), ignored with subsurface, which forces the material opaque."""
     name = texture_hash.upper().replace("0X", "")
     lines = [
         f'        over "mat_{name}"',
@@ -92,14 +140,16 @@ def material_block(texture_hash: str, maps: dict[str, str], displacement: float,
             # Colour inputs load since runtime c6b48ed1; 384581b1 rejected them.
             r, g, b = subsurface["radius"]
             lines.append(f"                color3f inputs:subsurface_radius = ({r:g}, {g:g}, {b:g})")
+    elif alpha:
+        lines += alpha_inputs(alpha)
     lines += ["            }", "        }"]
     return "\n".join(lines)
 
 
 def write_model_layer(path: Path, materials: list[tuple], displacement: float, comment: str) -> None:
-    """materials: (texture hash, maps, fallback intensity[, subsurface[, adaptive intensity]])."""
+    """materials: (texture hash, maps, fallback intensity[, subsurface[, adaptive intensity[, alpha]]])."""
     blocks = "\n\n".join(material_block(m[0], m[1], displacement, m[2], m[3] if len(m) > 3 else None,
-                                        m[4] if len(m) > 4 else None)
+                                        m[4] if len(m) > 4 else None, m[5] if len(m) > 5 else None)
                          for m in materials)
     text = (
         "#usda 1.0\n(\n"

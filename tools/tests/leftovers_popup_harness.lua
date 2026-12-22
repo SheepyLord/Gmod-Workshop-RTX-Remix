@@ -10,6 +10,27 @@ local DISMISSED = "nativeloader_companion/leftovers_popup.txt"
 local JOURNAL = "native-loader/state.json"
 local RELEASES = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest"
 local NOW = 1800000000
+-- The game folder, by scenario: the loader's two files (ADR 0308) and the Lua engine of the default, prerelease and dev
+-- branches (the x86-64 branch keeps its own in bin/win64). Every other scenario: the default branch without the loader.
+local WINMM, WSOCK32 = "bin/win64/winmm.dll", "bin/win64/wsock32.dll"
+local ENGINE = "garrysmod/bin/win64/lua_shared.dll"
+local FOLDERS = {
+    ["loader"] = { [ENGINE] = true, [WINMM] = true, [WSOCK32] = true },
+    ["loader-x64"] = { [WINMM] = true },
+    ["loader-x64-both"] = { [WINMM] = true, [WSOCK32] = true },
+    ["gone-x64"] = {},
+    ["no-wsock32"] = { [ENGINE] = true, [WINMM] = true },
+    ["no-wsock32-french"] = { [ENGINE] = true, [WINMM] = true },
+    ["no-winmm"] = { [ENGINE] = true, [WSOCK32] = true },
+    ["no-winmm-x64"] = { [WSOCK32] = true },
+}
+local folder = FOLDERS[scenario] or { [ENGINE] = true }
+-- With one of the two files there: the one that is missing, and the one to delete by hand.
+local MISSING = { ["no-wsock32"] = "wsock32.dll", ["no-wsock32-french"] = "wsock32.dll", ["no-winmm"] = "winmm.dll",
+    ["no-winmm-x64"] = "winmm.dll" }
+local LEFT = { ["wsock32.dll"] = "winmm.dll", ["winmm.dll"] = "wsock32.dll" }
+local missing = MISSING[scenario]
+local MISSING_INTRO = "The native loader is two files in bin\\win64, winmm.dll and wsock32.dll, and %s is missing. Without it, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
 
 local function eq(x, y, what) if x ~= y then error((what or "value") .. ": expected " .. tostring(y) .. ", got " .. tostring(x), 2) end end
 
@@ -39,7 +60,8 @@ env.NativeLoaderRTXStart = function() return scenario == "rtx" end
 env.game = { SinglePlayer = function() return not away and scenario ~= "host" end }
 env.LocalPlayer = function() return { valid = true, IsListenServerHost = function() return scenario == "host" end } end
 env.GetConVar = function(name)
-    if name == "gmod_language" then return { GetString = function() return scenario == "french" and "fr" or "en" end } end
+    local french = scenario == "french" or scenario == "no-wsock32-french"
+    if name == "gmod_language" then return { GetString = function() return french and "fr" or "en" end } end
     return nil
 end
 env.hook = {
@@ -50,10 +72,9 @@ env.timer = { Simple = function(_, fn) fn() end }
 env.file = {
     Exists = function(path, where)
         if where == "BASE_PATH" then
-            -- The loader is one or both of two files (ADR 0308); either one counts as installed.
-            assert(path == "bin/win64/winmm.dll" or path == "bin/win64/wsock32.dll", "the game folder file asked: " .. tostring(path))
-            if path == "bin/win64/winmm.dll" then return scenario == "loader" end
-            return scenario == "loader-wsock32"
+            assert(path == WINMM or path == WSOCK32 or path == ENGINE, "the game folder file asked: " .. tostring(path))
+            if scenario == "unreadable" then error("the game folder cannot be read") end
+            return folder[path] == true
         end
         if where == "LUA" then return path == "nativeloader/i18n_data.lua" end
         if where == "DATA" then return data[path] ~= nil end
@@ -71,7 +92,9 @@ env.include = function(path)
     included[#included + 1] = path
     if path == "nativeloader/i18n_data.lua" then
         if away then error("Couldn't include file 'nativeloader\\i18n_data.lua' - File not found or is empty") end
-        return { fr = { ["RTX Remix is still in this game, but its loader is gone"] = "FR toujours là" } }
+        return { fr = { ["RTX Remix is still in this game, but its loader is gone"] = "FR toujours là",
+            ["RTX Remix is still in this game, but a file of its loader is missing"] = "FR fichier manquant",
+            [MISSING_INTRO] = "FR %s manque" } }
     end
     eq(path, "nativeloader/leftovers_window.lua", "include")
     local chunk = assert(loadfile(WINDOW))
@@ -99,7 +122,8 @@ local function setState(outcome, why, at)
 end
 
 -- What each scenario finds.
-if scenario == "refused" or scenario == "french" or scenario == "host" or scenario == "remote" or scenario == "click" then
+if scenario == "refused" or scenario == "french" or scenario == "host" or scenario == "remote" or scenario == "click" or
+        scenario == "gone-x64" then
     setState("refused", "another Garry's Mod runs from this folder")
     base[JOURNAL] = journal()
 elseif scenario == "removed" or scenario == "partly" then
@@ -115,6 +139,10 @@ elseif scenario == "dismissed" then
     base[JOURNAL] = journal()
     data[DISMISSED] = "dismissed\n"
 elseif scenario == "no-state" then
+    base[JOURNAL] = journal()
+elseif missing then
+    -- The server did nothing in this start (ADR 0459); what an earlier game wrote a moment ago is not about this one.
+    setState(scenario == "no-winmm" and "removed" or "refused", "another Garry's Mod runs from this folder")
     base[JOURNAL] = journal()
 end
 
@@ -136,7 +164,8 @@ local function includes(path)
     return n
 end
 
-if scenario == "rtx" or scenario == "loader" or scenario == "loader-wsock32" then
+if scenario == "rtx" or scenario == "loader" or scenario == "loader-x64" or scenario == "loader-x64-both" or
+        scenario == "unreadable" then
     eq(hooks.InitPostEntity, nil, "the hook")
     eq(#included, 0, "files included")
 elseif scenario == "remote" or scenario == "joined" or scenario == "removed" or scenario == "partly" or scenario == "dismissed" then
@@ -146,7 +175,8 @@ elseif scenario == "remote" or scenario == "joined" or scenario == "removed" or 
     arrive()
     eq(#record.frames, 0, "windows")
     eq(#included, 0, "files included")
-elseif scenario == "refused" or scenario == "host" or scenario == "french" or scenario == "stale" or scenario == "no-state" or scenario == "click" then
+elseif scenario == "refused" or scenario == "host" or scenario == "french" or scenario == "stale" or scenario == "no-state" or
+        scenario == "click" or scenario == "gone-x64" or missing then
     eq(#included, 0, "files included before the map")
     arrive()
     eq(#record.frames, 1, "windows")
@@ -154,15 +184,25 @@ elseif scenario == "refused" or scenario == "host" or scenario == "french" or sc
     local frame = window()
     eq(frame.popup, true, "the window takes the mouse")
     local texts = record.texts(frame)
-    eq(texts[1], scenario == "french" and "FR toujours là" or "RTX Remix is still in this game, but its loader is gone", "the title")
-    assert(has(texts, "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."), "the explanation")
-    if scenario == "stale" or scenario == "no-state" then
+    local other = "Delete the loader's other file from GarrysMod\\bin\\win64: "
+    if missing then
+        local french = scenario == "no-wsock32-french"
+        eq(texts[1], french and "FR fichier manquant" or "RTX Remix is still in this game, but a file of its loader is missing", "the title")
+        eq(texts[2], french and "FR wsock32.dll manque" or string.format(MISSING_INTRO, missing), "the explanation names the missing file")
+        assert(has(texts, other .. LEFT[missing]), "the file that is left, to delete by hand")
+    else
+        eq(texts[1], scenario == "french" and "FR toujours là" or "RTX Remix is still in this game, but its loader is gone", "the title")
+        eq(texts[2], "The native loader (winmm.dll and wsock32.dll in bin\\win64) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong.", "the explanation")
+        for _, t in ipairs(texts) do assert(not t:find(other, 1, true), "a file of the loader to delete with both gone") end
+    end
+    if scenario == "stale" or scenario == "no-state" or missing then
         for _, t in ipairs(texts) do assert(not t:find("It could not remove itself now", 1, true), "a reason from another game") end
     else
         assert(has(texts, "It could not remove itself now: another Garry's Mod runs from this folder."), "the server's reason")
     end
     assert(has(texts, "Recommended: put the native loader back"), "the recommendation")
-    assert(has(texts, "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."))
+    assert(has(texts, "1. Download the loader's zip from the latest release (Open the release page) and put both winmm.dll and wsock32.dll from it into GarrysMod\\bin\\win64."), "both files to put back")
+    assert(has(texts, "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete winmm.dll and wsock32.dll from GarrysMod\\bin\\win64."), "both files to delete at the end")
     assert(has(texts, "Delete these folders from GarrysMod\\garrysmod\\addons: !advanced_material_editor, nativeloader, remixbinary"), "the add-ons, sorted, the package's only")
     assert(has(texts, "Delete these files from GarrysMod\\garrysmod\\lua\\bin: gmcl_RTXFixesBinary_win64.dll, gmsv_nlrtxclient_win64.dll"), "the modules")
     assert(has(texts, "Delete these folders from GarrysMod\\rtx-remix\\mods: base_mod, nativeloader_ui"), "the package's mods only")

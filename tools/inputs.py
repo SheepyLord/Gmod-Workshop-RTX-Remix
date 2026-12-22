@@ -27,7 +27,10 @@ import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
-import recipe_inputs
+
+# python -I (GitHub's package workflow, ci/build_hotloader.ps1) leaves this folder out of the search path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import recipe_inputs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGES = REPO / 'packages'

@@ -81,8 +81,8 @@ local lib = dofile(root .. "/tools/tests/leftovers_test_lib.lua")
 local function readAll(path) local f = assert(io.open(path, "rb")) local s = f:read("*a") f:close() return s end
 local WINDOW_SOURCE = readAll(WINDOW_FILE)
 local written, sent = {}, {}
-local REMOVED = "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
-local PARTLY = "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
+local REMOVED = "RTX Remix was removed from this game because its loader is gone. Restart Garry's Mod to finish."
+local PARTLY = "RTX Remix was partly removed from this game because its loader is gone. Restart Garry's Mod; the console lists what stayed."
 
 local hooks, required, commands, said, chat, removes = {}, {}, {}, {}, {}, 0
 local results = {
@@ -93,7 +93,7 @@ local results = {
         former_folder = "", aside_folder = "", notes = { "garrysmod/lua/bin/x.dll: could not be deleted yet" }, restore = {} },
     refused = { outcome = "refused", deleted = 0, restored = 0, former = 0, aside = 0, former_folder = "", aside_folder = "",
         error = "another Garry's Mod runs from this folder", notes = {}, restore = {} },
-    ["not-needed"] = { outcome = "not needed", error = "the native loader is installed (bin/win64/winmm.dll)", notes = {},
+    ["not-needed"] = { outcome = "not needed", error = "the native loader is installed (bin/win64/winmm.dll or bin/win64/wsock32.dll)", notes = {},
         restore = {} },
 }
 local answer = results[scenario] or results.removed
@@ -115,7 +115,7 @@ env.IsValid = function(v) return type(v) == "table" and v.valid ~= false end
 env.game = { IsDedicated = function() return scenario == "dedicated" end, SinglePlayer = function() return true end }
 env.NativeLoaderRTXStart = function() return scenario == "rtx-start" end
 env.file = { Exists = function(path, where)
-    -- The loader is one or both of two files (ADR 0308); either one counts as installed.
+    -- Either of the loader's two files (ADR 0308) keeps the package in the game, on every branch (ADR 0459).
     if path == "bin/win64/winmm.dll" or path == "bin/win64/wsock32.dll" then
         eq(where, "BASE_PATH", "the loader's search path")
         if path == "bin/win64/winmm.dll" then return scenario == "loader-installed" end
@@ -245,7 +245,7 @@ elseif scenario == "not-needed" or scenario == "module-error" then
     eq(#commands, 0, "console commands")
     eq(hooks.PlayerInitialSpawn, nil, "the arrival hook")
     if scenario == "not-needed" then
-        stateIs("not needed", "the native loader is installed (bin/win64/winmm.dll)")
+        stateIs("not needed", "the native loader is installed (bin/win64/winmm.dll or bin/win64/wsock32.dll)")
     else
         local s = state()
         eq(s and s.outcome, "failed", "the state's outcome")
@@ -274,8 +274,8 @@ elseif scenario == "removed" or scenario == "french" then
     -- ADR 0235: the short window, sent as Lua because this add-on's client files are gone.
     local texts, buttons = shortWindow()
     eq(texts[1], scenario == "french" and "FR titre" or "RTX Remix was removed from this game", "the window's title")
-    eq(texts[2], "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish.", "the window's text")
-    eq(texts[3], "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop.", "the way back")
+    eq(texts[2], "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish.", "the window's text")
+    eq(texts[3], "To use RTX Remix again, put both winmm.dll and wsock32.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop.", "the way back")
     eq(#buttons, 1, "the window's buttons")
     eq(buttons[1].text, "OK", "the button")
 elseif scenario == "partly" then
@@ -286,7 +286,7 @@ elseif scenario == "partly" then
     arrive()
     eq(chat[1], PARTLY, "the notice")
     local texts = shortWindow()
-    eq(texts[2], "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod.", "the window's text")
+    eq(texts[2], "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod.", "the window's text")
 else
     error("unknown scenario " .. tostring(scenario))
 end

@@ -22,7 +22,7 @@ python -I tools\tests\test_leftovers_lua.py
   `pcall(file.Exists, name, "BASE_PATH")`.
 - **Runs** (LuaJIT, [`leftovers_harness.lua`](leftovers_harness.lua.md); skipped without LuaJIT): each gated file
   with and without RTX, and the clean-up's eleven scenarios. Each DLL present on its own keeps the clean-up from
-  installing its hook, loading a module or writing state. The cases check the state for the client's window
+  installing its hook, loading a module or writing state (ADR 0459). The cases check the state for the client's window
   (ADR 0235) and, after a removal, the short window sent as Lua in lines of at most 254 bytes and shown on the client.
 
 Reads only. Exit: unittest's.

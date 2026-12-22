@@ -104,6 +104,28 @@ class RemixDefaultsTest(unittest.TestCase):
         for key, value in rd.PINNED.items():
             self.assertEqual(rd.read_conf(layer)[key], value, key)
 
+    def test_options_no_runtime_declares_are_left_out(self):
+        # R2, ADR 0447: the classic install's dxvk.conf (the RTX fixes' stock file) set 14 options of NVIDIA's older
+        # Remix and its user layer a nightly's rtx.occluderTextures; neither the classic runtime nor any later one of
+        # this package declares them. A merge leaves them out, so a runtime that named them again could not pick up
+        # values the classic install no longer used; the options around them are kept.
+        self.assertEqual(len(rd.INERT), 15)
+        classic = self.write('dxvk.conf', 'rtx.tonemap.finalizeWithACES = True\nrtx.bloom.intensity = 0.01\n'
+                             'rtx.bloom.luminanceThreshold = 0.5\nrtx.autoExposure.evMinValue = -3.45\n'
+                             'rtx.autoExposure.targetAdaptedYf = 0.18\n')
+        user = self.write('user.conf', 'rtx.occluderTextures = 0xC8B5FA72B85EADC1, -0x465840E74A5DED7D\n')
+        out = self.root / 'defaults.conf'
+        self.assertEqual(rd.main([str(classic), str(user), '--out', str(out)]), 0)
+        values = rd.read_conf(out)
+        for key in ('rtx.tonemap.finalizeWithACES', 'rtx.bloom.intensity', 'rtx.autoExposure.evMinValue',
+                    'rtx.occluderTextures'):
+            self.assertNotIn(key, values)
+        self.assertEqual(values['rtx.bloom.luminanceThreshold'], '0.5')
+        self.assertEqual(values['rtx.autoExposure.targetAdaptedYf'], '0.18')
+        layer = REPO / 'packages' / 'runtime' / 'layers'
+        for path in layer.glob('*.conf'):
+            self.assertFalse(set(rd.read_conf(path)) & rd.INERT, path.name)
+
     def test_captured_player_categories_do_not_hide_shared_world_models(self):
         classic = self.write('classic.conf', 'rtx.playerModelTextures = 0xAA, 0xBB\n'
                              'rtx.playerModelBodyTextures = 0xCC\nrtx.decalTextures = 0xDD\n')

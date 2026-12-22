@@ -1,6 +1,6 @@
 # 0349: Optional RTX debug transport stays off other servers
 
-- **Status:** Proposed candidate on `codex/rtx-server-si`, 2026-12-05. The full server-invisibility goal remains open.
+- **Status:** Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05. The full server-invisibility goal remains open.
 - **Amends:** [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md)'s verified client catalog and [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md)'s debug behavior on another player's server. Accepted ADR text is unchanged.
 - **Scope:** The package client module built from `loader/client/catalog.cpp` and its tests. The optional debug add-on remains deployed and normally loaded in single-player/listen-host games; no loader or remote-server code changes.
 

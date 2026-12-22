@@ -17,7 +17,8 @@ are in [decisions/](decisions/README.md).
   ([ADR 0003](decisions/0003-native-trust-allowlist.md)). Content packages (Remix mods, Lua add-ons)
   from any subscribed Workshop item need no allowlisting
   ([ADR 0027](decisions/0027-content-packages-from-any-subscription.md)).
-- Not goals (for now): 32-bit GMod, dedicated servers, Linux/Proton.
+- Not goals (for now): 32-bit GMod, dedicated servers. Linux with Proton is planned
+  ([ADR 0379](decisions/0379-garrys-mod-under-proton.md)).
 
 ## Boot sequence
 
@@ -112,15 +113,17 @@ continues vanilla. A broken deployment is rolled back from the journal on the ne
 
 ## Package sources and planning (M2)
 
-Packages are found without the Steam API (it is not initialised yet at step 2), and only the sources
-`native-loader\config.json` allowlists are looked at (`nl::discovery`):
+Packages are found without the Steam API (it is not initialised yet at step 2), and only these sources are looked at
+(`nl::discovery`): what `native-loader\config.json` allowlists and, unless `allow.subscribed_content` is false, the
+index of every subscribed Workshop `.gma`, for content-only packages
+([ADR 0027](decisions/0027-content-packages-from-any-subscription.md)). What is allowlisted can be:
 
 - Workshop: `<library>\steamapps\workshop\content\4000\<id>\`, holding exactly one `<name>.gma`
   (plain) or `<hash>_legacy.bin` (LZMA-wrapped, older uploads). The library is the one the game root
   sits in, else the one Steam's `libraryfolders.vdf` lists for app 4000. `appworkshop_4000.acf`
   gives each item's installed version; GMod's `garrysmod\cfg\addonnomount.txt` disables items. An
   item the acf lists nowhere, with its folder gone, was unsubscribed: its package is removed with no
-  rollback copy ([ADR 0025](decisions/0025-unsubscribe-removes-the-package.md)). With the next loader the
+  rollback copy ([ADR 0025](decisions/0025-unsubscribe-removes-the-package.md)). From loader 1.0.4 the
   signed-in Steam account's own list (`userdata\<account>\ugc\4000_subscriptions.vdf`) also decides, per
   `workshop.account`: an item switched off or not listed for that account is withdrawn with a rollback copy; when the
   account cannot be read, `"auto"` uses the shared record as 0.16.0 does
@@ -131,11 +134,11 @@ Packages are found without the Steam API (it is not initialised yet at step 2), 
 A package is in one of two layouts ([ADR 0391](decisions/0391-two-package-layouts.md),
 [PACKAGE_FORMAT.md](PACKAGE_FORMAT.md#layout-2-the-package-where-vanilla-garrys-mod-mounts-it)): layout 1 under
 `native/`, which every released loader reads and vanilla Garry's Mod refuses to mount, and layout 2 under
-`data_static/native-loader-package/<id>/`, which vanilla Garry's Mod mounts. Discovery takes an archive or a
-development folder that holds either layout's manifest (the subscribed-content scan reads only the index). The
-package reader decides the layout from the stored names and presents layout 2 under layout 1's names, so the manifest
-checks, the plan, deployment, the journal and activation see one layout; the manifest's bytes, and so the package
-version's identity, are the same in both.
+`data_static/native-loader-package/<id>/`, which loaders from 1.1.0 on read and vanilla Garry's Mod mounts. Discovery
+takes an archive or a development folder that holds either layout's manifest (the subscribed-content scan reads only the
+index). The package reader decides the layout from the stored names and presents layout 2 under layout 1's names, so the
+manifest checks, the plan, deployment, the journal and activation see one layout; the manifest's bytes, and so the
+package version's identity, are the same in both.
 
 Each candidate's package is loaded (`nl::package::load`: manifest read, parsed against schema 1 and
 checked against the files) and `nl::planner::make_plan` decides what is active, with a reason for
@@ -166,12 +169,14 @@ commit    write the new journal: the new generation, the previous one kept for r
 clean up  delete staging, retired generations' files (only if unchanged) and empty folders
 ```
 
-It replaces or removes only files it placed itself, and only after a full SHA-256 shows they are
-unchanged. A file the user changed stays as it is and is reported. A target that holds someone
-else's file blocks that package, unless the file already has the right content: then it is adopted
-and never touched. `rollback` is a transaction back to the previous generation, and `uninstall`
-retires everything. A run with nothing to do writes nothing; [RESEARCH.md](RESEARCH.md) section 9
-has the timings.
+It replaces or removes only files it placed itself. Its own unchanged files are moved aside by their recorded size
+and time, under a handle that shuts out writers, and are read in full only before they are deleted
+([ADR 0392](decisions/0392-an-account-switch-costs-what-changed.md)). A `replace-owned` file the user changed is put
+back and the changed copy kept in `native-loader\backup\edits`; someone else's file at such a path is adopted when it
+has the right content, else kept in `backup\originals` and put back when the package goes
+([ADR 0035](decisions/0035-restore-automatically.md)). A `create-only` file the user changed stays theirs.
+`rollback` is a transaction back to the previous generation, and `uninstall` retires everything. A run with nothing to do
+writes nothing; [RESEARCH.md](RESEARCH.md) section 9 has the timings.
 
 ## Startup activation (M4)
 
@@ -220,7 +225,8 @@ start-up (RTX on)   record the user's archived values of the session variables (
                     write cfg/nativeloader_session.cfg; add +exec nativeloader_session.cfg
                     register the DLL-load watcher (LdrRegisterDllNotification), hook the game's
                     LoadLibrary* imports
-engine DLL mapped   apply its patch sets (pattern exactly once; -insecure sessions); hook its imports
+engine DLL mapped   apply its patch sets (pattern exactly once; the RTX package's reviewed recipes in every
+                    RTX session, others only in -insecure sessions); hook its imports
 stdshader_dx6 load  filesystem_stdio's LoadLibraryExA(<root>\bin\win64\stdshader_dx6.dll) loads the
                     package's copy instead
 start-up (RTX off)  if values were recorded: write cfg/nativeloader_restore.cfg, +exec it, once;
@@ -240,15 +246,21 @@ file being moved ([ADR 0013](decisions/0013-rtx-only-addons-hidden-without-rtx.m
 **Two engine lines.** The default, prerelease and dev branches run another engine build than the x86-64 branch:
 its interfaces are laid out differently and the same functions are other machine code
 ([ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md)). The loader itself does not care,
-since it talks to no engine interface. Its seven render recipes are bytes of the x86-64 branch's code: three occur on
-the other line as they are, and the engine guard, a module of the package, applies that line's forms of the other
-four once the menu's Lua opens it (a released loader takes only the exact recipes it was built with, so the
-manifest cannot carry them). The package's modules that talk to the engine ask which engine they are in first; the
-RTX fixes' client module exists once for each line, and the add-on's Lua asks for the one of the layout it finds.
+since it talks to no engine interface. From loader 1.0.4 the package's signed `render-recipes.json` carries seven render
+recipes for each line, and the loader applies the set whose conditions hold as each DLL is mapped
+([ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)). When that file cannot be used, two things stand in:
+the manifest's seven recipes, which are bytes of the x86-64 branch's code (three occur on the other line as they are),
+and the engine guard, a module of the package, which applies that line's forms of the other four once the menu's Lua
+opens it. The package's modules that talk to the engine ask which engine they are in first; the RTX fixes' client
+module exists once for each line, and the add-on's Lua asks for the one of the layout it finds.
 
 ## Open questions (tracked in the roadmap)
 
-- VAC: in-memory patches stay off on secure servers unless `-insecure` is set.
+- VAC: RTX sessions start without `-insecure`, and the RTX package's seven reviewed render recipes are written into
+  four engine DLLs in memory there too, secure servers included (`patch_sets.allow_rtx_render_patches`, on by default;
+  with it off RTX does not start without `-insecure`). The RTX fixes' module and the engine guard hook the engine in
+  those sessions as well. Other packages' patch sets stay off without `-insecure`
+  ([ADR 0052](decisions/0052-scoped-rtx-multiplayer-bootstrap.md)).
 
 Answered: `stdshader_dx6.dll` is loaded by full path (`filesystem_stdio`'s `LoadLibraryExA`), so M5
 redirects it through import hooks; and in the field install, next to a `vulkan-1.dll` in
@@ -256,4 +268,4 @@ redirects it through import hooks; and in the field install, next to a `vulkan-1
 
 ## Updating the bootstrap
 
-A player can request a native review from the verified main-menu module. The menu passes no parameters. Review update reads the signed record and the two DLLs the RTX package delivers as payload, the files the loader deployed and nothing on the network; Check for a loader update also fetches bounded GitHub release data through WinHTTP, bound only on that click ([ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Either way the bootstrap authenticates the record's exact bytes for the `loader-update` purpose. Only the native Install button stages the two versioned DLLs and records consent. A hash-checked copy of the loader that approved the update waits outside the game, verifies the consent, checks the signed policy online and backs up the old files without holding the game lock, then takes it only for the write-through replacements. The newly installed loader counts and acknowledges its own trial before returning to the engine; the old loader's saved copy restores it after two failed starts. A finished update is retired at once, so later starts, including a loader installed by hand, cost one existence check. Only a swap provably under way and a twice-failed trial keep a start from loader work. [ADR 0317](decisions/0317-the-loader-updates-itself.md) · [Update state](ON_DISK_LAYOUT.md#bootstrap-updates)
+A player can request a native review from the verified main-menu module. The menu passes no parameters. Review update reads the signed record and the two DLLs the RTX package delivers as payload, the files the loader deployed and nothing on the network; Check for a loader update also fetches bounded GitHub release data through WinHTTP, bound only on that click ([ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Either way the bootstrap authenticates the record's exact bytes for the `loader-update` purpose. By default no click is needed for an update the RTX package delivers: the RTX client module stages the two versioned DLLs and records the same consent at the main menu, for the loaders it knows, unless the player declined the version or turned automatic installs off ([ADR 0394](decisions/0394-loader-updates-install-by-default.md)). With automatic installs off, the notice's or the native window's Install button does it. A hash-checked copy of the loader that approved the update waits outside the game, verifies the consent, checks the signed policy again at the source the files came from (the package's files, or GitHub) and backs up the old files without holding the game lock, then takes it only for the write-through replacements. The newly installed loader counts and acknowledges its own trial before returning to the engine; the old loader's saved copy restores it after two failed starts. A finished update is retired at once, so later starts, including a loader installed by hand, cost one existence check. Only a swap provably under way and a twice-failed trial keep a start from loader work. [ADR 0317](decisions/0317-the-loader-updates-itself.md) · [Update state](ON_DISK_LAYOUT.md#bootstrap-updates)

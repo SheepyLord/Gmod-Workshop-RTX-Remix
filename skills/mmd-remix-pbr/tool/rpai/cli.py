@@ -253,7 +253,7 @@ def material_classes(ctx: Context) -> dict[int, tuple[str, str]]:
 
 
 def _texture_file(texture, value: str) -> Path:
-    """A per-texture file setting (albedo_source, normal_map, rough_map, metal_map): relative to the
+    """A per-texture file setting (albedo_source, normal_map, rough_map, metal_map, pattern_map): relative to the
     texture's folder or absolute, with %VARIABLES% and a leading ~ expanded, so a preset kept in the
     repository can say %USERPROFILE%\\.rpai\\... instead of one user's folder (2026-11-08). The
     expanded path is the one the settings named before, so signatures stay the same."""
@@ -358,13 +358,15 @@ def cmd_generate(ctx: Context) -> dict:
             log(f"  warning: normal_map {normal_map} not found; using the AI normals")
             normal_map = None
         extra: dict[str, Path] = {}
-        for kind, setting in (("roughness", "rough_map"), ("metallic", "metal_map")):
+        for kind, setting, instead in (("roughness", "rough_map", "using the class values"),
+                                       ("metallic", "metal_map", "using the class values"),
+                                       ("pattern", "pattern_map", "no pattern is raised")):
             if override.get(setting):
                 path = _texture_file(texture, override[setting])
                 if path.exists():
                     extra[kind] = path
                 else:
-                    log(f"  warning: {setting} {path} not found; using the class values")
+                    log(f"  warning: {setting} {path} not found; {instead}")
         convention = override.get("normal_convention")
         if convention not in (None, "DirectX", "OpenGL"):
             log(f"  warning: normal_convention {convention!r} is neither DirectX nor OpenGL; measuring instead")
@@ -497,8 +499,20 @@ def cmd_publish(ctx: Context) -> None:
         adaptive = None
         if "emissive" in rel and any(c in info.get("classes", {}) for c in ("sclera", "eye", "highlight")):
             adaptive = usda.check_adaptive_intensity(emissive * adaptive_multiplier)
+        # A texture's "alpha" setting replaces the game's draw state for its material (usda.alpha_inputs); read at
+        # publish time, so changing it needs no generate. Looked up as Settings.for_texture does: by the source
+        # file's name, else by the key (a record without its source, such as a test's, has only the key).
+        name = Path(info["source"]).name if info.get("source") else key
+        override = ctx.settings.textures.get(name) or ctx.settings.textures.get(key) or {}
+        alpha = override.get("alpha") or None
+        if alpha:
+            usda.alpha_inputs(alpha)  # a bad setting stops the publish before anything is written
+            if info.get("subsurface"):
+                log(f"  warning: {name}: alpha setting ignored; subsurface forces it opaque")
+            else:
+                log(f"  {name}: alpha {alpha}")
         for texture_hash in targets:
-            materials.append((normalize_hash(texture_hash), rel, emissive, info.get("subsurface"), adaptive))
+            materials.append((normalize_hash(texture_hash), rel, emissive, info.get("subsurface"), adaptive, alpha))
     log(f"publishing {len(materials)} material override(s) to {mod_dir}")
     if jobs:
         log(f"encoding {len(jobs)} DDS file(s) with NVTT")
@@ -600,8 +614,8 @@ def _reload_and_wait(ctx: Context, write, settle: float) -> None:
     log_path = ctx.game_root / "rtx-remix" / "logs" / "remix-dxvk.log"
     start = log_path.stat().st_size if log_path.exists() else 0
     write()
-    # Runtime c6b48ed1 (in use since 2026-10-25) logs no reload line at all; then the
-    # settle time alone covers the swap.
+    # Today's runtime logs no reload line at all (since 2026-10-25); then the settle
+    # time alone covers the swap.
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         time.sleep(0.5)
@@ -614,7 +628,7 @@ def _reload_and_wait(ctx: Context, write, settle: float) -> None:
             if "reload completed" not in text[last:]:
                 break
     else:
-        log("  note: no reload swap logged within 30 s (normal for runtime c6b48ed1); relying on --settle")
+        log("  note: no reload swap logged within 30 s (normal: today's runtime logs none); relying on --settle")
     time.sleep(settle)  # textures stream in and the denoiser settles
 
 
@@ -756,7 +770,10 @@ def main(argv: list[str] | None = None) -> None:
         return cmd_doctor(args)
     if args.command == "status":
         return cmd_status(args)
-    ctx = Context(args)
+    try:
+        ctx = Context(args)
+    except config.SettingsError as error:  # a preset names something rpai does not know: say so, no traceback
+        raise SystemExit(f"error: {error}") from None
     if args.command in ("run", "hashes"):
         cmd_hashes(ctx)
     if args.command in ("run", "generate"):

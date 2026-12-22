@@ -2,6 +2,67 @@
 
 ## Claude and Codex handoffs
 
+Read the newest entry for your task first. When handing work over, add an entry at the top with the date, author,
+task and branch or commit. Say what changed and where, which checks ran and what they showed, and what the next
+agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
+For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
+
+- **2026-12-21 · Claude · The security review's fixes**, on `security-fixes`:
+  [security-fixes-report.md](security-fixes-report.md). Six findings of that day's review: what text a Remix option takes
+  from Lua, native functions that held their module's state while Lua could run, choices about loader updates that cannot
+  be read, Steam account ids in three documents, two smaller corrections. The same fault was looked for in every native of
+  the package, found in the texture tracker, the debug module and the Model Hotloader, and fixed there. The fixes'
+  twenty-sixth native patch, the debug module 0.2.3, the Hotloader's natives built from both changes of that day. The RTX
+  client module's stored copy is still to be rebuilt from its changed sources
+  ([ADR 0454](../decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)).
+
+- **2026-12-21 · Claude · Proton: the Model Hotloader's packed models (GitHub issues 33 and 48)**, on
+  `proton-hotloader`: [proton-hotloader-report.md](proton-hotloader-report.md). Under Proton the game ended at the first
+  map, because Wine has no Compression API. The Hotloader half of the branch `proton-compat` (ADR 0379), reviewed again:
+  its decoder compared with Windows' own on 40 GiB of real files and under AddressSanitizer, two rules corrected, the
+  four natives built from today's sources, a test that shows the runtime what Wine shows it. Windows unchanged. Not run
+  under Proton that day, because the Linux machine was off: that is the open step. The players' documents say what
+  Proton needs and lacks; a reply to issue 48 waits for the user to post it.
+
+- **2026-12-21 · Claude · The documents against the code, and a short AGENTS.md**, on `review-docs`, for the user's
+  "also review the repo's current state". A review found 29 statements that the code contradicted, in the README, the
+  player README, the issue chooser and the documents beside this folder. All are corrected and were checked again while
+  they were written; the one on Linux and Proton is the Proton task's.
+  The README's list for a removal by hand has a test now
+  ([test_readme_removal_list.py](../../tools/tests/test_readme_removal_list.py.md)). [AGENTS.md](../../AGENTS.md) holds
+  the rules, a short status, the repo map, the commands and the glossary, 15 KB instead of 128 KB; what it said about
+  past rounds is in [the roadmap](../ROADMAP.md) and in this file, and `tools/check_repo.py` refuses it past 15 KiB. The
+  window for a game without its loader names both files and the missing one
+  ([ADR 0459](../decisions/0459-the-leftovers-window-names-the-missing-loader-file.md)); it was not run in a game. Work
+  that lay uncommitted in the main checkout since November landed too: the introduction above, the four Site 19 reports,
+  [the facts on issue 28](../RESEARCH.md#stock-gmod-graphics-with-upscaling-and-frame-generation) and the entries of
+  2026-12-10 and 2026-12-07 by Codex below.
+
+- **2026-12-21 · Claude · FSR 3 frame generation, a lost GPU and a frozen game (GitHub issue 49)**:
+  [issue49-fsr-frame-generation-report.md](issue49-fsr-frame-generation-report.md). An RTX 3060's crash, not reproduced
+  on the RTX 5090 in 110 s at full load and 900 counted frames. On the way: a change of the resolution with the feature
+  on hung or crashed the game every time, with the published runtime too. The runtime broke five rules of AMD's library
+  and of Vulkan; patch 0149 keeps them. The hint that recommended the feature waits for a player's word
+  ([ADR 0452](../decisions/0452-fsr-frame-generation-by-fidelityfxs-rules.md)).
+
+- **2026-12-21 · Claude · Sun dogs and the other ice halos in the Enhanced sky**, on `ice-halos`, merged:
+  [ice-halos-report.md](ice-halos-report.md) (the user's request of 2026-12-21: every ice halo of the
+  Enhanced sky's cirrus from ray optics and ice's index, the light each path takes from a Monte Carlo tracer of
+  hexagonal crystals with plates of several thicknesses, NUMOS's own ring off, the camera and mirrors and glass;
+  runtime patch 0148 on 0147, the branch rebased onto `main` at `7682c1cd`; the shaders kept small after Slang's
+  inlining had grown them by 23 MB; the editor's Halos and sun dogs row in six languages; PoC launches with the halos
+  on and off at seven light heights, the Moon, Partly cloudy, a thick sheet and the lake, and a 4K cost run;
+  [ADR 0446](../decisions/0446-ice-halos-in-the-enhanced-sky.md)).
+- **2026-12-21 · Claude · R2, the classic install's last 15 options**, on `r2-parity`, merged:
+  [r2-parity-report.md](r2-parity-report.md) (neither the runtime of 0001-0145 and 0147 nor the classic install's own
+  `d3d9.dll` of October declares any of them: 14 from the RTX fixes' stock `dxvk.conf`, written for NVIDIA's older auto
+  exposure, local tonemapper, ACES finish and bloom, one a nightly's sky-occluder category; none mapped or brought back,
+  the layer leaves them out, and `build_runtime.ps1` checks every layer key against the runtime's declarations before
+  compiling; three PoC launches, the published package, the same with the 15 keys at extreme values and the branch's,
+  with the same 159 effective values; what bringing the old auto exposure, local tonemapper or occluder category back
+  would cost, for the user to choose; R2 closed with its first measure, the pool rooms like the classic install, not
+  reached and not measured again; the review's corrections;
+  [ADR 0447](../decisions/0447-classic-options-no-runtime-reads.md)).
 - **2026-12-21 · Claude · Old API clients' material extensions read at their own size**, on `old-client-materials`:
   [old-client-materials-report.md](old-client-materials-report.md). The upstream merge of 2026-12-17 read 32 bytes past
   the opaque and translucent material extensions of every API client of the package, all 0.1000.1. Runtime patch 0147
@@ -11,6 +72,16 @@
   ([ADR 0445](../decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)). Pushed as `d95d4bf2`
   and published as `0.0.0-dev.20261221093513+887befa9`, the checked package's content digest; Steam's record:
   3,553,795,309 bytes, updated 2026-12-21 09:36 UTC.
+- **2026-12-21 · Claude · The standalone Advanced MMD Animation Player: today's fixes and your own music from a
+  folder**, on `mmd-music-folder` (the package, merged) and the standalone repository's branch
+  `player-sync-music-import-1221`: [mmd-standalone-music-report.md](mmd-standalone-music-report.md) (the round of
+  2026-12-20 brought to the standalone item; GMod's file functions measured; the music folder, copies and in-place
+  files, a dance that switches at once, the copy a playing channel held; one `cl_music.lua` for both copies; seven PoC
+  runs without RTX and one on the dev copy; then the review before the merge: file names on PCs without Windows' UTF-8
+  option, what may be deleted, the window after a closed file dialog, a choice after the song has ended, each with a
+  test that fails without its fix, none of it run in the game yet;
+  [ADR 0449](../decisions/0449-a-players-music-from-the-music-folder.md)). The standalone item's upload, of the code
+  before the review, is in the report.
 - **2026-12-20 · Claude · The Enhanced sky's zenith starburst in reflections, and a lens flare**, on
   `claude/vibrant-wing-ab3375`, merged as one commit on the user's "Approved, merge and publish":
   [zenith-starburst-report.md](zenith-starburst-report.md) (NUMOS's reflection cloud dome, whose texels beside the
@@ -99,7 +170,8 @@
   copy keeps the stand-alone from running. Options A (a loader change), B (package only, the modules find their runtime
   themselves, against ADR 0206's off switches) and C, with what a build of each needs; nothing built.
 - **2026-12-17 · Claude · Four more branches merged**, the user's list after the second round of side sessions: the
-  runtime merged with NVIDIA's dxvk-remix `main` of 2026-12-17 (ADR 0420; NVIDIA's texture budget by GPU memory kept
+  runtime merged with NVIDIA's dxvk-remix `main` of 2026-12-17 (ADR 0420,
+  [upstream-1217-report.md](upstream-1217-report.md); NVIDIA's texture budget by GPU memory kept
   at its default, the user's choice after first asking to double it), the package indexes without local paths, the
   RTX joiners' client Lua size limit (ADR 0418) and physical fingers P1 (ADR 0419, first numbered 0418, shipped off),
   combined on `integrate-2026-12-17b` from `71835bf7`; the runtime part's 54 local paths written as placeholders with
@@ -270,7 +342,14 @@
   NikNaks where it does not load, answering as the packaged NikNaks 0.73 does (compared on gm_construct and
   gm_flatgrass); `cl_rtx.lua` no longer stops without NikNaks; a main-menu note asks for the subscription (ADR 0388).
   Merged into `main` and published on 2026-12-11.
-- **2026-12-10 · Claude · Garry's Mod under Proton (GitHub issue 33)**, a task of the coordinating session: [proton-report.md](proton-report.md). Reproduced on a Linux machine (Wine 10, then Proton 11 through Steam, an RTX 4090 Laptop GPU): Wine loads its own `winmm.dll` and `wsock32.dll` unless the launch options override both; loader 1.0.5's deployment failed with the issue's error 32 (Wine's `FindFirstFileW` does not share deletion), then its activation (kernelbase's command line is plain pointers under Wine), then the Model Hotloader at every map's start (no Compression API in Wine). All three fixed under Wine only (ADR 0379), Windows unchanged; the draft reply to the issue is in the report. Performance measured after the user's question: playable, the GPU sets the pace (42 fps at the 3840x2400 GNOME gives the game at 133 % scaling, 82 at the panel's 2560x1600, about twice on screen with FSR 3 frame generation). Branch `proton-compat` (`out/worktrees/proton`), nothing pushed or published; loader changes await the user's approval.
+- **2026-12-10 · Claude · Garry's Mod under Proton (GitHub issue 33)**, a task of the coordinating session: [proton-report.md](proton-report.md). Reproduced on a Linux machine (Wine 10, then Proton 11 through Steam, an RTX 4090 Laptop GPU): Wine loads its own `winmm.dll` and `wsock32.dll` unless the launch options override both; loader 1.0.5's deployment failed with the issue's error 32 (Wine's `FindFirstFileW` does not share deletion), then its activation (kernelbase's command line is plain pointers under Wine), then the Model Hotloader at every map's start (no Compression API in Wine). All three fixed under Wine only (ADR 0379), Windows unchanged; the draft reply to the issue is in the report. Performance measured after the user's question: playable, the GPU sets the pace (42 fps at the 3840x2400 GNOME gives the game at 133 % scaling, 82 at the panel's 2560x1600, about twice on screen with FSR 3 frame generation). Branch `proton-compat` (`out/worktrees/proton`); its two loader fixes released in loader 1.1.0 on 2026-12-13.
+- **2026-12-10 · Codex · Concrete City RTX bunker-wall upscale trial** on local `main`.
+  The installed `concretewall_bunker01c` albedo supplied the opaque 1024-square source. The hosted
+  image model detailed 16 overlapping crops. Local compositing preserved the source colours.
+  The comparison (`comparison.png`) and full-size PNGs are in
+  `out/texture-upscale/bunker01c/`. The output decoded at 4096 square and averaged 1.63 levels
+  of RGB difference per channel when reduced to 1024. A preliminary local GPU trial was excluded.
+  The PNG is ready for visual review. In-game appearance has not been tested.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the
@@ -297,6 +376,18 @@
   server view's files and `RunString` (ADR 0370), the Hotloader's choices on its own servers (ADR 0371); hook
   tables that take a server's edits were built and taken out again. The hip swing end (ADR 0369, built by its own session) merged with it. The Workshop hold released on
   the user's word; the item carries the server view from this upload on.
+- **2026-12-07 · Codex · Issue 28 feasibility**. Reviewed public `main` at `23b8b4d8` and packaged runtime
+  `e40f22e1b`. The shipped DLL passed its tracing-off raster pixel test. Both temporal upscalers and frame
+  generators depend on the traced frame today. A proposed first prototype would select stock shaders at launch,
+  compare `gm_construct` with vanilla, then capture raster depth, motion and scene colour before the HUD.
+  [Source locations and test evidence](../RESEARCH.md#stock-gmod-graphics-with-upscaling-and-frame-generation)
+- **2026-12-07 · Codex · The standalone Delirium playroom without a game** (nothing in the package). The separate clone
+  `out/worktrees/delirium-no-game`, local branch `no-game`, holds three commits that are on no remote: `df90061` merges upstream
+  0.9.3 (`23aea85`), `6724875` loads an optional `default-body.glb` beside the release executable, `3d851aa` fits external
+  contacts to the rigged mesh's vertices (mean gap to the hit shapes 26.0 to 23.4 mm on 3,157 check vertices). An imported
+  test character ("Character A") stands, walks in four directions and falls in it with a wider stance. Two focused tests
+  passed and the stock 300-frame trace matched the build before byte for byte. The logs are in `out/delirium-sync`. The
+  package keeps its own pin of the engine.
 - **2026-12-06 · Claude · `codex/rtx-server-si` reviewed, fixed and merged**, the user's "Review, validate and commit /
   merge ... don't upload to workshop, deploy into my field game for me to test first" and their choice "Fix the view
   first": [server-view-merge-report.md](server-view-merge-report.md). The view no longer disconnects (a server
@@ -595,9 +686,24 @@
   "The cause in the field game" section). Published as `0.0.0-dev.20261205034100+6de271ac` from `1d540c32`; the
   field game then loaded the mall three times without a crash, at 18 fps (54.5 ms a frame at 1920x1080): lights,
   physics, AI and GUI Scaler ruled out, the cause of the 15 ms server tick not found (the report's measurements).
+- **2026-12-04 · Codex to Claude · Site 19 exterior noclip** (local package from `main` at `163891f0`).
+  Normal culling and a 4,096-unit draw distance bring the near exterior camera from 413 ms to 5.3 ms median.
+  The updated merged GMA uses the existing install path. See the [noclip report](site19-noclip-report.md).
+- **2026-12-04 · Codex to Claude · Combined Site 19 Gamma Final package** (local package from `main` at `163891f0`).
+  One GMA holds the map and RXSEND model PBR layers. Five Remix texture containers preserve every mip. The loader
+  deploy and the PoC passed. See the [combined package report](site19-combined-report.md) and `out/site19-combined`.
+- **2026-12-04 · Codex to Claude · Site 19 weapons and characters RTX** (local package from `main` at `163891f0`).
+  Separate RXSEND PBR GMA for weapon viewmodels, world meshes, playable bodies, NPCs and equipment. The compact
+  manifest fits all 8,039 DDS files. Loader deployment and PoC captures passed. See the
+  [model package report](site19-models-report.md) and `out/site19-model-pbr`.
+- **2026-12-04 · Codex to Claude · Site 19 Gamma Final RTX** (local package from `main` at `163891f0`).
+  The content GMA layers compact PBR on textures from the map's two RXSEND prop packs and scopes PAS visibility
+  and light batching to Gamma Final. The expanded pass follows compiled mesh and skin assignments across 1,272 texture sets.
+  The archived materials, live hashes and PoC checks are in the
+  [Site 19 report](site19-remix-report.md), with the build and evidence under `out/site19-rtx`.
 - **2026-12-03 · Claude · RTX packages' Lua and debugging on servers**, the user's report of 2026-12-03 ("In a server in the active field game, the sunlight does not reach the ground") and their decision to widen ADR 0052, with their answers "Any subscribed item that is a rtx package" and "Reports + unsigned probes (when game running only), but not ones in addons/": [mp-lua-report.md](mp-lua-report.md). On a server that refuses client Lua the gm_construct remaster's Lua never ran, so its sky, sun, lights and visibility were missing; the RTX client module now runs the add-on Lua of every RTX package from a subscribed Workshop item, each file checked, never local or development packages, the menu realm still the RTX package's alone; the companion's `nativeloader_debug_report` and unsigned probes (`nativeloader_debug_run`, a file written while the game runs, from its own folder only) let any player's agent see a client on a server (ADR 0336, package only, branch `mp-lua`). Checked in a test copy on a local listen server before and after; the Enhanced sky's ground on gm_construct's 3D skybox room is left as a finding. The live drivers are scratch in the worktree's `out\tmp\mplive`, the evidence in `out\mplive`. Published as `0.0.0-dev.20261204023041+2c75aa6b` from `09acf8f6`.
 - **2026-12-03 · Claude · The weather and the sun at night**, the user's report of 2026-12-03 (four QoL items) and GitHub issue 22: [sky-qol-report.md](sky-qol-report.md). The Weather setting did nothing after an edit in the Enhanced sky editor: Start from is now Preset weather, one choice with Weather (ADR 0333). The map's sun at night was the RTX fixes' map lights' `light_environment` light (no time of day) and, on gm_construct RTX, its haze sun that watched only the Standard sky's sun options: the RTX sky mutes the first and sends its sun on those options under Enhanced too (ADR 0334). Package only. The diagnostics' "unknown" branch is the loader's panel: fixed on the local branch `loader-diagnostics-main` and bookmarked for the next loader release (the user: "Bookmark it"). The Problems window's note: the uncommitted 2026-11-30 work brought onto main (see the report). Published with ADR 0335 as `0.0.0-dev.20261204005643+f5884e8c` from `94949052`.
-- **2026-12-03 · Claude · GMod's warnings under RTX and the minimum specification**, the user's request of 2026-12-03 ("the problems menu does not have a description saying the 8 issues are not a problem (or hiding the 8 issues shown)"): the work of 2026-11-29 (the user's two requests and their "Tab only"), left uncommitted in `out\worktrees\spec`, brought onto the branch `problems-tab` (worktree `out\worktrees\probtab`, from `main` at `f785f205`), committed there, not pushed or merged, awaiting the user's word. In RTX starts GMod's eight warnings RTX causes are left out of the Problems window and the warning sign's count, an RTX Remix tab says why and compares the computer with the minimum specification, and below it warns with Dismiss (ADR 0335, package only). The [report](requirements-report.md)'s last section has what changed in the port and what a copy of the public build 27124575 showed.
+- **2026-12-03 · Claude · GMod's warnings under RTX and the minimum specification**, the user's request of 2026-12-03 ("the problems menu does not have a description saying the 8 issues are not a problem (or hiding the 8 issues shown)"): the work of 2026-11-29 (the user's two requests and their "Tab only"), left uncommitted in `out\worktrees\spec`, brought onto the branch `problems-tab` (worktree `out\worktrees\probtab`, from `main` at `f785f205`), then merged into `main` as `94949052` and published as `0.0.0-dev.20261204005643+f5884e8c`. In RTX starts GMod's eight warnings RTX causes are left out of the Problems window and the warning sign's count, an RTX Remix tab says why and compares the computer with the minimum specification, and below it warns with Dismiss (ADR 0335, package only). The [report](requirements-report.md)'s last section has what changed in the port and what a copy of the public build 27124575 showed.
 - **2026-12-03 · Claude · The RTX fixes on the public branch**, the user's report of 2026-12-03 ("The lights menu went missing in the RTX remix menu", and a Derma error): [branch-gates-report.md](branch-gates-report.md). The fixes' Lua tested `BRANCH` for the 64-bit game, "unknown" on the public branch; `jit.arch` now, the forced light updaters reset once (ADR 0329, package only). The Derma error is a race under queued rendering with the fixes' module, measured in a copy of the public build; at the user's word fixed in the fixes' twenty-second native patch, `render-thread-vars` (ADR 0331): off the main thread material variables come from the material's own parameters, both module builds rebuilt, 44 misses in 24,095 frames to 2 in 88,106, a small remainder whose source was not found; after the user's report that the spawn menu still raised it, `GetTexture` asks a nil again, at most twice (ADR 0332). Worktree `out/worktrees/stut`.
 - **2026-12-03 · Claude · A smooth first minute on a map**, the user's report of 2026-12-03 ("the game has a lot of
   severe stuttering in the first minute and especially when walking around", on gm_csgoagency) and their choice "When
@@ -848,6 +954,14 @@
 
 - **2026-11-27 · Codex · Lower clouds and post-processing** on `codex/sky-postfx-frame-time`. Runtime patches 0121–0123 established the comparison baseline for the combined update. The [report](renderer-frame-output-report.md) records the build, PoC checks and remaining verification limits.
 
+- **2026-11-26 · Codex to Claude · Repository onboarding** (`codex/agent-handoffs`, from `main` at `163891f0`).
+  Codex added the startup link in [AGENTS.md](../../AGENTS.md) and this section. [CLAUDE.md](../../CLAUDE.md)
+  already imports those instructions. The walkthrough covered package discovery and trust, journaled deployment,
+  the PoC test protocol and the Workshop publish hooks. In the main checkout, `tools\test.ps1 -Config Release`
+  passed all 35 CTests. The Python suites reported 2,291 tests with four skips. The local log is
+  `out/agent-handoffs/release.log`. At handoff, the local `origin/main` ref pointed to `197e74d5`, six commits
+  ahead of the reviewed base. The next development task is for the user to assign.
+
 ## Plans and reports
 
 The Model Hotloader's frames without a character (2026-11-27), Codex's finding relayed by the user (the pre-render
@@ -884,9 +998,9 @@ choices, a rainbow, the weathers retuned; the user's decisions at the merge; wha
 [runtime](sky-enhanced-R2-report.md) and [companion](sky-enhanced-E-report.md) in round 2; the library's Remix menu in
 seven languages, runtime patch 0114, after the user's answers: [sky-enhanced-M-report.md](sky-enhanced-M-report.md).
 
-For the next loader release: [main-branch-plan.md](main-branch-plan.md). It covers Garry's Mod's main and prerelease
-branches, where the 64-bit game is `gmod_win64.exe` in the game folder and RTX does not load. The user postponed it on
-2026-11-25, to ship with other loader changes. Nothing is built yet.
+[main-branch-plan.md](main-branch-plan.md) planned Garry's Mod's main and prerelease branches, where the 64-bit game is
+`gmod_win64.exe` in the game folder. The user postponed it on 2026-11-25; it was built and released as loader 1.0.4 on
+2026-12-03: [main-branch-report.md](main-branch-report.md).
 
 VR V8 (the user's requests of 2026-11-13: the V4 neutral-yaw fixture, precise and two-handed grabbing, a freeze key,
 frame generation in the headset, the desktop's resolution) was approved by the user on 2026-11-13 and merged to
@@ -922,7 +1036,7 @@ the second independent runtime review is followed by
 Claude directs and reviews, Codex writes the code
 (the user's choice for the VR work). VR reaches `main` only when the user approves a milestone.
 
-The latest round is R28, the user's request of 2026-11-10 (GitHub issue 2 resolved in the package: no Windows Error
+R28, the user's request of 2026-11-10 (GitHub issue 2 resolved in the package: no Windows Error
 Reporting snapshot of a crashed game, no texture preload at the end of a load; add-ons like HyperReal FX kept from
 lagging the game: periodic screen read-backs stopped, repeated font definitions made once, slow hooks named and
 `nativeloader_lag_report`; the light updater's bounded draw list): [R28-report.md](R28-report.md), done by Claude with a
@@ -1151,6 +1265,8 @@ with Claude; the report includes real-map import counts and before/after timing 
 - What was built (files), decisions taken (with any new decision record), test evidence (commands
   and the lines that show success), deviations from the brief, open issues, questions for the user.
 - Facts worth keeping also go into [docs/RESEARCH.md](../RESEARCH.md); the report links to them.
+- A round goes into [docs/ROADMAP.md](../ROADMAP.md) and, dated, at the top of this file; never into AGENTS.md, whose
+  Status changes only when what ships, what is in progress or what is withheld changes.
 
 ## Native package addon menu
 

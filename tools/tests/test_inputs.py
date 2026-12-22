@@ -427,6 +427,12 @@ class InputsTests(unittest.TestCase):
         self.assertEqual(index, before)
         self.assertEqual(inputs.portable_origins(index, self.FOLDERS), 0)
 
+    def test_the_command_line_starts_in_isolated_mode(self):
+        # GitHub's package workflow and ci/build_hotloader.ps1 run it with python -I, which leaves tools/ out of the
+        # search path: its helper module was not found there from 2026-12-02 to 2026-12-21.
+        run = subprocess.run([sys.executable, '-I', str(TOOLS / 'inputs.py'), '--help'], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_the_repository_packages_verify(self):
         # Every part committed under packages/ matches its index (LFS pointers are checked by oid).
         problems = inputs.verify()

@@ -5,16 +5,16 @@ settings (spawn preset, body groups, arms, fits, terms-of-use records) and the s
 (StartPackageExport), then unpacks the archive Model Hotloader writes into an add-on folder
 (addon.json + data_static/mmdhl/...) that package_content.py takes as --addon.
 
-    python hotloader_export.py --game-root <GarrysMod> --asset cf3eec2f --asset e2c25f9e ^
-        --title "Evernight and March 7th (Model Hotloader + RTX PBR)" --description-file desc.txt ^
-        --file-name evernight-march7th --tag cartoon --out out\\packages\\x\\mmdhl_x
+    python hotloader_export.py --game-root <GarrysMod> --asset <id8> --asset <another id8> ^
+        --title "<Name> (Model Hotloader + RTX PBR)" --description-file desc.txt ^
+        --file-name <name> --tag cartoon --out out\\packages\\x\\mmdhl_x
 
 --asset takes the full 64-digit id or any unique prefix. The game must be in a map (client Lua
 runs there) with Model Hotloader loaded; the models must be in its library (not shared ones).
 
 Names (model_names.py, the user's rule of 2026-11-08): the title, the export file name, the --out
 folder and every model's library name must carry no game, version, author, rating or pack tag. The
-library names travel as they are, so a tagged one ("鸣潮-千咲", "阿芙2.0") is refused before the game
+library names travel as they are, so a tagged one ("鸣潮-<name>", "<name>2.0") is refused before the game
 is contacted: rename the model in Model Hotloader (ask the user first) or pack offline with
 workshop-content-pack's mmdhl_pack.py, which takes the names on its command line.
 

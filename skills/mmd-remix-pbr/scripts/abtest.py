@@ -5,8 +5,8 @@ CalcView hook), optional part hiding through Model Hotloader's own API, variant 
 swapped into the live mod, and every view shot N times back to back, so each comparison
 carries its own noise floor ("AABB": A, A, B, B).
 
-    python abtest.py bones   --asset 9cdc990f
-    python abtest.py capture --asset 9cdc990f --model-key model_9cdc990f ^
+    python abtest.py bones   --asset <id8>
+    python abtest.py capture --asset <id8> --model-key <model key> ^
         --variant A=layer_a.usda --variant B=layer_b.usda --views views.json --repeats 2 --out run1
     python abtest.py metrics run1 --baseline A --mask skin
 
@@ -165,8 +165,8 @@ def screenshot(b, label: str) -> Path:
 def reload_mod(mod_dir: Path, game_root: Path, settle: float) -> None:
     """Rewrite mod.usda (the runtime watches only its mtime) and wait for the swap.
 
-    remix-main+384581b1 logs "swapped in successfully". The c6b48ed1 build the game runs since
-    2026-10-25 logs no reload line, so after 30 s the settle time alone has to cover the swap.
+    Only the runtime of before 2026-10-25 logged "swapped in successfully". Today's logs no reload
+    line, so after 30 s the settle time alone has to cover the swap.
     """
     from rpai import usda
     log = game_root / "rtx-remix" / "logs" / "remix-dxvk.log"
@@ -181,7 +181,7 @@ def reload_mod(mod_dir: Path, game_root: Path, settle: float) -> None:
         if "swapped in successfully" in text and "reload completed" not in text[text.rfind("swapped in successfully"):]:
             break
     else:
-        print("  note: no reload swap logged within 30 s (normal for runtime c6b48ed1); relying on --settle", flush=True)
+        print("  note: no reload swap logged within 30 s (normal: today's runtime logs none); relying on --settle", flush=True)
     time.sleep(settle)
 
 
@@ -335,7 +335,7 @@ def main() -> None:
     p.add_argument("--game-root", type=Path, help="Garry's Mod folder of the game to use (default: the first running)")
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("bones", help="list the spawned character's bones")
-    s.add_argument("--asset", required=True, help="Model Hotloader asset id or prefix (e.g. 9cdc990f), "
+    s.add_argument("--asset", required=True, help="Model Hotloader asset id or prefix (its first 8 digits do), "
                                                    "or a compiled model's path (models/.../x.mdl)")
     s.add_argument("--ent", type=int, default=0, help="which spawned copy (0 = lowest entity index)")
     s = sub.add_parser("capture", help="shoot every variant layer from every view, N times each")
@@ -347,7 +347,7 @@ def main() -> None:
     s.add_argument("--hide", help="comma-separated material indices to hide during the capture")
     s.add_argument("--mod", default="ai_pbr")
     # Auto-exposure re-adapts after a material swap: with 8 s the first shot of a variant came out
-    # 8/255 darker than its repeat (Guinaifen stockings, 2026-10-25); 20 s and 6 s left 0.9-1.9/255.
+    # 8/255 darker than its repeat (2026-10-25); 20 s and 6 s left 0.9-1.9/255.
     s.add_argument("--settle", type=float, default=20.0, help="seconds after a reload swap")
     s.add_argument("--camera-settle", type=float, default=6.0, help="seconds after a camera cut")
     s.add_argument("--out", required=True)

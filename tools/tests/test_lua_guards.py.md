@@ -26,7 +26,9 @@ cd tools; python -m unittest discover -s tests -p test_lua_guards.py -v
   includes no Windows header.
 - `test_every_runtime_text_key_and_hash_option_is_reviewed`: every option of type `std::string`, `VirtualKeys`,
   `fast_unordered_set` or `std::vector<XXH64_hash_t>` declared on a line a runtime patch (`runtime/patches`) adds has a
-  verdict in `kRuntimeOptions` of `tests/remix_option_policy_test.cpp`, which checks the policy gives it. A runtime
+  verdict in `kRuntimeOptions` of `tests/remix_option_policy_test.cpp` (the newest copy, which since the twenty-sixth
+  patch, [lua-safety](test_lua_safety.py.md), also wants a form for every allowed text option), which checks the policy
+  gives it. A runtime
   update that adds such an option fails here until it is reviewed. Options the fork's base commit declares and no
   patch touches are in the table from a scan of the packaged runtime tree (25c85588b). Declarations in the runtime's
   own unit tests (a patch's files under `tests/`, such as patch 0101's `rtx.modLayerTestHashes`) are not options of
@@ -48,6 +50,7 @@ cd tools; python -m unittest discover -s tests -p test_lua_guards.py -v
   (every patch folder's `source/` and `tests/` in `pins.json`'s order, later over earlier) are copied to a scratch
   tree under `out\tmp`; `lua_path_policy_test`, `remix_option_policy_test`, `model_reload_policy_test` and
   `game_source_test` are compiled with `cl /EHsc /std:c++17 /W4 /WX /UNDEBUG` and must print their `PASS` lines; then
-  `remix_option_policy_test --verdicts` judges every collected option name and none may be refused.
+  `remix_option_policy_test --verdicts` judges every collected option name, and every value the package's data sets
+  (the default map configs' `rtx:` lines, the content packs' profiles), and none may be refused.
 
 Reads only this repository; the C++ checks write and remove a scratch folder under `out\tmp`. Exit codes: unittest's.

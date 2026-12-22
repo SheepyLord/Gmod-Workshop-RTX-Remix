@@ -216,6 +216,10 @@ class RawMaps:
     # variation laid over a game's maps, whose normals carry folds and seams but no cloth surface.
     ai_normal: np.ndarray | None = None
     ai_rough: np.ndarray | None = None
+    # A fine pattern the game keeps outside its normal map (a texture's "pattern_map", 2026-12-01, the Wuthering
+    # Waves pack: one character's cube print lives in her roughness and type mask only): a height field, zero where
+    # there is no pattern, raised by the classes' "pattern" and shown in the sheen by their "pattern_rough".
+    pattern: np.ndarray | None = None
 
 
 # Texture sets exported from Substance/Unreal sit beside their base colour,
@@ -501,6 +505,8 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
         log("  AI detail kept beside the authored maps")
     rough = _load_gray(authored["roughness"], size) if "roughness" in authored else rough8.astype(np.float32) / 255
     metallic = _load_gray(authored["metallic"], size) if "metallic" in authored else None
+    # A pattern map stores its height as 128 + 32 * h (8 bits, h in units of the pattern's own spread).
+    pattern = (_load_gray(authored["pattern"], size) * 255 - 128) / 32 if "pattern" in authored else None
     height = None
     if settings.height:
         if "height" in authored:
@@ -513,7 +519,7 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
                 height8 = _to8(runner.run(config.HEIGHT_MODEL, ai_input()).mean(axis=2))
                 Image.fromarray(height8, "L").save(path["height"], compress_level=1)
             height = height8.astype(np.float32) / 255
-    return RawMaps(albedo, normal, rough, height, metallic, frozenset(authored), ai_normal, ai_rough)
+    return RawMaps(albedo, normal, rough, height, metallic, frozenset(authored), ai_normal, ai_rough, pattern)
 
 
 def delight(rgba: np.ndarray, amount: np.ndarray, covered: np.ndarray | None = None) -> np.ndarray:
@@ -632,6 +638,16 @@ def unit_slopes(height: np.ndarray) -> np.ndarray:
     return np.dstack([-gx / scale, -gy / scale]).astype(np.float32)
 
 
+def pattern_slopes(height: np.ndarray) -> np.ndarray:
+    """DirectX slopes of a pattern height that covers only part of a sheet: scaled so their median magnitude is 1
+    where the pattern is (unit_slopes would take the median over the flat rest of the sheet)."""
+    gy, gx = np.gradient(height.astype(np.float32))
+    magnitude = np.hypot(gx, gy)
+    active = magnitude > 1e-3
+    scale = max(float(np.median(magnitude[active])), 1e-6) if active.any() else 1.0
+    return np.dstack([-gx / scale, -gy / scale]).astype(np.float32)
+
+
 def weave_slopes(shape: tuple[int, int], period: float, seed: int = 7) -> np.ndarray:
     """unit_slopes of weave_height: kept for callers that need only the slopes."""
     return unit_slopes(weave_height(shape, period, seed))
@@ -688,6 +704,11 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
                 if amount.max() > 0:
                     weave_rough.append((ndimage.gaussian_filter(amount.astype(np.float32)[ids], sigma), height))
         detail = True
+    if raw.pattern is not None and _lut("pattern", settings.presets).max() > 0:
+        # The game's own fine pattern (a texture's "pattern_map") raised as relief: "pattern" is the median slope
+        # it adds where the pattern is (0.18 is about 10 degrees), like "weave".
+        normal[..., :2] += param("pattern")[..., None] * pattern_slopes(raw.pattern)
+        detail = True
     if detail:
         normal[..., 2] = np.maximum(normal[..., 2], 1e-3)
         normal /= np.linalg.norm(normal, axis=2, keepdims=True)
@@ -702,6 +723,20 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
             sums = np.bincount(ids[on_mesh], weights=raw.ai_rough[on_mesh], minlength=256)
             ai_mean = np.where(counts > 0, sums / np.maximum(counts, 1), 0.5).astype(np.float32)
             rough = np.clip(rough + param("rough_ai") * (raw.ai_rough - ai_mean[ids]), 0.02, 1.0)
+        # A toon game's roughness separates its surfaces by a few hundredths (Wuthering Waves: most of a sheet
+        # at 0.3-0.45), too little to tell a satin from a cloth under path tracing (the user, 2026-12-01).
+        # "rough_level" moves a class's median on the mesh to that level and "rough_gain" scales the game's
+        # variation around it (cube prints, seams, worn edges), each class on its own.
+        gain, level = _lut("rough_gain", settings.presets), _lut("rough_level", settings.presets)
+        if gain.max() > 0 or level.max() > 0:
+            on_mesh = covered if covered is not None and covered.any() else np.ones(ids.shape, bool)
+            median = np.full(256, 0.5, np.float32)
+            for cid in np.unique(ids[on_mesh]):
+                median[cid] = float(np.median(rough[on_mesh & (ids == cid)]))
+            centre = ndimage.gaussian_filter(median[ids], sigma)
+            target = ndimage.gaussian_filter(np.where(level > 0, level, median)[ids], sigma)
+            scale = ndimage.gaussian_filter(np.where(gain > 0, gain, 1.0).astype(np.float32)[ids], sigma)
+            rough = np.clip(target + scale * (rough - centre), 0.02, 1.0)
         # A game's roughness map is right for its fabrics and coarse for what a toon shader fakes with a
         # matcap: Denia's (Wuthering Waves) gold sits at 0.49 and her crystals at 0.45, where path
         # tracing wants polished metal and glass. "rough_max" caps the map for a class; "rough_own"
@@ -730,14 +765,27 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
         # "weave_rough": the thread crests a little smoother than the valleys between them, so the weave
         # also shows in the sheen (an amount of 0.06 moves roughness by about +-0.06).
         rough = np.clip(rough - amount * np.clip(height, -2, 2) / 2, 0.02, 1.0)
+    if raw.pattern is not None and _lut("pattern_rough", settings.presets).max() > 0:
+        # The pattern in the sheen as well: its raised parts that much smoother (0.1 moves roughness by about
+        # +-0.1 across the pattern), so a glossy print shows in reflections even where the relief is too fine.
+        rough = np.clip(rough - param("pattern_rough") * np.clip(raw.pattern, -2, 2) / 2, 0.02, 1.0)
+    # "rough_min": a floor per class, last, so neither a strong gain nor a pattern's or weave's sheen can turn a few
+    # texels into mirror spots (the reviewers' requests on the Wuthering Waves pack, 2026-12-01 and 2026-12-02).
+    floor = _lut("rough_min", settings.presets)
+    if floor.max() > 0:
+        rough = np.maximum(rough, ndimage.gaussian_filter(floor[ids], sigma))
 
-    metal = raw.metallic if raw.metallic is not None else np.clip(param("metal"), 0, 1)
+    # Metallic is blurred far less than the other class parameters (0.5 texel, not 1-2): a metal edge is sharp, and
+    # the full blur left 2-4 texel gold pinstripes of a 4096 sheet at about 0.8 metallic (the Wuthering Waves pack,
+    # 2026-12-02); mip levels still soften it at a distance.
+    metal = raw.metallic if raw.metallic is not None else \
+        np.clip(ndimage.gaussian_filter(_lut("metal", settings.presets)[ids], 0.5), 0, 1)
 
     maps = {"normal": octahedral(pad_gutters(normal, fill)), "roughness": _to8(pad_gutters(rough, fill))}
     if metal.max() > 0.02:
         maps["metallic"] = _to8(pad_gutters(metal, fill))
-    # Remix anisotropy (-1..1, stored as 0..1) stretches the specular lobe along
-    # one texture axis; only sheets with an "aniso" class get the map.
+    # Remix anisotropy (-1..1, stored as 0..1), only for sheets with an "aniso" class.
+    # The runtime does not read the map (classify.py), so it changes nothing today.
     aniso = param("aniso")
     if np.abs(aniso).max() > 0.01:
         maps["anisotropy"] = _to8(pad_gutters((aniso + 1) / 2, fill))
@@ -752,7 +800,10 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
     f0 = _lut("f0", settings.presets)
     if f0.max() > 0:
         albedo = lift_reflectance(albedo, ids, f0, covered)
-    if raw.albedo.replace or albedo is not raw.albedo.rgba:
+    # Published only when it differs from the game's copy: an f0 class on a sheet without any of its texels (the
+    # Wuthering Waves pack, 2026-12-01: every sheet carries the gold class's f0) changes nothing, and the game's own
+    # texture is then the albedo (5.6 MB of BC7 per 2048 sheet saved).
+    if raw.albedo.replace or (albedo is not raw.albedo.rgba and not np.array_equal(albedo, raw.albedo.rgba)):
         maps["albedo"] = albedo
 
     # Emission is not blurred like the other parameters: a soft class border

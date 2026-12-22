@@ -721,6 +721,31 @@ class ReleaseThenHookTests(GitHubFakes, unittest.TestCase):
         self.assertEqual(self.hook(force=True)['result'], 'uploaded')
         self.assertEqual(len(self.uploads), 2)
 
+    def test_a_checkout_behind_the_item_uploads_nothing(self):
+        # The review of 2026-12-21: the main checkout stood 235 commits behind the item, and a commit there started a run.
+        self.commit('a change to a part', {'packages/part/a.lua': 'print("new")\n'})
+        self.assertEqual(self.hook()['result'], 'uploaded')
+        newest = self.record()
+        self.git('checkout', '-q', '-b', 'stale', self.release)
+        write_package(self.root / 'mods', {'schema': 1, 'id': 'm', 'version': '1.0.0', 'kinds': ['root-files'],
+                                           'root_files': [{'path': 'rtx-remix/mods/m'}]},
+                      {'native/root/rtx-remix/mods/m/mod.usda': b'#usda 1.0\n# what this checkout would build\n'})
+        self.commit('waiting documents', {'docs/notes.md': 'old\n', 'packages/part/a.lua': 'print("old")\n'})
+        with self.assertRaisesRegex(pub.PublishError, newest['commit_sha'][:8] + ', which this checkout does not contain'):
+            self.hook()
+        self.assertEqual((len(self.uploads), self.record()), (2, newest))
+        self.assertEqual(self.hook(dry_run=True)['result'], 'dry-run')
+        # Up to date again: the merge contains the upload's commit, so it goes up.
+        self.git('merge', '-q', '-X', 'ours', '-m', 'up to date', newest['commit_sha'])
+        self.assertEqual(self.hook()['result'], 'uploaded')
+        # Another item's record, one without a commit and one this clone lacks say nothing about this checkout.
+        for record in (dict(newest, item='999'), {k: v for k, v in newest.items() if k != 'commit_sha'},
+                       dict(newest, commit_sha='0' * 40)):
+            self.assertIsNone(pub.ahead_of_this_checkout(record, self.config, self.repo))
+        self.git('checkout', '-q', self.release)
+        self.assertEqual(pub.ahead_of_this_checkout(newest, self.config, self.repo), newest['commit_sha'])
+        self.assertEqual(self.hook(force=True)['result'], 'uploaded')
+
     def test_the_release_stays_after_a_commit_that_leaves_the_packaging_inputs(self):
         self.commit('docs only', {'docs/notes.md': 'more notes\n'})  # HEAD is no longer the release's commit
         self.assert_the_release_stays(self.hook())
@@ -858,6 +883,34 @@ class HookTests(unittest.TestCase):
         git('commit', '-q', '--allow-empty', '-m', 'three', cwd=other)
         self.assertIsNone(pub.checkout_at(side_sha, self.repo))  # checked out nowhere now
         git('worktree', 'remove', '--force', str(other))
+
+    def test_a_main_behind_origin_main_starts_no_run(self):
+        # The hooks are shared by every checkout, the script is not: an old checkout runs its own old one.
+        stub, runs = self.repo / 'stub', self.repo / 'runs.txt'
+        stub.mkdir()
+        (stub / 'python').write_bytes(b'#!/bin/sh\necho run >> "$NL_RUNS"\n')
+        env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ['PATH'], NL_RUNS=runs.as_posix())
+        def git(*args):
+            done = subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *args], cwd=self.repo,
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done
+        def started():
+            return runs.read_text(encoding='utf-8').count('run') if runs.is_file() else 0
+        git('commit', '-q', '--allow-empty', '-m', 'one')
+        git('branch', '-M', 'main')
+        pub.install_hooks(False, self.repo)
+        git('commit', '-q', '--allow-empty', '-m', 'two')  # a clone without origin/main: as before
+        self.assertEqual(started(), 1)
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        git('commit', '-q', '--allow-empty', '-m', 'three')  # ahead of origin/main: the ordinary case
+        self.assertEqual(started(), 2)
+        git('reset', '-q', '--hard', 'HEAD~2')
+        behind = git('commit', '-q', '--allow-empty', '-m', 'from an old checkout')
+        self.assertEqual(started(), 2)
+        self.assertIn('lacks commits that origin/main has', behind.stderr)
+        git('merge', '-q', '--no-ff', '-m', 'up to date', 'refs/remotes/origin/main')
+        self.assertEqual(started(), 3)
 
     def test_the_hooks_are_valid_sh(self):
         # The sh git runs hooks with: on Windows, Git for Windows' own, beside git.exe (not on the path

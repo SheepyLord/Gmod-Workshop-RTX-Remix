@@ -7,7 +7,8 @@ It checks, for one build folder (or the parts given one by one):
                game named in the description (model_names.py; the user's rule of 2026-11-08)
   Hotloader    the Model Hotloader package as workshop.lua ValidatePackage checks it on install
                (format, ids, sizes, packet bounds, the .dat files), the display names English readers
-               will see (names.lua), the default bodygroup preset, terms that mention restrictions;
+               will see (names.lua), the default bodygroup preset, terms that mention restrictions,
+               a readme in the terms that names a local drive path (a local file read as the readme);
                --deep also unpacks every packet and compares its SHA-256 (Windows)
   Remix mod    mod.usda and its layers, every referenced file present, only Remix data, ASCII
                paths, unreferenced files; every text layer as USD's parser reads it (usd_refs.text_outline:
@@ -25,12 +26,13 @@ It checks, for one build folder (or the parts given one by one):
 Usage:
 
     python -I check_pack.py <build folder> [--nlctl <nlctl.exe>] [--deep] [--hashes-json FILE]... [--keep-name ASSET]...
-                            [--toolkit DIR | --no-usd]
+                            [--keep-title] [--toolkit DIR | --no-usd]
     python -I check_pack.py --addon DIR --mod DIR [--gma FILE] [--icon FILE] [--description FILE] [...]
 
 --keep-name names a model (its asset id's first 8 or more hex digits) whose published display name the
 user keeps: an update of an item whose name predates the ASCII-name rule (Guinaifen). Its non-ASCII,
-placeholder or tagged name is then a warning, not an error.
+placeholder or tagged name is then a warning, not an error. --keep-title does the same for the package
+and archive titles when the user named them, game and all (a pack called after its game, 2026-11-20).
 
 A build folder holds one mmdhl_<n> folder, one pbr_<n> folder (a folder with mod.usda), one .gma,
 icon.jpg and description.txt, as out\\packages\\<n>\\ does. Each found part is checked; a part given
@@ -81,6 +83,8 @@ NATIVE_MANIFEST = "native/manifest.json"
 PACKAGE_PREFIX = "data_static/native-loader-package/"
 RESTRICTION = re.compile(r"禁止|禁転載|二次配布|再配布|prohibit|forbid|not allowed|do not (re)?distribut|no redistribut|"
                          r"redistribution is|unauthori[sz]ed|permission", re.I)
+# A drive path (X:\..., C:\Users\...) in a model's terms: a local file read as its readme.
+LOCAL_PATH = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:\\[^\s\\]")
 BLOCK = 1 << 20
 
 
@@ -216,7 +220,7 @@ class Decoder:
         return bytes(raw)
 
 
-def check_hotloader(r: Report, addon: str, deep: bool, keep=()):
+def check_hotloader(r: Report, addon: str, deep: bool, keep=(), keep_title=False):
     metadata = os.path.join(addon, "addon.json")
     if not os.path.isfile(metadata):
         r.warn("%s has no addon.json" % addon)
@@ -262,7 +266,11 @@ def check_hotloader(r: Report, addon: str, deep: bool, keep=()):
         if not (p.get("title") or "").strip():
             r.warn("package title is empty; Model Hotloader shows the id instead")
         problem = tag_problem("package title", str(p.get("title") or ""), "title")
-        if problem:
+        if problem and keep_title:
+            # The title Model Hotloader's library shows as the package's folder, named by the user
+            # themselves (a pack called after its game, 2026-11-20).
+            r.warn("%s, kept as the user chose (--keep-title)" % problem)
+        elif problem:
             r.error("%s: %s" % (problem, NAME_ADVICE))
         files, items = p.get("files"), p.get("items")
         if not isinstance(files, dict) or not isinstance(items, list) or not 1 <= len(items) <= 1000:
@@ -336,11 +344,17 @@ def check_item(r: Report, item: dict, files: dict, keep=()):
                 r.error("model %s lists a forbidden file %s" % (asset[:12], path))
             if path.startswith("textures/") and path in files and files[path].get("sha256") + ".png" != path.split("/")[-1]:
                 r.error("texture %s does not match its hash" % path)
+    else:
+        # A static prop is its bundle alone, whose SHA-256 is its id (workshop.lua ValidatePackage refuses
+        # the whole package otherwise).
+        bundle = "static/assets/%s.gmdl" % asset
+        if listed != [bundle] or bundle not in files or files[bundle].get("sha256") != asset:
+            r.error("prop %s must list exactly its bundle %s, whose SHA-256 is its id" % (asset[:12], bundle))
     name = str(item.get("name") or "")
     terms = item.get("terms") if isinstance(item.get("terms"), dict) else {}
     embedded = terms.get("embedded") if isinstance(terms.get("embedded"), dict) else {}
     english = embedded.get("nameEnglish") if isinstance(embedded.get("nameEnglish"), str) else ""
-    label = "model %s %r" % (asset[:8], name)
+    label = "%s %s %r" % ("prop" if item["kind"] == "static" else "model", asset[:8], name)
     kept = any(asset.startswith(k) for k in keep)
     if len(name.encode("utf-8")) > 100:
         r.warn("%s: the name is over 100 bytes; Model Hotloader clips it" % label)
@@ -389,6 +403,22 @@ def check_item(r: Report, item: dict, files: dict, keep=()):
             else:
                 r.ok("%s: default bodygroup preset %r of %d" % (label, default, len(names)))
     notes = " ".join(str(embedded.get(k) or "") for k in ("comment", "commentEnglish", "copyright"))
+    # The terms travel with the model to every player. A readme naming a drive path is a local file read
+    # as the model's readme: Model Hotloader's readme search also reads the folder above the model, and a
+    # model folder inside the pack's folder took the pack's own README.md, local paths and all (a character
+    # pack's update, 2026-11-20). An embedded comment with one is only worth a look.
+    for x in terms.get("readmes") or []:
+        text = str(x.get("text") or "") if isinstance(x, dict) else ""
+        hit = LOCAL_PATH.search(text)
+        if hit:
+            snippet = re.sub(r"\s+", " ", text[max(0, hit.start() - 30):hit.end() + 30]).strip()
+            r.error("%s: its readme %r names a local path (...%s...): a file from your own folders read as the "
+                    "model's readme; keep your notes out of the model's folder and the one above it, record the "
+                    "terms again and pack again" % (label, x.get("name"), snippet))
+    hit = LOCAL_PATH.search(notes)
+    if hit:
+        r.warn("%s: its embedded comment names a local path (...%s...): look before an upload"
+               % (label, re.sub(r"\s+", " ", notes[max(0, hit.start() - 30):hit.end() + 30]).strip()))
     notes += " " + " ".join(str(x.get("text") or "") for x in terms.get("readmes") or [] if isinstance(x, dict))
     hit = RESTRICTION.search(notes)
     if hit:
@@ -727,7 +757,7 @@ def find_nlctl(start: str):
         here = parent
 
 
-def check_gma(r: Report, gma: str, addon, mod, nlctl):
+def check_gma(r: Report, gma: str, addon, mod, nlctl, keep_title=False):
     try:
         title, description, author, entries = read_gma(gma)
     except (OSError, ValueError, struct.error) as error:
@@ -736,7 +766,9 @@ def check_gma(r: Report, gma: str, addon, mod, nlctl):
     size = os.path.getsize(gma)
     r.ok("archive %s: %d members, %.1f MB, title %r" % (os.path.basename(gma), len(entries), size / 1e6, title))
     problem = tag_problem("the archive title", title, "title")
-    if problem:
+    if problem and keep_title:
+        r.warn("%s, kept as the user chose (--keep-title)" % problem)
+    elif problem:
         r.error("%s; gmpublish create sets the Workshop title from it and update never changes it: %s" % (problem, NAME_ADVICE))
     try:
         meta = json.loads(description)
@@ -842,7 +874,7 @@ def check_description(r: Report, path: str):
     else:
         r.error("description does not name the RTX package (Workshop item %s), a required item" % RTX_PACKAGE_ITEM)
     if not re.search(r"winmm\.dll|native loader", text, re.I):
-        r.warn("description does not say that the GMod native loader (bin\\win64\\winmm.dll) is needed")
+        r.warn("description does not say that the GMod native loader (bin\\win64\\winmm.dll and wsock32.dll) is needed")
     if "mount" not in text.lower():
         r.warn("description does not say that GMod itself cannot mount the item (the harmless console line, ADR 0015)")
     if '"' in text:
@@ -898,6 +930,8 @@ def main(argv=None) -> int:
     ap.add_argument("--keep-name", action="append", default=[], metavar="ASSET",
                     help="a model (8 or more hex digits of its asset id) whose published display name the user "
                          "keeps: its name is a warning, not an error (repeatable)")
+    ap.add_argument("--keep-title", action="store_true",
+                    help="the package and archive titles are the user's own choice: a tag in them is a warning, not an error")
     args = ap.parse_args(argv)
     if args.build and not os.path.isdir(args.build):
         ap.error("%s is not a folder" % args.build)
@@ -923,12 +957,12 @@ def main(argv=None) -> int:
     package_id = None
     if parts.get("gma"):
         print("== archive")
-        package_id = check_gma(r, parts["gma"], addon, mod, args.nlctl)
+        package_id = check_gma(r, parts["gma"], addon, mod, args.nlctl, args.keep_title)
     print("== names")
     check_names(r, addon, mod, package_id, hotloader)
     if hotloader:
         print("== Model Hotloader package")
-        check_hotloader(r, addon, args.deep, keep)
+        check_hotloader(r, addon, args.deep, keep, args.keep_title)
     elif addon:
         r.info("%s has no data_static/mmdhl: checked as a plain Lua add-on (map remaster)" % addon)
     if mod:

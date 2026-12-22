@@ -1,10 +1,12 @@
-# Builds the combined RTX package (what Workshop item 3829070317 carries) on GitHub for a release, with every native
-# binary in it built or fetched here (R16, ADR 0106): the Remix runtime from the fork with runtime/patches,
+# Builds the combined RTX package (what Workshop item 3829070317 carries) on GitHub for a release, with its native
+# binaries built or fetched here (R16, ADR 0106): the Remix runtime from the fork with runtime/patches,
 # the RTX fixes' modules, the debug module and the material editor's bridge from their pinned sources
 # (tools/ci/pins.json), the Model Hotloader's natives from its source copy in packages/ (ADR 0107), the
 # active ragdolls' module from this repository's crate and the engine at its pinned commit (ADR 0303), this
 # repository's own modules, and the files no workflow can compile downloaded from their publishers and
-# checked against pinned SHA-256 hashes. No native binary comes from packages/.
+# checked against pinned SHA-256 hashes. Three files come from packages/ as they are, and the report lists them
+# so: fixes/loader/'s two DLLs, the ones a published loader release holds, with their signed update record
+# (ADR 0323), and the runtime's rtxio.dll, RTX IO 7 (ADR 0423).
 #
 # The run's summary reports the SHA-256 of the .gma and of every file in it, and where each native binary
 # came from (tools/package_report.py); the artifact rtx-package-report keeps that report. The .gma is the
@@ -359,7 +361,7 @@ jobs:
         shell: pwsh
         run: python -I tools/ci/fetch_prebuilt.py --out out/ci/built --run-url "$env:RUN_URL"
 
-      - name: The RTX package (tools/build_package.py, every native binary from this run)
+      - name: The RTX package (tools/build_package.py, its native binaries from this run but for the two exceptions below)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out/report | Out-Null

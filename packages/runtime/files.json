@@ -27,20 +27,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "ff35942b24605a02aa45df6e98f32c341d62d13a",
+    "commit": "99fc5115edcb03dcb68999acdeeb7ec1e06bd0f1",
     "dirty": false
    },
-   "imported": "2026-12-21T09:05:53+00:00"
+   "imported": "2026-12-22T07:08:54+00:00"
   },
   "layers/classic_remix_defaults.conf": {
-   "source": "<repo>/out/worktrees/i40/out/layers/classic_remix_defaults.conf",
+   "source": "<repo>\\out\\worktrees\\r2p\\out\\layers\\classic_remix_defaults.conf",
    "git": {
-    "repository": "<repo>/out/worktrees/i40",
+    "repository": "<repo>/out/worktrees/r2p",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "85fa16f1aa716ac614688e2bea0aa96e037fde4e",
+    "commit": "df0d6799e35b123739e01fcc62235b50549adb78",
     "dirty": false
    },
-   "imported": "2026-12-12T22:30:13+00:00"
+   "imported": "2026-12-21T09:08:46+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
@@ -73,14 +73,14 @@
    "imported": "2026-10-31T23:44:37+00:00"
   },
   "layers/low.conf": {
-   "source": "<repo>/out/worktrees/r6/out/r6-tune/layers/low.conf",
+   "source": "<repo>\\out\\review-swarm\\r2-fix\\layers\\low.conf",
    "git": {
-    "repository": "<repo>/out/worktrees/r6",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8436180b5f92c58617637356bc9749161501c879",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
     "dirty": false
    },
-   "imported": "2026-11-01T03:05:18+00:00"
+   "imported": "2026-12-22T03:01:02+00:00"
   },
   "files/atmosphere/stars_4096.dds": {
    "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-stage/atmosphere/stars_4096.dds",
@@ -971,6 +971,16 @@
     "dirty": false
    },
    "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd/plugins/RemixModResolver/resources/plugInfo.json": {
+   "source": "<repo>\\out\\worktrees\\r17\\out\\runtime-src\\src\\usd-plugins\\RemixModResolver\\plugInfo.json",
+   "git": {
+    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
+    "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
+    "commit": "e6ae9e52f9520b096a5cb2aee958a0e1d948f13b",
+    "dirty": false
+   },
+   "imported": "2026-12-22T05:52:11+00:00"
   }
  },
  "files": {
@@ -1093,12 +1103,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 635487232,
-   "sha256": "845a2ef9cf07f8afb377b0e29675b666d53010e5ea6a0fa1857fb5b7464b42be",
-   "mtime_ns": 1797843627439470600,
+   "size": 540451840,
+   "sha256": "6b06e61ace4f540126b1b4fed976274935029a138d63aabf490a062077a2fd16",
+   "mtime_ns": 1797922830654235700,
    "stored": "xz",
-   "stored_size": 92226272,
-   "stored_sha256": "f67f6bc5d851a64acb9f971ee213de9113fc9e52403de4b3c0db07362a53df48"
+   "stored_size": 91613900,
+   "stored_sha256": "61390d3d7f73f8c83aaac545a7ce48c706eb75c76b878299a7d40c3abd489914"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -2072,6 +2082,12 @@
    "mtime_ns": 1793266354966054300,
    "stored": "plain"
   },
+  "files/usd/plugins/RemixModResolver/resources/plugInfo.json": {
+   "size": 519,
+   "sha256": "887a667128da0510b62531334f8ad7a8d5364c64750a9cd42193cf6add8088bc",
+   "mtime_ns": 1797918580514035700,
+   "stored": "plain"
+  },
   "files/usd/plugins/RemixParticleSystem/generatedSchema.usda": {
    "size": 58961,
    "sha256": "0b4c36920b94557f1b761fb7e5e9a2ce8045e3d5b067c1c4ea86e6dc566e13c9",
@@ -2717,9 +2733,9 @@
    "stored_sha256": "d519d86aa30a93361f96c5bbb9b8d5df5e6039502653424648e506635c54d26b"
   },
   "layers/classic_remix_defaults.conf": {
-   "size": 159505,
-   "sha256": "89e7aff9dc4c90f3821aa5f1c6c1cd6bab8523023cf1629419f24a97097de2d8",
-   "mtime_ns": 1797114386604569800,
+   "size": 158892,
+   "sha256": "952ba3d522b1b8526a9060b387467447288ff694202bed837b2fc8e04345fb5f",
+   "mtime_ns": 1797844116551203600,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {
@@ -2729,9 +2745,9 @@
    "stored": "plain"
   },
   "layers/low.conf": {
-   "size": 1619,
-   "sha256": "329ac9263f4610d80544b208f631147b30c99070814a330e4e5a07cf53db6146",
-   "mtime_ns": 1793502318429456700,
+   "size": 1717,
+   "sha256": "98623e232c110c4d98a62d73f4b913875864afa3fe785c6dd852ad7c4eecd47d",
+   "mtime_ns": 1797908462587225800,
    "stored": "plain"
   },
   "layers/medium.conf": {

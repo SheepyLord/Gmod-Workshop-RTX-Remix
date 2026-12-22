@@ -1,23 +1,37 @@
--- RTX Remix left in this game without its loader: the window that says so (ADR 0235). A player who deleted
--- bin/win64/winmm.dll (and maybe unsubscribed at the same time) keeps every file the loader deployed: Garry's Mod mounts
--- the add-ons by itself, but without the loader RTX Remix neither starts nor removes itself. Garry's Mod runs no add-on
--- code in its main menu, so the first moment to tell the player is a map: in the client realm of a local game, a while
--- after it loaded, when this machine's loader did not start RTX and its bootstrap is gone. The server's
+-- RTX Remix left in this game without its loader: the window that says so (ADR 0235). A player who deleted the loader's
+-- two files from bin/win64 (and maybe unsubscribed at the same time) keeps every file the loader deployed: Garry's Mod
+-- mounts the add-ons by itself, but without the loader RTX Remix neither starts nor removes itself. Garry's Mod runs no
+-- add-on code in its main menu, so the first moment to tell the player is a map: in the client realm of a local game, a
+-- while after it loaded, when this machine's loader did not start RTX and cannot start in this game. The server's
 -- nativeloader_leftovers.lua has tried to remove the package already; it leaves what it did in the data folder. When it
 -- removed the package, it shows the short window itself (this file may be gone by then) and this file does nothing.
 -- Otherwise this window explains, recommends putting the loader back, and lists what to delete by hand (from the
--- loader's journal). Close, or Don't show this again. Edit the English text below; its translations are in
+-- loader's journal). With one of the two files still there, the window names the one that is missing, and the server
+-- removes nothing (ADR 0459). Close, or Don't show this again. Edit the English text below; its translations are in
 -- companion/i18n/<language>.po. Documented in nativeloader_leftovers_popup.lua.md.
 if not CLIENT or MENU_DLL or NativeLoaderLeftoversPopupAutorun then return end
 NativeLoaderLeftoversPopupAutorun = true
--- Never in a start this machine's loader made an RTX start, nor while the loader is installed (an off switch: the
--- loader removes what it deployed itself, and the player chose to start without it).
+-- Never in a start this machine's loader made an RTX start, nor while the loader can start in this game (an off
+-- switch: the loader removes what it deployed itself, and the player chose to start without it).
 if NativeLoaderRTXStart and NativeLoaderRTXStart() then return end
+-- The loader's file that is missing and the one that is left; both nil when the two are gone.
+local missing, left
 do
-    -- The loader is one or both of two files in bin/win64 (ADR 0308): either one there means it is installed.
-    for _, name in ipairs({ "bin/win64/winmm.dll", "bin/win64/wsock32.dll" }) do
+    -- What starts the loader (ADR 0308, ADR 0324): the x86-64 branch's game loads winmm.dll, the loader itself. The
+    -- 64-bit game of the default, prerelease and dev branches loads wsock32.dll, which hands the start to winmm.dll, so
+    -- there it takes both. Where the game keeps its Lua engine tells the branch, as in the RTX fixes' cl_rtx.lua.
+    local there = {}
+    for _, name in ipairs({ "bin/win64/winmm.dll", "bin/win64/wsock32.dll", "garrysmod/bin/win64/lua_shared.dll" }) do
         local ok, found = pcall(file.Exists, name, "BASE_PATH")
-        if not ok or found then return end
+        if not ok then return end
+        there[name] = found == true
+    end
+    local winmm, wsock32 = there["bin/win64/winmm.dll"], there["bin/win64/wsock32.dll"]
+    if winmm and (wsock32 or not there["garrysmod/bin/win64/lua_shared.dll"]) then return end
+    if winmm then
+        missing, left = "wsock32.dll", "winmm.dll"
+    elseif wsock32 then
+        missing, left = "winmm.dll", "wsock32.dll"
     end
 end
 
@@ -32,18 +46,22 @@ local FRESH = 600 -- seconds: a state older than this is another game's
 local function N(text) return text end
 local TEXT = {
     title = N"RTX Remix is still in this game, but its loader is gone",
-    intro = N"The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong.",
+    intro = N"The native loader (winmm.dll and wsock32.dll in bin\\win64) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong.",
+    -- With one of the loader's two files still there.
+    missingTitle = N"RTX Remix is still in this game, but a file of its loader is missing",
+    missingIntro = N"The native loader is two files in bin\\win64, winmm.dll and wsock32.dll, and %s is missing. Without it, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong.",
     reason = N"It could not remove itself now: %s.",
     recommended = N"Recommended: put the native loader back",
-    step1 = N"1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64.",
+    step1 = N"1. Download the loader's zip from the latest release (Open the release page) and put both winmm.dll and wsock32.dll from it into GarrysMod\\bin\\win64.",
     step2 = N"2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again.",
-    step3 = N"3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll.",
+    step3 = N"3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete winmm.dll and wsock32.dll from GarrysMod\\bin\\win64.",
     manual = N"Or remove it by hand, with Garry's Mod closed",
     addons = N"Delete these folders from GarrysMod\\garrysmod\\addons: %s",
     bin = N"Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s",
     mods = N"Delete these folders from GarrysMod\\rtx-remix\\mods: %s",
     data = N"Delete these folders from GarrysMod\\garrysmod\\data: %s",
     unknown = N"The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s",
+    otherFile = N"Delete the loader's other file from GarrysMod\\bin\\win64: %s",
     loaderFolder = N"Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first.",
     console = N"If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console.",
     release = N"Open the release page",
@@ -126,7 +144,8 @@ end
 
 -- The long window's spec, in the player's language.
 local function spec(state)
-    local paragraphs = { L(TEXT.intro) }
+    local title = L(missing and TEXT.missingTitle or TEXT.title)
+    local paragraphs = { missing and string.format(L(TEXT.missingIntro), missing) or L(TEXT.intro) }
     if state and isstring(state.error) and state.error ~= "" then
         paragraphs[#paragraphs + 1] = string.format(L(TEXT.reason), state.error)
     end
@@ -139,6 +158,7 @@ local function spec(state)
     else
         manual[#manual + 1] = string.format(L(TEXT.unknown), GUIDE)
     end
+    if left then manual[#manual + 1] = string.format(L(TEXT.otherFile), left) end
     manual[#manual + 1] = L(TEXT.loaderFolder)
     manual[#manual + 1] = L(TEXT.console)
     local sections = {
@@ -146,7 +166,7 @@ local function spec(state)
         { heading = L(TEXT.manual), lines = manual },
     }
     -- Everything as plain text, for the clipboard.
-    local plain = { L(TEXT.title), "" }
+    local plain = { title, "" }
     for _, text in ipairs(paragraphs) do plain[#plain + 1] = text end
     for _, section in ipairs(sections) do
         plain[#plain + 1] = ""
@@ -156,7 +176,7 @@ local function spec(state)
     plain[#plain + 1] = ""
     plain[#plain + 1] = RELEASES
     return {
-        title = L(TEXT.title),
+        title = title,
         paragraphs = paragraphs,
         sections = sections,
         buttons = {
@@ -180,7 +200,8 @@ hook.Add("InitPostEntity", "nativeloader_leftovers_popup", function()
     timer.Simple(4, function()
         if not localGame() then return end
         if file.Exists(DISMISSED, "DATA") then return end
-        local state = serverState()
+        -- With one of the loader's files still there the server did nothing: a state is an earlier game's.
+        local state = not missing and serverState() or nil
         -- The server removed the package and shows the short window itself.
         if state and (state.outcome == "removed" or state.outcome == "partly removed") then return end
         local ok, window = pcall(include, "nativeloader/leftovers_window.lua")

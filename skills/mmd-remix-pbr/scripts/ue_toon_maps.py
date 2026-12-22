@@ -10,7 +10,7 @@ reads, per material instance (the MI_*.json beside the textures):
                              cloth, 120-140 gloves, lacquer and accessories); G, A constant 255
     ID_Tex     T_..._id   ramp and matcap selector: red 0 marks skin (where the LightMap is also 0)
 
-From these (measured on Elyms' four outfits, 2026-11-03; the rules are an interpretation, not the
+From these (measured on one character's four outfits, 2026-11-03; the rules are an interpretation, not the
 shader's own maths):
 
     gloss     = clip(B / 0.62, 0, 1);  roughness = 0.78 - 0.60 * gloss - 0.20 * clip(R / 0.40, 0, 1)

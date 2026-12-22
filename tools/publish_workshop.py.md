@@ -134,6 +134,11 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
    behind and none is ever taken over (R3-005: a lock file holding a PID could be taken for stale in
    the moment between its creation and the PID's write). It waits up to two hours for a running
    publish. The file itself stays.
+   Then the checkout's age: when `HEAD` does not contain the commit of the item's last upload (`commit_sha` in
+   `published.json`), the run fails and uploads nothing, because its package would take that upload's changes away from
+   the players (the review of 2026-12-21: the main checkout stood 235 commits behind the item, and any commit there
+   starts a run). `--force` uploads anyway; a dry run goes on. A record without a commit, or with one this clone does not
+   have, does not count.
 3. **Fingerprint.** It computes a fingerprint of everything that can change the item:
    - those packaging inputs in `HEAD` (their git tree, which for an LFS file is its pointer and so
      its content's oid) and any uncommitted change to them;
@@ -273,6 +278,10 @@ install` writes, so each runs Git LFS's step first.
 
 `pre-push` reads the refs git gives it once and hands the same lines to Git LFS and to its own loop.
 Without git-lfs the other hooks skip its step and go on. A push that deletes `main` publishes nothing.
+
+A commit or merge on a `main` that lacks commits of `origin/main` starts no run and says so. The script has the same
+check against the item's last upload (step 2), but every checkout runs its own copy of the script, and the hooks are the
+one part they share. After a change to the hooks' text, run `--install-hooks` once in the clone.
 
 Each hook runs `publish_workshop.py --background --commit <commit> --reason "<what> <commit>"`: for
 `pre-push` the commit sent to `main`, which step 0 builds in the checkout that has it checked out.

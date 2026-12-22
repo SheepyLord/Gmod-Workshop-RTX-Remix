@@ -17,8 +17,8 @@ hotloader_export.py from the mmd-remix-pbr skill: it runs Model Hotloader's own 
 Usage (Windows only: the codec is cabinet.dll's XPRESS Huffman, as in Model Hotloader):
 
     python -I mmdhl_pack.py <cache> <asset> <out folder> <title> <item name> <author> <description file>
-        [<release json>] [--item ASSET=NAME]... [--tag TAG]... [--default-preset-name NAME]
-        [--replace] [--allow-game-install]
+        [<release json>] [--item ASSET=NAME]... [--model-key ASSET=KEY]... [--prop ASSET=NAME]...
+        [--tag TAG]... [--default-preset-name NAME] [--keep-title] [--replace] [--allow-game-install]
 
   <cache>           <game root>\\garrysmod\\data\\mmd_hotloader of the install holding the import (read only)
   <asset>           the model's asset id: 64 hex digits, or a unique prefix of 8 or more
@@ -36,9 +36,17 @@ refused before anything is read or written: "Chisa", not "鸣潮-千咲"; "Alf",
                     (default: <game root>\\garrysmod\\lua\\bin\\mmdhl-native-release.json beside the cache)
 
   --item ASSET=NAME          another character in the same package (repeatable)
+  --model-key ASSET=KEY      a character's identity within this pack across updates (repeatable); keep it
+                             when the model gets a new asset id
+  --prop ASSET=NAME          a static prop from Model Hotloader's props library in the same package
+                             (repeatable): <cache>\\static\\assets\\<id>.gmdl, whose SHA-256 is its id
+                             (64 hex digits or a unique prefix of 8 or more); a character's weapon, say
   --tag TAG                  a Workshop tag for addon.json, at most two (default: cartoon)
   --default-preset-name NAME rename the default bodygroup preset (Robin: "1" became "Default");
                              the environment variable MMDHL_DEFAULT_PRESET_NAME does the same
+  --keep-title               the title is the user's own choice, said in words: a game or other tag in it
+                             is printed as a note instead of refused (a pack named after its game, which
+                             Model Hotloader's library shows as the package's folder). Names stay checked
   --replace                  replace an earlier package folder at <out folder> (only such a folder)
   --allow-game-install       allow <out folder> inside a game install (only when the user asked)
 
@@ -245,6 +253,19 @@ def resolve_asset(cache: str, given: str) -> str:
     return hits[0]
 
 
+def resolve_prop(cache: str, given: str) -> str:
+    """A static prop's id: its bundle <cache>/static/assets/<id>.gmdl (props/core.cpp), by id or unique prefix."""
+    given = given.strip().lower()
+    folder = os.path.join(cache, "static", "assets")
+    if not re.fullmatch(r"[0-9a-f]{8,64}", given):
+        raise PackError("prop %r: give its id, 64 hex digits, or a unique prefix of 8 or more" % given)
+    hits = [n[:-5] for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+            if n.endswith(".gmdl") and HEX64.match(n[:-5]) and n.startswith(given)]
+    if len(hits) != 1:
+        raise PackError("prop %s matches %d bundles in %s" % (given, len(hits), folder))
+    return hits[0]
+
+
 def bodygroups(library: dict, rename, notes: list):
     """The library's bodygroup presets with string names. util.TableToJSON writes presets named
     "1", "2", ... as a JSON array; Model Hotloader reads them back by name (W.ItemSettings)."""
@@ -370,12 +391,37 @@ def collect(cache: str, asset: str, name: str, rename, notes: list):
     return item, files
 
 
+def collect_prop(cache: str, asset: str, name: str, notes: list):
+    """The package item of one static prop and its file, as workshop_export.lua propItem and
+    packages.cpp exportPackage make it: the bundle static/assets/<asset>.gmdl alone (its SHA-256 is the
+    asset id, which workshop.lua ValidatePackage checks), the props library's spawn settings and the
+    terms record."""
+    rel = "static/assets/%s.gmdl" % asset
+    source = os.path.join(cache, "static", "assets", asset + ".gmdl")
+    if not os.path.isfile(source):
+        raise PackError("%s is missing from the cache (%s)" % (rel, source))
+    size, sha = hash_file(source)
+    if sha != asset:
+        raise PackError("%s does not match its id (SHA-256 %s): a damaged bundle" % (rel, sha))
+    item = {"kind": "static", "asset": asset, "name": name, "files": [rel]}
+    library_path = os.path.join(cache, "static", "library", asset + ".json")
+    library = load_json(library_path) if os.path.isfile(library_path) else {}
+    if isinstance(library, dict) and isinstance(library.get("spawn"), dict):
+        item["settings"] = {"spawn": library["spawn"]}
+    terms = terms_record(cache, asset, notes)
+    if terms:
+        item["terms"] = terms
+    return item, {rel: (size, sha, source)}
+
+
 def file_limit(path: str) -> int:
     """The largest file an installer accepts for a path (workshop.lua fileLimit, Model Hotloader 2.3.1)."""
     if re.fullmatch(r"assets/[0-9a-f]{64}/manifest\.json", path):
         return 64 << 20
     if re.fullmatch(r"assets/[0-9a-f]{64}/model\.bin", path) or re.fullmatch(r"textures/[0-9a-f]{64}\.png", path):
         return 1 << 30
+    if re.fullmatch(r"static/assets/[0-9a-f]{64}\.gmdl", path):
+        return 2 << 30
     return 0
 
 
@@ -406,12 +452,20 @@ def looks_like_package_folder(folder: str) -> bool:
 def check_names(args) -> None:
     """Refuse, before anything is read or written, a title, item name, preset name or folder name that
     carries a game, version, author, rating or pack tag (model_names.py; the user, 2026-11-08)."""
-    checks = [("title", args.title, "title"), ("item name", args.name, "name")]
-    for spec in args.item:
-        asset, sep, name = spec.partition("=")
-        if not sep or not asset or not name:
-            raise PackError("--item %s: expected ASSET=NAME" % spec)
-        checks.append(("--item %s name" % asset, name, "name"))
+    checks = [("item name", args.name, "name")]
+    if args.keep_title:
+        # The user named this title themselves, game and all (a pack called after its game, 2026-11-20).
+        reasons = model_names.find(args.title or "", "title")
+        if reasons:
+            print("note: title %r carries %s, kept as the user chose (--keep-title)" % (args.title, "; ".join(reasons)))
+    else:
+        checks.insert(0, ("title", args.title, "title"))
+    for option, specs in (("--item", args.item), ("--prop", args.prop)):
+        for spec in specs:
+            asset, sep, name = spec.partition("=")
+            if not sep or not asset or not name:
+                raise PackError("%s %s: expected ASSET=NAME" % (option, spec))
+            checks.append(("%s %s name" % (option, asset), name, "name"))
     rename = args.default_preset_name if args.default_preset_name is not None else os.environ.get("MMDHL_DEFAULT_PRESET_NAME")
     if rename:
         checks.append(("default preset name", rename, "title"))
@@ -486,6 +540,18 @@ def build(args) -> dict:
         files.update(item_files)
     if keys:
         raise PackError("--model-key names an asset outside this package")
+    # Static props after the characters, as Model Hotloader's export dialog lists them.
+    for spec in args.prop:
+        given, _, name = spec.partition("=")
+        asset = resolve_prop(cache, given)
+        if "static:" + asset in seen:
+            raise PackError("prop %s is given twice" % asset[:12])
+        seen.add("static:" + asset)
+        name = clean_text("prop name", name, 100) or asset[:12]
+        print("%s %s (static prop)" % (asset[:12], name))
+        item, item_files = collect_prop(cache, asset, name, notes)
+        items.append(item)
+        files.update(item_files)
     for path, (size, _, _) in files.items():
         limit = file_limit(path)
         if not limit:
@@ -552,8 +618,8 @@ def build(args) -> dict:
         print("  note: " + note)
     return {"package": pid, "files": len(files), "blobs": len(packed), "raw": sum(s for s, _ in sources.values()),
             "packed": sum(packed.values()), "folder": out, "generator": generator, "release_from": release_path,
-            "items": [{"asset": i["asset"], "name": i["name"],
-                       "default_preset": (i["settings"].get("bodygroups") or {}).get("default")} for i in items]}
+            "items": [{"kind": i["kind"], "asset": i["asset"], "name": i["name"],
+                       "default_preset": ((i.get("settings") or {}).get("bodygroups") or {}).get("default")} for i in items]}
 
 
 def main(argv=None) -> int:
@@ -573,8 +639,12 @@ def main(argv=None) -> int:
     ap.add_argument("--item", action="append", default=[], metavar="ASSET=NAME", help="another character (repeatable)")
     ap.add_argument("--model-key", action="append", default=[], metavar="ASSET=KEY",
                     help="stable identity within this pack across updates, for example an author's model number")
+    ap.add_argument("--prop", action="append", default=[], metavar="ASSET=NAME",
+                    help="a static prop from the props library, static/assets/<id>.gmdl (repeatable)")
     ap.add_argument("--tag", action="append", choices=TAGS, help="addon.json tag, at most two (default cartoon)")
     ap.add_argument("--default-preset-name", metavar="NAME", help="rename the default bodygroup preset")
+    ap.add_argument("--keep-title", action="store_true",
+                    help="the title is the user's own choice: a game or other tag in it is a note, not a refusal")
     ap.add_argument("--replace", action="store_true", help="replace an earlier package folder at the output")
     ap.add_argument("--allow-game-install", action="store_true", help="allow an output inside a game install")
     args = ap.parse_args(argv)

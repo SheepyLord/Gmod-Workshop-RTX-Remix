@@ -1,535 +1,377 @@
 # The pipeline, stage by stage
 
-The five implementations live in the user's fork `H:\BACKUP_20260815\Modding\garrys-mod-rtx-remixed`
-(GPL-2.0). Read them there with `git -C <fork> show <branch>:<path>` or in their worktrees; this page
-describes what they do. Script names are the Modern House ones unless a column says otherwise.
+What the scripts in `source/<map>_rtx/tools` do. Script names and numbers are gm_frutiger_aero's, the newest full
+pipeline, unless a passage names another map; [README.md](../README.md) lists every map's branch. Read another map's
+with `git -C <fork> show <branch>:source/<map>_rtx/tools/<script>` or in its worktree. `<PREFIX>` is a map's environment
+prefix (`FRARTX`), `<prefix>` its console and data-folder prefix (`frartx`).
 
-| Map | Branch (worktree) | Pipeline |
-| --- | --- | --- |
-| gm_poolrooms (Workshop 2849511871) | `sheepylord/rtx-water-poolrooms` (the main checkout) | `source/gm_poolrooms_rtx/tools`, doc `docs/GM_POOLROOMS_RTX.md` |
-| gm_br_complex + gm_br_pitfalls (Workshop 2821179466) | `claude/rtx-remix-map-enhancement-bda9ac` (`.claude\worktrees\rtx-remix-map-enhancement-bda9ac`) | `source/gm_br_rtx/tools`, doc `docs/GM_BR_RTX.md` |
-| modern_house (Workshop 3495468649) | `claude/modern-house-rtx` (`.claude\worktrees\modern-house-rtx`), local only | `source/modern_house_rtx/tools`, doc `docs/MODERN_HOUSE_RTX.md` |
-| lestnicha3 (Workshop 3756151906, "lentnicha") | `claude/lestnicha3-rtx` (`.claude\worktrees\lestnicha3-rtx`), local only | `source/lestnicha3_rtx/tools` (copied from Modern House), doc `docs/LESTNICHA3_RTX.md` |
-| gm_brmovie_complete (Workshop 3761466972, "A24 Backrooms Movie") | `claude/brmovie-rtx` (`.claude\worktrees\brmovie-rtx`), local only | `source/gm_brmovie_complete_rtx/tools` (lestnicha3's with Backrooms' `gen_lights.py`), doc `docs/GM_BRMOVIE_COMPLETE_RTX.md` |
+Each pipeline was copied from an earlier one and got the next fixes; the older ones were not mended. Copy the newest,
+and open an older one only for its special stage:
 
-lestnicha3 is the open-air case: few textures (14), the physical sky as the main light, CC0 photoscans
-where the source has too little detail, and night lights driven by the sun. Copy it for an outdoor map;
-copy Modern House for an interior with many fixtures.
+| What | From this map on |
+| --- | --- |
+| A tiling answer keeps its bands (`banded_axes`), `band_audit.py` | gm_fork |
+| LOD-clamped VTFs hashed at the mip the game uploads (`lod_skip`) | Half-Life 2 PBR RTX |
+| `keep_dat.py` copies instead of hard-linking | Garry's Mall 2 |
+| BGR888 hashed as uploaded; solid colours given back their own textures (`mapTextures`) | Vacation Pool |
+| Props counted by the skin they are placed with | gm_atmospheric_apartment |
+| `seed_ai.py` copies and skips a donor's second pass; the style lock; unlit surfaces; exposure by place | gm_flux2 |
+| RGB888 hashes, VTFs with an empty thumbnail, a weather of the map's own, the far sea | gm_thermae |
+| RGBA8888 and BGRA8888 hashes, `gen_maptex.py`, even maps written as constants, `gmod_win64.exe` | gm_frutiger_aero |
+| The camera's cluster without NikNaks (`RTXMap`), holograms out of the decals, a game's own maps | OMV Dijiang (made beside gm_frutiger_aero) |
 
-The Modern House branch also carries copies of the other two pipelines and docs, but the Backrooms branch
-has one newer commit (`e4d548d`, the PAS visibility) and a newer `docs/GM_BR_RTX.md`: read Backrooms from its
-own branch.
+## Starting a new map
+
+1. Ask the user: permissions, test install, destination, size, the licence of the map's assets. Subscribe only with
+   their OK.
+2. Set it up with the script the last maps used, `<map work>/mapkit/new_map9.py <config.json>`. It makes the fork
+   worktree on a new local branch, copies the template map's tools, add-on and session helpers under the new names,
+   clears the template's data (classifier rules, `overrides.json`, light regions, cameras, generated Lua) and lists the
+   identifiers left to check. The config:
+
+   ```json
+   {"map": "gm_example", "maps": ["gm_example"], "id": "<Workshop id>", "title": "Example", "prefix": "EXA",
+    "paths": "exa_paths", "packed": "example_rtx", "pkg": "gm-example-rtx", "dir": "<map work>/example",
+    "branch": "claude/example-rtx", "hashbase": "0xCC"}
+   ```
+
+   `new_map9.py` clones Thermae's pipeline. Point a copy of it at gm_frutiger_aero's first (the constants at its top:
+   source folder, map, paths module, prefix, packed name, package id, title, hash base); its markers are in that
+   pipeline too. `hashbase` starts this add-on's light hashes; the ones in use are listed beside `lightHashBase` in
+   gm_frutiger_aero's `sh_config.lua`, and OMV Dijiang has 0xCB.
+3. Put in what SKILL.md's "Where the pipelines are" lists: the gate for starts without RTX, NOLOD on the tags, clusters
+   from `RTXMap`.
+4. Leave out the template's map-specific generators (`gen_classes.py`, `gen_bubbles.py`, `gen_flat.py`, `gen_sheets.py`,
+   `gen_city.py`) and its `JOB_OVERRIDES` until this map needs them. Write `oai_tex.py`'s `CONTEXT` (a sentence on what
+   the textures belong to) and `pack_mod.py`'s title and description.
+5. Extract, inventory, read the contact sheets, write the classifier rules for this map's names.
+6. Work through the workflow; keep a record of decisions in the doc page as you go.
 
 ## Where things live, for one map
 
-In the fork, `garrysmod/` mirrors the game folder and is what the fork's CI packs into its nightly zip.
+In the fork, `garrysmod/` mirrors the game folder.
 
 ```
-garrysmod/rtx-remix/mods/<mod>/               the Remix mod: mod.usda, materials.usda (generated),
-                                              textures/*.rtex.dds (generated; git-ignored for MH and BR)
-garrysmod/garrysmod/addons/<addon>/
+garrysmod/rtx-remix/mods/<map>_rtx/           the Remix mod: mod.usda, materials.usda (generated),
+                                              textures/*.rtex.dds (generated; git-ignored)
+garrysmod/garrysmod/addons/<map>_rtx/
     addon.json
-    lua/autorun/<addon>.lua                   boots on the map only; scoped engine settings; server parts
-    lua/<addon>/sh_config.lua                 scoped Remix options, their defaults for restore, sun/times
-    lua/<addon>/cl_main.lua                   settings, light manager, sun, mirrors, map fixes
-    lua/<addon>/lights.lua (or lights/<map>.lua, cl_lights_data.lua)   generated light list
-    lua/<addon>/mirrors.lua, vis_points.lua   generated (Modern House)
-    materials/<addon>/*.vtf                   tag textures (unique Remix hashes)
-    data_static/<addon>/*.txt                 generated meshes (poolrooms: curved tiles, caustic cells)
+    lua/autorun/<map>_rtx.lua                 boots on the map only; scoped engine settings; server parts
+    lua/<map>_rtx/sh_config.lua               scoped Remix options, their defaults for restore, sky, sun, zones, mapTextures
+    lua/<map>_rtx/cl_main.lua                 settings, sky ownership, exposure, lights, categories, tags, mirrors
+    lua/<map>_rtx/cl_skybox.lua, cl_weather.lua   the 3D skybox at true scale and the far sea; the map's own weather
+    lua/<map>_rtx/lights.lua, zones.lua, tags.lua, mirrors.lua, skybox.lua, city.lua   generated data
+    materials/<map>_rtx/*.vtf                 tag textures (unique Remix hashes; generated, git-ignored)
 source/<map>_rtx/tools/                       the pipeline; <x>_paths.py says where everything is
-source/<map>_rtx/map_extract/                 the extracted Workshop map (the author's files; git-ignored)
+source/<map>_rtx/map_extract/                 the extracted map (the author's files; git-ignored)
 source/<map>_rtx/work/                        intermediates, shots, measurements (git-ignored)
-docs/<MAP>_RTX.md, docs/<map>_rtx/            write-up, gallery.jpg, gallery/, compare/
+docs/<MAP>_RTX.md, docs/<map>_rtx/            write-up, gallery, compare, workshop
+<map work>/<name>/helpers/                    session scripts: launch, tours of the original, exposure and tone measurements
+<map work>/<name>/package/                    the package and its screenshots
 ```
 
-`work/` after a full Modern House run: `inventory.json`, `textures.json`, `jobs_ai.json`,
-`live_hashes.json`, `src/` (decoded sources), `ai/<texture>/` (AI outputs and `done.json`), `tex/<texture>/`
-(composed maps, `stamp.json`, `result.json`), `composed.json`, `tag_hashes.json`, `sky_hashes.json`,
-`sheets/` (contact sheets), `shots/<map>/<label>/`, `perf_<map>_<label>.json`, `ab_<camera>.json`,
-`cull_<label>.json`, `survey_cameras.json`, `loadtime_<map>.txt`, `loadprof_<map>.json`, `vpk_cache/`, logs.
+`work/` holds `inventory.json`, `textures.json`, `jobs_ai.json`, `jobs_oai.json`, `live_hashes.json`, `tag_hashes.json`,
+`composed.json`, `src/` and `src_detail/` (decoded sources, plain and with `$detail` baked in), `ai/<texture>/` (AI
+outputs and `done.json`), `ai_dat/` (the kept first pass), `oai/`, `tex/<texture>/` (composed maps), `sheets/`,
+`shots/<map>/<label>/`, `perf_*.json`, `ab_*.json`, `package/`.
 
-## Script map
+## The order of a run
 
-| Stage | Modern House | Backrooms | gm_poolrooms |
-| --- | --- | --- | --- |
-| Paths | `mh_paths.py` | `br_paths.py` | `poolrooms_paths.py` |
-| Extract | `extract_map.py [gma] [--skip-gma]` | `extract_map.py` | `extract_map.py [gma] [--out DIR]` |
-| Readers | `gma.py`, `bsp.py`, `vtf.py`, `vmt.py`, `vpk.py`, `mdl.py`, `mdlgeo.py` | same (`bsp.py` adds a `Vis` reader) | `gma.py`, `bsp.py`, `vtf.py`, `geo.py` |
-| Inventory | `inventory.py [--top N]` | `inventory.py` | by hand from the live hashes (a handful of surfaces) |
-| Classify | `classify.py` (+ `overrides.json`) | `classify.py` | none: `materials.json` by hand |
-| Hashes, AI jobs | `tex_jobs.py` (+ `live_hashes.py`) | `tex_jobs.py` (prediction only) | `vtfwrite.remix_hash`, live hashes read from the game |
-| AI | `ai_tex.py <jobs.json>` | `ai_tex.py` | `ai_maps.py <name> <src.png> <size>` |
-| Materials | `compose.py`, `overrides.json` | `compose.py`, `overrides.json` | `gen_tile.py`, `gen_plaster.py`, `gen_props.py`, `materials.json` |
-| Tags | `vtfwrite.py` (mirror tag) | none | `vtfwrite.py` (water, openings, panels, caustic classes) |
-| Mod | `build_mod.py`, `texlib.py` | same | `build_mod.py` (from `materials.json`), `texlib.py` |
-| Lights | `gen_lights.py`, `lights_style.json` | same, per map | `gen_lights.py`, `openings.py`, `lights_style.json` |
-| Sky | `gen_sky.py` (fallback), physical sky in the addon | none | none (the map's own black skybox) |
-| Mirrors | `gen_mirrors.py` | none | none |
-| Visibility | `gen_vis.py`, `cullcheck.py` | `rtx_patch_vis_pas` (C++), `vischeck.py` | not addressed |
-| Special | none | loading fixes in RTXFixesBinary and gmRTX Lua | `unwrap_stretchy.py`, `gen_caustics.py`, `gen_caustic_mesh.py [--trace]`, `gen_water.py` (retired) |
-| Game driver | `game.py` (`MHRTX_GAME`) | `game.py` (`BRRTX_GAME`) | `game.py` (`POOLRTX_GAME`) |
-| Cameras | `survey.py`, `cameras_modern_house.json` | `find_cameras.py`, `cameras_<map>.json` | `cameras.json` |
-| Shots | `tour.py <map> <label>`, `times_tour.py` | `tour.py <map> <label>` | `tour.py <label>` |
-| Before/after | `stock.py on\|off`, `compare.py`, `gallery.json` | same | "before" tour shot before installing, `compare.py` |
-| Performance | `perf.py`, `abtest.py`, `stackprof.py`, `loadprof.py` | `perf.py`, `stackprof.py` | tour timing only |
-| Restart | `restart.py` | `restart.py` | `restart.py` |
-| Install | `deploy.py` | `deploy.py` | junctions (`mklink /J`) or copies |
-| Review | `contact_sheet.py` | sheets in `work/` | composites in `work/` |
-
-gm_brmovie_complete uses lestnicha3's scripts with `bm_paths.py` and the `BMRTX_` prefix, Backrooms'
-`gen_lights.py` (extended: tube lights for hanging strip lights, the ceiling's light-panel brushes as rect
-lights, switch groups, pole lights hung under their heads, night lights) and adds: `plan_map.py` (top-down
-plans per storey with lights and named places), `where.py` (where a material or model is), `survey.py`
-(cameras from the floors), `shoot_points.py` (named points turned to their longest sightline),
-`wait_ready.py` (waits for the map and the add-on), `inspect_tex.py` (crops of source and composed maps),
-`gen_tags.py` (the tag texture of the store's switched-off lights), `pack_mod.py` (the mod under a byte
-budget by leaving out top mips, sized by what shows, and the native-loader package) and `gen_skybox.py` (the 3D skybox at its
-true scale, displacements decoded). Its add-on adds haze by place (zones), the skybox module
-(`cl_skybox.lua`, props baked into one mesh per material) and `bmrtx_vis`, `bmrtx_skybox`, `bmrtx_lights`.
-
-lestnicha3 uses Modern House's scripts with `l3_paths.py` and the `L3RTX_` prefix, and adds:
-`detail_bake.py` (Source `$detail` baked into the base before the AI stage), `plant_atlas.py` (CC0
-photoscanned plants and a drawn dandelion clock in the grass atlas, run after `compose.py`),
-`gen_skirts.py` (fillets that close the slot under the edging model's lips, for the addon),
-`sheets.py` (comparison sheets),
-`addon_state.py` (the addon's live state as JSON), `rtxcfg.py` (live Remix options), `explore.py`
-(overview cameras from the map's bounds); `times_tour.py` shoots the times of day; `abtest.py` switches
-thin-opaque transmission, parallax, the froxel range, cloud shadows or all volumetrics off.
+| Step | Commands |
+| --- | --- |
+| list | `extract_map.py`, `inventory.py`, `contact_sheet.py`, `classify.py`'s rules, `tex_jobs.py`; in the game `live_hashes.py`; `tex_jobs.py` again |
+| AI | `oai_tex.py --plan`, the requests; `ai_tex.py ..\work\jobs_ai.json`, `keep_dat.py`, `oai_tex.py --prepare`, `ai_tex.py ..\work\jobs_oai.json` |
+| hand-made | `gen_tags.py`, `gen_mirrors.py`, `gen_unlit.py`, `gen_selfillum.py`, `gen_flat.py`, `gen_glass.py`, `gen_handmade.py`, `gen_maptex.py` |
+| maps | `compose.py`, `band_audit.py`; `grade_sky.py` for a sky of the map's own |
+| add-on data | `gen_lights.py`, `gen_skybox.py`; after a tour `helpers/evcmp.py`, `helpers/calib.py`, `gen_zones.py` |
+| mod | `<PREFIX>_PRELOAD=1 python build_mod.py`; `pack_mod.py --gma <out>` |
 
 ## Stage details
 
-### Paths module
+### Paths module and extraction (`<x>_paths.py`, `extract_map.py`, `gma.py`, `bsp.py`)
 
-One small module per map holds every location: the project folder, the repository root, the addon and mod
-folders (under `garrysmod/`), the docs folder, `work/`, `map_extract/` and its `gma/`, the Workshop id and the
-map names. Every other script imports it, so a new map starts by copying and editing this one file.
-
-### Extraction (`extract_map.py`, `gma.py`, `bsp.py`)
-
-Reads the Workshop `.gma` (default: `steamapps/workshop/content/4000/<id>/*.gma` in the game's library) and
-unpacks it to `map_extract/gma/`. For each BSP it extracts the embedded pakfile to `map_extract/<map>/pak/`
-with `pak_listing.txt`, the entity lump to `entities.json`, the static props to `static_props.json`, and the
-parsed faces (polygons, materials, texinfo) to `work/<map>/faces.pkl`. `bsp.py` is a minimal VBSP v19-21
-reader: entities, pakfile, texdata/texinfo, faces (normal from the plane; applying `side` on top flips it
-twice, a bug fixed on poolrooms), models, static props, lightmap luminance, and (Backrooms on) the vis lump
-for clusters, PVS and PAS rows. lestnicha3's adds LZMA-compressed lumps and game lumps (maps repacked with
-`bspzip -repack`: `lzma_lump`, Python's FORMAT_ALONE) and the overlay lump 45 (`overlays()`).
+One small module per map holds every location, the Workshop id and the map names. `extract_map.py` reads the Workshop
+`.gma` (by default `steamapps/workshop/content/4000/<id>/*.gma` in the game's library) and unpacks it to
+`map_extract/gma/`; for each BSP it writes the pakfile to `map_extract/<map>/pak/`, `entities.json`, `static_props.json`
+and the parsed faces (polygons, materials, texinfo) to `work/<map>/faces.pkl`. `bsp.py` reads VBSP v19-21: entities,
+pakfile, texinfo, faces (normal from the plane; applying `side` on top flips it twice), models, static props, overlays
+(lump 45), displacements, the vis lump (clusters, PVS and PAS rows) and LZMA-compressed lumps (`bspzip -repack`).
 
 ### Readers (`vtf.py`, `vmt.py`, `vpk.py`, `mdl.py`, `mdlgeo.py`)
 
 - `vtf.py`: VTF 7.0-7.5 header and top mip of frame 0 to RGBA (DXT decode vectorised, HDR as float).
-- `vmt.py`: KeyValues parser with `patch` includes; resolves a texture in the order the game mounts:
-  the BSP's pakfile, then the Workshop addon, then the base-game VPKs (GMod, HL2, CS:S content).
-- `vpk.py`: VPK v1/v2 directory reader for that fallback (`work/vpk_cache/`).
-- `mdl.py`: a model's texture names, `$cdmaterials` and skin families.
-- `mdlgeo.py`: model-space vertices per mesh from `.mdl` + `.vvd` (+ `.vtx` triangles on Backrooms), LOD 0,
-  used to size lights from a lamp's lens.
+- `vmt.py`: KeyValues parser with `patch` includes; resolves a texture in the order the game mounts: the BSP's pakfile,
+  the Workshop add-on, then the game's own VPKs (GMod, HL2, CS:S content), which `vpk.py` reads.
+- `mdl.py`: a model's texture names, `$cdmaterials` and skin families. `mdlgeo.py`: model-space vertices per mesh (LOD
+  0), used to size lights from a lamp's lens.
 
-### Inventory (`inventory.py`)
+### Inventory and classification (`inventory.py`, `classify.py`)
 
-For every map: world materials by visible face area (excluding `tools/`), static props and prop entities by
-instance count, and for every material its shader, its texture slots (`$basetexture`, `$basetexture2`,
-`$bumpmap`, `$normalmap`, `$envmapmask`, `$selfillummask`, `$detail`, ...), its flags (`$translucent`,
-`$alphatest`, `$additive`, `$selfillum`, `$surfaceprop`, `$seamless_scale`, `$color`, `$color2`, ...), and for
-each texture where it was found (pak, gma or vpk), its size, format, frames and flags. Output
-`work/inventory.json`; prints the most important entries. Faces are not everything the map draws:
-lestnicha3's inventory adds the overlays (lump 45), the worldspawn's `detailmaterial`, the skybox faces
-(`skyname`) and an `EXTRA_MATERIALS` list (a particle's material), and records `$detailscale`,
-`$detailblendfactor` and `$detailblendmode`.
+Every world material by visible face area (without `tools/`), static props and prop entities by instance count and
+placed skin, overlays, the worldspawn's `detailmaterial`, the sky faces and an `EXTRA_MATERIALS` list; for each its
+shader, texture slots, flags (`$translucent`, `$alphatest`, `$additive`, `$selfillum`, `$surfaceprop`,
+`$seamless_scale`, `$color`, `$color2`, ...) and, per texture, where it was found, its size, format, frames and VTF
+flags.
 
-### Classification (`classify.py`)
+`classify.py` is an ordered list of (class, regex) rules over "material name + base texture name", then a `$surfaceprop`
+table, then the shader (`UnlitGeneric` is unlit), else `generic`. The first match wins, so this map's rules come first,
+specific before general. VBSP's cubemap copies (`maps/<map>/<material>_<x>_<y>_<z>`, `_wvt_patch`) are reduced to the
+original name first. A terrain blend's two textures are classed by their own names. A "metal" texture with a mean
+saturation over 0.25 becomes `painted_metal`. Classes without AI: skip, decal, unlit, water, emitter, mirror, glass,
+glass_frosted, roof_glass, sky_face, screen. `overrides.json` "textures" can pin a class per texture.
 
-An ordered list of (class, regex) rules over "material name + base texture name", then a `$surfaceprop`
-table, then the shader (`UnlitGeneric` → unlit), else `generic`. First match wins, so specific rules go
-first (Backrooms needed a metal-door rule before the wood rule). VBSP's cubemap-patched copies
-`maps/<map>/<material>_<x>_<y>_<z>` and `_wvt_patch` are reduced to the original name first, or a
-`maps/` prefix matches the wrong rule (it matched a paper rule on Backrooms).
+### Texture list, hashes and AI jobs (`tex_jobs.py`, `live_hashes.py`)
 
-Modern House classes: skip, water, emitter (`lights/white*`), dead_light, light, mirror, glass_frosted,
-aluminium, glass_opaque, glass, foliage, bark, ground, carpet, pool_tile, marble, brick, stone, tile,
-wood_floor, polished_concrete, matte_black, concrete, lacquer, plaster_graphic, plaster, chrome,
-painted_metal, canvas, paper, wood, fabric, ceramic, rubber, plastic. Backrooms adds wallpaper,
-ceiling_tile, linoleum, metal, backdrop (painted distant views). `overrides.json` "textures" can pin a class
-per texture. Classes that get no AI: skip, decal, unlit, water, emitter, mirror, glass, glass_frosted.
+For every `$basetexture`/`$basetexture2` the map draws, `work/textures.json` gets the predicted Remix hash of every
+frame (and of the LOD-clamped mip), size, format, materials and classes, its share of the world's faces, prop instances,
+the bump, envmap-mask and `$selfillummask` textures, its flags and its tint. Sources are decoded to `work/src/`; a
+material's `$detail` is baked into the AI input (`detail_bake.py`, mod2x at twice the base's size) unless
+`JOB_OVERRIDES` says `"detail_bake": False`.
 
-### Texture list, hashes and AI jobs (`tex_jobs.py`)
+The AI job list, most visible first:
 
-For every `$basetexture`/`$basetexture2` the maps draw it records in `work/textures.json`: the predicted Remix
-hash of every animation frame, size, format, the materials using it and their classes, whether a world shader
-uses it, its share of the world area and prop instances, the material's bump and envmap-mask textures, its
-`$selfillum`, `$translucent`, `$alphatest` and alpha-as-mask flags, and the `$color`/`$color2` tint (Modern
-House; `_off` lamp variants ignored). Sources are decoded to `work/src/<texture>.png`.
+| Texture | Output |
+| --- | --- |
+| World | 4x the source, at least 2048, at most 4096; tiled. 4096 only from 0.2 % of the map's faces (`WORLD_4K_SHARE`); below 0.01 % (`WORLD_2K_SHARE`) at most 1024 or twice the source |
+| Prop | 4x, 512 to 2048; 1024 where a source under 1024 has less than 100,000 units² of instances times surface (`PROP_2K_VIS`) |
+| Upscaler | DAT for world textures, lights, signs, sources of 1024 and more and props placed 4 times or more; SPAN otherwise |
+| Maps | normal and roughness; height for world floor and masonry classes from 0.01 % of the faces, never plaster, wallpaper or ceiling tiles |
+| Left out | no-AI classes, animated textures, sources of 32 px and less; `WORLD_MIN_SHARE` and `PROP_MIN_VIS` limit a map of thousands of textures (Garry's Mall 2: 1,727 jobs of 4,448) |
 
-The AI job list `work/jobs_ai.json` (most visible first) gives each texture an output size, tiling and upscaler:
+A `JOB_OVERRIDES` entry sets size, tiling, upscaler, `skip` or `keep` where the rule is wrong. `live_hashes.py` runs in
+the session: it writes the material names to `garrysmod/data/<prefix>/`, asks `RemixMaterial.GetAllTextureHashes` for
+each and writes `work/live_hashes.json`; the next `tex_jobs.py` merges those that match no prediction. More in
+[remix-hashes-and-layers.md](remix-hashes-and-layers.md).
 
-| Rule | Modern House | Backrooms |
-| --- | --- | --- |
-| World texture | 4096 if share ≥ 0.15 % or source ≥ 2048, else 2048; tiled | 4096 if share ≥ 0.4 % or source ≥ 2048, else 2048; tiled |
-| Prop texture | 4x, at least 512, at most 2048 | same |
-| Upscaler | DAT for all | DAT for world, props with ≥ 12 instances and lights; SPAN otherwise |
-| Maps | normal, roughness; height for world floor/wall classes | same, own height classes |
-| Skipped | no-AI classes, animated textures (frames > 1) | same |
+### AI maps (`ai_tex.py`)
 
-Counts: Modern House 153 textures (145 from the map's GMA, 8 from base-game VPKs), 141 AI jobs (31 world at
-4096, 18 world at 2048, 80 props at 2048, 6 at 1024, 6 at 512). Backrooms 1162 textures (953 GMA, 209 VPK),
-1134 AI jobs.
+Runs in the rpai venv and imports rpai's `ModelRunner` (overlapping feathered tiles, fp16 with an fp32 fallback, halves
+the tile when CUDA runs out of memory). Per job: upscale with the 4x model, then Lanczos to the target (only a resize
+when the target is no larger than the source); padding of a sixteenth of the side (8 to 64 px), wrapped for tiled
+textures and reflected for the rest, cropped off again; the 1x normal, roughness and height models at the output size,
+at half size above 4096. It writes `albedo.png` (and `alpha.png`), `normal_raw.npy` (float16), `rough.png`, 16-bit
+`height.png` and `done.json`; a job whose `done.json` matches is skipped. `<PREFIX>_AI_TILE` sets the tile (512). On the
+RTX 5090: 139 jobs in 2722 s (Modern House, all DAT), 1132 in 5548 s (Backrooms), 442 small ones in 11 minutes (GTA V
+Apartment).
 
-`merge_live_hashes` (Modern House) adds, for a texture whose materials reported live hashes that match none
-of its predictions, those live hashes, unless they are another texture's own prediction.
+### OpenAI colour (`oai_tex.py`, `keep_dat.py`, `seed_ai.py`, `band_audit.py`)
 
-Half-Life 2 PBR RTX's `tex_jobs.py` (the fork's branch `claude/hl2-pbr-rtx`) also hashes the mip an
-LOD-clamped VTF is drawn at: `lod_skip` reads the VTF's `LOD` resource, and `remix_hashes` adds that mip's hash
-of every frame after the top mip's (`remix-hashes-and-layers.md`). The map pipelines before it, Modern House's to
-gm_boreas's, lack it; their live hashes had covered 17 of their 18 replaced clamped textures by 2026-11-26. Port
-it into any copy that lacks it.
-
-lestnicha3's `tex_jobs.py` bakes a material's `$detail` into the AI input (`detail_bake.py`: mod2x at
-twice the base resolution, `detail_upsample` 4 for the cliff whose stone detail repeats four times), since
-gmRTX hides the detail pass from Remix. A `JOB_OVERRIDES` entry sets size, tiling (the models' textures
-tile: their UVs run past 0..1), `skip`, or `detail_bake: false` where the upscaler would turn a strong
-grain into blobs (the pavers); the grain then comes from a scan in `compose.py`.
-
-### Live hashes (`live_hashes.py`)
-
-Writes the inventory's material names to `garrysmod/data/mhrtx/`, runs client Lua that calls
-`RemixMaterial.GetAllTextureHashes(<material>)` for each, and writes `work/live_hashes.json`
-(`{material: [hash, ...]}`). The map must be loaded and looked around in first, so the textures were
-uploaded. Then run `tex_jobs.py` again. More in `remix-hashes-and-layers.md`.
-
-### AI maps (`ai_tex.py`; poolrooms `ai_maps.py`)
-
-Runs in the rpai venv and imports rpai's `ModelRunner` from `MHRTX_RPAI` (`BRRTX_RPAI`, `POOLRTX_RPAI`);
-the weights come from `%USERPROFILE%\.rpai\models\pbrify`. Per job:
-
-- upscale with the 4x model chosen (DAT `4x-PBRify-UpscalerV4`, or SPAN), then Lanczos to the target size;
-  when the target is not larger than the source it only resizes;
-- padding of a sixteenth of the side (8 to 64 px), wrap-around for tiled world textures and reflect for the
-  rest, cropped off again, so tiled outputs stay seamless;
-- the 1x normal (`NormalV3`), roughness (`RoughnessV2`) and height models at the output size, or at half size
-  above 4096 and upsampled;
-- writes `albedo.png` (and `alpha.png` when the source has alpha), `normal_raw.npy` (float16), `rough.png`,
-  16-bit `height.png` and `done.json`; a job whose `done.json` matches is skipped.
-
-`MHRTX_AI_TILE` sets the tile size (default 512, overlap 32). Measured on the RTX 5090: 139 jobs in 2722 s
-(Modern House), 1132 in 5548 s (Backrooms). poolrooms' `ai_maps.py` does the same for one texture at a time
-(plaster, gate, ladder) and leaves the composing to the per-material generator.
-
-### OpenAI colour (`oai_tex.py`, `keep_dat.py`, `seed_ai.py`, `band_audit.py`; gm_csgoagency onwards)
-
-`oai_tex.py` re-renders an albedo with OpenAI's image edit model before PBRify makes the maps, and keeps the answer
-only when it scores true to its source (`lessons.md`, "AI albedo with OpenAI's image model"). Each answer is a
+`oai_tex.py` re-renders an albedo with OpenAI's image edit model before PBRify makes the maps, and keeps the answer only
+when it scores true to its source ([lessons.md](lessons.md), "AI albedo with OpenAI's image model"). Each answer is a
 folder `work/oai/full/<name>/` (`request.json`, `albedo.png` as the model drew it, `meta.json` with its score and
-`accept`). A run, in this order:
+`accept`). Defaults: `gpt-image-2.6-sunburst`, quality high, 6 workers. The key is read from `OPENAI_API_KEY` only.
 
-1. `oai_tex.py --plan [--reuse <another remaster's work> ...]` and the requests (`<names> --gen full|half`
-   in realtime, or a batch). `--reuse` copies another remaster's kept `albedo.png`, never its final, so an answer
-   from any remaster is safe. Meanwhile the first local pass, `ai_tex.py ..\work\jobs_ai.json`, for every tiling
-   job at least (props whose colour OpenAI gives may wait).
-2. `keep_dat.py`: the first pass's colour into `work/ai_dat/<name>/albedo.png`. The script hard-links, and the
-   second pass writes through a link (`lessons.md`): make it copy.
-3. `oai_tex.py --prepare`: each kept answer at its target size, made tileable when its job tiles, as `final.png`,
-   and `work/jobs_oai.json` with each job's `src` pointing at it. A tiling answer that kept its layout (luminance
-   correlation at least 0.85, edge correlation at least 0.6) keeps the answer inside and takes the first pass
-   from `work/ai_dat` along a thin band at every edge (`band_blend`, 6 % of the side), which meets itself across
-   the wrap. Any other tiling answer, a redrawn random surface or a kept layout without its first pass, is
-   blended with a copy of itself shifted half a tile (`offset_blend`) only along the axes where the source has no
-   bands (`banded_axes`: a row or column mean profile that swings by more than 1.5 standard deviations), and the
-   wrap step is spread along the banded ones (`seamless`). The last line counts each way (`band`, `offset`,
-   `offset across`, `offset down`, `seamless`): a kept layout outside `band` means its first pass is missing.
-4. `ai_tex.py ..\work\jobs_oai.json`: the second pass, the maps made again from the finals into `work/ai`. A job
-   whose `done.json` still matches is skipped, and a new final does not change the job: after a re-prepare, hash
-   the finals before and after and delete the `done.json` of those that changed.
-5. `compose.py`, then `band_audit.py <work dir> [--all]`: for each tiling answer whose source has a banded axis,
-   how closely the composed albedo's profile still follows the source's, listed under 0.7. What may remain is a
-   tone change (black window panes) or a near-flat panel; look at each beside its source on a 2x2 sheet.
+1. `--plan [--reuse <another remaster's work> ...]` decides per texture: reuse a kept answer of the same Remix hash
+   (free), skip what the model cannot improve or nobody sees (lights, decals, sky, signs, artwork, flat or animated
+   textures, surfaces under 0.02 % of the map, small props, patterned textures that are not heroes), send the rest:
+   heroes (over 1 % of the map) at full size, the others at half, which DAT then doubles. `--estimate` prices the plan
+   before anything is sent. Then `<names> --gen full|half` in realtime, the heroes first as a pilot; `--force` sends a
+   refused one again. Look at refused answers by eye (near-flat panels fail the score with their layout intact) and at
+   accepted ones too: `helpers/oai_grid.py` makes the sheets, `helpers/mark_by_eye.py` records the verdicts.
+2. Meanwhile the first local pass, `ai_tex.py ..\work\jobs_ai.json`, for every tiling job at least; then `keep_dat.py`
+   keeps its colour in `work/ai_dat/<name>/albedo.png`.
+3. `--prepare`: each kept answer at its target size with its source's mean colour and chroma, made tileable when its job
+   tiles, as `final.png`, listed in `work/jobs_oai.json`. A tiling answer that kept its layout (luminance correlation at
+   least 0.85, edge correlation at least 0.6) takes the first pass along a thin band at every edge (`band`). Any other
+   is blended with a copy of itself shifted half a tile, only along the axes where the source has no bands (`offset`,
+   `offset across`, `offset down`), its wrap step spread along the banded ones (`seamless`). A kept layout outside
+   `band` means its first pass is missing.
+4. `ai_tex.py ..\work\jobs_oai.json`: the second pass, the maps made from the finals. A new final does not change the
+   job: after a re-prepare, compare the finals' hashes and delete the `done.json` of those that changed.
+5. `compose.py`, then `band_audit.py <work dir> [--all]`: for each tiling answer whose source has a banded axis, how
+   closely the composed albedo's profile follows the source's, listed under 0.7.
 
-`seed_ai.py <work> <jobs file> <donor work> ...` hard-links another remaster's finished `work/ai/<name>` for the
-same Remix hash and the same job (size, tiling, upscaler, maps, detail bake) and writes this map's `done.json`.
-It does not ask where the donor's colour came from: skip a donor folder whose `done.json` has `albedo_from` (the
-donor's second pass), and copy instead of linking, or this map's second pass writes into the donor's folder.
-
-The band-safe step, `keep_dat.py` and `band_audit.py` are in gm_fork's, gm_boreas's and Half-Life 2 PBR RTX's
-tools. gm_csgoagency's, cmdr_office_summer's, gm_stelliferous's and gm_mallparking's `oai_tex.py` shift every
-tiling answer they do not band-blend half a tile both ways, a kept layout without its first pass included; their
-builds keep those moved bands (the user's choice, 2026-11-26).
+`seed_ai.py <work> <jobs file> <donor work> ...` copies another remaster's finished first-pass results for the same hash
+and job, so `ai_tex.py` skips them. The pipelines before the fixes in the first table hard-linked instead, and a second
+pass wrote through the links into donors' folders: never seed from gm_csgoagency's, cmdr_office_summer's,
+gm_stelliferous's or gm_mallparking's `work/ai` (their raw answers are safe with `--reuse`).
 
 ### Composition (`compose.py`)
 
-Per texture, from `work/ai/<name>/` and the originals in `work/src/`, writes `work/tex/<name>/*.png`,
-`result.json` and a stamp (recomposed only when the recipe, class or AI output changed), in parallel
-(`MHRTX_COMPOSE_WORKERS`, default 8). What each recipe key does:
+Per texture, from `work/ai/<name>/` and the originals in `work/src/`, writes `work/tex/<name>/*.png`, recomposed only
+when the recipe, class or AI output changed, in parallel (`<PREFIX>_COMPOSE_WORKERS`). An even roughness, metallic or
+unlit albedo becomes a constant instead of a map. The keys of a recipe (`RECIPES` by class, `overrides.json` "textures"
+by texture):
 
 | Key | Effect |
 | --- | --- |
-| `rough` (lo, hi) | AI roughness normalised to its 2nd-98th percentile, raised to `rough_gamma`, mapped into the range |
-| `normal` | AI normal strength (slopes scaled) |
-| `bump` | the artist's own bump map added as slopes (Source and PBRify are both DirectX convention; SSBUMP maps are skipped) |
-| `detail` | extra relief from the colour's high frequencies, for flat AI normals |
-| `height` | `displace_in` for Remix parallax (depth over one texture repeat); 0 = none; forced 0 on props |
-| `metal` | metallic constant; `metal_albedo` lifts a bare metal's mean luminance to that F0 |
-| `envmask` | how much the material's envmap mask (or alpha used as one) lowers roughness, up to 60 % of it |
-| `albedo_max` | soft ceiling on linear albedo (real paint and plaster stop near 0.8) |
-| `damp` | large soft moisture patches: darker, glossier, flatter (Backrooms carpets) |
-| `saturation`, `exposure` | albedo chroma and brightness (Backrooms Level 0 wallpapers 0.7 / 0.88) |
-| `emissive` | emission for light textures from their bright diffuser (luminance above 55 % of the 99th percentile); with `$selfillum` the alpha mask times that threshold, so the trim ring does not glow |
-| `emit_rects` | the [u0, v0, u1, v1] parts of an atlas that are the lamp |
-| `backdrop` | the whole colour emits (painted distant views and screens; a fixed level, so under the player's clock a distant view glows at night: gm_fork and gm_boreas set 0 for theirs) |
-| `puddle` | standing water where the specular mask (its alpha with `invert` when the water is dark there) passes from `lo` to `hi`: roughness to `rough`, albedo times `darken`, relief and parallax flattened by `flat` (gm_mallparking's puddle floor) |
-| `match_source` | pulls the composed albedo's mean colour back toward the original's by this fraction (gm_fork's grass 0.7: an OpenAI answer that came back lime) |
-| `emit_selfillum` | emission of a `$selfillum` texture of any class: the bright texels under its glow mask (gm_stelliferous) |
-| `selfillum_rects`, `selfillum_gain` | the [u0, v0, u1, v1] parts where the `$selfillum` mask counts (`[]`: nowhere) and the emission of a mask that emits as it is (gm_boreas's freight elevator sheets: only the cab's lamp of a mask over whole panels) |
+| `rough` (lo, hi), `rough_gamma` | AI roughness normalised to its 2nd-98th percentile, mapped into the range |
+| `rough_from_mask` | the roughness pattern from the normal map's alpha (a gloss map) instead of the AI's |
+| `normal`, `bump`, `detail` | AI normal strength; the artist's bump map added as slopes; extra relief from the colour's high frequencies |
+| `height`, `height_pct`, `height_hp`, `normal_hp` | `displace_in` for Remix parallax (0 none; always 0 on props); the percentiles it is normalised between; high-passes against stains that read as tilts |
+| `metal`, `metal_albedo`, `metal_mask`, `metal_lift` | metallic constant; the F0 a bare metal's mean is lifted to; metal by specular mask and grey colour ([game-assets.md](game-assets.md)) |
+| `envmask` | how much the material's specular mask lowers roughness, at most 60 % of it |
+| `style_lock`, `style_sigma` | the albedo takes its original's colour and tone at the scale of `style_sigma` (0.015 of the side) and keeps only finer detail from the AI; 1 by default, 0 for chrome |
+| `albedo_tint`, `match_source`, `saturation`, `exposure`, `albedo_max` | per-channel gain after the lock (sunlit lawns greener); pull of the mean toward the original; chroma and brightness before the lock; a soft ceiling on linear albedo |
+| `emissive`, `emit_rects` | emission of a light texture's bright diffuser; the UV parts that are the lamp |
+| `emit_selfillum`, `emit_source`, `selfillum_rects`, `selfillum_gain` | emission under the `$selfillum` mask: its brightest texels, or with `emit_source` the original's colours; the UV parts where the mask counts (`[]` nowhere) |
+| `backdrop`, `albedo_gain` | the whole colour emits (unlit pictures, screens; 0 for lit distant views, or they glow at night); the albedo beside it, a tenth |
+| `legacy_glow` | no emission map: the runtime's legacy path lights the albedo under its alpha ([game-assets.md](game-assets.md)) |
+| `micro`, `scan`, `tint_compensate` | a CC0 scan tiled over the surface, high-passed, as relief and grain; the whole surface from a scan; the scan divided by the live tint |
+| `transmission` | thin-opaque foliage: a transmittance texture from the albedo, a measurement distance, a scattering albedo in the leaf's own colour (a grey one lights lavender) |
+| `puddle`, `damp`, `damp_low`, `desnow`, `puffs` | standing water from a mask; damp patches; wet hollows; a winter map's snow filled in; dandelion clocks |
+| `bake_tint`, `max_size`, `inputs` | bake the tint (only where the add-on takes the texture out of DECAL_STATIC); a size cap; extra USD inputs |
 
-lestnicha3's `compose.py` adds:
+Alpha is kept only for translucent or alpha-tested materials (cutouts snapped to 0 and 255 for opacity micromaps); an
+alpha that carries an envmap, self-illumination or phong mask is dropped. Normals are written in Remix's octahedral
+encoding.
 
-| Key | Effect |
-| --- | --- |
-| `bake_tint` | bake the material's tint (only where the addon takes the texture out of DECAL_STATIC; otherwise Remix applies the tint live) |
-| `normal_hp`, `height_hp` | high-pass the AI normal's slopes and the height (sigma as a fraction of the side): stains stop reading as broad tilts |
-| `height_pct` | the percentiles the height is normalised between (`[1, 72]` clips the deep pits of concrete) |
-| `damp_low` | darker, glossier hollows from the height (eroded soil) |
-| `micro` | `{name, repeats, albedo, normal}`: a CC0 scan's normal and colour, tiled `repeats` times, high-passed at 1/64 of a repeat, added as fine relief and (with `albedo` > 0) grain |
-| `scan` | the whole surface from a CC0 scan (colour, normal, roughness) |
-| `tint_compensate` | divide a scan's colour by the material's live tint, so the result matches after Remix applies it |
-| `transmission` | thin-opaque foliage: `subsurface_transmittance_texture` from the albedo (gain, saturation), a measurement distance, a single-scattering albedo (a colour: green (0.45, 0.70, 0.12) for grass; a grey one made backlit grass lavender), anisotropy |
-| `puffs` | dandelion clocks at atlas circles: seed hairs, a seed head, a dome normal, a fluffy alpha fringe |
-| `max_size` | cap the output size |
+Class ranges in use (roughness; `h` is `displace_in`): wallpaper 0.55-0.80; carpet 0.82-0.99, h 0.0008; ceiling tile
+0.82-0.97; plaster 0.70-0.92; concrete 0.66-0.94, h 0.0015; asphalt 0.72-0.96, h 0.003; brick 0.72-0.95, h 0.006; tile
+0.08-0.45; marble 0.05-0.22; wood floor 0.28-0.58, h 0.0012; wood 0.34-0.70; metal 0.22-0.58, metallic 0.85; painted
+metal 0.30-0.60; stainless 0.06-0.20; chrome 0.03-0.14 at F0 0.62; plastic 0.28-0.60; rubber 0.65-0.92; leather
+0.38-0.68; fabric 0.82-1.00; paper 0.70-0.93; ceramic 0.06-0.25; foliage 0.55-0.85; bark 0.75-0.96; ground and grass
+0.78-1.00, h 0.006; rock 0.62-0.95, h 0.008; stone 0.70-0.95, h 0.006; snow 0.45-0.80, h 0.004; ice 0.04-0.20; opaque
+windows an even 0.035; lamp lenses 0.25-0.55, emission 8; generic 0.42-0.85.
 
-Modern House multiplies the `$color`/`$color2` tint into the albedo; lestnicha3 does not, because gmRTX's
-DECAL_STATIC marking makes Remix apply it live (`lessons.md`). Alpha is kept only for translucent or
-alpha-tested materials (lestnicha3 snaps alpha-tested foliage to 0 and 255 for opacity micromaps); an alpha
-that carries an envmap, self-illumination or phong mask is dropped. Normals are written in Remix's
-octahedral encoding; a material without a metal map gets `metallic_constant 0`.
+### CC0 photoscans (`micro`, `scan`, `plant_atlas.py`)
 
-lestnicha3's classes: concrete 0.62-0.94 (h 0.0025, micro Concrete025 x4, albedo 0.12, normal 0.5),
-concrete_damp 0.40-0.92, stair 0.60-0.92, pavers 0.50-0.86 (h 0.0045; their walkways' texture micro
-albedo 0.55 after an upscale without the detail), ground 0.74-1.00 (h 0.0055), ground_grass (the Grass001
-scan), ground_eroded (h 0.008, damp hollows), rock 0.58-0.95 (normal 1.35), foliage 0.60-0.88 (saturation
-0.88, transmission at 0.05 m), plus sky_face, light_shaft, sky3d and particle, which get no AI.
+Where an upscale has nothing to work from (a 512 px meadow, painted grass, a grain the upscaler turns into blobs), CC0
+scans fill in, downloaded once with the user's permission: ambientCG Concrete025, Carpet016, Wallpaper001A, Plaster002,
+Asphalt033 and Grass001 (4K-JPG sets), Poly Haven's grass_medium_01. `<PREFIX>_SCANS` names their folder; the earlier
+maps' downloads are in the main checkout's `out\bmrtx\cc0` and `out\l3rtx\cc0`. A scan must tile itself.
 
-Roughness ranges (lo-hi), with `height` where set:
+lestnicha3's `plant_atlas.py` replaces plants in a foliage atlas at the places the model's cards expect them, measured
+from the model's UVs: it clears those regions, cuts each scan card by its largest alpha component, trims the scan's
+stretched padding, places the cards (mirrored ones with their normals' x negated), and recomputes transmission from the
+new albedo. Its `gen_skirts.py` closes a slot under a model's floating lip.
 
-| Class | Modern House | Backrooms |
-| --- | --- | --- |
-| plaster | 0.80-0.95 | 0.68-0.92, h 0.0012 |
-| concrete | 0.66-0.93, h 0.0028 | 0.68-0.95, h 0.0035 |
-| polished_concrete | 0.20-0.46, h 0.0006 | |
-| stone | 0.34-0.62, h 0.0022 | |
-| brick | 0.68-0.92, h 0.0035 | 0.72-0.95, h 0.008 |
-| marble | 0.04-0.17, no height | 0.05-0.28 |
-| tile | 0.12-0.40, h 0.0022 | 0.06-0.55, h 0.0025 |
-| pool_tile | 0.05-0.30, h 0.0028 | |
-| wood_floor / wood | 0.28-0.58 / 0.34-0.68 | 0.35-0.75, h 0.0015 |
-| lacquer | 0.05-0.22 | |
-| aluminium | 0.28-0.52, metal 0.85, no lift | |
-| chrome / metal | 0.02-0.10, metal 1, F0 0.62 | metal 0.22-0.62, metal 0.85 |
-| painted_metal | 0.30-0.60 | 0.30-0.62 |
-| fabric / carpet | 0.85-1.00 / 0.86-1.00, h 0.0014 | 0.82-1.00 / 0.80-0.98, h 0.0016 |
-| wallpaper / ceiling_tile | | 0.52-0.78 / 0.80-0.97, h 0.0035 |
-| plastic, ceramic, paper | 0.24-0.55, 0.03-0.14, 0.68-0.92 | 0.28-0.60, -, 0.72-0.95 |
-| ground, foliage, bark | 0.80-1.00 h 0.0055, 0.45-0.80, 0.75-0.96 | 0.78-1.00 h 0.006, 0.50-0.85, - |
-| light | emissive 30 | emissive 14 |
-| backdrop | | 0.9-1.0, backdrop 1.6 |
-| generic (default) | 0.40-0.80 | 0.42-0.85 |
+### Hand-made materials (`overrides.json` "materials" and the generators)
 
-poolrooms composed by hand: a procedural 4K tile (glaze 0.075, grout 0.88), plaster 0.86-0.96 with the
-artist's normal plus high-pass relief, gate steel metallic 0.85 rough 0.38 with alpha cutout, ladder parts by
-colour (stainless metal 1 rough 0.14, plastic 0.42, enamel 0.28).
+Each entry: the `textures` (or explicit `hashes`) it replaces, plus `extra_hashes`, the `shader` (`opacity` or
+`translucent`), `maps` (texture files), `inputs` (constants), or `from` another composed material; `drop` removes a
+generated entry. With `textures`, `hashes` is ignored: a tag's hash goes into `extra_hashes`. Colour constants are sRGB.
+An entry with `"_gen"` is rewritten by its generator; hand-written ones stay.
 
-### CC0 photoscans (lestnicha3: `compose.py` `micro` and `scan`, `plant_atlas.py`)
+- `gen_glass.py`: every see-through texture classed glass becomes a thin-walled translucent material (IOR 1.52,
+  thickness 0.25) with a diffuse layer, by how Source blended it: an additive pane clear with a 3 % film, an even alpha
+  clear with a 5 % film, a patterned alpha (frames, wire, grime) keeps what was more opaque than the pane, frosted ones
+  keep the alpha. The tint is what Source let through. `HAND` changes single textures.
+- `gen_unlit.py`: a texture whose materials are all UnlitGeneric emits its colour, its albedo a tenth; an animated one
+  gets a material per frame hash. Leave out textures that materials tint with `$color` (tag them) and painted glass.
+- `gen_selfillum.py`: `emit_source` at the VMT's `$selfillumtint` (`{r g b}` 0-255, `[r g b]` 0-1 and above), capped
+  at 3.
+- `gen_flat.py`: stand-ins with the recipe's look for textures too small or too plain for the AI.
+- `gen_handmade.py`: mirrors that are ordinary materials; day and night tags for a city's `$selfillum` windows.
+- `gen_bubbles.py`: a translucent unlit film as Remix's emissive blend (`use_legacy_alpha_state 0`, `blend_enabled 1`,
+  `blend_type 6`), Source's own sum.
+- By hand: a mirror is opaque, diffuse (0.93, 0.94, 0.94), roughness 0, metallic 1, on a tag; black glass-ceramic (0.03,
+  0.03, 0.035) at roughness 0.04.
 
-Where an upscale has nothing to work from (a 512 px meadow, painted grass, a grain the upscaler turns into
-blobs), lestnicha3 uses CC0 photoscans, downloaded once with the user's permission to
-`out\l3rtx\cc0\` in this repository's main checkout (`L3RTX_SCANS`): ambientCG Concrete025 (micro-relief
-and grain on every concrete class) and Grass001 (the meadow ground), both their 4K-JPG sets (`Color`,
-`NormalDX`, `Roughness`, `Displacement`); Poly Haven's grass_medium_01 at 4K (diffuse with alpha,
-`nor_dx`, 16-bit roughness and alpha) for the plants. A scan must tile itself to be used as `micro` or
-`scan`.
+### Tag textures (`vtfwrite.py`, `gen_tags.py`)
 
-`plant_atlas.py` replaces plants in the grass model's atlas at the places the model's cards expect them,
-measured from the model's UVs (the clump cards span x 8-480, y 240-504 of 512, 60 % of the grass; the seed
-grass x 152-496, y 40-232). It clears those regions, cuts each scan card by its largest alpha component,
-trims the scan's stretched padding from the card's bottom, scales and places three clumps and four seed
-stalks (two mirrored, their normals' x negated), composites albedo (linear), alpha, normal (decoded from
-and re-encoded to octahedral) and roughness (kept in the foliage range 0.55-0.85), snaps alpha, and
-recomputes the transmission colour from the new albedo. It also draws the dandelion clock where the
-source had a white blob (seeds on a sphere with beaks and parachutes of hairs, see `lessons.md`) over a
-stem straightened from Poly Haven's dandelion_01 photo and recoloured green. It writes a stamp and redoes
-the work only when `compose.py` rewrote the atlas or its parameters changed; `--preview` writes a
-composite over blue.
+A tag is a small uncompressed BGRA8888 VTF of the add-on's own, bound to a material slot at run time (`SetTexture`), so
+those draws get a hash no other texture has and the mod replaces exactly them. `vtfwrite.py` writes it with a full mip
+chain and predicts its hash. Rules:
 
-### Hand-made materials (`overrides.json` "materials"; poolrooms `materials.json`)
+- Pass `flags=FLAG_EIGHTBITALPHA | FLAG_NOLOD`: without NOLOD the hash changes at a Texture Detail below High.
+- Bind the slot the shader hashes: the Water shader hashes `$normalmap`, not `$basetexture`.
+- Two tags with the same pixels share a hash: flip one texel's low bit, and give a tag of a stock texture a corner texel
+  of this map's own, or two maps' packages replace one hash.
+- A tag needs only its hash: 64 px is enough, 512 px at most.
+- A tag file made after the game mounted its content may resolve to `vgui/white` until a restart.
 
-Each entry: the `textures` (or explicit `hashes`, plus `extra_hashes`) it replaces, the `shader`
-(`opacity` or `translucent`), `maps` (texture files) and `inputs` (constants); `drop` removes a generated
-entry. Applied after the composed materials. Colour constants in these files are sRGB. Modern House's:
-
-| Entry | Settings |
-| --- | --- |
-| glass_clear (glazing) | translucent, IOR 1.52, thin-walled 0.25, transmittance (0.92, 0.97, 0.96) at 2, no diffuse layer |
-| glass_drinkware | translucent, IOR 1.5, thin-walled 0.12 |
-| glass_frosted (shower screens) | translucent, IOR 1.52, thin-walled, `use_diffuse_layer` |
-| mirror (tag hash + the mirror model's face) | opaque, diffuse (0.93, 0.94, 0.94), roughness 0, metallic 1 |
-| led_strip (`lights/white*`) | diffuse 0.9, roughness 0.35, emission (1.0, 0.72, 0.47) x16; the light itself is an API rect light |
-| water_wall | translucent, IOR 1.333, thin-walled 0.5, its own normal map |
-| cooktop glass | black glass-ceramic (0.03, 0.03, 0.035), roughness 0.04 |
-| sky faces | the `gen_sky.py` faces over HL2's `sky_day02_03` |
-
-poolrooms' `materials.json` holds every material: pool tile (albedo, normal, roughness, height,
-`displace_in` 0.008), plaster, gate, ladder, water fallback (translucent, IOR 1.333, transmittance
-(0.62, 0.89, 0.97) at 150, not thin-walled), the openings' void emitter (white, 5000 K, intensity 8), the
-hall panel emitter (18), and eight caustic classes. The caustics went through three designs: the
-translucent-emissive-blend path ignored `emissive_intensity`; a clear translucent layer (IOR 1, thin-walled)
-inside the water volume turned the water navy; the final one is an opaque material with
-`use_legacy_alpha_state 0`, `blend_enabled 1`, `blend_type 6` (emissive), which Remix draws as an unordered
-emissive particle composited by weighted-blended OIT (background x (1 - a) + 4 x a x emission, a the
-albedo's luminance), so a tiny grey albedo with a matching emission is effectively additive. Its 8x8 sprite
-sheet animates at 13 fps; its 5500 K colour is baked into the sheet.
-
-### Tag textures (`vtfwrite.py`)
-
-Writes small uncompressed BGRA8888 VTF 7.2 files with a full mip chain and predicts their Remix hash (XXH64
-of the stored top mip). The addon binds the tag to a material slot at runtime (Lua `SetTexture`), so those
-draws get a hash no other texture has, and the mod replaces exactly them. Bind the slot the shader actually
-hashes: the Water shader binds `$normalmap`, not `$basetexture`. A tag created after the game mounted its
-content may resolve to `vgui/white` until a restart; setting it at runtime worked (Modern House).
+`gen_tags.py` writes the tags and `tags.lua` for textures the classic defaults list (its `PARTICLE` list, by hand from
+`packages/runtime/layers/classic_remix_defaults.conf`) and for shared textures tinted by `$color` (`TINTED`).
 
 ### Mod build (`build_mod.py`, `texlib.py`)
 
-Collects composed materials and hand-made entries, encodes every map to
-`textures/<name>_<sha1[:10]>[p].<a|n|r|m|h|e|t>.rtex.dds` (the `p` marks production quality) when that file
-does not exist, writes one replacement block per hash into `materials.usda`, rewrites `mod.usda` atomically
-(temp file and rename) with `lights.usda`/`meshes.usda` sublayers if present, and prunes DDS files no block
-uses (`--no-prune` keeps them). `MHRTX_DDS_WORKERS` (default 6) parallel NVTT runs. The USD it writes and
-what the runtime accepts: `remix-hashes-and-layers.md`.
-
-`texlib.py`: tileable FFT noise, sRGB/linear, height to DirectX normals, octahedral encode/decode, PNG and
-DDS output. NVTT arguments follow the Remix Toolkit's ingestion: albedo, emissive and transmittance BC7
-with gamma-correct mips; normals BC5; roughness and metallic BC4; height BC4 with the max mip filter.
-`MHRTX_DDS_QUALITY` (`BRRTX_`, `POOLRTX_`) = `normal` (default) or `production` (about 25x slower; about 3 h
-for Modern House, stopped; 5 min for poolrooms' few textures).
+Collects the composed materials and `overrides.json`'s entries, encodes every map to
+`textures/<texture>_<kind>_<sha1[:10]>.<a|n|r|m|h|e|t|s>.rtex.dds` when that file does not exist, writes one replacement
+block per hash into `materials.usda`, rewrites `mod.usda` atomically and prunes DDS files no block uses. A material
+whose hashes an earlier one took is left out. `<PREFIX>_DDS_WORKERS` (6) parallel NVTT runs with the Remix Toolkit's
+ingestion settings: albedo, emission and transmittance BC7 with gamma-correct mips, normals BC5, roughness and metallic
+BC4, height BC4 with the max mip filter. `<PREFIX>_DDS_QUALITY` is `normal` (CUDA) or `production` (the CPU, hours).
 
 ### Lights (`gen_lights.py`, `lights_style.json`)
 
-Writes the addon's light list. Shapes: rect, disk, sphere (spot-shaped with a cone, softness and focus;
-shaping works only on spheres), cylinder; the addon also makes the distant sun when the physical sky is off.
-Each light records its vis cluster (probed a little in front of the emitter), so the addon can switch by
-PAS. Radiance is linear RGB in Remix units.
+Writes `lights.lua`: rects, disks, spheres (spot-shaped with a cone, softness and focus; shaping works only on spheres)
+and cylinders, each with its visibility cluster (probed a little in front of the emitter), its group and whether it is a
+night light. Radiance is linear RGB in Remix units.
 
-- **Modern House** (341 lights): a `FIXTURES` table of lamp models → shape, lens size from the model's
-  geometry, offset and direction (`light_inset` as a 42-degree spot, ceiling disks, linear rects,
-  pendants, wall spots; a `light_inset` set into the ground and pointing up becomes an uplight); every
-  `lights/white*` strip face as a rect light the size of the strip; bollard rings as small spheres; the
-  `light_spot` entities no fixture explains as accent spots; and `extra` lights the house lacks (10 in the
-  pool). `kinds` give kelvin, radiance, cone and range: downlight 3400 K/600/42°, LED 3200 K/25, shelf LED
-  3100 K/14, pendant 2700 K/320, wall spot 2800 K/450, bollard 2800 K/110, uplight 2900 K/420/24°, pool
-  5600 K/220/72°. `regions` (boxes, first match wins) change kelvin or scale per room.
-- **Backrooms** (1682 and 2687 lights): every static prop or prop entity whose model is a lamp, with lights
-  on its lens (troffers as rect lights the size of their diffuser, round lamps as disks, bulbs as spheres;
-  prop-combined "floulightbatch" models split back into panels by VTX triangle connectivity); fixtures
-  whose skin or texture shows them off stay dark; the light entity the mapper placed under a fixture sets
-  its colour and level, with small per-fixture variation (output 12 %, tint 4 %); the remaining entities as
-  sphere and spot lights. Flux-based calibration (an earlier one was 10x too dim), a brightness knee at 1000
-  (entities went up to 75000) and a radiance cap of 2000. Region boxes can scale spots or points (the
-  cistern spot x2.5).
-- **poolrooms** (116 lights): `openings.py` merges the coplanar `poolrooms/nothingness` faces (the white void
-  behind windows, slots and skylights) into 47 rectangles, each a 5500 K rect light facing into the room; 19
-  spot and 22 point lights converted from the entities not inside an opening (a light entity's `pitch`
-  key is an elevation, -90 pointing down, the opposite sign of a camera pitch); 28 ceiling panels with
-  visible emissive fixtures for the unlit north hall.
-- **lestnicha3** (22 night lights; the map has no light entities and no fixtures): 8 lamps under the
-  gallery's ceiling (spheres hung 10 units below it, cone 72 degrees, 4300 K, radiance 85), 6 uplights in
-  front of the arches' legs (3000 K, 1200, cone 14, leaning 6 degrees to the arch), 8 uplights washing the
-  four towers (2900 K, 1400, cone 13, two per tower spread 55 degrees apart). `lights_style.json` "night"
-  gives the fade: on below 3 degrees of sun elevation, full at -6.
+- **Fixtures** (`FIXTURES`: a lamp model's lens textures, its lit skins, shape, kind): every static prop or prop entity
+  of that model placed with a lit skin gets a light on its lens. Troffers become rects the size of their diffuser, tubes
+  cylinders, round lamps disks, bulbs spheres; `"below": True` hangs a small light under a lens closed by its lamp.
+  Prop-combined lamp models are split by the triangles' connectivity.
+- **Emissive brush faces** (`PANEL_MATERIALS`): rects the size of the strip.
+- **Light entities no fixture accounts for**: spheres and spots at the mapper's colour. A fixture takes its colour and
+  level from the entity beside it (`coloured_weight` limits a strongly coloured one).
+- **Level.** `_fifty_percent_distance` scales brightness by (d50 / 128)², from 1/64 to 16; a linear or constant
+  attenuation is matched at 384 units (`falloff_match`). Brightness is compressed above `brightness_knee` 1000, radiance
+  capped at `max_radiance` 2000 (the radius grows instead).
+- **Left out or folded**: fills below `points.min_brightness`, a mapper's fake glow in front of its lamp (`absorb`).
+  `max_saturation` pales strong colours, `merge` joins grids of equal lights, `regions` (boxes, first match wins) scale
+  a place, `extra` adds what the map lacks, `all_night` makes every light a night light.
 
-### Sky (`gen_sky.py`, the physical sky)
+`helpers/lights_near.py` and `lights_summary.py` list what stands where. Where VRAD stripped the light entities or a map
+has a few lamp models only, a small table of its own does: gm_vacationpool's `gen_lights_vp.py`, gm_abandoned_mall's
+`gen_lights_fix.py` (by the lit skin).
 
-The physical atmosphere (`rtx.skyMode 1`, Hillaire scattering, volumetric clouds, sun disc, stars, moons)
-makes its own sun light; set `rtx.atmosphere.sunElevation` and `rtx.atmosphere.sunRotation` = 90 minus the
-azimuth (azimuth measured from +x towards +y). Its default clouds (coverage 0.85 with voxel shadows) hide
-the sun: Modern House uses coverage 0.27, spread 0.8, type 0.9, `cloudShadowStrength 0`,
-`cloudVoxelShadowsEnable False`. Its times: afternoon 21°/228°, golden 7°/242°, noon 58°/190°,
-dusk -3°/252°, night -30°/260° (`mhrtx_time`). It cost nothing measurable at 4K. `gen_sky.py` paints a
-Preetham clear sky with a Mie glow, cumulus and cirrus for the same sun into six skybox faces (rt +x, lf -x,
-bk +y, ft -y, up, dn; `--debug` writes labelled faces) as the fallback where the runtime has no atmosphere.
-The native loader's companion has its own physical sky; a map add-on that sets the sky answers the hook
-`NativeLoaderSkyOwner` with its name (this repository's ADR 0031; Modern House is recognised by its
-`MHRTX_Config`). A sky that belongs to the place, which no time of day or weather fits (gm_stelliferous's space),
-also answers `NativeLoaderSkyFixed` with `true` from the add-on's load: the companion then keeps out also under
-the player's own sky until a setting changes in the session, which `NATIVELOADER_SKY.takenOver()` reports
-(ADR 0248).
+### Sky, exposure and tone
 
-lestnicha3, an island in the open air, takes the sun from the map's own `light_environment` (40 degrees,
-azimuth 250, 5200 K) with clouds at coverage 0.30, voxel cloud shadows on at strength 0.55, and times noon
-60/248, afternoon 40/250, golden 9/262, dusk -3/270, night -32/290 (`l3rtx_time`, `l3rtx_sun <elev>
-<azimuth>`). The froxel volumetrics' range goes from 20 m to 45 m (`froxelMaxDistanceMeters`, grid scale 4),
-transmittance over 90 m. A "haze sun" (a distant light along the sun, radiance 0.2, volumetric scale 10,
-3200-5600 K by elevation) lights the haze, which the atmosphere's sun does not reach. It owns the sky only
-when the companion follows the map (`nativeloader_sky_follow_map 1`: it answers `NativeLoaderSkyOwner`
-and calls `hook.Run("NativeLoaderSkySet")` after a change). With `follow_map 0` (the user's field setting:
-time passing, the companion's weather) it reads the companion's sun from the
-`RemixConfig.SetConfigVariable` calls for `rtx.atmosphere.sunElevation`/`sunRotation` (a wrapper installed
-while the map is loaded) and fades its night lights and haze sun by that.
+- **The RTX package's sky** (`sky = nil`): set no sky option. The Enhanced sky (`rtx.skyMode 2`) is the default,
+  Standard (`1`) the player's other choice. The night lights follow the companion's sun through a wrapper around
+  `RemixConfig.SetConfigVariable` for `rtx.atmosphere.sunElevation`, which the companion sends under both (ADR 0334).
+- **A weather of the map's own** (`cl_weather.lua`): the player's settings `nativeloader_weather`, then the Enhanced sky
+  editor's `nativeloader_sky_look_*`, `nativeloader_sky_style_ground_color` and `nativeloader_sky_own_look 1`, set at
+  `Initialize`, backed up in a data file and put back at `ShutDown`.
+- **A sky of the map's own**: a sky file, or `rtx.skyMode 0` and an API sun. `SunDirection`'s azimuth is where the sun
+  stands: the `light_environment`'s yaw plus 180. Remix's physical sky takes `rtx.atmosphere.sunRotation` = 90 minus the
+  azimuth. A colour-correction table goes into the sky's faces (`grade_sky.py`) and, as a gain, into
+  `rtx.tonemap.colorBalance` (`helpers/lut_fit.py`). Whatever belongs to that sky (fixed exposure, haze) sits in
+  `withSky`, so the player's own sky gets the package's values.
+- **The 3D skybox at its true scale** (`gen_skybox.py`, `cl_skybox.lua`): world = scale x (skybox point - sky camera),
+  props at their `modelscale` times the scale, displacements decoded, terrain blends split per triangle or drawn in
+  their dominant texture, the copy of the playable area left out. `CONFIG` holds each map's room and footprint. It steps
+  aside while the companion shows the map's own sky with its 3D skybox (`NATIVELOADER_SKY.mapSky().threeD`).
+- **Exposure by place**: `helpers/evcmp.py <original label> <tour label> --json` gives the EV each camera needs,
+  `helpers/calib.py` writes `tools/exposure.json` (pass the table the tour was shot with as `--base`), and
+  `gen_zones.py` gives each visibility cluster the EV of the nearest camera that sees it. The add-on eases
+  `rtx.tonemap.exposureBias` at 2.5 EV a second. Two rounds bring the median within 0.05 EV. `exposureFollowsDay` fades
+  the bias with the daylight under the open sky; `exposureOffset` lifts every place.
+- **Tone**: `helpers/tm_ab.py` shoots the nine operators (0 None, 1 ACES Hill, 2 ACES Narkowicz, 3 Hable, 4 AgX, 5
+  Lottes, 6 Psycho17, the package's default, 7 GT7, 8 Neutwo) live, `helpers/tmcmp.py` compares them with the original
+  at equal brightness. Then `rtx.tonemap.colorGradingEnabled` with `saturation` (near linear) and contrast 1 (steep:
+  leave it), bloom `burnIntensity` 0.6, vignette 0.25 from 0.8 with softness 0.4.
+- **Haze** only where it belongs to the map: `rtx.volumetrics.froxelMaxDistanceMeters` up to the view (300 cost nothing
+  measurable), a "metre" being 100 units; zones by place.
 
 ### Mirrors (`gen_mirrors.py`)
 
-gmRTX removes every `func_reflective_glass` when a map starts (Source's planar reflection breaks under
-Remix). The script takes the eight mirror quads in world space from the BSP's brush models and the entities'
-origins, writes them to `lua/<addon>/mirrors.lua`, writes the tag `materials/<addon>/mirror_tag.vtf` (16x16
-BGRA) and its hash to `work/tag_hashes.json`. The addon draws the quads with an `UnlitGeneric` material on
-that tag in `PreDrawTranslucentRenderables`; the mod makes the tag silvered glass and the path tracer does
-the reflection. The mirrors' original texture stays black glass, because the kitchen cooktop uses it too.
+gmRTX removes every `func_reflective_glass` whenever one is created (Source's planar reflection breaks a Remix frame).
+The script takes the reflective faces from the BSP's brush models at the entities' origins, writes them to `mirrors.lua`
+and a tag texture. The add-on draws the quads with an `UnlitGeneric` material on that tag; the mod makes the tag
+silvered glass and the path tracer does the reflection.
 
-### Visibility (`gen_vis.py`, RTXFixesBinary, `cullcheck.py`, `vischeck.py`)
+### Visibility
 
-Two independent cullings take geometry out of the ray-traced scene:
+Two independent cullings take geometry out of the ray-traced scene, and the RTX package turns the client's off: its
+session starts with `r_novis 1`, `rtx_patch_forcenovis` keeps the whole map drawn whatever `r_novis` says, and
+`rtx_patch_frustumcull_engine` and `_client` send every prop behind the camera too. The server still sends a client only
+the entities in the player's PVS (from a typical spot in Modern House a fifth of the map).
 
-- **Client drawing.** gmRTX turns the engine's PVS off twice: `autoexec.cfg`'s `r_novis 1` and
-  RTXFixesBinary's `rtx_patch_forcenovis` patch. Either one draws the whole map.
-- **Server transmission.** The server sends a client only the entities in the player's PVS: from a typical
-  spot in Modern House a fifth of the map (471 of 2377 clusters at the median), so 220-340 of its 381
-  networked props and brush entities (glass panes, sliding doors, fixtures) were missing from the client.
+- **The server's side**: Modern House's `gen_vis.py` picks the fewest points whose PVS rows cover every cluster (31
+  there) and its server hook adds them with `AddOriginToPVS` in `SetupPlayerVisibility`. Take both over when doors,
+  glass or props of other rooms matter.
+- **`<prefix>_vis`**: `all` (the package's whole map), `pas` (`r_novis 0`, `rtx_patch_forcenovis 0`, `rtx_patch_vis_pas
+  1`, then `RTX_SyncPatches()`: every PVS lookup returns the PAS row `vvis` stores beside it, for the server too),
+  `pvs`. On the public and dev branches' engine (`gmod_win64.exe` at the root) the add-ons take `pas` as `all`: the user
+  reported that it culled too much on gm_concretecity there (2026-12-11; the cause was not looked for). So a room of the
+  3D skybox shows there as a miniature unless its props are hidden.
+- **`<prefix>_cull 1`**: both frustum patches to 0, ten seconds after the map's entities exist, so the props around the
+  spawn are in the scene. Remix's object anti-culling keeps a static prop once seen; a prop not yet seen casts no
+  shadow, and moving or skinned ones are never kept.
+- The engine recomputes the visible set only when the view enters another cluster: judge a change after moving the
+  camera to another room.
 
-Modern House (small): the client keeps drawing everything, and `gen_vis.py` picks one candidate point per
-cluster (the centre of its largest leaf) and greedily the fewest whose PVS rows cover every cluster: 31
-points in `vis_points.lua`, added to each player's PVS in a server `SetupPlayerVisibility` hook
-(`AddOriginToPVS`). Backrooms (about 30000 brush faces, 3000-4000 static props and 5000-7000 entities per
-map; 46 ms a frame with the whole map drawn): `r_novis 0` and `rtx_patch_forcenovis 0` scoped, and
-`rtx_patch_vis_pas 1` rewrites the engine's in-memory vis table so every PVS lookup returns the PAS row that
-`vvis` stores beside it (2-5 % of the map instead of about 1 %), for client drawing and server transmission
-alike; put back when the map unloads. Frustum and node culling stay off either way. The engine recomputes
-the visible set only when the view enters another cluster, so a change shows after the camera moves to
-another room.
+ADR 0401 (2026-12-16) made props cheaper: gm_frutiger_aero's 3,738 static props went from 109-117 to 36-42 ms a frame at
+4K in a menu start. Measure before choosing a default.
 
-### poolrooms-only generators
+### The add-on (Lua), behaviour only
 
-- `gen_tile.py [json overrides]`: the 512 px 4x4 tile sheet (one tile about 7.7 units) rebuilt at 4096
-  (1024 px per tile): height with per-tile lippage and tilt, cushion edges and concave grout; cool off-white
-  glaze, grout with grain and joint dirt; glaze roughness about 0.07, grout about 0.9; normals from the
-  height; all noise periodic so it tiles.
-- `gen_plaster.py`: the AI upscale as albedo, the artist's `plaster_n` upsampled plus high-pass relief from
-  the albedo (PBRify's normal of the pale texture was almost flat), roughness 0.86-0.96.
-- `gen_props.py`: the vent grille rebuilt at 1024 from the original's bar centres as round bars with alpha
-  cutout; the ladder atlas classified by colour into stainless, plastic and enamel.
-- `unwrap_stretchy.py`: faces of `pooltile_noreflect_stretchy` rely on `$seamless_scale` triplanar mapping,
-  which Remix ignores (tiles 16x too large). Faces are joined into charts across edges under 40 degrees,
-  each chart unfolded rigidly from its largest face at the real tile size, and written to
-  `data_static/poolrooms_rtx/stretchy_mesh.txt` (2504 faces, 114 charts); the addon draws them with the tile
-  material and hides the originals with the NO_DRAW flag.
-- `gen_caustics.py`: a looping 8x8 caustic sprite sheet from light refracted through a periodic rippled
-  surface to a floor below; stores only the light added above the mean; the colour is baked in linear
-  space because a bound emissive texture replaces the colour constant.
-- `gen_caustic_mesh.py [--trace]`: cuts the underwater floors into 64-unit cells, gives each the direct
-  light the remaster's own lights put on it through the water (Fresnel, absorption, source-size blur;
-  occlusion traced in game with `--trace`, cached in `work/caustic_vis.json`), adds a faint floor from bounce
-  in lit rooms, quantises into classes, and writes the cells, one tag texture and one material per class.
-- `gen_water.py`: the old animated water normal; retired when the user asked for calm water (2026-10-26).
-
-### The addon (Lua), behaviour only
-
-- **Nothing without RTX** (the native loader's ADR 0395, the user's report of 2026-12-13: with `-nonativeloader`,
-  Thermae RTX still printed `[THRRTX] r_3dsky 1 -> 0`). An off switch leaves the add-on mounted and the loader idle,
-  so the autorun decides itself, from the RTX companion's answer:
+- **Nothing without RTX** (ADR 0395). An off switch such as `-nonativeloader` leaves the add-on mounted and the loader
+  idle, so the autorun decides itself. No pipeline's autorun has this yet; it goes before any setting, hook, `include`
+  or console command:
 
   ```lua
   if SERVER then
@@ -543,115 +385,88 @@ another room.
   if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
   ```
 
-  before any setting, hook, `include` (weather, sky, water profile) or console command. Check it with a start through
-  `-nonativeloader`: no line of the add-on in the console, `r_3dsky` and the other scoped settings as the player had
-  them.
-- **Autorun.** Returns unless `game.GetMap()` is one of its maps. Server: `AddCSLuaFile` for the client
-  files, hides glow sprites (`env_sprite` HideSprite) and fake beams (`beam_spotlight` LightOff) at
-  `InitPostEntity` and `PostCleanupMap`, the PVS-cover hook, the RTX Water profile hook. Client: a list of
-  scoped engine settings, each saved and applied at autorun, `Initialize`, `PreRender` and `InitPostEntity`,
-  and restored at `ShutDown`; gmRTX's three light-updater hooks (`Think/RTXReady_RTXLightUpdater`,
-  `Think/RTXReady_DynamicLightUpdater`, `PostDrawTranslucentRenderables/RTXReady_RenderLightUpdaters`)
-  removed while the map runs and put back after, without touching the user's `rtx_lightupdater`; boot on
-  `InitPostEntity` only when `RemixLight` and `RemixConfig` exist; a `<prefix>_reload` command.
-- **Scoped engine settings.** `rtx_api_map_lights_autospawn 0` (on Backrooms Light2RTX had added 1255 and
-  2278 always-on lights), `r_drawbatchdecals 0` (the batched path overflows on hundreds of decals, and
-  decals drawn one by one keep stable geometry and hashes), and the visibility settings above. Not
-  `r_forcehwlight` (R3-016).
-- **sh_config.** The Remix options to set (`rtx.ignoreGame*Lights True`, `rtx.fallbackLightMode 0`, the
-  volumetric haze, the tonemapper purity, the sky), a defaults table to restore when `rtx.conf` has no value
-  (`RemixConfig.GetConfigVariable` reads `rtx.conf`, not the live value), the sun and times, the light grace
-  (3 s) and a light hash base no other add-on uses (0x6A000000 poolrooms, 0xB4000000 Backrooms, 0xB5000000
-  Modern House).
-- **cl_main.** Applies the options (game lights hidden only when its own lights exist), applies them again
-  three times over the first minute, clears Light2RTX's lights, creates the lights through
-  `RemixLight.Create*`, runs the light manager (a 0.5 s timer plus a Think hook on cluster change; a
-  `viewPos` override so tours light the held camera), the sun, mirrors and fixes (a missing texture bound
-  to the house glass with `SetTexture`), logs one `created: ...` line, and on `ShutDown` destroys its lights
-  and meshes and restores the options. It leaves world materials alone at unload.
-- **lestnicha3's additions.** Texture categories by hash from `sh_config.lua`: `hide` (IGNORE, 1 << 3: the
-  fake light shafts) and `untint` (DECAL_STATIC, 1 << 12, removed: the overflowing edging), applied with
-  `RemixMaterial` remove-then-set after gmRTX's smart-mark (a 2 s timer for the first two minutes, then
-  every 30 s) and put back at shutdown; `r_3dsky 0` scoped and the 3D skybox room's props hidden with
-  `SetNoDraw` on the server; the night lights and haze sun on a 1 s timer; the lip skirts from
-  `skirts.lua` built once as a `Mesh` and drawn with the edging's material in
-  `PreDrawTranslucentRenderables` (skipping the depth and skybox passes), destroyed at shutdown. The
-  generated data files (`lights.lua`, `skirts.lua`) are read with `file.Read(..., "LUA")` and sent to
-  clients with `AddCSLuaFile`.
+  Check it with a start through `-nonativeloader`: no line of the add-on in the console, `r_3dsky` and the other scoped
+  settings as the player had them.
+- **Autorun.** Server: `AddCSLuaFile` for the client files and the generated data; fake lights and rain removed and
+  named light entities followed at `InitPostEntity` and `PostCleanupMap` (state per entity, published per name once a
+  tick as `SetGlobal2Bool`). Client: returns unless `game.GetMap()` is one of its maps; answers `RTXWater_MapProfile`;
+  sets a list of scoped engine settings, each saved, applied at autorun, `Initialize`, `PreRender` and `InitPostEntity`
+  and put back at `ShutDown`; takes gmRTX's three light-updater hooks (`Think/RTXReady_RTXLightUpdater`,
+  `Think/RTXReady_DynamicLightUpdater`, `PostDrawTranslucentRenderables/RTXReady_RenderLightUpdaters`) out while the map
+  runs, without touching the player's `rtx_lightupdater`; boots at `InitPostEntity` when `RemixLight` and `RemixConfig`
+  exist.
+- **Reloading from the menu bar, not a command** (ADR 0361). The add-on also runs on other people's servers, where an
+  anti-cheat takes a console command whose name contains `x_reload` for a cheat, and every `<prefix>_reload` does. Nearly
+  every pipeline's autorun still registers one, gm_frutiger_aero's too: in the copy, replace it with an entry in the
+  spawn menu's **RTX Remix** menu, as [gm_construct's
+  patch](../../../docs/handover/gm-construct-rtx-menu-reload.patch) does.
+- **Scoped engine settings**: `r_drawstaticprops 1` (a fresh RTX start once had it at 0), `r_3dsky 0`,
+  `rtx_api_map_lights_autospawn 0`, the visibility settings above. Not `r_forcehwlight`.
+- **`sh_config.lua`**: the Remix options to set (`rtx.ignoreGame*Lights True`, `rtx.fallbackLightMode 0`, tone, bloom,
+  post effects), `withSky`, `fast`, a `defaults` table to restore from (`RemixConfig.GetConfigVariable` reads the files,
+  not the live value), the sun, zones, `hashes` (hide, untint, sky, notSky, glass), `mapTextures`, `noDetail`, `opaque`,
+  `lightHashBase`. Only options on the RTX package's list for Lua take effect; the console says "refused" for the rest.
+- **`cl_main.lua`** starts 3 s after the map: binds the tags, mirrors and the city's day or night textures, applies the
+  options (again three times over the first minute), clears Light2RTX's lights, creates its own through
+  `RemixLight.Create*`, puts back solid-colour textures, categories and opaque floors (again every 2 s for two minutes,
+  then every 30 s, since gmRTX's categoriser runs late), logs one `created: ...` line, and on `ShutDown` puts everything
+  back. The light manager runs twice a second and on a cluster or switch change; a `viewPos` override lets tours light
+  the held camera. World materials are left alone at unload.
+- **Generated data** (`lights.lua`, `skybox.lua`, ...) is read with `file.Read(..., "LUA")` and compiled. A server
+  refuses to send a client file over 64 KB compressed (ADR 0418): split a bigger one.
 
-### Game drivers (`game.py`, `restart.py`, `loadprof.py`, `stackprof.py`)
+### Game drivers and helpers
 
-- `game.py`: console text as a `WM_COPYDATA` message to the game's `Valve001` window (the channel behind
-  `-hijack`), only to a `gmod.exe` of the configured install (the exe path is checked, since peers run a
-  vanilla GMod beside it); Lua through `lua_run_cl` reading code from `garrysmod/data/<prefix>/`, answers as
-  JSON there; screenshots with the engine's `jpeg` command (the presented, path-traced frame) from
-  `garrysmod/screenshots`; camera holds through the `rtx_agent` add-on. CLI: `con`, `lua`, `luafile`, `shot`.
-- `restart.py`: `quit` through the console, a `taskkill /F` of that install's game after a minute, launch
-  through `<game root>\_debug_tools\launch_gmod_keeplogs.bat` (exists in the classic install only), wait for
-  the console, wait for the Workshop mount (at least 90 % of "Mounted N of M workshop addons"), send `map`,
-  then time the load from `console.log` markers ("Lua fixers completed", "Smart-mark complete", the
-  addon's "created" line, "Built skybox meshes") into `work/loadtime_<map>.txt` with the longest silences.
-  Only with restart permission and only against an install you may restart.
-- `loadprof.py [--map] [--from "<console text>"] [--seconds 80] [--no-restart]`: restart, then CPU-profile
-  the stalling part of the load.
-- `stackprof.py <seconds> <out.json> [thread ...]` and `--report <out.json> <tid> [frame_ms]`: suspends and
-  unwinds the game's threads with dbghelp, names Remix functions from `bin\win64\d3d9.pdb`.
+- `game.py`: console text as a `WM_COPYDATA` message to the game's `Valve001` window, only to a process of the
+  configured install (`<PREFIX>_GAME`, the PoC by default); Lua through `lua_run_cl` or `lua_run` reading code from
+  `garrysmod/data/<prefix>/`, answers as JSON there; screenshots by capturing the window (`<PREFIX>_CAPTURE=jpeg` uses
+  the engine's command); the camera through `RTXAgent.View`; `place_player` moves the noclipping player, since the
+  server sends entities by the player's area.
+- `stock.py on` turns the add-on off and rewrites the mod's `mod.usda` without its sublayers (Lua may not switch
+  replacements off); `--all-vis` hands the visibility back too; `off` restores.
+- `stackprof.py` suspends and unwinds the game's threads with dbghelp and names Remix functions from `d3d9.pdb`;
+  `loadprof.py --no-restart` profiles the stalling part of a load. `restart.py` starts the game with a script only the
+  old classic install had: use the session helpers ([testing.md](testing.md)).
 
-### Deploy (`deploy.py`)
+### Deploy and package (`deploy.py`, `pack_mod.py`)
 
-With the game closed (and `MHRTX_GAME`, `L3RTX_GAME`, ... set to the install): copies the addon to
-`<game>/garrysmod/addons/<addon>` and the mod to
-`<game>/rtx-remix/mods/<mod>`, textures as hard links on the same volume (no second copy of 3.2 or 14 GB;
-the game keeps them when the worktree goes), after removing a development junction (the link only), and
-deletes files the build no longer has. For live iteration the sessions used junctions instead
-(`mklink /J`), with `build_mod.py`'s atomic `mod.usda` reload and the addon's reload command. On an install
-with the native loader, a folder the loader deployed is its own: test through a content package instead
-(`testing.md`), or give a hand-copied development mod another folder name (unverified as a workflow).
+`deploy.py`, with the game closed, copies the add-on and the mod into an install as real files (textures as hard links
+on the same volume), removes a development junction first (the link only) and files the build no longer has. Never copy
+over a folder the loader deployed from a package: it puts its own files back at the next start (ADR 0035).
 
-## How the five maps differ
+`pack_mod.py [--budget BYTES] [--gma OUT] [--dry-run]` copies the mod to `work/package/<packed name>` with textures
+named `t/<10 hex>.<kind>.dds`, one file per distinct map, and packs it with the add-on through this repository's
+`tools/package_content.py`. While the mod fits the budget every file stays whole. Otherwise a DDS leaves out its top
+mips (no second encode) by what shows: world textures 4096 from 0.2 % of the faces, 2048 from 0.1 %, 1024 from 0.01 %,
+512 below; props by texels per unit of their model's box, 16 down to 2; the game's own size kept for the fifth of
+textures seen most; normal maps one size below their colour except on the largest surfaces, the other maps too. It stops
+unless every asset a layer names is inside and every texture is named by a layer. The packed folder has a name of its
+own: under the full build's, a package would take over a full build placed by hand. A mod of more than about 5,500 files
+goes into `.usdz` archives (workshop-content-pack's `texture_archives.py`, ADR 0340).
 
-| | gm_poolrooms | Backrooms | modern_house | lestnicha3 | gm_brmovie_complete |
-| --- | --- | --- | --- | --- | --- |
-| Done | 2026-10-26 | 2026-10-27, PAS 2026-10-28 | 2026-10-27, culling fix the same evening, R3-016 2026-10-29 | 2026-11-09 | 2026-11-09 |
-| Textures | 7 materials plus 8 caustic classes, hand-built; 16 DDS, 150 MB | 1162 textures, automated, 3712 DDS, 14 GB | 153 textures, automated, 490 DDS, 3.2 GB | 14 textures, automated, 51 DDS, 0.6 GB (preloaded) | 709 textures, automated, 2349 DDS, 8.7 GB (one 3.92 GB package) |
-| Materials | procedural tile, AI plaster, gate, ladder; tags for water, openings, panels, caustics | recipes per class, damp carpets, muted Level 0 grade, backdrops | recipes per class, hand-made glass, mirrors, LEDs, water wall | recipes per class, `$detail` baked, CC0 scans for grain, the meadow and the plants, a drawn dandelion clock, thin-opaque foliage scattering green | recipes per class with CC0 grain (carpet, paper, plaster, asphalt, concrete), mirrors, glass, a tag for switched-off lights |
-| Lights | 116: openings, entities, hall panels | 1700-2700 per map on the fixtures, switched by PAS (80-90 on, at most about 400) | 341 on the fixtures and LED faces, all on | the sun; 22 night lights faded by its elevation | 2079 on the fixtures in 9 switch groups that follow the map's lights, switched by PAS (58-853 on, median 170) |
-| Sky | the map's black skybox | the map's own | physical sky with times of day; painted fallback | physical sky with the mapper's sun, cloud shadows, haze sun, 45 m froxels; follows the companion's time | physical sky with the mapper's sun; the 3D skybox at its true scale |
-| Visibility | not addressed (whole map drawn by gmRTX) | PAS (`rtx_patch_vis_pas`) | whole map + 31 PVS-cover points | whole map (93 of 94 clusters see each other) | PAS (`rtx_patch_vis_pas`) |
-| Special | black water fix, triplanar unfolding, caustics, RTX Water | three loading fixes in gmRTX and RTXFixesBinary, light-updater suspension | mirrors, glow sprites, missing texture, pool lights, the skybox-boundary load fix in gmRTX | tint overflow fixed by category, fake shafts hidden, 3D skybox off, the slot under the edging's lips closed by fillets, LZMA BSP | live hashes for gmRTX's solid-colour textures, haze by place, the true-scale skybox |
-| Frame time (4K, RTX 5090) | median 15-16 ms | pitfalls 13.2 ms (stock 121), complex 12.8 ms | 16.6 ms (stock 37.2) | 12.4 ms by day (stock 10.7), 18-19 ms at night in the gallery | 13.4 ms median of 32 cameras (stock 79.2) |
-| Load from `map` | about 142 s | 3.5 min / 4 min | about 2.5 min | seconds (a small map) | not measured |
-| Where it ships | fork branch (pushed) and the RTX package's fixes part | local only | hidden item 3829275998 | local branch; installed in the user's game | local branch; installed in the user's game; a package built, not uploaded |
+## Special stages of single maps
 
-## Reusable as-is vs map-specific
+- **gm_poolrooms**: `gen_tile.py` (a 512 px tile sheet rebuilt procedurally at 4096), `unwrap_stretchy.py` (faces that
+  rely on `$seamless_scale` unfolded at the real tile size and drawn from `data_static/`), `openings.py` (rect lights
+  from the white void faces behind windows). Its caustics (`gen_caustics.py`, `gen_caustic_mesh.py`) are the kind of
+  layer the user has since asked to leave to RTX Water.
+- **OMV Dijiang**: `game_pbr.py` makes each replacement from the game's own maps through the author's binding of Source
+  to game materials; `gen_corona.py` and `skybox.lua` draw the 3D skybox's additive effects at their true place;
+  `holograms.lua` and `gen_holograms.py` take floating holograms out of the decals; `tools/desk`, `tools/coll` and
+  `tools/rev4` edited the compiled map itself.
+- **Frutiger Aero**: `gen_classes.py` (recipes from the author's VMT settings), `gen_sheets.py` (one material for a
+  sheet of several textures).
+- **Site 19** (`claude/site19-rtx`): four maps and a server's props and characters: `inventory_content.py`, bump maps
+  decoded from SSBump and DXT5nm, 17 floors preloaded (`work/preload_floors.json`).
+- **Half-Life 2 PBR RTX**: no map at all ([game-assets.md](game-assets.md)).
 
-Reusable (rename the paths import and the environment prefix): `gma.py`, `bsp.py`, `vtf.py`, `vmt.py`,
-`vpk.py`, `mdl.py`, `mdlgeo.py`, `texlib.py`, `vtfwrite.py`, `ai_tex.py`, `tex_jobs.py` (its thresholds),
-`live_hashes.py`, `compose.py` (the engine; the recipes are a look), `build_mod.py` (mod name), `gen_vis.py`,
-`game.py`, `tour.py`, `perf.py`, `abtest.py` (its variants name the addon's switches), `stock.py`,
-`compare.py`, `survey.py`, `find_cameras.py`, `cullcheck.py`/`vischeck.py`, `stackprof.py`, `loadprof.py`,
-`deploy.py`, `contact_sheet.py`.
+## Reusable as-is and map-specific
 
-Map-specific: the paths module; `classify.py` rules (the map's material naming); `RECIPES` (the look);
-`overrides.json`; `FIXTURES` in `gen_lights.py` (the map's lamp models) and `lights_style.json` (kinds,
-kelvins, regions, extras); `cameras_<map>.json` and `gallery.json`; the addon (map names, settings, hooks,
-fixes); poolrooms' generators, written for that map's few surfaces.
+Reusable under this map's names: the readers, `texlib.py`, `vtfwrite.py`, `ai_tex.py`, `oai_tex.py`, `keep_dat.py`,
+`seed_ai.py`, `band_audit.py`, `tex_jobs.py` (its thresholds), `live_hashes.py`, `compose.py` (the engine; the recipes
+are a look), `build_mod.py`, `pack_mod.py`, the `gen_*` generators with their lists emptied, the drivers and the
+helpers.
 
-## Starting a new map
-
-1. Ask the user (permissions, install, destination, licence of the map's assets). Subscribe only with
-   their OK.
-2. New worktree of the fork on a new branch (local; push only if asked). Copy Modern House's `tools/`
-   folder and addon folder (lestnicha3's for an outdoor map: sky, CC0 scans, night lights by the sun);
-   rename `mh_paths.py`, the `MHRTX_` prefix, the `MHRTX` Lua table, the
-   `mhrtx_` console names, the data folder name, the mod name in `build_mod.py`, the light hash base, and
-   the `.gitignore` lines. With OpenAI's colours, copy the newest pipeline instead (gm_boreas's, or Half-Life 2
-   PBR RTX's for the game's own assets), whose `oai_tex.py --prepare` keeps bands, and make its `keep_dat.py` and
-   `seed_ai.py` copy rather than hard-link and `seed_ai.py` skip a donor's second pass ("OpenAI colour", above).
-   Port Half-Life 2 PBR RTX's `lod_skip` into the copy's `tex_jobs.py` (above, "Texture list, hashes and AI
-   jobs"): Modern House's and lestnicha3's hash the file's top mip only.
-3. Clear the copied map data: `cameras_*.json`, `gallery.json`, `overrides.json` entries, `FIXTURES`,
-   `lights_style.json` regions and extras, the addon's generated files and map fixes.
-4. Extract, inventory, read the contact sheets, write the classifier rules for this map's names.
-5. Set `*_GAME` and `*_RPAI` for every shell; check the setup (SKILL.md).
-6. Work through the workflow; keep a changelog of decisions in the doc page as you go.
+Map-specific: the paths module, `classify.py`'s first rules, `overrides.json`, `JOB_OVERRIDES`, `CONTEXT`, `FIXTURES`
+and `lights_style.json`, `gen_skybox.py`'s `CONFIG`, `cameras_<map>.json`, `workshop_<map>.json`, `gallery.json`,
+`exposure.json`, and in the add-on the map names, `sh_config.lua` and the map's fixes.

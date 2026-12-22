@@ -149,6 +149,9 @@ the ranges are kept as they are.
 ADR 0217 adds eleven messages, the main menu's note on PBR for maps and its card (`menu/pbr_note.lua`). Their
 translations in all six catalogs are agent-written by Claude and not yet human-reviewed; "Workshop" stays in English
 as in the other notices, and the spawn menu's Utilities tab takes each catalog's existing word for it.
+ADR 0459 names both of the loader's files, `winmm.dll` and `wsock32.dll`, in the texts for a game whose loader is gone or
+incomplete: eight texts changed and three new ones, by Claude in all six catalogs and not yet human-reviewed. The two chat
+lines must stay within 255 bytes (`Player:ChatPrint`); the Russian ones are the longest.
 GitHub issue 6 (ADR 0212, 0213) renames the RTX fixes' ToPBR page Map and prop PBR (ToPBR) and adds seven add-on
 messages (that page, the Auto-Categorization page's rtx.conf line and World Geometry help), one line in the Imported
 game PBR panel's own table and one guide message (Rendering). Their translations in all six languages are

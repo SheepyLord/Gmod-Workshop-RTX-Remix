@@ -1,6 +1,6 @@
 # 0347: Verified remote Lua sends no project net messages
 
-- **Status:** Proposed candidate on `codex/rtx-server-trace`, 2026-12-05. The user's zero-traffic goal is not yet proved across all server configurations.
+- **Status:** Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05 on `codex/rtx-server-trace`. The user's zero-traffic goal is not yet proved across all server configurations.
 - **Supersedes:** [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md)'s rule that a verified package message delegates to the engine when the remote server pools its channel. [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md)'s additional RTX package scripts use the same new rule. Accepted ADR text is unchanged.
 - **Scope:** The `gmsv_nlrtxclient_win64.dll` package input rebuilt from `loader/client/bootstrap.lua`; no loader or server code change.
 

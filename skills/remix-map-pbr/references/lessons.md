@@ -4,7 +4,8 @@ Each entry: what you would see, why, what fixed it, and where and when it was fo
 gm_poolrooms (2026-10-26), BR = the Backrooms maps (2026-10-27/28), MH = modern_house (2026-10-27/29),
 L3 = lestnicha3, an open-air island under the physical sky (2026-11-08/09), BM = gm_brmovie_complete, the
 A24 Backrooms Movie map: a store with its parking lot, office halls, a pit, 1677 light entities
-(2026-11-09), AG = gm_csgoagency, CS:GO's Agency: offices on a high floor of a tower in a city, every
+(2026-11-09), CF = gm_construct and gm_flatgrass, GMod's own maps, a tag texture on every material
+(2026-11-09/10), AG = gm_csgoagency, CS:GO's Agency: offices on a high floor of a tower in a city, every
 albedo re-rendered by OpenAI's image model (2026-11-18/19), OF = cmdr_office_summer, CS:GO's cs_office in
 summer: offices, a courtyard and streets, the OpenAI stage planned per texture and run as a batch
 (2026-11-20), ST = gm_stelliferous, a space station in orbit with 2189 light entities and its own orbit
@@ -174,8 +175,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 
 **Production BC7 is the CPU's** (TH, 2026-12-12)
 - `nvtt_export --quality production` encodes BC7 on the CPU: six 4096 sky faces ran over 40 minutes at six cores each
-  without finishing, while the normal quality (CUDA, the default) builds the whole 700 MB mod in minutes. Release
-  builds stay at normal; `THRRTX_DDS_NORMAL=<prefix,...>` keeps chosen textures at normal in a production build.
+  without finishing, while the normal quality (CUDA, the default) builds the whole 700 MB mod in minutes. On
+  modern_house production took about 3 hours for 490 files, for no visible gain (2026-10-27). Release builds stay at
+  normal; `THRRTX_DDS_NORMAL=<prefix,...>` keeps chosen textures at normal in a production build.
 
 **A lantern of porcelain** (TH, 2026-12-12)
 - A glowing porcelain ribbon (the map's self-illuminated ceramics): emissive 6 with a warm subsurface transmission
@@ -210,6 +212,50 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   tree's canopy; look at the stock tour's sheet before keeping a camera.
 - A legacy item's download (`<id>_legacy.bin`, FK's 65 MB) decoded as AG's above: a 199 MB gma.
 
+## GMod's own maps: gm_construct and gm_flatgrass
+
+**The mod loads and none of its replacements apply: an `@` in a file name** (CF, 2026-11-10)
+- Symptom: `Adding asset search path` and `filewatch: installed` for the mod as usual, live hashes equal to the
+  `mat_` names, yet replacements on or off changes nothing, not even a constant-colour test material.
+- Cause: one DDS was named after a variant, `florescentlight01a@housing`. An `@` ends a USD asset path early, and
+  USD dropped the whole `materials.usda` without a line in `remix-dxvk.log`. Two tells: the mod's material pass took
+  1 ms (about 100 ms for a working map mod, from `Adding asset search path` to the next line), and the resident bytes
+  under `[RTX Managed Textures]` stayed at the game's own.
+- Fix: keep DDS names to `A-Z a-z 0-9 _ . -`. workshop-content-pack's `check_pack.py --mod <mod folder>` names the
+  line ("an asset path not closed on its line"). A hot reload does not bring the layer back: restart the game.
+
+**No sun anywhere on the map, in stock GMod RTX as well** (CF, gm_construct, 2026-11-10)
+- Symptom: the park lit by the blue sky alone, no shadows; the sun's elevation and intensity and the clouds changed
+  nothing, and the direct-light debug views stayed black.
+- Cause: the 3D skybox room, sealed and 10,000 units over the park, which gmRTX's `r_novis 1` draws as world geometry
+  (BM's floating terrain, "Lights and sky"): its ground shades everything under it. gm_flatgrass, whose room lies
+  below, does not show it.
+- Test: hold a plate over open ground (`ents.CreateClientProp`, `models/hunter/plates/plate4x4.mdl`) and look for its
+  shadow. Fix: draw by the PAS, which holds no such room; the map also ran faster than stock (5.9 against 7.9 ms). On
+  the x86-64 branch's engine only: "The PAS on the public branch's engine" below.
+
+**Rooms that lightmaps lit by bounce are black** (CF, 2026-11-10)
+- A spawn hall, a stairwell and a tower had no fixture at all. Give them fittings with visible emissive panels, and
+  check each generated light with a trace in game: a ceiling that is a brush entity is not among the world's faces, so
+  one room's panels hung 6 units above it.
+
+**A lawn seen towards the sun turns dusty grey** (CF, gm_flatgrass, 2026-11-10)
+- At roughness 0.60-0.88 a large lawn at a grazing angle reflects the sky and the sun's broad lobe. The opaque
+  material has no specular weight: raise the lawn's roughness to 0.88-1.0.
+
+**Keep map textures at 8K or less** (CF, 2026-11-09)
+- The runtime's staging buffer is 96 MB. A 16384 px BC7 albedo (341 MB) logs "doesn't fit into STAGING memory", uploads
+  synchronously and stays resident whole, about 1 GB for one material. Set the period with the UVs instead
+  (`$basetexturetransform`, which Remix honours).
+
+**A copied tree card draws as a white square** (CF, 2026-11-10)
+- `$alphatest` and `$translucent` are bits of a material's `$flags` (1 << 8 and 1 << 21): `Material:GetInt("$alphatest")`
+  answers 0. Read `$flags` before copying a material with `CreateMaterial`.
+
+**A session that waits forever** (CF, 2026-11-09)
+- With the game menu or the console open single player pauses: `CurTime()` stops, and so do timers and
+  `rtx_agent_frames`. Hiding the menu did not resume it: quit and start again.
+
 ## Skinned models and engine settings
 
 **R3-016: limbs, clothes and hair in bind pose around the pelvis** (MH, found by the user, fixed 2026-10-29)
@@ -224,24 +270,27 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   `0.0.0-dev.202610300425+d7efd636`); the user confirmed the models in game. `mat_softwareskin 1` would
   cover it, but it is a cheat variable that Source resets when `sv_cheats` goes back to 0. Rule: no add-on
   forces `r_forcehwlight 1` (this repository's QoL handover, R3 triage, RESEARCH.md section 32).
-- Still open: the Backrooms addon (`gm_br_rtx/lua/autorun/br_rtx.lua`, on both its branch and the Modern
-  House branch) still scopes `r_forcehwlight 1`, and `docs/GM_BR_RTX.md` and `docs/MODERN_HOUSE_RTX.md` still
-  say "models use hardware lighting". Backrooms measured a real cost of turning it off: 34.7 → 62 ms a frame
-  in a whole-map state on gm_br_complex (2026-10-27, before the `r_novis` fix). Re-measure in the PAS state
-  and let the user decide; until then do not copy that line into a new map.
+- The Backrooms add-on stopped setting it too (`98d7682`, 2026-11-01), and the RTX package's render guard now holds
+  `r_forcehwlight` at 0 whatever Lua asks for. Backrooms had measured a cost of turning it off: 34.7 to 62 ms a frame
+  in a whole-map state on gm_br_complex (2026-10-27, before the `r_novis` fix). The Modern House branch still carries
+  an old copy of `br_rtx.lua` with the line: do not copy it into a new map.
 
 **`r_forcehwskin 1` draws player and NPC models as flexed faces without bodies** (BR, 2026-10-27)
 - gmRTX persists `r_forcehwskin` in GMod's `cl.db` cookie table and applies it at startup; a test left it at
   1 and the row had to be removed. Don't set it.
 
 **Calling gmRTX's model reload mid-game crashes** (BR, 2026-10-27)
-- `RTX_ReloadModelsAfterHardwareSkinningSettings()` crashed GMod twice in the MDLCache flush; gmRTX calls it
-  only during a load. Don't call it from a test.
+- `RTX_ReloadModelsAfterHardwareSkinningSettings()` crashed GMod twice in the MDLCache flush; gmRTX calls it only during
+  a load. Don't call it from a test. Since the review of 2026-11-16 it refuses, and returns `false`, unless rendering is
+  single-threaded, and works at most twice per client Lua state.
 
 **`sv_cheats 0` changes the session** (BR, 2026-10-27)
-- It resets every cheat variable gmRTX's `autoexec.cfg` set (`r_novis`, `mat_softwareskin 1`,
-  `mat_frame_sync_enable 0`, `mat_fastnobump 1`, `r_unloadlightmaps 1`, ...). A session where it happened is
-  not normal GMod RTX; Backrooms' first stock figure (128 ms) and its fast "first session" came from one.
+- It resets every cheat variable gmRTX's `autoexec.cfg` set (`r_novis`, `mat_softwareskin 1`, `mat_frame_sync_enable 0`,
+  `mat_fastnobump 1`, `r_unloadlightmaps 1`, ...). Backrooms' first stock figure (128 ms) and its fast "first session"
+  came from one.
+- GMod's New Game screen does exactly this, so a player's session runs with those defaults, and one started with `+map`
+  or the console's `map` with the package's values (ADR 0401). Say which start a number comes from: on a map of
+  thousands of props they differ by half.
 
 **Archived convars keep their saved value** (MH and BR, 2026-10-27/28)
 - An archived client convar is written to `cfg/client.vdf` even at its default, so changing the default never
@@ -262,12 +311,21 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   (`rtx_patch_vis_pas`, 2-5 % of the map; 13.2 against 13.6 ms) and switches its lights by PAS with no
   distance limit. The user confirmed both, with no performance change.
 
+**The PAS on the public branch's engine culls too much** (CC, CR, 2026-12-11; the user's report)
+- Symptom: in the user's game on Garry's Mod's default branch, gm_concretecity under `cctrtx_vis pas` missed ground
+  beneath trees that still drew.
+- Cause: not looked for. `rtx_patch_vis_pas` was only ever checked on the x86-64 branch's engine; the default, prerelease
+  and dev branches run another build.
+- Since then the add-ons of CC, CR, TH, FA and OD take `pas` as the whole map where the game is `gmod_win64.exe` at the
+  root (`MAIN_ENGINE` in the autorun). The add-ons before them that default to `pas` (BR, BM, CF, AG, OF, ST, MP, FK, BO,
+  AH) still use the patch there. With the whole map drawn, the 3D skybox room shows as world geometry again: hide its
+  props, or use `pvs` where the map allows it.
+
 **Every camera 30-40 % slower, the views without the change too** (L3, 2026-11-09)
-- A game was running on the same GPU (`nvidia-smi` listed `League of Legends.exe`). A uniform slowdown
-  across unrelated views is outside load, not the change. Check the GPU's process list before timing and,
-  when something else runs, compare stock and remaster back to back in one session and report ratios. Other
-  programs never block or delay a test (the user, 2026-11-09: they may be streaming or other sessions'
-  shared compute): launch anyway and note the skewed timings.
+- A game was running on the same GPU (`nvidia-smi` listed it). A uniform slowdown across unrelated views is outside
+  load, not the change. Check the GPU's process list before timing and, when something else runs, compare stock and
+  remaster back to back in one session and report ratios. Other programs never block or delay a test (the user,
+  2026-11-09: they may be streaming or other sessions' shared compute): launch anyway and note the skewed timings.
 
 **Nothing to cull on an open map** (L3, 2026-11-08)
 - lestnicha3's visibility data lets 93 of its 94 clusters see each other: PVS culling would win nothing,
@@ -361,6 +419,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Count a map's static props (the BSP's static prop lump) before choosing the default: a few hundred cost nothing
   measurable (gm_construct_renovation's 367), thousands decide the frame (Frutiger Aero's 3,738; Garry's Mall 2 has
   6,050): `*_cull` on for those.
+- These figures are from before ADR 0401 (published later that day), which made each prop cheaper: this map without
+  culling went from 198 to 72 ms in a console start and from 109-117 to 36-42 ms in a menu start. Measure again before
+  you choose the default for another map.
 - "A flat 100 ms" is the engine's clamp, not a measurement: `RealFrameTime()`, and so `rtx_agent_frames`, never reports
   more, so three sessions read 100.0 ms at every camera while the game ran at 4-6 fps. Count frames against `SysTime()`
   in `PostRender` (`perf.py`'s `wall_fps`). Not the cause, each ruled out in one session: DLSS frame generation (the
@@ -401,6 +462,13 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   every room. They cost about 2 ms (on and off three times on four rooms); a 2500-unit light range left the frame
   within 0.1 ms, as the light counts on Atmospheric Apartment did: Remix's cost of local lights hardly follows their
   number. The lights stayed (stock RTX leaves several rooms black); the package measured 15.4 ms against stock's 13.2.
+
+**No cluster without NikNaks: every light on, one exposure everywhere** (OD, 2026-12-16)
+- The add-ons asked NikNaks for the camera's visibility cluster. The RTX package stopped carrying it on 2026-12-11 (its
+  licence, ADR 0389): for a player without their own copy the light manager and the exposure by place find no cluster.
+- The RTX fixes' own interface answers instead: `RTXMap.Ready()`, `RTXMap.Cluster(pos)`, `RTXMap.Visible(pos)` (ADR 0390;
+  the PVS, not the PAS). OMV Dijiang's `cl_main.lua` uses it (`VisibleSet`, `CameraCluster`), with lights within 900 units
+  (`pvsNear`) kept on whatever the PVS says. The other maps' add-ons still ask NikNaks only.
 
 **Lights that follow the map's switches** (GA, 2026-12-09)
 - The add-on's client switched a group by `GetGlobal2Bool("<prefix>_on_<group>")`, but no server code in the
@@ -456,8 +524,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   frame. Fixed in gmRTX (`de3bfbd`): built only when switched on.
 
 **Where the rest of the load goes** (MH, 2026-10-27)
-- About 35 s of client Lua start-up for the user's ~250 add-ons, the 136 MB BSP (126 MB lightmaps), and
-  gmRTX's two model reloads. Not the map's addon. The remaster cannot change the map file.
+- About 35 s of client Lua start-up for the user's ~250 add-ons, the 136 MB BSP (126 MB lightmaps), and gmRTX's two
+  model reloads. Not the map's addon. The remaster cannot change the map file. Since ADRs 0238 and 0239 (2026-11-16) the
+  user's game loads this map in 30 s instead of 92.
 
 **`map` sent while the Workshop was still mounting** (PR, 2026-10-26)
 - A first partial line ("Mounted 19 of 765") matched too early; the map then failed or the window stopped
@@ -517,9 +586,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   textures, the screen's five frames among them) was the clamped mip's. The maps' live hashes had covered 17 of
   their 18 replacements; the one left is ST's light panel, whose material no live read reached. Not rebuilt (the
   user, 2026-11-26). MH, BR, L3 and BM were not scanned: no work folder of theirs is left.
-- Fix: `tex_jobs.py`'s `lod_skip` (HP's tools, the first to have it) adds the clamped mip's hash of every frame
-  beside the top mip's; port it into every copied pipeline. And list the replaced textures that no live hash
-  confirmed (`remix-hashes-and-layers.md`, "Checking that the replacements apply").
+- Fix: `tex_jobs.py`'s `lod_skip` (HP's tools, the first to have it, and every pipeline since) adds the clamped mip's
+  hash of every frame beside the top mip's; port it into a copy of an older one. And list the replaced textures that no
+  live hash confirmed (`remix-hashes-and-layers.md`, "Checking that the replacements apply").
 
 **The mirrors grey, 42 textures unchanged though composed: gmRTX's solid-colour fix** (BM, 2026-11-09)
 - Symptom: the store's mirrors (a 16 px grey texture) kept their grey; the blue hotel wall, car paint and
@@ -530,9 +599,20 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   whose base texture is a solid colour its own render target (the colour, two pixels toggled by a hash of
   the material name) so that Remix can tell such materials apart. The hash Remix sees is that target's, one
   per material: every cubemap-patched copy (`maps/<map>/..._x_y_z`) has its own.
-- Fix: the live hashes. Draw the whole map (`bmrtx_vis all`), move the *player* through every region (the
+- Fix then: the live hashes. Draw the whole map (`bmrtx_vis all`), move the *player* through every region (the
   server sends entities by the player's PVS, not the held camera's), run `live_hashes.py`, then `tex_jobs.py`
   (merges them) and `compose.py` (it refreshes the hashes in `composed.json`) and `build_mod.py`.
+- Not for a new map: the hash of such a target changes with the game's build and the RTX package, so those
+  replacements stop applying (VP's roof, FX's "Every flat colour moves"). Give the materials their own textures back
+  (`gen_maptex.py`, `mapTextures`) and key the replacement to the file's hash.
+
+**Tag textures lose their hash at a lower Texture Detail** (PR, RTX Water, 2026-12-18; a player's report)
+- Symptom: grey, noisy water on gm_poolrooms in a player's game, clear water in the tests.
+- Cause: at Texture Detail Medium or Low (`mat_picmip` 1 or 2) the game leaves out the top mips of every VTF without the
+  flag `TEXTUREFLAGS_NOLOD` (0x200). The tags came up at half their size, under hashes no replacement knows.
+- Fix: write tags with the flag (0x2200 with the alpha flag); pixels and hash stay the same (ADR 0426). RTX starts now
+  raise the setting to High for the session (ADR 0425). The map pipelines' `vtfwrite.py` writes 0x2000 unless told
+  otherwise (2026-12-21): pass `flags=FLAG_EIGHTBITALPHA | FLAG_NOLOD`.
 
 **Old mods never applied** (the blood mods, 2026-10-27)
 - Keyed to the other texture-hash scheme; and where they would have matched, the normal and roughness maps
@@ -563,11 +643,10 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 
 **An edging near black** (L3, 2026-11-08)
 - `$color2` 1.59 on the arches' and rims' edging overflowed through the texture factor to near black.
-- Fix: the addon takes that one texture out of DECAL_STATIC (`RemixMaterial` category remove, then set,
-  after gmRTX's smart-mark has run: it marks 5 s after load and again for pending textures, so recheck on a
-  timer for a minute), and `compose.py` bakes the brightening (`bake_tint`). Don't edit the material's
-  `$color2` live instead: a `Material:SetVector` right after a camera cut lost the device
-  (`VK_ERROR_DEVICE_LOST`, 2026-11-08).
+- Fix: the addon takes that one texture out of DECAL_STATIC (`RemixMaterial` category remove, then set, after gmRTX's
+  smart-mark has run: it marks 3 s after load, 5 s then, and again for pending textures, so recheck on a timer for a
+  minute), and `compose.py` bakes the brightening (`bake_tint`). Don't edit the material's `$color2` live instead: a
+  `Material:SetVector` right after a camera cut lost the device (`VK_ERROR_DEVICE_LOST`, 2026-11-08).
 
 **The concrete's grain was gone** (L3, 2026-11-08)
 - Source draws `$detail` as a second fixed-function pass, and gmRTX marks the detail texture decal plus
@@ -717,10 +796,6 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 **PBRify's normal of a pale texture is flat** (PR plaster, 2026-10-26)
 - Use the artist's normal map plus high-pass relief from the upscaled albedo.
 
-**Production DDS took hours** (MH, 2026-10-27)
-- Production BC7 for 490 files ran about 3 hours (about 25x the default) for no visible gain. Use `normal`.
-  gm_poolrooms' few textures took 5 minutes at production.
-
 **Duplicate DDS per material** (PR, 2026-10-26)
 - Name textures by source and content digest so materials share them.
 
@@ -869,8 +944,10 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   glass`: under stock RTX a closed ceiling, the hall lit only through its glass wall. The ridge became thin-walled
   tinted glass (transmittance 0.62, 0.78, 0.92 at 0.25), the panels opaque with thin-opaque transmission (diffuse 0.78,
   0.68, 0.56; subsurface transmittance 0.92, 0.82, 0.66 at 0.4; scattering albedo 0.92, 0.86, 0.76): they glow from the
-  sky and pass the sun diffused, which draws the roof's grid on the deck and the pool's floor. Their hashes are the RTX
-  fixes' solid-colour textures, taken from the live game (`extra_hashes`).
+  sky and pass the sun diffused, which draws the roof's grid on the deck and the pool's floor. Their hashes were first
+  the RTX fixes' solid-colour textures, taken from the live game (`extra_hashes`); in the user's game the published roof
+  was flat tan and blue again and the hall orange (2026-12-06): the live hashes matched none of the later starts. The
+  add-on now gives these materials and the white paint their own textures back (`mapTextures`, `KeepMapTextures`).
 
 **A hot tub's additive bubbles** (VP)
 - The hot tub's bubble layer (`UnlitTwoTexture`, `$additive`, two scrolling sheets) drew as a glowing white disc. As
@@ -922,10 +999,10 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 **A checker tinted per material, and an emissive replacement** (FX, 2026-12-08)
 - One grey checker (`flux2/missing`) drew six materials, each tinting it with `$color` (magenta, red, green, blue,
   yellow). The unlit backdrop recipe made it emissive from the untinted texture, so every room turned pink. Check unlit
-  textures shared by materials with a `$color` before giving them an emissive replacement; this one was left to Remix
-  (a `skip` class and a `"drop": true` material in `overrides.json`: compose.py keeps a composed entry whatever its
-  class, build_mod.py drops it). Later the same day each tint got a tag texture and an unlit material of its own:
-  "A `$color` tint on a shared texture" below.
+  textures shared by materials with a `$color` before giving them an emissive replacement; this one was left to Remix (a
+  `skip` class and a `"drop": true` material in `overrides.json`: compose.py keeps a composed entry whatever its class,
+  build_mod.py drops it). Later the same day each tint got a tag texture (the tinted pixels at 64 px: only the hash
+  matters) and an unlit material composed from the tinted image.
 - In `overrides.json`, a hand material with `"textures"` takes those textures' hashes and ignores `"hashes"`: a tag's
   hash goes in `"extra_hashes"` beside them (the mirror tag was dropped silently and the mirrors drew as grey quads).
 
@@ -1073,10 +1150,7 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   the one sorting first would have dressed both maps' grass. The tag's corner texel now takes a colour from the map's
   name (its alpha kept).
 
-**A package smaller than the build** (CR, 2026-12-10)
-- The full build was 2.4 GB; `pack_mod.py` keeps it whole while it fits the budget. A budget under the whole build
-  (here 2 GB) applies the size rules, which at their highest density gave 1.13 GB with every texture the player sees
-  most at full size: pass it when the user asks for a size-optimized package.
+**A texture's name may lie** (CR, 2026-12-10)
 - The author's names may lie: this map's `cum/water1-3` are the pond's concrete panels (classed `water` by name).
 
 **A game's own normal map under a gloss** (GA, 2026-12-10)
@@ -1105,7 +1179,8 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   `_AlbedoAffectEmissive` out where the albedo under the glow is a dark LED grid: it kept a fifth of the light.
 - PIL resizes an RGBA image premultiplied: the floors' base maps are RGB under alpha 0 and came out black. Resize
   the bands one by one.
-- `enable_emission` written as `int` is ignored: every panel stayed dark until it was `bool` (`True` in Python).
+- Write `enable_emission` as a `bool` (`True` in Python): every panel stayed dark while it was an `int`. The runtime's
+  reader takes integers as well (`rtx_usd_value.h`, read 2026-12-21), so the type may not have been the whole cause.
 - One Source texture shared by game materials of different colours (the ceiling fittings in warm white, blue, light
   blue and red) takes a tag per material (`tags.lua`), each with its own replacement.
 
@@ -1238,11 +1313,11 @@ request "avoid wasting usage", 2026-11-20)
   recipe's mean colour back toward the original's (0.7 for grass), the new detail kept.
 - FK sent 150 (55 full, 95 half), kept 134, reused 33 free, $12.23; BO sent 120 (40 full, 80 half), kept 103,
   reused 100 (86 of them FK's), $8.32. Realtime throughout.
-- Local results reused too: `seed_ai.py` (FK's tools) hard-links another remaster's `work/ai/<name>` for a
-  texture with the same Remix hash and the same job (size, tiling, upscaler, maps, detail bake) and writes this
-  map's `done.json`, so `ai_tex.py` skips it (FK 36 of 386 jobs, BO 131 of 422). Seed from a donor's first pass
-  only, as copies: its links let this map's second pass write into the donor's folder ("The kept first pass and
-  other remasters' results written over through hard links", below).
+- Local results reused too: `seed_ai.py` (FK's tools; it copies since FX) hard-linked another remaster's
+  `work/ai/<name>` for a texture with the same Remix hash and the same job (size, tiling, upscaler, maps, detail bake)
+  and writes this map's `done.json`, so `ai_tex.py` skips it (FK 36 of 386 jobs, BO 131 of 422). Seed from a donor's
+  first pass only, as copies: the links let this map's second pass write into the donor's folder ("The kept first pass
+  and other remasters' results written over through hard links", below).
 
 **Bands moved by the tileable step** (FK, BO, 2026-11-22; found on FK's cliffs)
 - Symptom: cave and cliff walls in wormy rock with grass patches halfway down; a wall's rusty top edge or
@@ -1262,16 +1337,16 @@ request "avoid wasting usage", 2026-11-20)
 - `band_audit.py <work dir>` (FK's tools) lists the tiling answers whose composed albedo lost its source's
   bands. On the earlier remasters' builds of 2026-11-22: gm_mallparking 9 of 44, gm_csgoagency 17 of 42,
   cmdr_office_summer 9 of 41, gm_stelliferous 4 of 21 (two of them near-flat panels kept by eye).
-- Those four builds keep their moved bands. Asked to re-prepare them, the user chose on 2026-11-26 to have this
-  skill updated instead ("Do not rebuild"). Their pipelines still have the old step and neither `keep_dat.py` nor
-  `band_audit.py`: take a new map's `oai_tex.py` from gm_fork, gm_boreas or Half-Life 2 PBR RTX, never from them.
-  Their raw answers are safe to reuse (`--plan --reuse` copies a kept answer's `albedo.png` and this map's
-  `--prepare` makes the final); their `work/ai` is not (the next entry). To mend one of them when it is next
-  rebuilt: port `banded_axes`, `offset_blend(img, roll=...)`, `seamless(..., axes=...)` and their use in
-  `prepare()`; re-run stage 1 for its tiling jobs, since its `work/ai` holds the second pass; keep that colour in
-  `work/ai_dat` as copies; hash every `work/oai/full/*/final.png`, run `--prepare` and list the finals that changed;
-  delete their `done.json`, run them (`ai_tex.py ..\work\jobs_oai.json --only <names>`), then `compose.py --force
-  --only` and `build_mod.py`; audit, tour, and pack again.
+- Those four builds keep their moved bands. Asked to re-prepare them, the user chose on 2026-11-26 to have this skill
+  updated instead ("Do not rebuild"). Their pipelines still have the old step and neither `keep_dat.py` nor
+  `band_audit.py`: take a new map's `oai_tex.py` from any pipeline since gm_fork's, never from them. Their raw answers
+  are safe to reuse (`--plan --reuse` copies a kept answer's `albedo.png` and this map's `--prepare` makes the final);
+  their `work/ai` is not (the next entry). To mend one of them when it is next rebuilt: port `banded_axes`,
+  `offset_blend(img, roll=...)`, `seamless(..., axes=...)` and their use in `prepare()`; re-run stage 1 for its tiling
+  jobs, since its `work/ai` holds the second pass; keep that colour in `work/ai_dat` as copies; hash every
+  `work/oai/full/*/final.png`, run `--prepare` and list the finals that changed; delete their `done.json`, run them
+  (`ai_tex.py ..\work\jobs_oai.json --only <names>`), then `compose.py --force --only` and `build_mod.py`; audit, tour,
+  and pack again.
 
 **The kept first pass and other remasters' results written over through hard links** (FK, BO; found 2026-11-26)
 - Symptom: on gm_fork and gm_boreas every tiling answer's kept first pass, `work/ai_dat/<name>/albedo.png`, is byte
@@ -1288,13 +1363,13 @@ request "avoid wasting usage", 2026-11-20)
   came from: a donor folder that the donor's second pass wrote (its `done.json` names an `oai/.../final.png` and has
   `albedo_from`) seeds a first-pass job with the donor's OpenAI colour, moved bands included when the donor is one
   of the four above. `band_audit.py` reads only this map's own answers and does not see it.
-- Fix, when you copy the pipeline: make `keep_dat.py` and `seed_ai.py` copy their files (`shutil.copyfile`), or have
-  `ai_tex.py` delete a file before writing it; make `seed_ai.py` skip a donor folder whose `done.json` has
-  `albedo_from`. Before a second pass, no file under `work/ai` or `work/ai_dat` may have a link count over 1
-  (`os.stat(path).st_nlink`; on 2026-11-26 every count in FK's, BO's and Half-Life 2 PBR RTX's `work/ai` was 1).
-  Before gm_fork or gm_boreas is re-prepared, re-run stage 1 for its tiling jobs. Before one of the four remasters
-  with written folders is rebuilt, find the folders whose maps are newer than their `done.json` and delete that
-  `done.json`, so `ai_tex.py` makes them again from the map's own input.
+- Fixed in the pipelines: `keep_dat.py` copies its files from Garry's Mall 2's on, `seed_ai.py` copies them and skips a
+  donor folder whose `done.json` has `albedo_from` from gm_flux2's on. In a copy of an older pipeline change both
+  (`shutil.copyfile`). Before a second pass, no file under `work/ai` or `work/ai_dat` may have a link count over 1
+  (`os.stat(path).st_nlink`; on 2026-11-26 every count in FK's, BO's and Half-Life 2 PBR RTX's `work/ai` was 1). Before
+  gm_fork or gm_boreas is re-prepared, re-run stage 1 for its tiling jobs. Before one of the four remasters with written
+  folders is rebuilt, find the folders whose maps are newer than their `done.json` and delete that `done.json`, so
+  `ai_tex.py` makes them again from the map's own input.
 
 **The local AI beside OpenAI** (GM)
 - With 785 OpenAI colours kept (11 by eye), the first local pass only needs the textures OpenAI does not answer or
@@ -1424,8 +1499,9 @@ request "avoid wasting usage", 2026-11-20)
   addon's own sky set `follow_map 1` before the map loads and put it back.
 
 **A slab of terrain floating over the parking lot; the horizon empty** (BM, 2026-11-09)
-- gmRTX's whole-map drawing (`r_novis 1`) draws the 3D skybox room as world geometry at its real place,
-  2000 units over the lot. Visibility by the PAS removes it (the room is in no PAS of the playable map).
+- gmRTX's whole-map drawing (`r_novis 1`) draws the 3D skybox room as world geometry at its real place, 2000 units over
+  the lot. Visibility by the PAS removes it (the room is in no PAS of the playable map), on the x86-64 branch's engine
+  ("The PAS on the public branch's engine").
 - The map turns its 3D skybox on at spawn, but Remix cannot draw Source's second camera pass (`r_3dsky 0`),
   so the lot lost its hills, mountains and town. `gen_skybox.py` puts the room's contents where they
   appear: world = 16 x (skybox point - sky camera); props at their `modelscale` x 16 (skybox props carry
@@ -1451,13 +1527,14 @@ request "avoid wasting usage", 2026-11-20)
   later), and keeps its sky and API sun while `NATIVELOADER_SKY.takenOver()` is false. A sky or weather setting
   changed in the session hands the sky to the companion until the next map start, and the add-on drops its API
   sun within half a second.
-- `rtx.atmosphere.altitude` is refused by `RemixConfig` since the review of 2026-11-16.
-- Since the native loader's ADR 0249 (2026-11-20) the player sees which sky shows: a chat line at the map's start
-  ("This map shows the sky of gm_stelliferous RTX. For the RTX sky: ...") and RTX Remix > Sky and weather's This map
-  list, remembered per map; `takenOver()` is also true once the player chose another sky for the map. A remaster
-  whose sky is a picture with no API sun can ship a sky file instead of Lua (`data_static/nativeloader/sky/<map>/`).
-  The map's 3D skybox shows under the companion's "map's own sky" only at scale 16 (gm_stelliferous's is 64, and
-  empty).
+- `rtx.atmosphere.altitude` does nothing: this runtime has no such option (`rtx_atmosphere.h`: retired 2026-07-17), so
+  `RemixConfig` answers `false`.
+- Since the native loader's ADR 0249 (2026-11-20) the player chooses which sky shows: RTX Remix > Sky and weather's This
+  map list, remembered per map, and, for a player who switched it on (off by default, ADR 0253), a chat line at the
+  map's start ("This map shows the sky of gm_stelliferous RTX. For the RTX sky: ..."); `takenOver()` is also true once
+  the player chose another sky for the map. A remaster whose sky is a picture with no API sun can ship a sky file
+  instead of Lua (`data_static/nativeloader/sky/<map>/`). The map's 3D skybox shows under the companion's "map's own
+  sky" only at scale 16 (gm_stelliferous's is 64, and empty).
 
 **A parking garage with standing water** (MP = gm_mallparking, 2026-11-21)
 - The puddle floor's alpha is its specular mask ($basealphaenvmapmask), and it is dark where the water stands:
@@ -1491,15 +1568,14 @@ request "avoid wasting usage", 2026-11-20)
   not only the PoC's (20 there).
 
 **The 3D skybox at its true scale on an open map** (FK, BO, 2026-11-22)
-- `gen_skybox.py` (a per-map CONFIG: the skybox room's box, the playable footprint left out) and `cl_skybox.lua`
-  draw the 3D skybox where it appears from the map, under the RTX sky. A WorldVertexTransition material on a Lua
-  mesh draws nothing under Remix, so the skybox's trees and houses floated over missing terrain. The blends are
-  split between their two textures per triangle, each triangle split twice first ("split": FK's 1000-unit
-  zig-zags became 250), or drawn whole in the texture most triangles favour ("dominant": BO's dark rock facets
-  cut out of the snow read as angular patches on white peaks). The package's own renderers would draw the
-  skybox (`rtx_3dsky` with `rtx_dpr`, `rtx_mwr`, `rtx_spr`) but are off by default and change how the whole map
-  is drawn. The module steps aside while the companion shows the map's own sky with its 3D skybox
-  (`NATIVELOADER_SKY.mapSky().threeD`).
+- `gen_skybox.py` (a per-map CONFIG: the skybox room's box, the playable footprint left out) and `cl_skybox.lua` draw
+  the 3D skybox where it appears from the map, under the RTX sky. A WorldVertexTransition material on a Lua mesh draws
+  nothing under Remix, so the skybox's trees and houses floated over missing terrain. The blends are split between their
+  two textures per triangle, each triangle split twice first ("split": FK's 1000-unit zig-zags became 250), or drawn
+  whole in the texture most triangles favour ("dominant": BO's dark rock facets cut out of the snow read as angular
+  patches on white peaks). The package's own renderers would draw the skybox (`rtx_3dsky` with `rtx_dpr_enable`,
+  `rtx_mwr_enable`, `rtx_spr_enable`) but are off by default and change how the whole map is drawn. The module steps
+  aside while the companion shows the map's own sky with its 3D skybox (`NATIVELOADER_SKY.mapSky().threeD`).
 - Haze: the companion's weather presets set the volumetrics (fog, snow, clear air), so an open-air remaster sets
   no haze and no volumetric colour (zones without `haze`).
 
@@ -1627,10 +1703,10 @@ request "avoid wasting usage", 2026-11-20)
 **Additive shine overlays and solid-colour render targets** (AH, 2026-12-01)
 - The tile and wood floors carry copies of themselves as `propper` models with a black `$additive` base and a phong
   bump: Source's way to add shine. gmRTX draws every solid-colour texture as a render target of each material's own
-  (`rtx_solidcolor_<material>_rt`: its own live hash, the same in every session), and Remix made the overlays
-  emissive decals: the kitchen and a bathroom glowed mint. Left out (IGNORE) by material name, resolved in game with
-  `RemixMaterial.GetAllTextureHashes` once the material has drawn (`hashes.hideMaterials`), the live hashes listed as
-  a fallback.
+  (`rtx_solidcolor_<material>_rt`: its own live hash, the same in every session there, but not across builds of the game
+  or the RTX package: VP), and Remix made the overlays emissive decals: the kitchen and a bathroom glowed mint. Left out
+  (IGNORE) by material name, resolved in game with `RemixMaterial.GetAllTextureHashes` once the material has drawn
+  (`hashes.hideMaterials`), the live hashes listed as a fallback.
 
 **`Entity:GetName` is server-side** (GM)
 - The client's sprite hiding called it to spare the secrets' sprites, and the add-on's start stopped at the first
@@ -1758,11 +1834,12 @@ request "avoid wasting usage", 2026-11-20)
 
 **The engine's screenshot ends the session** (ST, 2026-11-20)
 - Symptom: in five stock sessions launched in the foreground, the first `jpeg` ended the game within seconds:
-  "CMatRenderContext::PopRenderTargetAndViewport: about to underflow!", the screenshot written, then an access
-  violation in `vphysics.dll` (+0xab7a0, under server.dll's physics frame) or the Engine Error "CUtlStack::
-  EnsureCapacity ran out of memory!". The console had "PushMatrix underflow?" and "CMatRenderContextBase::
-  PopMatrix: Underflow!" about 15 times a second from the map's first frames (the office and Agency sessions:
-  none in hundreds of shots).
+  "CMatRenderContext::PopRenderTargetAndViewport: about to underflow!", the screenshot written, then an access violation
+  in `vphysics.dll` (+0xab7a0, under server.dll's physics frame) or the Engine Error "CUtlStack::EnsureCapacity ran out
+  of memory!". The console had "PushMatrix underflow?" and "CMatRenderContextBase::PopMatrix: Underflow!" about 15
+  times a second from the map's first frames (the office and Agency sessions: none in hundreds of shots). Since ADR 0292
+  (2026-12-01) the RTX package's engine guard refuses the matrix pop that empties the stack, the cause of that Engine
+  Error; `jpeg` was not tried again on this map.
 - Not gmRTX's light updater (removed: the crash stayed), not physics (`phys_timescale 0`: stayed), not the
   water's reflection (already off). A stock session whose runner was started hidden (PowerShell
   `Start-Process -WindowStyle Hidden`) had no underflow at all, and with the remaster's add-on a foreground
@@ -1785,9 +1862,9 @@ request "avoid wasting usage", 2026-11-20)
   leaves it as captured.
 
 **Five `gmod.exe` for one game** (MP, 2026-11-21)
-- A PoC session shows five `gmod.exe`: the game and its four Chromium helpers (`--type=renderer` three
-  times, `--type=utility` once), each with the game as its parent. Check the parent before you count games
-  or end one.
+- A PoC session shows five `gmod.exe` (`gmod_win64.exe` on the public build): the game and its four Chromium helpers
+  (`--type=renderer` three times, `--type=utility` once), each with the game as its parent. Check the parent before you
+  count games or end one.
 
 **A rebuilt mod not loaded by the running game** (FK, BO, 2026-11-22)
 - `build_mod.py` rewrites `mod.usda` atomically for a hot reload, yet the running sessions kept the old
@@ -1806,10 +1883,10 @@ request "avoid wasting usage", 2026-11-20)
 - `deploy.py` installs real files, so `stock.py` switches the game's copy of `mod.usda` (it switched the checkout's:
   the "stock" shots were the remaster). Rewriting `materials.usda` and touching `mod.usda` did not change a material
   in the running game; restart to see one.
-- Another session had uninstalled the PoC's loader (no `bin\win64\winmm.dll`, no `native-loader\config.json`): the
-  session ran without RTX (300 FPS, no Remix globals, the add-on's "Remix API ... not available"). Check both before
-  a session; `poc_session.py install --allow-workshop 3829070317` from the main checkout, whose `out\build` holds
-  the loader.
+- Another session had uninstalled the PoC's loader (no `bin\win64\winmm.dll` and `wsock32.dll`, no
+  `native-loader\config.json`): the session ran without RTX (300 FPS, no Remix globals, the add-on's "Remix API ... not
+  available"). Check both before a session; `poc_session.py install --allow-workshop 3829070317` from the main checkout,
+  whose `out\build` holds the loader.
 - With `--change-map` the first "Clientside Lua startup!" is gm_construct's: wait for `game.GetMap()` and the
   add-on's start before driving the session.
 - A small map without soundscapes or cubemaps: its AI nodes (`info_node`) are the floor plan for cameras
@@ -1886,10 +1963,11 @@ request "avoid wasting usage", 2026-11-20)
   alone on such a map (`--keep-sky`), and check `NATIVELOADER_SKY.mapSky().shown` when the sky looks wrong.
 
 **Another session holds the PoC: a game copy of your own** (OD)
-- A copy of the vanilla x86-64 install (`robocopy /E`, the loader's `winmm.dll`, `poc_session.py --root <copy>`) with
-  its own lock and hidden desktop keeps two remasters apart. `robocopy` follows junctions: it copied 31 GB of another
-  remaster's linked content until those folders were left out. A second launch while the copy's game runs fails in the
-  runner's log ("a game from this install is already running") while the launch script still prints a runner pid.
+- A copy of the vanilla install (`robocopy /E`, the loader's `winmm.dll` and `wsock32.dll`, `poc_session.py --root
+  <copy>`) with its own lock and hidden desktop keeps two remasters apart. `robocopy` follows junctions: it copied 31 GB
+  of another remaster's linked content until those folders were left out. A second launch while the copy's game runs
+  fails in the runner's log ("a game from this install is already running") while the launch script still prints a
+  runner pid.
 - Several sessions share one GPU: a local AI pass pauses while any game runs. Agree on windows by message, and encode
   textures on the CPU meanwhile (NVTT's `--no-cuda`).
 
@@ -1952,10 +2030,6 @@ original style of the map as good as possible." What it took, in the order that 
 - A room of `toolsskybox` walls can hold a `func_brush` box of an unlit texture just inside them (Flux 2's sea room:
   the white void is `flux/sky` on a func_brush at the room's own extents). Brush entities' faces are stored relative
   to the entity's `origin`: add it before comparing positions.
-
-**A `$color` tint on a shared texture** (FX)
-- A missing-texture checker tinted five ways cannot be one replacement: give each tint a tag texture (the tinted
-  pixels at 64 px, only the hash matters) and a material composed from the tinted image.
 
 **Every flat colour moves** (FX)
 - The RTX fixes' solid-colour fixer (`rtx_solidcolor_<material>_rt`) gave all sixteen of Flux 2's flat-colour
@@ -2034,8 +2108,9 @@ original style of the map as good as possible." What it took, in the order that 
 - `nlctl` refused the package: `native/manifest.json` lists every file with its size and SHA-256, indented, and 5,689
   textures under the build's names (`<texture>_<kind>_<digest>.<k>.rtex.dds`) made 1.4 MB against the loader's
   1,048,576-byte limit. The packed copy now names each file `t/<10 hex>.<k>.dds` (SHA-1 over the composed source's
-  digest, the kind and the size kept) in a short folder (`gmall2_rtx`): 976 KB, and 265 maps that several textures
-  share became one file each. Size the manifest before packing a map of thousands of textures.
+  digest, the kind and the size kept) in a short folder (`gmall2_rtx`): 976 KB, and 265 maps that several textures share
+  became one file each. Size the manifest before packing a map of thousands of textures: loader 1.1.0 reads 4 MiB (ADR
+  0339), but one a player has not updated skips the package. Beyond that, `.usdz` archives (ADR 0340).
 
 **A mod that fits ships whole** (AG, 2026-11-19)
 - `pack_mod.py` applied its size caps (1024 for the long tail of world surfaces, props by density) even when
@@ -2061,4 +2136,5 @@ original style of the map as good as possible." What it took, in the order that 
 **Pack at the size rules' highest density even when the build fits** (AM, AA, 2026-12-06)
 - A budget that holds the whole build keeps every file as built (the mall 1.45 GB, the apartment 715 MB). A budget just
   under it makes `pack_mod.py` choose by its rules, at their highest density (16 texels a unit): the mall 773 MB, the
-  apartment 427 MB. The packages' tours matched the development builds' (mean pixel difference 0.5-3.9 of 255).
+  apartment 427 MB, gm_construct_renovation 2.4 GB to 1.13. Do it when the user asks for a size-optimized package. The
+  packages' tours matched the development builds' (mean pixel difference 0.5-3.9 of 255).

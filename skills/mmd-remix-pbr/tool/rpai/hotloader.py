@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import struct
 from dataclasses import dataclass, field
@@ -68,6 +69,23 @@ def _norm(path: str | Path) -> str:
     return str(Path(path)).replace("/", "\\").casefold()
 
 
+def import_sources(data_dir: Path) -> dict:
+    """{asset id: {"source": the file it was imported from, ...}}: the list behind Model Hotloader's Reload.
+
+    Since 2026-11-16 it lies outside the game folder, whose files any server's scripts read: in
+    %LOCALAPPDATA%\\ModelHotloader\\sources, one folder per install, named after the cache's path
+    (sourceRegistryFolder in its assets.cpp). Before, it was sources.local.json in the cache, and rpai, which read
+    only that, failed on every newer install (found 2026-12-21). Empty when there is no list.
+    """
+    root = os.environ.get("MMDHL_SOURCES_DIR")  # Model Hotloader's own override, for tests
+    root = Path(root) if root else Path(os.environ.get("LOCALAPPDATA", "")) / "ModelHotloader" / "sources"
+    install = hashlib.sha256(str(data_dir).lower().encode("utf-8")).hexdigest()[:16]
+    for path in (root / install / "characters.json", data_dir / "sources.local.json"):
+        if path.is_file():
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+    return {}
+
+
 def find_asset_id(game_root: Path, pmx_path: Path) -> str:
     """Return the newest imported asset of this PMX: by registered path, else by content.
 
@@ -76,7 +94,7 @@ def find_asset_id(game_root: Path, pmx_path: Path) -> str:
     bytes (checked on Hyacine and Firefly), which survives the move.
     """
     data_dir = game_root / "garrysmod" / "data" / "mmd_hotloader"
-    registry = json.loads((data_dir / "sources.local.json").read_text(encoding="utf-8-sig"))
+    registry = import_sources(data_dir)
     want = _norm(pmx_path.resolve())
     candidates = []
     for asset_id, entry in registry.items():

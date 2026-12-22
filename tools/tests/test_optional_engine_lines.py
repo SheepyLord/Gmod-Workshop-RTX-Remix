@@ -73,10 +73,11 @@ def imports(path):
 
 class OptionalEngineLines(unittest.TestCase):
     def test_patches_match_complete_files_and_before_images(self):
-        # The engine-lines patch by its folder: RTX Water's fine-detail patch (GitHub issue 32) applies after it.
-        water_pin = next(p for p in PINS["fixes"]["rtxwater_patches"] if "/engine-lines/" in p)
-        for module, folder, pin in (("rtxwater", WATER, water_pin),
-                                    ("rtxdebug", DEBUG, PINS["rtxdebug"]["patches"][-1])):
+        # The engine-lines patches by their folder: others apply after them, RTX Water's fine-detail patch (GitHub issue
+        # 32) and the debug module's lua-safety (ADR 0454; test_lua_safety.py checks it) the first.
+        water_pin, debug_pin = (next(p for p in patches if "/engine-lines/" in p)
+                                for patches in (PINS["fixes"]["rtxwater_patches"], PINS["rtxdebug"]["patches"]))
+        for module, folder, pin in (("rtxwater", WATER, water_pin), ("rtxdebug", DEBUG, debug_pin)):
             patch = REPO / pin
             self.assertEqual(patch.parent, folder)
             data = patch.read_bytes()

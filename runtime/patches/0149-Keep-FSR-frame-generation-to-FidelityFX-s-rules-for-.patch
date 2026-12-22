@@ -1,0 +1,738 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:29:14 -0700
+Subject: [PATCH 149/151] Keep FSR frame generation to FidelityFX's rules for
+ threads and swap chains
+
+FidelityFX's frame generation contexts are not thread safe, and presenting uses them: the
+submission thread dispatches optical flow and interpolation while the CS thread records the
+next frame's prepare pass in the same context. Switching interpolation on or off also makes
+FidelityFX wait for every queue, on the CS thread without DXVK's submission lock, while other
+threads submit. The contexts are now used only under that lock, which also gives the order the
+SDK asks for: the last frame is presented before the next one is prepared.
+DxvkDevice::waitForIdle ends FidelityFX's presenter threads first, as it does for DLSS-G's.
+
+A change of the resolution with frame generation on hung or crashed the game:
+
+- Commands recorded with the contexts were submitted after the contexts were gone.
+- The base class destroyed FidelityFX's proxy swap chain a second time.
+- SDK 1.1.4 never signals its present semaphore for a frame without interpolation that got no
+  image, and every later wait for its presents hung. Its submissions to the game's queue pass
+  through submitToGameQueue, which adds the missing signal.
+
+A present that failed no longer keeps the swap chain because its size is still right: the next
+frame would have waited for a semaphore already used.
+
+The inputs are described as they are. The depth is an R32 colour image and not a depth target,
+for the FSR upscaler too; depth and motion vectors are in the GENERAL layout; the images to
+present are handed over in the layout FidelityFX reads them in. The picture without its HUD is
+copied to the context's own size and format: FidelityFX refuses a larger one, and then presents an
+image it never wrote.
+
+Nothing turns the feature off under Wine any more: it was measured working with Proton 11, and the
+check that did was only on a path no longer taken.
+---
+ docs/fork-touchpoints.md                      |  30 +-
+ src/d3d9/d3d9_swapchain.cpp                   |  17 +-
+ src/dxvk/dxvk_device.cpp                      |   5 +
+ src/dxvk/rtx_render/rtx_fork_fsr.cpp          |   3 +-
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp | 264 ++++++++++++------
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.h   |  24 +-
+ src/dxvk/rtx_render/rtx_fork_hooks.h          |   5 +
+ 7 files changed, 262 insertions(+), 86 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 04f7380d7..2cbd9e424 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -3092,6 +3092,32 @@ surface.
+ - `src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp/.h` — `DxvkFSRFrameGen` backend
+   and `DxvkFSRFGPresenter`, plus the `isFsrFrameGenEnabled` /
+   `dispatchFsrFrameGeneration` hooks.
++  **Threads and queues.** FidelityFX's frame generation and swapchain contexts are not
++  thread safe, and presenting uses both (SDK 1.1.4,
++  `docs/techniques/super-resolution-interpolation.md`, "Thread safety"). DXVK records on
++  the CS thread and presents on the submission thread, and turning interpolation on or
++  off makes FidelityFX wait for every queue. Outside a present the contexts are therefore
++  used only with the submission lock held (`lockSubmission`): by the prepare pass in
++  `dispatchFsrFrameGeneration`, by the presenter's destructor and by `recreateSwapChain`.
++  That is also the SDK's order. The context keeps the image views and descriptors of two
++  frames, so a frame may be prepared only after the one before it was presented.
++  `idleFsrPresents`, called by `DxvkDevice::waitForIdle`, switches interpolation off until
++  the next prepared frame, because only that joins FidelityFX's own presenter threads,
++  which submit without DXVK.
++  **A new swap chain.** `D3D9SwapChainEx::RecreateSwapChain` submits what was recorded and
++  drains the CS thread, `recreateSwapChain` waits for the GPU, and only then do the
++  contexts go. `m_swapchain` names FidelityFX's proxy while they exist, so it is cleared
++  with them. After a present that failed the swap chain is never kept, whatever its size:
++  that frame used up its semaphores. `submitToGameQueue` completes the one submission
++  SDK 1.1.4 gets wrong (a frame without interpolation that got no image never signals the
++  present semaphore, and later waits for the presents never end).
++  **Inputs** are described as they are: the depth is an R32 colour image, not a depth
++  target, and DXVK keeps depth and motion vectors in GENERAL. The images to present are
++  handed over as `imageLayout()` says. The HUD-less picture is a copy in the context's
++  size and format, because FidelityFX refuses a larger one and then presents an image it
++  never wrote. Under Wine the feature works (measured with Proton 11), so nothing turns it
++  off there any more. (GMod package, GitHub issue 49 and the hangs at a change of the
++  resolution.)
+ - `src/dxvk/rtx_render/rtx_fork_rcas.cpp/.h` — standalone RCAS sharpening pass
+   and the `dispatchRcasSharpening` hook. Owns the shared sharpening option at
+   `rtx.sharpening.sharpness` (deliberately *not* under `rtx.fsr`: it drives the
+@@ -3132,7 +3158,7 @@ surface.
+   *`DxvkContext::isFSRFGEnabled()` — the DXVK-side mirror of `isDLFGEnabled()`, consumed by `d3d9_swapchain.cpp` to decide which presenter to create — is a one-line delegation to `fork_hooks::isFsrFrameGenEnabled(m_device.ptr())`. The predicate folds in device support, so callers never need a separate "supported" check.*
+ 
+ - **`src/dxvk/dxvk_device.cpp` / `dxvk_device.h`** — inline tweak.
+-  *Adds the `imageAcquire` / `fsrPresent` device queues mirroring the adapter-level fields; constructs the `m_fsr`, `m_fsrFrameGen`, `m_rcas` `Active<>` members alongside the existing upscaler members and tears down `m_fsrFrameGen` in `onDestroy`.*
++  *Adds the `imageAcquire` / `fsrPresent` device queues mirroring the adapter-level fields; constructs the `m_fsr`, `m_fsrFrameGen`, `m_rcas` `Active<>` members alongside the existing upscaler members and tears down `m_fsrFrameGen` in `onDestroy`. `waitForIdle()` also calls `fork_hooks::idleFsrPresents()`, beside the wait for the DLSS-G presenter.*
+ 
+ - **`src/dxvk/dxvk_objects.h`** — inline tweak.
+   *Adds `DxvkFSR` / `DxvkFSRFrameGen` / `DxvkRCAS` forward declarations and `metaFSR()` / `metaFSRFrameGen()` / `metaRCAS()` accessors + backing `Active<>` members, following the existing `metaXeSS()` pattern. Forward declarations only — no FFX headers are pulled in here, so the macro-heavy `ffx_api` chain does not reach every translation unit that includes `dxvk_objects.h`.*
+@@ -3166,7 +3192,7 @@ surface.
+   *Adds a protected `Presenter(..., VkSurfaceKHR existingSurface)` constructor overload plus a `releaseSurface()` accessor, so `DxvkFSRFGPresenter` can be constructed from an already-live surface — avoiding `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR` when the swapchain switches presenter type at runtime. Deliberately minimal: this is the deepest layer the fork touches (`src/vulkan/` is base DXVK, not NVIDIA-remix code), and there is no way to express a protected-constructor overload as a one-line hook, so every member added here is permanent hand-merge surface. `takeSurfaceFrom()`, `getSurface()` and `getSwapChain()` were part of the original cherry-pick and are not kept: nothing called them.*
+ 
+ - **`src/d3d9/d3d9_swapchain.cpp` / `d3d9_swapchain.h`** — inline tweak.
+-  *`m_fsrfgPresenter` (a third, mutually-exclusive presenter slot alongside `m_presenter` / `m_dlfgPresenter`) is created/torn down in `CreatePresenter()` based on `isFSRFGEnabled()`; `NeedRecreatePresenter()` and `GetPresenter()` consider all three slots. Surface ownership transfers to the new presenter via `releaseSurface()` plus the protected `Presenter` constructor (see the `vulkan_presenter.*` entry); the single destroy-the-old-surface path sits above the presenter if/else rather than being duplicated in two of its three branches. Adds `GetActivePresenterOrNull()`, a null-tolerant sibling of `GetPresenter()`, because `CreatePresenter()` legitimately runs before any presenter exists and `GetPresenter()` asserts on null — calling it there tripped that assert on startup in `debug` and `debugoptimized` builds.*
++  *`m_fsrfgPresenter` (a third, mutually-exclusive presenter slot alongside `m_presenter` / `m_dlfgPresenter`) is created/torn down in `CreatePresenter()` based on `isFSRFGEnabled()`; `NeedRecreatePresenter()` and `GetPresenter()` consider all three slots. Surface ownership transfers to the new presenter via `releaseSurface()` plus the protected `Presenter` constructor (see the `vulkan_presenter.*` entry); the single destroy-the-old-surface path sits above the presenter if/else rather than being duplicated in two of its three branches. Adds `GetActivePresenterOrNull()`, a null-tolerant sibling of `GetPresenter()`, because `CreatePresenter()` legitimately runs before any presenter exists and `GetPresenter()` asserts on null — calling it there tripped that assert on startup in `debug` and `debugoptimized` builds. With an FSR frame generation presenter, `RecreateSwapChain()` and `CreatePresenter()` submit and drain the recorded work before its contexts go, and `CreateRenderTargetViews()` asks it for the images' layout.*
+ 
+ ---
+ 
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index 5f26489d1..c5cb9daa0 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -1545,6 +1545,13 @@ namespace dxvk {
+     }
+     // NV-DXVK end
+ 
++    // NV-DXVK start: FSR FG (fork) - its contexts go with the swap chain: submit what was recorded with them first
++    if (m_fsrfgPresenter != nullptr) {
++      m_parent->Flush();
++      m_parent->SynchronizeCsThread();
++    }
++    // NV-DXVK end
++
+     m_presentStatus.result = VK_SUCCESS;
+ 
+     vk::PresenterDesc presenterDesc;
+@@ -1575,6 +1582,12 @@ namespace dxvk {
+       m_dlfgPresenter->synchronize();
+     }
+ 
++    // NV-DXVK start: FSR FG (fork) - as in RecreateSwapChain()
++    if (m_fsrfgPresenter != nullptr) {
++      m_parent->Flush();
++    }
++    // NV-DXVK end
++
+     // flush all pending CS work
+     // this ensures any work that relies on the FG presenter is submitted before we
+     // synchronize the submission queue + GPU below
+@@ -1699,7 +1712,9 @@ namespace dxvk {
+     imageInfo.stages      = 0;
+     imageInfo.access      = 0;
+     imageInfo.tiling      = VK_IMAGE_TILING_OPTIMAL;
+-    imageInfo.layout      = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    // NV-DXVK start: FSR FG (fork)
++    imageInfo.layout      = m_fsrfgPresenter != nullptr ? m_fsrfgPresenter->imageLayout() : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    // NV-DXVK end
+     imageInfo.shared      = VK_TRUE;
+ 
+     DxvkImageViewCreateInfo viewInfo;
+diff --git a/src/dxvk/dxvk_device.cpp b/src/dxvk/dxvk_device.cpp
+index 6b2daa5ca..7a87fb327 100644
+--- a/src/dxvk/dxvk_device.cpp
++++ b/src/dxvk/dxvk_device.cpp
+@@ -35,6 +35,7 @@
+ #include "rtx_render/rtx_xess.h"
+ #include "rtx_render/rtx_fork_fsr.h"
+ #include "rtx_render/rtx_fork_fsr_framegen.h"
++#include "rtx_render/rtx_fork_hooks.h"
+ #include "rtx_render/rtx_fork_rcas.h"
+ 
+ #include "rtx_render/rtx_sparse_rendering.h"
+@@ -508,6 +509,10 @@ namespace dxvk {
+     synchronizePresenter();
+     // NV-DXVK end
+ 
++    // NV-DXVK start: FSR FG (fork) - its presenter threads submit as well
++    fork_hooks::idleFsrPresents();
++    // NV-DXVK end
++
+     if (m_vkd->vkDeviceWaitIdle(m_vkd->device()) != VK_SUCCESS)
+       Logger::err("DxvkDevice: waitForIdle: Operation failed");
+     this->unlockSubmission();
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.cpp b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+index cc7a7d9c4..0154605d4 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+@@ -461,7 +461,8 @@ namespace dxvk {
+     ffx::DispatchDescUpscale dispatchDesc{};
+     dispatchDesc.commandList = renderContext->getCommandList()->getCmdBuffer(DxvkCmdBuffer::ExecBuffer);
+     dispatchDesc.color = createFfxResource(colorView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
+-    dispatchDesc.depth = createFfxResource(depthView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_DEPTHTARGET);
++    // Not a depth target: an R32 colour image, of which FidelityFX would make D32 views.
++    dispatchDesc.depth = createFfxResource(depthView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
+     dispatchDesc.motionVectors = createFfxResource(motionView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
+     dispatchDesc.exposure = {}; // Auto-exposure
+     dispatchDesc.reactive = {}; // No reactive mask
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+index e503c5a50..0db73757e 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+@@ -47,6 +47,8 @@
+ #undef FFX_API_ENTRY
+ #define FFX_API_ENTRY
+ 
++#include <array>
++#include <atomic>
+ #include <vector>
+ #include <mutex>
+ #include <map>
+@@ -91,6 +93,9 @@ namespace dxvk {
+     }
+   }
+ 
++  // The path-traced output's format, the frame generation context's and that of the HUD-less copies given to it.
++  static constexpr VkFormat kFrameGenColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
++
+   // Helper to access config
+   static ffx::ConfigureDescFrameGeneration& asFrameGenConfig(void* cfg) {
+     return *reinterpret_cast<ffx::ConfigureDescFrameGeneration*>(cfg);
+@@ -125,6 +130,56 @@ namespace dxvk {
+     return swapInfo;
+   }
+ 
++  // FidelityFX submits to the game's queue through submitToGameQueue(), for the one submission it gets wrong. SDK 1.1.4
++  // counts a frame without interpolation that got no image, because the window had just changed, as sent, but signals only
++  // its replacement buffer for it and not its present semaphore (the last branch of
++  // FrameInterpolationSwapChainVK::queuePresent). Every later wait for its presents then never ends, the one in its own
++  // clean-up included, so the game hung at a change of the resolution. That submission carries no commands and signals
++  // two semaphores, as no other one does. The present semaphore is the one the game's queue is made to wait for after
++  // each frame presented without interpolation; both count the frames sent. Used only by the thread that presents.
++  struct FsrGameQueue {
++    PFN_vkQueueSubmit submit = nullptr;
++    VkQueue queue = VK_NULL_HANDLE;
++    VkSemaphore presentSemaphore = VK_NULL_HANDLE;
++    bool frameWithoutImage = false;
++  };
++  static FsrGameQueue g_fsrGameQueue;
++
++  // The instance whose swap chain is in use, for DxvkDevice::waitForIdle().
++  static std::atomic<DxvkFSRFrameGen*> g_fsrPresenting = nullptr;
++
++  static VkResult submitToGameQueue(uint32_t submitCount, const VkSubmitInfo* pSubmits, VkFence fence) {
++    FsrGameQueue& game = g_fsrGameQueue;
++    const auto* timeline = submitCount == 1 ? static_cast<const VkTimelineSemaphoreSubmitInfo*>(pSubmits->pNext) : nullptr;
++
++    if (timeline != nullptr && timeline->sType == VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO &&
++        pSubmits->commandBufferCount == 0) {
++      if (pSubmits->waitSemaphoreCount == 1 && pSubmits->signalSemaphoreCount == 0) {
++        game.presentSemaphore = pSubmits->pWaitSemaphores[0];
++      } else if (pSubmits->signalSemaphoreCount == 2) {
++        game.frameWithoutImage = true;
++        Logger::info("FSR FG: a frame without interpolation got no swap chain image");
++        const std::array<VkSemaphore, 3> semaphores = {
++          pSubmits->pSignalSemaphores[0], pSubmits->pSignalSemaphores[1], game.presentSemaphore };
++
++        if (semaphores[2] != VK_NULL_HANDLE && semaphores[2] != semaphores[0] && semaphores[2] != semaphores[1]) {
++          const std::array<uint64_t, 3> values = {
++            timeline->pSignalSemaphoreValues[0], timeline->pSignalSemaphoreValues[1], timeline->pSignalSemaphoreValues[1] };
++          VkTimelineSemaphoreSubmitInfo allValues = *timeline;
++          allValues.signalSemaphoreValueCount = uint32_t(values.size());
++          allValues.pSignalSemaphoreValues = values.data();
++          VkSubmitInfo submit = *pSubmits;
++          submit.pNext = &allValues;
++          submit.signalSemaphoreCount = uint32_t(semaphores.size());
++          submit.pSignalSemaphores = semaphores.data();
++          return game.submit(game.queue, 1, &submit, fence);
++        }
++      }
++    }
++
++    return game.submit(game.queue, submitCount, pSubmits, fence);
++  }
++
+   // Static callback for frame generation dispatch  
+   // pUserCtx is the ffx::Context value (void*) for the frame gen context
+   static ffxReturnCode_t frameGenCallback(ffxDispatchDescFrameGeneration* params, void* pUserCtx) {
+@@ -258,7 +313,6 @@ namespace dxvk {
+ 
+     Logger::info("FSR FG: Creating swapchain proxy...");
+       m_asyncWorkloadsSupported = false;
+-    const VkSwapchainKHR originalSwapchain = pSwapchain ? *pSwapchain : VK_NULL_HANDLE;
+ 
+     // Store the swapchain size for use in generationRect
+     m_swapchainSize = { pCreateInfo->imageExtent.width, pCreateInfo->imageExtent.height };
+@@ -438,7 +492,10 @@ namespace dxvk {
+     // Game queue - main graphics queue
+     createSwapChainDesc.gameQueue.queue = gameQueueInfo.queueHandle;
+     createSwapChainDesc.gameQueue.familyIndex = gameQueueInfo.queueFamily;
+-    createSwapChainDesc.gameQueue.submitFunc = nullptr;
++    createSwapChainDesc.gameQueue.submitFunc = submitToGameQueue;
++    g_fsrGameQueue = {};
++    g_fsrGameQueue.submit = m_device->vkd()->vkQueueSubmit;
++    g_fsrGameQueue.queue = gameQueueInfo.queueHandle;
+ 
+     // Async compute queue can be null if async workloads are disabled.
+     createSwapChainDesc.asyncComputeQueue.queue = asyncQueueInfo.queueHandle;
+@@ -459,7 +516,8 @@ namespace dxvk {
+       ", present=", presentQueueInfo.queueFamily,
+       ", imageAcquire=", imageAcquireQueueInfo.queueFamily,
+       ", async=", asyncQueueInfo.queueFamily,
+-      ", asyncEnabled=", asyncQueueInfo.queueHandle != VK_NULL_HANDLE));
++      // The present queue never has graphics (DxvkAdapter), and FidelityFX then does both on the game's queue.
++      "; it composes and interpolates on the game queue"));
+ 
+     // m_swapChainContext is void* which IS ffx::Context (typedef void*)
+     // CreateContext takes a reference to fill in the context handle
+@@ -468,6 +526,8 @@ namespace dxvk {
+     ffx::ReturnCode retCode = ffx::CreateContext(swapChainCtx, nullptr, createSwapChainDesc);
+     if (retCode != ffx::ReturnCode::Ok) {
+       Logger::err(str::format("FSR FG: Failed to create swapchain context: ", static_cast<int>(retCode)));
++      // FidelityFX destroys the swap chain it is to replace, also when it cannot make its own.
++      *pSwapchain = VK_NULL_HANDLE;
+       return;
+     }
+ 
+@@ -477,10 +537,8 @@ namespace dxvk {
+     if (retCode != ffx::ReturnCode::Ok) {
+       Logger::err(str::format("FSR FG: Failed to query replacement functions: ", static_cast<int>(retCode)));
+ 
+-      // Roll back the swapchain handle before destroying the context.
+-      // Without this, the caller may retain a proxy handle that was just destroyed.
+-      if (pSwapchain)
+-        *pSwapchain = originalSwapchain;
++      // The proxy goes with the context, and the swap chain it replaced is gone already.
++      *pSwapchain = VK_NULL_HANDLE;
+ 
+       ffx::DestroyContext(swapChainCtx);
+       m_swapChainContext = nullptr;
+@@ -493,6 +551,7 @@ namespace dxvk {
+ 
+     m_asyncWorkloadsSupported = asyncQueueInfo.queueHandle != VK_NULL_HANDLE;
+     m_swapchainContextCreated = true;
++    g_fsrPresenting = this;
+     Logger::info("FSR FG: Swapchain proxy created successfully");
+   }
+ 
+@@ -590,6 +649,7 @@ namespace dxvk {
+ 
+     if (m_swapchainContextCreated && m_swapChainContext) {
+       ffx::Context& swapChainCtx = *reinterpret_cast<ffx::Context*>(&m_swapChainContext);
++      g_fsrPresenting = nullptr;
+       ffx::DestroyContext(swapChainCtx);
+       m_swapChainContext = nullptr;
+       m_swapchainContextCreated = false;
+@@ -605,9 +665,39 @@ namespace dxvk {
+ 
+     m_initialized = false;
+     m_presentColorSource = nullptr;
++    m_hudless = nullptr;
+     m_preparedForPresent.store(false, std::memory_order_release);
+   }
+ 
++  Rc<DxvkImage> DxvkFSRFrameGen::copyHudless(RtxContext& ctx, const Rc<DxvkImage>& source) {
++    if (source == nullptr || m_displaySize.x == 0 || m_displaySize.y == 0) {
++      return nullptr;
++    }
++
++    if (m_hudless == nullptr || m_hudless->info().extent.width != m_displaySize.x || m_hudless->info().extent.height != m_displaySize.y) {
++      DxvkImageCreateInfo info = {};
++      info.type        = VK_IMAGE_TYPE_2D;
++      info.format      = kFrameGenColorFormat;
++      info.flags       = 0;
++      info.sampleCount = VK_SAMPLE_COUNT_1_BIT;
++      info.extent      = { m_displaySize.x, m_displaySize.y, 1 };
++      info.numLayers   = 1;
++      info.mipLevels   = 1;
++      info.usage       = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
++      info.stages      = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++      info.access      = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
++      info.tiling      = VK_IMAGE_TILING_OPTIMAL;
++      info.layout      = VK_IMAGE_LAYOUT_UNDEFINED;
++      m_hudless = m_device->createImage(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
++                                        DxvkMemoryStats::Category::RTXRenderTarget, "FSR FG HUD-less colour");
++      ctx.changeImageLayout(m_hudless, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);  // the state FFX is told
++    }
++
++    RtxContext::blitImageHelper(&ctx, source, m_hudless,
++      source->info().extent == m_hudless->info().extent ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
++    return m_hudless;
++  }
++
+   void DxvkFSRFrameGen::setFrameGenerationPresentColorSource(const Rc<DxvkImage>& presentColorSource) {
+     m_presentColorSource = presentColorSource;
+   }
+@@ -765,10 +855,14 @@ namespace dxvk {
+     }
+ 
+     // Helper function to create FFX resource from Vulkan image using SDK helper
+-    auto createFfxResource = [](Rc<DxvkImageView> view, uint32_t state, uint32_t additionalUsages = FFX_API_RESOURCE_USAGE_READ_ONLY) -> FfxApiResource {
++    auto createFfxResource = [](Rc<DxvkImageView> view) -> FfxApiResource {
+       if (view == nullptr) {
+         return FfxApiResource({});
+       }
++
++      // As they are, or FidelityFX's barriers name a layout the image does not have: DXVK keeps these in GENERAL.
++      const uint32_t state = view->imageInfo().layout == VK_IMAGE_LAYOUT_GENERAL
++        ? FFX_API_RESOURCE_STATE_GENERIC_READ : FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ;
+       
+       // Build a VkImageCreateInfo from the image info for the SDK helper
+       VkImageCreateInfo createInfo = {};
+@@ -785,7 +879,7 @@ namespace dxvk {
+       createInfo.usage = view->image()->info().usage;
+       createInfo.flags = view->image()->info().flags;
+       
+-      FfxApiResourceDescription desc = ffxApiGetImageResourceDescriptionVK(view->image()->handle(), createInfo, additionalUsages);
++      FfxApiResourceDescription desc = ffxApiGetImageResourceDescriptionVK(view->image()->handle(), createInfo, FFX_API_RESOURCE_USAGE_READ_ONLY);
+       return ffxApiGetResourceVK(reinterpret_cast<void*>(view->image()->handle()), desc, state);
+     };
+ 
+@@ -823,8 +917,9 @@ namespace dxvk {
+     prepareDesc.cameraFar = cameraFar;
+     prepareDesc.cameraFovAngleVertical = fovY;
+     prepareDesc.viewSpaceToMetersFactor = 1.0f;
+-    prepareDesc.depth = createFfxResource(depth, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_DEPTHTARGET);
+-    prepareDesc.motionVectors = createFfxResource(motionVectors, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
++    // Not a depth target: the depth is an R32 colour image, and FidelityFX would make D32 views of it.
++    prepareDesc.depth = createFfxResource(depth);
++    prepareDesc.motionVectors = createFfxResource(motionVectors);
+     // View-model animation frequently violates the single-camera assumption used by FG reprojection.
+     // Reset FG history on those frames to reduce persistent first-person trails.
+     prepareDesc.unused_reset = resetHistory || viewModelActive;
+@@ -863,6 +958,13 @@ namespace dxvk {
+     }
+   }
+ 
++  void DxvkFSRFrameGen::stopPresenterThreads() {
++    if (m_frameGenEnabled && m_swapchain != VK_NULL_HANDLE) {
++      configureFrameGeneration(m_swapchain, m_frameId, false);
++    }
++    waitForPresents();
++  }
++
+   void DxvkFSRFrameGen::waitForPresents() {
+     if (!m_swapchainContextCreated || !m_swapChainContext) {
+       return;
+@@ -931,8 +1033,10 @@ namespace dxvk {
+     Logger::info("FSR FG: Destroying FSR FG Presenter");
+     
+     auto& fsrFrameGen = m_device->getCommon()->metaFSRFrameGen();
++    m_device->lockSubmission();
+     fsrFrameGen.waitForPresents();
+     fsrFrameGen.destroyContexts();
++    m_device->unlockSubmission();
+ 
+     // The proxy swapchain is owned by FFX contexts; clear handle so base presenter
+     // teardown does not try to destroy an already-destroyed swapchain.
+@@ -1003,63 +1107,6 @@ namespace dxvk {
+     Logger::info(str::format("FSR FG: Updated ", imageCount, " image views to use PROXY images"));
+   }
+ 
+-  void DxvkFSRFGPresenter::createFFXContexts() {
+-    Logger::info("FSR FG Presenter: Creating FFX contexts (lazy initialization)");
+-
+-    if (::GetModuleHandleA("winevulkan.dll") != nullptr) {
+-      Logger::warn("FSR FG Presenter: winevulkan detected, disabling FSR FG for this session to avoid present deadlocks");
+-      m_disableFsrFgForSession = true;
+-      m_contextCreated = false;
+-      return;
+-    }
+-    
+-    auto& fsrFrameGen = m_device->getCommon()->metaFSRFrameGen();
+-    
+-    VkPhysicalDevice physDevice = m_device->adapter()->handle();
+-    VkDevice vkDevice = m_device->handle();
+-    // Frame generation source is Remix path-traced final output, which is
+-    // allocated as R16G16B16A16_SFLOAT in resource setup.
+-    VkFormat backBufferFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+-
+-    VkSwapchainCreateInfoKHR swapInfo = buildSwapchainCreateInfoFromPresenter(
+-      m_info,
+-      m_surface,
+-      m_swapchain);
+-
+-    // Wrap swapchain with FFX replacement functions so generated frames can be presented.
+-    fsrFrameGen.createSwapchainProxy(
+-      physDevice,
+-      vkDevice,
+-      &m_swapchain,
+-      &swapInfo);
+-
+-    if (fsrFrameGen.isSwapchainContextCreated()) {
+-      updateSwapchainImagesToProxy(fsrFrameGen, m_info.format.format);
+-    } else {
+-      Logger::warn("FSR FG Presenter: Swapchain proxy unavailable, FG presentation may be disabled");
+-    }
+-    
+-    // Create the frame generation context
+-    fsrFrameGen.createFrameGenContext(
+-      physDevice,
+-      vkDevice,
+-      m_cachedDesc.imageExtent.width,
+-      m_cachedDesc.imageExtent.height,
+-      backBufferFormat);
+-    
+-    if (fsrFrameGen.isInitialized()) {
+-      m_contextCreated = true;
+-      fsrFrameGen.setSwapchain(m_swapchain);
+-      Logger::info(str::format("FSR FG Presenter: FFX contexts created successfully for ",
+-        m_cachedDesc.imageExtent.width, "x", m_cachedDesc.imageExtent.height,
+-        " format=", static_cast<int>(backBufferFormat)));
+-    } else {
+-      Logger::err("FSR FG Presenter: Failed to create FFX contexts");
+-      m_disableFsrFgForSession = true;
+-      m_contextCreated = false;
+-    }
+-  }
+-
+   VkResult DxvkFSRFGPresenter::acquireNextImage(
+     vk::PresenterSync& sync, 
+     uint32_t& index, 
+@@ -1104,11 +1151,10 @@ namespace dxvk {
+     auto& fsrFrameGen = m_device->getCommon()->metaFSRFrameGen();
+     const bool fgEnabled = DxvkFSRFrameGen::enable() && !m_disableFsrFgForSession;
+     
+-    // Lazily create FFX contexts when first enabled.
+-    if (fgEnabled) {
+-      if (!m_contextCreated) {
+-        createFFXContexts();
+-      }
++    // The contexts are made with the swap chain, on the thread that makes it: this frame went to its old images.
++    if (fgEnabled && !m_contextCreated) {
++      m_acquireStatus = VK_ERROR_OUT_OF_DATE_KHR;
++      return m_acquireStatus;
+     }
+ 
+     if (m_contextCreated) {
+@@ -1135,9 +1181,18 @@ namespace dxvk {
+         info.pImageIndices = &m_imageIndex;
+         info.pResults = nullptr;
+ 
++        g_fsrGameQueue.frameWithoutImage = false;
+         VkResult presentResult = replacedPresent(m_device->queues().present.queueHandle, &info);
+-        if (presentResult != VK_SUCCESS && presentResult != VK_SUBOPTIMAL_KHR)
++        // FidelityFX reports a frame without interpolation as presented, also when it got no image.
++        if (presentResult == VK_SUCCESS && g_fsrGameQueue.frameWithoutImage)
++          presentResult = VK_ERROR_OUT_OF_DATE_KHR;
++
++        if (presentResult != VK_SUCCESS && presentResult != VK_SUBOPTIMAL_KHR) {
++          // This frame used up its semaphores and no image is acquired for the next one, so recreateSwapChain() may not
++          // keep this swap chain, even if its size is still right: the GPU would wait for the used semaphore for good.
++          m_acquireStatus = presentResult;
+           return presentResult;
++        }
+ 
+         m_frameIndex = (m_frameIndex + 1) % m_semaphores.size();
+         vk::PresenterSync nextSync = m_semaphores.at(m_frameIndex);
+@@ -1189,8 +1244,12 @@ namespace dxvk {
+       return VK_SUCCESS;
+     }
+     
+-    // Skip if size hasn't changed and we already have valid contexts
+-    if (m_currentExtent.width == desc.imageExtent.width && 
++    // Skip if size hasn't changed and we already have valid contexts, unless a present has failed. A lost device keeps
++    // what it has: nothing can be made on it.
++    const bool usable = m_acquireStatus == VK_SUCCESS || m_acquireStatus == VK_SUBOPTIMAL_KHR ||
++                        m_acquireStatus == VK_NOT_READY || m_acquireStatus == VK_ERROR_DEVICE_LOST;
++    if (usable &&
++        m_currentExtent.width == desc.imageExtent.width && 
+         m_currentExtent.height == desc.imageExtent.height &&
+         m_contextCreated && m_swapchain != VK_NULL_HANDLE) {
+       Logger::info(str::format("FSR FG Presenter: Skipping redundant recreation for ",
+@@ -1204,12 +1263,22 @@ namespace dxvk {
+     
+     auto& fsrFrameGen = m_device->getCommon()->metaFSRFrameGen();
+     
+-    // Wait for any pending presents
+-    fsrFrameGen.waitForPresents();
++    // The GPU is done with every frame that used the contexts, FidelityFX's own presents included. The caller has
++    // submitted what the CS thread recorded with them.
++    m_device->waitForIdle();
+     
+-    // Destroy old FFX contexts - this releases the swapchain proxy
++    // Destroy old FFX contexts - this releases the swapchain proxy. m_swapchain names that proxy, so it is cleared here:
++    // the base class would destroy it a second time. The views and semaphores around it are the base class's.
++    m_device->lockSubmission();
++    if (fsrFrameGen.isSwapchainContextCreated()) {
++      m_swapchain = VK_NULL_HANDLE;
++    }
+     fsrFrameGen.destroyContexts();
++    m_device->unlockSubmission();
+     m_contextCreated = false;
++    if (m_swapchain == VK_NULL_HANDLE) {
++      destroySwapchain();
++    }
+     
+     // Now call base implementation to create a new normal swapchain
+     VkResult result = vk::Presenter::recreateSwapChain(desc);
+@@ -1219,6 +1288,13 @@ namespace dxvk {
+       return result;
+     }
+     
++    // A minimized window has no swap chain, so there is nothing to wrap until it has one again.
++    if (m_swapchain == VK_NULL_HANDLE) {
++      m_currentExtent = { 0, 0 };
++      m_recreatingSwapchain = false;
++      return VK_SUCCESS;
++    }
++
+     // Update display size
+     fsrFrameGen.setDisplaySize({ desc.imageExtent.width, desc.imageExtent.height });
+     
+@@ -1226,7 +1302,7 @@ namespace dxvk {
+     VkPhysicalDevice physDevice = m_device->adapter()->handle();
+     VkDevice vkDevice = m_device->handle();
+     // Keep frame generation context format aligned with path-traced source.
+-    VkFormat backBufferFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
++    VkFormat backBufferFormat = kFrameGenColorFormat;
+ 
+     VkSwapchainCreateInfoKHR swapInfo = buildSwapchainCreateInfoFromPresenter(
+       m_info,
+@@ -1239,6 +1315,14 @@ namespace dxvk {
+       &m_swapchain,
+       &swapInfo);
+ 
++    // FidelityFX took the swap chain and could not replace it: a plain one, for a session without frame generation.
++    if (m_swapchain == VK_NULL_HANDLE) {
++      destroySwapchain();
++      m_disableFsrFgForSession = true;
++      m_recreatingSwapchain = false;
++      return vk::Presenter::recreateSwapChain(desc);
++    }
++
+     if (fsrFrameGen.isSwapchainContextCreated()) {
+       updateSwapchainImagesToProxy(fsrFrameGen, m_info.format.format);
+     }
+@@ -1253,6 +1337,7 @@ namespace dxvk {
+     
+     if (fsrFrameGen.isInitialized()) {
+       m_contextCreated = true;
++      m_disableFsrFgForSession = false;  // or the CS thread enables it and the present disables it, every frame
+       fsrFrameGen.setSwapchain(m_swapchain);
+       m_currentExtent = desc.imageExtent;
+       Logger::info(str::format("FSR FG Presenter: Recreated successfully for ",
+@@ -1298,15 +1383,25 @@ namespace dxvk {
+       RtCamera& camera = ctx.getSceneManager().getCamera();
+       const bool viewModelActive = ctx.getSceneManager().getCameraManager().isCameraValid(CameraType::ViewModel);
+ 
++      if (!fsrFrameGen.isInitialized()) {
++        return;
++      }
++
+       // Note: display size is set by the presenter during swapchain
+       // creation/recreation. It must not be derived from the composite output
+       // size here, since the two differ while upscaling.
+-      fsrFrameGen.setFrameGenerationPresentColorSource(hudLessBackBuffer);
++      fsrFrameGen.setFrameGenerationPresentColorSource(fsrFrameGen.copyHudless(ctx, hudLessBackBuffer));
+ 
+       // prepareFrameGeneration() calls configureFrameGeneration() internally;
+       // AMD's docs require configure before the prepare dispatch. The
+       // interpolation input is supplied through the present-color override
+       // above and consumed via the frame generation callback.
++      //
++      // FidelityFX's contexts are not thread safe, and presenting uses both of them (SDK 1.1.4,
++      // super-resolution-interpolation.md, "Thread safety"). The submission lock gives the order it asks for: the last
++      // frame is presented before this one is prepared, so its views and descriptors are not reused too early. It also
++      // keeps every queue still while configuring waits for all of them, which it does when interpolation goes on or off.
++      device->lockSubmission();
+       fsrFrameGen.prepareFrameGeneration(
+         &ctx,
+         ctx.m_execBarriers,
+@@ -1317,6 +1412,13 @@ namespace dxvk {
+         ctx.m_resetHistory,
+         device->getCurrentFrameId(),
+         GlobalTime::get().deltaTimeMs());
++      device->unlockSubmission();
++    }
++
++    void idleFsrPresents() {
++      if (DxvkFSRFrameGen* presenting = g_fsrPresenting) {
++        presenting->stopPresenterThreads();
++      }
+     }
+ 
+   } // namespace fork_hooks
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+index 252c75691..25ff77c5d 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+@@ -46,6 +46,7 @@ namespace dxvk {
+   class RtCamera;
+   class DxvkImageView;
+   class DxvkFSRFGPresenter;
++  class RtxContext;
+ 
+   namespace vk {
+     struct PresenterDevice;
+@@ -74,6 +75,14 @@ namespace dxvk {
+     
+     void setDisplaySize(uint2 displaySize);
+ 
++    /**
++     * \brief Copies the frame without its UI for the interpolation
++     *
++     * In the frame generation context's own size and format. FidelityFX refuses a picture larger than its context, as
++     * when the game's resolution is larger than the window, and then presents an image it never wrote.
++     */
++    Rc<DxvkImage> copyHudless(RtxContext& ctx, const Rc<DxvkImage>& source);
++
+     /**
+      * \brief Sets explicit presentColor source for frame generation callback dispatch.
+      *
+@@ -112,6 +121,14 @@ namespace dxvk {
+       uint64_t frameId,
+       float deltaTimeMs);
+ 
++    /**
++     * \brief Ends FidelityFX's presenter threads, until the next frame is prepared
++     *
++     * Waiting for its presents does not say that those threads are done with the queues: a present counts as complete
++     * before vkQueuePresentKHR is called for it. Switching interpolation off joins them.
++     */
++    void stopPresenterThreads();
++
+     /**
+      * \brief Wait for all presents to complete
+      * 
+@@ -190,6 +207,7 @@ namespace dxvk {
+     bool m_frameGenEnabled = false;
+     bool m_asyncWorkloadsSupported = false;
+     Rc<DxvkImage> m_presentColorSource = nullptr;
++    Rc<DxvkImage> m_hudless = nullptr;
+     
+     uint2 m_displaySize = { 0, 0 };      // Render resolution (input to upscaler)
+     uint2 m_swapchainSize = { 0, 0 };    // Swapchain/output resolution (for generationRect)
+@@ -241,11 +259,15 @@ namespace dxvk {
+       VkSetPresentConfigNV* presentMetering) override;
+     VkResult recreateSwapChain(const vk::PresenterDesc& desc) override;
+     
++    // The layout in which the images to present are handed over: FidelityFX reads its stand-ins as textures.
++    VkImageLayout imageLayout() const {
++      return m_contextCreated ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    }
++
+     // Override to use FFX SDK's replacement vkGetSwapchainImagesKHR which returns proxy images
+     VkResult getSwapImages(std::vector<VkImage>& images);
+ 
+   private:
+-    void createFFXContexts();
+     void updateSwapchainImagesToProxy(DxvkFSRFrameGen& fsrFrameGen, VkFormat format);
+     
+     DxvkDevice* m_device;
+diff --git a/src/dxvk/rtx_render/rtx_fork_hooks.h b/src/dxvk/rtx_render/rtx_fork_hooks.h
+index 0ad5b035a..817bf18e8 100644
+--- a/src/dxvk/rtx_render/rtx_fork_hooks.h
++++ b/src/dxvk/rtx_render/rtx_fork_hooks.h
+@@ -479,6 +479,11 @@ namespace dxvk {
+     // Implementation in rtx_fork_fsr_framegen.cpp.
+     void dispatchFsrFrameGeneration(RtxContext& ctx, const Rc<DxvkImage>& hudLessBackBuffer);
+ 
++    // Ends FidelityFX's presenter threads until the next prepared frame. Called from
++    // DxvkDevice::waitForIdle, with the submission lock held: vkDeviceWaitIdle allows no other
++    // use of any queue meanwhile, and those threads submit and present by themselves.
++    void idleFsrPresents();
++
+     // Texture mip-bias contribution when FSR is the active upscaler; returns 0
+     // when it is not. Called from Resources::getSampler and
+     // SceneManager::getTotalMipBias / getCalculatedUpscalingMipBias.

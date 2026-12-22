@@ -4,7 +4,8 @@ Unit tests for [`check_repo.py`](../check_repo.py.md). Each test builds a minima
 folder under the repo's `out\tmp` that passes every rule, breaks one rule, and checks that exactly
 that problem is reported: script without a `.md`, module README missing a source file, nested module
 without a README, broken relative link (links in code are ignored), CHANGELOG without `Unreleased`,
-folder missing from `docs/COMPONENTS.md`, and `CLAUDE.md` not importing `AGENTS.md`.
+folder missing from `docs/COMPONENTS.md`, `CLAUDE.md` not importing `AGENTS.md`, and an `AGENTS.md` of 15 KiB
+or more.
 
 The temporary folder is always under `out\tmp`, whatever `TEMP` says (AGENTS.md rule 9; R1-028). A
 test points `tempfile` at a folder that does not exist and checks the fixture still starts there.
@@ -40,3 +41,11 @@ Run from `tools\`: `python -m unittest discover -s tests` (or `tools\test.ps1`).
   contain the name pass.
 - `test_short_and_common_account_names_are_not_looked_for`: `_account_names` drops `runneradmin`, `me`, `dev`
   and keeps a user name and a profile folder of five or more characters.
+- `test_no_text_file_holds_a_steam_account_id` (the security review of 2026-12-21, ADR 0454): each form of an id
+  (`userdata\<digits>` with one, two or no backslash, `[U:1:...]`, `STEAM_...`, 64 bits) fails in a doc, and one in a
+  Lua file under `packages/`, naming the file and line and never the id; placeholders, shorter and longer numbers,
+  test folders and `Workshop Page.txt` pass.
+- `test_this_computers_steam_accounts_are_named_nowhere`: with `_steam_accounts` patched, an account's id as a bare
+  number and its 64-bit id fail in a doc, in a test folder and under `packages/`, without the problem repeating them;
+  longer and shorter numbers and `Workshop Page.txt` pass. `_steam_accounts` takes the folder names in a made-up
+  Steam's `userdata` that are ids, and none without Steam.

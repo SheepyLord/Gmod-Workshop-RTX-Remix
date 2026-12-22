@@ -46,13 +46,18 @@ Decided once when the script runs, from the RTX client module's `loader_update_s
   `nativeloader.loader-update-ignored` (the x86-64 notice sets it for a release a loader does not need, 1.0.5 for a
   whole 1.0.4): no box, nothing installed.
 - Otherwise, with automatic installs on (the default): `loader_update_install()` and the preparing box; off: the offer.
+  They count as off, and the status says why, when the file with the choices is there and does not say what the player
+  chose (`known` false: locked, or not in the module's format), or when the module says nothing about them
+  ([ADR 0454](../../../../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)).
 
 ## Where the choices live
 
 `native-loader/update-choices.json` in the game folder, written only by the RTX client module
 (`loader_update_choose(automatic[, version])`): `{"schema":1,"automatic":true,"declined":["1.1.0"]}`, at most sixteen
 declined versions. No Lua can write outside the game's `data` folder, so neither a server's Lua nor another add-on can
-turn the player's choice back. The loader itself never reads the file; only this script decides.
+turn the player's choice back. The loader itself never reads the file; only this script decides. Without the file the
+choices are the defaults. A file that cannot be read stays as it is, and the console says that a choice was not saved; one
+that was read and is not in this format gives way to the player's next choice.
 
 ## The module's API
 

@@ -5,6 +5,7 @@ The two builds start from the same [historical checkout and dependency notices](
 [rtxdebug-engine-lines.patch](rtxdebug-engine-lines.patch) and checks the source tree
 `46144d532c0f10ad29721d76fc5c4b817c7e3920` and both Premake blobs against pins.json.
 The four historical patches retain their original identities. A separate patch is already applied to the shipped Python tool and its sidecar.
+Since 2026-12-21 the [lua-safety patch](../lua-safety/README.md) follows this one; the delivery in [builds.json](builds.json) has both.
 
 | Complete changed file | Role |
 |---|---|

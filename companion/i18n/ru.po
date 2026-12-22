@@ -821,92 +821,106 @@ msgstr "Содержание"
 msgid "RTX Remix guide"
 msgstr "Руководство по RTX Remix"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
 msgid "RTX Remix is still in this game, but its loader is gone"
 msgstr "RTX Remix всё ещё в этой игре, но его загрузчика больше нет"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
-msgid "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
-msgstr "Нативный загрузчик (bin\\win64\\winmm.dll) был удалён, а файлы RTX Remix остались в этой игре. Без загрузчика RTX Remix не может ни запуститься, ни удалить себя, поэтому его части могут всё ещё отображаться или выглядеть неправильно."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "Нативный загрузчик (winmm.dll и wsock32.dll в bin\\win64) был удалён, а файлы RTX Remix остались в этой игре. Без загрузчика RTX Remix не может ни запуститься, ни удалить себя, поэтому его части могут всё ещё отображаться или выглядеть неправильно."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+msgid "RTX Remix is still in this game, but a file of its loader is missing"
+msgstr "RTX Remix всё ещё в этой игре, но в его загрузчике не хватает файла"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#, c-format
+msgid "The native loader is two files in bin\\win64, winmm.dll and wsock32.dll, and %s is missing. Without it, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
+msgstr "Нативный загрузчик состоит из двух файлов в bin\\win64, winmm.dll и wsock32.dll, но файла %s нет. Без него RTX Remix не может ни запуститься, ни удалить себя, поэтому его части могут всё ещё отображаться или выглядеть неправильно."
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
 #, c-format
 msgid "It could not remove itself now: %s."
 msgstr "Сейчас он не смог удалить себя: %s."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:54
 msgid "Recommended: put the native loader back"
 msgstr "Рекомендуется: верните нативный загрузчик на место"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
-msgid "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."
-msgstr "1. Скачайте winmm.dll из последнего выпуска (Открыть страницу выпуска) и положите его в GarrysMod\\bin\\win64."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:55
+msgid "1. Download the loader's zip from the latest release (Open the release page) and put both winmm.dll and wsock32.dll from it into GarrysMod\\bin\\win64."
+msgstr "1. Скачайте zip-архив загрузчика из последнего выпуска (Открыть страницу выпуска) и положите из него оба файла, winmm.dll и wsock32.dll, в GarrysMod\\bin\\win64."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:56
 msgid "2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again."
 msgstr "2. Чтобы оставить RTX Remix: не отписывайтесь от него в Workshop и запустите Garry's Mod. RTX снова работает."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
-msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll."
-msgstr "3. Чтобы удалить RTX Remix: отпишитесь от него, запустите Garry's Mod один раз и выйдите. Загрузчик удалит всё, что установил, и вернёт ваши собственные файлы. Затем удалите GarrysMod\\bin\\win64\\winmm.dll."
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:57
+msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete winmm.dll and wsock32.dll from GarrysMod\\bin\\win64."
+msgstr "3. Чтобы удалить RTX Remix: отпишитесь от него, запустите Garry's Mod один раз и выйдите. Загрузчик удалит всё, что установил, и вернёт ваши собственные файлы. Затем удалите winmm.dll и wsock32.dll из GarrysMod\\bin\\win64."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:58
 msgid "Or remove it by hand, with Garry's Mod closed"
 msgstr "Или удалите его вручную, закрыв Garry's Mod"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:59
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\addons: %s"
 msgstr "Удалите эти папки из GarrysMod\\garrysmod\\addons: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:60
 #, c-format
 msgid "Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s"
 msgstr "Удалите эти файлы из GarrysMod\\garrysmod\\lua\\bin: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:61
 #, c-format
 msgid "Delete these folders from GarrysMod\\rtx-remix\\mods: %s"
 msgstr "Удалите эти папки из GarrysMod\\rtx-remix\\mods: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:62
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\data: %s"
 msgstr "Удалите эти папки из GarrysMod\\garrysmod\\data: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:63
 #, c-format
 msgid "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s"
 msgstr "Запись загрузчика о том, что он установил, пропала. Удалите папки RTX Remix из GarrysMod\\garrysmod\\addons (nativeloader, remixbinary и другие, которые он добавил), его файлы из GarrysMod\\garrysmod\\lua\\bin и его моды из GarrysMod\\rtx-remix\\mods; их перечисляют шаги удаления на GitHub: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:64
+#, c-format
+msgid "Delete the loader's other file from GarrysMod\\bin\\win64: %s"
+msgstr "Удалите второй файл загрузчика из GarrysMod\\bin\\win64: %s"
+
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:65
 msgid "Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first."
 msgstr "Наконец, удалите GarrysMod\\native-loader. Ваши собственные файлы, которые загрузчик убрал в сторону, лежат в его папке backup: сначала заберите то, что вам нужно."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:66
 msgid "If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console."
 msgstr "Если после перезапуска что-то всё ещё выглядит иначе (нет 3D-скайбокса, плоское освещение), выполните r_3dsky 1 и mat_specular 1 в консоли."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:67
 msgid "Open the release page"
 msgstr "Открыть страницу выпуска"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:68
 msgid "Copy these steps"
 msgstr "Скопировать эти шаги"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:69
 msgid "Copied"
 msgstr "Скопировано"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:70
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:34
 #: nativeloader/lua/nativeloader/menu/multiplayer_notice.lua:16
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:34
 msgid "Don't show this again"
 msgstr "Больше не показывать"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:71
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:271
 msgid "Close"
 msgstr "Закрыть"
@@ -1344,7 +1358,7 @@ msgstr "Подготовка PBR-материалов импортированн
 msgid "PBR materials for imported characters are ready."
 msgstr "PBR-материалы импортированных персонажей готовы."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:61
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:64
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1354,7 +1368,7 @@ msgstr ""
 "RTX Remix > Настройки Remix, или Alt+X:\n"
 "Выберите Апскейлер: DLSS; Генерация кадров: DLSS-G."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:66
 msgid ""
 "Upscaling and frame generation are off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1364,7 +1378,7 @@ msgstr ""
 "RTX Remix > Настройки Remix, или Alt+X:\n"
 "Выберите Апскейлер: DLSS; Генерация кадров: FSR 3."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:65
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
 msgid ""
 "Upscaling is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1374,7 +1388,7 @@ msgstr ""
 "RTX Remix > Настройки Remix, или Alt+X:\n"
 "Выберите Апскейлер: DLSS."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:68
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:71
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1384,7 +1398,7 @@ msgstr ""
 "RTX Remix > Настройки Remix, или Alt+X:\n"
 "Выберите Генерация кадров: DLSS-G."
 
-#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:70
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:73
 msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
@@ -1968,31 +1982,31 @@ msgstr "Не удалось начать «Редактировать кости
 msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
 msgstr "Не удалось начать «Редактировать кости»: занято %d из 8192 сетевых сущностей игры. Причина — в консоли."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
-msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
-msgstr "RTX Remix удалён из этой игры, потому что его загрузчика (bin/win64/winmm.dll) больше нет. Перезапустите Garry's Mod, чтобы завершить удаление."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
-msgid "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
-msgstr "RTX Remix частично удалён из этой игры, потому что его загрузчика (bin/win64/winmm.dll) больше нет. Перезапустите Garry's Mod; в консоли указано, что осталось."
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
+msgid "RTX Remix was removed from this game because its loader is gone. Restart Garry's Mod to finish."
+msgstr "RTX Remix удалён из этой игры, потому что его загрузчика больше нет. Перезапустите Garry's Mod, чтобы завершить удаление."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
+msgid "RTX Remix was partly removed from this game because its loader is gone. Restart Garry's Mod; the console lists what stayed."
+msgstr "RTX Remix частично удалён из этой игры, потому что его загрузчика больше нет. Перезапустите Garry's Mod; в консоли указано, что осталось."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
 msgid "RTX Remix was removed from this game"
 msgstr "RTX Remix удалён из этой игры"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
-msgstr "Нативного загрузчика (bin\\win64\\winmm.dll) больше нет, поэтому RTX Remix удалил себя из этой игры. Перезапустите Garry's Mod, чтобы завершить удаление."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:30
-msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
-msgstr "Нативного загрузчика (bin\\win64\\winmm.dll) больше нет, поэтому RTX Remix удалил себя из этой игры, но некоторые файлы остались; их перечисляет консоль. Перезапустите Garry's Mod."
-
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
-msgid "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
-msgstr "Чтобы снова использовать RTX Remix, верните winmm.dll в GarrysMod\\bin\\win64 и подпишитесь на RTX Remix в Workshop."
-
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
+msgstr "Нативного загрузчика (winmm.dll и wsock32.dll в bin\\win64) больше нет, поэтому RTX Remix удалил себя из этой игры. Перезапустите Garry's Mod, чтобы завершить удаление."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:33
+msgid "The native loader (winmm.dll and wsock32.dll in bin\\win64) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
+msgstr "Нативного загрузчика (winmm.dll и wsock32.dll в bin\\win64) больше нет, поэтому RTX Remix удалил себя из этой игры, но некоторые файлы остались; их перечисляет консоль. Перезапустите Garry's Mod."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:34
+msgid "To use RTX Remix again, put both winmm.dll and wsock32.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
+msgstr "Чтобы снова использовать RTX Remix, верните оба файла, winmm.dll и wsock32.dll, в GarrysMod\\bin\\win64 и подпишитесь на RTX Remix в Workshop."
+
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:35
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
 #: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
@@ -2299,8 +2313,8 @@ msgid "Ice halo"
 msgstr "Ледяное гало"
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:48
-msgid "Brightens the ring around the Sun or Moon where light meets ice crystals."
-msgstr "Делает ярче кольцо вокруг Солнца или Луны там, где свет встречает кристаллы льда."
+msgid "How strongly this look's cirrus draws its halos: the rings around the Sun or Moon, sun dogs and arcs. 0 removes them."
+msgstr "Насколько ярко перистые облака этого облика рисуют гало: кольца вокруг Солнца или Луны, ложные солнца и дуги. 0 убирает их."
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:50
 msgid "Wind"
@@ -2467,82 +2481,90 @@ msgid "Scales the bow in sunlit rain. It fades as the air dries."
 msgstr "Регулирует яркость радуги в освещённом солнцем дожде. По мере высыхания воздуха она гаснет."
 
 #: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Halos and sun dogs"
+msgstr "Гало и ложные солнца"
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+msgid "Scales the rings, sun dogs and arcs that ice crystals in high cloud draw around the Sun and Moon. 1 is natural, 0 turns them off."
+msgstr "Яркость колец, ложных солнц и дуг, которые кристаллы льда в высоких облаках рисуют вокруг Солнца и Луны. 1 — естественная сила, 0 отключает их."
+
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Night brightness"
 msgstr "Яркость ночи"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:81
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
 msgid "Each extra stop doubles natural night light. The default is 10 stops."
 msgstr "Каждая дополнительная ступень удваивает естественное ночное освещение. По умолчанию — 10 ступеней."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Moonlight"
 msgstr "Лунный свет"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:82
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
 msgid "Adds or removes stops of moonlight on clouds and the ground."
 msgstr "Усиливает или ослабляет по ступеням лунный свет на облаках и земле."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Starlight"
 msgstr "Свет звёзд"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:83
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
 msgid "Adds or removes stops of light from the stars and the Milky Way."
 msgstr "Усиливает или ослабляет по ступеням свет звёзд и Млечного Пути."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Star twinkle"
 msgstr "Мерцание звёзд"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:84
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
 msgid "Stars near the horizon twinkle most. At 0 they stay steady."
 msgstr "Сильнее всего мерцают звёзды у горизонта. При 0 их свет ровный."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "Cloud shadows"
 msgstr "Тени облаков"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:85
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
 msgid "At 1 clouds shade the ground and air fully. At 0 their shadows disappear."
 msgstr "При 1 облака полностью затеняют землю и воздух под собой, при 0 их тени исчезают."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Ground colour"
 msgstr "Цвет земли"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:86
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
 msgid "Colours the land the sky draws below the horizon, past a map's edge and through windows. The default is close to the sky near the horizon."
 msgstr "Цвет земли, которую небо рисует ниже горизонта: за краем карты и за окнами. По умолчанию он близок к цвету неба у горизонта."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Mist on the map"
 msgstr "Дымка на карте"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:87
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
 msgid "Choose Enhanced mist, Remix fog near you, or Off to clear mist from the map while keeping haze in the sky."
 msgstr "Выберите улучшенную дымку или туман Remix вблизи. При выборе «Выкл.» туман исчезает с карты, а дымка в небе остаётся."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lamp glow in mist"
 msgstr "Свечение ламп в дымке"
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:88
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:89
 msgid "Lets lamps light Enhanced mist. Expect longer frame times near many lamps or with the flashlight on."
 msgstr "Позволяет лампам освещать улучшенную дымку. Отрисовка кадра занимает больше времени вблизи множества ламп или при включённом фонарике."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:252
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:254
 msgid "Invalid look. Check the file version, setting names and ranges."
 msgstr "Неверный облик неба. Проверьте версию файла, имена настроек и диапазоны значений."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:274
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:276
 msgid "Use 1 to 32 letters, digits, hyphens or underscores. Choose a name that Windows can use for a file."
 msgstr "Используйте от 1 до 32 латинских букв, цифр, дефисов или знаков подчёркивания. Имя должно подходить для файла Windows."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:275
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:277
 msgid "The look file could not be written or removed."
 msgstr "Не удалось записать или удалить файл облика неба."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:315
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:317
 msgid "A look with that name already exists."
 msgstr "Облик неба с таким именем уже существует."
 

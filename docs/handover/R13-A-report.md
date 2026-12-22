@@ -267,7 +267,7 @@ they are in the ready set (`map2-idle` 0.27 GB of game textures in every build).
 
 ## Steam Cloud carries a PoC session's settings to the field
 
-GMod keeps `cfg/config.cfg` in Steam Cloud (`C:\Program Files (x86)\Steam\userdata\322575385\4000\remote\cfg\config.cfg`).
+GMod keeps `cfg/config.cfg` in Steam Cloud (`C:\Program Files (x86)\Steam\userdata\<account A>\4000\remote\cfg\config.cfg`).
 A game takes the cloud copy at start (it rewrote the PoC's local `config.cfg` within seconds of the
 launch, run 13) and writes its own settings back at its quit. So the driver's restore of the PoC's
 local `config.cfg` never reached the cloud: a player model chosen in run 08 was the player's model at

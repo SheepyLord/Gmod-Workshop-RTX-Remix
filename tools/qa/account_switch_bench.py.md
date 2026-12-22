@@ -16,7 +16,7 @@ count file reads and writes whether or not the cache served them), and, from bui
 (read back to check SHA-256) and `unpacked_bytes` (unpacked from packages) from its JSON report.
 
 ```powershell
-python -I tools\qa\account_switch_bench.py --work K:\nl\acctswitch --nlctl old=<main checkout>\out\build\win64-release\loader\cli\nlctl.exe --nlctl new=out\build\win64-release\loader\cli\nlctl.exe --packs 4 --pack-mb 1024 --files 1024
+python -I tools\qa\account_switch_bench.py --work <overflow>\nl\acctswitch --nlctl old=<main checkout>\out\build\win64-release\loader\cli\nlctl.exe --nlctl new=out\build\win64-release\loader\cli\nlctl.exe --packs 4 --pack-mb 1024 --files 1024
 ```
 
 | Option | Default | What |

@@ -11,7 +11,9 @@ never pull in an unrelated default along island borders.
 `apply_regions` then reclassifies parts of a sheet by rules: classes (`within`), a UV rectangle, HSV
 ranges, whole UV islands and, since 2026-11-17, a greyscale `mask` image in the sheet's UV space
 (`rule_mask`; its path expanded by `rule_mask_path`, `%USERPROFILE%` and `~` included) for paint that no
-colour range separates from its neighbours (tool README, "Region rules").
+colour range separates from its neighbours (tool README, "Region rules"). Each rule's selection is opened
+once against speckle; `"open": false` (2026-12-02) skips that, for thin painted trims and exact island masks,
+which the opening erased under 3 texels wide.
 
 Part of the `mmd-remix-pbr` skill ([SKILL.md](../../SKILL.md)); the full method and every option are in [tool/README.md](../../tool/README.md).
 

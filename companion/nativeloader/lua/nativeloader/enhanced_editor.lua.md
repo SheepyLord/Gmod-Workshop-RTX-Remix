@@ -19,6 +19,12 @@ three linear values from 0 to 1, sent as the runtime's `rtx.atmosphere.numos.gro
 below the horizon past a map's edge and through windows. It defaults to 0.16, 0.21, 0.28, close to the sky near
 the horizon ([ADR 0302](../../../../docs/decisions/0302-the-enhanced-ground-has-its-own-colour.md)).
 
+**Halos and sun dogs** (`nativeloader_sky_style_ice_halos_strength`) scales the halos that the sky's high ice cloud
+draws round the Sun and the Moon, from 0 (off) to 2, 1 by default. It is sent as the runtime's
+`rtx.atmosphere.numos.iceHalos.strength` and multiplied there by the look's own **Ice halo** (0 to 3), which was the
+library's ring strength before runtime patch 0148
+([ADR 0446](../../../../docs/decisions/0446-ice-halos-in-the-enhanced-sky.md)).
+
 **Haze darkness** (`nativeloader_sky_look_mie_absorption`) sits after Haze density in Air. The slider runs from
 0 to 3 in multiples of NUMOS's absorption. The convar and look hold the three equal coefficients per kilometre.
 At 0.1 the coefficients are each 0.00044, at 1 they are 0.0044, and at 3 they are 0.0132.

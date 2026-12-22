@@ -24,10 +24,16 @@ inline constexpr std::size_t kMaxDeclined = 16;
 struct Choices {
   bool automatic = true;
   std::vector<std::string> declined;
+  // What stands behind them. Without a file they are the defaults, and known. A file that is there and holds something
+  // else than this module's own format (foreign), or that cannot be read, does not say what the player chose: it is no
+  // consent (automatic is false then, and the menu's box offers Install; ADR 0454).
+  enum class Source { known, foreign, unreadable } source = Source::known;
 };
-Choices parse_choices(std::string_view text) noexcept;  // a missing, unreadable or foreign file: the defaults
+Choices parse_choices(std::string_view text) noexcept;  // anything but this module's own format: foreign
 std::string encode_choices(const Choices& choices);
-Choices load_choices(const std::filesystem::path& root) noexcept;
+Choices load_choices(const std::filesystem::path& root) noexcept;  // the defaults only when there is no file
+// Writes a choice the player made, over a foreign text too. False when nothing was written: no loader's folder, a file
+// that is there and cannot be read, which stays as it is, or an error.
 bool save_choices(const std::filesystem::path& root, const Choices& choices) noexcept;
 bool declined(const Choices& choices, std::string_view version) noexcept;
 

@@ -2,6 +2,8 @@
 #include "nl/fs.h"
 #include "nl_test.h"
 
+#include <windows.h>
+
 namespace au = nl::client::auto_update;
 
 namespace {
@@ -15,13 +17,21 @@ constexpr auto kCaps = "[\"signed-render-recipes\",\"self-update\"]";
 constexpr auto kOffer = "{\"version\":\"1.1.0\",\"source\":\"package\"}";
 }  // namespace
 
-TEST_CASE("loader auto-update: the player's choices read back as written, and anything else is the default") {
-  REQUIRE(au::parse_choices("").automatic);
-  REQUIRE(au::parse_choices("not json").automatic);
-  REQUIRE(au::parse_choices("{\"schema\":2,\"automatic\":false}").automatic);  // a foreign file: the defaults
-  REQUIRE(au::parse_choices("[1,2]").declined.empty());
+TEST_CASE("loader auto-update: the player's choices read back as written, and anything else is no consent") {
+  for (const char* text : {"", "not json", "[1,2]", "null", "{}", "{\"schema\":2,\"automatic\":true}", "{\"schema\":1}",
+                           "{\"schema\":1,\"automatic\":\"yes\"}", "{\"schema\":1,\"automatic\":true",
+                           "{\"schema\":1,\"automatic\":true,\"declined\":7}"}) {
+    const auto foreign = au::parse_choices(text);
+    REQUIRE(!foreign.automatic);
+    REQUIRE((foreign.source == au::Choices::Source::foreign));
+    REQUIRE(foreign.declined.empty());
+  }
+  const auto on = au::parse_choices("{\"schema\":1,\"automatic\":true}");
+  REQUIRE(on.automatic);
+  REQUIRE((on.source == au::Choices::Source::known));
   const auto off = au::parse_choices("{\"schema\":1,\"automatic\":false,\"declined\":[\"1.1.0\",\"x\",\"1.1.0\",7,\"2.0.0\"]}");
   REQUIRE(!off.automatic);
+  REQUIRE((off.source == au::Choices::Source::known));
   REQUIRE((off.declined == std::vector<std::string>{"1.1.0", "2.0.0"}));  // valid versions, once each
   REQUIRE(au::declined(off, "2.0.0"));
   REQUIRE(!au::declined(off, "1.0.5"));
@@ -45,6 +55,51 @@ TEST_CASE("loader auto-update: choices are kept beside the loader's own files, n
   const auto back = au::load_choices(root);
   REQUIRE(!back.automatic);
   REQUIRE((back.declined == std::vector<std::string>{"1.1.0"}));
+}
+
+TEST_CASE("loader auto-update: a choices file that does not say what the player chose is no consent") {
+  using Source = au::Choices::Source;
+  const auto root = nl::test::scratch_dir("auto-update-unreadable");
+  std::filesystem::create_directories(root / L"native-loader");
+  const auto file = root / L"native-loader" / L"update-choices.json";
+  REQUIRE(au::load_choices(root).automatic);  // no file: the default
+  au::Choices on;
+  // Read, and not this module's format (half written, or a later one's): nothing installs by itself. The player's next
+  // choice takes its place, or the box could never keep one again.
+  for (const std::string& text : {std::string("{\"schema\":1,\"autom"), std::string("{\"schema\":2,\"automatic\":true}"),
+                                  std::string()}) {
+    nl::fs::write_atomic(nl::fs::win32(), file, text);
+    auto loaded = au::load_choices(root);
+    REQUIRE(!loaded.automatic);
+    REQUIRE((loaded.source == Source::foreign));
+    REQUIRE(nl::fs::read_file(file, 8192) == text);  // reading changes nothing
+    loaded.declined.push_back("1.1.0");
+    REQUIRE(au::save_choices(root, loaded));
+    const auto back = au::load_choices(root);
+    REQUIRE((back.source == Source::known));
+    REQUIRE(!back.automatic);
+    REQUIRE((back.declined == std::vector<std::string>{"1.1.0"}));
+  }
+  // There, and not readable: no consent either, and it stays as it is whatever the player chooses. Too large to be ours,
+  // held by another program, a folder of that name.
+  const std::string large = "{\"schema\":1,\"automatic\":true}" + std::string(5000, ' ');
+  nl::fs::write_atomic(nl::fs::win32(), file, large);
+  REQUIRE(!au::load_choices(root).automatic);
+  REQUIRE((au::load_choices(root).source == Source::unreadable));
+  REQUIRE(!au::save_choices(root, on));
+  REQUIRE(nl::fs::read_file(file, 8192) == large);
+  std::filesystem::remove(file);
+  REQUIRE(au::save_choices(root, on));
+  const HANDLE held = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(held != INVALID_HANDLE_VALUE);
+  REQUIRE(!au::load_choices(root).automatic);
+  REQUIRE(!au::save_choices(root, on));
+  CloseHandle(held);
+  REQUIRE(au::load_choices(root).automatic);  // readable again: what the player had chosen
+  std::filesystem::remove(file);
+  std::filesystem::create_directory(file);
+  REQUIRE(!au::load_choices(root).automatic);
+  REQUIRE(!au::save_choices(root, on));
 }
 
 TEST_CASE("loader auto-update: only this start's active, self-updating loader of a known version takes part") {

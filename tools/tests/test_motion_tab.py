@@ -88,6 +88,31 @@ class MotionTabTests(unittest.TestCase):
         # ADR 0435 (the user's request of 2026-12-20): start the dance replay at a frame.
         self.run_lua('debug_replay')
 
+    def test_a_players_music_from_the_music_folder(self):
+        # ADR 0449 (the user's request of 2026-12-21): music the player puts in data/, chosen in the add-on's window.
+        self.run_lua('music_folder')
+
+    # The review of ADR 0449 (2026-12-21), on a mock whose channels hold the file they play and whose file functions take
+    # the names the game's do.
+
+    def test_the_music_windows_controls(self):
+        # Closing Windows' file dialog left every button off; the reason of a refusal was cut off.
+        self.run_lua('music_window')
+
+    def test_the_copies_of_a_players_music(self):
+        # A held copy, another dance's copy, a file the player put there, a list that cannot be read.
+        self.run_lua('music_copies')
+
+    def test_a_choice_after_the_song_has_ended(self):
+        self.run_lua('music_over')
+
+    def test_a_file_that_left_the_music_folder(self):
+        self.run_lua('music_left')
+
+    def test_the_names_of_music_files(self):
+        # Names as Windows gives them in any code page, two dots, files the game cannot play or that are still written.
+        self.run_lua('music_names')
+
     def test_the_actors_tags_are_drawn_on_the_screen(self):
         # The lead's finding of 2026-12-20: drawn in the world, a tag's corner texture ended path tracing for the frame.
         self.run_lua('actor_tags')

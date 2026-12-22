@@ -3,12 +3,12 @@
 Shows a spawned model's hidden parts, runs `rpai hashes`, then hides exactly those parts again and
 checks the visibility matches what it was. Remix reports a texture's hash only once the game has drawn
 it, so hidden parts (outfit layers, toggled accessories) keep **predicted** hashes, which are often
-wrong (the first Firefly layer's predictions for the bunny suit, ears, beads and heels all were, so
-those parts never got their PBR; 2026-11-06).
+wrong (one layer's predictions for every hidden part were, so those parts never got their PBR;
+2026-11-06).
 
 ```powershell
-& $py reveal_hashes.py --game-root H:\SteamLibrary\steamapps\common\GarrysMod 32c908bc 76 "<pmx>"
-& $py reveal_hashes.py 19c0edc5 83 "<pmx>" --asset 19c0edc5     # options after the PMX go to rpai hashes
+& $py reveal_hashes.py --game-root <game> <id8> 76 "<pmx>"
+& $py reveal_hashes.py <id8> 83 "<pmx>" --asset <id8>     # options after the PMX go to rpai hashes
 ```
 
 | Argument | Meaning |
@@ -40,9 +40,4 @@ the scene, nor beside another session's capture.
 0 done and the visibility restored exactly; 1 the visibility differs afterwards, `rpai hashes` failed,
 or the game did not answer (the error is printed); 2 bad command line.
 
-## Provenance
-
-Written for this user by Claude in the Firefly remake session (2026-11-06) in the installed copy of this
-skill, with that machine's paths fixed in it; copied into the repository on 2026-11-08 with the paths
-taken from `--game-root`, `RPAI_HOME` and the script's own folder, an argument parser and exit codes.
-Run with the rpai venv's Python. Part of the `mmd-remix-pbr` skill ([SKILL.md](../SKILL.md)).
+Written for this user by Claude (2026-11-06). Run with the rpai venv's Python. Part of the `mmd-remix-pbr` skill ([SKILL.md](../SKILL.md)).

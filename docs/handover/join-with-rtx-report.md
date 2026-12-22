@@ -134,7 +134,7 @@ both belong to the upload, which is the coordinating session's.
 - The PoC's `native-loader/config.json`, `cfg/client.vdf` and `cfg/server.vdf` and the K: copy's `cfg` files are back
   byte-exact from `out/rj/backup/`. The PoC's config names the `qi3` package again, as it did before this session; its
   deployed generation (101) is now the test package of run 3, which its next start replaces with whatever its config
-  names. The test package stays at `K:\nl\rj\pkg\` until the merge.
+  names. The test package stays at `<overflow>\nl\rj\pkg\` until the merge.
 - The loader was uninstalled from the K: copy (`poc_session.py uninstall` with its two depot manifests: 2,878 files
   verified, none missing or changed, `autoexec.cfg` the user's as before), its `native-loader` folder is the 61 files
   it held before, and its Lua cache (`garrysmod/cache/lua`) the 505 files it held before: the 43 that run 3 downloaded

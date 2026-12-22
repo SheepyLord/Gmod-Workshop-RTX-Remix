@@ -138,22 +138,32 @@ bool known_loader(std::string_view version) noexcept {
   return std::find(std::begin(kKnownLoaders), std::end(kKnownLoaders), version) != std::end(kKnownLoaders);
 }
 
+namespace {
+Choices no_consent(Choices::Source source) noexcept {
+  Choices choices;
+  choices.automatic = false;
+  choices.source = source;
+  return choices;
+}
+}  // namespace
+
 Choices parse_choices(std::string_view source) noexcept {
   Choices choices;
   try {
     const auto data = json::parse(source, {4096, 4, 64, 64});
-    if (!data.is_object()) return {};
-    const auto* schema = data.find("schema");
-    if (!schema || !schema->is_number() || schema->as_int() != 1) return {};
-    if (const auto* automatic = data.find("automatic"); automatic && automatic->is_bool())
-      choices.automatic = automatic->as_bool();
-    if (const auto* list = data.find("declined"); list && list->is_array())
+    const auto* schema = data.is_object() ? data.find("schema") : nullptr;
+    if (!schema || !schema->is_number() || schema->as_int() != 1) return no_consent(Choices::Source::foreign);
+    const auto* automatic = data.find("automatic");
+    const auto* list = data.find("declined");
+    if (!automatic || !automatic->is_bool() || (list && !list->is_array())) return no_consent(Choices::Source::foreign);
+    choices.automatic = automatic->as_bool();
+    if (list)
       for (const auto& item : list->as_array())
         if (item.is_string() && u::valid_version(item.as_string()) && !declined(choices, item.as_string()) &&
             choices.declined.size() < kMaxDeclined)
           choices.declined.push_back(item.as_string());
   } catch (...) {
-    return {};
+    return no_consent(Choices::Source::foreign);
   }
   return choices;
 }
@@ -172,12 +182,13 @@ Choices load_choices(const std::filesystem::path& root) noexcept {
     fs::refuse_links(root, kChoicesPath);
     return parse_choices(fs::read_file(fs::join(root, kChoicesPath), 4096));
   } catch (...) {
-    return {};
+    return no_consent(Choices::Source::unreadable);
   }
 }
 bool save_choices(const std::filesystem::path& root, const Choices& choices) noexcept {
   try {
     if (!fs::stat(fs::join(root, "native-loader")).exists) return false;
+    if (load_choices(root).source == Choices::Source::unreadable) return false;
     fs::refuse_links(root, kChoicesPath);
     fs::write_atomic(fs::win32(), fs::join(root, kChoicesPath), encode_choices(choices));
     return true;

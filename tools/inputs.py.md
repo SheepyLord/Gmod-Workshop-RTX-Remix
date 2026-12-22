@@ -14,6 +14,9 @@ python tools\inputs.py origins [--part NAME ...] [--fix]
 python tools\inputs.py list
 ```
 
+It also runs with `python -I`, as GitHub's package workflow and
+[`ci/build_hotloader.ps1`](ci/build_hotloader.ps1.md) start it.
+
 ## The index
 
 `packages\<part>\files.json`, schema 1: `part`, `origins` (per target prefix: `source`, its `git`

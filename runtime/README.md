@@ -1,10 +1,84 @@
 # runtime/
 
+What the shipped `d3d9.dll` holds is recorded in [`base.json`](base.json) `packaged`: its SHA-256 and every patch and
+build input it was made from. The sections below are dated notes, the newest first: "staged", "pending" or "not
+imported" in one says how things stood that day. To change the runtime, read
+[Changing the runtime](#changing-the-runtime).
+
+## Shaders with the same SPIR-V stored once (0151)
+
+The size review of 2026-12-21 ([ADR 0456](../docs/decisions/0456-shaders-with-the-same-spir-v-stored-once.md)).
+[**0151**](patches/0151-Store-shaders-with-the-same-SPIR-V-once-in-the-DLL.patch) (`99fc5115e` on the fork's
+`claude/main-0149`): `scripts-common/shader_xxd.py` names each generated array after the SHA-256 of its contents, as an
+inline variable, and the shader's own name refers to it, so the linker keeps one copy: 228 of 728 shaders were stored
+again, 101 MB of `d3d9.dll`. Read from both DLLs' machine code and symbols, all 727 shader names in use give the same
+bytes as before. The fork's `test_shader_header_sharing` does not compile with headers from the old writer.
+`compile_shaders.py` writes every header again when the writer changes.
+[Gate test](../tools/tests/test_runtime_shared_shaders.py.md).
+
+## What a mod's files and a script's values may reach (0150)
+
+A finding of the review of 2026-12-21 ([ADR 0455](../docs/decisions/0455-a-mods-files-name-no-other-computer.md)).
+[**0150**](patches/0150-Refuse-other-computers-in-a-mod-s-USD-files-and-line.patch) (`57d785754` on the fork's
+`claude/main-0149`): `rtx_fork_mod_resolver.*`, USD's primary asset resolver, asks `mod_layer_policy::resolvablePath`
+before it looks for or opens a file (no share of another computer, no device), and `rtx_mod_usd.cpp` asks the same for the
+lookups beside USD. USD takes the resolver only because `src/usd-plugins/RemixModResolver/plugInfo.json` names it, so that
+file is imported with `d3d9.dll` (`files/usd/plugins/RemixModResolver/resources/plugInfo.json`); without it the log says
+that a mod's paths are not checked. `parseValue` refuses control characters in a text option, `serializeCustomConfig`
+leaves out a value with a line break, and four counts that scripts may set have bounds. The fork's `test_mod_resolver`
+(a stage with such paths, through USD), `test_mod_layer_policy`, `test_config_layer_api` and `test_option_layer_export`
+pass. [Gate test](../tools/tests/test_runtime_mod_paths.py.md).
+
+## FSR 3 frame generation by FidelityFX's rules (0149)
+
+GitHub issue 49 ([ADR 0452](../docs/decisions/0452-fsr-frame-generation-by-fidelityfxs-rules.md),
+[report](../docs/handover/issue49-fsr-frame-generation-report.md)).
+[**0149**](patches/0149-Keep-FSR-frame-generation-to-FidelityFX-s-rules-for-.patch) (`137760a81` on the fork's
+`claude/main-0149`, after 0148's `06251d1ba`): `rtx_fork_fsr_framegen.*` uses FidelityFX's contexts only under the
+submission lock, makes a new swap chain only after the recorded work is submitted and the GPU is done
+(`d3d9_swapchain.cpp`), clears the handle of the proxy it destroyed, never keeps a swap chain whose present failed, adds
+the present signal SDK 1.1.4 forgets (`submitToGameQueue`), describes the inputs as they are (`rtx_fork_fsr.cpp` too) and
+copies the picture without its HUD to the context's size and format; `DxvkDevice::waitForIdle` ends FidelityFX's presenter
+threads first (`fork_hooks::idleFsrPresents`).
+[Gate test](../tools/tests/test_runtime_fsr_frame_generation.py.md).
+
+**The packaged runtime** has 0001-0145 and 0147-0151, built by `build_runtime.ps1` (718 shader declarations checked, no
+mismatch): **`d3d9.dll` 540,451,840 bytes, SHA-256 `6b06e61ace4f540126b1b4fed976274935029a138d63aabf490a062077a2fd16`**.
+
+## Ice halos in the Enhanced sky (0148)
+
+The user's request of 2026-12-21 ([ADR 0446](../docs/decisions/0446-ice-halos-in-the-enhanced-sky.md)).
+[**0148**](patches/0148-Draw-ice-halos-where-the-Enhanced-sky-has-cirrus.patch) (`06251d1ba` on the fork's
+`claude/main-0149`, after 0147's `ff35942b2`): `numos_ice_halos.h` (the halos' physics
+in plain floats, shared with the fork's `test_numos_ice_halos.cpp`), `numos_ice_halos.slangh` (the cirrus along a view
+and the halo light), `rtx_fork_numos_halos.h` (the options `rtx.atmosphere.numos.iceHalos.strength`, `randomShare`,
+`plateShare`, `columnShare`, `plateTiltDegrees`); `rtx_numos.cpp` (NUMOS's own ring off, the frame's halo block, the
+cirrus map bound at 418 for the G-buffer pass and 103 in the composite's sky variant), `rtx_numos_gpu.*` (the map's
+handle), `numos_night.h` (`NumosNightArgs` 144 bytes), `numos_visible_discs.slangh`, `composite_sky.slangh` (the halos
+as one `numosHaloPixel` call, added to the clouds' colour before the haze), `sky_provider.slangh` (`numosReflectedSky`
+for water, glass and mirrors), the binding files, the host header generator; the five rows in `RtxOptions.md`;
+`documentation/NumosSky.md`, `docs/fork-touchpoints.md`. There is no 0146: GitHub issue 41's patch, unmerged, was to
+have that number and gets a later one. [Gate test](../tools/tests/test_runtime_ice_halos.py.md).
+
+## Every layer key an option the runtime declares (R2, no patch)
+
+R2's last item ([ADR 0447](../docs/decisions/0447-classic-options-no-runtime-reads.md),
+[report](../docs/handover/r2-parity-report.md)): the classic layer set 15 options that neither the runtime of patches
+0001-0145 nor the classic install's own runtime declares, which the runtime passed over without a word. They are left
+out of the layer now, and `build_runtime.ps1` runs [`tools/remix_layer_options.py`](../tools/remix_layer_options.py.md)
+on its tree right after the source checks, before anything is compiled (also with `-Verify`): every key of
+`packages\runtime\layers\*.conf` must be an option the tree declares, or the build stops; a declaration in a comment or
+under `#if 0` is none. After a layer change without a runtime build, run the tool by hand. After an upstream merge,
+`remix_layer_options.py --tree <tree> --list` of the trees before and after shows which options it removed or renamed.
+On 0001-0145, and with 0147, it reads 1,912 option names, 221 of them from the NUMOS clone's settings table; of the
+classic runtime's 1,391 (the fork's `a39434bb3`), only `rtx.eye.irisDepth` is gone (0093 made it
+`rtx.eye.irisDepthScale`; no layer sets it).
+
 ## Old API clients' material extensions (0147)
 
 The user's request of 2026-12-21 ([ADR 0445](../docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
 [**0147**](patches/0147-Read-old-API-clients-material-extensions-at-their-ow.patch) (`ff35942b2` on the fork's
-`claude/old-client-materials`, after 0145's `88998c236`; 0146 belongs to the unmerged branch `issue41-plan`). It
+`claude/old-client-materials`, after 0145's `88998c236`). It
 holds `rtx_fork_api_material_versions.h` (the version rules and the copies of a client's opaque and translucent
 extensions) and its use in `toRtMaterialWithoutTexturePreload` (`rtx_remix_api.cpp`, about eight lines), the fork's
 `test_fork_api_material_versions.cpp`, the fix in its API changelog and `docs/fork-touchpoints.md`. Built by
@@ -413,8 +487,8 @@ offers Night, Haze and Cloud controls. Both use the active Enhanced sky and the 
 the companion. The Weather presets window applies the eleven built-in weathers in memory. The menu
 and its help are available in English and all six runtime translations.
 
-Patch 0114 is pending review in the game. The staged DLL is in the runtime worktree's `_output/`.
-The packaged record covers patches through 0113. [Build and first checks](../docs/handover/sky-enhanced-M-report.md)
+Patches 0109 to 0114 have been in the packaged runtime since 2026-11-26, the Enhanced sky's merge.
+[Build and first checks](../docs/handover/sky-enhanced-M-report.md)
 
 ## Enhanced sun rays after the first PoC review (0113)
 
@@ -429,8 +503,8 @@ The four patches add camera-sky sun rays and four diagnostic views, a choice of 
 near-camera Remix fog, a double rainbow in sunlit rain, and disposal of the sky adapter at D3D9 shutdown.
 The staged DLL is in the runtime worktree's `_output/` with the round 1 NUMOS assets. The new options
 and their defaults, patch commits, build hash, and first PoC checks are in the
-[Task R2 handover](../docs/handover/sky-enhanced-R2-report.md). [base.json](base.json) records all
-four as pending while the packaged DLL remains at 0108.
+[Task R2 handover](../docs/handover/sky-enhanced-R2-report.md). They waited there for the review; the packaged
+runtime has held them since 2026-11-26.
 
 ## Enhanced sky package on the review branch (0107–0108)
 
@@ -906,7 +980,7 @@ VR-V1-C adds patches 0042 to 0059 ([task report](../docs/handover/VR-V1-C-report
 the combined build once: `vr` at `72f3cb83`, d3d9.dll 418332672 bytes, SHA-256
 `66cbcc7c64f84b31e0e18de0e9644affbdfea31d3810d80d0ae6a7021786c52a`.
 `base.json` records every packaged patch/dependency; no pending patch remains. Experimental
-builds used `-NoImport`. All of this stays on the VR milestone branches pending review/approval.
+builds used `-NoImport`. All of this reached `main` when the user approved V1 on 2026-11-10.
 
 The `rtxvr` C API is dormant until Start. A device-owned session uses the existing
 runtime final-output image as a centre view at headset density, replaces only the main camera's
@@ -980,11 +1054,12 @@ for startup graphics/DLSS presets and pending callbacks, is invalidated by depen
 at each present. The fixes' `RemixConfig.GetUpscalingState()` reads it for R20-B's startup hint.
 Unit test: `test_upscaling_state` (also compiled from the patch by the aggregate Release gate).
 
-**0040 is not yet in the imported `d3d9.dll`.** Its exact hash is in `base.json`'s `pending_patches`,
-separately from unchanged packaged provenance. Integration imports one DLL with every reviewed R20
-runtime patch; `build_runtime.ps1` clears the pending record on import. The guard accepts only
+0040 has been in the packaged `d3d9.dll` since R20's import (2026-11-06, with 0034 and 0035). While a patch waits
+for an import, `base.json` lists its exact hash under `pending_patches`, apart from the packaged record, and
+`build_runtime.ps1` clears that list on import. The guard accepts only
 declared new suffix patches, never changes to packaged inputs. Pending patches still participate in
 every source-tree/build check.
+
 R20-D adds patches 0034 and 0035 ([report](../docs/handover/R20-D-report.md),
 [ADR 0121](../docs/decisions/0121-source-effect-categories-for-the-session.md),
 [ADR 0122](../docs/decisions/0122-raster-canvases-keep-their-native-draws.md)):
@@ -1019,8 +1094,8 @@ Sky/weather/effect/category writes leave readiness intact. Device ownership and 
 are unchanged; genuine dependent edits and failed convergence remain unready. `test_upscaling_options`
 exercises actual option writes/callbacks: 20,100 unrelated writes with intervening reads, selector/preset
 transitions and failed convergence. Run it beside `test_upscaling_state` in `_CompUnitTest_x64`.
-The re-exported **single 0040** still applies to `51cf1b8b`; its new hash is in
-`base.json.pending_patches`. The test DLL remains unimported.
+The re-exported **single 0040** still applied to `51cf1b8b`. Its hash was in `base.json` `pending_patches` until
+R20's import, and the test DLL was never imported.
 
 Follow-up source commit: `d9aba9be` on `51cf1b8b`; local `-NoImport` DLL SHA-256
 `7fb71c9e745949df43750ff6d3f57cc379086aede87521778becd29510ce9ab6`. The dedicated runtime units
@@ -1203,8 +1278,7 @@ aliases isolate automatic emission to named eye-white surfaces; original PBR rep
 precedence. A NoSave brightness multiplier scales automatic and C-16 authored adaptive emission
 through the existing luminance helper, preserving the saved adaptive scale. Its runtime unit test
 covers alias validation, isolation, material inputs, C-16 normalization, brightness and option
-lifetime/invalidation. R10-E builds with `-NoImport`; the committed packaged record intentionally
-remains at patches 0001–0018 until Claude imports the reviewed DLL.
+lifetime/invalidation. R10-E built with `-NoImport`; the reviewed DLL was imported on 2026-11-02.
 
 The new source files in 0019 are `src/dxvk/rtx_render/rtx_eye_whites.h` (strict aliases,
 revisioned snapshots and automatic material inputs) and `tests/rtx/unit/test_eye_whites.cpp`.
@@ -1218,7 +1292,7 @@ NVIDIA's SDKs, is about 3.6 GB and keeps its own history, so this repository hol
   else the build has that the fork's tree does not record ([ADR 0034](../docs/decisions/0034-the-runtimes-build-inputs-recorded.md),
   [RESEARCH.md](../docs/RESEARCH.md) section 31): `submodules` built at another commit or with a patch
   (NVAPI R615; RTXDI with the fork's uncommitted changes) and `clones` the build reads (the DLSS SDK,
-  SHARC); and `packaged`, the SHA-256 of the `d3d9.dll` the RTX package ships with what it was built
+  SHARC, NUMOS); and `packaged`, the SHA-256 of the `d3d9.dll` the RTX package ships with what it was built
   from, which [`tools/check_repo.py`](../tools/check_repo.py.md) holds `runtime/` to;
 - [`submodules/`](submodules): patches of submodules (`git diff HEAD --binary --full-index` in the
   submodule), named by `base.json`;
@@ -1258,7 +1332,7 @@ NVIDIA's SDKs, is about 3.6 GB and keeps its own history, so this repository hol
 | `0031-Atmosphere-cloud-genera-per-weather-...` | Cloud genera as weather fields (low layer base, billows, cell size and bake cover, the middle deck, the high layer), presets mapped to genera; the sun disc; a 2D high cloud layer (cirrus, cirrostratus with its halo, cirrocumulus); the galaxy and nebula after astronomical twilight ([ADR 0109](../docs/decisions/0109-cloud-genera-per-weather-a-sun-disc-and-a-high-cloud-layer.md)) |
 | `0032-Atmosphere-...` | R17's limits: a profile depth per weather so thin stratiform decks close; the middle deck's own patch mask and cloudlet size; sun dogs, the circumzenithal arc and the 46 degree halo; the aerosol's absorption and phase per weather (a milky haze); the twilight kept to 8 degrees down ([ADR 0110](../docs/decisions/0110-thin-decks-a-middle-deck-of-its-own-ice-arcs-a-milky-haze-and-twilight.md)) |
 | `0033-Bound-the-DDS-readers-...` | The pre-release review's runtime findings: both DDS readers check a file's headers against the file before reading it; string options copied under the update mutex beside the render thread; a shared texture takes its users' strongest preload; the middle deck's patch probes and moon-shadow taps; config saves through links and non-finite floats ([R19-R report](../docs/handover/R19-R-report.md)) |
-| `0040-Publish-live-upscaling-...` | Runtime-owned atomic effective upscaling/frame-generation state and capabilities, gated on presets and callback convergence, for the native startup hint readback; pending the combined R20 runtime import ([ADR 0123](../docs/decisions/0123-live-upscaling-readback.md)) |
+| `0040-Publish-live-upscaling-...` | Runtime-owned atomic effective upscaling/frame-generation state and capabilities, gated on presets and callback convergence, for the native startup hint readback ([ADR 0123](../docs/decisions/0123-live-upscaling-readback.md)) |
 | `0041-Atmosphere-the-sky-without-...` | `rtx.atmosphere.noHorizon`: below the horizon the mirror's sky gradient, the antipode's clouds and high clouds, the true angle to the sun for every phase term, the stars and moons where they are ([ADR 0139](../docs/decisions/0139-the-sky-without-a-horizon.md)) |
 | `0086-Keep-the-mod-loader-s-texture-reads-...` | The USD mod loader keeps each texture file's DDS headers and five smallest mips per mod in `rtx-remix\cache\mod-textures` and uses them while a folder listing shows the file unchanged (size, write and change times, file id), so a later start opens no texture file; `rtx.initializer.modTextureCache`; `[RTX Mod Load]` timing lines ([ADR 0195](../docs/decisions/0195-the-mod-loader-keeps-its-texture-reads-between-starts.md)) |
 | `0090-Atmosphere-the-Moon-by-day` | The moons by day: a moon's light added to the sky in front of it, its disc hiding only what lies beyond; by day the real Moon's phase law times `rtx.atmosphere.daytimeMoonBrightness`, the night's look kept; no disc below the horizon unless `noHorizon` ([ADR 0207](../docs/decisions/0207-the-moon-by-day.md)) |
@@ -1297,16 +1371,12 @@ building the RTX package needs neither the fork nor its SDKs. Only a change to t
 
 ## Changing the runtime
 
-R7-A's branch build is deliberately **not imported**: the task forbids package edits.
-Its new DLL, source identity, additional USD schema resource and test/provenance gate status are
-recorded in the [R7-A report](../docs/handover/R7-A-report.md). Until Claude imports it during
-integration (or separately approves unimported-build validation), the existing repository
-provenance convention rejects patch 0017 against the older `packaged` record.
-
 1. Make the change in the fork worktree `build_runtime.ps1` uses (or any tree at `base.json`'s commit
    with the patches applied), and commit it there.
-2. Export the series again into `patches\`, replacing the old files:
-   `git -C <worktree> format-patch --binary --no-signature --zero-commit -o <this repo>\runtime\patches <base commit>..HEAD`
+2. Export only the new commit, with the next free number:
+   `git -C <worktree> format-patch -1 --binary --no-signature --zero-commit --start-number <N> -o <absolute path of this repo>\runtime\patches HEAD`
+   Never export the whole series again. Its numbers have gaps (0036-0039, 0146), and other branches, the docs and the
+   gate's tests name patches by number.
 3. `runtime\build_runtime.ps1 -Fork <clone>`: it checks that the worktree is exactly what `base.json`
    and these patches describe, builds, imports `d3d9.dll` and writes `packaged` in `base.json`. Then
    build the package (`tools\build_package.py`), test it in the PoC, and commit on a branch. Until the
@@ -1319,10 +1389,11 @@ is configured once with those settings through `python -m mesonbuild.mesonmain s
 `Enter-VsDevEnv`; its first setup does not compile runtime targets before the wrapper's two shader
 passes. See [the build script's instructions](build_runtime.ps1.md) for explicit offline setup.
 
-A new base (the fork moved on): rebase the series there, export it again, set `commit` in
-`base.json`, and rebuild. NVIDIA's DLLs change only with the fork's SDKs; import those from the fork
-build's `_output` folder with `tools\inputs.py import runtime --root "<_output>=files"` (without
-`--prune`, which would drop `files\atmosphere`).
+A new base (the fork moved on): rebase the series there, export each commit again under its old number,
+set `commit` in `base.json`, and rebuild. NVIDIA's DLLs change only with the fork's SDKs. Import each changed
+one by name: `tools\inputs.py import runtime --file "<_output>\<name>.dll=files/<name>.dll"`. Never import the
+build's whole `_output` folder: it also holds `.pdb`, `.lib` and `.exp` files and `usdg-converter.exe`, and its
+`rtxio.dll` does not load on Windows 10 ([ADR 0423](../docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)).
 
 ## R6 T4 rebuild (2026-10-31)
 

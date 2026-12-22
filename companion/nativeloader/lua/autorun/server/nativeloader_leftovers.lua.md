@@ -9,8 +9,10 @@ loader deployed stays and Garry's Mod runs the package's add-ons without the run
 - **When.** Server realm (`autorun/server`), never sent to clients. Only in a local game (not a dedicated server), not
   in an RTX start of this machine's loader (`NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`),
   and only after `file.Exists` in `BASE_PATH` reports both `bin/win64/winmm.dll` and `bin/win64/wsock32.dll`
-  absent. Either file counts as an installed loader. An error checking a path also ends the autorun before
-  it registers the clean-up hook.
+  absent. Either file keeps the package in the game, also on the branches whose game needs both to start the loader: one
+  file left can belong to a player who wants RTX back, and the client's window names the one that is missing
+  ([ADR 0459](../../../../../docs/decisions/0459-the-leftovers-window-names-the-missing-loader-file.md)). An error
+  checking a path also ends the autorun before it registers the clean-up hook.
 - **What.** At `Initialize`, after the server's autoruns (none loses its file half-way) and before the player's client
   realm starts, it loads the RTX client module (`require("nlrtxclient")`, `gmsv_nlrtxclient_win64.dll`) and calls
   `NativeLoaderLeftovers.Remove()`. The module checks again (its own path, this folder's `bin/win64/gmod.exe` or
@@ -23,8 +25,9 @@ loader deployed stays and Garry's Mod runs the package's add-ons without the run
   at a start without RTX); the console gets English lines with the counts, the archive folders and, for a partial
   removal, what stayed; once the player makes their first own move in the game (a single-player game, or a listen
   server's host), Garry's Mod's chat shows one translated line: RTX Remix was removed because its loader is gone,
-  restart to finish. The translations are read from `nativeloader/i18n_data.lua` before the removal (the language:
-  `nativeloader_language` if set, else `gmod_language`).
+  restart to finish. The line names no file, to stay within the 255 bytes `Player:ChatPrint` takes in every language. The
+  translations are read from `nativeloader/i18n_data.lua` before the removal (the language: `nativeloader_language` if
+  set, else `gmod_language`).
 - **A refusal** (another Garry's Mod of the folder runs, another deployment holds `native-loader/lock`, the journal
   cannot be read) is only logged; nothing changed, and the next local game tries again.
 - **What the client's window learns** ([ADR 0235](../../../../../docs/decisions/0235-a-window-when-rtx-is-left-without-its-loader.md)).
@@ -33,7 +36,8 @@ loader deployed stays and Garry's Mod runs the package's add-ons without the run
   load, `failed` when its call raised): the client autorun
   [`nativeloader_leftovers_popup.lua`](../client/nativeloader_leftovers_popup.lua.md) shows its long window unless the
   outcome is a removal. After a removal the player also gets the short window ("RTX Remix was removed from this game":
-  restart to finish; to use RTX again, put `winmm.dll` back and subscribe; OK), at the same moment as the chat line.
+  restart to finish; to use RTX again, put both `winmm.dll` and `wsock32.dll` back and subscribe; OK), at the same moment
+  as the chat line.
   The removal took the client's copy of the add-on, so the window's source
   ([`nativeloader/leftovers_window.lua`](../../nativeloader/leftovers_window.lua.md), read when this file loads) and its
   text go to the player as Lua: `Player:SendLua` takes at most 254 characters, so the JSON of both is sent as

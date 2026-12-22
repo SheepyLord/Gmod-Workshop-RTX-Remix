@@ -35,7 +35,7 @@ delete the loader's two files.
 - Two files in the game folder. Everything else, loader updates included, is distributed through the Steam Workshop.
 - Steam's files are never touched, so game updates and file verification still works.
 - Easy to switch off. A setting turns RTX off; the `-nonativeloader` launch option starts one session without RTX, the RTX add-ons standing down by themselves.
-- Your own files, data and settings are safe. It works like a normal Workshop addon and does modify any settings. 
+- Your own files, data and settings are safe. It works like a normal Workshop addon. The game settings it changes for RTX are put back when you turn RTX off in `config.json` or unsubscribe.
 - If you used RTXLauncher before, you can install into the same folder. This project is compatiable to all other binary modules.
 
 **Ready to play**
@@ -68,19 +68,23 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | **Graphics card** | NVIDIA GeForce RTX 3060 8 GB Laptop GPU / AMD Radeon RX 6700 XT 12 GB, or newer |
 | **Video memory** | 8 GB at least; 16 GB or more recommended. Smaller cards run on the low performance tier. |
 | **System memory** | 16 GB at least; 32 GB recommended |
-| **Disk space** | About 10.5 GB: the Workshop download (about 3.5 GB) plus the files the loader unpacks from it into the game folder (about 7 GB) |
+| **Disk space** | About 8 GB: the Workshop download (about 3.5 GB), the copy that the loader installs into the game folder (about 3.5 GB) and, after an update, the previous version of the files that changed (0.6 GB for the renderer) |
 
 - The **RTX Remix** tab of the main menu's Problems window compares your computer with these requirements. Below them,
   it warns that the hardware is not supported and that RTX Remix is expected to break, and the main menu's warning
   sign counts that warning until you dismiss it.
-- DLSS, DLSS Frame Generation and Reflex need an NVIDIA card. Frame generation needs an RTX 40
-  series or newer. Multi-frame generation (3x, 4x) needs an RTX 50 series.
-- AMD and Intel cards use FSR and XeSS instead. Nobody has tested this on Radeon or Arc hardware
-  yet.
+- DLSS, DLSS Frame Generation and Reflex need an NVIDIA card. DLSS Frame Generation needs an RTX 40
+  series or newer. Multi-frame generation (3x, 4x) needs an RTX 50 series. Other cards can choose FSR 3
+  frame generation. It is young: if the game crashes with it, turn it off and tell us.
+- On AMD and Intel cards RTX Remix starts with TAA-U. You can choose FSR or XeSS under *Remix settings* in
+  the **RTX Remix** tab. Radeon support is young too: Radeon owners reported a crash and a grey picture, and
+  both were fixed in November and December 2026, but we could check the picture only on a Ryzen's integrated
+  graphics. We know of no test on an Arc card.
 - Integrated graphics are not recommended. In one test, the integrated Radeon graphics of a Ryzen
   processor lost the GPU about a minute into a session. 
 - Not supported: 32-bit Garry's Mod
-- Planned: Linux and Proton support.
+- **Linux:** the game runs RTX through Proton 11 or newer with an NVIDIA RTX card. It needs launch options:
+  see [Linux (Proton)](#linux-proton).
 
 ## Installation
 1. Close Garry's Mod.
@@ -95,7 +99,7 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
    on the Steam Workshop (about 3.5 GB to download).
 5. Start the 64-bit game: on the default branch (**Properties → Betas**, Beta Participation **None**) that is
    `gmod_win64.exe` in your Garry's Mod folder. On the **x86-64** beta, start the game as before.
-6. The first start after a download, or after an update of the package, unpacks it (about 7 GB). That takes a minute
+6. The first start after a download, or after an update of the package, unpacks it (about 3.5 GB). That takes a minute
    or more, and the loader's window shows the progress until the game opens.
 
 > [!NOTE]
@@ -113,6 +117,36 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 > `native-loader\backup\legacy`. Your `user.conf`, your own Remix mods and your data stay as they are.
 > If the loader finds changes to Steam's files that it cannot undo safely, it leaves them alone and
 > says so in its log. Verifying the game files in Steam fixes them.
+
+### Linux (Proton)
+
+The Windows version of Garry's Mod runs RTX Remix through Proton. We tested it on 10 December 2026, with Proton 11.0, an
+NVIDIA RTX card (an RTX 4090 Laptop GPU) and NVIDIA's own driver. The package has changed since then, and the newest
+version has not run on Linux yet. Please tell us in
+[issue 48](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/48) how it runs for you.
+
+1. In Steam, right-click Garry's Mod, choose **Properties → Compatibility** and force Proton 11.0 or newer. Older
+   versions lack a Windows library that the RTX package needs.
+2. Install the loader (1.1.0 or newer) and subscribe to the package as above. `winmm.dll` and `wsock32.dll` belong in
+   `bin\win64` only. With a package older than 2026-12-22 the game closes while the first map loads.
+3. Set the launch options (**Properties → General**) to:
+
+   ```
+   WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%
+   ```
+
+   Both names are needed. Without them Proton uses its own `winmm.dll` and `wsock32.dll`, and the loader never starts.
+
+What is different under Proton:
+
+- There is no DLSS frame generation, because NVIDIA does not offer Reflex there. DLSS upscaling works, and FSR 3 frame
+  generation worked in our test.
+- There is no Neural Radiance Cache. RTX Remix uses its other method for indirect light.
+- Model packages you export are not compressed, so they are larger. They open on Windows, and packages from Windows
+  open under Proton.
+- AMD cards are not tested. The Steam Deck is too slow for path tracing.
+
+The player guide has more, such as display scaling and logs: [README-native-loader.txt](dist/README-native-loader.txt).
 
 ## Using it in the game
 
@@ -164,11 +198,12 @@ folder. They win over the package's files. The player guide in the release,
 
 - **The RTX package** updates through the Steam Workshop. Steam downloads the new version, and the
   loader installs it the next time Garry's Mod starts.
-- **The loader** updates through the Workshop from 1.0.4 on: the RTX package carries the new release, the main menu
-  offers **Review update**, and the loader replaces itself after you close the game; if the new one fails to start
-  twice, the previous one comes back. GitHub is contacted only when you click **Check for a loader update**.
-  Loader 0.16.0 and older cannot do this: install 1.0.4 by hand once (copy both DLLs into `bin\win64`, keep your
-  `native-loader\config.json`).
+- **The loader** updates itself through the Workshop from 1.0.4 on: the RTX package brings the new release, a box in
+  the main menu says what is new, and it is installed when you close the game. If the new one fails to start twice,
+  the previous one comes back. **Don't install** in that box keeps your loader. Clear **Install loader updates
+  automatically** there and it asks each time. GitHub is contacted only when you click **Check for a loader
+  update**. Loader 0.16.0 and older cannot do this: install the latest release by hand once (copy both DLLs into
+  `bin\win64`, keep your `native-loader\config.json`).
 
 ## Uninstalling
 
@@ -193,11 +228,14 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
     `remixbinary`, `Remove_halo`, `rtx_agent`, `rtx_debug`, `rtx_water`;
   - from `GarrysMod\garrysmod\lua\bin`: `gmcl_advmat_rtx_bridge_win64.dll`, `gmcl_mmdhl_win64.dll`,
     `gmcl_nlengineguard_win64.dll`, `gmcl_nlfsaccel_win64.dll`, `gmcl_nlglass_win64.dll`, `gmcl_nlvr_win64.dll`,
-    `gmcl_rtxdebug_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`, `gmcl_rtxwater_win64.dll`, `gmsv_mmdhl_win64.dll`,
-    `gmsv_nlengineguard_win64.dll`, `gmsv_nlfsaccel_win64.dll`, `gmsv_nlrtxclient_win64.dll`, `lib_coacd.dll`,
-    `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`;
-  - from `GarrysMod\rtx-remix\mods`: `~gmod_topbr`, `base_mod`, `Emissives`, `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`,
-    `nativeloader_ui`, `nl_blood_overhaul_rtx`, `rtx_water`; and `GarrysMod\garrysmod\data\remix_map_configs`;
+    `gmcl_rtxdebug_win64.dll`, `gmcl_rtxdebugMain_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`,
+    `gmcl_RTXFixesBinaryMain_win64.dll`, `gmcl_rtxwater_win64.dll`, `gmcl_rtxwaterMain_win64.dll`,
+    `gmsv_mmdhl_win64.dll`, `gmsv_nlengineguard_win64.dll`, `gmsv_nlfsaccel_win64.dll`, `gmsv_nlrtxclient_win64.dll`,
+    `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`,
+    and any other file that window lists;
+  - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (1 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
+    `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `rtx_water`; and
+    `GarrysMod\garrysmod\data\remix_map_configs`;
   - last, `GarrysMod\native-loader`. Its `backup` folder holds your own files the loader had moved aside: take back
     what you need first.
   - If something still looks different after a restart (no 3D skybox, flat lighting), run `r_3dsky 1` and
@@ -215,6 +253,7 @@ out completely, set `"remix": { "enabled": false }` in `native-loader\config.jso
 | Problem | Solution |
 |---|---|
 | The game crashes or closes when RTX starts | Check that your graphics card supports hardware ray tracing (see [Requirements](#requirements)). Start once with `-nonativeloader` to confirm that the game itself runs, then read the message that appears after the crash. |
+| RTX does not start and there is no `native-loader\logs` folder | The loader never ran. Check that `winmm.dll` and `wsock32.dll` are both in `bin\win64`, not in the main game folder, and that you start the 64-bit game. On Linux, check the [launch options](#linux-proton) too: both names must be in them. |
 | Low frame rate, stutter, or the card runs out of video memory | Set a lower performance tier in `config.json`, lower the resolution, or try frame generation. The guide's *Performance and memory* page covers 8 GB cards and PCs with 16 GB of RAM. |
 | The window says "Not Responding" while a big map loads | The game is still working. Mounting hundreds of add-ons or loading a large map can take minutes. Since loader 0.12.1, Windows no longer marks the window during these loads. |
 | My ReShade presets don't appear with RTX | RTX Remix draws through Vulkan, so a Direct3D 9 ReShade has nothing to work on. The package brings its own ReShade for RTX sessions and copies your settings on the first RTX start. Press **Home** to open it. |
@@ -232,7 +271,7 @@ names; otherwise `native-loader\logs\loader.log` and `rtx-remix\logs\remix-dxvk.
 one exception is moving over from RTXLauncher. There, old changes to Steam's files are put back to
 the verified originals, and the replaced versions are archived first.
 
-**Is anything sent over the internet?** No, this project is completely offline. Logs, crash dumps and the memory history stay on your PC. Steam handles the Workshop download itself.
+**Is anything sent over the internet?** Three things, and you can say no to each. RTX Remix sends crash reports and usage data to NVIDIA only if you allow it: both are off (**Alt+X > Permissions**), and after a crash it asks. Model Hotloader sends the names in a model you import to Google Translate, unless you clear that box in the import window. The loader asks GitHub for a new version when you click **Check for a loader update**. Otherwise logs, crash dumps and the memory history stay on your PC. Steam handles the Workshop download itself.
 
 **Can a Workshop item run code on my PC through the loader?** Only the items listed under `"allow"`
 in `config.json` may install or run native code, and by default that is only the RTX package. Other

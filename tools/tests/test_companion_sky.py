@@ -1392,6 +1392,19 @@ cmd("nativeloader_weather","overcast") tick(31) assert(numos("groundColor") == "
 cmd("nativeloader_sky_style_ground_color","2,0,0") assert(numos("groundColor") == "0.16, 0.21, 0.28")
 ''')
 
+    def test_ice_halos_are_a_saved_style_sent_to_the_runtime(self):
+        # ADR 0446: Halos and sun dogs is on (1) by default and 0 turns every ice halo off, in any weather.
+        self.enhanced_session(r'''
+local f = "nativeloader_sky_style_ice_halos_strength"
+assert(convars[f].archived and convars[f].default == "1")
+assert(numos("iceHalos.strength") == "1", numos("iceHalos.strength"))
+cmd(f, "0") assert(numos("iceHalos.strength") == "0")
+assert(not convars.nativeloader_sky_own_look:GetBool())
+cmd("nativeloader_weather","overcast") tick(31) assert(numos("iceHalos.strength") == "0")
+cmd(f, "1.5") assert(numos("iceHalos.strength") == "1.5")
+cmd(f, "3") assert(numos("iceHalos.strength") == "1")
+''')
+
     def test_lamp_glow_is_a_saved_style_that_overrides_every_tier_and_preserves_its_limits(self):
         # Exercise both directions of the override, even if every shipped tier starts with lamps off.
         self.enhanced_session(r'''

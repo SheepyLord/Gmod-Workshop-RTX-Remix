@@ -2,7 +2,7 @@
 
 MMD models often switch outfits with a group morph that slides UVs across an atlas (a UV morph) and
 shows or hides parts (material morphs). Garry's Mod plays neither: the Model Hotloader has no UV morphs,
-so such a switch cannot be turned on in game (Denia's [Morph2], her second form, 2026-12-01). This
+so such a switch cannot be turned on in game (one model's [Morph2], its second form, 2026-12-01). This
 writes a copy of the PMX with the morph applied at weight 1, group morphs expanded:
 
 - vertex morphs move positions; UV morphs (base UV) move texture coordinates;

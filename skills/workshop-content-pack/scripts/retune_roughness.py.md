@@ -12,23 +12,18 @@ python -I "$K\retune_roughness.py" --mod <B>\<map>_rtx --out <B>\v2\<map>_rtx --
   [--json <B>\retune-report.json] [--dry-run] [--force]
 ```
 
-## Why
-
-Mods made with PBRFusion (BigCity RTX's "Gmod Hashes Update", skurtyyskirts) ship PBRify's raw maps. Their
-roughness correlates 0.995 with PBRify RoughnessV2 run on the mod's albedo (48 BigCity materials, 2026-11-14) and
-0.84-0.98 with the albedo's brightness. It was never mapped to physical values, so it sat near 0.5 on everything
-(0.45-0.63 per material; brick 0.42-0.57). Under the sky the path tracer drew brick, concrete, plaster and cobbles
-with a pale, sky-blue sheen. The user rejected that: "it makes everything looks plastic". The normals are PBRify's
-too; their look was fine. This project's remasters set roughness per finish (remix-map-pbr, "Roughness by
-finish").
+**Why.** Mods made with PBRFusion ship PBRify's raw roughness, which follows the albedo's brightness and sits near 0.5 on
+everything, so brick, concrete, plaster and cobbles look like plastic under the sky
+([pitfalls.md](../references/pitfalls.md), 34;
+[ADR 0221](../../../docs/decisions/0221-bigcity-rtx-roughness-by-material-and-grain-restored.md)). This project's
+remasters set roughness per finish (remix-map-pbr, "Roughness by finish").
 
 ## What it does
 
 1. Names each material's game texture by its hash in the sources ([vtf_hash.py](vtf_hash.py.md), both hash
    functions). Reads every text layer reached from `mod.usda` ([usd_refs.py](usd_refs.py.md)) for each `mat_<hash>`
    prim's `diffuse_texture`, `normalmap_texture` and `reflectionroughness_texture`, taken from inside the
-   prim's own braces (`usd_refs.prim_spans`; since 2026-11-15: a mesh replacement's material that follows a
-   material's block had been read as that material's).
+   prim's own braces (`usd_refs.prim_spans`).
 2. Picks a class by the texture's path: ordered regular expressions, the first match wins. The defaults were written
    for HL2's city textures:
 
@@ -54,10 +49,9 @@ finish").
    percentile and mapped into the class's range. On a facade whose albedo alpha marks window panes, the panes get
    roughness 0.12 and a flat normal. The alpha is HL2's `$basealphaenvmapmask`: 0 on the panes, either two-level
    or graded with grey, grungy panels (`building_template006b`). The panes are the near-black texels (below
-   0.1, 2-60 % of the texture) that survive an opening (5 px minimum, then maximum) at 80 % or more. Scattered
-   dark grunge is no pane, and grey panels stay matte. An earlier rule, below one half, gave
-   `building_template006b`'s panels glossy blotches. The normal map is rewritten only when the gain is not 1, there are panes, or
-   `--ai-dir` gives PBRify normals (`<HASH>_normal.png`, DirectX): its slopes are scaled and it is written in
+   0.1, 2-60 % of the texture) that survive an opening (5 px minimum, then maximum) at 80 % or more, so scattered
+   dark grunge is no pane and grey panels stay matte. The normal map is rewritten only when the gain is not 1, there are
+   panes, or `--ai-dir` gives PBRify normals (`<HASH>_normal.png`, DirectX): its slopes are scaled and it is written in
    Remix's octahedral encoding.
 4. With `--restore-grain`: decodes each retuned material's source VTF (top mip of the first frame; DXT1/3/5
    through Pillow's DDS reader, 8-bit RGB(A) layouts directly). It box-downsamples the mod's albedo to the
@@ -69,8 +63,8 @@ finish").
    the right roughness.
 5. Writes the PNGs to `--work` (default `<out>.work`) and encodes them with the RTX Remix Toolkit's NVTT exporter
    through rpai's `dds` module ([skills/mmd-remix-pbr/tool](../../mmd-remix-pbr/tool/README.md)): BC4 roughness,
-   BC5 normals and BC7 albedo, each at the size the old file had. They replace the hard links in `--out` as new files, so `--mod`
-   is never written.
+   BC5 normals and BC7 albedo, each at the size the old file had. They replace the hard links in `--out` as new files, so
+   `--mod` is never written.
 
 `--dry-run` only classifies and counts (`--json` then lists each material's texture and class). `--json` after a
 run lists per material the class, range, gain, old and new mean roughness and the panes' share.
@@ -85,19 +79,8 @@ mod folder, a rule class without a range, no NVTT exporter); 2 bad command line.
 Creates `--out` (with `--force`, first removes an earlier output that has a `mod.usda`) and `--work`. Never writes
 `--mod`. Runs `nvtt_export.exe` in up to six processes.
 
-## The BigCity run (2026-11-14)
-
-356 materials. 335 were retuned, 18 skipped by rule (sky, weapons, the Combine soldier, glass, a light, a black
-effect, a plastic sheet), and 3 had no source. The 35 `building_template` and courtyard facades with window masks
-got glossy panes (8-59 % of the texture). Mean roughness went from 0.554 to 0.743. Grain was restored on 92
-albedos: 762 files in all, 125 s. The archive stayed 3.85 GB, and the files keep their sizes.
-
-The build on item 3839835474 is this script's output with `--ai-dir` and `--restore-grain`. The `--ai-dir` maps
-are PBRify run on the mod's albedo by `out\pbr-maps\bigcity_repbr.py` in the worktree
-`gmod-pbr-maps-packaging-b6de9c`. Before the opening rule, the same run had matched that worktree's scratch build in
-1068 of 1070 files. Tests: [test_retune_roughness.py](test_retune_roughness.py.md).
-
-## Provenance
-
-Written by Claude for this user on 2026-11-14. numpy and Pillow, rpai's `dds` module (this repository, MIT) and the
-Toolkit's NVTT exporter; the octahedral encoding is the Toolkit's published maths, as in rpai. Not third-party code.
+BigCity RTX (356 materials: 335 retuned, 18 skipped, 3 without a source; grain put back on 92 albedos) took 125 s, and
+its mean roughness went from 0.554 to 0.743 with every file at its old size. Tests:
+[test_retune_roughness.py](test_retune_roughness.py.md). Written by Claude for this user: numpy and Pillow, rpai's `dds`
+module (this repository, MIT) and the Toolkit's NVTT exporter; the octahedral encoding is the Toolkit's published maths,
+as in rpai. Not third-party code.

@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · The fourth upload of the day**, one commit, `0793e706c`: the three entries below (video memory at
+  camera cuts, a character's pictures before it, the render guard's look-up) and why evenings on gm_construct are clearer
+  ([RESEARCH](../RESEARCH.md#the-whole-map-drawing-the-engines-areas-and-the-3d-skyboxs-room)). Checks: 3,404 Python tests, no
+  loader source changed since the native tests of the second upload, one look each on copies of the public and the dev build
+  with no error in either console, Defender on the package and its 2,506 unpacked files; the packaged renderer and the Model
+  Hotloader's natives had their own test games before (the entries say which). Published as `0.0.0-dev.20261222145332+03156250`, content digest
+  `f4ed204c`; Steam's record: 3,461,893,273 bytes, updated 2026-12-22 14:54 UTC.
+
 - **2026-12-22 · Claude · Camera cuts no longer fill the video memory**, on `runtime-0153` from `int1222`
   ([ADR 0461](../decisions/0461-the-radiance-cache-stays-over-a-camera-cut.md)): runtime patch 0153 (`6665f3b57` on the
   fork's `claude/main-0153`), the packaged `d3d9.dll` built from it, its records, documents and gate test. What the

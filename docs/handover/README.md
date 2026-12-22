@@ -7,13 +7,26 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · The second upload of the review round**, one commit, `1704dcf8`: the entries of issue 41 and of
+  the midday sun below, the tests that hold on a busy computer (`flaky-tests`: limits that end a hang and judge nothing,
+  [docs/TESTING.md](../TESTING.md#tests-on-a-busy-computer-and-in-a-checkout-with-a-long-path)), and the menu's texts: GMod's
+  menu cannot read an empty file, and going back to Automatic had left one
+  ([RESEARCH](../RESEARCH.md#gmods-main-menu-cannot-read-an-empty-file-2026-12-22-claude)). Checks: 64 of 64 CTests with every
+  processor busy, 3,375 Python tests, a session with bullet holes on the finished package (22 of 22 holes back after off and
+  on, nothing installed while off), one look each on copies of the public and the dev build with no menu error left (52
+  before), Defender on the package and its unpacked files. Speed: the version before and this one at the same moment in two
+  copies, twice, the copies exchanged, 150 s each with no other game: this one was the faster in both (0.78 and 0.91 of the
+  other's median frame time), so nothing got slower; by how much it is faster so short a check cannot say. Published as
+  `0.0.0-dev.20261222093114+86d4c0fb`, content digest `e10f13fc`; Steam's record: 3,461,842,545 bytes, updated 2026-12-22 09:34 UTC. Next, on the
+  user's word: five loader fixes on `loader-steady-start`.
+
 - **2026-12-22 · Claude · GitHub issue 41 merged: bullet holes in imported characters' clothing**, off and not announced
   until the user has tried them (`mmdhl_damage` 0): `issue41-plan` with `int1222` in it. The entries of 2026-12-21 and
   2026-12-20 on this issue below; its runtime patch is 0152 now, on 0151, with two findings of its reviewers in it. Both
   sides had changed the Model Hotloader's natives, so the four are built from the merged sources: 46 of 47 native tests
   (`character_import_worker` needs a script this copy does not hold), and the 114 Python modules that read what the merge
   changed (1,129 tests). The Lua and what it draws are as they were in the four launches of the review; the finished package
-  gets one launch of its own ([ADR 0453](../decisions/0453-bullet-holes-before-anyone-turns-them-on.md),
+  had one launch of its own ([ADR 0453](../decisions/0453-bullet-holes-before-anyone-turns-them-on.md),
   [report](issue41-phase4-report.md#the-merge)). Next: the user's trial; then its defaults, a changelog line and the page.
 
 - **2026-12-22 · Claude · gm_construct's midday sun**, on `noon-sun`: [noon-sun-report.md](noon-sun-report.md). With the

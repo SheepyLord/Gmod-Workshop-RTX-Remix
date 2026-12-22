@@ -323,8 +323,13 @@ On 2026-12-22 `int1222`, the branch `main` holds since that day, was merged into
   images are written whole, and masks stand outside the textures the texture budget counts as its to release.
 - **Checks**: the 114 Python modules that read what the merge changed (1,129 tests, 11 skipped), the package inputs' indexes,
   and the conventions but for one complaint, the runtime's record, which its rebuild answers.
-- **Not run here**: a game with the merged binaries (the finished package gets one launch with a hole, RTX Water and a halo
-  before it goes out), the full gate, and what the runtime patch costs with no mask set, which nobody has measured yet.
+- **The finished package in the game** (gm_construct in the copy of the public build): switched off, no hook, no timer and no
+  hole; switched on, 22 of 22 holes back on the same parts after off and on, .998 alike; the player's own character, its
+  ragdoll and that ragdoll's log; hits of 1000 damage in 13 ms at most; 35,392 of 35,402 masked draws bound. The probe's NPC
+  got no character this time, so saves were not run again.
+- **The runtime patch's cost with no mask set**: the package before (runtime 0151) and this one at the same moment in two
+  copies, twice, the copies exchanged, with the 3D skybox's room drawn in both: this one was the faster in both runs. No loss
+  shows; a difference below some percent would not show either.
 
 ## Next
 

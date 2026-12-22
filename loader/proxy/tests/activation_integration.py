@@ -14,6 +14,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,7 +32,7 @@ def reap_fixture(child):
     try:
         if child.poll() is None:
             child.kill()
-        child.wait(timeout=5)
+        child.wait(timeout=PATIENCE)  # a killed process ends once its threads, the low ones too, have run
     finally:
         for pipe in (child.stdin, child.stdout, child.stderr):
             if pipe is not None:
@@ -55,7 +58,7 @@ def check_fixture_cleanup():
     for timeout in (False, True):
         original = AssertionError('fixture acknowledgement failed')
         try:
-            with fixture_process([sys.executable, '-c', 'import time; time.sleep(1)']) as child:
+            with fixture_process([sys.executable, '-c', 'import time; time.sleep(60)']) as child:
                 if timeout:
                     child.communicate(timeout=.03)
                 raise original
@@ -88,6 +91,7 @@ def main():
     parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
     parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
     args = parser.parse_args()
+    keep_normal_priority()
     check_fixture_cleanup()
     check(args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher')
     repo = args.repo.resolve()
@@ -188,7 +192,7 @@ def main():
                     user.FindWindowExW.restype = wintypes.HWND
                     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
                     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-                    until = time.monotonic() + 15
+                    until = time.monotonic() + PATIENCE
                     clicked = False
                     while child.poll() is None and not clicked and time.monotonic() < until:
                         hwnd = None
@@ -202,7 +206,7 @@ def main():
                                 break
                         time.sleep(.025)
                     check(clicked, 'the first-install space window did not appear')
-                _, errors = child.communicate(timeout=40)
+                _, errors = child.communicate(timeout=PATIENCE)
                 check(child.returncode == 0, f'{self.name}: host exit {child.returncode:#x}, {errors!r}')
             probe = json.loads(self.probe.read_text(encoding='utf-8'))
             status = json.loads(self.status.read_text(encoding='utf-8')) if self.status.exists() else None
@@ -366,7 +370,7 @@ def main():
                                   env={k: v for k, v in os.environ.items() if k != 'NATIVE_LOADER_DISABLE'},
                                   creationflags=subprocess.CREATE_NO_WINDOW)
         try:
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + PATIENCE
             while not ready.exists() and time.monotonic() < deadline and holder.poll() is None:
                 time.sleep(0.02)
             check(ready.exists(), 'the RTX holder did not start')
@@ -384,8 +388,8 @@ def main():
             check(marker.exists(), 'the session marker of a running game went')
         finally:
             holder.kill()  # ended as a crash ends it: Windows still closes the handle
-            holder.wait(timeout=10)
-        deadline = time.monotonic() + 5
+            holder.wait(timeout=PATIENCE)
+        deadline = time.monotonic() + PATIENCE
         while marker.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         check(not marker.exists(), 'the session marker outlived a killed game')
@@ -722,7 +726,7 @@ def main():
         holder = subprocess.Popen([str(second_game.exe), '--m4-hold', str(ready), '-nonativeloader'],
                                   cwd=second_game.root, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
-            deadline = time.monotonic() + 10
+            deadline = time.monotonic() + PATIENCE
             while not ready.exists() and time.monotonic() < deadline and holder.poll() is None:
                 time.sleep(0.02)
             check(ready.exists(), 'synthetic second instance did not start')
@@ -731,7 +735,7 @@ def main():
         finally:
             if holder.poll() is None:
                 holder.terminate()
-            holder.wait(timeout=10)
+            holder.wait(timeout=PATIENCE)
         passed('only the current PID is excluded; another same-root instance defers deployment')
 
         invalid = Game('invalid-journal')

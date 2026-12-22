@@ -104,7 +104,7 @@ TEST_CASE("account subscriptions: ordinary files only and confirmed absence only
   }
   fs::create_directory(path);
   CHECK(read().state("123") == State::unknown);
-  fs::remove_all(steam);
+  nl::test::remove_scratch(steam);
 }
 
 TEST_CASE("account subscriptions: a userdata folder reached through a junction is read") {
@@ -115,7 +115,7 @@ TEST_CASE("account subscriptions: a userdata folder reached through a junction i
   REQUIRE(junction(steam / "steam" / "userdata", moved));
   CHECK(nl::account::read(steam / "steam", 7).state("123") == State::disabled);
   fs::remove(steam / "steam" / "userdata");  // the junction only
-  fs::remove_all(steam);
+  nl::test::remove_scratch(steam);
 }
 
 TEST_CASE("account subscriptions: a list that changed while it was read is read again, within a bound") {
@@ -218,7 +218,7 @@ TEST_CASE("account subscriptions: the three settings and the four states in disc
   env = nl::discovery::environment_in_library(game);
   CHECK(one(list(""), WorkshopAccount::automatic).unsubscribed);
   CHECK(one(off_list, WorkshopAccount::off).unsubscribed);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("account subscriptions: a Workshop folder that cannot be inspected does not stop the account's read") {

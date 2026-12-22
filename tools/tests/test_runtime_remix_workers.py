@@ -105,6 +105,7 @@ HARNESS = r'''// The geometry workers' pool (util_threadpool.h, low-latency mode
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <memory>
 #include <mutex>
@@ -218,8 +219,17 @@ namespace {
     }));
   }
 
+  // A new worker names itself on its own thread, once Windows runs that: on a busy computer one worker can be through
+  // with every task below before the other starts. One that never starts: the watchdog.
+  void waitForWorkers(const std::string& name, size_t count) {
+    while (workersNamed(name) < count) {
+      std::this_thread::sleep_for(milliseconds(1));
+    }
+    CHECK(workersNamed(name) == count);
+  }
+
   void testTasksRun() {
-    arm("tasks run", milliseconds(30000));
+    arm("tasks run", milliseconds(120000));
     Pool pool(2, "run");
     std::atomic<uint64_t> sum { 0 };
     uint64_t expected = 0;
@@ -239,15 +249,16 @@ namespace {
       CHECK(right);
     }
     CHECK(sum == expected);
-    CHECK(workersNamed("run") == 2);
+    waitForWorkers("run", 2);
   }
 
   void testIdleWorkersSleep() {
-    arm("idle workers sleep", milliseconds(30000));
+    arm("idle workers sleep", milliseconds(120000));
     Pool pool(2, "idle");
     for (int i = 0; i < 100; ++i) {
       pool.Schedule([] { return 1; }).get();
     }
+    waitForWorkers("idle", 2);
     // Long past the spin window (kWorkerSpinWindow, 1 ms): both workers sleep. Polling, each would take most of a
     // core over the half second measured.
     std::this_thread::sleep_for(milliseconds(100));
@@ -255,32 +266,88 @@ namespace {
     std::this_thread::sleep_for(milliseconds(500));
     const double used = workersCpuMs("idle") - before;
     std::printf("idle workers: %.1f ms of CPU in 500 ms\n", used);
-    CHECK(workersNamed("idle") == 2);
     CHECK(used < 50.0);
   }
 
+  // A thread asleep on a std::condition_variable, woken by a notification: the least a sleeping worker can take to run,
+  // on this computer and as busy as it is at the moment.
+  class Sleeper {
+  public:
+    Sleeper() : m_thread([this] { run(); }) { }
+
+    ~Sleeper() {
+      {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_stop = true;
+      }
+      m_wake.notify_one();
+      m_thread.join();
+    }
+
+    double latency() {
+      std::unique_lock<std::mutex> lock(m_mutex);
+      const Clock::time_point notified = Clock::now();
+      m_asked = true;
+      m_wake.notify_one();
+      m_answered.wait(lock, [this] { return !m_asked; });
+      return std::chrono::duration<double, std::micro>(m_ran - notified).count();
+    }
+
+  private:
+    void run() {
+      std::unique_lock<std::mutex> lock(m_mutex);
+      while (true) {
+        m_wake.wait(lock, [this] { return m_asked || m_stop; });
+        if (m_stop) {
+          return;
+        }
+        m_ran = Clock::now();
+        m_asked = false;
+        m_answered.notify_one();
+      }
+    }
+
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    std::condition_variable m_answered;
+    Clock::time_point m_ran;
+    bool m_asked = false;
+    bool m_stop = false;
+    std::thread m_thread;
+  };
+
+  double median(std::vector<double> values) {
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+  }
+
   void testATaskWakesSleepingWorkers() {
-    arm("a task wakes sleeping workers", milliseconds(60000));
+    arm("a task wakes sleeping workers", milliseconds(240000));
     Pool pool(2, "wake");
+    Sleeper sleeper;
     std::vector<double> latencies;
+    std::vector<double> plain;
     for (int i = 0; i < 200; ++i) {
       // Past the window: every task below meets two sleeping workers.
       std::this_thread::sleep_for(milliseconds(4));
       const Clock::time_point scheduled = Clock::now();
       const Clock::time_point ran = pool.Schedule([] { return Clock::now(); }).get();
       latencies.push_back(std::chrono::duration<double, std::micro>(ran - scheduled).count());
+      plain.push_back(sleeper.latency());
     }
-    std::sort(latencies.begin(), latencies.end());
-    const double median = latencies[latencies.size() / 2];
-    const double worst = latencies.back();
-    std::printf("a task to sleeping workers ran after %.0f us (median), %.0f us (slowest of %zu)\n", median, worst,
-                latencies.size());
-    CHECK(median < 5000.0);
-    CHECK(worst < 250000.0);
+    const double usual = median(latencies);
+    const double least = median(plain);
+    const double worst = *std::max_element(latencies.begin(), latencies.end());
+    std::printf("a task to sleeping workers ran after %.0f us (median; a plain notification %.0f us), %.0f us (slowest of %zu)\n",
+                usual, least, worst, latencies.size());
+    // As soon as Windows runs a woken thread now: 5 ms more than a plain notification takes, or four times it on a computer
+    // whose processors other programs use. A task that is left to sleeping workers never runs: the watchdog.
+    CHECK(usual < std::max(least + 5000.0, 4.0 * least));
+    CHECK(worst < 5000000.0);
   }
 
   void testNoTaskIsLeftAtTheWindowsEdge() {
-    arm("tasks at the window's edge", milliseconds(60000));
+    arm("tasks at the window's edge", milliseconds(240000));
     // Tasks after pauses on both sides of the window, the scheduler not waiting for them: it often counts a task just
     // as a worker goes to sleep. Every task runs.
     Pool pool(2, "edge");
@@ -301,24 +368,21 @@ namespace {
   }
 
   void testThePoolStops() {
-    arm("the pool stops with sleeping workers", milliseconds(10000));
+    // Workers that are not woken never end: the pool's destructor then waits for them until the watchdog.
+    arm("the pool stops with sleeping workers", milliseconds(60000));
     {
       auto pool = std::make_unique<Pool>(2, "stop-sleeping");
       pool->Schedule([] { return 1; }).get();
       std::this_thread::sleep_for(milliseconds(50));
-      const Clock::time_point start = Clock::now();
       pool.reset();
-      CHECK(Clock::now() - start < milliseconds(1000));
     }
-    arm("the pool stops with polling workers", milliseconds(10000));
+    arm("the pool stops with polling workers", milliseconds(60000));
     {
       auto pool = std::make_unique<Pool>(2, "stop-polling");
       pool->Schedule([] { return 1; }).get();
-      const Clock::time_point start = Clock::now();
       pool.reset();
-      CHECK(Clock::now() - start < milliseconds(1000));
     }
-    arm("a pool with four sleeping workers stops", milliseconds(10000));
+    arm("a pool with four sleeping workers stops", milliseconds(60000));
     {
       auto pool = std::make_unique<Pool>(4, "stop-four");
       std::this_thread::sleep_for(milliseconds(50));

@@ -262,6 +262,7 @@ hook.Add( "PopulateToolMenu", "RTXOptionsClient_Performance", function()
         AddPatchCheckBox(NL("Disable BSP Culling"), "rtx_patch_cullnode")
         AddPatchCheckBox(NL("Disable Client Frustum Culling"), "rtx_patch_frustumcull_client")
         AddPatchCheckBox(NL("Force NoVis (Disable Engine PVS)"), "rtx_patch_forcenovis")
+        AddPatchCheckBox(NL("Hide the 3D Skybox's Room"), "rtx_patch_hide_skybox_room")
 
         panel:AddItem(patchCategory)
 

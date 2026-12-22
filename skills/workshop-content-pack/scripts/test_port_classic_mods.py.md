@@ -8,7 +8,6 @@ of contents).
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'      # in the repository: scratch stays under out\
 python -I -m unittest discover -v -p "test_port_classic_mods.py"
 ```
 
@@ -30,4 +29,4 @@ python -I -m unittest discover -v -p "test_port_classic_mods.py"
 
 ## Side effects and exit codes
 
-Writes only temporary folders (removed after each test). Exit 0 when every test passes, 1 otherwise.
+Writes only folders under the repo's `out\tmp` (removed after each test). Exit 0 when every test passes, 1 otherwise.

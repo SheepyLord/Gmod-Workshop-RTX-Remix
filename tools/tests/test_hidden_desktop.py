@@ -14,6 +14,8 @@ import unittest
 from pathlib import Path
 
 LAUNCHER = Path(__file__).resolve().parents[1] / 'lib' / 'hidden_desktop.py'
+SCRATCH = Path(__file__).resolve().parents[2] / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 DESKTOP = 'nl-hidden-tests-unit'   # not the gate's own desktop, so the gate's run does not count as nested
 UNAVAILABLE = 125
 WINDOWS = os.name == 'nt'
@@ -183,7 +185,7 @@ def process_ended(pid, timeout):
 class HiddenDesktopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.TemporaryDirectory()
+        cls.folder = tempfile.TemporaryDirectory(dir=SCRATCH)
         cls.probe = str(Path(cls.folder.name) / 'probe.py')
         Path(cls.probe).write_text(PROBE, encoding='utf-8')
         # Where no hidden desktop can be made (a session without one), the hidden cases are skipped, not failed.

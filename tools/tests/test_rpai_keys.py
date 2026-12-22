@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 SKILL = REPO / 'skills' / 'mmd-remix-pbr'
 sys.path.insert(0, str(SKILL / 'tool'))
 from rpai import cli, config, dds  # noqa: E402
@@ -51,7 +53,7 @@ class KeyTests(unittest.TestCase):
 
 class MoveTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
         self.root = Path(self.tmp.name)
 
     def tearDown(self):

@@ -1,5 +1,35 @@
 # Roadmap
 
+**Bullet holes in imported characters' clothing, shipped off (2026-12-22).** GitHub issue 41's plan, approved by the user
+on 2026-12-20 ([plan](handover/issue41-hotloader-damage-plan.md)): runtime patch 0152 lets a game cut and
+darken a draw's surface by a mask texture at the surface's own texture coordinates while its material, and the PBR its
+albedo's hash finds, stays; plain `rtxmask_*` exports of `d3d9.dll`
+([ADR 0443](decisions/0443-a-damage-mask-per-draw-in-the-runtime.md), [report](handover/issue41-phase1-report.md)).
+Phase 2, on the user's "Start phase 2": the Model Hotloader's natives find where a shot meets a character's drawn mesh,
+paint the hole into a mask per part and draw that part's damaged triangles with it, with test commands behind
+`mmdhl_damage_test` ([ADR 0444](decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md),
+[report](handover/issue41-phase2-report.md)). Phase 3, on the user's "Start phase 3": the game's bullets, buckshot and
+explosions on a carrier, sent to the players who see it and painted on each one's own pose, with a Bullet holes settings
+sub-tab, a right-click clear and a choice of parts per character
+([ADR 0448](decisions/0448-bullet-holes-from-the-games-hits.md), [report](handover/issue41-phase3-report.md)). Phase 4, on the user's "Yes, start phase 4": each
+character's last hits kept by the server and painted by a game that sees it later, its corpse, copies and saves
+([ADR 0450](decisions/0450-bullet-holes-for-later-players-corpses-and-copies.md),
+[report](handover/issue41-phase4-report.md)), each traced in the pose it was made in, on the user's "Yes, build it"
+([ADR 0451](decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md)). The review before the merge, on the
+user's "Review and merge all items" of 2026-12-21: no setting saved until somebody changes it, nothing running while the
+switch is off, no bullet that stops the game, nails and faces whole
+([ADR 0453](decisions/0453-bullet-holes-before-anyone-turns-them-on.md)). Merged on
+2026-12-22 with the natives built from both sides' sources. The feature stays off and unannounced until the user has tried
+it.
+
+**gm_construct's midday sun (2026-12-22).** Found in the review round below: with the Sun higher than 38 degrees no direct
+sunlight reached the ground, and a miniature city hung in the sky. The whole-map drawing of an RTX session took the
+sealed room of the map's 3D skybox with it, whose floor lies over the whole map. The RTX fixes' twenty-seventh native patch
+leaves that room out on every map that has one, on both engine lines; `rtx_patch_hide_skybox_room` 0 draws it again. It
+also closes what ADR 0249 left open. Open: after a visit into the room, Remix keeps its parts until the view passes over
+them ([ADR 0457](decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md),
+[report](handover/noon-sun-report.md)).
+
 **The review round of 2026-12-21.** The user's request of that day: "Review and merge all items, and also review the
 repo's current state". Each item was reviewed by other agents before its merge, and what they found is fixed in it.
 

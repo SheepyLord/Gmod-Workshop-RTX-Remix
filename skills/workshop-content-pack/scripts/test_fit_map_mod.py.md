@@ -7,7 +7,6 @@ test writes DX10 DDS files (BC7, BC5, BC4 with full mip chains, random or consta
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'      # in the repository: scratch stays under out\
 python -I -m unittest discover -v -p "test_fit_map_mod.py"
 ```
 
@@ -28,5 +27,5 @@ python -I -m unittest discover -v -p "test_fit_map_mod.py"
 
 ## Side effects and exit codes
 
-Writes only into a temporary folder (`tempfile`, which honours `TEMP`), removed afterwards; no game or
+Writes only into a folder under the repo's `out\tmp`, removed afterwards; no game or
 real mod is touched. Exit 0 when every test passes, 1 otherwise (unittest's own codes).

@@ -100,7 +100,7 @@ target_link_libraries(nanoem_physics PUBLIC nanoem_core BulletSoftBody BulletDyn
 # symbols are not among the runtime's exported ones and it keeps its own warning level.
 add_library(mmdhl_lzma STATIC native/hands/lzma/LzmaDec.c)
 set_target_properties(mmdhl_lzma PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(mmd_runtime SHARED native/installation.cpp native/compatibility.cpp native/compute_probe.cpp native/compute_solver.cpp vendor/bullet/src/clew/clew.c native/broadphase.cpp native/jobs.cpp native/naming.cpp native/model.cpp native/physics.cpp native/assets.cpp native/rig.cpp native/rig_animation.cpp native/rig_geometry.cpp native/sharing.cpp native/packages.cpp native/model_notes.cpp native/scene_share.cpp native/fitter.cpp native/secondary.cpp native/secondary_quality.cpp native/scene.cpp native/spring_bones.cpp native/vrm.cpp native/pmx_writer.cpp native/humanoid_map.cpp native/import_error.cpp native/physics_profile.cpp native/file_access.cpp native/picked_models.cpp native/dependency_scope.cpp native/cache_png.cpp native/hands/hand_model.cpp native/hands/solver.cpp native/hands/system.cpp native/hands/map.cpp native/hands/bvh.cpp)
+add_library(mmd_runtime SHARED native/installation.cpp native/compatibility.cpp native/compute_probe.cpp native/compute_solver.cpp vendor/bullet/src/clew/clew.c native/broadphase.cpp native/jobs.cpp native/naming.cpp native/model.cpp native/physics.cpp native/assets.cpp native/rig.cpp native/rig_animation.cpp native/rig_geometry.cpp native/sharing.cpp native/packages.cpp native/model_notes.cpp native/scene_share.cpp native/fitter.cpp native/secondary.cpp native/secondary_quality.cpp native/scene.cpp native/spring_bones.cpp native/vrm.cpp native/pmx_writer.cpp native/humanoid_map.cpp native/import_error.cpp native/physics_profile.cpp native/file_access.cpp native/picked_models.cpp native/dependency_scope.cpp native/cache_png.cpp native/hands/hand_model.cpp native/hands/solver.cpp native/hands/system.cpp native/hands/map.cpp native/hands/bvh.cpp native/damage.cpp)
 set_target_properties(mmd_runtime PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON OUTPUT_NAME mmdhl_runtime_${MMDHL_PLATFORM})
 target_include_directories(mmd_runtime PUBLIC native vendor/bullet/src vendor/nanoem/nanoem vendor/json/single_include PRIVATE vendor/stb vendor/glm)
 target_link_libraries(mmd_runtime PUBLIC nanoem_core nanoem_physics BulletSoftBody BulletDynamics BulletCollision LinearMath)
@@ -277,6 +277,14 @@ target_link_libraries(mmdhl_hands_model_tests PRIVATE mmd_runtime)
 target_compile_options(mmdhl_hands_model_tests PRIVATE ${MMDHL_UTF8})
 set_target_properties(mmdhl_hands_model_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_test(NAME hands_model COMMAND mmdhl_hands_model_tests)
+# Bullet damage on imported characters (native/damage.cpp, GitHub issue 41 of the RTX package): the hit search, the
+# per-texel brush and the damaged-triangle sets on made-up meshes, with a stand-in for the runtime's masks; then hits on a
+# real character on a moving carrier, painted as they happen and again later.
+add_executable(mmdhl_damage_tests tests/damage_tests.cpp)
+target_link_libraries(mmdhl_damage_tests PRIVATE mmd_runtime)
+target_compile_options(mmdhl_damage_tests PRIVATE ${MMDHL_UTF8})
+set_target_properties(mmdhl_damage_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME damage COMMAND mmdhl_damage_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)
 add_executable(mmdhl_tests tests/native_tests.cpp)
 target_link_libraries(mmdhl_tests PRIVATE mmd_runtime)
 target_compile_options(mmdhl_tests PRIVATE ${MMDHL_UTF8})

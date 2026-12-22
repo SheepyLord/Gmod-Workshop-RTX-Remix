@@ -2,12 +2,16 @@
 launch refused before anything starts."""
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import mcp_host
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 
 class Channel(io.BytesIO):

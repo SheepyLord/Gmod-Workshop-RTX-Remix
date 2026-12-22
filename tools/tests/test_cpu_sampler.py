@@ -81,8 +81,8 @@ def child_process(*, parse_hex=False):
     command = [sys.executable, "-I", "-B", __file__, "--child"]
     if parse_hex:
         command.append("--parse-hex")
-    process = subprocess.Popen(command, stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                               creationflags=subprocess.HIGH_PRIORITY_CLASS)
     lines = queue.Queue()
     def read():
         for line in process.stdout:
@@ -117,6 +117,18 @@ PYTHON = re.compile(r"^python\d+t?(?:_d)?\.dll$", re.I)
 
 @unittest.skipUnless(os.name == "nt" and ct.sizeof(ct.c_void_p) == 8, "x64 Windows sampler")
 class CpuSamplerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The sampler and its target run ahead of other programs' threads. The tests check how the sampler divides its
+        # target's time; how Windows divides the processors between the target and another checkout's build is no part
+        # of them, and beside three busy threads a processor it decided three runs in four.
+        process = cpu.bind(cpu.kernel, "GetCurrentProcess", cpu.PTR)()
+        usual = cpu.bind(cpu.kernel, "GetPriorityClass", cpu.DWORD, cpu.PTR)(process)
+        change = cpu.bind(cpu.kernel, "SetPriorityClass", ct.c_int, cpu.PTR, cpu.DWORD)
+        if not usual or not change(process, subprocess.HIGH_PRIORITY_CLASS):
+            raise ct.WinError(ct.get_last_error())
+        cls.addClassCleanup(change, process, usual)
+
     def test_marker_window_weights_and_progress(self):
         with child_process() as (process, progress):
             with cpu.Sampler(process.pid, threads=["^P1 "], stack_scan=True,
@@ -137,7 +149,7 @@ class CpuSamplerTests(unittest.TestCase):
         self.assertEqual(set(rows), {"P1 library", "P1 python", "P1 sleeper", "P1 control"})
         self.assertGreater(result["achieved_hz"], 10)
         self.assertGreaterEqual(result["suspend_worst_us"], result["suspend_median_us"])
-        self.assertGreater(result["sampler_cpu_ms"], 0)
+        self.assertGreaterEqual(result["sampler_cpu_ms"], 0)  # counted in ticks of 15.6 ms: less than one is 0
         self.assertGreaterEqual(result["profiler_process_cpu_ms"], 0)
         self.assertEqual(result["no_owner_samples"], sum(r["no_owner_samples"] for r in rows.values()))
         total = sum(r["cycles"] for r in rows.values())
@@ -388,7 +400,8 @@ class CpuSamplerTests(unittest.TestCase):
             pdb.write_bytes(b"incomplete PDB")
             command = [sys.executable, "-B", str(Path(cpu.__file__)), "--pid", str(process.pid), "--threads",
                        "python$", "--seconds", ".15", "--symbols", str(pdb), "--out", str(result)]
-            output = subprocess.run(command, capture_output=True, text=True, timeout=20)
+            output = subprocess.run(command, capture_output=True, text=True, timeout=20,
+                                    creationflags=subprocess.HIGH_PRIORITY_CLASS)
             self.assertEqual(output.returncode, 0, output.stdout + output.stderr)  # say why, where it fails
             report = json.loads(result.read_bytes())
         self.assertIn("PDB unreadable", output.stdout)

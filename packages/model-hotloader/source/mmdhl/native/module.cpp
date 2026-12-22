@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "hands/system.hpp"
+#include "damage.hpp"
 #include "assets.hpp"
 #include "installation.hpp"
 #include "compatibility.hpp"
@@ -1079,6 +1080,116 @@ FUNCTION(PrepareFrame) {
  push(LUA,{{"prepareWallMs",elapsed},{"physicsWorkMs",physics},{"poseWorkMs",pose},{"deformWorkMs",deform},{"sceneWorkMs",scene},{"simulationSteps",steps},{"workers",workerCount()},{"asyncWorlds",asynchronous},{"asyncLagMs",lag},{"sleepingBodies",sleeping},{"changedBones",changed},{"fullChanges",full},{"fullMorph",fullMorph},{"fullStatics",fullStatics},{"fullSoft",fullSoft},{"fullBuffer",fullBuffer},{"idleInstances",idle}});return 2;
 } END_FUNCTION
 FUNCTION(PruneRenderCache) {pruneRenderCache(LUA->GetBool(1));return 0;} END_FUNCTION
+// Bullet damage on imported characters (damage.hpp; GitHub issue 41 of the RTX package, phase 2). DamageAvailable():
+// whether RTX Remix's damage masks are there. DamageHit(instance, origin, direction[, options JSON]): a shot along the
+// ray, its holes painted into the parts' masks; a JSON string (hit, t, point, part and its name, where the cut started,
+// the parts painted with their texels, rectangle and damaged triangles, what was tested, ms). Options: radius, fray,
+// fringe, darkness, depth, through, length (Source units), maskSize (512 or 1024), firstPartOnly, tearable ("clothing",
+// "every", "listed" with parts), seed, exhaustive. DamageRebuild(instance, shots JSON): every hole replaced by the shots,
+// each {origin, direction, options} (new masks swapped in at once, the old ones destroyed a moment later); a JSON string.
+// DamageCollect(instance): destroys retired masks whose moment has passed. DamagePrepare(instance): the model's chunk
+// index built on a worker thread before the first shot. DamageProbe(instance, origin, direction[, length]): the first
+// drawn surface's distance along the ray, or nil. DamageClear(instance): the holes gone and the masks freed; whether
+// there were any. DamageInfo(instance): its damaged parts. DamageStats(): the runtime's mask counters, or nil.
+static damage::Ray damageRay(GarrysMod::Lua::ILuaBase* l,int origin,int direction){
+ damage::Ray ray;ray.origin=vector(l,origin);auto d=vector(l,direction);const float length=d.length();
+ if(!(length>1e-6f))throw std::runtime_error("Invalid shot direction");ray.direction=d/length;return ray;
+}
+static damage::Options damageOptions(const Json& j){
+ damage::Options o;if(!j.is_object())return o;
+ auto value=[&](const char* key,float& out,double lo,double hi){if(!j.contains(key))return;double v=j.at(key).get<double>();if(!std::isfinite(v))throw std::runtime_error(std::string("Invalid damage option ")+key);out=float(std::clamp(v,lo,hi));};
+ value("radius",o.radius,.05,32);value("fray",o.fray,0,.9);value("fringe",o.fringe,0,16);value("darkness",o.darkness,0,1);value("depth",o.depth,0,64);value("through",o.through,0,64);value("length",o.length,1,65536);
+ if(j.contains("maskSize"))o.maskSize=j.at("maskSize").get<double>()>=1024?1024u:512u;
+ if(j.contains("tearable")){auto t=j.at("tearable").get<std::string>();o.tearable=t=="every"?damage::Tearable::Every:t=="listed"?damage::Tearable::Listed:damage::Tearable::Clothing;}
+ if(j.contains("parts"))for(auto& p:j.at("parts")){double v=p.get<double>();if(!std::isfinite(v)||v<0||v>1e6)throw std::runtime_error("Invalid damage part");o.parts.push_back(unsigned(v));}
+ if(j.contains("seed"))o.seed=uint32_t(std::clamp(j.at("seed").get<double>(),0.,4294967295.));
+ if(j.contains("exhaustive"))o.exhaustive=j.at("exhaustive").get<bool>();
+ if(j.contains("firstPartOnly"))o.firstPartOnly=j.at("firstPartOnly").get<bool>();
+ return o;
+}
+static btVector3 damageVector(const Json& j,const char* key){
+ if(!j.contains(key)||!j.at(key).is_array()||j.at(key).size()!=3)throw std::runtime_error(std::string("Damage shot needs ")+key);
+ btVector3 v;for(int k=0;k<3;k++){double x=j.at(key).at(size_t(k)).get<double>();if(!std::isfinite(x)||std::abs(x)>1e7)throw std::runtime_error("Invalid damage shot vector");v[k]=float(x);}
+ return v;
+}
+// The pose an earlier hit was made in: {"up":[x,y,z],"bones":[[bone, a 3x4 matrix's rows],...]}, each carrier bone relative
+// to the carrier's root, the matrix as VMatrix:ToTable() has it. The hits of one log share a few poses, so the last one
+// parsed is kept with its text.
+static damage::Earlier damagePose(const std::string& text){
+ static std::string last;static damage::Earlier kept;
+ if(!last.empty()&&text==last)return kept;
+ if(text.size()>size_t(256)<<10)throw std::runtime_error("The damage pose is too large");
+ const Json j=Json::parse(text);if(!j.is_object()||!j.contains("bones")||!j.at("bones").is_array()||j.at("bones").size()>256)throw std::runtime_error("Invalid damage pose");
+ damage::Earlier out;
+ if(j.contains("up")){auto up=damageVector(j,"up");if(up.length2()>.25f&&up.length2()<4.f)out.up=up.normalized();}
+ for(auto& row:j.at("bones")){
+  if(!row.is_array()||row.size()!=13)throw std::runtime_error("Invalid damage pose bone");
+  const double index=row.at(0).get<double>();if(!(index>=0&&index<256)||index!=std::floor(index))throw std::runtime_error("Invalid damage pose bone");
+  float rows[3][4];for(size_t k=0;k<12;k++){const double v=row.at(k+1).get<double>();if(!std::isfinite(v)||std::abs(v)>1e5)throw std::runtime_error("Invalid damage pose matrix");rows[k/4][k%4]=float(v);}
+  const size_t bone=size_t(index);if(out.bones.size()<=bone){out.bones.resize(bone+1,btTransform::getIdentity());out.known.resize(bone+1,0);}
+  out.bones[bone]=presentationBone(rows).transform;out.known[bone]=1;
+ }
+ last=text;kept=out;return out;
+}
+// The hit on a bone of that pose: "at":[bone, the point, the direction, how far before the point the shot starts].
+static bool damageAt(const Json& options,damage::Earlier& out){
+ if(!options.is_object()||!options.contains("at"))return false;
+ const auto& at=options.at("at");if(!at.is_array()||at.size()!=8)throw std::runtime_error("Invalid damage hit");
+ double v[8];for(size_t k=0;k<8;k++){v[k]=at.at(k).get<double>();if(!std::isfinite(v[k])||std::abs(v[k])>1e5)throw std::runtime_error("Invalid damage hit");}
+ if(v[0]<0||v[0]>255||v[0]!=std::floor(v[0]))throw std::runtime_error("Invalid damage hit bone");
+ out.bone=int(v[0]);out.position={float(v[1]),float(v[2]),float(v[3])};out.direction={float(v[4]),float(v[5]),float(v[6])};
+ out.back=float(std::clamp(v[7],0.,4096.));
+ // A word that does not read, in a copy from anywhere, is none: the hit still has its pose.
+ out.word.reset();if(options.contains("cloth"))try{damage::readCloth(options.at("cloth"),out);}catch(const std::exception&){}
+ return true;
+}
+FUNCTION(DamageAvailable) {LUA->PushBool(damage::maskApi().ready());return 1;} END_FUNCTION
+// DamageHit(instance, origin, direction, options[, pose]): a shot on the pose drawn now, from the bone options.at names as
+// that pose has it (without options.at, or before any pose, the ray given), or, with a pose or options.cloth ("cloth" in the
+// result of the hit painted as it happened), on the character as it stood then (the former stands in when that meets
+// nothing).
+FUNCTION(DamageHit) {
+ auto& p=world().get(number(LUA,1));auto ray=damageRay(LUA,2,3);const Json given=json(LUA,4);auto options=damageOptions(given);ray.length=options.length;
+ const bool pose=LUA->IsType(5,GarrysMod::Lua::Type::String);
+ damage::Earlier earlier;if(pose)earlier=damagePose(stringArg(LUA,5));
+ const bool placed=damageAt(given,earlier),then=placed&&(pose||earlier.word);if(placed)ray=damage::drawnShot(p,earlier,ray);
+ if(!p.damage)p.damage=std::make_unique<damage::InstanceDamage>();
+ push(LUA,p.damage->hit(p,ray,options,then?&earlier:nullptr));return 1;
+} END_FUNCTION
+FUNCTION(DamageProbe) {
+ auto& p=world().get(number(LUA,1));auto ray=damageRay(LUA,2,3);
+ if(LUA->IsType(4,GarrysMod::Lua::Type::Number)){double length=LUA->GetNumber(4);if(!std::isfinite(length)||length<=0)throw std::runtime_error("Invalid shot length");ray.length=float(std::min(length,65536.));}
+ const float t=damage::InstanceDamage::probe(p,ray);if(t<0)LUA->PushNil();else LUA->PushNumber(t);return 1;
+} END_FUNCTION
+// DamageRebuild(instance, shots): only the holes of the named shots ("shot" in DamageHit's result) stay.
+FUNCTION(DamageRebuild) {
+ auto& p=world().get(number(LUA,1));auto list=json(LUA,2);
+ // An empty Lua table is an empty object in JSON.
+ if(!list.is_array()&&!(list.is_object()&&list.empty()))throw std::runtime_error("Damage shots must be a list");
+ if(list.size()>4096)throw std::runtime_error("Too many damage shots");
+ std::vector<uint64_t> keep;for(auto& one:list){const double id=one.get<double>();if(!(id>=1&&id<9007199254740992.))throw std::runtime_error("Invalid damage shot");keep.push_back(uint64_t(id));}
+ if(!p.damage)p.damage=std::make_unique<damage::InstanceDamage>();
+ push(LUA,p.damage->rebuild(keep));return 1;
+} END_FUNCTION
+FUNCTION(DamageCollect) {auto& p=world().get(number(LUA,1));if(p.damage)p.damage->collect(false);LUA->PushNumber(double(p.damage?p.damage->retiredMasks():0));return 1;} END_FUNCTION
+// DamageParts(instance): each part's name and whether the default rule lets it tear (for a player's own choice).
+FUNCTION(DamageParts) {
+ Json out=Json::array();
+ {
+  auto v=damage::view(world().get(number(LUA,1)),nullptr);damage::setTearable(v,damage::Options{});
+  for(size_t i=0;i<v.partNames.size();i++)out.push_back({{"part",i},{"name",v.partNames[i]},{"tearable",i<v.surface.tearableParts.size()&&v.surface.tearableParts[i]!=0},
+   {"moved",i<v.moved.size()&&v.moved[i]!=0},{"visible",i<v.surface.visibleParts.size()&&v.surface.visibleParts[i]!=0}});
+ }
+ // Nothing of the character is held here: a push can run Lua, or end in an error that skips this frame (ADR 0454).
+ push(LUA,out);return 1;
+} END_FUNCTION
+FUNCTION(DamagePrepare) {auto& p=world().get(number(LUA,1));damage::prepare(p.model);LUA->PushBool(true);return 1;} END_FUNCTION
+FUNCTION(DamageClear) {auto& p=world().get(number(LUA,1));const bool had=p.damage!=nullptr;p.damage.reset();LUA->PushBool(had);return 1;} END_FUNCTION
+FUNCTION(DamageInfo) {
+ auto& p=world().get(number(LUA,1));std::vector<std::string> names;for(auto& m:p.model->materials)names.push_back(m.name);
+ push(LUA,p.damage?p.damage->info(names):Json{{"parts",Json::array()},{"bytes",0}});return 1;
+} END_FUNCTION
+FUNCTION(DamageStats) {auto stats=damage::runtimeStats();if(stats.is_null())LUA->PushNil();else push(LUA,stats);return 1;} END_FUNCTION
 // Diagnostic sampling profiler of the calling (main) thread; see thread_sampler.hpp.
 #ifdef _WIN32
 MainThreadSampler mainThreadSampler;
@@ -1178,7 +1289,7 @@ GMOD_MODULE_OPEN(){
 #ifndef MMDHL_SERVER
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
         REGISTER(CapturePresentationBones);
-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
 #endif
         registerPropFunctions(LUA,context->cache);

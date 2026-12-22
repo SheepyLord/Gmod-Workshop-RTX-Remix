@@ -910,160 +910,164 @@ msgstr "クライアントの視錐台カリングを無効化"
 msgid "Force NoVis (Disable Engine PVS)"
 msgstr "NoVis を強制（エンジンの PVS を無効化）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:285
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:265
+msgid "Hide the 3D Skybox's Room"
+msgstr "3D スカイボックスの部屋を隠す"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:286
 msgid "You have enabled r_3dsky which may cause rendering issues with RTX Remix due how the engine culls the skybox. It's recommended to keep r_3dsky disabled for best results."
 msgstr "r_3dsky が有効になりました。エンジンによるスカイボックスのカリング方法により、RTX Remix で描画の問題が起きる場合があります。r_3dsky は無効のままにすることをおすすめします。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:290
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:291
 msgid "Don't show this warning again"
 msgstr "今後この警告を表示しない"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:371
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:372
 msgid "Map and prop PBR (ToPBR, experimental)"
 msgstr "マップとプロップの PBR (ToPBR、実験的)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:373
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:374
 msgid "Experimental feature."
 msgstr "実験的な機能です。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:377
 msgid "Enable ToPBR (experimental)"
 msgstr "ToPBR を有効化（実験的）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:377
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
 msgid "Builds PBR materials from what Source materials already have: bump and normal maps, Phong and envmap masks, and community PBR shaders."
 msgstr "Source マテリアルが元から持つ情報（バンプマップとノーマルマップ、Phong と環境マップのマスク、コミュニティ製 PBR シェーダー）から PBR マテリアルを作ります。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:379
 msgid "Off by default. A real PBR mod for a texture always wins over it. Imported characters use Imported game PBR instead."
 msgstr "既定ではオフです。テクスチャに本物の PBR MOD があれば、常にそちらが優先されます。インポートしたキャラクターには代わりに「インポートしたゲームの PBR」が使われます。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:379
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:380
 msgid "Conversion is experimental and cannot reproduce every material exactly."
 msgstr "開発中の機能です。変換結果が完全に正確になることはありません。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:380
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:381
 msgid "It writes textures into rtx-remix/mods/~gmod_topbr, which takes disk space and video memory. Materials appear a few seconds after they are first drawn."
 msgstr "テクスチャは rtx-remix/mods/~gmod_topbr に書き込まれ、ディスク容量と VRAM を使います。マテリアルは最初に描画されてから数秒で反映されます。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:383
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:384
 msgid "Apply to"
 msgstr "適用範囲"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:386
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:387
 msgid "The map's own surfaces (default)"
 msgstr "マップ自体の表面のみ（既定）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:387
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
 msgid "The map's surfaces and props"
 msgstr "マップの表面とプロップ"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:389
 msgid "Everything ToPBR can convert"
 msgstr "ToPBR が変換できるすべて"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:396
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:397
 msgid "By default only the map's own surfaces are converted: walls, floors, ceilings, displacements and brush entities. Props, weapons, characters and effects keep their materials unless you widen the range."
 msgstr "既定では、マップ自体の表面（壁、床、天井、ディスプレイスメント、ブラシエンティティ）だけを変換します。範囲を広げない限り、プロップ、武器、キャラクター、エフェクトは元のマテリアルのままです。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:397
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:398
 msgid "A narrower range removes what a wider one converted."
 msgstr "範囲を狭めると、広い範囲で変換したものは取り除かれます。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:400
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:464
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:401
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:465
 msgid "Debug Output"
 msgstr "デバッグ出力"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:401
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:402
 msgid "Shows debug messages in console for troubleshooting."
 msgstr "問題を調べるためのデバッグ情報をコンソールに表示します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:404
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:405
 msgid "Clear Cache"
 msgstr "キャッシュを消去"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:408
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:409
 msgid "Clear the conversion cache (useful after changing settings)."
 msgstr "変換キャッシュを消去します。設定を変更した後などに使います。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:432
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:433
 msgid "Auto-Categorization"
 msgstr "自動分類"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:436
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:437
 msgid "Enable Auto-Categorization"
 msgstr "自動分類を有効化"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:437
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:438
 msgid "Automatically categorizes textures for RTX Remix."
 msgstr "RTX Remix 用にテクスチャを自動で分類します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:439
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:440
 msgid "A texture you take out of a category in the Remix developer menu and save to rtx.conf is never put back in it."
 msgstr "Remix の開発者メニューでカテゴリーから外して rtx.conf に保存したテクスチャが、そのカテゴリーに自動で戻されることはありません。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:442
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:443
 msgid "Delay (seconds)"
 msgstr "待機時間（秒）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:443
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:444
 msgid "How long to wait after map load before scanning (allows BSP data to load)."
 msgstr "マップ読み込み後、スキャンを始めるまでの待機時間です。BSP データの読み込みを待ちます。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:446
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:447
 msgid "World Geometry"
 msgstr "ワールドジオメトリ"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:447
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:448
 msgid "Categorizes the map's walls, floors, ceilings, displacements and static props as Decals for proper blending."
 msgstr "正しくブレンドするため、マップの壁・床・天井・ディスプレイスメント・静的プロップをデカールに分類します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:450
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:451
 msgid "Particles"
 msgstr "パーティクル"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:451
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:452
 msgid "Categorizes particle effects (smoke, fire, sparks, etc) as Particles."
 msgstr "煙、炎、火花などのパーティクル効果をパーティクルに分類します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:454
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:455
 msgid "Overlay Decals"
 msgstr "重ね合わせデカール"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:455
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:456
 msgid "Categorizes materials with $decal parameter (posters, graffiti, bullet holes, etc) as Decals."
 msgstr "$decal パラメーターを持つマテリアル（ポスター、落書き、弾痕など）をデカールに分類します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:458
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:459
 msgid "Legacy Emissive"
 msgstr "従来の発光マテリアル"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:459
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:460
 msgid "Categorizes materials with $selfillum parameter as Legacy Emissive."
 msgstr "$selfillum パラメーターを持つマテリアルを従来の発光マテリアルに分類します。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:460
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:461
 msgid "Materials that use $selfillum incorrectly may be misclassified."
 msgstr "$selfillum を正しく使っていないマテリアルは、誤って分類される場合があります。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:462
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:463
 msgid "Debug Options"
 msgstr "デバッグ設定"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:465
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:466
 msgid "Shows debug messages in console for categorization activity (useful for troubleshooting)."
 msgstr "分類処理のデバッグ情報をコンソールに表示し、問題の調査に役立てます。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:467
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:468
 msgid "Manual Controls"
 msgstr "手動操作"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:469
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:470
 msgid "Scan Now"
 msgstr "今すぐスキャン"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:473
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:474
 msgid "Manually parse BSP and categorize world textures, decals, and emissive materials."
 msgstr "BSP を手動で解析し、ワールドテクスチャ、デカール、発光マテリアルを分類します。"
 

@@ -90,7 +90,7 @@ TEST_CASE("status: atomic replacement and uninstall remove only generated data")
   std::filesystem::remove(folder / "keep.txt");
   nl::status::remove(nl::fs::win32(), root);
   CHECK(!std::filesystem::exists(folder));
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("status: the RTX session marker lives exactly as long as its handle (R19, proxy F-02)") {
@@ -133,7 +133,7 @@ TEST_CASE("status: the RTX session marker lives exactly as long as its handle (R
   nl::status::remove(nl::fs::win32(), root);
   CHECK(!std::filesystem::exists(marker));
   CHECK(!std::filesystem::exists(marker.parent_path()));
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("status: performance tier I2 and recoverable config notes reach status and log") {

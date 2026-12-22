@@ -1,0 +1,1549 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 22:26:43 -0700
+Subject: [PATCH] Cut and darken a draw's surface by a damage mask the game
+ sets for it
+
+A game names a mask texture for the draws its thread makes, and the ray
+tracer reads it at those surfaces' own texture coordinates: the mask's alpha
+multiplies the surface's opacity before its alpha test and blend, the surface
+is cut where that alpha is below one half, and the mask's colour multiplies
+the albedo in linear space. The material stays as it is, so the replacement
+material its albedo's hash finds is still drawn around a hole. For the GMod
+Model Hotloader's bullet damage on imported characters (GitHub issue 41).
+
+Plain exports of d3d9.dll beside rtxposter_*: rtxmask_Create (RGBA8, 512 or
+1024 texels square, from memory), rtxmask_UpdateRect, rtxmask_Destroy,
+rtxmask_SetForDraws (the calling thread's draws from then on) and
+rtxmask_GetStats. A mask's image is made on the calling thread and written on
+the render thread before the next draw that names it or at the frame's end,
+so the exports need neither the D3D9 device's lock nor the game's D3D9
+thread. A destroyed mask keeps its texture slot until no surface uses it,
+anti-culled ones included, and its image four frames longer.
+
+A draw committed to ray tracing carries its thread's mask; the render thread
+binds it to a slot of the texture table before the draw reaches the scene,
+and the slot goes into the preserve path's identity hash and, for opaque
+materials, into the surface: the high half of the texcoord bounds buffer's
+word, with flags0 bit 8 for a surface that was opaque, which becomes
+alpha-tested on the mask alone (AlphaState::damageMaskReplacesAlpha, the
+struct's former padding byte). Alpha-tested and blended surfaces keep their
+own rule, the MMD alpha rule included. A masked instance keeps its opaque
+geometry flags and gets FORCE_NO_OPAQUE, as a dissolving one does, keeps its
+alpha state when drawn again in the frame, and binds no opacity micromap;
+mesh replacements drop the mask, whose texture space they do not share.
+
+test_damage_mask checks the exports' arguments without a device, the alpha
+rule and the surface's GPU record.
+---
+ docs/fork-touchpoints.md                      |  53 ++
+ src/d3d9/d3d9.def                             |   7 +
+ src/d3d9/d3d9_rtx.cpp                         |   5 +
+ src/d3d9/d3d9_rtx_shim.cpp                    |  25 +
+ src/dxvk/meson.build                          |   1 +
+ src/dxvk/rtx_render/rtx_accel_manager.cpp     |   3 +-
+ src/dxvk/rtx_render/rtx_context.cpp           |   5 +
+ src/dxvk/rtx_render/rtx_damage_mask_api.h     |  61 ++
+ src/dxvk/rtx_render/rtx_damage_mask_exports.h |  16 +
+ src/dxvk/rtx_render/rtx_fork_damage_mask.cpp  | 536 ++++++++++++++++++
+ src/dxvk/rtx_render/rtx_fork_damage_mask.h    |  73 +++
+ src/dxvk/rtx_render/rtx_instance_manager.cpp  |  26 +-
+ src/dxvk/rtx_render/rtx_materials.h           |  32 +-
+ .../rtx_opacity_micromap_manager.cpp          |  14 +-
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     |  23 +-
+ src/dxvk/rtx_render/rtx_types.h               |   7 +
+ .../shaders/rtx/concept/surface/surface.h     |  23 +-
+ ...opaque_surface_material_interaction.slangh |  31 +-
+ tests/rtx/unit/meson.build                    |   7 +
+ tests/rtx/unit/test_damage_mask.cpp           | 151 +++++
+ 20 files changed, 1088 insertions(+), 11 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_damage_mask_api.h
+ create mode 100644 src/dxvk/rtx_render/rtx_damage_mask_exports.h
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_damage_mask.h
+ create mode 100644 tests/rtx/unit/test_damage_mask.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 3746e62a2..3c65dbf2f 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4584,3 +4584,56 @@ or start being the same, and the order in which the parallel compile finishes do
+ - **`scripts-common/compile_shaders.py`**: inline tweak (1 LOC), `shader_xxd.py` counts among the `tools`, so a changed
+   header writer writes every header again.
+ - **`tests/rtx/unit/meson.build`**: the unit test and its three headers.
++
++## Damage masks (GMod)
++
++A game names a mask texture for the draws its thread makes, and the ray tracer cuts and darkens those surfaces by it
++at their own texture coordinates: the mask's alpha multiplies the surface's opacity before its alpha test and blend,
++the surface is cut where that alpha is below one half, and the mask's colour multiplies the albedo in linear space. The
++material stays as it is, so the replacement material its albedo's hash finds (PBR) is still drawn around a hole. For
++the Model Hotloader's bullet damage on imported characters (GitHub issue 41; ADR 0443 of the GMod native loader
++project). Plain exports of `d3d9.dll` outside the Remix API's interface table, as `rtxposter_*` are: `rtxmask_Create`
++(RGBA8, 512 or 1024 texels square, from memory), `rtxmask_UpdateRect`, `rtxmask_Destroy`, `rtxmask_SetForDraws`
++(the calling thread's draws from then on) and `rtxmask_GetStats`. Masks are made on any thread (the device makes the
++image there) and written on the render thread before the next draw that names them or at the frame's end, so the
++exports need neither the D3D9 device's lock nor the game's D3D9 thread; only `rtxmask_SetForDraws` must come from the
++thread that makes the draws. A destroyed mask keeps its texture slot until no surface uses it (anti-culled surfaces
++included) and its image four frames longer.
++
++A surface that was opaque becomes alpha-tested on the mask alone (`AlphaState::damageMaskReplacesAlpha`, the struct's
++former padding byte); alpha-tested and blended surfaces keep their own rule. A masked instance keeps its opaque
++geometry flags and gets `VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR`, as a dissolving one does, so setting or
++clearing a mask does not rebuild a shared BLAS; masked surfaces bind no opacity micromap. The mask's texture slot is in
++the high half of the surface's texcoord bounds buffer word (buffer indices stay below 16 bits) and the replace-alpha
++flag in `flags0` bit 8.
++
++### Fork-owned files
++
++- `src/dxvk/rtx_render/rtx_fork_damage_mask.cpp/.h` — the masks, the exports' bodies, the hooks below and
++  `applyDamageMaskAlphaState`.
++- `src/dxvk/rtx_render/rtx_damage_mask_api.h` — the exports' C types (a byte-identical copy goes with the modules that
++  call them); `rtx_damage_mask_exports.h` — their declarations.
++- `tests/rtx/unit/test_damage_mask.cpp` — the exports' argument checks without a device, the alpha rule and the
++  surface's GPU record.
++
++### Upstream files touched
++
++- **`src/d3d9/d3d9_rtx.cpp`** — **Hook** in `internalPrepareDraw`, where a draw is committed to ray tracing:
++  `fork_hooks::damageMaskAttachToDraw(m_activeDrawCallState)`.
++- **`src/dxvk/rtx_render/rtx_context.cpp`** — **Hook** before `submitDrawState` in `commitGeometryToRT`:
++  `fork_hooks::damageMaskResolveForDraw(*this, drawCallState)`.
++- **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **Hooks** registering the device in the constructor, dropping
++  every mask first in `onDestroy` and at the top of `onFrameEnd`; **inline**: the mask's slot mixed into the
++  preserve path's material identity hash, and cleared on mesh replacements' draw states.
++- **`src/dxvk/rtx_render/rtx_instance_manager.cpp`** — **inline**: `applyDamageMaskAlphaState` after the MMD alpha
++  rule, a masked instance's alpha state kept by `mergeInstanceHeuristics`, the surface's slot (opaque materials only),
++  the opaque geometry flags kept and `FORCE_NO_OPAQUE` set.
++- **`src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp`**, **`rtx_accel_manager.cpp`** — **inline**: masked
++  surfaces left out of opacity micromaps, beside the dissolve's checks.
++- **`src/dxvk/rtx_render/rtx_materials.h`** — `RtSurface::damageMaskTextureIndex`, `AlphaState::damageMaskReplacesAlpha`,
++  their GPU packing and two constants. **`rtx_types.h`** — `DrawCallState::damageMaskHandle` and `damageMaskTextureIndex`.
++- **`src/dxvk/shaders/rtx/concept/surface/surface.h`** — the two accessors; the texcoord bounds index's setter keeps
++  the high half. **`opaque_surface_material_interaction.slangh`** — the mask read beside the albedo, its alpha before
++  the alpha test, the cut below one half, its colour on the linear albedo.
++- **`src/d3d9/d3d9.def`**, **`src/d3d9/d3d9_rtx_shim.cpp`** — the six exports and their shim forwarders.
++- **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`** — the source and the unit test.
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 56317f448..83eca632a 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -36,3 +36,10 @@ EXPORTS
+   rtxposter_Start
+   rtxposter_Cancel
+   rtxposter_GetStatus
++
++  rtxmask_GetApiVersion
++  rtxmask_Create
++  rtxmask_UpdateRect
++  rtxmask_Destroy
++  rtxmask_SetForDraws
++  rtxmask_GetStats
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 115a2f29f..0d188b349 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -17,6 +17,7 @@
+ #include "d3d9_rtx_texture_factor_fade.h"
+ #include "d3d9_texture.h"
+ #include "../dxvk/rtx_render/rtx_terrain_baker.h"
++#include "../dxvk/rtx_render/rtx_fork_damage_mask.h"
+ 
+ #include <atomic>
+ #include <cassert>
+@@ -933,6 +934,10 @@ namespace dxvk {
+     }
+     assert(status == RtxGeometryStatus::RayTraced);
+ 
++    // NV-DXVK start (GMod): the damage mask this thread set for its draws (rtx_fork_damage_mask.h)
++    fork_hooks::damageMaskAttachToDraw(m_activeDrawCallState);
++    // NV-DXVK end
++
+     const bool preserveOriginalDraw = needVertexCapture;
+ 
+     return
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index fb3f3d208..f95569e92 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -28,6 +28,8 @@
+ #include "../dxvk/rtx_render/rtx_vr_api.h"
+ #include "../dxvk/rtx_render/rtx_poster_exports.h"
+ #include "../dxvk/rtx_render/rtx_poster_api.h"
++#include "../dxvk/rtx_render/rtx_damage_mask_exports.h"
++#include "../dxvk/rtx_render/rtx_damage_mask_api.h"
+ #include <filesystem>
+ #include <mutex>
+ 
+@@ -90,6 +92,12 @@ namespace {
+     decltype(&::rtxposter_Start) rtxposter_Start = nullptr;
+     decltype(&::rtxposter_Cancel) rtxposter_Cancel = nullptr;
+     decltype(&::rtxposter_GetStatus) rtxposter_GetStatus = nullptr;
++    decltype(&::rtxmask_GetApiVersion) rtxmask_GetApiVersion = nullptr;
++    decltype(&::rtxmask_Create) rtxmask_Create = nullptr;
++    decltype(&::rtxmask_UpdateRect) rtxmask_UpdateRect = nullptr;
++    decltype(&::rtxmask_Destroy) rtxmask_Destroy = nullptr;
++    decltype(&::rtxmask_SetForDraws) rtxmask_SetForDraws = nullptr;
++    decltype(&::rtxmask_GetStats) rtxmask_GetStats = nullptr;
+ 
+     PFN_D3DPERF_BeginEvent                       D3DPERF_BeginEvent = nullptr;
+     PFN_D3DPERF_EndEvent                         D3DPERF_EndEvent = nullptr;
+@@ -216,6 +224,12 @@ namespace {
+     LOAD_SHIM_EXPORT(rtxposter_Start);
+     LOAD_SHIM_EXPORT(rtxposter_Cancel);
+     LOAD_SHIM_EXPORT(rtxposter_GetStatus);
++    LOAD_SHIM_EXPORT(rtxmask_GetApiVersion);
++    LOAD_SHIM_EXPORT(rtxmask_Create);
++    LOAD_SHIM_EXPORT(rtxmask_UpdateRect);
++    LOAD_SHIM_EXPORT(rtxmask_Destroy);
++    LOAD_SHIM_EXPORT(rtxmask_SetForDraws);
++    LOAD_SHIM_EXPORT(rtxmask_GetStats);
+     g_shimExports.remixinternal_SetAovRequests = reinterpret_cast<PFN_remixinternal_SetAovRequests>(
+       GetProcAddress(g_shimModule, "remixinternal_SetAovRequests"));
+     g_shimExports.remixinternal_QueueAovCopy = reinterpret_cast<PFN_remixapi_dxvk_CopyRenderingOutput>(
+@@ -326,6 +340,17 @@ extern "C" {
+   REMIXAPI int REMIXAPI_CALL rtxposter_Start(const rtxposter_Request* request) { return shim().rtxposter_Start ? shim().rtxposter_Start(request) : RTXPOSTER_E_NO_DEVICE; }
+   REMIXAPI void REMIXAPI_CALL rtxposter_Cancel(void) { if (shim().rtxposter_Cancel) { shim().rtxposter_Cancel(); } }
+   REMIXAPI int REMIXAPI_CALL rtxposter_GetStatus(rtxposter_Status* status) { return shim().rtxposter_GetStatus ? shim().rtxposter_GetStatus(status) : RTXPOSTER_E_NO_DEVICE; }
++  REMIXAPI uint32_t REMIXAPI_CALL rtxmask_GetApiVersion(void) { return shim().rtxmask_GetApiVersion ? shim().rtxmask_GetApiVersion() : 0; }
++  REMIXAPI int REMIXAPI_CALL rtxmask_Create(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle) {
++    if (!shim().rtxmask_Create) { if (outHandle) { *outHandle = 0; } return RTXMASK_E_NO_DEVICE; }
++    return shim().rtxmask_Create(size, pixels, rowPitch, outHandle);
++  }
++  REMIXAPI int REMIXAPI_CALL rtxmask_UpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const void* pixels, uint32_t rowPitch) {
++    return shim().rtxmask_UpdateRect ? shim().rtxmask_UpdateRect(handle, x, y, width, height, pixels, rowPitch) : RTXMASK_E_NO_DEVICE;
++  }
++  REMIXAPI int REMIXAPI_CALL rtxmask_Destroy(uint64_t handle) { return shim().rtxmask_Destroy ? shim().rtxmask_Destroy(handle) : RTXMASK_E_NO_DEVICE; }
++  REMIXAPI int REMIXAPI_CALL rtxmask_SetForDraws(uint64_t handle) { return shim().rtxmask_SetForDraws ? shim().rtxmask_SetForDraws(handle) : RTXMASK_E_NO_DEVICE; }
++  REMIXAPI int REMIXAPI_CALL rtxmask_GetStats(rtxmask_Stats* stats) { return shim().rtxmask_GetStats ? shim().rtxmask_GetStats(stats) : RTXMASK_E_NO_DEVICE; }
+ 
+   REMIXAPI uint64_t REMIXAPI_CALL QueryFeatureVersion(version::Feature feat) {
+     return shim().QueryFeatureVersion ? shim().QueryFeatureVersion(feat) : 0ull;
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 2777a5ace..d552bd572 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -266,6 +266,7 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_rcas.cpp',
+   'rtx_render/rtx_fork_rcas.h',
+   'rtx_render/rtx_fork_lens_flare.cpp',
++  'rtx_render/rtx_fork_damage_mask.cpp',
+   'rtx_render/rtx_fork_lens_flare.h',
+   'rtx_render/rtx_fork_sky_residency.cpp',
+   'rtx_render/rtx_fork_sky_residency.h',
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index 06feb21bb..6d6929bb6 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -796,7 +796,8 @@ namespace dxvk {
+         continue;
+       const bool compatible = instance->surface.instancesToObject == nullptr && instance->getBillboardCount() == 0;
+       if (compatible && ommsActive && OpacityMicromapManager::usesOpacityMicromap(*instance) &&
+-          instance->surface.alphaBlendDissolve == AlphaBlendDissolve::None) {
++          instance->surface.alphaBlendDissolve == AlphaBlendDissolve::None &&
++          !instance->surface.hasDamageMask()) { // NV-DXVK (GMod): damage masks bind no opacity micromap
+         const OmmRequest request(*instance, instanceManager);
+         it->second.visible.add(instance->getGeometryFlags(), true, request.ommSrcHash, int32_t(request.ommFormat));
+       } else {
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index 1c1bd4ac8..07f7ad024 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -84,6 +84,7 @@
+ #include "../util/util_fastops.h"
+ 
+ #include "rtx_fork_hooks.h"
++#include "rtx_fork_damage_mask.h"
+ #include "rtx_weather.h"
+ #include "rtx_atmosphere.h"
+ #include "rtx_precipitation.h"
+@@ -1375,6 +1376,10 @@ namespace dxvk {
+         }
+       }
+ 
++      // NV-DXVK start (GMod): the draw's damage mask written and bound to a texture slot (rtx_fork_damage_mask.h)
++      fork_hooks::damageMaskResolveForDraw(*this, drawCallState);
++      // NV-DXVK end
++
+       getSceneManager().submitDrawState(this, drawCallState, overrideMaterialData);
+     }
+   }
+diff --git a/src/dxvk/rtx_render/rtx_damage_mask_api.h b/src/dxvk/rtx_render/rtx_damage_mask_api.h
+new file mode 100644
+index 000000000..b0710908a
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_damage_mask_api.h
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: MIT */
++/* Damage masks (ADR 0443 of the GMod native loader project): d3d9.dll's rtxmask_* exports. A game names a mask for the
++   draws its thread makes from then on. The ray tracer reads the mask at those surfaces' own texture coordinates: the
++   mask's alpha multiplies the surface's opacity, the surface is cut where that alpha is below one half, and the mask's
++   colour multiplies the albedo. The material, and the replacement material its albedo's hash finds, stay as they are.
++   Plain C; the loader project keeps a byte-identical copy for the modules that call it. */
++#ifndef RTXMASK_API_H
++#define RTXMASK_API_H
++#include <stdint.h>
++
++#define RTXMASK_API_VERSION 1u
++#define RTXMASK_SIZE_SMALL 512u            /* a mask is square: RTXMASK_SIZE_SMALL or RTXMASK_SIZE_LARGE texels a side */
++#define RTXMASK_SIZE_LARGE 1024u
++#define RTXMASK_MAX_MASKS 512u             /* masks alive at once */
++#define RTXMASK_MAX_BYTES (1024ull << 20)  /* video memory of all masks, their mip levels and destroyed ones not yet freed */
++
++/* Results: RTXMASK_OK, or why the call did nothing. */
++enum { RTXMASK_OK = 0, RTXMASK_E_ARGUMENT = 1, RTXMASK_E_NO_DEVICE = 2, RTXMASK_E_NOT_FOUND = 3, RTXMASK_E_LIMIT = 4,
++       RTXMASK_E_MEMORY = 5 };
++
++typedef struct rtxmask_Stats {
++  uint32_t structSize;          /* sizeof(rtxmask_Stats) */
++  uint32_t masksAlive;          /* masks created and not destroyed */
++  uint64_t bytesHeld;           /* the video memory of the masks alive and of destroyed masks not yet freed */
++  uint64_t masksCreated;        /* since the process started */
++  uint64_t masksDestroyed;
++  uint64_t rectsQueued;         /* rectangles given to rtxmask_UpdateRect */
++  uint64_t rectsWritten;        /* rectangles written into the masks on the render thread */
++  uint64_t drawsMasked;         /* draws that reached the ray tracer with a mask set on their thread */
++  uint64_t drawsBound;          /* of those, draws whose mask the render thread bound to the surface */
++  uint64_t setsWithoutDraw;     /* masks set and then cleared or replaced with no draw reaching the ray tracer between */
++  uint64_t staleDraws;          /* draws whose mask was destroyed before the render thread reached them: drawn without it */
++  uint64_t slotsReleased;       /* texture slots of destroyed masks freed once no surface used them */
++  uint32_t releasesPending;     /* destroyed masks still held */
++  uint32_t deviceReady;         /* 1 while the runtime's device can make masks */
++} rtxmask_Stats;
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* RTXMASK_API_VERSION. */
++typedef uint32_t (*rtxmask_GetApiVersionFn)(void);
++/* A new mask of size x size texels (RTXMASK_SIZE_*), RGBA8: red, green, blue and alpha bytes, rows rowPitch bytes apart
++   (0: size * 4). pixels may be NULL for a mask that cuts and darkens nothing, every byte 255. The runtime copies the
++   pixels before it returns. *outHandle is never 0 for a mask and 0 after a failure. */
++typedef int (*rtxmask_CreateFn)(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle);
++/* Writes a width x height rectangle at (x, y) of a mask, in the layout rtxmask_Create takes. The render thread writes
++   it before it next draws with the mask, or at the end of the frame. */
++typedef int (*rtxmask_UpdateRectFn)(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
++                                    const void* pixels, uint32_t rowPitch);
++/* Destroys a mask. Draws the render thread has not reached yet are drawn without it. */
++typedef int (*rtxmask_DestroyFn)(uint64_t handle);
++/* The mask for the draws the calling thread makes from now on, until the next call; 0 for none. A handle that names
++   no mask clears it and returns RTXMASK_E_NOT_FOUND. */
++typedef int (*rtxmask_SetForDrawsFn)(uint64_t handle);
++/* RTXMASK_OK, or RTXMASK_E_ARGUMENT for a missing or older struct. */
++typedef int (*rtxmask_GetStatsFn)(rtxmask_Stats* stats);
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/src/dxvk/rtx_render/rtx_damage_mask_exports.h b/src/dxvk/rtx_render/rtx_damage_mask_exports.h
+new file mode 100644
+index 000000000..ae57d4bfc
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_damage_mask_exports.h
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: MIT
++// The damage masks' exports (ADR 0443 of the GMod native loader project); the types are in rtx_damage_mask_api.h.
++#pragma once
++#include <stdint.h>
++#include "../../util/util_export_macros.h"
++
++struct rtxmask_Stats;
++extern "C" {
++  REMIXAPI uint32_t REMIXAPI_CALL rtxmask_GetApiVersion(void);
++  REMIXAPI int REMIXAPI_CALL rtxmask_Create(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle);
++  REMIXAPI int REMIXAPI_CALL rtxmask_UpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
++                                                const void* pixels, uint32_t rowPitch);
++  REMIXAPI int REMIXAPI_CALL rtxmask_Destroy(uint64_t handle);
++  REMIXAPI int REMIXAPI_CALL rtxmask_SetForDraws(uint64_t handle);
++  REMIXAPI int REMIXAPI_CALL rtxmask_GetStats(rtxmask_Stats* stats);
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+new file mode 100644
+index 000000000..8b8412e34
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+@@ -0,0 +1,536 @@
++/*
++ * Copyright (c) 2026 native-loader contributors.
++ * SPDX-License-Identifier: MIT
++ */
++// Damage masks (GMod; ADR 0443 of the GMod native loader project): see rtx_fork_damage_mask.h.
++
++#include "rtx_fork_damage_mask.h"
++#include "rtx_damage_mask_exports.h"
++#include "rtx_fork_hooks.h"
++
++#include <algorithm>
++#include <atomic>
++#include <cstring>
++#include <memory>
++#include <mutex>
++#include <new>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++
++#include "rtx_context.h"
++#include "rtx_instance_manager.h"
++#include "rtx_scene_manager.h"
++#include "rtx_texture_manager.h"
++#include "rtx_types.h"
++#include "../dxvk_device.h"
++#include "../dxvk_util.h"
++#include "../../util/log/log.h"
++#include "../../util/util_string.h"
++
++namespace dxvk {
++  namespace damage_mask {
++    namespace {
++      // A destroyed mask is checked for surfaces that still use its texture slot from this many frames after its
++      // destruction, and its image is dropped this many frames after its slot was freed: frames in flight sample it.
++      constexpr uint32_t kReleaseFrames = 4;
++      constexpr uint32_t kNoFrame = UINT32_MAX;
++
++      // A rectangle to write on the render thread; no pixels means the whole mask, every level, set to 255.
++      struct MaskRect {
++        uint32_t x = 0, y = 0, width = 0, height = 0;
++        std::vector<uint8_t> pixels; // width * height * 4 bytes, rows packed
++      };
++
++      struct MaskRecord {
++        uint64_t handle = 0;
++        uint64_t bytes = 0;
++        Rc<DxvkImage> image;
++        Rc<DxvkImageView> view;
++        TextureRef texture;
++        std::vector<MaskRect> pending; // guarded by g_mutex
++      };
++
++      struct Released {
++        std::shared_ptr<MaskRecord> mask;
++        uint32_t destroyedFrame = kNoFrame; // the render thread's frame when it first saw the release
++        uint32_t freedFrame = kNoFrame;     // the frame its texture slot was freed
++      };
++
++      std::mutex g_mutex;
++      DxvkDevice* g_device = nullptr;
++      std::unordered_map<uint64_t, std::shared_ptr<MaskRecord>> g_masks;
++      std::vector<Released> g_released;
++      uint64_t g_nextHandle = 1;
++      uint64_t g_bytesHeld = 0;
++      uint32_t g_masksWithPending = 0;
++
++      std::atomic<uint64_t> g_created { 0 };
++      std::atomic<uint64_t> g_destroyed { 0 };
++      std::atomic<uint64_t> g_rectsQueued { 0 };
++      std::atomic<uint64_t> g_rectsWritten { 0 };
++      std::atomic<uint64_t> g_drawsMasked { 0 };
++      std::atomic<uint64_t> g_drawsBound { 0 };
++      std::atomic<uint64_t> g_setsWithoutDraw { 0 };
++      std::atomic<uint64_t> g_staleDraws { 0 };
++      std::atomic<uint64_t> g_slotsReleased { 0 };
++
++      thread_local uint64_t t_mask = 0;
++      thread_local uint64_t t_drawsSinceSet = 0;
++
++      uint64_t maskBytes(uint32_t size) {
++        uint64_t bytes = 0;
++        for (uint32_t level = size; level > 0; level >>= 1) {
++          bytes += uint64_t(level) * level * 4;
++        }
++        return bytes;
++      }
++
++      // Copies width x height texels from rows rowPitch bytes apart into packed rows. rowPitch was checked.
++      std::vector<uint8_t> packRows(const void* pixels, uint32_t width, uint32_t height, uint32_t rowPitch) {
++        const size_t rowBytes = size_t(width) * 4;
++        std::vector<uint8_t> packed(rowBytes * height);
++        const uint8_t* source = static_cast<const uint8_t*>(pixels);
++        for (uint32_t row = 0; row < height; ++row) {
++          std::memcpy(packed.data() + row * rowBytes, source + size_t(row) * rowPitch, rowBytes);
++        }
++        return packed;
++      }
++
++      // Queues a rectangle under g_mutex.
++      void queueLocked(MaskRecord& mask, MaskRect&& rect) {
++        if (mask.pending.empty()) {
++          ++g_masksWithPending;
++        }
++        mask.pending.push_back(std::move(rect));
++      }
++
++      std::vector<MaskRect> takePendingLocked(MaskRecord& mask) {
++        std::vector<MaskRect> rects;
++        if (!mask.pending.empty()) {
++          rects.swap(mask.pending);
++          --g_masksWithPending;
++        }
++        return rects;
++      }
++
++      // The render thread: writes queued rectangles into a mask, then its smaller levels under them.
++      void writeRects(DxvkContext* ctx, MaskRecord& mask, std::vector<MaskRect>& rects) {
++        if (rects.empty()) {
++          return;
++        }
++        const DxvkImageCreateInfo& info = mask.image->info();
++        uint32_t left = info.extent.width, top = info.extent.height, right = 0, bottom = 0;
++        bool first = true;
++        for (const MaskRect& rect : rects) {
++          if (rect.pixels.empty()) {
++            VkClearColorValue white = {};
++            white.float32[0] = white.float32[1] = white.float32[2] = white.float32[3] = 1.0f;
++            const VkImageSubresourceRange levels = { VK_IMAGE_ASPECT_COLOR_BIT, 0, info.mipLevels, 0, 1 };
++            ctx->clearColorImage(mask.image, white, levels);
++          } else {
++            // The first write waits for the ray tracing shaders' bindless reads of the mask, as the Remix API's
++            // texture update does.
++            const VkPipelineStageFlags srcStages = first ? info.stages : VkPipelineStageFlags(VK_PIPELINE_STAGE_TRANSFER_BIT);
++            ctx->updateImage(mask.image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                             { int32_t(rect.x), int32_t(rect.y), 0 }, { rect.width, rect.height, 1 },
++                             rect.pixels.data(), VkDeviceSize(rect.width) * 4, VkDeviceSize(rect.pixels.size()), srcStages);
++            left = std::min(left, rect.x);
++            top = std::min(top, rect.y);
++            right = std::max(right, rect.x + rect.width);
++            bottom = std::max(bottom, rect.y + rect.height);
++          }
++          first = false;
++          g_rectsWritten.fetch_add(1, std::memory_order_relaxed);
++        }
++        if (right > left && info.mipLevels > 1) {
++          if (left == 0 && top == 0 && right == info.extent.width && bottom == info.extent.height) {
++            // The whole image, a new mask's first pixels among them: the smaller levels may never have been written,
++            // so nothing of them is kept.
++            ctx->generateMipmaps(mask.view, VK_FILTER_LINEAR);
++          } else {
++            const VkRect2D dirty = { { int32_t(left), int32_t(top) }, { right - left, bottom - top } };
++            ctx->generateMipmaps(mask.view, VK_FILTER_LINEAR, VK_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE, dirty);
++          }
++        }
++      }
++
++      // The slot a texture holds in the texture table, or kDamageMaskInvalidTextureIndex.
++      uint32_t findSlot(const std::vector<TextureRef>& table, const TextureRef& texture) {
++        const size_t key = texture.getUniqueKey();
++        for (uint32_t i = 0; i < table.size(); ++i) {
++          if (table[i].isValid() && table[i].getUniqueKey() == key) {
++            return i;
++          }
++        }
++        return kDamageMaskInvalidTextureIndex;
++      }
++
++      // Drops every mask and the device. Under g_mutex.
++      void dropAllLocked() {
++        g_masks.clear();
++        g_released.clear();
++        g_bytesHeld = 0;
++        g_masksWithPending = 0;
++        g_device = nullptr;
++      }
++    }
++
++    int apiCreate(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle) {
++      if (outHandle != nullptr) {
++        *outHandle = 0;
++      }
++      if (outHandle == nullptr || (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE)) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      const uint32_t pitch = rowPitch != 0 ? rowPitch : size * 4;
++      if (pixels != nullptr && pitch < size * 4) {
++        return RTXMASK_E_ARGUMENT;
++      }
++
++      auto mask = std::make_shared<MaskRecord>();
++      mask->bytes = maskBytes(size);
++      MaskRect initial;
++      initial.width = size;
++      initial.height = size;
++      try {
++        if (pixels != nullptr) {
++          initial.pixels = packRows(pixels, size, size, pitch);
++        }
++      } catch (const std::bad_alloc&) {
++        return RTXMASK_E_MEMORY;
++      }
++
++      DxvkImageCreateInfo info = {};
++      info.type = VK_IMAGE_TYPE_2D;
++      info.format = VK_FORMAT_R8G8B8A8_UNORM;
++      info.flags = 0;
++      info.sampleCount = VK_SAMPLE_COUNT_1_BIT;
++      info.extent = { size, size, 1 };
++      info.numLayers = 1;
++      info.mipLevels = util::computeMipLevelCount(info.extent);
++      // generateMipmaps renders into each level while it samples the one above.
++      info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
++                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++      info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
++                    VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
++      info.access = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT |
++                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++      info.tiling = VK_IMAGE_TILING_OPTIMAL;
++      info.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++
++      DxvkImageViewCreateInfo viewInfo = {};
++      viewInfo.type = VK_IMAGE_VIEW_TYPE_2D;
++      viewInfo.format = info.format;
++      viewInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++      viewInfo.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
++      viewInfo.minLevel = 0;
++      viewInfo.numLevels = info.mipLevels;
++      viewInfo.minLayer = 0;
++      viewInfo.numLayers = 1;
++
++      std::lock_guard lock(g_mutex);
++      if (g_device == nullptr) {
++        return RTXMASK_E_NO_DEVICE;
++      }
++      if (g_masks.size() >= RTXMASK_MAX_MASKS || g_bytesHeld + mask->bytes > RTXMASK_MAX_BYTES) {
++        return RTXMASK_E_LIMIT;
++      }
++      // The device makes images on any thread, as the D3D9 frontend's textures are made on the game's threads.
++      // The render thread writes the image before any draw that names the mask reaches the scene.
++      try {
++        // Not a material texture: the texture budget counts that category as textures it can release.
++        mask->image = g_device->createImage(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
++                                            DxvkMemoryStats::Category::RTXRenderTarget, "Damage mask");
++        mask->view = g_device->createImageView(mask->image, viewInfo);
++      } catch (const DxvkError& error) {
++        Logger::warn(str::format("[RTX] Damage mask: no image of ", size, " x ", size, " texels: ", error.message()));
++        return RTXMASK_E_MEMORY;
++      }
++      mask->texture = TextureRef(mask->view);
++      mask->handle = g_nextHandle++;
++      queueLocked(*mask, std::move(initial));
++      g_masks.emplace(mask->handle, mask);
++      g_bytesHeld += mask->bytes;
++      g_created.fetch_add(1, std::memory_order_relaxed);
++      *outHandle = mask->handle;
++      return RTXMASK_OK;
++    }
++
++    int apiUpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
++                      const void* pixels, uint32_t rowPitch) {
++      if (handle == 0 || pixels == nullptr || width == 0 || height == 0 || x >= RTXMASK_SIZE_LARGE ||
++          y >= RTXMASK_SIZE_LARGE || width > RTXMASK_SIZE_LARGE || height > RTXMASK_SIZE_LARGE) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      const uint32_t pitch = rowPitch != 0 ? rowPitch : width * 4;
++      if (pitch < width * 4) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      uint32_t size = 0;
++      {
++        std::lock_guard lock(g_mutex);
++        const auto it = g_masks.find(handle);
++        if (it == g_masks.end()) {
++          return RTXMASK_E_NOT_FOUND;
++        }
++        size = it->second->image->info().extent.width;
++      }
++      if (uint64_t(x) + width > size || uint64_t(y) + height > size) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      // The copy is made outside the lock, so a large rectangle does not hold up the render thread.
++      MaskRect rect;
++      rect.x = x;
++      rect.y = y;
++      rect.width = width;
++      rect.height = height;
++      try {
++        rect.pixels = packRows(pixels, width, height, pitch);
++      } catch (const std::bad_alloc&) {
++        return RTXMASK_E_MEMORY;
++      }
++      std::lock_guard lock(g_mutex);
++      const auto it = g_masks.find(handle);
++      if (it == g_masks.end()) {
++        return RTXMASK_E_NOT_FOUND;
++      }
++      queueLocked(*it->second, std::move(rect));
++      g_rectsQueued.fetch_add(1, std::memory_order_relaxed);
++      return RTXMASK_OK;
++    }
++
++    int apiDestroy(uint64_t handle) {
++      if (handle == 0) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      std::lock_guard lock(g_mutex);
++      const auto it = g_masks.find(handle);
++      if (it == g_masks.end()) {
++        return RTXMASK_E_NOT_FOUND;
++      }
++      std::shared_ptr<MaskRecord> mask = std::move(it->second);
++      g_masks.erase(it);
++      // Rectangles never written are not needed any more.
++      takePendingLocked(*mask);
++      g_released.push_back({ std::move(mask) });
++      g_destroyed.fetch_add(1, std::memory_order_relaxed);
++      return RTXMASK_OK;
++    }
++
++    int apiSetForDraws(uint64_t handle) {
++      if (t_mask != 0 && t_drawsSinceSet == 0) {
++        g_setsWithoutDraw.fetch_add(1, std::memory_order_relaxed);
++      }
++      t_mask = 0;
++      t_drawsSinceSet = 0;
++      if (handle == 0) {
++        return RTXMASK_OK;
++      }
++      std::lock_guard lock(g_mutex);
++      if (g_masks.find(handle) == g_masks.end()) {
++        return RTXMASK_E_NOT_FOUND;
++      }
++      t_mask = handle;
++      return RTXMASK_OK;
++    }
++
++    int apiGetStats(rtxmask_Stats* stats) {
++      if (stats == nullptr || stats->structSize < sizeof(rtxmask_Stats)) {
++        return RTXMASK_E_ARGUMENT;
++      }
++      rtxmask_Stats out = {};
++      out.structSize = sizeof(rtxmask_Stats);
++      {
++        std::lock_guard lock(g_mutex);
++        out.masksAlive = uint32_t(g_masks.size());
++        out.bytesHeld = g_bytesHeld;
++        out.releasesPending = uint32_t(g_released.size());
++        out.deviceReady = g_device != nullptr ? 1u : 0u;
++      }
++      out.masksCreated = g_created.load(std::memory_order_relaxed);
++      out.masksDestroyed = g_destroyed.load(std::memory_order_relaxed);
++      out.rectsQueued = g_rectsQueued.load(std::memory_order_relaxed);
++      out.rectsWritten = g_rectsWritten.load(std::memory_order_relaxed);
++      out.drawsMasked = g_drawsMasked.load(std::memory_order_relaxed);
++      out.drawsBound = g_drawsBound.load(std::memory_order_relaxed);
++      out.setsWithoutDraw = g_setsWithoutDraw.load(std::memory_order_relaxed);
++      out.staleDraws = g_staleDraws.load(std::memory_order_relaxed);
++      out.slotsReleased = g_slotsReleased.load(std::memory_order_relaxed);
++      std::memcpy(stats, &out, sizeof(out));
++      return RTXMASK_OK;
++    }
++
++    uint64_t threadMask() {
++      return t_mask;
++    }
++  }
++
++  namespace fork_hooks {
++    void damageMaskRegisterDevice(DxvkDevice* device) {
++      std::lock_guard lock(damage_mask::g_mutex);
++      if (damage_mask::g_device != device) {
++        damage_mask::dropAllLocked();
++        damage_mask::g_device = device;
++      }
++    }
++
++    void damageMaskUnregisterDevice(DxvkDevice* device) {
++      std::lock_guard lock(damage_mask::g_mutex);
++      if (damage_mask::g_device == device) {
++        // Before the device's objects go: the masks' images are made on it.
++        damage_mask::dropAllLocked();
++      }
++    }
++
++    void damageMaskAttachToDraw(DrawCallState& drawCall) {
++      const uint64_t handle = damage_mask::t_mask;
++      drawCall.damageMaskHandle = handle;
++      drawCall.damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++      if (handle != 0) {
++        ++damage_mask::t_drawsSinceSet;
++        damage_mask::g_drawsMasked.fetch_add(1, std::memory_order_relaxed);
++      }
++    }
++
++    void damageMaskResolveForDraw(RtxContext& ctx, DrawCallState& drawCall) {
++      using namespace damage_mask;
++      drawCall.damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++      if (drawCall.damageMaskHandle == 0) {
++        return;
++      }
++      std::shared_ptr<MaskRecord> mask;
++      std::vector<MaskRect> rects;
++      {
++        std::lock_guard lock(g_mutex);
++        const auto it = g_masks.find(drawCall.damageMaskHandle);
++        if (it != g_masks.end()) {
++          mask = it->second;
++          rects = takePendingLocked(*mask);
++        }
++      }
++      if (mask == nullptr) {
++        // Destroyed after the draw was made: the draw is drawn without it, so its slot is never taken again.
++        g_staleDraws.fetch_add(1, std::memory_order_relaxed);
++        drawCall.damageMaskHandle = 0;
++        return;
++      }
++      writeRects(&ctx, *mask, rects);
++      // The mask is read at the mesh's own texture coordinates, which a draw without them does not have.
++      if (!drawCall.getGeometryData().texcoordBuffer.defined()) {
++        return;
++      }
++      uint32_t index = kDamageMaskInvalidTextureIndex;
++      ctx.getSceneManager().trackTexture(mask->texture, index, true, false);
++      if (index < kDamageMaskInvalidTextureIndex) {
++        drawCall.damageMaskTextureIndex = index;
++        g_drawsBound.fetch_add(1, std::memory_order_relaxed);
++      }
++    }
++
++    void damageMaskOnFrameEnd(DxvkContext* ctx, SceneManager& scene) {
++      using namespace damage_mask;
++      std::vector<std::pair<std::shared_ptr<MaskRecord>, std::vector<MaskRect>>> writes;
++      {
++        std::lock_guard lock(g_mutex);
++        if (g_masksWithPending == 0 && g_released.empty()) {
++          return;
++        }
++        if (g_masksWithPending != 0) {
++          for (auto& entry : g_masks) {
++            if (!entry.second->pending.empty()) {
++              writes.emplace_back(entry.second, takePendingLocked(*entry.second));
++            }
++          }
++        }
++      }
++      // Masks no draw named this frame are written too, so they are current when they are drawn.
++      for (auto& [mask, rects] : writes) {
++        writeRects(ctx, *mask, rects);
++      }
++
++      std::lock_guard lock(g_mutex);
++      if (g_released.empty()) {
++        return;
++      }
++      const uint32_t frame = ctx->getDevice()->getCurrentFrameId();
++      // The slots of destroyed masks old enough to check, and whether a surface still uses each.
++      auto& textures = ctx->getCommonObjects()->getTextureManager();
++      std::unordered_map<uint32_t, bool> slots;
++      std::vector<uint32_t> slotOf(g_released.size(), kDamageMaskInvalidTextureIndex);
++      for (size_t i = 0; i < g_released.size(); ++i) {
++        Released& released = g_released[i];
++        if (released.destroyedFrame == kNoFrame) {
++          released.destroyedFrame = frame;
++        }
++        if (released.freedFrame == kNoFrame && frame - released.destroyedFrame >= kReleaseFrames) {
++          slotOf[i] = findSlot(textures.getTextureTable(), released.mask->texture);
++          if (slotOf[i] != kDamageMaskInvalidTextureIndex) {
++            slots.emplace(slotOf[i], false);
++          }
++        }
++      }
++      if (!slots.empty()) {
++        // A surface kept without a new draw, such as one anti-culling keeps, still samples its mask's slot.
++        for (const RtInstance* instance : scene.getInstanceTable()) {
++          if (instance != nullptr && instance->surface.hasDamageMask()) {
++            const auto it = slots.find(instance->surface.damageMaskTextureIndex);
++            if (it != slots.end()) {
++              it->second = true;
++            }
++          }
++        }
++      }
++      for (size_t i = 0; i < g_released.size(); ++i) {
++        Released& released = g_released[i];
++        if (released.freedFrame != kNoFrame || frame - released.destroyedFrame < kReleaseFrames) {
++          continue;
++        }
++        if (slotOf[i] != kDamageMaskInvalidTextureIndex) {
++          if (slots[slotOf[i]]) {
++            continue;
++          }
++          textures.releaseTexture(released.mask->texture);
++          g_slotsReleased.fetch_add(1, std::memory_order_relaxed);
++        }
++        released.freedFrame = frame;
++      }
++      // Images whose slot was freed long enough ago.
++      const auto end = std::remove_if(g_released.begin(), g_released.end(), [&](const Released& released) {
++        const bool drop = released.freedFrame != kNoFrame && frame - released.freedFrame >= kReleaseFrames;
++        if (drop) {
++          g_bytesHeld -= released.mask->bytes;
++        }
++        return drop;
++      });
++      g_released.erase(end, g_released.end());
++    }
++  }
++}
++
++extern "C" {
++  REMIXAPI uint32_t REMIXAPI_CALL rtxmask_GetApiVersion(void) {
++    return RTXMASK_API_VERSION;
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxmask_Create(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle) {
++    return dxvk::damage_mask::apiCreate(size, pixels, rowPitch, outHandle);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxmask_UpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
++                                                const void* pixels, uint32_t rowPitch) {
++    return dxvk::damage_mask::apiUpdateRect(handle, x, y, width, height, pixels, rowPitch);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxmask_Destroy(uint64_t handle) {
++    return dxvk::damage_mask::apiDestroy(handle);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxmask_SetForDraws(uint64_t handle) {
++    return dxvk::damage_mask::apiSetForDraws(handle);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxmask_GetStats(rtxmask_Stats* stats) {
++    return dxvk::damage_mask::apiGetStats(stats);
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_damage_mask.h b/src/dxvk/rtx_render/rtx_fork_damage_mask.h
+new file mode 100644
+index 000000000..de8920210
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_damage_mask.h
+@@ -0,0 +1,73 @@
++/*
++ * Copyright (c) 2026 native-loader contributors.
++ * SPDX-License-Identifier: MIT
++ */
++#pragma once
++
++// Damage masks (GMod; ADR 0443 of the GMod native loader project). A game names a mask for the draws its thread makes
++// (rtxmask_SetForDraws). Each such draw carries the mask's handle to the render thread, which writes the mask's pending
++// rectangles and gives it a slot in the texture table; the surface keeps the slot, and the shaders multiply its opacity
++// and albedo by the mask at the surface's own texture coordinates and cut it where the mask's alpha is below one half
++// (opaque_surface_material_interaction.slangh). The material, and the replacement its albedo's hash finds, stay as they
++// are. Masks are made on any thread and written on the render thread, so the exports need neither the D3D9 device's
++// lock nor the thread that makes the game's D3D9 calls.
++
++#include <cstdint>
++
++#include "rtx_materials.h"
++#include "rtx_damage_mask_api.h"
++
++namespace dxvk {
++  class DxvkContext;
++  class DxvkDevice;
++  class RtxContext;
++  class SceneManager;
++  struct DrawCallState;
++
++  // The one-line dispatches from upstream files (docs/fork-touchpoints.md, "Damage masks"). Implementation in
++  // rtx_fork_damage_mask.cpp. Declared here rather than in rtx_fork_hooks.h, which the D3D9 frontend and the instance
++  // manager do not include.
++  namespace fork_hooks {
++    // The scene manager's device, which the exports make masks on: set when the scene manager is made, cleared with every
++    // mask before it is torn down.
++    void damageMaskRegisterDevice(DxvkDevice* device);
++    void damageMaskUnregisterDevice(DxvkDevice* device);
++    // The D3D9 thread, a draw that goes to the ray tracer: attaches the calling thread's mask, or none.
++    void damageMaskAttachToDraw(DrawCallState& drawCall);
++    // The render thread, before a draw reaches the scene: writes the mask's pending rectangles and binds the mask to a
++    // slot of the texture table (DrawCallState::damageMaskTextureIndex).
++    void damageMaskResolveForDraw(RtxContext& ctx, DrawCallState& drawCall);
++    // The render thread, at the end of a frame: writes every mask's pending rectangles and frees the slots of destroyed
++    // masks no surface uses any more.
++    void damageMaskOnFrameEnd(DxvkContext* ctx, SceneManager& scene);
++  }
++
++  namespace damage_mask {
++    // The exports (rtx_damage_mask_exports.h), any thread.
++    int apiCreate(uint32_t size, const void* pixels, uint32_t rowPitch, uint64_t* outHandle);
++    int apiUpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
++                      const void* pixels, uint32_t rowPitch);
++    int apiDestroy(uint64_t handle);
++    int apiSetForDraws(uint64_t handle);
++    int apiGetStats(rtxmask_Stats* stats);
++
++    // The mask the calling thread set, 0 for none (tests).
++    uint64_t threadMask();
++  }
++
++  // A draw with a damage mask is cut where the mask is clear, so its surface is never fully opaque and every hit reaches
++  // the material. A surface that was opaque is alpha-tested on the mask alone, since its material's alpha is no opacity;
++  // one that was alpha-tested or blended keeps its own rule, with its opacity multiplied by the mask. Applied after every
++  // other alpha rule (InstanceManager::calculateAlphaState), so the MMD alpha rule stays as it was.
++  inline void applyDamageMaskAlphaState(RtSurface::AlphaState& state, bool hasMask) {
++    if (!hasMask) {
++      return;
++    }
++    if (state.isBlendingDisabled && state.alphaTestType == AlphaTestType::kAlways) {
++      state.damageMaskReplacesAlpha = true;
++      state.alphaTestType = AlphaTestType::kGreater;
++      state.alphaTestReferenceValue = kDamageMaskAlphaReference;
++    }
++    state.isFullyOpaque = false;
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index 22c995e22..92b43c15d 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -32,6 +32,7 @@
+ #include "rtx_instance_manager.h"
+ #include "rtx_model_layers.h"
+ #include "rtx_mmd_alpha.h"
++#include "rtx_fork_damage_mask.h"
+ #include "rtx_alpha_blend_dissolve.h"
+ #include "rtx_camera_manager.h"
+ #include "rtx_options.h"
+@@ -162,6 +163,11 @@ namespace dxvk {
+     if (surface.alphaBlendDissolve != AlphaBlendDissolve::None) {
+       flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+     }
++    // NV-DXVK start (GMod): so is a surface cut by its damage mask (rtx_fork_damage_mask.h)
++    if (surface.hasDamageMask()) {
++      flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
++    }
++    // NV-DXVK end
+ 
+     return flags;
+   }
+@@ -1078,11 +1084,20 @@ namespace dxvk {
+ 
+     applyMmdAlphaState(out, drawCall.testCategoryFlags(InstanceCategories::MmdAlpha),
+       useLegacyAlphaState, forceAlphaTest, RtxModelLayers::mmdAlphaCutoff());
++    // NV-DXVK start (GMod): a draw with a damage mask is cut by it (rtx_fork_damage_mask.h)
++    applyDamageMaskAlphaState(out, drawCall.damageMaskTextureIndex != kDamageMaskInvalidTextureIndex);
++    // NV-DXVK end
+ 
+     return out;
+   }
+ 
+   void InstanceManager::mergeInstanceHeuristics(RtInstance& instanceToModify, const DrawCallState& drawCall, const RtSurface::AlphaState& alphaState) const {
++    // NV-DXVK start (GMod): a surface cut by a damage mask keeps that cut when its instance is drawn again in the frame
++    if (instanceToModify.surface.hasDamageMask()) {
++      return;
++    }
++    // NV-DXVK end
++
+     // "Opaqueness" takes priority!
+     if (
+       (alphaState.isFullyOpaque || alphaState.alphaTestType == AlphaTestType::kAlways) &&
+@@ -1313,6 +1328,10 @@ namespace dxvk {
+         // is done later in the Surface Material Interaction (and doing it in both places will just double up the animation).
+         currentInstance.surface.skipSurfaceInteractionSpritesheetAdjustment = (currentInstance.m_materialType == MaterialDataType::RayPortal);
+         currentInstance.surface.alphaBlendDissolve = alphaBlendDissolve;
++        // NV-DXVK start (GMod): the draw's damage mask, read by the opaque material alone (rtx_fork_damage_mask.h)
++        currentInstance.surface.damageMaskTextureIndex = materialData->getType() == MaterialDataType::Opaque
++          ? drawCall.damageMaskTextureIndex : kDamageMaskInvalidTextureIndex;
++        // NV-DXVK end
+ 
+         currentInstance.surface.blendModeState = drawCall.getMaterialData().blendMode;
+ 
+@@ -1676,7 +1695,12 @@ namespace dxvk {
+       // (see determineInstanceFlags), and it binds no opacity micromap.
+       const bool cutOnlyByDissolve = currentInstance.surface.alphaBlendDissolve != AlphaBlendDissolve::None &&
+                                      currentInstance.surface.alphaState.alphaTestType == AlphaTestType::kAlways;
+-      currentInstance.m_geometryFlags = cutOnlyByDissolve ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
++      // NV-DXVK start (GMod): so is a surface that was opaque and is cut by its damage mask alone, so that setting or
++      // clearing a mask does not rebuild a shared BLAS with other flags (see determineInstanceFlags)
++      const bool cutOnlyByDamageMask = currentInstance.surface.hasDamageMask() &&
++                                       currentInstance.surface.alphaState.damageMaskReplacesAlpha;
++      currentInstance.m_geometryFlags = cutOnlyByDissolve || cutOnlyByDamageMask ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
++      // NV-DXVK end
+     } else if (currentInstance.isOpaque() && !currentInstance.surface.alphaState.isFullyOpaque) {
+       // Alpha-blended geometry goes to the primary TLAS as non-opaque geometry with no duplicate hits.
+       currentInstance.m_geometryFlags = VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR;
+diff --git a/src/dxvk/rtx_render/rtx_materials.h b/src/dxvk/rtx_render/rtx_materials.h
+index 9fcab06d7..8f73aa918 100644
+--- a/src/dxvk/rtx_render/rtx_materials.h
++++ b/src/dxvk/rtx_render/rtx_materials.h
+@@ -166,6 +166,13 @@ inline Vector2 transformTexcoord(const Matrix4& transform, const Vector2& texcoo
+   return (transform * Vector4(texcoord.x, texcoord.y, 1.f, 1.f)).xy();
+ }
+ 
++// NV-DXVK start (GMod): damage masks (ADR 0443 of the GMod native loader project, rtx_damage_mask.h)
++// A surface without a damage mask; also BINDING_INDEX_INVALID in the shaders.
++constexpr uint32_t kDamageMaskInvalidTextureIndex = 0xFFFFu;
++// The alpha test a surface that was opaque gets with a mask: kept where the mask's alpha is above 127/255.
++constexpr uint8_t kDamageMaskAlphaReference = 127;
++// NV-DXVK end
++
+ struct RtSurface {
+   RtSurface() {
+   }
+@@ -219,7 +226,10 @@ struct RtSurface {
+     // Surface::isAdditiveBlend.
+     flags0 |= isRaytracedRenderTargetScreenSpace ? (1 << 6) : 0;
+     flags0 |= alphaState.additiveBlend ? (1 << 7) : 0;
+-    // NOTE: Spare flags bits here (8-15)
++    // NV-DXVK start (GMod): a surface that was opaque is cut by its damage mask alone, see Surface::damageMaskReplacesAlpha
++    flags0 |= hasDamageMask() && alphaState.damageMaskReplacesAlpha ? (1 << 8) : 0;
++    // NV-DXVK end
++    // NOTE: Spare flags bits here (9-15)
+ 
+     writeGPUHelper(data, offset, flags0);
+ 
+@@ -391,7 +401,12 @@ struct RtSurface {
+     writeGPUHelper(data, offset, clipPlane);
+ 
+     writeGPUHelper(data, offset, texcoordBoundsOffset);
+-    writeGPUHelper(data, offset, texcoordBoundsBufferIndex);
++    // NV-DXVK start (GMod): buffer indices stay below kBufferCacheLimit, so the high half holds the damage mask's texture
++    // index (Surface::damageMaskTextureIndex), kDamageMaskInvalidTextureIndex for none.
++    assert(texcoordBoundsBufferIndex <= 0xFFFFu);
++    assert(damageMaskTextureIndex <= kDamageMaskInvalidTextureIndex);
++    writeGPUHelper(data, offset, (texcoordBoundsBufferIndex & 0xFFFFu) | ((damageMaskTextureIndex & 0xFFFFu) << 16));
++    // NV-DXVK end
+     // The stride takes the low 8 bits, so the eye data index fits in the same word.
+     assert(texcoordBoundsStride <= 0xFF);
+     writeGPUHelper(data, offset, (texcoordBoundsStride & 0xFF) | ((isEye ? eyeDataIndex : eyeDataIndexInvalid) << eyeDataIndexShift));
+@@ -453,6 +468,11 @@ struct RtSurface {
+   // Set on view-model instances, which the view-model perspective correction shrinks around the camera.
+   bool isViewModel = false;
+   bool isRaytracedRenderTargetScreenSpace = false;
++  // NV-DXVK start (GMod): the damage mask's slot in the texture table (ADR 0443), from the draw that updated the surface
++  // first this frame; kDamageMaskInvalidTextureIndex for none.
++  uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++  bool hasDamageMask() const { return damageMaskTextureIndex != kDamageMaskInvalidTextureIndex; }
++  // NV-DXVK end
+ 
+   RtTextureArgSource textureColorArg1Source = RtTextureArgSource::Texture;
+   RtTextureArgSource textureColorArg2Source = RtTextureArgSource::None;
+@@ -589,8 +609,11 @@ struct RtSurface {
+     // Premultiplied alpha translates to an emissive blend type too, but attenuates its destination.
+     // Upstream places this right after isDecal; it follows the fork's MMD alpha members here.
+     bool additiveBlend = false;
+-    // Explicit, so the struct has no implicit padding byte for the hashes to read.
+-    uint8_t padding = 0;
++    // NV-DXVK start (GMod): set with a damage mask on a surface that was opaque, whose material's alpha is no opacity:
++    // the shaders read the mask's alpha alone (applyDamageMaskAlphaState). The struct's last byte, which kept it free of
++    // implicit padding for the hashes to read.
++    bool damageMaskReplacesAlpha = false;
++    // NV-DXVK end
+   } alphaState;
+ 
+   // Original draw call state
+@@ -600,6 +623,7 @@ struct RtSurface {
+   static_assert(sizeof(AlphaState) == 14);
+   static_assert(offsetof(AlphaState, mmdAlphaCutoff) == 10);
+   static_assert(offsetof(AlphaState, additiveBlend) == 12);
++  static_assert(offsetof(AlphaState, damageMaskReplacesAlpha) == 13);
+ 
+   Matrix4 objectToWorld;
+   Matrix4 prevObjectToWorld;
+diff --git a/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp b/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
+index 17af85b75..607ce6648 100644
+--- a/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
+@@ -1483,6 +1483,12 @@ namespace dxvk {
+         keepCandidateForRetry(inst);
+         continue;
+       }
++      // NV-DXVK start (GMod): so does a surface cut by a damage mask, which the game paints as it is hit
++      if (inst->surface.hasDamageMask()) {
++        keepCandidateForRetry(inst);
++        continue;
++      }
++      // NV-DXVK end
+ 
+       // Deferred — skip until retry frame is reached.
+       if (currentFrameIndex < ommInstanceData.ommRetryAfterFrame) {
+@@ -1685,6 +1691,11 @@ namespace dxvk {
+     if (instance.surface.alphaBlendDissolve != AlphaBlendDissolve::None) {
+       return kEmptyHash;
+     }
++    // NV-DXVK start (GMod): nor are surfaces cut by a damage mask
++    if (instance.surface.hasDamageMask()) {
++      return kEmptyHash;
++    }
++    // NV-DXVK end
+ 
+     return bindOpacityMicromap(ctx, instance, billboardIndex, targetGeometry, instanceManager, outBoundBuffer);
+   }
+@@ -1692,7 +1703,8 @@ namespace dxvk {
+   bool OpacityMicromapManager::matchesBinding(const RtInstance& instance, uint32_t billboard, const InstanceManager& instances,
+                                               const void* pPinned) const {
+     if (!isActive() || !OpacityMicromapOptions::enableBinding() || !usesOpacityMicromap(instance) ||
+-        instance.surface.alphaBlendDissolve != AlphaBlendDissolve::None) {
++        instance.surface.alphaBlendDissolve != AlphaBlendDissolve::None ||
++        instance.surface.hasDamageMask()) { // NV-DXVK (GMod): damage masks
+       return pPinned == nullptr;
+     }
+     const OmmRequest request(instance, instances, usesSplitBillboardOpacityMicromap(instance) ? billboard : OmmRequest::kInvalidIndex);
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 2357a9389..e09c0cbb7 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -31,6 +31,7 @@
+ #include "rtx_eye_whites.h"
+ #include "rtx_model_layers.h"
+ #include "rtx_fork_hooks.h"
++#include "rtx_fork_damage_mask.h"
+ #include "rtx_weather.h"
+ #include "rtx_scene_manager.h"
+ #include "rtx_sky_compositor.h"
+@@ -275,6 +276,9 @@ namespace dxvk {
+     instanceEvents.onInstanceDestroyedCallback = [this](RtInstance& instance) { onInstanceDestroyed(instance); };
+     m_instanceManager.addEventHandler(instanceEvents);
+     m_weatherBlender = std::make_unique<WeatherBlender>();
++    // NV-DXVK start (GMod): the device damage masks are made on (rtx_fork_damage_mask.h)
++    fork_hooks::damageMaskRegisterDevice(device);
++    // NV-DXVK end
+   }
+ 
+   SceneManager::~SceneManager() {
+@@ -659,6 +663,10 @@ namespace dxvk {
+   }
+ 
+   void SceneManager::onDestroy() {
++    // NV-DXVK start (GMod): damage masks drop their images while the device is whole
++    fork_hooks::damageMaskUnregisterDevice(m_device);
++    // NV-DXVK end
++
+     if (m_gpuResidentScene != nullptr) {
+       gpuResidentSceneOnDestroy(*m_gpuResidentScene);
+     }
+@@ -873,6 +881,10 @@ namespace dxvk {
+   void SceneManager::onFrameEnd(Rc<DxvkContext> ctx, bool raytracedThisFrame) {
+     ScopedCpuProfileZone();
+ 
++    // NV-DXVK start (GMod): damage masks written and the slots of destroyed ones freed (rtx_fork_damage_mask.h)
++    fork_hooks::damageMaskOnFrameEnd(ctx.ptr(), *this);
++    // NV-DXVK end
++
+     // Light conversions use replacements and rtx options, which change at frame end
+     m_convertedD3DLights.clear();
+ 
+@@ -1292,7 +1304,12 @@ namespace dxvk {
+         m_device->getCommon()->getTextureManager().getTextureCacheGeneration() ==
+         m_textureCacheGenerationValidForPreserve;
+ 
+-    const XXH64_hash_t legacyMaterialIdentityHash = input.getMaterialData().computeIdentityHash();
++    XXH64_hash_t legacyMaterialIdentityHash = input.getMaterialData().computeIdentityHash();
++    // NV-DXVK start (GMod): a damage mask set, changed or cleared takes the dynamic path, which binds it to the surface
++    if (input.damageMaskTextureIndex != kDamageMaskInvalidTextureIndex) {
++      legacyMaterialIdentityHash = XXH64(&input.damageMaskTextureIndex, sizeof(input.damageMaskTextureIndex), legacyMaterialIdentityHash);
++    }
++    // NV-DXVK end
+     const bool legacyMaterialIdentityHashMatch =
+         replacementInstance->legacyMaterialIdentityHash == legacyMaterialIdentityHash;
+ 
+@@ -1546,6 +1563,10 @@ namespace dxvk {
+         std::shared_ptr<const RasterGeometry>(replacement.geometry, &replacement.geometry->data));
+       newDrawCallState->modifyCategoryFlags() = replacement.categories.applyCategoryFlags(newDrawCallState->getCategoryFlags());
+       newDrawCallState->isReplacementMesh = true;
++      // NV-DXVK start (GMod): a damage mask is painted in the game mesh's texture space, which a mesh replacement does not share
++      newDrawCallState->damageMaskHandle = 0;
++      newDrawCallState->damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++      // NV-DXVK end
+ 
+       // rtx.bakeRigidReplacementSkinning: static geometry that follows one bone of a skinned draw is moved by that bone.
+       // A draw without bones already has its one bone in objectToWorld (see finalizeSkinningData).
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index 8a74604d6..545d86b99 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -1006,6 +1006,13 @@ struct DrawCallState {
+   // Set for the meshes of a mesh replacement, whose vertices come from the mod rather than the game.
+   bool isReplacementMesh = false;
+ 
++  // NV-DXVK start (GMod): damage masks (ADR 0443 of the GMod native loader project, rtx_damage_mask.h)
++  // The mask the game set for this draw's thread with rtxmask_SetForDraws; 0 for none.
++  uint64_t damageMaskHandle = 0;
++  // Its slot in the texture table, given on the render thread before the draw reaches the scene.
++  uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++  // NV-DXVK end
++
+   bool isDrawingToRaytracedRenderTarget = false;
+   bool isUsingRaytracedRenderTarget = false;
+   bool isRaytracedRenderTargetScreenSpace = false; // Rays teleport to the render target camera, instead of being projected with UV
+diff --git a/src/dxvk/shaders/rtx/concept/surface/surface.h b/src/dxvk/shaders/rtx/concept/surface/surface.h
+index dc26d5aa3..b717b2b19 100644
+--- a/src/dxvk/shaders/rtx/concept/surface/surface.h
++++ b/src/dxvk/shaders/rtx/concept/surface/surface.h
+@@ -304,7 +304,8 @@ struct Surface
+   }
+ 
+   // flags0 (data0b.z) bits: 0 normalsEncoded, 1 isVertexColorBakedLighting, 2 hasParticleObjectPickingValues,
+-  // 3-5 alphaBlendDissolve, 6 isRaytracedRenderTargetScreenSpace, 7 isAdditiveBlend; 8-15 are free.
++  // 3-5 alphaBlendDissolve, 6 isRaytracedRenderTargetScreenSpace, 7 isAdditiveBlend, 8 damageMaskReplacesAlpha (GMod);
++  // 9-15 are free.
+   // Bit 2 briefly held isDecalCategory (fork — 2026-06-18), a blend-independent decal flag read by the
+   // cloud-shadow zenith gate; that gate and flag were removed 2026-06-19 when the cloud shadow moved
+   // onto the sun term in the NEE (no geometry test needed any more).
+@@ -379,9 +380,27 @@ struct Surface
+   property uint16_t texcoordBoundsBufferIndex
+   {
+     get { return uint16_t(data15.y); }
+-    set { data15.y = uint32_t(newValue); }
++    // NV-DXVK (GMod): the high half is damageMaskTextureIndex
++    set { data15.y = (data15.y & 0xFFFF0000u) | uint32_t(newValue); }
+   }
+ 
++  // NV-DXVK start (GMod): damage masks (rtx_fork_damage_mask.h). The mask's slot in the texture table, read at the
++  // surface's own texture coordinates; BINDING_INDEX_INVALID for none. The high half of the texcoord bounds buffer's
++  // word (RtSurface::writeGPUData).
++  property uint16_t damageMaskTextureIndex
++  {
++    get { return uint16_t(data15.y >> 16); }
++    set { data15.y = (data15.y & 0xFFFFu) | (uint32_t(newValue) << 16); }
++  }
++
++  // Set on a surface that was opaque, whose material's alpha is no opacity: the mask's alpha alone is its opacity.
++  property bool damageMaskReplacesAlpha
++  {
++    get { return packedFlagGet(data0b.z, 1 << 8); }
++    set { data0b.z = newValue ? packedFlagSet(data0b.z, 1 << 8) : packedFlagUnset(data0b.z, 1 << 8); }
++  }
++  // NV-DXVK end
++
+   property uint8_t texcoordBoundsStride
+   {
+     get { return uint8_t(data15.z & 0xFF); }
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 4610963ad..82962879b 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -28,6 +28,8 @@
+ 
+ // Note: Threshold value to use for considering the albedo zero or non-zero for some calculations.
+ static const vec3 albedoThreshold = vec3(1.0f / 256.0f);
++// NV-DXVK (GMod): a surface is cut where its damage mask's alpha is below this (rtx_fork_damage_mask.h)
++static const float kDamageMaskCutoff = 0.5f;
+ // Note: Threshold value to use for considering the base reflectivity zero or non-zero for some calculations.
+ static const vec3 baseReflectivityThreshold = vec3(1.0f / 256.0f);
+ // Note: Threshold value to use for considering the roughness (not the perceptual roughness) zero or non-zero for some calculations.
+@@ -749,6 +751,10 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   // NV-DXVK end
+   float emissiveBlendOverrideInfluence = float(1.0f);
+   float thinFilmThickness = float(0.0f);
++  // NV-DXVK start (GMod): the damage mask the game set for this draw (rtx_fork_damage_mask.h), read where the albedo is
++  vec4 damageMaskSample = vec4(1.0f);
++  const bool hasDamageMask = surfaceMaterialInteractionTextureReadHelper(surface.damageMaskTextureIndex, opaqueSurfaceMaterial.samplerIndex, surfaceInteraction, damageMaskSample, materialLodBias);
++  // NV-DXVK end
+ 
+   // Baked terrain is the only surface using cascaded view positions, so key off of that
+   const bool isBakedTerrain = surface.texcoordGenerationMode == uint(TexGenMode::CascadedViewPositions);
+@@ -813,7 +819,8 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   // The material's own alpha, before texture stage operations, is the coverage that AlphaBlendDissolve::Fade and
+   // AlphaBlendDissolvePattern::SpatialNoise alpha test, and the alpha that AlphaBlendDissolve::BlendedFade blends by,
+   // unless the material ignores it.
+-  const float alphaBlendDissolveMaterialAlpha = opacity;
++  // NV-DXVK (GMod): a surface that was opaque has no material alpha to keep (damage masks)
++  const float alphaBlendDissolveMaterialAlpha = surface.damageMaskReplacesAlpha ? float(1.0f) : opacity;
+ 
+   // WAR for REMIX-1573: texture ops for opacity should happen during baking and be skipped here for baked terrain,
+   // but right now the opacity is not 1 in the baked texture where it is expected to be and thus texture ops
+@@ -859,6 +866,14 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     chooseTextureArgument(textureAlphaArg2, surface.textureAlphaArg2Source, opacity, surfaceInteraction.vertexColor.a, tFactor.a, float(1.0f));
+     chooseTextureOperationAlpha(opacity, surface.textureAlphaOperation, textureAlphaArg1, textureAlphaArg2);
+ 
++    // NV-DXVK start (GMod): the damage mask's alpha multiplies the opacity before the alpha test and the blend; a surface
++    // that was opaque is cut by the mask alone (rtx_fork_damage_mask.h)
++    if (hasDamageMask)
++    {
++      opacity = (surface.damageMaskReplacesAlpha ? float(1.0f) : opacity) * float(damageMaskSample.a);
++    }
++    // NV-DXVK end
++
+     // A dissolving surface keeps only the pixels that pass its dissolve test, see AlphaBlendDissolve.
+     const uint alphaBlendDissolve = surface.isFullyOpaque ? uint(AlphaBlendDissolve::None) : uint(surface.alphaBlendDissolve);
+     bool isOpacityResolved = false;
+@@ -972,6 +987,14 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     opacity = saturate(opacity * cameraOpacityMask * float(opaqueSurfaceMaterial.albedoOpacityConstant.a));
+   }
+   // NV-DXVK end
++  // NV-DXVK start (GMod): where the damage mask's alpha is below one half the surface is cut, whatever its blend, its
++  // dissolve or a material that ignores its alpha channel
++  if (hasDamageMask && float(damageMaskSample.a) < kDamageMaskCutoff)
++  {
++    opacity = float(0.0f);
++    emissiveBlendOverrideInfluence = float(0.0f);
++  }
++  // NV-DXVK end
+   
+   // Note: Gamma correct albedo input (be it from a constant or a texture). Textures using a UNORM format do not have their
+   // sRGB->linear conversion done by the sampler, so we do it here in software. When the albedo comes from a texture that uses
+@@ -983,6 +1006,12 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   {
+     albedo = gammaToLinear(albedo);
+   }
++  // NV-DXVK start (GMod): the damage mask's colour darkens the albedo, a factor in linear space (rtx_fork_damage_mask.h)
++  if (hasDamageMask)
++  {
++    albedo *= damageMaskSample.rgb;
++  }
++  // NV-DXVK end
+ 
+   // Apply material modifiers/overrides
+   albedo = saturate(albedo * cb.opaqueMaterialArgs.albedoScale + cb.opaqueMaterialArgs.albedoBias);
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index bd8eb41d5..7f23c5c4a 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -434,6 +434,13 @@ exe = executable('test_mmd_alpha', files('test_mmd_alpha.cpp'),
+ test('test_mmd_alpha', exe, env: test_env)
+ tests += exe
+ 
++# NV-DXVK (GMod): damage masks, the exports' checks, the alpha rule and the surface record
++exe = executable('test_damage_mask', files('test_damage_mask.cpp'),
++  include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
++  link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_damage_mask', exe, env: test_env)
++tests += exe
++
+ exe = executable('test_gmod_effects', files('test_gmod_effects.cpp'),
+   include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
+   link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_damage_mask.cpp b/tests/rtx/unit/test_damage_mask.cpp
+new file mode 100644
+index 000000000..8c859d2e1
+--- /dev/null
++++ b/tests/rtx/unit/test_damage_mask.cpp
+@@ -0,0 +1,151 @@
++/*
++ * Copyright (c) 2026 native-loader contributors.
++ * SPDX-License-Identifier: MIT
++ */
++// Damage masks (GMod; ADR 0443 of the GMod native loader project): the exports' argument checks without a device, the
++// alpha rule a mask gives a surface, and the surface's GPU record (rtx_fork_damage_mask.h).
++
++#include <array>
++#include <cstdlib>
++#include <cstring>
++#include <iostream>
++#include <vector>
++
++#include "../../../src/dxvk/rtx_render/rtx_fork_damage_mask.h"
++#include "../../../src/dxvk/rtx_render/rtx_damage_mask_exports.h"
++#include "../../../src/dxvk/rtx_render/rtx_types.h"
++
++namespace dxvk { Logger Logger::s_instance("test_damage_mask.log"); }
++
++int main() {
++  using namespace dxvk;
++  int checks = 0;
++  const auto require = [&checks](bool ok, const char* message) {
++    ++checks;
++    if (!ok) { std::cerr << "FAILED: " << message << '\n'; std::exit(1); }
++  };
++
++  // The exports before the runtime's device exists: every argument is checked first.
++  require(rtxmask_GetApiVersion() == RTXMASK_API_VERSION, "API version");
++  std::vector<uint8_t> pixels(RTXMASK_SIZE_LARGE * RTXMASK_SIZE_LARGE * 4, 0x80);
++  uint64_t handle = 77;
++  require(rtxmask_Create(256, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT && handle == 0, "a size other than 512 or 1024");
++  require(rtxmask_Create(2048, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT, "2048 is too large");
++  require(rtxmask_Create(RTXMASK_SIZE_SMALL, nullptr, 0, nullptr) == RTXMASK_E_ARGUMENT, "no handle to write");
++  handle = 77;
++  require(rtxmask_Create(RTXMASK_SIZE_SMALL, pixels.data(), RTXMASK_SIZE_SMALL * 4 - 1, &handle) == RTXMASK_E_ARGUMENT &&
++          handle == 0, "a row pitch shorter than a row");
++  require(rtxmask_Create(RTXMASK_SIZE_SMALL, pixels.data(), 0, &handle) == RTXMASK_E_NO_DEVICE && handle == 0,
++          "valid arguments and no device");
++  require(rtxmask_Create(RTXMASK_SIZE_LARGE, nullptr, 0, &handle) == RTXMASK_E_NO_DEVICE, "an empty mask and no device");
++
++  require(rtxmask_UpdateRect(0, 0, 0, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "handle 0");
++  require(rtxmask_UpdateRect(5, 0, 0, 1, 1, nullptr, 0) == RTXMASK_E_ARGUMENT, "no pixels");
++  require(rtxmask_UpdateRect(5, 0, 0, 0, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "an empty rectangle");
++  require(rtxmask_UpdateRect(5, 0, 0, 1, 0, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "an empty rectangle's height");
++  require(rtxmask_UpdateRect(5, RTXMASK_SIZE_LARGE, 0, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "x past any mask");
++  require(rtxmask_UpdateRect(5, 0, RTXMASK_SIZE_LARGE, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "y past any mask");
++  require(rtxmask_UpdateRect(5, 0, 0, RTXMASK_SIZE_LARGE + 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "too wide");
++  require(rtxmask_UpdateRect(5, 0, 0, 0xFFFFFFFFu, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "a width that overflows");
++  require(rtxmask_UpdateRect(5, 0, 0, 2, 1, pixels.data(), 7) == RTXMASK_E_ARGUMENT, "a row pitch shorter than a row");
++  require(rtxmask_UpdateRect(5, 0, 0, 2, 2, pixels.data(), 0) == RTXMASK_E_NOT_FOUND, "valid arguments, no such mask");
++  require(rtxmask_Destroy(0) == RTXMASK_E_ARGUMENT && rtxmask_Destroy(5) == RTXMASK_E_NOT_FOUND, "destroy");
++
++  require(rtxmask_SetForDraws(0) == RTXMASK_OK && damage_mask::threadMask() == 0, "clearing is always allowed");
++  require(rtxmask_SetForDraws(5) == RTXMASK_E_NOT_FOUND && damage_mask::threadMask() == 0,
++          "a handle that names no mask clears the thread's mask");
++
++  rtxmask_Stats stats = {};
++  require(rtxmask_GetStats(nullptr) == RTXMASK_E_ARGUMENT, "no struct");
++  stats.structSize = sizeof(stats) - 4;
++  require(rtxmask_GetStats(&stats) == RTXMASK_E_ARGUMENT, "an older struct");
++  stats.structSize = sizeof(stats);
++  require(rtxmask_GetStats(&stats) == RTXMASK_OK && stats.structSize == sizeof(stats) && stats.deviceReady == 0 &&
++          stats.masksAlive == 0 && stats.masksCreated == 0 && stats.bytesHeld == 0, "stats without a device");
++
++  // A draw made with no mask set carries none, also after a draw state that had one.
++  DrawCallState draw;
++  draw.damageMaskHandle = 9;
++  draw.damageMaskTextureIndex = 3;
++  fork_hooks::damageMaskAttachToDraw(draw);
++  require(draw.damageMaskHandle == 0 && draw.damageMaskTextureIndex == kDamageMaskInvalidTextureIndex,
++          "a draw without a mask clears the reused draw state");
++  require(rtxmask_GetStats(&stats) == RTXMASK_OK && stats.drawsMasked == 0 && stats.setsWithoutDraw == 0,
++          "draws without a mask are not counted");
++
++  // The alpha rule: an opaque surface is alpha-tested on the mask alone; others keep their own rule.
++  RtSurface::AlphaState opaque;
++  opaque.isFullyOpaque = true;
++  RtSurface::AlphaState unchanged = opaque;
++  applyDamageMaskAlphaState(unchanged, false);
++  require(std::memcmp(&unchanged, &opaque, sizeof(opaque)) == 0, "no mask, no change");
++  RtSurface::AlphaState cut = opaque;
++  applyDamageMaskAlphaState(cut, true);
++  require(!cut.isFullyOpaque && cut.isBlendingDisabled && cut.alphaTestType == AlphaTestType::kGreater &&
++          cut.alphaTestReferenceValue == kDamageMaskAlphaReference && cut.damageMaskReplacesAlpha && !cut.isMmdAlpha,
++          "an opaque surface is alpha-tested on the mask alone");
++
++  RtSurface::AlphaState tested;
++  tested.alphaTestType = AlphaTestType::kGreater;
++  tested.alphaTestReferenceValue = 83;
++  tested.isMmdAlpha = true;
++  tested.mmdAlphaCutoff = 1024;
++  RtSurface::AlphaState testedCut = tested;
++  applyDamageMaskAlphaState(testedCut, true);
++  require(testedCut.alphaTestType == AlphaTestType::kGreater && testedCut.alphaTestReferenceValue == 83 &&
++          testedCut.isMmdAlpha && testedCut.mmdAlphaCutoff == 1024 && !testedCut.damageMaskReplacesAlpha &&
++          !testedCut.isFullyOpaque, "an alpha-tested surface keeps its test and its MMD rule");
++
++  RtSurface::AlphaState blended;
++  blended.isBlendingDisabled = false;
++  blended.blendType = BlendType::kAlpha;
++  RtSurface::AlphaState blendedCut = blended;
++  applyDamageMaskAlphaState(blendedCut, true);
++  require(!blendedCut.isBlendingDisabled && blendedCut.alphaTestType == AlphaTestType::kAlways &&
++          !blendedCut.damageMaskReplacesAlpha && !blendedCut.isFullyOpaque, "a blended surface keeps its blend");
++
++  // The surface's GPU record: the mask's slot in the high half of the texcoord bounds buffer's word, which keeps its
++  // own index in the low half, and the replace-alpha flag in flags0 bit 8. Nothing else changes.
++  const auto pack = [](const RtSurface& surface) {
++    std::array<unsigned char, kSurfaceGPUSize> bytes {};
++    size_t offset = 0;
++    surface.writeGPUData(bytes.data(), offset, 0, 0);
++    return bytes;
++  };
++  constexpr size_t kFlags0Offset = 12;      // data0b.z
++  constexpr size_t kBoundsWordOffset = 244; // data15.y
++  RtSurface plain;
++  plain.positionBufferIndex = 0;
++  plain.texcoordBoundsBufferIndex = 0x1234;
++  plain.alphaState = opaque;
++  RtSurface masked = plain;
++  masked.damageMaskTextureIndex = 0x0BCD;
++  masked.alphaState = cut;
++  const auto plainBytes = pack(plain), maskedBytes = pack(masked);
++  uint32_t word = 0;
++  std::memcpy(&word, plainBytes.data() + kBoundsWordOffset, sizeof(word));
++  require(word == (0x1234u | (kDamageMaskInvalidTextureIndex << 16)), "no mask: the high half is the invalid index");
++  std::memcpy(&word, maskedBytes.data() + kBoundsWordOffset, sizeof(word));
++  require(word == (0x1234u | (0x0BCDu << 16)), "the mask's slot beside the bounds buffer's index");
++  uint16_t flags0 = 0;
++  std::memcpy(&flags0, maskedBytes.data() + kFlags0Offset, sizeof(flags0));
++  require((flags0 & (1u << 8)) != 0, "replace-alpha flag set");
++  std::memcpy(&flags0, plainBytes.data() + kFlags0Offset, sizeof(flags0));
++  require((flags0 & (1u << 8)) == 0, "replace-alpha flag clear without a mask");
++  RtSurface stale = plain;
++  stale.alphaState.damageMaskReplacesAlpha = true; // a flag without a mask is never written
++  const auto staleBytes = pack(stale);
++  std::memcpy(&flags0, staleBytes.data() + kFlags0Offset, sizeof(flags0));
++  require((flags0 & (1u << 8)) == 0, "the flag needs a mask");
++  // With the same alpha state, the mask's slot is the record's only difference.
++  RtSurface sameAlpha = plain;
++  sameAlpha.damageMaskTextureIndex = 0x0BCD;
++  const auto sameAlphaBytes = pack(sameAlpha);
++  for (size_t i = 0; i < kSurfaceGPUSize; ++i) {
++    const bool slotBytes = i >= kBoundsWordOffset + 2 && i < kBoundsWordOffset + 4;
++    require(slotBytes || plainBytes[i] == sameAlphaBytes[i], "a mask changed another part of the surface record");
++  }
++
++  std::cout << "Damage masks: " << checks << " checks passed\n";
++  return 0;
++}

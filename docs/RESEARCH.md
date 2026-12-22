@@ -2000,7 +2000,7 @@ sampled increase), not a map-fit guarantee. Unknown limits do not warn; subtract
   simulated**. Isolated final implementation run: **42.67 ms spawn**, **5.531 s simulation wall**,
   **28.766 s process CPU** (`GetProcessTimes`, sum over all threads), **8.367 ms mean / 13.596 ms
   maximum fixed step**. Once asleep, 120 calls to step plus pose output averaged **0.0908 ms**.
-  Test bounds are 15 simulated seconds, 30 wall seconds and 120 process CPU seconds. This is a
+  Test bounds are 15 simulated seconds and 120 process CPU seconds (30 wall seconds too until 2026-12-21). This is a
   physics/core measurement, with no game or Remix draw cost (`glass/native/tests/test_glass.cpp`,
   evidence `out/native-tests-impl.log`).
 - The `ILuaBase` double executes the actual callbacks and refuses metamethod/engine-call paths;
@@ -4331,7 +4331,8 @@ GMod unit is 1.905 cm, so a Remix metre is 1.905 real metres.
   shelter probe traces up to `100000 * sceneScale` units (line 286), and above gm_construct it found
   cover everywhere.
   - The 3D skybox room hangs over the map: its miniature shows overhead in the path-traced sky, drawn
-    because RTX sessions set `r_novis 1`.
+    because RTX sessions set `r_novis 1`. (Left out since 2026-12-22, ADR 0457: the test then finds the sky over
+    gm_construct and rain falls with it, [below](#the-whole-map-drawing-the-engines-areas-and-the-3d-skyboxs-room).)
   - The ray hits geometry the camera does not see, such as the room's floor from below.
 - **With the test off, rain and snow fall.** The default volume, 20 Remix metres around the camera and
   14 above, is 2,000 and 1,400 units, so few drops land near the player. At 8 and 6 they are dense.
@@ -12808,7 +12809,9 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
   It was still there 20 s after the remaster's visibility (PAS) was set by hand.
 - With `groundLevelAuto False` and `groundLevelWorldUnits -143` the trace said `configured` at once and put the camera
   11.2 m above the ground, yet the park still had no direct sunlight, with the whole map drawn and with PAS (14 and
-  20 s after the change). What else keeps the Enhanced sun off the park in that state was not found.
+  20 s after the change). What else keeps the Enhanced sun off the park in that state was not found. (Found on
+  2026-12-22: the same room as a roof, which Remix kept after the change to PAS,
+  [below](#the-whole-map-drawing-the-engines-areas-and-the-3d-skyboxs-room).)
 - The Enhanced sky's sun is a distant light the runtime makes from NUMOS's emitted sun (`RtxNumos::updateLights`,
   `rtx_numos.cpp:509-563`): the top-of-atmosphere illuminance times the air's transmittance (`syncDistantLights`,
   `renderer.cpp:4366-4411`), cloud-shadowed while the sun is the clouds' key light.
@@ -15449,3 +15452,276 @@ The lag test of the same runs:
 - **The Remix runtime keeps an option as one line of a settings file** and reads each line as an option of its own; since
   runtime patch 0150 it refuses control characters in an option of text and leaves out a value with a line break when it
   writes the file.
+
+## A damage mask per draw: from a Model Hotloader part to the ray tracer (2026-12-20, Claude; GitHub issue 41, [ADR 0443](decisions/0443-a-damage-mask-per-draw-in-the-runtime.md))
+
+- **Where a Hotloader part is drawn** (`packages/model-hotloader/source/mmdhl/native/renderer.cpp`): `submit` (604-613)
+  runs the work at once when the material system's render context is the hardware one (`drawsDirectly`, 596:
+  `mat_queue_mode 0`) and otherwise appends one `RenderThreadCall` to the queued context's call list, which Source's
+  render thread runs in order with the calls recorded before it, on the hardware context. `executeItem` (795) binds the
+  part's material (`context->Bind`, 821) and draws static meshes (`CreateStaticMesh`, 943, 1007, 1117) with
+  `mesh->Draw(first, count)` or a list of ranges (902, 908). One path fills a buffered dynamic mesh
+  (`GetDynamicMesh(true)`) and draws it with `mesh->Draw(); context->Flush();` (1186): the material system issues
+  that D3D9 draw at the flush. The static path's `IMesh::Draw` issues its D3D9 draws inside the call
+  (`CMeshDX8::Draw` -> the shader API's `DrawMesh` -> each pass's `RenderPass` -> `DrawIndexedPrimitive`), so a runtime
+  call made on that thread right before `Draw` (after `Bind`, which flushes earlier buffered primitives) reaches
+  exactly that part's draws.
+- **Where a D3D9 draw becomes ray-traced draw state** (the fork at 0145 with the mask's
+  first build, line numbers of that state; the patch is 0152 now): `D3D9Rtx::internalPrepareDraw` fills
+  `m_activeDrawCallState` on the thread that makes the draw and returns `CommitToRayTracing` right after the damage
+  mask's hook (`d3d9_rtx.cpp` 938); the render thread's `RtxContext::commitGeometryToRT` binds the mask just before
+  `submitDrawState` (`rtx_context.cpp` 1380).
+- **Texture slots** (`rtx_texture.h` 116-131, `rtx_texture_manager.cpp` 1256-1330, `rtx_sparse_unique_cache.h`
+  72-104): `SceneManager::trackTexture` -> `RtxTextureManager::addTexture` -> `SparseUniqueCache::track`, keyed by
+  `TextureRef::getUniqueKey()`, for an image view the XXH3 of its `VkImageView` handle. A plain view (no
+  `ManagedTexture`) is tracked once and never aged out: only the cache's `clear()` (a new cache generation, which also
+  sends every draw through the dynamic path) and `free(TextureRef)` release a slot. The game textures' binding counts
+  (`m_gameTextureBindings`) count material textures only (`retainSurfaceMaterial`), so a slot the surface holds outside
+  its material is guarded by the mask's own release (a scan of the instance table).
+- **The preserve path** (`rtx_scene_manager.cpp` 1295-1312 at 0145): an instance whose replacement bucket, dirty flags,
+  texture cache generation and `LegacyMaterialData::computeIdentityHash()` are unchanged keeps its surface without
+  `updateInstance`; anything a draw must change in the surface goes into that hash (0152 mixes in the mask's slot).
+- **The surface record** is 256 bytes (`kSurfaceGPUSize`); the texcoord bounds buffer index's word (`data15.y`) was read
+  as 16 bits (`uint16_t(data15.y)`) and buffer indices stay below `kBufferCacheLimit` (0xFFF5), so its high half was
+  free; `flags0` bits 8-15 were free. `RtSurface::AlphaState` (14 bytes, hashed into the opacity micromap request) had
+  one explicit padding byte.
+- **Every opacity a ray needs** comes from `opaqueSurfaceMaterialInteractionCreate`: the primary and indirect
+  resolvers through the polymorphic interaction, the any-hit cutout test (`rejectCutoutCandidate`, `resolve.slangh`
+  51-75: only surfaces that are not fully opaque, not blended and alpha-tested), shadow rays (`visibility.slangh`
+  116-131) and the unordered resolve. `calcOpaqueSurfaceMaterialOpacity` returns 1 for a fully opaque surface, applies
+  the alpha test, and without blending turns the result into 0 or 1. `OPAQUE_SURFACE_MATERIAL_FLAG_IGNORE_ALPHA_CHANNEL`
+  sets the opacity to 1 after the alpha test.
+- **Like a dissolve**: an instance with `VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR` sends every hit to the any-hit
+  shaders while its BLAS keeps `VK_GEOMETRY_OPAQUE_BIT_KHR` (`rtx_instance_manager.cpp` 159-170 and 1694-1703 in the same state),
+  so a surface cut per pixel does not rebuild a BLAS it shares with uncut instances.
+- **Measured in the PoC** (the public build, gm_construct, two Half-Life 2 PBR RTX health chargers, 512 x 512 mask of
+  round holes, `mat_queue_mode 0`): every draw made with the mask set reached the render thread and was bound
+  (`drawsMasked` = `drawsBound` = 19,014 over the session); under `mat_queue_mode 2` a mask set from Lua on the main
+  thread reached no draw (`setsWithoutDraw` 2,838, no hole in the picture), since the draws run on the render thread.
+  The destroyed mask's slot was freed four frames on (`slotsReleased` 1, 0 bytes held). Two captures without a change
+  differ in 1.4-1.6% of a charger's pixels by more than 8 of 255; the masked charger in 29.6%; the unmasked one in
+  1.7%, light and reflections through its neighbour's holes. The roughness debug view shows the replacement's roughness
+  map on both chargers, cut on the masked one. A chain-link fence's alpha test stays with the mask (the mesh pattern
+  where the mask is whole); light reaches the floor through a masked plate's holes (2.4% brighter under it, noise
+  0.07%). Two masked props: 5.46 ms a frame against 5.41 and 5.48 ms without the mask (600 frames each).
+- **Debug views move between frames**: the roughness (25) and albedo (23) views of `rtx.debugView.debugViewIdx` differ
+  between frames by the camera's jitter on textured surfaces (14-32% of a textured prop's pixels by more than 8 of
+  255), so a comparison in a debug view needs its own pair of captures for a noise floor.
+
+## Bullet holes in a Model Hotloader character: the natives' side (2026-12-21, Claude; GitHub issue 41, [ADR 0444](decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md))
+
+Line numbers are those of `packages/model-hotloader/source/mmdhl/native/` with `bullet-damage.patch` applied.
+
+- **Drawn vertices are world Source units.** `Snapshot::vertices` (`runtime.hpp` 282-304) holds each vertex where it is
+  drawn: `placement * (toSource(position) * scale) / Inch` (`model.cpp` 897), with the instance's current UVs. A bone's
+  rest-to-world map in Source units is `placement.basis * C * g.basis * scale/Inch` and
+  `placement.basis * (C * (g.origin - g.basis * rest)) * scale/Inch + placement.origin/Inch`, `C = basis()`, `g` the
+  snapshot's bone (the physical fingers' `boneMap`, `hands/system.cpp`); `damage.cpp`'s `view` uses the same.
+- **No hardware skinning under RTX Remix.** `addDrawItem` blocks the instance's hardware path at its first draw under
+  the fixed-function renderer (`renderer.cpp` 749: "fixed-function renderer"), so every later snapshot is CPU-skinned.
+- **Each part is drawn alone under RTX Remix** (`executeItem`, `renderer.cpp` 815), through per-part index lists of at
+  most 18,000 indices a chunk (`Topology`), keyed by model, a flag word and, for per-instance lists, the instance.
+  A character that follows its Source bones is re-uploaded every frame (the live buffers): two copies of the test
+  character drew 94 draw calls with 74 buffer updates a frame, about 9.4 MB of vertices; its frozen cache was never used.
+- **A Model Hotloader ragdoll with the source backend is a `prop_ragdoll`** with 18 physics objects
+  (`mmd_hotloader/lua/mmdhl/carrier.lua` 514-518, `mmdhl.SpawnNative`); `frozen` disables their motion right after the
+  spawn. On the client, `mmdhl.GetInstance(ent)` is `ent.MMDHLClientInstance` once the character has loaded.
+- **The test character's part names** (the add-on's own, simplified Chinese): 颜 face, 齿 teeth, 表情 expression, 前髪 front
+  hair (Japanese), 体1 body, 裙 dress, 裙内 inner skirt, 裤 pants, 袜 socks, 叶 leaves (many leaves share texels).
+- **GMod's `util.JSONToTable`** stops an array at 15,000 entries unless its second argument (`ignoreLimits`) is true:
+  `GetMaterialPositions` of a big part returns more.
+- **Build traps in `damage.cpp`**: `windows.h` defines `near` (and `far`) as empty macros, so a local named `near`
+  does not compile; a helper named `apply` taking a `std::array` loses to `std::apply` through argument-dependent lookup.
+- **Measured in the PoC** (the public build, gm_construct, 1280x720, `mat_queue_mode 2`, two copies of the test
+  character): the model's chunk index 21-22 ms once, a probe afterwards 0.27-0.29 ms, a shot 0.9-8.5 ms (8.3 ms for one
+  that cut 16,212 texels of the leaves and 4,296 of the dress); six damaged parts: 0.14 ms more of the Hotloader's CPU a
+  frame (1.94 to 2.08), 9 more draw calls and binds, about 17 KB more upload, 7.9 MB of CPU copies; every masked draw
+  bound (55,764 in one launch), none without a draw or stale; all six slots released after a clear.
+
+## Bullet holes from the game's hits (2026-12-21, Claude; GitHub issue 41, [ADR 0448](decisions/0448-bullet-holes-from-the-games-hits.md))
+
+- **Where a shot's hits can be taken on the server.** `PostEntityFireBullets(entity, data)` runs for every traced bullet
+  with `data.Trace` (its entity, `HitPos`, `Normal`, `PhysicsBone`, `HitBox`) and `data.Damage` (0: the ammo's, from
+  `game.GetAmmoPlayerDamage` / `game.GetAmmoNPCDamage`). `EntityTakeDamage` sees a shot's pellets once, at the last
+  pellet's point (Source's multi-damage), and runs after `PostEntityFireBullets` has run for each of them, in the same
+  tick (printed in the PoC, a single bullet and a shell of four). A weapon that deals its own damage first is why the
+  fallback there still waits a tick for a traced bullet.
+- **A Model Hotloader ragdoll is a `prop_ragdoll` carrier**: a bullet's trace names its physics bone, and
+  `Entity:TranslatePhysBoneToBone` gives the model bone whose frame both realms share. In the PoC, six of a shotgun
+  shell's eight pellets aimed at the chest hit the carrier's hulls; an explosion's ray toward a bone met skin first and
+  tore nothing.
+- **`cl_drawhud 0` (poc_session's `--hide-hud`) also hides Derma windows** from the captures: window shots need the HUD
+  drawn.
+- **Measured in the PoC** (the public build, gm_construct, `mat_queue_mode 2`, the add-on's own character): the first
+  hit 4.4 ms with the chunk index already built on a worker thread when she appeared (21-27 ms in phase 2 when the
+  first shot built it), later hits 0.7-1.8 ms; 13 holes and none: 6.19 and 6.20 ms a frame.
+
+## Bullet holes for players who see a character later, corpses and copies (2026-12-21, Claude; GitHub issue 41, [ADR 0450](decisions/0450-bullet-holes-for-later-players-corpses-and-copies.md))
+
+- **A dormant Hotloader character loses its instance on that client** (`instances.lua`, `NotifyShouldTransmit`): kept
+  from the player's game with `Entity:SetPreventTransmit(ply, true)`, a spawned Hotloader ragdoll was dormant with
+  instance 0 within 2 s, and shown again it had a new instance with none of its holes. A ragdoll the game made for a
+  dying NPC (`CreateEntityRagdoll`) was still not dormant 2 s after the same call.
+- **Corpses in a test**: `ai_serverragdolls 1` run from server Lua half a second before an NPC's death still gave a
+  client-side corpse (`C_ClientRagdoll`, index -1); `npc:SetShouldServerRagdoll(true)` gave a kept `prop_ragdoll`. On the
+  game that saw the death, the Hotloader passed the NPC's instance to either corpse (`TransferPresentation`).
+- **`gmsave`** (`lua/includes/gmsave.lua`): `SaveMap(ply)` copies every saved entity with `duplicator.CopyEnts`, so each
+  entity's `PreEntityCopy` runs; `LoadMap(text, ply, callback)` cleans the map up and pastes with the entity modifiers.
+  The Hotloader brought a kept corpse back with its character.
+- **Hits redrawn from their bone on another pose**: after a save of a corpse, three of its six hits made holes again;
+  four had been made while it stood as an NPC. A copy or a save of a ragdoll in the pose it was shot in repainted all its
+  hits (6 of 6, 10 of 10).
+- **Frame time while a log is painted** (PoC, the public build, gm_construct, two characters, 16 hits): median 7.84 ms
+  and the slowest frame 15.9 ms, against 7.80 ms and 13.4 ms before, at most 2 ms of hits a frame.
+
+## Painting a hit on a body that has moved since (2026-12-21, Claude; GitHub issue 41, [ADR 0451](decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md))
+
+- **What the server knows of a character's pose**: `Entity:GetBonePosition` on the server answers for the bones it sets up
+  (those of hitboxes and physics); one it has not reads as the entity's own place. Hair and clothing physics runs on each
+  game, so no server value says how a skirt hung, and an animated body's pose on the server is a moment off the drawn one.
+- **How much each piece of knowledge brings back** (PoC, the add-on's own character, holes made live against the same
+  hits painted again on a body that had moved): the struck carrier bone alone 3 of 6; the carrier's whole pose, hair and
+  cloth in the shape they have now or at rest, 7 of 10 (none in the skirt); with the shot and the model bones under the
+  hole as the first game had them, all of them.
+- **A hole's ragged edge must be laid out from the body, not the world**: with its start at a world axis the holes came
+  back in the right parts with .46-.99 of their texels; the edge's three waves had turned with the body.
+- **A line that met cloth once can miss it when it is traced again**: with places rounded to 1/256 model unit every vertex
+  under a hole stood within .01 Source units of where it was drawn (median .007), and still 110 of 4,477 shots at random
+  places of swinging clothing found another surface, 37 of them no part of the hole at all: they had passed the rim of the
+  cloth or of a fold. The depth of the first trace has to be carried along; no finer rounding removes the case.
+- **Vertex buffers kept by a revision number need numbers that never return** (`renderer.cpp`, `liveMeshes`): a damage
+  record counted its own from 1, a clear dropped the record, and the next hole's longer index list was written into buffers
+  made for the last one's; `IMesh::ModifyBegin` past a buffer's end gives no memory, and the write went to address 0.
+- **`std::async` keeps its function as long as its future lives** (MSVC 14.44, `<future>`): a model held by a lambda whose
+  `shared_future` was cached beside it never left memory. The function has to give the pointer up itself.
+- **The game's bones are ahead of a character's drawn mesh when a message arrives**: on one moving at up to 180 units a
+  second and drawn every frame, `Entity:GetBonePosition` in a `net.Receive` put a shot 2-2.6 Source units (the median, up to
+  10) beside the same shot from the pose the natives had drawn. One not drawn for more than three frames is posed ten times
+  a second besides (`native_render.lua`, `mmdhl_update_lod`), up to .2 s behind; under RTX one behind the camera is still
+  drawn. `Instance::presentationBones` are the bones of the drawn pose.
+- **Whether a player's game has an entity: `player:TestPVS(entity)`** on the server, not the other way round: a barrel put to
+  40 places of gm_construct, `Entity:IsDormant()` on the client the answer: `player:TestPVS(entity)` agreed 40 times,
+  `entity:TestPVS(player)` and `player:TestPVS(the entity's position)` 35 times each.
+
+## Bullet holes: what the review before the merge measured (2026-12-21, Claude; GitHub issue 41, [ADR 0453](decisions/0453-bullet-holes-before-anyone-turns-them-on.md))
+
+- **What a hole costs is decided by the part's UVs, not by the hole.** A mask of 512 texels over a buckle a unit and a half
+  wide has a texel every .003 units; a skirt whose texture repeats 162 times puts a whole copy of it under a hole a hundredth
+  of its size. On 95 characters of a real library one part in many asks for 5-35 million texels for one bullet where the
+  add-on's own character asks for 20,000. A tenth of the characters had a
+  bullet's hole of 1.1 units that took more than 900 ms.
+- **Where the time of a brush goes**: the inside test and the lookups of texels in a triangle's UV box that the triangle
+  does not cover (three in four on dense meshes, whose triangles have 5-14 texels of their own in boxes of 80), `atan2` and
+  three sines a texel for a ragged edge, a map lookup a texel for the part, a rounded `lround` call. Rows clipped to the
+  triangle's edges, a table of the edge and one value a texel took two thirds of it away; the skip of texels already gone and
+  the cells of fine parts did the rest.
+- **Skin weights from game files are bytes**: 1/255 (.004) and 2/255 are common, 1.8 % of all weights on the add-on's own
+  character are .01 or less. A bone left out of a hole's word for so little can stand sixty units away when the hole is
+  painted again, and moves the vertex by a quarter of a unit.
+- **Part names of 757 imported characters** (23,894 parts, English, Chinese in both scripts, Japanese, Korean, pinyin): a
+  word inside another decides wrongly in both directions (指甲 fingernail holds 甲 armour, `Fringe` holds `ring`, `CatEars`
+  holds `tears`, 发光 glowing holds 发 hair), and exporters put a character's outfit into the name of every part, its face
+  too. The last word of a name says what the part is, but for limbs.
+- **A player's ragdoll (`hl2mp_ragdoll`) carries no character on the server**: `Player:CreateRagdoll` copies the model alone,
+  and `CreateEntityRagdoll` runs only for `prop_ragdoll`s the game makes; each client gives it the player's
+  (`CreateClientsideRagdoll`).
+- **An NPC from a save or a dupe gets the fields of the copied one** (sandbox's `GenericNPCDuplicator`:
+  `table.Merge(ent:GetTable(), data)`): in the same session with the functions among them (`PreEntityCopy`), from a save,
+  which is JSON, without. A Hotloader character's copy has none of the add-on's own fields: `persistence.lua` wraps
+  `duplicator.CopyEntTable` and takes out every one that begins with `MMDHL`, so a mark such as `MMDHLCopyHook` does not
+  come back without its hook.
+
+## What Windows does to tests beside other builds (2026-12-21, Claude)
+
+From the tests that failed at random in the gates ([docs/TESTING.md](TESTING.md#tests-on-a-busy-computer-and-in-a-checkout-with-a-long-path)).
+Measured on Windows 11, build 26300, with the synthetic games of `loader/proxy/tests`; no game was started.
+
+- **A loader thread below normal priority waits for seconds while every processor has normal work.** The evidence worker
+  (`loader/proxy/startup.cpp`) and the exit observer (`observer.cpp`) lower themselves to base priority 7, the memory worker
+  (`telemetry.cpp`) enters Windows' background mode, base priority 4; the start waits for the first, the end of the process
+  for the third. One logical processor, one busy normal-priority thread: a start of 0.6 s took 11.8 to 28.4 s and the
+  observer up to 14.5 s more; with the three at normal priority 1.3 to 1.5 s and 0.2 to 0.6 s. In a gate an observer took 87 s
+  after its game had ended. Another process can end both: `SetThreadPriority(thread, 0)` from outside also takes a thread out
+  of background mode (its base priority goes from 4 to 8), and `NtGetNextThread` lists a process's threads in 0.15 ms.
+- **A test run at idle priority hardly moves.** A coordinating session's script had put the other checkouts' processes at idle
+  (base priority 4) while its release checks ran; all they started afterwards had it too. At idle every thread of a test waits like the loader's low ones: started so on one
+  processor beside one busy thread, `nl_proxy_tests` used 0.7 s of processor time in 14 minutes.
+- **A process of a snapshot can be gone when it is opened.** `OpenProcess` then gives error 87 (`ERROR_INVALID_PARAMETER`), and
+  5 for a process this account may not open. While another program still holds the ended process it opens, and
+  `QueryFullProcessImageNameW` fails with 31.
+- **A deleted file's name stays while another program has the file open**, also one that shares everything, when it is
+  deleted through `FILE_DISPOSITION_INFO`, as `nl::fs` does: the call succeeds, a folder listing still shows the name,
+  opening it gives error 5, and its folder cannot be removed (error 145). With `FILE_DISPOSITION_FLAG_POSIX_SEMANTICS` the
+  name goes at once; without `FILE_DISPOSITION_FLAG_FORCE_IMAGE_SECTION_CHECK` beside it, a loaded DLL with a second hard
+  link loses its name.
+- **Who has a file open:** `NtQueryInformationFile` with class 47 (`FileProcessIdsUsingFileInformation`) names the processes
+  that have it open or loaded as a DLL. A handle for `FILE_READ_ATTRIBUTES` is enough for the question, and that access
+  meets no sharing refusal, neither its own nor another program's. It took up to 150 ms a question here.
+- **A loaded DLL can be renamed, and opened to read and delete with no sharing at all**; only opening it to write is
+  refused (error 32). So neither of the first two shows that nobody uses it.
+- **`LoadLibrary` refuses the loader's DLLs at a path of 251 characters or more** (error 206), `rundll32` with them, but not
+  Windows' own `winmm.dll` at 270. The difference is the embedded manifest: Windows adds nine characters to the path for it
+  (`<dll>.2.Config`). A copy of the loader's DLL without the manifest loads at 270 too.
+- **`std::filesystem::remove_all` on a plain path** leaves files whose path has 260 characters or more, says that the folder
+  is not empty, and depends for that on the length of the checkout's path. `nl::fs` writes them through `\\?\` paths.
+
+## GMod's main menu cannot read an empty file (2026-12-22, Claude)
+
+In the public build of 2026-12-03 `File:Read(0)` raises "Invalid requested size 0" in the menu realm, so
+`file.Read(name, "DATA")` ends the calling function when the file is empty (`lua/includes/extensions/file.lua:10` asks for
+`f:Size()` bytes). Seen with `data/nativeloader_companion/language.txt` of 0 bytes: 52 errors in each session's log, in
+`loading_status.lua` and `requirements.lua`. In the same sessions the client realm read an empty `sky_maps.txt` without an
+error. Code of the menu realm asks `file.Size` first.
+
+## The whole-map drawing, the engine's areas and the 3D skybox's room
+
+2026-12-22, Claude; [ADR 0457](decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md),
+[report](handover/noon-sun-report.md). Read in the engines' code unless a session is named.
+
+- **How a view collects the world.** `Map_VisMark` marks the leafs of the view's PVS, or all of them under `r_novis 1` or a
+  view that forces it (`rtx_patch_forcenovis`). `R_BuildWorldLists` has `R_SetupAreaBits` write which areas the view's own
+  area flows into through open portals (`g_RenderAreaBits`, 32 bytes, one bit an area), then walks the tree
+  (`R_RecursiveWorldNode`). `R_DrawLeaf` takes a leaf in: its number, its displacements, its faces. The client finds the
+  static props and entities to draw by those leaf numbers.
+- **Who asks about areas.** Only `R_CullNode`, after the visibility mark. On the engine of the default, prerelease and dev
+  branches `r_frustumcullworld 0`, a session setting, makes the walk skip `R_CullNode` altogether, so there nothing asks.
+  The fixes' `rtx_patch_cullnode` makes it answer "keep" at once on both lines.
+- **The bits for a view in solid** are all zero.
+- **A node and a leaf begin alike**: contents at +0, the visibility frame at +4, the parent at +8, the area as a short at
+  +0x10. A leaf's cluster is at +0x40.
+
+| `engine.dll` | Public 27128702 | dev 27327625 | x86-64 of 2026-11-12 |
+|---|---|---|---|
+| `R_RecursiveWorldNode` | 0xf7d40 | | 0xf0650 |
+| `R_DrawLeaf` (its one caller) | 0xf72a0 (0xf7f33) | 0xf7040 (0xf7cc3) | 0xef9a0 (0xf0893) |
+| `R_CullNode` | 0x136ff0 | 0x136f70 | 0x12c290 |
+| `g_RenderAreaBits` | 0x7e8190 | 0x7dba10 | 0x7e8a50 |
+
+- **Sealed areas.** VBSP gives a part of the map that nothing connects an area of its own; `dareas` (lump 20) says how many
+  portals lead out of each. Of 111 maps on this machine 46 have a `sky_camera`, one each. All 46 stand in an area without a
+  portal and without a spawn point. In the 43 rooms read entity by entity: props, lights, ropes, sprites, moving scenery
+  and its logic; no trigger, teleport target, AI node or NPC.
+- **What gm_construct's room holds**: 1,049 of the map's 5,002 leafs, 471 of 6,899 drawn faces, 21 of 110 displacements
+  (9,216 of 20,992 triangles), 157 of 182 static props. Its floor is nine displacements in a 3 by 3 grid, x -14,848 to
+  15,360, y -14,336 to 14,848, at z 11,235. From the plaza (z -143) they cover the sky down to 38 degrees; with the Sun
+  between 32 and 43 degrees high their shadow's edge crosses the plaza.
+- **Maps in the shadow of their room**, by rays from every spawn point toward a sun 73.4 and 45 degrees high in eight
+  directions (43 maps): gm_construct at every ray, gm_construct_renovation at 24 % of the high ones, gm_brmovie_complete at
+  22 % of the high and 12 % of the low ones, the other 40 at none.
+- **Remix keeps an object the game stops drawing** while it is out of the view: `rtx.antiCulling.object.enable`, on in the
+  package's layer with `enableInfinityFarFrustum` (`DrawCallTracker::garbageCollectReplacementInstances` in
+  `rtx_draw_call_tracker.cpp`). It goes when the view passes over its place, at a camera cut (a jump of more than
+  `rtx.uniqueObjectDistance`, 300 units, in one frame) or at a map change. So what must not shade a map may not be drawn
+  even once. Seen in sessions: with the room left out in the middle of a map the plaza stayed dark for 3.5 s, and was
+  lit after one look straight up; after a flight into the room and back, parts of the map stayed in its shadow until then.
+- **The Enhanced sky's measured ground** (`RTX_NUMOS_TRACE_PLACEMENT=1`): with the room left out from the map's start -105
+  to -187 units on gm_construct's plaza, the view 0.5 to 2.0 m above it, and -12,800 on gm_flatgrass, its true height.
+  With the room drawn it climbs toward the room's floor (11,131 to 11,181 in 2026-12-03's runs).
+- **Rain with the runtime's cover test** (`occludeUnderCover True`): dense on gm_construct with the room left out, none
+  after 5 s with the room drawn. Snow was not decided: its flakes take longer to come down than the pictures waited.
+- **A map start can stop where MinHook enables a detour.** It suspends every other thread of the game first and asks each
+  for its context; `NtGetContextThread` returns only when the thread has really stopped, and a thread inside the kernel
+  stops late. In one session (four games and several builds at once, the computer within 1 GB of its commit limit) the
+  main thread stayed in that call for almost three minutes at the fixes' hardware-skinning detours, until the session's tool
+  ended the game. The engine guard's `startup-stall.json` named the place (`ntdll.dll+0x168344`). Every detour a module
+  enables at a map's start stops the threads once.

@@ -8,7 +8,6 @@ folder beforehand, so no model runs and no GPU is needed.
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'
 python -I -m unittest discover -v -p "test_repbr_map_mod.py"
 ```
 
@@ -24,4 +23,4 @@ python -I -m unittest discover -v -p "test_repbr_map_mod.py"
 | `test_plan_only_and_refusals` | classes and the floor's greater importance; a height map only for the world floor's class; an unreachable budget, a folder without `mod.usda`, a missing source and an existing `--out` refused |
 | `test_build` | with the NVTT exporter installed (skipped otherwise): new normal, roughness and height files referenced, the rebuilt material's albedo replaced, `displace_in` and `metallic_constant` set, the unnamed material's maps kept byte for byte, the replaced author's maps left out, the brick's roughness in its range, `--mod` unchanged, within the budget |
 
-Writes only temporary folders. Exit 0 when every test passes, 1 otherwise.
+Writes only temporary folders under the repo's `out\tmp`. Exit 0 when every test passes, 1 otherwise.

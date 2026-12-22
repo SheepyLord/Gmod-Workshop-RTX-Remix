@@ -15,13 +15,30 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## The 3D skybox's room stays out of the whole-map drawing (2026-12-22)
+
+The twenty-seventh patch, `skybox-room`, follows `lua-safety`
+([ADR 0457](../../docs/decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)). The whole-map drawing
+took the sealed room of a map's 3D skybox with it. Over gm_construct that room kept the sun off the ground while the Sun
+was high, and its miniature city hung in the sky. The module finds the room in the map's file at the map's start and
+leaves its leafs out of what a view draws, unless the view stands in the room. `rtx_patch_hide_skybox_room` 0 draws it
+again. The part ships:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,978,368 bytes, SHA-256
+  `7e926e10e98e4a9b626cde4a2a277a86f4cf1bb8ccda7438d421479411a4d436`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,969,664 bytes, SHA-256
+  `f95eac2548b2af8edcba66db9a90ca42ee18b315337e35000ca913e08668a45e`
+
+[Patch, tests and build record](licenses/oversized-skinning/skybox-room/README.md)
+
 ## Nothing held while Lua may run, and text only in its option's form (2026-12-21)
 
 The twenty-sixth patch, `lua-safety`, follows `rigid-hardware`
 ([ADR 0454](../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)). A Remix option takes text
 from Lua only as one plain line in the form that option's reader knows. The map reader, the texture tracker and the
 categoriser hold nothing of the module's state that Lua, running in the middle of one of their answers, could free. The
-debug module has the same change as its second patch, version 0.2.3. The part ships:
+debug module has the same change as its second patch, version 0.2.3. The debug modules are the part's; the two builds of
+the fixes' module are replaced by the twenty-seventh patch's above:
 
 - `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,966,080 bytes, SHA-256
   `5b519aadf6029d057bb4da4c71615c5ce6f16a288a1cd52d99cfe6ccfecd46e1`

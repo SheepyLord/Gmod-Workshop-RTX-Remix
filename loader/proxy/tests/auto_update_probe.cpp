@@ -31,7 +31,8 @@ int auto_update_probe(const wchar_t* marker, bool withdraw) {
   const auto partial = std::filesystem::path(marker).concat(L".partial");
   std::ofstream(partial, std::ios::binary) << text;
   MoveFileExW(partial.c_str(), marker, MOVEFILE_REPLACE_EXISTING);
-  for (int i = 0; i < 1200 && GetFileAttributesW(L"native-loader/test-update-source/hold") != INVALID_FILE_ATTRIBUTES;
+  // Until the test lets the game go; the count only ends a game whose test is gone.
+  for (int i = 0; i < 6000 && GetFileAttributesW(L"native-loader/test-update-source/hold") != INVALID_FILE_ATTRIBUTES;
        ++i)
     Sleep(50);
   return 0;

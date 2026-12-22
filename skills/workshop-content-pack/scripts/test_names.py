@@ -1,8 +1,8 @@
 """Tests of the naming rule (model_names.py) and of the scripts that refuse a tagged name.
 
 Run from this folder:  python -I -m unittest -v
-(unittest's discovery puts this folder on sys.path; nothing is written outside a temporary folder,
-which honours TEMP: point it at the repository's out\\tmp when you run them there.)
+(unittest's discovery puts this folder on sys.path; nothing is written outside a temporary folder in the
+repository's out\\tmp.)
 """
 from __future__ import annotations
 
@@ -23,6 +23,9 @@ import model_names  # noqa: E402
 import mmdhl_pack  # noqa: E402
 import pbr_mod  # noqa: E402
 import check_pack  # noqa: E402
+
+tempfile.tempdir = str(HERE.parents[2] / "out" / "tmp")  # the repository's (AGENTS.md rule 9), whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 TAGGED_NAMES = (
     "鸣潮-千咲", "星穹铁道-桂乃芬", "阿芙2.0", "Alf 合体7", "Robin R18", "Robin R-18", "HSR Robin",

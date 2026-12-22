@@ -10,8 +10,12 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
 
 
 def function(dll, name, result, *arguments):
@@ -185,6 +189,7 @@ def main():
     for arg in ('host', 'proxy', 'launcher', 'scratch'):
         parser.add_argument('--' + arg, type=Path, required=True)
     args = parser.parse_args()
+    keep_normal_priority()
     drop_debug_privilege()
     assert args.scratch.resolve().is_relative_to(Path(__file__).resolve().parents[3] / 'out')
     args.scratch.mkdir(parents=True, exist_ok=True)
@@ -213,7 +218,7 @@ def main():
             child = subprocess.Popen([root / exe, '--m4-hold', ready, *extra], cwd=root, env=env,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
             try:
-                deadline = time.monotonic() + 20
+                deadline = time.monotonic() + PATIENCE
                 while not ready.exists():
                     assert child.poll() is None and time.monotonic() < deadline, 'synthetic game did not reach its entry'
                     time.sleep(0.02)
@@ -223,11 +228,11 @@ def main():
                 yield child.pid, name
             finally:
                 child.kill()
-                child.wait(timeout=10)
+                child.wait(timeout=PATIENCE)
 
         def deploy(root):
             subprocess.run([root / exe, root / 'entry', root / 'native-loader/logs/loader.log'], cwd=root, env=env,
-                           creationflags=subprocess.CREATE_NO_WINDOW, timeout=30, check=True)
+                           creationflags=subprocess.CREATE_NO_WINDOW, timeout=PATIENCE, check=True)
             return json.loads((root / 'garrysmod/data/native-loader/status.json').read_bytes())['deployment']
 
         with hold() as (pid, name):

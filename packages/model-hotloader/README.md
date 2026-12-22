@@ -199,6 +199,34 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   metamethods, nothing is pushed while a lock is held, and a character, a map's characters or a preview that Lua takes
   away while they are drawn (a material's proxies are Lua) are freed when the draw ends (`source/lua-safety.patch`; the
   test `draw_scope`).
+- **2026-12-21, bullet holes in imported characters' clothing, phase 2 of GitHub issue 41** (off and not announced
+  until the user has tried it; [report](../../docs/handover/issue41-phase2-report.md),
+  [ADR 0444](../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md)): the natives find where a
+  shot meets a character's drawn mesh, paint the hole into a damage mask per part and draw that part's damaged
+  triangles with it through RTX Remix's `rtxmask_*` exports (runtime patch 0152), the material and its PBR unchanged
+  (`source/bullet-damage.patch`); test commands behind `mmdhl_damage_test` in `mmd_hotloader/lua/mmdhl/damage.lua`.
+- **2026-12-21, bullet holes from the game's hits, phase 3** (off and not announced;
+  [report](../../docs/handover/issue41-phase3-report.md),
+  [ADR 0448](../../docs/decisions/0448-bullet-holes-from-the-games-hits.md)): the server sends the game's bullets,
+  buckshot and explosions on carriers to the players who see them, each client paints them on its own pose
+  (`mmd_hotloader/lua/mmdhl/damage.lua`, both realms); a Bullet holes sub-tab of Physics & Performance and its texts in
+  the seven catalogs (`damage_ui.lua`, `ui.lua`); a right-click clear and a choice of parts per character; the natives'
+  rebuild, retired masks and chunk index built ahead (the same patch).
+- **2026-12-21, bullet holes for players who see a character later, corpses, duplicates and saves, phase 4** (off and
+  not announced; [report](../../docs/handover/issue41-phase4-report.md),
+  [ADR 0450](../../docs/decisions/0450-bullet-holes-for-later-players-corpses-and-copies.md)): the server keeps each
+  character's last 64 hits, a game asks for them when it gets a new instance for the character and paints the ones it
+  lacks a few a frame, corpses and players' ragdolls take them, copies and saves keep them as the entity modifier
+  `MMDHLDamage`, and Show holes on this computer off clears every character (`mmd_hotloader/lua/mmdhl/damage.lua`).
+  Such a hit is traced in the pose it was made in, which the log keeps, by the word of the game that painted it first,
+  and the hole limit puts kept holes back from the texels each shot remembers
+  ([ADR 0451](../../docs/decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md)); a crash after a
+  clear and a shot and the findings of a code review fixed (the natives rebuilt, `source/bullet-damage.patch`).
+  What a review found before the merge
+  ([ADR 0453](../../docs/decisions/0453-bullet-holes-before-anyone-turns-them-on.md)): no setting is saved until somebody
+  changes it, nothing runs while the switch is off, an older hit is found again by its word alone, no bullet stops the game
+  on parts that repeat their texture, and fingernails and faces stay whole whatever their names carry (`damage.lua`,
+  `damage_ui.lua`, `i18n.lua`, the catalogs, the natives).
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 

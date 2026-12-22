@@ -24,7 +24,7 @@ TEST_CASE("GPU diagnostics: preparation is bounded to owned paths and repeat wri
   CHECK(gpu::prepare(root) == path);
   CHECK(nl::fs::stat(layer).mtime == written);
   CHECK(!gpu::probe(root).consumed);  // preparation alone does not consume the request
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("GPU diagnostics: next_start is consumed once without changing config and can be rearmed") {
@@ -47,7 +47,7 @@ TEST_CASE("GPU diagnostics: next_start is consumed once without changing config 
   std::ofstream(marker, std::ios::binary | std::ios::trunc);  // interrupted marker write
   CHECK(gpu::probe(root).consumed);
   CHECK(!gpu::consume_next_start(root));
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("GPU diagnostics: only one simultaneous start consumes next_start") {
@@ -64,7 +64,7 @@ TEST_CASE("GPU diagnostics: only one simultaneous start consumes next_start") {
   CHECK(claims == 1);
   CHECK(errors == 0);
   CHECK(gpu::probe(root).consumed);
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("GPU diagnostics: a blocked parent fails closed without touching config") {
@@ -73,7 +73,7 @@ TEST_CASE("GPU diagnostics: a blocked parent fails closed without touching confi
   CHECK_THROWS_AS(gpu::prepare(root), nl::fs::Error);
   CHECK(nl::fs::read_file(root / "native-loader", 4096) == "not a directory");
   gpu::reset_next_start(root);  // no marker can exist below a file; reset changes nothing
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("GPU diagnostics: resetting an absent marker writes nothing and never removes a directory") {
@@ -85,5 +85,5 @@ TEST_CASE("GPU diagnostics: resetting an absent marker writes nothing and never 
   std::ofstream(marker / "keep.txt") << "keep";
   CHECK_THROWS_AS(gpu::reset_next_start(root), nl::fs::Error);
   CHECK(nl::fs::read_file(marker / "keep.txt", 4096) == "keep");
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }

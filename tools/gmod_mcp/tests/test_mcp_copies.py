@@ -7,6 +7,9 @@ from pathlib import Path
 
 import mcp_copies
 
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
+
 
 def fake_game(root: Path, layout="x86-64") -> Path:
     (root / "garrysmod").mkdir(parents=True)

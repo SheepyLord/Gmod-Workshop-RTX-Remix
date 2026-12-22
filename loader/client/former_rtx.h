@@ -10,6 +10,8 @@
 #include "nl/journal.h"
 #include <cstddef>
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +28,10 @@ struct Archived {
   std::string folder;              // relative to the game root; empty if nothing was moved
   std::vector<std::string> notes;  // what stayed where it was, and why
 };
+
+// How this module's handle on the deployer's lock shares the file: reading only (FILE_SHARE_READ). It asks for write
+// access itself, so it and a deployer, or two of its own kind, refuse each other whichever comes first.
+inline constexpr unsigned long kLockSharing = 1;
 
 // Moves the kept copy (native-loader/backup/originals/<path>) of every former RTX original whose size is still the
 // recorded one into kFormerRtx/<stamp>/<path>, beside an index.json naming them, while holding the deployer's lock
@@ -49,6 +55,20 @@ inline constexpr std::string_view kInUse = "native-loader/backup/in-use";
 Archived set_aside_in_use(const std::filesystem::path& root, const std::vector<journal::File>& files,
                           std::string_view stamp);
 
+// The processes a snapshot listed: every one's parent, and those named like a game.
+struct ProcessList {
+  std::map<unsigned long, unsigned long> parents;
+  std::vector<unsigned long> games;
+};
+std::optional<ProcessList> list_processes();  // nullopt when Windows gives no snapshot
+
 // Whether a gmod.exe of this game folder other than this process runs (-multirun): its Lua may still read the files.
 bool another_game_running(const std::filesystem::path& root);
+// The same of a snapshot taken before: a game in it that has ended since does not count, one that Windows does not
+// let this process open does.
+bool another_game_running(const std::filesystem::path& root, const ProcessList& listed);
+
+// Opens a process of a snapshot for its image path and times. Null: `ended` says whether it has ended since the
+// snapshot; otherwise Windows does not let this process open it, so it may be a running game of any folder.
+void* open_listed(unsigned long pid, bool& ended);
 }

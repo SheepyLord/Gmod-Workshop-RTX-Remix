@@ -71,7 +71,7 @@ TEST_CASE("accelerator: exclusive file ownership, two modules, no native depende
   generation.files.pop_back();
   generation.files.pop_back();
   CHECK(!request());  // both DLLs are required even if the current Lua realm will use only one
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("accelerator: a start removes grant markers nobody holds and keeps a held one") {
@@ -99,5 +99,5 @@ TEST_CASE("accelerator: a start removes grant markers nobody holds and keeps a h
   CloseHandle(held);
   CHECK(!fs::exists(data / "accelerator-55-66.txt"));
   clear_stale_markers(root / "missing");  // nothing there: nothing happens
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

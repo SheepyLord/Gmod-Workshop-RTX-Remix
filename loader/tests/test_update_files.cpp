@@ -339,7 +339,7 @@ TEST_CASE("loader update: a reader holding a file for a moment does not fail a d
     CloseHandle(thread);
     CHECK(store.read(installed, u::dll_cap) == "new dll");
   }
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("loader update: a game reached through a junction updates; a link inside the update tree is refused") {
@@ -362,7 +362,7 @@ TEST_CASE("loader update: a game reached through a junction updates; a link insi
   CHECK(!fs::exists(elsewhere / "x.json"));
   fs::remove(linked);
   fs::remove(real / "native-loader/updates/inner");
-  fs::remove_all(scratch);
+  nl::test::remove_scratch(scratch);
 }
 
 TEST_CASE("loader update: the journal records where the approved files came from") {

@@ -92,5 +92,7 @@ own sky. A player who switches back to your sky during the session sees it from 
 - A 3D skybox shows only at scale 16 (the runtime's reprojection is set for it, `rtx.skyReprojectScale` in the
   package's layer, which Lua cannot change); at another scale the map's 2D sky shows alone, and the panel says so.
 - While a map's 3D skybox shows, the map is drawn by the PAS, as the original game draws it around the camera.
-- Under the RTX sky the whole map is drawn, and a 3D skybox room in view (gm_construct's, overhead) shows as a small
-  copy; a remaster can draw its map by the PAS (the `remix-map-pbr` skill) or hide the room's props.
+- Under the RTX sky the whole map is drawn without the room of its 3D skybox
+  ([ADR 0457](decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)): not its faces, displacements,
+  props or entities, from any place outside the room. A remaster that hid the room itself can stop; one that wants it
+  drawn sets `rtx_patch_hide_skybox_room 0`.

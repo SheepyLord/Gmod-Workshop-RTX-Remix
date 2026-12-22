@@ -16,7 +16,7 @@ modules, which are imported from the skill's `tool` folder.
 
 ## Side effects
 
-Writes only into a temporary folder (`tempfile`, which honours `TEMP`), removed after each test. DDS
+Writes only into a folder under the repo's `out\tmp`, whatever `TEMP` says, removed after each test. DDS
 encoding is replaced by a stub, so NVTT is not needed. No game, no network, no real `RPAI_HOME`.
 
 ## Exit codes

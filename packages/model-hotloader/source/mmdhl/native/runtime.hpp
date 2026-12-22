@@ -318,6 +318,7 @@ class World;
 struct Rig;
 class Secondary;
 namespace hands { class InstanceHands; }
+namespace damage { class InstanceDamage; }
 // Hardware-skinning rest data (morphed rest positions, 3 floats per vertex, and
 // the rest version at which each vertex last changed). Shared with native draws
 // that run on Source's render thread in queued mode: writers and the renderer's
@@ -358,6 +359,9 @@ struct Instance {
     // Physical fingers (P1 of the RTX package's physical-fingers plan): set while Lua has this character's hands
     // simulated; the frame steps them before the pose is evaluated.
     std::unique_ptr<hands::InstanceHands> hands;
+    // Bullet damage (damage.hpp, GitHub issue 41 of the RTX package): the holes shot into this character's parts, their
+    // masks in RTX Remix's runtime (freed with it) and the triangles drawn with them.
+    std::unique_ptr<damage::InstanceDamage> damage;
     std::string secondaryBroadphase;
     std::string secondaryBackend="reference";
     std::vector<int> sourceControl;
@@ -413,6 +417,8 @@ struct Instance {
     std::string sourceError;
     void stepSource();
     void submitSourcePose(std::span<const btTransform> physical,std::span<const btTransform> manipulation,double timestamp,bool defer=false);
+    // Where a carrier pose (one transform per rig bone, Source world) puts the model bones it drives (model space).
+    void drivePose(std::span<const btTransform> carrier,std::vector<btTransform>& pose) const;
     void submitPresentationPose(std::span<const btTransform> bones,double timestamp,uint64_t frame);
     // With each bone's scale (empty: all 1).
     void submitPresentationPose(std::span<const btTransform> bones,std::span<const btVector3> scales,double timestamp,uint64_t frame);

@@ -10,6 +10,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import runtime_shader_bindings as rsb  # noqa: E402
 
+SCRATCH = Path(__file__).resolve().parents[2] / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
+
 # The binding macros as rtx_shader_manager.h writes them (one per kind the tests use), and the two macros whose own
 # definitions name a class and a code that are no shader.
 MANAGER = """
@@ -168,7 +171,7 @@ class ExpressionTests(unittest.TestCase):
 
 class CheckTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = tempfile.TemporaryDirectory(dir=SCRATCH)
         self.tree = Tree(Path(self.temp.name))
 
     def tearDown(self):

@@ -142,7 +142,7 @@ TEST_CASE("startup: absent disabled or invalid configuration never deploys or re
   result = nl::startup::prepare(root, GetCurrentProcessId());
   CHECK(!result.may_activate && result.deployment.outcome == "failed");
   CHECK(nl::fs::read_file(root / "native-loader/state.json", 1024) == "do not touch this invalid journal");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("startup: an invalid journal is refused before lock creation") {
@@ -153,7 +153,7 @@ TEST_CASE("startup: an invalid journal is refused before lock creation") {
   CHECK(!result.may_activate && result.deployment.outcome == "failed");
   CHECK(!fs::exists(root / "native-loader/lock"));
   CHECK(nl::fs::read_file(root / "native-loader/state.json", 1024) == "invalid journal");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("startup: lock contention permits only a journal with no pending transaction") {
@@ -178,5 +178,5 @@ TEST_CASE("startup: lock contention permits only a journal with no pending trans
   CHECK(result.reason.find("pending") != std::string::npos);
   CHECK(nl::fs::read_file(root / "native-loader/state.json", 4096) == pending);
   CloseHandle(lock);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

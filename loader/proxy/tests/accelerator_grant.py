@@ -10,6 +10,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 LUAJIT_SKIP = 77
 
 
@@ -25,7 +28,7 @@ def autorun_decides(luajit, repo, status, listing):
     done = subprocess.run([luajit, str(tools / 'load_accel_harness.lua'),
                            str(repo / 'fs_accel/addon/lua/autorun/!!!!!nlloadaccel.lua'),
                            str(repo / 'companion/nativeloader/lua/nativeloader/menu/load_accel.lua'),
-                           'grant-report', str(status), listing], capture_output=True, text=True, timeout=30)
+                           'grant-report', str(status), listing], capture_output=True, text=True, timeout=PATIENCE)
     assert done.returncode == 0, done.stdout + done.stderr
     for verdict in ('loaded', 'refused'):
         if 'PASS grant-report ' + verdict in done.stdout:
@@ -41,6 +44,7 @@ def main():
     parser.add_argument('--integrated', action='store_true',
                         help='the proxy reports both capabilities: also run its status.json through the real autorun')
     args = parser.parse_args()
+    keep_normal_priority()
     luajit = find_luajit() if args.integrated else None
     if args.integrated and not luajit:
         print('SKIP LuaJIT is not installed')
@@ -56,7 +60,7 @@ def main():
         package = work / 'package'
         subprocess.run([sys.executable, '-B', str(repo / 'tools/package_runtime.py'), '--runtime', str(args.runtime),
                         '--out', str(package), '--id', 'gmod-rtx-remix', '--version', '1.0.0', '--no-system-vulkan'],
-                       capture_output=True, timeout=30, check=True)
+                       capture_output=True, timeout=PATIENCE, check=True)
         manifest_path = package / 'native/manifest.json'
         manifest = json.loads(manifest_path.read_bytes())
         tree = 'garrysmod/addons/nlloadaccel'
@@ -103,7 +107,7 @@ def main():
             probe = root / 'probe.json'
             probe.unlink(missing_ok=True)
             subprocess.run([exe, '--m5-probe', probe, bin_dir, *args_], env={**env, **(extra_env or {})}, cwd=root,
-                           timeout=30, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                           timeout=PATIENCE, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
             return json.loads(probe.read_bytes()), json.loads(status.read_bytes())
 
         def expect_grant(result, grant):
@@ -160,7 +164,7 @@ def main():
         ready = root / 'ready'
         child = subprocess.Popen([exe, '--m4-hold', ready], cwd=root, env=env, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + PATIENCE
             while not ready.exists():
                 assert child.poll() is None and time.monotonic() < deadline, 'grant holder did not reach its entry'
                 time.sleep(.025)
@@ -171,7 +175,7 @@ def main():
             assert observed['grant_w'].startswith('!'), observed
         finally:
             child.kill()
-            child.wait(timeout=10)
+            child.wait(timeout=PATIENCE)
         assert not (status.parent / marker).exists()
         (status.parent / marker).write_bytes(b'stale')
         for case in ('launch', 'environment', 'disable-file', 'no-loader'):

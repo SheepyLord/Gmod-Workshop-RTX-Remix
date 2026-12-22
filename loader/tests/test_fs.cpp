@@ -83,7 +83,7 @@ TEST_CASE("fs: stat, hashes and atomic writes (a stale temporary file is replace
   CHECK(!nl::fs::empty_directory(dir));
   sfs::create_directories(dir / "empty");
   CHECK(nl::fs::empty_directory(dir / "empty"));
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: paths longer than MAX_PATH work") {
@@ -107,7 +107,7 @@ TEST_CASE("fs: paths longer than MAX_PATH work") {
   CHECK(nl::fs::read_file(nl::fs::join(dir, relative + "/moved.bin"), 10) == "x");
   nl::fs::remove_tree(disk, nl::fs::join(dir, std::string(30, 'a')));
   CHECK(!nl::fs::stat(nl::fs::join(dir, std::string(30, 'a'))).exists);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: Counting counts every change, and its hook can make one fail") {
@@ -125,7 +125,7 @@ TEST_CASE("fs: Counting counts every change, and its hook can make one fail") {
   nl::fs::write_atomic(disk, dir / "a.json", "{\"y\": 2}");  // removes the stale temporary file first
   CHECK(nl::fs::read_file(dir / "a.json", 100) == "{\"y\": 2}");
   CHECK(disk.operations() == 11);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: links are refused, and remove_tree removes a junction without following it") {
@@ -134,7 +134,7 @@ TEST_CASE("fs: links are refused, and remove_tree removes a junction without fol
   sfs::create_directories(dir / "root" / "rtx-remix");
   if (!make_junction(dir / "root" / "rtx-remix" / "mods", dir / "elsewhere")) {
     std::printf("  (skipped: could not create a junction)\n");
-    sfs::remove_all(dir);
+    nl::test::remove_scratch(dir);
     return;
   }
   CHECK_THROWS_AS(nl::fs::refuse_links(dir / "root", "rtx-remix/mods/x/mod.usda"), nl::fs::Error);
@@ -144,7 +144,7 @@ TEST_CASE("fs: links are refused, and remove_tree removes a junction without fol
   nl::fs::remove_tree(nl::fs::win32(), dir / "root");
   CHECK(!nl::fs::stat(dir / "root").exists);
   CHECK(nl::fs::read_file(dir / "elsewhere" / "keep.txt", 100) == "keep");
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: Listings answer as stat() does, from one listing per folder (ADR 0312)") {
@@ -222,7 +222,7 @@ TEST_CASE("fs: Listings answer as stat() does, from one listing per folder (ADR 
 
   CHECK(SetFileAttributesW(nl::fs::long_path(root / "a" / "ro.bin").c_str(), FILE_ATTRIBUTE_NORMAL));
   nl::fs::remove_tree(nl::fs::win32(), root);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: a deployment-shaped tree gets the same verdicts from listings as from stat(), changed or not") {
@@ -267,7 +267,7 @@ TEST_CASE("fs: a deployment-shaped tree gets the same verdicts from listings as 
   if (!make_junction(nl::fs::join(root, "rtx-remix/mods/mod2/textures"), dir / "elsewhere")) std::printf("  (no junction)\n");
   check_all("after the changes");
   nl::fs::remove_tree(nl::fs::win32(), root);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fs: cleanup refuses a file or junction in place of the tree itself") {
@@ -282,7 +282,7 @@ TEST_CASE("fs: cleanup refuses a file or junction in place of the tree itself") 
   CHECK_THROWS_AS(nl::fs::remove_tree(nl::fs::win32(), root), nl::fs::Error);
   CHECK(nl::fs::read_file(dir / "elsewhere/keep.txt", 16) == "outside");
   sfs::remove(root);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("review: crowded and aggregate directory listings fall back, private inventory stops on an extra") {
@@ -308,7 +308,7 @@ TEST_CASE("review: crowded and aggregate directory listings fall back, private i
   CHECK(!crowded.fallback_note().empty());
   CHECK(!crowded.exactly(folder, {}));
   CHECK(crowded.counts().inventory_entries == 1);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("review: two physical directory entries with the same schema spelling disqualify an inventory") {
@@ -329,7 +329,7 @@ TEST_CASE("review: two physical directory entries with the same schema spelling 
   } else {
     std::printf("  (case-sensitive directory flag unavailable on this host)\n");
   }
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("review: verified extraction transfers a write-only handle through rename without a second read") {
@@ -361,7 +361,7 @@ TEST_CASE("review: verified extraction transfers a write-only handle through ren
   file.reset();
   CHECK(nl::fs::read_file(to, 8) == "verified");
   CHECK(nl::fs::stat(to).mtime == stamp.mtime);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 namespace {
@@ -429,5 +429,5 @@ TEST_CASE("fs: a transaction's renames are flushed at its barrier, each director
   CHECK(nl::fs::win32().journaled_volume(h) == ntfs);
   CHECK(!unjournaled.journaled_volume(h));
   CloseHandle(h);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

@@ -12,8 +12,11 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
 
 kernel = ctypes.WinDLL('kernel32', use_last_error=True)
 kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -40,7 +43,7 @@ def evidence_gate(root):
     kernel.CreateMutexW.restype = wintypes.HANDLE
     kernel.ReleaseMutex.argtypes = [wintypes.HANDLE]
     h = kernel.CreateMutexW(None, False, name)
-    assert h and kernel.WaitForSingleObject(h, 3000) in (0, 128)
+    assert h and kernel.WaitForSingleObject(h, PATIENCE * 1000) in (0, 128)
     try:
         yield
     finally:
@@ -48,7 +51,7 @@ def evidence_gate(root):
         kernel.CloseHandle(h)
 
 
-def wait_for(predicate, timeout=12):
+def wait_for(predicate, timeout=PATIENCE):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -108,7 +111,7 @@ def check_outside_image(root, dll, rundll, env):
         startup = subprocess.STARTUPINFO(lpAttributeList={'handle_list': [game, ready]})
         outside = subprocess.run([str(rundll), str(dll) + ',NativeLoaderObserve', str(game), str(ready),
                                   str(os.getpid()), str(created), str(created), '-'], env=env, cwd=root,
-                                 startupinfo=startup, close_fds=True, timeout=10)
+                                 startupinfo=startup, close_fds=True, timeout=PATIENCE)
         assert outside.returncode == REFUSED + 7, f'expected image path refusal, got {outside.returncode:#x}'
         assert kernel.WaitForSingleObject(ready, 0) == 258  # WAIT_TIMEOUT: never signalled ready
         assert not (root / 'native-loader').exists()
@@ -131,6 +134,7 @@ def main():
     parser.add_argument('--check-image-folders', action='store_true',
                         help='also check a renamed root executable and an observer parent outside the game')
     args = parser.parse_args()
+    keep_normal_priority()
     assert args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher'
     main_layout = args.layout == 'game_root'
     assert not args.check_image_folders or main_layout, '--check-image-folders needs --layout game_root'
@@ -196,7 +200,7 @@ def main():
         shutil.copy2(Path(args.proxy).with_name('winmm.dll'), observer_dll)
     # A forwarded export that takes no argument: winmm's timeGetTime, wsock32's WSAGetLastError.
     forwarded = subprocess.run([str(rundll), str(root / 'bin/win64' / proxy_name) + (',WSAGetLastError' if main_layout else ',timeGetTime')],
-                               env=env, timeout=20)
+                               env=env, timeout=PATIENCE)
     assert forwarded.returncode == 0, 'forwarded export in rundll32: exit %#x' % (forwarded.returncode & 0xFFFFFFFF)
     assert not (root / 'native-loader').exists()  # the observer host still runs no loader work
     if args.check_image_folders:
@@ -213,11 +217,11 @@ def main():
         child = subprocess.Popen([str(early_host), '--m4-hold', str(early / 'ready')], cwd=early, env=env)
         try:
             log = early / 'native-loader/logs/loader.log'
-            wait_for(lambda: 'wer.early=WER ' in log.read_text(encoding='utf-8'), timeout=4)
+            wait_for(lambda: 'wer.early=WER ' in log.read_text(encoding='utf-8'))
             assert not (early / 'garrysmod/data/native-loader/status.json').exists()
         finally:
             child.kill()
-            child.wait(timeout=5)
+            child.wait(timeout=PATIENCE)
     assert 'wer.early=WER ' in log.read_text(encoding='utf-8')
     assert early.resolve().parent == scratch
     shutil.rmtree(early)
@@ -258,7 +262,7 @@ def main():
         # (exit code 0x4E4C0000 + 2, "process id"). DllMain's rundll32 guard must leave the root
         # unchanged, even with loader configuration present.
         manual = subprocess.run([str(rundll), str(dll) + ',NativeLoaderObserve', '123', '124',
-                                 str(os.getpid()), '123', '124', '-'], env=env, timeout=10)
+                                 str(os.getpid()), '123', '124', '-'], env=env, timeout=PATIENCE)
         assert manual.returncode == REFUSED + 2, hex(manual.returncode)
         assert not (root / 'native-loader/logs').exists()
         # The first case runs as a game does, with no flag set before the loader; the others with the seed.
@@ -311,18 +315,18 @@ def main():
             if name == 'fast-restart':
                 with evidence_gate(root):
                     assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)
-                    process.wait(timeout=10)
+                    process.wait(timeout=PATIENCE)
                     write(root, 'native-loader/config.json', '{"schema":1,"enabled":false}')
                     subprocess.run([str(host), '--m4-probe', str(root / 'second.json')], cwd=root, env=env,
-                                   timeout=7, check=True, capture_output=True)
+                                   timeout=PATIENCE, check=True, capture_output=True)
                     new_log = root / 'native-loader/logs/loader.log'
                     second = json.loads((root / 'second.json').read_text(encoding='utf-8'))
                     assert f"process_id={second['process_id']}\n" in new_log.read_text(encoding='utf-8')
                     assert (new_log.with_suffix('.log.1')).exists()
             else:
                 assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)
-                process.wait(timeout=10)
-            assert kernel.WaitForSingleObject(observer, 12000) == 0, 'quiet observer did not exit'
+                process.wait(timeout=PATIENCE)
+            assert kernel.WaitForSingleObject(observer, PATIENCE * 1000) == 0, 'quiet observer did not exit'
             marker = json.loads((root / 'native-loader/logs/session-start.json').read_text(encoding='utf-8'))
             end = marker['end']
             assert end['exit_code'] == code and end['previous_session']['reason'] == expected, end
@@ -355,9 +359,9 @@ def main():
         finally:
             if process.poll() is None:
                 process.terminate()
-                process.wait(timeout=10)
+                process.wait(timeout=PATIENCE)
             if observer:
-                kernel.WaitForSingleObject(observer, 12000)
+                kernel.WaitForSingleObject(observer, PATIENCE * 1000)
                 kernel.CloseHandle(observer)
         # Keep failed cases for diagnosis; remove only this verified in-workspace generated root.
         assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
@@ -391,7 +395,7 @@ def main():
             check_flags(process, policy == 'off', seeded)  # observer off still permits the bootstrap
         finally:
             process.terminate()
-            process.wait(timeout=10)
+            process.wait(timeout=PATIENCE)
         notes = root / 'native-loader/logs/loader.log'
         assert not notes.exists() or not re.search(r'exit observer (?:ready|not ready|refused)', notes.read_text(encoding='utf-8'))
         assert not list((root / 'native-loader/logs').glob('sessions/**/exit-report.json'))

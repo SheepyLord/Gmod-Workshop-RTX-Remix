@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "hands/system.hpp"
+#include "damage.hpp"
 #include "secondary.hpp"
 #include "scene.hpp"
 #include "jobs.hpp"
@@ -526,6 +527,14 @@ bool Instance::waterPlane(btVector3& normal,float& offset)const{
  offset=normal.dot(fromSource(placement.inverse()*btVector3(0,0,waterHeight*Inch))/scale);
  return true;
 }
+void Instance::drivePose(std::span<const btTransform> carrier,std::vector<btTransform>& pose) const{
+ const auto c=basis();const auto bind=rigMeshBind(*sourceRig);const auto inverse=placement.inverse();
+ for(size_t i=0;i<carrier.size()&&i<sourceRig->bones.size();i++){
+  auto& bone=sourceRig->bones[i];auto delta=carrier[i]*bone.rest.inverse()*bind;
+  auto drive=[&](int index){if(index<0)return;auto position=delta*(toSource(model->bones[index].position)*sourceRig->scale);auto relative=inverse*btTransform(delta.getBasis(),position*Inch);pose[index]=btTransform(c.transpose()*relative.getBasis()*c,fromSource(relative.getOrigin())/scale);};
+  drive(bone.mmd);for(int alias:bone.aliases)drive(alias);
+ }
+}
 void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){submitPresentationPose(raw,{},timestamp,frame);}
 void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span<const btVector3> scales,double timestamp,uint64_t frame){
  if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp)||(!scales.empty()&&scales.size()!=raw.size()))throw std::runtime_error("Invalid presentation pose");
@@ -539,12 +548,8 @@ void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span
  if(teleportMarkSeconds>=0){teleportMarkUntil=std::max(teleportMarkUntil,timestamp+teleportMarkSeconds);teleportMarkSeconds=-1;}
  bool marked=timestamp<=teleportMarkUntil;
  auto live=smoothPresentation(raw,timestamp,sourceTimestamp<0?0:std::max(0.,timestamp-sourceTimestamp),marked);
- auto old=sourcePose;auto c=basis();presentationBones.assign(live.begin(),live.end());
- for(size_t i=0;i<live.size();i++){
-  auto& bone=sourceRig->bones[i];auto delta=live[i]*bone.rest.inverse()*rigMeshBind(*sourceRig);
-  auto drive=[&](int index){if(index<0)return;auto position=delta*(toSource(model->bones[index].position)*sourceRig->scale);auto relative=placement.inverse()*btTransform(delta.getBasis(),position*Inch);sourcePose[index]=btTransform(c.transpose()*relative.getBasis()*c,fromSource(relative.getOrigin())/scale);};
-  drive(bone.mmd);for(int alias:bone.aliases)drive(alias);
- }
+ auto old=sourcePose;presentationBones.assign(live.begin(),live.end());
+ drivePose(live,sourcePose);
  bool teleport=sourceTimestamp<0||timestamp<sourceTimestamp||(sourcePose[sourceRig->bones[0].mmd].getOrigin()-old[sourceRig->bones[0].mmd].getOrigin()).length()*sourceRig->scale>128.f;
  // Carried whatever this pose jumped by: the jump can arrive a frame or two after
  // the mark, and in pieces (the bones and the entity origin travel separately).

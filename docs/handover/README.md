@@ -7,6 +7,23 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · GitHub issue 41 merged: bullet holes in imported characters' clothing**, off and not announced
+  until the user has tried them (`mmdhl_damage` 0): `issue41-plan` with `int1222` in it. The entries of 2026-12-21 and
+  2026-12-20 on this issue below; its runtime patch is 0152 now, on 0151, with two findings of its reviewers in it. Both
+  sides had changed the Model Hotloader's natives, so the four are built from the merged sources: 46 of 47 native tests
+  (`character_import_worker` needs a script this copy does not hold), and the 114 Python modules that read what the merge
+  changed (1,129 tests). The Lua and what it draws are as they were in the four launches of the review; the finished package
+  gets one launch of its own ([ADR 0453](../decisions/0453-bullet-holes-before-anyone-turns-them-on.md),
+  [report](issue41-phase4-report.md#the-merge)). Next: the user's trial; then its defaults, a changelog line and the page.
+
+- **2026-12-22 · Claude · gm_construct's midday sun**, on `noon-sun`: [noon-sun-report.md](noon-sun-report.md). With the
+  Sun higher than 38 degrees no direct sunlight reached the ground, and a miniature city hung in the sky: the whole-map
+  drawing took the sealed room of the map's 3D skybox with it. The RTX fixes' twenty-seventh native patch leaves that room
+  out on every map that has one (`rtx_patch_hide_skybox_room`), in both builds of the module; run on the public build and
+  the x86-64 copy, with five maps. It closes the open points of the reports on the map's own sky and on servers. Open: after
+  a visit into the room Remix keeps its parts until the view passes over them, and the companion could use the runtime's own
+  cover test for rain now ([ADR 0457](../decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)).
+
 - **2026-12-22 · Claude · The review round, merged and published** as one commit, `3586802d`, for the user's "Review and
   merge all items, and also review the repo's current state": the entries of 2026-12-21 below, the runtime at patch 0151
   ([ADR 0455](../decisions/0455-a-mods-files-name-no-other-computer.md), a rule that was attacked with 4 million spellings
@@ -95,6 +112,48 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   test that fails without its fix, none of it run in the game yet;
   [ADR 0449](../decisions/0449-a-players-music-from-the-music-folder.md)). The standalone item's upload, of the code
   before the review, is in the report.
+- **2026-12-21 · Claude · GitHub issue 41, the review before the merge**, on `issue41-plan`:
+  [issue41-phase4-report.md](issue41-phase4-report.md#the-review-before-the-merge) (five reviewers' findings on the
+  feature's Lua and natives, each checked, those that hold fixed: no setting archived, nothing installed while off, older hits found by
+  their word without a pose, logs sent as they are missing, queues with an end, a hole's cost bounded on parts that repeat
+  their texture, the default rule read off a library of 757 characters; 114 Lua and 60 native mutations; four PoC runs;
+  [ADR 0453](../decisions/0453-bullet-holes-before-anyone-turns-them-on.md), Accepted, with 0443, 0444, 0448, 0450 and
+  0451). Off and not announced.
+- **2026-12-21 · Claude · GitHub issue 41, phase 4: bullet holes for players who see a character later, corpses,
+  duplicates and saves**, on `issue41-plan`: [issue41-phase4-report.md](issue41-phase4-report.md) (the
+  server's hit log, the client's request on each new instance and its replay a few hits a frame, serials beside seeds,
+  corpses and players' ragdolls, the entity modifier for copies and saves, Show holes off clearing; LuaJIT scenarios
+  with five mutations; two PoC runs: a copy, a character out of sight and back, an NPC and its client-side and kept
+  corpses, a `gmsave` round trip, holes off and on, frame time during a replay; phase 3's record renumbered 0448, as
+  `main` has its own 0445; then the user's "Yes, build it": a hit painted later is traced in the pose it was made in, as
+  a replay on a body that had moved missed cloth, 3 of 6 after a save of a corpse, and goes by the word of the game that
+  painted it first; a crash after a clear and a shot fixed; an independent review's twelve findings fixed;
+  [ADR 0450](../decisions/0450-bullet-holes-for-later-players-corpses-and-copies.md),
+  [ADR 0451](../decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md)). Off and not
+  announced.
+- **2026-12-21 · Claude · GitHub issue 41, phase 3: bullet holes from the game's hits**, on `issue41-plan`:
+  [issue41-phase3-report.md](issue41-phase3-report.md) (the server's bullets, fallback and explosions on carriers sent as
+  points on their bones, each client painting them on its own pose, the settings in a Bullet holes sub-tab and the seven
+  catalogs, the right-click clear and a character's own parts, the hole limit's repaint, the standalone add-on leaving
+  carriers alone; LuaJIT scenarios and 221 C++ checks; PoC launches with real bullets, a shotgun shell and an explosion,
+  the switch off and on, the limit, the clear, the windows; [ADR 0448](../decisions/0448-bullet-holes-from-the-games-hits.md)).
+  Off and not announced.
+- **2026-12-21 · Claude · GitHub issue 41, phase 2: bullet holes painted by the Model Hotloader's natives**, on
+  `issue41-plan`: [issue41-phase2-report.md](issue41-phase2-report.md) (the hit search on posed chunks, the
+  per-texel brush with UV gutters filled, damaged triangles drawn in a second pass with the part's mask set on the
+  render thread, test commands behind `mmdhl_damage_test`; 205 C++ checks; five PoC launches with the character the
+  add-on comes with: holes with her PBR kept, every masked draw bound under queued rendering, a second copy untouched,
+  holes that follow a fall and a clear that releases every slot, the cost per shot and per frame;
+  [ADR 0444](../decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md)). Off and not announced.
+- **2026-12-20 · Claude · GitHub issue 41, phase 1: a damage mask per draw in the runtime**, on
+  `issue41-plan`: [issue41-phase1-report.md](issue41-phase1-report.md) (the risk checked first: a Model Hotloader part's D3D9
+  draw happens inside `IMesh::Draw` on the thread that runs its job, so a mask set right before it reaches it; runtime
+  patch 0152's (0146 then) `rtxmask_*` exports, draw state, surface data and shaders; four PoC launches with a test module: holes
+  with smooth, alpha-tested edges and the PBR kept around them, an unmasked neighbour at the noise floor, queued
+  rendering, a later rectangle, a cleared and a destroyed mask, light through the holes, an alpha-tested fence, the
+  frame time; [ADR 0443](../decisions/0443-a-damage-mask-per-draw-in-the-runtime.md)), after the plan
+  [issue41-hotloader-damage-plan.md](issue41-hotloader-damage-plan.md) (2026-12-20: why the bullet damage add-on fails on
+  Hotloader characters, the user's decisions, the design and its four phases).
 - **2026-12-20 · Claude · The Enhanced sky's zenith starburst in reflections, and a lens flare**, on
   `claude/vibrant-wing-ab3375`, merged as one commit on the user's "Approved, merge and publish":
   [zenith-starburst-report.md](zenith-starburst-report.md) (NUMOS's reflection cloud dome, whose texels beside the

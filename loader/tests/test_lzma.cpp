@@ -168,5 +168,5 @@ TEST_CASE("lzma: open_archive decodes LZMA-wrapped files") {
     // The payload is text, not GMAD, so parsing it as an index must fail cleanly.
     CHECK_THROWS_AS(nl::gma::read_index(*source), FormatError);
   }
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

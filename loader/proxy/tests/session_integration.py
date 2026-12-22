@@ -13,6 +13,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 
 def check(value, message):
     if not value:
@@ -68,6 +71,7 @@ def main():
     parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
     parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
     args = parser.parse_args()
+    keep_normal_priority()
     check(args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher')
     repo = args.repo.resolve()
     base = args.scratch.resolve()
@@ -147,7 +151,7 @@ def main():
         env = {k: v for k, v in os.environ.items() if k not in ('NATIVE_LOADER_DISABLE', 'DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE')}
         env.update(env_extra or {})
         argv = [str(game_exe), '--m5-probe', str(probe_file), str(bin_folder), *extra]
-        done = subprocess.run(argv, cwd=root, env=env, timeout=60, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        done = subprocess.run(argv, cwd=root, env=env, timeout=PATIENCE, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'{name}: host exit {done.returncode:#x}')
         probe = json.loads(probe_file.read_text(encoding='utf-8'))
         status = json.loads((root / 'garrysmod/data/native-loader/status.json').read_text(encoding='utf-8'))
@@ -266,7 +270,7 @@ def main():
 
         # The loader off: Windows looks for the module's runtime next to gmod.exe and finds none.
         done = subprocess.run([str(game_exe), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
-                              env={**os.environ, 'NATIVE_LOADER_DISABLE': '1'}, timeout=60, capture_output=True,
+                              env={**os.environ, 'NATIVE_LOADER_DISABLE': '1'}, timeout=PATIENCE, capture_output=True,
                               creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'loader off: host exit {done.returncode:#x}')
         check(json.loads((root / 'probe.json').read_text(encoding='utf-8'))['dep_module'] == '!126',
@@ -307,7 +311,7 @@ def main():
         (victim_data / 'session.json').write_bytes(b'USER DATA')
         junction(data_folder, victim_data)
         done = subprocess.run([str(game_exe), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
-                              env={k: v for k, v in os.environ.items() if k != 'NATIVE_LOADER_DISABLE'}, timeout=60,
+                              env={k: v for k, v in os.environ.items() if k != 'NATIVE_LOADER_DISABLE'}, timeout=PATIENCE,
                               capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'linked data folder: host exit {done.returncode:#x}')
         check((victim_data / 'session.json').read_bytes() == b'USER DATA', 'session.json written through a junction')

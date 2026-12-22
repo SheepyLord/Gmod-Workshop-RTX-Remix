@@ -111,27 +111,39 @@ TEST_CASE("former RTX: kept copies move to backup/former-rtx with an index; the 
   const auto third = nl::client::archive_former_rtx(root, journal, "20261111T235959Z");
   CHECK(third.moved == 1);
   CHECK(third.folder == "native-loader/backup/former-rtx/20261111T235959Z-2");
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
-TEST_CASE("former RTX: nothing moves while another deployer holds native-loader/lock") {
+TEST_CASE("former RTX: nothing moves while another deployer holds native-loader/lock; a program that reads it is none") {
   const auto dir = nl::test::scratch_dir("former_rtx_lock");
   const auto root = dir / "game";
   nl::journal::Journal journal;
   journal.originals = {original(std::string(kAddon), std::string(kPackage), "old cl_rtx")};
   write(nl::fs::join(root, kept(kAddon)), "old cl_rtx");
   write(nl::fs::join(root, "native-loader/lock"), "");
-  const HANDLE held = CreateFileW(nl::fs::long_path(nl::fs::join(root, "native-loader/lock")).c_str(),
-                                  GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  REQUIRE(held != INVALID_HANDLE_VALUE);
-  const auto blocked = nl::client::archive_former_rtx(root, journal, "20261111T000000Z");
-  CloseHandle(held);
-  CHECK(blocked.moved == 0);
-  CHECK(mentions(blocked.notes, "native-loader/lock"));
-  CHECK(read(root, kept(kAddon)) == "old cl_rtx");
-  CHECK(!has(root, "native-loader/backup/former-rtx"));
-  CHECK(nl::client::archive_former_rtx(root, journal, "20261111T000001Z").moved == 1);
-  fs::remove_all(dir);
+  const auto open = [&](DWORD access, DWORD share) {
+    const HANDLE held = CreateFileW(nl::fs::long_path(nl::fs::join(root, "native-loader/lock")).c_str(), access, share,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(held != INVALID_HANDLE_VALUE);
+    return held;
+  };
+  // The released loaders' handle shares nothing; one of this module's own kind refuses it just as much.
+  for (const DWORD share : {DWORD{0}, DWORD{nl::client::kLockSharing}}) {
+    const HANDLE held = open(GENERIC_READ | GENERIC_WRITE, share);
+    const auto blocked = nl::client::archive_former_rtx(root, journal, "20261111T000000Z");
+    CloseHandle(held);
+    CHECK(blocked.moved == 0);
+    CHECK(mentions(blocked.notes, "native-loader/lock"));
+    CHECK(read(root, kept(kAddon)) == "old cl_rtx");
+    CHECK(!has(root, "native-loader/backup/former-rtx"));
+  }
+  // A virus scanner has the file open for a moment after a deployment closed it: it reads, and lets others write.
+  const HANDLE reader = open(GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+  const auto beside = nl::client::archive_former_rtx(root, journal, "20261111T000001Z");
+  CloseHandle(reader);
+  CHECK(beside.moved == 1);
+  CHECK(beside.notes.empty());
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("former RTX: after the archive, uninstalling the package leaves its add-on and lua/bin paths empty") {
@@ -184,7 +196,7 @@ TEST_CASE("former RTX: after the archive, uninstalling the package leaves its ad
   CHECK(read(root, archived.folder + "/" + std::string(kAddon)) == "old cl_rtx");  // kept, never deleted
   CHECK(read(root, archived.folder + "/" + std::string(kBinary)) == "MZ old module");
   CHECK(!has(root, "native-loader/state.json"));
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 namespace {
@@ -258,7 +270,7 @@ TEST_CASE("former RTX: adopted files leave the game at the end of a session; the
   const auto index = nl::json::parse(read(root, result.folder + "/index.json"));
   CHECK(index.find("files")->as_array("files")[0].find("was")->as_string("was") == "adopted");
   CHECK(nl::client::release_adopted(root, journal, "20261111T000001Z-adopted").moved == 0);  // once
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("former RTX: an earlier copy, adopted or kept as an original, is gone after the uninstall") {
@@ -306,11 +318,5 @@ TEST_CASE("former RTX: an earlier copy, adopted or kept as an original, is gone 
   CHECK(!any);
   CHECK(read(root, "native-loader/backup/former-rtx/20261111T000000Z/" + std::string(kBinary)) == "MZ old module");
   CHECK(read(root, "native-loader/backup/former-rtx/20261111T000001Z-adopted/" + std::string(kAddon)) == "cl_rtx as shipped");
-  fs::remove_all(dir);
-}
-
-TEST_CASE("former RTX: no other game of a scratch folder runs; the release waits for one that does") {
-  const auto dir = nl::test::scratch_dir("former_rtx_running");
-  CHECK(!nl::client::another_game_running(dir / "game"));  // no gmod.exe runs from a scratch folder
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

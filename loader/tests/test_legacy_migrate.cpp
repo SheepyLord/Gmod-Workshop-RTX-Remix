@@ -156,7 +156,7 @@ TEST_CASE("legacy migrate: Steam's files are restored as one recognized set of t
   auto wider = depot.catalog;
   wider.files.push_back({"bin/win64/server.dll", 1, nl::sha256::of("a"), nl::sha256::of("b")});
   CHECK_THROWS_AS(nl::legacy::plan(f.root, {}, 3, vanilla, wider), std::invalid_argument);
-  std::filesystem::remove_all(vanilla);
+  nl::test::remove_scratch(vanilla);
 }
 
 TEST_CASE("legacy migrate: recovery sources reject '.' and '..' components even where they resolve") {
@@ -188,7 +188,7 @@ TEST_CASE("legacy migrate: links inside the former installation stay in place an
   CHECK(mentions(plan.notes, "garrysmod/addons/niknaks"));
   std::filesystem::remove(models); std::filesystem::remove(niknaks);  // the junctions, not their targets
   CHECK(nl::fs::read_file(other / "models" / "headcrab.mdl", 128) == "another game's model");
-  std::filesystem::remove_all(other);
+  nl::test::remove_scratch(other);
 }
 
 TEST_CASE("legacy migrate: a linked runtime entry is not Remix, and a junctioned game root migrates") {
@@ -215,7 +215,7 @@ TEST_CASE("legacy migrate: a linked runtime entry is not Remix, and a junctioned
   CHECK(saved(nl::legacy::plan(dir / "GarrysMod", {}, 1)) == std::set<std::string>({"bin/win64/d3d9.dll", "rtx.conf"}));
   std::filesystem::remove(dir / "GarrysMod");
   CHECK(nl::fs::read_file(dir / "dxvk" / "d3d9.dll", 1 << 20) == nl::test::legacy_fixture::fixture());
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("legacy migrate: journal exceptions are exact and exclude arbitrary engine and user paths") {

@@ -55,6 +55,8 @@ if SERVER then
     AddCSLuaFile('mmdhl/anatomy.lua')
     AddCSLuaFile('mmdhl/anatomy_ui.lua')
     AddCSLuaFile('mmdhl/hands.lua')
+    AddCSLuaFile('mmdhl/damage.lua')
+    AddCSLuaFile('mmdhl/damage_ui.lua')
     AddCSLuaFile('mmdhl/active_model.lua')
     AddCSLuaFile('mmdhl/active.lua')
     AddCSLuaFile('mmdhl/active_ui.lua')
@@ -156,6 +158,9 @@ include('mmdhl/physics_editor.lua')
 -- (a sub-tab of the library's Physics & Performance tab) are always there.
 include('mmdhl/anatomy.lua')
 include('mmdhl/hands.lua')
+-- Bullet holes in imported characters (GitHub issue 41; experimental, off by default): both realms, its settings tab on clients.
+include('mmdhl/damage.lua')
+if CLIENT then include('mmdhl/damage_ui.lua') end
 if CLIENT then include('mmdhl/anatomy_ui.lua') end
 include('mmdhl/active.lua')
 if CLIENT then include('mmdhl/active_ui.lua') end

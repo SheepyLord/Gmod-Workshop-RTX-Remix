@@ -398,12 +398,17 @@
       "mmdhl.ui.badge.workshop": "Workshop",
       "mmdhl.ui.folder.workshop": "Workshop",
       "mmdhl.ui.folder.workshop_package": "{title} ({count})",
-      "mmdhl.separator.editor.tool_lasso": "Lasso"
+      "mmdhl.separator.editor.tool_lasso": "Lasso",
+      "mmdhl.damage.resolution.512": "512 × 512",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.ragdolls": "Ragdolls"
     },
     "ja": {
       "mmdhl.bonemap.group.count": "{done}/{total}",
       "mmdhl.bonemap.issue.native": "{message}",
       "mmdhl.common.ok": "OK",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.resolution.512": "512 × 512",
       "mmdhl.export.icon_placeholder": "your-icon-512x512.jpg",
       "mmdhl.library.element.ik": "IK",
       "mmdhl.library.where.item": "{kind} {index}",
@@ -417,6 +422,8 @@
     "ko": {
       "mmdhl.bonemap.group.count": "{done}/{total}",
       "mmdhl.bonemap.issue.native": "{message}",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.resolution.512": "512 × 512",
       "mmdhl.export.icon_placeholder": "your-icon-512x512.jpg",
       "mmdhl.install.issue": "{feature}: {message}",
       "mmdhl.library.element.ik": "IK",
@@ -438,6 +445,8 @@
       "mmdhl.bonemap.finger_slot": "{finger}, {segment}",
       "mmdhl.bonemap.group.count": "{done}/{total}",
       "mmdhl.bonemap.issue.native": "{message}",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.resolution.512": "512 × 512",
       "mmdhl.export.icon_placeholder": "your-icon-512x512.jpg",
       "mmdhl.install.issue": "{feature}: {message}",
       "mmdhl.library.element.ik": "IK",
@@ -453,6 +462,8 @@
     "zh-cn": {
       "mmdhl.bonemap.group.count": "{done}/{total}",
       "mmdhl.bonemap.issue.native": "{message}",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.resolution.512": "512 × 512",
       "mmdhl.export.icon_placeholder": "your-icon-512x512.jpg",
       "mmdhl.library.element.ik": "IK",
       "mmdhl.library.where.item": "{kind} {index}",
@@ -466,6 +477,8 @@
     "zh-tw": {
       "mmdhl.bonemap.group.count": "{done}/{total}",
       "mmdhl.bonemap.issue.native": "{message}",
+      "mmdhl.damage.resolution.1024": "1024 × 1024",
+      "mmdhl.damage.resolution.512": "512 × 512",
       "mmdhl.export.icon_placeholder": "your-icon-512x512.jpg",
       "mmdhl.library.element.ik": "IK",
       "mmdhl.library.where.item": "{kind} {index}",

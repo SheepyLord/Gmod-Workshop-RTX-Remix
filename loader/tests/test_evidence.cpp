@@ -74,7 +74,7 @@ TEST_CASE("evidence exit: archived JSON and next start reuse one conclusion with
   CHECK(next.notes.empty()); CHECK(next.previous.reason == result.previous.reason);
   CHECK(next.previous.folder == result.previous.folder); CHECK(folders(root) == 1);
   CHECK(nl::fs::read_file(root / "rtx-remix/logs/remix-dxvk.log", 4096) == "Exiting after GPU device loss\n");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence exit: normal exits make no report and later clean starts do not evict crash evidence") {
@@ -88,7 +88,7 @@ TEST_CASE("evidence exit: normal exits make no report and later clean starts do 
   CHECK(folders(root) == 0);
   const auto next = e::collect(root, e::now_filetime(), 704);
   CHECK(next.previous.reason == "clean"); CHECK(next.previous.folder.empty()); CHECK(folders(root) == 0);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence exit: fresh dumps and bounded OOM scans work without a Remix log") {
@@ -101,7 +101,7 @@ TEST_CASE("evidence exit: fresh dumps and bounded OOM scans work without a Remix
     CHECK(result.previous.reason == (std::string_view(text).starts_with("OUT") ? "out_of_memory" : "crash"));
     REQUIRE(!result.previous.folder.empty());
     CHECK(fs::exists(nl::fs::join(root, result.previous.folder) / "exit-report.json"));
-    fs::remove_all(root);
+    nl::test::remove_scratch(root);
   }
 }
 
@@ -118,7 +118,7 @@ TEST_CASE("evidence exit: last commit sample requires the same token, freshness 
     nl::memory::write_commit(root, sample, i == 1 ? "old-token" : "706-123");
     const auto result = e::finish(root, start, 706, i == 6 ? 0 : 1, "706-123", true);
     CHECK(result.previous.reason == (i == 0 ? "likely_out_of_memory" : i == 6 ? "clean" : "crash"));
-    fs::remove_all(root);
+    nl::test::remove_scratch(root);
   }
 }
 
@@ -131,7 +131,7 @@ TEST_CASE("evidence exit: a complete recent CSV sample can supply commit evidenc
   write(root, nl::memory::kCsv, std::string(nl::memory::csv_header()) + nl::memory::csv_line(sample) + "partial,row");
   const auto result = e::finish(root, start, 707, 1, "707-123", true);
   CHECK(result.notes.empty()); CHECK(result.previous.reason == "likely_out_of_memory");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence exit: stale sources and changed session records cannot report another game") {
@@ -151,7 +151,7 @@ TEST_CASE("evidence exit: stale sources and changed session records cannot repor
   write(root, e::kStart, marker + " ");
   CHECK(!e::needs_report(e::finish(root, now, 709, 1, "709-123", true).previous.reason));
   CHECK(nl::fs::read_file(nl::fs::join(root, e::kStart), 4096) == marker + " ");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence exit: malformed end metadata falls back to the original collector") {
@@ -159,7 +159,7 @@ TEST_CASE("evidence exit: malformed end metadata falls back to the original coll
   write(root, e::kStart, "{\"start_filetime\":1,\"end\":{\"previous_session\":{}}}");
   const auto result = e::collect(root, e::now_filetime(), 710);
   CHECK(result.notes.empty()); CHECK(result.previous.reason == "unknown");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence exit: retention preserves an edited exit report and removes only intact reports") {
@@ -176,7 +176,7 @@ TEST_CASE("evidence exit: retention preserves an edited exit report and removes 
   CHECK(folders(root) == 1); CHECK(nl::fs::read_file(nl::fs::join(root, path), 4096) == "user's diagnosis\n");
   write(root, path, original);
   e::retain(root, limits); CHECK(folders(root) == 0);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: every class, optional structured fields and specific failures beat generic exits") {
@@ -220,7 +220,7 @@ TEST_CASE("evidence: original log is copied before readiness and crash sources a
   CHECK(nl::fs::read_file(archive / "native-loader/logs/memory.csv", 4096) == "old telemetry\n");
   CHECK(nl::fs::read_file(root / "rtx-remix/logs/.sentry-native/reports/cpu.dmp", 4096) == "cpu crash");
   CHECK(nl::fs::read_file(root / "native-loader/logs/memory.csv", 4096) == "old telemetry\n");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: OOM strings across chunks and UTF16 dump strings classify exhausted commit") {
@@ -233,7 +233,7 @@ TEST_CASE("evidence: OOM strings across chunks and UTF16 dump strings classify e
     CHECK(result.previous.reason == "out_of_memory");
     REQUIRE(!result.previous.folder.empty());
     CHECK(nl::fs::read_file(nl::fs::join(root, result.previous.folder) / "crashes/example.dmp", 100000) == dump);
-    fs::remove_all(root);
+    nl::test::remove_scratch(root);
   }
 }
 
@@ -253,7 +253,7 @@ TEST_CASE("evidence: previous start filters old and future files including stale
   CHECK(result.previous.folder.empty());
   CHECK(folders(root) == 0);
   CHECK(nl::json::parse(nl::fs::read_file(nl::fs::join(root, e::kStart), 4096)).find("start_filetime")->as_int() == static_cast<std::int64_t>(start));
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: upgrade uses the last loader record and structured crashes tolerate missing fields") {
@@ -265,7 +265,7 @@ TEST_CASE("evidence: upgrade uses the last loader record and structured crashes 
   CHECK(result.previous.time_utc == e::utc(since));
   CHECK(result.previous.reason == "device_lost");
   CHECK(!result.previous.folder.empty());
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: empty and deliberate clean sessions make no evidence folder") {
@@ -275,7 +275,7 @@ TEST_CASE("evidence: empty and deliberate clean sessions make no evidence folder
   const auto clean = e::collect(root, e::now_filetime() + 10000000, 127);
   CHECK(clean.previous.reason == "clean");
   CHECK(clean.previous.folder.empty());
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: locked dumps are skipped without delaying the log readiness signal") {
@@ -292,7 +292,7 @@ TEST_CASE("evidence: locked dumps are skipped without delaying the log readiness
   CHECK(!result.notes.empty());
   CHECK(nl::fs::read_file(source, 4096) == "OUT OF MEMORY!");
   CHECK(!fs::exists(nl::fs::join(root, result.previous.folder) / "crashes/locked.dmp"));
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: file and byte limits, log tail fallback, five archives, user edits preserved") {
@@ -325,7 +325,7 @@ TEST_CASE("evidence: file and byte limits, log tail fallback, five archives, use
     for (const auto& file : fs::recursive_directory_iterator(folder.path())) if (file.is_regular_file()) bytes += file.file_size();
   }
   CHECK(bytes <= limits.bytes);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("evidence: previous session status round trips and empty-start timing is measured") {
@@ -346,5 +346,5 @@ TEST_CASE("evidence: previous session status round trips and empty-start timing 
     maximum = std::max(maximum, result.elapsed_ms);
   }
   std::printf("evidence empty start: mean %.3f ms, max %.3f ms (30 starts)\n", total / 30, maximum);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

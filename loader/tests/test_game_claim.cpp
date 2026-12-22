@@ -69,7 +69,7 @@ TEST_CASE("game claim: folder identities are read through a handle and never fro
   CHECK(!folder_identity(root / "missing"));
   CHECK(!folder_identity(L"\\\\localhost\\c$"));
   CHECK(!folder_identity(L"\\\\?\\UNC\\localhost\\c$"));
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 namespace {
@@ -137,5 +137,5 @@ TEST_CASE("game claim: a sealed page-file claim carries its folder identity; a f
     Fake claim(filed, game.wstring(), folder, file.get());
     CHECK(!read(filed));
   }
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }

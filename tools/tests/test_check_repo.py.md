@@ -20,6 +20,10 @@ Run from `tools\`: `python -m unittest discover -s tests` (or `tools\test.ps1`).
   `not_sources` folder or to a source's line endings; a changed or renamed source file, a declared
   source that is missing, new or no longer declared, another stored copy in `files.json` and a module
   without a record fail, each naming the `repo_builds.py refresh` command.
+- `test_a_tests_temporary_folders_are_not_left_to_temp` (AGENTS.md rule 9): in a `test_*.py` and in another script below a
+  `tests` folder, `tempfile`'s makers without `dir=` fail with their line, also imported by name and with
+  `tempfile.tempdir` set only inside a function; `dir=`, `**options`, `tempfile.tempdir` set for the file, a mention in
+  a string and a tool that is no test pass.
 - `test_other_checkouts_inside_are_not_this_repos_files`: a folder with its own `.git` (a worktree in
   `.claude/worktrees`) is skipped.
 - `test_packages_name_no_windows_account_folder` (review finding 19): a Windows account folder in a text file under

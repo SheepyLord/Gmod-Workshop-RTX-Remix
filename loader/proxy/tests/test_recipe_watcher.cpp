@@ -95,7 +95,7 @@ TEST_CASE("watcher: blocked report I/O cannot block pre-attach, allocate in noti
   CHECK(recovered);
   // The worker has released both test handles before it can publish this snapshot.
   m::uninstall();
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("watcher: a signed target under another spelling is recognised, one it cannot match gets its own row") {

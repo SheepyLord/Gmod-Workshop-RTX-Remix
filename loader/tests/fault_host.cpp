@@ -4,8 +4,12 @@
 //
 // --kill-at N ends the process (exit code 99) just before the Nth file-system change, as a crash or a
 // power cut at that moment would; --fail-at N makes that change fail with an error instead. Prints
-// the outcome, the number of changes made and the error as one JSON line. Exit 0 ok, 1 refused or
-// failed, 2 bad usage or invalid input. Test-only: nlctl has no such switches.
+// the outcome, the number of changes made, the error, the report's notes and "still_listed" as one JSON
+// line. Exit 0 ok, 1 refused or failed, 2 bad usage or invalid input. Test-only: nlctl has no such switches.
+//
+// still_listed: names the deployer deleted that were still there when it went on to its next change, or
+// at the end. Windows keeps the name of a deleted file while another program (a virus scanner) has it
+// open, and the folder it is in with it; the report does not say so.
 
 #include "nl/config.h"
 #include "nl/core.h"
@@ -19,8 +23,10 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef NL_TEST_HOOKS
@@ -32,6 +38,42 @@ namespace {
 int usage() {
   std::fputs("usage: nl_fault_host <apply|rollback|uninstall|recover> <game root> [--kill-at N | --fail-at N] [--no-links]\n", stderr);
   return 2;
+}
+
+// The real file system. Remembers the last name deleted through the deployer's own handle.
+class Deleting final : public nl::fs::FileSystem {
+ public:
+  using Path = nl::fs::Path;
+  void create_directory(const Path& dir) override { real_.create_directory(dir); }
+  void remove_directory(const Path& dir) override { real_.remove_directory(dir); }
+  void remove_file(const Path& file) override { real_.remove_file(file); }
+  void move(const Path& from, const Path& to, bool replace) override { real_.move(from, to, replace); }
+  std::unique_ptr<nl::fs::Writer> create_file(const Path& file) override { return real_.create_file(file); }
+  std::unique_ptr<nl::fs::Writer> create_staged_file(const Path& file) override { return real_.create_staged_file(file); }
+  void link(const Path& existing, const Path& link) override { real_.link(existing, link); }
+  void erase(nl::fs::StableFile& file, nl::fs::Parents& parents, bool disposable) override {
+    real_.erase(file, parents, disposable);
+    last_ = file.path();
+  }
+  // Called once the deployer has closed the handle it deleted the last name through. Windows refuses any access to a
+  // name that only waits for another program's handle (error 5); a name that is gone is not found.
+  void look() {
+    const Path name = std::exchange(last_, {});
+    if (name.empty() || (GetFileAttributesW(nl::fs::long_path(name).c_str()) == INVALID_FILE_ATTRIBUTES &&
+                         (GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND))) return;
+    still_listed.push_back(nl::fs::utf8(name));
+  }
+  std::vector<std::string> still_listed;
+
+ private:
+  nl::fs::FileSystem& real_ = nl::fs::win32();
+  Path last_;
+};
+
+std::string array(const std::vector<std::string>& items) {
+  std::string out;
+  for (const auto& item : items) out += (out.empty() ? "" : ", ") + nl::json::quote(item);
+  return "[" + out + "]";
 }
 
 }  // namespace
@@ -52,7 +94,9 @@ int wmain(int argc, wchar_t** argv) {
   }
   if (args.size() != 2) return usage();
   const std::filesystem::path root(args[1]);
-  nl::fs::Counting disk(nl::fs::win32(), [&](std::uint64_t change, std::string_view what) {
+  Deleting real;
+  nl::fs::Counting disk(real, [&](std::uint64_t change, std::string_view what) {
+    real.look();
     if (kill_at && change == *kill_at) {
       std::fflush(stdout);
       TerminateProcess(GetCurrentProcess(), 99);
@@ -84,11 +128,13 @@ int wmain(int argc, wchar_t** argv) {
     } else {
       return usage();
     }
+    real.look();
     std::string links;
     for (const auto n : link_steps) links += (links.empty() ? "" : ",") + std::to_string(n);
     const std::string line = "{\"outcome\": " + nl::json::quote(report.outcome) + ", \"operations\": " +
                              std::to_string(disk.operations()) + ", \"link_steps\":[" + links +
-                             "], \"error\": " + nl::json::quote(report.error) + "}\n";
+                             "], \"error\": " + nl::json::quote(report.error) + ", \"notes\": " +
+                             array(report.notes) + ", \"still_listed\": " + array(real.still_listed) + "}\n";
     std::fwrite(line.data(), 1, line.size(), stdout);
     return report.ok() ? 0 : 1;
   } catch (const std::exception& e) {

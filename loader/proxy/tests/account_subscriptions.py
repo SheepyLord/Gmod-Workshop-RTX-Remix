@@ -11,6 +11,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,7 +29,7 @@ def read(path):
 
 
 def run(args, **kwargs):
-    return subprocess.run(list(map(str, args)), capture_output=True, timeout=45,
+    return subprocess.run(list(map(str, args)), capture_output=True, timeout=PATIENCE,
                           creationflags=subprocess.CREATE_NO_WINDOW, **kwargs)
 
 
@@ -44,6 +47,7 @@ def main():
     parser.add_argument('--reference-cli', type=Path, help='locally built v0.16.0 nlctl for a same-fixture plan comparison')
     parser.add_argument('--reference-proxy', type=Path, help='locally built v0.16.0 winmm for the synthetic bin/win64 route')
     args = parser.parse_args()
+    keep_normal_priority()
     assert args.scratch.resolve().is_relative_to(args.repo.resolve() / 'out')
     args.scratch.mkdir(parents=True, exist_ok=True)
     hooks = ('NL_TEST_STEAM_FOLDER', 'NL_TEST_STEAM_ACCOUNT', 'NL_TEST_STEAM_ACCOUNT_AFTER', 'NL_TEST_STEAM_REWRITE')
@@ -381,7 +385,7 @@ def main():
         with subprocess.Popen([str(exe), '--m4-hold', str(ready)], cwd=game, env=held_env,
                               creationflags=subprocess.CREATE_NO_WINDOW) as holder:
             try:
-                deadline = time.monotonic() + 30
+                deadline = time.monotonic() + PATIENCE
                 while not ready.exists() and time.monotonic() < deadline and holder.poll() is None:
                     time.sleep(.05)
                 assert ready.exists()

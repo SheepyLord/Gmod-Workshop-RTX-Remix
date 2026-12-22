@@ -25,9 +25,13 @@ Rules (AGENTS.md explains why):
    64-bit id. Test folders, whose ids are made up, are left out. Nor does any hold the id of an account signed in on the
    computer this check runs on (the folders of <Steam>\\userdata), however it is written. The credits in
    'Workshop Page.txt' are left out of both.
+13. Every test file (test_*.py, or a .py below a tests folder) makes its temporary files and folders where it says,
+   not where TEMP points: each call of tempfile's makers passes dir=, or the file sets tempfile.tempdir
+   (AGENTS.md rule 9).
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -67,6 +71,9 @@ LOCAL_PATH_RE = re.compile(r'^(?:[A-Za-z]:|[\\/]|file:)', re.I)
 STEAM_ID_RE = re.compile(r'userdata(?:\\{1,2}|/)\d{5,}|\[U:1:\d+\]|STEAM_\d:\d:\d+|7656119(?<!\d{8})\d{10}(?!\d)')
 STEAM_ID_CREDITS = {'Workshop Page.txt'}  # the public profiles of the people it thanks
 STEAM_ID64 = 0x0110000100000000  # what a person's 64-bit id adds to the account's number
+# tempfile's makers of files and folders: they go where TEMP points unless they are told where.
+TEMP_MAKERS = {'TemporaryDirectory', 'mkdtemp', 'NamedTemporaryFile', 'mkstemp', 'TemporaryFile',
+               'SpooledTemporaryFile'}
 FENCE_RE = re.compile(r'^(```|~~~).*?^\1', re.S | re.M)
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
 
@@ -391,6 +398,28 @@ def check_steam_ids(root, files):
     return problems
 
 
+def check_test_scratch(root, files):
+    """A test's scratch stays in the repository (AGENTS.md rule 9; Windows Defender blocked test programs outside it).
+    tools\\test.ps1 points TEMP at out\\tmp, so the gate never shows a test that leaves the place to TEMP: run by
+    the command in its .md, that test writes to the system's temporary folder."""
+    problems = []
+    for path in files:
+        if path.suffix.lower() != '.py' or not (path.name.startswith('test_') or 'tests' in path.relative_to(root).parts[:-1]):
+            continue
+        text = path.read_text(encoding='utf-8')
+        if 'tempfile' not in text:
+            continue
+        tree = ast.parse(text)
+        if any(isinstance(node, ast.Assign) and 'tempfile.tempdir' in map(ast.unparse, node.targets) for node in tree.body):
+            continue
+        lines = {node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
+                 and (node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', None)) in TEMP_MAKERS
+                 and not any(k.arg in ('dir', None) for k in node.keywords)}
+        problems += [f"{_rel(path, root)}:{line}: a temporary file or folder wherever TEMP points; pass dir=, a folder in "
+                     "the repository's out/tmp (AGENTS.md rule 9)" for line in sorted(lines)]
+    return problems
+
+
 def check_repository_builds(root):
     """tools/ci/pins.json "repository_builds" "packaged" says what each module this repository compiles and
     stores in packages/ was built from: the SHA-256 of the stored file and of each of its sources. While a
@@ -405,7 +434,8 @@ def check(root):
     return (check_script_docs(root, files) + check_module_readmes(root, files) + check_markdown_links(root, files)
             + check_changelog(root) + check_components(root) + check_claude_md(root) + check_runtime_record(root)
             + check_repository_builds(root) + check_package_user_paths(root) + check_user_paths(root, files)
-            + check_account_names(root, files) + check_index_origins(root) + check_steam_ids(root, files))
+            + check_account_names(root, files) + check_index_origins(root) + check_steam_ids(root, files)
+            + check_test_scratch(root, files))
 
 
 def main(argv=None):

@@ -103,7 +103,7 @@ TEST_CASE("fault location: minidump identity, exception address and a single can
   REQUIRE(matches.location);
   matches.add(f::from_event(game, {game.pid, game.created, game.exited, 0xDE, game.image, "handler.dll", game.exception}));
   CHECK(matches.count == 2 && !matches.location);
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("fault location: termination, agreement, disagreement and incomplete evidence") {
@@ -169,7 +169,7 @@ TEST_CASE("fault location: authenticate receipt and each dump, continue after a 
   const auto conflict = find();
   CHECK(conflict.incomplete && conflict.count == 2 && !conflict.location);
   CloseHandle(held);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("fault location: a full collector receipt is eligible and live mdmp is not archived") {
@@ -203,5 +203,5 @@ TEST_CASE("fault location: a full collector receipt is eligible and live mdmp is
   REQUIRE(record.find("files")->as_array().size() > 256);
   fs::remove(dir / "a.dmp");  // success must come from that receipt
   CHECK(f::resolve(live, f::read_dumps(live, root, second_run.previous.folder, second_run.receipt_sha256), {}).location.has_value());
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

@@ -5,6 +5,20 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## A damage mask per draw (0152)
+
+GitHub issue 41, phase 1 ([ADR 0443](../docs/decisions/0443-a-damage-mask-per-draw-in-the-runtime.md),
+[report](../docs/handover/issue41-phase1-report.md)). It was 0146 on its branch.
+[**0152**](patches/0152-Cut-and-darken-a-draw-s-surface-by-a-damage-mask-the.patch) (`0965168ee` on the fork's
+`claude/main-0152`): `rtx_fork_damage_mask.cpp/.h` (the masks, the exports' bodies, the hooks and the alpha rule),
+`rtx_damage_mask_api.h` (the exports' C types) and `rtx_damage_mask_exports.h`; the `rtxmask_*` exports in `d3d9.def` and
+the shim; hooks in `d3d9_rtx.cpp`, `rtx_context.cpp` and `rtx_scene_manager.cpp`; the surface's slot and flag in
+`rtx_materials.h`, `rtx_types.h` and `surface.h`; the instance manager's alpha rule and flags; three opacity micromap
+checks and the merged BLAS's; the material evaluation in `opaque_surface_material_interaction.slangh`; the fork's
+`test_damage_mask.cpp` (290 checks). From the review before the merge: a write of the whole image makes every smaller
+level anew, and masks are not counted as textures that the texture budget can release. Nothing sets a mask while the
+Model Hotloader's bullet damage is off. [Gate test](../tools/tests/test_runtime_damage_mask.py.md).
+
 ## Shaders with the same SPIR-V stored once (0151)
 
 The size review of 2026-12-21 ([ADR 0456](../docs/decisions/0456-shaders-with-the-same-spir-v-stored-once.md)).
@@ -42,8 +56,8 @@ copies the picture without its HUD to the context's size and format; `DxvkDevice
 threads first (`fork_hooks::idleFsrPresents`).
 [Gate test](../tools/tests/test_runtime_fsr_frame_generation.py.md).
 
-**The packaged runtime** has 0001-0145 and 0147-0151, built by `build_runtime.ps1` (718 shader declarations checked, no
-mismatch): **`d3d9.dll` 540,451,840 bytes, SHA-256 `6b06e61ace4f540126b1b4fed976274935029a138d63aabf490a062077a2fd16`**.
+**The packaged runtime** has 0001-0145 and 0147-0152, built by `build_runtime.ps1` (718 shader declarations checked, no
+mismatch): **`d3d9.dll` 542,159,872 bytes, SHA-256 `67bdfd08c577d1709752203880840662e11df1492171912d99d6a59691b4a43e`**.
 
 ## Ice halos in the Enhanced sky (0148)
 
@@ -57,8 +71,8 @@ cirrus map bound at 418 for the G-buffer pass and 103 in the composite's sky var
 handle), `numos_night.h` (`NumosNightArgs` 144 bytes), `numos_visible_discs.slangh`, `composite_sky.slangh` (the halos
 as one `numosHaloPixel` call, added to the clouds' colour before the haze), `sky_provider.slangh` (`numosReflectedSky`
 for water, glass and mirrors), the binding files, the host header generator; the five rows in `RtxOptions.md`;
-`documentation/NumosSky.md`, `docs/fork-touchpoints.md`. There is no 0146: GitHub issue 41's patch, unmerged, was to
-have that number and gets a later one. [Gate test](../tools/tests/test_runtime_ice_halos.py.md).
+`documentation/NumosSky.md`, `docs/fork-touchpoints.md`. There is no 0146: GitHub issue 41's patch had that
+number on its branch and is 0152. [Gate test](../tools/tests/test_runtime_ice_halos.py.md).
 
 ## Every layer key an option the runtime declares (R2, no patch)
 

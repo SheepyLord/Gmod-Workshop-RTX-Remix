@@ -1,11 +1,15 @@
 """Tests of mcp_rtxdebug.py: the request it writes, how answers are checked, gates named, and the request cycle
 against a stand-in game (no game, no debug module)."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
 import mcp_rtxdebug
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 
 class Shapes(unittest.TestCase):

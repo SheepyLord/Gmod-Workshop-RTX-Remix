@@ -11,6 +11,8 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent.parent
 REPO = TOOLS.parent
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(TOOLS))
 
 import release_notes_check as rn  # noqa: E402
@@ -20,7 +22,7 @@ RUN = 'https://github.com/owner/repo/actions/runs/47054267647'
 
 class TagAndNotesTests(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory()  # TEMP is out\tmp under tools\test.ps1 (AGENTS.md rule 9)
+        scratch = tempfile.TemporaryDirectory(dir=SCRATCH)
         self.addCleanup(scratch.cleanup)
         self.dir = Path(scratch.name)
 

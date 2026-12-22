@@ -21,6 +21,9 @@ Covers:
 - `prepare` refuses a `--native` path that resolves out of the PoC through a junction inside it, and
   writes nothing at the junction's target. Skipped where junctions cannot be made.
 - A `prepare` and `restore` round trip of a `--native` file and a save.
+- `prepare` refuses copies that would leave less than 20 GiB free, to the byte, with the PoC unchanged; with 20 GiB left it
+  copies. Every test here gives the tool a made-up drive: until 2026-12-21 it measured the repository's own, and the round
+  trip failed whenever other checkouts' builds had filled that below 20 GiB (nine kept gate logs).
 - `restore` refuses a `parity.json` that names a path outside the PoC (relative or absolute), or a
   backup outside its `parity-backup` folder. It refuses before touching anything: the recorded
   files, the PoC and the file beside it are unchanged, and `parity.json` stays.

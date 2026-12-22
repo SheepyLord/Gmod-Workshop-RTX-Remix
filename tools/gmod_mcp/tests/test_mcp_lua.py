@@ -171,7 +171,9 @@ class Results(unittest.TestCase):
     def test_read_result(self):
         import tempfile
         from pathlib import Path
-        with tempfile.TemporaryDirectory() as folder:
+        scratch = Path(__file__).resolve().parents[3] / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as folder:
             path = Path(folder) / "r.json"
             self.assertIsNone(mcp_lua.read_result(path, ID, TOKEN))
             path.write_text("{partial", encoding="utf-8")

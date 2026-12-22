@@ -244,6 +244,38 @@ there, and there is no screen to grab instead, so the run is counted as failed a
 session with `--screenshots 0`, or on the visible desktop when its picture matters; without the screenshot step the
 same session loaded its map and quit normally.
 
+## Tests on a busy computer and in a checkout with a long path
+
+The gate runs beside other checkouts' builds and games, so nothing in a test may depend on how soon Windows gives it a
+processor, on what other programs do meanwhile, or on how long the checkout's path is. On 2026-12-21 the tests that failed
+at random for such a reason were changed so (their documents say what each one does instead), and these rules hold for new
+ones:
+
+- **A time limit ends a hang and measures nothing.** CTest's limits for the start-up tests are about ten usual runs, and
+  their scripts share one, 120 s. What has a cost of its own is judged by that: processor time in the glass benchmark, a
+  plain notification's latency for the worker pool. A call that must not wait is tested with the thing held until it has
+  returned (`test_vr.cpp`), not with a stopwatch.
+- **What must run promptly runs at normal priority.** While every processor has normal work Windows gives a thread of lower
+  priority one only every few seconds, or minutes. The loader lowers three of its threads, and a start, the end of a game and
+  its observer wait for them; and a whole test run can be lowered from outside, as a coordinating session did with its other work that night. So the tests that
+  start stand-in games raise both ([busy_computer.py](../loader/proxy/tests/busy_computer.py.md)). A longer limit alone was
+  not enough: a start took 28 s, an observer 87 s
+  ([RESEARCH](RESEARCH.md#what-windows-does-to-tests-beside-other-builds-2026-12-21-claude)).
+- **A test compares only what is its own**: a repository made for it (`test_publish_workshop.py`), a drive size it gives
+  (`test_poc_parity.py`), a process list it gives (`test_leftovers.cpp`).
+- **A virus scanner or the search indexer opens any new file for some milliseconds** and shares everything. Delete scratch
+  with `nl::test::remove_scratch` in C++ (it waits ten seconds, then fails the case) and in Python with a few tries; the
+  kill test of the deployer starts such a trial again ([deploy_faults.py](../loader/tests/deploy_faults.py.md)).
+- **Scratch stays under `out\tmp` whatever `TEMP` says**: `dir=` in every `tempfile` call, or `tempfile.tempdir` at the top
+  of the file. [`tools/check_repo.py`](../tools/check_repo.py.md) refuses a test without it.
+- **Keep the checkout's path short**: `out\worktrees\<short name>` in the main checkout, never a worktree inside a worktree.
+  `nl_tests` passes from a program folder of up to 116 characters (one case's archive reaches Windows' 260 after that),
+  and System32's `rundll32` loads the updater's saved copy of the loader from a path of 250 at most. The programs say
+  so after a failure; `loader_update.py` says it before it starts.
+
+To see how a test behaves on a busy computer without loading all of it, pin the test and a few busy threads to the same few
+logical processors (`SetProcessAffinityMask`; a child process inherits it).
+
 ## The loader update delivered with the RTX package ([ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md))
 
 `nl_loader_update_bin` and `nl_loader_update_main` (`loader/proxy/tests/loader_update.py`) build an RTX package with
@@ -1195,8 +1227,8 @@ G1-B offline validation (2026-10-31, `g1-native`): `tools/test.ps1 -Config Relea
 Lua manager, map-import glue and new QA probe under LuaJIT engine doubles). The native fixtures
 generate a room, displacement, LZMA leaf, scaled solid prop and non-solid prop; malformed input,
 degenerate hulls, bounds, actual binding calls, interpolation, sleep/wake and contact overflow are
-covered. The 4,000-piece collision/settling test enforces 15 simulated seconds, 30 wall seconds and
-120 process CPU seconds; measured values are in [RESEARCH](RESEARCH.md#g1-b-dedicated-glass-world-and-offline-measurements-2026-10-31).
+covered. The 4,000-piece collision/settling test enforces 15 simulated seconds and 120 process CPU
+seconds (its limit of 30 wall seconds went on 2026-12-21: other builds decided it); measured values are in [RESEARCH](RESEARCH.md#g1-b-dedicated-glass-world-and-offline-measurements-2026-10-31).
 The gate passes 25 CTests and 402 Python tests (two expected fixture skips). No game was started.
 Claude's acceptance uses [the Jolt probe](../tools/qa/glass_debris_jolt_probe.lua.md); the older
 `glass_debris_probe.lua` remains unchanged for the legacy loose-glass baseline. Actual Workshop
@@ -1770,7 +1802,7 @@ the after state, with nothing pending and no staging left. The tests:
 | `nl_tests_faults_other` | the same for a first deployment, a rollback (once with interrupted recovery) and an uninstall | in process |
 | `nl_tests_faults_errors` | every change of those four made to fail with an error instead: the run must undo itself, or, after the commit, leave the new state | in process |
 | `nl_tests_faults_unsubscribe` | the removal of two packages whose Workshop items were unsubscribed, which deletes their payload folders and rollback copies (ADR 0025): interrupted before every change (twice with interrupted recovery), then failed at every change | in process |
-| `nl_deploy_faults` | [`loader/tests/deploy_faults.py`](../loader/tests/deploy_faults.py.md): `nl_fault_host` killed with `TerminateProcess` before every change of the same four, on the real file system (2026-10-27: 54, 59, 26 and 35 changes) | real processes |
+| `nl_deploy_faults` | [`loader/tests/deploy_faults.py`](../loader/tests/deploy_faults.py.md): `nl_fault_host` killed with `TerminateProcess` before every change of the same four and of two more updates, on the real file system (2026-10-27: 54, 59, 26 and 35 changes; 2026-12-21: 80 for the first deployment, 37 for the uninstall), and recoveries beside a program that has a file open | real processes |
 
 The in-process tests use a file system without flushes, for speed; they test the deployer's logic.
 The kill test goes through the real, durable `fs::win32()`.
@@ -5350,3 +5382,87 @@ pipeline NVIDIA's accepted. Two checks cover it:
   a `DXVK_RTX_CONFIG_FILE` copy of the PoC's `rtx.conf`; compare the runtime log's "Effective RtxOption values" (only
   non-default values are listed), not its "Effective Combined Config for DXVK Options", which prints undeclared keys
   too. The captures of one launch each cannot tell a small difference from chance: launch each package more than once.
+
+## The damage mask (runtime patch 0152, ADR 0443)
+
+- [`tools/tests/test_runtime_damage_mask.py`](../tools/tests/test_runtime_damage_mask.py.md): the patch's text: the six
+  exports declared, listed and forwarded, the mask attached where a draw is committed to ray tracing and bound before
+  `submitDrawState`, the surface record's slot and flag on both sides, the order of the shader's steps, the alpha rule
+  and the dissolve-like flags, opacity micromaps left out, a destroyed mask's slot freed after the instance check, and
+  the fork's records. The fork's own `test_damage_mask.cpp` (the exports' argument checks without a device, the alpha
+  rule, the surface record) runs in the runtime's build: `meson test -C <tree>\_CompRelease_x64 test_damage_mask`.
+- In the PoC ([report](handover/issue41-phase1-report.md)): a client module built for the test with
+  `tools/gmod_mcp/mcp_modules.py`'s `compile_module`, put into `garrysmod/lua/bin` for the launch and removed after it,
+  calls the exports from Lua; clientside models draw through `RenderOverride` with the mask set around `DrawModel`
+  under `mat_queue_mode 0` (under queued rendering the draws run on the render thread, which a mask set from Lua does
+  not reach). Captures in pairs for a noise floor; `rtxmask_GetStats`' counters after each step.
+
+## Bullet holes in imported characters (the Model Hotloader's natives, ADR 0444)
+
+- The natives' C++ test `mmdhl_damage_tests` (CTest `damage`, `packages/model-hotloader/source/mmdhl/tests/damage_tests.cpp`)
+  runs in the Hotloader's build: made-up meshes only (a plane with stretched UVs, a sleeve over an arm, a bare arm in
+  front of a shirt, two patches of one part on mirrored UVs, a cape a bone has turned and moved, a UV seam and an
+  island's gutter; for [ADR 0451](decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md) a body
+  skinned by hand, shot in one pose and painted in another, texel for texel, and the test model `native-chain.pmx` on a
+  moving carrier) and a stand-in for the runtime's `rtxmask_*` exports. Compare ragged holes only: a round hole (`fray` 0)
+  looks the same whichever way its edge is turned, and hid an edge laid out from the world's axes. Shoot at the rim of the
+  cloth too: a hole there is lost by a slip that changes nothing elsewhere. Build the stage as
+  [packages/model-hotloader/README.md](../packages/model-hotloader/README.md) says, then
+  `cmake --build <work>\src\build --config Release --target mmdhl_damage_tests` and run
+  `<work>\src\build\bin\Release\mmdhl_damage_tests.exe <work>\src\tests\fixtures\native-chain.pmx` through
+  `tools\lib\hidden_desktop.py` (without the model it prints its usage and exits 1); the full suite is
+  `ctest -C Release` there (`character_import_worker` fails in this repository's copy: its script is not kept).
+- **What a hole costs has to be measured on many characters.** The add-on's own showed 1-9 ms and hid that a part whose
+  texture repeats took 200 ms to more than a second for one bullet ([ADR 0453](decisions/0453-bullet-holes-before-anyone-turns-them-on.md)). A program linked
+  with the natives' library, a stand-in for the runtime's masks and a list of model files (read only) shoots each at
+  random places of its cloth and keeps the slowest; compare the paint before and after a change texel by texel in the
+  same run. Count the time the thread itself was on a processor (`QueryThreadCycleTime`), not the clock: beside another
+  build a hole of 37 ms took 8 s by the clock. Give both versions the same shots: a list of parts from one of them, or a
+  change of the rule for what tears moves the shots and the comparison says nothing. Names of parts too: run the default
+  rule over a whole library and read what changes.
+- [`tools/tests/test_hotloader_damage.py`](../tools/tests/test_hotloader_damage.py.md) reads the bindings, the
+  renderer's split draw, the files both realms load, every phrase in the seven catalogs, the standalone bullet damage
+  add-on leaving carriers alone and that nothing announces the feature, and runs
+  [`hotloader_damage_harness.lua`](../tools/tests/hotloader_damage_harness.lua.md) under LuaJIT (phase 3,
+  [ADR 0448](decisions/0448-bullet-holes-from-the-games-hits.md): the settings' defaults and what is kept of them, that
+  nothing runs while the switch is off, the server's hits, rate
+  limit and messages, the client's options, rays, hole limit, waiting hits and clears);
+  [`test_runtime_damage_mask.py`](../tools/tests/test_runtime_damage_mask.py.md) checks the natives' copy of the
+  runtime's C types against patch 0152.
+- In the PoC ([report](handover/issue41-phase2-report.md)): a test package from the branch, a temporary server add-on
+  that spawns the character the add-on comes with as a frozen ragdoll, and a client probe that shoots it through
+  `DamageHit` from a fixed camera with the game's own queued rendering, captures before and after, the albedo and
+  roughness debug views, the test command `mmdhl_damage_shoot`, the character falling with its holes, a clear, the
+  frame times and `rtxmask_GetStats`' counters; `cfg/client.vdf` and `cfg/server.vdf` are put back after the run. For
+  phase 3 the helper also fires real bullets from the player (`FireBullets`) and an explosion (`util.BlastDamage`) at
+  the character, and the probe turns the switch on, sets the hole limit, opens the parts window and the settings tab
+  (captured with the HUD drawn: `--hide-hud` hides the windows too) and clears through the right-click entry. For
+  phase 4 ([ADR 0450](decisions/0450-bullet-holes-for-later-players-corpses-and-copies.md)) the helper also aims at an
+  entity, spawns citizens carrying the character, kills them with a real bullet (`SetShouldServerRagdoll(true)` for a
+  kept corpse: `ai_serverragdolls` set from Lua just before did not take), keeps an entity from the player's game
+  (`SetPreventTransmit`: a spawned ragdoll goes dormant and the Hotloader releases its instance; a corpse the game made
+  did not), copies with the duplicator (`SetLocalPos`, `Copy`, `Paste`) and round-trips the map through `gmsave`; the
+  probe wraps `D.Replay` to record every log and what it queued. For ADR 0451 the helper also poses the frozen ragdoll
+  (each physics object set for eight ticks, then held: bent, laid down, turned) and fires single bullets at places apart
+  from each other, so each hole's newly cut texels can be compared; the probe wraps `D.Apply` and compares each hit
+  painted live with the same hit, by its seed, painted again after holes went off and on, in another pose and from a
+  save. A comparison needs the paint of the moment of the shot: a crumpled skirt goes on moving, and one painted seconds
+  later is another hole. Clear and shoot again at once as well: that is how the renderer's stale buffers showed. A
+  character lying on its back shows what its skirt hides: take its numbers, and pictures of it upright.
+
+## The 3D skybox's room (the fixes' patch `skybox-room`, ADR 0457)
+
+- **Offline:** [`tools/tests/test_skybox_room.py`](../tools/tests/test_skybox_room.py.md), with `NL_GAME_ROOT` naming an
+  install for the game's own gm_construct and gm_flatgrass. After a game update
+  [`hook_signature_audit.py`](../tools/qa/hook_signature_audit.py.md) must find `CullNodeAreas` and `DrawLeaf` once each.
+- **In the game,** the Enhanced sky, clear, 12:00 in summer (`nativeloader_sky_time 12`,
+  `nativeloader_sky_time_passes 0`), on gm_construct's plaza: a hard shadow under a lamp post, no city straight overhead,
+  and one console line at the map's start, "3D skybox camera at -1428 1645 10991 (area 1): its room stays out ...".
+- **Compare only from a map's start.** Set `rtx_patch_hide_skybox_room` and load the map again: Remix keeps the room's
+  parts that are out of view when the switch goes to 1 in the middle of a map, or after a visit into the room, until the
+  view has passed over them.
+- **Also:** a level change there and back, `nativeloader_sky_here map` and `auto` (the city around the map with the first),
+  noclip into the room, a map whose room stands over it, and one where it does not: the pictures with the switch at 1 and 0
+  must differ in light only.
+- `RTX_NUMOS_TRACE_PLACEMENT=1` in the game's environment: `groundUnits` near the map's ground (-144 on the plaza), never
+  climbing toward 11,000.

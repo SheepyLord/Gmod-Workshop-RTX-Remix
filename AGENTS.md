@@ -19,7 +19,8 @@ This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 - **In progress:** for the next loader, ReShade beside the game (ADR 0424). R2, field parity with the classic install,
   closed on 2026-12-21 (ADR 0447).
 - **Shipped off, not announced** (keep out of the changelog, the README and the Workshop page until the user decides):
-  the Dynamic Active Ragdoll (ADR 0303), anatomical joint ranges (ADR 0299), physical fingers (ADR 0419).
+  the Dynamic Active Ragdoll (ADR 0303), anatomical joint ranges (ADR 0299), physical fingers (ADR 0419), bullet holes in
+  imported characters (ADR 0453).
 - **VR:** V1-V4 and V6-V8 merged, V5 skipped ([V4 report](docs/handover/VR-V4-report.md)); rule 11.
 - **History and next steps:** [docs/ROADMAP.md](docs/ROADMAP.md). Handoffs, reports:
   [docs/handover/](docs/handover/README.md); read its newest entries when you pick up work. Decisions (ADR NNNN is

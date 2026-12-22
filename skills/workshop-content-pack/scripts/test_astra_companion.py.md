@@ -29,4 +29,4 @@ python -I -m unittest discover -v -p "test_astra_companion.py"
 
 numpy and Pillow are needed for all but the light test (skipped otherwise); LuaJIT for the harness
 (found on `PATH` or in `%LOCALAPPDATA%\Programs\LuaJIT\bin`, skipped otherwise). Writes only a
-temporary folder under `TEMP`, removed afterwards.
+folder under the repo's `out\tmp`, removed afterwards.

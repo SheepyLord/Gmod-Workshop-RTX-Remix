@@ -52,5 +52,5 @@ TEST_CASE("client update request: only a current active capable menu can find th
   SetEnvironmentVariableW(L"NATIVE_LOADER_UPDATE_PROXY", L"arbitrary.dll");
   CHECK(!nl::client::update_request(root));
   FreeLibrary(module);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

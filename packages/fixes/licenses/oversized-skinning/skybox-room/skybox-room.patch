@@ -1,0 +1,1234 @@
+diff --git a/source/culling_patches.cpp b/source/culling_patches.cpp
+index ff4d3fdb486fd92a76b7ac153ea963912df4a5b4..0bc1be0e9e566b4e40a63cadc199ad1092e1bd53 100644
+--- a/source/culling_patches.cpp
++++ b/source/culling_patches.cpp
+@@ -6,6 +6,7 @@
+ #include "engine_line.h"
+ #include "e_utils.h"
+ #include "vis_pas_policy.h"
++#include "skybox_room_lua.h"
+ #include <cdll_int.h>
+ #include <cstring>
+ #include "tier1/convar.h"
+@@ -33,6 +34,7 @@ static ConVar* cv_frustumcull_client = nullptr;
+ static ConVar* cv_forcenovis = nullptr;
+ static ConVar* cv_skip_world_draw = nullptr;
+ static ConVar* cv_vis_pas = nullptr;
++static ConVar* cv_hide_skybox_room = nullptr;
+ 
+ static ConVar* CreatePatchConVar(const char* name, const char* defaultVal, const char* help) {
+ 	ConVar* cv = nullptr;
+@@ -70,6 +72,7 @@ static void RegisterPatchConVars() {
+ 	cv_forcenovis         = CreatePatchConVar("rtx_patch_forcenovis", "1", "Force r_novis (disable PVS culling)");
+ 	cv_skip_world_draw    = CreatePatchConVar("rtx_patch_skip_world_draw", "0", "Skip engine world surface drawing (Shader_DrawChains) so overlays/decals still render");
+ 	cv_vis_pas            = CreatePatchConVar("rtx_patch_vis_pas", "0", "Widen the engine's PVS to the PAS (everything visible from anything visible) for the loaded map");
++	cv_hide_skybox_room   = CreatePatchConVar("rtx_patch_hide_skybox_room", "1", "Leave the room of the map's 3D skybox out of the whole-map drawing (it stands over some maps and keeps the sun off them)");
+ 
+ 	Msg("[PatchManager] ConVar registration complete\n");
+ }
+@@ -210,7 +213,66 @@ static void SyncVisPAS(bool closing = false) {
+ 	}
+ }
+ 
++// ===================================================================
++//      THE 3D SKYBOX'S ROOM (rtx_patch_hide_skybox_room)
++// ===================================================================
++// The whole-map drawing takes the room of the map's 3D skybox with it: skybox_room.h says why that room must not reach
++// the path tracer, and which area it is. While a room is left out, R_DrawLeaf is detoured. It runs on the main thread,
++// where the engine builds a view's list of the world, and only maps with such a room have the detour.
++
++static SkyboxRoom::Areas g_skyboxRooms;           // of the loaded map
++static const uint8_t* g_renderAreaBits = nullptr; // the engine's, per view
++static void* g_drawLeaf = nullptr;
++
++Define_method_Hook(void, R_DrawLeaf, void*, const uint8_t* leaf)
++{
++	int16_t area;
++	memcpy(&area, leaf + SkyboxRoom::kAreaOffset, sizeof(area));
++	if (!SkyboxRoom::LeftOut(area, g_skyboxRooms, g_renderAreaBits)) R_DrawLeaf_trampoline()(_this, leaf);
++}
++
++// Before the patches are applied: R_CullNode's signature starts with the bytes rtx_patch_cullnode replaces.
++static void ResolveSkyboxRoom() {
++	constexpr auto CullNodeAreas = EngineLine::Select(SkyboxRoom::CullNodeAreasX, SkyboxRoom::CullNodeAreasClassic);
++	constexpr auto DrawLeaf = EngineLine::Select(SkyboxRoom::DrawLeafX, SkyboxRoom::DrawLeafClassic);
++	auto engine = GetModuleHandle("engine.dll");
++	auto cullNode = ScanFunctionEntry(engine, CullNodeAreas, "R_CullNode");
++	auto drawLeaf = ScanFunctionEntry(engine, DrawLeaf, "R_DrawLeaf");
++	DynLibInfo module = {};
++	const uint8_t* bits = nullptr;
++	if (cullNode && drawLeaf && GetLibraryInfo(engine, module))
++		bits = SkyboxRoom::AreaBits(static_cast<const uint8_t*>(cullNode), EngineLine::Select(SkyboxRoom::kAreaBitsX, SkyboxRoom::kAreaBitsClassic));
++	if (!bits || !VisRangeInModule(module, bits, SkyboxRoom::kMaxAreas / 8) ||
++		!VisMemoryRange(bits, SkyboxRoom::kMaxAreas / 8, true)) {
++		Warning("[PatchManager] rtx_patch_hide_skybox_room: R_DrawLeaf or the engine's areas not found, the 3D skybox's room stays in\n");
++		return;
++	}
++	g_drawLeaf = drawLeaf;
++	g_renderAreaBits = bits;
++}
++
++static void SyncSkyboxRoom(bool closing = false) {
++	const bool want = !closing && g_drawLeaf && g_skyboxRooms.any() &&
++		(!cv_hide_skybox_room || cv_hide_skybox_room->GetBool());
++	if (want == R_DrawLeaf_hook.IsValid()) return;
++	if (!want) {
++		R_DrawLeaf_hook.Destroy();
++		Msg("[PatchManager] Restored patch: rtx_patch_hide_skybox_room\n");
++	} else if (R_DrawLeaf_hook.Create(Detouring::Hook::Target(g_drawLeaf), reinterpret_cast<void*>(R_DrawLeaf_detour)) &&
++			R_DrawLeaf_hook.Enable()) {
++		Msg("[PatchManager] Applied patch: rtx_patch_hide_skybox_room\n");
++	} else {
++		R_DrawLeaf_hook.Destroy();
++		g_drawLeaf = nullptr; // once is enough
++		Warning("[PatchManager] rtx_patch_hide_skybox_room: R_DrawLeaf could not be detoured, the 3D skybox's room stays in\n");
++	}
++}
++
+ void ShutdownCullingPatches() {
++	SyncSkyboxRoom(true);
++	g_skyboxRooms.reset();
++	g_drawLeaf = nullptr;
++	g_renderAreaBits = nullptr;
+ 	SyncVisPAS(true);
+ 	g_visSaved.Forget();
+ 	g_pNumVisibility = nullptr;
+@@ -264,6 +326,7 @@ void SyncCullingPatches() {
+ 	SyncPatch("rtx_patch_forcenovis", cv_forcenovis);
+ 	SyncPatch("rtx_patch_skip_world_draw", cv_skip_world_draw);
+ 	SyncVisPAS();
++	SyncSkyboxRoom();
+ }
+ 
+ // ===================================================================
+@@ -275,10 +338,19 @@ LUA_FUNCTION_STATIC(RTX_SyncPatches) {
+ 	return 0;
+ }
+ 
++LUA_FUNCTION_STATIC(RTX_FindSkyboxRoom) {
++	return SkyboxRoom::FindFromLua(LUA, [](const SkyboxRoom::Areas& areas) {
++		g_skyboxRooms = areas;
++		SyncCullingPatches(); // before the next frame: Remix keeps what it has once seen while that is out of view
++	});
++}
++
+ void RegisterCullingPatchLuaFunctions(GarrysMod::Lua::ILuaBase* LUA) {
+ 	LUA->PushSpecial(GarrysMod::Lua::SPECIAL_GLOB);
+ 		LUA->PushCFunction(RTX_SyncPatches);
+ 		LUA->SetField(-2, "RTX_SyncPatches");
++		LUA->PushCFunction(RTX_FindSkyboxRoom);
++		LUA->SetField(-2, "RTX_FindSkyboxRoom");
+ 	LUA->Pop();
+ }
+ 
+@@ -289,6 +361,7 @@ void RegisterCullingPatchLuaFunctions(GarrysMod::Lua::ILuaBase* LUA) {
+ void InitCullingPatches() {
+ 	RegisterPatchConVars();
+ 	RegisterCullingPatches();
++	ResolveSkyboxRoom();
+ 	ApplyInitialPatches();
+ 	ResolveVisData();
+ 	SyncVisPAS();
+diff --git a/source/map_reader.cpp b/source/map_reader.cpp
+index 718b3bc136902d5a63a1e2b14c05cc3307026348..c2a4893cabc3244cf756817fe8a44e58aa278dde 100644
+--- a/source/map_reader.cpp
++++ b/source/map_reader.cpp
+@@ -54,7 +54,7 @@ constexpr std::uint32_t kSPRP = 0x73707270; // 'sprp'
+ enum Lump : unsigned {
+     kEntities = 0, kPlanes = 1, kTexData = 2, kVertexes = 3, kVisibility = 4, kNodes = 5, kTexInfo = 6, kFaces = 7,
+     kLeafs = 10, kEdges = 12, kSurfEdges = 13, kModels = 14, kWorldLights = 15, kLeafFaces = 16, kLeafBrushes = 17,
+-    kBrushes = 18, kBrushSides = 19, kDispInfo = 26, kDispVerts = 33, kGame = 35, kTexDataStringData = 43,
++    kBrushes = 18, kBrushSides = 19, kAreas = 20, kDispInfo = 26, kDispVerts = 33, kGame = 35, kTexDataStringData = 43,
+     kTexDataStringTable = 44, kDispTris = 48, kWorldLightsHDR = 54,
+ };
+ constexpr std::array<unsigned, 23> kRead{kEntities, kPlanes, kTexData, kVertexes, kVisibility, kNodes, kTexInfo, kFaces,
+@@ -129,6 +129,78 @@ std::array<Entry, 64> directory(Bytes header, std::uint64_t fileSize, int& versi
+     return entries;
+ }
+ 
++void readPlanes(Bytes b, Map& map) {
++    map.planes.resize(records(b, 20, 1u << 20, "invalid plane lump"));
++    for (std::size_t n = 0; n < map.planes.size(); ++n)
++        map.planes[n] = {vec(b, n * 20), f32(b, n * 20 + 12), i32(b, n * 20 + 16)};
++}
++
++// The tree that splits the world into leafs. The planes come first.
++void readTree(Bytes nodes, Bytes leafs, std::uint32_t leafVersion, Map& map) {
++    {
++        const auto b = nodes;
++        map.nodes.resize(records(b, 32, 1u << 21, "invalid node lump"));
++        for (std::size_t n = 0; n < map.nodes.size(); ++n) {
++            auto& node = map.nodes[n];
++            const auto at = n * 32;
++            node.planenum = i32(b, at);
++            node.children[0] = i32(b, at + 4);
++            node.children[1] = i32(b, at + 8);
++            for (unsigned a = 0; a < 3; ++a) {
++                node.mins[a] = static_cast<std::int16_t>(i16(b, at + 12 + a * 2));
++                node.maxs[a] = static_cast<std::int16_t>(i16(b, at + 18 + a * 2));
++            }
++            node.firstface = u16(b, at + 24);
++            node.numfaces = u16(b, at + 26);
++            node.area = i16(b, at + 28);
++            need(node.planenum >= 0 && std::size_t(node.planenum) < map.planes.size(), "node plane index");
++        }
++    }
++    {
++        const auto b = leafs;
++        need(leafVersion <= 1, "unsupported leaf lump version");
++        // Version 0 keeps each leaf's ambient light cube inside the record (56 bytes); version 1 does not (32).
++        const std::size_t stride = leafVersion == 0 ? 56 : 32;
++        map.leafs.resize(records(b, stride, 1u << 21, "invalid leaf lump"));
++        for (std::size_t n = 0; n < map.leafs.size(); ++n) {
++            auto& leaf = map.leafs[n];
++            const auto at = n * stride;
++            leaf.contents = i32(b, at);
++            leaf.cluster = i16(b, at + 4);
++            const unsigned bits = u16(b, at + 6);
++            leaf.area = static_cast<int>(bits & 0x1ff); // area:9
++            leaf.flags = static_cast<int>(bits >> 9);   // flags:7
++            for (unsigned a = 0; a < 3; ++a) {
++                leaf.mins[a] = static_cast<std::int16_t>(i16(b, at + 8 + a * 2));
++                leaf.maxs[a] = static_cast<std::int16_t>(i16(b, at + 14 + a * 2));
++            }
++            leaf.firstleafface = u16(b, at + 20);
++            leaf.numleaffaces = u16(b, at + 22);
++            leaf.firstleafbrush = u16(b, at + 24);
++            leaf.numleafbrushes = u16(b, at + 26);
++            leaf.leafWaterDataID = i16(b, at + 28);
++        }
++    }
++    for (const auto& node : map.nodes)
++        for (const int child : node.children) {
++            if (child >= 0) need(std::size_t(child) < map.nodes.size(), "node child index");
++            else need(std::size_t(-std::int64_t(child) - 1) < map.leafs.size(), "node leaf index");
++        }
++}
++
++// How many area portals lead out of each area. A map without them has one area, or areas sealed from each other.
++void readAreas(Bytes b, Map& map) {
++    map.areaPortals.resize(records(b, 8, 512, "invalid area lump"));
++    for (std::size_t n = 0; n < map.areaPortals.size(); ++n) map.areaPortals[n] = i32(b, n * 8);
++}
++
++// The entity lump: text, ended by a NUL.
++void readEntities(Bytes b, Map& map) {
++    std::string_view text(reinterpret_cast<const char*>(b.data), b.size);
++    if (const auto nul = text.find('\0'); nul != std::string_view::npos) text = text.substr(0, nul);
++    map.entities = parseEntities(text);
++}
++
+ void readStaticProps(Loader& loader, Bytes game, Map& map) {
+     if (game.size < 4) return;
+     const auto count = u32(game, 0);
+@@ -293,22 +365,25 @@ std::vector<Entity> parseEntities(std::string_view text) {
+     return out;
+ }
+ 
+-Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate) {
++Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate, Parts parts) {
+     Loader loader(fileSize, readAt, inflate);
+     Map map;
+     const auto header = loader.read(0, kHeaderBytes);
+     const auto entries = directory(header, fileSize, map.version, map.revision);
++    if (parts == Parts::Places) {
++        readPlanes(Bytes(loader.lump(entries[kPlanes])), map);
++        const auto nodes = loader.lump(entries[kNodes]), leafs = loader.lump(entries[kLeafs]);
++        readTree(Bytes(nodes), Bytes(leafs), entries[kLeafs].version, map);
++        readAreas(Bytes(loader.lump(entries[kAreas])), map);
++        readEntities(Bytes(loader.lump(entries[kEntities])), map);
++        return map;
++    }
+     std::array<std::vector<std::uint8_t>, 64> lumps;
+     for (const unsigned i : kRead) lumps[i] = loader.lump(entries[i]);
+     auto get = [&](unsigned i) { return Bytes(lumps[i]); };
+ 
+     // Planes, vertexes, edges, surfedges.
+-    {
+-        const auto b = get(kPlanes);
+-        map.planes.resize(records(b, 20, 1u << 20, "invalid plane lump"));
+-        for (std::size_t n = 0; n < map.planes.size(); ++n)
+-            map.planes[n] = {vec(b, n * 20), f32(b, n * 20 + 12), i32(b, n * 20 + 16)};
+-    }
++    readPlanes(get(kPlanes), map);
+     {
+         const auto b = get(kVertexes);
+         map.vertexes.resize(records(b, 12, 1u << 21, "invalid vertex lump"));
+@@ -406,57 +481,7 @@ Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& infla
+                  "face edge range");
+         }
+     }
+-    // Nodes and leafs.
+-    {
+-        const auto b = get(kNodes);
+-        map.nodes.resize(records(b, 32, 1u << 21, "invalid node lump"));
+-        for (std::size_t n = 0; n < map.nodes.size(); ++n) {
+-            auto& node = map.nodes[n];
+-            const auto at = n * 32;
+-            node.planenum = i32(b, at);
+-            node.children[0] = i32(b, at + 4);
+-            node.children[1] = i32(b, at + 8);
+-            for (unsigned a = 0; a < 3; ++a) {
+-                node.mins[a] = static_cast<std::int16_t>(i16(b, at + 12 + a * 2));
+-                node.maxs[a] = static_cast<std::int16_t>(i16(b, at + 18 + a * 2));
+-            }
+-            node.firstface = u16(b, at + 24);
+-            node.numfaces = u16(b, at + 26);
+-            node.area = i16(b, at + 28);
+-            need(node.planenum >= 0 && std::size_t(node.planenum) < map.planes.size(), "node plane index");
+-        }
+-    }
+-    {
+-        const auto b = get(kLeafs);
+-        const auto leafVersion = entries[kLeafs].version;
+-        need(leafVersion <= 1, "unsupported leaf lump version");
+-        // Version 0 keeps each leaf's ambient light cube inside the record (56 bytes); version 1 does not (32).
+-        const std::size_t stride = leafVersion == 0 ? 56 : 32;
+-        map.leafs.resize(records(b, stride, 1u << 21, "invalid leaf lump"));
+-        for (std::size_t n = 0; n < map.leafs.size(); ++n) {
+-            auto& leaf = map.leafs[n];
+-            const auto at = n * stride;
+-            leaf.contents = i32(b, at);
+-            leaf.cluster = i16(b, at + 4);
+-            const unsigned bits = u16(b, at + 6);
+-            leaf.area = static_cast<int>(bits & 0x1ff); // area:9
+-            leaf.flags = static_cast<int>(bits >> 9);   // flags:7
+-            for (unsigned a = 0; a < 3; ++a) {
+-                leaf.mins[a] = static_cast<std::int16_t>(i16(b, at + 8 + a * 2));
+-                leaf.maxs[a] = static_cast<std::int16_t>(i16(b, at + 14 + a * 2));
+-            }
+-            leaf.firstleafface = u16(b, at + 20);
+-            leaf.numleaffaces = u16(b, at + 22);
+-            leaf.firstleafbrush = u16(b, at + 24);
+-            leaf.numleafbrushes = u16(b, at + 26);
+-            leaf.leafWaterDataID = i16(b, at + 28);
+-        }
+-    }
+-    for (const auto& node : map.nodes)
+-        for (const int child : node.children) {
+-            if (child >= 0) need(std::size_t(child) < map.nodes.size(), "node child index");
+-            else need(std::size_t(-std::int64_t(child) - 1) < map.leafs.size(), "node leaf index");
+-        }
++    readTree(get(kNodes), get(kLeafs), entries[kLeafs].version, map);
+     {
+         const auto b = get(kLeafFaces);
+         map.leafFaces.resize(records(b, 2, 1u << 22, "invalid leaf face lump"));
+@@ -591,13 +616,7 @@ Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& infla
+             map.visData.assign(b.data, b.data + b.size);
+         }
+     }
+-    // Entities: text, ended by a NUL.
+-    {
+-        const auto b = get(kEntities);
+-        std::string_view text(reinterpret_cast<const char*>(b.data), b.size);
+-        if (const auto nul = text.find('\0'); nul != std::string_view::npos) text = text.substr(0, nul);
+-        map.entities = parseEntities(text);
+-    }
++    readEntities(get(kEntities), map);
+     // The game lump: only the static props.
+     if (entries[kGame].length) {
+         const auto game = loader.lump(entries[kGame]);
+diff --git a/source/map_reader.h b/source/map_reader.h
+index 6382f43a78b4a80fa4549a66e521ac6af9e22d97..f6b2843fcfe56716ca50762932de9af208d4a210 100644
+--- a/source/map_reader.h
++++ b/source/map_reader.h
+@@ -137,6 +137,9 @@ struct StaticProp {
+     float uniformScale = 1;
+     unsigned lightmapResX = 0, lightmapResY = 0;
+ };
++// Which lumps a reading takes: all the fallback needs, or only those that say where a place is (planes, nodes, leafs,
++// areas and entities).
++enum class Parts { All, Places };
+ struct Entity {
+     // Key/value pairs in file order; a key may repeat (outputs).
+     std::vector<std::pair<std::string, std::string>> keys;
+@@ -147,7 +150,7 @@ struct Entity {
+ class Map {
+ public:
+     // Reads the header and the lumps the fallback needs (the lumps it does not need are never read).
+-    static Map read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate);
++    static Map read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate, Parts parts = Parts::All);
+ 
+     int version = 0;
+     int revision = 0;
+@@ -171,6 +174,7 @@ public:
+     std::vector<std::uint16_t> dispTris;
+     std::vector<std::string> textureNames; // the texdata string table, in table order
+     std::vector<Entity> entities;
++    std::vector<int> areaPortals; // per area: the area portals that lead out of it (Parts::Places only)
+     std::vector<std::string> staticPropModels;
+     std::vector<unsigned> staticPropLeafs;
+     std::vector<StaticProp> staticProps;
+diff --git a/source/map_reader_lua.cpp b/source/map_reader_lua.cpp
+index 18d4a1ae6a459d091277f198fc7ff73099e09045..efe1d7d6d62f3ff5810c31d2daa4ab2253a87f1d 100644
+--- a/source/map_reader_lua.cpp
++++ b/source/map_reader_lua.cpp
+@@ -181,10 +181,15 @@ int intArg(ILuaBase* L, int at, int high = INT_MAX) {
+     return static_cast<int>(value);
+ }
+ 
+-// Reads the map through the reader function at stack index 2 and makes it the loaded one; false with the reason. Every
++// Reads the map through the reader function at stack index 2 into `into`; false with the reason. Every
+ // call of the reader is protected and nothing else here can raise a Lua error, so the C++ objects are released. The
+ // reader is Lua: it may call Load or Unload itself, which this map, not yet the module's, does not notice.
+-bool readMap(ILuaBase* L, std::uint64_t size, Reason& why) {
++bool readMap(ILuaBase* L, double fileSize, rtxmap::Parts parts, std::shared_ptr<const rtxmap::Map>& into, Reason& why) {
++    if (!(fileSize >= rtxmap::kHeaderBytes && fileSize <= kMaxFileBytes) || std::floor(fileSize) != fileSize) {
++        why.set("the map file's size is out of range");
++        return false;
++    }
++    const auto size = static_cast<std::uint64_t>(fileSize);
+     const rtxmap::ReadAt readAt = [L](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
+         L->Push(2);
+         L->PushNumber(static_cast<double>(offset));
+@@ -213,8 +218,8 @@ bool readMap(ILuaBase* L, std::uint64_t size, Reason& why) {
+         return lzma.Uncompress(input, out) == outSize;
+     };
+     try {
+-        auto map = std::make_shared<const rtxmap::Map>(rtxmap::Map::read(size, readAt, inflate));
+-        g_map = std::move(map);
++        auto map = std::make_shared<const rtxmap::Map>(rtxmap::Map::read(size, readAt, inflate, parts));
++        into = std::move(map);
+         return true;
+     } catch (const std::exception& e) {
+         why.set(e.what());
+@@ -231,9 +236,7 @@ LUA_FUNCTION_STATIC(Load) {
+     LUA->CheckType(2, Type::Function);
+     g_map.reset();
+     Reason why;
+-    why.set("the map file's size is out of range");
+-    if (size >= rtxmap::kHeaderBytes && size <= kMaxFileBytes && std::floor(size) == size &&
+-        readMap(LUA, static_cast<std::uint64_t>(size), why)) {
++    if (readMap(LUA, size, rtxmap::Parts::All, g_map, why)) {
+         LUA->PushBool(true);
+         return 1;
+     }
+@@ -885,6 +888,13 @@ LUA_FUNCTION_STATIC(ModelBoxes) {
+ 
+ } // namespace
+ 
++std::shared_ptr<const rtxmap::Map> ReadPlaces(ILuaBase* lua, double size, char (&why)[256]) {
++    std::shared_ptr<const rtxmap::Map> map;
++    Reason reason;
++    if (!readMap(lua, size, rtxmap::Parts::Places, map, reason)) std::snprintf(why, sizeof(why), "%s", reason.text);
++    return map;
++}
++
+ void RegisterLua(ILuaBase* lua) {
+     if (!lua) return;
+     lua->PushSpecial(GarrysMod::Lua::SPECIAL_GLOB);
+diff --git a/source/map_reader_lua.h b/source/map_reader_lua.h
+index 72bd1d9076f5e0493cefcc11a4f1761a81c25d3d..9f88cea1fa5ecc31a76af82f56c4ba6414a2c8df 100644
+--- a/source/map_reader_lua.h
++++ b/source/map_reader_lua.h
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
++#include <memory>
++
+ namespace GarrysMod { namespace Lua { class ILuaBase; } }
++namespace rtxmap { class Map; }
+ 
+ namespace RTXMapReader {
+ 
+@@ -9,4 +12,8 @@ namespace RTXMapReader {
+ // and answers the queries the RTX fixes' Lua makes of NikNaks when NikNaks is not loaded.
+ void RegisterLua(GarrysMod::Lua::ILuaBase* lua);
+ 
++// What says where a place of a map is (rtxmap::Parts::Places), read through the reader function at stack index 2 as
++// Load(size, reader) reads it. The loaded map stays as it is. Raises no Lua error; null with the reason in `why`.
++std::shared_ptr<const rtxmap::Map> ReadPlaces(GarrysMod::Lua::ILuaBase* lua, double size, char (&why)[256]);
++
+ }
+diff --git a/source/skybox_room.h b/source/skybox_room.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e9e4fe520c0e3b275224a2bbf2e9748ebe2ebf7
+--- /dev/null
++++ b/source/skybox_room.h
+@@ -0,0 +1,184 @@
++// GPL-2.0, like the rest of the RTX fixes. The native loader's ADR 0457: the room of a map's 3D skybox stays out of the
++// whole-map drawing.
++//
++// A 3D skybox is a miniature that the mapper builds in a sealed room of the same map, often right above the part that is
++// played: gm_construct's has a floor 30,000 units a side, 11,000 units over the plaza. The engine never draws that room
++// from the map: it is an area of its own and no area portal leads there. The whole-map drawing (rtx_patch_forcenovis,
++// rtx_patch_cullnode) asks neither the PVS nor the areas, so the path tracer had the room in its scene. It hung in the
++// sky, and with the Sun more than about 38 degrees high no direct sunlight reached gm_construct's plaza.
++//
++// So the drawing asks about areas again, for that room alone: R_DrawLeaf adds a leaf's faces, its displacements and the
++// leaf itself, whose static props and entities the client then draws, to the view's list, and it leaves the room's leafs
++// out. A view from inside the room, the sky camera's own pass (r_3dsky 1) or a player who flies there, draws it as
++// before. (R_CullNode, where the engine asks about areas, is not asked at all under the session's r_frustumcullworld 0.)
++//
++// No SDK and no Windows header: tests/skybox_room_test.cpp compiles this file with the map reader alone.
++#pragma once
++
++#include <bitset>
++#include <cctype>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "map_reader.h"
++
++namespace SkyboxRoom {
++
++// The engine's MAX_MAP_AREAS, and with it the 32 bytes of g_RenderAreaBits.
++constexpr int kMaxAreas = 256;
++constexpr int kSolid = 1;  // CONTENTS_SOLID
++using Areas = std::bitset<kMaxAreas>;
++
++enum class Verdict {
++    Room,     // sealed, and nobody starts there: the 3D skybox's room
++    Solid,    // the camera stands in solid or outside the map: no room to leave out
++    Joined,   // an area portal leads out of the area: a part of the map that is played
++    Players,  // players start there: the map is its own skybox
++    Unknown,  // the map's areas do not say
++};
++struct Camera {
++    rtxmap::Vec3 origin;
++    int area = 0;
++    Verdict verdict = Verdict::Unknown;
++};
++struct Rooms {
++    Areas areas;  // left out of the whole-map drawing
++    std::vector<Camera> cameras;
++};
++
++// The entity's place; false without one that can be read.
++inline bool Origin(const rtxmap::Entity& entity, rtxmap::Vec3& out) {
++    const std::string* text = entity.find("origin");
++    if (!text) return false;
++    const char* at = text->c_str();
++    float values[3];
++    for (float& value : values) {
++        char* end = nullptr;
++        value = std::strtof(at, &end);
++        if (end == at || !std::isfinite(value)) return false;
++        at = end;
++    }
++    out = {values[0], values[1], values[2]};
++    return true;
++}
++
++// Where players start, in the classes GMod's base gamemode looks for (GM:PlayerSelectSpawn).
++inline bool SpawnPoint(std::string_view name) {
++    constexpr std::string_view kPrefix = "info_player_";
++    if (name.substr(0, kPrefix.size()) == kPrefix) return true;
++    for (const std::string_view other : {"gmod_player_start", "ins_spawnpoint", "aoc_spawnpoint", "dys_spawn_point",
++                                         "diprip_start_team_blue", "diprip_start_team_red", "info_survivor_rescue"})
++        if (name == other) return true;
++    return false;
++}
++
++// The rooms of a map's sky cameras. Reads its entities, leafs, nodes, planes and areas (rtxmap::Parts::Places).
++inline Rooms Find(const rtxmap::Map& map) {
++    Rooms rooms;
++    Areas players;
++    // The area of a place, or 0 (what solid is in) for one in solid or outside the map.
++    const auto area = [&map](const rtxmap::Vec3& place) {
++        const int index = map.leafAt(place);
++        if (index < 0 || std::size_t(index) >= map.leafs.size()) return 0;
++        const auto& leaf = map.leafs[std::size_t(index)];
++        return leaf.contents & kSolid ? 0 : leaf.area;
++    };
++    for (const auto& entity : map.entities) {
++        const std::string* found = entity.find("classname");
++        rtxmap::Vec3 place;
++        if (!found || !Origin(entity, place)) continue;
++        std::string name = *found;
++        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++        if (name == "sky_camera") rooms.cameras.push_back({place, area(place)});
++        else if (SpawnPoint(name)) {
++            const int at = area(place);
++            if (at > 0 && at < kMaxAreas) players.set(std::size_t(at));
++        }
++    }
++    for (Camera& camera : rooms.cameras) {
++        const auto at = std::size_t(camera.area);
++        if (camera.area <= 0) camera.verdict = Verdict::Solid;
++        else if (camera.area >= kMaxAreas || at >= map.areaPortals.size() || map.areaPortals[at] < 0) camera.verdict = Verdict::Unknown;
++        else if (map.areaPortals[at] > 0) camera.verdict = Verdict::Joined;
++        else if (players[at]) camera.verdict = Verdict::Players;
++        else {
++            camera.verdict = Verdict::Room;
++            rooms.areas.set(at);
++        }
++    }
++    return rooms;
++}
++
++// A line for the console: each sky camera and what comes of it.
++inline std::string Describe(const Rooms& rooms) {
++    if (rooms.cameras.empty()) return "The map has no 3D skybox.";
++    std::string text;
++    for (const Camera& camera : rooms.cameras) {
++        const char* what = "";
++        switch (camera.verdict) {
++        case Verdict::Room: what = "its room stays out of the whole-map drawing (rtx_patch_hide_skybox_room)"; break;
++        case Verdict::Solid: what = "it stands in solid, so nothing is left out"; break;
++        case Verdict::Joined: what = "its area opens into the rest of the map, so nothing is left out"; break;
++        case Verdict::Players: what = "players start in its area, so nothing is left out"; break;
++        case Verdict::Unknown: what = "the map does not say what its area joins, so nothing is left out"; break;
++        }
++        char line[192];
++        std::snprintf(line, sizeof(line), "%s3D skybox camera at %.0f %.0f %.0f (area %d): %s", text.empty() ? "" : "; ",
++                      camera.origin.x, camera.origin.y, camera.origin.z, camera.area, what);
++        text += line;
++        if (text.size() > 600) break;  // a map with many cameras
++    }
++    return text;
++}
++
++// Whether a leaf of `area` stays out of the view's list. `visible` is the engine's own g_RenderAreaBits: the areas that
++// the view's area leads to, set anew for each view. Solid is in area 0.
++inline bool LeftOut(int area, const Areas& rooms, const std::uint8_t* visible) {
++    return area > 0 && area < kMaxAreas && rooms[std::size_t(area)] && !(visible[area >> 3] >> (area & 7) & 1);
++}
++
++// The engine's code, one signature for each engine line; tools/qa/hook_signature_audit.py reads them here.
++//
++// R_CullNode from its entry to where it looks an area up in g_RenderAreaBits. It also shows the area as the short 16
++// bytes into a node, which a leaf shares (mnode_t and mleaf_t begin alike).
++constexpr int kAreaOffset = 0x10;
++inline constexpr char CullNodeAreasX[] =
++    "48 83 EC 48 80 3D ? ? ? ? 00 48 8B D1 0F 29 74 24 30 0F 29 7C 24 20 44 0F 29 44 24 10 44 0F 29 0C 24 0F 85 ? ? ? ? "
++    "48 0F BF 41 10 66 85 C0 0F 8E ? ? ? ? 4C 8B C0 4C 8D 0D ? ? ? ? 83 E0 07 49 8B C8 48 C1 F9 03 41 0F B6 84 81 ? ? ? ? "
++    "42 84 84 09 ? ? ? ? 0F 84";
++inline constexpr char CullNodeAreasClassic[] =
++    "40 53 80 3D ? ? ? ? 00 4D 8B D8 48 8B DA 75 ? 4C 0F BF 52 10 66 45 85 D2 7E ? 41 8B CA 49 8B C2 83 E1 07 48 C1 F8 03 "
++    "41 B8 01 00 00 00 41 D2 E0 48 8D 0D ? ? ? ? 44 84 04 08 75 04 B0 01 5B C3";
++// Where the displacements of the table's address stand in it. Classic: one lea. x86-64: the image's base, then the
++// table's place in the image.
++struct Displacements {
++    int lea;
++    int table;  // 0: none
++};
++constexpr Displacements kAreaBitsX = {0x3D, 0x58}, kAreaBitsClassic = {0x35, 0};
++
++// R_DrawLeaf(CWorldRenderList*, mleaf_t*) from its entry; both engine lines pass its arguments alike. It has one caller,
++// R_RecursiveWorldNode.
++inline constexpr char DrawLeafX[] =
++    "40 56 41 55 41 57 48 83 EC 40 4C 8B FA 48 8B F1 E8 ? ? ? ? 8B 0D ? ? ? ? 49 BD 67 66 66 66 66 66 66 66 85 C9 78 ? "
++    "48 8B 05 ? ? ? ? 4D 8B C7 4C 2B 40 18";
++inline constexpr char DrawLeafClassic[] =
++    "48 89 6C 24 18 48 89 7C 24 20 41 56 48 83 EC 30 48 8B EA 48 8B F9 E8 ? ? ? ? 8B 0D ? ? ? ? 49 BE 67 66 66 66 66 66 "
++    "66 66 85 C9 78 ? 48 8B 05 ? ? ? ? 4C 8B C5 4C 2B 40 18";
++
++// The address of g_RenderAreaBits, from an R_CullNode that matches.
++inline const std::uint8_t* AreaBits(const std::uint8_t* entry, Displacements at) {
++    std::int32_t displacement = 0, table = 0;
++    std::memcpy(&displacement, entry + at.lea, 4);
++    if (at.table) std::memcpy(&table, entry + at.table, 4);
++    return entry + at.lea + 4 + std::ptrdiff_t(displacement) + table;
++}
++
++}  // namespace SkyboxRoom
+diff --git a/source/skybox_room_lua.h b/source/skybox_room_lua.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f1b00099e901f8c7a896848b15539cde2f3073e
+--- /dev/null
++++ b/source/skybox_room_lua.h
+@@ -0,0 +1,48 @@
++// GPL-2.0, like the rest of the RTX fixes. The Lua side of skybox_room.h (the native loader's ADR 0457), apart from the
++// engine: tests/skybox_room_lua_test.cpp runs it with a stand-in Lua whose reader raises errors.
++#pragma once
++
++#include <GarrysMod/Lua/Interface.h>
++
++#include <cstdio>
++#include <type_traits>
++
++#include "map_reader_lua.h"
++#include "skybox_room.h"
++
++namespace SkyboxRoom {
++
++// RTX_FindSkyboxRoom(size, reader): finds the rooms of the sky cameras in the loaded map's file and hands them to `take`,
++// none when the map cannot be read. reader(offset, length) returns the file's bytes there, as for RTXMapReader.Load.
++// Returns whether a room was found and what to say about it.
++//
++// The reader is Lua. An error in it ends its protected call, and the reading ends as a C++ exception that releases what
++// was read (map_reader_lua.cpp, readMap); the reason becomes the text. This function raises an error itself only for
++// its arguments, before it holds anything, and for the two results, when nothing is left that a Lua error would skip.
++inline int FindFromLua(GarrysMod::Lua::ILuaBase* L, void (*take)(const Areas&)) {
++    const double size = L->CheckNumber(1);
++    L->CheckType(2, GarrysMod::Lua::Type::Function);
++    char text[768] = "";
++    Areas areas;
++    static_assert(std::is_trivially_destructible_v<Areas>, "a Lua error would skip this destructor");
++    try {
++        char why[256] = "";
++        const auto map = RTXMapReader::ReadPlaces(L, size, why);
++        if (map) {
++            const Rooms rooms = Find(*map);
++            areas = rooms.areas;
++            std::snprintf(text, sizeof(text), "%s", Describe(rooms).c_str());
++        } else {
++            std::snprintf(text, sizeof(text), "The 3D skybox's room was not looked for: %s", why);
++        }
++    } catch (...) {
++        std::snprintf(text, sizeof(text), "The 3D skybox's room was not looked for: the map could not be read");
++        areas.reset();
++    }
++    take(areas);
++    L->PushBool(areas.any());
++    L->PushString(text);
++    return 2;
++}
++
++}  // namespace SkyboxRoom
+diff --git a/tests/skybox_room_lua_test.cpp b/tests/skybox_room_lua_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..69211d61280f10841f02ea275bbebc1e47a8f7ef
+--- /dev/null
++++ b/tests/skybox_room_lua_test.cpp
+@@ -0,0 +1,168 @@
++// The native loader's ADR 0457: regression for source/skybox_room_lua.h, RTX_FindSkyboxRoom. The function reads the map
++// through a reader written in Lua and holds what it has read meanwhile. The stand-in Lua (fake_lua.h) raises its errors
++// as LuaJIT does, past C++ frames without their destructors. Whatever the reader does at any of its calls, the function
++// answers, hands over the rooms of the map it was given or none, and releases everything.
++//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG /DGMOD_USE_SOURCESDK /I <garrysmod_common>/include /I tests/sdk
++//      tests/skybox_room_lua_test.cpp
++#include <cstddef>
++#include <cstdlib>
++#include <new>
++
++namespace memory {
++long long live = 0;
++}
++void* operator new(std::size_t size) {
++    void* block = std::malloc(size ? size : 1);
++    if (!block) throw std::bad_alloc();
++    ++memory::live;
++    return block;
++}
++void operator delete(void* block) noexcept {
++    if (!block) return;
++    --memory::live;
++    std::free(block);
++}
++void operator delete(void* block, std::size_t) noexcept { operator delete(block); }
++
++#define SKYBOX_ROOM_IN_LUA
++#include "skybox_room_test.cpp"
++#include "fake_lua.h"
++#include "../source/map_reader_lua.cpp"
++#include "../source/skybox_room_lua.h"
++
++namespace {
++
++fake::Lua* g_lua = nullptr;
++std::vector<std::uint8_t> g_map, g_other;
++int g_reads = 0, g_taken = 0;
++SkyboxRoom::Areas g_areas;
++
++enum class Do { Read, Raise, RaiseLater, Nil, Short, Long, Number, Table, Unload, Load, Again };
++Do g_what = Do::Read;
++int g_when = 0;
++
++int find(lua_State* state) {
++    return SkyboxRoom::FindFromLua(state->luabase, [](const SkyboxRoom::Areas& areas) {
++        ++g_taken;
++        g_areas = areas;
++    });
++}
++
++int otherReader(lua_State*) {
++    const auto offset = static_cast<std::size_t>(g_lua->GetNumber(1)), length = static_cast<std::size_t>(g_lua->GetNumber(2));
++    g_lua->PushString(reinterpret_cast<const char*>(g_other.data() + offset), static_cast<unsigned int>(length));
++    return 1;
++}
++
++int reader(lua_State*) {
++    const auto offset = static_cast<std::size_t>(g_lua->GetNumber(1)), length = static_cast<std::size_t>(g_lua->GetNumber(2));
++    const bool now = ++g_reads == g_when;
++    const Do what = now ? g_what : Do::Read;
++    switch (what) {
++    case Do::Raise: g_lua->ThrowError("the reader's error");
++    case Do::Nil: g_lua->PushNil(); return 1;
++    case Do::Number: g_lua->PushNumber(5); return 1;
++    case Do::Table: g_lua->CreateTable(); return 1;
++    case Do::Unload:
++    case Do::Load:
++    case Do::Again: {
++        // Lua that calls back into the module in the middle of the reading.
++        auto& table = *g_lua->globals.table->at("RTXMapReader").table;
++        std::vector<fake::Value> none, arguments;
++        if (what != Do::Unload) arguments = {fake::num(static_cast<double>(g_other.size())), fake::func(otherReader)};
++        g_lua->run(what == Do::Again ? find : table.at(what == Do::Load ? "Load" : "Unload").function, arguments, none);
++        break;
++    }
++    default: break;
++    }
++    const std::size_t given = what == Do::Short ? length - 1 : what == Do::Long ? length + 1 : length;
++    if (offset > g_map.size() || given > g_map.size() - offset) g_lua->PushNil();
++    else g_lua->PushString(reinterpret_cast<const char*>(g_map.data() + offset), static_cast<unsigned int>(given));
++    if (what == Do::RaiseLater) g_lua->ThrowError("raised with the bytes on the stack");
++    return 1;
++}
++
++std::string ask(std::vector<fake::Value> arguments) {
++    std::vector<fake::Value> results;
++    if (!g_lua->run(find, std::move(arguments), results)) return "error: " + g_lua->error;
++    std::string out;
++    for (const auto& value : results) out += fake::print(value) + ';';
++    return out;
++}
++std::string ask() { return ask({fake::num(static_cast<double>(g_map.size())), fake::func(reader)}); }
++
++int run() {
++    fake::Lua lua;
++    g_lua = &lua;
++    RTXMapReader::RegisterLua(&lua);
++    Parts map;
++    map.entities = kSpawn + camera("-1428 1645 5000");
++    g_map = stacked(map);
++    map.entities = kSpawn;
++    g_other = stacked(map);
++    lua.error.reserve(256);
++
++    const std::string room = "true;\"3D skybox camera at -1428 1645 5000 (area 1): its room stays out of the whole-map drawing (rtx_patch_hide_skybox_room)\";";
++    CHECK(ask() == room && g_areas[1] && g_areas.count() == 1 && g_taken == 1);
++    const int reads = g_reads;
++    CHECK(reads == 6);  // the header and five lumps
++
++    struct Want {
++        Do what;
++        const char* answer;  // null: the room, as if the reader had only read
++    };
++    const std::string none = "false;\"The 3D skybox's room was not looked for: ";
++    const std::string lost = "the map file is shorter than its header says\";";
++    const Want wants[] = {{Do::Raise, "reading the map failed: the reader's error\";"},
++                          {Do::RaiseLater, "reading the map failed: raised with the bytes on the stack\";"},
++                          {Do::Nil, lost.c_str()}, {Do::Short, lost.c_str()}, {Do::Long, lost.c_str()},
++                          {Do::Number, lost.c_str()}, {Do::Table, lost.c_str()},
++                          {Do::Unload, nullptr}, {Do::Load, nullptr}, {Do::Again, nullptr}};
++    int asked = 0;
++    for (const auto& want : wants) {
++        for (int when = 1; when <= reads; ++when) {
++            g_what = want.what;
++            g_when = when;
++            const long long before = memory::live;
++            {
++                g_reads = g_taken = 0;
++                g_areas.set();
++                std::string got = ask();
++                ++asked;
++                const bool good = want.answer ? got == none + want.answer && g_areas.none() : got == room && g_areas[1] && g_areas.count() == 1;
++                if (!good || g_taken != (want.what == Do::Again ? 2 : 1) || !lua.stack.empty()) {
++                    std::printf("FAIL reader %d at read %d: %s\n", static_cast<int>(want.what), when, got.c_str());
++                    ++failures;
++                }
++                g_what = Do::Read;
++                std::vector<fake::Value> results;
++                lua.run(lua.globals.table->at("RTXMapReader").table->at("Unload").function, {}, results);
++            }
++            if (memory::live != before) {
++                std::printf("FAIL reader %d at read %d: %lld blocks were not released\n", static_cast<int>(want.what), when, memory::live - before);
++                ++failures;
++            }
++        }
++    }
++
++    // Arguments: an error that names the argument, and nothing is handed over.
++    g_taken = 0;
++    CHECK(ask({}).compare(0, 7, "error: ") == 0);
++    CHECK(ask({fake::num(2000)}).compare(0, 7, "error: ") == 0);
++    CHECK(ask({fake::num(2000), fake::text("reader")}).compare(0, 7, "error: ") == 0);
++    CHECK(g_taken == 0);
++    for (const double size : {-1.0, 0.0, 12.0, 1e15, 2000.5}) {
++        g_areas.set();
++        CHECK(ask({fake::num(size), fake::func(reader)}) == none + "the map file's size is out of range\";" && g_areas.none());
++    }
++    // A map without a 3D skybox leaves nothing out.
++    g_areas.set();
++    CHECK(ask({fake::num(static_cast<double>(g_other.size())), fake::func(otherReader)}) == "false;\"The map has no 3D skybox.\";" && g_areas.none());
++    if (failures) return 1;
++    std::printf("PASS skybox room in Lua: %d answers with a reader that raises, returns something else or calls back\n", asked);
++    return 0;
++}
++
++}  // namespace
++
++int main() { return run(); }
+diff --git a/tests/skybox_room_test.cpp b/tests/skybox_room_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3993e75dcc7c8dac77ed710047007c758e96b7ef
+--- /dev/null
++++ b/tests/skybox_room_test.cpp
+@@ -0,0 +1,368 @@
++// The native loader's ADR 0457: regression for source/skybox_room.h. Which area of a map is the room of its 3D skybox,
++// over small maps made in memory; which leafs a view leaves out; and the engine's code in the builds that were read.
++//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG tests/skybox_room_test.cpp
++//   skybox_room_test.exe                 the regression
++//   skybox_room_test.exe <map.bsp> ...   what the package says about maps of the game
++#define main map_reader_regression
++#include "map_reader_test.cpp"
++#undef main
++#include "../source/skybox_room.h"
++#include "../source/patch_group.h"
++
++#include <fstream>
++#include <initializer_list>
++
++namespace {
++
++using SkyboxRoom::Verdict;
++
++// A map in four stacked parts: the played floor (z < 1000) on both sides of x = 0, solid from 1000 to 1100, and a room
++// above it, as gm_construct's hangs over its plaza. Leaf 0 is the solid; 1 and 2 the floor's halves; 3 the room.
++struct Parts {
++    int areas[3] = {2, 2, 1};           // of the leafs 1 (x < 0), 2 (x >= 0) and 3 (the room)
++    std::vector<int> portals{0, 0, 0};  // out of the areas 0, 1, 2
++    std::string entities;
++};
++const std::string kSpawn = "{\n\"classname\" \"info_player_start\"\n\"origin\" \"100 0 50\"\n}\n";
++std::string camera(const char* origin, const char* name = "sky_camera") {
++    return std::string("{\n\"classname\" \"") + name + "\"\n\"origin\" \"" + origin + "\"\n\"scale\" \"16\"\n}\n";
++}
++
++std::vector<std::uint8_t> stacked(const Parts& parts) {
++    Lumps l;
++    Writer planes;
++    for (const auto& p : {std::array<float, 4>{0, 0, 1, 1000}, {0, 0, 1, 1100}, {1, 0, 0, 0}}) {
++        planes.vec(p[0], p[1], p[2]);
++        planes.f32(p[3]);
++        planes.i32(0);
++    }
++    l.data[1] = planes.bytes;
++    Writer nodes;
++    auto node = [&](int plane, int front, int back) {
++        nodes.i32(plane);
++        nodes.i32(front);
++        nodes.i32(back);
++        for (int i = 0; i < 10; ++i) nodes.u16(0);
++    };
++    node(0, 1, 2);
++    node(1, -4, -1);
++    node(2, -3, -2);
++    l.data[5] = nodes.bytes;
++    Writer leafs;
++    auto leaf = [&](int contents, int cluster, int area) {
++        leafs.i32(contents);
++        leafs.u16(static_cast<std::uint16_t>(cluster));
++        leafs.u16(static_cast<unsigned>(area) | (1u << 9));
++        for (int i = 0; i < 12; ++i) leafs.u16(0);
++    };
++    leaf(1, -1, 0);
++    for (int i = 0; i < 3; ++i) leaf(0, i, parts.areas[i]);
++    l.data[10] = leafs.bytes;
++    l.versions[10] = 1;
++    Writer areas;
++    int first = 0;
++    for (const int portals : parts.portals) {
++        areas.i32(portals);
++        areas.i32(first);
++        first += portals;
++    }
++    l.data[20] = areas.bytes;
++    Writer entities;
++    entities.text("{\n\"classname\" \"worldspawn\"\n}\n" + parts.entities);
++    entities.u8(0);
++    l.data[0] = entities.bytes;
++    return assemble(l);
++}
++
++rtxmap::Map places(const std::vector<std::uint8_t>& bytes, const rtxmap::Inflate& inflate = {}) {
++    const rtxmap::ReadAt readAt = [&](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
++        if (offset > bytes.size() || length > bytes.size() - offset) throw rtxmap::Error("short read");
++        std::memcpy(out, bytes.data() + offset, length);
++    };
++    return rtxmap::Map::read(bytes.size(), readAt, inflate, rtxmap::Parts::Places);
++}
++
++// The rooms of a map with one camera, whose verdict must be `verdict`.
++SkyboxRoom::Areas only(const Parts& parts, Verdict verdict, int line) {
++    const auto rooms = SkyboxRoom::Find(places(stacked(parts)));
++    if (rooms.cameras.size() != 1 || rooms.cameras[0].verdict != verdict || rooms.areas.any() != (verdict == Verdict::Room)) {
++        std::printf("FAIL line %d: %s\n", line, SkyboxRoom::Describe(rooms).c_str());
++        ++failures;
++    }
++    return rooms.areas;
++}
++#define ONLY(parts, verdict) only(parts, Verdict::verdict, __LINE__)
++
++void testRooms() {
++    Parts map;
++    map.entities = kSpawn + camera("-1428 1645 5000");
++    auto areas = ONLY(map, Room);  // as gm_construct: the room is area 1, the map area 2
++    CHECK(areas.count() == 1 && areas[1]);
++    const auto rooms = SkyboxRoom::Find(places(stacked(map)));
++    CHECK(SkyboxRoom::Describe(rooms) == "3D skybox camera at -1428 1645 5000 (area 1): its room stays out of the whole-map drawing (rtx_patch_hide_skybox_room)");
++
++    // A class name in capitals, as some compilers write it, and an origin with a sign and an exponent.
++    map.entities = kSpawn + camera("+1.5e2 -0.5 5000.25", "SKY_CAMERA");
++    ONLY(map, Room);
++    // The camera above the same room, in the solid around it, and in the solid between.
++    map.entities = kSpawn + camera("0 0 1050");
++    ONLY(map, Solid);
++
++    // The room and the played part are one area: a map without a wall between them.
++    map.entities = kSpawn + camera("0 0 5000");
++    map.areas[2] = 2;
++    ONLY(map, Players);
++    // The same without a spawn point there: nobody says that it is played, and the view's own area still draws it.
++    map.areas[0] = 1;
++    map.areas[2] = 1;
++    map.entities = kSpawn + camera("0 0 5000");
++    map.portals = {0, 1, 1};  // an area portal, a door or a window, joins 1 and 2
++    ONLY(map, Joined);
++    map.portals = {0, 0, 0};
++    ONLY(map, Room);
++    for (const char* name : {"info_player_deathmatch", "info_player_terrorist", "gmod_player_start", "INFO_PLAYER_TEAMSPAWN",
++                             "info_survivor_rescue", "dys_spawn_point"}) {
++        map.entities = camera("0 0 5000") + camera("-100 0 50", name);
++        ONLY(map, Players);
++    }
++    // Other things in the room do not make it a played part, nor does a spawn point in solid.
++    map.entities = kSpawn + camera("0 0 5000") + camera("10 0 5000", "light_environment") + camera("10 0 5000", "info_target") +
++                   camera("0 0 1050", "info_player_start");
++    ONLY(map, Room);
++
++    // The map does not say what the area joins.
++    map = Parts();
++    map.entities = kSpawn + camera("0 0 5000");
++    map.portals = {0};
++    ONLY(map, Unknown);
++    map.portals = {0, -1, 0};
++    ONLY(map, Unknown);
++    map.portals = std::vector<int>(300, 0);
++    map.areas[2] = 260;  // the engine has room for 256 areas
++    ONLY(map, Unknown);
++    map.areas[2] = 255;
++    areas = ONLY(map, Room);
++    CHECK(areas[255]);
++
++    // No 3D skybox, and cameras without a place.
++    map = Parts();
++    map.entities = kSpawn;
++    CHECK(SkyboxRoom::Find(places(stacked(map))).cameras.empty());
++    CHECK(SkyboxRoom::Describe({}) == "The map has no 3D skybox.");
++    for (const char* origin : {"", "1 2", "a b c", "nan 0 5000", "1e99 0 0"}) {
++        map.entities = kSpawn + camera(origin);
++        CHECK(SkyboxRoom::Find(places(stacked(map))).cameras.empty());
++    }
++    map.entities = kSpawn + "{\n\"classname\" \"sky_camera\"\n}\n";
++    CHECK(SkyboxRoom::Find(places(stacked(map))).cameras.empty());
++
++    // Two cameras: each room for itself.
++    map.areas[0] = 3;
++    map.portals = {0, 0, 0, 0};
++    map.entities = kSpawn + camera("0 0 5000") + camera("-50 0 0");
++    auto both = SkyboxRoom::Find(places(stacked(map)));
++    CHECK(both.cameras.size() == 2 && both.areas.count() == 2 && both.areas[1] && both.areas[3]);
++    map.portals = {0, 0, 1, 1};
++    both = SkyboxRoom::Find(places(stacked(map)));
++    CHECK(both.areas.count() == 1 && both.areas[1] && both.cameras[1].verdict == Verdict::Joined);
++    CHECK(SkyboxRoom::Describe(both).find("; 3D skybox camera at -50 0 0 (area 3): its area opens") != std::string::npos);
++    // The console's line stays short whatever a map holds.
++    map.entities.clear();
++    for (int i = 0; i < 5000; ++i) map.entities += camera("0 0 5000");
++    CHECK(SkyboxRoom::Describe(SkyboxRoom::Find(places(stacked(map)))).size() < 768);
++}
++
++void testReading() {
++    Parts map;
++    map.entities = kSpawn + camera("0 0 5000");
++    // Only the lumps that say where a place is are read: rubbish in the others does not matter, and none is asked for.
++    const auto bytes = stacked(map);
++    auto rubbish = bytes;
++    for (const unsigned lump : {2u, 3u, 4u, 6u, 7u, 14u, 26u, 35u, 44u}) {
++        const std::uint32_t at = 8 + lump * 16, offset = static_cast<std::uint32_t>(rtxmap::kHeaderBytes);
++        for (int i = 0; i < 4; ++i) {
++            rubbish[at + i] = static_cast<std::uint8_t>(offset >> (8 * i));
++            rubbish[at + 4 + i] = static_cast<std::uint8_t>(std::uint32_t(7) >> (8 * i));
++        }
++    }
++    CHECK(SkyboxRoom::Find(places(rubbish)).areas[1]);
++    bool threw = false;
++    try {
++        (void)readBytes(rubbish);
++    } catch (const rtxmap::Error&) {
++        threw = true;
++    }
++    CHECK(threw);
++    // The whole reading is as it was, and has no areas.
++    const auto whole = readBytes(sampleMap());
++    CHECK(whole.areaPortals.empty() && whole.entities.size() == 3);
++
++    // Damaged lumps are errors, never a wrong room.
++    struct Damage {
++        unsigned lump;
++        int grow;
++    };
++    for (const auto& damage : {Damage{1, 1}, Damage{5, 4}, Damage{10, 2}, Damage{20, 4}}) {
++        Lumps lumps;
++        auto broken = bytes;
++        const std::uint32_t at = 8 + damage.lump * 16 + 4;
++        broken[at] = static_cast<std::uint8_t>(broken[at] - damage.grow);
++        threw = false;
++        try {
++            (void)places(broken);
++        } catch (const rtxmap::Error&) {
++            threw = true;
++        }
++        CHECK(threw);
++    }
++    // A map with an area lump stored compressed.
++    auto packed = bytes;
++    const std::uint32_t entry = 8 + 20 * 16;
++    std::uint32_t offset = 0;
++    for (int i = 0; i < 4; ++i) offset |= std::uint32_t(packed[entry + i]) << (8 * i);
++    const std::vector<std::uint8_t> areas(packed.begin() + offset, packed.begin() + offset + 24);
++    Writer lzma;
++    lzma.u32(0x414d5a4c);
++    lzma.u32(24);
++    lzma.u32(3);
++    for (int i = 0; i < 5; ++i) lzma.u8(0);
++    for (int i = 0; i < 3; ++i) lzma.u8(9);
++    const auto moved = static_cast<std::uint32_t>(packed.size());
++    packed.insert(packed.end(), lzma.bytes.begin(), lzma.bytes.end());
++    for (int i = 0; i < 4; ++i) {
++        packed[entry + i] = static_cast<std::uint8_t>(moved >> (8 * i));
++        packed[entry + 4 + i] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(lzma.bytes.size()) >> (8 * i));
++        packed[entry + 12 + i] = static_cast<std::uint8_t>(std::uint32_t(24) >> (8 * i));
++    }
++    const auto inflate = [&](rtxmap::Bytes, std::uint8_t* out, std::size_t size) {
++        if (size != areas.size()) return false;
++        std::copy(areas.begin(), areas.end(), out);
++        return true;
++    };
++    CHECK(SkyboxRoom::Find(places(packed, inflate)).areas[1]);
++}
++
++void testAnswers() {
++    SkyboxRoom::Areas rooms;
++    rooms.set(1);
++    rooms.set(200);
++    std::uint8_t visible[SkyboxRoom::kMaxAreas / 8] = {};
++    visible[0] = 1 << 2;  // the view is in area 2, the map
++    CHECK(SkyboxRoom::LeftOut(1, rooms, visible) && SkyboxRoom::LeftOut(200, rooms, visible));
++    for (const int area : {2, 3, 199, 201, 255}) CHECK(!SkyboxRoom::LeftOut(area, rooms, visible));  // other parts, seen or not
++    for (const int area : {-1, 0, 256, 511, -32768}) CHECK(!SkyboxRoom::LeftOut(area, rooms, visible));  // solid, and no area at all
++    visible[0] = 0;  // the view is in solid or outside the map: the engine then sees every area, the room stays out
++    CHECK(SkyboxRoom::LeftOut(1, rooms, visible));
++    visible[0] = 1 << 1;  // the view is in the room: the sky camera's own pass, or a player who flew there
++    CHECK(!SkyboxRoom::LeftOut(1, rooms, visible) && SkyboxRoom::LeftOut(200, rooms, visible));
++    visible[25] = 1;
++    CHECK(!SkyboxRoom::LeftOut(200, rooms, visible));
++}
++
++// The engine's code in the builds that were read: each signature fits its own line once and the other line never, and the
++// address of g_RenderAreaBits comes out.
++void testSites() {
++    struct Build {
++        const char* name;
++        const char* cullNodeAreas;
++        const char* drawLeaf;
++        SkyboxRoom::Displacements at;
++        std::uint32_t entry, bits;  // of R_CullNode and g_RenderAreaBits in engine.dll
++        std::vector<std::uint8_t> cullNode, leaf;
++    };
++    const Build builds[] = {
++        {"x86-64, 2026-12-02", SkyboxRoom::CullNodeAreasX, SkyboxRoom::DrawLeafX, SkyboxRoom::kAreaBitsX, 0x12c290, 0x7e8a50,
++         {0x48, 0x83, 0xEC, 0x48, 0x80, 0x3D, 0xAD, 0xC7, 0x6B, 0x00, 0x00, 0x48, 0x8B, 0xD1, 0x0F, 0x29, 0x74, 0x24, 0x30,
++          0x0F, 0x29, 0x7C, 0x24, 0x20, 0x44, 0x0F, 0x29, 0x44, 0x24, 0x10, 0x44, 0x0F, 0x29, 0x0C, 0x24, 0x0F, 0x85, 0xF6,
++          0x00, 0x00, 0x00, 0x48, 0x0F, 0xBF, 0x41, 0x10, 0x66, 0x85, 0xC0, 0x0F, 0x8E, 0xE8, 0x00, 0x00, 0x00, 0x4C, 0x8B,
++          0xC0, 0x4C, 0x8D, 0x0D, 0x2F, 0x3D, 0xED, 0xFF, 0x83, 0xE0, 0x07, 0x49, 0x8B, 0xC8, 0x48, 0xC1, 0xF9, 0x03, 0x41,
++          0x0F, 0xB6, 0x84, 0x81, 0x30, 0x5E, 0x4D, 0x00, 0x42, 0x84, 0x84, 0x09, 0x50, 0x8A, 0x7E, 0x00, 0x0F, 0x84},
++         {0x40, 0x56, 0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x4C, 0x8B, 0xFA, 0x48, 0x8B, 0xF1, 0xE8, 0xAB, 0xAE,
++          0x00, 0x00, 0x8B, 0x0D, 0xF9, 0x2A, 0x6F, 0x00, 0x49, 0xBD, 0x67, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x85,
++          0xC9, 0x78, 0x2A, 0x48, 0x8B, 0x05, 0x38, 0x23, 0x7C, 0x00, 0x4D, 0x8B, 0xC7, 0x4C, 0x2B, 0x40, 0x18}},
++        {"public, build 27128702", SkyboxRoom::CullNodeAreasClassic, SkyboxRoom::DrawLeafClassic, SkyboxRoom::kAreaBitsClassic, 0x136ff0, 0x7e8190,
++         {0x40, 0x53, 0x80, 0x3D, 0x6F, 0x1D, 0x6B, 0x00, 0x00, 0x4D, 0x8B, 0xD8, 0x48, 0x8B, 0xDA, 0x75, 0x56,
++          0x4C, 0x0F, 0xBF, 0x52, 0x10, 0x66, 0x45, 0x85, 0xD2, 0x7E, 0x4B, 0x41, 0x8B, 0xCA, 0x49, 0x8B, 0xC2,
++          0x83, 0xE1, 0x07, 0x48, 0xC1, 0xF8, 0x03, 0x41, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x41, 0xD2, 0xE0, 0x48,
++          0x8D, 0x0D, 0x67, 0x11, 0x6B, 0x00, 0x44, 0x84, 0x04, 0x08, 0x75, 0x04, 0xB0, 0x01, 0x5B, 0xC3},
++         {0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x7C, 0x24, 0x20, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x30, 0x48,
++          0x8B, 0xEA, 0x48, 0x8B, 0xF9, 0xE8, 0xB5, 0xA8, 0x00, 0x00, 0x8B, 0x0D, 0xE3, 0xAE, 0x6E, 0x00, 0x49,
++          0xBE, 0x67, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x85, 0xC9, 0x78, 0x2A, 0x48, 0x8B, 0x05, 0xF2, 0x48, 0x7B,
++          0x00, 0x4C, 0x8B, 0xC5, 0x4C, 0x2B, 0x40, 0x18}},
++        {"dev, build 27327625", SkyboxRoom::CullNodeAreasClassic, SkyboxRoom::DrawLeafClassic, SkyboxRoom::kAreaBitsClassic, 0x136f70, 0x7dba10,
++         {0x40, 0x53, 0x80, 0x3D, 0x6F, 0x56, 0x6A, 0x00, 0x00, 0x4D, 0x8B, 0xD8, 0x48, 0x8B, 0xDA, 0x75, 0x56,
++          0x4C, 0x0F, 0xBF, 0x52, 0x10, 0x66, 0x45, 0x85, 0xD2, 0x7E, 0x4B, 0x41, 0x8B, 0xCA, 0x49, 0x8B, 0xC2,
++          0x83, 0xE1, 0x07, 0x48, 0xC1, 0xF8, 0x03, 0x41, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x41, 0xD2, 0xE0, 0x48,
++          0x8D, 0x0D, 0x67, 0x4A, 0x6A, 0x00, 0x44, 0x84, 0x04, 0x08, 0x75, 0x04, 0xB0, 0x01, 0x5B, 0xC3},
++         {0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x7C, 0x24, 0x20, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x30, 0x48,
++          0x8B, 0xEA, 0x48, 0x8B, 0xF9, 0xE8, 0xA5, 0xA8, 0x00, 0x00, 0x8B, 0x0D, 0xC3, 0xE9, 0x6D, 0x00, 0x49,
++          0xBE, 0x67, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x85, 0xC9, 0x78, 0x2A, 0x48, 0x8B, 0x05, 0xD2, 0x83, 0x7A,
++          0x00, 0x4C, 0x8B, 0xC5, 0x4C, 0x2B, 0x40, 0x18}},
++    };
++    const auto matches = [](const char* text, const std::vector<std::uint8_t>& code) {
++        std::vector<PatchGroup::SignatureByte> signature;
++        CHECK(PatchGroup::ParseSignature(text, signature));
++        int found = 0;
++        PatchGroup::ScanRange(code.data(), code.size(), signature, [&](std::size_t) { ++found; });
++        return found;
++    };
++    for (const auto& build : builds) {
++        const bool x = build.at.table != 0;
++        const auto bits = SkyboxRoom::AreaBits(build.cullNode.data(), build.at) - build.cullNode.data() + std::ptrdiff_t(build.entry);
++        if (matches(build.cullNodeAreas, build.cullNode) != 1 || matches(build.drawLeaf, build.leaf) != 1 ||
++            bits != std::ptrdiff_t(build.bits)) {
++            std::printf("FAIL %s: area bits at %llx\n", build.name, static_cast<unsigned long long>(bits));
++            ++failures;
++        }
++        CHECK(!matches(x ? SkyboxRoom::CullNodeAreasClassic : SkyboxRoom::CullNodeAreasX, build.cullNode));
++        CHECK(!matches(x ? SkyboxRoom::DrawLeafClassic : SkyboxRoom::DrawLeafX, build.leaf));
++    }
++}
++
++int describe(int count, char** paths) {
++    for (int i = 0; i < count; ++i) {
++        std::ifstream file(paths[i], std::ios::binary | std::ios::ate);
++        if (!file) {
++            std::printf("%s: cannot be opened\n", paths[i]);
++            return 1;
++        }
++        const auto size = static_cast<std::uint64_t>(file.tellg());
++        try {
++            const auto map = rtxmap::Map::read(size, [&](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
++                file.seekg(static_cast<std::streamoff>(offset));
++                if (!file.read(reinterpret_cast<char*>(out), static_cast<std::streamsize>(length))) throw rtxmap::Error("short read");
++            }, {}, rtxmap::Parts::Places);
++            const auto rooms = SkyboxRoom::Find(map);
++            int leafs = 0;
++            for (const auto& leaf : map.leafs) leafs += leaf.area > 0 && leaf.area < SkyboxRoom::kMaxAreas && rooms.areas[std::size_t(leaf.area)];
++            std::printf("%s; %d of %zu leafs\n", SkyboxRoom::Describe(rooms).c_str(), leafs, map.leafs.size());
++        } catch (const std::exception& error) {
++            std::printf("%s\n", error.what());
++            return 1;
++        }
++    }
++    return 0;
++}
++
++int regression() {
++    for (auto* test : {testRooms, testReading, testAnswers, testSites}) {
++        try {
++            test();
++        } catch (const std::exception& e) {
++            std::printf("FAIL: an unexpected error: %s\n", e.what());
++            ++failures;
++        }
++    }
++    if (failures) {
++        std::printf("%d failure(s)\n", failures);
++        return 1;
++    }
++    std::printf("PASS skybox room\n");
++    return 0;
++}
++
++}  // namespace
++
++#ifndef SKYBOX_ROOM_IN_LUA
++int main(int argc, char** argv) { return argc > 1 ? describe(argc - 1, argv + 1) : regression(); }
++#endif

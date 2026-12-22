@@ -86,6 +86,23 @@ elseif mapSource == nil then
     print("[gmRTX-cl] The RTX fixes cannot read this map; their map features are off.")
 end
 
+-- The room of the map's 3D skybox stays out of the whole-map drawing (the native loader's ADR 0457). It hung in the sky
+-- over gm_construct and kept the midday sun off the ground. The binary module finds the room in the map's file. Before
+-- the map's first frame: Remix keeps what it has once seen. rtx_patch_hide_skybox_room 0 draws the room again.
+if RTX_FindSkyboxRoom then
+    local path = "maps/" .. game.GetMap() .. ".bsp"
+    local handle, said = file.Open(path, "rb", "GAME"), "cannot open " .. path
+    if handle then
+        local ok, found, text = pcall(RTX_FindSkyboxRoom, handle:Size(), function(offset, length)
+            handle:Seek(offset)
+            return handle:Read(length)
+        end)
+        handle:Close()
+        said = ok and text or found
+    end
+    print("[gmRTX-cl] " .. tostring(said))
+end
+
 -- Create debug ConVar here so it's available for DebugPrint
 local cv_debug = CreateClientConVar("rtx_rt_debug", "0", true, false, "Enable debug messages for RT States")
 

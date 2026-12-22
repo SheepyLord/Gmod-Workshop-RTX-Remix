@@ -761,6 +761,8 @@ function PANEL:BuildPhysicsPage()
  page.Subtabs={}
  local subs={{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}
  if mmdhl.BuildActiveSettings then subs[#subs+1]={'active',L'physics.subtab.active'} end
+ -- Bullet holes (damage_ui.lua, GitHub issue 41; experimental, off by default).
+ if mmdhl.BuildDamageSettings then subs[#subs+1]={'damage',L'physics.subtab.damage'} end
  -- The experimental fingers (anatomy_ui.lua, ADR 0436): a sub-tab shown only while mmdhl_experimental_fingers is 1 or
  -- one of its settings is on.
  local experimental=mmdhl.BuildExperimentalFingerSettings and mmdhl.ExperimentalFingersShown
@@ -792,11 +794,13 @@ function PANEL:ShowPhysicsSub(id)
  if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
  if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
  if id=='active' and not IsValid(page.Active) and mmdhl.BuildActiveSettings then page.Active=mmdhl.BuildActiveSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Active) end
+ if id=='damage' and not IsValid(page.Damage) and mmdhl.BuildDamageSettings then page.Damage=mmdhl.BuildDamageSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Damage) end
  if id=='fingers' and not IsValid(page.Fingers) and mmdhl.BuildExperimentalFingerSettings then page.Fingers=mmdhl.BuildExperimentalFingerSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Fingers) end
  for k,b in pairs(page.Subtabs) do b.Selected=k==id end
  if IsValid(page.Secondary) then page.Secondary:SetVisible(id=='secondary') end
  if IsValid(page.Ragdoll) then page.Ragdoll:SetVisible(id=='ragdoll') end
  if IsValid(page.Active) then page.Active:SetVisible(id=='active') end
+ if IsValid(page.Damage) then page.Damage:SetVisible(id=='damage') end
  if IsValid(page.Fingers) then page.Fingers:SetVisible(id=='fingers') end
  page:InvalidateLayout(true)
 end
@@ -1306,6 +1310,11 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
   if mmdhl.BuildActiveSettingsForm then
    local active=vgui.Create('DForm',panel) active:SetName(L'physics.subtab.active') active:SetExpanded(false) panel:AddItem(active)
    mmdhl.BuildActiveSettingsForm(active)
+  end
+  -- The bullet holes settings, the library sub-tab's rows (damage_ui.lua).
+  if mmdhl.BuildDamageSettingsForm then
+   local damage=vgui.Create('DForm',panel) damage:SetName(L'physics.subtab.damage') damage:SetExpanded(false) panel:AddItem(damage)
+   mmdhl.BuildDamageSettingsForm(damage)
   end
  end)
  -- The server's settings (server_settings.lua), in the category where Sandbox keeps its own.

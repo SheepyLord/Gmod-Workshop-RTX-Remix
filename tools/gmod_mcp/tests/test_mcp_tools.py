@@ -1,6 +1,7 @@
 """Tests of mcp_tools.py without a game: the tool list, argument checks, what another server refuses (server
 actions, cheats), the player's keys and chat there, the live add-on's paths, and the bridges' Lua compiling."""
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -9,6 +10,9 @@ from unittest import mock
 
 import mcp_protocol as proto
 import mcp_tools
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 try:
     import lupa

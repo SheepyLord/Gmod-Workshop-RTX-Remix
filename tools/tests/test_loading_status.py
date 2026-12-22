@@ -41,6 +41,9 @@ class LoadingStatusTests(unittest.TestCase):
     def test_the_companions_saved_language_for_the_menu(self):
         self.run_case('saved-language')
 
+    def test_an_empty_language_file_does_not_end_the_texts(self):
+        self.run_case('empty-language-file')
+
     def test_the_catalog_loads_without_compile_string(self):
         self.run_case('menu-compile')
 

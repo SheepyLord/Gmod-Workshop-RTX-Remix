@@ -256,6 +256,26 @@ class CheckRepoTests(unittest.TestCase):
                 mock.patch.dict(check_repo.os.environ, {'USERNAME': 'dev'}):
             self.assertEqual(check_repo._account_names(), set())
 
+    def test_a_tests_temporary_folders_are_not_left_to_temp(self):
+        # AGENTS.md rule 9. The gate points TEMP at out\tmp; a test run by its documented command has the system's.
+        refused = {
+            'tools/lib/tests/test_a.py': 'import tempfile\n\n\ndef f():\n    return tempfile.TemporaryDirectory(prefix="a-")\n',
+            'tools/lib/tests/test_b.py': 'from tempfile import mkdtemp\nprint(mkdtemp(),\n      mkdtemp())\n',
+            'loader/core/tests/helper.py': 'import tempfile\ntempfile.NamedTemporaryFile("w")\n',  # beside tests, not named test_
+            # Setting the default for a moment is not setting it for the file.
+            'tools/lib/tests/test_c.py': 'import tempfile\ndef f(): tempfile.tempdir = "x"\ntempfile.mkstemp()\n'}
+        passing = {
+            'tools/lib/tests/test_d.py': 'import tempfile\ntempfile.TemporaryDirectory(dir=SCRATCH)\ntempfile.mkdtemp(**options)\n',
+            'tools/lib/tests/test_e.py': 'import tempfile\ntempfile.tempdir = str(SCRATCH)\ntempfile.TemporaryDirectory()\n',
+            'tools/lib/tests/test_f.py': 'TEXT = "tempfile.TemporaryDirectory()"  # tempfile.mkdtemp()\n',
+            'tools/lib/tool.py': 'import tempfile\ntempfile.TemporaryDirectory()\n'}  # a tool's user chooses TEMP
+        docs = {f'{rel}.md': '' for rel in (*refused, *passing)}
+        found = self.problems({**refused, **passing, **docs})
+        self.assertEqual(sorted(p.split(': ')[0] for p in found),
+                         ['loader/core/tests/helper.py:2', 'tools/lib/tests/test_a.py:5', 'tools/lib/tests/test_b.py:2',
+                          'tools/lib/tests/test_b.py:3', 'tools/lib/tests/test_c.py:3'])
+        self.assertTrue(all('pass dir=' in p for p in found), found)
+
     def test_other_checkouts_inside_are_not_this_repos_files(self):
         # A worktree another session keeps in .claude/worktrees has its own .git file; its files are not
         # this checkout's (it had failed the checks of main with every script of its packages/).

@@ -8,6 +8,9 @@ from unittest import mock
 
 import mcp_modules
 
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
+
 
 class Names(unittest.TestCase):
     def test_command(self):

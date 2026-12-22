@@ -48,6 +48,9 @@ end
 
 function BBS.GetDamageTargetKind( entity )
 	if not IsValid( entity ) then return nil end
+	-- A Model Hotloader carrier has no mesh of its own to cut; the Hotloader tears its imported character's clothing
+	-- itself (GitHub issue 41 of the RTX package), so the add-on leaves it alone on the server and on clients.
+	if mmdhl and mmdhl.IsMMD and mmdhl.IsMMD( entity ) then return nil end
 	if entity:GetClass() == "prop_ragdoll" then return "ragdoll" end
 	if entity:IsPlayer() then return "player" end
 	if entity:IsNPC() or hook.Run( "BBS.IsLivingNPCTarget", entity ) == true then return "npc" end

@@ -233,6 +233,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Test: hold a plate over open ground (`ents.CreateClientProp`, `models/hunter/plates/plate4x4.mdl`) and look for its
   shadow. Fix: draw by the PAS, which holds no such room; the map also ran faster than stock (5.9 against 7.9 ms). On
   the x86-64 branch's engine only: "The PAS on the public branch's engine" below.
+- Since the package of 2026-12-22 the whole-map drawing leaves that room out itself (`rtx_patch_hide_skybox_room`,
+  repository ADR 0457), on both engines. Of 43 maps with a 3D skybox read then, only gm_construct_renovation and
+  gm_brmovie_complete also lay in their room's shadow, in part (rays to the sun from the spawn points).
 
 **Rooms that lightmaps lit by bounce are black** (CF, 2026-11-10)
 - A spawn hall, a stairwell and a tower had no fixture at all. Give them fittings with visible emissive panels, and
@@ -319,7 +322,7 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Since then the add-ons of CC, CR, TH, FA and OD take `pas` as the whole map where the game is `gmod_win64.exe` at the
   root (`MAIN_ENGINE` in the autorun). The add-ons before them that default to `pas` (BR, BM, CF, AG, OF, ST, MP, FK, BO,
   AH) still use the patch there. With the whole map drawn, the 3D skybox room shows as world geometry again: hide its
-  props, or use `pvs` where the map allows it.
+  props, or use `pvs` where the map allows it. (Not needed since the package of 2026-12-22, which leaves the room out.)
 
 **Every camera 30-40 % slower, the views without the change too** (L3, 2026-11-09)
 - A game was running on the same GPU (`nvidia-smi` listed it). A uniform slowdown across unrelated views is outside

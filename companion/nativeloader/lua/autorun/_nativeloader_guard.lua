@@ -675,6 +675,8 @@ lua/mmdhl/client_ragdolls.lua
 lua/mmdhl/collision_editor.lua
 lua/mmdhl/compat.lua
 lua/mmdhl/compatibility_policy.lua
+lua/mmdhl/damage.lua
+lua/mmdhl/damage_ui.lua
 lua/mmdhl/debug.lua
 lua/mmdhl/entity_editor.lua
 lua/mmdhl/faceposer.lua

@@ -9,9 +9,13 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fit_map_mod as F  # noqa: E402
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / "out" / "tmp")  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 DXGI = {"BC7": (98, 16), "BC5": (83, 16), "BC4": (80, 8)}
 KIND_INPUT = {"a": "diffuse_texture", "n": "normalmap_texture", "r": "reflectionroughness_texture",

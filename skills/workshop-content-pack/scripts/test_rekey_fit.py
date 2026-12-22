@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 import xxhash
 
@@ -18,6 +19,9 @@ import fit_mod  # noqa: E402
 import rekey_mod_hashes  # noqa: E402
 import vtf_hash as V  # noqa: E402
 from test_fit_map_mod import make_dds  # noqa: E402
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / "out" / "tmp")  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 
 def make_vtf(fmt, w, h, top, frames=1, flags=0, version=(7, 2)):

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -16,6 +17,9 @@ import retune_roughness as R  # noqa: E402
 from test_map_usage import VMT, bsp  # noqa: E402
 from test_rekey_fit import gma, h64, make_vtf  # noqa: E402
 from test_retune_roughness import LAYER, MAT, nvtt_present, read  # noqa: E402
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / "out" / "tmp")  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 RULES = {
     "skip_flags": ["translucent"],

@@ -27,7 +27,8 @@ before `menu` is set (the R24 review: `MENU_DLL` alone can be set by any realm's
 `test_former_rtx.cpp` (ADR 0188) checks which files count as the RTX package's former files; that originals' kept
 copies move into `native-loader/backup/former-rtx/<stamp>/` with an `index.json` while the rest stays; that adopted
 files move from the game only when unchanged, never mid-transaction and once; that nothing moves while
-`native-loader/lock` is held; that no other game runs from a scratch folder; and, through the real deployer
+`native-loader/lock` is held by a deployer of either kind (one that shares nothing, as the released loaders, and one
+that shares reading, as this module), while a program that only reads the file is none; and, through the real deployer
 (`nl::deploy::apply`, `nl::deploy::uninstall`), that after the archive the uninstall leaves the add-on and `lua/bin`
 paths empty, puts a Remix mod's original back and keeps the archived files, and that an earlier copy which was partly
 adopted, partly an original is gone after archive, release, a second deployment (the package's own copy, no longer
@@ -36,7 +37,10 @@ before the callbacks, and the adopted files only from `GMOD_MODULE_CLOSE`, witho
 
 `test_leftovers.cpp` (ADR 0206) checks, through the real deployer, that the loader counts as installed while `bin/win64/winmm.dll` is in the folder; that nothing happens without the loader's journal or without the RTX package in it (another package's journal stays); that with the loader gone `remove_leftovers` leaves no file of the package at its paths and removes the journal and the lock, puts the player's own Remix mod back, archives an earlier RTX installation's original and adopted files in `former-rtx`, moves the binary module the test holds mapped as an image (Windows refuses to delete it) to `native-loader/backup/in-use/<stamp>/` with an index and finishes the uninstall, returns the console setting the player had not changed since and marks the record; and that another deployment's lock leaves everything as it was, until it is free. It also checks `another_game`: a copy of Windows' `ping.exe` named the fixture's `gmod.exe` and started by the test
 (as the game starts its Chromium helpers) is not another game; one started through a `cmd.exe` that ends at once, so
-that it does not descend from the test, is. `test_module.cpp` adds that a server realm gets only `NativeLoaderLeftovers`, raw, acting for that state, the module's own folder and this process's `gmod.exe`, with no path from Lua.
+that it does not descend from the test, is. It gives both checks process lists of its own, so nothing that other programs start
+or end decides: a listed game that has ended since counts for neither (before 2026-12-21 it counted as another running game,
+the test failed now and then, and a removal could be refused for one of the game's own helpers), nor one in another folder; one
+that Windows does not let the test open counts for both; this game's own helper only for `another_game_running`. `test_module.cpp` adds that a server realm gets only `NativeLoaderLeftovers`, raw, acting for that state, the module's own folder and this process's `gmod.exe`, with no path from Lua.
 
 `test_addon_list.cpp` (ADR 0189) checks the add-on list writer against GMod's own file byte for byte (and the
 loader's reader of it), a missing list and one written on one line, refusals of other files, bad ids and links, and,

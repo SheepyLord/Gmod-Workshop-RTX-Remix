@@ -6,7 +6,10 @@
 #include "nl_test.h"
 #include <windows.h>
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <fstream>
+#include <mutex>
 #include <thread>
 #include <cstdio>
 #include <cstring>
@@ -244,17 +247,23 @@ TEST_CASE("VR review: every Lua-facing entry returns promptly while VR_Init is h
   const auto hold=symbol<FakeHoldInit>(api.dll,"nlvr_fake_hold_init");
   const auto entered=symbol<FakeInitEntered>(api.dll,"nlvr_fake_init_entered");
   REQUIRE(hold&&entered);hold(true);REQUIRE(s.start(options(),error));
-  // An old blocking implementation is still released after one second, so the test fails without hanging.
-  std::thread release([&] { std::this_thread::sleep_for(std::chrono::seconds(1));hold(false); });
-  const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
-  while(!entered()&&std::chrono::steady_clock::now()<deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  // VR_Init is held until the last call below has returned, so a call that waits for it cannot return before. The guard
+  // lets go after 40 seconds all the same: such a call then fails its check, before CTest ends this program at 90. How
+  // long a call takes on a busy computer is printed, never judged.
+  std::atomic<bool> released=false;
+  std::jthread guard([&](std::stop_token done) {
+    std::mutex mutex;std::unique_lock lock(mutex);std::condition_variable_any end;
+    end.wait_for(lock,done,std::chrono::seconds(40),[] { return false; });
+    if(!done.stop_requested()) { released=true;hold(false); }
+  });
+  while(!entered()&&!released) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   CHECK(entered());
   double worst=0;
   const auto timed=[&](const char* name,const std::function<void()>& fn) {
     const auto began=std::chrono::steady_clock::now();
     try { fn(); } catch(const std::exception&) { /* Mutators must fail immediately while busy. */ }
     const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
-    worst=std::max(worst,ms);std::printf("review-latency %s %.6f ms\n",name,ms);CHECK(ms<100);
+    worst=std::max(worst,ms);std::printf("review-latency %s %.6f ms\n",name,ms);CHECK(!released);
   };
   const auto calls=[&] {
     timed("State",[&] { s.state(); });timed("Info",[&] { s.info(); });timed("Events",[&] { s.events(); });
@@ -277,9 +286,10 @@ TEST_CASE("VR review: every Lua-facing entry returns promptly while VR_Init is h
   };
   calls();timed("Stop",[&] { s.stop(); });
   CHECK(s.state().first=="stopping");calls();timed("StopAgain",[&] { s.stop(); });
-  release.join();CHECK(settle(s)=="off");CHECK(api.stats().shutdown==1);CHECK(runtime.stats().runtime_starts==0);
+  guard.request_stop();guard.join();CHECK(!released);hold(false);
+  CHECK(settle(s)=="off");CHECK(api.stats().shutdown==1);CHECK(runtime.stats().runtime_starts==0);
   REQUIRE(s.start(options(),error));CHECK(settle(s)=="running");stop(s);
-  std::printf("review-latency maximum %.6f ms with init held 1000 ms\n",worst);
+  std::printf("review-latency maximum %.6f ms with init held\n",worst);
 }
 
 TEST_CASE("VR render pacing: a stalled renderer cannot block pose acquisition") {

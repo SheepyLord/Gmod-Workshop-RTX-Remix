@@ -6,7 +6,6 @@ and `gma`), and a small mod with a sub-layer and uncompressed DDS maps written b
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'
 python -I -m unittest discover -v -p "test_retune_roughness.py"
 ```
 
@@ -21,4 +20,4 @@ python -I -m unittest discover -v -p "test_retune_roughness.py"
 | `test_dry_run_and_refusals` | one material retuned, one skipped by rule, one unnamed, nothing written; an existing `--out` without `--force` or without a `mod.usda`, a missing source and a folder without `mod.usda` refused |
 | `test_run_writes_new_files_only` | with the NVTT exporter installed (skipped otherwise), with `--restore-grain`: the brick's roughness lands in 0.74-0.95, its normal is re-encoded, the sky and the unnamed material keep their bytes, and `--mod` is unchanged |
 
-Writes only temporary folders. Exit 0 when every test passes, 1 otherwise.
+Writes only temporary folders under the repo's `out\tmp`. Exit 0 when every test passes, 1 otherwise.

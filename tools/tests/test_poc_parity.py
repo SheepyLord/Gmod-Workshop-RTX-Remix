@@ -54,10 +54,12 @@ class PrepareRestoreTests(unittest.TestCase):
         values.update(changes)
         return SimpleNamespace(**values)
 
-    def prepare(self, **changes):
-        # A Workshop folder that does not exist: no test may open the real one.
+    def prepare(self, free=1 << 40, **changes):
+        # A Workshop folder that does not exist: no test may open the real one. A drive with `free` bytes left: how
+        # full this repository's own drive is (other checkouts build on it) is no part of these tests.
         with mock.patch.object(pp, 'game_running', return_value=False), \
-                mock.patch.object(pp, 'WORKSHOP', self.root.parent / 'no-workshop'):
+                mock.patch.object(pp, 'WORKSHOP', self.root.parent / 'no-workshop'), \
+                mock.patch.object(pp.shutil, 'disk_usage', return_value=SimpleNamespace(free=free)):
             return pp.prepare(self.args(**changes))
 
     def restore(self):
@@ -100,6 +102,22 @@ class PrepareRestoreTests(unittest.TestCase):
         self.assertFalse((self.root / 'garrysmod/lua/bin/gmcl_x_win64.dll').exists())
         self.assertFalse((self.root / 'garrysmod/saves/my save.gms').exists())
         self.assertTrue((self.evidence / 'parity-restored.json').exists())
+
+    def test_a_drive_the_copies_would_fill_is_refused(self):
+        # The copies must leave 20 GiB free: with one byte less prepare refuses, and the PoC is as it was.
+        mod = self.reference / 'rtx-remix/mods/house/mod.usda'
+        mod.parent.mkdir(parents=True)
+        mod.write_bytes(b'#usda 1.0 of the reference')
+        for changes, needed in ((dict(native=['garrysmod/lua/bin/gmcl_x_win64.dll']), 0), (dict(mods=True), mod.stat().st_size)):
+            enough, poc = (20 << 30) + needed, sorted(self.root.rglob('*'))
+            with self.subTest(needed=needed):
+                with self.assertRaisesRegex(pp.Failure, 'kept spare'):
+                    self.prepare(free=enough - 1, **changes)
+                self.assertEqual(sorted(self.root.rglob('*')), poc)
+                (self.evidence / 'parity.json').unlink()  # what the refused session left: it names nothing to restore
+                self.assertEqual(len(self.prepare(free=enough, **changes)['created']), 1)
+                self.restore()
+                (self.evidence / 'parity-restored.json').unlink()
 
     def write_state(self, created, replaced=()):
         self.evidence.mkdir(parents=True, exist_ok=True)

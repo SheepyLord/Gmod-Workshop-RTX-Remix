@@ -5,7 +5,9 @@ Unit tests for [`publish_workshop.py`](../publish_workshop.py.md).
 - They build two small, valid packages under `out\tmp`, and point the state folder there too.
 - The upload step is replaced by a recorder, so `gmpublish` never runs and nothing reaches the
   Workshop.
-- The hook tests use a throwaway `git init` repository under `out\tmp`.
+- The hook tests use a throwaway `git init` repository under `out\tmp`, and so do the tests of a build here (`PublishTests`,
+  one for the class): `publish()` compares the checkout's commit and packaging inputs before and after a build, so on this
+  checkout a commit or an edit under `packages/` while the tests ran failed whichever test was building (2026-12-21).
 - Publisher preflight tests use synthetic bytes with the reviewed instruction window, mocked real
   API initialization and mocked child processes. They never initialize Steam or run an upload.
 
@@ -32,7 +34,7 @@ cd tools; python -m unittest tests.test_publish_workshop
 | `ChangeNoteTests` (ADR 0222) | `new_entries`: added and reworded entries of `[Unreleased]` with their `###` headings, in order, never a released section's; `entry_markup` and `change_notes`: wrapped lines joined, nested bullets kept, bold, web links as `[url]`, repository links as their text, code marks dropped, dashes, quotes, arrows, degrees and accents in ASCII; no entries leave the header alone; a long changelog is split within the limit with every entry once and whole and each heading with its first entry; an entry longer than a note is cut after sentences and nothing is lost; more than `MAX_NOTES` notes end with the CHANGELOG URL; `update_entries` in a throwaway repository: every entry since the record's commit, and without a usable record (none, another item's, a commit the clone lacks) what the commit added over its parent, with a log line |
 | config errors | a bad item id, a part with neither or both sources, an unknown builder |
 | this machine's gmpublish comes from local.json | ADR 0422: `load_config(path, local)` takes `gmpublish` (and nothing else) from a `local.json`, only when given one (an upload); a malformed or non-object file is refused |
-| the fingerprint ignores unpacked inputs and the working folder | a part read from `out/inputs` does not change the fingerprint when its file appears there, nor when the script runs from another folder; an absolute path elsewhere still does |
+| the fingerprint ignores unpacked inputs and the working folder | a part read from `out/inputs` does not change the fingerprint when its file appears there, nor does any relative path when the script runs from another folder; an absolute path elsewhere does, and so do an edit of a packaging input and its commit |
 | one publish at a time and no lock left behind | R3-005: a second handle cannot take the lock; once released it can; a process that ends holding it leaves it free; the file stays |
 | a push publishes from the checkout of the pushed commit | R3-004: in a repository with a worktree on another branch, `checkout_at` finds each commit in the checkout that has it, and nothing for a commit checked out nowhere |
 | install, refuse foreign and uninstall | all four hooks (`post-commit`, `post-merge`, `post-checkout`, `pre-push`) carry the marker and LF line endings and run Git LFS's step of the same name; post-commit, post-merge and pre-push run the publisher with `--commit`, never `--from-ci` (ADR 0108); a foreign hook is refused unless forced; uninstall removes only ours |

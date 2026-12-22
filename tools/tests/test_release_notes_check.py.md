@@ -28,5 +28,5 @@ python -m unittest discover -s tests -p "test_release_notes_check.py"
 
 ## Side effects
 
-Temporary notes files in a temporary folder, which `tools\test.ps1` points at `out\tmp`. They are removed after each
+Temporary notes files in a folder under the repo's `out\tmp`, whatever `TEMP` says. They are removed after each
 test. Exit code 0 when every test passes.

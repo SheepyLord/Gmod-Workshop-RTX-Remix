@@ -78,7 +78,7 @@ TEST_CASE("package: a .gma package loads and its files can be read") {
     CHECK_THROWS_AS(package.contents->read("native/payload/config/rtx.conf", 3), nl::gma::FormatError);
     CHECK_THROWS_AS(package.contents->read("native/nothing", 1024), nl::package::Error);
   }
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: a development folder with the same layout loads") {
@@ -89,7 +89,7 @@ TEST_CASE("package: a development folder with the same layout loads") {
   CHECK(package.contents->read("native/payload/runtime/d3d9.dll", 1024) == "MZ-not-a-dll");
   CHECK_THROWS_AS(package.contents->read("native/payload/runtime/d3d9.dll", 2), nl::package::Error);
   package.contents.reset();
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: archives without a manifest or with a wrong one are refused") {
@@ -106,7 +106,7 @@ TEST_CASE("package: archives without a manifest or with a wrong one are refused"
   unlisted.push_back({"native/payload/runtime/sneaky.dll", "x"});
   CHECK_THROWS_AS(nl::package::load(nl::package::open_archive(write_gma(dir, "unlisted.gma", with_manifest(unlisted, manifest)))),
                   nl::manifest::Error);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 namespace {
@@ -152,7 +152,7 @@ TEST_CASE("package: extract streams the wanted files from an archive and from a 
   }
   const auto package = nl::package::load(nl::package::open_archive(dir / "runtime.gma"));
   CHECK(package.manifest_sha256.size() == 64);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: folders containing junctions are refused") {
@@ -168,7 +168,7 @@ TEST_CASE("package: folders containing junctions are refused") {
   } else {
     std::printf("  (skipped: could not create a junction)\n");
   }
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: ordinary unprefixed long folder and archive paths support indexing, reading and extraction") {
@@ -207,7 +207,7 @@ TEST_CASE("package: reads and extraction keep the indexed archive across a Works
   CHECK(sink.got["version.txt"] == "first");
   CHECK(nl::package::open_archive(file)->read("version.txt", 32) == "later");
   indexed.reset();
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: directory-only trees obey separate visit and depth bounds") {
@@ -222,7 +222,7 @@ TEST_CASE("package: directory-only trees obey separate visit and depth bounds") 
   fs::create_directories(dir / "a" / "child" / "leaf");
   CHECK(error({8, 2}).find("depth limit") != std::string::npos);
   CHECK(error({5, 3}).empty());
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("package: a folder entry changed since enumeration is refused by both readers") {
@@ -234,5 +234,5 @@ TEST_CASE("package: a folder entry changed since enumeration is refused by both 
   Collect output;
   CHECK_THROWS_AS(package->extract({"file.txt"}, output), nl::package::Error);
   CHECK(output.got.empty());
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

@@ -37,7 +37,8 @@ The manual export call is refused for its process id (exit code `0x4E4C0000 + 2`
 `exit observer ready` note fails, with the loader log, which names a refusal's reason.
 First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` (winmm) or
 `WSAGetLastError` (wsock32). It must exit 0 with no loader files written.
-Exit 0 on success; nonzero on an assertion, timeout or OS error. Run via CTest normally.
+Exit 0 on success; nonzero on an assertion, timeout or OS error. The time limits end a hang and measure
+nothing, and everything runs at normal priority ([busy_computer.py](busy_computer.py.md)). Run via CTest normally.
 
 The main-route synthetic executable can seed an unrelated WER flag before loading its launcher.
 The parent reads the held process's flags to check an enabled start, disabled configuration

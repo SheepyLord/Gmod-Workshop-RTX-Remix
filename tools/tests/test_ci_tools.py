@@ -311,6 +311,10 @@ class CiToolTests(unittest.TestCase):
                 # And rigid-hardware's before the twenty-sixth (ADR 0454).
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), 'e3480b603c39a57c2036cfbfa421c019aeb21745')
+            if Path(patch).name == 'skybox-room.patch':
+                # And lua-safety's before the twenty-seventh (ADR 0457).
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), '55a535c4572a5e96b1a915d03b3bd1ccdf29060d')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

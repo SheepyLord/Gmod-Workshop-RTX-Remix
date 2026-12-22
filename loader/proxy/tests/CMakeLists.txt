@@ -1,3 +1,5 @@
+# The time limits in this file end a test that hangs, and judge nothing: beside other builds these tests took ten times their
+# usual time and met the shorter limits that stood here (busy_computer.py, docs/TESTING.md).
 add_executable(nl_backend_tests ../../tests/test_main.cpp test_backend.cpp)
 target_include_directories(nl_backend_tests PRIVATE ../../tests)
 target_link_libraries(nl_backend_tests PRIVATE nl_proxy_logic nl_core nl_build_options)
@@ -93,14 +95,14 @@ add_dependencies(nl_proxy_tests nl_winmm nl_wsock32 nl_winmm_before_claim nl_pro
   nl_main_launcher_missing nl_main_launcher_external nl_late_launcher nl_other_winmm nl_fallback_host nl_winmm_no_notification)
 add_test(NAME nl_proxy_tests COMMAND nl_proxy_tests "--skip=bootstrap fallback:")
 add_test(NAME nl_proxy_fallbacks COMMAND nl_proxy_tests "bootstrap fallback:")
-set_tests_properties(nl_proxy_tests nl_proxy_fallbacks PROPERTIES TIMEOUT 120)
+set_tests_properties(nl_proxy_tests nl_proxy_fallbacks PROPERTIES TIMEOUT 600)
 add_test(NAME nl_proxy_generated_exports
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../generate_exports.py" --name all --check)
 find_program(NL_POWERSHELL NAMES pwsh powershell REQUIRED)
 add_test(NAME nl_proxy_installer
   COMMAND "${NL_POWERSHELL}" -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/install_tests.ps1"
     -Repo "${PROJECT_SOURCE_DIR}" -Config "$<CONFIG>")
-set_tests_properties(nl_proxy_installer PROPERTIES TIMEOUT 60)
+set_tests_properties(nl_proxy_installer PROPERTIES TIMEOUT 300)
 add_test(NAME nl_proxy_kernel32_imports
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/check_imports.py" "$<TARGET_FILE:nl_winmm>"
     "$<TARGET_FILE:nl_wsock32>")
@@ -108,19 +110,19 @@ add_test(NAME nl_telemetry_integration
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_integration.py"
     --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>" --nlctl "$<TARGET_FILE:nlctl>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/telemetry-$<CONFIG>")
-set_tests_properties(nl_telemetry_integration PROPERTIES TIMEOUT 90)
+set_tests_properties(nl_telemetry_integration PROPERTIES TIMEOUT 600)
 add_test(NAME nl_exit_observer_integration
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/observer_integration.py"
     --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/observer-$<CONFIG>")
-set_tests_properties(nl_exit_observer_integration PROPERTIES TIMEOUT 180)
+set_tests_properties(nl_exit_observer_integration PROPERTIES TIMEOUT 1200)
 # The main branches' layout (ADR 0308): the observer runs from the loader's wsock32.dll and watches gmod_win64.exe.
 add_test(NAME nl_exit_observer_integration_main
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/observer_integration.py"
     --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>"
     --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root --check-image-folders
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/observer-main-$<CONFIG>")
-set_tests_properties(nl_exit_observer_integration_main PROPERTIES TIMEOUT 180)
+set_tests_properties(nl_exit_observer_integration_main PROPERTIES TIMEOUT 1200)
 
 add_library(nl_m4_static SHARED fixture_static.cpp)
 add_library(nl_m4_delay SHARED fixture_delay.cpp)
@@ -139,7 +141,7 @@ add_test(NAME nl_activation_integration
     --repo "${PROJECT_SOURCE_DIR}" --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>"
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m4-activation-$<CONFIG>" --config "$<CONFIG>")
-set_tests_properties(nl_activation_integration PROPERTIES TIMEOUT 240)
+set_tests_properties(nl_activation_integration PROPERTIES TIMEOUT 1200)
 # The same runs in the main branches' layout (ADR 0308): gmod_win64.exe in the game folder, launcher.dll and
 # the loader's wsock32.dll in bin\win64, start-up at LauncherMain.
 add_test(NAME nl_activation_integration_main
@@ -148,7 +150,7 @@ add_test(NAME nl_activation_integration_main
     --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m4-activation-main-$<CONFIG>" --config "$<CONFIG>")
-set_tests_properties(nl_activation_integration_main PROPERTIES TIMEOUT 240)
+set_tests_properties(nl_activation_integration_main PROPERTIES TIMEOUT 1200)
 
 # M5: a fake engine.dll whose marker a patch set rewrites, a stdshader_dx6.dll to override, and a
 # filesystem_stdio.dll that lists folders the way GMod mounts add-ons (ADR 0013).
@@ -178,7 +180,7 @@ target_link_libraries(nl_recipe_watcher_tests PRIVATE nl_core nl_build_options)
 target_compile_definitions(nl_recipe_watcher_tests PRIVATE NL_TEST_HOOKS NL_ENGINE_FIXTURE_PATH="$<TARGET_FILE:nl_m5_engine>")
 add_dependencies(nl_recipe_watcher_tests nl_m5_engine)
 add_test(NAME nl_recipe_watcher COMMAND nl_recipe_watcher_tests)
-set_tests_properties(nl_recipe_watcher PROPERTIES TIMEOUT 30)
+set_tests_properties(nl_recipe_watcher PROPERTIES TIMEOUT 120)
 # ADR 0024: a lua_shared.dll that loads binary modules as GMod's does, and a module whose static import
 # (its runtime) lives only in garrysmod\lua\bin.
 add_library(nl_dep_runtime SHARED fixture_dep_runtime.cpp)
@@ -197,7 +199,7 @@ add_test(NAME nl_session_integration
     --repo "${PROJECT_SOURCE_DIR}" --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>"
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m5-session-$<CONFIG>" --config "$<CONFIG>")
-set_tests_properties(nl_session_integration PROPERTIES TIMEOUT 240)
+set_tests_properties(nl_session_integration PROPERTIES TIMEOUT 600)
 # The main branches' layout (ADR 0308): the same session work started from LauncherMain.
 add_test(NAME nl_session_integration_main
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/session_integration.py"
@@ -205,7 +207,7 @@ add_test(NAME nl_session_integration_main
     --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m5-session-main-$<CONFIG>" --config "$<CONFIG>")
-set_tests_properties(nl_session_integration_main PROPERTIES TIMEOUT 240)
+set_tests_properties(nl_session_integration_main PROPERTIES TIMEOUT 600)
 
 foreach(layout IN ITEMS bin main)
   if(layout STREQUAL "main")
@@ -217,14 +219,14 @@ foreach(layout IN ITEMS bin main)
     COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/signed_recipes.py" ${route}
       --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
       --nlctl "$<TARGET_FILE:nlctl>" --early-runtime "$<TARGET_FILE:nl_m4_early_runtime>" --scratch "${PROJECT_SOURCE_DIR}/out/tmp/signed-${layout}")
-  set_tests_properties(nl_signed_recipes_${layout} PROPERTIES TIMEOUT 180)
+  set_tests_properties(nl_signed_recipes_${layout} PROPERTIES TIMEOUT 1200)
   add_test(NAME nl_account_subscriptions_${layout}
     COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/account_subscriptions.py" ${route}
       --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl_test>"
       --shipped-cli "$<TARGET_FILE:nlctl>" --shipped-winmm "$<TARGET_FILE:nl_winmm>" --shipped-wsock32 "$<TARGET_FILE:nl_wsock32>"
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/account-${layout}")
   # Each test deliberately holds a game open while the second host inspects running processes.
-  set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 480 RUN_SERIAL TRUE)
+  set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
   if(layout STREQUAL "main")
     set(update_route --host "$<TARGET_FILE:nl_main_host>" --launcher "$<TARGET_FILE:nl_main_launcher>")
   else()
@@ -234,14 +236,14 @@ foreach(layout IN ITEMS bin main)
     ${update_route} --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --old "$<TARGET_FILE_DIR:nl_winmm_signed_test>"
     --new "$<TARGET_FILE_DIR:nl_winmm_update_fixture>" --nlctl "$<TARGET_FILE:nlctl_test>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/update-${layout}")
-  set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 480)
+  set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 1200)
 endforeach()
 
 add_test(NAME nl_running_game_claims
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/running_game_claims.py"
     --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>" --launcher "$<TARGET_FILE:nl_main_launcher>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/claims")
-set_tests_properties(nl_running_game_claims PROPERTIES TIMEOUT 120)
+set_tests_properties(nl_running_game_claims PROPERTIES TIMEOUT 600)
 foreach(layout IN ITEMS bin main)
   if(layout STREQUAL "bin")
     set(route --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>")
@@ -252,14 +254,14 @@ foreach(layout IN ITEMS bin main)
     COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/accelerator_grant.py" ${route}
       --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/accelerator-${layout}")
-  set_tests_properties(nl_accelerator_grant_${layout} PROPERTIES TIMEOUT 120)
+  set_tests_properties(nl_accelerator_grant_${layout} PROPERTIES TIMEOUT 600)
   # The same start through the shipping proxy, its status.json (with the registered capabilities) run through the
   # add-on's real autorun under LuaJIT (review finding I-2). Skipped (77) where LuaJIT is not installed.
   add_test(NAME nl_accelerator_grant_lua_${layout}
     COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/accelerator_grant.py" ${route} --integrated
       --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/accelerator-lua-${layout}")
-  set_tests_properties(nl_accelerator_grant_lua_${layout} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  set_tests_properties(nl_accelerator_grant_lua_${layout} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 endforeach()
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.

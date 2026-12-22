@@ -21,11 +21,13 @@ bool below(std::string_view folded, std::string_view prefix) {
 }
 
 // The deployer's exclusive handle on native-loader/lock (deploy.cpp's Lock): no deployment runs while it is held.
+// A program that only reads the file, such as a virus scanner in the moment after the last deployment closed it, is
+// not taken for a deployment (kLockSharing).
 class Lock {
  public:
   explicit Lock(const std::filesystem::path& file)
-      : handle_(CreateFileW(fs::long_path(file).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                            FILE_ATTRIBUTE_NORMAL, nullptr)),
+      : handle_(CreateFileW(fs::long_path(file).c_str(), GENERIC_READ | GENERIC_WRITE, kLockSharing, nullptr,
+                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr)),
         error_(handle_ == INVALID_HANDLE_VALUE ? GetLastError() : 0) {}
   ~Lock() {
     if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
@@ -193,21 +195,39 @@ Archived set_aside_in_use(const std::filesystem::path& root, const std::vector<j
   return move_all(root, moves, stamp, std::move(out), kHeld);
 }
 
-bool another_game_running(const std::filesystem::path& root) {
+std::optional<ProcessList> list_processes() {
   const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) return true;  // cannot tell: assume one does
-  const DWORD self = GetCurrentProcessId();
-  DWORD parent = 0;
-  std::vector<DWORD> games;
+  if (snapshot == INVALID_HANDLE_VALUE) return std::nullopt;
+  ProcessList listed;
   PROCESSENTRY32W entry{};
   entry.dwSize = sizeof(entry);
   for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-    if (entry.th32ProcessID == self) parent = entry.th32ParentProcessID;
-    else if (game::is_game_process_name(entry.szExeFile)) games.push_back(entry.th32ProcessID);
+    listed.parents[entry.th32ProcessID] = entry.th32ParentProcessID;
+    if (game::is_game_process_name(entry.szExeFile)) listed.games.push_back(entry.th32ProcessID);
   }
   CloseHandle(snapshot);
-  for (const DWORD pid : games) {
-    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  return listed;
+}
+
+void* open_listed(unsigned long pid, bool& ended) {
+  const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  ended = !process && GetLastError() == ERROR_INVALID_PARAMETER;  // no process has this id any more
+  return process;
+}
+
+bool another_game_running(const std::filesystem::path& root) {
+  const auto listed = list_processes();
+  return !listed || another_game_running(root, *listed);  // cannot tell: assume one does
+}
+
+bool another_game_running(const std::filesystem::path& root, const ProcessList& listed) {
+  const DWORD self = GetCurrentProcessId();
+  const auto parent = listed.parents.find(self);
+  for (const DWORD pid : listed.games) {
+    if (pid == self) continue;
+    bool ended = false;
+    const HANDLE process = open_listed(pid, ended);
+    if (ended) continue;
     if (!process) return true;  // a game whose folder cannot be read may be this one
     wchar_t path[32768];
     DWORD size = static_cast<DWORD>(std::size(path));
@@ -219,7 +239,7 @@ bool another_game_running(const std::filesystem::path& root) {
     // gmod.exe of the game folder counts too, as the main branches' 32-bit game: not when it is this game's
     // own parent, the x86-64 branch's launcher.
     if (game::layout_of_image(root, image) != game::Layout::none) return true;
-    if (game::is_root_gmod(root, image) && pid != parent) return true;
+    if (game::is_root_gmod(root, image) && !(parent != listed.parents.end() && parent->second == pid)) return true;
   }
   return false;
 }

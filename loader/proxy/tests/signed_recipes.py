@@ -9,6 +9,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -16,7 +19,7 @@ def write_json(path, value):
 
 
 def run(argv, **kwargs):
-    return subprocess.run(list(map(str, argv)), check=True, capture_output=True, timeout=50,
+    return subprocess.run(list(map(str, argv)), check=True, capture_output=True, timeout=PATIENCE,
                           creationflags=subprocess.CREATE_NO_WINDOW, **kwargs)
 
 
@@ -31,6 +34,7 @@ def main():
     parser.add_argument('--early-runtime', required=True, type=Path)
     parser.add_argument('--launcher', type=Path)
     args = parser.parse_args()
+    keep_normal_priority()
     args.scratch.mkdir(parents=True, exist_ok=True)
     assert args.scratch.resolve().is_relative_to(args.repo / 'out')
     sys.path.insert(0, str(args.repo / 'tools'))

@@ -40,11 +40,11 @@ void wsock32_lines(char* lines, std::size_t capacity) {
 
 // With NL_TEST_AWAIT_LOG=1: a loader that refused its route writes the reason from a thread, which Windows
 // starts once the loader lock is free. The test reads the log after this process ends, so give that thread
-// its moment: until the log has something in it, ten seconds at most.
+// its moment: until the log has something in it. The count only ends the wait for a log that never comes.
 void await_log(const wchar_t* path) {
   wchar_t wanted[4]{};
   if (GetEnvironmentVariableW(L"NL_TEST_AWAIT_LOG", wanted, 4) != 1 || wanted[0] != L'1') return;
-  for (int i = 0; i < 1000; ++i) {
+  for (int i = 0; i < 6000; ++i) {
     WIN32_FILE_ATTRIBUTE_DATA data{};
     if (GetFileAttributesExW(path, GetFileExInfoStandard, &data) && (data.nFileSizeLow || data.nFileSizeHigh)) return;
     Sleep(10);
@@ -68,7 +68,7 @@ int host_main(int argc, wchar_t** argv, const char* marker_lines) {
     const HANDLE ready = CreateFileW(argv[2], GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (ready == INVALID_HANDLE_VALUE) return 13;
     CloseHandle(ready);
-    Sleep(60000);
+    Sleep(600000);  // the test ends this game; the time only ends one whose test is gone
     return 0;
   }
   const auto stamp = (static_cast<unsigned long long>(time.dwHighDateTime) << 32) | time.dwLowDateTime;

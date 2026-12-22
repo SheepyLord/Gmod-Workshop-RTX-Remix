@@ -41,7 +41,8 @@ std::string menu_source() {
 
 void write(const fs::path& path, const std::string& bytes) {
   fs::create_directories(path.parent_path());
-  std::ofstream(path, std::ios::binary) << bytes;
+  std::ofstream file(fs::path(nl::fs::long_path(path)), std::ios::binary);  // also in a checkout with a long path
+  if (!(file << bytes) || !file.flush()) throw std::runtime_error("cannot write a fixture");
 }
 
 struct Setup {
@@ -324,7 +325,7 @@ TEST_CASE("presentation: prepare redirects only a matching deployed Workshop sou
     CHECK(nl::gma::verify(display).ok());
   }
   CHECK(p::prepare(f.root, f.generation).notes.empty());
-  fs::remove_all(f.folder);
+  nl::test::remove_scratch(f.folder);
 }
 
 TEST_CASE("presentation: unrecognized sources and mismatched deployed identities keep original behavior") {
@@ -340,7 +341,7 @@ TEST_CASE("presentation: unrecognized sources and mismatched deployed identities
   CHECK(p::prepare(f.root, f.generation).redirects.empty());
   f.generation.packages[0].location = "workshop/content/4000/3829070317/native.gma";
   CHECK(p::prepare(f.root, f.generation).redirects.empty());
-  fs::remove_all(f.folder);
+  nl::test::remove_scratch(f.folder);
 }
 
 TEST_CASE("presentation: changed menu source leaves the depot and archive behavior intact") {
@@ -350,7 +351,7 @@ TEST_CASE("presentation: changed menu source leaves the depot and archive behavi
   REQUIRE(prepared.redirects.size() == 1);
   CHECK(!prepared.notes.empty());
   CHECK(nl::fs::read_file(nl::fs::join(f.root, kMenu), 65536) == "new menu implementation");
-  fs::remove_all(f.folder);
+  nl::test::remove_scratch(f.folder);
 }
 
 TEST_CASE("presentation: modified content-addressed caches are preserved and refused") {
@@ -362,5 +363,5 @@ TEST_CASE("presentation: modified content-addressed caches are preserved and ref
   CHECK(next.redirects.empty());
   CHECK(!next.notes.empty());
   CHECK(nl::fs::read_file(first.redirects[0].replacement, 65536) == "user edit");
-  fs::remove_all(f.folder);
+  nl::test::remove_scratch(f.folder);
 }

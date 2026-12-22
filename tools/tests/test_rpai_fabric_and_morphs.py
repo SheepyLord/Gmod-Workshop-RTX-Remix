@@ -16,6 +16,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 SKILL = REPO / 'skills' / 'mmd-remix-pbr'
 sys.path.insert(0, str(SKILL / 'tool'))
 from rpai import __version__, cli, config  # noqa: E402
@@ -112,7 +114,7 @@ def synthetic_pmx():
 
 class TempFolder(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
         self.root = Path(self.tmp.name)
         self.pmx = self.root / 'model.pmx'
         self.pmx.write_bytes(synthetic_pmx())

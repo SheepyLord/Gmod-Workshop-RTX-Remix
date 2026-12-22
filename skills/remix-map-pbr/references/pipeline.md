@@ -357,7 +357,8 @@ the entities in the player's PVS (from a typical spot in Modern House a fifth of
   1`, then `RTX_SyncPatches()`: every PVS lookup returns the PAS row `vvis` stores beside it, for the server too),
   `pvs`. On the public and dev branches' engine (`gmod_win64.exe` at the root) the add-ons take `pas` as `all`: the user
   reported that it culled too much on gm_concretecity there (2026-12-11; the cause was not looked for). So a room of the
-  3D skybox shows there as a miniature unless its props are hidden.
+  3D skybox showed there as a miniature unless its props were hidden, until the package of 2026-12-22, which leaves the
+  room out itself (`rtx_patch_hide_skybox_room`).
 - **`<prefix>_cull 1`**: both frustum patches to 0, ten seconds after the map's entities exist, so the props around the
   spawn are in the scene. Remix's object anti-culling keeps a static prop once seen; a prop not yet seen casts no
   shadow, and moving or skinned ones are never kept.

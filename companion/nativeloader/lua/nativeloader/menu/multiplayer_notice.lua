@@ -36,7 +36,9 @@ local catalog
 local function chosenLanguage()
     local chosen = GetConVar("nativeloader_language")
     if chosen then return chosen:GetString(), "nativeloader_language" end
-    local saved = file and isfunction(file.Read) and file.Read("nativeloader_companion/language.txt", "DATA")
+    local saved = file and isfunction(file.Read)
+        and not (isfunction(file.Size) and file.Size("nativeloader_companion/language.txt", "DATA") == 0)  -- GMod's menu raises an error for an empty file
+        and file.Read("nativeloader_companion/language.txt", "DATA")
     if isstring(saved) and #saved <= 16 and saved:match("^[%w%-]+$") then return saved, "nativeloader_language (saved)" end
     return "", nil
 end

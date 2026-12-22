@@ -52,7 +52,7 @@ TEST_CASE("discovery: the Workshop folder comes from the game's own library") {
   REQUIRE(env.workshop_content.has_value());
   CHECK(fs::equivalent(*env.workshop_content, lib.content));
   CHECK(env.disabled_workshop.count("222") == 1);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: outside steamapps, Steam's libraryfolders.vdf finds the library") {
@@ -70,7 +70,7 @@ TEST_CASE("discovery: outside steamapps, Steam's libraryfolders.vdf finds the li
   REQUIRE(env.workshop_content.has_value());
   CHECK(fs::equivalent(*env.workshop_content, lib.content));
   CHECK(!nl::discovery::environment_for(elsewhere, dir / "no-steam").workshop_content.has_value());
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: one candidate per allowlisted entry, in precedence order") {
@@ -111,7 +111,7 @@ TEST_CASE("discovery: one candidate per allowlisted entry, in precedence order")
   CHECK(candidates[11].unsubscribed);
   CHECK(!candidates[11].disabled_by_user);
   for (std::size_t i = 6; i < 11; ++i) CHECK(!candidates[i].unsubscribed);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: only an item Steam lists nowhere, with its folder gone, counts as unsubscribed (ADR 0025)") {
@@ -144,7 +144,7 @@ TEST_CASE("discovery: only an item Steam lists nowhere, with its folder gone, co
   touch(acf, R"("SomethingElse" { })");  // no AppWorkshop section: not Steam's Workshop record
   c = nl::discovery::discover(config, env);
   CHECK(!c[3].unsubscribed);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: subscribedby names an account only with a non-zero account id (ADR 0111)") {
@@ -224,7 +224,7 @@ TEST_CASE("discovery: subscribed items holding a package are content-only candid
   c = nl::discovery::discover(config, env);
   REQUIRE(c.size() == 1);
   CHECK(c[0].label == "111");
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: installed is not subscribed; only a subscription brings content (ADR 0111)") {
@@ -297,7 +297,7 @@ TEST_CASE("discovery: installed is not subscribed; only a subscription brings co
     CHECK(c[2].label == "2006" && c[2].unsubscribed == record_lists_nothing);
     if (!record_lists_nothing) CHECK(c[2].problem.find("not installed") != std::string::npos);
   }
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: local and dev locations are absolute even for a relative game root") {
@@ -320,12 +320,12 @@ TEST_CASE("discovery: local and dev locations are absolute even for a relative g
     CHECK(candidate.location == candidate.location.lexically_normal());
   }
   CHECK(fs::equivalent(candidates[1].location, lib.game / "garrysmod" / "addons" / "local.gma"));
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("discovery: nothing allowlisted means nothing discovered") {
   const auto dir = nl::test::scratch_dir("discovery_empty");
   const FakeLibrary lib(dir);
   CHECK(nl::discovery::discover(nl::config::Config{}, nl::discovery::environment_for(lib.game, dir / "no-steam")).empty());
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

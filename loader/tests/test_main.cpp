@@ -16,6 +16,16 @@ namespace nl::test {
 
 namespace {
 int g_case_failures = 0;
+
+std::filesystem::path program_folder() {
+  wchar_t exe[32768]{};
+  const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+  if (length == 0 || length >= std::size(exe)) throw std::runtime_error("cannot locate the test executable");
+  return std::filesystem::path(exe).parent_path();
+}
+
+// The longest program folder from which every case has passed (docs/TESTING.md, "A checkout with a long path").
+constexpr std::size_t kLongestFolder = 116;
 }  // namespace
 
 std::vector<Case>& registry() {
@@ -24,13 +34,21 @@ std::vector<Case>& registry() {
 }
 
 std::filesystem::path scratch_dir(std::string_view name) {
-  wchar_t exe[32768]{};
-  const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
-  if (length == 0 || length >= std::size(exe)) throw std::runtime_error("cannot locate the test executable");
-  const auto dir = std::filesystem::path(exe).parent_path() / "scratch" / std::string(name);
-  std::filesystem::remove_all(dir);
+  const auto dir = program_folder() / "scratch" / std::string(name);
+  remove_scratch(dir);
   std::filesystem::create_directories(dir);
   return dir;
+}
+
+void remove_scratch(const std::filesystem::path& dir) {
+  const std::filesystem::path extended(L"\\\\?\\" + std::filesystem::absolute(dir).lexically_normal().native());
+  std::error_code error;
+  for (unsigned i = 0; i < 200; ++i) {
+    std::filesystem::remove_all(extended, error);
+    if (!error) return;
+    Sleep(50);
+  }
+  throw std::filesystem::filesystem_error("scratch folder not removed", dir, error);
 }
 
 void fail(const char* what, const char* file, int line) {
@@ -66,6 +84,10 @@ int run_all(const char* name_filter) {
     }
   }
   std::printf("%d test case(s), %d failed\n", run, failed);
+  if (const auto length = program_folder().native().size(); failed && length > kLongestFolder) {
+    std::printf("This checkout's path is long: %zu characters up to this program. Cases can fail for that alone; run them from a "
+                "shorter one, such as out\\worktrees\\<short name> in the main checkout.\n", length);
+  }
   return (run == 0 || failed) ? 1 : 0;
 }
 

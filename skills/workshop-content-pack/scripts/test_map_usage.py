@@ -5,10 +5,14 @@ import struct
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import map_usage as U  # noqa: E402
 from test_rekey_fit import gma  # noqa: E402
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / "out" / "tmp")  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 
 def bsp(faces, props=(), entities="", overlays=()):

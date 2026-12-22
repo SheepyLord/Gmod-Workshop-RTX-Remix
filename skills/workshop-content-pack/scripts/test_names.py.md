@@ -7,7 +7,6 @@ skill sits beside this one, its `hotloader_export.py`, `stage_pbr_mod.py` and `p
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'      # in the repository: scratch stays under out\
 python -I -m unittest -v
 ```
 
@@ -25,5 +24,5 @@ itself, so the isolated interpreter finds the scripts.
 
 ## Side effects and exit codes
 
-Writes only into temporary folders (`tempfile`, which honours `TEMP`), removed afterwards; no game,
+Writes only into folders under the repo's `out\tmp`, removed afterwards; no game,
 network or real install is touched. Exit 0 when every test passes, 1 otherwise (unittest's own codes).

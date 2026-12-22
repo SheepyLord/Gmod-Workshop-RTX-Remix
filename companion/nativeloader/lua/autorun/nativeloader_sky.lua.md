@@ -361,8 +361,10 @@ whole map is a few dozen Remix metres across:
 - **Rain and snow** fall from 8 Remix metres around the player, 6 above, instead of 20 and 14, so
   the same particles fall near enough to be seen. Drops are 1.6 times as wide.
 - **Cover.** The runtime's own test for cover (`occludeUnderCover`) traces up to 100 000 units. A
-  map's 3D skybox room hangs above most maps within that and counted as cover everywhere, so no drop
-  was ever born. The test is off; instead the game's trace straight up from the view decides, and
+  map's 3D skybox room hangs above some maps within that and counted as cover everywhere, so no drop
+  was ever born (the room is left out since
+  [ADR 0457](../../../../docs/decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)).
+  The test is off; instead the game's trace straight up from the view decides, and
   under a roof the rain and snow fade out in half a second (by the time passed, whatever
   `nativeloader_sky_interval` is).
 

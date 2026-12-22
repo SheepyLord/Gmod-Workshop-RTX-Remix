@@ -156,7 +156,7 @@ TEST_CASE("config: load reads native-loader/config.json or falls back to default
   CHECK(c.workshop[0] == "42");
   std::ofstream(root / "native-loader" / "config.json") << "{broken";
   CHECK_THROWS_AS(nl::config::load(root), Error);
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("config: performance tier defaults and overrides, invalid values recover with a note") {

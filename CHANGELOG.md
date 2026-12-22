@@ -6,6 +6,30 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### gm_construct: the midday sun reaches the ground again (2026-12-22)
+
+- **On gm_construct the sun now lights the ground at every hour.** In summer, from about 8 in the morning to 4 in the
+  afternoon, the whole map lay in the shadow of something you could not see, and a tiny city hung high in the sky. Both
+  were the map's 3D skybox: a small model of the hills and the town around the map, in a closed room above it. The game
+  alone never draws that room as a part of the map. RTX draws the whole map at once, so it drew the room too. It now
+  leaves it out, on every map that has one. At noon the plaza gets more than ten times as much light as before, and
+  things cast sharp shadows.
+- **Most other maps look the same as before.** Of 43 maps with a 3D skybox that we checked, two more had a part of the
+  ground in such a shadow, gm_construct_renovation and gm_brmovie_complete. They get their sun back there too.
+- **Nothing else of a map is left out**, and a map that shows its own sky still shows its 3D skybox with it (RTX Remix
+  tab > Sky and weather > This map).
+- If a map looks wrong, type `rtx_patch_hide_skybox_room 0` in the console and load the map again; please tell us which
+  map it is. The same switch is **Hide the 3D Skybox's Room** in the RTX Remix tab > Rendering > Performance > Advanced:
+  Engine Patches.
+- If you fly into that room yourself with noclip, parts of it can still throw shadows on the map afterwards, until you
+  look up at the sky once ([ADR 0457](docs/decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)).
+
+### The loading screen's texts after a change of the language (2026-12-22)
+
+- **If you once chose a language for the RTX menus and then went back to Automatic, RTX Remix's texts on the loading screen
+  and in the main menu are back.** That choice left an empty file, and since an update of Garry's Mod its main menu raises an
+  error when it reads one, about fifty times at every start. The file is deleted now, and an empty one is not read.
+
 ### The Enhanced sky: sun dogs and the other ice halos (2026-12-21)
 
 - **Where the Enhanced sky has high ice cloud (cirrus), its crystals now draw the halos real ice makes**: the 22
@@ -104,6 +128,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
   update, the previous version of the files that changed. The README said twice as much for the game folder.
 - For developers: AGENTS.md, which every agent session loads, is 15 KB instead of 128 KB, and a check keeps it under
   15 KiB.
+
+### Leftover RTX: its removal no longer refused at random (2026-12-22)
+
+- With the loader gone, the RTX package removes itself from inside the game, but not while another Garry's Mod runs from the
+  same folder. **One of the game's own helper programs that had just closed, or a virus scanner reading one small file at that
+  moment, no longer counts as another game**, so the removal no longer waits for your next start without a reason.
 
 ### The classic install's settings, every one accounted for (R2, 2026-12-21)
 

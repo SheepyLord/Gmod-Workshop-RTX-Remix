@@ -23,6 +23,7 @@
 #endif
 #include "runtime.hpp"
 #include "renderer.hpp"
+#include "damage.hpp"
 #include "presentation_matrix.hpp"
 #include "validation_once.hpp"
 #include "compatibility.hpp"
@@ -134,6 +135,8 @@ struct Measure {std::atomic<double>& result;bool enabled=true;std::chrono::stead
 static std::atomic<unsigned> frameSkinBatches{0},frameBoneLoads{0};
 // RTX Remix UV cuts: recomputed on the main thread only when an instance's UVs change;
 // index lists built for them on the render thread.
+// Bullet damage: draws of damaged parts' other triangles and of their damaged ones with the mask.
+static std::atomic<uint64_t> damageIntactDraws{0},damageMaskedDraws{0};
 static std::atomic<uint64_t> remixCutRecomputes{0},remixCutRevision{0},remixCutBuilds{0};static std::atomic<double> remixCutMs{0};
 static uint64_t renderFrame=1;
 uint64_t renderFrameNumber(){return renderFrame;}
@@ -167,13 +170,14 @@ std::string renderFrameStats(){
 static std::string shadowError;
 // cut: under RTX Remix, the revision of the instance UV cut (RemixCutout) whose
 // triangles the index lists hold; the key then names that instance (0: shared).
-struct Topology: BatchedTopology {std::weak_ptr<Model> model;std::vector<std::vector<std::vector<unsigned>>> spanBones;uint64_t cut=0;std::weak_ptr<const RemixCutout> cutOwner;};
+// damage: the damaged-triangle revision (damage.hpp) a damaged part's index lists hold, and the list they came from.
+struct Topology: BatchedTopology {std::weak_ptr<Model> model;std::vector<std::vector<std::vector<unsigned>>> spanBones;uint64_t cut=0;std::weak_ptr<const RemixCutout> cutOwner;uint64_t damage=0;std::weak_ptr<const std::vector<uint8_t>> damageOwner;};
 static std::map<std::tuple<const Model*,unsigned,uint64_t>,Topology> topology;
 // Three buffers keep the CPU from modifying the geometry submitted in the
 // preceding frames. Index data is immutable; only dirty vertex data is uploaded.
 struct VertexSlot {uint64_t sequence=0;std::vector<IMesh*> meshes;size_t bytes=0;std::vector<std::vector<uint64_t>> spanUploaded;};
 // layout: 0 builder writes, 1 common 64-byte vertex streamed, 2 compressed 32-byte vertex streamed.
-struct LiveMesh {std::array<VertexSlot,3> slots;uint64_t lastSequence=0;int layout=0;uint64_t cut=0;};
+struct LiveMesh {std::array<VertexSlot,3> slots;uint64_t lastSequence=0;int layout=0;uint64_t cut=0,damage=0;};
 static std::map<std::tuple<uint64_t,unsigned,bool,VertexFormat_t>,LiveMesh> liveMeshes;
 static std::atomic<bool> nativeVertexCache{false};
 // Shared buffers use Source's compressed vertex (normal+tangent packed into 4 bytes,
@@ -242,7 +246,7 @@ void pruneRenderCache(bool all){
         for(auto it=cache.begin();it!=cache.end();)if(all||it->second.snapshot.expired()){
             for(auto mesh:it->second.meshes)context->DestroyStaticMesh(mesh);it=cache.erase(it);
         }else ++it;
-        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired()))it=topology.erase(it);else ++it;
+        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired())||(it->second.damage&&it->second.damageOwner.expired()))it=topology.erase(it);else ++it;
         for(auto it=liveMeshes.begin();it!=liveMeshes.end();){
             if(all||!vertexCache||stale(std::get<0>(it->first),it->second.lastSequence)){for(auto& slot:it->second.slots)for(auto mesh:slot.meshes)context->DestroyStaticMesh(mesh);it=liveMeshes.erase(it);}else ++it;
         }
@@ -275,7 +279,7 @@ static Json remixCutoutStats(){
 static Json queueStats();
 std::string rendererStats(){
     std::lock_guard lock(renderMutex);size_t bytes=0,buffers=0,indices=0;for(auto& [key,item]:cache){bytes+=item.bytes;buffers+=item.meshes.size();}for(auto& [key,item]:liveMeshes)for(auto& slot:item.slots){bytes+=slot.bytes;buffers+=slot.meshes.size();}for(auto& [key,item]:topology)for(auto& chunk:item.chunks)indices+=chunk.indices.size()*2;
-    return Json({{"gpuSkinning",skinningStats()},{"fixedFunctionRemix",remixFixedFunction},{"overlapLayerMode",remixFixedFunction?"geometry":"projection"},{"cachedBytes",bytes},{"cachedBuffers",buffers},{"builds",cacheBuilds.load()},{"draws",cacheDraws.load()},{"streamDrawsTotal",streamDraws.load()},{"uploadedBytesTotal",uploadedBytes.load()},{"topologyIndexBytes",indices},{"sourceShadowDraws",shadowDraws.load()},{"sourceShadowError",shadowError},{"nativeVertexCache",nativeVertexCache.load()},{"compactVertices",compactVertices&&compactFailure.empty()},{"compactFailure",compactFailure},{"vertexFormats",observedFormats},{"vertexLayouts",observedLayouts},{"liveUpdates",liveUpdates.load()},{"liveDraws",liveDraws.load()},{"renderQueue",queueStats()},{"remixCutout",remixCutoutStats()}}).dump();
+    return Json({{"gpuSkinning",skinningStats()},{"fixedFunctionRemix",remixFixedFunction},{"overlapLayerMode",remixFixedFunction?"geometry":"projection"},{"cachedBytes",bytes},{"cachedBuffers",buffers},{"builds",cacheBuilds.load()},{"draws",cacheDraws.load()},{"streamDrawsTotal",streamDraws.load()},{"uploadedBytesTotal",uploadedBytes.load()},{"topologyIndexBytes",indices},{"sourceShadowDraws",shadowDraws.load()},{"sourceShadowError",shadowError},{"nativeVertexCache",nativeVertexCache.load()},{"compactVertices",compactVertices&&compactFailure.empty()},{"compactFailure",compactFailure},{"vertexFormats",observedFormats},{"vertexLayouts",observedLayouts},{"liveUpdates",liveUpdates.load()},{"liveDraws",liveDraws.load()},{"renderQueue",queueStats()},{"remixCutout",remixCutoutStats()},{"damage",{{"masks",damage::maskApi().ready()},{"intactDraws",damageIntactDraws.load()},{"maskedDraws",damageMaskedDraws.load()}}}}).dump();
 }
 static void initialize(){
     static ValidationOnce validation;validation.check([]{
@@ -492,6 +496,7 @@ struct DrawItem {std::vector<unsigned> parts;IMaterial* material=nullptr;std::st
 struct DrawJob {
     uint64_t instance=0;std::shared_ptr<Model> model;std::shared_ptr<const Snapshot> snapshot;
     std::shared_ptr<GpuRest> rest;std::shared_ptr<const std::vector<uint8_t>> firstPerson;std::shared_ptr<const RemixCutout> remixCut;
+    std::shared_ptr<const damage::DrawState> damage;
     unsigned renderView=0;bool sourceRig=false,frozen=false,edges=false,shadow=false;
     float rigScale=1,alphaScale=1;btVector3 center{0,0,0};RenderTint tint;std::vector<DrawItem> items;
 };
@@ -700,6 +705,8 @@ static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint ti
         }
         job.remixCut=instance.remixCutout;
     }
+    // Bullet damage: the parts with holes, their masks and damaged triangles (immutable, shared with queued draws).
+    job.damage=instance.damage?instance.damage->drawState():nullptr;
     return true;
 }
 // Main thread: one material bind over the requested parts that are visible and
@@ -747,7 +754,7 @@ static void addDrawItem(Instance& instance,DrawJob& job,std::span<const unsigned
     }
     job.items.push_back(std::move(item));
 }
-static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts);
+static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts,int damagePass=-1);
 // Where the hardware context is current: the caller, or Source's render thread.
 static void executeJob(const DrawJob& job){
     Measure measure{nativeMs};Measure shadowTime{shadowMs,job.shadow};
@@ -797,11 +804,28 @@ void shadowDraw(void* self,IClientRenderable* renderable,const void* info,matrix
     }catch(const std::exception& error){shadowError=error.what();}
 }
 }
-static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts){
+namespace {
+// Bullet damage: the runtime applies a part's mask to the draws this thread issues while the scope lasts
+// (rtxmask_SetForDraws is per thread, and these draws run where the hardware context is current; see submit).
+struct DamageMaskScope {
+    rtxmask_SetForDrawsFn set=nullptr;
+    explicit DamageMaskScope(uint64_t mask){if(!mask)return;auto& api=damage::maskApi();if(api.setForDraws&&api.setForDraws(mask)==RTXMASK_OK)set=api.setForDraws;}
+    ~DamageMaskScope(){if(set)set(0);}
+};
+}
+// damagePass: -1 a part as it is, or split when it has holes; 0 a damaged part's other triangles, drawn as they are;
+// 1 its damaged triangles, drawn with its damage mask.
+static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts,int damagePass){
     const auto& snapshot=job.snapshot;const auto& model=*job.model;unsigned part=parts[0];
     if(remixFixedFunction&&parts.size()>1){
         for(auto single:parts){unsigned one[]={single};executeItem(job,draw,one);}return;
     }
+    // Bullet damage (damage.hpp): masks exist only under RTX Remix, which draws each part alone (above). A damaged part
+    // draws its other triangles without the mask, then the triangles a shot touched with it, so a part whose texels
+    // other triangles share (a mirrored sleeve) keeps them whole.
+    const damage::DrawState::Part* damagedPart=job.damage&&parts.size()==1?job.damage->find(part):nullptr;
+    if(damagedPart&&damagePass<0){executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);return;}
+    if(!damagedPart)damagePass=-1;
     auto engineMaterial=draw.material;const bool edges=job.edges,perPartColor=draw.perPartColor;const auto& tint=job.tint;
     const std::span<const uint8_t> firstPerson=job.firstPerson?std::span<const uint8_t>(*job.firstPerson):std::span<const uint8_t>{};
     auto& material=snapshot->materials[part];
@@ -916,6 +940,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     auto vertex=[&](CMeshBuilder& builder,unsigned index){const auto& v=snapshot->vertices[index];float offset=edges?v.edge*material.edgeSize*.025f:layerSeparation;
         builder.Position3f(v.x+v.nx*offset,v.y+v.ny*offset,v.z+v.nz*offset);builder.Normal3f(v.nx,v.ny,v.nz);builder.Color4ub(255,255,255,255);builder.TexCoord2f(0,v.u,v.v);builder.TexCoord4f(1,v.extra0,v.extra1,v.edge,edges?1.f:0.f);if(builder.m_VertexSize_TangentS)builder.TangentS3f(v.tx,v.ty,v.tz);if(builder.m_VertexSize_TangentT){auto b=btVector3(v.nx,v.ny,v.nz).cross(btVector3(v.tx,v.ty,v.tz))*v.tw;builder.TangentT3f(b.x(),b.y(),b.z());}if(builder.m_VertexSize_UserData){float tangent[]={v.tx,v.ty,v.tz,v.tw};builder.UserData(tangent);}builder.AdvanceVertex();};
     bool cpuRemainder=false;
+    if(snapshot->gpu&&damagePass==1)return;
     if(snapshot->gpu)try{
         auto geometryKey=std::make_pair(&model,job.renderView);auto gi=skinGeometry.find(geometryKey);
         if(gi!=skinGeometry.end()&&gi->second.model.expired()){skinGeometry.erase(gi);gi=skinGeometry.end();}
@@ -998,7 +1023,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     // (splitting the shared lists into index ranges made hundreds of Ruan Mei's
     // stockings). Frozen instances draw such a part through the live buffers.
     const RemixCutout* dynamicCut=remixFixedFunction&&draw.cutout&&job.remixCut&&parts.size()==1&&model.materials[part].dynamicCutout&&job.remixCut->keep.size()*3==model.indices.size()?job.remixCut.get():nullptr;
-    if(job.frozen&&!job.renderView&&!dynamicCut){for(auto frozenPart:parts){auto& frozenMaterial=snapshot->materials[frozenPart];unsigned frozenEnd=frozenMaterial.first+frozenMaterial.count;
+    if(job.frozen&&!job.renderView&&!dynamicCut&&damagePass<0){for(auto frozenPart:parts){auto& frozenMaterial=snapshot->materials[frozenPart];unsigned frozenEnd=frozenMaterial.first+frozenMaterial.count;
         auto format=engineMaterial->GetVertexFormat()&~VERTEX_FORMAT_COMPRESSED;
         auto key=std::make_tuple(snapshot.get(),frozenPart|(layerSeparation>0?0x20000000u:0u),edges,format);auto it=cache.find(key);
         // Snapshot buffers are reused for later poses: the address alone does not identify the geometry.
@@ -1036,15 +1061,21 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     // Soft alpha: per-part index lists hold only the triangles this draw covers.
     const bool subsetFilter=!batched&&!subsetMask.empty();
     if(subsetFilter){cachePart^=draw.subset==TriangleSubset::Soft?0x04000000u:0x02000000u;subsetKeep={};}
-    auto topologyKey=std::make_tuple(&model,cachePart,dynamicCut?job.instance:0);auto ti=topology.find(topologyKey);
-    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0))){topology.erase(ti);ti=topology.end();}
+    // Bullet damage: a damaged part's two passes have index lists of their own, per instance and revision.
+    const std::vector<uint8_t>* damagedTriangles=damagePass>=0?damagedPart->triangles.get():nullptr;
+    const uint64_t damageRevision=damagePass>=0?damagedPart->revision:0;
+    if(damagePass>=0)cachePart|=damagePass?0x01800000u:0x01000000u;
+    auto topologyKey=std::make_tuple(&model,cachePart,dynamicCut||damagePass>=0?job.instance:0);auto ti=topology.find(topologyKey);
+    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){topology.erase(ti);ti=topology.end();}
     if(ti==topology.end()){
         Topology item;item.model=job.model;if(dynamicCut){item.cut=dynamicCut->revision;item.cutOwner=job.remixCut;remixCutBuilds++;}
+        if(damagePass>=0){item.damage=damageRevision;item.damageOwner=damagedPart->triangles;}
         std::vector<uint8_t> remainder;
         if(cpuRemainder){remainder=model.gpuSkin()->cpuTriangle;if(job.renderView&&!firstPerson.empty())for(size_t t=0;t<remainder.size();t++)remainder[t]&=firstPerson[t];}
         if(batched)static_cast<BatchedTopology&>(item)=batchTopology(model,cpuRemainder?std::span<const uint8_t>(remainder):job.renderView?firstPerson:std::span<const uint8_t>{});
         else for(unsigned first=material.first;first<end;first+=18000){DrawChunk chunk;std::unordered_map<unsigned,unsigned short> remap;unsigned count=std::min(18000u,end-first);
-            for(unsigned k=0;k<count;k++){if(job.renderView&&!firstPerson.empty()&&!firstPerson[(first+k)/3])continue;if(cutout&&!keep[(first+k)/3])continue;if(subsetFilter&&!subsetMask[(first+k)/3])continue;if(k%3==0)chunk.triangles.push_back((first+k)/3);auto index=model.indices[first+k];auto [entry,inserted]=remap.emplace(index,static_cast<unsigned short>(chunk.vertices.size()));if(inserted)chunk.vertices.push_back(index);chunk.indices.push_back(entry->second);}if(!chunk.indices.empty())item.chunks.push_back(std::move(chunk));
+            for(unsigned k=0;k<count;k++){if(job.renderView&&!firstPerson.empty()&&!firstPerson[(first+k)/3])continue;if(cutout&&!keep[(first+k)/3])continue;if(subsetFilter&&!subsetMask[(first+k)/3])continue;
+                if(damagedTriangles){size_t local=(first+k)/3-material.first/3;if(local>=damagedTriangles->size()||((*damagedTriangles)[local]!=0)!=(damagePass==1))continue;}if(k%3==0)chunk.triangles.push_back((first+k)/3);auto index=model.indices[first+k];auto [entry,inserted]=remap.emplace(index,static_cast<unsigned short>(chunk.vertices.size()));if(inserted)chunk.vertices.push_back(index);chunk.indices.push_back(entry->second);}if(!chunk.indices.empty())item.chunks.push_back(std::move(chunk));
         }
         // Bones influencing each 8192-vertex span of a chunk, for partial uploads.
         for(auto& chunk:item.chunks){std::vector<std::vector<unsigned>> spans;
@@ -1054,6 +1085,9 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             item.spanBones.push_back(std::move(spans));}
         ti=topology.emplace(topologyKey,std::move(item)).first;
     }
+    // A damage pass with no triangles (none damaged yet, or all of them) draws nothing, and sets no mask.
+    if(damagePass>=0&&ti->second.chunks.empty())return;
+    if(damagePass==0)damageIntactDraws++;else if(damagePass==1)damageMaskedDraws++;
     if(job.sourceRig&&nativeVertexCache){
         const auto declared=engineMaterial->GetVertexFormat();auto requested=declared&~VERTEX_FORMAT_COMPRESSED;
         // Shaders with a COMPRESSED_VERTS combo declare VERTEX_FORMAT_COMPRESSED (as
@@ -1114,7 +1148,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
         };
         auto& item=liveMeshes[{job.instance,cachePart,edges,format}];item.lastSequence=snapshot->sequence;
         // A new UV cut has new index lists: the buffers built from the old ones go.
-        if(item.cut!=ti->second.cut){for(auto& old:item.slots){for(auto mesh:old.meshes)context->DestroyStaticMesh(mesh);old=VertexSlot{};}item.cut=ti->second.cut;}
+        if(item.cut!=ti->second.cut||item.damage!=ti->second.damage){for(auto& old:item.slots){for(auto mesh:old.meshes)context->DestroyStaticMesh(mesh);old=VertexSlot{};}item.cut=ti->second.cut;item.damage=ti->second.damage;}
         auto& slot=item.slots[snapshot->sequence%item.slots.size()];
         if(slot.meshes.empty()){
             Measure time{uploadMs};
@@ -1159,7 +1193,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             {Measure time{unlockMs};for(size_t r=0;r<runs.size();r++){uploadedBytes+=size_t(builders[r].m_VertexSize_Position)*runCount(runs[r]);builders[r].EndModify();}}
             slot.sequence=snapshot->sequence;liveUpdates++;
         }
-        {Measure time{drawMs};
+        {Measure time{drawMs};DamageMaskScope mask(damagePass==1?damagedPart->mask:0);
             if(batched){
                 // Adjacent index ranges of the listed parts merge into one draw.
                 DrawRange pending{0,0,0};bool have=false;
@@ -1169,8 +1203,11 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
                 }
                 if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,ti->second.chunks[pending.chunk].triangles);
             }else for(size_t i=0;i<slot.meshes.size();i++)drawRange(slot.meshes[i],0,unsigned(ti->second.chunks[i].indices.size()),ti->second.chunks[i].triangles);
+            // Every masked draw reaches the device before the mask is cleared.
+            if(mask.set)context->Flush();
         }liveDraws++;status="Native shared triple-buffered vertex cache";return;
     }
+    DamageMaskScope mask(damagePass==1?damagedPart->mask:0);
     for(const auto& chunk:ti->second.chunks){
         std::vector<unsigned short> filtered;
         std::span<const unsigned short> indices=chunk.indices;

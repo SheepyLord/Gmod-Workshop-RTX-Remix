@@ -222,8 +222,11 @@ local convars, callbacks, writes, files = { gmod_language = "en", nativeloader_l
 local function convar(name) return { GetString = function() return convars[name] end } end
 file = {
     Exists = function() return false end,
-    Read = function(path, where) assert(where == "DATA") return files[path] end,
+    -- GMod's own file.Read fails so for an empty file in the main menu.
+    Read = function(path, where) assert(where == "DATA") assert(files[path] ~= "", "Invalid requested size 0") return files[path] end,
     Write = function(path, text) writes[#writes + 1] = path .. "=" .. text files[path] = text end,
+    Size = function(path, where) assert(where == "DATA") return files[path] and #files[path] or -1 end,
+    Delete = function(path) writes[#writes + 1] = path .. " deleted" files[path] = nil end,
     CreateDir = function(path) assert(path == "nativeloader_companion") end,
 }
 istable = function(v) return type(v) == "table" end
@@ -239,7 +242,13 @@ convars.nativeloader_language = "ru"
 callbacks.nativeloader_language()
 convars.nativeloader_language = "../x"      -- not a language code: never written
 callbacks.nativeloader_language()
-convars.nativeloader_language = ""          -- follows the game again
+convars.nativeloader_language = ""          -- follows the game again: no file, for the menu cannot read an empty one
+callbacks.nativeloader_language()
+callbacks.nativeloader_language()           -- nothing left to delete
+files["nativeloader_companion/language.txt"] = ""  -- as an earlier package left it
+callbacks.nativeloader_language()
+convars.nativeloader_language = "fr"
+files["nativeloader_companion/language.txt"] = ""
 callbacks.nativeloader_language()
 print(table.concat(writes, ","))
 ''', encoding='utf-8')
@@ -248,7 +257,20 @@ print(table.concat(writes, ","))
         lines = done.stdout.decode('utf-8').splitlines()
         self.assertEqual(lines, ['nativeloader_companion/language.txt=ja',
                                  'nativeloader_companion/language.txt=ja,nativeloader_companion/language.txt=ru,'
-                                 'nativeloader_companion/language.txt='])
+                                 'nativeloader_companion/language.txt deleted,nativeloader_companion/language.txt deleted,'
+                                 'nativeloader_companion/language.txt=fr'])
+
+    def test_the_main_menu_reads_no_empty_language_file(self):
+        # GMod's File:Read raises "Invalid requested size 0" in the main menu (public build of 2026-12-03), and the texts
+        # of the load overlay ended there at every start for whoever had gone back to Automatic.
+        menu = I18N_LUA.parent / 'menu'
+        readers = [p for p in sorted(menu.glob('*.lua')) if 'file.Read("nativeloader_companion/language.txt"' in p.read_text(encoding='utf-8')]
+        self.assertGreaterEqual(len(readers), 9)
+        guard = 'and not (isfunction(file.Size) and file.Size("nativeloader_companion/language.txt", "DATA") == 0)'
+        for path in readers:
+            with self.subTest(path.name):
+                text = path.read_text(encoding='utf-8')
+                self.assertEqual(text.count('file.Read("nativeloader_companion/language.txt"'), text.count(guard))
 
 
 if __name__ == '__main__':

@@ -34,7 +34,7 @@ R19 adds two scenarios:
 - **The RTX session marker** (proxy F-02). After the off-switch checks, an RTX host started in its
   hold mode (`--m4-hold`) must report the marker in `session.notes` and hold
   `garrysmod/data/native-loader/rtx-session.txt`, listed and not deletable by this process. Once the host
-  is killed (as a crash ends it) the file must be gone within 5 s. A following `-nonativeloader` start
+  is killed (as a crash ends it) the file must go with its last thread. A following `-nonativeloader` start
   must leave the old "active" report and no marker. A leftover marker (what a power loss leaves) must be
   gone after a start with RTX off.
 - **Content only from subscriptions** ([ADR 0111](../../../docs/decisions/0111-content-packages-only-from-subscribed-items.md)).
@@ -48,7 +48,8 @@ Writes JSON probes, loader logs, status snapshots and a ten-sample unchanged-sta
 under `out/m4-synthetic/<config>-<PID>-<timestamp>/`, with `-main` after the configuration for
 `game_root`. Successful scratch is removed, retrying momentary
 Windows image-file locks. Failed scratch is retained and printed. Exit 0 when all checks pass;
-nonzero with traceback/evidence on a mismatch or timeout. Only test-created processes are stopped.
+nonzero with traceback/evidence on a mismatch or timeout (a hang, never a measure: [busy_computer.py](busy_computer.py.md)). Only
+test-created processes are stopped.
 
 ## R6 T1 layer precedence
 

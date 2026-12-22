@@ -137,6 +137,27 @@ void stop(PROCESS_INFORMATION& process) {
   if (process.hThread) CloseHandle(process.hThread);
   process = {};
 }
+struct Process {
+  PROCESS_INFORMATION info{};
+  ~Process() { stop(info); }
+};
+// From here on Windows refuses to open the process anew, as it refuses another account's: its access list is empty.
+// SeDebugPrivilege would open it all the same; where this program's token has it enabled (GitHub's runner), it goes.
+void refuse_opens(HANDLE process) {
+  HANDLE token = nullptr;
+  REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token));
+  TOKEN_PRIVILEGES off{};
+  off.PrivilegeCount = 1;
+  const bool known = LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &off.Privileges[0].Luid) != FALSE;
+  AdjustTokenPrivileges(token, FALSE, &off, 0, nullptr, nullptr);
+  CloseHandle(token);
+  ACL nobody{};
+  SECURITY_DESCRIPTOR access{};
+  REQUIRE(known && InitializeAcl(&nobody, sizeof(nobody), ACL_REVISION) &&
+          InitializeSecurityDescriptor(&access, SECURITY_DESCRIPTOR_REVISION) &&
+          SetSecurityDescriptorDacl(&access, TRUE, &nobody, FALSE) &&
+          SetKernelObjectSecurity(process, DACL_SECURITY_INFORMATION, &access));
+}
 // True once no other game of `root` is running, waiting up to five seconds: a process that was just ended can stay in
 // the process list while another program (a virus scanner, the runner's own tools) still holds it open.
 bool no_other_game(const fs::path& root) {
@@ -194,7 +215,44 @@ TEST_CASE("leftovers: this game's own helpers are not another game; an unrelated
   CHECK(seen);
   stop_all(exe);
   CHECK(no_other_game(root));
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
+}
+
+TEST_CASE("leftovers: a listed game counts by what it is when it is looked at, not when the list was taken") {
+  // Both checks take a list of processes and then open each game on it. One that ended in between (a stand-in of
+  // another test, one of this game's own helpers) counted as another running game, and the removal was refused.
+  const auto dir = nl::test::scratch_dir("client_listed_games");
+  const auto root = dir / "game";
+  make_game(root);
+  make_game(dir / "game2");
+  const auto run = [&](const char* folder, Process& process) {
+    REQUIRE(start(L"\"" + (dir / folder / "bin/win64/gmod.exe").wstring() + L"\" -n 120 127.0.0.1", process.info));
+    return process.info.dwProcessId;
+  };
+  nl::client::ProcessList listed;
+  const auto both = [&](std::vector<unsigned long> games) {  // bit 0: another_game; bit 1: another_game_running
+    listed.games = std::move(games);
+    return (nl::client::another_game(root, listed) ? 1 : 0) | (nl::client::another_game_running(root, listed) ? 2 : 0);
+  };
+  Process here, elsewhere, last;
+  const auto running = run("game", here), other = run("game2", elsewhere), ended = run("game", last);
+  stop(last.info);
+  CHECK(both({ended}) == 0);
+  // Another program (a virus scanner) can hold an ended process open for a while, and Windows then still opens it. No
+  // process ever has this id, as none has an ended one's once it is let go.
+  constexpr unsigned long gone = 0xFFFFFFFC;
+  REQUIRE(!OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, gone) && GetLastError() == ERROR_INVALID_PARAMETER);
+  CHECK(both({gone}) == 0);
+  CHECK(both({other}) == 0);
+  CHECK(both({ended, gone, other, running}) == 3);
+  refuse_opens(elsewhere.info.hProcess);
+  CHECK(both({other}) == 3);  // it runs, and nothing tells from which folder
+  // This game's own helper, by the list's parents: no other game to clean up beside, but its Lua may read the files.
+  listed.parents[running] = GetCurrentProcessId();
+  CHECK(both({running}) == 2);
+  stop(here.info);
+  stop(elsewhere.info);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("client running games: both checks distinguish a root game from the asker's parent") {
@@ -207,10 +265,6 @@ TEST_CASE("client running games: both checks distinguish a root game from the as
     fs::create_directories(exe.parent_path());
     fs::copy_file(NL_CLIENT_PROCESS_HOST, exe);
   }
-  struct Process {
-    PROCESS_INFORMATION info{};
-    ~Process() { stop(info); }
-  };
   const auto ask = [&](const fs::path& exe, const wchar_t* arguments) {
     Process query;
     REQUIRE(start(L"\"" + exe.wstring() + L"\" " + arguments, query.info, root.c_str()));
@@ -230,7 +284,7 @@ TEST_CASE("client running games: both checks distinguish a root game from the as
   CHECK(ask(parent, L"--parent") == 0);     // the same executable now started the asker itself
   CHECK(with_sibling(other, entry) == 0);   // another install with a similar name
   CHECK(with_sibling(entry, fs::path(NL_CLIENT_PROCESS_HOST)) == 3);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("leftovers: the loader counts as installed while its bootstrap is in the game folder") {
@@ -241,7 +295,7 @@ TEST_CASE("leftovers: the loader counts as installed while its bootstrap is in t
   write(root / "bin/win64/winmm.dll", "MZ bootstrap");
   CHECK(nl::client::loader_installed(root));
   CHECK(nl::client::leftovers_refusal(root).find("installed") != std::string::npos);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("leftovers: nothing to remove without the loader's journal or without the RTX package in it") {
@@ -266,7 +320,7 @@ TEST_CASE("leftovers: nothing to remove without the loader's journal or without 
   CHECK(nl::client::leftovers_refusal(root) == "the RTX package is not deployed here");
   CHECK(nl::client::remove_leftovers(root, "20261113T000000Z", GetCurrentProcessId()).outcome == "not needed");
   CHECK(has(root, "native-loader/state.json"));  // another package's journal stays as it is
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("leftovers: with the loader gone, the RTX package leaves the game from inside it, held module included") {
@@ -314,7 +368,7 @@ TEST_CASE("leftovers: with the loader gone, the RTX package leaves the game from
   CHECK(record.restore_issued);
   // Done: a second call finds nothing to do.
   CHECK(nl::client::remove_leftovers(root, "20261113T000001Z", GetCurrentProcessId()).outcome == "not needed");
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("leftovers: another deployment holding the lock leaves the game as it was") {
@@ -335,5 +389,5 @@ TEST_CASE("leftovers: another deployment holding the lock leaves the game as it 
   CHECK(!nl::session::parse_record(read(root, nl::session::kRecordPath)).restore_issued);
   // Once the lock is free, the next local game removes it.
   CHECK(nl::client::remove_leftovers(root, "20261113T000001Z", GetCurrentProcessId()).outcome == "removed");
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

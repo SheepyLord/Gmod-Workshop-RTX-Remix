@@ -213,9 +213,10 @@ end
 --   * Rain and snow fall from a smaller volume around the player, so the same particles fall near
 --     enough to be seen.
 --   * The runtime's own test for cover (occludeUnderCover) traces up to 1 km of Remix distance,
---     100 000 units here, and a map's 3D skybox room hangs above most maps within that: it found
---     cover everywhere and no drop was ever born. The companion checks for cover with the game's
---     own trace instead (sheltered(), below) and lets the rain fade out under a roof.
+--     100 000 units here, and a map's 3D skybox room hangs above some maps within that: it found
+--     cover everywhere and no drop was ever born. That room is left out since ADR 0457; the companion
+--     still checks for cover with the game's own trace (sheltered(), below) and lets the rain fade
+--     out under a roof.
 local VISIBILITY = {
     clear = 13000, partlyCloudy = 8800, overcast = 4400, hazy = 1300, foggy = 400, drizzle = 880,
     rainstorm = 530, thunderstorm = 400, snow = 660, blizzard = 310, sandstorm = 320, smoggy = 670,

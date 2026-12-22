@@ -366,7 +366,7 @@ the part's `mmd_hotloader/data_static/` there first (`tools/inputs.py extract`).
 
 ## Changes made here (2026-12-21: nothing held while Lua may run)
 
-`lua-safety.patch` applies after `proton-compression.patch` and gives `mmdhl/` as it is now. It holds this repository's
+`lua-safety.patch` applies after `proton-compression.patch`. It holds this repository's
 fixes from the security review of 2026-12-21 for native functions that kept a character, a preview or a lock while Lua
 could run ([ADR 0454](../../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md),
 [report](../../../docs/handover/security-fixes-report.md)). Not in the origin repository:
@@ -384,6 +384,94 @@ could run ([ADR 0454](../../../docs/decisions/0454-nothing-of-a-modules-state-he
 - `native/renderer.cpp`: every draw is one scope; a shadow's material groups are shared with the draw that reads them.
 - `tests/draw_scope_tests.cpp` (CMake target `mmdhl_draw_scope_tests`, test `draw_scope`) and its target in
   `CMakeLists.txt`.
+
+## Changes made here (2026-12-21: bullet holes, phases 2 to 4)
+
+`bullet-damage.patch` applies after `lua-safety.patch` and gives `mmdhl/` as it is now. It holds phases 2 to 4
+of the plan for GitHub issue 41 of the RTX package, bullet holes in imported characters' clothing, off and not
+announced until the user has tried it ([ADR 0444](../../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md),
+[ADR 0448](../../../docs/decisions/0448-bullet-holes-from-the-games-hits.md),
+[ADR 0451](../../../docs/decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md),
+[ADR 0453](../../../docs/decisions/0453-bullet-holes-before-anyone-turns-them-on.md),
+[plan](../../../docs/handover/issue41-hotloader-damage-plan.md), reports for
+[phase 2](../../../docs/handover/issue41-phase2-report.md), [phase 3](../../../docs/handover/issue41-phase3-report.md)
+and [phase 4](../../../docs/handover/issue41-phase4-report.md)).
+Not in the origin repository:
+
+- `native/damage.hpp`, `native/damage.cpp`: a shot on an instance. The model's triangles in chunks of at most 64 that lie
+  near each other at rest, grouped by the bone that moves each triangle's first vertex most (built once a model); each
+  chunk's rest box posed with that bone's rest-to-world map from the snapshot's bones (the physical fingers' formula)
+  and grown, once a shot however often it searches (`PosedChunks`), so a shot tests only the chunks its line passes; exact
+  tests on the snapshot's drawn positions, both windings, of the triangles RTX Remix draws (the alpha cut) of visible
+  parts. The first drawn surface is the hit; the
+  first surface of a tearable part within `through` (8 units) behind it starts the cut, so a bare arm in front of a
+  shirt lets the shirt tear and a shot into a face leaves the back of the head alone. The boxes take a bone's scale too
+  (`Instance::bonePost`). Each candidate triangle's UV footprint is rasterized (`OnTexture`: each row's texels from its
+  edges); every texel takes its 3D point and is cut by its distance
+  to the shot's line (a soft edge of at least most of a texel, a ragged edge from three waves around the line that begin
+  at a direction of the body's root, not of the world's: `Ray::side`), within the depth behind the first tearable
+  surface, and darkened over a fringe beyond the hole; holes add up. Texels no
+  triangle of the part covers (UV gutters) within a texel of a painted triangle take its nearest point, so a hole across
+  a UV seam stays open under bilinear filtering. The triangles a shot reaches join the part's damaged set with a new
+  revision, a number no other list ever had (`nextRevision`: the renderer keeps buffers by it, and a cleared character's
+  next record must not start over); only the touched rectangle is uploaded. What a hole takes grows with its size alone:
+  each texel is asked for once a shot, however often a part repeats its texture, the ragged edge comes from a table made
+  once a shot, past four million texels looked at triangles are only listed (`cover`, once a part, stops at 256 million),
+  and a part whose texture is finer than a hole's edge needs is painted in cells of up to eight by eight of the mask's
+  texels (`grainOf`, `Fine`). Parts that tear by
+  default (`tearableByDefault`, asked once a model): named for clothing or an accessory, or not named for a body, in
+  English, Japanese, Chinese and Korean. Of the words for both in a name the last one decides, but for words of limbs, so
+  fingernails, the skin under clothes and faces whose name carries an outfit's stay whole and gloves and earrings tear;
+  remarks in brackets do not count; a skin-named part the hair and clothing physics moves is cloth. At most 48 damaged parts and 160 MB of CPU copies per instance; a mask a shot
+  made and left untouched is released. Phase 3: `firstPartOnly` (inner layers left whole); `rebuild`, which keeps the
+  holes of the shots it is given: each shot remembers the texels it asked for (`PartHit::stamp`), and those of the kept
+  ones go into new masks, each part's rectangle uploaded once and the masks swapped in at once, the old ones retired for
+  half a second (draws already queued may still name them) and destroyed by `collect`; a part whose new mask the runtime
+  refuses keeps the one it has, and every part does when a kept shot was forgotten for want of room; `prepare`, which builds a model's chunk index on a worker thread (a `std::shared_future`
+  per model, whose function lets go of the model) so a character's first hit does not wait for it; `setTearable`, the
+  parts rule apart from the view. Phase 4: a hit made in an earlier pose (`Earlier`: the carrier's bones beside its root
+  then, which way was up, the hit on one of them, a game's word on it) is traced on the character as it stood
+  (`PosedTrace`): `evaluatePose` on the kept carrier pose placed by the root now, and the vertices of the chunks the
+  search and then the brush look into skinned to it, what a morph or a bone's scale adds going with the strongest bone.
+  A hit painted as it happens gives this game's word on it (`clothOf`, `Earlier::Word`; at most 126 rows of eight whole
+  numbers): its shot, with the direction its hole's edge begins at; how far along it the first drawn surface lay and the
+  cut began, in which part, or that it cut or met nothing; the rule of what tears (`ruleOf`); how far the hole reached
+  around and behind; and the model's bones under it, the strongest first; places beside the carrier root's model bone.
+  A later trace puts shot and bones there, begins the cut at that depth instead of looking for it again (a rounded line
+  passes the rim of the cloth or a fold) and leaves out the triangles on every other bone, which were not cut; so a word
+  that names every bone needs no pose, and one that names some finds its hole among those. What a bone too weak to be
+  named (.002) holds of a vertex goes to the others. Without a word, by another rule, for a hole that reaches further than the painted one and for bones the list had no
+  room for, the bones the hair and clothing physics moves take the shape they have now, or at rest where that hung under a
+  gravity clearly nearer to the hit's. A hit as it happens is traced from its carrier bone as the drawn pose has it
+  (`drawnShot`), which can be behind the game's own bones.
+- `native/rtx_damage_mask_api.h`: the C types of the runtime's `rtxmask_*` exports (runtime patch 0152), a
+  byte-identical copy of the runtime's header; `damage.cpp` resolves the exports from the process's `d3d9.dll`.
+- `native/runtime.hpp`, `native/physics.cpp`: `Instance::damage`, whose masks go with the instance; the destructor's
+  header; `Instance::drivePose`, the carrier-to-model step of `submitPresentationPose` on its own, for a kept pose.
+- `native/renderer.cpp`: a part with holes draws twice under RTX Remix, its other triangles as they are and then its
+  damaged ones with the part's mask set on the drawing thread (`rtxmask_SetForDraws`, cleared after the draws, with a
+  flush); each pass's index lists and buffers are per instance and damage revision; the frozen path's cached meshes are
+  never used for a damage pass; `RenderStats().damage` counts both passes.
+- `native/module.cpp`: the client bindings `DamageAvailable`, `DamageHit`, `DamageProbe`, `DamageClear`, `DamageInfo`
+  and `DamageStats`; phase 3's `DamageRebuild`, `DamageCollect`, `DamagePrepare` and `DamageParts` (each part's name
+  and the default rule's answer, for a player's own choice); the hit on its bone in `options.at`; phase 4's fifth argument
+  of `DamageHit`, a pose, and the painting game's word in `options.cloth` (one that does not read is none), with the pose or
+  without.
+- `tests/damage_tests.cpp` (CMake target `mmdhl_damage_tests`, test `damage`) and its target in `CMakeLists.txt`: the
+  hit search on made-up meshes (a plane, a two-layer sleeve, a bare arm before a shirt, mirrored UVs, a moving bone, a UV
+  seam and a gutter), a mask left untouched released, a rebuild (the new mask alone, the old one retired then destroyed,
+  one upload per part; the hole left of two that overlapped, whole; a mask refused; a shot forgotten) and the first layer
+  only; a buckle that fills its texture painted in cells, cloth that repeats its texture forty, four hundred and
+  thousands of times; a ragged edge measured all the way round; names of parts; revisions
+  that never return; a model let go once its index is built; a body skinned by hand (a shirt across two bones, a sash on a
+  bone that takes one's turn over, a skirt the physics moves, bare legs) shot standing and painted, texel for texel the
+  same, round holes and ragged ones, lying bent with its skirt fallen, caught in a third shape a word says, or kept in a
+  pose a little off; shot lying and painted standing; a second shot into the same hole; 64 shots at the very rim of the
+  skirt; words that name not every bone, go by another rule, met nothing or come from a smaller hole, words without their
+  pose, bones that hold little of a vertex, and what a word may not hold; then the test model `native-chain.pmx` on a moving
+  carrier, its fabric swinging, shot as it happens and painted again from the word with its pose and without, and drawn two
+  and a half times its size, every box of triangles around what hangs on its bone; with a stand-in for the runtime's
+  exports.
 
 ## Lua installation override (R21-B)
 

@@ -1,6 +1,7 @@
 """Tests of mcp_session.py without a game: launch arguments, the console privacy filter, refusals, the host link
 (with a stand-in host process) and the Lua file channel (with a stand-in game that answers requests)."""
 import json
+import os
 import re
 import sys
 import tempfile
@@ -11,6 +12,9 @@ from pathlib import Path
 
 import mcp_lua
 import mcp_session
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 
 class Arguments(unittest.TestCase):

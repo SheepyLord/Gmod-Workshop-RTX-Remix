@@ -7,7 +7,6 @@ model header written by `mdl()`.
 
 ```powershell
 Set-Location <skills>\workshop-content-pack\scripts
-$env:TEMP = $env:TMP = '<repo>\out\tmp'
 python -I -m unittest discover -v -p "test_map_usage.py"
 ```
 
@@ -18,5 +17,5 @@ python -I -m unittest discover -v -p "test_map_usage.py"
 | `test_norm_and_vmt` | texture names normalised (`pak:`, `materials/`, back slashes, `.vtf`); a VMT's shader and keys, quoted or not |
 | `test_mdl` | texture names, `$cdmaterials` and the view box's surface; a file that is no model gives None |
 
-`test_repbr_map_mod.py` reuses `bsp()` and `VMT`. Writes only temporary folders. Exit 0 when every test passes,
+`test_repbr_map_mod.py` reuses `bsp()` and `VMT`. Writes only folders under the repo's `out\tmp`. Exit 0 when every test passes,
 1 otherwise.

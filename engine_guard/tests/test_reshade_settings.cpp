@@ -61,7 +61,7 @@ TEST_CASE("reshade settings: made from the ReShade beside gmod_win64.exe, once")
   const auto again = rs::prepare(inputs(root));
   CHECK(!again.prepared);
   CHECK(starts(again.reason, "not needed: RTX sessions have ReShade settings"));
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("reshade settings: only where released loaders do not look, in a Remix start with remix.reshade auto") {
@@ -99,7 +99,7 @@ TEST_CASE("reshade settings: only where released loaders do not look, in a Remix
   CHECK(!sfs::exists(own));
 
   CHECK(rs::prepare(rs::Inputs{}).reason == nl::engine_guard::kNoGameRoot);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("reshade settings: an extended path prefix and another spelling of the folder") {
@@ -116,5 +116,5 @@ TEST_CASE("reshade settings: an extended path prefix and another spelling of the
   const std::string made = read(root / "native-loader" / "reshade" / "ReShade.ini");
   CHECK(made.find("\\\\?\\") == std::string::npos);
   CHECK(made.find("EffectSearchPaths=" + nl::fs::utf8(root.lexically_normal().make_preferred())) != std::string::npos);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

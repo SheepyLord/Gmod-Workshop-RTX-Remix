@@ -9,6 +9,7 @@ import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,14 @@ def write_package(folder: Path, manifest: dict, files: dict) -> Path:
     (folder / 'native').mkdir(parents=True, exist_ok=True)
     (folder / 'native' / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
     return folder
+
+
+def remove(folder: Path) -> None:
+    """Deletes a test's folder. git keeps a repository's objects read-only, which Windows does not delete."""
+    for path in folder.rglob('*'):
+        if path.is_file():
+            path.chmod(stat.S_IWRITE)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def files_packagers_read() -> list[str]:
@@ -233,6 +242,30 @@ def nlctl_built() -> bool:
 
 
 class PublishTests(unittest.TestCase):
+    """publish() with a small repository in this one's place. It compares the checkout's commit and packaging inputs
+    before and after each build and refuses when they changed, so on this checkout a commit or an edit under packages/
+    while the tests ran failed whichever test was building."""
+    @classmethod
+    def setUpClass(cls):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        cls.repo = Path(tempfile.mkdtemp(prefix='test-publish-repo-', dir=SCRATCH))
+        cls.addClassCleanup(remove, cls.repo)
+        cls.git('init', '-q')
+        cls.commit({'packages/x.txt': 'one\n', 'docs/notes.md': 'notes\n'})
+
+    @classmethod
+    def git(cls, *args):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *args], cwd=cls.repo,
+                       capture_output=True, check=True)
+
+    @classmethod
+    def commit(cls, files):
+        for rel, text in files.items():
+            (cls.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (cls.repo / rel).write_text(text, encoding='utf-8', newline='\n')
+        cls.git('add', '-A')
+        cls.git('commit', '-q', '-m', 'inputs')
+
     def setUp(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix='test-publish-workshop-', dir=SCRATCH))
@@ -266,7 +299,7 @@ class PublishTests(unittest.TestCase):
         args = argparse.Namespace(dry_run=False, force=False, allow_dirty=True, reason='test')
         for key, value in flags.items():
             setattr(args, key, value)
-        return pub.publish(self.config, args, lambda text: None)
+        return pub.publish(self.config, args, lambda text: None, repo=self.repo)
 
     def test_every_repository_path_a_part_names_is_a_publish_input(self):
         # Review finding 15 (2026-11-16): fs_accel/addon, vr/addon, vr/input and third_party/openvr/LICENSE were read by
@@ -418,7 +451,7 @@ class PublishTests(unittest.TestCase):
         self.entries = [{'heading': None, 'lines': ['- One entry.']}]
         logs = []
         args = argparse.Namespace(dry_run=True, force=False, allow_dirty=True, reason='test')
-        result = pub.publish(self.config, args, logs.append)
+        result = pub.publish(self.config, args, logs.append, repo=self.repo)
         self.assertEqual((result['result'], result['notes'], self.uploads), ('dry-run', 1, []))
         self.assertTrue(any('- One entry.' in line for line in logs), logs)
 
@@ -450,21 +483,26 @@ class PublishTests(unittest.TestCase):
         # state there must not count: the first run after a merge fingerprinted it before unpacking
         # it, every later run after, and the two never matched (2026-10-30).
         config = {**self.config, 'parts': [*self.config['parts'],
-                                           {'name': 'u', 'package': 'out/inputs/test-fingerprint/u.gma'}]}
-        unpacked = REPO / 'out' / 'inputs' / 'test-fingerprint'
-        shutil.rmtree(unpacked, ignore_errors=True)
-        before = pub.fingerprint(config)
+                                           {'name': 'u', 'package': 'out/inputs/test-fingerprint/u.gma'},
+                                           {'name': 'p', 'package': 'out/packages/p.gma'}]}  # relative, and it counts
+        (self.repo / 'out' / 'packages').mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.repo / 'out', True)
+        (self.repo / 'out' / 'packages' / 'p.gma').write_bytes(b'GMAD')
+        before = pub.fingerprint(config, self.repo)
+        unpacked = self.repo / 'out' / 'inputs' / 'test-fingerprint'
         unpacked.mkdir(parents=True)
+        (unpacked / 'u.gma').write_bytes(b'GMAD')
+        saved = os.getcwd()
+        os.chdir(self.repo)  # where a path taken relative to the working folder would be found, unlike in tools/
         try:
-            (unpacked / 'u.gma').write_bytes(b'GMAD')
-            saved = os.getcwd()
-            os.chdir(TOOLS)
-            try:
-                self.assertEqual(pub.fingerprint(config), before)
-            finally:
-                os.chdir(saved)
+            self.assertEqual(pub.fingerprint(config, self.repo), before)
         finally:
-            shutil.rmtree(unpacked, ignore_errors=True)
+            os.chdir(saved)
+        # An edit of a packaging input changes it, and so does the commit of that edit.
+        (self.repo / 'packages' / 'x.txt').write_text('two\n', encoding='utf-8', newline='\n')
+        edited = pub.fingerprint(config, self.repo)
+        self.commit({})
+        self.assertEqual(len({before, edited, pub.fingerprint(config, self.repo)}), 3)
         self.assertTrue(pub.unpacked_input('out/inputs/x/y'))
         self.assertTrue(pub.unpacked_input(str(REPO / 'out' / 'inputs' / 'x')))
         self.assertFalse(pub.unpacked_input('out/packages/x.gma'))
@@ -472,9 +510,9 @@ class PublishTests(unittest.TestCase):
         other = self.root / 'other.gma'
         other.write_bytes(b'one')
         with_other = {**self.config, 'parts': [{'name': 'o', 'package': str(other)}]}
-        first = pub.fingerprint(with_other)
+        first = pub.fingerprint(with_other, self.repo)
         other.write_bytes(b'two!')
-        self.assertNotEqual(pub.fingerprint(with_other), first)
+        self.assertNotEqual(pub.fingerprint(with_other, self.repo), first)
 
     def test_one_publish_at_a_time_and_no_lock_left_behind(self):
         # R3-005: the lock is the system's, on an open handle. A second run cannot take it, not even
@@ -524,7 +562,7 @@ class GitHubFakes:
     def tearDown(self):
         for patch in reversed(self.patches):
             patch.stop()
-        shutil.rmtree(self.root, ignore_errors=True)
+        remove(self.root)
 
     def fake_gh(self, *args):
         self.calls.append(args)

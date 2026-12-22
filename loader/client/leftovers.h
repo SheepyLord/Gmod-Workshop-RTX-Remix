@@ -25,6 +25,10 @@ bool loader_installed(const std::filesystem::path& root);
 // runs. This game's own Chromium helpers are processes of the same executable too; they do not count: their parents
 // lead to this process and none was created before it. True when it cannot tell.
 bool another_game(const std::filesystem::path& root);
+// The same of a snapshot taken before (former_rtx.h): a game in it that has ended since does not count, one that
+// Windows does not let this process open does.
+struct ProcessList;
+bool another_game(const std::filesystem::path& root, const ProcessList& listed);
 
 // Why remove_leftovers does not apply to this game folder, or empty when it does: the loader is not installed, and
 // its journal (native-loader/state.json) records the RTX package (gmod-rtx-remix) as deployed.

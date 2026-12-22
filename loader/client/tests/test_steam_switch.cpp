@@ -52,5 +52,5 @@ TEST_CASE("Steam switch: the list is the account's own file below Steam's folder
   CHECK(!nl::client::steam_item_in(steam, 23456789, "3829070317").has_value());  // another account: no list here
   CHECK(!nl::client::steam_item_in(steam, 0, "3829070317").has_value());         // nobody signed in
   CHECK(!nl::client::steam_item_in({}, 12345678, "3829070317").has_value());
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

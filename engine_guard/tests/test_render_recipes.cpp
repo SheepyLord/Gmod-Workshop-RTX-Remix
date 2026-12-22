@@ -332,5 +332,5 @@ TEST_CASE("render guard: only this process's explicit recipe opt-out disables le
   CloseHandle(deleter);
   CloseHandle(writer);
   RemoveDirectoryW(moved.c_str());
-  std::filesystem::remove_all(root);
+  nl::test::remove_scratch(root);
 }

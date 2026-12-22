@@ -1,0 +1,166 @@
+"""Bullet holes in Model Hotloader characters (GitHub issue 41; ADRs 0444, 0448, 0450, 0451 and 0452): the natives'
+bindings, the renderer's split draw, the hits in the game (hotloader_damage_harness.lua under LuaJIT), the settings and
+their phrases, the standalone add-on leaving carriers alone, that nothing of it runs while its switch is off, and that
+nothing announces the feature."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import unittest
+
+REPO = Path(__file__).resolve().parents[2]
+PART = REPO / 'packages' / 'model-hotloader'
+SOURCE = PART / 'source' / 'mmdhl'
+NATIVE = SOURCE / 'native'
+LUA = PART / 'mmd_hotloader' / 'lua'
+CATALOGS = PART / 'mmd_hotloader' / 'resource' / 'localization'
+BBS = REPO / 'packages' / 'procedural-bodygroup-destruction' / '!gmod_bullet_break_simulator' / 'lua' / 'bullet_break_simulator'
+BINDINGS = ('DamageAvailable', 'DamageHit', 'DamageProbe', 'DamageClear', 'DamageRebuild', 'DamageCollect', 'DamagePrepare',
+            'DamageParts', 'DamageInfo', 'DamageStats')
+LANGUAGES = ('en', 'fr', 'ja', 'ko', 'ru', 'zh-cn', 'zh-tw')
+LUAJIT = shutil.which('luajit') or next((str(p) for p in [
+    Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
+] if p.is_file()), None)
+
+
+def read(path: Path) -> str:
+    return path.read_bytes().decode('utf-8')
+
+
+class HotloaderDamageTests(unittest.TestCase):
+    def test_bindings_are_registered_on_the_client_only(self):
+        module = read(NATIVE / 'module.cpp')
+        for name in BINDINGS:
+            self.assertIn(f'FUNCTION({name})', module)
+            self.assertEqual(module.count(f'REGISTER({name});'), 1, name)
+        at = module.index('REGISTER(DamageAvailable);')
+        opened = module.rindex('#ifndef MMDHL_SERVER', 0, at)
+        self.assertNotIn('#endif', module[opened:at])
+
+    def test_the_mask_is_set_only_around_a_damaged_parts_damaged_triangles(self):
+        renderer = read(NATIVE / 'renderer.cpp')
+        # A part with holes draws twice: its other triangles as they are, then its damaged ones with the mask.
+        self.assertIn('if(damagedPart&&damagePass<0){executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);return;}',
+                      renderer)
+        # The live buffers' draws and the stream path's: the mask is set for pass 1 only and cleared after.
+        self.assertEqual(renderer.count('DamageMaskScope mask(damagePass==1?damagedPart->mask:0);'), 2)
+        self.assertIn('{Measure time{drawMs};DamageMaskScope mask(damagePass==1?damagedPart->mask:0);', renderer)
+        self.assertIn('~DamageMaskScope(){if(set)set(0);}', renderer)
+        # The cached meshes of a frozen character hold whole parts: a damage pass never uses them.
+        self.assertIn('if(job.frozen&&!job.renderView&&!dynamicCut&&damagePass<0){', renderer)
+        # The index lists of a pass are per instance and damage revision.
+        self.assertIn('ti->second.damage!=damageRevision', renderer)
+        self.assertIn('item.damage!=ti->second.damage', renderer)
+
+    def test_the_header_the_test_target_and_retired_masks(self):
+        damage = read(NATIVE / 'damage.hpp')
+        self.assertIn('#include "rtx_damage_mask_api.h"', damage)
+        self.assertIn('constexpr double RetireSeconds = .5;', damage)
+        cmake = read(SOURCE / 'CMakeLists.txt')
+        self.assertIn('native/damage.cpp)', cmake)
+        self.assertIn('add_executable(mmdhl_damage_tests tests/damage_tests.cpp)', cmake)
+        self.assertIn('add_test(NAME damage COMMAND mmdhl_damage_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)', cmake)
+        code = read(NATIVE / 'damage.cpp')
+        # A rebuild swaps the new masks in first and only retires the old ones.
+        self.assertLess(code.index('    publish();\n    // The old masks may still be named'), code.index('retired.push_back({p.mask, now});'))
+
+    def test_the_add_on_loads_it_in_both_realms(self):
+        autorun = read(LUA / 'autorun' / 'mmdhl.lua')
+        self.assertIn("AddCSLuaFile('mmdhl/damage.lua')", autorun)
+        self.assertIn("AddCSLuaFile('mmdhl/damage_ui.lua')", autorun)
+        self.assertIn("\ninclude('mmdhl/damage.lua')", autorun.replace('\r\n', '\n'))
+        self.assertIn("if CLIENT then include('mmdhl/damage_ui.lua') end", autorun)
+        ui = read(LUA / 'mmdhl' / 'ui.lua')
+        self.assertIn("if mmdhl.BuildDamageSettings then subs[#subs+1]={'damage',L'physics.subtab.damage'} end", ui)
+        self.assertIn('mmdhl.BuildDamageSettingsForm(damage)', ui)
+        guard = read(REPO / 'companion' / 'nativeloader' / 'lua' / 'autorun' / '_nativeloader_guard.lua')
+        self.assertIn('lua/mmdhl/damage.lua\nlua/mmdhl/damage_ui.lua\n', guard)
+
+    def test_the_switch_is_off_and_the_test_commands_wait_for_theirs(self):
+        lua = read(LUA / 'mmdhl' / 'damage.lua')
+        self.assertIn("{'mmdhl_damage','0',0,1,", lua)
+        self.assertIn("CreateClientConVar('mmdhl_damage_test','0',false,false,", lua)
+        for command in ('mmdhl_damage_shoot', 'mmdhl_damage_stats'):
+            self.assertRegex(lua, r"concommand\.Add\('" + command + r"',function\([^)]*\)\n  if not allowed\('" + command + r"'\)")
+
+    def run_lua(self, scenario):
+        if not LUAJIT:
+            self.skipTest('LuaJIT is not installed')
+        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('hotloader_damage_harness.lua')), scenario,
+                                 str(LUA / 'mmdhl')], cwd=REPO, capture_output=True, encoding='utf8', errors='replace', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS ' + scenario, result.stdout)
+
+    def test_the_settings_defaults_and_what_is_kept_of_them(self):
+        self.run_lua('settings')
+
+    def test_nothing_runs_while_the_switch_is_off(self):
+        self.run_lua('off')
+
+    def test_no_setting_is_archived(self):
+        """A default nobody has tried must not be saved on anybody's computer before the feature is announced."""
+        for path in sorted((LUA / 'mmdhl').glob('*.lua')):
+            for line in read(path).splitlines():
+                if 'mmdhl_damage' in line and re.search(r'Create(?:Client)?ConVar\(', line):
+                    self.assertNotIn('FCVAR_ARCHIVE', line, path.name)
+                    self.assertNotIn(',true,', line, path.name)
+        lua = read(LUA / 'mmdhl' / 'damage.lua')
+        self.assertNotIn('FCVAR_ARCHIVE', lua)
+        self.assertEqual(len(re.findall(r'CreateConVar\(', lua)), 1)
+        self.assertEqual(re.findall(r'CreateClientConVar\(.*?,(true|false),(?:true|false),', lua), ['false', 'false'])
+
+    def test_the_server_sends_carriers_hits_on_their_bones(self):
+        self.run_lua('server')
+
+    def test_the_client_paints_limits_and_clears(self):
+        self.run_lua('client')
+
+    def test_the_server_keeps_logs_for_later_corpses_and_copies(self):
+        self.run_lua('log')
+
+    def test_the_client_replays_logs_and_keeps_corpses_holes(self):
+        self.run_lua('replay')
+
+    def test_every_phrase_is_in_the_catalogs(self):
+        keys = set()
+        for name in ('damage.lua', 'damage_ui.lua'):
+            source = read(LUA / 'mmdhl' / name)
+            keys |= set(re.findall(r"L'((?:damage|physics)\.[a-z0-9_.]+)'", source))
+            keys |= set(re.findall(r"L\('((?:damage|physics)\.[a-z0-9_.]+)'", source))
+            keys |= set(re.findall(r"'#mmdhl\.(damage\.[a-z0-9_.]+)'", source))
+        keys.discard('physics_editor.anatomy.host_only')
+        self.assertGreaterEqual(len(keys), 41)
+        # The game shows a menu entry's phrase in its own language unless the add-on names it in the player's choice.
+        named = read(LUA / 'mmdhl' / 'i18n.lua')
+        named = named[named.index('local function addGamePhrases()'):]
+        for key in ('damage.clear_menu', 'damage.parts_menu'):
+            self.assertIn(key, keys)
+            self.assertIn(f"'{key}'", named[:named.index('\nend')], key)
+        for language in LANGUAGES:
+            catalog = read(CATALOGS / language / 'mmdhl.properties').replace('\r\n', '\n')
+            for key in sorted(keys):
+                self.assertIn('\nmmdhl.' + key + '=', catalog, language + ': ' + key)
+
+    def test_the_standalone_add_on_leaves_carriers_alone(self):
+        config = read(BBS / 'sh_00_config.lua').replace('\r\n', '\n')
+        kind = config[config.index('function BBS.GetDamageTargetKind( entity )'):]
+        kind = kind[:kind.index('\nend\n')]
+        self.assertIn('if mmdhl and mmdhl.IsMMD and mmdhl.IsMMD( entity ) then return nil end', kind)
+        self.assertLess(kind.index('mmdhl.IsMMD( entity )'), kind.index('prop_ragdoll'))
+
+    def test_not_announced(self):
+        """The user's decision of 2026-12-20: off and not announced until they have tried it. What players read: the
+        changelog, which goes up as the Workshop item's change notes, the README, the player's README of the bundle, the
+        item's own text and every loader release's notes."""
+        notes = sorted((REPO / 'docs' / 'releases').glob('v*.md'))
+        self.assertGreaterEqual(len(notes), 3)
+        for path in (REPO / 'CHANGELOG.md', REPO / 'README.md', REPO / 'dist' / 'README-native-loader.txt', REPO / 'tools' / 'workshop.json', *notes):
+            self.assertTrue(path.is_file(), f'{path.relative_to(REPO)} is gone: say here where players read now')
+            text = read(path).lower()
+            for word in ('mmdhl_damage', 'bullet hole', 'damage mask'):
+                self.assertNotIn(word, text, f'{path.name} mentions {word}')
+
+
+if __name__ == '__main__':
+    unittest.main()

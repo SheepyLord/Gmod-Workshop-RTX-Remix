@@ -349,7 +349,7 @@ Letters name the map's entry in `references/lessons.md`.
 | A dark navy line along kerbs and rims | A model's lip floats over the floor and the slot is shadowed: `gen_skirts.py` (L3) |
 | A few leaf cards blown out white | Check stock first: the runtime's two-sided cards (OF). Lavender ones: a grey scattering albedo (L3) |
 | Outdoors night-dark at noon, a black sky with dark arcs | The map packs its own skybox textures, which no list marks as sky: mark them from the add-on (GM) |
-| No sun shadows anywhere, or a slab of terrain or a miniature city overhead | The 3D skybox room drawn whole at its real place (CF, BM): `<prefix>_vis pvs` leaves it out, or `r_3dsky 0` and its props hidden; draw it at true scale |
+| No sun shadows anywhere, or a slab of terrain or a miniature city overhead | The 3D skybox room drawn whole at its real place (CF, BM). The package leaves it out since 2026-12-22 (`rtx_patch_hide_skybox_room 1`); before that `<prefix>_vis pvs` leaves it out, or `r_3dsky 0` and its props hidden; draw it at true scale |
 | The RTX sky where the map's own sky should be | A change of any `nativeloader_sky_*` setting counts as the player taking the sky over; test helpers do it: `--keep-sky` (OD, FX) |
 | Lights and exposure do not follow the place | No visibility cluster without NikNaks: use `RTXMap` |
 | Switched-off lights still glow, or a wall switch changes nothing | One texture for both states: a tag from the server (BM). No server code follows the named light entities (GA) |

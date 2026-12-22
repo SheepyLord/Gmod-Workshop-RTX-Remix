@@ -11,6 +11,8 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 SCRIPTS = REPO / 'skills' / 'workshop-content-pack' / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 import check_pack  # noqa: E402
@@ -44,7 +46,7 @@ def dds(size: int, seed: int) -> bytes:
 
 class Scratch(unittest.TestCase):
     def setUp(self):
-        self.scratch = tempfile.TemporaryDirectory()
+        self.scratch = tempfile.TemporaryDirectory(dir=SCRATCH)
         self.root = Path(self.scratch.name)
 
     def tearDown(self):

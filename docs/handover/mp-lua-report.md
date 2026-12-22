@@ -122,6 +122,12 @@ kept here.
 
 ## 4. The missing sun: what the runs show
 
+> **Found and fixed on 2026-12-22** ([noon-sun-report.md](noon-sun-report.md),
+> [ADR 0457](../decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)). The 3D skybox's room itself
+> kept the sun off the park: with the whole map drawn it is a roof over all of gm_construct, for any Sun more than 38
+> degrees high. The PAS set by hand did not help, because Remix keeps an object the game no longer draws while it is out
+> of view, and the camera of these runs had not looked up since.
+
 The user's report was sunlight that did not reach the ground on a server. With the change, the remaster's Lua runs on
 servers and gm_construct RTX looks as in single player (run 6 above). Without it, the companion's Enhanced sky is what
 a player sees there, and on gm_construct it lit the park with no direct sun in every run (4, 5, 7). What the runs found
@@ -159,3 +165,4 @@ checkout, as its neighbours; the same text). Both test copies verify against the
 - **A dedicated server**: `srcds` stops at its text console on the hidden desktop; the host was a listen server
   (without the package's Lua, so the client's view is a dedicated server's).
 - **The Enhanced sky on gm_construct**: section 4's finding is left for a later round; nothing in the runtime changed.
+  (Done on 2026-12-22, see there.)

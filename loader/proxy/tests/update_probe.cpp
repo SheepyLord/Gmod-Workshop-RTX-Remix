@@ -29,11 +29,14 @@ int update_probe(const wchar_t* marker, bool check) {
     }
     if (window) {
       seen = true;
+      // The button before the text: the window writes the text and then enables the button (update_window.cpp), so a
+      // text read after the button was found enabled is the one the button belongs to.
+      const auto button = GetDlgItem(window, 101);
+      const bool ready = IsWindowEnabled(button) != FALSE;
       wchar_t line[2048]{};
       GetWindowTextW(GetDlgItem(window, 100), line, 2048);
       text = line;
-      const auto button = GetDlgItem(window, 101);
-      if (!clicked && IsWindowEnabled(button)) {
+      if (!clicked && ready) {
         if (GetFileAttributesW(L"native-loader/test-update-source/decline") != INVALID_FILE_ATTRIBUTES) {
           SendMessageW(window, WM_COMMAND, IDCANCEL, 0);
           text = L"Declined.";
@@ -67,7 +70,8 @@ int update_probe(const wchar_t* marker, bool check) {
   const auto partial = std::filesystem::path(marker).concat(L".partial");
   std::ofstream(partial, std::ios::binary) << utf8;
   MoveFileExW(partial.c_str(), marker, MOVEFILE_REPLACE_EXISTING);
-  for (int i = 0; i < 1200 && GetFileAttributesW(L"native-loader/test-update-source/hold") != INVALID_FILE_ATTRIBUTES;
+  // Until the test lets the game go; the count only ends a game whose test is gone.
+  for (int i = 0; i < 6000 && GetFileAttributesW(L"native-loader/test-update-source/hold") != INVALID_FILE_ATTRIBUTES;
        ++i)
     Sleep(50);
   return text.empty() ? 73 : 0;

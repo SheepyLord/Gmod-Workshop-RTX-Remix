@@ -13,8 +13,15 @@
 namespace nl::test {
 
 // A fresh, empty folder beside the test executable, so scratch files stay in the build tree
-// whatever the working directory (AGENTS.md rule 9). Delete it when the test is done.
+// whatever the working directory (AGENTS.md rule 9). Delete it with remove_scratch when the test is done.
 std::filesystem::path scratch_dir(std::string_view name);
+
+// Deletes a scratch folder with everything in it. The code under test makes files whose path has 260 characters or more
+// once the checkout's own path is long enough, and only the \\?\ form of a path reaches those: std::filesystem's own
+// remove_all left them, and then failed for a folder that is not empty. Another program (a virus scanner, a process
+// that is just ending) may hold a file for a moment; a file still held after ten seconds, such as one a case never
+// closed, fails the case.
+void remove_scratch(const std::filesystem::path& dir);
 
 struct Case {
   const char* name;

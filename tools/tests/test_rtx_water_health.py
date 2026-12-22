@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 WATER = REPO / 'packages/fixes/garrysmod/garrysmod/addons/rtx_water'
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
@@ -19,7 +21,7 @@ class WaterHealthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # the tag VTFs as the game reads them, unpacked from the stored .xz
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
         cls.tags = Path(cls.tmp.name)
         for p in (WATER / 'materials/rtx_water').glob('*.vtf.xz'):
             (cls.tags / p.name[:-len('.xz')]).write_bytes(lzma.decompress(p.read_bytes()))

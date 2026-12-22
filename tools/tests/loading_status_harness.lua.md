@@ -21,7 +21,7 @@ Usage: `luajit loading_status_harness.lua <repo root> <scenario>`; prints `PASS 
   function gets every argument; the next load, a server joined, is named as one), `translated` (the catalog's words,
   the new labels included, the English where the catalog has none), `menu-compile` (the catalog through `RunString`
   without `CompileString`, as in GMod's menu realm), `saved-language` (the companion's language from the copy it keeps
-  in `data/nativeloader_companion/language.txt`, its client convar not being visible in the menu realm), `off`
+  in `data/nativeloader_companion/language.txt`, its client convar not being visible in the menu realm), `empty-language-file` (that copy left empty by an earlier package: GMod's menu raises an error when it reads one), `off`
   (`nativeloader_load_overlay 0`: nothing shown, timed or written), `no-module` (no hook, and the console says why) and
   `not-menu`.
 - ADR 0214: `cancelled` (the load ends without a game: waited out for a second, then ended untimed), `late-game` (the

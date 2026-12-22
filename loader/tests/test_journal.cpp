@@ -150,7 +150,7 @@ TEST_CASE("journal: save and load through the game folder") {
   CHECK(nl::journal::serialize(*loaded) == nl::journal::serialize(sample()));
   std::ofstream(dir / "native-loader" / "state.json", std::ios::binary) << "{";
   CHECK_THROWS_AS(nl::journal::load(dir), nl::journal::Error);
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("journal: within a KeepParsed, a read of the same bytes gives the journal parsed before (ADR 0312)") {
@@ -188,5 +188,5 @@ TEST_CASE("journal: within a KeepParsed, a read of the same bytes gives the jour
   nl::journal::save(nl::fs::win32(), dir, sample());
   CHECK(nl::journal::serialize(*nl::journal::load(dir)) == written);
   CHECK(nl::journal::serialize(*nl::journal::load(dir)) == written);
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

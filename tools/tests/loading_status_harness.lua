@@ -60,6 +60,10 @@ engine = {
 }
 file = {
     Size = function(path, where)
+        if path == "nativeloader_companion/language.txt" then
+            eq(where, "DATA", "file.Size's path")
+            return file.Read and #(file.Read(path, where) or "") or -1
+        end
         eq(where, "GAME", "file.Size's path")
         local map = path:match("^maps/(.+)%.bsp$")
         return map and mapSizes[map] or -1
@@ -497,6 +501,20 @@ elseif scenario == "saved-language" then
     think()
     assert(has("start gm_flatgrass JA lua=Lua file=JA-FILE"), table.concat(calls, " | "))
     file.Read = nil
+elseif scenario == "empty-language-file" then
+    -- The player went back to Automatic with an earlier package: an empty file, which GMod's menu cannot read.
+    convars.gmod_language = "ja"
+    file.Size = function(path, where)
+        eq(path .. "@" .. where, "nativeloader_companion/language.txt@DATA")
+        return 0
+    end
+    file.Read = function() error("File:Read() - Invalid requested size 0") end
+    run()
+    GameDetails("Garry's Mod", "127.0.0.1", "gm_flatgrass", 1)
+    inLoading = true
+    think()
+    assert(has("start gm_flatgrass JA lua=Lua file=JA-FILE"), table.concat(calls, " | "))
+    file.Read, file.Size = nil, nil
 elseif scenario == "off" then
     convars.nativeloader_load_overlay = "0"
     run()

@@ -119,7 +119,13 @@ local function remember()
     if not file or type(file.Read) ~= "function" or type(file.Write) ~= "function" then return end
     local value = chosen:GetString()
     if #value > 16 or not value:match("^[%w%-]*$") then return end
-    if (file.Read(LANGUAGE_FILE, "DATA") or "") == value then return end
+    -- Automatic has no file. An empty one, which this wrote until 2026-12-22, raises an error where GMod's menu reads it.
+    local size = type(file.Size) == "function" and file.Size(LANGUAGE_FILE, "DATA") or nil
+    if value == "" then
+        if (size or -1) >= 0 or (size == nil and file.Exists(LANGUAGE_FILE, "DATA")) then file.Delete(LANGUAGE_FILE) end
+        return
+    end
+    if size ~= 0 and file.Read(LANGUAGE_FILE, "DATA") == value then return end
     if type(file.CreateDir) == "function" then file.CreateDir("nativeloader_companion") end
     file.Write(LANGUAGE_FILE, value)
 end

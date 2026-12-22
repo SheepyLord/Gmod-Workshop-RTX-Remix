@@ -27,6 +27,7 @@ unsigned rows(std::string_view text) { return static_cast<unsigned>(std::count(t
 }
 
 TEST_CASE("memory: byte columns, UTC format, unavailable counters and unsafe timestamps") {
+  static_assert(m::kIntervalMs == 10000, "ten seconds between samples; telemetry_integration.py checks that none comes sooner");
   CHECK(m::csv_line(sample()) == "2026-10-31T01:02:03.000Z,1,2,3,4,5,6,7,8,9\n");
   auto empty = m::Sample{}; empty.time_utc = sample().time_utc;
   CHECK(m::csv_line(empty) == "2026-10-31T01:02:03.000Z,,,,,,,,,\n");
@@ -63,7 +64,7 @@ TEST_CASE("memory: two bounded CSV files rotate across repeated starts without d
   CHECK(current == std::string(m::csv_header()) + m::csv_line(sample()) + m::csv_line(sample()));
   CHECK(previous.starts_with(m::csv_header()));
   CHECK(fs::file_size(nl::fs::join(root, m::kIndex)) < 4096);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("memory: the byte limit rotates before a row would exceed the file bound") {
@@ -75,7 +76,7 @@ TEST_CASE("memory: the byte limit rotates before a row would exceed the file bou
   CHECK(fs::file_size(nl::fs::join(root, m::kRotated)) <= limits.bytes);
   limits.bytes = 1;
   CHECK_THROWS_AS(m::append(root, sample(), limits), std::runtime_error);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("memory: foreign and edited CSV files are preserved, including a valid-looking edit") {
@@ -87,7 +88,7 @@ TEST_CASE("memory: foreign and edited CSV files are preserved, including a valid
   const auto foreign = read(root, m::kCsv);
   CHECK_THROWS_AS(m::append(root, sample()), std::runtime_error);
   CHECK(read(root, m::kCsv) == foreign);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
   fs::create_directories(root);
   m::Limits limits; limits.rows = 1;
   m::append(root, sample(), limits); m::append(root, sample(), limits);
@@ -99,7 +100,7 @@ TEST_CASE("memory: foreign and edited CSV files are preserved, including a valid
   write(root, m::kCsv, std::string(m::csv_header()) + m::csv_line(edit));
   CHECK_THROWS_AS(m::append(root, sample(), limits), std::runtime_error);
   CHECK(read(root, m::kCsv) != current);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("memory: locked history is skipped without modifying its last flushed sample") {
@@ -112,7 +113,7 @@ TEST_CASE("memory: locked history is skipped without modifying its last flushed 
   CHECK_THROWS_AS(m::append(root, sample()), std::runtime_error);
   CloseHandle(lock);
   CHECK(read(root, m::kCsv) == before);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("memory: a flushed row with an old receipt and an interrupted rotation recover") {
@@ -134,7 +135,7 @@ TEST_CASE("memory: a flushed row with an old receipt and an interrupted rotation
   m::append(root, sample(), limits);  // rotation completed, receipt still describes the old active file
   CHECK(rows(read(root, m::kCsv)) == 2);
   CHECK(rows(read(root, m::kRotated)) == 3);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("memory: live kernel queries, stable process token and latest-only menu snapshot") {
@@ -156,5 +157,5 @@ TEST_CASE("memory: live kernel queries, stable process token and latest-only men
   CHECK(data.find("warning")->as_bool());
   CHECK(!data.find("private_bytes") && !data.find("gpu_local_usage"));
   CHECK(!fs::exists(nl::fs::join(root, m::kCsv)));
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

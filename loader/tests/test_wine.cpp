@@ -92,7 +92,7 @@ TEST_CASE("wine: a folder held open for a rename is listed; Windows lists it wit
     CHECK(items[1] == Entry(L"sub", true, false));
     CHECK(nl::fs::handle_listings() == before + (nl::wine::active() ? 2u : 0u));
   }
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("wine: the handle reader lists what FindFirstFileW lists: names, folders, links, many entries, early stop") {
@@ -121,7 +121,7 @@ TEST_CASE("wine: the handle reader lists what FindFirstFileW lists: names, folde
   int seen = 0;
   CHECK(!nl::fs::visit_by_handle(dir / "many", [&](const nl::fs::Item&) { return ++seen < 5; }));
   CHECK(seen == 5);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("wine: a folder nobody may share fails with the same message and code with and without Wine") {
@@ -149,5 +149,5 @@ TEST_CASE("wine: a folder nobody may share fails with the same message and code 
   CHECK(direct_code == code);
   CloseHandle(exclusive);
   CHECK(nl::fs::list(dir).size() == 1);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

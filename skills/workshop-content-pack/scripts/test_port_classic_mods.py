@@ -7,10 +7,14 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import port_classic_mods as P  # noqa: E402
 import usd_refs as U  # noqa: E402
+
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / "out" / "tmp")  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
 
 HEADER = '#usda 1.0\n(\n    metersPerUnit = 0.01\n    subLayers = [\n        @./replacements.usda@\n    ]\n    upAxis = "Z"\n)\n'
 

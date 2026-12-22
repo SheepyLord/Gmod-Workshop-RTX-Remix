@@ -7,7 +7,8 @@ inside generated game roots. Never launches Garry's Mod or reads an installed ga
 python -I -B loader/proxy/tests/telemetry_integration.py --host <nl_proxy_host.exe> --proxy <winmm.dll> --nlctl <nlctl.exe> --scratch <worktree/out/tmp/telemetry>
 ```
 
-Checks default-on flushed CSV rows about ten seconds apart, byte/UTC columns, a current-process
+Checks default-on flushed CSV rows no closer than ten seconds (later is the computer's doing; `test_memory.cpp` holds
+the interval itself), byte/UTC columns, a current-process
 commit snapshot, preservation of the old CSV before next-start sampling, and matching `nlctl status`
 text/JSON. With history off, existing CSV bytes stay intact and only the latest commit snapshot is
 written for the menu warning; disabling the loader writes neither. No networks or package inputs.

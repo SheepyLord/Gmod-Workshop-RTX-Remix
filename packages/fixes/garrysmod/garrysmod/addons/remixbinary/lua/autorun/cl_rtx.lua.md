@@ -41,3 +41,10 @@ single-threaded material system nothing is ever queued and the cleanup runs at o
 only the pcall of the global and its two outcomes.
 
 The client looks for `garrysmod/bin/win64/lua_shared.dll` through `BASE_PATH`. If present it tries RTXFixesBinaryMain first. Otherwise it tries RTXFixesBinary first. The native engine-line mismatch permits one retry in either direction. If both opens report a mismatch, the client prints the names in the order attempted and raises the second error. Any other error propagates immediately. Multiplayer with neither binary keeps the existing skip message. A successful open publishes RTXFixesLoadNative for the Water and debug adapters. They use the same layout hint and error handling. A fresh or refused fixes open clears the helper. The verified multiplayer initializer sees the normal-load marker only after the selected fixes client opens.
+
+Native loader (ADR 0457): right after the binary module and the map interface are there, the file opens `maps/<map>.bsp`
+through `file.Open` and hands its size and a reader to the module's `RTX_FindSkyboxRoom`. The module finds the sealed room
+of the map's 3D skybox and leaves it out of the whole-map drawing (`rtx_patch_hide_skybox_room`, on). This happens in the
+autorun, before the map's first frame, because Remix keeps what it has once seen while that is out of view. One console
+line says what came of it (`[gmRTX-cl] 3D skybox camera at ...`). Whatever goes wrong with the file or in the module costs
+that line only: the room is then drawn as before. An older binary module has no such function, and nothing is read.

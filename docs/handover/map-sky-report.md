@@ -113,7 +113,9 @@ version can declare its sky the same way (a sky file, no code), so the same conf
   scale.
 - **The skybox room's miniature under the RTX sky**: the whole-map drawing still shows it where it is in view
   (gm_construct, a speck overhead). Hiding it by default needs a way to leave that room out of the whole-map drawing (a
-  fixes or runtime change), or the PAS, which the default does not use.
+  fixes or runtime change), or the PAS, which the default does not use. *Done on 2026-12-22 as a fixes change
+  ([ADR 0457](../decisions/0457-the-3d-skyboxs-room-stays-out-of-the-whole-map-drawing.md)): the room also kept the sun
+  off gm_construct.*
 - **The PAS while a 3D skybox shows**: parts of the map outside the PAS are not in reflections or bounce light then.
 - **Not tested in the game**: the six languages (the catalogs and the harness are), a multiplayer game skipping a
   `skybox` sky file, a map whose entity lump is compressed (`util.Decompress`), VR.

@@ -28,7 +28,7 @@ skill's `tool` folder and `bake_morph.py` from its `scripts` folder.
 
 ## Side effects
 
-Writes only into a temporary folder (`tempfile`, which honours `TEMP`), removed after each test. Sets the
+Writes only into a folder under the repo's `out\tmp`, whatever `TEMP` says, removed after each test. Sets the
 environment variable `RPAI_TEST_MASKS` for one test, restored after it. No game, no network, no AI models,
 no real `RPAI_HOME`.
 

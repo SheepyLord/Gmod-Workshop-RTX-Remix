@@ -438,7 +438,7 @@ TEST_CASE("layouts: a layout-2 archive presents its package under layout 1's nam
     FixtureArchive upper = archive_of(p, Layout::two, "Test-Runtime");
     CHECK(load_failure(write_archive(dir / "upper.gma", upper)).kind.empty());
   }
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("layouts: an archive is refused for both layouts, two packages or a file outside layout 2's rules") {
@@ -512,7 +512,7 @@ TEST_CASE("layouts: an archive is refused for both layouts, two packages or a fi
   none.files = {kNotice, {kPrefix + "test-mods/root/x.dat", "x"}};
   CHECK(refused(load_failure(write_archive(dir / "none.gma", none)), "package",
                 "not a native package: no native/manifest.json or data_static/native-loader-package/<id>/manifest.json"));
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("layouts: the manifest's checks and the content-only rules hold in layout 2") {
@@ -549,7 +549,7 @@ TEST_CASE("layouts: the manifest's checks and the content-only rules hold in lay
   const auto mixed = nl::package::load(nl::package::open_archive(write_archive(dir / "addon.gma", addon, Layout::two)));
   CHECK(nl::content::problem(mixed.manifest) ==
         "its add-on file garrysmod/addons/test_addon/bin/evil.dll is not one GMod's Workshop allows");
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("layouts: discovery takes layout-2 archives and development folders (ADR 0391)") {
@@ -616,7 +616,7 @@ TEST_CASE("layouts: discovery takes layout-2 archives and development folders (A
   CHECK(considered[4].package->manifest_sha256 == considered[5].package->manifest_sha256);
   CHECK(!considered[6].package);
   CHECK(considered[6].problem.find("2 package manifests") != std::string::npos);
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("layouts: a package with a payload and root files deploys from layout 2 exactly as from layout 1") {
@@ -690,7 +690,7 @@ TEST_CASE("layouts: a content-only package deploys from layout 2; native code st
   CHECK(!has("native-loader/packages/test-runtime"));
   const auto second = nl::startup::prepare(root, GetCurrentProcessId());
   CHECK(second.deployment.outcome == "unchanged");
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("layouts: switching a deployed package to layout 2 and back unpacks nothing; a new version only what changed") {

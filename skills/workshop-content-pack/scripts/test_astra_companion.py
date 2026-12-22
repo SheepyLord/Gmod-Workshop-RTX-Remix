@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -183,7 +184,9 @@ PROFILE = {
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="astra-companion-", dir=os.environ.get("TEMP"))
+        scratch = Path(__file__).resolve().parents[3] / "out" / "tmp"  # AGENTS.md rule 9, whatever TEMP says
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.tmp = tempfile.mkdtemp(prefix="astra-companion-", dir=scratch)
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.profile = os.path.join(self.tmp, "profile.json")
         with open(self.profile, "w", encoding="utf-8") as handle:

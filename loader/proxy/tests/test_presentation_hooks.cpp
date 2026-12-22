@@ -51,7 +51,7 @@ TEST_CASE("presentation: filesystem IAT redirects only exact read-only opens and
     CHECK(std::string(open_w(source.c_str(), GENERIC_READ, OPEN_EXISTING)).ends_with("workshop.gma"));
   } else hooks::uninstall();
   if (module) FreeLibrary(module);
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("presentation: redirect cache boundary rejects embedded parent components") {
@@ -67,5 +67,5 @@ TEST_CASE("presentation: redirect cache boundary rejects embedded parent compone
   CHECK(!hooks::install(std::move(setup), error));
   CHECK(error.find("outside its cache") != std::string::npos);
   hooks::uninstall();
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

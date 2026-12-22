@@ -17,6 +17,9 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import gmapack  # noqa: E402
 
+tempfile.tempdir = str(Path(__file__).resolve().parents[3] / 'out' / 'tmp')  # AGENTS.md rule 9, whatever TEMP says
+os.makedirs(tempfile.tempdir, exist_ok=True)
+
 
 def write_test_gma(path, entries):
     """Write a minimal valid GMAD v3 archive for parser safety tests."""

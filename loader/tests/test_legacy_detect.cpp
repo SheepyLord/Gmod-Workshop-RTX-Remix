@@ -121,7 +121,7 @@ TEST_CASE("legacy detect: ordinary file wrapper refuses absent files directories
   const auto command = "cmd /c mklink /J \"" + junction.string() + "\" \"" + (root / "ordinary").string() + "\" >nul";
   REQUIRE(std::system(command.c_str()) == 0);
   CHECK(!nl::legacy::is_remix_runtime(junction / "d3d9.dll"));
-  fs::remove(junction); fs::remove_all(root);
+  fs::remove(junction); nl::test::remove_scratch(root);
 }
 
 TEST_CASE("legacy detect: below a game root only links under the root count, and a linked entry is no runtime") {
@@ -142,7 +142,7 @@ TEST_CASE("legacy detect: below a game root only links under the root count, and
   CHECK(!nl::legacy::is_remix_runtime(root / "game", "bin/win64/../win64/d3d9.dll"));
   CHECK(!nl::legacy::is_remix_runtime(root / "game", "bin/win64/missing.dll"));
   fs::remove(root / "real/bin/win64/d3d9_remix.dll"); fs::remove(root / "real/bin/linked"); fs::remove(root / "game");
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("legacy detect: sparse reader reaches distant sections and checks cross-page strings") {
@@ -165,5 +165,5 @@ TEST_CASE("legacy detect: sparse reader reaches distant sections and checks cros
   CHECK(nl::legacy::is_remix_runtime(path));
   fs::resize_file(path, distant_raw + 0x1ff);
   CHECK(!nl::legacy::is_remix_runtime(path));
-  fs::remove_all(root);
+  nl::test::remove_scratch(root);
 }

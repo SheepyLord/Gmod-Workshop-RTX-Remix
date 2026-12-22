@@ -279,7 +279,7 @@ TEST_CASE("reshade: prepare copies the settings once and never writes the game's
   // [INSTALL] BasePath is found.
   write(game / "ReShade.ini", ini + "\r\n[INSTALL]\r\nBasePath=..\\..\\reshade\r\n");
   CHECK(nl::reshade::probe(root, generation()).game_base_path);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("reshade: prepare takes the game's ReShade from another folder, beside gmod_win64.exe (ADR 0424)") {
@@ -317,7 +317,7 @@ TEST_CASE("reshade: prepare takes the game's ReShade from another folder, beside
 
   write(root / "ReShade.ini", ini + "\r\n[INSTALL]\r\nBasePath=.\\reshade\r\n");
   CHECK(nl::reshade::game_ini(root).base_path);
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("reshade: fresh settings and the layer the probe reads") {
@@ -336,7 +336,7 @@ TEST_CASE("reshade: fresh settings and the layer the probe reads") {
   CHECK(has_line(made, "EffectSearchPaths=.\\reshade-shaders\\Shaders\\**"));
   CHECK(has_line(made, "SavePath=" + nl::fs::utf8(sfs::absolute(root / "bin" / "win64").lexically_normal().make_preferred()) + "\\"));
   CHECK(!sfs::exists(root / "bin"));  // nothing written outside native-loader/reshade
-  sfs::remove_all(root);
+  nl::test::remove_scratch(root);
 }
 
 TEST_CASE("reshade: the manifest section, its kind and the journal record") {

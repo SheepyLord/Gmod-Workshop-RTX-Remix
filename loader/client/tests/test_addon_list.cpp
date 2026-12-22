@@ -57,7 +57,7 @@ TEST_CASE("add-on list: GMod's file keeps every byte; the loader reads the RTX i
   CHECK(nl::client::remove_from_addon_list(root, kItem) == ListChange::removed);
   CHECK(list_text(root) == kGmodList);  // back to GMod's bytes
   CHECK(nl::client::remove_from_addon_list(root, kItem) == ListChange::not_listed);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("add-on list: a missing list is made in GMod's layout; one written on one line still reads") {
@@ -75,7 +75,7 @@ TEST_CASE("add-on list: a missing list is made in GMod's layout; one written on 
   CHECK((nl::discovery::read_addonnomount(root) == std::set<std::string>{"123", std::string(kItem)}));
   CHECK(nl::client::remove_from_addon_list(root, kItem) == ListChange::removed);
   CHECK((nl::discovery::read_addonnomount(root) == std::set<std::string>{"123"}));
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("add-on list: anything but GMod's list, and anything but a Workshop id, is refused unchanged") {
@@ -96,7 +96,7 @@ TEST_CASE("add-on list: anything but GMod's list, and anything but a Workshop id
     CHECK(throws([&] { nl::client::remove_from_addon_list(root, id); }));
   }
   CHECK(list_text(root) == kGmodList);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("add-on list: a link on the way is refused") {
@@ -112,7 +112,7 @@ TEST_CASE("add-on list: a link on the way is refused") {
     CHECK(!fs::exists(elsewhere / "addonnomount.txt"));
     fs::remove(root / "garrysmod" / "cfg");
   }
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("add-on list: the RTX item in the list removes the package at the next start; out of it, it comes back") {
@@ -163,5 +163,5 @@ TEST_CASE("add-on list: the RTX item in the list removes the package at the next
   REQUIRE(start().outcome == "deployed");
   CHECK(packages() == 1);
   CHECK(fs::exists(root / "rtx-remix" / "mods" / "fixture" / "mod.usda"));
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

@@ -7,7 +7,6 @@
 #include "nl/journal.h"
 #include "nl/session.h"
 #include <windows.h>
-#include <tlhelp32.h>
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -24,20 +23,15 @@ std::uint64_t created(HANDLE process) {
 }  // namespace
 
 bool another_game(const std::filesystem::path& root) {
-  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) return true;  // cannot tell: assume one does
-  std::map<DWORD, DWORD> parents;
-  std::vector<DWORD> games;
-  PROCESSENTRY32W entry{};
-  entry.dwSize = sizeof(entry);
-  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-    parents[entry.th32ProcessID] = entry.th32ParentProcessID;
-    if (game::is_game_process_name(entry.szExeFile)) games.push_back(entry.th32ProcessID);
-  }
-  CloseHandle(snapshot);
+  const auto listed = list_processes();
+  return !listed || another_game(root, *listed);  // cannot tell: assume one does
+}
+
+bool another_game(const std::filesystem::path& root, const ProcessList& listed) {
+  const auto& parents = listed.parents;
   const DWORD self = GetCurrentProcessId();
   const std::uint64_t since = created(GetCurrentProcess());
-  for (const DWORD pid : games) {
+  for (const DWORD pid : listed.games) {
     if (pid == self) continue;
     // This game's own helpers (Chromium's processes are the game's executable of the same folder): their parents lead here, and
     // none was created before this game (a parent id Windows gave to this game after the real parent ended).
@@ -52,7 +46,9 @@ bool another_game(const std::filesystem::path& root) {
       }
       at = found->second;
     }
-    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    bool ended = false;
+    const HANDLE process = open_listed(pid, ended);
+    if (ended) continue;
     if (!process) return true;  // a game whose folder cannot be read may be this folder's
     if (below && since && created(process) >= since) {
       CloseHandle(process);

@@ -2713,7 +2713,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   CHECK(third.deployment.packages.size() == 1);
   CHECK(!has(kModDir + "mod.usda"));
   CHECK(has("native-loader/packages/test-runtime/1.0.0_2/runtime/d3d9.dll"));
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("startup deployment: content comes only from subscriptions, not from items a server downloaded (ADR 0111)") {
@@ -2801,7 +2801,7 @@ TEST_CASE("startup deployment: content comes only from subscriptions, not from i
   REQUIRE(both.deployment.outcome == "deployed");
   CHECK(both.deployment.packages.size() == 2);
   CHECK(has("rtx-remix/mods/test_mod_2/mod.usda"));
-  sfs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 // --- User withdrawals that must not wait (ADR 0313): a source unavailable, a pruned backup, a hold ---

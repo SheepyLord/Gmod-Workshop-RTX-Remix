@@ -33,17 +33,32 @@ class ReviewDocsTests(unittest.TestCase):
         with mock.patch.object(subprocess,'run',side_effect=run):
             self.test_decision_index_preserves_main_and_adds_only_table_rows()
 
+    def test_a_status_may_change_and_a_decision_may_not(self):
+        current=(ROOT/'docs/decisions/README.md').read_text(encoding='utf-8')
+        row=next(line for line in current.splitlines() if line.startswith('| [0003]'))
+        def judge(former):
+            def run(command,**kwargs):
+                return SimpleNamespace(returncode=0,stdout='abc123\n' if command[1]=='merge-base' else current.replace(row,former))
+            with mock.patch.object(subprocess,'run',side_effect=run):
+                self.test_decision_index_preserves_main_and_adds_only_table_rows()
+        judge(row.rsplit(' | ',1)[0]+' | Proposed 2026-10-27 |')
+        with self.assertRaises(AssertionError):judge(row.replace(' | ',' | Another decision: ',1))
+
     def test_decision_index_preserves_main_and_adds_only_table_rows(self):
-        base=subprocess.run(['git','merge-base','main','HEAD'],cwd=ROOT,capture_output=True,text=True,encoding='utf-8')
-        if base.returncode:self.skipTest('main ref unavailable in this checkout')
+        # The remote's main first: a checkout's own may lie far behind.
+        for main in ('origin/main','main'):
+            base=subprocess.run(['git','merge-base',main,'HEAD'],cwd=ROOT,capture_output=True,text=True,encoding='utf-8')
+            if not base.returncode:break
+        else:self.skipTest('main ref unavailable in this checkout')
         run=subprocess.run(['git','show',base.stdout.strip()+':docs/decisions/README.md'],cwd=ROOT,capture_output=True,text=True,encoding='utf-8')
         if run.returncode:self.skipTest('main ref unavailable in this checkout')
+        # A decision's status moves on (proposed, accepted, superseded); its number, file and words stay.
+        def kept(line):return line.rsplit(' | ',1)[0] if line.startswith('| [') else line
         before=run.stdout.splitlines();after=(ROOT/'docs/decisions/README.md').read_text(encoding='utf-8').splitlines()
         self.assertIn('| # | Decision | Status |',after)
-        for op,a,b,c,d in difflib.SequenceMatcher(None,before,after,autojunk=False).get_opcodes():
+        for op,a,b,c,d in difflib.SequenceMatcher(None,list(map(kept,before)),list(map(kept,after)),autojunk=False).get_opcodes():
             self.assertNotIn(op,('delete','replace'),'shared main index content was removed/rewritten')
             if op=='insert':
                 for line in after[c:d]:self.assertRegex(line,r'^\| \[\d{4}\]\(.+\.md\) \| .+ \| .+ \|$')
-
 
 if __name__=='__main__':unittest.main()

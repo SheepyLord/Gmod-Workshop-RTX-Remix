@@ -12,6 +12,8 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
+SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
+SCRATCH.mkdir(parents=True, exist_ok=True)
 ADDON = REPO / 'packages/model-hotloader/mmd_hotloader'
 LUA = ADDON / 'lua/mmdhl'
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
@@ -30,7 +32,7 @@ class ActiveTests(unittest.TestCase):
         data = packed.read_bytes()
         if data.startswith(b'version https://git-lfs.github.com/spec/'):
             self.skipTest('native module has not been checked out with Git LFS')
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as folder:
             work = Path(folder)
             shutil.copyfile(runtime, work / 'lua_shared.dll')
             (work / packed.stem).write_bytes(lzma.decompress(data))

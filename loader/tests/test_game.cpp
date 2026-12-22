@@ -54,5 +54,5 @@ TEST_CASE("installed game layout uses a regular 64-bit executable and prefers bi
   CHECK(installed_layout(root) == Layout::bin_win64);
   fs::remove(entry);
   CHECK(installed_layout(root) == Layout::none);
-  fs::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

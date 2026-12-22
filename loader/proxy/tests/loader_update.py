@@ -13,6 +13,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+
 FILES = ('winmm', 'wsock32')
 RUNNING = OFFERED = None  # set in main() from the built proxies' version resources
 FINISHED = 'loader.update=The update helper has finished.'
@@ -22,6 +25,9 @@ K.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wint
 K.CreateFileW.restype = wintypes.HANDLE
 K.CloseHandle.argtypes = (wintypes.HANDLE,)
 INVALID = ctypes.c_void_p(-1).value
+NT = ctypes.WinDLL('ntdll')
+NT.NtQueryInformationFile.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG, ctypes.c_int)
+NT.NtQueryInformationFile.restype = ctypes.c_uint32
 
 
 def product_version(dll):
@@ -46,11 +52,35 @@ def exclusive(path):
     return K.CreateFileW(str(path), 0xC0000000, 0, None, 4, 0x80, None)
 
 
+def users(path):
+    """The other processes that have a file open, or loaded as a DLL. The question opens the file for its attributes
+    only, which gets in nobody's way: the waiting update helper reads the installed DLLs twice a second, and cancels the
+    approval if one of them is missing or busy just then."""
+    handle = K.CreateFileW(str(path), 0x80, 7, None, 3, 0, None)  # FILE_READ_ATTRIBUTES, sharing everything
+    assert handle != INVALID, (path, ctypes.get_last_error())
+    try:
+        status, answer = (ctypes.c_uint64 * 2)(), (ctypes.c_uint64 * 1024)()  # an IO_STATUS_BLOCK; a count and the ids
+        failed = NT.NtQueryInformationFile(handle, status, answer, ctypes.sizeof(answer), 47)  # ...ProcessIdsUsingFile
+        assert not failed, hex(failed)
+        return set(answer[1:1 + (answer[0] & 0xFFFFFFFF)]) - {os.getpid()}
+    finally:
+        K.CloseHandle(handle)
+
+
+def processes(folder):
+    """The processes that run from a scenario's folder or name it, and so may hold the loader's files: one a line."""
+    ps = subprocess.run(['powershell', '-NoProfile', '-Command',
+                         "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*" +
+                         str(folder) + "\\*' } | ForEach-Object { \"$($_.ProcessId) $($_.CreationDate) $($_.CommandLine)\" }"],
+                        capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    return ps.stdout.strip()
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def wait(check, label, seconds=40):
+def wait(check, label, seconds=PATIENCE):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if check():
@@ -131,7 +161,7 @@ def scenario(args, folder, case):
                                 creationflags=subprocess.CREATE_NO_WINDOW)
 
     def start(*extra):
-        return game(root / 'entry.txt', state / 'logs/loader.log', *extra).wait(timeout=35)
+        return game(root / 'entry.txt', state / 'logs/loader.log', *extra).wait(timeout=PATIENCE)
 
     def journal():
         # A finished update is retired to last-journal.json at once; no start reads it.
@@ -157,16 +187,12 @@ def scenario(args, folder, case):
         return log_text().count(FINISHED)
 
     def wait_helper(before, label):
-        # Synchronised with the helper's exit (its last line), never with a journal phase it may still be writing.
+        # Synchronised with the helper's exit (its last line), never with a journal phase it may still be writing. It
+        # begins once the game's observer has let go of the installed DLL.
         try:
-            wait(lambda: finished() > before, label, 60)
+            wait(lambda: finished() > before, label, PATIENCE + 60)
         except AssertionError as e:
-            # Which processes of this scenario still run (and so may hold the loader's files).
-            ps = subprocess.run(['powershell', '-NoProfile', '-Command',
-                                 'Get-CimInstance Win32_Process | Where-Object CommandLine -like "*' + str(folder) +
-                                 '*" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'],
-                                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-            raise AssertionError((case, label, phase(), log_text(), ps.stdout)) from e
+            raise AssertionError((case, label, phase(), log_text(), processes(folder))) from e
 
     def helper_running():
         lock = exclusive(updates / 'helper.lock')
@@ -185,7 +211,7 @@ def scenario(args, folder, case):
                 return True
             except PermissionError:
                 return False
-        wait(readable, 'the review marker to be readable', 10)
+        wait(readable, 'the review marker to be readable')
         return found[-1]
 
     def staged():
@@ -198,7 +224,7 @@ def scenario(args, folder, case):
 
     def review(clicked='Both files are ready.'):
         p = game('--check-update', marker)
-        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+        wait(lambda: marker.exists() or p.poll() is not None, 'review window', PATIENCE + 90)
         assert marker.exists(), (case, p.poll())
         message = read_marker()
         marker.unlink()
@@ -267,7 +293,7 @@ def scenario(args, folder, case):
 
         def window(flag, ending=('Both files are ready.',)):
             p = game(flag, marker)
-            wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+            wait(lambda: marker.exists() or p.poll() is not None, 'review window', PATIENCE + 90)
             assert marker.exists(), (case, p.poll())
             message = read_marker()
             marker.unlink()
@@ -333,7 +359,7 @@ def scenario(args, folder, case):
                 assert (updates / 'update.log.1').stat().st_size > 1024 * 1024
                 assert 'older than one already accepted' in log_text() and len(log_text()) < 4096, log_text()
             if case == 'pkg-expired':
-                window('--review-update', ('No update information',))[0].wait(timeout=40)
+                window('--review-update', ('No update information',))[0].wait(timeout=PATIENCE)
             assert not (updates / 'journal.json').exists()
             check_files(args.old)
             return
@@ -344,7 +370,7 @@ def scenario(args, folder, case):
             assert lines() == [] and traced() == [], (case, lines(), traced())
             assert not updates.exists() or not (updates / 'update.log').exists(), log_text()
             if case == 'pkg-withheld':
-                window('--review-update', ('No update information',))[0].wait(timeout=40)
+                window('--review-update', ('No update information',))[0].wait(timeout=PATIENCE)
             check_files(args.old)
             return
         assert offered == {'version': OFFERED, 'source': 'package'}, (case, offered)
@@ -365,7 +391,7 @@ def scenario(args, folder, case):
             assert again['activation']['outcome'] == report['activation']['outcome'], again['activation']
             p, message = window('--review-update', ('stopped',))
             assert 'differs from what the loader deployed' in message, message
-            p.wait(timeout=40)
+            p.wait(timeout=PATIENCE)
             assert not (updates / 'journal.json').exists() and not staged()
             check_files(args.old)
             return
@@ -378,7 +404,7 @@ def scenario(args, folder, case):
         if case in ('pkg-github-disabled', 'pkg-github-revoked'):
             # Nobody offers: the governing (newer, GitHub's) record says why, not the package's older one (M6).
             p, message = window(flag, ('paused',) if case == 'pkg-github-disabled' else ('revoked',))
-            p.wait(timeout=40)
+            p.wait(timeout=PATIENCE)
             assert 'older than one' not in message, message
             assert not (updates / 'journal.json').exists()
             return
@@ -405,12 +431,12 @@ def scenario(args, folder, case):
                 assert phase() == 'retired:cancelled', (case, phase(), log_text())
                 assert 'The player withdrew the approved update' in log_text(), log_text()
                 (source / 'hold').unlink()
-                assert p.wait(timeout=20) == 0 and q.wait(timeout=20) == 0
+                assert p.wait(timeout=PATIENCE) == 0 and q.wait(timeout=PATIENCE) == 0
                 check_files(args.old)
                 return
             helpers = finished()
             (source / 'hold').unlink()
-            assert p.wait(timeout=20) == 0
+            assert p.wait(timeout=PATIENCE) == 0
             if case in ('pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back'):
                 # The package changes between the consent and the swap; the helper's last look is at the package only.
                 if case == 'pkg-withdrawn':
@@ -442,15 +468,15 @@ def scenario(args, folder, case):
             for name in ('hold', 'hold-final'):
                 (source / name).unlink(missing_ok=True)
             if p:
-                p.wait(timeout=40)
+                p.wait(timeout=PATIENCE)
     if case == 'review-only':
         # ADR 0323: Review update asks only the RTX package. GitHub's record (the local test source) is not contacted:
         # with no delivered update there is no update information. The GitHub cases below use the explicit check.
         p = game('--review-update', marker)
-        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+        wait(lambda: marker.exists() or p.poll() is not None, 'review window', PATIENCE + 90)
         message = read_marker()
         assert message.startswith('No update information'), (case, message)
-        assert p.wait(timeout=40) == 0 and not (updates / 'journal.json').exists()
+        assert p.wait(timeout=PATIENCE) == 0 and not (updates / 'journal.json').exists()
         assert 'GitHub release record' not in log_text()
         return
     if case == 'missing':
@@ -483,7 +509,7 @@ def scenario(args, folder, case):
     p = None
     try:
         p = game('--check-update', marker)
-        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+        wait(lambda: marker.exists() or p.poll() is not None, 'review window', PATIENCE + 90)
         assert marker.exists(), (case, p.poll())
         message = read_marker()
         marker.unlink()
@@ -502,7 +528,7 @@ def scenario(args, folder, case):
             other = review('The approval was withdrawn.')
             assert phase() == 'retired:cancelled', phase()
             (source / 'hold').unlink()
-            assert other.wait(timeout=40) == 0 and p.wait(timeout=20) == 0
+            assert other.wait(timeout=PATIENCE) == 0 and p.wait(timeout=PATIENCE) == 0
             wait(lambda: not helper_running(), 'the waiting helper to leave')
             check_files(args.old)
             assert not staged(), 'staging left behind'
@@ -524,7 +550,7 @@ def scenario(args, folder, case):
         if case == 'busy':
             (source / 'busy-swap').touch()
         (source / 'hold').unlink()
-        assert p.wait(timeout=20) == 0
+        assert p.wait(timeout=PATIENCE) == 0
         if case == 'edited':
             dll = root / 'bin/win64/winmm.dll'
 
@@ -547,22 +573,15 @@ def scenario(args, folder, case):
             assert (root / 'bin/win64/wsock32.dll').read_bytes() == (args.old / 'wsock32.dll').read_bytes()
             return
         if case == 'race':
-            # The helper has its own mapped copy and is waiting for the deployment lock.
+            # The helper runs from its own copy and is waiting for the deployment lock; a second one ends at once.
             file = next(updates.glob('helper-*.dll'))
             command = '"{}" "{}",NativeLoaderUpdate'.format(rundll32, file)
-            assert subprocess.run(command, timeout=8, check=True, creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0
+            subprocess.run(command, timeout=PATIENCE, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            # So the installed files are free as soon as the observer has ended, beside the helper that waits.
             for name in FILES:
                 dll = root / 'bin/win64' / (name + '.dll')
-
-                def rename():
-                    try:
-                        dll.rename(dll.with_suffix('.aside'))
-                    except PermissionError:
-                        return False
-                    dll.with_suffix('.aside').rename(dll)
-                    return True
-                wait(rename, 'observer to release ' + dll.name)
-            assert phase() == 'pending'
+                wait(lambda: not users(dll), 'every process to let go of ' + dll.name)
+            assert helper_running() and phase() == 'pending'
             K.CloseHandle(lock)
             lock = INVALID
         if case in ('kill', 'revoked'):
@@ -603,7 +622,7 @@ def scenario(args, folder, case):
                 time.sleep(.5)
                 assert racer.poll() is None, 'a start did not wait for the helper to let go'
                 (source / 'hold-trial').unlink()
-                assert racer.wait(timeout=35) == 0
+                assert racer.wait(timeout=PATIENCE) == 0
                 wait_helper(helpers, 'the mid-swap helper')
                 assert phase() == 'retired:committed' and journal()['attempts'] == 1, journal()
                 check_files(args.new)
@@ -674,7 +693,7 @@ def scenario(args, folder, case):
             assert OFFERED not in json.loads((updates / 'history.json').read_bytes())['failed']
             helpers = finished()
             (source / 'hold').unlink()
-            assert again.wait(timeout=20) == 0
+            assert again.wait(timeout=PATIENCE) == 0
             wait_helper(helpers, 'the deliberate reinstallation')
             assert phase() == 'trial'
             assert start() == 0
@@ -703,7 +722,7 @@ def scenario(args, folder, case):
             assert start() == 0
             # M1: the repair command says why it does nothing.
             command = '"{}" "{}",NativeLoaderRepair'.format(rundll32, updates / ('helper-' + journal()['helper'] + '.dll'))
-            subprocess.run(command, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            subprocess.run(command, check=True, timeout=PATIENCE, creationflags=subprocess.CREATE_NO_WINDOW)
             assert (updates / 'last-result.txt').read_text(encoding='utf-8').startswith(
                 'There is no installed loader update to undo.')
             check_files(args.old)
@@ -713,7 +732,7 @@ def scenario(args, folder, case):
             (state / 'disable').touch()
             helper = updates / ('helper-' + journal()['helper'] + '.dll')
             command = '"{}" "{}",NativeLoaderRepair'.format(rundll32, helper)
-            subprocess.run(command, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            subprocess.run(command, check=True, timeout=PATIENCE, creationflags=subprocess.CREATE_NO_WINDOW)
             (state / 'disable').unlink()
             assert phase() == 'retired:rolled_back', (phase(), log_text())
             assert (updates / 'last-result.txt').read_text(encoding='utf-8').startswith('The previous loader')
@@ -729,7 +748,7 @@ def scenario(args, folder, case):
         if lock != INVALID:
             K.CloseHandle(lock)
         if p:
-            p.wait(timeout=40)
+            p.wait(timeout=PATIENCE)
 
 
 def main():
@@ -740,12 +759,13 @@ def main():
     p.add_argument('--runtime', type=Path, required=True, help='the fixture runtime folder for the RTX package (ADR 0323)')
     p.add_argument('--cases', help='comma-separated subset, for focused runs')
     args = p.parse_args()
+    keep_normal_priority()
     global RUNNING, OFFERED
     RUNNING, OFFERED = product_version(args.old / 'winmm.dll'), product_version(args.new / 'winmm.dll')
     assert RUNNING != OFFERED, (RUNNING, OFFERED)
     assert args.scratch.resolve().is_relative_to((args.repo/'out').resolve())
     args.scratch.mkdir(parents=True, exist_ok=True)
-    # Retain a failed library for inspection. The observer can hold an image briefly after a successful test.
+    # Retain a failed library for inspection.
     base = Path(tempfile.mkdtemp(dir=args.scratch, prefix='run-'))
     cases = ('review-only', 'missing', 'decline', 'truncated', 'wrong-name', 'wrong-version', 'wrong-pe', 'race', 'retry',
              'rollback', 'offline', 'kill', 'renew', 'revoked', 'edited', 'withdraw', 'mid-swap', 'interrupted',
@@ -753,30 +773,41 @@ def main():
              'pkg-tampered-file', 'pkg-older', 'pkg-current', 'pkg-untrusted', 'pkg-expired', 'pkg-github-newer',
              'pkg-github-disabled', 'pkg-github-revoked', 'pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back',
              'pkg-changed-file', 'pkg-withheld', 'pkg-auto', 'pkg-auto-withdraw')
-    for case in (args.cases.split(',') if args.cases else cases):
+    # Folder names of one short length: which scenarios fit Windows' path limits must not depend on their names. System32's
+    # rundll32 does not start a saved helper whose path has 251 characters or more (docs/RESEARCH.md).
+    helper = base / '00/steamapps/common/Synthetic Game/native-loader/updates' / ('helper-' + 64 * '0' + '.dll')
+    assert len(str(helper)) <= 250, ('The path of this checkout is too long for the update tests: %s has %d characters, and '
+                                     'rundll32 loads the loader from 250 at most. Run them from a shorter one, such as '
+                                     'out\\worktrees\\<short name> in the main checkout.' % (helper, len(str(helper))))
+    left = {}  # finished scenarios whose folder could not be deleted yet, and why
+
+    def delete(folder):
         try:
-            scenario(args, base / case, case)
-        except AssertionError:
-            # Which processes of this scenario still run (and so may hold the loader's files), and its update log.
-            ps = subprocess.run(['powershell', '-NoProfile', '-Command',
-                                 'Get-CimInstance Win32_Process | Where-Object CommandLine -like "*' + str(base / case) +
-                                 '*" | ForEach-Object { "$($_.ProcessId) $($_.CreationDate) $($_.CommandLine)" }'],
-                                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-            print('processes:', ps.stdout, flush=True)
-            for log in (base / case).glob('**/native-loader/updates/update.log'):
+            shutil.rmtree(folder)  # of a junction (the scenario of that name) the link alone
+            left.pop(folder, None)
+        except OSError as e:
+            left[folder] = e
+
+    for number, case in enumerate(args.cases.split(',') if args.cases else cases):
+        folder = base / f'{number:02}'
+        try:
+            scenario(args, folder, case)
+        except Exception:
+            print(f'{case} failed; its folder stays: {folder}\nprocesses:\n{processes(folder)}', flush=True)
+            for log in folder.glob('**/native-loader/updates/update.log'):
                 print('update.log:', log.read_text(encoding='utf-8'), flush=True)
             raise
         print(case, 'passed', flush=True)
-
-        def cleanup():
-            try:
-                if case == 'junction' and (base / case / 'steamapps').exists():
-                    os.rmdir(base / case / 'steamapps')  # the junction itself, not what it points to
-                shutil.rmtree(base / case)
-                return True
-            except (PermissionError, OSError):
-                return False
-        wait(cleanup, 'synthetic observer exit and cleanup')
+        delete(folder)
+    # A scenario's last observer or helper may still be ending, and holds the scenario's files until then. That is no part
+    # of the scenario, and the others need not wait for it; but it has to end.
+    end = time.monotonic() + PATIENCE
+    while left and time.monotonic() < end:
+        time.sleep(.1)
+        for folder in list(left):
+            delete(folder)
+    assert not left, ('Still in use %d s after the last scenario: %s\nprocesses:\n%s' %
+                      (PATIENCE, {folder.name: str(e) for folder, e in left.items()}, processes(base)))
     base.rmdir()
 
 

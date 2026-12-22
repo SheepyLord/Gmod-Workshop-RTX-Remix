@@ -212,7 +212,7 @@ TEST_CASE("gma: open_archive reads plain files and LZMA wrappers") {
   }
 
   CHECK_THROWS_AS(nl::gma::FileSource(dir / "missing.gma"), std::filesystem::filesystem_error);
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }
 
 namespace {
@@ -261,5 +261,5 @@ TEST_CASE("gma: extract delivers the wanted files in one pass, skips the rest an
   Collect none;
   nl::gma::extract(file, [](const nl::gma::Entry&) { return false; }, none);
   CHECK(none.order.empty());
-  std::filesystem::remove_all(dir);
+  nl::test::remove_scratch(dir);
 }

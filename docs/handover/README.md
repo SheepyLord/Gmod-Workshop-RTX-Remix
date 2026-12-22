@@ -19,8 +19,13 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   of a first appearance 1,566 and 1,215 ms before, 1,463 and 132 ms after. Nothing was timed on a quiet computer.
   **Checks:** 47 of 47 native tests, the Python modules that read the changed files, `check_repo.py`, `inputs.py verify`.
   The native test `secondary_async` has a limit in milliseconds and fails on a busy computer, 7 times of 9 without these
-  changes and 6 of 9 with them. **Not seen:** a server with other players, a computer with 8 GB, a package built and
-  published from this commit. **Next:** the stop that is left when a character first appears (the ADR says where to look).
+  changes and 6 of 9 with them. **Published** as the third upload of 2026-12-22, one commit, `9a38b534`: 3,387 Python
+  tests, no loader or runtime source changed since the last round's native tests, one look each on copies of the public and
+  the dev build (no error in either console), Defender on the package and its 2,505 unpacked files. Version
+  `0.0.0-dev.20261222105709+0bd381d6`, content digest `3012bd24`; Steam's record: 3,461,860,070 bytes, updated 2026-12-22
+  11:00 UTC. **Not seen:** a server with other players, a computer with 8 GB. **Next:** the stop that is left when a
+  character first appears (the ADR says where to look), and a character who comes back round a corner, whose instance is
+  destroyed as soon as she leaves the player's view and made again in one frame (32 to 40 ms): `textures-for-main`.
 
 - **2026-12-22 · Claude · The second upload of the review round**, one commit, `1704dcf8`: the entries of issue 41 and of
   the midday sun below, the tests that hold on a busy computer (`flaky-tests`: limits that end a hang and judge nothing,

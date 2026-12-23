@@ -4,7 +4,7 @@ Each entry: what you would see, why, what fixed it, and where and when it was fo
 gm_poolrooms (2026-10-26), BR = the Backrooms maps (2026-10-27/28), MH = modern_house (2026-10-27/29),
 L3 = lestnicha3, an open-air island under the physical sky (2026-11-08/09), BM = gm_brmovie_complete, the
 A24 Backrooms Movie map: a store with its parking lot, office halls, a pit, 1677 light entities
-(2026-11-09), CF = gm_construct and gm_flatgrass, GMod's own maps, a tag texture on every material
+(2026-11-09), and its 100K update with twice the props and lights (2026-12-23), CF = gm_construct and gm_flatgrass, GMod's own maps, a tag texture on every material
 (2026-11-09/10), AG = gm_csgoagency, CS:GO's Agency: offices on a high floor of a tower in a city, every
 albedo re-rendered by OpenAI's image model (2026-11-18/19), OF = cmdr_office_summer, CS:GO's cs_office in
 summer: offices, a courtyard and streets, the OpenAI stage planned per texture and run as a batch
@@ -25,6 +25,14 @@ gm_thermae, the user's own map: a city of bathing halls in glazed tile and turqu
 gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod from the user's exports of the game, its PBR the game's own maps, a planet in its 3D skybox (2026-12-16). FA = gm_frutiger_aero, Frutiger Aero: the user's own map, a seaside city of glass and white in the Frutiger Aero style, its finishes set in its own VMTs, a globe and the Blue Hour terminal under the sea, 917 materials over 350 textures (2026-12-16).
 
 ## Getting the map
+
+**A remastered map's update: match by the pixels, not the names** (BM, 2026-12-23)
+- The 100K update drew 1,209 colour textures against November's 807; 591 had the same Remix hash under old or new names.
+  `reuse_november.py` keeps their composed materials (571) and lists the rest for `compose.py --only-file`; `seed_ai.py`
+  takes other remasters' AI results for the same pixels (43). Kept entries still need this map's hash lists and paths, and
+  today's recipes: 20 were made again (a bump map read wrongly, lawns taken for leaves).
+- Two DAT processes beside a running game filled 31 of 32.6 GB of VRAM and slowed each other: one at a time, small props
+  through the light upscaler in a second process.
 
 **The author's own shader settings set the materials** (FA, 2026-12-16)
 - A map whose author tuned every VMT carries its look in them: `$envmaptint` is the strength of a sharp cubemap
@@ -302,6 +310,16 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 
 ## Visibility and frame time
 
+**The RTX fixes' map reader refuses the map: every light on, no cluster** (BM, 2026-12-23)
+- Symptom: `[gmRTX] The RTX fixes' map reader could not read maps/<map>.bsp: edge vertex index`, then "their map features are
+  off"; `RTXMap.Ready()` is false, so an add-on that asks `RTXMap.Cluster` keeps all its lights on (3,320 of 3,340).
+- Cause: 12 of the map's 107,878 edges name the vertex 65535, leftovers of the map compiler that no face uses; the reader
+  checks every edge.
+- Fix in the remaster: the add-on walks the BSP tree itself (planes, nodes and leaves read once as strings, 2.2 MB; a node
+  decoded when first met): 60 lookups with the file read in 1.2 ms, 484 points equal to an offline walk
+  (`cl_main.lua`, `clusterFromTree`). The visibility lump's second row per cluster gives the PAS the same way. Grep a new
+  map's first console log for "could not read".
+
 **Rooms next door vanished from the ray-traced scene** (MH 2026-10-27, BR 2026-10-28; the user's report)
 - Symptom: the user, playing with DLSS and frame generation at about 200 fps, found "the culling is too
   aggressive and when entered a room, the room next to it are hidden". Reflections, shadows and bounce from
@@ -323,6 +341,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   root (`MAIN_ENGINE` in the autorun). The add-ons before them that default to `pas` (BR, BM, CF, AG, OF, ST, MP, FK, BO,
   AH) still use the patch there. With the whole map drawn, the 3D skybox room shows as world geometry again: hide its
   props, or use `pvs` where the map allows it. (Not needed since the package of 2026-12-22, which leaves the room out.)
+- BM compared the two on the public build (2026-12-23, 20 cameras, 1080p): `pas` 5.2-9.4 ms a frame, `all` 23.6-31.2, no
+  surface missing, and `all` showed other places of the map standing over the parking lot; it ships `pas`. The one
+  difference was a blended ground's texture ("One of two blended textures"). Compare pictures per map before choosing.
 
 **Every camera 30-40 % slower, the views without the change too** (L3, 2026-11-09)
 - A game was running on the same GPU (`nvidia-smi` listed it). A uniform slowdown across unrelated views is outside
@@ -536,6 +557,21 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   answering. Wait for the full mount (90 % or the second mount line) and a quiet log.
 
 ## Materials and USD
+
+**One of two blended textures, by the drawing mode** (BM, 2026-12-23)
+- A WorldVertexTransition strip (rock_015 with moss_003 over it) was bare rock under `pas` and `pvs` and all grass under
+  `all`: Remix keeps one texture of the draw, and which one changes with the mode. Where both textures serve only that
+  material, `gen_blend.py` bakes the pair through tileable noise at the original's share and gives it to both hashes.
+
+**A self-shadowed bump map read as a normal map** (BM, 2026-12-23)
+- `$bumpmap` with `$ssbump 1` (names in `_ssbump`, `_ssb`) stores the light along Source's three bump basis vectors, not a
+  normal. Read as one, every ceiling tile leaned to one side, in November's build too. `compose.py` decodes it through
+  the basis.
+
+**A painted wash near black: make it a decal** (BM, 2026-12-23)
+- A mural whose texture is a soft white wash (`$translucent`, alpha 0.35-0.55) on a brush in front of the wallpaper came out
+  near black where it is half transparent. With its hash in the static decal category (`RemixMaterial`, `hashes.decal` in
+  `sh_config.lua`) it is blended onto the wall behind and lit with it.
 
 **Opaque materials named like glass made glass** (AG, found by the user, 2026-11-19)
 - Symptom: the glass railings' handrails, posts and clamps were clear glass (the user named the hash,
@@ -1393,6 +1429,26 @@ request "avoid wasting usage", 2026-11-20)
 
 ## Lights and sky
 
+**The colour of each place, measured like its brightness** (BM, 2026-12-23)
+- Light adds up linearly per colour channel through every bounce, so a view k times too yellow is put right by lights k times
+  less yellow. `calib_tint.py` takes each camera's unclipped mean colour from the original's frame and the remaster's (both
+  brought back through the grade's saturation) and `gen_lights.py` multiplies the lights of that place by the ratio, the
+  luminance left alone. Halls of yellow wallpaper need it most: under path tracing the mapper's yellow (255 247 163) loses
+  its blue at every bounce, where VRAD's lightmaps stayed cream.
+
+**A light without a fixture, 8 times weaker than the lamp beside it** (BM, 2026-12-23)
+- Symptom: green and red spots at two doorways gone beside the ceiling lamps, though in the light list.
+- Cause: `lights_style.json`'s `spots.scale` 0.005 and `points.scale` 0.004, by eye since gm_fork. A troffer of flux F gives
+  F/pi along its axis, a sphere F/(4 pi) every way: at `ref_brightness` 100 the same entity needs 4/100 = 0.04. Now 0.03 and
+  0.025. The entity's colour also carries its strength (VRAD: linear colour times brightness): `82 12 5` is a dim light.
+- A spot that falls off linearly is matched at the surface it lights when that is over 400 units away: two red spots over a
+  yard, matched at 200 units, were 7 and 25 times too weak on the ground.
+
+**White lenses wash out coloured and dim rooms** (BM, 2026-12-23)
+- A ceiling lamp's emissive lens at 16 gives as much light as its own rect light at 22, and white: a hall under green lights of
+  brightness 30 came out yellow-white. Lenses at 8, the mapper's colour at 0.9 of the lamp's (whole when strong), and strongly
+  coloured lamps four times stronger with the place's exposure taking it back.
+
 **A game's light rig converted for VRAD: rebuild it from the rig** (OD, 2026-12-16)
 - The map's 764 light entities were 211 lights of the game's rig (each moved 6-8 units off its fitting) and 553
   stand-ins at the glowing panels. VRAD's brightness was capped at 95 for 62 of 119 lights, and the rig's lights
@@ -1739,6 +1795,14 @@ request "avoid wasting usage", 2026-11-20)
     remaster's own branch (`tools/desk/`).
 
 ## Driving the game
+
+**A test copy that shows the wrong sky** (BM, 2026-12-23)
+- The map's weather changed nothing, even cirrus off: the PoC keeps `nativeloader_sky_enhanced 0` saved, players have the
+  Enhanced sky. `nativeloader_sky_status` names the renderer. Switch it on when the session opens, before any shot.
+
+**Props gone in the second tour: the player was dead** (BM, 2026-12-23)
+- A hazard of the map killed the test player on the way through 84 cameras; a dead player gets no props from the server.
+  `game.place_player` now spawns the player again when needed and gives god mode.
 
 **Tours and frame times without the props the server never sent** (OF, 2026-11-20)
 - Symptom: a room's computers, chairs and bins in one tour and gone in the next; the remaster's frame times
@@ -2091,6 +2155,11 @@ original style of the map as good as possible." What it took, in the order that 
   build on 2026-12-17 (`gmod_win64.exe` at its root): the session's drivers waited for their deadlines. Match both.
 
 ## Packaging and licensing
+
+**A package twice its budget: another packer's folder inside** (BM, 2026-12-23)
+- The plan said 3.91 GB, the `.gma` was 7.83: the work folder, copied from November's, still held that packer's `textures/`
+  beside the new `t/`, and the standalone check read `t/` only. `pack_mod.py` now clears everything else from the packed
+  folder, checks every file in it, and stops over the budget. Read the archive's size before the test, not after the upload.
 
 **`gmpublish update` applies the archive's type and tags** (FA, 2026-12-19)
 - An update replaced the item's tag "movie" (the author's own, set on the page) with the addon.json's "build". Put the

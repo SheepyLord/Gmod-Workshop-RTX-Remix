@@ -572,6 +572,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - A mural whose texture is a soft white wash (`$translucent`, alpha 0.35-0.55) on a brush in front of the wallpaper came out
   near black where it is half transparent. With its hash in the static decal category (`RemixMaterial`, `hashes.decal` in
   `sh_config.lua`) it is blended onto the wall behind and lit with it.
+- A category given while the map starts is lost in the renderer within a minute, while `GetHashCategory` still answers it: the
+  package alone showed the dark mural that the development session, reloaded several times, had right. Take it away and
+  give it again some seconds after the start and every 30 seconds (`M.decalRuns`).
 
 **Opaque materials named like glass made glass** (AG, found by the user, 2026-11-19)
 - Symptom: the glass railings' handrails, posts and clamps were clear glass (the user named the hash,
@@ -2049,6 +2052,11 @@ original style of the map as good as possible." What it took, in the order that 
   camera, a `CalcView` hook of the script's own, the engine's `jpeg` command: a window capture of plain D3D9 on the
   hidden desktop is black). Measure every change against those frames per camera; without them "looks better"
   drifted away from the map.
+
+**A flashlight that lights nothing in a black place** (BM, 2026-12-23)
+- Places the original leaves black came to -5 to -8 EV on the auto-exposure, in which a flashlight drowns too. While it is on
+  the add-on stops at -1.5 EV: `Player:FlashlightIsOn()`, or the RTX package's flashlight, whose client asks the hook
+  `RTXFlashlightHidden` for each lit player every frame. Check a black room with the light on before shipping exposures.
 
 **Fix the exposure, per room** (FX)
 - Remix's auto-exposure takes every view towards middle grey: dark rooms came out grey, a white room grey, a bright

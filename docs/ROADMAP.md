@@ -1,5 +1,12 @@
 # Roadmap
 
+**The user's four points of 2026-12-22, published 2026-12-23.** Done, package only: dances keep the feet on the ground and have a
+height offset that works ([ADR 0463](decisions/0463-dances-keep-the-feet-on-the-ground.md)); the MMD player's dance light minds
+whoever stands in it ([ADR 0462](decisions/0462-the-dance-light-minds-whoever-stands-in-it.md)); **Recalculate normals for RTX**
+moved to RTX Remix > Rendering > Model outlines; bullet holes show the character's own skin where there is no body, and go
+deeper (next paragraph). Open: the standalone MMD player has neither the light nor the feet; dancers on slopes are taken as on
+level ground.
+
 **Bullet holes in imported characters' clothing, shipped off (2026-12-22).** GitHub issue 41's plan, approved by the user
 on 2026-12-20 ([plan](handover/issue41-hotloader-damage-plan.md)): runtime patch 0152 lets a game cut and
 darken a draw's surface by a mask texture at the surface's own texture coordinates while its material, and the PBR its

@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-23 · Claude · The fifth upload since the review round**, one commit, `4d4b4bce3`: the user's four points in the entry
+  below. Checks: 3,432 Python tests; the natives' `damage` test with 1,213 checks, each of its 55 rules broken once to see it
+  fail; games on copies of the public build with the finished package (a dance with the feet setting and the height offset
+  switched while it plays, holes and bursts on two characters and an NPC, the changed pages), one look each on the public and
+  the dev build with no error in either console; Defender on the package and its 2,507 unpacked files. No loader source and no
+  renderer changed. Published as `0.0.0-dev.20261223081657+8036c560`, content digest `a969af5d`; Steam's record: 3,462,095,311
+  bytes, updated 2026-12-23 08:18 UTC.
+
 - **2026-12-22 · Claude · The user's four points of the evening**, on `bullet-lining` and `feet-on-ground`, both in
   `int1222`:
   - The MMD player's dance light burned characters white who only stood in it

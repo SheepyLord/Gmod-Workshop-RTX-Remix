@@ -1,7 +1,9 @@
 # nativeloader_imported_normals.lua
 
 Optional world-render normals for Model Hotloader characters and static props. The archived
-ConVar nativeloader_imported_model_normals defaults off and is exposed beside both spawn controls.
+ConVar nativeloader_imported_model_normals defaults off. Its switch, **Recalculate normals for RTX**, is on the RTX Remix
+tab's page Rendering > Model outlines ([`nativeloader_menu.lua`](nativeloader_menu.lua.md)); until 2026-12-22 it was in
+the Model Hotloader's window.
 Every quarter second it gathers active material hashes, including late captures and overrides,
 and writes only the runtime's additive NoSave importedModelSmoothNormalTextures option.
 Startup, disabling or removing models clears stale owned tags. Authored files and saved category lists remain

@@ -189,7 +189,6 @@ CreateClientConVar("mmd_vmd_npc_disable_handtwist", "0", true, false, L("mmd_vmd
 CreateClientConVar("mmd_vmd_npc_disable_eyes", "0", true, false, L("mmd_vmd_npc.ui.disable_eyes"))
 CreateClientConVar("mmd_vmd_npc_disable_spine_pelvis_correction", "0", true, false, L("mmd_vmd_npc.ui.disable_spine_pelvis"))
 CreateClientConVar("mmd_vmd_npc_start_delay", tostring(MMDVMDNPC.DefaultStartDelay or 2), true, false, L("mmd_vmd_npc.ui.start_delay"))
-CreateClientConVar("mmd_vmd_npc_pelvis_z_offset", tostring(MMDVMDNPC.DefaultPelvisZOffset or -2.5), true, false, L("mmd_vmd_npc.ui.pelvis_z_offset"))
 CreateClientConVar("mmd_vmd_npc_thirdperson_distance", tostring(MMDVMDNPC.DefaultThirdPersonDistance or 120), true, false, L("mmd_vmd_npc.ui.thirdperson_distance"))
 CreateClientConVar("mmd_vmd_npc_thirdperson_height", tostring(MMDVMDNPC.DefaultThirdPersonHeight or 24), true, false, L("mmd_vmd_npc.ui.thirdperson_height"))
 CreateClientConVar("mmd_vmd_npc_eye_track", "1", true, false, L("mmd_vmd_npc.ui.enable_eye_tracking"))
@@ -316,7 +315,6 @@ end
 
 local function selected_playback_settings()
     local delay = GetConVar("mmd_vmd_npc_start_delay")
-    local pelvis = GetConVar("mmd_vmd_npc_pelvis_z_offset")
     local smooth = GetConVar("mmd_vmd_npc_eye_track_smooth")
     local moveback = GetConVar("mmd_vmd_npc_eye_track_moveback")
     local posUD = GetConVar("mmd_vmd_npc_eye_track_pos_ud")
@@ -340,8 +338,6 @@ local function selected_playback_settings()
     )
     return {
         startDelay = math.max(MMDVMDNPC.MinStartDelay or 2, delay and delay:GetFloat() or MMDVMDNPC.DefaultStartDelay or 2),
-        -- pelvisZOffset = pelvis and pelvis:GetFloat() or MMDVMDNPC.DefaultPelvisZOffset or -2.5,
-        pelvisZOffset = -2.5, -- bugged
         eyeTrackMode = eye_tracking_enabled() and "camera" or "off",
         eyeTrackSmooth = smooth and smooth:GetFloat() or MMDVMDNPC.DefaultEyeTrackSmooth or 20,
         eyeTrackMoveBack = moveback and moveback:GetFloat() or MMDVMDNPC.DefaultEyeTrackBoneMoveBack or 0.10,
@@ -361,7 +357,6 @@ end
 local function write_selected_playback_settings()
     local settings = selected_playback_settings()
     net.WriteFloat(settings.startDelay)
-    net.WriteFloat(settings.pelvisZOffset)
     net.WriteString(settings.eyeTrackMode or "off")
     net.WriteFloat(settings.eyeTrackSmooth or MMDVMDNPC.DefaultEyeTrackSmooth or 20)
     net.WriteFloat(settings.eyeTrackMoveBack or MMDVMDNPC.DefaultEyeTrackBoneMoveBack or 0.10)
@@ -1886,12 +1881,8 @@ local function start_local_playback(path, playbackEnt, serverStarted)
         started = started > 0 and started or CurTime(),
         nextTick = 0,
         loopPlayback = settings and settings.loopPlayback == true,
-        -- The SAME pelvis value the server captured from this settings
-        -- snapshot: the local poser reading the live convar while the server
-        -- kept the snapshot made the two writers disagree on the pelvis (and
-        -- thus the whole body height) for the entire dance.
-        pelvisZOffset = tonumber(settings and settings.pelvisZOffset) or 0,
-        -- Same snapshot for the stage-placement and movement options; they only
+        -- This player's settings when the dance started, as the server took them,
+        -- for the stage-placement and movement options; they only
         -- reach this poser's pose when root motion is off (the server moves the
         -- entity origin otherwise).
         stageJumps = settings and settings.stageJumps,
@@ -2154,9 +2145,12 @@ hook.Add("Think", "MMDVMDNPCLocalInterpolatedPlayback", function()
                 travelY = ay + ((travel.y[upperIndex] or ay) - ay) * fraction
             end
 
-            apply_local_built_sample(ent, frames[lowerIndex], frames[upperIndex], fraction, state.pelvisZOffset or 0, nil, travelX, travelY)
+            -- The height the server gives the dancer in this frame, by the numbers it sent (sh_ground.lua): two
+            -- writers that disagree on the pelvis move the whole body between two heights.
+            local height = MMDVMDNPC.Ground.Offset(MMDVMDNPC.Ground.ForEntity(ent), nil, lowerIndex, upperIndex, fraction, now)
+            apply_local_built_sample(ent, frames[lowerIndex], frames[upperIndex], fraction, height, nil, travelX, travelY)
             state.poseA, state.poseB, state.poseFraction = frames[lowerIndex], frames[upperIndex], fraction
-            state.poseTravelX, state.poseTravelY = travelX, travelY
+            state.poseTravelX, state.poseTravelY, state.poseHeight = travelX, travelY, height
             apply_local_eye_tracking(ent, state, now)
 
             if finished then
@@ -2264,7 +2258,7 @@ do
         local state = playbacks and playbacks[ent]
         if state then
             if state.poseA then
-                apply_local_built_sample(ent, state.poseA, state.poseB, state.poseFraction, state.pelvisZOffset or 0, true, state.poseTravelX, state.poseTravelY)
+                apply_local_built_sample(ent, state.poseA, state.poseB, state.poseFraction, state.poseHeight or 0, true, state.poseTravelX, state.poseTravelY)
             end
             local eye = state.eyeTrack
             if eye and eye.eyeVec then

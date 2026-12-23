@@ -187,9 +187,9 @@ if scenario=='settings' then
  end
  mmdhl.damage=nil
  D=load(false)
- local defaults={mmdhl_damage_show='1',mmdhl_damage_size='100',mmdhl_damage_fray='25',mmdhl_damage_through='1',mmdhl_damage_parts='0',mmdhl_damage_holes='64',mmdhl_damage_resolution='512',mmdhl_damage_test='0'}
+ local defaults={mmdhl_damage_show='1',mmdhl_damage_size='100',mmdhl_damage_fray='25',mmdhl_damage_through='1',mmdhl_damage_depth='12',mmdhl_damage_beneath='0',mmdhl_damage_parts='0',mmdhl_damage_holes='64',mmdhl_damage_resolution='512',mmdhl_damage_test='0'}
  for name,value in pairs(defaults) do check(vars[name] and vars[name].default==value,name..' does not default to '..value) check(vars[name].flags==0,name..' is archived') end
- check(#D.CLIENT_SETTINGS==7 and props.mmdhl_damage_clear and props.mmdhl_damage_parts,'the right-click entries are missing')
+ check(#D.CLIENT_SETTINGS==9 and props.mmdhl_damage_clear and props.mmdhl_damage_parts,'the right-click entries are missing')
  check(next(files)==nil,'a start wrote a setting nobody changed')
  -- What somebody changes is kept, each realm's in its own file, and is there at the next start; what goes back to its
  -- default is let go of, and the file with the last of them.
@@ -444,12 +444,20 @@ if scenario=='client' then
   DamageRebuild=function(instance,json) calls[#calls+1]={kind='rebuild',instance=instance,shots=util.JSONToTable(json)} return util.TableToJSON({shots=0}) end,
   DamageCollect=function() return 0 end,
   DamageClear=function(instance) calls[#calls+1]={kind='clear',instance=instance} return true end,
-  DamagePrepare=function(instance) calls[#calls+1]={kind='prepare',instance=instance} return true end}
+  DamagePrepare=function(instance) calls[#calls+1]={kind='prepare',instance=instance} return true end,
+  DamageBeneath=function(mode) calls[#calls+1]={kind='beneath',mode=mode} end}
  me=entity({kind='player'})
  local D=load(false)
  local ent=entity({instance=7,index=3,asset=asset})
  ents={GetAll=function() return {ent} end}
+ set('mmdhl_damage_beneath',1)
+ check(#calls==0,'the natives were told what lies beneath a hole while there are none')
  switch(true)
+ -- What shows where a model has no body is told to the natives when the switch turns on and whenever it changes.
+ check(#calls==1 and calls[1].kind=='beneath' and calls[1].mode==1,'the natives were not told what lies beneath a hole')
+ set('mmdhl_damage_beneath',2)
+ check(#calls==2 and calls[2].mode==2,'a change of what lies beneath a hole did not reach the natives')
+ set('mmdhl_damage_beneath',0)
  -- A bullet of 20 damage on bone 1 (at (10,0,0), turned 90 degrees): its point (0,-2,0) there is (12,0,0) in the
  -- world, its direction (0,1,0) there is (-1,0,0); the shot starts 12 units before the point.
  local hit={bone=1,pos=Vector(0,-2,0),dir=Vector(0,1,0),damage=20,kind=D.KIND_BULLET,seed=77}
@@ -459,22 +467,25 @@ if scenario=='client' then
  check(near(c.origin.x,24) and near(c.origin.y,0) and near(c.dir.x,-1),'the shot is not on the hit bone of this pose: '..c.origin.x..','..c.origin.y)
  local o=c.options
  check(near(o.radius,1) and near(o.fray,.25) and o.seed==77 and o.maskSize==512 and o.firstPartOnly==false and o.tearable==nil,'the default options are wrong')
- check(near(o.length,32),'a bullet\'s shot is not 32 units long')
+ check(near(o.depth,12) and near(o.length,36),'a bullet\'s shot is not traced as far behind the hit as its cut goes')
  check(c.pose==nil and o.cloth==nil,'a hit seen as it happens was traced in a pose of its own')
  check(o.at and o.at[1]==1 and o.at[3]==-2 and o.at[6]==1 and o.at[8]==12,'the natives were not told the hit on its bone')
  -- A stronger hit makes a wider hole, up to a size a frame has time for; what a copy from anywhere holds goes no further.
  local function radius(damage) return D.Options(ent,{bone=1,pos=Vector(),dir=Vector(1,0,0),damage=damage,kind=0,seed=1}).radius end
  check(radius(5)==.5 and radius(80)==2 and near(radius(180),3) and near(radius(1023),3) and radius(0)>=.2,'a hole\'s size does not follow the damage, or has no end')
  -- The player's own settings.
- set('mmdhl_damage_size',200) set('mmdhl_damage_through',0) set('mmdhl_damage_resolution',1024) set('mmdhl_damage_parts',1)
+ set('mmdhl_damage_size',200) set('mmdhl_damage_through',0) set('mmdhl_damage_resolution',1024) set('mmdhl_damage_parts',1) set('mmdhl_damage_depth',40)
  o=D.Options(ent,hit)
+ check(near(o.depth,40) and near(o.length,64),'the shot is traced less far than it may cut')
+ set('mmdhl_damage_depth',1)
+ check(near(D.Options(ent,hit).depth,1) and near(D.Options(ent,hit).length,32) and near(D.Options(ent,{bone=1,pos=Vector(),dir=Vector(1,0,0),damage=20,kind=D.KIND_BLAST,seed=1}).length,88),'a shallow cut shortens the shot')
  check(near(o.radius,2) and o.firstPartOnly==true and o.maskSize==1024 and o.tearable=='every' and near(radius(1023),6),'the settings do not reach the options')
  set('mmdhl_damage_parts',2)
  check(D.Options(ent,hit).tearable==nil,'a character without its own choice does not keep the default rule')
  files['mmd_hotloader/damage_parts/'..string.rep('b',64)..'.json']=util.TableToJSON({3,5})
  local own=D.Options(entity({instance=8,asset=string.rep('b',64)}),hit)
  check(own.tearable=='listed' and own.parts[1]==3 and own.parts[2]==5,'a character\'s own parts are not used')
- for name,value in pairs({mmdhl_damage_size=100,mmdhl_damage_through=1,mmdhl_damage_resolution=512,mmdhl_damage_parts=0}) do set(name,value) end
+ for name,value in pairs({mmdhl_damage_size=100,mmdhl_damage_through=1,mmdhl_damage_depth=12,mmdhl_damage_resolution=512,mmdhl_damage_parts=0}) do set(name,value) end
  -- The hole limit: past it, the newest three quarters stay, named by the natives' numbers.
  set('mmdhl_damage_holes',8)
  for i=2,8 do D.Apply(ent,{bone=0,pos=Vector(0,0,i),dir=Vector(1,0,0),damage=20,kind=0,seed=i}) end

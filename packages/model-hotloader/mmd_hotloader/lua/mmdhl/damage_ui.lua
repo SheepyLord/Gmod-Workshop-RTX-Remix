@@ -71,6 +71,17 @@ local function rows(ui)
  slider(ui,'mmdhl_damage_size',L'damage.size',25,300,L'damage.size.tooltip')
  slider(ui,'mmdhl_damage_fray',L'damage.fray',0,90,L'damage.fray.tooltip')
  ui.check('mmdhl_damage_through',L'damage.through',L'damage.through.tooltip')
+ -- How deep, while inner layers tear at all.
+ local depth=slider(ui,'mmdhl_damage_depth',L'damage.depth',1,40,L'damage.depth.tooltip')
+ local think=depth.Think
+ depth.Think=function(self)
+  if think then think(self) end
+  local c=GetConVar('mmdhl_damage_through') local on=c==nil or c:GetBool()
+  if self.MMDHLInner~=on then self.MMDHLInner=on enable(self,on) self:SetAlpha(on and 255 or 120) end
+ end
+ choice(ui,'mmdhl_damage_beneath',L'damage.beneath',L'damage.beneath.tooltip',
+  {{L'damage.beneath.skin',0},{L'damage.beneath.dark',1},{L'damage.beneath.none',2}})
+ ui.text(L'damage.beneath.help')
  choice(ui,'mmdhl_damage_parts',L'damage.parts',L'damage.parts.tooltip',
   {{L'damage.parts.clothing',0},{L'damage.parts.every',1},{L'damage.parts.own',2}})
  ui.text(L'damage.parts.help')

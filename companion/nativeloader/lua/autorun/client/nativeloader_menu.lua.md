@@ -5,6 +5,10 @@ right after Model outlines as `nativeloader_eye_white_settings`: **Steady eye wh
 (`nativeloader_eye_whites`), **Eye-white brightness** (`nativeloader_eye_white_brightness`, 0-200) and **Choose
 eye-white materials** (`nativeloader_eye_white_materials`), each with its help line, as R10 and R12-D put them into
 Model outlines (below). Model outlines keeps Hide outline meshes, Imported game PBR, Hide painted shadows and Solid hair.
+Since the user's request of 2026-12-22 it also holds **Recalculate normals for RTX**
+(`nativeloader_imported_model_normals`, off by default, [`nativeloader_imported_normals.lua`](nativeloader_imported_normals.lua.md)),
+which sat under the import button of the Model Hotloader's window: like its neighbours it is about how imported models
+look under RTX and acts at once on all of them, with no new import.
 A move in the menu only: the settings, their defaults, the chooser and its saved choices are unchanged
 ([`nativeloader_eye_whites.lua`](nativeloader_eye_whites.lua.md) owns them). The page's label is the guide's heading
 "Eye whites", already in every catalog. [`remix_settings_harness.lua`](../../../../../tools/tests/remix_settings_harness.lua.md)'s

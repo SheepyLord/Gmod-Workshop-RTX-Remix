@@ -135,8 +135,8 @@ struct Measure {std::atomic<double>& result;bool enabled=true;std::chrono::stead
 static std::atomic<unsigned> frameSkinBatches{0},frameBoneLoads{0};
 // RTX Remix UV cuts: recomputed on the main thread only when an instance's UVs change;
 // index lists built for them on the render thread.
-// Bullet damage: draws of damaged parts' other triangles and of their damaged ones with the mask.
-static std::atomic<uint64_t> damageIntactDraws{0},damageMaskedDraws{0};
+// Bullet damage: draws of damaged parts' other triangles, of their damaged ones with the mask, and of the layers beneath these.
+static std::atomic<uint64_t> damageIntactDraws{0},damageMaskedDraws{0},damageLiningDraws{0};
 static std::atomic<uint64_t> remixCutRecomputes{0},remixCutRevision{0},remixCutBuilds{0};static std::atomic<double> remixCutMs{0};
 static uint64_t renderFrame=1;
 uint64_t renderFrameNumber(){return renderFrame;}
@@ -279,7 +279,7 @@ static Json remixCutoutStats(){
 static Json queueStats();
 std::string rendererStats(){
     std::lock_guard lock(renderMutex);size_t bytes=0,buffers=0,indices=0;for(auto& [key,item]:cache){bytes+=item.bytes;buffers+=item.meshes.size();}for(auto& [key,item]:liveMeshes)for(auto& slot:item.slots){bytes+=slot.bytes;buffers+=slot.meshes.size();}for(auto& [key,item]:topology)for(auto& chunk:item.chunks)indices+=chunk.indices.size()*2;
-    return Json({{"gpuSkinning",skinningStats()},{"fixedFunctionRemix",remixFixedFunction},{"overlapLayerMode",remixFixedFunction?"geometry":"projection"},{"cachedBytes",bytes},{"cachedBuffers",buffers},{"builds",cacheBuilds.load()},{"draws",cacheDraws.load()},{"streamDrawsTotal",streamDraws.load()},{"uploadedBytesTotal",uploadedBytes.load()},{"topologyIndexBytes",indices},{"sourceShadowDraws",shadowDraws.load()},{"sourceShadowError",shadowError},{"nativeVertexCache",nativeVertexCache.load()},{"compactVertices",compactVertices&&compactFailure.empty()},{"compactFailure",compactFailure},{"vertexFormats",observedFormats},{"vertexLayouts",observedLayouts},{"liveUpdates",liveUpdates.load()},{"liveDraws",liveDraws.load()},{"renderQueue",queueStats()},{"remixCutout",remixCutoutStats()},{"damage",{{"masks",damage::maskApi().ready()},{"intactDraws",damageIntactDraws.load()},{"maskedDraws",damageMaskedDraws.load()}}}}).dump();
+    return Json({{"gpuSkinning",skinningStats()},{"fixedFunctionRemix",remixFixedFunction},{"overlapLayerMode",remixFixedFunction?"geometry":"projection"},{"cachedBytes",bytes},{"cachedBuffers",buffers},{"builds",cacheBuilds.load()},{"draws",cacheDraws.load()},{"streamDrawsTotal",streamDraws.load()},{"uploadedBytesTotal",uploadedBytes.load()},{"topologyIndexBytes",indices},{"sourceShadowDraws",shadowDraws.load()},{"sourceShadowError",shadowError},{"nativeVertexCache",nativeVertexCache.load()},{"compactVertices",compactVertices&&compactFailure.empty()},{"compactFailure",compactFailure},{"vertexFormats",observedFormats},{"vertexLayouts",observedLayouts},{"liveUpdates",liveUpdates.load()},{"liveDraws",liveDraws.load()},{"renderQueue",queueStats()},{"remixCutout",remixCutoutStats()},{"damage",{{"masks",damage::maskApi().ready()},{"intactDraws",damageIntactDraws.load()},{"maskedDraws",damageMaskedDraws.load()},{"liningDraws",damageLiningDraws.load()}}}}).dump();
 }
 static void initialize(){
     static ValidationOnce validation;validation.check([]{
@@ -497,6 +497,9 @@ struct DrawJob {
     uint64_t instance=0;std::shared_ptr<Model> model;std::shared_ptr<const Snapshot> snapshot;
     std::shared_ptr<GpuRest> rest;std::shared_ptr<const std::vector<uint8_t>> firstPerson;std::shared_ptr<const RemixCutout> remixCut;
     std::shared_ptr<const damage::DrawState> damage;
+    // What is drawn beneath holes where the model has nothing: the character's skin, by the material of a part that shows
+    // it, or, without one or as the player chose, the cloth itself pushed in and darkened.
+    damage::Lining lining=damage::Lining::None;std::shared_ptr<const damage::Skin> skin;IMaterial* skinMaterial=nullptr;
     unsigned renderView=0;bool sourceRig=false,frozen=false,edges=false,shadow=false;
     float rigScale=1,alphaScale=1;btVector3 center{0,0,0};RenderTint tint;std::vector<DrawItem> items;
 };
@@ -707,6 +710,12 @@ static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint ti
     }
     // Bullet damage: the parts with holes, their masks and damaged triangles (immutable, shared with queued draws).
     job.damage=instance.damage?instance.damage->drawState():nullptr;
+    if(job.damage&&std::any_of(job.damage->parts.begin(),job.damage->parts.end(),[](const damage::DrawState::Part& p){return p.beneath!=nullptr;})){
+        job.lining=damage::lining();
+        if(job.lining==damage::Lining::Skin)if(auto skin=damage::skinOf(instance.model);skin&&skin->part>=0&&size_t(skin->part)<instance.colorNames.size()&&!instance.colorNames[size_t(skin->part)].empty())
+            // A material the game has not made yet is made by the time the part is drawn; until then the hole is dark.
+            try{job.skinMaterial=findMaterial(instance.colorNames[size_t(skin->part)]);job.skin=std::move(skin);}catch(const std::exception&){}
+    }
     return true;
 }
 // Main thread: one material bind over the requested parts that are visible and
@@ -814,7 +823,8 @@ struct DamageMaskScope {
 };
 }
 // damagePass: -1 a part as it is, or split when it has holes; 0 a damaged part's other triangles, drawn as they are;
-// 1 its damaged triangles, drawn with its damage mask.
+// 1 its damaged triangles, drawn with its damage mask; 2 and 3 those of them with nothing beneath, once more a little
+// further in: 2 where the clothing is the body (the character's skin), 3 inside something else that is closed (dark).
 static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts,int damagePass){
     const auto& snapshot=job.snapshot;const auto& model=*job.model;unsigned part=parts[0];
     if(remixFixedFunction&&parts.size()>1){
@@ -824,16 +834,26 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     // draws its other triangles without the mask, then the triangles a shot touched with it, so a part whose texels
     // other triangles share (a mirrored sleeve) keeps them whole.
     const damage::DrawState::Part* damagedPart=job.damage&&parts.size()==1?job.damage->find(part):nullptr;
-    if(damagedPart&&damagePass<0){executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);return;}
+    if(damagedPart&&damagePass<0){
+        executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);
+        // Not beneath a part one sees through as it is: what lies beneath would show through the cloth beside the hole.
+        if(damagedPart->beneath&&job.lining!=damage::Lining::None&&!job.edges&&!job.shadow&&draw.subset!=TriangleSubset::Soft&&!draw.material->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT)){
+            executeItem(job,draw,parts,2);executeItem(job,draw,parts,3);
+        }
+        return;
+    }
     if(!damagedPart)damagePass=-1;
-    auto engineMaterial=draw.material;const bool edges=job.edges,perPartColor=draw.perPartColor;const auto& tint=job.tint;
+    const bool beneath=damagePass>=2,skinned=damagePass==2&&job.skinMaterial;
+    if(beneath&&!skinned&&!job.damage->dark)return;
+    auto engineMaterial=skinned?job.skinMaterial:draw.material;const bool edges=job.edges,perPartColor=draw.perPartColor;const auto& tint=job.tint;
     const std::span<const uint8_t> firstPerson=job.firstPerson?std::span<const uint8_t>(*job.firstPerson):std::span<const uint8_t>{};
     auto& material=snapshot->materials[part];
     float originalColor[3];engineMaterial->GetColorModulation(originalColor,originalColor+1,originalColor+2);float originalAlpha=engineMaterial->GetAlphaModulation();
     struct RestoreMaterial{IMaterial* material;float alpha;float r,g,b;~RestoreMaterial(){material->AlphaModulate(alpha);material->ColorModulate(r,g,b);}} restoreMaterial{engineMaterial,originalAlpha,originalColor[0],originalColor[1],originalColor[2]};
     // Lua render.SetColorModulation/SetBlend target studio rendering. These
     // immediate IMesh submissions need entity modulation on the bound material.
-    if(job.sourceRig){engineMaterial->AlphaModulate(std::clamp(material.alpha,0.f,1.f)*originalAlpha*job.alphaScale*tint.a);if(perPartColor)engineMaterial->ColorModulate(material.diffuse.x()*originalColor[0]*tint.r,material.diffuse.y()*originalColor[1]*tint.g,material.diffuse.z()*originalColor[2]*tint.b);else engineMaterial->ColorModulate(originalColor[0]*tint.r,originalColor[1]*tint.g,originalColor[2]*tint.b);}
+    const auto& tone=skinned?snapshot->materials[size_t(job.skin->part)]:material;
+    if(job.sourceRig){engineMaterial->AlphaModulate((beneath?1.f:std::clamp(material.alpha,0.f,1.f))*originalAlpha*job.alphaScale*tint.a);if(perPartColor)engineMaterial->ColorModulate(tone.diffuse.x()*originalColor[0]*tint.r,tone.diffuse.y()*originalColor[1]*tint.g,tone.diffuse.z()*originalColor[2]*tint.b);else engineMaterial->ColorModulate(originalColor[0]*tint.r,originalColor[1]*tint.g,originalColor[2]*tint.b);}
     auto constant=[&](int reg,btVector3 value,float w){float values[]={value.x(),value.y(),value.z(),w};const char* axes[]={"x","y","z","w"};for(int k=0;k<4;k++){auto key="$c"+std::to_string(reg)+"_"+axes[k];bool found=false;auto var=engineMaterial->FindVar(key.c_str(),&found,false);if(found)var->SetFloatValue(values[k]);}};
     // These uniforms belong to the legacy screenspace_general shader. Source
     // model/depth/shadow shaders have none of them; avoid 17 name lookups and
@@ -863,7 +883,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     // flashlight passes land twice on its texels, and they still sit above the layers
     // the part lies on.
     const bool softBlend=!remixFixedFunction&&draw.subset==TriangleSubset::Soft&&engineMaterial->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT);
-    const bool layered=lightOverlapGuard&&job.sourceRig&&perPartColor&&parts.size()==1&&part<model.lightLayerRanks.size()&&
+    const bool layered=!beneath&&lightOverlapGuard&&job.sourceRig&&perPartColor&&parts.size()==1&&part<model.lightLayerRanks.size()&&
        model.lightLayerRanks[part]&&(softRemix||softBlend||!engineMaterial->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT))&&
        !engineMaterial->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)&&!engineMaterial->GetMaterialVarFlag(MATERIAL_VAR_IGNOREZ);
     if(layered||softBlend){
@@ -937,10 +957,18 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
         if(!result.ranges.empty()){mesh->Draw(result.ranges.data(),int(result.ranges.size()));frameDrawCalls+=unsigned(result.ranges.size());}
     };
     unsigned end=material.first+material.count;
-    auto vertex=[&](CMeshBuilder& builder,unsigned index){const auto& v=snapshot->vertices[index];float offset=edges?v.edge*material.edgeSize*.025f:layerSeparation;
-        builder.Position3f(v.x+v.nx*offset,v.y+v.ny*offset,v.z+v.nz*offset);builder.Normal3f(v.nx,v.ny,v.nz);builder.Color4ub(255,255,255,255);builder.TexCoord2f(0,v.u,v.v);builder.TexCoord4f(1,v.extra0,v.extra1,v.edge,edges?1.f:0.f);if(builder.m_VertexSize_TangentS)builder.TangentS3f(v.tx,v.ty,v.tz);if(builder.m_VertexSize_TangentT){auto b=btVector3(v.nx,v.ny,v.nz).cross(btVector3(v.tx,v.ty,v.tz))*v.tw;builder.TangentT3f(b.x(),b.y(),b.z());}if(builder.m_VertexSize_UserData){float tangent[]={v.tx,v.ty,v.tz,v.tw};builder.UserData(tangent);}builder.AdvanceVertex();};
+    // A layer beneath a hole lies a little further in along the cloth's own normals; the skin's takes its colour from one
+    // small patch of the skin's texture.
+    // The two looks of a layer lie at depths of their own. RTX Remix takes geometry whose positions it knows for unchanged and
+    // keeps its texture coordinates: on a character that stands still the look it saw first would stay when the other is drawn.
+    const float layerDepth=beneath?job.damage->inset*(skinned?1.f:1.08f):0.f;
+    auto vertex=[&](CMeshBuilder& builder,unsigned index){const auto& v=snapshot->vertices[index];float offset=beneath?-layerDepth:edges?v.edge*material.edgeSize*.025f:layerSeparation;
+        btVector3 way(v.nx,v.ny,v.nz);
+        // At a crease all vertices of one place go one way, the mean of theirs, or the layer would open there.
+        if(beneath&&job.damage->seams)if(const auto fellows=job.damage->seams->of(index);!fellows.empty()){btVector3 sum(0,0,0);for(auto i:fellows)if(i<snapshot->vertices.size()){const auto& f=snapshot->vertices[i];sum+=btVector3(f.nx,f.ny,f.nz);}if(sum.length2()>.09f)way=sum.normalized();}
+        builder.Position3f(v.x+way.x()*offset,v.y+way.y()*offset,v.z+way.z()*offset);builder.Normal3f(v.nx,v.ny,v.nz);builder.Color4ub(255,255,255,255);if(skinned){const auto uv=job.skin->at(model.vertices[index].position);builder.TexCoord2f(0,uv[0],uv[1]);}else builder.TexCoord2f(0,v.u,v.v);builder.TexCoord4f(1,v.extra0,v.extra1,v.edge,edges?1.f:0.f);if(builder.m_VertexSize_TangentS)builder.TangentS3f(v.tx,v.ty,v.tz);if(builder.m_VertexSize_TangentT){auto b=btVector3(v.nx,v.ny,v.nz).cross(btVector3(v.tx,v.ty,v.tz))*v.tw;builder.TangentT3f(b.x(),b.y(),b.z());}if(builder.m_VertexSize_UserData){float tangent[]={v.tx,v.ty,v.tz,v.tw};builder.UserData(tangent);}builder.AdvanceVertex();};
     bool cpuRemainder=false;
-    if(snapshot->gpu&&damagePass==1)return;
+    if(snapshot->gpu&&damagePass>=1)return;
     if(snapshot->gpu)try{
         auto geometryKey=std::make_pair(&model,job.renderView);auto gi=skinGeometry.find(geometryKey);
         if(gi!=skinGeometry.end()&&gi->second.model.expired()){skinGeometry.erase(gi);gi=skinGeometry.end();}
@@ -1062,9 +1090,13 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     const bool subsetFilter=!batched&&!subsetMask.empty();
     if(subsetFilter){cachePart^=draw.subset==TriangleSubset::Soft?0x04000000u:0x02000000u;subsetKeep={};}
     // Bullet damage: a damaged part's two passes have index lists of their own, per instance and revision.
-    const std::vector<uint8_t>* damagedTriangles=damagePass>=0?damagedPart->triangles.get():nullptr;
+    const std::vector<uint8_t>* damagedTriangles=damagePass<0?nullptr:beneath?damagedPart->beneath.get():damagedPart->triangles.get();
+    const uint8_t damageWanted=damagePass==2?damage::DrawState::Skinned:damagePass==3?damage::DrawState::Darkened:uint8_t(damagePass==1);
     const uint64_t damageRevision=damagePass>=0?damagedPart->revision:0;
-    if(damagePass>=0)cachePart|=damagePass?0x01800000u:0x01000000u;
+    // Buffers of their own for each, and for a layer in skin and in the dark: their texture coordinates differ, and those of a
+    // character that stands still are not written again when the player chooses the other, or when the skin is found (nor read
+    // again by RTX Remix: layerDepth).
+    if(damagePass>=0){constexpr unsigned Passes[]={0x01000000u,0x01800000u,0x00800000u,0x00c00000u,0x00400000u};cachePart|=Passes[skinned?4:damagePass];}
     auto topologyKey=std::make_tuple(&model,cachePart,dynamicCut||damagePass>=0?job.instance:0);auto ti=topology.find(topologyKey);
     if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){topology.erase(ti);ti=topology.end();}
     if(ti==topology.end()){
@@ -1075,7 +1107,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
         if(batched)static_cast<BatchedTopology&>(item)=batchTopology(model,cpuRemainder?std::span<const uint8_t>(remainder):job.renderView?firstPerson:std::span<const uint8_t>{});
         else for(unsigned first=material.first;first<end;first+=18000){DrawChunk chunk;std::unordered_map<unsigned,unsigned short> remap;unsigned count=std::min(18000u,end-first);
             for(unsigned k=0;k<count;k++){if(job.renderView&&!firstPerson.empty()&&!firstPerson[(first+k)/3])continue;if(cutout&&!keep[(first+k)/3])continue;if(subsetFilter&&!subsetMask[(first+k)/3])continue;
-                if(damagedTriangles){size_t local=(first+k)/3-material.first/3;if(local>=damagedTriangles->size()||((*damagedTriangles)[local]!=0)!=(damagePass==1))continue;}if(k%3==0)chunk.triangles.push_back((first+k)/3);auto index=model.indices[first+k];auto [entry,inserted]=remap.emplace(index,static_cast<unsigned short>(chunk.vertices.size()));if(inserted)chunk.vertices.push_back(index);chunk.indices.push_back(entry->second);}if(!chunk.indices.empty())item.chunks.push_back(std::move(chunk));
+                if(damagedTriangles){size_t local=(first+k)/3-material.first/3;if(local>=damagedTriangles->size()||(*damagedTriangles)[local]!=damageWanted)continue;}if(k%3==0)chunk.triangles.push_back((first+k)/3);auto index=model.indices[first+k];auto [entry,inserted]=remap.emplace(index,static_cast<unsigned short>(chunk.vertices.size()));if(inserted)chunk.vertices.push_back(index);chunk.indices.push_back(entry->second);}if(!chunk.indices.empty())item.chunks.push_back(std::move(chunk));
         }
         // Bones influencing each 8192-vertex span of a chunk, for partial uploads.
         for(auto& chunk:item.chunks){std::vector<std::vector<unsigned>> spans;
@@ -1087,7 +1119,9 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     }
     // A damage pass with no triangles (none damaged yet, or all of them) draws nothing, and sets no mask.
     if(damagePass>=0&&ti->second.chunks.empty())return;
-    if(damagePass==0)damageIntactDraws++;else if(damagePass==1)damageMaskedDraws++;
+    if(damagePass==0)damageIntactDraws++;else if(damagePass==1)damageMaskedDraws++;else if(beneath)damageLiningDraws++;
+    // The mask of this pass: the hole's, or the one that darkens the cloth drawn as its own inside.
+    const uint64_t passMask=damagePass==1?damagedPart->mask:beneath&&!skinned?job.damage->dark:0;
     if(job.sourceRig&&nativeVertexCache){
         const auto declared=engineMaterial->GetVertexFormat();auto requested=declared&~VERTEX_FORMAT_COMPRESSED;
         // Shaders with a COMPRESSED_VERTS combo declare VERTEX_FORMAT_COMPRESSED (as
@@ -1115,6 +1149,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             static std::unordered_set<VertexFormat_t> described;
             if(described.insert(format).second&&!observedLayouts.contains(std::to_string(format)))observedLayouts[std::to_string(format)]={{"stride",d.m_ActualVertexSize},{"normal",offset(d.m_pNormal)},{"color",offset(d.m_pColor)},{"uv",offset(d.m_pTexCoord[0])},{"user",offset(d.m_pUserData)}};
             bool aligned=reinterpret_cast<uintptr_t>(d.m_pPosition)%16==0;
+            if(beneath)return 0;   // moved in, with texture coordinates of its own: written by the builder
             if(layerSeparation==0&&format==commonFormat&&!edges&&d.m_ActualVertexSize==64&&d.m_VertexSize_Position==64&&aligned
                 &&offset(d.m_pNormal)==12&&offset(d.m_pColor)==24&&offset(d.m_pTexCoord[0])==28&&offset(d.m_pUserData)==36)return 1;
             if(format==(commonFormat|VERTEX_FORMAT_COMPRESSED)){
@@ -1193,7 +1228,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             {Measure time{unlockMs};for(size_t r=0;r<runs.size();r++){uploadedBytes+=size_t(builders[r].m_VertexSize_Position)*runCount(runs[r]);builders[r].EndModify();}}
             slot.sequence=snapshot->sequence;liveUpdates++;
         }
-        {Measure time{drawMs};DamageMaskScope mask(damagePass==1?damagedPart->mask:0);
+        {Measure time{drawMs};DamageMaskScope mask(passMask);
             if(batched){
                 // Adjacent index ranges of the listed parts merge into one draw.
                 DrawRange pending{0,0,0};bool have=false;
@@ -1207,7 +1242,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             if(mask.set)context->Flush();
         }liveDraws++;status="Native shared triple-buffered vertex cache";return;
     }
-    DamageMaskScope mask(damagePass==1?damagedPart->mask:0);
+    DamageMaskScope mask(passMask);
     for(const auto& chunk:ti->second.chunks){
         std::vector<unsigned short> filtered;
         std::span<const unsigned short> indices=chunk.indices;

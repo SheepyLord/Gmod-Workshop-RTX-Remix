@@ -23,24 +23,24 @@
    "imported": "2026-10-31T12:53:27+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_core.lua": {
-   "source": "<repo>\\out\\worktrees\\shl2\\out\\tmp\\shl2-import\\sh_core.lua",
-   "git": {
-    "repository": "<repo>/out/worktrees/shl2",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "2a853764fe295438f6854c145330fea2befcb0a5",
-    "dirty": false
-   },
-   "imported": "2026-12-19T07:46:30+00:00"
-  },
-  "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "source": "<repo>\\out\\wtr\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_core.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-14T00:01:43+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
+  },
+  "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
+    "dirty": false
+   },
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
    "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_camera.lua",
@@ -53,14 +53,14 @@
    "imported": "2026-11-21T09:20:06+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_menu.lua": {
-   "source": "<repo>\\out\\worktrees\\mmdp\\out\\mmdp\\import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_menu.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_menu.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/mmdp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-20T14:17:51+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_importer.lua": {
    "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\cl_importer.lua",
@@ -103,14 +103,14 @@
    "imported": "2026-11-02T11:14:46+00:00"
   },
   "mmd_vmd_npc/lua/autorun/mmd_vmd_npc.lua": {
-   "source": "<repo>\\out\\worktrees\\mmdp\\out\\mmdp\\import\\mmd_vmd_npc\\lua\\autorun\\mmd_vmd_npc.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\autorun\\mmd_vmd_npc.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/mmdp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-20T14:17:51+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {
    "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_bake.lua",
@@ -153,24 +153,24 @@
    "imported": "2026-12-03T13:09:17+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {
-   "source": "<repo>\\out\\worktrees\\mmdp\\out\\mmdp\\import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/mmdp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-20T14:17:51+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "source": "<repo>\\out\\worktrees\\q10\\out\\qol\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua",
+   "source": "<repo>\\out\\worktrees\\int\\out\\tmp\\flash\\cl_flashlight.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q10",
+    "repository": "<repo>/out/worktrees/int",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "b8320937f73ee9b29ea613977b71aa4bfdd84ddf",
+    "commit": "50c681cc789daeb150ff3b8b5ec3a1e72f244408",
     "dirty": false
    },
-   "imported": "2026-12-10T10:56:39+00:00"
+   "imported": "2026-12-22T16:18:17+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_light_gain.lua": {
    "source": "<repo>\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_light_gain.lua",
@@ -193,94 +193,94 @@
    "imported": "2026-11-22T23:02:34+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ar.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\ar.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\ar.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/en.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\en.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\en.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/es.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\es.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\es.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/fr.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\fr.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\fr.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ja.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\ja.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\ja.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ko.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\ko.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\ko.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ru.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\ru.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\ru.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:09:44+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/zh-tw.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\zh-tw.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\zh-tw.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:18:30+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/zh.lua": {
-   "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\i18n\\zh.lua",
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\i18n\\zh.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
     "dirty": false
    },
-   "imported": "2026-12-22T03:18:30+00:00"
+   "imported": "2026-12-23T05:48:16+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_music.lua": {
    "source": "<repo>\\out\\review-swarm\\mmd-fix\\import\\cl_music.lua",
@@ -291,6 +291,16 @@
     "dirty": false
    },
    "imported": "2026-12-22T03:09:44+00:00"
+  },
+  "mmd_vmd_npc/lua/mmd_vmd_npc/sh_ground.lua": {
+   "source": "<repo>\\out\\tmp\\feet_import\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_ground.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2d11eb7917444e837c2b7e5b157c6545c51629d4",
+    "dirty": false
+   },
+   "imported": "2026-12-23T05:48:16+00:00"
   }
  },
  "files": {
@@ -327,9 +337,9 @@
    "stored_sha256": "2fb17ce89fb97c505ffc691950b8d9ce16ef4d86ed618ea826eaf0d76bff0690"
   },
   "mmd_vmd_npc/lua/autorun/mmd_vmd_npc.lua": {
-   "size": 4302,
-   "sha256": "320f6ab5dcefe7df5fb898d814030d1ff47cef59c8dacfab5c2093b0e6539acb",
-   "mtime_ns": 1797771818048958500,
+   "size": 4431,
+   "sha256": "eb987a8db81250379441b50e9ec1e8bf6f2ae4ab78c12575d447f73cbe63a773",
+   "mtime_ns": 1798004895121548000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
@@ -339,9 +349,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "size": 41070,
-   "sha256": "cf68c60f31e108d6fbfea7cb379928dd7a842a1aecf17cea81f14eed3217b5c1",
-   "mtime_ns": 1796900160980586300,
+   "size": 43640,
+   "sha256": "c39d524b950548e89bfd8584fa8b33b16008567e2f3df0e734fac014f9c5c0c5",
+   "mtime_ns": 1797956297537952600,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {
@@ -369,9 +379,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_menu.lua": {
-   "size": 287128,
-   "sha256": "9d84a5d37fbf5ee0f0f2cba4b6cd69277e6b34085416e4cee5e940ed7225a0bf",
-   "mtime_ns": 1797776225025431600,
+   "size": 286772,
+   "sha256": "53a2914561501f4ecbcc80dbd9be7c03b081e25a0653582ac959739983abb982",
+   "mtime_ns": 1798004895189659100,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_music.lua": {
@@ -387,63 +397,69 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ar.lua": {
-   "size": 60261,
-   "sha256": "e344d4db14a532a346e7c698e88e9e1e62ec0fc9d18c2cfb48d42761c1540769",
-   "mtime_ns": 1797908983512596400,
+   "size": 61242,
+   "sha256": "9b12ef1e3ab8f902e0a354946db843738e46c4fdc3298c713f1f94522e59444d",
+   "mtime_ns": 1798004895257321500,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/en.lua": {
-   "size": 46903,
-   "sha256": "640401a3b22a2f628d3e7988d143ffdf6772b44b9d3e81b2f8ac655eacd48da3",
-   "mtime_ns": 1797908983520597400,
+   "size": 47542,
+   "sha256": "3a9e9a2078fcc3e13ae6bdf60e9c058aefd5c930057ffbbf7ee356893bffbf61",
+   "mtime_ns": 1798004895327177900,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/es.lua": {
-   "size": 51726,
-   "sha256": "98218c1cb589472c5cc7c63887a8bd12395839e93eb13d7335214e435069c87a",
-   "mtime_ns": 1797908983531597000,
+   "size": 52444,
+   "sha256": "04bb2f9019ee683969f5a4e968d4df201facca27538f8d4a4dade8a666e31e54",
+   "mtime_ns": 1798004895395350000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/fr.lua": {
-   "size": 52480,
-   "sha256": "9408f5e98e22a3601e504b813732345587db985341677d8f898d04bd0b09702c",
-   "mtime_ns": 1797908983540598300,
+   "size": 53232,
+   "sha256": "7bb388ea1bde9e28e460daccbe511703ffc27fb4deb1dd10a000e60dae68ff63",
+   "mtime_ns": 1798004895462466400,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ja.lua": {
-   "size": 57138,
-   "sha256": "8c7a011e55b45bdf3a949a5a75967cb1631212261daafc4a41eccab68b22be53",
-   "mtime_ns": 1797908983549599700,
+   "size": 57951,
+   "sha256": "900d506be668ba5b0d5599b53e37478a159ca977846bf0b77e1492fd2f88b989",
+   "mtime_ns": 1798004895529578400,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ko.lua": {
-   "size": 52497,
-   "sha256": "a9534c7d398d98c728c9d39c5472d4c65afbffe822012b037f1a3f8635aded46",
-   "mtime_ns": 1797908983558597300,
+   "size": 53206,
+   "sha256": "16df8539f1cfa63285d7e2d3e817a59b3f046cd3e468141e07b0f736c5d8e0c8",
+   "mtime_ns": 1798004895596507600,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/ru.lua": {
-   "size": 68805,
-   "sha256": "e98d4df4e6f2497f90505b60aeb2c40d9a6bea0dc7da0d9e8771a7569cab05eb",
-   "mtime_ns": 1797908983583596600,
+   "size": 69860,
+   "sha256": "e9d4f7e6cdcc3cce378663ed3b9e617ab4f272e4d64ece45603fff319f12c68f",
+   "mtime_ns": 1798004895665101000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/zh-tw.lua": {
-   "size": 45973,
-   "sha256": "ef4837f9c213cc265b50d4184c0a7f9a604b204a81683c23f0ecd7322eee371f",
-   "mtime_ns": 1797909509813665200,
+   "size": 46609,
+   "sha256": "25d0297ea446d95510f47ecd29e2b7ac4deba5d673f62ef18e529507e282636d",
+   "mtime_ns": 1798004895734813700,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/i18n/zh.lua": {
-   "size": 45999,
-   "sha256": "d2b5776b8b1aeb00d748e60cf03af1a0af107f5736eb14542f323d120408dbb4",
-   "mtime_ns": 1797909509809664200,
+   "size": 46635,
+   "sha256": "416f300d37bc8f033144b807da2182c845dda3728111af13061d38f0aaaa6688",
+   "mtime_ns": 1798004895802546800,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_core.lua": {
-   "size": 75647,
-   "sha256": "81c3d7026bee380c24ec5bd82016d87cc96ac55fb82ec4b1b3b71fa65dc059de",
-   "mtime_ns": 1797666386071469200,
+   "size": 75730,
+   "sha256": "5966bb9025c0326d98fd08e76595bf5692bb027d84b7e1d1529c1341e8920195",
+   "mtime_ns": 1798004895872986600,
+   "stored": "plain"
+  },
+  "mmd_vmd_npc/lua/mmd_vmd_npc/sh_ground.lua": {
+   "size": 47948,
+   "sha256": "4a3e52c8ca360e771fc6b87894149f6fe4afcc9693adf10f8d4b917a48017a8c",
+   "mtime_ns": 1798004896082568000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_cache.lua": {
@@ -453,9 +469,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {
-   "size": 253478,
-   "sha256": "f3747aecbc24441967ec4575cc6a61c6e00d364f9f92a58191ab3ae9c257c906",
-   "mtime_ns": 1797771866701979900,
+   "size": 253469,
+   "sha256": "c081cb48202b215928140d7086a64ac61c71c921add63537f7dc0f3a5363f285",
+   "mtime_ns": 1798004895941493900,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_skeletons.lua": {
@@ -465,9 +481,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "size": 67060,
-   "sha256": "fe9763c3def376e9a6f263dbaa074531e889ce5ce987b998f539d818ff1e53a5",
-   "mtime_ns": 1797203170492453900,
+   "size": 67276,
+   "sha256": "718a0391d137a6adb8825d6eb0214c62a6d76f131fb6bd68602f3cca99d4e14a",
+   "mtime_ns": 1798004896011793300,
    "stored": "plain"
   },
   "mmd_vmd_npc/materials/mmd_vmd_npc/alt.png": {

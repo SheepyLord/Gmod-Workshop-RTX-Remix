@@ -27,233 +27,233 @@ msgstr ""
 msgid "Effect categories: %d observed materials"
 msgstr "效果分类：已观察 %d 个材质"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1508
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
 msgid "Clear"
 msgstr "晴朗"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1508
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
 msgid "Partly cloudy"
 msgstr "晴间多云"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1508
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
 msgid "Overcast"
 msgstr "阴天"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
 msgid "Hazy"
 msgstr "薄雾"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
 msgid "Foggy"
 msgstr "雾"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
 msgid "Drizzle"
 msgstr "毛毛雨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
 msgid "Rain"
 msgstr "雨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
 msgid "Thunderstorm"
 msgstr "雷雨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
 msgid "Snow"
 msgstr "雪"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
 msgid "Blizzard"
 msgstr "暴风雪"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1512
 msgid "Sandstorm"
 msgstr "沙尘暴"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1512
 msgid "Smog"
 msgstr "雾霾"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1513
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
 msgid "Spring"
 msgstr "春季"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1513
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
 msgid "Summer"
 msgstr "夏季"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1513
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
 msgid "Autumn"
 msgstr "秋季"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1513
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
 msgid "Winter"
 msgstr "冬季"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
 msgid "New moon"
 msgstr "新月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
 msgid "Waxing crescent"
 msgstr "蛾眉月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
 msgid "First quarter"
 msgstr "上弦月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
 msgid "Waxing gibbous"
 msgstr "盈凸月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
 msgid "Full moon"
 msgstr "满月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
 msgid "Waning gibbous"
 msgstr "亏凸月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
 msgid "Last quarter"
 msgstr "下弦月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1518
 msgid "Waning crescent"
 msgstr "残月"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1518
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
 msgid "No eclipse"
 msgstr "无日月食"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1518
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
 msgid "Lunar eclipse"
 msgstr "月食"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1518
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
 msgid "Solar eclipse"
 msgstr "日食"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1520
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1672
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1521
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
 msgid "Night sky image"
 msgstr "夜空图像"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1685
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1520
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
 msgid "Simulated stars"
 msgstr "模拟星星"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1520
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1521
 msgid "Real stars"
 msgstr "真实恒星"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1522
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
 msgid "Sunrise"
 msgstr "日出"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1522
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
 msgid "Morning"
 msgstr "早晨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1522
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
 msgid "Noon"
 msgstr "正午"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1524
 msgid "Sunset"
 msgstr "日落"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1524
 msgid "Night"
 msgstr "夜晚"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1533
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1661
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1534
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1662
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:279
 msgid "The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."
 msgstr "本次游戏中 Remix API 不可用，因此无法应用这些设置。运行 nativeloader_status 可查看详情。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1537
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1538
 #, c-format
 msgid "On this map %s keeps a sky of its own, such as space, that no time of day or weather fits. It keeps that sky until a setting here is changed; your settings then replace it until the next map."
 msgstr "在此地图上，%s 保留其自有的天空（例如太空），任何时间或天气都不适用于它。在这里更改任何设置之前会保留该天空；更改后，这里的设置会替换它，直到下一张地图。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1539
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1540
 #, c-format
 msgid "On this map %s also sets the sky. It keeps its sky while Follow the map's sun is ticked and nothing here is changed; otherwise your settings here replace it."
 msgstr "在此地图上，天空也由 %s 设置。勾选“跟随地图的太阳”且未在这里更改任何设置时，会保留其天空；否则会用这里的设置替换它。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1547
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1548
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:133
 msgid "Enhanced sky is unavailable in VR. The RTX sky uses Standard."
 msgstr "VR 中无法使用增强天空，RTX 天空会使用标准模式。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
 msgid "This map"
 msgstr "此地图"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
 msgid "Remembered for this map. Automatic shows the sky of the map's RTX version where it has one, else the choice under Other maps."
 msgstr "此选择会为此地图记住。“自动”会在地图的 RTX 版本带有自己的天空时显示该天空，否则使用“其他地图”中的选择。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "This map has no sky of its own to switch to."
 msgstr "此地图没有可切换的自带天空。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
 msgid "Other maps"
 msgstr "其他地图"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "RTX sky"
 msgstr "RTX 天空"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
 msgid "Their own sky"
 msgstr "各自自带的天空"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
 msgid "The RTX sky has a sun, clouds, stars and a moon, and lights the map from them. A map's own sky shows its sky textures and, where it has one, its 3D skybox."
 msgstr "RTX 天空有太阳、云、星星和月亮，并由它们照亮地图。地图自带的天空会显示它的天空纹理，若有 3D 天空盒也会一并显示。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
 msgid "Say which sky shows"
 msgstr "说明显示的天空"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
 msgid "A chat line at each map's start says which sky shows and how to switch."
 msgstr "每张地图开始时，聊天栏中会有一行说明显示的是哪种天空以及如何切换。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
 msgid "Sky quality"
 msgstr "天空画质"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
 msgid "Standard"
 msgstr "标准"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
 msgid "Enhanced"
 msgstr "增强"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1586
 msgid "Enhanced, the default, adds denser clouds, sun rays and lit mist. Both skies use the Night sky editor for image layers and shooting stars."
 msgstr "默认的增强模式提供更厚的云层、太阳光束和受光的薄雾。两种天空都可以在夜空编辑器中调整图层和流星。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1586
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 msgid "Enhanced detail"
 msgstr "增强天空细节"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "自动"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:247
@@ -262,13 +262,13 @@ msgstr "自动"
 msgid "High"
 msgstr "高"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 msgid "Medium"
 msgstr "中"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
@@ -276,287 +276,287 @@ msgstr "中"
 msgid "Low"
 msgstr "低"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1589
 msgid "Automatic uses the loader's performance tier for clouds and mist."
 msgstr "选择“自动”时，云和薄雾的画质由加载器的性能档位决定。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1589
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1590
 msgid "Shape clouds, air and light in the Enhanced sky editor. Set the Moon's size, brightness and glow in the Night sky editor for either sky."
 msgstr "在增强天空编辑器中调整云、空气和光照。两种天空的月亮大小、亮度和光晕都在夜空编辑器中设置。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1594
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1595
 msgid "Time of day, weather and the night sky are the RTX sky's. On a map that shows another sky, changing one of them shows the RTX sky until the next map starts."
 msgstr "时间、天气和夜空属于 RTX 天空。在显示其他天空的地图上，更改其中任一项会显示 RTX 天空，直到下一张地图开始。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1595
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1596
 msgid "No horizon"
 msgstr "无地平线"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1596
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1597
 msgid "For maps that float in the sky or in space: below the horizon the sky goes on, with clouds, the stars and the moon, instead of the haze of a ground."
 msgstr "适用于漂浮在空中或太空中的地图：地平线以下不再是地面的薄雾，而是继续延伸的天空，有云、星星和月亮。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1597
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1598
 msgid "Follow the map's sun"
 msgstr "跟随地图的太阳"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1598
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1599
 msgid "Puts the sun where the map's own sun is; on a map whose add-on sets its own sky, such as Modern House RTX, keeps that sky. Moving Time of day or Sun direction turns this off."
 msgstr "将太阳放在地图自身太阳的位置；如果地图的插件（如 Modern House RTX）设置了自己的天空，则保留该天空。调整“时间”或“太阳方向”会关闭此项。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1599
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1600
 msgid "Time of day"
 msgstr "时间"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1603
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1604
 #, c-format
 msgid "Now %s"
 msgstr "现在 %s"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1621
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1622
 msgid "Sun direction"
 msgstr "太阳方向"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1622
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1623
 msgid "Turns the sun's path around the sky."
 msgstr "让太阳的运行轨迹绕着天空转动。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1623
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1665
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1624
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1666
 msgid "Time passes"
 msgstr "时间流逝"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1624
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1625
 msgid "Day length (min)"
 msgstr "一天时长(分钟)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1625
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
 msgid "Time passes is on by default. A whole day takes 20 real minutes; untick Time passes to stop the clock."
 msgstr "默认开启时间流逝。一天持续现实中的 20 分钟；取消勾选“时间流逝”即可停止时钟。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1627
 msgid "Sky update interval (s)"
 msgstr "天空更新间隔(秒)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1627
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1628
 msgid "How often the sun, moon, stars and weather move, in seconds: 0.02 is 50 times a second, 0 is every frame. A longer interval costs a little less frame time, but the sky moves in steps."
 msgstr "太阳、月亮、星空和天气的更新间隔，以秒为单位：0.02 表示每秒更新 50 次，0 表示每帧更新。较长的间隔能稍微减少帧时间开销，但天空的变化会显得不连贯。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1628
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
 msgid "Season"
 msgstr "季节"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1691
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1692
 msgid "Moon"
 msgstr "月亮"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
 msgid "Moon by day"
 msgstr "白天的月亮"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1632
 msgid "How bright the moon is while the sun is up. At 1 it is as bright as the real Moon: a pale disc over the blue sky, a quarter clear in the afternoon, a crescent faint near the sun. Higher makes it stand out; 0 hides it by day."
 msgstr "太阳在天上时月亮的亮度。为 1 时与真实月亮一样亮：蓝天上一个淡淡的圆盘，下午的上弦月清晰可见，蛾眉月在太阳附近若隐若现。数值越高越醒目；为 0 时白天隐藏月亮。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1632
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1633
 msgid "Eclipse"
 msgstr "日月食"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1633
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1634
 msgid "Eclipse progress"
 msgstr "日月食进度"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1634
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1635
 msgid "At 0 the eclipse begins. Lunar totality starts at 70. At 90 a solar eclipse is total or leaves a ring if the Moon looks smaller than the Sun. At 100 the discs are centred. Choosing an eclipse sets the phase and moves the clock if needed."
 msgstr "0 时日食或月食开始。月食到 70 时进入全食。日食到 90 时，若月面看起来比日面小，就会留下光环，否则为全食。100 时两者的中心重合。选择日食或月食会设置月相，必要时也会调整时间。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1635
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1669
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1636
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1670
 msgid "Night sky"
 msgstr "夜空"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1636
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
 msgid "This choice sets the stars in Standard. For Enhanced, use Stars in the Night sky editor."
 msgstr "此项选择标准模式的星空。增强模式请使用夜空编辑器中的“星星”。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
 msgid "The Night sky editor, next to this page, sets how each part of the night sky looks."
 msgstr "本页旁边的“夜空编辑器”可以设置夜空中每个部分的样子。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1639
 msgid "Weather"
 msgstr "天气"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1639
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1640
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:288
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:186
 msgid "(leave to Remix)"
 msgstr "（由 Remix 决定）"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1644
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1645
 msgid "Clouds, haze, fog, rain and snow. The Enhanced sky editor's Preset weather is the same setting: choosing a weather fills the editor with its settings and turns My own look off."
 msgstr "云、薄雾、雾、雨和雪。增强天空编辑器中的“预设天气”是同一项设置：选择天气会将其数值填入编辑器，并关闭“使用我的天空方案”。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1645
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1646
 msgid "Weather change (s)"
 msgstr "天气变换(秒)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1646
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1647
 msgid "How long a change of weather takes."
 msgstr "天气变化所需的时间。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1647
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
 msgid "Reset the sky and weather"
 msgstr "重置天空和天气"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1663
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1664
 msgid "How each part of the night sky looks. Brightness: 1 is as drawn, 0 hides it. Colour: 0 is grey, 1 as drawn, 2 stronger. Look up at the night sky while you drag."
 msgstr "夜空中每个部分的样子。亮度：1 为原样，0 隐藏。颜色：0 为灰色，1 为原样，2 更浓。拖动滑块时抬头看看夜空。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1664
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1665
 msgid "Go to night"
 msgstr "切换到夜晚"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1666
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1667
 msgid "Untick Time passes to keep the night while you edit."
 msgstr "取消勾选“时间流逝”，编辑时就会一直是夜晚。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1667
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1674
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1668
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
 msgid "Stars"
 msgstr "星星"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1668
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1669
 msgid "For Enhanced, choose Night sky image for the four editable layers or Real stars for the star catalogue and Milky Way."
 msgstr "在增强模式下，选择“夜空图像”可使用四个可调图层，选择“真实恒星”则显示星表中的恒星和银河。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1670
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1671
 msgid "Standard uses this choice for its night sky image or simulated stars."
 msgstr "此项用于在标准模式中选择夜空图像或模拟星星。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1674
 msgid "All layers"
 msgstr "全部图层"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
 msgid "Star colour"
 msgstr "星星颜色"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
 msgid "Constellations"
 msgstr "星座"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
 msgid "Constellation colour"
 msgstr "星座颜色"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
 msgid "The constellations' bright blue and violet stars. They come out with the first stars at dusk; the Milky Way and the nebulae wait for full darkness."
 msgstr "星座中明亮的蓝色和紫色星星。它们在黄昏时随第一批星星出现；银河和星云要等到天完全黑下来。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
 msgid "Milky Way"
 msgstr "银河"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
 msgid "Milky Way colour"
 msgstr "银河颜色"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
 msgid "Nebulae"
 msgstr "星云"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
 msgid "Nebula colour"
 msgstr "星云颜色"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
 msgid "Set a layer's brightness to 0 to hide it. Standard also releases its texture from video memory."
 msgstr "将图层亮度设为 0 即可隐藏它。标准模式还会从显存中释放该图层的纹理。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
 msgid "These sliders change Standard's simulated stars. For real stars in Enhanced, use Starlight and Star twinkle in the Enhanced sky editor."
 msgstr "这些滑块调整标准模式的模拟星星。增强模式的真实恒星可在增强天空编辑器中通过“星光”和“星光闪烁”调整。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1692
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1702
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1706
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1693
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1703
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
 msgid "Brightness"
 msgstr "亮度"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
 msgid "Density"
 msgstr "密度"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1690
 msgid "Twinkle"
 msgstr "闪烁"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1693
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
 msgid "Brightness changes the lunar disc in both skies and its light on the map in Standard. In Enhanced, use Moonlight in the Enhanced sky editor for light on the ground."
 msgstr "亮度会改变两种天空中的月面明暗，在标准模式下也会改变照在地图上的月光。增强模式的地面月光请用增强天空编辑器中的“月光”调整。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
 msgid "Size (degrees)"
 msgstr "大小（度）"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
 msgid "How wide the moon looks: the real Moon is about 0.5 degrees. Its light on the map stays the same. A larger moon passes further from Earth's shadow, so it moves a little in the sky; eclipses follow its size."
 msgstr "月亮看起来有多大：真实的月亮约为 0.5 度。它照在地图上的光保持不变。更大的月亮会离地球的影子更远，所以它在天空中的位置会稍有移动；日月食会随它的大小变化。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
 msgid "Glow"
 msgstr "光晕"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1698
 msgid "Earthshine"
 msgstr "地照"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1698
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1699
 msgid "Glow surrounds the Moon in both skies. Earthshine adjusts its dark side in Standard. Enhanced calculates earthshine from the Moon's phase."
 msgstr "光晕在两种天空中都会环绕月亮。“地照”调整标准模式下月亮暗面的亮度。增强模式会根据月相计算地照。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1700
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1701
 msgid "Shooting stars"
 msgstr "流星"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1701
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1702
 msgid "Per minute"
 msgstr "每分钟"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1703
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1704
 msgid "Shooting stars work with either star source in both skies. Set the rate to 0 to turn them off."
 msgstr "两种天空中，无论选择哪种星空，都可以看到流星。将每分钟的数量设为 0 即可关闭。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1705
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1706
 msgid "Night glow"
 msgstr "夜天光"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1708
 msgid "Night glow changes Standard's airglow between the stars. Enhanced keeps its physical airglow and zodiacal light."
 msgstr "“夜天光”调整标准模式下星星之间的大气辉光。增强模式保留按物理模型计算的大气辉光和黄道光。"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1708
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1709
 msgid "Reset the night sky"
 msgstr "重置夜空"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1720
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1720
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1721
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1723
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1721
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/nativeloader/guide_pages.lua:108
 msgid "Sky and weather"
 msgstr "天空与天气"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1721
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
 msgid "Night sky editor"
 msgstr "夜空编辑器"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1723
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
 msgid "Enhanced sky editor"
 msgstr "增强天空编辑器"
 
@@ -734,72 +734,72 @@ msgstr "动态工具枪屏幕"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:20
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:189
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:375
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
 #: nativeloader/lua/nativeloader/guide_pages.lua:127
 msgid "Rendering"
 msgstr "渲染"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:407
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:482
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:363
 msgid "Choose eye-white materials"
 msgstr "选择眼白材质"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:411
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:486
 msgid "Choose a spawned character here, or look at one before you open this window. Your choices are saved for this character and apply to all its copies at once, without respawning. Steady eye whites for imported characters and Eye-white brightness still apply."
 msgstr "在此选择已生成的角色，或先看向角色再打开此窗口。选择按角色保存，对其所有实例即时生效，无需重新生成。“导入角色的稳定眼白”和“眼白亮度”仍然适用。"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:414
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:489
 msgid "Choose a spawned character"
 msgstr "选择已生成的角色"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:417
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:492
 msgid "Spawn an imported character first, from External Models. Only the materials of imported characters can be chosen."
 msgstr "请先从“外部模型”生成一个导入的角色。只能选择导入角色的材质。"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:421
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:496
 msgid "Previous materials"
 msgstr "上一页材质"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:422
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:497
 msgid "Next materials"
 msgstr "下一页材质"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:434
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:509
 msgid "Ticked materials are eye whites. Use automatic detection removes your choice for that material. When the eyes share a texture with the face, the picture shows the face too; only the material you tick changes."
 msgstr "勾选的材质将作为眼白。“使用自动识别”可清除对此材质的手动选择。眼睛与脸部共用纹理时，图片也会显示脸部；只有勾选的材质会改变。"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:485
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:560
 msgid "Eye white"
 msgstr "眼白"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:487
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:562
 msgid "Use automatic detection"
 msgstr "使用自动识别"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:497
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:572
 msgid "Chosen: eye white"
 msgstr "手动：眼白"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:497
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:572
 msgid "Chosen: ordinary material"
 msgstr "手动：普通材质"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:499
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:574
 msgid "Automatic: eye white"
 msgstr "自动：眼白"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:499
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:574
 msgid "Automatic: ordinary material"
 msgstr "自动：普通材质"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:501
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:576
 msgid "Texture not available"
 msgstr "纹理不可用"
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:506
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:581
 msgid "Your choice could not be saved: the character may have been removed, or the file of saved choices was changed or cannot be read. No file was overwritten."
 msgstr "无法保存选择：角色可能已移除，或保存选择的文件已被修改、无法读取。没有覆盖任何文件。"
 
@@ -939,14 +939,14 @@ msgid "Water and glass"
 msgstr "水与玻璃"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:373
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:373
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
 #: nativeloader/lua/nativeloader/guide_pages.lua:87
 msgid "Start here"
 msgstr "从这里开始"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:374
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
 #: nativeloader/lua/nativeloader/guide_pages.lua:98
 msgid "Remix settings"
 msgstr "Remix 设置"
@@ -1298,39 +1298,47 @@ msgstr "不透明头发"
 msgid "Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."
 msgstr "当导入角色的头发纹理大部分不透明，却会被 Alpha 测试切出孔洞时（如终末地的头发），将其绘制为不透明。对于在纹理中逐根裁出发丝轮廓的头发，仍会保留原有的镂空效果。"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:356
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:352
+msgid "Recalculate normals for RTX"
+msgstr "为 RTX 重新计算法线"
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
+msgid "Only turn this on if an imported character or prop looks too dark, blotchy or faceted in RTX Remix. Imported models then use normals calculated from their mesh instead of their own. The imported files do not change."
+msgstr "仅当导入的角色或道具在 RTX Remix 中显得过暗、斑驳或有棱角时才启用。启用后，导入的模型使用根据网格计算的法线，而不是自带的法线。导入的文件不会更改。"
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:359
 msgid "Steady eye whites for imported characters"
 msgstr "导入角色的稳定眼白"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:357
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
 msgid "Keeps the whites of imported characters' eyes clean and bright. It finds them by their material names; if it misses one, choose them yourself below. Characters with a PBR pack keep its materials."
 msgstr "让导入角色的眼白保持干净明亮。通过材质名称识别眼白；若有遗漏，可在下方手动选择。有 PBR 包的角色保留包内材质。"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:358
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:361
 msgid "Eye-white brightness"
 msgstr "眼白亮度"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:359
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:362
 msgid "In percent; 100 is the tuned default. A change applies at once, to steady eye whites and to the eye glow of PBR packs that follows the scene's light; 0 removes that glow."
 msgstr "百分比：100 为调校后的默认值。更改即时生效，影响稳定眼白和 PBR 包中随场景光照调整的眼部发光；0 可关闭这部分发光。"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:374
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
 msgid "Common Remix settings"
 msgstr "常用 Remix 设置"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:375
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
 msgid "Player models"
 msgstr "玩家模型"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
 msgid "Toolgun screen"
 msgstr "工具枪屏幕"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
 msgid "Model outlines"
 msgstr "模型描边"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
 #: nativeloader/lua/nativeloader/guide_pages.lua:249
 msgid "Eye whites"
 msgstr "眼白"
@@ -3565,12 +3573,12 @@ msgid "Choosing the tier or profile yourself"
 msgstr "自行选择档位或内存配置"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:293
-#: nativeloader/lua/nativeloader/guide_pages.lua:364
+#: nativeloader/lua/nativeloader/guide_pages.lua:366
 msgid "Close Garry's Mod."
 msgstr "关闭 Garry's Mod。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:294
-#: nativeloader/lua/nativeloader/guide_pages.lua:365
+#: nativeloader/lua/nativeloader/guide_pages.lua:367
 msgid "Open native-loader\\config.json in the Garry's Mod folder with a text editor."
 msgstr "用文本编辑器打开 Garry's Mod 文件夹中的 native-loader\\config.json。"
 
@@ -3779,58 +3787,66 @@ msgid "Check Rendering > Model outlines: Hide painted shadows and Solid hair sho
 msgstr "检查“渲染 > 模型描边”：应勾选“隐藏绘制的阴影”和“不透明头发”。“角色”中介绍了这两项功能。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:352
+msgid "An imported character or prop looks too dark, blotchy or faceted."
+msgstr "导入的角色或道具显得过暗、斑驳或有棱角。"
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:353
+msgid "Tick Recalculate normals for RTX, in Rendering > Model outlines."
+msgstr "勾选“渲染 > 模型描边”中的“为 RTX 重新计算法线”。"
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:354
 msgid "The first spawn of a character takes a few seconds."
 msgstr "首次生成角色需要几秒。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:353
+#: nativeloader/lua/nativeloader/guide_pages.lua:355
 msgid "That is expected: a character is loaded the first time you use it in a game."
 msgstr "这是正常现象：角色会在本次游戏中首次使用时加载。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:354
+#: nativeloader/lua/nativeloader/guide_pages.lua:356
 msgid "Files to look at"
 msgstr "可查看的文件"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:355
+#: nativeloader/lua/nativeloader/guide_pages.lua:357
 msgid "These paths start in the Garry's Mod folder, the one that holds gmod.exe."
 msgstr "这些路径均以 Garry's Mod 文件夹为起点，即存放 gmod.exe 的文件夹。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:357
+#: nativeloader/lua/nativeloader/guide_pages.lua:359
 msgid "native-loader\\logs\\loader.log: what the loader did at this start."
 msgstr "native-loader\\logs\\loader.log：加载器本次启动时的操作记录。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:358
+#: nativeloader/lua/nativeloader/guide_pages.lua:360
 msgid "garrysmod\\data\\native-loader\\status.json and session.json: the same, as data."
 msgstr "garrysmod\\data\\native-loader\\status.json 和 session.json：相同内容的数据形式。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:359
+#: nativeloader/lua/nativeloader/guide_pages.lua:361
 msgid "rtx-remix\\logs\\remix-dxvk.log: Remix's own log, with every setting in effect near the top."
 msgstr "rtx-remix\\logs\\remix-dxvk.log：Remix 自身的日志，开头附近列出了所有生效的设置。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:360
+#: nativeloader/lua/nativeloader/guide_pages.lua:362
 msgid "native-loader\\logs\\sessions\\: copies kept from earlier sessions."
 msgstr "native-loader\\logs\\sessions\\：保留的往次游戏记录备份。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:361
+#: nativeloader/lua/nativeloader/guide_pages.lua:363
 msgid "After a crash: what to copy and send"
 msgstr "崩溃之后：需要复制和发送的内容"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:362
+#: nativeloader/lua/nativeloader/guide_pages.lua:364
 msgid "Turning RTX off for a while"
 msgstr "暂时关闭 RTX"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:366
+#: nativeloader/lua/nativeloader/guide_pages.lua:368
 msgid "Add \"enabled\": false inside \"remix\", as in the example below. If the file has no \"remix\" part yet, add the one shown. Keep your other settings."
 msgstr "按下方示例，在 \"remix\" 中添加 \"enabled\": false。如果文件中还没有 \"remix\" 部分，请添加示例中的这一部分。保留其他设置。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:367
+#: nativeloader/lua/nativeloader/guide_pages.lua:369
 msgid "Save the file and start the game: it is plain Garry's Mod, without the RTX add-ons. To turn RTX back on, change false to true."
 msgstr "保存文件并启动游戏：此时是没有 RTX 插件的普通 Garry's Mod。要重新开启 RTX，请将 false 改为 true。"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:369
+#: nativeloader/lua/nativeloader/guide_pages.lua:371
 msgid "The game window"
 msgstr "游戏窗口"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:370
+#: nativeloader/lua/nativeloader/guide_pages.lua:372
 msgid "With RTX the game runs in a borderless window as large as your screen, because exclusive fullscreen crashes Remix. For another size, add -w and -h to the game's launch options in Steam, for example -w 1920 -h 1080."
 msgstr "启用 RTX 时，游戏会在与屏幕同样大小的无边框窗口中运行，因为独占全屏会导致 Remix 崩溃。要使用其他尺寸，请在 Steam 中为游戏启动选项添加 -w 和 -h，例如 -w 1920 -h 1080。"
 

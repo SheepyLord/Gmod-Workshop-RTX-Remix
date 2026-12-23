@@ -348,6 +348,9 @@ local function model_layers_settings(panel)
     panel:ControlHelp(L("Leaves out the shadows that imported characters have painted over their eyes, under their fringe and on their faces: path tracing casts real shadows there. Their bodygroups and saves do not change."))
     panel:CheckBox(L("Solid hair"), "nativeloader_solid_hair")
     panel:ControlHelp(L("Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."))
+    -- Until the user's request of 2026-12-22 this switch sat under the import button of the Model Hotloader's window.
+    panel:CheckBox(L("Recalculate normals for RTX"), "nativeloader_imported_model_normals")
+    panel:ControlHelp(L("Only turn this on if an imported character or prop looks too dark, blotchy or faceted in RTX Remix. Imported models then use normals calculated from their mesh instead of their own. The imported files do not change."))
 end
 
 -- The eye-white settings have a page of their own beside Model outlines, where they were until the user's

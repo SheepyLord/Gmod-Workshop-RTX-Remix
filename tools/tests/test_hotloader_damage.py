@@ -1,4 +1,4 @@
-"""Bullet holes in Model Hotloader characters (GitHub issue 41; ADRs 0444, 0448, 0450, 0451 and 0452): the natives'
+"""Bullet holes in Model Hotloader characters (GitHub issue 41; ADRs 0444, 0448, 0450, 0451, 0452 and 0464): the natives'
 bindings, the renderer's split draw, the hits in the game (hotloader_damage_harness.lua under LuaJIT), the settings and
 their phrases, the standalone add-on leaving carriers alone, that nothing of it runs while its switch is off, and that
 nothing announces the feature."""
@@ -17,7 +17,7 @@ LUA = PART / 'mmd_hotloader' / 'lua'
 CATALOGS = PART / 'mmd_hotloader' / 'resource' / 'localization'
 BBS = REPO / 'packages' / 'procedural-bodygroup-destruction' / '!gmod_bullet_break_simulator' / 'lua' / 'bullet_break_simulator'
 BINDINGS = ('DamageAvailable', 'DamageHit', 'DamageProbe', 'DamageClear', 'DamageRebuild', 'DamageCollect', 'DamagePrepare',
-            'DamageParts', 'DamageInfo', 'DamageStats')
+            'DamageBeneath', 'DamageParts', 'DamageInfo', 'DamageStats')
 LANGUAGES = ('en', 'fr', 'ja', 'ko', 'ru', 'zh-cn', 'zh-tw')
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
@@ -41,11 +41,14 @@ class HotloaderDamageTests(unittest.TestCase):
     def test_the_mask_is_set_only_around_a_damaged_parts_damaged_triangles(self):
         renderer = read(NATIVE / 'renderer.cpp')
         # A part with holes draws twice: its other triangles as they are, then its damaged ones with the mask.
-        self.assertIn('if(damagedPart&&damagePass<0){executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);return;}',
-                      renderer)
-        # The live buffers' draws and the stream path's: the mask is set for pass 1 only and cleared after.
-        self.assertEqual(renderer.count('DamageMaskScope mask(damagePass==1?damagedPart->mask:0);'), 2)
-        self.assertIn('{Measure time{drawMs};DamageMaskScope mask(damagePass==1?damagedPart->mask:0);', renderer)
+        split = renderer[renderer.index('if(damagedPart&&damagePass<0){'):]
+        split = split[:split.index('if(!damagedPart)damagePass=-1;')]
+        self.assertIn('executeItem(job,draw,parts,0);executeItem(job,draw,parts,1);', split)
+        # The live buffers' draws and the stream path's: a pass has the mask of its own kind and it is cleared after: the
+        # hole's for pass 1 only, the one that darkens for a layer beneath that is not the character's skin.
+        self.assertIn('const uint64_t passMask=damagePass==1?damagedPart->mask:beneath&&!skinned?job.damage->dark:0;', renderer)
+        self.assertEqual(renderer.count('DamageMaskScope mask(passMask);'), 2)
+        self.assertIn('{Measure time{drawMs};DamageMaskScope mask(passMask);', renderer)
         self.assertIn('~DamageMaskScope(){if(set)set(0);}', renderer)
         # The cached meshes of a frozen character hold whole parts: a damage pass never uses them.
         self.assertIn('if(job.frozen&&!job.renderView&&!dynamicCut&&damagePass<0){', renderer)
@@ -53,12 +56,49 @@ class HotloaderDamageTests(unittest.TestCase):
         self.assertIn('ti->second.damage!=damageRevision', renderer)
         self.assertIn('item.damage!=ti->second.damage', renderer)
 
+    def test_a_layer_is_drawn_beneath_holes_that_open_onto_nothing(self):
+        """ADR 0464: the triangles of a hole with nothing beneath them once more, a little further in: in the character's
+        skin where the clothing is the body, dark in anything else that is closed."""
+        renderer = read(NATIVE / 'renderer.cpp')
+        split = renderer[renderer.index('if(damagedPart&&damagePass<0){'):]
+        split = split[:split.index('if(!damagedPart)damagePass=-1;')]
+        # Never in a shadow or an edge pass, nor under cloth one sees through as it is, nor twice for a part's soft copy.
+        condition = split[split.index('if(damagedPart->beneath'):split.index('executeItem(job,draw,parts,2)')]
+        for needed in ('job.lining!=damage::Lining::None', '!job.edges', '!job.shadow', 'draw.subset!=TriangleSubset::Soft',
+                       '!draw.material->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT)'):
+            self.assertIn(needed, condition)
+        self.assertIn('executeItem(job,draw,parts,2);executeItem(job,draw,parts,3);', split)
+        # Moved in, never out, with the skin's own texture coordinates, and never streamed as the plain vertices are.
+        self.assertIn('float offset=beneath?-layerDepth:', renderer)
+        # RTX Remix keeps the texture coordinates of geometry whose positions it knows: the skin's look and the dark one
+        # must not lie in one place, or the one it saw first stays on a character that stands still.
+        depth = re.search(r'layerDepth=beneath\?job\.damage->inset\*\(skinned\?([\d.]+)f?:([\d.]+)f?\)', renderer)
+        self.assertIsNotNone(depth)
+        self.assertNotEqual(float(depth[1].rstrip('.')), float(depth[2].rstrip('.')))
+        # A part with a colour of its own: all three of the skin's, none of the clothing's.
+        self.assertIn('tone.diffuse.x()*originalColor[0]*tint.r,tone.diffuse.y()*originalColor[1]*tint.g,tone.diffuse.z()*originalColor[2]*tint.b', renderer)
+        self.assertIn('if(skinned){const auto uv=job.skin->at(model.vertices[index].position);builder.TexCoord2f(0,uv[0],uv[1]);}', renderer)
+        describe = renderer[renderer.index('auto describe=[&](CMeshBuilder& builder){'):]
+        self.assertLess(describe.index('if(beneath)return 0;'), describe.index('return 1;'))
+        # The passes keep buffers of their own, and so do the two looks of a layer: on a character that stands still a buffer
+        # is not written again when the player chooses the other look, and it held the clothing's texture coordinates.
+        passes = re.search(r'constexpr unsigned Passes\[\]=\{([^}]*)\};cachePart\|=Passes\[skinned\?4:damagePass\];', renderer).group(1).split(',')
+        self.assertEqual(len({int(p.rstrip('u'), 16) for p in passes}), 5)
+        # The skin is looked for on a worker thread and never waited for by a frame; the module waits for it when it closes.
+        prepare = renderer[renderer.index('static bool prepareDraw('):renderer.index('static bool generatedMaterial(')]
+        self.assertIn('damage::skinOf(instance.model)', prepare)
+        skin = read(NATIVE / 'damage_skin.cpp')
+        self.assertIn('found.skin.wait_for(std::chrono::seconds(0)) == std::future_status::ready', skin)
+        module = read(NATIVE / 'module.cpp')
+        closing = module[module.index('GMOD_MODULE_CLOSE(){'):]
+        self.assertIn('damage::settle();', closing[:closing.index('if(context){')])
+
     def test_the_header_the_test_target_and_retired_masks(self):
         damage = read(NATIVE / 'damage.hpp')
         self.assertIn('#include "rtx_damage_mask_api.h"', damage)
         self.assertIn('constexpr double RetireSeconds = .5;', damage)
         cmake = read(SOURCE / 'CMakeLists.txt')
-        self.assertIn('native/damage.cpp)', cmake)
+        self.assertIn('native/damage.cpp native/damage_body.cpp native/damage_skin.cpp)', cmake)
         self.assertIn('add_executable(mmdhl_damage_tests tests/damage_tests.cpp)', cmake)
         self.assertIn('add_test(NAME damage COMMAND mmdhl_damage_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)', cmake)
         code = read(NATIVE / 'damage.cpp')

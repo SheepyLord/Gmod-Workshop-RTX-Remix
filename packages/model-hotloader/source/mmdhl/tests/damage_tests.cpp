@@ -11,7 +11,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <map>
+#include <numeric>
 #include <set>
 #include <string>
 #include <thread>
@@ -324,12 +326,15 @@ struct Fake {
     bool failCreate = false;
     std::vector<std::array<uint32_t, 4>> rects;
 } fake;
-int fakeCreate(uint32_t size, const void* pixels, uint32_t, uint64_t* out) {
+int fakeCreate(uint32_t size, const void* pixels, uint32_t pitch, uint64_t* out) {
     *out = 0;
     if (fake.failCreate) return RTXMASK_E_LIMIT;
-    if ((size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE) || pixels) return RTXMASK_E_ARGUMENT;
+    if (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE) return RTXMASK_E_ARGUMENT;
     *out = ++fake.next;
-    fake.masks[*out].assign(size_t(size) * size * 4, 255);
+    auto& mask = fake.masks[*out];
+    mask.assign(size_t(size) * size * 4, 255);
+    if (pixels) for (uint32_t row = 0; row < size; ++row)
+        std::memcpy(&mask[size_t(row) * size * 4], static_cast<const uint8_t*>(pixels) + size_t(row) * (pitch ? pitch : size * 4), size_t(size) * 4);
     fake.sizes[*out] = size;
     fake.creates++;
     return RTXMASK_OK;
@@ -1633,6 +1638,1081 @@ void testRealCharacter(const char* fixture) {
     overrideMaskApi(nullptr);
 }
 
+// A made-up person at rest, 70 units tall along y and standing at x = z = 0: tubes of clothing and skin round it, one inside
+// the other, and sheets beside them. Rest and drawn places are one here.
+struct Person {
+    Mesh mesh;
+    std::vector<btVector3> normals;
+    std::vector<uint8_t> swinging, tears, shown, passed;
+    std::vector<BodyShape::Segment> core{{btVector3(0, 0, 0), btVector3(0, 70, 0)}};
+    ChunkIndex index;
+    std::shared_ptr<const BodyShape> shape;
+
+    // A tube round (x, z); its outside faces out, or in for a lining.
+    void tube(const char* name, float radius, bool tearable, float low = 0, float high = 70, float x = 0, float z = 0, bool lining = false, bool swings = false, int fine = 1) {
+        const size_t before = mesh.vertices.size(), first = mesh.triangles();
+        const float turn = lining ? -2 * Pi : 2 * Pi;
+        mesh.grid(name, 48 * fine, 35 * fine, [=](float s, float t) { return btVector3(x + radius * std::cos(turn * s), low + (high - low) * t, z + radius * std::sin(turn * s)); },
+                  [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < mesh.vertices.size(); ++i) {
+            const btVector3& r = mesh.rest[i];
+            normals.push_back(btVector3(r.x() - x, 0, r.z() - z) / (lining ? -radius : radius));
+        }
+        add(first, tearable, swings);
+    }
+    // A sheet at this x, 16 wide, whose outside faces towards +x (or -x).
+    void sheet(const char* name, float x, bool tearable, bool swings = false, bool back = false) {
+        const size_t before = mesh.vertices.size(), first = mesh.triangles();
+        const float turn = back ? -1.f : 1.f;
+        mesh.grid(name, 16, 35, [=](float s, float t) { return btVector3(x, 70 * t, turn * (-8 + 16 * s)); }, [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < mesh.vertices.size(); ++i) normals.push_back({turn, 0, 0});
+        add(first, tearable, swings);
+    }
+    void add(size_t first, bool tearable, bool swings) {
+        swinging.resize(mesh.triangles(), 0);
+        if (swings) std::fill(swinging.begin() + ptrdiff_t(first), swinging.end(), uint8_t(1));
+        tears.push_back(tearable); shown.push_back(1); passed.push_back(0);
+    }
+    void finish() {
+        index = mesh.index();
+        shape = std::make_shared<const BodyShape>(mesh.rest.data(), normals.data(), sizeof(btVector3), mesh.rest.size(), mesh.indices, swinging, core);
+    }
+    Surface surface() const {
+        Surface s = mesh.surface();
+        s.tearableParts = tears; s.visibleParts = shown; s.passableParts = passed;
+        return s;
+    }
+    InstanceView view() const {
+        InstanceView v = viewOf(mesh, index);
+        v.surface = surface();
+        v.body = shape;
+        return v;
+    }
+    // A wall 12 wide from one height to another, at x(y), whose outside faces towards +x (way 1) or -x (-1).
+    template <class X> void wall(const char* name, float way, float low, float high, X x) {
+        const size_t before = mesh.vertices.size(), first = mesh.triangles();
+        mesh.grid(name, 48, std::max(int((high - low) * 4), 1), [=](float s, float t) { const float y = low + (high - low) * t; return btVector3(x(y), y, way * (-6 + 12 * s)); }, [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < mesh.vertices.size(); ++i) {
+            const float y = mesh.rest[i].y(), slope = (x(y + .01f) - x(y - .01f)) / .02f;
+            normals.push_back(btVector3(way, std::abs(slope) < 5 ? -way * slope : 0.f, 0).normalized());
+        }
+        add(first, true, false);
+    }
+    // The triangle of a part whose outside faces most this way, half way up and in the middle.
+    uint32_t facing(unsigned part, const btVector3& way) const {
+        uint32_t best = 0;
+        float most = -1e30f;
+        for (unsigned i = mesh.parts[part].first; i < mesh.parts[part].first + mesh.parts[part].second; i += 3) {
+            const uint32_t t = i / 3;
+            const btVector3 out = shape->outward(t);
+            const btVector3 middle = shape->centre(t);
+            const float score = out.dot(way) / out.length() - std::abs(middle.y() - 35) * .01f - middle.cross(way.normalized()).length() * .001f;
+            if (score > most) { most = score; best = t; }
+        }
+        return best;
+    }
+    Beneath opens(unsigned part, const btVector3& way = {1, 0, 0}) const { return shape->beneath(surface(), facing(part, way)); }
+};
+
+void testBeneath() {
+    {   // A coat is all there is of the body, whichever way one looks at it, but its lining faces the inside.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("coat lining", 5, true, 0, 70, 0, 0, true);
+        p.finish();
+        CHECK(std::abs(p.shape->unit() - 1) < .05f);
+        for (const btVector3& way : {btVector3(1, 0, 0), btVector3(-1, 0, 0), btVector3(0, 0, 1), btVector3(.7f, 0, -.7f)}) {
+            CHECK(p.opens(0, way) == Beneath::Hollow);
+            CHECK(p.opens(1, way) == Beneath::Inside);
+        }
+        // Without its lining, too: the far side is met from its inside.
+        p.shown[1] = 0;
+        CHECK(p.opens(0) == Beneath::Hollow);
+    }
+    {   // Skin under it, or a shirt over nothing: the coat has something beneath it, the shirt nothing.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("skin", 4.4f, false);
+        p.tube("shirt", 4.7f, true);
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Body);
+        CHECK(p.opens(2) == Beneath::Body);
+        p.shown[1] = 0;   // the skin is not worn: only what is seen lies beneath
+        CHECK(p.opens(0) == Beneath::Body);
+        CHECK(p.opens(2) == Beneath::Hollow);
+        p.shown[2] = 0;
+        CHECK(p.opens(0) == Beneath::Hollow);
+        // What the renderer leaves out of the skin is not there either.
+        p.shown = {1, 1, 0};
+        std::vector<uint8_t> drawn(p.mesh.triangles(), 1);
+        for (unsigned t = p.mesh.parts[1].first / 3; t < (p.mesh.parts[1].first + p.mesh.parts[1].second) / 3; ++t) drawn[t] = 0;
+        Surface s = p.surface();
+        CHECK(p.shape->beneath(s, p.facing(0, {1, 0, 0})) == Beneath::Body);
+        s.drawnTriangles = drawn;
+        CHECK(p.shape->beneath(s, p.facing(0, {1, 0, 0})) == Beneath::Hollow);
+    }
+    {   // A flap over a lined coat over nothing: the coat with its lining is a thin sheet, as the body's other side is, but
+        // it lies before the body's middle. The coat is the body, seen from the front and through its own lining's far side.
+        Person p;
+        p.tube("flap", 7, true);
+        p.tube("coat", 5, true);
+        p.tube("coat lining", 4.8f, true, 0, 70, 0, 0, true);
+        p.finish();
+        for (const btVector3& way : {btVector3(1, 0, 0), btVector3(0, 0, -1)}) {
+            CHECK(p.opens(0, way) == Beneath::Body);
+            CHECK(p.opens(1, way) == Beneath::Hollow);
+            CHECK(p.opens(2, way) == Beneath::Inside);
+        }
+    }
+    {   // A lined coat that stands two units off the skin: its own lining is no bag's wall, and the skin lies beneath it.
+        // The same where the line of the body is not known.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("coat lining", 4.9f, true, 0, 70, 0, 0, true);
+        p.tube("skin", 3, false);
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Body);
+        p.core.clear();
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Body);
+        p.shown[2] = 0;
+        CHECK(p.opens(0) == Beneath::Hollow);
+    }
+    {   // A padded coat, whose inside lies an inch and a half behind its outside, over nothing is the body, and over skin has
+        // the skin beneath it. Its inside never opens onto anything.
+        for (const bool skin : {false, true}) {
+            Person p;
+            p.tube("coat", 5, true);
+            p.tube("coat inside", 3.4f, true, 0, 70, 0, 0, true);
+            if (skin) p.tube("skin", 2.8f, false);
+            p.finish();
+            CHECK(p.opens(0) == (skin ? Beneath::Worn : Beneath::Hollow));
+            CHECK(p.opens(1) == Beneath::Inside);
+        }
+        // The finger of a glove is thinner than any lining, and still the body where a finger's bones run through it.
+        Person p;
+        p.tube("glove", .35f, true);
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Hollow);
+    }
+    {   // Two layers of cloth in one place are cut together: neither lies beneath the other. Skin in the cloth's place is
+        // there, whichever of the two lies a hair's breadth further out.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("print", 5.04f, true);
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Hollow && p.opens(1) == Beneath::Hollow);
+        for (const float radius : {4.96f, 5.04f}) {
+            Person q;
+            q.tube("stocking", 5, true);
+            q.tube("leg", radius, false);
+            q.finish();
+            CHECK(q.opens(0) == Beneath::Body);
+        }
+    }
+    {   // A flap of two sheets, close together or well apart, is worn over the coat behind it.
+        for (const float inside : {7.6f, 6.f}) {
+            Person p;
+            p.tube("flap", 9, true);
+            p.tube("flap inside", inside, true, 0, 70, 0, 0, true);
+            p.tube("coat", 5, true);
+            p.finish();
+            CHECK(p.opens(0) == Beneath::Worn);
+            CHECK(p.opens(1) == Beneath::Inside && p.opens(2) == Beneath::Hollow);
+        }
+    }
+    {   // A collar's upper edge faces up, along the cloth. What lies beneath it is the neck, not the length of the collar.
+        Person p;
+        p.tube("collar", 5, true, 0, 60);
+        p.tube("collar lining", 4.5f, true, 0, 60, 0, 0, true);
+        const size_t before = p.mesh.vertices.size(), first = p.mesh.triangles();
+        p.mesh.grid("edge", 48, 1, [](float s, float t) { const float r = 5 - .5f * t; return btVector3(r * std::cos(2 * Pi * s), 60, r * std::sin(2 * Pi * s)); }, [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < p.mesh.vertices.size(); ++i) p.normals.push_back({0, 1, 0});
+        p.add(first, true, false);
+        p.tube("neck", 4, false);
+        p.finish();
+        const uint32_t edge = p.mesh.parts[2].first / 3;
+        CHECK(p.shape->outward(edge).normalized().y() > .99f && p.shape->beneath(p.surface(), edge) == Beneath::Body);
+    }
+    {   // The slanted under side of a hood. Straight in from it a line goes up through the hood and out over the shoulders,
+        // which is the way through a body; towards the body it leaves the hood and comes to the coat it is worn over.
+        for (const bool coat : {true, false}) {
+            Person p;
+            p.tube("coat", 5, true, 0, 34);
+            p.tube("body", .2f, false, 0, 70, 0, 40);   // far aside: the person's height
+            p.wall("hood", 1, 30, 34, [](float y) { return 12 - (y - 30) * .75f; });
+            p.wall("hood, its other side", -1, 28, 50, [](float y) { return y > 34.4f ? 4.f : 7.f; });
+            for (size_t i = 0; i < p.normals.size(); ++i) if (p.mesh.rest[i].x() > 8.9f && p.mesh.rest[i].z() < 7) p.normals[i] = btVector3(.8f, -.6f, 0);
+            p.shown[0] = coat;
+            p.finish();
+            uint32_t middle = p.mesh.parts[2].first / 3;
+            for (uint32_t t = middle; t < (p.mesh.parts[2].first + p.mesh.parts[2].second) / 3; ++t) if ((p.shape->centre(t) - btVector3(10.5f, 32, 0)).length2() < (p.shape->centre(middle) - btVector3(10.5f, 32, 0)).length2()) middle = t;
+            CHECK(p.shape->beneath(p.surface(), middle) == (coat ? Beneath::Worn : Beneath::Hollow));
+        }
+    }
+    {   // What the physics swings is no body, nor what is wider than any; a sheet with nothing behind it opens onto nothing,
+        // and one whose back is turned to the outside is an inside, swinging or not.
+        Person p;
+        p.tube("skirt", 5, true, 0, 70, 0, 0, false, true);
+        p.sheet("cape", -30, true);
+        p.sheet("banner", 40, true);
+        p.tube("skirt lining", 4.9f, true, 0, 70, 0, 0, true, true);
+        p.finish();
+        CHECK(p.opens(0) == Beneath::Open);
+        CHECK(p.opens(1) == Beneath::Inside);
+        CHECK(p.opens(2) == Beneath::Open);
+        CHECK(p.opens(3) == Beneath::Inside);
+        Person tent;
+        tent.tube("tent", 14, true);
+        tent.finish();
+        CHECK(tent.opens(0) == Beneath::Open);
+    }
+    {   // A coat of a few large triangles with a strap behind the middle of one: it is the body beside the strap, and only a
+        // shirt as wide as the triangle leaves nothing to show.
+        for (const float width : {.5f, 6.f}) {
+            Person p;
+            const size_t before = p.mesh.vertices.size();
+            p.mesh.grid("coat", 3, 14, [](float s, float t) { return btVector3(5, 70 * t, -6 + 12 * s); }, [](float s, float t) { return UV{s, t}; });
+            for (size_t i = before; i < p.mesh.vertices.size(); ++i) p.normals.push_back({1, 0, 0});
+            p.add(0, true, false);
+            p.wall("coat, its back", -1, 0, 70, [](float) { return -5.f; });
+            const btVector3 middle = (p.mesh.rest[p.mesh.indices[0]] + p.mesh.rest[p.mesh.indices[1]] + p.mesh.rest[p.mesh.indices[2]]) / 3.f;
+            const size_t vertices = p.mesh.vertices.size(), first = p.mesh.triangles();
+            p.mesh.grid("strap", 4, 4, [=](float s, float t) { return btVector3(4, middle.y() + width * (2 * t - 1), middle.z() + width * (2 * s - 1)); }, [](float s, float t) { return UV{s, t}; });
+            for (size_t i = vertices; i < p.mesh.vertices.size(); ++i) p.normals.push_back({1, 0, 0});
+            p.add(first, false, false);
+            p.finish();
+            CHECK(p.shape->beneath(p.surface(), 0) == (width < 1 ? Beneath::Hollow : Beneath::Body));
+        }
+    }
+    {   // A cape hangs before a coat: the coat lies beneath it. A closed hood behind the back is worn over the coat, and without
+        // one it is no body; where the line of the body is not known, everything closed is.
+        Person p;
+        p.tube("coat", 5, true);
+        p.sheet("cape", 12, true);
+        p.tube("hood", 1.5f, true, 50, 70, -9);
+        p.finish();
+        CHECK(p.opens(1) == Beneath::Body);
+        CHECK(p.opens(2, {-1, 0, 0}) == Beneath::Worn);
+        p.shown = {0, 0, 1};
+        CHECK(p.opens(2, {-1, 0, 0}) == Beneath::Shell);
+        p.shown = {1, 1, 1};
+        p.core.clear();
+        p.finish();
+        CHECK(p.opens(2, {-1, 0, 0}) == Beneath::Hollow);
+    }
+    // A model whose corners turn the other way round than its normals say of the outside.
+    Person turned;
+    turned.tube("coat", 5, true);
+    for (size_t i = 0; i < turned.mesh.indices.size(); i += 3) std::swap(turned.mesh.indices[i + 1], turned.mesh.indices[i + 2]);
+    turned.finish();
+    CHECK(turned.opens(0) == Beneath::Hollow);
+    // No model at all.
+    CHECK(BodyShape().beneath(turned.surface(), 0) == Beneath::Open && BodyShape().unit() == 0);
+}
+
+// How many of a hit's damaged triangles of a part lie on this side of the person (x above 0) and on the other.
+std::pair<unsigned, unsigned> sides(const InstanceDamage& d, const Person& p, unsigned part) {
+    std::pair<unsigned, unsigned> out{0, 0};
+    const auto state = d.drawState();
+    const auto* drawn = state ? state->find(part) : nullptr;
+    if (!drawn) return out;
+    for (uint32_t t = 0; t < drawn->triangles->size(); ++t)
+        if ((*drawn->triangles)[t]) (p.shape->centre(p.mesh.parts[part].first / 3 + t).x() > 0 ? out.first : out.second)++;
+    return out;
+}
+
+void testCutEndsAtTheBody() {
+    fake = Fake{};
+    overrideMaskApi(&fakeApi);
+    const Ray shot = ray({30, 35.3f, .4f}, {-1, 0, 0}, 60);
+    Options deep = roundHole();
+    deep.depth = 40;
+    {   // Coat, shirt, skin: both layers tear on the side the shot comes from, and nothing on the other, however deep it may go.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("shirt", 4.5f, true);
+        p.tube("skin", 4, false);
+        p.finish();
+        InstanceDamage d;
+        const Json r = d.hit(p.view(), shot, deep);
+        CHECK(sides(d, p, 0).first > 0 && sides(d, p, 0).second == 0);
+        CHECK(sides(d, p, 1).first > 0 && sides(d, p, 1).second == 0);
+        // It ends at the skin, a unit behind the coat, and half the hole's width past it for the rim.
+        CHECK(std::abs(r.value("ends", -1.f) - 1.5f) < .1f);
+        // Without the body's shape every layer within the depth went: this is what the shape is for.
+        InstanceView blind = p.view();
+        blind.body.reset();
+        blind.surface.passableParts.assign(3, 1);
+        InstanceDamage through;
+        through.hit(blind, shot, deep);
+        CHECK(sides(through, p, 0).second > 0 && sides(through, p, 1).second > 0);
+        // A depth too small for the second layer leaves it whole.
+        Options shallow = roundHole(.2f);
+        shallow.fringe = 0; shallow.depth = .3f;
+        InstanceDamage outer;
+        outer.hit(p.view(), shot, shallow);
+        CHECK(sides(outer, p, 0).first > 0 && sides(outer, p, 1) == std::make_pair(0u, 0u));
+        shallow.depth = .8f;
+        InstanceDamage both;
+        both.hit(p.view(), shot, shallow);
+        CHECK(sides(both, p, 1).first > 0);
+    }
+    for (const bool lined : {false, true}) {   // No skin: the shirt is the body, and the shot ends at it, lined or not (the lining of its far side faces the shot).
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("shirt", 4.5f, true);
+        if (lined) p.tube("shirt lining", 4.4f, true, 0, 70, 0, 0, true);
+        p.finish();
+        InstanceDamage d;
+        const Json r = d.hit(p.view(), shot, deep);
+        CHECK(sides(d, p, 0).first > 0 && sides(d, p, 0).second == 0 && sides(d, p, 1).first > 0 && sides(d, p, 1).second == 0);
+        CHECK(std::abs(r.value("ends", -1.f) - 1.f) < .1f);
+        if (lined) CHECK(sides(d, p, 2).first > 0 && sides(d, p, 2).second == 0);
+    }
+    {   // A flap of two sheets before the coat: a shot goes through both and into the coat, straight or at a slant.
+        for (const float degrees : {0.f, 40.f}) {
+            Person p;
+            p.tube("flap", 9, true);
+            p.tube("flap inside", 7.6f, true, 0, 70, 0, 0, true);
+            p.tube("coat", 5, true);
+            p.finish();
+            const float a = degrees * Pi / 180;
+            const btVector3 direction(-std::cos(a), -std::sin(a), 0);
+            Options o = roundHole();
+            o.depth = 12;
+            InstanceDamage d;
+            d.hit(p.view(), ray(btVector3(9, 40, .4f) - direction * 20, direction, 60), o);
+            for (const unsigned part : {0u, 1u, 2u}) CHECK(sides(d, p, part).first > 0 && sides(d, p, part).second == 0);
+        }
+    }
+    // A coat, its lining four fifths of an inch behind it, a shirt and skin: at a slant the shot is longer on its way to the
+    // lining than any lining lies, and still goes on to the shirt.
+    for (const float degrees : {0.f, 30.f, 50.f, 60.f}) {
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("coat lining", 4.2f, true, 0, 70, 0, 0, true);
+        p.tube("shirt", 3.9f, true);
+        p.tube("skin", 3, false);
+        p.finish();
+        const float a = degrees * Pi / 180;
+        const btVector3 direction(-std::cos(a), -std::sin(a), 0);
+        InstanceDamage d;
+        const Json r = d.hit(p.view(), ray(btVector3(5, 40, .4f) - direction * 20, direction, 60), deep);
+        for (const unsigned part : {0u, 1u, 2u}) CHECK(sides(d, p, part).first > 0 && sides(d, p, part).second == 0);
+        CHECK(r.value("ends", -1.f) > 2 / std::cos(a));
+    }
+    {   // A cape eight units before the coat, and hair between them.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("skin", 4, false);
+        p.sheet("cape", 13, true, true);
+        p.sheet("hair", 9, false, true);
+        p.passed[3] = 1;
+        p.finish();
+        Options o = roundHole();
+        o.depth = 4;
+        InstanceDamage near1;
+        near1.hit(p.view(), shot, o);
+        CHECK(sides(near1, p, 2).first > 0 && sides(near1, p, 0).first == 0);
+        o.depth = 12;
+        InstanceDamage far1;
+        far1.hit(p.view(), shot, o);
+        CHECK(sides(far1, p, 2).first > 0 && sides(far1, p, 0).first > 0 && sides(far1, p, 0).second == 0);
+        // The same depth on a character half as large again reaches as much further.
+        o.depth = 6;
+        InstanceView large = p.view();
+        InstanceDamage ordinary, larger;
+        ordinary.hit(large, shot, o);
+        large.person = 1.5f;
+        larger.hit(large, shot, o);
+        CHECK(sides(ordinary, p, 0).first == 0 && sides(larger, p, 0).first > 0);
+        // Something that is neither cloth that tears nor hair stops the shot.
+        p.passed[3] = 0;
+        o.depth = 12;
+        InstanceDamage stopped;
+        stopped.hit(p.view(), shot, o);
+        CHECK(sides(stopped, p, 2).first > 0 && sides(stopped, p, 0).first == 0);
+    }
+    {   // A closed hood before the coat: the shot goes through both its sides and into the coat.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("skin", 4, false);
+        p.tube("hood", 1.5f, true, 20, 50, 9);
+        p.finish();
+        InstanceDamage d;
+        Options o = roundHole(.5f);
+        o.depth = 12;
+        d.hit(p.view(), shot, o);
+        bool front = false, back = false;
+        const auto* hood = d.drawState() ? d.drawState()->find(2) : nullptr;
+        if (hood) for (uint32_t t = 0; t < hood->triangles->size(); ++t) if ((*hood->triangles)[t]) (p.shape->centre(p.mesh.parts[2].first / 3 + t).x() > 9 ? front : back) = true;
+        CHECK(front && back && sides(d, p, 0).first > 0 && sides(d, p, 0).second == 0);
+    }
+    // A thin limb met at a slant: the hole is whole on the side it is met from and the other side keeps its cloth.
+    for (const float degrees : {0.f, 25.f, 45.f, 55.f}) {
+        Person p;
+        p.tube("sleeve", 2, true);
+        p.finish();
+        const float a = degrees * Pi / 180;
+        const btVector3 direction(-std::cos(a), std::sin(a), 0), at(2, 35, 0);
+        InstanceDamage d;
+        d.hit(p.view(), ray(at - direction * 20, direction, 60), deep);
+        const auto state = d.drawState();
+        const auto* sleeve = state ? state->find(0) : nullptr;
+        CHECK(sleeve != nullptr);
+        if (!sleeve) continue;
+        unsigned open = 0, closed = 0, far1 = 0;
+        for (int i = 0; i < 200; ++i) for (int j = 0; j < 200; ++j) {
+            const float s = float(i) / 200, y = 28 + 14 * float(j) / 200, angle = 2 * Pi * s;
+            const btVector3 q(2 * std::cos(angle), y, 2 * std::sin(angle)), to = q - at;
+            const float off = (to - direction * to.dot(direction)).length();
+            const bool towards = btVector3(std::cos(angle), 0, std::sin(angle)).dot(direction) < -.25f;
+            const uint8_t alpha = fakeAlpha(sleeve->mask, s, y / 70);
+            if (off < .8f && towards) (alpha < 128 ? open : closed)++;
+            if (btVector3(std::cos(angle), 0, std::sin(angle)).dot(direction) > .35f) far1 += alpha < 128;
+        }
+        CHECK(open > 50 && closed == 0);
+        CHECK(far1 == 0);
+    }
+    // One that goes past the limb's side is soon out again. There the hole may reach round the side it touches, but where the
+    // shot leaves the cloth stays, with an arm in the sleeve or none.
+    for (const bool arm : {false, true}) for (const float degrees : {50.f, 60.f, 65.f}) {
+        Person p;
+        p.tube("sleeve", 2, true);
+        if (arm) p.tube("arm", 1, false);
+        p.finish();
+        const float a = degrees * Pi / 180, way = 4 * std::cos(a);
+        const btVector3 direction(-std::cos(a), 0, std::sin(a)), at(2, 35, 0), out = at + direction * way;
+        InstanceDamage d;
+        d.hit(p.view(), ray(at - direction * 20, direction, 60), deep);
+        const auto state = d.drawState();
+        const auto* sleeve = state ? state->find(0) : nullptr;
+        CHECK(sleeve != nullptr);
+        if (!sleeve) continue;
+        auto alpha = [&](const btVector3& q) { float around = std::atan2(q.z(), q.x()) / (2 * Pi); return fakeAlpha(sleeve->mask, around - std::floor(around), q.y() / 70); };
+        CHECK(alpha(at) == 0 && alpha(out) == 255);
+    }
+    overrideMaskApi(nullptr);
+}
+
+void testLayerBeneath() {
+    fake = Fake{};
+    overrideMaskApi(&fakeApi);
+    auto count = [](const DrawState::Part* part, uint8_t value) { unsigned n = 0; if (part && part->beneath) for (const uint8_t b : *part->beneath) n += b == value; return n; };
+    auto damaged = [](const DrawState::Part* part) { unsigned n = 0; if (part) for (const uint8_t b : *part->triangles) n += b; return n; };
+    const Ray shot = ray({30, 35.3f, .4f}, {-1, 0, 0}, 60), other = ray({30, 50, .4f}, {-1, 0, 0}, 60);
+    Options o = roundHole();
+    o.depth = 12;
+    {   // The coat's hole shows the shirt, the shirt's the skin's colour: only the shirt gets a layer, under every triangle of its hole.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("shirt", 4.5f, true);
+        p.tube("skin", 4, false);
+        p.shown[2] = 0;
+        p.finish();
+        InstanceDamage d;
+        const uint64_t first = d.hit(p.view(), shot, o).value("shot", uint64_t(0));
+        auto state = d.drawState();
+        CHECK(state && state->find(0) && !state->find(0)->beneath);
+        CHECK(state && count(state->find(1), DrawState::Skinned) == damaged(state->find(1)) && damaged(state->find(1)) > 0);
+        CHECK(state && std::abs(state->inset - .12f) < .01f && state->dark != 0 && fake.masks.contains(state->dark));
+        CHECK(fake.masks.size() == 3);   // the two parts' and the one that darkens
+        const auto beneath = state->find(1)->beneath;
+        // A second hole adds its own triangles; the part's other lists stay as they were for draws under way.
+        const uint64_t second = d.hit(p.view(), other, o).value("shot", uint64_t(0));
+        state = d.drawState();
+        const unsigned both = count(state->find(1), DrawState::Skinned);
+        CHECK(both > std::accumulate(beneath->begin(), beneath->end(), 0u) && both == damaged(state->find(1)));
+        // The first hole mended: its layer goes with it, the second's stays.
+        CHECK(first > 0 && second > 0 && d.rebuild({second})["errors"].empty());
+        state = d.drawState();
+        CHECK(count(state->find(1), DrawState::Skinned) == damaged(state->find(1)) && count(state->find(1), DrawState::Skinned) < both && damaged(state->find(1)) > 0);
+        const auto& kept = *state->find(1)->beneath;
+        bool old = false;
+        for (size_t t = 0; t < kept.size(); ++t) old |= kept[t] && (*beneath)[t];
+        CHECK(!old);
+        // The skin is worn after all: the next hole asks again, and no layer is left anywhere.
+        p.shown[2] = 1;
+        d.hit(p.view(), shot, o);
+        state = d.drawState();
+        CHECK(state && damaged(state->find(1)) > 0 && !state->find(1)->beneath);
+        const Json info = d.info(p.mesh.names);
+        CHECK(info["parts"][1]["skin"] == 0 && info["parts"][1]["damaged"].get<unsigned>() > 0);
+        d.clear();
+        CHECK(fake.masks.empty());
+    }
+    {   // A flap, a lined coat and skin: a hole through all of them shows the skin, and no layer hides it, not on the lining
+        // either, which has nothing but clothing behind its back.
+        Person p;
+        p.tube("flap", 7, true);
+        p.tube("coat", 5, true);
+        p.tube("coat lining", 4.8f, true, 0, 70, 0, 0, true);
+        p.tube("skin", 4, false);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        CHECK(state && damaged(state->find(0)) > 0 && damaged(state->find(1)) > 0 && damaged(state->find(2)) > 0);
+        if (state) for (const auto& part : state->parts) CHECK(!part.beneath);
+    }
+    {   // A hood and a cape show what hangs behind them; inside a bag at the side, with nothing behind it, it is dark.
+        Person p;
+        p.tube("coat", 5, true);
+        p.tube("skin", 4, false);
+        p.tube("hood", 1.5f, true, 20, 50, 9);
+        p.sheet("cape", 14, true, true);
+        p.tube("bag", 1.5f, true, 20, 50, 9, 20);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        auto state = d.drawState();
+        for (const unsigned part : {0u, 2u, 3u}) CHECK(state && damaged(state->find(part)) > 0 && !state->find(part)->beneath);
+        const Ray aside = ray({30, 35.3f, 20.4f}, {-1, 0, 0}, 60);
+        d.hit(p.view(), aside, o);
+        state = d.drawState();
+        const auto* bag = state ? state->find(4) : nullptr;
+        CHECK(bag && count(bag, DrawState::Darkened) > 0 && count(bag, DrawState::Skinned) == 0);
+        // One mask darkens for every character.
+        InstanceDamage another;
+        another.hit(p.view(), aside, o);
+        CHECK(another.drawState() && another.drawState()->dark == state->dark);
+        const uint64_t dark = state->dark;
+        d.clear();
+        CHECK(fake.masks.contains(dark));
+        another.clear();
+        CHECK(fake.masks.empty());
+    }
+    {   // A flap of two sheets over a coat that is the body: the hole shows the coat, and the coat's the skin.
+        Person p;
+        p.tube("flap", 9, true);
+        p.tube("flap inside", 7.6f, true, 0, 70, 0, 0, true);
+        p.tube("coat", 5, true);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        CHECK(state && damaged(state->find(0)) > 0 && !state->find(0)->beneath && damaged(state->find(1)) > 0 && !state->find(1)->beneath);
+        CHECK(state && damaged(state->find(2)) > 0 && count(state->find(2), DrawState::Skinned) == damaged(state->find(2)));
+    }
+    // A bag that hangs before the coat and stands out over its collar. Its hole is dark all over or not at all: dark where a
+    // third of it or more has nothing behind it, and elsewhere one sees the coat. Where a few of its places would show the
+    // body, it is a bag all the same and shows no skin.
+    for (const float height : {36.6f, 33.9f, 34.f}) {
+        Person p;
+        const bool body = height == 34.f;
+        Options wide = roundHole(2);
+        wide.depth = 12;
+        p.tube("coat", 5, true, 0, 35.3f);
+        p.wall("bag", 1, 0, 70, [](float) { return 10.5f; });
+        p.wall("bag, its other side", -1, 0, 70, [=](float y) { return body && y > 36.2f ? 3.5f : 7.5f; });   // deep enough higher up to hold the body
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), ray({30, height, .1f}, {-1, 0, 0}, 60), wide);
+        const auto state = d.drawState();
+        const auto* bag = state ? state->find(1) : nullptr;
+        const Surface seen = p.surface();
+        const uint32_t first = p.mesh.parts[1].first / 3;
+        std::array<unsigned, 7> answers{};
+        unsigned torn = 0;
+        if (bag) for (uint32_t t = 0; t < bag->triangles->size(); ++t) if ((*bag->triangles)[t]) { ++torn; ++answers[size_t(p.shape->beneath(seen, first + t))]; }
+        CHECK(torn > 20 && answers[size_t(Beneath::Shell)] > 0 && answers[size_t(Beneath::Worn)] > 0 && (answers[size_t(Beneath::Hollow)] > 0) == body);
+        CHECK(count(bag, DrawState::Skinned) == 0 && count(bag, DrawState::Darkened) == (height == 36.6f ? torn : 0));
+        // Both its sides are torn, and the coat behind it.
+        CHECK(damaged(state ? state->find(2) : nullptr) > 0 && damaged(state ? state->find(0) : nullptr) > 0);
+    }
+    {   // A ledge under a bag's wall, in one piece with it: they face different ways, so each is a layer of its own, the wall
+        // dark and the ledge, through which one sees the coat, not.
+        Person p;
+        p.tube("coat", 5, true, 0, 35.2f);
+        const size_t before = p.mesh.vertices.size(), first = p.mesh.triangles();
+        const btVector3 edge(10.5f, 35.3f, 0), out(4, -1.45f, 0);
+        p.mesh.grid("bag", 48, 160, [&](float s, float t) {
+            const btVector3 at = t < .5f ? edge + btVector3(0, 40 * (.5f - t), 0) : edge + out * ((t - .5f) * 2);
+            return btVector3(at.x(), at.y(), 6 - 12 * s); }, [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < p.mesh.vertices.size(); ++i) p.normals.push_back(p.mesh.rest[i].x() > 10.51f ? btVector3(.34f, .94f, 0) : btVector3(1, 0, 0));
+        p.add(first, true, false);
+        p.wall("bag, its other side", -1, 35.2f, 55, [](float) { return 7.5f; });
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), ray({30, 35.3f, .1f}, {-1, 0, 0}, 60), o);
+        const auto state = d.drawState();
+        const auto* bag = state ? state->find(1) : nullptr;
+        unsigned wall = 0, ledge = 0, darkWall = 0, darkLedge = 0;
+        if (bag) for (uint32_t t = 0; t < bag->triangles->size(); ++t) if ((*bag->triangles)[t]) {
+            const bool above = p.shape->centre(uint32_t(first) + t).y() > 35.3f;
+            (above ? wall : ledge)++;
+            if (bag->beneath && (*bag->beneath)[t] == DrawState::Darkened) (above ? darkWall : darkLedge)++;
+        }
+        CHECK(wall > 0 && darkWall == wall && ledge > 0 && darkLedge == 0);
+    }
+    {   // A jacket and its lining in one piece, turned round at the hem and swinging from an inch above it. The lining is no
+        // part of the jacket's layer: nearly half of that is the body, so all of it has the skin, down to the hem.
+        Person p;
+        const size_t before = p.mesh.vertices.size();
+        std::vector<btVector3> facing;
+        auto along = [](float t, btVector3* way) {   // down the outside, round the hem, up the inside
+            if (t < .5f) { if (way) *way = {1, 0, 0}; return btVector3(5, 70 - 70 * t, 0); }
+            if (t > .52f) { if (way) *way = {-1, 0, 0}; return btVector3(4.6f, 35 + (t - .52f) * 70, 0); }
+            const float turn = (t - .5f) / .02f * Pi;
+            if (way) *way = {std::cos(turn), -std::sin(turn), 0};
+            return btVector3(4.8f + .2f * std::cos(turn), 35 - .2f * std::sin(turn), 0);
+        };
+        p.mesh.grid("jacket", 192, 300, [&](float s, float t) {
+            btVector3 way;
+            const btVector3 at = along(t, &way);
+            const float a = -2 * Pi * s;
+            facing.push_back({way.x() * std::cos(a), way.y(), way.x() * std::sin(a)});
+            return btVector3(at.x() * std::cos(a), at.y(), at.x() * std::sin(a)); }, [](float s, float t) { return UV{s, t}; });
+        p.normals = facing;
+        CHECK(p.normals.size() == p.mesh.vertices.size() - before);
+        p.add(0, true, false);
+        p.finish();
+        for (uint32_t t = 0; t < p.swinging.size(); ++t) p.swinging[t] = p.shape->centre(t).y() < 36;
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), ray({30, 35.5f, .4f}, {-1, 0, 0}, 60), o);
+        const auto state = d.drawState();
+        const auto* jacket = state ? state->find(0) : nullptr;
+        const Surface seen = p.surface();
+        unsigned outside = 0, covered = 0, inside = 0, body = 0;
+        if (jacket) for (uint32_t t = 0; t < jacket->triangles->size(); ++t) if ((*jacket->triangles)[t]) {
+            const Beneath opens = p.shape->beneath(seen, t);
+            const bool lined = jacket->beneath && (*jacket->beneath)[t];
+            if (p.shape->centre(t).y() < 35) continue;   // the hem itself
+            if (opens == Beneath::Inside) inside += lined;
+            else { ++outside; covered += lined; body += opens == Beneath::Hollow; }
+        }
+        CHECK(body * 3 > outside && body * 2 < outside);
+        CHECK(outside > 0 && covered == outside && inside == 0);
+    }
+    {   // A strap round the empty body under the coat: a hole over it is lined from side to side, or one would look past the
+        // strap. Under a shirt that goes on beneath the whole hole nothing is.
+        Person p;
+        p.tube("coat", 5, true, 0, 70, 0, 0, false, false, 4);
+        p.tube("strap", 4.4f, false, 34.7f, 35.8f);
+        p.tube("shirt", 4.4f, true, 0, 30);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        auto state = d.drawState();
+        CHECK(p.shape->beneath(p.surface(), p.facing(0, {1, 0, 0})) == Beneath::Body);
+        CHECK(state && damaged(state->find(0)) > 0 && count(state->find(0), DrawState::Skinned) == damaged(state->find(0)));
+        InstanceDamage lower;
+        lower.hit(p.view(), ray({30, 15, .4f}, {-1, 0, 0}, 60), o);
+        state = lower.drawState();
+        CHECK(state && damaged(state->find(0)) > 0 && !state->find(0)->beneath);
+    }
+    {   // A coat and its lining in one part, triangle on triangle: the coat's get the layer, the lining's none, which would
+        // stick out of the coat.
+        Person p;
+        p.tube("coat", 5, true);
+        const unsigned before = p.mesh.triangles();
+        const size_t vertices = p.mesh.vertices.size();
+        p.mesh.grid("coat", 48, 35, [](float s, float t) { return btVector3(5 * std::cos(2 * Pi * s), 70 * t, -5 * std::sin(2 * Pi * s)); }, [](float s, float t) { return UV{s, t}; }, 0, true);
+        for (size_t i = vertices; i < p.mesh.vertices.size(); ++i) p.normals.push_back(btVector3(p.mesh.rest[i].x(), 0, p.mesh.rest[i].z()) / -5);
+        p.swinging.resize(p.mesh.triangles(), 0);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        const auto* coat = state ? state->find(0) : nullptr;
+        unsigned outside = 0, inside = 0, open = 0;
+        if (coat && coat->beneath) for (size_t t = 0; t < coat->beneath->size(); ++t) {
+            if (t < before) { outside += (*coat->beneath)[t] != 0; open += (*coat->triangles)[t]; }
+            else inside += (*coat->beneath)[t] != 0;
+        }
+        CHECK(outside > 0 && outside == open && inside == 0 && damaged(coat) > open);
+    }
+    {   // A shirt ends halfway up under the coat. A hole at its edge is lined all over, not in a saw's edge along the shirt; and
+        // so is the shirt's own.
+        Person p;
+        p.tube("coat", 5, true, 0, 70, 0, 0, false, false, 4);
+        p.tube("shirt", 4.2f, true, 0, 35.2f, 0, 0, false, false, 4);
+        p.finish();
+        CHECK(p.shape->beneath(p.surface(), p.facing(0, {1, 0, 0})) == Beneath::Body);
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        auto state = d.drawState();
+        for (const unsigned part : {0u, 1u}) CHECK(state && damaged(state->find(part)) > 0 && count(state->find(part), DrawState::Skinned) == damaged(state->find(part)));
+        // Well below its edge the coat's hole shows the shirt.
+        InstanceDamage lower;
+        lower.hit(p.view(), ray({30, 20, .4f}, {-1, 0, 0}, 60), o);
+        state = lower.drawState();
+        CHECK(state && !state->find(0)->beneath && count(state->find(1), DrawState::Skinned) == damaged(state->find(1)));
+    }
+    // A long coat over nothing whose lower half the physics swings: a hole over the border has its layer all over, and one in
+    // the swinging half alone none. Its lining, swinging too, never has any. The same on a mesh so coarse that the middles of
+    // its triangles lie well apart.
+    for (const int fine : {4, 1}) {
+        Person p;
+        p.tube("coat", 5, true, 0, 70, 0, 0, false, false, fine);
+        p.tube("lining", 5, true, 0, 70, 0, 0, true, false, fine);
+        p.finish();
+        for (uint32_t t = 0; t < p.swinging.size(); ++t) p.swinging[t] = p.shape->centre(t).y() < 35.2f;
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        auto state = d.drawState();
+        CHECK(state && damaged(state->find(0)) > 0 && count(state->find(0), DrawState::Skinned) == damaged(state->find(0)));
+        CHECK(state && damaged(state->find(1)) > 0 && !state->find(1)->beneath);
+        InstanceDamage lower;
+        lower.hit(p.view(), ray({30, 20, .4f}, {-1, 0, 0}, 60), o);
+        state = lower.drawState();
+        CHECK(state && damaged(state->find(0)) > 0 && !state->find(0)->beneath && !state->find(1)->beneath);
+    }
+    {   // A short top over nothing. At its hem the way inward leads out below it, and there it opens onto nothing at all; the
+        // hole over the hem has its layer to the edge.
+        Person p;
+        p.tube("top", 5, true, 35, 70, 0, 0, false, false, 4);
+        for (size_t i = 0; i < p.normals.size(); ++i) if (p.mesh.rest[i].y() < 36.1f) p.normals[i] = (p.normals[i] + btVector3(0, .9f, 0)).normalized();
+        p.tube("legs", 3, false, 0, 30);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        const auto* top = state ? state->find(0) : nullptr;
+        unsigned open = 0;
+        const Surface seen = p.surface();
+        if (top) for (uint32_t t = 0; t < top->triangles->size(); ++t) if ((*top->triangles)[t]) open += p.shape->beneath(seen, t) == Beneath::Open;
+        CHECK(open > 0);
+        CHECK(top && damaged(top) > open && count(top, DrawState::Skinned) == damaged(top));
+    }
+    {   // A narrow gap in the shirt under the coat: the layer covers the gap and what lies beside it, and the shirt is seen
+        // round it.
+        Person p;
+        p.tube("coat", 5, true, 0, 70, 0, 0, false, false, 4);
+        p.tube("shirt", 4.4f, false, 0, 34.9f, 0, 0, false, false, 4);
+        p.tube("shirt", 4.4f, false, 35.7f, 70, 0, 0, false, false, 4);
+        p.finish();
+        InstanceDamage d;
+        Options wide = roundHole(2.5f);
+        wide.depth = 12;
+        d.hit(p.view(), shot, wide);
+        const auto state = d.drawState();
+        const auto* coat = state ? state->find(0) : nullptr;
+        CHECK(coat && coat->beneath && count(coat, DrawState::Skinned) * 3 < damaged(coat) * 2);
+        bool covered = true;
+        if (coat && coat->beneath) for (uint32_t t = 0; t < coat->triangles->size(); ++t)
+            if ((*coat->triangles)[t] && std::abs(p.shape->centre(t).y() - 35.3f) < .9f) covered &= (*coat->beneath)[t] != 0;
+        CHECK(covered);
+    }
+    {   // Something closed that is no body below, and above has the body's line in it. One hole over both has one look, the
+        // body's.
+        Person p;
+        p.wall("sleeve", 1, 0, 70, [](float) { return 10.5f; });
+        p.wall("sleeve, its other side", -1, 0, 70, [](float) { return 7.5f; });
+        p.core.push_back({btVector3(9, 37.3f, 0), btVector3(9, 60, 0)});
+        p.finish();
+        const Surface seen = p.surface();
+        unsigned bag = 0, body = 0;
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        const auto* sleeve = state ? state->find(0) : nullptr;
+        if (sleeve) for (uint32_t t = 0; t < sleeve->triangles->size(); ++t) if ((*sleeve->triangles)[t]) { const Beneath opens = p.shape->beneath(seen, t); bag += opens == Beneath::Shell; body += opens == Beneath::Hollow; }
+        CHECK(bag > 0 && body > 0);
+        CHECK(sleeve && count(sleeve, DrawState::Darkened) == 0 && count(sleeve, DrawState::Skinned) == damaged(sleeve));
+    }
+    {   // Coat and shirt are one part: two layers all the same. The coat's hole shows the shirt, the shirt's the skin's colour.
+        Person p;
+        p.tube("clothes", 5, true, 0, 70, 0, 0, false, false, 4);
+        const unsigned before = p.mesh.triangles();
+        const size_t vertices = p.mesh.vertices.size();
+        p.mesh.grid("clothes", 192, 140, [](float s, float t) { return btVector3(4.2f * std::cos(2 * Pi * s), 70 * t, 4.2f * std::sin(2 * Pi * s)); }, [](float s, float t) { return UV{s, t}; }, 0, true);
+        for (size_t i = vertices; i < p.mesh.vertices.size(); ++i) p.normals.push_back(btVector3(p.mesh.rest[i].x(), 0, p.mesh.rest[i].z()) / 4.2f);
+        p.swinging.resize(p.mesh.triangles(), 0);
+        p.finish();
+        InstanceDamage d;
+        d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        const auto* both = state ? state->find(0) : nullptr;
+        unsigned coat = 0, shirt = 0, torn = 0;
+        if (both && both->beneath) for (size_t t = 0; t < both->beneath->size(); ++t) { (t < before ? coat : shirt) += (*both->beneath)[t] != 0; torn += t >= before && (*both->triangles)[t]; }
+        CHECK(coat == 0 && shirt > 0 && shirt == torn);
+    }
+    {   // A fine mesh, whose triangles are asked by the place, is lined under every one of its hole's.
+        Person p;
+        const size_t before = p.mesh.vertices.size();
+        p.mesh.grid("fine", 480, 700, [](float s, float t) { return btVector3(5 * std::cos(2 * Pi * s), 70 * t, 5 * std::sin(2 * Pi * s)); }, [](float s, float t) { return UV{s, t}; });
+        for (size_t i = before; i < p.mesh.vertices.size(); ++i) p.normals.push_back(btVector3(p.mesh.rest[i].x(), 0, p.mesh.rest[i].z()) / 5);
+        p.add(0, true, false);
+        p.finish();
+        InstanceDamage d;
+        const Json r = d.hit(p.view(), shot, o);
+        const auto state = d.drawState();
+        CHECK(state && damaged(state->find(0)) > 300 && count(state->find(0), DrawState::Skinned) == damaged(state->find(0)));
+        CHECK(r.value("ms", 0.) < 200);
+    }
+    // Nothing is known of the body: no layer, as before.
+    Person p;
+    p.tube("coat", 5, true);
+    p.finish();
+    InstanceView blind = p.view();
+    blind.body.reset();
+    InstanceDamage d;
+    d.hit(blind, shot, o);
+    CHECK(d.drawState() && !d.drawState()->find(0)->beneath && d.drawState()->dark == 0 && fake.masks.size() == 1);
+    d.clear();
+    overrideMaskApi(nullptr);
+    CHECK(lining() == Lining::Skin);
+    setLining(Lining::Dark);
+    CHECK(lining() == Lining::Dark);
+    setLining(Lining::Skin);
+}
+
+void testWordEnded() {
+    // A skirt over a leg: the shot meets the skirt, and the leg ends its cut. The word on it says so, and a game that is set
+    // to cut far deeper paints the same hole by it, under the bones it names alone.
+    fake = Fake{};
+    overrideMaskApi(&fakeApi);
+    Body body;
+    std::vector<btVector3> normals;
+    for (const auto& v : body.model->vertices) normals.push_back(btVector3(v.position.x(), 0, v.position.z()).normalized());
+    std::vector<btVector3> rest;
+    for (const auto& v : body.model->vertices) rest.push_back(v.position);
+    std::vector<uint8_t> swings(body.model->indices.size() / 3, 0);
+    const auto& skirt = body.model->materials[2];
+    for (size_t t = skirt.first / 3; t < (skirt.first + skirt.count) / 3; ++t) swings[t] = 1;
+    const auto shape = std::make_shared<const BodyShape>(rest.data(), normals.data(), sizeof(btVector3), rest.size(), body.model->indices, swings, std::vector<BodyShape::Segment>{});
+    const auto standing = body.stand(body.upright(Body::Hip), body.upright(Body::Chest), btQuaternion::getIdentity(), btQuaternion::getIdentity());
+    auto shaped = [&](const Body::Stand& s) {
+        InstanceView v = s.view;
+        v.body = shape;
+        v.person = shape->unit() * body.unit;
+        v.turned = basis().determinant() < 0 ? -1.f : 1.f;
+        return v;
+    };
+    const btVector3 front = (body.axes * btVector3(0, 0, -1)).normalized(), at = body.world({0, -5, -4});
+    Options o = roundHole(.8f);
+    o.length = 60;
+    o.depth = 5.5f / (shape->unit() * body.unit);   // a little past the leg, which lies 5 units behind the skirt
+    InstanceDamage painter;
+    const Json shot = painter.hit(shaped(*standing), {at + front * 12, -front, o.length}, o);
+    CHECK(shot.value("tearPart", -1) == 2 && std::abs(shot.value("ends", -1.f) - (5 + .4f)) < .2f);
+    Earlier e = kept(*standing, Body::Hip, at, -front);
+    readCloth(shot["cloth"], e);
+    CHECK(e.word && e.word->ended && e.word->all && e.word->behind * body.unit < 6);
+    Options deep = o;
+    deep.depth = 60;
+    if (e.word) {
+        const InstanceView now = shaped(*standing);
+        // Only the triangles on the bones it names are looked at (the trace then has a list of its own) when the word covers
+        // all this game would cut.
+        auto chosen = [&] { PosedTrace t; CHECK(t.pose(now, e, deep) && t.told()); return !t.surface.drawnTriangles.empty(); };
+        CHECK(chosen());
+        InstanceDamage later;
+        const Json again = later.hit(now, onBone(*standing, e, o.length), deep, &e);
+        CHECK(again.value("posed", false) && alike(painter, later, 2) > .98f && later.drawState() && later.drawState()->parts.size() == painter.drawState()->parts.size());
+        e.word->ended = false;
+        CHECK(!chosen());
+    }
+    // A cut that stops short of the body does not claim it.
+    o.depth = 2;
+    InstanceDamage shallow;
+    readCloth(shallow.hit(shaped(*standing), {at + front * 12, -front, o.length}, o)["cloth"], e);
+    CHECK(e.word && !e.word->ended);
+    // The numbers it comes in.
+    const std::string first = "[65535,0,0,0,0,0,0,32767,65534,256,512,2,7,", last = ",64,128]";
+    readCloth(Json::parse(first + "11" + last), e);
+    CHECK(e.word && e.word->ended && e.word->met && e.word->all && !e.word->firstPartOnly);
+    readCloth(Json::parse(first + "3" + last), e);
+    CHECK(e.word && !e.word->ended);
+    bool refused = false;
+    try { readCloth(Json::parse(first + "16" + last), e); } catch (const std::exception&) { refused = true; }
+    CHECK(refused);
+    overrideMaskApi(nullptr);
+}
+
+// A PNG of these RGBA pixels, uncompressed.
+std::vector<uint8_t> pngOf(uint32_t width, uint32_t height, const std::vector<uint8_t>& pixels) {
+    std::vector<uint8_t> out{0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+    auto put32 = [](std::vector<uint8_t>& to, uint32_t v) { for (int k = 24; k >= 0; k -= 8) to.push_back(uint8_t(v >> k)); };
+    auto chunk = [&](const char* type, const std::vector<uint8_t>& data) {
+        put32(out, uint32_t(data.size()));
+        std::vector<uint8_t> body(type, type + 4);
+        body.insert(body.end(), data.begin(), data.end());
+        uint32_t crc = ~0u;
+        for (const uint8_t b : body) { crc ^= b; for (int k = 0; k < 8; ++k) crc = crc & 1 ? (crc >> 1) ^ 0xedb88320u : crc >> 1; }
+        out.insert(out.end(), body.begin(), body.end());
+        put32(out, ~crc);
+    };
+    std::vector<uint8_t> head;
+    put32(head, width); put32(head, height);
+    head.insert(head.end(), {8, 6, 0, 0, 0});
+    chunk("IHDR", head);
+    std::vector<uint8_t> raw;
+    for (uint32_t y = 0; y < height; ++y) { raw.push_back(0); raw.insert(raw.end(), pixels.begin() + ptrdiff_t(size_t(y) * width * 4), pixels.begin() + ptrdiff_t(size_t(y + 1) * width * 4)); }
+    std::vector<uint8_t> packed{0x78, 0x01};
+    uint32_t a = 1, b = 0;
+    for (const uint8_t v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    for (size_t from = 0; from < raw.size(); from += 65535) {
+        const size_t n = std::min<size_t>(65535, raw.size() - from);
+        packed.push_back(from + n >= raw.size());
+        for (const size_t v : {n, 65535 - n}) { packed.push_back(uint8_t(v)); packed.push_back(uint8_t(v >> 8)); }
+        packed.insert(packed.end(), raw.begin() + ptrdiff_t(from), raw.begin() + ptrdiff_t(from + n));
+    }
+    put32(packed, (b << 16) | a);
+    chunk("IDAT", packed);
+    chunk("IEND", {});
+    return out;
+}
+
+void testSkin() {
+    // A texture whose left half is skin, noisy but for one quiet corner, with something dark drawn on a part of it; the right
+    // half is cloth.
+    constexpr uint32_t Size = 256;
+    std::vector<uint8_t> pixels(size_t(Size) * Size * 4);
+    for (uint32_t y = 0; y < Size; ++y) for (uint32_t x = 0; x < Size; ++x) {
+        uint8_t* p = &pixels[(size_t(y) * Size + x) * 4];
+        const bool cloth = x >= Size / 2, dark = !cloth && y < 40, quiet = !cloth && y >= 200;
+        const int noise = quiet ? 0 : int((x * 7 + y * 13) % 11) - 5;
+        const int colour[3] = {cloth ? 30 : dark ? 60 : 236, cloth ? 40 : dark ? 30 : 200, cloth ? 160 : dark ? 30 : 180};
+        for (int k = 0; k < 3; ++k) p[k] = uint8_t(std::clamp(colour[k] + noise, 0, 255));
+        p[3] = 255;
+    }
+    const auto folder = fs::temp_directory_path() / "mmdhl-damage-skin";
+    fs::create_directories(folder);
+    const std::string texture(64, 'a');
+    { const auto bytes = pngOf(Size, Size, pixels); std::ofstream(folder / (texture + ".png"), std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size())); }
+    auto model = [&](std::vector<std::pair<const char*, UV>> parts) {   // each part's name and where its texture's strip begins, half as wide as the texture
+        auto m = std::make_shared<Model>();
+        int number = 0;
+        for (const auto& [name, corner] : parts) {
+            Material part;
+            part.name = name; part.first = unsigned(m->indices.size()); part.base = texture;
+            const unsigned base = unsigned(m->vertices.size());
+            for (int j = 0; j <= 32; ++j) for (int i = 0; i <= 16; ++i) {
+                Vertex v;
+                const float a = 2 * Pi * float(i) / 16;
+                v.position = {float(number) * 6 + 2 * std::cos(a), 20.f * float(j) / 32, 2 * std::sin(a)};
+                v.uv = {corner.first + .5f * float(i) / 16, corner.second + float(j) / 32};
+                m->vertices.push_back(v);
+            }
+            for (unsigned j = 0; j < 32; ++j) for (unsigned i = 0; i < 16; ++i) { const unsigned a = base + j * 17 + i, b = a + 1, c = a + 17, d = c + 1; m->indices.insert(m->indices.end(), {a, b, d, a, d, c}); }
+            part.count = unsigned(m->indices.size()) - part.first;
+            m->materials.push_back(part);
+            ++number;
+        }
+        return m;
+    };
+    auto found = [](const std::shared_ptr<Model>& m) {
+        std::shared_ptr<const Skin> skin;
+        for (int i = 0; i < 1000 && !(skin = skinOf(m)); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return skin;
+    };
+    setTextureFolder(folder);
+    {   // The part named for the skin, not the face nor its eyes, whichever is larger; its usual colour, in the quiet corner.
+        auto m = model({{"shirt", {.5f, 0}}, {"face", {0, 0}}, {"\xe8\x82\x8c" /* 肌 */, {0, 0}}, {"eye", {0, 0}}});
+        const auto skin = found(m);
+        CHECK(skin && skin->part == 2 && skin->measured);
+        if (skin && skin->measured) {
+            CHECK(std::abs(skin->colour[0] - 236) < 4 && std::abs(skin->colour[1] - 200) < 4 && std::abs(skin->colour[2] - 180) < 4);
+            std::set<std::pair<float, float>> places;
+            bool all = true, spread = false;
+            for (const auto& v : m->vertices) {
+                const auto uv = skin->at(v.position);
+                const uint32_t x = uint32_t(std::floor(uv[0] * Size)), y = uint32_t(std::floor(uv[1] * Size));
+                all &= x < Size / 2 && y >= 200 && y < Size;
+                places.insert({uv[0], uv[1]});
+            }
+            CHECK(all);   // every point of the model takes its colour in the quiet corner
+            // ...and no triangle of it all in one place there: a surface needs directions along its texture.
+            for (size_t t = 0; t + 2 < m->indices.size(); t += 3) {
+                const auto a = skin->at(m->vertices[m->indices[t]].position), b = skin->at(m->vertices[m->indices[t + 1]].position), c = skin->at(m->vertices[m->indices[t + 2]].position);
+                spread |= std::abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) > 0;
+            }
+            CHECK(spread && places.size() > m->vertices.size() / 3);
+        }
+        CHECK(skinOf(m) == skin);   // found once
+    }
+    {   // Without a part named for the skin the face shows it; without either there is none.
+        const auto face = found(model({{"shirt", {.5f, 0}}, {"face shadow", {0, 0}}, {"face eyes", {0, 0}}, {"face", {0, 0}}}));
+        CHECK(face && face->part == 3 && face->measured);
+        const auto none = found(model({{"shirt", {.5f, 0}}, {"eye", {0, 0}}, {"hair", {0, 0}}}));
+        CHECK(none && none->part == -1);
+        // A mask that hides a face and a skin-tight suit are clothing.
+        const auto suit = found(model({{"face mask", {.5f, 0}}, {"skin suit", {.5f, 0}}, {"face", {0, 0}}}));
+        CHECK(suit && suit->part == 2);
+    }
+    {   // Tights painted on the part named for the skin: the face's colour, then. One who is blue all over stays blue.
+        const auto tights = found(model({{"lower body skin", {.5f, 0}}, {"face", {0, 0}}}));
+        CHECK(tights && tights->part == 1 && tights->measured);
+        const auto blue = found(model({{"skin", {.5f, 0}}, {"face", {.5f, 0}}}));
+        CHECK(blue && blue->part == 0 && blue->measured && std::abs(blue->colour[2] - 160) < 8);
+    }
+    {   // Its texture missing, or none known: a place on the part all the same.
+        auto m = model({{"skin", {0, 0}}});
+        m->materials[0].base = std::string(64, 'b');
+        const auto lost = found(m);
+        CHECK(lost && lost->part == 0 && !lost->measured && lost->u > 0 && lost->u < .5f);
+        setTextureFolder({});
+        const auto unknown = found(model({{"skin", {0, 0}}}));
+        CHECK(unknown && unknown->part == 0 && !unknown->measured);
+    }
+    CHECK(!skinOf(nullptr));
+    settle();
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+void testSeamBesideAnotherPiece() {
+    // Cloth cut in two where a hole lies (y = 0): the left half ends on the texture where a piece from elsewhere on the body
+    // begins, texel beside texel. That piece's first row goes with the hole, or half a texel of cloth would stay along the
+    // edge; its second row does not, and none of its triangles counts as damaged: they are drawn without the mask.
+    Mesh m;
+    m.grid("shirt", 10, 20, [](float s, float t) { return btVector3(10, -10 + 10 * s, -10 + 20 * t); }, [](float s, float t) { return UV{.5f * s, .5f * t}; });
+    const unsigned elsewhere = m.triangles();
+    m.grid("shirt", 10, 20, [](float s, float t) { return btVector3(10, 30 + 10 * s, -10 + 20 * t); }, [](float s, float t) { return UV{.5f + .5f * s, .5f * t}; }, 0, true);
+    const unsigned rest = m.triangles();
+    m.grid("shirt", 10, 20, [](float s, float t) { return btVector3(10, 10 * s, -10 + 20 * t); }, [](float s, float t) { return UV{.5f * s, .5f + .5f * t}; }, 0, true);
+    const Surface s = m.surface();
+    const ChunkIndex index = m.index();
+    Masks masks{s};
+    HitResult h = firstHit(s, index, identity(), ray({0, 0, 0}, {1, 0, 0}));
+    paint(s, index, identity(), ray({0, 0, 0}, {1, 0, 0}), roundHole(1.5f), h, masks.fn());
+    const MaskImage& image = masks.images.at(0);
+    unsigned beside = 0;
+    for (float z = -1.2f; z <= 1.2f; z += .1f) {
+        const float v = .5f * (z + 10) / 20;
+        CHECK(alphaAt(image, .5f - .5f / 512, v) == 0);   // the cloth's own last texel before its edge
+        beside += alphaAt(image, .5f + .5f / 512, v) == 0;
+        CHECK(alphaAt(image, .5f + 1.5f / 512, v) == 255);
+    }
+    CHECK(beside >= 24);
+    CHECK(alphaAt(image, .5f + .5f / 512, .5f * (4 + 10) / 20) == 255);   // away from the hole nothing of it goes
+    CHECK(h.painted.size() == 1);
+    if (h.painted.size() == 1) for (const uint32_t t : h.painted[0].triangles) CHECK(t < elsewhere || t >= rest);
+    // Inside one piece nothing changes: a hole is as wide on a fine mesh as on two large triangles, texel by texel.
+    auto painted = [](int n) {
+        Mesh cloth;
+        cloth.grid("shirt", n, n, [](float a, float b) { return btVector3(10, -10 + 20 * a, -10 + 20 * b); }, [](float a, float b) { return UV{.1f + .8f * a, .1f + .8f * b}; });
+        const Surface one = cloth.surface();
+        const ChunkIndex chunks = cloth.index();
+        Masks images{one};
+        HitResult hit = firstHit(one, chunks, identity(), ray({0, .37f, .61f}, {1, 0, 0}));
+        paint(one, chunks, identity(), ray({0, .37f, .61f}, {1, 0, 0}), roundHole(2.f), hit, images.fn());
+        return images.images.at(0).pixels;
+    };
+    const auto coarse = painted(1), fine = painted(37);
+    int most = 0;
+    for (size_t i = 0; i < coarse.size(); ++i) most = std::max(most, std::abs(int(coarse[i]) - int(fine[i])));
+    CHECK(most <= 2);
+    // A second hole after it on the same sheets of memory begins clean.
+    CHECK(painted(37) == fine);
+}
+
+void testSeams() {
+    // Three vertices in one place at a crease and one of a lining there, two that agree, and one alone.
+    const btVector3 at[] = {{1, 2, 3}, {1, 2, 3}, {1, 2, 3}, {1, 2, 3}, {4, 5, 6}, {4, 5, 6}, {7, 8, 9}};
+    const btVector3 way[] = {{0, 0, 1}, {0, .6f, .8f}, {0, -.6f, .8f}, {0, 0, -1}, {1, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    const Seams seams(at, way, sizeof(btVector3), 7);
+    auto of = [&](unsigned v) { const auto s = seams.of(v); return std::vector<uint32_t>(s.begin(), s.end()); };
+    CHECK(of(0) == (std::vector<uint32_t>{0, 1, 2}) && of(1) == (std::vector<uint32_t>{0, 1, 2}) && of(2) == (std::vector<uint32_t>{0, 1, 2}));
+    CHECK(of(3).empty() && of(4).empty() && of(5).empty() && of(6).empty() && of(7).empty() && of(~0u).empty());
+    CHECK(Seams().of(0).empty() && Seams(at, way, sizeof(btVector3), 0).of(0).empty());
+}
+
 void testModelLetGo() {
     // The chunk index is made on a worker thread and kept beside the model, not the model by it: one nothing uses any more
     // goes, or no character shown while the holes are on would ever leave the memory.
@@ -1801,11 +2881,18 @@ int main(int argc, char** argv) {
         testForgottenShots();
         testFineTexture();
         testRepeatedTexture();
-    testRaggedEdge();
+        testRaggedEdge();
         testEarlierPose();
         testMovingBone();
         testSeamAndGutter();
         testNames();
+        testBeneath();
+        testCutEndsAtTheBody();
+        testLayerBeneath();
+        testSeamBesideAnotherPiece();
+        testSeams();
+        testWordEnded();
+        testSkin();
         testRealCharacter(argv[1]);
     } catch (const std::exception& e) {
         std::printf("FAIL: exception %s\n", e.what());

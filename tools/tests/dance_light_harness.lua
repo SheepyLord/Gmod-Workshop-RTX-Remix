@@ -70,6 +70,7 @@ math.Clamp = function(v, lo, hi) return math.min(math.max(v, lo), hi) end
 ---------------------------------------------------------------- the game, as far as the file uses it
 CLIENT = true
 MASK_OPAQUE_AND_NPCS = 33570945
+MASK_OPAQUE = 16513
 MOUSE_FIRST = 107
 local now, frame = 100, 1 / 60
 function RealTime() return now end
@@ -434,6 +435,88 @@ elseif scenario == "subject" then
     MMDVMDNPC.SelfThirdPersonViewAngles = Angle(0, 90, 0)
     step()
     near(key().r, (uniformRadiance(selfDancer, Vector(0, 150, 50), Vector(0, 1, 0))), 1e-6, "the self dancer")
+elseif scenario == "bystander" then
+    -- Nobody dances, but somebody stands in the light while the player looks past them into the distance: the light is
+    -- set for them and not for the far wall, which would burn them white.
+    classic()
+    convars.mmd_vmd_npc_flashlight_uniform = "1"
+    convars.mmd_vmd_npc_flashlight_offset_forward = "0"
+    player.eye, player.eyeAng = Vector(0, 0, 50), Angle(0, 0, 0)
+    world.wall = 3000
+    step(180)
+    near(key().r, BASE * 16, 1e-9, "a far wall: the most the light can do")
+    for kind, method in pairs({ npc = "IsNPC", nextbot = "IsNextBot", body = "IsRagdoll", friend = "IsPlayer" }) do
+        local who = Dancer(80, Vector(120, 30, 0), 72, "still")
+        who[method] = function() return true end
+        world.cone = { who }
+        step(180)
+        near(key().r, (uniformRadiance(who, player.eye, Vector(1, 0, 0))), 1e-3, "the " .. kind .. " beside the axis is lit as at that distance")
+        check(key().r < BASE, "and dimmer than the set brightness, for they stand nearer than the normal distance")
+        who.valid = false
+        world.cone = {}
+        step(180)
+        near(key().r, BASE * 16, 1e-6, "gone: the wall again")
+    end
+    -- A prop is nobody, and whoever stands behind a wall is not in the light.
+    local prop = Dancer(81, Vector(120, 30, 0), 72, "still")
+    world.cone = { prop }
+    step(180)
+    near(key().r, BASE * 16, 1e-6, "a prop changes nothing")
+    local hidden = Dancer(82, Vector(500, 0, 0), 72, "still")
+    function hidden:IsNPC() return true end
+    world.cone, world.wall = { hidden }, 400
+    step(180)
+    local byWall = key().r
+    world.cone = {}
+    step(180)
+    near(key().r, byWall, 1e-9, "behind the wall: the wall alone decides")
+    -- In a crowd the nearest one counts, wherever the look into the beam lists them.
+    world.wall = 3000
+    local crowd = {}
+    for i = 1, 40 do
+        crowd[i] = Dancer(100 + i, Vector(140 + 20 * (41 - i), i % 2 * 60, 0), 72, "still")
+        crowd[i].IsNPC = function() return true end
+    end
+    world.cone = crowd
+    step(180)
+    near(key().r, (uniformRadiance(crowd[40], player.eye, Vector(1, 0, 0))), 1e-3, "the nearest of forty, listed last")
+    -- Outside the light's cone (here half of 60 degrees) nobody counts either; a dancer still comes first.
+    world.wall = 3000
+    convars.mmd_vmd_npc_flashlight_fov = "60"
+    local aside = Dancer(83, Vector(100, 90, 0), 72, "still")
+    function aside:IsNPC() return true end
+    world.cone = { aside }
+    step(180)
+    near(key().r, BASE * 16, 1e-6, "beside the light")
+    local dancer = Dancer(84, Vector(400, 0, 0), 72, "local")
+    local close = Dancer(85, Vector(120, 10, 0), 72, "still")
+    function close:IsNPC() return true end
+    world.cone = { close }
+    step(180)
+    near(key().r, (uniformRadiance(dancer, player.eye, Vector(1, 0, 0))), 1e-3, "a dancer in the beam comes first")
+elseif scenario == "another_camera" then
+    -- Another camera has the picture (a film of somebody else's): no light at the player's eyes until it is over.
+    classic()
+    local film, asked = false, 0
+    hook.Run = function(name, ply)
+        if name ~= "RTXFlashlightHidden" then return end
+        asked = asked + 1
+        check(ply == player, "asked for this player")
+        if film then return true end
+    end
+    step()
+    check(count() == 1 and asked == 1, "nobody objects: the light is there")
+    film = true
+    step()
+    check(count() == 0, "a film: no light")
+    film = false
+    step()
+    check(count() == 1, "over: back")
+    -- The player's own camera path keeps its light.
+    film = true
+    cameraPath(Dancer(50, Vector(500, 0, 0), 72), Vector(300, 50, 60), Vector(500, 0, 40))
+    step()
+    check(count() == 1, "the motion player's own camera is lit as before")
 elseif scenario == "aim" then
     -- Aim at the character: the light points at the part of the body the view is on, from the pelvis up.
     classic()

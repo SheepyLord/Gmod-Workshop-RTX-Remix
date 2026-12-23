@@ -11,8 +11,10 @@
 #include <map>
 #include <future>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -156,8 +158,11 @@ bool containsAny(const std::string& text, std::initializer_list<const char*> wor
 
 struct ModelData {
     ChunkIndex index;
+    BodyShape shape;                // the model at rest; it reads the model's own vertices
+    Seams seams;
     std::vector<uint8_t> moved;     // per part: the hair and clothing physics move most of it
     std::vector<uint8_t> clothing;  // per part: whether the default rule lets it tear
+    std::vector<uint8_t> hair;      // per part: named for hair
 };
 
 // The chunk index and part facts of a model, built once (on a worker thread when prepare() asks first).
@@ -184,7 +189,22 @@ std::shared_ptr<const ModelData> buildModelData(const Model& m) {
         }
         out->moved[part] = total && moved * 2 >= total;
         out->clothing.push_back(tearableByDefault(r.name, out->moved[part] != 0));
+        out->hair.push_back(namedHair(r.name));
     }
+    if (m.vertices.empty()) return out;
+    // A triangle swings when the physics moves two of its corners.
+    std::vector<uint8_t> swinging(m.indices.size() / 3, 0);
+    for (size_t t = 0; t < swinging.size(); ++t) {
+        int count = 0;
+        for (size_t k = 0; k < 3; ++k) {
+            const unsigned vertex = m.indices[t * 3 + k];
+            const int bone = vertex < dominant.size() ? dominant[vertex] : -1;
+            count += bone >= 0 && size_t(bone) < movedBones.size() && movedBones[size_t(bone)];
+        }
+        swinging[t] = count >= 2;
+    }
+    out->shape = BodyShape(&m.vertices[0].position, &m.vertices[0].normal, sizeof(Vertex), m.vertices.size(), m.indices, std::move(swinging), bodyLine(m));
+    out->seams = Seams(&m.vertices[0].position, &m.vertices[0].normal, sizeof(Vertex), m.vertices.size());
     return out;
 }
 
@@ -227,6 +247,27 @@ std::shared_future<std::shared_ptr<const ModelData>> modelDataFuture(const std::
 
 std::shared_ptr<const ModelData> modelData(const std::shared_ptr<Model>& model) { return modelDataFuture(model, false).get(); }
 
+// The mask that darkens what is drawn inside something hollow that is no body: one for every character, made when the first
+// needs it and destroyed with the last.
+std::shared_ptr<const uint64_t> darkMask() {
+    static std::weak_ptr<const uint64_t> shared;
+    if (auto held = shared.lock()) return held;
+    constexpr unsigned Size = 512;
+    std::vector<uint8_t> pixels(size_t(Size) * Size * 4);
+    for (size_t i = 0; i < pixels.size(); i += 4) { pixels[i] = 34; pixels[i + 1] = 30; pixels[i + 2] = 28; pixels[i + 3] = 255; }
+    uint64_t mask = 0;
+    const auto& api = maskApi();
+    if (!api.create || api.create(Size, pixels.data(), Size * 4, &mask) != RTXMASK_OK || !mask) return nullptr;
+    std::shared_ptr<const uint64_t> made(new uint64_t(mask), [](const uint64_t* one) {
+        if (const auto& now = maskApi(); now.destroy) now.destroy(*one);
+        delete one;
+    });
+    shared = made;
+    return made;
+}
+
+std::atomic<int> chosenLining{int(Lining::Skin)};
+
 uint32_t nextSeed() {
     static std::atomic<uint32_t> counter{0x9e3779b9u};
     return counter.fetch_add(0x6d2b79f5u) * 2654435761u + 1;
@@ -241,6 +282,15 @@ const MaskApi& maskApi() {
 }
 
 void overrideMaskApi(const MaskApi* api) { overridden.store(api); }
+
+void setLining(Lining l) { chosenLining.store(int(l)); }
+Lining lining() { return Lining(chosenLining.load()); }
+
+void settle() {
+    forgetSkins();
+    std::map<const Model*, CacheEntry> old;
+    { std::lock_guard lock(cacheMutex); old.swap(cache); }
+}   // each waits for its worker here
 
 Json runtimeStats() {
     const auto& api = maskApi();
@@ -404,11 +454,12 @@ struct OnTexture {
 }
 
 namespace {
-// Sheets of the last shots (paint: what a shot asks of each texel of a part), untouched again, kept for the next one. Main
-// thread, as hits.
+// Sheets of the last shots (paint: what a shot asks of each texel of a part, and which of them the triangles near it cover),
+// untouched again, kept for the next one. Main thread, as hits.
 constexpr uint16_t Untouched = 0xffff;
-std::vector<std::vector<uint16_t>>& spareSheets() {
-    static std::vector<std::vector<uint16_t>> spare;
+struct Sheet { std::vector<uint16_t> texels; std::vector<uint8_t> own; };
+std::vector<Sheet>& spareSheets() {
+    static std::vector<Sheet> spare;
     return spare;
 }
 }
@@ -469,8 +520,8 @@ void cover(MaskImage& image, const Surface& s, unsigned part) {
 
 namespace {
 // Where a hit's cut runs along its ray and how far around it: from just before the first tearable surface (the fringe's
-// reach) to the depth behind it, at least the hole's own size, so the rim of a hole in a curved sleeve is whole. Empty
-// (s1 < s0) for a hit that cuts nothing.
+// reach) to the depth behind it or to where the body ends it, at least the hole's own size, so the rim of a hole in a
+// curved sleeve is whole. Empty (s1 < s0) for a hit that cuts nothing.
 struct Cut { float radius, fray, fringe, reach, behind, s0 = 0, s1 = -1; Ray segment; };
 Cut cutOf(const Ray& ray, const Options& o, const HitResult& hit) {
     Cut c;
@@ -478,6 +529,7 @@ Cut cutOf(const Ray& ray, const Options& o, const HitResult& hit) {
     const float widest = c.radius * (1 + c.fray);
     c.reach = widest + c.fringe;
     c.behind = std::max(std::max(o.depth, 0.f), widest);
+    if (hit.ends >= 0) c.behind = std::min(c.behind, std::max(hit.ends, widest));
     if (!hit.tear || hit.tearT - hit.t > std::max(o.through, 0.f)) return c;
     c.s0 = std::max(0.f, hit.tearT - c.reach);
     c.s1 = std::min(ray.length, hit.tearT + c.behind);
@@ -546,7 +598,11 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
     const uint8_t gone = fringe > 0 ? byte(darkness) : uint8_t(255);
     // What the shot asks of each texel, a part at a time side by side: its alpha and, above it, its shade; the lowest where
     // triangles share a texel, as they do where a texture repeats.
-    struct Asked { MaskImage* image = nullptr; std::vector<uint16_t> texels; std::vector<uint32_t> order, triangles; };
+    // Beside: what the triangles ask of texels next to them that others of the part cover. A neighbour that is near the shot
+    // answers for its own; where the texture's next piece belongs to another place of the body, its first texel goes with the
+    // hole, or half of it would stay as a crumb along the edge. That place does not lose it: it is drawn without the mask.
+    struct Beside { uint32_t at; uint16_t wish; };
+    struct Asked { MaskImage* image = nullptr; Sheet sheet; std::vector<uint32_t> order, triangles; std::vector<Beside> beside; unsigned low = ~0u, high = 0; };
     const uint16_t emptied = uint16_t(gone << 8);
     std::map<unsigned, Asked> asked;
     unsigned chunks = 0;
@@ -588,9 +644,9 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
             const float soft = std::max(radius * .08f, std::sqrt((b - a).cross(c - a).length() * .5f / std::max(at.area, 1e-6f)) * .75f);
             const float beyond = widest + std::max(soft, fringe), deep = std::max(narrowest - soft, 0.f);
             const float steep = .5f / soft, spread = fringe > 0 ? 1.f / fringe : 0.f;
-            if (ask.texels.empty()) {
-                if (!spareSheets().empty()) { ask.texels.swap(spareSheets().back()); spareSheets().pop_back(); }
-                if (ask.texels.size() != size_t(size) * size) ask.texels.assign(size_t(size) * size, Untouched);
+            if (ask.sheet.texels.empty()) {
+                if (!spareSheets().empty()) { std::swap(ask.sheet, spareSheets().back()); spareSheets().pop_back(); }
+                if (ask.sheet.texels.size() != size_t(size) * size) { ask.sheet.texels.assign(size_t(size) * size, Untouched); ask.sheet.own.assign(size_t(size) * size, 0); }
             }
             for (long long y = (long long)at.y0; y <= (long long)at.y1 && budget > 0; ++y) {
                 float first[3];
@@ -598,15 +654,19 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
                 if (!at.row(y, first, from, to)) continue;
                 budget -= to - from + 1;
                 // A texel outside the texture is the one its wrapped coordinates name; sizes are powers of two.
-                const unsigned row = (unsigned(y) & (size - 1)) * size;
+                const unsigned line = unsigned(y) & (size - 1), row = line * size;
+                ask.low = std::min(ask.low, line); ask.high = std::max(ask.high, line);
                 for (long long n = from; n <= to; ++n) {
                     const uint32_t texel = row + (unsigned((long long)at.x0 + n) & (size - 1));
-                    uint16_t& wish = ask.texels[texel];
+                    uint16_t& wish = ask.sheet.texels[texel];
                     // Nothing more to ask of it; a triangle not yet known to be damaged is still looked at.
                     if (damaged && wish == emptied) continue;
                     float w1 = first[1] + float(n) * at.step[1], w2 = first[2] + float(n) * at.step[2], w0 = 1 - w1 - w2;
-                    if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f) {
-                        if (!dilate || image.covered[texel]) continue;
+                    bool others = false;
+                    if (w0 >= -1e-4f && w1 >= -1e-4f && w2 >= -1e-4f) ask.sheet.own[texel] = 1;
+                    else {
+                        if (!dilate || ask.sheet.own[texel]) continue;
+                        others = image.covered[texel] != 0;
                         float c0, c1, c2;
                         if (closestInTriangle(at.x0 + float(n) + .5f, float(y) + .5f, at.ua, at.va, at.ub, at.vb, at.uc, at.vc, c0, c1, c2) > margin * margin) continue;
                         w0 = c0; w1 = c1; w2 = c2;
@@ -622,6 +682,7 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
                         alpha = byte(left); shade = byte(light);
                         if (alpha == 255 && shade == 255) continue;
                     }
+                    if (others) { ask.beside.push_back({texel, uint16_t(alpha | shade << 8)}); continue; }
                     damaged = true;
                     if (wish == Untouched) ask.order.push_back(texel);
                     wish = uint16_t(std::min<unsigned>(wish & 255, alpha) | std::min<unsigned>(wish >> 8, shade) << 8);
@@ -631,14 +692,20 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
         if (damaged) { ask.triangles.push_back(t); hit.trianglesPainted++; }
     });
     for (auto& [part, ask] : asked) {
+        for (const Beside& b : ask.beside) {
+            if (ask.sheet.own[b.at]) continue;
+            uint16_t& wish = ask.sheet.texels[b.at];
+            if (wish == Untouched) ask.order.push_back(b.at);
+            wish = uint16_t(std::min<unsigned>(wish & 255, b.wish & 255) | std::min<unsigned>(wish >> 8, b.wish >> 8) << 8);
+        }
         PartHit p;
         p.part = part;
         p.triangles = std::move(ask.triangles);
         p.stamp.reserve(ask.order.size());
         Rect rect{~0u, ~0u, 0, 0};
         for (const uint32_t at : ask.order) {
-            const uint8_t alpha = uint8_t(ask.texels[at] & 255), shade = uint8_t(ask.texels[at] >> 8);
-            ask.texels[at] = Untouched;
+            const uint8_t alpha = uint8_t(ask.sheet.texels[at] & 255), shade = uint8_t(ask.sheet.texels[at] >> 8);
+            ask.sheet.texels[at] = Untouched;
             p.stamp.push_back({at, alpha, shade});
             uint8_t* texel = &ask.image->pixels[size_t(at) * 4];
             if (alpha >= texel[3] && shade >= texel[0]) continue;
@@ -651,7 +718,11 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
         }
         if (p.texels) p.rect = rect;
         if (!p.triangles.empty()) hit.painted.push_back(std::move(p));
-        if (!ask.texels.empty() && spareSheets().size() < 4) spareSheets().push_back(std::move(ask.texels));
+        if (!ask.sheet.texels.empty() && spareSheets().size() < 4) {
+            const size_t size = ask.image->size;
+            if (ask.low <= ask.high) std::fill(ask.sheet.own.begin() + std::ptrdiff_t(ask.low * size), ask.sheet.own.begin() + std::ptrdiff_t((ask.high + 1) * size), uint8_t(0));
+            spareSheets().push_back(std::move(ask.sheet));
+        }
     }
     hit.chunksTested += chunks;
 }
@@ -769,6 +840,15 @@ bool tearableByDefault(std::string_view name, bool physicsMoved) {
     return physicsMoved && skinOnly && !containsAny(n, {"hair", "\xe9\xab\xaa" /* 髪 */, "face", "eye"});
 }
 
+bool namedHair(std::string_view name) {
+    const std::string n = lowerAscii(name);
+    return containsAny(n, {"hair", "bangs", "fringe", "ahoge", "ponytail", "\xe9\xab\xaa" /* 髪 */, "\xe5\x8f\x91" /* 发 */, "\xe9\xab\xae" /* 髮 */,
+                           "\xe5\x88\x98\xe6\xb5\xb7" /* 刘海 */, "\xe5\x8a\x89\xe6\xb5\xb7" /* 劉海 */, "\xe9\xac\x93" /* 鬓 */, "\xe9\xac\xa2" /* 鬢 */,
+                           "\xe3\x82\x82\xe3\x81\xbf\xe3\x81\x82\xe3\x81\x92" /* もみあげ */, "\xe3\x83\xa2\xe3\x83\x9f\xe3\x82\xa2\xe3\x82\xb2" /* モミアゲ */,
+                           "\xe3\x82\xa2\xe3\x83\x9b\xe6\xaf\x9b" /* アホ毛 */, "\xeb\xa8\xb8\xeb\xa6\xac" /* 머리 */}) &&
+           !containsAny(n, {"\xe5\x8f\x91\xe5\x85\x89" /* 发光, glowing */});
+}
+
 const DrawState::Part* DrawState::find(unsigned part) const {
     auto it = std::lower_bound(parts.begin(), parts.end(), part, [](const Part& p, unsigned v) { return p.part < v; });
     return it != parts.end() && it->part == part ? &*it : nullptr;
@@ -808,6 +888,13 @@ InstanceView view(Instance& instance, const Options* options) {
     }
     out.moved = data->moved;
     out.clothing = data->clothing;
+    s.passableParts = data->hair;
+    if (data->shape.unit() > 0) {
+        out.body = std::shared_ptr<const BodyShape>(data, &data->shape);
+        out.seams = std::shared_ptr<const Seams>(data, &data->seams);
+        out.person = data->shape.unit() * instance.scale / Inch;
+    }
+    out.turned = basis().determinant() < 0 ? -1.f : 1.f;
     if (options) setTearable(out, *options);
     // A bone's rest-to-world map (Source units), as the physical fingers make it (hands/system.cpp boneMap), and its scale.
     out.bones = [snapshot = out.snapshot, model = instance.model, placement = instance.placement, scale = instance.scale, scales = instance.bonePost](int bone, float map[12]) {
@@ -850,7 +937,79 @@ void setTearable(InstanceView& v, const Options& o) {
 }
 
 void prepare(const std::shared_ptr<Model>& model) {
-    if (model) (void)modelDataFuture(model, true);
+    if (!model) return;
+    (void)modelDataFuture(model, true);
+    (void)skinOf(model);
+}
+
+namespace {
+// How far behind the cut's start the body ends it at the latest: at skin, at clothing that is itself the body, or where the
+// shot leaves a body on its other side without having met either. A little further, as the rim of the hole lies deeper than
+// its middle on a surface the shot meets at a slant; never as far as the other side. Negative where it meets no body within
+// the depth. mesh: the drawn surface, or the one of an earlier pose.
+float bodyEnds(const InstanceView& v, const Surface& mesh, PosedChunks& chunks, const Ray& ray, const Options& o, const HitResult& hit) {
+    if (!hit.tear || !(o.depth > 0)) return -1;
+    struct Pass { float t; uint32_t triangle; int part; float facing; btVector3 outside; };   // facing: 1 straight at the shot, below 0 away from it
+    std::vector<Pass> passed;
+    // From a little before the cut's start: a word's numbers are rounded.
+    const float start = std::max(hit.tearT - .05f * v.person, 0.f), lining = BodyShape::Lining * v.person;
+    // Past the depth, too: the body's other side can lie there, and a slanted hole must not reach it.
+    const Ray line{ray.origin + ray.direction * start, ray.direction, std::min(ray.length - start, o.depth + BodyShape::Through * v.person)};
+    unsigned tested = 0;
+    const float sign = (v.body ? v.body->facing() : 1.f) * v.turned;
+    candidates(mesh, chunks, line, 0.f, o.exhaustive, tested, [&](uint32_t t) {
+        if (!mesh.drawnTriangles.empty() && (t >= mesh.drawnTriangles.size() || !mesh.drawnTriangles[t])) return;
+        const int part = mesh.partOf(t);
+        if (part < 0 || (!mesh.visibleParts.empty() && !mesh.visibleParts[size_t(part)])) return;
+        const unsigned ia = mesh.indices[t * 3], ib = mesh.indices[t * 3 + 1], ic = mesh.indices[t * 3 + 2];
+        if (ia >= mesh.vertices.size() || ib >= mesh.vertices.size() || ic >= mesh.vertices.size()) return;
+        const btVector3 a = position(mesh.vertices[ia]), b = position(mesh.vertices[ib]), c = position(mesh.vertices[ic]);
+        const float at = intersect(line, a, b, c);
+        if (at < 0) return;
+        const btVector3 outside = (b - a).cross(c - a) * sign;
+        const float size = outside.length();
+        passed.push_back({start + at, t, part, size > 0 ? -outside.dot(ray.direction) / size : 0.f, size > 0 ? outside / size : outside});
+    });
+    std::sort(passed.begin(), passed.end(), [](const Pass& a, const Pass& b) { return a.t < b.t || (a.t == b.t && a.triangle < b.triangle); });
+    float last = hit.tearT, body = -1, wall = -1, slant = 1;
+    btVector3 way(0, 0, 0);               // where the last layer's outside faces
+    bool through = false, first = true;   // through: the last layer belongs to something closed that is no body, so its other side is one more layer
+    for (const Pass& p : passed) {
+        const bool cloth = mesh.tearableParts.empty() || mesh.tearableParts[size_t(p.part)];
+        if (cloth && first) { slant = std::abs(p.facing); first = false; }
+        if (body >= 0) {   // only the other side is still looked for
+            if (p.facing < 0 && p.t > body + lining) { wall = p.t; break; }
+            continue;
+        }
+        if (p.t > hit.tearT + o.depth) break;
+        if (!cloth) {
+            if (size_t(p.part) < mesh.passableParts.size() && mesh.passableParts[size_t(p.part)]) continue;
+            body = p.t;
+            continue;
+        }
+        if (!v.body) continue;   // nothing is known of what is a body: every layer within the depth
+        if (p.facing > 0) {
+            last = p.t;
+            way = p.outside;
+            const Beneath opens = v.body->beneath(v.surface, p.triangle);
+            if (opens == Beneath::Hollow) body = p.t;
+            through = opens == Beneath::Shell || opens == Beneath::Worn;
+        } else if (p.t > last + lining && !through && !v.body->swings(p.triangle)) {
+            // The layer's own lining, which a slanted shot reaches later: right behind it and turned straight the other way.
+            // Where the shot leaves the body at its side the cloth is turned by less.
+            if ((p.t - last) * -p.facing <= lining && p.outside.dot(way) < -.8f) continue;
+            body = last;
+            wall = p.t;
+            break;
+        }
+    }
+    if (body < 0) return -1;
+    const float widest = std::max(o.radius, .01f) * (1 + std::clamp(o.fray, 0.f, .9f));
+    const float steep = std::min(std::sqrt(std::max(1 - slant * slant, 0.f)) / std::max(slant, .05f), 2.5f);
+    float ends = std::max(body - hit.tearT, 0.f) + widest * (steep + .5f);
+    if (wall >= 0) ends = std::min(ends, std::max(wall - hit.tearT - lining * .5f, 0.f));
+    return ends;
+}
 }
 
 std::shared_ptr<const Posing> posing(Instance& instance) {
@@ -963,7 +1122,9 @@ Json clothOf(const InstanceView& v, const Ray& ray, const Options& options, cons
     const float scale = 256.f / p.unit, first = hit.hit ? hit.t * scale : 0.f, depth = began ? hit.tearT * scale : 0.f,
                 reach = began ? std::ceil(cut.reach * scale) : 0.f, behind = began ? std::ceil(cut.behind * scale) : 0.f;
     if (!(std::max({first, depth, reach, behind}) <= 32767.f) || hit.tearPart > 32767) return Json::array();
-    const int flags = (hit.hit ? 1 : 0) + (options.firstPartOnly ? 4 : 0);
+    // 8: the body ended the cut, so a game set to cut deeper finds nothing more to look for.
+    const bool ended = began && hit.ends >= 0 && hit.ends <= std::max(options.depth, 0.f);
+    const int flags = (hit.hit ? 1 : 0) + (options.firstPartOnly ? 4 : 0) + (ended ? 8 : 0);
     for (int n : {ClothCut, int(std::lround(first)), int(std::lround(depth)), began ? hit.tearPart : -1, ruleOf(options), flags, int(reach), int(behind)}) out.push_back(n);
     std::vector<float> share(p.bones.size(), 0.f);
     for (const auto& part : hit.painted) {
@@ -1001,11 +1162,11 @@ void readCloth(const Json& list, Earlier& e) {
         // The shot first, then its cut, then bones only.
         if ((n[0] == ClothShot) != (i == 0) || (n[0] == ClothCut) != (i == 8)) throw std::runtime_error("Invalid damage cloth");
         if (i == 8) {
-            const int flags = n[5] >= 0 && n[5] < 8 ? int(n[5]) : -1;
+            const int flags = n[5] >= 0 && n[5] < 16 ? int(n[5]) : -1;
             if (n[1] < 0 || n[2] < 0 || n[3] < -1 || n[4] < 0 || flags < 0 || n[6] < 0 || n[7] < 0 || (n[3] >= 0 && !(flags & 1))) throw std::runtime_error("Invalid damage cloth");
             word.first = float(n[1]) / 256.f; word.depth = float(n[2]) / 256.f;
             word.part = int(n[3]); word.rule = int(n[4]);
-            word.met = flags & 1; word.all = flags & 2; word.firstPartOnly = flags & 4;
+            word.met = flags & 1; word.all = flags & 2; word.firstPartOnly = flags & 4; word.ended = flags & 8;
             word.reach = float(n[6]) / 256.f; word.behind = float(n[7]) / 256.f;
             continue;
         }
@@ -1073,6 +1234,7 @@ bool PosedTrace::pose(const InstanceView& v, const Earlier& e, const Options& op
             if (answer.tear) answer.t = std::clamp(answer.t, answer.tearT - std::max(options.through, 0.f), answer.tearT);
             if (answer.tear && e.word->first == e.word->depth) answer.part = answer.tearPart;
             answer.point = ray.origin + ray.direction * answer.t;
+            if (answer.tear && e.word->ended) answer.ends = e.word->behind * p->unit;
             // Every bone under this game's hole is named when that game listed all of them and its hole reached as far.
             const Cut mine = cutOf(ray, options, answer);
             const float step = p->unit / 256.f;
@@ -1211,7 +1373,9 @@ void InstanceDamage::clear() {
     parts.clear();
     shots.clear();
     shotBytes = 0;
+    shown.clear();
     state.reset();
+    darkness.reset();
     collect(true);
 }
 
@@ -1232,6 +1396,121 @@ size_t InstanceDamage::bytes() const {
     return total;
 }
 
+void InstanceDamage::look(const InstanceView& v, const HitResult& hit) {
+    if (!v.body) return;
+    const BodyShape& shape = *v.body;
+    // Just beneath the cloth: a tenth of a person's units, so the hole's edge stands a little off the skin.
+    inset = .12f * v.person;
+    seams = v.seams;
+    std::map<unsigned, std::vector<uint32_t>> asked;   // per part, by its own triangles
+    for (const auto& p : hit.painted) {
+        const uint32_t first = p.part < v.surface.parts.size() ? v.surface.parts[p.part].first / 3 : 0;
+        for (const uint32_t t : p.triangles) if (t >= first) asked[p.part].push_back(t - first);
+    }
+    if (shown != v.surface.visibleParts) {
+        // Other clothes on or off: what lay beneath may be gone, and the other way round.
+        if (!shown.empty()) for (auto& p : parts) {
+            if (p.opens.empty()) continue;
+            std::fill(p.opens.begin(), p.opens.end(), uint8_t(Beneath::Unknown));
+            p.revision = nextRevision();
+            auto& all = asked[p.part];
+            all.clear();
+            for (uint32_t t = 0; t < p.triangles->size(); ++t) if ((*p.triangles)[t]) all.push_back(t);
+        }
+        shown = v.surface.visibleParts;
+    }
+    // Of a fine mesh one triangle in each place of under a unit answers for the others there that face the same way, or two
+    // where the first has something beneath it: a hole must not be left open for a neighbour's sake.
+    struct Place { uint8_t opens = uint8_t(Beneath::Unknown), count = 0; btVector3 at{0, 0, 0}, way{0, 0, 0}; std::vector<uint32_t> triangles; };
+    // Hollow before Shell before something beneath before Open before Inside, whichever triangle said so.
+    auto rank = [](uint8_t b) { return b == uint8_t(Beneath::Hollow) ? 5 : b == uint8_t(Beneath::Shell) ? 4 : b == uint8_t(Beneath::Body) || b == uint8_t(Beneath::Worn) ? 3 : b == uint8_t(Beneath::Open) ? 2 : b == uint8_t(Beneath::Inside) ? 1 : 0; };
+    const float side = .8f * shape.unit();
+    for (const auto& [part, triangles] : asked) {
+        auto it = std::find_if(parts.begin(), parts.end(), [number = part](const Part& p) { return p.part == number; });
+        if (it == parts.end() || !(side > 0)) continue;
+        Part& p = *it;
+        if (p.opens.empty()) p.opens.assign(p.triangles->size(), uint8_t(Beneath::Unknown));
+        std::map<std::array<int, 4>, Place> places;
+        for (const uint32_t t : triangles) {
+            if (t >= p.opens.size() || p.opens[t] != uint8_t(Beneath::Unknown)) continue;
+            const btVector3 at = shape.centre(p.first + t) / side, way = shape.outward(p.first + t);
+            Place& place = places[{int(std::floor(at.x())), int(std::floor(at.y())), int(std::floor(at.z())), (way.x() > 0) + 2 * (way.y() > 0) + 4 * (way.z() > 0)}];
+            if (place.triangles.empty()) { place.at = at; place.way = way.length2() > 0 ? way.normalized() : way; }
+            place.triangles.push_back(t);
+            if (place.count >= 2 || place.opens == uint8_t(Beneath::Hollow)) continue;
+            const uint8_t opens = uint8_t(shape.beneath(v.surface, p.first + t));
+            place.count++;
+            if (rank(opens) > rank(place.opens)) place.opens = opens;
+        }
+        // What is decided is decided for a layer, the places of one piece of cloth beside each other: a coat and the shirt under
+        // it are two, though one part may hold both, and a lining, which never has anything beneath, is none. Where a third of
+        // it or more opens onto nothing all of it counts as hollow, or what is drawn beneath the hole would end in a saw's
+        // edge. Where it is less, the body is still drawn in the places that open onto nothing and in those beside them, or one
+        // would look past a strap on both its sides; a dark inside is not, or it would end in such an edge itself.
+        std::vector<std::pair<const std::array<int, 4>*, Place*>> all;
+        for (auto& [where, place] : places) {
+            if (place.opens != uint8_t(Beneath::Inside)) all.push_back({&where, &place});
+            else for (const uint32_t t : place.triangles) p.opens[t] = place.opens;
+        }
+        std::map<const Place*, size_t> numbered;
+        for (size_t i = 0; i < all.size(); ++i) numbered[all[i].second] = i;
+        std::vector<size_t> leader(all.size());
+        std::iota(leader.begin(), leader.end(), size_t(0));
+        auto lead = [&](size_t i) { while (leader[i] != i) i = leader[i] = leader[leader[i]]; return i; };
+        std::vector<uint8_t> joined(all.size(), 0);   // the most hollow of what each is beside
+        auto join = [&](size_t i, size_t k) {
+            leader[lead(i)] = lead(k);
+            for (const auto& [here, there] : {std::pair(i, k), std::pair(k, i)}) if (rank(all[there].second->opens) > rank(joined[here])) joined[here] = all[there].second->opens;
+        };
+        // Beside each other are triangles that share a corner, however large they are,
+        std::unordered_map<unsigned, std::vector<size_t>> touching;
+        for (size_t i = 0; i < all.size(); ++i) for (const uint32_t t : all[i].second->triangles) for (size_t k = 0; k < 3; ++k) {
+            unsigned vertex = v.surface.indices[size_t(p.first + t) * 3 + k];
+            if (v.seams) if (const auto fellows = v.seams->of(vertex); !fellows.empty()) vertex = *std::min_element(fellows.begin(), fellows.end());
+            auto& here = touching[vertex];
+            if (std::find(here.begin(), here.end(), i) != here.end()) continue;
+            for (const size_t other : here) if (all[other].second->way.dot(all[i].second->way) >= .5f) join(i, other);
+            here.push_back(i);
+        }
+        // and places close by in one surface.
+        for (size_t i = 0; i < all.size(); ++i) {
+            const auto& cell = *all[i].first;
+            const Place& mine = *all[i].second;
+            for (int x = -1; x <= 1; ++x) for (int y = -1; y <= 1; ++y) for (int z = -1; z <= 1; ++z) {
+                const std::array<int, 4> beside{cell[0] + x, cell[1] + y, cell[2] + z, 0};
+                for (auto it2 = places.lower_bound(beside); it2 != places.end() && it2->first[0] == beside[0] && it2->first[1] == beside[1] && it2->first[2] == beside[2]; ++it2) {
+                    const Place& other = it2->second;
+                    const btVector3 to = other.at - mine.at;   // in places
+                    if (&other == &mine || other.opens == uint8_t(Beneath::Inside) || to.length2() > 1.6f * 1.6f || std::abs(to.dot(mine.way)) > .5f || other.way.dot(mine.way) < .5f) continue;
+                    join(i, numbered[&other]);
+                }
+            }
+        }
+        struct Layer { double skin = 0, dark = 0, rest = 0; };
+        std::map<size_t, Layer> layers;
+        for (size_t i = 0; i < all.size(); ++i) {
+            const Place& place = *all[i].second;
+            double area = 0;
+            for (const uint32_t t : place.triangles) area += shape.outward(p.first + t).length();
+            Layer& layer = layers[lead(i)];
+            (place.opens == uint8_t(Beneath::Hollow) ? layer.skin : place.opens == uint8_t(Beneath::Shell) ? layer.dark : layer.rest) += area;
+        }
+        for (size_t i = 0; i < all.size(); ++i) {
+            Place& place = *all[i].second;
+            const Layer& layer = layers[lead(i)];
+            const bool empty = (layer.skin + layer.dark) * 3 >= layer.skin + layer.dark + layer.rest;
+            // Whatever else lies in a hollow layer goes with it: over a strap, along a hem, where the line inward slips out
+            // through the opening, and on the skirt of a coat, from where the physics swings it. What hangs free as a whole
+            // stays as it is. One look for one layer: skin where a third of what is hollow or more is the body, else dark.
+            const bool skin = layer.skin * 2 >= layer.dark;
+            if (empty) place.opens = skin ? uint8_t(Beneath::Hollow) : uint8_t(Beneath::Shell);
+            else if (skin && joined[i] == uint8_t(Beneath::Hollow)) place.opens = uint8_t(Beneath::Hollow);
+            else if (place.opens == uint8_t(Beneath::Shell) || !skin) place.opens = uint8_t(Beneath::Worn);
+            for (const uint32_t t : place.triangles) p.opens[t] = place.opens;
+        }
+    }
+}
+
 void InstanceDamage::publish() {
     if (parts.empty()) { state.reset(); return; }
     auto next = std::make_shared<DrawState>();
@@ -1241,10 +1520,25 @@ void InstanceDamage::publish() {
         out.part = p.part; out.mask = p.mask; out.revision = p.revision;
         // The render thread keeps the list it was given: each revision gets its own copy.
         const DrawState::Part* before = state ? state->find(p.part) : nullptr;
-        out.triangles = before && before->revision == p.revision && before->mask == p.mask ? before->triangles
-                                                                                         : std::make_shared<const std::vector<uint8_t>>(*p.triangles);
+        const bool same = before && before->revision == p.revision && before->mask == p.mask;
+        out.triangles = same ? before->triangles : std::make_shared<const std::vector<uint8_t>>(*p.triangles);
+        if (same) out.beneath = before->beneath;
+        else if (!p.opens.empty()) {
+            std::vector<uint8_t> beneath(p.triangles->size(), 0);
+            bool any = false;
+            for (size_t t = 0; t < beneath.size() && t < p.opens.size(); ++t) {
+                if (!(*p.triangles)[t]) continue;
+                beneath[t] = p.opens[t] == uint8_t(Beneath::Hollow) ? DrawState::Skinned : p.opens[t] == uint8_t(Beneath::Shell) ? DrawState::Darkened : uint8_t(0);
+                any |= beneath[t] != 0;
+            }
+            if (any) out.beneath = std::make_shared<const std::vector<uint8_t>>(std::move(beneath));
+        }
+        if (out.beneath && !darkness) darkness = darkMask();
         next->parts.push_back(std::move(out));
     }
+    next->inset = inset;
+    next->seams = seams;
+    next->dark = darkness ? *darkness : 0;
     std::sort(next->parts.begin(), next->parts.end(), [](const DrawState::Part& a, const DrawState::Part& b) { return a.part < b.part; });
     state = std::move(next);
 }
@@ -1274,9 +1568,12 @@ Json InstanceDamage::hit(Instance& instance, const Ray& ray, const Options& opti
     return out;
 }
 
-Json InstanceDamage::hit(const InstanceView& v, const Ray& ray, const Options& options, const Earlier* earlier) {
+Json InstanceDamage::hit(const InstanceView& v, const Ray& ray, const Options& given, const Earlier* earlier) {
     needMasks();
     collect(false);
+    // The depth is a person's: layers lie as much further apart on a character as it is larger.
+    Options options = given;
+    if (v.person > 0) options.depth *= v.person;
     // An earlier hit first, on the character as it stood then: what it meets there is what it struck, cloth or skin.
     if (earlier) {
         PosedTrace posed;
@@ -1392,6 +1689,7 @@ Json InstanceDamage::rebuild(const std::vector<uint64_t>& keep) {
             p.image.reset(stamp.size);
             p.image.covered = before->image.covered;
             p.triangles = std::make_shared<std::vector<uint8_t>>(before->triangles->size(), uint8_t(0));
+            p.opens = before->opens;   // the holes that stay lie on triangles asked before
             p.revision = nextRevision();
             touched[p.part] = Rect{~0u, ~0u, 0, 0};
             parts.push_back(std::move(p));
@@ -1435,6 +1733,10 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
     else {
         if (posed) posed->reach(ray, 0.f, options.exhaustive);
         h = firstHit(mesh, chunks, ray, options.exhaustive);
+    }
+    if (h.hit && h.tear && h.ends < 0 && !options.firstPartOnly) {
+        if (posed) posed->reach({ray.origin + ray.direction * h.tearT, ray.direction, options.depth + BodyShape::Through * v.person}, 0.f, options.exhaustive);
+        h.ends = bodyEnds(v, mesh, chunks, ray, options, h);
     }
     if (posed && h.hit)
         if (const Cut cut = cutOf(ray, options, h); cut.s1 >= cut.s0) posed->reach(cut.segment, cut.reach, options.exhaustive);
@@ -1480,6 +1782,9 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
             if (auto why = upload(*p, ph.rect); !why.empty()) failure = why;
             done.push_back({&ph, added});
         }
+        const auto asking = std::chrono::steady_clock::now();
+        look(v, h);
+        out["lookMs"] = since(asking);
         // A part near the shot that it neither cut nor reached keeps no mask (and stays on the plain draw).
         for (unsigned part : made) {
             auto it = std::find_if(parts.begin(), parts.end(), [&](const Part& p) { return p.part == part; });
@@ -1505,6 +1810,7 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
         out["point"] = {h.point.x(), h.point.y(), h.point.z()};
         out["part"] = h.part;
         out["partName"] = h.part >= 0 ? partName(size_t(h.part)) : std::string();
+        if (h.ends >= 0) out["ends"] = h.ends;
         out["tearable"] = h.part >= 0 && (v.surface.tearableParts.empty() || (size_t(h.part) < v.surface.tearableParts.size() && v.surface.tearableParts[size_t(h.part)]));
         if (h.tear && h.tearT - h.t <= std::max(options.through, 0.f)) { out["tearT"] = h.tearT; out["tearPart"] = h.tearPart; out["tearName"] = partName(size_t(h.tearPart)); }
         out["painted"] = painted;
@@ -1523,10 +1829,11 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
 Json InstanceDamage::info(const std::vector<std::string>& partNames) const {
     Json list = Json::array();
     for (const auto& p : parts) {
-        unsigned damaged = 0;
+        unsigned damaged = 0, skin = 0, dark = 0;
         for (auto flag : *p.triangles) damaged += flag;
+        for (size_t t = 0; t < p.opens.size(); ++t) if ((*p.triangles)[t]) { skin += p.opens[t] == uint8_t(Beneath::Hollow); dark += p.opens[t] == uint8_t(Beneath::Shell); }
         list.push_back({{"part", p.part}, {"name", p.part < partNames.size() ? partNames[p.part] : std::string()}, {"mask", p.mask},
-                        {"size", p.image.size * p.grain}, {"grain", p.grain}, {"damaged", damaged}, {"triangles", p.triangles->size()}, {"revision", p.revision}});
+                        {"size", p.image.size * p.grain}, {"grain", p.grain}, {"damaged", damaged}, {"triangles", p.triangles->size()}, {"revision", p.revision}, {"skin", skin}, {"dark", dark}});
     }
     return {{"parts", list}, {"bytes", bytes()}, {"retired", retired.size()}, {"shots", shots.size()}, {"shotBytes", shotBytes}};
 }

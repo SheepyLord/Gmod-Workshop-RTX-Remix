@@ -421,10 +421,9 @@ local function clamp_playback_hz(value)
     )
 end
 
-local function playback_settings_from_values(startDelay, pelvisZOffset)
+local function playback_settings_from_values(startDelay)
     return {
         startDelay = clamp_start_delay(startDelay),
-        pelvisZOffset = tonumber(pelvisZOffset) or MMDVMDNPC.DefaultPelvisZOffset or -2.5,
         eyeTrackMode = MMDVMDNPC.NormalizeEyeTrackMode and MMDVMDNPC.NormalizeEyeTrackMode(nil) or "off",
         eyeTrackSmooth = MMDVMDNPC.DefaultEyeTrackSmooth or EYE_TRACK_SMOOTH,
         eyeTrackMoveBack = MMDVMDNPC.DefaultEyeTrackBoneMoveBack or EYE_TRACK_BONE_MOVE_BACK,
@@ -464,8 +463,8 @@ local function setting_enabled(value, default)
     return default ~= false
 end
 
-local function playback_settings_with_eye_track(startDelay, pelvisZOffset, eyeTrackMode, eyeTrackSmooth, eyeTrackMoveBack, eyeTrackPosUD, eyeTrackPosLR, musicEnabled, musicVolume, buildFramesPerBatch, playbackHz, loopPlayback, stageJumps, movementScale, movementLimit)
-    local settings = playback_settings_from_values(startDelay, pelvisZOffset)
+local function playback_settings_with_eye_track(startDelay, eyeTrackMode, eyeTrackSmooth, eyeTrackMoveBack, eyeTrackPosUD, eyeTrackPosLR, musicEnabled, musicVolume, buildFramesPerBatch, playbackHz, loopPlayback, stageJumps, movementScale, movementLimit)
+    local settings = playback_settings_from_values(startDelay)
     settings.eyeTrackMode = MMDVMDNPC.NormalizeEyeTrackMode(eyeTrackMode)
     settings.eyeTrackSmooth = math.Clamp(tonumber(eyeTrackSmooth) or settings.eyeTrackSmooth, 0.1, 120)
     settings.eyeTrackMoveBack = math.Clamp(tonumber(eyeTrackMoveBack) or settings.eyeTrackMoveBack, -0.25, 1)
@@ -734,10 +733,9 @@ function MMDVMDNPC.ToolOptions(tool)
 end
 
 function MMDVMDNPC.ToolPlaybackSettings(tool)
-    if not tool then return playback_settings_with_eye_track(nil, nil, nil) end
+    if not tool then return playback_settings_with_eye_track(nil, nil) end
     return playback_settings_with_eye_track(
         tool:GetClientInfo("start_delay"),
-        tool:GetClientInfo("pelvis_z_offset"),
         tool:GetClientInfo("eye_track"),
         tool:GetClientInfo("eye_track_smooth"),
         tool:GetClientInfo("eye_track_moveback"),
@@ -3555,11 +3553,9 @@ do
                 local y = lerp_value(boneA[6], boneB[6], fraction)
                 local z = lerp_value(boneA[7], boneB[7], fraction)
                 local isPelvis = pelvisBone ~= nil and bone == pelvisBone
-                if isPelvis then
-                    if travelX then x, y = travelX, travelY end
-                    z = z + pelvisZOffset
-                end
+                if isPelvis and travelX then x, y = travelX, travelY end
                 if blend then x, y, z = x * blend, y * blend, z * blend end
+                if isPelvis then z = z + pelvisZOffset end
                 if isPelvis and rootMotion then
                     -- Anchor once to the dance-start transform (set eagerly at
                     -- playback start; guarded here for safety), then move the
@@ -3861,7 +3857,7 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
     end
     freeze_player_target(playbackEnt, true)
 
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
     local delay = clamp_start_delay(playbackSettings.startDelay)
     local now = CurTime()
     local startAt = tonumber(sharedStart) or (now + delay)
@@ -3899,7 +3895,6 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         started = startAt,
         delayUntil = delayUntil,
         startDelay = delay,
-        pelvisZOffset = playbackSettings.pelvisZOffset,
         audioOffset = audio_offset_for_motion(motionID),
         audioToken = math.random(1, 2147483647),
         musicEnabled = playbackSettings.musicEnabled ~= false and suppressMusic ~= true,
@@ -3919,6 +3914,8 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         nextTick = 0,
         flexBase = flexBase,
     }
+    -- The dancer stands in the reference pose, no bone manipulated: how its feet reach the floor (sh_ground.lua).
+    MMDVMDNPC.Ground.Start(MMDVMDNPC.Playbacks[playbackEnt])
     -- A dancing NPC collides through its ragdoll's bodies, not its box (unless the player turned it off).
     MMDVMDNPC.Playbacks[playbackEnt].collision = not selfProxy and actor.start_collision(playbackEnt, ply) or nil
     if update_rpe_body_suppression then update_rpe_body_suppression() end
@@ -3964,7 +3961,7 @@ function MMDVMDNPC.PlayOrBuildSelfForPlayer(ply, motionID, options, playbackSett
     if not IsValid(ply) then return false, L("mmd_vmd_npc.status.invalid_player", "invalid player") end
 
     options = normalize_options(options and options.disableArmTwist, options and options.disableHandTwist, options and options.disableEyes, options and options.disableSpinePelvisCorrection)
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
 
     local ok, err = MMDVMDNPC.SelectTargetForPlayer(ply, ply)
     if not ok then
@@ -3989,10 +3986,9 @@ function MMDVMDNPC.PlayOrBuildSelfForPlayer(ply, motionID, options, playbackSett
 end
 
 local function copy_playback_settings(settings)
-    settings = settings or playback_settings_from_values(nil, nil)
+    settings = settings or playback_settings_from_values(nil)
     return {
         startDelay = settings.startDelay,
-        pelvisZOffset = settings.pelvisZOffset,
         eyeTrackMode = settings.eyeTrackMode,
         eyeTrackSmooth = settings.eyeTrackSmooth,
         eyeTrackMoveBack = settings.eyeTrackMoveBack,
@@ -4068,7 +4064,7 @@ function MMDVMDNPC.StartAssignedGroupPlaybackForPlayer(ply, playbackSettings)
         return false, message
     end
 
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
     local delay = clamp_start_delay(playbackSettings.startDelay)
     local now = CurTime()
     local startAt = now + delay
@@ -4340,7 +4336,8 @@ local function apply_start_transition(ent, state, now, delayUntil)
     local weight = progress * progress * (3 - 2 * progress)
     -- The pose does not jump when the dance takes over, so that is no cut.
     state.cutFrame, state.cutThrough = frame, frame
-    apply_built_sample(ent, frames[index], frames[index], 0, state.pelvisZOffset or 0, state, travelX, travelY, weight)
+    local height = MMDVMDNPC.Ground.BlendOffset(state.ground, state.initiator, frames[index], index, weight, now)
+    apply_built_sample(ent, frames[index], frames[index], 0, height, state, travelX, travelY, weight)
 end
 
 -- The user's request of 2026-11-16: a motion that ends (not looping) keeps its last pose this long, then the dancer
@@ -4399,6 +4396,7 @@ local function update_playback_state(ent, state, now)
     if delayUntil > now then
         force_reference_pose(ent)
         stop_actor_motion(ent)
+        MMDVMDNPC.Ground.Countdown(ent, state, now)
         apply_start_transition(ent, state, now, delayUntil)
         apply_runtime_eye_tracking(ent, state, now)
         if now >= (state.nextCountdownStatus or 0) then
@@ -4491,7 +4489,8 @@ local function update_playback_state(ent, state, now)
 
     if ent.SetCycle then ent:SetCycle(0) end
     if ent.SetPlaybackRate then ent:SetPlaybackRate(0) end
-    apply_built_sample(ent, frames[lowerIndex], frames[upperIndex], fraction, state.pelvisZOffset or 0, state, travelX, travelY)
+    local height = MMDVMDNPC.Ground.Offset(state.ground, state.initiator, lowerIndex, upperIndex, fraction, now)
+    apply_built_sample(ent, frames[lowerIndex], frames[upperIndex], fraction, height, state, travelX, travelY)
     apply_runtime_eye_tracking(ent, state, now)
 
     if finished then
@@ -5089,7 +5088,7 @@ local function start_build_for_entity(ply, ent, motionID, options, playbackSetti
     end
     print_reference_arm_axis_diagnostic(ent, motionID)
 
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
     local delay = clamp_start_delay(playbackSettings.startDelay)
     local now = CurTime()
     local motionPath = MMDVMDNPC.MotionPath(motionID)
@@ -5169,7 +5168,7 @@ local function queue_build_for_player(ply, ent, motionID, options, path, playbac
         model = ent:GetModel() or "",
         options = options,
         path = path,
-        playbackSettings = playbackSettings or playback_settings_from_values(nil, nil),
+        playbackSettings = playbackSettings or playback_settings_from_values(nil),
     }
     table.insert(MMDVMDNPC.BuildQueues[ply], request)
     send_assignment_status(ply)
@@ -5214,7 +5213,7 @@ end
 
 function MMDVMDNPC.BeginBuildForPlayer(ply, motionID, options, playbackSettings)
     options = normalize_options(options and options.disableArmTwist, options and options.disableHandTwist, options and options.disableEyes, options and options.disableSpinePelvisCorrection)
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
     local ent = MMDVMDNPC.DebugTargets[ply]
     if not is_usable_npc(ent) then
         local message = actor_select_prompt()
@@ -5376,7 +5375,7 @@ function MMDVMDNPC.AssignActorForPlayer(ply, ent, motionID, options, playbackSet
     end
 
     options = normalize_options(options and options.disableArmTwist, options and options.disableHandTwist, options and options.disableEyes, options and options.disableSpinePelvisCorrection)
-    playbackSettings = playbackSettings or playback_settings_from_values(nil, nil)
+    playbackSettings = playbackSettings or playback_settings_from_values(nil)
     local path = MMDVMDNPC.BuiltPath(id, ent:GetModel() or "", options)
     if not path then
         local message = L("mmd_vmd_npc.status.invalid_motion_id", "invalid motion id")
@@ -5414,7 +5413,7 @@ end
 net.Receive("mmdvmd_build_begin", function(_, ply)
     local motionID = net.ReadString()
     local options = normalize_options(net.ReadBool(), net.ReadBool(), net.ReadBool(), net.ReadBool())
-    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
+    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
     MMDVMDNPC.BeginBuildForPlayer(ply, motionID, options, settings)
 end)
 
@@ -5563,7 +5562,7 @@ end)
 net.Receive("mmdvmd_play_request", function(_, ply)
     local motionID = net.ReadString()
     local options = normalize_options(net.ReadBool(), net.ReadBool(), net.ReadBool(), net.ReadBool())
-    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
+    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
     settings.startFrame = read_start_frame()
     local ok, err = MMDVMDNPC.StartPlaybackForPlayer(ply, motionID, options, settings)
     if not ok and err then MMDVMDNPC.Chat(ply, err) end
@@ -5572,13 +5571,13 @@ end)
 net.Receive("mmdvmd_play_self_auto", function(_, ply)
     local motionID = net.ReadString()
     local options = normalize_options(net.ReadBool(), net.ReadBool(), net.ReadBool(), net.ReadBool())
-    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
+    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
     local ok, err = MMDVMDNPC.PlayOrBuildSelfForPlayer(ply, motionID, options, settings)
     if not ok and err then MMDVMDNPC.Chat(ply, err) end
 end)
 
 net.Receive("mmdvmd_assignment_play_request", function(_, ply)
-    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
+    local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
     local ok, err = MMDVMDNPC.StartAssignedGroupPlaybackForPlayer(ply, settings)
     if not ok and err then MMDVMDNPC.Chat(ply, err) end
 end)

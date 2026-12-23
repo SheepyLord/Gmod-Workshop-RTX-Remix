@@ -29,8 +29,9 @@ Scenarios:
   the body's; the clear message to everyone; the right-click entry's filter, its reach for a ragdoll and for a player, its
   pace, nothing without hits; the clear of all holes, for everyone from the host and for one screen from a guest; 65,600
   hits whose serials go on and whose seeds fit their 16 bits.
-- `client`: a hit's shot on the hit bone of this pose, the hit on its bone for the natives, and its options, a hole's size
-  with its end; the player's settings and a character's own parts in the options; past the limit the newest three quarters
+- `client`: what lies beneath a hole told to the natives when the switch turns on and at each change, not before; a hit's shot
+  on the hit bone of this pose, the hit on its bone for the natives, and its options, a hole's size with its end, the cut's
+  depth and a shot traced as far as it may go; the player's settings and a character's own parts in the options; past the limit the newest three quarters
   painted again in order; a hit that painted nothing neither kept nor counted, and no clear offered for it; a hit on a
   loading character left to its log, which is asked for once it loads; a chunk index asked for once an instance, and nothing
   kept of an instance that is gone; the server's clear, a clear of everything, which asks the server, and the right-click

@@ -11,7 +11,10 @@ it to clients and includes it after `damage.lua`.
 - **Rows:** what the feature does; a status line (on or off, whether RTX Remix's masks are there, whether this player may
   change the server's settings); the switch `mmdhl_damage`; who takes holes (ragdolls, NPCs, players, corpses) and
   explosions, which only the game's host changes; this player's own look (show holes, hole size, ragged edge, cut
-  through inner layers, parts that tear, holes per character, hole texture); Clear all holes (`D.ClearAll`, for everyone in
+  through inner layers, **Cut depth** below it, pale while inner layers stay whole, **Beneath a hole**: the
+  character's skin, a dark inside or nothing where the model has no body, with a line on what it is for
+  ([ADR 0464](../../../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md)), parts that tear, holes per
+  character, hole texture); Clear all holes (`D.ClearAll`, for everyone in
   a game this player hosts); Restore Defaults (this player's settings and, for the host, the server's; the switch stays).
   The corpses' tooltip says that only corpses the server keeps take new holes and names the game's own switch for it, **Keep
   Corpses** in its NPCs menu, as each language's game does.

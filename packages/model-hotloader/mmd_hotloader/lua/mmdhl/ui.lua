@@ -227,14 +227,6 @@ function PANEL:Init()
    end
   end
  end
- -- Under the import button: the RTX package's switch for how imported models are shaded in RTX
- -- Remix (its companion's convar, so only when that is there), one place for characters and props.
- if GetConVar('nativeloader_imported_model_normals') then
-  local row=self:Add('DPanel') row:Dock(TOP) row:SetTall(s(28)) row:SetPaintBackground(false) row:DockMargin(0,0,0,s(6))
-  self.RTXNormals=checkbox(row,L'ui.character.rtx_normals','nativeloader_imported_model_normals',f.Body,s(28)) self.RTXNormals:Dock(RIGHT)
-  self.RTXNormals:SetTooltip(L'ui.tooltip.rtx_normals')
-  row.PerformLayout=function() self.RTXNormals:SetWide(math.max(self.Import:GetWide(),natural(f.Body,L'ui.character.rtx_normals'))) end
- end
  self.ImportBanner=self:Add('DPanel') self.ImportBanner:Dock(TOP) self.ImportBanner:SetTall(s(74)) self.ImportBanner:DockMargin(0,0,0,s(8)) self.ImportBanner:SetVisible(false)
  self.ImportBanner.Paint=function(_,w,h)
   draw.RoundedBox(5,0,0,w,h,Color(220,237,251))

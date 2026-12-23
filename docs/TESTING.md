@@ -5468,3 +5468,16 @@ pipeline NVIDIA's accepted. Two checks cover it:
   must differ in light only.
 - `RTX_NUMOS_TRACE_PLACEMENT=1` in the game's environment: `groundUnits` near the map's ground (-144 on the plaza), never
   climbing toward 11,000.
+
+## The feet on the ground in dances (ADR 0463)
+
+- **Offline:** [`tools/tests/test_mmd_ground.py`](../tools/tests/test_mmd_ground.py.md). Its harness measures the soles
+  with whole matrices, and runs the server's and the client's own code side by side through a dance.
+- **In the game,** with one of Garry's Mod's own characters (Kleiner's player model, Alyx) and an imported one, on level
+  ground: "Keep the feet on the ground" on and off while the dance plays, at a knee bend, a jump and a pose on the floor.
+  In the countdown the soles of the reference pose are on the floor. The Height offset moves the dancer at once.
+- **For numbers,** the server's `GetBoneMatrix` with the points of `MMDVMDNPC.Ground.Shapes[model]` gives the soles as the
+  engine poses them. The client's `ManipulateBonePosition` of the pelvis must be the server's at the same frame.
+- **Start a dance over while its dancer dances.** The server's bones are then up to a tenth of a second old. The second
+  look in the countdown has to correct them.
+- Also: a group, yourself with the wheel, a resized character (`SetModelScale`), a dance with scene cuts, one with a stage.

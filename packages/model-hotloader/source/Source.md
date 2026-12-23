@@ -492,7 +492,7 @@ change of 2026-12-22 for the long frame in which a character first appears
 
 ## Changes made here (2026-12-22: a loading thread that keeps to itself, and pictures read ahead)
 
-`loading-thread.patch` applies after `first-appearance.patch` and gives `mmdhl/` as it is now. It holds this repository's
+`loading-thread.patch` applies after `first-appearance.patch`. It holds this repository's
 second change of 2026-12-22 ([ADR 0460](../../../docs/decisions/0460-a-characters-pictures-come-before-it.md)). Not in the
 origin repository:
 
@@ -508,6 +508,44 @@ origin repository:
   whether it is over.
 - `tests/native_tests.cpp`: vertices laid out without pause while the workers are replaced, and files read ahead, one of
   them not there.
+
+## Changes made here (2026-12-22: a layer beneath holes, and where a cut ends)
+
+`layer-beneath-holes.patch` applies after `loading-thread.patch` and gives `mmdhl/` as it is now. It holds this
+repository's third change of 2026-12-22, for the bullet holes, which stay off and unannounced
+([ADR 0464](../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md),
+[report](../../../docs/handover/issue41-beneath-report.md)). Not in the origin repository:
+
+- `native/damage_body.hpp`, `native/damage_body.cpp` (new): `BodyShape`, a model at rest in a search tree of its own, and
+  `beneath(surface, triangle)`: what lies behind a triangle's outside: another surface (`Body`), nothing until the body's
+  other side (`Hollow`: this clothing is the body), the same in something that is no body (`Shell`: a bag at the side, a
+  horn), another layer behind something closed (`Worn`: a hood, a flap of two sheets, a padded coat) or nothing at all
+  (`Open`); a lining is `Inside`. The edge of a hem is asked towards the nearest bone.
+  `bodyLine`: the line of the body's bones by their MMD names, which tells the body from a hood.
+  `Seams`: the vertices that share a place and look different ways, which a layer moves one way.
+- `native/damage_skin.cpp` (new): `skinOf(model)`, found once a model on a worker thread: a small even patch of a texture in
+  the colour most of the part named for the skin has, or the next such part, or the face, when that is no skin's colour.
+- `native/damage.hpp`, `native/damage.cpp`: a hit's damaged triangles are asked what they open onto (`InstanceDamage::look`:
+  once for each place of .8 units on a fine mesh, all again when other parts are visible; decided for a layer, the triangles of
+  one cloth side by side, its lining left out: all of it from a third of it on, else those beside a hollow one, and no dark
+  inside in part, with one look), and `DrawState` says which get a layer, skin or dark, how far in, and the mask that darkens.
+  A texel beside the edge of a texture's piece goes with the hole when the triangle that covers it lies elsewhere on the body.
+  `bodyEnds`: a cut ends at skin, at clothing that is the body or before the body's other side, and passes hair, hoods, flaps
+  and, at any slant, a coat's own lining; `Options::depth` is 12 of a person's units (`InstanceView::person`).
+  `HitResult::ends`, and in the word on a hit the flag 8: the body ended this cut. `setLining`: what the player wants beneath.
+- `native/renderer.cpp`: two more passes for a part with holes: its triangles with nothing beneath, moved in along their
+  normals, in the skin part's material at that patch, or as the cloth itself under the darkening mask, each look with buffers
+  and a depth of its own (RTX Remix keeps the texture coordinates of geometry whose positions it knows). `RenderStats().damage`
+  counts them.
+- `native/module.cpp`: `DamageBeneath(mode)`; the textures' folder; closing waits for the workers.
+- `tests/damage_tests.cpp`: a made-up person of tubes and sheets (coat, shirt, skin, linings, prints, cape, skirt, hood, tent,
+  a flap over a lined coat, one of two sheets, a bag that stands out over the coat, a jacket in one piece with its lining, a
+  collar's edge, a hood's under side, a padded coat, a glove's finger, hair, a strap, a fine mesh and a coarse one): what each opens onto; a cut that ends at the
+  skin, at the shirt, passes hair, a hood, a flap and a lining, reaches further on a larger character, and at a slant opens the
+  whole hole and nothing of the other side; the layers, whole or not at all, and what becomes of them with another hole, a
+  mended one and other clothes; a hole beside another piece of the texture, and one as wide on a fine mesh as on two
+  triangles; the word's flag; the skin of made-up models with a texture made for it (painted tights, an eye, a mask, a blue
+  one, no texture).
 
 ## Lua installation override (R21-B)
 

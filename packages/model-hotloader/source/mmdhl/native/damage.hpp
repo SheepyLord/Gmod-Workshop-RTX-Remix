@@ -6,6 +6,7 @@
 #pragma once
 #include "runtime.hpp"
 #include "cutout.hpp"
+#include "damage_body.hpp"
 #include "rtx_damage_mask_api.h"
 #include <array>
 #include <chrono>
@@ -57,6 +58,7 @@ struct Earlier {
         float first = 0, depth = 0, reach = 0, behind = 0;
         int part = -1, rule = 0;
         bool met = false, all = true, firstPartOnly = false;
+        bool ended = false;   // the body ended that game's cut, not its depth setting: a deeper one would have cut no more
         std::vector<std::pair<int, btTransform>> bones;
     };
     std::optional<Word> word;
@@ -71,7 +73,8 @@ struct Options {
     float fray = .25f;         // 0-1: how ragged its edge is
     float fringe = .6f;        // darkened cloth around the hole, Source units beyond the radius
     float darkness = .4f;      // the fringe's albedo factor at the hole's edge
-    float depth = 2.f;         // how far past the first surface the shot cuts inner layers, Source units
+    float depth = 12.f;        // how far past the first tearable surface the shot cuts inner layers, for a character of a
+                               // person's size (InstanceView::person); the body ends it sooner (HitResult::ends)
     float through = 8.f;       // how far behind the first drawn surface the first tearable one may lie (a bare arm in
                                // front of a shirt tears the shirt; a shot into a face leaves the back of the head alone)
     float length = 4096.f;     // the shot's length
@@ -101,6 +104,7 @@ struct Surface {
     std::span<const uint8_t> drawnTriangles;
     std::vector<uint8_t> visibleParts;
     std::vector<uint8_t> tearableParts;
+    std::vector<uint8_t> passableParts;   // per part: hair, which is neither clothing nor body: a cut goes on behind it (empty: none)
     size_t triangleCount() const { return indices.size() / 3; }
     int partOf(size_t triangle) const;
 };
@@ -157,6 +161,8 @@ struct HitResult {
     bool tear = false;
     float tearT = 0;
     int tearPart = -1;
+    // How far behind that the cut ends at the latest, because the body begins there; negative where the shot met none.
+    float ends = -1;
     std::vector<PartHit> painted;
     unsigned chunksTested = 0, trianglesTested = 0, trianglesPainted = 0;
 };
@@ -168,7 +174,8 @@ HitResult firstHit(const Surface&, PosedChunks&, const Ray&, bool exhaustive = f
 HitResult firstHit(const Surface&, const ChunkIndex&, const BoneMap&, const Ray&, bool exhaustive = false);
 // Paints a hit into the masks of the tearable parts within the shot's reach: every texel of a triangle near the shot
 // takes its 3D point and is cut by its distance to the shot's line (the radius, with the fray), from the first tearable
-// surface to the depth behind it (at least the hole's own radius, so a curved sleeve's rim is whole); around the hole its
+// surface to the depth behind it or to where the body begins (HitResult::ends), at least the hole's own radius, so a curved
+// sleeve's rim is whole; around the hole its
 // albedo darkens over the fringe. Holes add up (the smaller alpha, the darker colour). masks(part) gives the part's image
 // (made on first use). A triangle whose texels or corners lie within the shot's reach is listed in the part's damaged
 // triangles. What it takes grows with the texels under the hole, not with how often a part repeats its texture: each texel
@@ -190,6 +197,33 @@ constexpr float Fine = .03f;
 // or a body in it, which is then what is clothed; remarks in brackets do not count. A skin-named part the physics moves is
 // cloth.
 bool tearableByDefault(std::string_view name, bool physicsMoved);
+// Whether a part is named for hair.
+bool namedHair(std::string_view name);
+
+// What is drawn beneath a hole where the model has nothing (BodyShape), as this computer's player chose.
+enum class Lining : int { Skin = 0, Dark = 1, None = 2 };
+void setLining(Lining);
+Lining lining();
+// A model's own skin: a small patch of the texture of a part named for it, or for the face, in the colour most of that part
+// has. The layer beneath a hole takes its colour there. part -1: the model names neither.
+struct Skin {
+    int part = -1;
+    float u = 0, v = 0, du = 0, dv = 0;   // the patch's middle and half its sides
+    std::array<uint8_t, 3> colour{};      // its colour, when its texture was read (measured)
+    bool measured = false;
+    btVector3 middle{0, 0, 0};            // of the model at rest, and what its length is to the patch's
+    float scale = 0;
+    // Where on the patch a point of the model at rest lies: the model is spread over it, so the layer has directions along
+    // its texture as every surface needs, and all but one colour.
+    std::array<float, 2> at(const btVector3& rest) const;
+};
+// Found on a worker thread; null until then. It asks for the work the first time.
+std::shared_ptr<const Skin> skinOf(const std::shared_ptr<Model>&);
+// Where the textures are (<hash>.png); without it the patch is chosen by the part's triangles alone.
+void setTextureFolder(const fs::path&);
+// The module closes: waits for the work prepare() and skinOf() began, which must not outlast this library.
+void settle();
+void forgetSkins();
 
 // What the renderer needs (immutable, shared with draws on Source's render thread): per damaged part its mask and
 // which of its triangles take it, with a revision of their own: it grows as triangles join and never returns, not for
@@ -200,8 +234,15 @@ struct DrawState {
         uint64_t mask = 0;
         uint64_t revision = 0;
         std::shared_ptr<const std::vector<uint8_t>> triangles; // per triangle of the part: 1 when drawn with the mask
+        // Per triangle of the part, what is drawn beneath it: 0 nothing, Skinned where the clothing is the body, Dark inside
+        // something else that is closed (null: nothing beneath any). It changes with the revision.
+        std::shared_ptr<const std::vector<uint8_t>> beneath;
     };
+    static constexpr uint8_t Skinned = 1, Darkened = 2;
     std::vector<Part> parts;   // by part
+    float inset = 0;           // how far beneath, Source units
+    std::shared_ptr<const Seams> seams;   // the model's, so a layer does not open at a crease
+    uint64_t dark = 0;         // a mask that darkens all it is drawn with, while something is Darkened
     const Part* find(unsigned part) const;
 };
 
@@ -241,6 +282,7 @@ private:
         unsigned grain = 1;              // the mask's texels to a side of one of the image's
         MaskImage image;
         std::shared_ptr<std::vector<uint8_t>> triangles;
+        std::vector<uint8_t> opens;      // per triangle: what it opens onto (Beneath), asked once it is damaged
         uint64_t revision = 0;
     };
     struct Retired { uint64_t mask = 0; std::chrono::steady_clock::time_point at; };
@@ -256,8 +298,15 @@ private:
     std::vector<Shot> shots;           // oldest first
     size_t shotBytes = 0;
     uint64_t lastShot = 0;
+    std::vector<uint8_t> shown;        // the visible parts when the triangles were last asked what they open onto
+    float inset = 0;
+    std::shared_ptr<const Seams> seams;
+    std::shared_ptr<const uint64_t> darkness;   // the mask of DrawState::dark, one for all characters
     std::shared_ptr<const DrawState> state;
     void publish();
+    // Asks what the triangles a shot damaged open onto, those not asked before; all of every part again when other parts
+    // are visible now.
+    void look(const struct InstanceView&, const HitResult&);
     uint64_t remember(HitResult& hit);
     std::string upload(const Part&, const Rect&) const;
     // One shot's search and paint on the drawn mesh, or on the one a PosedTrace holds.
@@ -297,6 +346,10 @@ struct InstanceView {
     std::shared_ptr<const Model> model;
     std::shared_ptr<const RemixCutout> cut;
     std::shared_ptr<const Posing> posing;   // null: shots only on the pose drawn now
+    std::shared_ptr<const BodyShape> body;  // the model at rest; null: every hole shows what is there
+    std::shared_ptr<const Seams> seams;
+    float person = 1;                       // one of a person's units (BodyShape) in Source units: 1 on an ordinary character
+    float turned = 1;                       // -1 where drawing turns the order of a triangle's corners round
 };
 InstanceView view(Instance&, const Options*);
 // A hit on a carrier bone (Earlier's bone, position, direction and back) as the pose drawn now has that bone. The game's

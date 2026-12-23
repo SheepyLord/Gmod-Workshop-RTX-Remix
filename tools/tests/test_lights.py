@@ -59,6 +59,12 @@ class DanceLightTests(unittest.TestCase):
     def test_the_light_is_for_the_framed_or_nearest_dancer_else_what_it_points_at(self):
         self.run_scenario('subject')
 
+    def test_somebody_who_only_stands_there_is_not_burned_white(self):
+        self.run_scenario('bystander')
+
+    def test_no_light_at_the_eyes_while_another_camera_has_the_picture(self):
+        self.run_scenario('another_camera')
+
     def test_aim_at_the_character(self):
         self.run_scenario('aim')
 

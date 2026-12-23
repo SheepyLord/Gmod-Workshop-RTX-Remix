@@ -6,6 +6,38 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dancers stand on the floor (2026-12-22)
+
+- **The feet of a dancing character now stay on the ground by themselves.** A dance is made for one body, and on any
+  other the shoes sank into the floor or hung over it, by another amount in each pose. The MMD animation player now finds
+  the right height for every moment of the dance, for your character's legs, shoes and size. That goes for imported
+  characters, resized ones, NPCs and your own player model. Jumps keep their height, and so do high stages and flights.
+  Characters that sit, kneel or lie are on the floor too.
+- In 107 dances built for 43 imported characters, the soles of a standing dancer are now within half a unit of the floor
+  in 98 % of the frames instead of 70 % (a player is 72 units tall). Garry's Mod's own characters gain more. In the dance
+  that comes with the player, Kleiner's shoes used to be 3 units deep in the floor on average and Alyx's 4, and at times
+  6 and 7.
+- **The slider "Pelvis Z playback offset" never did anything. "Height offset" takes its place, and it works,** also
+  while the dance is playing. Leave it at 0 unless you want a character higher or lower.
+- "Keep the feet on the ground" is on the tool's Build & Playback page and is on by default. Turn it off to have dances as
+  they were. Dances you have already built need no new build.
+  ([ADR 0463](docs/decisions/0463-dances-keep-the-feet-on-the-ground.md).)
+
+### The dance light no longer burns characters white (2026-12-22)
+
+- **With Uniform lighting on, the light of the MMD animation player no longer burns somebody white who only stands there.** It
+  used to mind dancing characters alone. When you looked past an NPC, a ragdoll, another player or an imported character into the
+  distance, it went up to sixteen times its strength for what lay far away. Now it is set for whoever stands nearest in it.
+  Dancers still come first, and with Uniform lighting off nothing changes ([ADR 0462](docs/decisions/0462-the-dance-light-minds-whoever-stands-in-it.md)).
+- The same light now goes dark while another add-on's camera has the picture, as the RTX flashlight does.
+
+### "Recalculate normals for RTX" sits with its siblings (2026-12-22)
+
+- **The switch "Recalculate normals for RTX" moved** from under the import button of External Models to **RTX Remix > Rendering >
+  Model outlines**, beside Imported game PBR, Hide painted shadows and Solid hair. It is about how imported models look under
+  RTX and acts on all of them at once, without a new import. Your setting is kept. Its explanation now stands below it, and
+  the guide's Common problems say when to turn it on.
+
 ### Video memory: camera cuts no longer fill it (2026-12-22)
 
 - **If your game became slower and slower in a long session, or ended with too little video memory, this may have been

@@ -19,8 +19,11 @@ character's last hits kept by the server and painted by a game that sees it late
 user's "Review and merge all items" of 2026-12-21: no setting saved until somebody changes it, nothing running while the
 switch is off, no bullet that stops the game, nails and faces whole
 ([ADR 0453](decisions/0453-bullet-holes-before-anyone-turns-them-on.md)). Merged on
-2026-12-22 with the natives built from both sides' sources. The feature stays off and unannounced until the user has tried
-it.
+2026-12-22 with the natives built from both sides' sources. The user tried it that day, and their two points are answered:
+a hole shows the character's own skin colour where the model has no body under its clothing, and a cut goes twelve units
+deep or as deep as the player sets, ending at the body
+([ADR 0464](decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md), [report](handover/issue41-beneath-report.md)). The
+feature stays off and unannounced until the user's verdict.
 
 **gm_construct's midday sun (2026-12-22).** Found in the review round below: with the Sun higher than 38 degrees no direct
 sunlight reached the ground, and a miniature city hung in the sky. The whole-map drawing of an RTX session took the

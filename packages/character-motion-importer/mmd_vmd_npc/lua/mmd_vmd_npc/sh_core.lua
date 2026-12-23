@@ -143,6 +143,7 @@ MMDVMDNPC.DefaultStartDelay = 2
 -- the minimum delay: the first play after a map load stalls while the built
 -- animation loads, and that stall should fall on the held T-pose.
 MMDVMDNPC.StartTransitionSeconds = 1.5
+-- What lowers a dance when "Keep the feet on the ground" is off (sh_ground.lua).
 MMDVMDNPC.DefaultPelvisZOffset = -2.5
 MMDVMDNPC.DefaultThirdPersonDistance = 120
 MMDVMDNPC.DefaultThirdPersonHeight = 24

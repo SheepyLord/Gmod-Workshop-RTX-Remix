@@ -70,6 +70,8 @@ V.__sub=function(a,b) return Vector(a.x-b.x,a.y-b.y,a.z-b.z) end
 V.__mul=function(a,b) if type(a)=='number' then a,b=b,a end return Vector(a.x*b,a.y*b,a.z*b) end
 COLLISION_GROUP_NONE,COLLISION_GROUP_DEBRIS=0,1
 MOVETYPE_VPHYSICS=6
+MASK_SOLID=1
+function Matrix() return setmetatable({},{__index=function() return noop end}) end
 function Angle(p,y,r) return {p=p or 0,y=y or 0,r=r or 0} end
 function FindMetaTable() return nil end
 function math.Clamp(v,a,b) return math.max(a,math.min(b,v)) end
@@ -109,7 +111,7 @@ local disk={}
 file={Read=function(p) return disk[p] end,Write=function(p,v) disk[p]=v end,Exists=function(p) return disk[p]~=nil end,
  Delete=function(p) disk[p]=nil end,CreateDir=noop,Size=function(p) return disk[p] and #disk[p] or -1 end,Time=function() return 0 end,
  Find=function() return {},{} end}
-util={TableToJSON=function(t) return json.encode(t) end,JSONToTable=function(s) local v=type(s)=='string' and json.decode(s) or nil return type(v)=='table' and v or nil end,
+util={TraceLine=function() return {} end,TableToJSON=function(t) return json.encode(t) end,JSONToTable=function(s) local v=type(s)=='string' and json.decode(s) or nil return type(v)=='table' and v or nil end,
  AddNetworkString=noop,IsValidRagdoll=function(...) return util_IsValidRagdoll(...) end}
 local singleplayer=false
 game={SinglePlayer=function() return singleplayer end}
@@ -223,6 +225,9 @@ local function fresh()
    return ids end,
   NormalizeTravelSettings=function() return 100,100,0 end,BuiltTravel=function() return false end,BuiltPoseCuts=function() return {} end,
   NoteBuiltHeader=noop,ForgetBuiltHeader=noop,MotionPath=function() return nil end,ListMotions=function() return {} end}
+ -- The feet on the ground (ADR 0463): these entities have no bone matrices, so their dances keep the constant height
+ -- (mmd_ground_harness.lua poses a whole body).
+ dofile(folder..'/sh_ground.lua')
  dofile(source)
 end
 fresh()
@@ -617,7 +622,7 @@ elseif scenario=='play_from_frame' then
  M().DebugTargets[attacker]=dancer
  -- As the window sends it: the motion, the options, the settings, the travel settings, then the frame.
  local function request(frame)
-  local values={'m',false,false,false,false, 2,-2.5,'off',20,0.1,0.5,0.5,true,1,16,120,false, 100,100,0}
+  local values={'m',false,false,false,false, 2,'off',20,0.1,0.5,0.5,true,1,16,120,false, 100,100,0}
   if frame then values[#values+1]=frame end
   net.BytesLeft=function() return #reads*4 end
   receive('mmdvmd_play_request',attacker,unpack(values))

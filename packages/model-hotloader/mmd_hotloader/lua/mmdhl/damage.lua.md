@@ -9,7 +9,9 @@ character later, corpses, duplicates and saves,
 [ADR 0451](../../../../../docs/decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md) for the pose
 such a hit is traced in,
 [ADR 0453](../../../../../docs/decisions/0453-bullet-holes-before-anyone-turns-them-on.md) for what the review before the
-merge changed). Shots tear
+merge changed,
+[ADR 0464](../../../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md) for what a hole shows where a
+model has no body and how deep a cut goes). Shots tear
 holes in a character's clothing; RTX Remix draws the holes (runtime patch 0152) while the material and the PBR its albedo
 finds stay as they are. **Off by default and not announced** until the user has tried it. Both realms: the add-on's
 autorun sends it to clients and includes it after [hands.lua](hands.lua.md); [damage_ui.lua](damage_ui.lua.md) holds
@@ -17,7 +19,10 @@ its settings tab and the parts window.
 
 - **Settings:** `D.SETTINGS`, the server's (replicated; the host changes them): `mmdhl_damage` (the switch, 0), who takes
   holes (`_ragdolls`, `_npcs`, `_players`, `_corpses`, each 1) and `_blasts` (1). `D.CLIENT_SETTINGS`, each player's own:
-  `mmdhl_damage_show` (1), `_size` (100 %), `_fray` (25 %), `_through` (1: inner layers cut too), `_parts`
+  `mmdhl_damage_show` (1), `_size` (100 %), `_fray` (25 %), `_through` (1: inner layers cut too), `_depth` (12, 1-40: how far
+  behind the first layer, in units of a person of 70; the natives end a cut at the body), `_beneath` (what shows where a
+  model has no body: 0 its own skin, 1 a dark inside, 2 nothing; told to the natives, `DamageBeneath`, when the switch turns
+  on and at every change, for all holes at once), `_parts`
   (0 clothing and accessories, 1 every part, 2 each character's own choice), `_holes` (64 per character),
   `_resolution` (512 or 1024). **None is archived**: the game would keep every value in `cfg/client.vdf` and
   `cfg/server.vdf`, changed or not, and a later default would never reach whoever ran an earlier one. What somebody changes
@@ -78,8 +83,8 @@ its settings tab and the parts window.
   `DamageHit` the hit on its bone (`options.at`; the natives take the shot from that bone as the pose they draw has it, 12
   units before a bullet's point, 40 before a blast's), a ray from the game's bones for a character that has shown no pose
   yet, and this player's options (radius 0.5 x sqrt(damage / 5) x size, the damage counted up to `D.MOST_DAMAGE`, 180, at
-  least 0.2 and at most 6 units; fray; a fringe of 0.6 x the radius; depth 2 or the first layer only; the mask size; the
-  parts rule, a character's own list from `data/mmd_hotloader/damage_parts/<asset>.json`). It keeps each instance's
+  least 0.2 and at most 6 units; fray; a fringe of 0.6 x the radius; the cut's depth or the first layer only, and a shot
+  traced that much further behind the hit; the mask size; the parts rule, a character's own list from `data/mmd_hotloader/damage_parts/<asset>.json`). It keeps each instance's
   shots that painted texels, by the number `DamageHit` gives them (a hit on skin, or on cloth no setting lets tear, is no
   hole: it neither counts against the limit nor offers a clear); past the limit `DamageRebuild` puts the newest three
   quarters, as they were painted, into new masks at once, and the old masks are collected 0.75 s later. A hit for a

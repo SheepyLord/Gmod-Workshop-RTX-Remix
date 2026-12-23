@@ -374,7 +374,8 @@ local function load_addon(withBuilders)
     include = function(path) return dofile(addonDir .. "/" .. assert(path:match("^mmd_vmd_npc/(.+)$"), path)) end
     assert(loadstring(text:sub(first, last), "@sh_core.lua"))()
     include = function() return nil end
-    -- The dances' music (ADR 0433, ADR 0434), included by the autorun before the menu.
+    -- The feet on the ground (ADR 0463) and the dances' music (ADR 0433, ADR 0434), included by the autorun before the menu.
+    dofile(addonDir .. "/sh_ground.lua")
     dofile(addonDir .. "/cl_music.lua")
     dofile(addonDir .. "/cl_menu.lua")
     assert(isfunction(MMDVMDNPC.BuildMotionManager) and isfunction(MMDVMDNPC.OpenMotionManager), "the Motion Manager")

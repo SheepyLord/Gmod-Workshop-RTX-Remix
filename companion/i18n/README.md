@@ -177,3 +177,7 @@ The main menu's NikNaks note (`menu/niknaks_note.lua`) adds three messages: its 
 (**Hide** and **Don't show again** are the PBR note's). Their translations in all six catalogs are agent-written by
 Claude and not yet human-reviewed; "Workshop" is written as in the PBR note (创意工坊 in zh-CN, 工作坊 in zh-TW, the
 English word elsewhere), and NikNaks and Nak2 stay as they are.
+
+The switch **Recalculate normals for RTX** came to the companion from the Model Hotloader's catalogs on 2026-12-22: its
+label is theirs, its help line and the guide's question and answer are new. All four texts in all six catalogs are
+agent-written by Claude and not yet human-reviewed.

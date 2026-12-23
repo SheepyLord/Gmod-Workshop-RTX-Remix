@@ -27,6 +27,8 @@ D.CLIENT_SETTINGS={
  {'mmdhl_damage_size','100',25,300,'Bullet holes: hole size, percent of the size a hit\'s damage gives'},
  {'mmdhl_damage_fray','25',0,90,'Bullet holes: how ragged a hole\'s edge is, percent'},
  {'mmdhl_damage_through','1',0,1,'Bullet holes: 1 lets a shot tear the clothing under the first layer it hits too'},
+ {'mmdhl_damage_depth','12',1,40,'Bullet holes: how far under the first layer a shot still tears clothing, in units on a character of ordinary size; the body ends it sooner'},
+ {'mmdhl_damage_beneath','0',0,2,'Bullet holes: what shows where a model has no body under its clothing: 0 its own skin, 1 a dark inside, 2 nothing'},
  {'mmdhl_damage_parts','0',0,2,'Bullet holes: which parts tear: 0 clothing and accessories, 1 every part, 2 each character\'s own choice'},
  {'mmdhl_damage_holes','64',8,512,'Bullet holes: holes per character; past it the oldest go'},
  {'mmdhl_damage_resolution','512',512,1024,'Bullet holes: texels across each part\'s hole texture, 512 or 1024'},
@@ -615,6 +617,9 @@ if CLIENT then
  function D.Available() return native~=nil and isfunction(native.DamageHit) and native.DamageAvailable() end
  function D.Showing() return D.Available() and on('mmdhl_damage_show') end
  local function int(name,fallback) local c=GetConVar(name) return c and c:GetInt() or fallback end
+ -- What lies beneath a hole where the model has nothing: the natives draw it, for every character at once.
+ local function beneath() if D.active and native~=nil and isfunction(native.DamageBeneath) then native.DamageBeneath(int('mmdhl_damage_beneath',0)) end end
+ cvars.AddChangeCallback('mmdhl_damage_beneath',beneath,'MMDHL.DamageBeneath')
  local function record(instance,ent)
   local r=made[instance]
   if not r then r={list={},set={},order={},live={},log={}} made[instance]=r end
@@ -647,8 +652,10 @@ if CLIENT then
  function D.Options(ent,hit)
   local size=int('mmdhl_damage_size',100)/100
   local radius=math.Clamp(.5*math.sqrt(math.Clamp(hit.damage,1,D.MOST_DAMAGE)/5)*size,.2,6)
-  local o={radius=radius,fray=int('mmdhl_damage_fray',25)/100,fringe=radius*.6,depth=2,firstPartOnly=not on('mmdhl_damage_through'),
-   maskSize=int('mmdhl_damage_resolution',512)>=1024 and 1024 or 512,seed=hit.seed,length=(D.BACK[hit.kind] or 12)*2+8}
+  -- The shot is traced as far behind the hit as its cut may go.
+  local back,depth=D.BACK[hit.kind] or 12,int('mmdhl_damage_depth',12)
+  local o={radius=radius,fray=int('mmdhl_damage_fray',25)/100,fringe=radius*.6,depth=depth,firstPartOnly=not on('mmdhl_damage_through'),
+   maskSize=int('mmdhl_damage_resolution',512)>=1024 and 1024 or 512,seed=hit.seed,length=back+math.max(back+8,depth+12)}
   local mode=int('mmdhl_damage_parts',0)
   if mode==1 then o.tearable='every'
   elseif mode==2 then
@@ -916,6 +923,7 @@ if CLIENT then
   if active==(D.active==true) then return end
   D.active=active
   if active then
+   beneath()
    timer.Create('MMDHL.Damage',.5,0,watch)
    -- A character that comes back into sight is asked for again.
    hook.Add('NotifyShouldTransmit','MMDHL.Damage',function(ent,transmitting) if transmitting then synced[ent]=nil end end)
@@ -1002,7 +1010,7 @@ if CLIENT then
    if t and (not best or t<best.t) then best={ent=c.ent,instance=c.instance,t=t} end
   end
   if not best then MsgN('mmdhl_damage_shoot: no imported character on this line') record('shoot',util.TableToJSON({hit=false})) return end
-  local options={radius=tonumber(args[1]) or 1,depth=tonumber(args[2]) or 2,fray=tonumber(args[3]) or .25,tearable=args[4]=='every' and 'every' or 'clothing',length=limit+1}
+  local options={radius=tonumber(args[1]) or 1,depth=tonumber(args[2]) or int('mmdhl_damage_depth',12),fray=tonumber(args[3]) or .25,tearable=args[4]=='every' and 'every' or 'clothing',length=limit+1}
   local result,err=native.DamageHit(best.instance,origin,dir,util.TableToJSON(options))
   if not result then MsgN('mmdhl_damage_shoot: '..tostring(err)) return end
   record('shoot',result)

@@ -111,7 +111,8 @@ TOOL.ClientConVar = {
     disable_spine_pelvis_correction = "0",
     disable_jiggle = "0",
     start_delay = "2",
-    pelvis_z_offset = "-2.5",
+    ground_feet = "1",
+    height_offset = "0",
     thirdperson_distance = "120",
     thirdperson_height = "24",
     eye_track = "1",
@@ -1156,7 +1157,9 @@ function TOOL.BuildCPanel(panel)
     end)
 
     add_slider(playbackTab, L("mmd_vmd_npc.ui.start_delay"), "mmd_vmd_npc_start_delay", 2, 20, 1)
-    add_slider(playbackTab, L("mmd_vmd_npc.ui.pelvis_z_offset"), "mmd_vmd_npc_pelvis_z_offset", -16, 16, 1)
+    add_checkbox_with_help(playbackTab, L("mmd_vmd_npc.ui.ground_feet"), "mmd_vmd_npc_ground_feet", L("mmd_vmd_npc.ui.ground_feet_help"))
+    add_slider(playbackTab, L("mmd_vmd_npc.ui.height_offset"), "mmd_vmd_npc_height_offset", -16, 16, 1)
+    playbackTab:Help(L("mmd_vmd_npc.ui.height_offset_help"))
     add_slider(playbackTab, L("mmd_vmd_npc.ui.thirdperson_distance"), "mmd_vmd_npc_thirdperson_distance", 40, 260, 0)
     add_slider(playbackTab, L("mmd_vmd_npc.ui.thirdperson_height"), "mmd_vmd_npc_thirdperson_height", -20, 90, 0)
     add_checkbox_with_help(playbackTab, L("mmd_vmd_npc.ui.keep_flexes"), "mmd_vmd_npc_keep_flexes", L("mmd_vmd_npc.ui.keep_flexes_help"))

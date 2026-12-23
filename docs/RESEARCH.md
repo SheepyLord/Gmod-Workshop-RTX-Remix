@@ -15840,3 +15840,32 @@ the game's 50.66.
   compile `debug.getinfo`, so both run in the interpreter. Measured with
   [`bench_render_guard.py --workload drawing`](../tools/tests/bench_render_guard.py.md), five runs a side and once more in
   the other order (1.36 and 0.35 ms, 1.89 and 0.47 ms, 1.81 and 0.83 ms for a thousand calls).
+
+## What the engine says about bones on the server, for dances (2026-12-22, Claude; [ADR 0463](decisions/0463-dances-keep-the-feet-on-the-ground.md))
+
+Measured in the PoC (public build 27128702) and over 107 motions built in the user's game (read only).
+
+- **`Entity:GetBoneMatrix` works on the server** and gives the pose with autoplay sequences and bone manipulations, the
+  same as on the client. It may be up to 0.1 s old: `SetupBones` and `InvalidateBoneCache` do not exist there. In the tick in
+  which a dancing NPC was put back into its reference pose the bones were still the dance's.
+- **`ManipulateBonePosition` on the pelvis is in the entity's own frame** (z up), and `SetModelScale` scales it: 10 units
+  raise a character of scale 1.3 by 13.
+- **Where models have their soles in the reference pose:** Model Hotloader NPC and player models 2.4 units over the origin
+  (`actorOrigin` in the rig; the foot's shape ends 0.21 over that, median of 286 characters). Valve's stand on it: Kleiner
+  +0.04, a citizen woman -0.17, a man -0.09, a Combine soldier -0.12. Alyx has no reference sequence, only `ragdoll`, whose
+  toes are 1.07 lower than in her mesh's bind pose: -1.06.
+- **Hitboxes do not tell where the sole is.** The lowest corner of the toe's box is 1.05 over the ground for the citizen
+  woman and 1.4 under it for the soldier.
+- **An NPC's origin need not be on the floor.** Spawned from Lua on a traced floor, one of three stood 2.06 units in
+  gm_construct's plaza, and others hung 0.1 and 1 over it.
+- **`util.GetModelMeshes` also works on the server** (4.4 ms for 3,393 vertices). In its second table a bone's `matrix`
+  takes a point of the model into the bone's frame. Reading the vertices that follow the feet from the `.vvd` in Lua takes
+  about 1 ms for 9,500 vertices without the tables.
+- **How far soles are off when a dance is played on another body:** 0.43 units on average with the constant of 2.5 and
+  1.10 in 5 % of the frames on imported characters (pelvis 37 to 48 units high). In the bundled dance it puts Kleiner 2.9
+  units too low (5 to 95 % of the frames: 2.2 to 4.6) and Alyx 4.1 (3.3 to 5.8).
+- **Bodies of 286 imported characters,** scaled to a pelvis 42.6 units over the soles, median (5 to 95 %): the ankle is
+  4.8 high (3.3 to 6.4), the shoe goes 1.8 behind it and 5.8 before it, the knee's front is 1.5 from its joint, the
+  underside of the hips 2.95, the back 3.4, the pelvis' back 4.6, a hand is 1.6 thick.
+- **While a dancer kneels** (a knee under 3 units), the lowest point of its feet is 1.2 units or more in the floor in a
+  quarter of the frames and 6.7 or more in a tenth, before any correction (18 dances).

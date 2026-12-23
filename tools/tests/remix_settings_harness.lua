@@ -194,13 +194,19 @@ elseif scenario == "rendering_pages" then
     before = #writes
     local archived = {}
     for name, value in pairs(archive) do archived[name] = value end
-    -- Model outlines: its four settings, no eye-white control.
+    -- Model outlines: its five settings, each with its help line, and no eye-white control. The fifth, Recalculate
+    -- normals for RTX, sat in the Model Hotloader's window until the user's request of 2026-12-22.
     local names = {}
-    for _, control in ipairs(page("nativeloader_model_layers")) do
-        if control[1] ~= "help" then names[#names + 1] = control[1] .. ":" .. tostring(control[3]) end
+    local outline_controls = page("nativeloader_model_layers")
+    for i, control in ipairs(outline_controls) do
+        if control[1] ~= "help" then
+            names[#names + 1] = control[1] .. ":" .. tostring(control[3])
+            assert(outline_controls[i + 1] and outline_controls[i + 1][1] == "help", control[2] .. " has no help line")
+        end
     end
     assert(table.concat(names, " ") == "box:nativeloader_ignore_outlines box:rtx_topbr_game_maps "
-        .. "box:nativeloader_hide_painted_shadows box:nativeloader_solid_hair", "Model outlines: " .. table.concat(names, " "))
+        .. "box:nativeloader_hide_painted_shadows box:nativeloader_solid_hair box:nativeloader_imported_model_normals",
+        "Model outlines: " .. table.concat(names, " "))
     -- Eye whites: the switch, the brightness slider and the chooser's button, in that order, each with its help.
     local eye = page("nativeloader_eye_white_settings")
     assert(#eye == 5, "Eye whites holds " .. #eye .. " controls")

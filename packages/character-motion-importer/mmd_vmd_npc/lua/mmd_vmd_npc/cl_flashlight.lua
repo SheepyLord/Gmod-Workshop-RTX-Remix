@@ -78,6 +78,7 @@ local UNIFORM_FALL, UNIFORM_RISE = 0.03, 0.12
 -- linear attenuation); a Remix sphere light with the square of the distance.
 local PROJECTED_FALLOFF, PROJECTED_NEAR = 1, 100
 local SCAN_INTERVAL = 0.25 -- seconds between looks for dancing characters in the beam
+local BYSTANDERS = 12 -- of the others in the beam a look asks so many, the nearest, for a free view
 local TRACE_RING = 6 -- directions around the axis when no character is in the beam
 local TRACE_WEIGHTS = { 2, 1, 1, 1, 1, 1, 1 }
 -- The rim light sits this far behind and above the character's chest, as the camera
@@ -200,6 +201,9 @@ local function resolve_view()
     if convar_bool("mmd_vmd_npc_flashlight_follow_eye", true) then
         local ply = LocalPlayer()
         if IsValid(ply) then
+            -- Another camera has the picture: a light at the player's eyes would stand in it. The same question the RTX
+            -- fixes' flashlight asks.
+            if hook.Run and hook.Run("RTXFlashlightHidden", ply) == true then return nil end
             return ply:EyePos(), ply:EyeAngles()
         end
     end
@@ -293,19 +297,47 @@ local function nearest_on_segment(a, b, origin, dir)
     return a + u * math.Clamp(s, 0, 1)
 end
 
--- Dancing characters this client knows of, and those a periodic look into the beam found.
-local scanned, scanAt = {}, -math.huge
+-- Somebody the light can fall on who does not dance: an NPC, a NextBot, a body, another player.
+local function somebody(ent)
+    if not IsValid(ent) or ent == LocalPlayer() or (ent.IsDormant and ent:IsDormant()) then return false end
+    return (ent.IsNPC and ent:IsNPC()) or (ent.IsNextBot and ent:IsNextBot()) or (ent.IsPlayer and ent:IsPlayer())
+        or (ent.IsRagdoll and ent:IsRagdoll()) or false
+end
+
+-- Dancing characters this client knows of, and those a periodic look into the beam found. The same look finds whoever
+-- else is in it (bystanders), as far as no wall stands between them and the camera.
+local scanned, bystanders, scanAt = {}, {}, -math.huge
+local _sight = { mask = MASK_OPAQUE, output = {} }
+
+-- The nearest of them whom the player can see.
+local function in_sight(others)
+    table.sort(others, function(a, b) return a.far < b.far end)
+    local seen = {}
+    _sight.start = LocalPlayer():EyePos()
+    for i = 1, math.min(#others, BYSTANDERS) do
+        _sight.endpos = body_of(others[i].ent).head
+        util.TraceLine(_sight)
+        if not _sight.output.Hit then seen[#seen + 1] = others[i].ent end
+    end
+    return seen
+end
 
 local function candidates(origin, dir, coneCos, reach)
     local now = RealTime()
     if now - scanAt >= SCAN_INTERVAL then
         scanAt = now
         scanned = {}
+        local others = {}
         if ents and ents.FindInCone then
             for _, ent in ipairs(ents.FindInCone(origin, dir, reach, coneCos) or {}) do
-                if dancing(ent) then scanned[#scanned + 1] = ent end
+                if dancing(ent) then
+                    scanned[#scanned + 1] = ent
+                elseif somebody(ent) then
+                    others[#others + 1] = { ent = ent, far = ent:GetPos():DistToSqr(origin) }
+                end
             end
         end
+        bystanders = in_sight(others)
     end
     local list, seen = {}, {}
     local function add(ent)
@@ -340,6 +372,22 @@ local function find_subject(origin, dir, fov, reach)
                 local c = to:Dot(dir) / d
                 if c > bestCos then best, bestCos = body, c end
             end
+        end
+    end
+    return best
+end
+
+-- With nobody dancing in the beam the light brightens for what its axis points at. Whoever stands nearer than that,
+-- anywhere in its cone, would be burned white by it: how far the nearest of them is.
+local function nearest_bystander(origin, dir, fov, reach)
+    local coneCos = math.cos(math.rad(math.min(89, fov * 0.5)))
+    local best
+    for _, ent in ipairs(bystanders) do
+        if somebody(ent) then
+            local body = body_of(ent)
+            local to = nearest_on_segment(body.feet, body.head, origin, dir) - origin
+            local d = to:Length()
+            if d > 1 and d <= reach and to:Dot(dir) / d >= coneCos and (not best or d < best) then best = d end
         end
     end
     return best
@@ -385,7 +433,7 @@ local function measure_beam(cameraPos, origin, dir, fov, falloff, near, reach)
 end
 
 -- Uniform lighting's gain this frame: from the distance to where the light's axis passes
--- the character's body, or to what the light points at; eased, and set at once when the
+-- the character's body, or to what the light points at or somebody nearer in its cone; eased, and set at once when the
 -- view jumps (a camera cut) or the character changes. Nothing to measure: it holds.
 local function uniform_gain(subject, cameraPos, origin, dir, fov, falloff, near, reach)
     local reference = math.max(1, convar_number("mmd_vmd_npc_flashlight_uniform_distance", 150))
@@ -396,6 +444,8 @@ local function uniform_gain(subject, cameraPos, origin, dir, fov, falloff, near,
         distance = origin:Distance(nearest_on_segment(subject.feet, subject.head, origin, dir))
     else
         distance = measure_beam(cameraPos, origin, dir, fov, falloff, near, reach)
+        local close = nearest_bystander(origin, dir, fov, reach)
+        if close and (not distance or close < distance) then distance = close end
     end
     local s = uniform
     local who = subject and subject.ent or false

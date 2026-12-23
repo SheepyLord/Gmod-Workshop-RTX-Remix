@@ -7,6 +7,22 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · The user's four points of the evening**, on `bullet-lining` and `feet-on-ground`, both in
+  `int1222`:
+  - The MMD player's dance light burned characters white who only stood in it
+    ([ADR 0462](../decisions/0462-the-dance-light-minds-whoever-stands-in-it.md)).
+  - Dances keep the feet on the ground, and **Height offset** works where the old pelvis slider did nothing
+    ([ADR 0463](../decisions/0463-dances-keep-the-feet-on-the-ground.md), which holds its measurements and its game check).
+  - Bullet holes, still off and unannounced: the character's own skin where a model has no body under its clothing, and a
+    cut that goes as deep as the player sets and ends at the body
+    ([ADR 0464](../decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md), [report](issue41-beneath-report.md)).
+  - **Recalculate normals for RTX** left the Model Hotloader's window for RTX Remix > Rendering > Model outlines, the place of
+    the other settings of how imported models look under RTX.
+
+  **Next:** the user's verdict on the holes. The player's standalone Workshop item has neither the light nor the feet. The
+  Character Director is halted on the user's word of this day ("it is not ready to be delivered yet"): nothing of it is on
+  `main`, and nothing is to be done on it, nor on the graphics card lost once at its first start, until they say so.
+
 - **2026-12-22 · Claude · The fourth upload of the day**, one commit, `0793e706c`: the three entries below (video memory at
   camera cuts, a character's pictures before it, the render guard's look-up) and why evenings on gm_construct are clearer
   ([RESEARCH](../RESEARCH.md#the-whole-map-drawing-the-engines-areas-and-the-3d-skyboxs-room)). Checks: 3,404 Python tests, no

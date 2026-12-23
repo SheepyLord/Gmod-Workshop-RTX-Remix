@@ -4,6 +4,7 @@ MMDVMDNPC = MMDVMDNPC or {}
 
 if SERVER then
     AddCSLuaFile("mmd_vmd_npc/sh_core.lua")
+    AddCSLuaFile("mmd_vmd_npc/sh_ground.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_radial.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_camera.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_music.lua")
@@ -69,9 +70,11 @@ if SERVER then
     util.AddNetworkString("mmdvmd_camera_stop")
     util.AddNetworkString("mmdvmd_camera_sync")
     util.AddNetworkString("mmdvmd_camera_debug_request")
+    util.AddNetworkString("mmdvmd_ground")
 end
 
 include("mmd_vmd_npc/sh_core.lua")
+include("mmd_vmd_npc/sh_ground.lua")
 
 if SERVER then
     include("mmd_vmd_npc/sv_cache.lua")

@@ -647,6 +647,7 @@ lua/mmd_vmd_npc/i18n/ru.lua
 lua/mmd_vmd_npc/i18n/zh-tw.lua
 lua/mmd_vmd_npc/i18n/zh.lua
 lua/mmd_vmd_npc/sh_core.lua
+lua/mmd_vmd_npc/sh_ground.lua
 lua/mmd_vmd_npc/sv_cache.lua
 lua/mmd_vmd_npc/sv_commands.lua
 lua/mmd_vmd_npc/sv_skeletons.lua

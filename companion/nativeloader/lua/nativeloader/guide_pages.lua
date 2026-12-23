@@ -349,6 +349,8 @@ local PAGES = {
         { "p", N("Imported game PBR, in Rendering > Model outlines, and Steady eye whites for imported characters, in Rendering > Eye whites, should be ticked. Characters explains both.") },
         { "q", N("An imported character has a dark band over its eyes, or holes in its hair.") },
         { "p", N("Check Rendering > Model outlines: Hide painted shadows and Solid hair should be ticked. Characters explains both.") },
+        { "q", N("An imported character or prop looks too dark, blotchy or faceted.") },
+        { "p", N("Tick Recalculate normals for RTX, in Rendering > Model outlines.") },
         { "q", N("The first spawn of a character takes a few seconds.") },
         { "p", N("That is expected: a character is loaded the first time you use it in a game.") },
         { "h", N("Files to look at"), id = "files" },

@@ -29,7 +29,14 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 
   **Next:** the user's verdict on the holes. The player's standalone Workshop item has neither the light nor the feet. The
   Character Director is halted on the user's word of this day ("it is not ready to be delivered yet"): nothing of it is on
-  `main`, and nothing is to be done on it, nor on the graphics card lost once at its first start, until they say so.
+  `main`, and nothing is to be done on it until they say so. It was taken out of their game on 2026-12-23.
+
+  **Open: the graphics card lost at the first start of a renderer that is new in a game** (seen in the user's game on
+  2026-12-22 with the preview's renderer and on 2026-12-23 with the published one, runtime 0153, so it is not the preview's).
+  Both times `VK_ERROR_DEVICE_LOST` came one frame after the first path-traced one, in which the radiance cache's network was
+  loaded and frame generation began, and the driver (621.24, an RTX 5090) wrote `SKEDCHECK05_LOCAL_MEMORY_TOTAL_SIZE failed`.
+  Every later start lived, and so did nine first starts in test copies with the user's renderer settings. Not reproduced, the
+  cause not proven; the user had put the search on hold on 2026-12-22, so ask before taking it up.
 
 - **2026-12-22 · Claude · The fourth upload of the day**, one commit, `0793e706c`: the three entries below (video memory at
   camera cuts, a character's pictures before it, the render guard's look-up) and why evenings on gm_construct are clearer

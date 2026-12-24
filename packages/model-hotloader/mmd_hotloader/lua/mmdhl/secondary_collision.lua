@@ -143,6 +143,11 @@ if SERVER then
  local localDemand=true
  net.Receive('mmdhl_scene_active',function(_,ply) if game.SinglePlayer() then localDemand=net.ReadBool() end end)
  local active=false
+ local spareClassified,spareSize=nil,0
+ local function clearScene()
+  native.CaptureSecondaryScene()
+  active=false spareClassified,spareSize=nil,0
+ end
  local function physicsBodies(ent)
   local count=ent:GetPhysicsObjectCount()
   if count==0 then ent.MMDSceneBodies=nil return end
@@ -160,16 +165,19 @@ if SERVER then
  -- entity until one has registered. Objects outside every region are not
  -- captured, so their entities need no classification; a busy map is no
  -- longer scanned whole each tick. 64 units cover motion until the next tick.
- local function nearbyEntities()
+ local function classifyNearby(classify)
   local regions=native.SceneInterest and native.SceneInterest()
-  if not regions or #regions<6 then return ents.GetAll() end
-  local out,seen={},{}
+  if not regions or #regions<6 then
+   for _,ent in ipairs(ents.GetAll()) do classify(ent) end
+   return
+  end
+  -- The classifier already deduplicates players, so it can handle overlapping
+  -- boxes too. Do not build a second set and a copy of their union every tick.
   for i=1,#regions-5,6 do
    for _,ent in ipairs(ents.FindInBox(Vector(regions[i]-64,regions[i+1]-64,regions[i+2]-64),Vector(regions[i+3]+64,regions[i+4]+64,regions[i+5]+64))) do
-    if not seen[ent] then seen[ent]=true out[#out+1]=ent end
+    classify(ent)
    end
   end
-  return out
  end
  -- Collision shapes the native capture left out because VPhysics could no longer read them (ADR 0337): one
  -- console line for each entity, once a map, so the add-on that leaves such shapes behind can be named.
@@ -198,8 +206,9 @@ if SERVER then
   -- A failed capture (the game's physics library refused by the binary's own checks) turned
   -- contacts off below; asking again every tick would only repeat its error and notice.
   if mmdhl.sceneError then return end
-  if game.SinglePlayer() and not localDemand then
-   if active then native.CaptureSecondaryScene() active=false end
+  local single=game.SinglePlayer()
+  if single and not localDemand then
+   if active then clearScene() end
    mmdhl.sceneDiagnostics={active=false,captureMs=0,objects=0} return
   end
   captures=captures+1
@@ -214,14 +223,18 @@ if SERVER then
    wanted=true
    local bodies=physicsBodies(ent) if bodies then owners[ent:EntIndex()]=bodies end
   end
-  if not wanted then if active then native.CaptureSecondaryScene() active=false end return end
+  if not wanted then if active then clearScene() end return end
   -- Classify on the engine thread. Living players' and NPCs' bodies are tagged
   -- for the characters that collide with them; a native module before 2.2
   -- cannot tag them, so they are left out. Dead ragdolls are objects.
   local tagged=native.SetSecondaryCollisionFlags~=nil
-  local excluded,players,npcs={},{},{} local living,hiddenCount=0,0 local classified={}
+  local excluded,players,npcs={},{},{} local living,hiddenCount=0,0
+  -- Keep the set's storage, never the entities. A nested tick or an error during
+  -- classification leaves no half-filled set for the next tick to inherit.
+  local classified,size,peak=spareClassified or {},0,spareSize
+  spareClassified,spareSize=nil,0
   local function classify(ent)
-   if classified[ent] then return end classified[ent]=true
+   if classified[ent] then return end classified[ent]=true size=size+1
    -- Bodies another add-on moves with a character's bones (the motion importer's dancing NPCs
    -- collide through bone followers): hair and clothing already collide with the body itself.
    -- And bodies of entities nobody can see (hidden above).
@@ -235,37 +248,50 @@ if SERVER then
    end
    -- In a listen-server process, VPhysics already publishes exact transforms.
    -- Remote clients also need an entity/bone owner for other moving objects.
-   local livingActor=(ent:IsPlayer() and ent:Alive()) or ((ent:IsNPC() or ent:IsNextBot()) and ent:Health()>0)
+   local isPlayer=ent:IsPlayer()
+   local livingActor=(isPlayer and ent:Alive()) or ((ent:IsNPC() or ent:IsNextBot()) and ent:Health()>0)
    -- Exclusion is required in single-player too, including stock actors that
    -- never appear in the MMD entity list.
-   local bodies=(livingActor or not game.SinglePlayer()) and physicsBodies(ent) or owners[ent:EntIndex()]
-   if bodies then owners[ent:EntIndex()]=bodies end
+   -- In single player the list above already holds every character's bodies.
+   -- Ordinary objects need neither a network owner nor an entity index.
+   if single and not livingActor then return end
+   local index=ent:EntIndex()
+   local bodies=physicsBodies(ent) or owners[index]
+   if bodies then owners[index]=bodies end
    if livingActor then
-    living=living+1 local list=not tagged and excluded or ent:IsPlayer() and players or npcs
+    living=living+1 local list=not tagged and excluded or isPlayer and players or npcs
     for _,body in pairs(bodies or {}) do if IsValid(body) then list[#list+1]=body end end
    end
   end
   -- Players are few and can outrun the region margin (noclip, vehicles, falls).
   for _,ent in ipairs(player.GetAll()) do classify(ent) end
-  for _,ent in ipairs(nearbyEntities()) do classify(ent) end
-  active=true local value,err=native.CaptureSecondaryScene(owners,CurTime(),excluded,players,npcs)
+  classifyNearby(classify)
+  -- The first tick can see the whole map. Clearing a table still visits its empty
+  -- buckets, so discard a large set when the next capture needs little of it.
+  if peak<=math.max(128,size*4) then
+   for ent in pairs(classified) do classified[ent]=nil end
+   spareClassified,spareSize=classified,math.max(peak,size)
+  end
+  -- The report is for whoever looks for a fault, so it is asked for once a second. Newer natives write it only then, or when
+  -- they left a shape out; older ones write it at every capture, and reading it took as long as a third of the capture.
+  local due=CurTime()>=nextReport or CurTime()<nextReport-1 or not mmdhl.sceneDiagnostics
+  active=true local value,err=native.CaptureSecondaryScene(owners,CurTime(),excluded,players,npcs,due)
   if err then
    mmdhl.sceneError=err ErrorNoHalt('[Model Hotloader scene] '..err..'\n')
    file.CreateDir('mmd_hotloader/diagnostics') file.Write('mmd_hotloader/diagnostics/secondary-scene-'..os.time()..'.json',util.TableToJSON({error=err,map=game.GetMap(),scene=mmdhl.sceneDiagnostics,time=CurTime()},true))
    net.Start('mmdhl_notice') net.WriteString(L('secondary.error.contacts_disabled',{reason=err})) net.Broadcast()
    for _,ent in ipairs(mmdhl.Entities()) do mmdhl.SetCollisionFlags(ent,Collide.character) end
   else
-   -- The report is for whoever looks for a fault, and reading it took as long as a third of the capture itself. So it is
-   -- read once a second, and at once when the natives say that they left a shape out.
-   local left=value:find('"unsupported":[{',1,true)
-   if left or CurTime()>=nextReport or CurTime()<nextReport-1 or not mmdhl.sceneDiagnostics then
-    nextReport=CurTime()+1 mmdhl.sceneDiagnostics=mmdhl.Decode(value)
+   local report=isstring(value) and value or nil
+   local left=report and report:find('"unsupported":[{',1,true)
+   if report and (left or due) then
+    nextReport=CurTime()+1 mmdhl.sceneDiagnostics=mmdhl.Decode(report)
    end
    mmdhl.sceneDiagnostics.livingEntities=living mmdhl.sceneDiagnostics.hiddenEntities=hiddenCount
    if left and type(mmdhl.sceneDiagnostics.unsupported)=='table' then reportUnsupported(mmdhl.sceneDiagnostics.unsupported) end
   end
  end)
- hook.Add('PostCleanupMap','MMDHL.SecondarySceneCleanup',function() native.CaptureSecondaryScene() active=false end)
+ hook.Add('PostCleanupMap','MMDHL.SecondarySceneCleanup',clearScene)
 end
 if CLIENT then
  local nextCheck=0 local wasActive

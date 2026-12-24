@@ -197,7 +197,7 @@ function Ground.NewBody(rest, animated, shape)
             end
         end
         local n = body.joints + 1
-        body.joints, body.bone[n], body.parent[n], body.slot[n] = n, bone, up or 0, n
+        body.joints, body.bone[n], body.parent[n], body.slot[n] = n, bone, up or 0, (n - 1) * 7 + 1
         local at = (n - 1) * 12
         for k = 1, 9 do body.rest[at + k] = rel[k] end
         body.rest[at + 10], body.rest[at + 11], body.rest[at + 12] = ox, oy, oz
@@ -339,19 +339,19 @@ end
 -- The height of one frame.
 -- ---------------------------------------------------------------------------
 
--- Poses the joints first..last from one built frame's bones ({bone, p, y, r, x, y, z} each). Only heights are wanted, so
--- each joint keeps one row of its rotation: how much each of its axes points up.
+-- Poses the joints first..last from one built frame's bones (seven numbers each: bone, p, y, r, x, y, z). Only heights are
+-- wanted, so each joint keeps one row of its rotation: how much each of its axes points up.
 local function pose(body, bones, first, last)
     local bone, parent, slot, rest = body.bone, body.parent, body.slot, body.rest
     local ax, ay, az, height = body.ax, body.ay, body.az, body.height
     for j = first, last do
         local id, up, at = bone[j], parent[j], (j - 1) * 12
-        local packet = bones[slot[j]]
-        if not packet or packet[1] ~= id then
+        local packet = slot[j] -- where its seven numbers begin
+        if bones[packet] ~= id then
             packet = nil
-            for k = 1, #bones do
-                if bones[k][1] == id then
-                    packet, slot[j] = bones[k], k
+            for k = 1, #bones, 7 do
+                if bones[k] == id then
+                    packet, slot[j] = k, k
                     break
                 end
             end
@@ -359,13 +359,13 @@ local function pose(body, bones, first, last)
         local vx, vy, vz, z = 0, 0, 1, 0
         if up > 0 then vx, vy, vz, z = ax[up], ay[up], az[up], height[up] end
         local ox, oy, oz = rest[at + 10], rest[at + 11], rest[at + 12]
-        if packet then ox, oy, oz = ox + (packet[5] or 0), oy + (packet[6] or 0), oz + (packet[7] or 0) end
+        if packet then ox, oy, oz = ox + bones[packet + 4], oy + bones[packet + 5], oz + bones[packet + 6] end
         height[j] = z + vx * ox + vy * oy + vz * oz
         local u1 = vx * rest[at + 1] + vy * rest[at + 4] + vz * rest[at + 7]
         local u2 = vx * rest[at + 2] + vy * rest[at + 5] + vz * rest[at + 8]
         local u3 = vx * rest[at + 3] + vy * rest[at + 6] + vz * rest[at + 9]
         if packet then
-            local p, y, r = (packet[2] or 0) * RAD, (packet[3] or 0) * RAD, (packet[4] or 0) * RAD
+            local p, y, r = bones[packet + 1] * RAD, bones[packet + 2] * RAD, bones[packet + 3] * RAD
             local sp, cp, sy, cy, sr, cr = sin(p), cos(p), sin(y), cos(y), sin(r), cos(r)
             local a, b = u1 * cy + u2 * sy, u2 * cy - u1 * sy
             local c = a * sp + u3 * cp
@@ -517,10 +517,8 @@ end
 
 -- body: the dancer's (Ground.NewBody). rest: the skeleton it was made from.
 function Ground.NewJob(built, body, rest, pelvisBone)
-    local job = { frames = built.frames or {}, body = body, fps = built.fps, heights = {}, motion = {}, done = 0, starts = {} }
+    local job = { built = built, pelvisBone = pelvisBone, frames = built.frames or {}, body = body, fps = built.fps, heights = {}, motion = {}, done = 0 }
     job.motionBody = Ground.NewBody(Ground.MotionRest(rest, body.size), body.animated, { sole = 0 }) or body
-    local first = floor(tonumber(built.frame_start) or 0)
-    for frame in pairs(MMDVMDNPC.BuiltPoseCuts(built, pelvisBone)) do job.starts[frame - first + 1] = true end
     return job
 end
 
@@ -538,7 +536,11 @@ function Ground.RunJob(job, seconds)
         job.done = last
         if last < n and SysTime() >= stop then return false end
     end
-    job.offsets = Ground.Correction(heights, motion, job.starts, job.fps, job.motionBody.size)
+    -- A built file whose frames are still being read (sv_cache.lua): the ones there are done, and the rest come.
+    if MMDVMDNPC.BuiltLoaders and MMDVMDNPC.BuiltLoaders[job.built] then return false end
+    local starts, first = {}, floor(tonumber(job.built.frame_start) or 0)
+    for frame in pairs(MMDVMDNPC.BuiltPoseCuts(job.built, job.pelvisBone)) do starts[frame - first + 1] = true end
+    job.offsets = Ground.Correction(heights, motion, starts, job.fps, job.motionBody.size)
     return true
 end
 
@@ -862,7 +864,8 @@ local function read_body(state)
     for _, b in pairs(rest.bones) do b.z = b.z - (ground.held or 0) end
     local animated = {}
     local first = istable(built.frames) and built.frames[1] or nil
-    for _, packet in ipairs(istable(first) and first.bones or {}) do animated[tonumber(packet[1]) or -1] = true end
+    local bones = istable(first) and first.bones or {}
+    for k = 1, #bones, 7 do animated[bones[k]] = true end
     local body = Ground.NewBody(rest, animated, Ground.PlaceFeet(Ground.Shape(rest), rest))
     if not body or ground.body and ground.body.key == body.key then return false end
     ground.body, ground.rest, ground.base = body, rest, -body.sole + (ground.gap or 0) / rest.scale
@@ -899,10 +902,12 @@ function Ground.BlendOffset(ground, ply, frame, index, weight, now)
     local body, bones = ground and ground.body, istable(frame) and frame.bones or {}
     if not feet or not body or not ground.base then return rest + (whole - rest) * weight end
     local between = {}
-    for _, packet in ipairs(bones) do
-        if body.turns[packet[1]] then
-            local p, y, r = MMDVMDNPC.PartialRotation(packet[2] or 0, packet[3] or 0, packet[4] or 0, weight)
-            between[#between + 1] = { packet[1], p, y, r, (packet[5] or 0) * weight, (packet[6] or 0) * weight, (packet[7] or 0) * weight }
+    for k = 1, #bones, 7 do
+        if body.turns[bones[k]] then
+            local n = #between
+            local p, y, r = MMDVMDNPC.PartialRotation(bones[k + 1], bones[k + 2], bones[k + 3], weight)
+            between[n + 1], between[n + 2], between[n + 3], between[n + 4] = bones[k], p, y, r
+            between[n + 5], between[n + 6], between[n + 7] = bones[k + 4] * weight, bones[k + 5] * weight, bones[k + 6] * weight
         end
     end
     -- As high over the floor as the frame is in the end, by its share.
@@ -946,7 +951,10 @@ function Ground.Think()
     for _, state in ipairs(item.result.waiting) do
         if (tonumber(state.delayUntil) or 0) - now < (MMDVMDNPC.StartTransitionSeconds or 0) then late = true end
     end
-    local ok, finished = pcall(Ground.RunJob, item.work, late and 0.008 or 0.004)
+    local seconds = MMDVMDNPC.WorkSeconds(late and 0.8 or 0.35, late and 0.012 or 0.006)
+    if not seconds then return end
+    local ok, finished = pcall(Ground.RunJob, item.work, seconds)
+    MMDVMDNPC.WorkDone()
     if ok and not finished then return end
     table.remove(queue, 1)
     local result = item.result

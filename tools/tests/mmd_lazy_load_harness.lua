@@ -154,6 +154,21 @@ local function loadRealm()
  mmdhl.BindEntity=function() return true end
 end
 loadRealm()
+-- Another start of the game or another map: every Lua file from nothing, the engine's own functions back, on this disk.
+local function restart()
+ for k in pairs(precache) do precache[k]=nil end for k in pairs(visible) do visible[k]=nil end
+ for k in pairs(hooks) do hooks[k]=nil end for k in pairs(named) do named[k]=nil end
+ lists={} players={} hands={} created={}
+ E.SetModel,util.PrecacheModel,util.IsValidModel=engine.SetModel,engine.PrecacheModel,engine.IsValidModel
+ mmdhl={native=mmdhl.native,L=mmdhl.L,Localize=mmdhl.Localize,Decode=mmdhl.Decode,I18n=mmdhl.I18n}
+ mmdhl.CacheSize=function(p) return file.Size('mmd_hotloader/'..p) end -- (newer natives tell a file's size)
+ dofile(selected) loadRealm()
+end
+-- Each rig.json decoded, and how many whole manifests the Hotloader holds on to.
+local decodes=0
+do local decode=util.JSONToTable util.JSONToTable=function(v) if istable(v) and v.key and v.generator then decodes=decodes+1 end return decode(v) end end
+local function held() collectgarbage() collectgarbage() return table.Count(mmdhl.rigs),table.Count(mmdhl.rigsByModel) end
+local RigIndex='mmd_hotloader/rig_index.json'
 local function precached(model) return precache[model]==true end
 local function mounted(model) return visible[model]==true end
 local function restore() hooks.InitPostEntity['MMDHL.RestorePublishedActors']() end
@@ -316,6 +331,7 @@ elseif scenario=='server_map_change' then
  ents.Create('npc_combine_s'):SetModel(npcs[4].model) tick()
  -- A new map: a new Lua state with the engine's own functions, the precache table and mounts
  -- gone; the use is on disk.
+ clock=clock+30
  for k in pairs(precache) do precache[k]=nil end for k in pairs(visible) do visible[k]=nil end
  lists={} players={} hands={}
  local saved=disk['mmd_hotloader/recent.json']
@@ -330,6 +346,29 @@ elseif scenario=='server_map_change' then
  assert(entry(npcs[3]).lazy,'budget of one exceeded')
  -- And a published entry still spawns on the new map.
  local npc=ents.Create('npc_citizen') npc:SetModel(npcs[1].model) assert(precached(npcs[1].model))
+elseif scenario=='server_one_look' then
+ -- One look a frame for what is mounted, and never at an old answer.
+ local looks,look=0,file.Exists file.Exists=function(path,where) if where=='GAME' then looks=looks+1 end return look(path,where) end
+ local path,model='data/mmd_hotloader/rigs/'..npcs[1].key..'/carrier.gma',npcs[1].model
+ assert(mmdhl.MountPackage(path,model)) eq(#mounts,1,'not mounted') looks=0
+ for _=1,9 do assert(mmdhl.MountPackage(path,model) and mmdhl.MountPackage(path)) end eq(looks,0,'looked again in one frame')
+ clock=clock+.015 for _=1,9 do assert(mmdhl.MountPackage(path,model)) end eq(looks,1,'looks in the next frame') eq(#mounts,1)
+ visible[model]=nil clock=clock+.015 assert(mmdhl.MountPackage(path,model)) eq(#mounts,2,'a mount that went is not made again')
+ -- What was not there is looked for again: it can come in the same frame.
+ local other=npcs[2] local gma='data/mmd_hotloader/rigs/'..other.key..'/carrier.gma' carrierModels[gma]='models/other.mdl'
+ eq(mmdhl.MountPackage(gma,other.model),false,'an archive without the model') carrierModels[gma]=other.model
+ assert(mmdhl.MountPackage(gma,other.model),'a missing file was remembered') file.Exists=look
+elseif scenario=='server_held_manifest' then
+ -- The natives give a manifest as text. One that this realm holds is not decoded again; any other is, by the game.
+ local r=npcs[1] local decoded=0 local decode=util.JSONToTable util.JSONToTable=function(text) decoded=decoded+1 return {key=text:match('"key":"(%x+)"'),text=text} end
+ local function text(key) return '{"asset":"'..r.asset..'","key":"'..key..'","mass":70.5}' end
+ local first=mmdhl.DecodeRig(text(r.key)) eq(decoded,1,'not decoded') eq(first.key,r.key)
+ assert(mmdhl.RememberRig(r)) local held=mmdhl.DecodeRig(text(r.key)) eq(decoded,1,'decoded though it is held') assert(held==mmdhl.rigs[r.key],'another table') eq(held.gma,'data/mmd_hotloader/rigs/'..r.key..'/carrier.gma','its archive')
+ local other=mmdhl.DecodeRig(text(npcs[2].key)) eq(decoded,2,'another one') eq(other.key,npcs[2].key)
+ -- Under a wrong key, no text at all, a table of older natives.
+ mmdhl.rigs[npcs[3].key]=r mmdhl.DecodeRig(text(npcs[3].key)) eq(decoded,3,'the manifest of another key') mmdhl.rigs[npcs[3].key]=nil
+ local none,why=mmdhl.DecodeRig(nil,'no fit') assert(none==nil and why=='no fit') local made={} assert(mmdhl.DecodeRig(made)==made)
+ util.JSONToTable=decode
 elseif scenario=='server_forget' then
  restore()
  ents.Create('npc_citizen'):SetModel(npcs[1].model) tick()
@@ -410,6 +449,131 @@ elseif scenario=='client_remote' then
  host=false game.SinglePlayer=function() return false end
  reads={npcs[1].key,''} received['mmdhl_actor_registration']()
  assert(entry(npcs[1]) and not entry(npcs[1]).lazy,'remote entry not ready') assert(mounted(npcs[1].model),'remote client did not mount')
+elseif scenario=='server_briefs' then
+ -- ADR 0515: the map's start keeps briefs of the saved carriers and writes them down, so the next start decodes none.
+ decodes=0 restore()
+ eq(decodes,6,'each saved carrier decoded once') eq(held(),0,'whole manifests held after the map start')
+ for _,r in ipairs({npcs[1],npcs[2],npcs[3],npcs[4],player}) do local e=entry(r) assert(e.rig.brief and not e.rig.morphs,'a whole manifest published') eq(e.rig.name,r.name) end
+ assert(entry(player).arms.brief) eq(entry(player).arms.key,arms.key)
+ eq(#disk[RigIndex].rows,6,'rows written') eq(disk['mmd_hotloader/rig_index_new.json'],nil,'the staged file left behind')
+ local function menus() local out={} for key,e in pairs(list.GetForEdit('NPC')) do out[#out+1]=key..e.Name..e.Model..e.MMDHLRig..e.Class end for key,m in pairs(players) do out[#out+1]=key..m..tostring(hands[key]) end table.sort(out) return table.concat(out,'\n') end
+ local before=menus() local index=disk[RigIndex]
+ restart() decodes=0 restore() eq(decodes,0,'the next start decoded carriers') eq(menus(),before,'the menus from the index') eq(disk[RigIndex],index,'an unchanged index written again')
+ -- The first use decodes that carrier alone, whole, and mounts what its own manifest names; the second nothing.
+ local bound mmdhl.AttachNative=function(ent,id,options) bound=options.rigManifest return bound end mmdhl.NPCHealth=noop
+ E.AddEntityRelationship=noop
+ local npc=ents.Create('npc_citizen') npc:SetModel(npcs[2].model) eq(decodes,1,'the first use') assert(mounted(npcs[2].model) and mountedArchives[assets[2]])
+ hooks.PlayerSpawnedNPC['MMDHL.AttachMenuNPC']({valid=true},npc) eq(decodes,1,'the menu decoded it again') assert(bound and bound.morphs and not bound.brief,'attached with a brief')
+ eq(mmdhl.GetRigForModel(npcs[2].model),bound,'one table for one carrier') eq(held(),1)
+ -- A carrier written again, one that is new and one that is gone are the only ones looked at.
+ disk['mmd_hotloader/rigs/'..npcs[1].key..'/rig.json'].name='Renamed' times['mmd_hotloader/rigs/'..npcs[1].key..'/rig.json']=5
+ disk['mmd_hotloader/rigs/'..npcs[3].key..'/rig.json']=nil
+ local new=rig(assets[4],'9','citizen') approved=disk['mmd_hotloader/approved.json'] approved.rigs[new.key]={asset=new.asset,role=new.role}
+ restart() decodes=0 restore() eq(decodes,2,'changed carriers') eq(entry(npcs[1]).rig.name,'Renamed') assert(entry(new)) eq(entry(npcs[3]),nil,'a removed carrier is still listed')
+ eq(disk['mmd_hotloader/approved.json'].rigs[npcs[3].key],nil,'a removed carrier is still saved')
+ -- Removed while its entry is listed: the use is refused, nothing half made stays, and the others work.
+ disk['mmd_hotloader/rigs/'..new.key..'/rig.json']=nil
+ eq(mmdhl.PrepareRegisteredActor(new.model),false,'a carrier without a manifest was made ready') eq(mmdhl.GetRigForModel(new.model),nil)
+ assert(mmdhl.PrepareRegisteredActor(npcs[1].model))
+elseif scenario=='server_old_rig' then
+ -- A save game, a duplicate or an add-on names a carrier that no menu lists: read whole when it is needed.
+ local old=rig(assets[1],'8','ragdoll') restore() eq(entry(old),nil) decodes=0
+ local pasted=duplicator.CreateEntityFromTable(nil,{Class='prop_ragdoll',Model=old.model}) eq(pasted:GetModel(),old.model)
+ local whole=mmdhl.GetRigForModel(old.model) assert(whole.morphs and not whole.brief) eq(whole.asset,assets[1]) eq(decodes,1,'one decode for the paste')
+ eq(mmdhl.EnsureModel(old.model),whole)
+ -- PrimeRig decodes ahead of a spawn, by key or for an asset's published entries.
+ decodes=0 eq(mmdhl.PrimeRig(npcs[4].key).key,npcs[4].key) mmdhl.PrimeRig(nil,assets[2]) eq(decodes,4,'one, then an NPC, a player model and its arms')
+ for _,r in ipairs({npcs[4],npcs[2],player,arms}) do assert(mmdhl.CompleteRig(mmdhl.BriefRig(r)).morphs) end eq(decodes,4,'decoded twice') eq(mmdhl.PrimeRig(string.rep('0',32)),nil)
+ -- A brief never stands for another carrier.
+ local other=mmdhl.BriefRig(npcs[4]) other.asset=assets[1] eq(mmdhl.CompleteRig(other),nil) eq(mmdhl.RememberRig(mmdhl.BriefRig(npcs[4])),false)
+ -- A model outside the carriers' folder is never taken for one, whatever a rig.json says.
+ local odd=rig(assets[1],'7','ragdoll') disk['mmd_hotloader/rigs/'..odd.key..'/rig.json'].model='models/kleiner.mdl'
+ mmdhl.LoadRig(odd.key) eq(mmdhl.GetRigForModel('models/kleiner.mdl'),nil)
+elseif scenario=='server_missing_carrier' then
+ -- A save game, a duplicate or an add-on names a carrier that is not here (any more): refused with the words it always had,
+ -- the entity made for it is gone, and nothing is listed, kept or written for it.
+ local said={} function ErrorNoHalt(text) said[#said+1]=text end
+ -- (The rest of the duplicator and the game: an entity of this tick, its state in the file.)
+ function E:GetCreationTime() return clock end function E:SetAngles() end
+ restore() local function files() local n=0 for p in pairs(disk) do n=n+1 end return n end
+ local before,listed=files(),table.Count(mmdhl.actorRegistrations)
+ local function outcome(model,asset,key)
+  local out={} local data={Class='prop_ragdoll',Model=model,EntityMods={MMDHLNative={asset=asset,rigKey=key}}}
+  local ok,why=pcall(duplicator.CreateEntityFromTable,nil,data) out[#out+1]='paste '..(ok and 'made' or tostring(why):gsub('^.-: ',''))
+  local ent=ents.Create('prop_ragdoll') ok,why=pcall(duplicator.DoGeneric,ent,data) out[#out+1]='restore '..(ok and 'made' or tostring(why):gsub('^.-: ',''))..(ent.removed and ', removed' or ', left')
+  said={} ent=ents.Create('prop_ragdoll') ent:SetModel(model) out[#out+1]='SetModel '..ent:GetModel():match('[^/]+$')..(said[1] and ', said '..said[1]:gsub('\n','') or ', silent')
+  said={} ent=ents.Create('npc_citizen') ent:SetModel(model) out[#out+1]='NPC '..ent:GetModel():match('[^/]+$')..(said[1] and ', said '..said[1]:gsub('\n','') or ', silent')
+  out[#out+1]='EnsureModel '..tostring(select(2,mmdhl.EnsureModel(model)))
+  return table.concat(out,' | ')
+ end
+ local never=outcome('models/mmd/0123456789abcdef/gone.mdl',assets[1],string.rep('0123456789abcdef',2))
+ local r=npcs[1] for p in pairs(disk) do if p:find(r.key,1,true) then disk[p]=nil end end before=files()
+ mmdhl.UnregisterAsset(r.asset) listed=table.Count(mmdhl.actorRegistrations) local deleted=outcome(r.model,r.asset,r.key)
+ -- Deleted by hand while the map runs, listed but not used yet: refused at its first use.
+ local h=npcs[2] for p in pairs(disk) do if p:find(h.key,1,true) then disk[p]=nil end end assert(entry(h)) local byHand=outcome(h.model,h.asset,h.key)
+ restart() function ErrorNoHalt(text) said[#said+1]=text end restore() local later=outcome(r.model,r.asset,r.key)
+ local refused="paste persistence.error.carrier_outdated | restore persistence.error.carrier_outdated, removed | SetModel %s, said [Model Hotloader restore] persistence.error.carrier_outdated | NPC %s, said [Model Hotloader restore] persistence.error.carrier_outdated | EnsureModel persistence.error.carrier_outdated"
+ eq(never,refused:format('gone.mdl','gone.mdl'),'a carrier that never was here') eq(deleted,refused:format('c.mdl','c.mdl'),'a deleted character') eq(later,refused:format('c.mdl','c.mdl'),'a deleted character on a later map') eq(byHand,refused:format('c.mdl','c.mdl'),'files deleted by hand')
+ eq(entry(r),nil,'a missing carrier is listed') eq(#mounts,0,'something was mounted for it') assert(files()<=before+1,'files were written for it') eq(mmdhl.rigsByModel[r.model],nil)
+elseif scenario=='server_index_damaged' then
+ local function lists() local out={} for model,e in pairs(mmdhl.actorRegistrations) do out[#out+1]=model..e.rig.key..e.rig.name..e.rig.asset..tostring(e.rig.role)..tostring(e.rig.animation.profile)..tostring(e.rig.materialGma)..tostring(e.arms and e.arms.key) end table.sort(out) return table.concat(out,'\n') end
+ restore() local want,good=lists(),table.Copy(disk[RigIndex])
+ local function rows(change) local data=table.Copy(good) for _,r in ipairs(data.rows) do change(r) end return data end
+ local cases={missing=false,text='x',empty={},version=(function() local d=table.Copy(good) d.version=2 return d end)(),rows={version=1,rows='x'},
+  sizes=rows(function(r) r[2]=r[2]+1 end),times=rows(function(r) r[3]='0' end),keys=rows(function(r) r[1]='../'..r[1]:sub(4) end),short=rows(function(r) r[4]=nil end),
+  assets=rows(function(r) r[4].asset=5 end),models=rows(function(r) r[4].model='models/kleiner.mdl' end),names=rows(function(r) r[4].name={} end),
+  roles=rows(function(r) r[4].role=nil end),generators=rows(function(r) r[4].generator='31' end),archives=rows(function(r) r[4].materialGma=1 end),profiles=rows(function(r) r[4].profile=1 end)}
+ for name,data in pairs(cases) do
+  disk[RigIndex]=data or nil restart() decodes=0 restore() eq(lists(),want,name) eq(decodes,6,name..': carriers read')
+  restart() decodes=0 restore() eq(decodes,0,name..': the index was not made again')
+ end
+ -- An index that lies about an archive or a name shows it in a menu; what is mounted is what the carrier says.
+ disk[RigIndex]=rows(function(r) r[4].name='Planted' r[4].materialGma='data/mmd_hotloader/assets/'..assets[4]..'/materials-v5.gma' end)
+ restart() restore() eq(entry(npcs[1]).rig.name,'Planted') assert(mmdhl.PrepareRegisteredActor(npcs[1].model)) assert(mountedArchives[assets[1]] and not mountedArchives[assets[4]],'mounted what the index named')
+elseif scenario=='client_briefs' then
+ -- The host's own client: its menus come from briefs, and from the index the server has just written.
+ local function register() for _,r in ipairs({npcs[1],npcs[2],npcs[3],npcs[4]}) do reads={r.key,''} received.mmdhl_actor_registration() end reads={player.key,arms.key} received.mmdhl_actor_registration() end
+ decodes=0 register() eq(decodes,6,'each carrier once') eq(held(),0,'whole manifests held for menus')
+ tick() eq(disk[RigIndex],nil,'written while the player plays') hooks.ShutDown['MMDHL.RigIndex']() eq(#disk[RigIndex].rows,6,'the client writes what it had to read')
+ restart() decodes=0 register() eq(decodes,0,'the index was not used') for _,r in ipairs({npcs[1],npcs[2],npcs[3],npcs[4],player}) do eq(entry(r).rig.name,r.name) end
+ -- An icon's name needs no manifest either, of a listed character or of another.
+ local text vgui={GetControlTable=noop,Create=function() return {Dock=noop,SetMouseInputEnabled=noop,SetKeyboardInputEnabled=noop,SetText=function(_,v) text=v end,SetWrap=noop,SetContentAlignment=noop,SetFont=noop,SetTextColor=noop} end}
+ mmdhl.readiness.Placeholder({},npcs[3].model,'name') eq(text,npcs[3].name) local old=rig(assets[1],'8','ragdoll') mmdhl.readiness.Placeholder({},old.model,'name') eq(text,old.name)
+ eq(decodes,1,'only the unlisted one was read') mmdhl.readiness.Placeholder({},'models/mmd/0123456789abcdef/gone.mdl','name') eq(text,'gone')
+ -- Rows only one realm knows stay when the other writes.
+ disk[RigIndex].rows[#disk[RigIndex].rows+1]={string.rep('5',32),0,0,{asset=assets[1],model='models/mmd/5555555555555555/x.mdl',role='citizen',version=3,generator=31}} times[RigIndex]=9
+ disk['mmd_hotloader/rigs/'..string.rep('5',32)..'/rig.json']={} mmdhl.SaveRigIndex()
+ local found for _,row in ipairs(disk[RigIndex].rows) do if row[1]==string.rep('5',32) then found=true end end assert(found,'another realm\'s row was lost')
+elseif scenario=='client_joining' then
+ -- A player on another server: every carrier it sends is mounted at once, as before, and none stays whole for its menu.
+ host=false game.SinglePlayer=function() return false end
+ local many={} for i=0,39 do local key=string.format('%02x',i):rep(16) local r=rig(assets[1+i%4],'z','citizen') r.key=key r.model='models/mmd/'..key:sub(1,16)..'/c.mdl' many[#many+1]=r
+  disk['mmd_hotloader/rigs/'..key..'/rig.json']=table.Copy(r) disk['mmd_hotloader/rigs/'..key..'/carrier.gma']=true carrierModels['data/mmd_hotloader/rigs/'..key..'/carrier.gma']=r.model end
+ for _,r in ipairs(many) do reads={r.key,''} received.mmdhl_actor_registration() assert(entry(r) and not entry(r).lazy,'not ready') assert(mounted(r.model)) assert(entry(r).rig.brief) end
+ local rigsHeld,models=held() assert(rigsHeld<=16 and models<=16,'whole manifests held: '..rigsHeld)
+ -- One in use stays whole for as long as its entity does, however many others come after it; the last sixteen are not read again.
+ local ent=ents.Create('npc_citizen') ent.MMDHLRig=many[1].key local own=mmdhl.GetRig(ent) for i=2,40 do mmdhl.LoadRig(many[i].key) end
+ decodes=0 clock=clock+1 eq(mmdhl.GetRig(ent),own,'the manifest of a character in use') for i=25,40 do assert(mmdhl.LoadRig(many[i].key)) end eq(decodes,0,'one of the last sixteen was read again')
+ rigsHeld,models=held() eq(rigsHeld,16) eq(models,16) for key,r in pairs(mmdhl.rigs) do eq(mmdhl.rigsByModel[r.model],r,'the two tables differ') end
+ eq(mmdhl.LoadRig(many[2].key).key,many[2].key) eq(decodes,1,'an older one is read when it is asked for') eq(table.Count(mmdhl.rigs),16)
+elseif scenario=='client_missing_carrier' then
+ -- A player on another server meets a character whose carrier is not on this computer, or was deleted here since: it is asked
+ -- for again, looked for once a frame, and there as soon as it has arrived.
+ host=false game.SinglePlayer=function() return false end
+ local asked,waiting={}, {} mmdhl.RequestSharedRig=function(key,ready) asked[#asked+1]=key waiting[key]=ready end
+ local r=npcs[1] local folder='mmd_hotloader/rigs/'..r.key local rigFile,archive=disk[folder..'/rig.json'],true
+ local function put(there) disk[folder..'/rig.json']=there and rigFile or nil disk[folder..'/carrier.gma']=there and archive or nil end
+ local looked,read=0,file.Read file.Read=function(p,...) if p==folder..'/rig.json' then looked=looked+1 end return read(p,...) end
+ local function frame() clock=clock+1/60 looked=0 end
+ put(false) reads={r.key,''} received.mmdhl_actor_registration() eq(table.concat(asked,','),r.key,'the carrier asked for') eq(entry(r),nil,'listed without its files')
+ local ent=ents.Create('npc_citizen') ent.MMDHLRig=r.key
+ for _=1,3 do frame() for _=1,5 do eq(mmdhl.GetRig(ent),nil) end eq(looked,1,'reads in one frame') end
+ put(true) assert(waiting[r.key]()) assert(entry(r) and not entry(r).lazy) assert(mounted(r.model)) frame() eq(mmdhl.GetRig(ent).key,r.key,'the carrier that arrived')
+ -- One in use needs its file no more; one nobody uses is asked for again.
+ put(false) for i=0,19 do local key=string.format('%02x',i):rep(16) disk['mmd_hotloader/rigs/'..key..'/rig.json']={key=key,asset=assets[1],model='models/mmd/'..key:sub(1,16)..'/c.mdl',role='citizen',version=3,generator=31} mmdhl.LoadRig(key) end
+ held() frame() eq(mmdhl.GetRig(ent).key,r.key) ent.MMDHLBoundRig=nil ent=nil created={} held() asked={}
+ local other=ents.Create('npc_citizen') other.MMDHLRig=r.key frame() eq(mmdhl.GetRig(other),nil)
+ reads={r.key,''} received.mmdhl_actor_registration() eq(table.concat(asked,','),r.key,'asked for again')
 else
  error('unknown scenario '..scenario)
 end

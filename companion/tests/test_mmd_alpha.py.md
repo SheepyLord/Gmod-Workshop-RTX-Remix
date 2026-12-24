@@ -11,6 +11,9 @@ hotloader soft-copy names are tracked).
 R12-C adds a cold 4,096-material library: no material/VMT/tracking loads until an actual draw hash
 exists, followed by successful classification of the one newly drawn material.
 
+`snapshot_budget` covers name processing over several frames, late edits, and public and
+soft names placed in each other's slots.
+
 Usage: `python -m unittest discover -s companion/tests -v` from the repository root. Inputs are
 the companion and harness sources and an installed LuaJIT (PATH or the standard local install).
 Output is a unittest result. No game, network, files or persistent settings are touched.

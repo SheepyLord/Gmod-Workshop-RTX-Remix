@@ -5,7 +5,8 @@
 -- finite values only; the sky editor is admin-only, its dupes are refused to other players and clamped, and its
 -- client clamps what reaches the atmosphere API.
 -- Usage: luajit remix_light_limits_harness.lua <scenario> <folder>
--- Scenarios: stools, apply, sky, client, distant_sun. The folder holds the shipped files converted to plain Lua under the short
+-- Scenarios: stools, apply, sky, client, distant_sun, labels, think (with a seed: prints what a random session tells Remix, to
+-- compare two versions of the light). The folder holds the shipped files converted to plain Lua under the short
 -- names test_remix_light_limits.py gives them (rt_shared.lua, stool_sphere.lua, sv_rtx.lua, ...).
 local scenario, folder = arg[1], arg[2]
 assert(scenario and folder, 'usage: remix_light_limits_harness.lua <scenario> <folder>')
@@ -72,6 +73,7 @@ function math.Clamp(v, lo, hi) if v < lo then return lo end if v > hi then retur
 function math.AngleDifference(a, b) return (a - b + 180) % 360 - 180 end
 function table.Count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 function AddCSLuaFile() end
+function Material(name) return { name = name } end
 function print() end   -- the entities announce themselves on every spawn
 file = { Exists = function() return false end, Find = function() return {}, {} end }
 BRANCH = 'x86-64'
@@ -129,6 +131,8 @@ duplicator = { StoreEntityModifier = function(ent, name, data) stored[name] = da
 
 -- Entities: the engine's methods, the class's ENT table first. The NW setters refuse what the engine refuses.
 local E = {}
+function FindMetaTable(name) check(name == 'Entity', 'metatable ' .. tostring(name)) return E end
+function E:GetTable() return self end
 function E:IsValid() return self.valid end
 function E:IsPlayer() return false end
 function E:GetClass() return self.class end
@@ -715,6 +719,110 @@ function scenarios.client()
 		and near(call.base.radiance.y, 60), 'a valid light is passed through unchanged')
 end
 
+-- The labels of the lights in view: a mesh between two texts, and five draws for a text, whatever a light's shape. Each
+-- line was fourteen draws of its own before (native-loader ADR 0520).
+function scenarios.labels()
+	CLIENT, SERVER = true, false
+	RemixLight = nil
+	function V:Set(b) self.x, self.y, self.z = b.x, b.y, b.z end
+	function V:SetUnpacked(x, y, z) self.x, self.y, self.z = x, y, z end
+	function V:Mul(k) self.x, self.y, self.z = self.x * k, self.y * k, self.z * k end
+	function V:Add(b) self.x, self.y, self.z = self.x + b.x, self.y + b.y, self.z + b.z end
+	function V:Dot(b) return self.x * b.x + self.y * b.y + self.z * b.z end
+	function V:Cross(b) return Vector(self.y * b.z - self.z * b.y, self.z * b.x - self.x * b.z, self.x * b.y - self.y * b.x) end
+	function V:GetNormalized() local n = math.sqrt(self:Dot(self)) return n > 0 and self * (1 / n) or Vector() end
+	-- A camera at the origin looking along +x: 1000 pixels a unit of slope, the middle at (640, 360).
+	function V:ToScreen()
+		local d = self.x > 0.01 and self.x or 0.01
+		return { x = 640 - self.y / d * 1000, y = 360 - self.z / d * 1000, visible = self.x > 1 }
+	end
+	TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, MATERIAL_QUADS = 1, 3, 7
+	local draws, quads, open, at, colour, text = {}, {}, nil, nil, nil, {}
+	render = { SetMaterial = function(m) check(m.name == 'vgui/white', 'the material of the interface') end }
+	mesh = {
+		Begin = function(kind, n) check(kind == MATERIAL_QUADS and not open and n > 0 and n <= 8192, 'one mesh of quads at a time') open = { n = n } end,
+		Position = function(v) at = { v.x, v.y } check(finite(v.x) and finite(v.y) and v.z == 0, 'a corner on the screen') end,
+		Color = function(r, g, b, a) colour = { r, g, b, a } for i = 1, 4 do check(colour[i] >= 0 and colour[i] <= 255, 'a colour') end end,
+		AdvanceVertex = function() open[#open + 1] = { at[1], at[2], colour } end,
+		End = function()
+			check(#open == open.n * 4, 'a mesh ends with the corners it was begun for')
+			for i = 1, #open, 4 do
+				local a, b, c, d = open[i], open[i + 1], open[i + 2], open[i + 3]
+				local area = (c[1] - a[1]) * (d[2] - b[2]) - (d[1] - b[1]) * (c[2] - a[2])
+				check(area > -0.01, 'every quad is clockwise, or the game leaves it out: ' .. area)
+				quads[#quads + 1] = { a, b, c, d }
+			end
+			draws[#draws + 1], open = 'mesh', nil
+		end,
+	}
+	surface = {
+		SetFont = function(font) text.font = font end, GetTextSize = function(s) return #s * 6, 13 end,
+		SetTextPos = function(x, y) text.x, text.y = x, y end, SetTextColor = function(r, g, b, a) text.colour = { r, g, b, a } end,
+		DrawText = function(s) check(not open, 'no text inside a mesh') draws[#draws + 1] = { s, text.x, text.y, text.colour[4] } end,
+	}
+	draw = {}
+	loadEntity('remix_rt_light', 'rt_shared.lua', 'rt_cl_init.lua')
+	local paint = hooks.HUDPaint.RemixRTLight_Visualize
+	local player = newPlayer('builder', true)
+	function player:EyePos() return Vector() end
+	function player:EyeAngles() return Angle() end
+	function player:GetActiveWeapon() return nil end
+	LocalPlayer = function() return player end
+	local lights = {}
+	ents.FindByClass = function() return lights end
+	local function frame() draws, quads = {}, {} advance(1) paint() end
+	local function light(kind, x, fields)
+		local ent = newEntity('remix_rt_light')
+		ent.pos, ent.nw.rtx_light_type = Vector(x, 0, 0), kind
+		for k, v in pairs(fields or {}) do ent.nw[k] = v end
+		return ent
+	end
+	for _, kind in ipairs({ 'sphere', 'rect', 'disk', 'cylinder', 'distant' }) do
+		for _, shaped in ipairs({ false, true }) do
+			lights = { light(kind, 200, { rtx_light_shape_enabled = shaped, rtx_light_shape_cone = 40 }) }
+			frame()
+			local meshes, texts = 0, {}
+			for _, d in ipairs(draws) do if d == 'mesh' then meshes = meshes + 1 else texts[#texts + 1] = d end end
+			check(meshes <= 2 and #quads > 0, kind .. ': ' .. meshes .. ' meshes')
+			check(#texts % 5 == 0 and #texts >= 15 and #texts <= 25, kind .. ': ' .. #texts .. ' text draws')
+			for i = 1, #texts, 5 do
+				local last = texts[i + 4]
+				for k = 0, 3 do
+					check(texts[i + k][1] == last[1] and math.abs(texts[i + k][2] - last[2]) == 1
+						and math.abs(texts[i + k][3] - last[3]) == 1, 'an outline on the four diagonals')
+				end
+			end
+			-- The first text is the light's sign, in the middle as draw.SimpleText puts it.
+			check(texts[5][2] == math.ceil(640 - #texts[5][1] * 3) and texts[5][3] == math.ceil(360 - 6.5), kind .. ': the sign\'s place')
+		end
+	end
+	-- An edge of a rectangle that lies level: five pixels of outline around it and two of colour, as the lines before.
+	lights = { light('rect', 200, { rtx_light_xsize = 40, rtx_light_ysize = 40 }) }
+	frame()
+	local widths = {}
+	for _, q in ipairs(quads) do
+		if math.abs(q[1][2] - q[2][2]) < 1e-6 and math.abs(q[1][1] - q[2][1]) > 150 then
+			local width = math.abs(q[4][2] - q[1][2])
+			widths[string.format('%.1f', width)] = (widths[string.format('%.1f', width)] or 0) + 1
+		end
+	end
+	check(widths['5.0'] == 2 and widths['2.0'] == 2, 'both level edges have their outline and their line')
+	-- Nothing is drawn behind the camera, out of range or switched off, and a frame that failed leaves nothing behind.
+	lights = { light('cylinder', -200), light('sphere', 5000) }
+	frame()
+	check(#draws == 0, 'a light out of view draws nothing')
+	lights = { light('sphere', 200) }
+	local real = surface.DrawText
+	surface.DrawText = function() error('no text') end
+	check(not pcall(frame), 'the failure is the hook library\'s to report')
+	surface.DrawText = real
+	frame()
+	check(#quads == 9 + 40, 'a disc of nine quads and twenty edges of two: ' .. #quads)
+	GetConVar('remix_rt_light_visualize'):SetString('0')
+	frame()
+	check(#draws == 0, 'switched off')
+end
+
 -- A distant RT light stands in for the map's sun: the map lights are muted for the session through
 -- Light2RTX.SetEnvMuted while one exists, and the player's saved Brightness for them (an archived ConVar, which a crash
 -- with a distant light out had left at 0 for good) is never written. Two distant lights keep it muted until both go;
@@ -763,7 +871,92 @@ function scenarios.distant_sun()
 	check(saved:GetString() == '1.7', 'without Light2RTX the saved Brightness changed: ' .. saved:GetString())
 end
 
+-- A light thinks in every frame: what changed reaches Remix in the same frame, and nothing does otherwise.
+function scenarios.think()
+	CLIENT, SERVER = true, false
+	local told = {}
+	local function flat(value)
+		if type(value) ~= 'table' then return tostring(value) end
+		local keys, out = {}, {}
+		for k in pairs(value) do keys[#keys + 1] = tostring(k) end
+		table.sort(keys)
+		for i, k in ipairs(keys) do out[i] = k .. '=' .. flat(value[k]) end
+		return '{' .. table.concat(out, ' ') .. '}'
+	end
+	RemixLight = setmetatable({}, { __index = function(t, name)
+		local fn = function(base, info, id) told[#told + 1] = name .. flat(base) .. flat(info) .. tostring(id) return 7 end
+		rawset(t, name, fn)
+		return fn
+	end })
+	local ENTTABLE = loadEntity('remix_rt_light', 'rt_shared.lua', 'rt_cl_init.lua')
+	check(ENTTABLE.Think, 'the light thinks')
+	local kinds, keys = { 'sphere', 'rect', 'disk', 'cylinder', 'distant' }, {}
+	for key in pairs(RemixRTLight.LIMITS) do keys[#keys + 1] = key end
+	table.sort(keys)
+	local function light(kind)
+		local e = newEntity('remix_rt_light', { asleep = true })
+		e.nw.rtx_light_type = kind
+		e.phys.IsAsleep = function() return e.asleep end
+		return e
+	end
+	local function frame(e) local before = #told advance(1 / 60) e:Think() return #told - before end
+
+	if arg[3] then
+		math.randomseed(tonumber(arg[3]))
+		local r, lights = math.random, {}
+		for i = 1, 8 do lights[i] = light(kinds[i % 5 + 1]) end
+		for step = 1, 1500 do
+			local e, act = lights[r(#lights)], r(14)
+			if act <= 4 then
+				local key = keys[r(#keys)]
+				local limit = RemixRTLight.LIMITS[key]
+				e.nw[key] = ({ limit[1], limit[2], limit[3], r() * 100, -r() * 1e6, NAN, INF, limit[3] + r(3) })[r(8)]
+			elseif act == 5 then e.nw.rtx_light_type = kinds[r(5)]
+			elseif act == 6 then e.nw.rtx_light_shape_enabled = r(2) == 1
+			elseif act == 7 then e.asleep = not e.asleep
+			elseif act == 8 then e.pos = Vector(e.pos.x + (r() - .5) * ({ .01, 1, 3 })[r(3)], e.pos.y, e.pos.z + r() * .02)
+			elseif act == 9 then e.ang = Angle(e.ang.p + (r() - .5) * .3, e.ang.y + ({ 0, 360, .05 })[r(3)], 0)
+			elseif act == 10 then e.NeedsUpdate = true
+			elseif act == 11 and r(5) == 1 then e.LastUpdateCache = nil end
+			for _, l in ipairs(lights) do
+				local n = frame(l) -- it adds to told itself
+				told[#told + 1] = step .. ':' .. n
+			end
+		end
+		for _, line in ipairs(told) do io.write(line, '\n') end
+		return
+	end
+	for _, kind in ipairs(kinds) do
+		local e = light(kind)
+		check(frame(e) >= 1, kind .. ': the light is made')
+		for _ = 1, 5 do frame(e) end
+		local reads, get = 0, E.GetNWFloat
+		E.GetNWFloat = function(...) reads = reads + 1 return get(...) end
+		for _ = 1, 100 do check(frame(e) == 0, kind .. ': an unchanged light is told to Remix again') end
+		E.GetNWFloat = get
+		check(reads <= 100 * 15, kind .. ': ' .. reads .. ' settings read in 100 frames of one light')
+		e.nw.rtx_light_brightness = 3
+		check(frame(e) == 1 and told[#told]:find('Update', 1, true), kind .. ': a setting reaches Remix in the same frame')
+		check(frame(e) == 0, kind .. ': once')
+		e.pos = Vector(5, 0, 0)
+		check(frame(e) == 1, kind .. ': a moved light')
+		e.pos = Vector(5.5, 0, 0)
+		check(frame(e) == 0, kind .. ': half a unit at rest')
+		e.asleep = false
+		check(frame(e) == 1, kind .. ': half a unit while it is carried')
+		e.asleep = true
+		e.ang = Angle(0, 3, 0)
+		check(frame(e) == 1, kind .. ': a turned light')
+		e.NeedsUpdate = true
+		check(frame(e) == 1, kind .. ': an update asked for')
+		e.nw.rtx_light_radius = NAN
+		local n = frame(e)
+		for _ = 1, 3 do check(frame(e) == 0, kind .. ': a broken value is no change in every frame') end
+		check(n <= 1, kind .. ': a broken value')
+	end
+end
+
 local run = scenarios[scenario]
 check(run, 'unknown scenario ' .. tostring(scenario))
 run()
-io.write('PASS ' .. scenario .. '\n')
+if not arg[3] then io.write('PASS ' .. scenario .. '\n') end

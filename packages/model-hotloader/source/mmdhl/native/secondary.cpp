@@ -352,6 +352,7 @@ void Secondary::applyWater(float seconds){
 }
 SpringSystem::Water Secondary::springWater()const{return {waterNormal,waterOffset,buoyancyStrength.load(),buoyancyDrag.load()};}
 Secondary::Secondary(Instance& owner):instance(owner){
+ for(size_t i=0;i<owner.sourceControl.size();i++)if(owner.sourceControl[i]>=0)sampleBones.push_back(i);
  static const std::set<std::string> known={"reference","cpu_mt","gpu_opencl","cpu_mt_v2","gpu_vulkan"};
  if(!known.contains(owner.secondaryBackend))throw std::runtime_error("Unknown secondary backend: "+owner.secondaryBackend);
  effectiveBackend=owner.secondaryBackend;
@@ -365,6 +366,11 @@ Secondary::Secondary(Instance& owner):instance(owner){
  // so they may take the cheaper broadphase and a fatter DBVT margin.
  auto broadphase=resolveBroadphase(owner.secondaryBroadphase,v2);
  BroadphaseConfig config;config.sap=isSapBroadphase(broadphase);config.leafDbvt=broadphase=="dbvt-fast";if(v2)config.margin=secondaryDbvtMargin();
+ // Rigid PMX worlds use the sweep's pairs. Their surface and joint guards
+ // query individual shapes, so updating an extra DBVT for every moving body
+ // serves no query. Spring tails query the world. Keep the tree for them,
+ // soft bodies and the replay reference, including their query order.
+ if(v2&&!owner.model->springs&&owner.model->softBodies.empty())config.raycastTree=false;
  double extent=std::max(4000.,65536./owner.sourceRig->scale);
  for(int k=0;k<3;k++)extent=std::max({extent,double(btFabs(owner.model->minimum[k]))*2+1024,double(btFabs(owner.model->maximum[k]))*2+1024});
  config.minimum=btVector3(-extent,-extent,-extent);config.maximum=-config.minimum;
@@ -599,9 +605,17 @@ void Secondary::present(){
  if(springs)presentSprings(springs->previous(),springs->current(),instance.presentationDriven&&interpolate);
  blendQualityPresentation();
 }
+std::vector<btTransform> Secondary::samplePose(const std::vector<btTransform>& full)const{
+ std::vector<btTransform> result;result.reserve(sampleBones.size());
+ for(size_t i:sampleBones)result.push_back(full[i]);
+ return result;
+}
+void Secondary::restorePose(std::vector<btTransform>& full,const std::vector<btTransform>& sample)const{
+ for(size_t i=0;i<sampleBones.size();i++)full[sampleBones[i]]=sample[i];
+}
 void Secondary::reset(){
  int root=instance.sourceRig->bones[0].mmd;
- instance.evaluate(false);follow(true,instance.skin);nanoemPhysicsWorldReset(world);followSoft(true,instance.skin);accumulator=inputTime=simulationTime=0;inputs.clear();inputs.push_back({0,instance.sourcePose});readSolved(true,root>=0?instance.sourcePose[root]:btTransform::getIdentity(),instance.skin);if(springs)springs->reset(instance.skin);present();++resets;instance.lastImpulseWeights=instance.expandedMorphs();instance.poseDirty=true;
+ instance.evaluate(false);follow(true,instance.skin);nanoemPhysicsWorldReset(world);followSoft(true,instance.skin);accumulator=inputTime=simulationTime=0;inputs.clear();inputs.push_back({0,samplePose(instance.sourcePose)});readSolved(true,root>=0?instance.sourcePose[root]:btTransform::getIdentity(),instance.skin);if(springs)springs->reset(instance.skin);present();++resets;instance.lastImpulseWeights=instance.expandedMorphs();instance.poseDirty=true;
 }
 void Secondary::applyImpulses(const std::vector<float>& weights,std::vector<float>& last){
  if(last.size()!=weights.size())last.assign(weights.size(),0.f);
@@ -618,7 +632,7 @@ unsigned Secondary::advance(std::vector<btTransform>& sourcePose,const std::func
   while(inputs.size()>2&&inputs[1].time<time-1e-9)inputs.pop_front();
   const auto& a=inputs.front();const auto& b=inputs.size()>1?inputs[1]:a;
   float blend=b.time>a.time?float(std::clamp((time-a.time)/(b.time-a.time),0.,1.)):1.f;
-  for(size_t i=0;i<sourcePose.size();i++)if(instance.sourceControl[i]>=0)sourcePose[i]=blendPose(a.pose[i],b.pose[i],blend);
+  for(size_t i=0;i<sampleBones.size();i++)sourcePose[sampleBones[i]]=blendPose(a.pose[i],b.pose[i],blend);
   const auto& skin=evaluateSkin();follow(false,skin);followSoft(false,skin);
   applyWater(float(h));
   auto tickStart=std::chrono::steady_clock::now();nanoemStepFixed(world,float(h));physicsMs+=elapsedMs(tickStart);
@@ -641,15 +655,16 @@ void Secondary::step(double seconds){
  if(qualityResume){instance.evaluate(false);resumeQualityPose(instance.skin,instance.sourcePose);qualityResume=false;}
  physicsMs=sceneMs=surfaceGuardMs=0;lastSteps=0;double initialEvaluate=instance.evaluateMs;
  inputTime+=seconds;
- if(!inputs.empty()&&seconds==0)inputs.back().pose=instance.sourcePose;else inputs.push_back({inputTime,instance.sourcePose});
- auto latest=instance.sourcePose;
+ if(!inputs.empty()&&seconds==0)inputs.back().pose=samplePose(instance.sourcePose);
+ else inputs.push_back({inputTime,samplePose(instance.sourcePose)});
  accumulator+=seconds;
  if(external){btVector3 lower(1e9f,1e9f,1e9f),upper=-lower;for(auto& bone:instance.presentationBones){lower.setMin(bone.getOrigin());upper.setMax(bone.getOrigin());}if(instance.snapshot){lower.setMin(instance.snapshot->minimum);upper.setMax(instance.snapshot->maximum);}external->sync(instance,effectiveCollisionFlags,lower,upper);sceneMs=external->syncMs;}
  applyImpulses(instance.expandedMorphs(),instance.lastImpulseWeights);
  applySleepPolicy();
  waterActive=instance.waterPlane(waterNormal,waterOffset);
  lastSteps=advance(instance.sourcePose,[&]()->const std::vector<btTransform>&{instance.evaluate(false);return instance.skin;});
- instance.sourcePose=std::move(latest);
+ // advance overwrites just these slots and keeps the latest sample.
+ restorePose(instance.sourcePose,inputs.back().pose);
  instance.evaluate(false);present();instance.evaluate(true);
  poseMs=instance.evaluateMs-initialEvaluate;
  if(external)external->measure();
@@ -659,6 +674,7 @@ void Secondary::step(double seconds){
 void Secondary::submitAsync(Input&& input){
  if(qualitySuspended){if(input.reset){suspendedReset=true;suspendedResetReason=input.resetReason;}return;}
  if(suspendedReset){input.reset=true;input.resetReason=suspendedResetReason;suspendedReset=false;}
+ input.pose=samplePose(instance.sourcePose);
  input.qualityDivisor=requestedDivisor;input.resumeQuality=qualityResume;qualityResume=false;
  std::unique_lock lock(mutex);if(stopping)return;
  // Bound the backlog of a stalled world. The dropped sample's time still counts
@@ -681,12 +697,12 @@ void Secondary::runAsync(){
 }
 void Secondary::resetTick(const Input& input){
  int root=instance.sourceRig->bones[0].mmd;
- tickSourcePose=input.pose;evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
+ restorePose(tickSourcePose,input.pose);evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
  follow(true,tickPose.skin);nanoemPhysicsWorldReset(world);followSoft(true,tickPose.skin);accumulator=inputTime=simulationTime=0;inputs.clear();inputs.push_back({0,input.pose});
  readSolved(true,root>=0?tickSourcePose[root]:btTransform::getIdentity(),tickPose.skin);if(springs)springs->reset(tickPose.skin);++resets;resetReason=input.resetReason;tickImpulseWeights=input.morphs;
 }
 void Secondary::carryTick(const Input& input){
- tickSourcePose=input.pose;evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
+ restorePose(tickSourcePose,input.pose);evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
  // A new presentation epoch (presentAsync compares carries as well as resets): no
  // interpolation between states on either side of the jump. Resets stay a health signal.
  resumeQualityPose(tickPose.skin,tickSourcePose,true);++carries;
@@ -694,17 +710,18 @@ void Secondary::carryTick(const Input& input){
 void Secondary::carry(){
  instance.evaluate(false);resumeQualityPose(instance.skin,instance.sourcePose,true);++carries;instance.poseDirty=true;
 }
-void Secondary::tickAsync(const Input& input){
+void Secondary::tickAsync(Input& input){
  auto start=std::chrono::steady_clock::now();double cpuStart=threadCpuMs();physicsMs=sceneMs=surfaceGuardMs=0;double evaluateMs=0;
  if(!input.manual)throw std::runtime_error("Asynchronous input without a manual pose");
  if(input.reset)resetTick(input);else if(input.carry)carryTick(input);
  activeDivisor=input.qualityDivisor;applyTuning();nanoemWorld(world)->getSolverInfo().m_numIterations=std::min(baseIterations,std::max(2,(baseIterations+activeDivisor-1)/activeDivisor));
  if(input.resumeQuality&&!input.reset&&!input.carry){
-  tickSourcePose=input.pose;evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
+  restorePose(tickSourcePose,input.pose);evaluatePose(*instance.model,*input.manual,input.morphs,&instance.sourceControl,&tickSourcePose,nullptr,tickPose.local,tickPose.global,tickPose.skin,tickPose.effective,instance.sourceRig->bones[0].mmd);
   resumeQualityPose(tickPose.skin,tickSourcePose);
  }
  inputTime+=input.elapsed;
- if(!inputs.empty()&&input.elapsed==0)inputs.back().pose=input.pose;else inputs.push_back({inputTime,input.pose});
+ if(!inputs.empty()&&input.elapsed==0)inputs.back().pose=std::move(input.pose);
+ else inputs.push_back({inputTime,std::move(input.pose)});
  accumulator+=input.elapsed;
  if(external){external->sync(instance,effectiveCollisionFlags,input.boundsMinimum,input.boundsMaximum);sceneMs=external->syncMs;}
  applyImpulses(input.morphs,tickImpulseWeights);
@@ -728,7 +745,8 @@ void Secondary::publishSolved(unsigned steps,double totalMs,double evaluateMs,do
  if(external){solved->contacts=external->contacts;solved->worldContacts=external->worldContacts;solved->objectContacts=external->objectContacts;solved->mirrors=external->objects.size();solved->captureMs=external->captureMs;solved->syncMs=external->syncMs;solved->sceneSequence=external->sequence;}
  solved->broadphase=nanoemBroadphaseInfo(world);
  if(springs){solved->springPrevious=springs->previous();solved->springCurrent=springs->current();solved->springColliderHits=springs->colliderHits;solved->springWorldHits=springs->worldHits;solved->springSteps=springs->steps;solved->springMs=springs->stepMs;solved->springSubmerged=springs->submergedJoints;}
- std::lock_guard lock(mutex);published=std::move(solved);
+ // The state before goes after the lock: the frame takes it too.
+ std::shared_ptr<const Solved> done=std::move(solved);std::lock_guard lock(mutex);published.swap(done);
 }
 void Secondary::presentAsync(){
  std::shared_ptr<const Solved> solved;

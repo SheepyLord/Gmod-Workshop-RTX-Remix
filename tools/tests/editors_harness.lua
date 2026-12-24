@@ -184,6 +184,7 @@ duplicator = {
 	StoreEntityModifier = function() end,
 }
 ents = { GetAll = function() return {} end }
+function FindMetaTable() return {} end
 
 local everybody = {}
 player = { GetAll = function() return everybody end }
@@ -696,6 +697,97 @@ function scenarios.abt_cache()
 	analyse(12)
 	equal(table.Count(ABT.RegionAnalysisCache), 1, "only the analysis in use is kept")
 	check(cached(12), "the analysis in use is never evicted")
+end
+
+-- The client's look for entities with hidden parts goes over all of them every 0.35 s, never in one frame.
+function scenarios.abt_scan()
+	SERVER, CLIENT = false, true
+	AdvancedBodygroupTool = { HiddenNWKey = "ABT_HiddenBodygroups", RevisionNWKey = "ABT_Revision" }
+	local ABT = AdvancedBodygroupTool
+	ABT.GetHiddenRegionEncoding = function() return "" end
+	ABT.GetVertexKeepEncoding = function() return "" end
+	local all, looks, reads, last = {}, 0, 0, {}
+	FindMetaTable = function(name)
+		equal(name, "Entity")
+		return { IsValid = IsValid, GetNW2Int = function(entity, key, default)
+			equal(key, "ABT_Revision")
+			looks, last[entity] = looks + 1, clock
+			return entity.revision or default
+		end }
+	end
+	ents = { GetAll = function()
+		local copy = {}
+		for index, entity in ipairs(all) do copy[index] = entity end
+		return copy
+	end }
+	local function add(hidden)
+		local entity = newEntity("models/prop.mdl", #all + 1)
+		entity.hidden, entity.revision = hidden or "", hidden and 1 or nil
+		function entity:GetNW2String(key, default)
+			equal(key, "ABT_HiddenBodygroups")
+			reads = reads + 1
+			return self.hidden
+		end
+		function entity:GetMaterials() return {} end
+		all[#all + 1] = entity
+		return entity
+	end
+	for _ = 1, 700 do add() end
+	load(ABTDIR .. "/lua/advanced_bodygroup_tool/cl_uv_hide.lua")
+	local think = hooks.Think["AdvancedBodygroupTool.UVHideScan"]
+	local most = 0
+	local function frames(seconds)
+		for _ = 1, math.ceil(seconds * 100) do
+			advance(0.01)
+			local before = looks
+			think()
+			most = math.max(most, looks - before)
+		end
+	end
+	frames(2)
+	check(most <= 40, "one frame looked at " .. most .. " of 700 entities")
+	frames(0.36)
+	for _, entity in ipairs(all) do check(clock - last[entity] <= 0.38, "an entity waited longer than a round") end
+
+	equal(reads, 0, "entities nothing was ever hidden on were asked what they hide")
+
+	-- An entity made during a round is looked at at its end; what stops hiding anything loses its state.
+	local hidden = add("1")
+	hook.Run("OnEntityCreated", hidden)
+	frames(0.37)
+	check(last[hidden], "a new entity was not looked at within a round")
+	ABT.ClientStates[hidden] = { identity = "", resources = {} }
+	frames(1)
+	check(ABT.ClientStates[hidden], "a state was dropped while its entity still hides a part")
+	hidden.hidden, hidden.revision = "", 2 -- shown again: the count goes on
+	frames(0.75)
+	equal(ABT.ClientStates[hidden], nil, "a state outlived what it hides")
+	local gone = add("1")
+	ABT.ClientStates[gone] = { identity = "", resources = {} }
+	gone.valid = false
+	all[#all] = nil
+	frames(0.75)
+	equal(ABT.ClientStates[gone], nil, "a state outlived its entity")
+	-- Hidden parts published without a count, by another version of the tool on a server: found within eight rounds, and
+	-- from then on nobody's count is asked.
+	local uncounted = add("1")
+	uncounted.revision = nil
+	hook.Run("OnEntityCreated", uncounted)
+	ABT.ClientStates[uncounted] = { identity = "", resources = {} }
+	frames(3.2)
+	ABT.ClientStates[uncounted] = { identity = "", resources = {} }
+	frames(3.2)
+	check(ABT.ClientStates[uncounted], "a state without a count was dropped")
+	local before = reads
+	frames(0.36)
+	check(reads - before >= 700, "the count is still asked although one was wrong")
+	-- A frame that took long finishes the round at once, as one look at everything did.
+	advance(3)
+	think()
+	looks = 0
+	advance(3)
+	think()
+	check(looks >= 700, "the round went on after a long frame: " .. looks)
 end
 
 -- BBS-02: refused settings packets are logged once per player every few seconds.

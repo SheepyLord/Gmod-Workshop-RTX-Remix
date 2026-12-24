@@ -5,6 +5,8 @@ and to synchronize expressions and manual bone poses. A released instance drops
 its reusable capture matrices and visibility state. The next instance on that
 entity starts with fresh state. Each presentation reads the current flex scale
 and weights, including expressions inherited by a player-model copy.
+The flex and network getter methods are resolved once for that presentation.
+The next presentation picks up any replacement methods or new weights immediately.
 
 `mmdhl.TransferPresentation` hands a drawn model's world from one entity to another: a dead actor's to its corpse,
 and, for the Dynamic Active Ragdoll ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)),

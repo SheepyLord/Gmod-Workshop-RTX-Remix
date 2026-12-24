@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:47:10 -0700
+Subject: [PATCH 160/162] Restore a merged BLAS only while its instances hold
+ its name
+
+With a test of the copies on the transfer queue.
+
+What it holds, in order:
+- Test the copies on the transfer queue
+- Restore a merged BLAS only while its instances hold its name
+---
+ docs/fork-touchpoints.md                  |   2 +-
+ src/dxvk/rtx_render/rtx_accel_manager.cpp |   4 +
+ tests/rtx/unit/meson.build                |   5 +
+ tests/rtx/unit/test_async_copy.cpp        | 223 ++++++++++++++++++++++
+ 4 files changed, 233 insertions(+), 1 deletion(-)
+ create mode 100644 tests/rtx/unit/test_async_copy.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index a10395fbd..5876d11b6 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4459,7 +4459,7 @@ The Model Hotloader moves the vertices of each part of a character on the proces
+ - The destination must not be in use: a new buffer, or for a deforming mesh other memory of the same buffer (`SceneManager::processGeometryInfo` renames `historyBuffer[0]`, because the frame before may still read it as previous positions). The bindless slots keep the buffer, so `RetainedBufferTable::refresh` has their descriptors written again.
+ - It falls back to the graphics queue when the device has no transfer queue of its own, the source is not mapped host memory or has a pending GPU write, the vertices have to be converted, the mesh is skinned on the GPU, or the range is not made of whole words.
+ - `RtxContext::injectRTX` submits the command list before the frame's ray tracing is recorded when it holds 256 KB of such copies or more, as it does for GPU skinning.
+-- `test_retained_buffer_table.cpp` checks `refresh`.
++- `test_retained_buffer_table.cpp` checks `refresh`. `test_async_copy.cpp` checks the copies on the machine's own device: graphics work of the same list and of the next one reads them, a buffer written several times within a list shows each reader its own write, and refused ranges record nothing.
+ 
+ ## Garry's Mod under either executable name
+ 
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index 6880dd46a..b791b1223 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -951,6 +951,10 @@ namespace dxvk {
+           slot = cached.instances[i]->getVectorIdx();
+         }
+       }
++      // The routing skips only instances that hold this bucket's name. One that does not would be merged again and drawn twice.
++      if (cached.instances[i]->getMergedBucketId() != cached.id) {
++        return false;
++      }
+       const RtInstance& instance = *cached.instances[i];
+       if (instance.isMarkedForGC() || instance.isHidden() || !instance.getVkInstance().mask ||
+           !(mergedBucketKey(instance, true) == cached.key)) {
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index e82b9250c..d548699ee 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -778,4 +778,9 @@ exe = executable('test_sky_transforms_gpu', files('test_sky_transforms_gpu.cpp')
+ test('test_sky_transforms_gpu', exe, env: test_env, suite: 'gpu', timeout: 60)
+ tests += exe
+ 
++exe = executable('test_async_copy', files('test_async_copy.cpp'),
++  include_directories : test_include_path, dependencies : [ d3d9_dep, test_unit_deps ], link_with: [ d3d9_dll, dxvk_lib ], win_subsystem : 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_async_copy', exe, env: test_env, suite: 'gpu', timeout: 120)
++tests += exe
++
+ alias_target('unit_tests', tests)
+diff --git a/tests/rtx/unit/test_async_copy.cpp b/tests/rtx/unit/test_async_copy.cpp
+new file mode 100644
+index 000000000..ad8a44576
+--- /dev/null
++++ b/tests/rtx/unit/test_async_copy.cpp
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: MIT
++// DxvkContext::copyMappedBufferAsync on the machine's own device. Without a dedicated transfer queue it checks that every copy is refused.
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <iostream>
++#include <memory>
++#include <random>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++#include "dxvk_adapter.h"
++#include "dxvk_context.h"
++#include "dxvk_device.h"
++#include "test_device_guard.h"
++#include "dxvk_instance.h"
++#include "../../../src/util/log/log.h"
++#include "../../../src/util/util_filesys.h"
++
++namespace dxvk {
++  Logger Logger::s_instance("test_async_copy.log");
++
++  namespace {
++    struct RtxFileSysBootstrap {
++      RtxFileSysBootstrap() {
++        std::filesystem::create_directories("./rtx-remix/mods");
++        std::filesystem::create_directories("./rtx-remix/captures");
++        std::filesystem::create_directories("./rtx-remix/logs");
++        util::RtxFileSys::init(".");
++      }
++    } s_rtxFileSysBootstrap;
++
++    void check(bool passed, const std::string& name) {
++      if (!passed) {
++        throw std::runtime_error("Failed: " + name);
++      }
++    }
++
++    void fill(void* pTo, size_t size, uint32_t seed) {
++      uint32_t* pWords = static_cast<uint32_t*>(pTo);
++      for (size_t i = 0; i < size / 4; ++i) {
++        pWords[i] = static_cast<uint32_t>(i) * 2654435761u ^ seed;
++      }
++    }
++
++    bool holds(const void* pFrom, size_t size, uint32_t seed) {
++      const uint32_t* pWords = static_cast<const uint32_t*>(pFrom);
++      for (size_t i = 0; i < size / 4; ++i) {
++        if (pWords[i] != (static_cast<uint32_t>(i) * 2654435761u ^ seed)) {
++          return false;
++        }
++      }
++      return true;
++    }
++
++    class AsyncCopyTest {
++    public:
++      AsyncCopyTest() {
++        m_instance = new DxvkInstance();
++        m_adapter = m_instance->enumAdapters(0);
++        if (m_adapter == nullptr) {
++          throw std::runtime_error("No Vulkan adapter is available");
++        }
++        m_device = m_adapter->createDevice(m_instance, m_adapter->features());
++        m_deviceGuard = std::make_unique<DeviceGuard>(m_device.ptr());
++        m_context = m_device->createContext();
++        m_context->beginRecording(m_device->createCommandList());
++        m_isDedicated = m_device->hasDedicatedTransferQueue();
++        std::cout << (m_isDedicated ? "The device has a transfer queue of its own" : "The device has no transfer queue of its own") << std::endl;
++      }
++
++      void run() {
++        graphicsWorkSeesTheCopy();
++        writtenTwiceWithinAList();
++        refusedCopiesRecordNothing();
++        randomCopies();
++      }
++
++    private:
++      // The copy is long and the graphics queue has nothing else to do, so graphics work that did not wait would read the old bytes.
++      // The renderer submits the copies in one list and builds the BLASes in the next, so both orders are checked.
++      void graphicsWorkSeesTheCopy() {
++        const VkDeviceSize size = 32 << 20;
++        const Rc<DxvkBuffer> source = hostBuffer(size);
++        const Rc<DxvkBuffer> readback = hostBuffer(size);
++        for (uint32_t round = 0; round < 6; ++round) {
++          const bool readsInNextList = round % 2 != 0;
++          const Rc<DxvkBuffer> target = deviceBuffer(size);
++          fill(source->mapPtr(0), size, round);
++          std::memset(readback->mapPtr(0), 0, size);
++          copy(target, 0, source, 0, size);
++          check(m_context->getAsyncCopyBytes() == (m_isDedicated ? size : 0), "bytes of the list");
++          if (readsInNextList) {
++            m_context->flushCommandList();
++          }
++          m_context->copyBuffer(readback, 0, target, 0, size);
++          submit();
++          check(m_context->getAsyncCopyBytes() == 0, "a new list starts at zero");
++          check(holds(readback->mapPtr(0), size, round), readsInNextList ? "graphics work reads the copy of the list before" : "graphics work reads the copy of its own list");
++        }
++      }
++
++      // What earlier commands of the list read must be the old bytes, what later ones read the new ones.
++      void writtenTwiceWithinAList() {
++        const VkDeviceSize size = 1 << 20;
++        const Rc<DxvkBuffer> target = deviceBuffer(size);
++        const uint32_t writes = 5;
++        std::vector<Rc<DxvkBuffer>> sources, readbacks;
++        for (uint32_t i = 0; i < writes; ++i) {
++          sources.push_back(hostBuffer(size));
++          readbacks.push_back(hostBuffer(size));
++          fill(sources[i]->mapPtr(0), size, 100 + i);
++          if (i > 0) {
++            m_context->invalidateBuffer(target, target->allocSlice());
++          }
++          copy(target, 0, sources[i], 0, size);
++          m_context->copyBuffer(readbacks[i], 0, target, 0, size);
++        }
++        submit();
++        for (uint32_t i = 0; i < writes; ++i) {
++          check(holds(readbacks[i]->mapPtr(0), size, 100 + i), "write " + std::to_string(i) + " within one list");
++        }
++      }
++
++      void refusedCopiesRecordNothing() {
++        const Rc<DxvkBuffer> source = hostBuffer(256);
++        const Rc<DxvkBuffer> target = deviceBuffer(256);
++        check(!m_context->copyMappedBufferAsync(target, 0, source, 1, 64), "a source offset inside a word");
++        check(!m_context->copyMappedBufferAsync(target, 2, source, 0, 64), "a target offset inside a word");
++        check(!m_context->copyMappedBufferAsync(target, 0, source, 0, 63), "a size that is not whole words");
++        // A card that shares the computer's memory maps this one too.
++        if (target->mapPtr(0) == nullptr) {
++          check(!m_context->copyMappedBufferAsync(deviceBuffer(256), 0, target, 0, 64), "a source that is not mapped");
++        }
++        check(m_context->getAsyncCopyBytes() == 0, "refused copies count nothing");
++        submit();
++      }
++
++      void randomCopies() {
++        std::mt19937 random(7);
++        const VkDeviceSize size = 256 << 10;
++        const Rc<DxvkBuffer> target = deviceBuffer(size);
++        for (uint32_t list = 0; list < 60; ++list) {
++          struct Copy {
++            Rc<DxvkBuffer> source;
++            Rc<DxvkBuffer> readback;
++            VkDeviceSize size;
++            uint32_t seed;
++          };
++          std::vector<Copy> copies;
++          for (uint32_t i = 1 + random() % 6; i > 0; --i) {
++            const VkDeviceSize bytes = 4 * (1 + random() % (size / 4));
++            const VkDeviceSize offset = 4 * (random() % ((size - bytes) / 4 + 1));
++            Copy next { hostBuffer(bytes), hostBuffer(bytes), bytes, random() };
++            fill(next.source->mapPtr(0), bytes, next.seed);
++            m_context->invalidateBuffer(target, target->allocSlice());
++            copy(target, offset, next.source, 0, bytes);
++            m_context->copyBuffer(next.readback, 0, target, offset, bytes);
++            copies.push_back(std::move(next));
++          }
++          submit();
++          for (const Copy& done : copies) {
++            check(holds(done.readback->mapPtr(0), done.size, done.seed), "random copies, list " + std::to_string(list));
++          }
++        }
++      }
++
++      // Copies as the renderer does: on the transfer queue where it can, else on the graphics queue.
++      void copy(const Rc<DxvkBuffer>& target, VkDeviceSize targetOffset, const Rc<DxvkBuffer>& source, VkDeviceSize sourceOffset, VkDeviceSize size) {
++        const bool isAsync = m_context->copyMappedBufferAsync(target, targetOffset, source, sourceOffset, size);
++        check(isAsync == m_isDedicated, "the transfer queue is used exactly where there is one");
++        if (!isAsync) {
++          m_context->copyBuffer(target, targetOffset, source, sourceOffset, size);
++        }
++      }
++
++      void submit() {
++        m_context->flushCommandList();
++        m_device->waitForIdle();
++      }
++
++      Rc<DxvkBuffer> hostBuffer(VkDeviceSize size) {
++        return buffer(size, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
++      }
++
++      Rc<DxvkBuffer> deviceBuffer(VkDeviceSize size) {
++        return buffer(size, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
++      }
++
++      Rc<DxvkBuffer> buffer(VkDeviceSize size, VkMemoryPropertyFlags memory) {
++        DxvkBufferCreateInfo info {};
++        info.size = size;
++        info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++        info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;
++        info.access = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
++        return m_device->createBuffer(info, memory, DxvkMemoryStats::Category::RTXBuffer, "Async copy test");
++      }
++
++      Rc<DxvkInstance> m_instance;
++      Rc<DxvkAdapter> m_adapter;
++      Rc<DxvkDevice> m_device;
++      // Declared after the device and before the context, so it shuts the device down once the context is released.
++      std::unique_ptr<DeviceGuard> m_deviceGuard;
++      Rc<DxvkContext> m_context;
++      bool m_isDedicated = false;
++    };
++  }
++}
++
++int main() {
++  try {
++    dxvk::AsyncCopyTest().run();
++  } catch (const std::exception& error) {
++    std::cerr << error.what() << std::endl;
++    return 1;
++  } catch (const dxvk::DxvkError& error) {
++    std::cerr << error.message() << std::endl;
++    return 1;
++  }
++  std::cout << "All passed" << std::endl;
++  return 0;
++}
+-- 
+2.56.0.windows.1
+

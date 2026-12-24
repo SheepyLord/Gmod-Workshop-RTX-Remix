@@ -99,7 +99,9 @@ function mmdhl.CleanNativeState(state)
  return out
 end
 local function optionsFor(rig,state)
- local o=table.Copy(state and state.options or {})
+ -- The manifest among saved options, 350 KB of tables, is replaced below: it is not copied for that.
+ local given=state and state.options or {} local manifest=given.rigManifest given.rigManifest=nil
+ local o=table.Copy(given) given.rigManifest=manifest
  o.backend='source' o.role=rig.role or 'ragdoll' o.scale=rig.scale*.0254 o.scaleMultiplier=nil o.height=nil
  o.mass=rig.mass o.rigManifest=rig
  return o
@@ -119,7 +121,7 @@ local function rigForClass(rig,class,state)
   (rig.animation and rig.animation.profile:find('_male$') and 'male') or 'female'
  local key=rig.key..':'..role..':'..gender
  local converted=variants[key]
- if converted and (not file.Exists('mmd_hotloader/rigs/'..converted.key..'/rig.json','DATA') or not available(converted)) then variants[key]=nil converted=nil end
+ if converted and (not mmdhl.InCache('rigs/'..converted.key..'/rig.json') or not available(converted)) then variants[key]=nil converted=nil end
  local o=optionsFor(rig,state) o.role=role o.gender=gender o.rigManifest=nil
  -- A new fit takes the server's current bone pins, not those a save or dupe carries.
  o.boneMap=mmdhl.SavedBoneMap and mmdhl.SavedBoneMap(rig.asset) or nil
@@ -220,8 +222,13 @@ end
 local function report(ent,err)
  if err and ent.MMDHLBindingError~=err then ent.MMDHLBindingError=err ErrorNoHalt('[Model Hotloader restore] '..mmdhl.Localize(tostring(err))..'\n') end
 end
+local binding=setmetatable({},{__mode='k'})
 local function afterSpawn(ent,state)
+ -- A spawn sets the model twice: once is enough, as long as nothing else is asked for in between.
+ if state==nil and binding[ent] then return end
+ binding[ent]=state==nil or nil
  timer.Simple(0,function()
+  binding[ent]=nil
   if not IsValid(ent) or not carrierPath(ent:GetModel()) then return end
   local ok,err=mmdhl.BindEntity(ent,state) if not ok then report(ent,err) end
  end)

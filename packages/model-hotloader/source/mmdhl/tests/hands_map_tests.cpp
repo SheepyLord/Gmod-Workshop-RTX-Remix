@@ -3,6 +3,8 @@
 // A plain main(): every failed check is printed, and the exit code is 0 only when all of them pass.
 #include "hands/bvh.hpp"
 #include "hands/map.hpp"
+#include "hands/system.hpp"
+#include "jobs.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -21,6 +23,10 @@
 #include <thread>
 #include <utility>
 #include <vector>
+// system.hpp brings windows.h, which takes these words.
+#undef near
+#undef far
+#undef small
 
 using namespace mmd::hands;
 
@@ -1472,9 +1478,12 @@ void bvhMillions() {
   triangles.reserve(count);
   for (unsigned i = 0; i < count; ++i) triangles.push_back(randomTriangle(rng, 2000, .5f, 40));
   TriangleBvh bvh;
-  auto start = std::chrono::steady_clock::now();
+  // The builds are compared in the processor time of this thread: beside other programs it waits for its turn, and a clock
+  // on the wall would count that too.
+  double cpu = mmd::threadCpuMs();
   bvh.build(triangles);
-  const double built = msSince(start);
+  const double built = mmd::threadCpuMs() - cpu;
+  auto start = std::chrono::steady_clock::now();
   CHECK(bvh.size() == count);
   // Finger-sized and room-sized boxes against brute force.
   const auto bounds = boundsOf(triangles);
@@ -1510,9 +1519,9 @@ void bvhMillions() {
   // A quarter of the triangles builds in about a quarter of the time: n log n gives a ratio near 4.4, a quadratic
   // build 16.
   std::vector<Triangle> quarter(triangles.begin(), triangles.begin() + count / 4);
-  start = std::chrono::steady_clock::now();
+  cpu = mmd::threadCpuMs();
   bvh.build(std::move(quarter));
-  const double quarterBuilt = msSince(start);
+  const double quarterBuilt = mmd::threadCpuMs() - cpu;
   std::printf("  500,000 triangles: built in %.0f ms (ratio %.2f)\n", quarterBuilt, built / quarterBuilt);
   CHECK(built < 8 * quarterBuilt + 50);
   CHECK(built < 20000);
@@ -1545,6 +1554,28 @@ void bvhOverTheRoom() {
   CHECK(blo[0] == -1056 && blo[1] == -1056 && blo[2] == -64 && bhi[0] == 1056 && bhi[1] == 1056 && bhi[2] == 512);
 }
 
+// The game's way in: a worker reads the map and builds its tree, and says how it ended.
+void preparedOnAWorker() {
+  auto& state = shared();
+  const auto finished = [&] {
+    for (int i = 0; i < 5000 && state.mapState.load() == 1; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return state.mapState.load();
+  };
+  const auto bytes = fixture::build(fixture::room(fixture::kLayouts[0].first, fixture::kLayouts[0].second));
+  const auto plain = readMap(bytes);
+  state.mapState = 1;
+  prepareMap(bytes);
+  CHECK(finished() == 2);
+  const auto map = std::atomic_load(&state.map);
+  CHECK(map && map->bvh.size() == plain.triangles.size() && map->geometry.props.size() == plain.props.size());
+  state.mapState = 1;
+  prepareMap({1, 2, 3});
+  CHECK(finished() == 3);
+  CHECK(!state.mapError.empty());
+  std::atomic_store(&state.map, std::shared_ptr<const MapData>());
+  state.mapState = 0;
+}
+
 struct Test {
   const char* name;
   void (*run)();
@@ -1562,6 +1593,7 @@ int main() {
                      {"budgets", budgets},
                      {"malformed input", malformedInput},
                      {"stop requests", stopRequests},
+                     {"prepared on a worker", preparedOnAWorker},
                      {"BVH empty and single", bvhEmptyAndSingle},
                      {"BVH random against brute force", bvhRandomAgainstBruteForce},
                      {"BVH degenerate input", bvhDegenerateInput},

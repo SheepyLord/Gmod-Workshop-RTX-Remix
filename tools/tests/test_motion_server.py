@@ -1,9 +1,12 @@
 """R19: the Character Motion Importer's server Lua under LuaJIT (reviews H4, L-01 to L-06, L-09, M8, M9 and
 the Force Reset miss). See test_motion_server.py.md."""
+import json
+import lzma
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -15,8 +18,8 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class MotionServerTests(unittest.TestCase):
-    def run_lua(self, scenario):
-        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('motion_server_harness.lua')), scenario, str(ADDON)],
+    def run_lua(self, scenario, *more):
+        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('motion_server_harness.lua')), scenario, str(ADDON), *more],
                                 cwd=REPO, capture_output=True, encoding='utf-8', errors='replace', timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS ' + scenario, result.stdout)
@@ -54,6 +57,31 @@ class MotionServerTests(unittest.TestCase):
 
     def test_an_admins_cvar_change_is_kept(self):
         self.run_lua('cvar_admin')
+
+    def test_a_playback_reads_no_tracks_and_whole_motions_go(self):
+        # The bundled motion is 13 MB of JSON and some 90 MB of tables; a dance needs its music, camera and range.
+        packed = ADDON.parents[1] / 'data_static/mmd_vmd_npc/motions/motion_8f38d4be83_98de5fe977.json.xz'
+        if packed.stat().st_size < 1024:
+            self.skipTest('the bundled motion is a Git LFS pointer')
+        scratch = REPO / 'out/tmp'
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='motion-', dir=scratch) as folder:
+            motion = Path(folder) / 'motion.json'
+            motion.write_bytes(lzma.decompress(packed.read_bytes()))
+            # The same with four of its bone tracks, one of them with a role behind its keys, and two flex tracks.
+            some = json.loads(motion.read_bytes())
+            some['bones'] = some['bones'][:3] + [t for t in some['bones'] if 'role' in t][:1]
+            some['flexes'] = some['flexes'][:2]
+            some['bone_count'], some['flex_count'] = len(some['bones']), len(some['flexes'])
+            small = Path(folder) / 'some.json'
+            small.write_text(json.dumps(some, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+            self.run_lua('playback_motion', str(motion), str(small))
+
+    def test_a_dance_reads_its_built_file_while_it_counts_down(self):
+        self.run_lua('built_in_slices')
+
+    def test_a_build_waits_for_its_motion_in_slices(self):
+        self.run_lua('build_in_slices')
 
     def test_built_animations_stay_within_a_byte_budget(self):
         self.run_lua('built_budget')

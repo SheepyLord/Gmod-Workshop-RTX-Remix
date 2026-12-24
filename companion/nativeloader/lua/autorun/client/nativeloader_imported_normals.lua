@@ -5,9 +5,21 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 local enabled = CreateClientConVar("nativeloader_imported_model_normals", "0", true, false)
 local nextScan, sent = 0, nil
 local tracked = {}
+-- Remix averages the normals of the triangles that meet at a place within one draw. The Model Hotloader draws parts that look
+-- alike as one; where two of them lie on each other and face opposite ways, their normals would cancel out. So while the option
+-- is on it draws every part alone. mmdhl_merged_parts, its own switch, holds again afterwards.
+local apart = false
+local function drawApart(on)
+    local native = mmdhl and mmdhl.native
+    if not (on or apart) or not native or not isfunction(native.SetMergedParts) then return end
+    local merged = GetConVar("mmdhl_merged_parts")
+    native.SetMergedParts(not on and (not merged or merged:GetBool()))
+    apart = on
+end
 local function sync()
     if RealTime() < nextScan then return end
     nextScan = RealTime() + 0.25
+    drawApart(enabled:GetBool())
     if not RemixConfig or not isfunction(RemixConfig.SetConfigVariable) or
         not RemixMaterial or not isfunction(RemixMaterial.GetAllTextureHashes) then return end
     local names, hashes = {}, {}

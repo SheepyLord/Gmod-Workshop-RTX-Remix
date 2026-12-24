@@ -22,10 +22,15 @@ make one line per new row; a rebuild must clear it once.
 Scenarios:
 
 - `record`: `library.Add` records the ids it listed (new ones and ones listed again), once each, by revision;
-  `library.Refresh` clears the record; only the last sixteen revisions are kept.
+  `library.Relist` clears the record; only the last sixteen revisions are kept.
 - `rows_like_a_rebuild`: two additions before the window's next frame (seven rows), then five more, beside a selected
   row (still the one selected); a model of a package the tree shows (its node relabelled, the tree not built again)
   and of a new package (the tree built again); a window with nothing selected.
+- `placement` saves player and NPC choices in a library of 737 entries, counts file visits and compares the updated row
+  and controls with a new window. It also tries a failed write and a model removed on disk.
+- `reopen` keeps the rows of an unchanged list, refreshes its controls and checks that a changed list, sort,
+  selection, translation, folder or search still produces the same result as a new window.
+  This includes a new name translation target while the menu uses the same fallback language.
 - `views`: the unfiled models, a folder and its subfolder, the Workshop's models and two packages', searches by name,
   original name, id, source and nothing, a folder with a search, a Workshop view with a selection.
 - `empty_view`: an empty folder ("no models") gains a row ("choose a row"); an empty Workshop view gains a first
@@ -40,6 +45,8 @@ Scenarios:
   sort, a folder changed without a rebuild, the deleted Workshop models' view, an addition that lists nothing (no
   update at all), the props tab and the scene tab.
 - `gui_scaler`: with GUI Scaler's convar present, new rows carry its mark as a rebuild's rows do.
+- `long_list`: 300 characters: 40 rows at once, some more in every frame, in the end what a list made at once shows;
+  also with a chosen row, an addition, a sorted column, a search, a hidden window and a tab that was scrolled down
 - `random`: 150 seeded libraries (0-40 characters of repeated and differently cased names, favourites, folders,
   packages, bone badges, translated names, sources), views, selections and one to four batches of new characters and
   of characters listed again with other settings (a duplicate id sometimes), with or without a frame between them; a

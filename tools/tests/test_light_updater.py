@@ -79,6 +79,9 @@ class LightUpdaterTests(unittest.TestCase):
             with self.subTest(variant=variant):
                 self.run_case('no_world_lights', *variant)
 
+    def test_batched_placement_preserves_searches_at_cell_edges(self):
+        self.run_case('placement')
+
     def test_a_new_lamp_rebuilds_the_list_and_keeps_what_was_worked_out(self):
         self.run_case('rebuild')
 

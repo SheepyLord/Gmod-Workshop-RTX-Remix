@@ -16,6 +16,16 @@
     "dirty": false
    },
    "imported": "2026-12-14T00:01:52+00:00"
+  },
+  "dynamic_toolgun_screen/lua/dynamic_toolgun_screen/cl_i18n.lua": {
+   "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\toolgun-screen\\dynamic_toolgun_screen\\lua\\dynamic_toolgun_screen\\cl_i18n.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/turbo",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "1395aad1a313ba8117271bafd0cb023e407c1a4f",
+    "dirty": false
+   },
+   "imported": "2026-12-24T04:05:38+00:00"
   }
  },
  "files": {
@@ -56,9 +66,9 @@
    "stored": "plain"
   },
   "dynamic_toolgun_screen/lua/dynamic_toolgun_screen/cl_i18n.lua": {
-   "size": 10461,
-   "sha256": "7d6af480d6c734097bed618f82ca6717f31e9e08aff06c5b744c0d679b70d7f9",
-   "mtime_ns": 1792886517587825800,
+   "size": 10763,
+   "sha256": "a16412f1a2fd74ebd31cab010ba600f20c06cf534458a5dd2c7c225175add481",
+   "mtime_ns": 1798076274705129700,
    "stored": "plain"
   },
   "dynamic_toolgun_screen/lua/dynamic_toolgun_screen/cl_inspect.lua": {

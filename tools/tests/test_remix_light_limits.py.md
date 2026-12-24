@@ -24,6 +24,7 @@ LuaJIT):
 - `test_dupes_the_editor_and_the_spawn_message_keep_the_limits`: scenario `apply`.
 - `test_sky_editor_is_admin_only_and_clamped`: scenario `sky`.
 - `test_clients_hand_the_remix_api_finite_values`: scenario `client`.
+- `test_a_label_is_a_few_draws`: scenario `labels` (ADR 0520: the labels of the lights in view as a mesh and a few texts).
 - `test_a_distant_light_mutes_the_sun_for_the_session_only`: scenario `distant_sun` (the follow-up of 2026-11-16: a
   distant RT light had written 0 into every RTX client's archived `rtx_api_map_lights_env_brightness_mult` and put it
   back afterwards, so a crash in between left the map's sun dark for good).

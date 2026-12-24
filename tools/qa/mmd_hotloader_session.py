@@ -96,8 +96,9 @@ def main():
         lua('player.GetAll()[1]:SetEyeAngles(Angle(35,180,0))')
         time.sleep(.3)  # publish the same nearby-ground aim a library button uses
         offset = log.stat().st_size
-        lua('''local id
-for k in pairs(mmdhl.library.Refresh()) do if k:sub(1,%d)=="%s" then id=k break end end
+        lua('''local id local library=mmdhl.library
+if library.Relist then library.Relist() end
+for k in pairs(library.Rows and library.Rows() or library.Refresh()) do if k:sub(1,%d)=="%s" then id=k break end end
 assert(id,"QA library character absent")
 local options=mmdhl.GetGlobalSettings() options.role="%s" options.gender="female" options.frozen=true
 local ok,err=mmdhl.RequestSpawn(id,options,function(state,message,index)

@@ -20,7 +20,24 @@ NPC, and every further one of the same model, comes in the same call as before.
 
 | Client | |
 |---|---|
-| `mmdhl.pictures.Loaded(id)` | whether a model's pictures are there. Whoever wants to draw one asks every frame; from the first question on they are loaded. The library window's preview (`ui.lua`) and the bodygroup window's (`bodygroups.lua`) begin when it says true |
+| `mmdhl.pictures.Loaded(id)` | whether a model's pictures are there. A caller asks each frame while it waits |
+| `mmdhl.pictures.Preview(id)` | the model's description for the preview in the library or bodygroup editor once the pictures are loaded. It returns nil while waiting, or nil and the error if loading failed |
+
+Only the pictures job requests a preview model. If the player closes the window or selects another
+model, the game finishes the previous request without loading further textures. It lets up to two
+preview requests overlap and gives priority to actual spawns. A spawn for the model being previewed
+can continue the same job. A model dropped from the cache can be requested again.
+
+`native.CollectAssetLoad(id)` returns false while the worker is busy. When it finishes, the model
+enters the same bounded cache as one still on screen. Any other caller can still use the result.
+If another caller loaded the same model synchronously, the shared runtime disposes of the duplicate
+on its workers. Their callbacks stay valid even if the client module closes before the server.
+Older clients use `native.AssetInfo` instead and stop polling at the original one-minute deadline,
+since they cannot tell a model already evicted from a model still loading.
+
+For an actual spawn with an existing archive, the read starts while the model loads. The client
+still waits for the description and a successful mount before asking Source to load a material.
+Previews and newly created archives begin the read after mounting.
 
 Before the first picture `native.PicturesRead(id)` has the archive read by a thread of the natives, for ten seconds at most, so
 that the game finds it in memory. Older natives do not have it, and the game reads each picture itself.

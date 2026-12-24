@@ -6,6 +6,118 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### More frames, shorter stops and less memory, above all with imported characters (2026-12-23)
+
+- **What this update is about.** Playing with RTX got slower and heavier with every imported character, and on a computer
+  that has other work to do. We measured where the time and the memory go and changed that, part by part. The settings and
+  what you see stay as they were; where a pixel differs, it is by less than you will notice. On our computer (RTX 5090,
+  3840x2160, gm_construct) a frame took 12.6 ms and takes 10.5 now, with one detailed character 12.5 and 10.9, with four
+  14.5 and 11.3. On the large map gm_csgoagency at 1920x1080 it took 10.9 ms and takes 6.9.
+- **A new character no longer freezes the game when it appears.** The first frame that showed a character had to read and
+  copy all of its RTX textures and the game's own, 260 to 550 MB: one frozen frame of 170 to 430 ms. Both are loaded in
+  the background now, from the moment the game has read them, and the character still appears with every texture sharp
+  from its first frame. The server makes it in small steps, too. The longest stop of a first spawn was 128 and 855 ms
+  in two starts and is 78 and 101 now. What is left are short stops while the game itself loads very large pictures.
+  ([ADR 0524](docs/decisions/0524-a-new-objects-textures-are-loaded-before-its-first-draw.md),
+  [ADR 0517](docs/decisions/0517-a-character-is-loaded-once-and-made-in-parts.md).)
+- **Things appear without the game stumbling.** Whenever something appeared, three parts of the RTX package looked at its
+  materials and made the game wait for the renderer, about 16 ms each time. Now one no longer asks, one knows the answer
+  already, and one does it where the game waits anyway.
+- **Imported characters cost less in every frame, several at once most of all.** The shape of a character is worked out
+  where it is drawn, parts that look alike are drawn together, and a character that holds still sends nothing to the
+  graphics card. In a test with four of them at 1920x1080 this alone took 6 to 12 % off a frame.
+  ([ADR 0519](docs/decisions/0519-a-characters-vertices-are-made-where-they-are-drawn.md).)
+- **They cost the graphics card less, too.** Their shape travels to the card beside the picture's work instead of in front
+  of it: at 3840x2160 one character of 131,000 vertices takes 0.5 ms less of the card in every frame and four take 2.2 ms
+  less. And most of their triangles no longer stop every ray to look at the texture, which saves another 0.1 to 0.5 ms in
+  a close-up. ([ADR 0525](docs/decisions/0525-mesh-uploads-on-the-transfer-queue.md),
+  [ADR 0523](docs/decisions/0523-moving-characters-keep-their-history-and-micromaps-are-sized-per-triangle.md).)
+- **The light on a moving character is steadier.** The renderer took every part of a character that moves for a new object
+  in each frame and forgot the light it had already worked out for it. Now it recognises them.
+- **More frames on NVIDIA cards when the graphics card is the limit.** The renderer compiles its large shaders for the
+  settings you use and leaves out the code of everything that is switched off. At 3840x2160 with one detailed character a
+  frame took 12.2 ms and takes 11.6 with this alone. This happens in the background, some seconds after a map has loaded or
+  you have changed a rendering setting; until then the game runs as before. `rtx.bakeShaderOptions = False` turns it off.
+  ([ADR 0527](docs/decisions/0527-options-compiled-into-the-path-tracing-shaders.md).)
+- **Small steps of a frame run beside the large ones.** The clouds and the haze of the sky and a part of the lighting no
+  longer hold the graphics card up between two large steps. That took 0.25 ms off a frame at 3840x2160 in our test, and
+  the picture is the same.
+- **Gigabytes less memory once you have seen a few characters.** Garry's Mod keeps a second copy of every texture in the
+  computer's memory until the map changes. Copies that nothing needs are packed now, without loss. With ten characters one
+  after the other that was 5.5 GB; on graphics cards with 15 GB or more some 4 GB of it are free again. Video memory that
+  is no longer needed goes back to Windows as well.
+  ([ADR 0522](docs/decisions/0522-idle-copies-of-game-textures-are-packed.md),
+  [ADR 0518](docs/decisions/0518-memory-lies-by-how-long-it-stays.md).)
+- **Less video memory for see-through surfaces such as fences and leaves:** on gm_construct 6 MB instead of 98 MB for the
+  data that tells rays where a surface has holes. Imported characters take hardly any of it now; several of them could
+  take up to 700 MB.
+- **Much less memory with a large library of characters.** The Model Hotloader kept everything about every installed
+  character and every saved NPC in the game's memory. It now keeps what its lists show and reads the rest when you open or
+  spawn one. With 535 characters and 467 saved NPCs that is 390 MB less. A character in a game you host is also loaded
+  once instead of twice: 57 MB instead of 238 MB for one with 131,000 vertices.
+  ([ADR 0514](docs/decisions/0514-the-library-keeps-briefs-of-its-characters.md),
+  [ADR 0515](docs/decisions/0515-saved-carriers-are-read-at-their-first-use.md).)
+- **A map's start does less with a large library.** It no longer reads the files of every character and every saved NPC,
+  and the check of your Workshop characters, which held up nearly every frame of the first half minute, takes a small
+  share of each frame. With 535 characters the start of a map took 24 seconds; it takes 13 the first time and
+  7 from then on.
+- **The first dance of a session no longer stops the game for seconds.** The MMD animation player reads a dance while the
+  countdown runs. On a computer that was badly overloaded the longest stop fell from 5.8 to 0.3 seconds. Dances also take
+  a third of the memory, and several dancers at once cost less processor time.
+  ([ADR 0516](docs/decisions/0516-a-dance-reads-what-it-needs-in-its-countdown.md).)
+- **No more stutter when night falls.** The pictures of the night sky were read while the Sun set, in four frames of 27 to
+  222 ms at 3840x2160 on a busy computer. Now they are read in the background before they can be seen, and the longest
+  frame there takes 14 to 15 ms. The night looks the same.
+  ([ADR 0524](docs/decisions/0524-a-new-objects-textures-are-loaded-before-its-first-draw.md).)
+- **Steadier frames while other programs keep the processor busy.** The renderer's own threads get a processor at once,
+  and a frame no longer waits for a helper that has none: when our processor was full, such a wait took up to 8.7 ms, and
+  now 0.8 at most. The work on characters is shared between eight processors at most instead of nearly all of them.
+  `rtx.raiseFrameThreads = False` turns the first part off; computers with fewer than 8 logical processors are left as
+  they were. ([ADR 0526](docs/decisions/0526-the-frames-threads-and-a-draws-preparation.md).)
+- **More frames on large maps and in rooms full of props.** For every object the game draws, the RTX fixes went through
+  all the settings of its material again, to look for a second texture that most materials do not have. They now remember
+  what cannot change and look only where something can. The renderer does less for each object as well. With 600 props in
+  view a frame on gm_csgoagency took 14.1 ms and takes 9.2 now, without them 10.9 and 6.9 (1920x1080).
+  ([ADR 0513](docs/decisions/0513-what-the-texture-tracker-costs-a-repeated-draw.md).)
+- **The game stops less often to clear up.** The package's scripts left 214 KB of garbage in every frame of an empty
+  scene; now it is 8 KB, and 19 KB instead of 245 with four characters. Clearing up ends with a short stop of the whole
+  game. It used to run all the time and now begins only when there is something to clear.
+  ([ADR 0520](docs/decisions/0520-the-packages-lua-works-when-something-changed.md).)
+- **Other add-ons' HUDs and effects cost less with RTX on.** The package watches what every add-on draws, to keep off what
+  RTX cannot show. Its share of such a call is about half of what it was, or less.
+- **A toolgun in your hand costs less than a third of what it did.** The sharp copy of its screen was cut into 128
+  triangles anew in every frame, each with a draw of its own. It is drawn in one piece now and looks the same.
+- **The labels of RTX lights you placed cost a third of what they did.** With ten of them in view they took 3.5 ms of
+  every frame; now it is 1 ms. They look the same.
+- **The first fight on a map stutters less.** The first drop of blood of each of the 26 patterns loaded its picture in the
+  middle of a frame, and the first hit made some fifty materials. In a test with twenty hits the long stops went from 13
+  to 3 and the longest frame from 52 to 39 ms. The patterns now load while the drops still fly, one at a time.
+- **A large pile of broken glass no longer holds up a frame.** 440 pieces cost 12 ms in one go, and again for every piece
+  that came to rest later. The pile is built in parts now, and only the parts that changed.
+- **The lens flare costs a third of what it did** while the Sun is in view, 0.04 ms instead of 0.13 at 3840x2160. It looks
+  the same.
+- **RTX textures are sharp from the first frame after a map change.** They used to sharpen over the first few frames.
+- **Fixed: now and then a character did not appear in a game you host,** with a message that ends in "Cannot read ...
+  .json". Both ends of the game wrote and read the same small file at the same moment.
+- **Fixed: a possible cause of rare crashes some time after a map's start.** The RTX fixes' settings for each map kept a
+  list that the game's Lua engine could throw away while it was in use.
+- **Fixed: a very rare fault in the renderer's helper threads that could crash the game.** A helper that was interrupted
+  at the wrong moment could break the task that came next.
+
+### Add-ons no longer lose data to a fault in the game's Lua engine (2026-12-23)
+
+- **Garry's Mod's Lua engine could throw away data that an add-on was still using, which can end in a crash minutes
+  later.** It happens only in code the engine speeds up while a map is still loading, and it can hit any add-on. The RTX
+  package made it last longer: since 2026-12-17 it lets the engine keep much more of that sped-up code. Now the code from
+  loading is thrown away once when the map has started, and the engine makes it again without the fault. Found in our own
+  tests. ([ADR 0521](docs/decisions/0521-code-compiled-while-loading-is-thrown-away-once.md).)
+
+### A crash in a test counts only when the computer was quiet (2026-12-23)
+
+- For developers, not in the RTX package: a test session now records what other programs did with the graphics card, the
+  processor and the memory, and a crash beside another game or a build is logged as inconclusive
+  ([ADR 0465](docs/decisions/0465-a-crash-counts-only-on-a-quiet-machine.md)).
+
 ### Dancers stand on the floor (2026-12-22)
 
 - **The feet of a dancing character now stay on the ground by themselves.** A dance is made for one body, and on any

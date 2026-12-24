@@ -22,8 +22,7 @@ local renderview_table = {
 
 -- Skybox doesn't render when inside of the world, so we must manually draw it ourselves.
 local sky_convar = GetConVar("sv_skyname")
-local sky_name = nil
-local sky_materials = {}
+local sky_materials = {} -- and `name`, the sky they are of: not a local, which update_sky would set while the file loads
 local sky_directions = {
 	Vector(-1,  0,  0),
 	Vector( 1,  0,  0),
@@ -35,10 +34,10 @@ local sky_directions = {
 
 local function update_sky()
 	local new_sky_name = sky_convar:GetString()
-	if sky_name == new_sky_name then return end
-	sky_name = new_sky_name
+	if sky_materials.name == new_sky_name then return end
+	sky_materials.name = new_sky_name
 
-	local prefix = "skybox/" .. sky_name
+	local prefix = "skybox/" .. new_sky_name
 	sky_materials[1] = Material(prefix .. "rt")
 	sky_materials[2] = Material(prefix .. "lf")
 	sky_materials[3] = Material(prefix .. "bk")

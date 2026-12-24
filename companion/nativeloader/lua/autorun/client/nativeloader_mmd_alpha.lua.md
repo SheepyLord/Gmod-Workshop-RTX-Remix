@@ -32,7 +32,10 @@ accepted tracking occurs once per loaded name. The VMT must exist in the virtual
 a `Material` lookup, avoiding a cached error material during a late mount. Only generated names with real base textures in
 `mmd/` qualify; shared error/white textures, props and foreign overrides are excluded.
 
-The discovery sweep runs once per second, visiting at most 128 asset/material slots each frame.
+The discovery sweep runs once per second. It takes a snapshot of each asset's public and soft
+names at the start of that asset and normalizes at most 128 slots per frame. Changes during
+a sweep enter the next snapshot. A material with one distinct hash needs no private set or
+sort. Several variants still produce a sorted, deduplicated list.
 Hash/material reads use a rotating 16-name budget. A hash revision triggers rereads; an eight-second
 refresh also handles bindings changed without a revision API. Lists contain canonical 64-bit hex
 hashes, sorted and deduplicated. Asset removal releases names on the next completed sweep.

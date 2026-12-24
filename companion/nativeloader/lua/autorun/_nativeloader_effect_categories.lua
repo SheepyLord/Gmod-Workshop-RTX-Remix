@@ -3,6 +3,13 @@ if not CLIENT or not NativeLoaderRenderGuard then return end
 if NativeLoaderEffectCategories then return end
 local LIMIT, WORK, TTL = 4096, 12, 120
 local HASHES_PER_MATERIAL, PUBLISHED_HASHES = 64, 4096
+-- Nearly all drawn materials are no effect, and what makes one an effect (its shader, flags and base texture) changes
+-- only through Lua, which the render guard reports (MaterialChanged). So the names found ordinary are kept, and the draw
+-- cache is read again when a material or a hash came or went (the tracker's revision). SAFETY seconds later both are
+-- looked at all the same. Before, every drawn material was looked up and asked again every two seconds.
+local SAFETY, REVISION_POLL = 20, 0.25
+local ordinary = {}
+local revision, nextRevision, scanned, nextFull = nil, 0, nil, 0
 local names, list, cursor, bound = {}, {}, 1, nil
 local sent, retry, delay = {}, {}, {}
 local nextScan, nextWrite, cache, cacheIndex = 0, 0, nil, 1
@@ -15,24 +22,39 @@ local options = {
     decal = "rtx.gmod.decalTexturesForSession",
     color = "rtx.gmod.legacyEffectTexturesForSession"
 }
-local function nameOf(value)
+-- Emitters often repeat one noncanonical name for an entire particle burst.
+local previous, normalized
+local function normalize(value)
+    if value == previous then return normalized end
+    if value:find("%z") then return end
+    local name = value:lower():gsub("\\", "/"):gsub("^!", ""):gsub("%.vmt$", "")
+    if name == "" then return end
+    previous, normalized = value, name
+    return name
+end
+local function observe(value, kind)
     if type(value) ~= "string" then
         if not value or not value.GetName then return end
         value = value:GetName()
     end
-    if type(value) ~= "string" or #value > 260 or value:find("%z") then return end
-    value = value:lower():gsub("\\", "/"):gsub("^!", ""):gsub("%.vmt$", "")
-    if value == "" then return end
-    return value
-end
-local function observe(value, kind)
-    local name = nameOf(value)
-    if not name then return end
-    local state = names[name]
-    if not state then
-        if #list >= LIMIT then return end
-        state = {name = name, due = 0, seen = RealTime()}
-        names[name], list[#list + 1] = state, state
+    if type(value) ~= "string" or #value > 260 then return end
+    local state = names[value]
+    if not state or not state.canonical then
+        local known = not kind and ordinary[value]
+        if known and RealTime() - known < SAFETY then return end
+        local name = normalize(value)
+        if not name then return end
+        state = names[name]
+        if not state then
+            known = not kind and ordinary[name]
+            if known and RealTime() - known < SAFETY then return end
+            if #list >= LIMIT then return end
+            state = {name = name, due = 0}
+            names[name], list[#list + 1] = state, state
+        end
+        -- Only a name that normalized to itself can skip that step for the next
+        -- sprite. A double prefix or extension could otherwise hit a different key.
+        if value == name then state.canonical = true end
     end
     state.seen = RealTime()
     if kind and not state[kind] then state[kind], state.due = true, 0 end
@@ -97,16 +119,27 @@ local FLAGS = {["$vertexcolor"] = 16, ["$vertexalpha"] = 32, ["$additive"] = 128
 local function flag(mat, key, packed)
     return bit.band(packed, FLAGS[key]) ~= 0 or (mat:GetInt(key) or 0) ~= 0
 end
-local function hashList(values)
-    local hashes = {}
-    values = values or {}
+local function digitsOf(hash)
+    if type(hash) ~= "string" or #hash > 18 then return end
+    local digits = hash:match("^0[xX](%x+)$")
+    if digits and digits:find("[^0]") then return digits end
+end
+local function firstHash(values)
+    if not values then return end
     for i = 1, math.min(#values, HASHES_PER_MATERIAL) do
-        local hash = values[i]
-        local digits = type(hash) == "string" and hash:match("^0[xX](%x+)$")
-        if digits and #digits <= 16 then
-            digits = digits:lower():gsub("^0+", "")
-            if digits ~= "" then hashes["0x" .. string.rep("0", 16 - #digits) .. digits] = true end
-        end
+        local digits = digitsOf(values[i])
+        if digits then return i, digits end
+    end
+end
+local function canonicalHash(digits)
+    return "0x" .. string.rep("0", 16 - #digits) .. digits:lower()
+end
+local function hashList(values, first, digits)
+    local hashes = {}
+    hashes[canonicalHash(digits)] = true
+    for i = first + 1, math.min(#values, HASHES_PER_MATERIAL) do
+        digits = digitsOf(values[i])
+        if digits then hashes[canonicalHash(digits)] = true end
     end
     return hashes
 end
@@ -124,9 +157,14 @@ local function sameKinds(a, b)
 end
 local function inspect(state, now)
     -- Hash queries read only the existing draw cache. Never load undrawn materials or characters.
-    local hashes = hashList(RemixMaterial.GetAllTextureHashes(state.name))
-    state.hashes, state.kinds = nil, nil
-    if not next(hashes) then state.due = now + 0.5 return end
+    local values = RemixMaterial.GetAllTextureHashes(state.name)
+    local first, digits = firstHash(values)
+    state.hashes, state.kinds, state.waiting = nil, nil, nil
+    if not first then
+        -- A hash that comes changes the revision; without one it is asked for again and again.
+        state.waiting, state.due = revision, now + (revision and 8 or 0.5)
+        return
+    end
     local mat = Material(state.name)
     -- Generated materials may require a ! reference; both lookups are now warm.
     if not mat or mat:IsError() then mat = Material("!" .. state.name) end
@@ -146,9 +184,14 @@ local function inspect(state, now)
     local sprite = shader == "sprite" or shader == "spritecard"
     local color = shader == "unlitgeneric" and flag(mat, "$vertexcolor", packed) and flag(mat, "$vertexalpha", packed) and
         (flag(mat, "$translucent", packed) or flag(mat, "$additive", packed))
-    local kinds = {decal = decal, particle = not decal and (state.particle or sprite), color = color}
-    if decal or kinds.particle or color then state.hashes, state.kinds = hashes, kinds end
-    state.irrelevant = not (decal or kinds.particle or color)
+    local particle = not decal and (state.particle or sprite)
+    state.irrelevant = not (decal or particle or color)
+    -- The same draw cache holds ordinary world materials. A first valid hash
+    -- authorizes inspection, but only an effect needs the full set of variants.
+    if not state.irrelevant then
+        state.hashes = hashList(values, first, digits)
+        state.kinds = {decal = decal, particle = particle, color = color}
+    end
     state.due = now + 2
 end
 local function lookup(state, now)
@@ -160,8 +203,17 @@ local function sync()
     if not RemixConfig or not RemixConfig.SetConfigVariable or not RemixMaterial or
         not RemixMaterial.GetAllTextureHashes or not RemixMaterial.GetCachedMaterials then return end
     local now = RealTime()
-    if not cache and now >= nextScan then
-        cache, cacheIndex, nextScan = RemixMaterial.GetCachedMaterials() or {}, 1, now + 2
+    if now >= nextRevision then
+        nextRevision = now + REVISION_POLL
+        local poll = RemixMaterial.GetMaterialHashRevision
+        revision = poll and poll() or nil -- nil: the tracker cannot say now, so the cache is read every two seconds
+    end
+    if not cache and now >= nextScan and (not revision or revision ~= scanned or now >= nextFull) then
+        if now >= nextFull then
+            nextFull = now + SAFETY
+            for name, at in pairs(ordinary) do if now - at > SAFETY * 3 then ordinary[name] = nil end end
+        end
+        cache, cacheIndex, nextScan, scanned = RemixMaterial.GetCachedMaterials() or {}, 1, now + 2, revision
     end
     if cache then
         for _ = 1, WORK do
@@ -179,8 +231,9 @@ local function sync()
             names[state.name], list[cursor] = nil, list[#list]
             list[#list] = nil
         else
-            if now >= state.due then lookup(state, now) end
+            if now >= state.due or (state.waiting and state.waiting ~= revision) then lookup(state, now) end
             if state.irrelevant and not state.particle and not state.decal then
+                ordinary[state.name] = now
                 if state.hashes then dirty = true end
                 names[state.name], list[cursor] = nil, list[#list]
                 list[#list] = nil
@@ -224,6 +277,21 @@ local function sync()
         end
     end
     dirty = pending
+end
+-- A material whose shader, flags or base texture Lua is about to change: an ordinary one is looked at again in the next
+-- frame. The others are looked at every two seconds anyway.
+local function materialName(mat) return mat:GetName() end
+NativeLoaderRenderGuard.MaterialChanged = function(mat)
+    local ok, name = pcall(materialName, mat)
+    if not ok or type(name) ~= "string" then
+        ordinary, scanned = {}, nil -- which one is not known: all of them are looked at again
+        return
+    end
+    name = #name <= 260 and normalize(name)
+    if name and ordinary[name] then
+        ordinary[name] = nil
+        observe(name)
+    end
 end
 NativeLoaderEffectCategories = {Status = function()
     local L = include("nativeloader/i18n.lua").L

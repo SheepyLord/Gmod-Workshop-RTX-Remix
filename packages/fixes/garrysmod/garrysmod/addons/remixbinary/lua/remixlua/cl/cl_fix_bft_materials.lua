@@ -237,7 +237,20 @@ local function ScanAllEntities(verbose)
     return channelCount
 end
 
--- Fix materials as entities are created
+-- The materials of an entity's model, read from the model's file (cl_material_pipeline.lua keeps them). Asking the
+-- entity waits until the game's render thread has done all it has: 16 ms for every entity that appeared. That is
+-- left for what is no model file, or one that names no material.
+local function MaterialsOf(ent)
+    local model = ent:GetModel()
+    local read = RTXMaterialPipeline and RTXMaterialPipeline.ModelMaterialNames
+    if read and model and string.EndsWith(string.lower(model), ".mdl") then
+        local names = read(model)
+        if names[1] then return names end
+    end
+    return ent:GetMaterials()
+end
+
+-- Fix materials as entities are created, before they are drawn for the first time
 hook.Add("OnEntityCreated", "RTX_FixBFTMaterials", function(ent)
     if not IsValid(ent) then return end
     
@@ -245,7 +258,7 @@ hook.Add("OnEntityCreated", "RTX_FixBFTMaterials", function(ent)
         if not IsValid(ent) then return end
         
         -- Get all materials on the entity
-        local materials = ent:GetMaterials()
+        local materials = MaterialsOf(ent)
         local hasChannelOverlay = false
         
         for _, matPath in ipairs(materials) do

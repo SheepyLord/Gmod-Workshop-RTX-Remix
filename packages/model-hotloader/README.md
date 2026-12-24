@@ -95,8 +95,9 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   items H1-H3; [report](../../docs/handover/load-speedup-2-report.md),
   [ADR 0238](../../docs/decisions/0238-the-hotloaders-map-start-work-once-and-after-the-map-runs.md)): a burst of
   `mmdhl_catalog` messages builds the library once on the next tick (`library.RequestRefresh`), and a single-player
-  client does not build it for the catalog at all (`mmd_hotloader/lua/mmdhl/sharing.lua`); `library.Refresh` keeps
-  each character's decoded manifest while its size and time stay the same (`mmd_hotloader/lua/mmdhl/library.lua`);
+  client does not build it for the catalog at all (`mmd_hotloader/lua/mmdhl/sharing.lua`); a rebuild decodes each
+  manifest once while its size and time stay the same (`mmd_hotloader/lua/mmdhl/library.lua`; since ADR 0514 it keeps a
+  brief of it, not the manifest);
   the map start's `PruneRigs` and restoration share one table of decoded rigs (`sharing.lua`, `readRig`); in a game a
   player hosts, the characters the memory profile keeps ready are made ready once the map runs, one character every
   3 s from 5 s after the host's catalog request, 90 s at the latest (`mmd_hotloader/lua/mmdhl/actors.lua`,
@@ -123,7 +124,7 @@ and import the changed sources, a patch of them and `Source.md` with the four na
 - **2026-11-21, the library window adds rows for new characters** (the follow-up ADR 0255 left: each library update of
   a pack's install rebuilt the open window's whole list; [report](../../docs/handover/library-rows-report.md),
   [ADR 0258](../../docs/decisions/0258-the-library-window-adds-rows-for-new-characters.md)): `library.Add` records the
-  ids each revision listed (`library.added`, the last sixteen; `library.Refresh` clears it), and the library window
+  ids each revision listed (`library.added`, the last sixteen; `library.Relist` clears it), and the library window
   (`mmd_hotloader/lua/mmdhl/ui.lua`) brings their rows up to date alone (`AddRows`): new rows for new characters, the
   rows of characters listed again (a package's model over the player's own copy) dressed again, with the code a rebuild
   uses (`AddRow`, `DressRow`) and each where a rebuild's sort puts it, the folder tree, total, counts and details

@@ -76,6 +76,9 @@ Toolchain: VS 2022 Build Tools (MSVC x64, CMake, Ninja), Python 3.10+. These scr
 on a [hidden desktop](docs/TESTING.md#tests-on-a-hidden-desktop); `-VisibleDesktop` shows them. Start any other test
 through `python tools\lib\hidden_desktop.py -- <command>`.
 
+**A crash counts only on a quiet machine** (the user, 2026-12-23): one whose session record does not say so
+(`crash_evidence`) is logged as inconclusive, without a cause ([rule](docs/TESTING.md#a-crash-counts-only-on-a-quiet-machine)).
+
 ## Documentation duties (every change)
 
 `tools\test.ps1` fails until these hold ([`check_repo.py`](tools/check_repo.py.md)):

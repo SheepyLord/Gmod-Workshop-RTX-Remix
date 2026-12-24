@@ -930,7 +930,7 @@ if CLIENT then
   else
    timer.Remove('MMDHL.Damage') hook.Remove('NotifyShouldTransmit','MMDHL.Damage') hook.Remove('Think','MMDHL.DamageReplay')
    D.Clear() forget() askAgain()
-   made,turns={},{live={},log={}}
+   for instance in pairs(made) do made[instance]=nil end turns.live,turns.log={}, {}
   end
  end
  -- Holes off on this computer: every character whole. On again: every character's log asked for and painted again.

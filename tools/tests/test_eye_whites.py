@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
-SCENARIOS = ('names', 'vtf', 'normal', 'no_api', 'late_api', 'old_runtime', 'late_material',
+SCENARIOS = ('names', 'vtf', 'normal', 'strips', 'strips_refused', 'strips_endless', 'no_api', 'late_api', 'old_runtime', 'late_material',
              'late_hash', 'invalid_hash', 'retry', 'foreign', 'edited_cache', 'disabled',
              'brightness', 'toggle', 'prune', 'user_edit', 'shutdown', 'bounded', 'wrappers',
              'soft_normal', 'soft_late', 'soft_inherited', 'soft_foreign', 'soft_user_edit', 'soft_prune',

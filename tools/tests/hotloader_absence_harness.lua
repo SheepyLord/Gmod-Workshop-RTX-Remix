@@ -6,7 +6,7 @@ local function check(ok, why) if not ok then error("FAIL " .. why, 2) end end
 local function read(path) local f = assert(io.open(path, "rb")) local s = f:read("*a"):gsub("\r", "") f:close() return s end
 CLIENT, SERVER, EF_NODRAW = true, false, 32
 local clock = 1000
-function RealTime() return clock end
+function RealTime() return clock end CurTime = RealTime
 function IsValid(v) return type(v) == "table" and v.valid ~= false end
 function istable(v) return type(v) == "table" end
 function LocalPlayer() return {} end
@@ -37,6 +37,7 @@ local function character(asset)
     function e:GetNW2Int() return 0 end
     function e:GetNW2String() return "" end
     function e:GetNW2Bool() return self.server_hides or false end
+    function e:GetNW2Float(_, default) return self.fresh or default end
     function e:GetNW2Entity() return self.former end
     function e:IsPlayer() return false end
     function e:IsRagdoll() return false end
@@ -103,4 +104,30 @@ sent(room[1], false) sent(room[2], false) frames(1) hooks.PostCleanupMap() check
 for _, e in ipairs(everybody) do e.valid = false end
 local copy = character("copy") copy.MMDHLCopyOf = him copy.index = -1 copy.MMDHLDrawnAt = clock frames(1) local m, d = counts()
 check(copy.MMDHLClientInstance, "a copy has no world") frames(5) same(m, d + 1, "a copy nobody draws")
+-- A new character whose carrier is still being read: tried again in every frame, with nothing standing in for it. After half
+-- a second of that it is waited for like everything else, with a stand-in.
+timer.Simple = function(_, fn) fn() end
+local stood = 0
+ClientsideModel = function() stood = stood + 1 return {SetNoDraw = function() end, SetParent = function() end, Remove = function() end, valid = false} end
+local tries, state = 0, false
+native.RequestRig = function() tries = tries + 1 return state end
+local m, d = counts()
+local new = character("late one") new.fresh = clock sent(new, true)
+local function step(seconds) for _ = 1, math.floor(seconds / .02 + .5) do clock = clock + .02 mmdhl.UpdateClientInstances() end end
+step(.02) check(tries == 0, "made in the frame in which it came") step(.08) check(tries >= 4 and not new.MMDHLClientInstance and not new.MMDHLAttachError, "not tried in every frame: " .. tries) check(stood == 0, "something stands in for it at once")
+local quick = tries
+step(2) check(tries < quick + 70, "tried in every frame for good: " .. tries) check(new.MMDHLAttachAfter > clock - .06, "it is given up") check(stood > 0, "nothing stands in for it after half a second")
+state = true step(.1) check(new.MMDHLClientInstance and new.MMDHLSoonSince == nil, "it does not come") same(m + 1, d, "one world")
+-- One that a spawn has just made (the server marks it) waits a frame for its world, whatever follows one on the screen does
+-- not: the ragdoll that takes the place of another in the same tick, a corpse, a player.
+local function world(e) clock = clock + .02 mmdhl.UpdateClientInstances() return e.MMDHLClientInstance ~= nil end
+local function goes(e) for _, fn in ipairs(e.removed) do fn(e) end e.valid = false end
+local function spawned(asset) local e = character(asset) e.fresh = clock return e end
+local one = spawned("nobody yet") check(not world(one) and world(one), "the first one")
+local second = spawned("nobody yet") check(not world(second) and world(second), "a second one")
+goes(one) goes(second) local other = character("nobody yet") check(world(other), "what takes its place waits")
+goes(other) clock = clock + .5 local body = character("nobody yet") function body:IsRagdoll() return true end check(world(body), "a corpse waits")
+local late = spawned("nobody yet") clock = clock + 5 check(world(late), "one that comes into sight long after its spawn waits")
+local player = character("a player's") function player:IsPlayer() return true end function player:Alive() return true end check(world(player), "a player waits")
+native.RequestRig = nil
 print("PASS absence")

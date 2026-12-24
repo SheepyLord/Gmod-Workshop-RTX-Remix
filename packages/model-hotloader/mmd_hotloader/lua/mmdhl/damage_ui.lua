@@ -114,7 +114,7 @@ function D.OpenParts(ent)
  local frame=vgui.Create('DFrame')
  frame:SetSize(math.min(ScrW()-40,460),math.min(ScrH()-80,620))
  frame:Center() frame:MakePopup()
- local entry=mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[asset]
+ local entry=mmdhl.library and mmdhl.library.Row(asset)
  local name=entry and (mmdhl.names and mmdhl.names.EntryName('character',entry) or entry.name) or ''
  frame:SetTitle(L('damage.parts_window.title',{name=name}))
  local help=frame:Add('DLabel') help:Dock(TOP) help:SetWrap(true) help:SetAutoStretchVertical(true) help:SetText(L'damage.parts_window.help') help:DockMargin(4,4,4,8)

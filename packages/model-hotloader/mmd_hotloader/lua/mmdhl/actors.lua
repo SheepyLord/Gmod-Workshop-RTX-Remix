@@ -30,12 +30,19 @@ mmdhl.actorAnimationReferences={
  combine={female='models/combine_soldier_anims.mdl',male='models/combine_soldier_anims.mdl'},
  player={female='models/f_anm.mdl',male='models/m_anm.mdl'}
 }
+-- The published NPC and player-model entries, by carrier model: {rig=,arms=,lazy=} with briefs of the carriers
+-- (carrier.lua, ADR 0515). mmdhl.CompleteRig gives the manifest behind one.
 mmdhl.actorRegistrations=mmdhl.actorRegistrations or {}
+-- The same entries by asset: a character's other entries are looked for among its own only.
+local entriesOf={}
+local function listEntry(model,entry) local own=entriesOf[entry.rig.asset] or {} entriesOf[entry.rig.asset]=own own[model]=entry end
+for model,entry in pairs(mmdhl.actorRegistrations) do listEntry(model,entry) end
 -- Removes the registration of a carrier model and its NPC and player-model entries.
 function mmdhl.UnregisterActor(model)
  local entry=mmdhl.actorRegistrations[model] if not entry then return end
  local key='mmd_'..entry.rig.key:sub(1,16)
  mmdhl.actorRegistrations[model]=nil
+ local own=entriesOf[entry.rig.asset] if own then own[model]=nil if not next(own) then entriesOf[entry.rig.asset]=nil end end
  list.GetForEdit('NPC')[key]=nil list.GetForEdit('PlayerOptionsModel')[key]=nil
  player_manager.RemoveValidModel(key)
 end
@@ -84,11 +91,13 @@ end
 -- clients' NPC tab and player-model selector. The server keeps both registered:
 -- saves, dupes and players who chose the older entry keep its carrier.
 function mmdhl.NewerActor(rig)
- for _,entry in pairs(mmdhl.actorRegistrations) do
-  if entry.rig.generator>rig.generator and sameActor(entry.rig,rig) then return entry end
+ for model,entry in pairs(entriesOf[rig.asset] or {}) do
+  if mmdhl.actorRegistrations[model]==entry and entry.rig.generator>rig.generator and sameActor(entry.rig,rig) then return entry end
  end
 end
 function mmdhl.ReadyActor(rig,arms)
+ -- A published entry's briefs: what is mounted comes from the carriers' own manifests.
+ local withArms=arms~=nil rig,arms=mmdhl.CompleteRig(rig),mmdhl.CompleteRig(arms) if withArms and not arms then return false end
  if not mmdhl.IsLoadableRig(rig) or not rig.model then return false end
  if arms and (not mmdhl.IsLoadableRig(arms) or not arms.model) then return false end
  -- Archive visibility and the server's modelprecache string table have
@@ -109,11 +118,12 @@ end
 -- PrepareRegisteredActor does that right before the character's first real use.
 function mmdhl.ActorMetadataReady(rig,arms)
  local function valid(r)
-  if not mmdhl.IsLoadableRig(r) or not r.model or not mmdhl.RememberRig(r) then return false end
-  if not file.Exists('mmd_hotloader/rigs/'..r.key..'/carrier.gma','DATA') then return false end
+  -- (A brief was read from the carrier's rig.json, so there is no missing one to write back.)
+  if not mmdhl.IsLoadableRig(r) or not r.model or not (r.brief and mmdhl.RigNamesItself(r) or mmdhl.RememberRig(r)) then return false end
+  if not mmdhl.InCache('rigs/'..r.key..'/carrier.gma') then return false end
   if r.materialGma then
-   local path=isstring(r.materialGma) and r.materialGma:match('^data/(mmd_hotloader/.+%.gma)$')
-   if not path or not file.Exists(path,'DATA') then return false end
+   local path=isstring(r.materialGma) and r.materialGma:match('^data/mmd_hotloader/(.+%.gma)$')
+   if not path or not mmdhl.InCache(path) then return false end
   end
   return true
  end
@@ -126,14 +136,14 @@ local function publish(rig,arms,lazy)
  if mmdhl.workshop and mmdhl.workshop.Replacement(rig.asset) then return true end
  if CLIENT then
   if mmdhl.NewerActor(rig) then return true end
-  for model,entry in pairs(mmdhl.actorRegistrations) do
-   if entry.rig.generator<rig.generator and sameActor(entry.rig,rig) then mmdhl.UnregisterActor(model) end
-  end
+  local older={} for model,entry in pairs(entriesOf[rig.asset] or {}) do if entry.rig.generator<rig.generator and sameActor(entry.rig,rig) then older[#older+1]=model end end
+  for _,model in ipairs(older) do mmdhl.UnregisterActor(model) end
  end
  local role=rig.role local key='mmd_'..rig.key:sub(1,16)
  -- A translated name keeps the model's own beside it (GitHub issue 26, ADR 0373).
  local name=CLIENT and mmdhl.names and (mmdhl.names.Both(rig.name,rig.asset)) or rig.name
- mmdhl.actorRegistrations[rig.model]={rig=rig,arms=arms,lazy=lazy or nil}
+ local entry={rig=mmdhl.BriefRig(rig),arms=mmdhl.BriefRig(arms),lazy=lazy or nil}
+ mmdhl.actorRegistrations[rig.model]=entry listEntry(rig.model,entry)
  if role=='player' then
   player_manager.AddValidModel(key,rig.model,rig.name,mmdhl.Localize(L'common.external_models'))
   if arms then player_manager.AddValidHands(key,arms.model,0,'0000000') end
@@ -143,9 +153,9 @@ local function publish(rig,arms,lazy)
  end
  return true
 end
--- Ready now (mounted; on the server precached and valid), then published.
-function mmdhl.RegisterActor(rig,arms)
- if not mmdhl.ReadyActor(rig,arms) then return false end
+-- Ready now (mounted; on the server precached and valid), then published. ready: the caller has just made it so.
+function mmdhl.RegisterActor(rig,arms,ready)
+ if not ready and not mmdhl.ReadyActor(rig,arms) then return false end
  return publish(rig,arms,false)
 end
 -- Published from metadata: the NPC tab and the player-model selector list the character, which
@@ -235,8 +245,9 @@ if SERVER then
  function mmdhl.AttachRegisteredPlayer(p)
   local registration=mmdhl.actorRegistrations[p:GetModel()]
   if not registration or registration.rig.role~='player' or not registration.arms then return false end
-  local r,a=registration.rig,registration.arms
-  if not mmdhl.CanUseAsset(p,r.asset) or hook.Run('MMDHLCanSetPlayerModel',p,r.asset,r)==false then return false end
+  if not mmdhl.CanUseAsset(p,registration.rig.asset) then return false end
+  local r,a=mmdhl.CompleteRig(registration.rig),mmdhl.CompleteRig(registration.arms)
+  if not r or not a or hook.Run('MMDHLCanSetPlayerModel',p,r.asset,r)==false then return false end
   -- A gamemode or a standard model selector already chose this native model.
   -- Attach visual state without changing movement, collision or model choice.
   local options={role='player',backend='source',rigManifest=r,scale=r.scale*.0254,
@@ -305,8 +316,8 @@ if SERVER then
     if selected~=update.from then
      p.MMDHLWorkshopChoice=nil
      local registration=mmdhl.actorRegistrations[rig.model]
-     if selected=='mmd_'..rig.key:sub(1,16) and registration and p:Alive() and mmdhl.CanUseAsset(p,rig.asset)
-      and hook.Run('MMDHLCanSetPlayerModel',p,rig.asset,rig)~=false and mmdhl.PrepareRegisteredActor(rig.model) then
+     if selected=='mmd_'..rig.key:sub(1,16) and registration and p:Alive() and mmdhl.CanUseAsset(p,rig.asset) then rig=mmdhl.CompleteRig(rig) else rig=nil end
+     if rig and hook.Run('MMDHLCanSetPlayerModel',p,rig.asset,rig)~=false and mmdhl.PrepareRegisteredActor(rig.model) then
       mmdhl.ClearActorIdentity(p) FindMetaTable('Entity').SetModel(p,rig.model) mmdhl.AttachRegisteredPlayer(p)
      end
     end
@@ -353,7 +364,7 @@ if SERVER then
    local options,error=mmdhl.ActorOptions({role='arms',gender=gender,armsParts=clean}) if not options then reply(nil,error) return end
    -- The same bones as the player model the preview stands for (pins from the bone window).
    options.boneMap=mmdhl.SavedBoneMap and mmdhl.SavedBoneMap(id) or nil
-   local rig,e=mmdhl.Decode(native.PrepareCarrier(id,util.TableToJSON(options))) reply(rig,e)
+   local rig,e=mmdhl.DecodeRig(native.PrepareCarrier(id,util.TableToJSON(options))) reply(rig,e)
   end)
  end)
  local references={}
@@ -432,13 +443,20 @@ if SERVER then
   options.animationReference.referenceHash=skeleton.sha256
   return options
  end
+ -- The stock models a carrier's proportions come from are read once a session, 6 ms each: with characters on this
+ -- computer while the map loads, not when the first one is asked for.
+ function mmdhl.ReadyActorReferences()
+  if #select(2,file.Find('mmd_hotloader/rigs/*','DATA'))==0 then return end
+  for _,gender in ipairs({'female','male'}) do mmdhl.ActorOptions({role='citizen',gender=gender}) end
+ end
+ hook.Add('InitPostEntity','MMDHL.ActorReferences',mmdhl.ReadyActorReferences)
  -- The registration message alone, for catalogs; PublishActor also registers and approves.
  function mmdhl.SendActorRegistration(rig,arms,target)
   net.Start('mmdhl_actor_registration') net.WriteString(rig.key) net.WriteString(arms and arms.key or '') if target then net.Send(target) else net.Broadcast() end
  end
- function mmdhl.PublishActor(rig,arms,target)
+ function mmdhl.PublishActor(rig,arms,target,ready)
   if mmdhl.workshop and mmdhl.workshop.Replacement(rig.asset) then return false end
-  if not mmdhl.RegisterActor(rig,arms) then return false end
+  if not mmdhl.RegisterActor(rig,arms,ready) then return false end
   if mmdhl.PublishRig then mmdhl.PublishRig(rig,arms) end
   mmdhl.SendActorRegistration(rig,arms,target)
  end
@@ -459,8 +477,8 @@ if SERVER then
   if role=='player' then
    local armOptions=table.Copy(options) armOptions.role='arms'
    local error armOptions,error=mmdhl.ActorOptions(armOptions) if not armOptions then if done then done(nil,error) end return end
-   local raw,err=native.PrepareCarrier(id,util.TableToJSON(armOptions)) if not raw then if done then done(nil,err) end return end
-   arms=util.JSONToTable(raw) if not mmdhl.MountPackage(arms.gma) then if done then done(nil,L'actors.error.arms_mount_failed') end return end
+   local err arms,err=mmdhl.DecodeRig(native.PrepareCarrier(id,util.TableToJSON(armOptions))) if not arms then if done then done(nil,err) end return end
+   if not mmdhl.MountPackage(arms.gma) then if done then done(nil,L'actors.error.arms_mount_failed') end return end
   end
   if not mmdhl.ReadyActor(rig,arms) then if done then done(nil,L'carrier.error.mount_carrier') end return end
   local ent=role=='player' and p or ents.Create(role=='combine' and 'npc_combine_s' or 'npc_citizen')
@@ -485,7 +503,7 @@ if SERVER then
     for _,friendly in ipairs(player.GetAll()) do ent:AddEntityRelationship(friendly,D_LI,99) end
    end
   end
-  local attached,err=mmdhl.AttachNative(ent,id,options)
+  local attached,err=mmdhl.AttachNative(ent,id,options,rig)
   if not attached then if role~='player' then ent:Remove() end if done then done(nil,err) end return end
   ent:SetNW2String('MMDHLRole',role)
   if options.bodygroups then mmdhl.ApplyBodygroupState(ent,options.bodygroups) end
@@ -503,7 +521,7 @@ if SERVER then
    ent:SetCreator(p) ent.MMDHLNativeSpawn=true gamemode.Call('PlayerSpawnedNPC',p,ent) ent.MMDHLNativeSpawn=nil
    undo.Create(role=='citizen' and 'mmdhl.undo.citizen' or 'mmdhl.undo.combine') undo.AddEntity(ent) undo.SetPlayer(p) undo.Finish() p:AddCleanup('mmdhl',ent)
   end
-  mmdhl.PublishActor(rig,arms)
+  mmdhl.PublishActor(rig,arms,nil,true)
   if role=='player' then net.Start('mmdhl_player_selection') net.WriteString(rig.key) net.Send(p) end
   if mmdhl.NoteActorUse then mmdhl.NoteActorUse(id) end
   hook.Run('MMDHLActorCreated',ent,rig,options)
@@ -512,7 +530,7 @@ if SERVER then
  hook.Add('PlayerSpawnedNPC','MMDHL.AttachMenuNPC',function(p,ent)
   if ent.MMDHLNativeSpawn then return end -- already attached by SpawnActorNative
   local registration=mmdhl.actorRegistrations[ent:GetModel()] if not registration then return end
-  local r=registration.rig
+  local r=mmdhl.CompleteRig(registration.rig) if not r then return end
   local gender=r.animation and r.animation.profile:find('_male$') and 'male' or 'female'
   mmdhl.AttachNative(ent,r.asset,{role=r.role,rigManifest=r,scale=r.scale*.0254,gender=gender})
   -- Sandbox's NPC duplicator restores a pasted NPC's own health after this hook.
@@ -537,6 +555,7 @@ if SERVER then
   -- The engine has already created and posed its corpse. Do not SetModel,
   -- Spawn, alter velocities, replace the corpse or change cleanup ownership.
   corpse:SetNW2String('MMDHLAsset',mmdhl.GetAsset(source)) corpse:SetNW2String('MMDHLRig',source:GetNW2String('MMDHLRig')) corpse:SetNW2String('MMDHLRole','corpse') corpse:SetNW2Int('MMDHLGeneration',1)
+  mmdhl.NoteCarrier(corpse)
   corpse.MMDOptions=table.Copy(source.MMDOptions or {}) corpse:SetColor(source:GetColor()) corpse:SetMaterial(source:GetMaterial())
   mmdhl.ApplyMaterialState(corpse,mmdhl.CaptureMaterialState(source))
   for index,pose in pairs(source.MMDHLManual or {}) do mmdhl.SetManualBonePose(corpse,index-1,pose) end
@@ -612,13 +631,11 @@ else
  net.Receive('mmdhl_actor_registration',function()
   local key,armsKey=net.ReadString(),net.ReadString()
   if mmdhl.HostsServer() then
-   local rig=util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '')
-   local arms=armsKey~='' and util.JSONToTable(file.Read('mmd_hotloader/rigs/'..armsKey..'/rig.json','DATA') or '') or nil
+   local rig,arms=mmdhl.RigBrief(key),mmdhl.RigBrief(armsKey)
    if rig and (armsKey=='' or arms) and mmdhl.PublishActorEntry(rig,arms) then return end
   end
   local function ready()
-   local rig=util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '')
-   local arms=armsKey~='' and util.JSONToTable(file.Read('mmd_hotloader/rigs/'..armsKey..'/rig.json','DATA') or '') or nil
+   local rig,arms=mmdhl.LoadRig(key),mmdhl.LoadRig(armsKey)
    if not rig or (armsKey~='' and not arms) then return false end
    mmdhl.MountPackage('data/mmd_hotloader/rigs/'..key..'/carrier.gma') if arms then mmdhl.MountPackage('data/mmd_hotloader/rigs/'..armsKey..'/carrier.gma') end
    return mmdhl.RegisterActor(rig,arms)
@@ -677,7 +694,7 @@ if CLIENT then
   panel:Dock(FILL) panel:SetMouseInputEnabled(false) panel:SetKeyboardInputEnabled(false)
   if mode=='image' then panel:SetImage(iconPath(model))
   else
-   local rig=mmdhl.GetRigForModel and mmdhl.GetRigForModel(model)
+   local rig=mmdhl.RigBriefForModel(model)
    local name=rig and rig.name or model:match('([^/]+)%.mdl$') or model
    if rig and mmdhl.names and mmdhl.names.Both then name=mmdhl.names.Both(name,rig.asset) end
    panel:SetText(name) panel:SetWrap(true) panel:SetContentAlignment(5) panel:SetFont('DermaDefault')
@@ -762,10 +779,10 @@ end
 -- Use times, newest first: mmd_hotloader/recent.json, [asset, unix time] pairs (GMod's JSON reader
 -- turns number-like object keys into numbers, so ids are values).
 local RecentFile,MaxRecent='mmd_hotloader/recent.json',512
-local recent
+local recent,recentRead={},false
 local function loadRecent()
- if recent then return recent end
- recent={}
+ if recentRead then return recent end
+ recentRead=true
  local data=util.JSONToTable(file.Read(RecentFile,'DATA') or '')
  if istable(data) and data.version==1 and istable(data.uses) then
   for _,pair in ipairs(data.uses) do

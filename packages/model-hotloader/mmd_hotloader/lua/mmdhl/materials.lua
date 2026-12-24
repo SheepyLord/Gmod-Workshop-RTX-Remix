@@ -36,11 +36,23 @@ meta.GetMaterials=function(ent)
  local r=rig(ent) if not r or not r.materials then return original.GetMaterials(ent) end
  local out={} for i,m in ipairs(r.materials) do out[i]=m.path end return out
 end
-meta.GetSubMaterial=function(ent,index)
- local m=slot(ent,index) if not m or index<32 then return original.GetSubMaterial(ent,index) end
+local function subMaterial(ent,index,part)
+ if index<32 or not part then return original.GetSubMaterial(ent,index) end
  local value=CLIENT and localOverride(ent,'Materials',index)
  if value~=nil and value~=false then return value end
  return ent:GetNW2String('MMDHLMaterial'..index,'')
+end
+local function getSubMaterial(ent,index)
+ if not isnumber(index) or index<32 then return original.GetSubMaterial(ent,index) end
+ return subMaterial(ent,index,slot(ent,index))
+end
+meta.GetSubMaterial=getSubMaterial
+-- A draw polls all overrides together. Resolve the live carrier once for our adapter.
+-- Custom entity methods still receive every read, including on a copy of a player model.
+function mmdhl.SubMaterialReader(ent)
+ if ent.GetSubMaterial~=getSubMaterial then return end
+ local r=rig(ent)
+ if r and r.materials then return r.materials,subMaterial end
 end
 meta.SetSubMaterial=function(ent,index,value)
  local r=rig(ent) if not r or not r.materials then return original.SetSubMaterial(ent,index,value) end
@@ -63,12 +75,17 @@ meta.GetBodyGroups=function(ent)
  return out
 end
 meta.GetNumBodyGroups=function(ent) local r=rig(ent) return r and r.materials and #r.materials+1 or original.GetNumBodyGroups(ent) end
-meta.GetBodygroup=function(ent,index)
- local m,r=slot(ent,index-1) if not m or index<=31 then return original.GetBodygroup(ent,index) end
+local function bodygroup(ent,index,part)
+ if not part or index<=31 then return original.GetBodygroup(ent,index) end
  local value=CLIENT and localOverride(ent,'Bodygroups',index)
  if value~=nil and value~=false then return value end
  return ent:GetNW2Int('MMDHLPart'..index,0)
 end
+local function getBodygroup(ent,index)
+ if isnumber(index) and index<=31 then return original.GetBodygroup(ent,index) end
+ return bodygroup(ent,index,slot(ent,index-1))
+end
+meta.GetBodygroup=getBodygroup
 meta.SetBodygroup=function(ent,index,value)
  -- A pass over a player model's every bodygroup begins at group 0: Sandbox's player class at each spawn and Enhanced
  -- PlayerModel Selector set them all from the player's cl_playerbodygroups. On a Model Hotloader player model
@@ -113,6 +130,7 @@ function mmdhl.IsMaterialVisible(ent,index)
  local m=slot(ent,index) if not m then return false end
  return (ent:GetBodygroup(index+1)==0)~=not not m.defaultHidden
 end
+local getMaterials,isVisible=mmdhl.GetMaterials,mmdhl.IsMaterialVisible
 -- Visibility follows networked part state, so it is re-read every few frames
 -- (staggered per model) and immediately after a local edit, not every frame.
 local SyncInterval=8
@@ -123,10 +141,16 @@ local function visibilityChanged(ent,look,hidden)
   ent.MMDHLVisibilityCache=cache
  end
  local materials=mmdhl.GetMaterials(ent)
+ -- The ordinary path already has the material slot. Going back through IsMaterialVisible
+ -- and GetBodygroup used to resolve the same rig twice more per part. Keep both calls for
+ -- custom adapters and player copies, where the two rigs can differ.
+ local direct=look==ent and look.GetBodygroup==getBodygroup and mmdhl.GetMaterials==getMaterials and mmdhl.IsMaterialVisible==isVisible
  local visible,opaque=cache.parts.visible,cache.parts.forceOpaque
  local same=cache.sent~=nil and cache.sent==ent.MMDVisibilitySent and #visible==#materials
  for i,m in ipairs(materials) do
-  local v=mmdhl.IsMaterialVisible(look,i-1) and not (hidden and hidden[i])
+  local v
+  if direct then v=(bodygroup(look,i,m)==0)~=not not m.defaultHidden else v=mmdhl.IsMaterialVisible(look,i-1) end
+  v=v and not (hidden and hidden[i])
   local o=not not (m.defaultHidden and v)
   if v~=visible[i] or o~=opaque[i] then same=false end
   visible[i]=v opaque[i]=o
@@ -240,10 +264,10 @@ function mmdhl.GetRigForModel(model)
  if not isstring(model) then return end
  model=model:lower()
  local known=mmdhl.rigsByModel[model] if known then return known end
- local short=model:match('^models/mmd/([a-f0-9]+)/[^/]+%.mdl$') if not short or #short~=16 then return end
- local entry=util.JSONToTable(file.Read('mmd_hotloader/names/rigs/'..short..'.json','DATA') or '') local key=entry and entry.id if not key then return end
- local r=mmdhl.rigs[key] or util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '')
- if r and r.key==key and r.model==model then mmdhl.rigs[key]=r mmdhl.rigsByModel[model]=r return r end
+ local registered=mmdhl.actorRegistrations and mmdhl.actorRegistrations[model]
+ local key=registered and registered.rig.key or mmdhl.RigKeyForModel(model) if not key then return end
+ local r=mmdhl.LoadRig(key)
+ if r and r.model==model then return r end
 end
 if CLIENT then
  mmdhl.editorPreviews=mmdhl.editorPreviews or {}

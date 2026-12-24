@@ -36,10 +36,50 @@ do
     local lastGCCount = collectgarbage("count")
     local gcCycleCount = 0
     local lastGCStepTime = 0
-    -- Size of the Lua GC step forced at the start of every frame. Whichever step completes a
+    -- Size of the Lua GC step forced at the start of each frame while a collection runs. Whichever step completes a
     -- collection cycle also runs its atomic phase, which takes milliseconds with a large heap.
     local gcStepConVar = CreateClientConVar("rtx_rendercore_gc_step", "20", true, false,
-        "Lua GC step forced every frame by the render core (0 = leave collection to Lua's own pacing)")
+        "Lua GC step forced every frame by the render core while a collection runs (0 = leave collection to Lua's own pacing)")
+
+    -- Forced in every frame, the step began a new collection in the frame after the last one ended, whatever there was
+    -- to collect: one ran all the time, 35-90 ms of work each for a client heap of 50 MB and a stop of 2-5 ms in one of
+    -- its frames. Now a collection begins once the heap has grown by 15 % (8 to 32 MB) since the last one ended, and is
+    -- stepped to its end. An object nothing refers to tells the end: its finalizer runs when the collection that found
+    -- it is over, whoever made the last step (Lua's own steps go on beside these).
+    local GC_ROOM, GC_ROOM_MIN, GC_ROOM_MAX = 0.15, 8 * 1024, 32 * 1024 -- of the heap; KB
+    local gcRunning, gcEnded, gcStartAt = false, false, 0
+
+    local function markCollection()
+        local made, mark = pcall(newproxy, true)
+        local meta = made and getmetatable(mark)
+        if type(meta) ~= "table" then return false end
+        meta.__gc = function() gcEnded = true end
+        return true
+    end
+
+    local function stepCollection(size)
+        local heap = collectgarbage("count")
+        if not gcRunning then
+            if heap < gcStartAt then return end
+            gcEnded = false
+            -- Without the mark every frame steps, as before.
+            if not markCollection() then
+                collectgarbage("step", size)
+                return
+            end
+            gcRunning = true
+        end
+        -- One that ended in a step of Lua's own since the last frame is over: a step now would begin the next.
+        if not gcEnded then
+            local started = SysTime()
+            collectgarbage("step", size)
+            lastGCStepTime = SysTime() - started
+        end
+        if gcEnded then
+            heap = collectgarbage("count")
+            gcRunning, gcStartAt = false, heap + math.Clamp(heap * GC_ROOM, GC_ROOM_MIN, GC_ROOM_MAX)
+        end
+    end
     
     -- Detailed allocation tracking per component
     local allocTracking = RemixRenderCore._allocTracking or {
@@ -167,6 +207,9 @@ do
             else
                 RemixRenderCore.StepJobs(0.0015)
             end
+
+            local gcStep = gcStepConVar:GetInt()
+            if gcStep > 0 then stepCollection(gcStep) end
         end
         
         -- Track GC activity with timing (only if debug enabled)
@@ -178,19 +221,6 @@ do
             end
             lastGCCount = currentGC
         end
-        
-        -- Run MORE AGGRESSIVE incremental GC
-        local gcStep = gcStepConVar:GetInt()
-        if gcStep > 0 then
-            local gcStepStart = SysTime()
-            collectgarbage("step", gcStep)
-            lastGCStepTime = SysTime() - gcStepStart
-        end
-        
-        -- Only track if really slow
-        -- if gcStepTime > 0.005 then  -- >5ms for GC step
-        --     RemixRenderCore.RecordPerf("GC_Step_Slow", gcStepTime)
-        -- end
         
         if debugEnabled:GetBool() then
             local elapsed = SysTime() - startTime

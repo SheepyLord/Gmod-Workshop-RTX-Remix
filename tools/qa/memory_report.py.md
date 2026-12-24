@@ -17,8 +17,12 @@ the companion already keep, so it works on the PoC and on the field install alik
   write-combined, ...) and by allocation size. The process is opened with
   `PROCESS_QUERY_INFORMATION` only, so no memory is read.
 
+The loader records milliseconds and the companion records whole seconds. The report accepts both
+formats in the logs and on the command line. Window boundaries include the given instants without
+rounding. For example, a window ending at `10:00:21Z` excludes the sample at `10:00:21.127Z`.
+
 ```powershell
-python tools\qa\memory_report.py --root H:\SteamLibrary\steamapps\common\GarrysMod_PoC --since 2026-11-03T10:00:00Z `
+python tools\qa\memory_report.py --root "<PoC install>" --since 2026-11-03T10:00:00.125Z `
     --phase idle=2026-11-03T10:05:00Z/2026-11-03T10:06:00Z --phase spawned=2026-11-03T10:08:00Z `
     --census-pid 12345 --out out\r13\minimum-run.json
 ```

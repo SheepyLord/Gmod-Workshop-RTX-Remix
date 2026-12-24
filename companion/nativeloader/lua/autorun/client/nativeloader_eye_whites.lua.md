@@ -70,7 +70,10 @@ Preparing an atlas is a coroutine that takes one step a frame: in a single frame
 it. Once the file is there, a session compares the samples and reads 135 KB. The first time it is copied in
 pieces of 256 KiB, one a frame, as `unfinished.vtf`, and gets its name when it is whole. Before, every session
 read the whole texture twice and hashed it, 17 MB of strings for a 5.6 MB texture, and the game's Lua garbage
-collector then worked them off within one frame.
+collector then worked them off within one frame. The game then loads the copy as a
+texture, which for one of 4096 x 4096 held it up for 100 ms more; where the Model Hotloader's natives can
+(`FeedPictureFile`), they give it to the game in strips over several frames first. Their thread is also the first to open
+a copy from an earlier session, for an antivirus holds up whoever does that, by 4 to 14 ms.
 Textures are shared across eligible parts of one atlas. Prepared images stay cached for the process;
 the DATA cache is kept under 1 GiB: before a new proxy is written, the oldest files go first (a deleted
 proxy is rebuilt when needed again), never one this session bound. Only the companion's own entries,

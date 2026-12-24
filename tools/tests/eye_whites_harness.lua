@@ -108,6 +108,20 @@ local softAsset = "1234567890abcdef" .. string.rep("a", 48)
 local softName = "mmdhl_soft_v1_" .. softAsset .. "_1"
 local matName = "mmd/1234567890abcdef/part1"
 local materialReady = scenario ~= "late_material"
+-- The Model Hotloader's natives, which may give the game the copy in strips before a material asks for it.
+local given, letGo, askedFor, openedFirst, readData = 0, 0, 0, 0, 0
+function RealFrameTime() return .02 end
+local function strips(path, seconds)
+    if path == nil then letGo = letGo + 1 assert(askedFor == 1 or openedFirst > 0 and given == 0, "let go before the material has it") return end
+    assert(path == "nativeloader/eye_whites/digest.vtf" and disk[path], "which file: " .. tostring(path))
+    -- A copy made in an earlier session: their thread opens it before anybody else does.
+    if seconds == 0 then openedFirst = openedFirst + 1 assert(readData < openedFirst, "opened on the game's thread first") return false end
+    assert(math.abs(seconds - .004) < 1e-9 and askedFor == 0, "a share of " .. seconds)
+    given = given + 1
+    if scenario == "strips_refused" then return nil, "another game" end
+    if scenario == "strips_endless" then return false end
+    return given == 5
+end
 function Material(name)
     materialCalls = materialCalls + 1
     if name == matName then return materialReady and eye or {IsError = function() return true end} end
@@ -116,6 +130,7 @@ function Material(name)
 end
 function CreateMaterial(name, _, params)
     uploads = uploads + 1
+    if name:match("_proxy$") then askedFor = askedFor + 1 end
     return material(name:match("_source$") and original or proxy)
 end
 local sizes, times = {}, {}
@@ -142,6 +157,7 @@ file = {
         local bytes = not writing and (realm == "DATA" and disk[path] or realm == "GAME" and path == "materials/mmd/t/abc012.vtf" and source)
         if not writing and not bytes then return end
         opened = opened + 1
+        if realm == "DATA" and not writing and path:match("%.vtf$") then readData = readData + 1 end
         local f = {}
         function f:Seek(to) assert(to >= 0) at = to end
         function f:Read(n)
@@ -170,6 +186,7 @@ file = {
     end,
     CreateDir = function() end,
     Find = function(pattern)
+        if not pattern:find("*", 1, true) then return disk[pattern] and {(pattern:match("[^/]+$"))} or {}, {} end
         local dir, out = pattern:match("^(.*/)"), {}
         for path in pairs(disk) do
             if path:sub(1, #dir) == dir and path:match("%.vtf$") then out[#out + 1] = path:sub(#dir + 1) end
@@ -265,6 +282,7 @@ if scenario == "bounded" then
 end
 dofile(base .. "autorun/client/nativeloader_eye_whites.lua")
 if scenario == "disabled" then cvs.nativeloader_eye_whites.value = "0" end
+if scenario:match("^strips") then mmdhl.native = {FeedPictureFile = strips} end
 local function frames(n)
     for _ = 1, n do
         now, frameLookups, uploads, moved = now + .1, 0, 0, 0
@@ -277,6 +295,7 @@ local function frames(n)
     end
 end
 frames(60)
+if scenario == "strips_endless" then assert(eye.texture == original and askedFor == 0, "it did not wait") frames(80) end
 if scenario:match("^manual_") then
     local api = NATIVELOADER_EYE_WHITES
     if scenario == "manual_oversize" then
@@ -455,6 +474,21 @@ else
         dofile(base .. "autorun/client/nativeloader_eye_whites.lua") frames(40)
         assert(eye.texture == proxy and disk["nativeloader/eye_whites/digest.vtf"] == whole and
             disk["nativeloader/eye_whites/unfinished.vtf"] == nil)
+    elseif scenario:match("^strips") then
+        assert(eye.texture == proxy and askedFor == 1 and letGo == 1, "no copy")
+        assert(scenario == "strips" and given == 5 or scenario == "strips_refused" and given == 1 or given >= 90 and given <= 110, given .. " strips")
+        assert(openedFirst == 0, "opened ahead of the copy that makes it")
+        if scenario == "strips" then
+            local path = "nativeloader/eye_whites/digest.vtf"
+            local function again()
+                hooks.ShutDown() given, letGo, askedFor, openedFirst, readData, eye.texture = 0, 0, 0, 0, 0, original
+                dofile(base .. "autorun/client/nativeloader_eye_whites.lua") frames(60)
+            end
+            again() assert(openedFirst == 1 and given == 5 and letGo == 1 and readData == 1 and eye.texture == proxy and opened == 0, "the next session")
+            -- One that somebody painted is not used, and the natives let go of it.
+            disk[path] = disk[path] .. "x" again()
+            assert(openedFirst > 0 and given == 0 and letGo == openedFirst and eye.texture == original and opened == 0, "a changed file")
+        end
     elseif scenario == "brightness" then
         for _, percent in ipairs({"0", "100", "200", "999", "-5", "nan"}) do
             cvs.nativeloader_eye_white_brightness.value = percent frames(5)

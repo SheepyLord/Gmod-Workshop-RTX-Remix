@@ -408,3 +408,32 @@ and whether the package ships it. Both belong to the file, and a function never 
 remembers the answer for a function (weak keys) and, for functions made anew every frame, for a file. Only a refusal
 still builds the file and line name (`caller`), which every one of these calls did before (ADR 0511). The scenario
 `hot_paths` of the harness counts the lookups; it fails with the guard as it was.
+
+The function itself is found with `setfenv(level, getfenv(level))`, which gives the function at a stack level its own
+environment again and answers with it. `debug.getinfo` makes a table for that, 448 bytes for each drawing call. A native
+caller has no environment to set; then, and only then, `debug.getinfo` is asked as before.
+
+**What the common path of a drawing call does.** The switch `nativeloader_guard` is read when it changes (`guardOn`), not
+at every call. A material no rule stands against is remembered (`plain`, weak keys) until a setter, a creation hint or a
+lost base texture concerns it. Records of callbacks (`protectedCall`) are used again unless they hold scopes, but never one from before a
+callback ended out of order (one that waited in a coroutine: `late_finish`), and no walk along the callers goes farther
+than 64 steps; and
+`cam.Start3D`'s arguments are looked at without a view table. None of it changes an answer: 600 random programs, a million
+native calls, answers and records, came out the same with the guard before and after.
+
+**For other files of the package.** `NativeLoaderRenderGuard.MaterialChanged(material)`, when set, is called after a
+setter of a material changed its shader, its flags or its base texture (`SetShader`, `Recompute`, `SetDynamicImage` and
+the parameters that make a material an effect), with the guard switched off too, never for a change it refused. `_nativeloader_effect_categories.lua` sets it.
+
+**Render callbacks and material changes.** The guard remembers which effect or notice rule
+matches each hook function. It still checks the event and the notice's current state on every
+call. A replacement function gets its own check, including one put directly into the hook table.
+Material setters and indexed overrides remember the calling function's source classification.
+They still check each material and its arguments, and report the actual line of a refusal.
+Both caches use weak keys so a removed function can be collected. Clearing a material override
+still reaches the engine and clears the corresponding refusal without looking up a caller.
+
+**Balanced render scopes.** A matrix, camera, clipping or render target pair forwards native
+results directly on the Lua stack. If a pop closes the last action in its own callback's undo log,
+the next push in that callback can reuse its record. A virtual push, a push owned by another
+callback or one followed by other logged work keeps the original cleanup and restoration rules.

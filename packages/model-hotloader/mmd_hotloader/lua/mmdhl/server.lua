@@ -23,12 +23,36 @@ local fitSequence=0
 -- A map cleanup bumps this. Spawns still loading when it happens end with one
 -- failure instead of creating entities (and undo entries) on the cleaned map.
 mmdhl.cleanupGeneration=mmdhl.cleanupGeneration or 0
-function mmdhl.LoadAsset(id,callback)
+-- A character already seen on this map often has both the model and fit in memory. Check
+-- each on the next tick, keeping the callbacks asynchronous. On a miss the worker is still
+-- asked at most once per 50 ms. First appearances and multiplayer keep their usual timers.
+local function poll(name,early,check)
+ if early~=true or not game.SinglePlayer() then timer.Create(name,.05,0,check) return end
+ local nextPoll
+ timer.Create(name,.001,0,function()
+  local now=CurTime()
+  if nextPoll and now<nextPoll then return end
+  nextPoll=now+.05
+  check()
+ end)
+end
+-- What a loaded model is described by: 5,000 values. Of those who wait for a model hardly one looks at them, so they are
+-- decoded when somebody first does.
+local function described(id)
+ return setmetatable({},{__index=function(info,key)
+  setmetatable(info,nil)
+  for k,v in pairs(mmdhl.Decode(native.AssetInfo(id)) or {}) do info[k]=v end
+  return info[key]
+ end})
+end
+function mmdhl.LoadAsset(id,callback,early)
  local ok,err=native.RequestAsset(id) if not ok then callback(nil,err) return end
  if loading[id] then table.insert(loading[id],callback) return end
  loading[id]={callback} local started=SysTime()
- timer.Create('mmdhl_asset_'..id,.05,0,function()
-  local info,e=mmdhl.Decode(native.AssetInfo(id))
+ poll('mmdhl_asset_'..id,early,function()
+  local info,e
+  if native.AssetReady then info,e=native.AssetReady(id) info=info and described(id) or nil
+  else info,e=mmdhl.Decode(native.AssetInfo(id)) end
   if info or e or SysTime()-started>60 then
    timer.Remove('mmdhl_asset_'..id) local callbacks=loading[id] loading[id]=nil
    for _,cb in ipairs(callbacks) do cb(info,e or (not info and L'server.error.asset_timeout')) end
@@ -52,6 +76,61 @@ function mmdhl.SavedBoneMap(id,saved)
  if not isstring(id) or #id~=64 or id:find('[^a-f0-9]') then return nil end
  if saved==nil then saved=util.JSONToTable(file.Read('mmd_hotloader/fit_overrides/'..id..'.json','DATA') or '') end
  if istable(saved) and istable(saved.boneMap) and next(saved.boneMap)~=nil then return saved.boneMap end
+end
+-- A spawn that waits for its fit and its pictures and is then made in parts. All about it is in one table that the functions
+-- below are given and that is emptied at its end. LuaJIT keeps the first closures of a kind whose calls it has compiled until
+-- the map ends, with all they reach, and a carrier's manifest is a megabyte of tables.
+local function leave(job)
+ local finish,failed=job.finish,job.failed
+ timer.Remove(job.name) for key in pairs(job) do job[key]=nil end
+ return finish,failed
+end
+local function ended(job)
+ if not IsValid(job.p) then leave(job)(nil,L'server.error.player_disconnected') return true end
+ if mmdhl.cleanupGeneration~=job.generation then leave(job)(nil,L'server.error.map_cleanup') return true end
+end
+-- What needs the game's thread once fit and pictures are there: the carrier's manifest, its files, and then the character.
+local Parts={
+ function(job)
+  local rig,why=mmdhl.DecodeRig(native.PrepareCarrier(job.id,job.encoded))
+  if rig then job.rig=rig return end
+  local _,failed=leave(job) failed(why or L'server.error.native_ragdoll_failed')
+ end,
+ function(job) mmdhl.ReadyCarrier(job.rig) end,
+ function(job)
+  local p,id,opts,flags,rig=job.p,job.id,job.opts,job.flags,job.rig local finish,failed=leave(job)
+  mmdhl.SpawnNative(p,id,opts,function(ent,reason)
+   -- One that takes nobody's place may get its world a frame later on the clients (instances.lua): in a hosted game both would
+   -- fall into this frame.
+   if IsValid(ent) and not (flags and flags.replace) and not ent:IsPlayer() then ent:SetNW2Float('MMDHLFresh',CurTime()) end
+   if IsValid(ent) then finish(ent) else failed(reason or L'server.error.native_ragdoll_failed') end
+  end,flags,rig)
+ end,
+}
+-- They do not add up to a frame that stands still: quick ones follow each other, after one that took its time the next frame
+-- goes on. Behind a long frame the game runs several ticks in one, and RealTime tells them from the next frame's.
+local PartTime=.002
+local function make(job)
+ if job.frame==RealTime() and SysTime()-job.rested<=.05 then return end
+ job.frame=RealTime() local since=SysTime()
+ repeat
+  if ended(job) then return end
+  local finish=job.finish job.part=(job.part or 0)+1
+  local ok,e=xpcall(Parts[job.part],debug.traceback,job)
+  if not ok then if job.name then leave(job) end ErrorNoHalt('[Model Hotloader spawn] '..mmdhl.Localize(e)..'\n') finish(nil,L('server.error.create_failed',{reason=e})) return end
+ until not job.name or SysTime()-since>PartTime
+ job.rested=job.name and SysTime()
+end
+local function look(job)
+ if ended(job) then return end
+ local ready,err=job.fitted
+ if not ready then ready,err=native.RequestCarrierFit(job.id,job.encoded) end
+ if ready==false and SysTime()-job.started<30 then return end
+ job.fitted=ready
+ if ready and not job.pictures() then return end -- pictures.lua
+ if not ready then local _,failed=leave(job) if err then failed(err,true) else failed(L'server.error.fit_timeout') end return end
+ make(job)
+ if job.name then timer.Remove(job.name) timer.Create(job.name,.001,0,function() if job.name then make(job) end end) end
 end
 -- flags.replace: the ragdoll replaces an existing one (physics editor), which keeps its creator, undo and cleanup entries.
 function mmdhl.Spawn(p,id,options,done,progress,flags)
@@ -90,6 +169,7 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
  if mmdhl.CanUseAsset and not mmdhl.CanUseAsset(p,id) then finish(nil,L'server.error.not_approved') return end
  if options.role=='combine' or options.hostile then options=mmdhl.HostileActorOptions(p,options) end
  local actorError options,actorError=mmdhl.ActorOptions(options) if not options then finish(nil,actorError) return end
+ local known=game.SinglePlayer() and mmdhl.pictures.Ready(p,id)
  local pictures=mmdhl.pictures.Ask(p,id)
  mmdhl.LoadAsset(id,function(info,error)
   if cleaned() then finish(nil,L'server.error.map_cleanup') return end
@@ -98,7 +178,7 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
   if options.backend=='source' or (options.backend~='legacy' and GetConVar('mmdhl_native_carrier'):GetBool()) then
    if progress then progress(L'server.progress.preparing') end
    local function attempt(opts,retried)
-    fitSequence=fitSequence+1 local started=SysTime() local timerName='mmdhl_fit_'..fitSequence
+    fitSequence=fitSequence+1
     -- A saved profile that no longer builds (an older module, a rejected shape) must not
     -- block the spawn: it is retried once without what the saved file added, and the player is told.
     -- fit: the native fitter's (English) reason. Only its verdicts on the skeleton (no bone
@@ -116,22 +196,10 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
      verdict=verdict and (verdict:find('no bone',1,true) or verdict:find('landmark',1,true) or verdict:find('no height',1,true))
      finish(nil,verdict and L('server.error.fit_failed',{reason=reason}) or reason)
     end
-    local fitted
-    timer.Create(timerName,.05,0,function()
-     if not IsValid(p) then timer.Remove(timerName) finish(nil,L'server.error.player_disconnected') return end
-     if cleaned() then timer.Remove(timerName) finish(nil,L'server.error.map_cleanup') return end
-     local ready,err=fitted
-     if not ready then ready,err=native.RequestCarrierFit(id,util.TableToJSON(opts)) end
-     if ready==false and SysTime()-started<30 then return end
-     fitted=ready
-     if ready and not pictures() then return end -- pictures.lua
-     timer.Remove(timerName)
-     if not ready then if err then failed(err,true) else failed(L'server.error.fit_timeout') end return end
-     local ok,e=xpcall(function() mmdhl.SpawnNative(p,id,opts,function(ent,reason)
-      if IsValid(ent) then finish(ent) else failed(reason or L'server.error.native_ragdoll_failed') end
-     end,flags) end,debug.traceback)
-     if not ok then ErrorNoHalt('[Model Hotloader spawn] '..mmdhl.Localize(e)..'\n') finish(nil,L('server.error.create_failed',{reason=e})) end
-    end)
+    local job={name='mmdhl_fit_'..fitSequence,p=p,id=id,opts=opts,flags=flags,encoded=util.TableToJSON(opts),started=SysTime(),generation=generation,pictures=pictures,finish=finish,failed=failed}
+    -- One that has been here before often has all of it at hand and goes on at once. Else it is looked at as usual.
+    if known then look(job) end
+    if job.name and not job.part then poll(job.name,false,function() if job.name then look(job) end end) end
    end
    attempt(options)
 
@@ -147,7 +215,7 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
   undo.Create('mmdhl.undo.ragdoll') undo.AddEntity(ent) undo.SetPlayer(p) undo.Finish()
   p:AddCleanup('mmdhl',ent) mmdhl.simulationEnabled=true
   finish(ent)
- end)
+ end,known)
 end
 function mmdhl.EntityForInstance(id) for _,ent in ipairs(ents.FindByClass('mmdhl_ragdoll')) do if ent:GetInstance()==id then return ent end end end
 net.Receive('mmdhl_action',function(_,p)

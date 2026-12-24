@@ -19,7 +19,9 @@ It checks, for each source:
 - surfaces once each from the leafs inside the map with their flags, corners and triangles as new tables, texture
   coordinates, a displacement's triangles, vertices and alphas;
 
-and then: a model's materials (from the reader and, as names, from NikNaks), that the map is read once and never by
+and then: that the lists of faces, leafs and displacements go when nobody asks for them, that leaf questions need none of
+them, that a kept surface still answers and that a list asked for again is the same; a model's materials (from the reader
+and, as names, from NikNaks), that the map is read once and never by
 the NikNaks source, that NikNaks itself is left as it is, how the source is chosen (the test override, the
 `rtx_map_source` setting, a NikNaks map without one of the methods the interface calls, which the console names),
 that without either source every answer is empty, and that the interface never sets a `NikNaks` global.

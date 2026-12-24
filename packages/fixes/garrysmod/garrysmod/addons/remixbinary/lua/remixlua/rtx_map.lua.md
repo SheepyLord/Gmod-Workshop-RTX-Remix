@@ -52,6 +52,13 @@ never change a shared record.
 | `ModelMaterials(model)` | The names of the materials a model draws with its first skin and default body groups |
 | `Leafs()` | The reader's leafs by number (the reader source only; empty otherwise) |
 
+**What is kept.** An answer is built when first asked for and kept for the map, except the lists of every face, leaf and
+displacement (`Surfaces`, `Displacements`, `Leafs` and what the reader source makes them from): they serve whoever builds
+something at that moment, and are let go of when nobody has asked for one for 30 seconds. Asked for again they are read
+again, as new tables with the same contents, so a caller that compares records keeps the list itself. A record somebody
+kept still answers `Corners`, `Triangles` and `vertices`. `Contents`, `Cluster` and `ClustersInBox`, which are asked all
+the time, use two lists of numbers that stay.
+
 ## Tests
 
 `tools/tests/rtx_map_harness.lua`, run by [`test_rtx_map.py`](../../../../../../../../tools/tests/test_rtx_map.py.md),

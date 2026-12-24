@@ -54,4 +54,14 @@ installed models a slow disk: a reconciliation from a scan that found other pack
 in its first step, before its paced checks end, and the listing runs once while they go on; no second listing is asked
 for at the end. Called from outside a scan it lists at its end, as before; a scan of the packages listed already lists
 nothing.
+`scan_inventory` runs the shipped library during the first Workshop listing of 80 existing models.
+With each metadata lookup taking 2 ms, it checks all 240 lookups, their per-frame limit, updates to
+the settings and a manifest, and a single complete visible revision. `scan_inventory_changed`
+saves a placement while the scan is underway and checks that the new settings survive.
+
+The `scan_shared`, `scan_yield` and `scan_timestamp` scenarios count lookups of a texture shared
+by eight models. They change its size or timestamp between frames and require a repair.
+`scan_missing` removes a manifest and a binary from two installations. `scan_state` checks an
+unchanged record, a journal update, a failed write, cleanup and a missing state file.
+
 Prints `PASS <scenario>` and exits 0. A failed assertion or Lua error exits nonzero. Writes nothing.

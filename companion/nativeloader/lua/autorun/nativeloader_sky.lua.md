@@ -269,7 +269,8 @@ From the model, at latitude 40, for the clock, the season, the moon phase and th
 
 They are sent at the start of a map, on every change, and every `nativeloader_sky_interval` seconds
 (0.02 by default; it was 0.25 until R3-015, and a running clock then moved the sky in visible steps).
-An unchanged value is not sent again.
+An unchanged value is not sent again, nor is its text made again: the tick keeps the number or colour a text was made
+from (`setValue`). The tables of the last tick are filled again while the weather stays the same.
 
 **The moon off the ecliptic.** The runtime draws an eclipse wherever the geometry has one, so the
 moon is never quite on the ecliptic:

@@ -30,8 +30,10 @@ class ReportError(Exception):
 
 
 def utc(text):
+    # The loader includes milliseconds. The companion writes whole seconds.
+    fmt = '%Y-%m-%dT%H:%M:%S.%fZ' if '.' in text else '%Y-%m-%dT%H:%M:%SZ'
     try:
-        value = datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ')
+        value = datetime.strptime(text, fmt)
     except ValueError as error:
         raise ReportError(f'not a UTC time like 2026-11-03T10:00:00Z: {text}') from error
     return value.replace(tzinfo=timezone.utc)
@@ -139,7 +141,7 @@ def phase(text):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--root', required=True, type=Path, help='the game root (the folder with gmod.exe)')
-    parser.add_argument('--since', required=True, help='session start, UTC: 2026-11-03T10:00:00Z')
+    parser.add_argument('--since', required=True, help='UTC session start such as 2026-11-03T10:00:00Z or 2026-11-03T10:00:00.125Z')
     parser.add_argument('--until', help='session end, UTC (default: the last sample)')
     parser.add_argument('--phase', action='append', type=phase, default=[], help='NAME=START[/END], UTC; repeatable')
     parser.add_argument('--census-pid', type=int, help='also census this running process')

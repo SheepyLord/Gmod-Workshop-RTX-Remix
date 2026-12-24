@@ -6,6 +6,7 @@ local hooks,commands,buttons,images={},{},{},0
 local now=100
 function isstring(v) return type(v)=="string" end
 function istable(v) return type(v)=="table" end
+function isfunction(v) return type(v)=="function" end
 function IsValid(v) return type(v)=="table" and v.valid~=false end
 function RealTime() return now end
 function ScrW() return 1280 end
@@ -65,7 +66,10 @@ vgui={Create=function(class) local w=widget() w.class=class created[#created+1]=
 local input=assert(io.open(arg[1],"rb")) local script=input:read("*a") input:close()
 local begin=assert(script:find("-- BEGIN R12 IMPORTED GAME PBR PANEL",1,true))
 local ending=assert(script:find("-- END R12 IMPORTED GAME PBR PANEL",begin,true))
-assert(loadstring(script:sub(begin,ending-1),"packaged imported-game panel"))()
+-- How the driver reads the Hotloader's library: here an older Hotloader, with whole manifests in library.entries.
+local readers=assert(script:find("local function LibraryRow(id)",1,true))
+local readersEnd=assert(script:find('hook.Add("Think", "RTXToPBR_GameMaps"',readers,true))
+assert(loadstring(script:sub(readers,readersEnd-1)..script:sub(begin,ending-1),"packaged imported-game panel"))()
 local P=RTXGamePBRPanel
 local rows=P.Materials(ent)
 assert(#rows==3 and rows[1].base=="衣服.png")

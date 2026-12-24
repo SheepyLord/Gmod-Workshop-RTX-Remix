@@ -14,6 +14,13 @@ function isfunction(v) return type(v)=='function' end
 function IsValid(v) return istable(v) and v.valid~=false end
 local errors={}
 function ErrorNoHalt(text) errors[#errors+1]=text end
+-- mmdhl.CacheSize as the add-on's start file defines it.
+local realCacheSize
+do
+ local f=assert(io.open(source..'/../autorun/mmdhl.lua','rb')) local lua=f:read('*a'):gsub('\r','') f:close()
+ local body=assert(lua:match('\nfunction mmdhl%.CacheSize(.-\nend)\n'),'no mmdhl.CacheSize')
+ realCacheSize=assert((loadstring or load)('return function'..body))()
+end
 function MsgN() end
 function string.Trim(s) return (tostring(s):gsub('^%s+',''):gsub('%s+$','')) end
 function string.GetPathFromFilename(path) return path:match('^(.*[/\\])[^/\\]*$') or '' end
@@ -52,11 +59,13 @@ local stateWrites,lastState=0,nil
 local StatePath='mmd_hotloader/workshop/state.json'
 local deleted={}
 local reads={}
+local stamps={}
 file={Read=function(p) reads[p]=(reads[p] or 0)+1 return text[p] end,
  Exists=function(p) return text[p]~=nil or disk[p]~=nil end,
- Write=function(p,v) text[p]=v if p==StatePath then stateWrites=stateWrites+1 lastState=v end end,
+ Write=function(p,v) text[p]=v stamps[p]=os.time() if p==StatePath then stateWrites=stateWrites+1 lastState=v end return true end,
  CreateDir=noop,Delete=function(p) deleted[#deleted+1]=p text[p]=nil disk[p]=nil end,
- Time=function(p) local d=disk[p] return d and d.time or (text[p] and 1 or 0) end,
+ Rename=function(a,b) text[b]=text[a] text[a]=nil return true end,
+ Time=function(p) local d=disk[p] return d and d.time or (text[p] and (stamps[p] or 1) or 0) end,
  Size=function(p) local d=disk[p] return d and d.size or -1 end,
  Find=function() return {},{} end}
 -- A package's file read from the mounted addon: its packed size.
@@ -159,9 +168,9 @@ function native.PollAssetCheck(handle)
 end
 -- The libraries workshop.lua lists installed models in.
 local adds,refreshes,propRefreshes={}, 0, 0
-mmdhl={native=native,L=function(v) return v end,Localize=function(v) return v end,Decode=function(v) return v end,
+mmdhl={native=native,CacheSize=realCacheSize,L=function(v) return v end,Localize=function(v) return v end,Decode=function(v) return v end,
  CleanArmsParts=function() return {} end,Entities=function() return {} end,GetAsset=function() end,
- library={entries={},Add=function(ids) adds[#adds+1]=table.Copy(ids) end,Refresh=function() refreshes=refreshes+1 end},
+ library={Rows=function() return {} end,Add=function(ids) adds[#adds+1]=table.Copy(ids) end,Relist=function() refreshes=refreshes+1 end},
  props={library={Refresh=function() propRefreshes=propRefreshes+1 end}}}
 local installedNames={}
 local function load()
@@ -303,6 +312,96 @@ elseif scenario=='unchanged' then
  assert(not mmdhl.workshop.Busy(),'an up-to-date model queued')
  run(2000)
  eq(table.Count(stats.matches),0,'files hashed') eq(table.Count(stats.begins),0,'files moved')
+elseif scenario=='scan_shared' or scenario=='scan_yield' or scenario=='scan_timestamp' then
+ -- All eight installed models refer to one texture. Its metadata can be reused within
+ -- a single pass of Think, but a model checked a frame later must see a change.
+ for i=1,8 do
+  local id=addModel(i,{1})
+  installedEarlier(id,{},{package=package.id})
+  text[StatePath].assets['character:'..id].owner='ws:1'
+ end
+ local shared='mmd_hotloader/'..modelFiles[models[1]][3]
+ local exists,size,time=file.Exists,file.Size,file.Time
+ local probes,sizes,times=0,0,0
+ file.Exists=function(p,...) if p:match('^mmd_hotloader/assets/') then probes=probes+1 end return exists(p,...) end
+ file.Size=function(p,...) if p==shared then sizes=sizes+1 end return size(p,...) end
+ file.Time=function(p,...)
+  if p==shared then times=times+1 if scenario~='scan_shared' then now=now+.010 end end
+  return time(p,...)
+ end
+ file.Find=function(pattern)
+  if pattern=='data_static/mmdhl/packages/*.json' then return {package.id..'.json'},{} end
+  return {},{}
+ end
+ engine={}
+ SysTime=function() return now end
+ load()
+ local W=mmdhl.workshop
+ W.ValidatePackage=function() return package end
+ W.FindPackOwners=function(_,origins) origins[package.id].owner='ws:1' end
+ local scan=hooks.Think['MMDHL.WorkshopScan']
+ local frame=now RealTime=function() return frame end -- the game's time stands still during a frame
+ W.Scan() scan()
+ eq(sizes,1,'shared texture size read once') eq(times,1,'shared texture time read once')
+ eq(probes,0,'installed models redundantly polled for existence')
+ eq(stateWrites,0,'rewrote a complete unchanged journal')
+ assert(not W.Busy(),'queued an up-to-date model')
+ if scenario=='scan_shared' then
+  assert(W.revision>0,'scan incomplete')
+  W.Scan()
+ else
+  eq(W.revision,0,'expected to be in the middle of a scan')
+ end
+ -- A server that is behind has many ticks in one frame: the scan takes its share of it once.
+ local asked=sizes+times for _=1,48 do scan() hooks.Think['MMDHL.WorkshopVerify']() end eq(sizes+times,asked,'worked again in the same frame')
+ if scenario=='scan_shared' then now=now+.06 W.Scan() scan() assert(sizes+times>asked,'it stands still with the clock') now=now-.06 sizes,times=1,1 end
+ frame=frame+.02
+ if scenario=='scan_timestamp' then
+  disk[shared].time=disk[shared].time+1 disk[shared].sha=hex(12345,64)
+  scan() hooks.Think['MMDHL.WorkshopVerify']()
+  assert(times>=2 and W.Busy(),'a later frame reused a stale time')
+ else
+  disk[shared].size=disk[shared].size+1
+  scan()
+  assert(sizes>=2 and W.Busy(),'a later frame reused a stale size')
+ end
+ assert(stateWrites>0,'the repair was not recorded')
+ eq(#errors,0,'errors: '..table.concat(errors,' | '))
+elseif scenario=='scan_state' then
+ -- A changed journal stamp, a skipped write, and a removed pending item have to persist.
+ local id=addModel(1,{1})
+ installedEarlier(id,{},{package=package.id})
+ local key='character:'..id
+ text[StatePath].assets[key].owner='ws:1'
+ load() provide()
+ local W=mmdhl.workshop
+ W.Reconcile(true)
+ eq(stateWrites,0,'saved intact records')
+ W.state.packJournal={stamp='generation 2'}
+ local write=file.Write
+ file.Write=function(p,v) if p==StatePath then return false end return write(p,v) end
+ W.Reconcile(true)
+ file.Write=write W.Reconcile(true)
+ eq(lastState.packJournal.stamp,'generation 2','journal retried after failed write')
+ eq(stateWrites,1,'one new journal')
+ W.Reconcile(true)
+ eq(stateWrites,1,'same journal saved again')
+ local old='character:'..hex(4444,64)
+ W.state.assets[old]={installing=true}
+ W.Reconcile(true)
+ eq(stateWrites,2,'cleanup saved') eq(lastState.assets[old],nil,'removed item in journal')
+ text[StatePath]=nil W.Reconcile(true)
+ eq(stateWrites,3,'the missing journal was not restored')
+elseif scenario=='scan_missing' then
+ -- Size checks still find both missing files of an installed character.
+ local a=addModel(1,{1}) local b=addModel(2,{1})
+ installedEarlier(a,{},{package=package.id}) installedEarlier(b,{},{package=package.id})
+ local manifest,binary='mmd_hotloader/'..modelFiles[a][1],'mmd_hotloader/'..modelFiles[b][2]
+ disk[manifest],text[manifest],disk[binary]=nil,nil,nil
+ load() provide() mmdhl.workshop.Reconcile(true)
+ assert(mmdhl.workshop.Busy() and record(a).pending and record(b).pending,'missing model files escaped the scan')
+ run(2000)
+ assert(disk[manifest] and disk[binary] and record(a).installed and record(b).installed,'missing files were not repaired')
 elseif scenario=='scan_paced' then
  -- The stutter round (2026-12-03): a scan's reconciliation looks at every file of every installed model, a size and
  -- then a time. On a slow disk (2 ms a look here), unpaced it is one step of a whole second; paced by the scan's
@@ -338,6 +437,39 @@ elseif scenario=='scan_paced' then
  eq(count,1,'an unpaced reconciliation in steps') eq(looks,40*8,'a size of each file')
  assert(longest>.5,'the slow disk was not slow: '..longest)
  eq(#errors,0,'errors: '..table.concat(errors,' | '))
+elseif scenario=='scan_opens_nothing' then
+ -- file.Size opens the file, and an antivirus reads what is opened: one file took more than a frame's share, so a scan
+ -- of 10,000 files held a frame each for minutes. With natives that answer sizes, a scan opens no file at all, gives
+ -- the same result, and is over in a few frames. A file of another size, or one that is gone, is still found.
+ local list={} for n=1,40 do list[n]=addModel(n,{n*6,n*6+1,n*6+2,n*6+3,n*6+4,n*6+5}) end
+ for _,a in ipairs(list) do installedEarlier(a,{},{package=package.id}) end
+ load() provide()
+ local W=mmdhl.workshop
+ local asked,opened=0,0
+ function native.CacheFile(path)
+  asked=asked+1 now=now+.00001
+  assert(not path:find('mmd_hotloader',1,true),'a path outside the cache: '..path)
+  local d=disk['mmd_hotloader/'..path] return d and d.size or nil
+ end
+ file.Size=function() opened=opened+1 now=now+.005 return -1 end
+ local function steps()
+  local co=coroutine.create(function()
+   local started=SysTime()
+   W.Reconcile(true,function() if SysTime()-started>=W.ScanBudget then coroutine.yield() started=SysTime() end end)
+  end)
+  local count=0 repeat assert(coroutine.resume(co)) count=count+1 until coroutine.status(co)=='dead' return count
+ end
+ SysTime=function() return now end
+ local frames=steps()
+ eq(opened,0,'files opened') eq(asked,40*8,'a size of each file')
+ assert(frames<=4,'the scan took '..frames..' frames')
+ assert(not W.Busy(),'an up-to-date model queued')
+ disk['mmd_hotloader/'..modelFiles[list[7]][4]].size=5
+ disk['mmd_hotloader/'..modelFiles[list[9]][2]]=nil
+ steps() assert(W.Busy(),'changed files were not found')
+ run(4000)
+ eq(stats.begins[modelFiles[list[7]][4]],1,'the file of another size is installed again')
+ eq(stats.begins[modelFiles[list[9]][2]],1,'the missing file is installed again')
 elseif scenario=='scan_lists_first' then
  -- The Workshop folder (ADR 0377): a scan that found other packages than the libraries list asks for their listing
  -- once, before its paced checks, so the Workshop models show under their packages while the checks go on (more than
@@ -370,6 +502,76 @@ elseif scenario=='scan_lists_first' then
  repeat assert(coroutine.resume(co)) until coroutine.status(co)=='dead'
  assert(not named['MMDHL.WorkshopRefresh'],'a scan of the packages listed already lists')
  eq(#errors,0,'errors: '..table.concat(errors,' | '))
+elseif scenario=='scan_inventory' or scenario=='scan_inventory_changed' then
+ -- The delayed Workshop listing has to check the already cached manifests as well as show
+ -- origins discovered after the initial listing. No partial revision may become visible.
+ local ids={}
+ for n=1,80 do
+  local id=addModel(n,{n})
+  installedEarlier(id,{},{package=package.id})
+  text['mmd_hotloader/assets/'..id..'/manifest.json'].name='Saved '..n
+  text['mmd_hotloader/library/'..id..'.json']={name='My model '..n}
+  ids[n]=id
+ end
+ file.Find=function(pattern)
+  if pattern=='mmd_hotloader/assets/*' then return {},ids end
+  return {},{}
+ end
+ mmdhl.library=nil native.GetSourcePaths=function() return {} end native.DeleteAssets=function() return {} end
+ concommand={Add=noop} cvars={AddChangeCallback=noop}
+ CreateClientConVar=function() return {GetBool=function() return false end} end
+ dofile(source..'/library.lua')
+ local library=mmdhl.library local before=library.entries
+ eq(table.Count(before),80,'initial inventory')
+ eq(before[ids[1]].workshop,nil,'no origins yet')
+ local notifications=0 hook.Add('MMDHL.LibraryChanged','capture',function() notifications=notifications+1 end)
+ load() provide()
+ local W=mmdhl.workshop
+ -- Discovery has just finished with a different package list. Run the checks before the timer fires.
+ W.Reconcile(true,noop)
+ assert(named['MMDHL.WorkshopRefresh'],'no Workshop listing requested')
+ local reads,stats,perFrame,peak=0,0,0,0
+ local size,time,read=file.Size,file.Time,file.Read
+ file.Size=function(...) now=now+.002 stats=stats+1 perFrame=perFrame+1 return size(...) end
+ file.Time=function(...) now=now+.002 stats=stats+1 perFrame=perFrame+1 return time(...) end
+ file.Read=function(p,...)
+  if p:find('mmd_hotloader/library/',1,true) then now=now+.002 reads=reads+1 perFrame=perFrame+1 end
+  return read(p,...)
+ end
+ -- One rewritten manifest and a same-second settings edit still show up in the listing.
+ local path='mmd_hotloader/assets/'..ids[20]..'/manifest.json'
+ disk[path].time=2 text[path].name='Rewritten'
+ text['mmd_hotloader/library/'..ids[80]..'.json'].name='Edited' stamps['mmd_hotloader/library/'..ids[80]..'.json']=os.time()
+ local edited=false
+ for _=1,600 do
+  perFrame=0 tick() peak=math.max(peak,perFrame)
+  if propRefreshes>0 then break end
+  if not edited then
+   eq(library.entries,before,'partial rows published')
+   eq(notifications,0,'partial listing notified')
+  end
+  if stats>16 and not edited and scenario=='scan_inventory_changed' then
+   -- The first model was listed already. A newer partial revision must win.
+   assert(library.Update(ids[1],{spawn={scaleMultiplier=1.5}}))
+   edited=true
+  end
+ end
+ eq(propRefreshes,1,'one prop listing')
+ eq(table.Count(library.entries),80,'all rows after the scan')
+ for _,id in ipairs(ids) do eq(library.entries[id].workshop.package,package.id,'origin') end
+ eq(library.entries[ids[20]].info.name,'Rewritten','time check')
+ eq(library.entries[ids[80]].name,'Edited','settings')
+ if scenario=='scan_inventory_changed' then
+  assert(edited,'no edit between steps')
+  eq(library.entries[ids[1]].settings.spawn.scaleMultiplier,1.5,'a staged listing overwrote a placement')
+ else
+  eq(stats,320,'size and time of every manifest and settings file')
+  eq(reads,1,'only the settings file written since the last listing')
+  eq(notifications,1,'one complete revision')
+  print('metadata checks='..(stats+reads)..' peak/frame='..peak)
+  assert(peak<=3,'a library rebuild blocked one frame for '..(peak*2)..' ms')
+ end
+ eq(#errors,0,table.concat(errors,' | '))
 elseif scenario=='legacy_same_package' then
  -- A record from before ADR 0278 that this very package installed: its files are this package's, so the hashes are
  -- recorded at once, without reading a file.

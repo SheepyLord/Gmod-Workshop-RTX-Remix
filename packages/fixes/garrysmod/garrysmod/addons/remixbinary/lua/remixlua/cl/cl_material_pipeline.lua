@@ -163,12 +163,33 @@ local function GetEntityMaterials(ent)
     return materials
 end
 
--- Process all materials from an entity through Lua fixers
-local function ProcessEntityMaterials(ent)
-    local materials = GetEntityMaterials(ent)
-    for matName, _ in pairs(materials) do
-        RunLuaFixers(matName)
+-- Process all materials of new entities through Lua fixers, at the end of a frame. Asking the game for a
+-- material waits until its render thread has done all it has: 15 ms and more in the middle of a frame,
+-- while at its end the game waits for that anyway. A character can bring a hundred materials at once:
+-- a frame bears a millisecond of them, the next ones the rest.
+local ENTITY_SHARE = 0.001
+local waitingEntities, waitingMaterials, nextWaiting = {}, {}, 1
+
+local function ProcessWaitingMaterials()
+    if waitingEntities[1] then
+        for _, ent in ipairs(waitingEntities) do
+            for matName, _ in pairs(GetEntityMaterials(ent)) do
+                if not State.luaProcessedMaterials[matName] then
+                    waitingMaterials[#waitingMaterials + 1] = matName
+                end
+            end
+        end
+        waitingEntities = {}
     end
+    if not waitingMaterials[1] then return end
+    local ends -- counted from after the first one, which may have waited
+    while waitingMaterials[nextWaiting] do
+        RunLuaFixers(waitingMaterials[nextWaiting])
+        nextWaiting = nextWaiting + 1
+        ends = ends or SysTime() + ENTITY_SHARE
+        if waitingMaterials[nextWaiting] and SysTime() >= ends then return end
+    end
+    waitingMaterials, nextWaiting = {}, 1
 end
 
 -- Materials of a model, read from the .mdl header: its texture names and $cdmaterials
@@ -650,10 +671,11 @@ hook.Add("OnEntityCreated", "RTXMaterialPipeline_NewEntity", function(ent)
     -- Delay slightly to ensure entity is fully set up
     timer.Simple(0.1, function()
         if IsValid(ent) then
-            ProcessEntityMaterials(ent)
+            waitingEntities[#waitingEntities + 1] = ent
         end
     end)
 end)
+hook.Add("PostRender", "RTXMaterialPipeline_NewEntity", ProcessWaitingMaterials)
 
 -- =============================================================================
 -- STARTUP MESSAGE

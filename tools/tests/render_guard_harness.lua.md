@@ -80,7 +80,15 @@ uses QueryPerformanceCounter through LuaJIT FFI on Windows (os.clock elsewhere).
 The hud_bench scenario emits the same rows for a frame of a thousand 2D drawing calls: a menu's framed elements, icons
 of twenty add-ons, painters made anew in every frame. It asserts only that everything was drawn. The hot_paths scenario
 counts what the guard asks about its callers (`debug.getinfo` by its option string) and fails when a caller that is let
-through is named with its line, or its file more than once for a function.
+through is named with its line, or its file more than once for a function. It also checks that
+replacing a hook changes its file rule immediately, removing it releases the function, a material
+reset never needs a caller and a label with an extra line number cannot grant the package's
+exemption. The indexed override must preserve the native result count, including trailing nils.
+The matrix checks include 269 paired pushes and pops with failed native calls, nil results,
+a switch to other scope types, and a final error that must leave the original state intact.
+The optional `world_bench` scenario runs five workloads of hooks, resets, indexed overrides,
+material setters and matrix pairs. It emits the same JSON rows with an extra `heap_kib` field
+measured separately with collection paused, and checks native call counts on each run.
 
 R20-D: ordinary camera closers End/End2D/End3D share tracked scopes; Start3D2D requires
 End3D2D. Regression scenario `camera_aliases` checks 257 icon-style pairs, every ordinary
@@ -163,3 +171,12 @@ callback.
 `model_reload` (ADR 0338) sets `game.SinglePlayer`, then `game.GetIPAddress`, as the case needs, and calls
 `r_flushlod` from a chunk named after wOS DynaBase's file, through `Player:ConCommand` and through an alias; it
 counts the commands that reached the engine's stand-in and reads the console notes.
+
+A console variable that is set runs its change callbacks, as the engine does: the guard reads its switch when it changes.
+
+`late_finish` and `late_finish_twice`: a protected callback starts one or two others in coroutines that wait and end after
+it. No record of such a callback may be used again, or the guard would walk along its callers in a circle; the harness
+ends the process when it does.
+
+`material_changed` counts what `NativeLoaderRenderGuard.MaterialChanged` is told: each setter that can make a material
+another kind once, with the guard on and off, and none for a colour, a frame or an alpha.

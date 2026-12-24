@@ -22,6 +22,13 @@ function V.Capture()
     V.hplane, V.vplane = math.sqrt(1 + V.horizontal ^ 2), math.sqrt(1 + V.vertical ^ 2)
     V.pixelScale2 = (height / (2 * V.vertical)) ^ 2
 end
+-- Where the view is, without the rest of it: enough while nothing is drawn.
+function V.CaptureOrigin()
+    local setup = render.GetViewSetup and render.GetViewSetup()
+    local origin, angles = setup and setup.origin or (EyePos and EyePos()), setup and setup.angles or (EyeAngles and EyeAngles())
+    V.ready = isvector(origin) and isangle(angles)
+    if V.ready then V.x, V.y, V.z = origin.x, origin.y, origin.z end
+end
 function V.Visible(position, radius, small)
     if not V.ready then return true end
     local x, y, z = position.x - V.x, position.y - V.y, position.z - V.z

@@ -90,7 +90,9 @@ end
 -- The list: the entries by motion id and, in the same file under a key no motion id can be, the copies nothing uses any
 -- more, which go at the next start. In memory those are file name = size (as text, "-1" for one that is not whole yet).
 local UNUSED_KEY = "*unused"
-local ownIndex, unusedCopies
+-- ownMusic.index, ownMusic.unused: fields, not locals of this file, because own_index also runs while the file loads: what
+-- the game's LuaJIT compiles then would go on storing into such a local without telling the collector.
+local ownMusic = {}
 -- The list is there but could not be read: it is no empty list. Nothing is deleted then, and it is read again before
 -- anything is written over it.
 local indexUnread, nextIndexRead = false, 0
@@ -123,18 +125,18 @@ local function read_own_index()
 end
 
 local function own_index()
-    if ownIndex and (not indexUnread or RealTime() < nextIndexRead) then return ownIndex end
+    if ownMusic.index and (not indexUnread or RealTime() < nextIndexRead) then return ownMusic.index end
     local index, unused = read_own_index()
-    if index and ownIndex and (next(ownIndex) ~= nil or next(unusedCopies) ~= nil) then
+    if index and ownMusic.index and (next(ownMusic.index) ~= nil or next(ownMusic.unused) ~= nil) then
         -- Read after all: what the player chose meanwhile goes on top, and into the file.
-        for id, entry in pairs(ownIndex) do index[id] = entry end
-        for name, size in pairs(unusedCopies) do unused[name] = size end
+        for id, entry in pairs(ownMusic.index) do index[id] = entry end
+        for name, size in pairs(ownMusic.unused) do unused[name] = size end
         timer.Simple(0, function() save_own_index() end)
     end
     indexUnread = not index and file.Exists(OWN_INDEX, "DATA")
     nextIndexRead = RealTime() + 5
-    ownIndex, unusedCopies = index or ownIndex or {}, unused or unusedCopies or {}
-    return ownIndex
+    ownMusic.index, ownMusic.unused = index or ownMusic.index or {}, unused or ownMusic.unused or {}
+    return ownMusic.index
 end
 
 function save_own_index()
@@ -155,7 +157,7 @@ function save_own_index()
         out[id] = row
     end
     local unused = {}
-    for name, size in pairs(unusedCopies) do unused[#unused + 1] = { file = name, size = size } end
+    for name, size in pairs(ownMusic.unused) do unused[#unused + 1] = { file = name, size = size } end
     if #unused > 0 then out[UNUSED_KEY] = unused end
     file.CreateDir(DATA_ROOT)
     file.CreateDir(SETTINGS_ROOT)
@@ -177,17 +179,17 @@ end
 -- down for the next start.
 local function delete_unused(name)
     local path = own_file({ sound = "data/" .. OWN_ROOT .. "/" .. tostring(name) })
-    local size = tonumber(unusedCopies[name]) or -1
+    local size = tonumber(ownMusic.unused[name]) or -1
     local copy = path and not named_copies()[string.lower(path)] and (size < 0 or file.Size(path, "DATA") == size)
     if copy then file.Delete(path) end
-    if not copy or not file.Exists(path, "DATA") then unusedCopies[name] = nil end
+    if not copy or not file.Exists(path, "DATA") then ownMusic.unused[name] = nil end
 end
 
 -- At the start, when nothing plays them.
 local function sweep_unused()
     own_index()
-    if indexUnread or next(unusedCopies) == nil then return end
-    for name in pairs(unusedCopies) do delete_unused(name) end
+    if indexUnread or next(ownMusic.unused) == nil then return end
+    for name in pairs(ownMusic.unused) do delete_unused(name) end
     save_own_index()
 end
 pcall(sweep_unused)
@@ -214,7 +216,7 @@ local function set_own(id, entry)
     local old = own_file(before)
     old = old and inside(old, OWN_ROOT) and string.sub(old, #OWN_ROOT + 2) or nil
     index[id] = entry
-    if old then unusedCopies[old] = tostring(before.size or -1) end
+    if old then ownMusic.unused[old] = tostring(before.size or -1) end
     save_own_index()
     if Music.StopPreview then Music.StopPreview() end
     if refresh_playing then refresh_playing(id) end
@@ -230,7 +232,7 @@ local copies = {}
 
 -- Writes a copy under way down as unused (or, with no size, not any more), in each type it may turn out to be.
 local function note_copy(job, size)
-    for _, extension in ipairs(AUDIO_EXTENSIONS) do unusedCopies[job.base .. "." .. extension] = size end
+    for _, extension in ipairs(AUDIO_EXTENSIONS) do ownMusic.unused[job.base .. "." .. extension] = size end
 end
 
 -- A new copy gets a name nothing has: <motion id>.<type>, or <motion id>-<n>.<type>. No file, entry or other copy under

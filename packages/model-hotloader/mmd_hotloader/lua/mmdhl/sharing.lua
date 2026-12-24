@@ -75,7 +75,7 @@ local function finish(p,state)
   message(p,'done',state.token) send(p)
   progress(static and L'share.progress.prop_verified' or L'share.progress.model_verified',1)
   if static then mmdhl.props.library.Refresh() mmdhl.props.RefreshRender(state.manifest.asset)
-  elseif mmdhl.library then mmdhl.library.Refresh() end
+  elseif mmdhl.library then mmdhl.library.Relist() end
   mmdhl.FinishShareRequest(true)
  end
 end
@@ -158,9 +158,9 @@ if SERVER then
  -- Manifests hash every file they list on this thread. One is kept a minute; a
  -- new one waits a second per player and at most four are made each second.
  local manifests,computed={},{}
- function mmdhl.InvalidateSharedManifests() manifests={} end
+ function mmdhl.InvalidateSharedManifests() for id in pairs(manifests) do manifests[id]=nil end end
  local function unchanged(manifest)
-  for _,item in ipairs(manifest.files) do if (file.Size('mmd_hotloader/'..item.path,'DATA') or -1)~=item.size then return false end end
+  for _,item in ipairs(manifest.files) do if mmdhl.CacheSize(item.path)~=item.size then return false end end
   return true
  end
  sharedManifest=function(p,id,build)
@@ -214,7 +214,7 @@ if SERVER then
  -- published library independently of a client's local cache.
  if game.SinglePlayer() or not game.IsDedicated() then
   local missing={}
-  for id in pairs(approved.assets) do if not file.Exists('mmd_hotloader/assets/'..id..'/manifest.json','DATA') then missing[#missing+1]=id end end
+  for id in pairs(approved.assets) do if not mmdhl.InCache('assets/'..id..'/manifest.json') then missing[#missing+1]=id end end
   mmdhl.ForgetPublishedAssets(missing)
  end
  -- Sends what is approved; registers and saves nothing. An NPC or player model replaced
@@ -252,10 +252,18 @@ if SERVER then
  end
  function mmdhl.PublishRig(rig,arms)
   if retired(rig.asset) then return end
-  if not approved.assets[rig.asset] then if not game.SinglePlayer() then return end approved.assets[rig.asset]={name=rig.name,approvedBy='singleplayer',approvedAt=os.time()} end
+  local new=false
+  if not approved.assets[rig.asset] then if not game.SinglePlayer() then return end approved.assets[rig.asset]={name=rig.name,approvedBy='singleplayer',approvedAt=os.time()} new=true end
+  -- Every spawn comes here twice, mostly with what is written already: the list is saved when something is new.
+  local function put(key,entry)
+   local old=approved.rigs[key]
+   if old and old.asset==entry.asset and old.role==entry.role and old.arms==entry.arms and not old.workshopUpdate then return end
+   approved.rigs[key]=entry new=true
+  end
   local old=approved.rigs[rig.key]
-  approved.rigs[rig.key]={asset=rig.asset,role=rig.role,arms=arms and arms.key or (old and old.arms),previousChoices=old and old.previousChoices}
-  if arms then approved.rigs[arms.key]={asset=arms.asset,role='arms'} end save()
+  put(rig.key,{asset=rig.asset,role=rig.role,arms=arms and arms.key or (old and old.arms),previousChoices=old and old.previousChoices})
+  if arms then put(arms.key,{asset=arms.asset,role='arms'}) end
+  if new then save() end
  end
  mmdhl.SendSharedCatalog=catalog
  -- Arms previews (actors.lua) are served this session to whoever asks for them and never saved: each preview's rig
@@ -273,21 +281,14 @@ if SERVER then
  -- are registered at a map's start (review finding 4: every size a client asked for had stayed, and each was
  -- registered at every map start); an arms rig stays while a kept rig names it.
  local KEEP_SAVED,KEEP_READY=16,4
- local function rigTime(key) return file.Time('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or 0 end
  local function rigGroup(entry,rig)
   local profile=istable(rig) and istable(rig.animation) and rig.animation.profile
   return tostring(entry.asset)..'|'..tostring(entry.role)..'|'..(isstring(profile) and profile:find('_male$') and 'male' or 'female')
  end
  local function newestFirst(a,b) if a.time~=b.time then return a.time>b.time end return a.key<b.key end
- -- A saved rig's rig.json, decoded; with `decoded` (a table one map start shares) each rig is decoded once there:
- -- PruneRigs and the restoration both read every saved rig (298 of about 230 KB each took 1 s for each pass;
- -- load-speedup round 2, ADR 0238).
- local function readRig(key,decoded)
-  if not decoded then return util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '') end
-  local rig=decoded[key]
-  if rig==nil then rig=util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '') or false decoded[key]=rig end
-  return rig or nil
- end
+ -- A saved rig's whole manifest. A map's start needs only briefs of them (mmdhl.RigBrief, carrier.lua): PruneRigs and
+ -- the restoration decoded every saved rig there (298 of about 230 KB each took 1 s; ADR 0238, ADR 0515).
+ local function readRig(key) return util.JSONToTable(file.Read('mmd_hotloader/rigs/'..key..'/rig.json','DATA') or '') end
  -- Rebuild the carrier for the new mesh. Its compiled model, material archive and rig key all
  -- depend on the asset. The old sidecars still describe exactly what a save or dupe captured.
  local pendingUpdates,updateQueue={},{}
@@ -400,14 +401,14 @@ if SERVER then
   pendingUpdates[old]=true updateQueue[#updateQueue+1]={old=old,id=id,keys=keys}
   if #updateQueue==1 then runUpdate() end
  end
- function mmdhl.PruneRigs(decoded)
+ function mmdhl.PruneRigs()
   local groups,used,changed={},{},false
   for key,entry in pairs(approved.rigs) do
    if not istable(entry) or not isstring(entry.asset) or (not approved.assets[entry.asset] and not entry.workshopUpdate) then approved.rigs[key]=nil changed=true
    elseif entry.role~='arms' then
-    local rig=readRig(key,decoded)
+    local rig,time=mmdhl.RigBrief(key)
     if not istable(rig) then approved.rigs[key]=nil changed=true
-    else local g=rigGroup(entry,rig) groups[g]=groups[g] or {} groups[g][#groups[g]+1]={key=key,time=rigTime(key)} end
+    else local g=rigGroup(entry,rig) groups[g]=groups[g] or {} groups[g][#groups[g]+1]={key=key,time=time} end
    end
   end
   for _,list in pairs(groups) do
@@ -421,20 +422,21 @@ if SERVER then
   return changed
  end
  hook.Add('InitPostEntity','MMDHL.RestorePublishedActors',function()
-  local decoded={}
-  if mmdhl.PruneRigs(decoded) then save() end
+  if mmdhl.PruneRigs() then save() end
   local entries,groups={},{}
   for id,entry in pairs(approved.rigs) do if entry.role~='ragdoll' and entry.role~='arms' and approved.assets[entry.asset] then
-   local r=readRig(id,decoded)
-   local a=entry.arms and readRig(entry.arms,decoded) or nil
-   if mmdhl.IsLoadableRig(r) and (not entry.arms or mmdhl.IsLoadableRig(a)) and file.Exists('mmd_hotloader/rigs/'..id..'/carrier.gma','DATA') then
-    local g=rigGroup(entry,r) groups[g]=groups[g] or {} groups[g][#groups[g]+1]={key=id,time=rigTime(id),rig=r,arms=a}
+   local r,time=mmdhl.RigBrief(id)
+   local a=entry.arms and mmdhl.RigBrief(entry.arms) or nil
+   if mmdhl.IsLoadableRig(r) and (not entry.arms or mmdhl.IsLoadableRig(a)) and mmdhl.InCache('rigs/'..id..'/carrier.gma') then
+    local g=rigGroup(entry,r) groups[g]=groups[g] or {} groups[g][#groups[g]+1]={key=id,time=time,rig=r,arms=a}
    end
   end end
   for _,list in pairs(groups) do
    table.sort(list,newestFirst)
    for i=1,math.min(#list,KEEP_READY) do entries[#entries+1]={rig=list[i].rig,arms=list[i].arms} end
   end
+  -- The player's own client reads the same briefs a moment later, for its menus.
+  mmdhl.SaveRigIndex()
   -- Every map publishes each saved character; on a dedicated server the most recently used are made ready now and
   -- the others right before their first use; a game a player hosts readies each at its first use (mmdhl.readiness in
   -- actors.lua, ADR 0099, ADR 0326).
@@ -509,7 +511,7 @@ else
  local function catalogChanged()
   local library=mmdhl.library
   if not library or game.SinglePlayer() then return end
-  if isfunction(library.RequestRefresh) then library.RequestRefresh() else library.Refresh() end
+  if isfunction(library.RequestRefresh) then library.RequestRefresh() else library.Relist() end
  end
  net.Receive('mmdhl_catalog',function()
   local id,name=net.ReadString(),net.ReadString() if #id~=64 or id:find('[^a-f0-9]') then return end

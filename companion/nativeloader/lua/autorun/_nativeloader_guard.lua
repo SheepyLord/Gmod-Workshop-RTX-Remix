@@ -115,10 +115,13 @@ local state = {version = 2, installation = installation, policy = "inert screen-
     "Unknown native state and partially built meshes cannot be universally restored",
     "Later API replacements or unwrapped native aliases can bypass these guards"}}
 NativeLoaderRenderGuard = state
+-- guardOn is the switch as the drawing calls below see it: read at every event this guard runs (a frame has several) and
+-- whenever the setting changes, not at each of a frame's thousands of calls.
+local guardOn
 local function active()
     local on
     if getBool then on = getBool(enabled) else on = enabled:GetBool() end
-    state.enabled = on
+    state.enabled, guardOn = on, on
     return on
 end
 state.enabled_at_install = active()
@@ -406,32 +409,39 @@ do
                 return type(err) == "string" and err:find("resource_sampling_unsupported", 1, true) == 1
             end},
     }
-    local function noticeKey(key, event)
-        local entry = notices[key]
-        if entry and entry.event == event then return entry end
+    -- A callback's source cannot change. Remember only its file's rule, never the result of a
+    -- notice test, the hook name or the function a timer currently wraps. False is a cached miss.
+    local callbackRules = setmetatable({}, {__mode = "k"})
+    function policy.callbackRule(fn, event)
+        local rule = callbackRules[fn]
+        if rule == nil then
+            local source = functionSource(fn)
+            local key = sourceKey(source)
+            local notice, effect = notices[key], effectKey(key)
+            rule = (notice or effect) and {source = source, notice = notice, effect = effect} or false
+            if type(fn) == "function" then callbackRules[fn] = rule end
+        end
+        if rule and (rule.effect or rule.notice.event == event) then return rule end
     end
-    function policy.notice(source, event) return noticeKey(sourceKey(source), event) end
     -- Initialization still defines the add-ons' API and receives real engine-backed fallbacks.
     -- Rendering/reconstruction/world-mesh callbacks are inert even through cached hook.Call.
     function policy.skipCallback(fn, event)
         if event == "Initialize" or event == "InitReconstruction" or event == "InitPostReconstruction"
             or event == "OnScreenSizeChanged" or event == "OnReloaded" or event == "ShutDown" then return false end
-        -- Every render callback of every frame comes here: its source is read and normalized once.
-        local source = functionSource(fn)
-        local key = sourceKey(source)
-        local notice = noticeKey(key, event)
-        if notice then
+        local rule = policy.callbackRule(fn, event)
+        if not rule then return false end
+        local notice = rule.notice
+        if notice and notice.event == event then
             -- The add-on's state is read as it is; anything unexpected there shows its line as before.
             local ok, hidden = pcall(notice.hidden)
             if not (ok and hidden == true) then return false end
             if not notice.told then
                 notice.told = true
-                report("adapted", "hook." .. tostring(event), notice.reason, source)
+                report("adapted", "hook." .. tostring(event), notice.reason, rule.source)
             end
             return true
         end
-        if not effectKey(key) then return false end
-        reject("hook." .. tostring(event), "screen-space shader effect is inert under RTX", source)
+        reject("hook." .. tostring(event), "screen-space shader effect is inert under RTX", rule.source)
         return true
     end
     local wrapperPaths = { ["lua/autorun/!!projected_texture_wrapper.lua"] = true,
@@ -877,23 +887,67 @@ lua/weapons/weapon_mmdhl.lua
     -- file: looked up once for a function, and once for a file when functions are made anew every frame. Every textured
     -- rectangle of every HUD comes through here, and naming its file and line each time was most of what the guard cost.
     -- A refusal still names both (caller).
+    -- Which function it is comes from setfenv, which answers the function at a stack level: given the environment that
+    -- function already has, it changes nothing. debug.getinfo makes a table of 448 bytes for each answer, and at some
+    -- hundred calls a frame those tables were most of what the client's Lua left to the garbage collector. A native
+    -- caller has no environment to set, and getinfo answers for it.
     local byFunction, byFile, files = setmetatable({}, {__mode = "k"}), {}, 0
-    function policy.caller()
-        local info = getinfo(3, "f")
-        local fn = info and info.func
-        local known = fn and byFunction[fn]
-        if known then return known end
-        info = getinfo(3, "S")
+    local getfenv, setfenv = getfenv, setfenv
+    -- Levels: this function, pcall, the policy function, the guard's wrapper, its caller. The answer is held in a
+    -- local: returned at once, the call would take this function's own level.
+    local function callingFunction()
+        local fn = setfenv(5, getfenv(5))
+        return fn
+    end
+    -- In the policy function's place (a tail call), so that level 3 is the wrapper's caller here too.
+    local function lookUp(fn)
+        if not fn then
+            local info = getinfo(3, "f")
+            fn = info and info.func
+            local known = fn and byFunction[fn]
+            if known then return known end
+        end
+        local info = getinfo(3, "S")
         local file = info and info.source or "?"
-        known = byFile[file]
+        local known = byFile[file]
         if not known then
             local source = virtual(file)
-            known = {effect = policy.effect(source) and true or false, bundled = policy.bundled(source)}
-            if files >= 2048 then byFile, files = {}, 0 end
+            known = {effect = policy.effect(source) and true or false, bundled = policy.bundled(source),
+                csm = policy.csm(source)}
+            if files >= 2048 then
+                for name in pairs(byFile) do byFile[name] = nil end -- in place: this runs while the file loads, too
+                files = 0
+            end
             byFile[file], files = known, files + 1
         end
         if fn then byFunction[fn] = known end
         return known
+    end
+    function policy.caller()
+        local ok, fn = pcall(callingFunction)
+        local known = ok and byFunction[fn]
+        if known then return known end
+        return lookUp(ok and fn)
+    end
+    -- IMaterial changes and indexed overrides historically check a location, not a
+    -- bare path. Keep the distinction: a file label that itself ends in ":123" is
+    -- not a bundled file. Only a nonnegative line is stripped by those checks.
+    local mutators = setmetatable({}, {__mode = "k"})
+    local function lookUpMutator()
+        local info = getinfo(3, "fl")
+        local fn = info and (info.currentline or 0) >= 0 and info.func
+        local known = fn and mutators[fn]
+        if known then return known end
+        local source = location(getinfo(3, "Sl"))
+        known = {effect = policy.effect(source), bundled = policy.bundled(source)}
+        if fn then mutators[fn] = known end
+        return known
+    end
+    function policy.mutator()
+        local ok, fn = pcall(callingFunction)
+        local known = ok and mutators[fn]
+        if known then return known end
+        return lookUpMutator()
     end
 end
 local nativeRender = {}
@@ -1049,8 +1103,10 @@ do
     end
     function policy.appliedModel(mat, ...)
         policy.modelOverride = mat
-        policy.bind("MaterialOverride", nil)
-        refresh()
+        if bindings then
+            policy.bind("MaterialOverride", nil)
+            refresh()
+        end
         return ...
     end
     function policy.enterBindings(fn)
@@ -1201,7 +1257,10 @@ function policy.setLost(mat, on)
     local key = materialKey(mat)
     if key == nil then return end
     if not on then lostBase[key] = nil
-    elseif createdNames[key] then lostBase[key] = true end
+    elseif createdNames[key] then
+        lostBase[key] = true
+        policy.forgetPlain()
+    end
 end
 -- Returns whether this is the first creation of that name (CreateMaterial returns a cached material for a repeat).
 function policy.created(name)
@@ -1244,15 +1303,17 @@ do
         "SetNearZ", "SetFarZ", "SetShadowDepthBias", "SetShadowSlopeScaleDepthBias", "SetBrightness"}) do
         local original = meta and meta[method]
         if original then
+            local shadowPass, angle = method == "Update" or method == "SetEnableShadows", method:find("FOV", 1, true)
             meta[method] = function(self, ...)
-                if active() then
-                    local source, value = caller(), ...
-                    if policy.csm(source) and (method == "Update" or method == "SetEnableShadows") then
-                        reject("ProjectedTexture." .. method, "Real CSM raster shadow pass is inert under RTX", source) return
-                    end
-                    if method ~= "Update" and method ~= "SetEnableShadows" and (not finite(value)
-                        or (method:find("FOV", 1, true) and (value <= 0 or value >= 180))) then
-                        reject("ProjectedTexture." .. method, "invalid projection parameter ignored", source) return
+                if guardOn then
+                    local value = ...
+                    if shadowPass then
+                        if policy.caller().csm then
+                            reject("ProjectedTexture." .. method, "Real CSM raster shadow pass is inert under RTX", caller())
+                            return
+                        end
+                    elseif not finite(value) or (angle and (value <= 0 or value >= 180)) then
+                        reject("ProjectedTexture." .. method, "invalid projection parameter ignored", caller()) return
                     end
                 end
                 return original(self, ...)
@@ -1407,6 +1468,9 @@ function policy.shader(shader, data)
     end
     return false
 end
+-- Materials no rule about materials stands against (policy.suspect below). What a binding asks of one again is then one
+-- look here. An entry goes when the material is changed, and all of them when a material loses its base texture.
+local plain = setmetatable({}, {__mode = "k"})
 do
     local checks, creationHints = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
     -- Inspect only at an untrusted binding. Loading/reading a material is native, including
@@ -1430,6 +1494,13 @@ do
         checks[mat] = denied
         return denied
     end
+    -- Whether some caller could be refused this material for what the material is.
+    function policy.suspect(mat)
+        if mat == nil then return false end
+        if policy.inertMaterials[mat] or policy.lost(mat) or policy.incompatibleMaterial(mat) then return true end
+        if checks[mat] == false then plain[mat] = true end
+        return false
+    end
     -- Material introspection and VFS existence describe real engine objects/files. A caller can ask
     -- this question before picking a rendering strategy, without changing those unrelated contracts.
     function state.QueryCapability(name, mat)
@@ -1449,7 +1520,9 @@ do
             end
             local result = pack(nativeCreate(name, shader, data, ...))
             -- CreateMaterial caches by name: safe parameters on a later call cannot clear a hint.
-            if on and result[1] and policy.shader(shader, data) then creationHints[result[1]] = true end
+            if on and result[1] and policy.shader(shader, data) then
+                creationHints[result[1]], plain[result[1]] = true, nil
+            end
             -- R27: a material first created with a refused target's name as its base texture has lost it already.
             if result[1] ~= nil and policy.created(name) and on and type(data) == "table" then
                 for key, value in pairs(data) do
@@ -1468,19 +1541,37 @@ do
             return nativeMaterial(path, ...)
         end
     end
+    -- Whether a parameter decides what a material is to state.MaterialChanged (nativeloader_effect_categories.lua's; false:
+    -- not one of them): its shader's flags and its base texture. Answers are kept by the name as written.
+    local telling, tellingCount = {}, 0
+    for _, key in ipairs({"$flags", "$vertexcolor", "$vertexalpha", "$additive", "$decal", "$translucent", "$basetexture"}) do
+        telling[key] = true
+    end
+    local function tells(key)
+        if type(key) ~= "string" then return false end
+        local known = telling[key]
+        if known ~= nil then return known end
+        known = telling[key:lower()] == true
+        if tellingCount < 1024 then telling[key], tellingCount = known, tellingCount + 1 end
+        return known
+    end
+    -- A material lost by its name may be known here by other objects of it.
+    function policy.forgetPlain() for mat in pairs(plain) do plain[mat] = nil end end
     local meta = FindMetaTable("IMaterial")
     for _, method in ipairs({"SetShader", "SetShaderAndParams", "SetTexture", "SetString", "SetInt", "SetFloat",
         "SetVector", "SetVector4D", "SetMatrix", "SetUndefined", "SetDynamicImage", "Recompute"}) do
         local original = meta and meta[method]
         if original then
+            local whole = method == "SetShader" or method == "SetShaderAndParams" or method == "Recompute"
+                or method == "SetDynamicImage"
             meta[method] = function(self, ...)
                 local key, value = ...
-                if active() then
-                    local source = caller()
+                if guardOn then
+                    local by = policy.mutator()
                     local denied = policy.inertMaterials[self]
                     local base, valueDenied = false, false
-                    if not policy.bundled(source) then
-                        denied = denied or policy.effect(source)
+                    if not by.bundled then
+                        denied = denied or by.effect
                         if method == "SetShader" or method == "SetShaderAndParams" then
                             denied = denied or policy.shader(key, value)
                         elseif method == "SetTexture" or method == "SetString" then
@@ -1493,13 +1584,15 @@ do
                     if denied then
                         -- R27: the refused texture itself (not the caller) leaves the material's placeholder in place,
                         -- which then draws nothing instead (policy.lost).
-                        if base and valueDenied and not policy.inertMaterials[self] and not policy.effect(source) then
+                        if base and valueDenied and not policy.inertMaterials[self] and not by.effect then
                             policy.setLost(self, true)
                         end
-                        reject("IMaterial." .. method, "incompatible material mutation ignored", source) return
+                        reject("IMaterial." .. method, "incompatible material mutation ignored", caller()) return
                     end
                 end
-                shaderNames[self], checks[self] = nil, nil
+                shaderNames[self], checks[self], plain[self] = nil, nil, nil
+                local changed = state.MaterialChanged
+                if changed and (whole or tells(key)) then changed(self) end
                 if method == "SetShader" or method == "SetShaderAndParams" then creationHints[self] = nil end
                 if method == "SetShaderAndParams" or ((method == "SetTexture" or method == "SetString")
                     and type(key) == "string" and key:lower() == "$basetexture") then
@@ -1543,10 +1636,10 @@ do
     local setMaterial = surface and surface.SetMaterial
     if setMaterial then
         surface.SetMaterial = function(mat, ...)
-            local on = active()
-            local by = on and policy.caller()
-            local lost = on and not by.bundled and policy.lost(mat)
-            local denied = on and (policy.inertMaterials[mat] or lost or
+            local by = guardOn and policy.caller()
+            local judged = by and (by.effect or (mat ~= nil and not plain[mat] and policy.suspect(mat)))
+            local lost = judged and not by.bundled and policy.lost(mat)
+            local denied = judged and (policy.inertMaterials[mat] or lost or
                 (not by.bundled and (by.effect or policy.incompatibleMaterial(mat))))
             if denied then
                 report("blocked", "surface.SetMaterial", lost and "its base texture was refused: drawn as nothing, not its placeholder"
@@ -1576,7 +1669,7 @@ do
                     report("blocked", "surface." .. method, "screen-space effect surface draw is inert", caller(), true)
                     return
                 end
-                if active() and (policy.caller().effect or (policy.suppressed and policy.suppressed())) then
+                if guardOn and (policy.caller().effect or (policy.skippedScopes and policy.suppressed())) then
                     reject("surface." .. method, "screen-space effect surface draw is inert", caller()) return
                 end
                 return original(...)
@@ -1588,10 +1681,13 @@ for _, name in ipairs({"SetMaterial", "MaterialOverride", "ModelMaterialOverride
     local original = nativeRender[name]
     if original then
         render[name] = function(mat, ...)
-            local on = active()
-            local by = on and policy.caller()
-            local lost = on and not by.bundled and policy.lost(mat)
-            local denied = on and mat ~= nil and (policy.inertMaterials[mat] or lost or
+            local on = guardOn
+            -- DrawFix clears the override after each entity. A clear cannot be refused, but
+            -- still runs the native setter and clears any refusal that was in force.
+            local by = on and mat ~= nil and policy.caller()
+            local judged = by and (by.effect or (not plain[mat] and policy.suspect(mat)))
+            local lost = judged and not by.bundled and policy.lost(mat)
+            local denied = judged and (policy.inertMaterials[mat] or lost or
                 (not by.bundled and (by.effect or policy.incompatibleMaterial(mat))))
             if denied then
                 local ticket = policy.callerTicket(lost and "texture" or "shader")
@@ -1618,7 +1714,7 @@ for _, name in ipairs({"DrawScreenQuad", "DrawScreenQuadEx", "DrawQuad", "DrawQu
                 report("blocked", "render." .. name, "material or sky draw omitted", caller(), true)
                 return
             end
-            if active() and ((policy.suppressed and policy.suppressed()) or policy.caller().effect) then
+            if guardOn and ((policy.skippedScopes and policy.suppressed()) or policy.caller().effect) then
                 reject("render." .. name, "screen-space shader draw is inert under RTX", caller()) return
             end
             return original(...)
@@ -1637,7 +1733,7 @@ for _, name in ipairs({"SetColorMaterial", "SetColorMaterialIgnoreZ"}) do
     local original = nativeRender[name]
     if original then
         render[name] = function(...)
-            if active() and ((policy.suppressed and policy.suppressed()) or policy.caller().effect) then
+            if guardOn and ((policy.skippedScopes and policy.suppressed()) or policy.caller().effect) then
                 reject("render." .. name, "inert effect material binding ignored", caller()) return
             end
             if policy.haveBindings then return policy.applied("SetMaterial", nil, original(...)) end
@@ -1649,15 +1745,29 @@ end
 -- Track only observed Lua pushes. Never guess native contexts or use mesh.End as an abort.
 local frame, busy = nil, 0
 local stacks = {rt = {}, camera = {}, clip = {}, model = {}}
--- An entry is live while its owner, or one of the owner's callers, is a protected callback still running.
-local function live(action)
-    local owner = action.owner
-    while owner do
-        if owner.completed == nil then return true end
-        owner = owner.parent
+-- A chain of callers is as long as callbacks are nested in each other: a few steps. Whatever became of the records, no
+-- walk along one goes farther than this, so the game goes on; the answer is then that nothing was found.
+local CHAIN_MAX, chainCut = 64, false
+local function endOfChain()
+    if not chainCut then
+        chainCut = true
+        if MsgN then
+            MsgN("[nativeloader] RTX guard: more than " .. CHAIN_MAX .. " callbacks inside each other; the outer ones are not looked at")
+        end
     end
     return false
 end
+-- Whether a callback, or one of its callers, is still running
+local function running(owner)
+    for _ = 1, CHAIN_MAX do
+        if not owner then return false end
+        if owner.completed == nil then return true end
+        owner = owner.parent
+    end
+    return owner ~= nil and endOfChain()
+end
+-- An entry is live while its owner, or one of the owner's callers, is a protected callback still running.
+local function live(action) return running(action.owner) end
 -- A push left open by code that failed outside a protected callback (the stock toolgun screen around
 -- a tool's DrawToolScreen, an ENT:Draw error between cam.Start3D2D and End3D2D) is never popped.
 -- At each frame boundary (a new FrameNumber, or PreRender where that is unavailable), forget the
@@ -1676,15 +1786,15 @@ end
 local frameNumber, seenFrame = FrameNumber, nil
 local function sync()
     if not frameNumber then return end
-    local ok, now = pcall(frameNumber)
-    if ok and now ~= seenFrame then
+    local now = frameNumber()
+    if now ~= seenFrame then
         if seenFrame ~= nil then resync() end
         seenFrame = now
     end
 end
 -- Only the running callback chain's own scopes count toward its limit; unowned leftovers never do.
 local function chainDepth(stack)
-    if not frame then return 0 end
+    if not frame or #stack < 32 then return 0 end
     local count = 0
     for i = 1, #stack do if live(stack[i]) then count = count + 1 end end
     return count
@@ -1704,44 +1814,73 @@ local function log(f)
     return list
 end
 local function pushed(kind, undo, replay)
-    local action = {stack = stacks[kind], owner = frame, undo = undo, replay = replay, active = true}
+    local action = frame and frame.spare
+    if action then
+        frame.spare = nil
+        action.stack, action.undo, action.replay, action.active = stacks[kind], undo, replay, true
+    else
+        action = {stack = stacks[kind], owner = frame, undo = undo, replay = replay, active = true}
+    end
     action.stack[#action.stack + 1] = action
     if frame then local list = log(frame) list[#list + 1] = action end
 end
 local function descendant(owner, ancestor)
-    while owner do
+    for _ = 1, CHAIN_MAX do
+        if not owner then return false end
         if owner == ancestor then return true end
         owner = owner.parent
     end
-    return false
+    return owner ~= nil and endOfChain()
 end
 local function popped(kind)
     local action = table.remove(stacks[kind])
     if not action then return end
     action.active = false
     if action.skipped then return end -- no native state to replay after a virtual pop
+    -- A matched pair at the end of this callback's own undo log leaves nothing to undo.
+    -- No later entry can refer to it. Keep one such record for the next push in this callback.
+    if frame and action.owner == frame then
+        local list = frame.actions
+        if list[#list] == action then
+            list[#list], action.replay, frame.spare = nil, nil, action
+        end
+        return
+    end
     -- A completed Pre hook may deliberately leave a scope for its Post hook.
     -- If that later callback fails, retain the exact known RT push for replay.
     -- A descendant's scope was created after our entry and is already gone.
-    if frame and action.owner ~= frame and not descendant(action.owner, frame) then
+    if frame and not descendant(action.owner, frame) then
         local list = log(frame)
         list[#list + 1] = {restore = action, previous = stacks[kind][#stacks[kind]], depth = #stacks[kind]}
     end
 end
-local function invokeBusy(fn, ...)
-    busy = busy + 1
-    local result = pack(pcall(fn, ...))
+-- Complete the operation after the native call. Keep the return values on the Lua stack,
+-- including any nils. A push/pop pair used to allocate four temporary tables for these.
+local function finishPush(kind, undo, replay, scopeFamily, ok, ...)
     busy = busy - 1
-    if not result[1] then error(result[2], 0) end
-    return unpack(result, 2, result.n)
+    if not ok then error((...), 0) end
+    pushed(kind, undo, replay)
+    stacks[kind][#stacks[kind]].family = scopeFamily
+    return ...
+end
+local function finishPop(kind, ok, ...)
+    busy = busy - 1
+    if not ok then error((...), 0) end
+    popped(kind)
+    return ...
 end
 -- Failed pushes get a virtual scope. Its matching pop must not consume the caller's real
 -- native scope. Repeated suppressed pushes share a counter, keeping runaway loops bounded.
+-- policy.skippedScopes says whether there may be any: set with the first, taken back once a look finds none left.
 function policy.suppressed()
+    if not policy.skippedScopes then return false end
+    local left = false
     for _, stack in pairs(stacks) do
         local top = stack[#stack]
         if top and top.skipped then return true end
+        for i = 1, #stack do left = left or stack[i].skipped or false end
     end
+    policy.skippedScopes = left
     return false
 end
 -- ADR 0385: whether this guard refuses a screen read or a screen-space draw made by the Lua function `level` frames
@@ -1762,22 +1901,24 @@ local function pair(tbl, push, pop, kind, validate, family, describe)
     local first, last = tbl and tbl[push], registered and registered[pop] or (tbl and tbl[pop])
     if not first or not last then return end
     family = family or kind
+    local scopes = stacks[kind]
     tbl[push] = function(...)
         if busy > 0 then return first(...) end
         sync()
         local scopeFamily, undo = family, last
         if describe then scopeFamily, undo = describe(...) end
-        if active() then
-            local top = stacks[kind][#stacks[kind]]
+        if guardOn then
+            local top = scopes[#scopes]
             local skip = top and top.skipped
-            if chainDepth(stacks[kind]) >= 32 then reject(push, "tracked stack limit") skip = true end
+            if chainDepth(scopes) >= 32 then reject(push, "tracked stack limit") skip = true end
             if validate and validate(nil, ...) == false then skip = true end
             if skip then
                 if top and top.skipped and top.owner == frame and top.family == scopeFamily then top.count = top.count + 1
                 else
                     pushed(kind, function() end, function() end)
-                    top = stacks[kind][#stacks[kind]]
+                    top = scopes[#scopes]
                     top.skipped, top.count, top.family = true, 1, scopeFamily
+                    policy.skippedScopes = true
                 end
                 return
             end
@@ -1791,18 +1932,16 @@ local function pair(tbl, push, pop, kind, validate, family, describe)
                 return first(unpack(args, 1, args.n))
             end
         end
-        local result = pack(invokeBusy(first, ...))
-        pushed(kind, undo, replay)
-        stacks[kind][#stacks[kind]].family = scopeFamily
-        return unpack(result, 1, result.n)
+        busy = busy + 1
+        return finishPush(kind, undo, replay, scopeFamily, pcall(first, ...))
     end
     if registered[pop] then return end
     registered[pop] = last
     tbl[pop] = function(...)
         if busy > 0 then return last(...) end
         sync()
-        local top = stacks[kind][#stacks[kind]]
-        if active() then
+        local top = scopes[#scopes]
+        if guardOn then
             if not top then reject(pop, "no tracked Lua push to pop") return end
             if top.family ~= family then reject(pop, "closer does not match tracked Lua push") return end
             if frame and top.owner ~= frame and (not top.owner or not top.owner.completed) then
@@ -1815,31 +1954,42 @@ local function pair(tbl, push, pop, kind, validate, family, describe)
             return
         end
         if kind == "rt" and frame then noteTarget() end
-        local result = pack(invokeBusy(last, ...))
-        popped(kind)
-        return unpack(result, 1, result.n)
+        busy = busy + 1
+        return finishPop(kind, pcall(last, ...))
     end
+end
+local viewNumbers, viewSizes = {"x", "y", "w", "h", "fov", "znear", "zfar", "zNear", "zFar", "aspect"}, {"w", "h"}
+local function vectorParts(v) return v.x, v.y, v.z end
+local function angleParts(a) return a.p, a.y, a.r end
+local function finiteParts(read, value)
+    if value == nil then return true end
+    local ok, a, b, c = pcall(read, value)
+    return ok and finite(a) and finite(b) and finite(c)
 end
 local function viewValues(api, source, view)
     if view == nil then return true end
     if type(view) ~= "table" then return reject(api, "view must be a table", source) end
-    for _, key in ipairs({"x", "y", "w", "h", "fov", "znear", "zfar", "zNear", "zFar", "aspect"}) do
+    for _, key in ipairs(viewNumbers) do
         if view[key] ~= nil and not finite(view[key]) then return reject(api, "non-finite view parameter " .. key, source) end
     end
-    for _, key in ipairs({"w", "h"}) do
+    for _, key in ipairs(viewSizes) do
         if view[key] ~= nil and (view[key] < 1 or view[key] > 16384) then return reject(api, "invalid explicit viewport", source) end
     end
     if view.fov ~= nil and (view.fov <= 0 or view.fov >= 180) then return reject(api, "invalid field of view", source) end
-    for _, key in ipairs({"origin", "angles"}) do
-        if view[key] ~= nil then
-            local ok, a, b, c = pcall(function()
-                if key == "origin" then return view[key].x, view[key].y, view[key].z end
-                return view[key].p, view[key].y, view[key].r
-            end)
-            if not ok or not finite(a) or not finite(b) or not finite(c) then return reject(api, "invalid " .. key, source) end
-        end
-    end
+    if not finiteParts(vectorParts, view.origin) then return reject(api, "invalid origin", source) end
+    if not finiteParts(angleParts, view.angles) then return reject(api, "invalid angles", source) end
     return true
+end
+-- The same for cam.Start3D's arguments, which need no view table while nothing is wrong with them.
+local function size(n) return n == nil or (finite(n) and n >= 1 and n <= 16384) end
+local function number(n) return n == nil or finite(n) end
+local function start3D(source, pos, angle, fov, x, y, w, h, near, far)
+    if (fov == nil or (finite(fov) and fov > 0 and fov < 180)) and number(x) and number(y) and size(w) and size(h)
+        and number(near) and number(far) and finiteParts(vectorParts, pos) and finiteParts(angleParts, angle) then
+        return true
+    end
+    return viewValues("cam.Start3D", source, {origin = pos, angles = angle, fov = fov, x = x, y = y, w = w, h = h,
+        znear = near, zfar = far})
 end
 local function dimensions(texture) return texture:Width(), texture:Height() end
 local validTextures = setmetatable({}, {__mode = "k"})
@@ -1875,9 +2025,7 @@ pair(cam, "Start", "End", "camera", function(s, view) return viewValues("cam.Sta
         return "camera3d", nativeCam.End
     end)
 pair(cam, "Start2D", "End2D", "camera", nil, "camera2d")
-pair(cam, "Start3D", "End3D", "camera", function(s, pos, angle, fov, x, y, w, h, near, far)
-    return viewValues("cam.Start3D", s, {origin = pos, angles = angle, fov = fov, x = x, y = y, w = w, h = h, znear = near, zfar = far})
-end, "camera3d")
+pair(cam, "Start3D", "End3D", "camera", start3D, "camera3d")
 -- Start3D2D also pushes a model matrix. An ordinary camera closer cannot unwind that scope,
 -- nor may End3D2D consume an ordinary camera and an unrelated caller-owned matrix.
 pair(cam, "Start3D2D", "End3D2D", "camera", nil, "camera3d2d")
@@ -2020,12 +2168,13 @@ for _, name in ipairs({"Clear", "ClearDepth", "ClearStencil", "ClearBuffersObeyS
     "FogMode", "FogColor", "FogStart", "FogEnd", "FogMaxDensity", "UpdateScreenEffectTexture", "UpdateRefractTexture"}) do
     local original = nativeRender[name]
     if original then
+        local clears = name:sub(1,5) == "Clear" or name == "PerformFullScreenStencilOperation"
+        local write = policy.writeOverrides[name]
         render[name] = function(...)
-            if skyBlock and (name:sub(1,5) == "Clear" or name == "PerformFullScreenStencilOperation") and policy.blocked(skyBlock) then return end
-            if active() and (policy.suppressed() or policy.caller().effect) then
+            if skyBlock and clears and policy.blocked(skyBlock) then return end
+            if guardOn and ((policy.skippedScopes and policy.suppressed()) or policy.caller().effect) then
                 reject("render." .. name, "inert effect state change ignored", caller()) return
             end
-            local write = policy.writeOverrides[name]
             if write then
                 local enabledWrite, value = ...
                 return policy.didWrite(write, enabledWrite, value, original(...))
@@ -2253,16 +2402,19 @@ do
     local materials, count, indexed = {}, 0, {}
     local suppressed = false
     if byIndex then
+        local function appliedIndex(index, mat, ...)
+            policy.bindIndex(index, nil)
+            if index == nil then indexed = {} else indexed[index] = mat end
+            return ...
+        end
         render.MaterialOverrideByIndex = function(index, mat, ...)
-            if mat ~= nil and active() and (policy.inertMaterials[mat] or policy.effect(caller()) or
-                (not policy.bundled(caller()) and (policy.lost(mat) or policy.incompatibleMaterial(mat)))) then
+            local by = mat ~= nil and guardOn and policy.mutator()
+            if by and (by.effect or (not plain[mat] and policy.suspect(mat) and (policy.inertMaterials[mat] or
+                (not by.bundled and (policy.lost(mat) or policy.incompatibleMaterial(mat)))))) then
                 policy.bindIndex(index, policy.callerTicket(policy.lost(mat) and "texture" or "shader"))
                 report("blocked", "render.MaterialOverrideByIndex", "unsupported RTX shader draw", caller()) return
             end
-            local result = pack(byIndex(index, mat, ...))
-            policy.bindIndex(index, nil)
-            if index == nil then indexed = {} else indexed[index] = mat end
-            return unpack(result, 1, result.n)
+            return appliedIndex(index, mat, byIndex(index, mat, ...))
         end
     end
     local function previewMaterial(original)
@@ -2488,8 +2640,23 @@ local function spent(f, finished)
             record.api, record.id, share, worst, record.source))
     end
 end
+-- Records of callbacks that are over, linked by their parent field, for the next callbacks: a frame with some hundred
+-- callbacks made that many tables. One that still holds scopes is not used again, since those scopes name it.
+-- Callbacks end in the reverse order they began in, so nothing names the record of the one that ends as its caller. Only
+-- one that waited in a coroutine ends out of order, and then any record there is may still be led to: a new age begins,
+-- and no record of an earlier one is used again. Otherwise a record could become its own caller's caller, and the walks
+-- above would never end.
+local spareFrames, age = nil, 0
+local function release(f)
+    if f.age ~= age then return end
+    local actions = f.actions
+    if actions and actions[1] ~= nil then return end
+    f.fn, f.id, f.source, f.haveTarget, f.target, f.targetChanged, f.previewSuppressed = nil, nil, nil, nil, nil, nil, nil
+    f.parent, spareFrames = spareFrames, f
+end
 local function settle(f, ok, ...)
     policy.leaveBindings()
+    if frame ~= f then age, spareFrames = age + 1, nil end
     frame = f.parent
     f.completed = ok
     spent(f, clock())
@@ -2507,6 +2674,7 @@ local function settle(f, ok, ...)
         end
         if f.targetChanged then parent.targetChanged = true end
     end
+    release(f)
     return true, ...
 end
 local function protectedCall(fn, event, ...)
@@ -2515,7 +2683,13 @@ local function protectedCall(fn, event, ...)
     if policy.skipCallback(fn, event) then return true end
     local original = timedFunction(fn)
     if original and policy.skipCallback(original, event) then return true end
-    local f = {event = event, fn = fn, parent = frame, id = id, began = clock()}
+    local f = spareFrames
+    if f then
+        spareFrames = f.parent
+        f.event, f.fn, f.parent, f.id, f.completed, f.began = event, fn, frame, id, nil, clock()
+    else
+        f = {event = event, fn = fn, parent = frame, id = id, began = clock(), age = age}
+    end
     policy.enterBindings(fn)
     frame = f
     return settle(f, xpcall(fn, handler, ...))
@@ -2601,8 +2775,7 @@ do
         if event ~= "NeedsDepthPass" then
             if allowed[event] then return fn end
             -- Known effects, and the notices that only report the guard's refusal (ADR 0210).
-            local source = functionSource(fn)
-            if not sky and not policy.effect(source) and not policy.notice(source, event) then return fn end
+            if not sky and not policy.callbackRule(fn, event) then return fn end
         end
         local entries = filtered[fn]
         if not entries then entries = {} filtered[fn] = entries end
@@ -2658,6 +2831,7 @@ for _, event in ipairs({"OnGamemodeLoaded", "InitPostEntity", "OnReloaded"}) do
 end
 if cvars and cvars.AddChangeCallback then
     cvars.AddChangeCallback("nativeloader_guard", function(_, _, value)
+        active() -- the drawing calls see the change at once
         if tonumber(value) == 0 then policy.resetBindings() end
     end, "nativeloader_guard_bindings")
 end

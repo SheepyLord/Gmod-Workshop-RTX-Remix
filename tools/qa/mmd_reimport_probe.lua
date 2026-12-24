@@ -13,7 +13,7 @@ if CLIENT then
    local status,why=mmdhl.Decode(mmdhl.native.PollJob(handle))
    if not status then timer.Remove('R12A.Import') print('R12A_ERROR import '..tostring(why)) return end
    if status.state=='complete' then
-    timer.Remove('R12A.Import') Q.asset=status.asset mmdhl.library.Refresh()
+    timer.Remove('R12A.Import') Q.asset=status.asset if mmdhl.library.Relist then mmdhl.library.Relist() else mmdhl.library.Refresh() end
     emit('IMPORTED',{asset=Q.asset,source=source})
    elseif status.state=='failed' or status.state=='cancelled' then
     timer.Remove('R12A.Import') print('R12A_ERROR import '..tostring(status.error or status.state))
@@ -33,7 +33,7 @@ if CLIENT then
  function Q.Delete()
   mmdhl.library.Delete({Q.asset},function(ok,message)
    if not ok then print('R12A_ERROR delete '..tostring(message)) return end
-   emit('DELETED',{asset=Q.asset,message=mmdhl.Localize(message),present=mmdhl.library.entries[Q.asset]~=nil})
+   emit('DELETED',{asset=Q.asset,message=mmdhl.Localize(message),present=(mmdhl.library.Rows and mmdhl.library.Rows() or mmdhl.library.entries)[Q.asset]~=nil})
   end)
  end
  function Q.View(index)

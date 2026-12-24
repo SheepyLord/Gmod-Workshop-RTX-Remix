@@ -2,7 +2,7 @@
 -- with beside it. The shipped names.lua runs in the client realm with its translation cache on a stand-in disk and the
 -- English catalog's "names.both" format; nothing is sent anywhere (HTTP is a stand-in that records requests).
 -- luajit hotloader_names_harness.lua <mmd_hotloader folder> <scenario>; prints PASS <scenario>.
--- Scenarios: label, untranslated, english, renamed.
+-- Scenarios: label, untranslated, english, renamed, terms.
 local root,scenario=unpack(arg)
 assert(root and scenario,'usage: hotloader_names_harness.lua <mmd_hotloader folder> <scenario>')
 SERVER,CLIENT=false,true
@@ -86,6 +86,33 @@ elseif scenario=='english' then
  local label,kept=N.EntryLabel('character',workshopEntry('Iansan'))
  eq(label,'Iansan','an English reader\'s name') eq(kept,nil,'nothing beside it')
  eq(requests,0,'an English name was sent for translation')
+elseif scenario=='terms' then
+ -- Reading an English name requires one per-character file. Read it only when the name can be shown.
+ local looked=0
+ mmdhl.terms={Get=function(kind,id)
+  eq(kind,'character') eq(id,ID)
+  looked=looked+1
+  return {embedded={nameEnglish='Written name'}}
+ end}
+ local translated=workshopEntry('原名')
+ eq(N.EntryLabel('character',workshopEntry('Iansan')),'岩石 (Iansan)')
+ eq(N.EntryLabel('character',translated),'原名')
+ eq(looked,0,'another language used the English record')
+ convars.gmod_language='en'
+ eq(N.EntryLabel('character',workshopEntry('Iansan')),'Iansan')
+ eq(looked,0,'the English reader already reads this name')
+ convars.mmdhl_translate_names='0'
+ eq(N.EntryLabel('character',translated),'原名')
+ eq(looked,0,'translation is disabled')
+ convars.mmdhl_translate_names='1'
+ convars.mmdhl_translate_notice_seen='0'
+ eq(N.EntryLabel('character',translated),'原名')
+ eq(looked,0,'no permission to translate')
+ convars.mmdhl_translate_notice_seen='1'
+ eq(N.EntryLabel('character',translated),'Written name (原名)')
+ eq(looked,1,'the embedded English name')
+ eq(N.EntryLabel('character',translated),'Written name (原名)')
+ eq(looked,1,'same record read twice')
 elseif scenario=='renamed' then
  -- A name the player typed stays as typed.
  local entry={id=ID,name='My Iansan',info={name='Iansan'},settings={}}

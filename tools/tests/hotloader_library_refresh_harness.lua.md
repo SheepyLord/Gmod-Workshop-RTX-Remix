@@ -21,5 +21,8 @@ Scenarios:
   character, one whose folder went (listed no more) and came back are each decoded once; settings (a chosen name, a
   deletion) are read at every build.
 
+- `unlisted` uses weak references and forced collection: no whole manifest stays in memory, of a listed character or
+  of a retired, deleted or waiting one, and listing them again decodes nothing (ADR 0514).
+
 The include-time build must decode each manifest once in every scenario. Prints `PASS <scenario>` and exits 0;
 otherwise a Lua error names the failed check (exit 1). Writes nothing.

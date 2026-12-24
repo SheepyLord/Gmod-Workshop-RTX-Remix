@@ -1,13 +1,14 @@
 # bench_render_guard.py
 
-Offline comparison of the complete production render guard with an optional older guard. Runs
-the authored `r8_material_bench` scenario (`--workload materials`, the default) or `hud_bench` (`--workload drawing`)
-through [the LuaJIT harness](render_guard_harness.lua.md). No game, install, third-party Lua or graphics driver is loaded.
+Offline comparison of the complete production render guard with an optional older guard. It runs
+one of three workloads through [the LuaJIT harness](render_guard_harness.lua.md).
+No game, install, third-party Lua or graphics driver is loaded.
 
 ```powershell
 python tools/tests/bench_render_guard.py --out out/r8-compat/material-cost.json
 python tools/tests/bench_render_guard.py --baseline-guard out/r8-compat/review-before-guard.lua --lookup-ms 1 --repeats 3
 python tools/tests/bench_render_guard.py --workload drawing --baseline-guard out/guard/before.lua --repeats 5
+python tools/tests/bench_render_guard.py --workload world --baseline-guard out/guard/before.lua --repeats 5
 ```
 
 **Drawing** ([ADR 0511](../../docs/decisions/0511-the-render-guard-looks-a-drawing-calls-caller-up-once.md)): a frame of a
@@ -15,7 +16,19 @@ thousand 2D drawing calls, three times: a hundred framed elements as GMod's own 
 rectangles), twenty add-ons with twenty-five icons each, and five hundred painters that are made anew in every frame. The
 native draws are empty, so the time is the guard's own share. Each row is the median of 500 frames after 100 to warm up,
 and of all runs. An older guard comes from `git show <commit>:companion/nativeloader/lua/autorun/_nativeloader_guard.lua`.
-The default receipt is `out/guard/drawing-cost.json`. The rest of this page is about the materials.
+The default receipt is `out/guard/drawing-cost.json`.
+
+**World** (`world_bench`) measures 200 protected hooks, 1,000 model override resets, 200 indexed
+overrides with ten clears, 200 material updates and 269 model matrix pairs in five separate trials.
+The last trial uses a protected callback like the glass renderer with as many pairs as the panes on
+gm_csgoagency. The setter, reset, matrix and switch doubles run outside the JIT so it cannot fold
+the loop of engine calls. Each trial checks the
+number of calls received and records the median time of 500 frames after 100 warmup frames. Each
+row measures a separate workload. A separate sample with collection stopped for 20 frames gives
+the growth of the Lua heap per frame in KiB, including the harness. This measures allocation traffic.
+The default receipt is `out/guard/world-cost.json`.
+
+**Materials** (`r8_material_bench`, the default) models the cost of missing material files.
 
 Inputs: guard path (default: this checkout's companion), optional baseline path, number of fresh
 process runs (default 3), minimum failed-lookup delay in milliseconds (default 1; range 0-10).

@@ -27,3 +27,23 @@ apply(enabled:GetBool())
 cvars.AddChangeCallback("nativeloader_luajit_limits", function(_, _, value)
     apply(tonumber(value) ~= 0)
 end, "nativeloader_luajit")
+
+-- What LuaJIT compiled while files were still loading goes once, when the map's loading is over (ADR 0521). LuaJIT
+-- 2.1.0-beta3 compiles a function that replaces an outer local without the collector's barrier when the code that owns
+-- the local is still running, and keeps using that after the owner has ended, as every file has once it is loaded. A
+-- table stored that way while a collection marks is freed although the local still points to it. Compiled again after the
+-- flush, the barrier is there. LuaJIT's own limits would throw such code away sooner or later; the raised ones keep it.
+local TAG = "nativeloader_luajit"
+local function forget()
+    hook.Remove("Think", TAG)
+    if not isfunction(jit.flush) then return end
+    local before = SysTime()
+    jit.flush()
+    local developer = GetConVar("developer")
+    if developer and developer:GetInt() > 0 then
+        MsgN(string.format("[nativeloader] LuaJIT (client): code compiled while loading is compiled again (%.1f ms)",
+            (SysTime() - before) * 1000))
+    end
+end
+-- A frame later than InitPostEntity: its handlers are code that is still running too.
+hook.Add("InitPostEntity", TAG, function() hook.Add("Think", TAG, forget) end)

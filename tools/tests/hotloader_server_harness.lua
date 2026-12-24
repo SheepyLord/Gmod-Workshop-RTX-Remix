@@ -4,7 +4,7 @@
 -- review of 2026-11-16: replace bursts (3), sizes and player models (4), the legacy dupe factory (12),
 -- the reset pace and notice (20), the separator's placement (21), saved rigs and arms previews (4).
 -- One scenario per run; prints PASS <scenario>.
--- usage: luajit hotloader_server_harness.lua <scenario> <lua/mmdhl folder> <slices file>
+-- usage: luajit hotloader_server_harness.lua <scenario> <lua/mmdhl folder> <slices file> [<seed>, for random]
 -- The slices file holds production code cut out of files this harness cannot load whole:
 -- sharing.lua's mmdhl.CanEdit and mmdhl.OwnsEntity, carrier.lua's collision mesh receiver.
 local scenario,folder,slices=arg[1],arg[2],arg[3]
@@ -56,7 +56,7 @@ function E:GetClass() return self.kind end function E:IsAdmin() return self.admi
 function E:GetCreator() return self.creator end function E:Remove() self.removed=true end
 function E:EyePos() return self.pos end function E:GetPos() return self.pos end function E:NearestPoint() return self.pos end
 function E:WorldSpaceCenter() return self.pos end function E:GetBoneCount() return 4 end function E:EntIndex() return self.index end
-mmdhl={native={},L=function(key) return key end,IsMMD=function() return true end,GetInstance=function() return 0 end}
+mmdhl={native={},DecodeRig=function(v,err) return v,err end,L=function(key) return key end,IsMMD=function() return true end,GetInstance=function() return 0 end}
 local function cut(name)
  local text=assert(io.open(slices,'rb')):read('*a')
  return text:match('%-%- slice '..name..'\r?\n(.-)%-%- end '..name)
@@ -264,6 +264,132 @@ elseif scenario=='spawn_quantize' then
  hook.Add('MMDHLCanSetPlayerModel','test',function() return false end)
  clock=clock+11 spawn({role='player'})
  check(#spawns==5,'a refused player model was built')
+elseif scenario=='spawn_frames' then
+ -- What a spawn does on the game's thread when everything is at hand comes in parts: a slow one ends the frame's share.
+ -- After a long frame the game runs several ticks in one; they are one frame. The player can leave or the map be cleaned
+ -- between two parts, a part can fail, and a saved physics profile that no longer builds is left out once.
+ local timers,frame={},0
+ timer.Create=function(key,_,_,fn) timers[key]=fn end timer.Remove=function(key) timers[key]=nil end
+ RealTime=function() return frame end
+ local function ticks(n) for _=1,n do clock=clock+.0001 local due={} for _,fn in pairs(timers) do due[#due+1]=fn end for _,fn in ipairs(due) do fn() end end end
+ local function nextFrame(n) frame=frame+1 clock=clock+.016 ticks(n or 1) end
+ dofile(folder..'/server.lua')
+ game={SinglePlayer=function() return true end}
+ local log,cost,fail={},{manifest=.003,ready=.07,create=.01},{} -- the second one longer than the pause that counts as a frame
+ local function work(what) log[#log+1]=what..'@'..frame clock=clock+cost[what] end
+ mmdhl.pictures={Ready=function() return true end,Ask=function() return function() return true end end}
+ mmdhl.Localize=function(v) return v end mmdhl.Decode=function(v,err) return v,err end
+ local n=mmdhl.native n.RequestAsset=function() return true end n.AssetReady=function() return true end n.RequestCarrierFit=function() return true end
+ n.AssetInfo=function() log[#log+1]='description' return {name='x'} end
+ n.PrepareCarrier=function(_,text,decoded) work'manifest' check(decoded==nil,'the manifest as a table of the natives') if fail.manifest then return nil,fail.manifest end return {key='rig',text=text} end
+ mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end mmdhl.SavedBoneMap=noop mmdhl.LoadSavedFit=noop
+ mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end mmdhl.WithSpawnDefaults=function(_,o) return o end mmdhl.FacingPlayerAngles=function() return Vector() end
+ mmdhl.ReadyCarrier=function(rig) check(rig.key=='rig','another carrier') work'ready' if fail.ready then error(fail.ready) end end
+ mmdhl.SpawnNative=function(_,_,_,cb,_,rig) check(rig.key=='rig','the carrier was not handed on') work'create' if fail.throw then error(fail.throw) end local ent if fail.create==nil then ent=entity('prop_ragdoll') function ent:SetNW2Float(key,v) self[key]=v end end cb(ent,fail.create) end
+ local result,count local function done(ent,err) result=ent or err count=count+1 end
+ local function spawn(flags) log,result,count={},nil,0 mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done,nil,flags) end
+ -- Slow parts: a frame each, however many ticks a frame has.
+ spawn() local first=frame+1 nextFrame(6) check(table.concat(log,' ')=='manifest@'..first,'first frame: '..table.concat(log,' '))
+ nextFrame(6) nextFrame(6) check(table.concat(log,' ')=='manifest@'..first..' ready@'..(first+1)..' create@'..(first+2) and IsValid(result) and count==1 and next(timers)==nil,'frames: '..table.concat(log,' '))
+ -- Quick ones share one.
+ cost.manifest,cost.ready=.0005,.0005 spawn() nextFrame() check(#log==3 and IsValid(result) and next(timers)==nil,'quick parts: '..table.concat(log,' '))
+ -- A new one is marked, so that its world can come a frame later; one in the place of another is not.
+ check(result.MMDHLFresh==clock,'a new character is not marked') spawn({replace=entity('prop_ragdoll')}) nextFrame() check(IsValid(result) and result.MMDHLFresh==nil,'a replacement comes a frame late')
+ -- Nothing goes on after the player left, the map was cleaned, or a part failed.
+ cost.manifest,cost.ready=.003,.07
+ spawn() nextFrame() mmdhl.cleanupGeneration=1 nextFrame() nextFrame() check(#log==1 and result=='server.error.map_cleanup' and count==1 and next(timers)==nil,'cleaned between two parts') mmdhl.cleanupGeneration=0
+ spawn() nextFrame() nextFrame() owner.valid=false nextFrame() nextFrame() check(#log==2 and result=='server.error.player_disconnected' and count==1 and next(timers)==nil,'left between two parts') owner.valid=nil
+ fail.manifest='no carrier' spawn() nextFrame() nextFrame() check(#log==1 and result=='no carrier' and count==1 and next(timers)==nil,'a carrier that cannot be made: '..tostring(result)) fail.manifest=nil
+ fail.ready='broken' local shown=ErrorNoHalt ErrorNoHalt=noop spawn() nextFrame() nextFrame() nextFrame() check(#log==2 and count==1 and not IsValid(result) and next(timers)==nil,'a part with an error') ErrorNoHalt=shown fail.ready=nil
+ -- Another add-on's hook on a spawned ragdoll throws: the player hears of it, once, and the spawn is over.
+ local said=0 fail.throw='a hook of another add-on' shown=ErrorNoHalt ErrorNoHalt=function(text) said=said+1 check(tostring(text):find(fail.throw,1,true),'another error') end
+ spawn() for _=1,6 do nextFrame() end check(#log==3 and said==1 and count==1 and not IsValid(result) and next(timers)==nil,'the last part with an error: said '..said..', ended '..count) ErrorNoHalt=shown fail.throw=nil
+ fail.create='no entity' spawn() nextFrame() nextFrame() nextFrame() check(#log==3 and result=='no entity' and count==1 and next(timers)==nil,'no entity') fail.create=nil
+ -- A saved profile that no longer builds: once more without it.
+ mmdhl.LoadSavedFit=function() return {physics={x=1},editor={}} end
+ local texts={} n.PrepareCarrier=function(_,text) texts[#texts+1]=text if #texts==1 then return nil,'bad profile' end return {key='rig'} end
+ util.TableToJSON=function(o) return istable(o) and istable(o.physicsOverrides) and next(o.physicsOverrides) and 'saved' or 'plain' end
+ spawn() for _=1,5 do nextFrame() end check(#texts==2 and texts[1]=='saved' and texts[2]=='plain' and IsValid(result) and count==1,'the retry without the saved profile: '..#texts)
+ -- The description is decoded for who looks at it, and only then.
+ log={} local info mmdhl.LoadAsset(string.rep('b',64),function(v) info=v end,true) nextFrame()
+ check(info and #log==0,'decoded though nobody asked') check(info.name=='x' and info.name=='x' and #log==1 and rawget(info,'name')=='x','the description')
+elseif scenario=='random' then
+ -- Spawns with random costs, failures, errors of every part, waits, players that leave, cleaned maps and several ticks a frame.
+ local seed=tonumber(arg[4]) math.randomseed(seed) local rnd=math.random
+ local timers,frame={},0
+ timer.Create=function(key,_,_,fn) assert(type(key)=='string' and type(fn)=='function','timer.Create') timers[key]=fn end
+ timer.Remove=function(key) assert(type(key)=='string',"bad argument #1 to 'Remove' (string expected, got "..type(key)..')') timers[key]=nil end
+ RealTime=function() return frame end
+ local escaped=0 local function ticks(n) for _=1,n do clock=clock+rnd()*.0003 local due={} for k,fn in pairs(timers) do due[#due+1]={k,fn} end table.sort(due,function(x,y) return x[1]<y[1] end)
+  for _,d in ipairs(due) do if timers[d[1]]==d[2] then local ok,e=pcall(d[2]) if not ok then escaped=escaped+1 print('escaped: '..tostring(e)) end end end end end
+ dofile(folder..'/server.lua')
+ game={SinglePlayer=function() return rnd()<.7 end}
+ local n=mmdhl.native local shownErrors=0 ErrorNoHalt=function() shownErrors=shownErrors+1 end
+ mmdhl.Localize=function(v) return v end mmdhl.Decode=function(v,err) return v,err end
+ local saved mmdhl.LoadSavedFit=function() if saved then return {physics={x=1},editor={},bodies=rnd()<.5 and {a={style='box'}} or nil} end end
+ mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end mmdhl.SavedBoneMap=noop
+ mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end mmdhl.WithSpawnDefaults=function(_,o) return o end mmdhl.FacingPlayerAngles=function() return Vector() end
+ util.TableToJSON=function(o) return istable(o) and tostring(o.tag) or '?' end
+ local jobs={} -- by tag: what its parts do
+ local function cost() clock=clock+(rnd()<.5 and rnd()*.0008 or rnd()*.03) end
+ n.RequestAsset=function() return true end n.AssetReady=function() if rnd()<.6 then return true end return false end
+ n.RequestCarrierFit=function(_,tag) local j=jobs[tag] j.waitFit=j.waitFit-1 if j.waitFit>0 then return false end if j.fit=='refused' then return nil,'no bone for a part' end return true end
+ mmdhl.pictures={Ready=function() return rnd()<.5 end,Ask=function() local left=rnd(0,6) return function() left=left-1 return left<=0 end end}
+ local function act(tag,part) local j=jobs[tag] j.log[#j.log+1]=part cost() local how=j[part] j[part]=nil if how=='throws' then error('planted in '..part) end return how~='refuses' end
+ n.PrepareCarrier=function(_,tag) if not act(tag,'manifest') then return nil,'refused' end return {key=tag} end
+ mmdhl.ReadyCarrier=function(rig) return act(rig.key,'ready') end
+ mmdhl.SpawnNative=function(p,_,opts,cb,_,rig) local j=jobs[rig.key] check(IsValid(p) and mmdhl.cleanupGeneration==j.generation,'made after the player left or the map was cleaned')
+  if not act(rig.key,'create') then cb(nil,'refused') return end cb(entity('prop_ragdoll')) if j.late=='throws' then error('planted after the character') end end
+ local ends={ent=0,err=0} local total=0
+ local people={owner,other,entity('player',{})}
+ for round=1,4000 do
+  if rnd()<.35 then
+   total=total+1 local tag='t'..total local function how() local r=rnd() return r<.06 and 'throws' or r<.12 and 'refuses' or nil end
+   local j={manifest=how(),ready=how(),create=how(),late=rnd()<.05 and 'throws' or nil,waitFit=rnd(1,5),fit=rnd()<.06 and 'refused' or nil,log={},done=0,generation=mmdhl.cleanupGeneration,tag=tag,born=round} jobs[tag]=j
+   saved=rnd()<.3 local p=people[rnd(#people)]
+   mmdhl.Spawn(p,string.rep(('abc'):sub(rnd(3),-1):sub(1,1),64),{backend='source',role='ragdoll',tag=tag},function(ent,err) j.done=j.done+1 j.result=ent or err ends[IsValid(ent) and 'ent' or 'err']=ends[IsValid(ent) and 'ent' or 'err']+1 end)
+  end
+  if rnd()<.01 then mmdhl.cleanupGeneration=mmdhl.cleanupGeneration+1 end
+  if rnd()<.02 then local p=people[rnd(#people)] if p.valid==false then p.valid=nil else p.valid=false end end
+  frame=frame+1 clock=clock+.008+rnd()*.02 ticks(rnd(1,5))
+ end
+ for _=1,4000 do frame=frame+1 clock=clock+.02 ticks(1) if not next(timers) then break end end
+ local wrong,open=0,0 for tag,j in pairs(jobs) do if j.done~=1 then wrong=wrong+1 if wrong<=3 then print(tag..' done '..j.done..' log '..table.concat(j.log,' ')..' born '..j.born) end end end
+ for _ in pairs(timers) do open=open+1 end
+ print(('seed %d: %d spawns, %d characters, %d refused, %d errors shown, %d escaped, %d wrong, %d timers left'):format(seed,total,ends.ent,ends.err,shownErrors,escaped,wrong,open))
+ check(wrong==0 and open==0 and escaped==0,'a spawn did not end once')
+elseif scenario=='spawn_memory' then
+ -- LuaJIT keeps a function whose calls it has compiled until its code is thrown away, with all the function reaches. Ten spawns
+ -- that wait for a few hundred ticks each: nothing of their carriers may be left once they stand there.
+ local timers={}
+ timer.Create=function(key,_,_,fn) timers[key]=fn end timer.Remove=function(key) timers[key]=nil end
+ local frame=0 RealTime=function() return frame end
+ local function tick() clock=clock+.0001 for _,key in ipairs({'mmdhl_asset_'..string.rep('a',64),'mmdhl_fit_'..tostring(next(timers) and next(timers):match('%d+$'))}) do local fn=timers[key] if fn then fn() end end end
+ dofile(folder..'/server.lua')
+ game={SinglePlayer=function() return true end}
+ local wait=0
+ mmdhl.pictures={Ready=function() return false end,Ask=function() return function() wait=wait-1 return wait<=0 end end}
+ mmdhl.Localize=function(v) return v end mmdhl.Decode=function(v,err) return v,err end
+ local n=mmdhl.native n.RequestAsset=function() return true end n.AssetReady=function() return true end n.RequestCarrierFit=function() return true end
+ local made=setmetatable({},{__mode='k'})
+ -- Each part is a slow one, and a frame has two hundred ticks.
+ local function slow() clock=clock+.003 end
+ n.PrepareCarrier=function() slow() local rig={key='rig',bones={}} for i=1,20000 do rig.bones[i]={i} end made[rig]=true return rig end
+ mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end mmdhl.SavedBoneMap=noop mmdhl.LoadSavedFit=noop
+ mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end mmdhl.WithSpawnDefaults=function(_,o) return o end mmdhl.FacingPlayerAngles=function() return Vector() end
+ mmdhl.ReadyCarrier=slow
+ mmdhl.SpawnNative=function(_,_,_,cb) slow() cb(entity('prop_ragdoll')) end
+ util.TableToJSON=function() return '{}' end
+ local stand=0
+ for _=1,10 do
+  wait=400 mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},function(ent) if IsValid(ent) then stand=stand+1 end end)
+  for i=1,1400 do if i%200==0 then frame=frame+.02 end tick() end
+ end
+ check(stand==10 and next(timers)==nil,stand..' stand')
+ collectgarbage() collectgarbage()
+ local left,kept=0,collectgarbage('count') for _ in pairs(made) do left=left+1 end
+ jit.flush() collectgarbage() collectgarbage()
+ check(left==0 and kept-collectgarbage('count')<400,left..' carriers are kept, '..math.floor(kept-collectgarbage('count'))..' KB by compiled code')
 elseif scenario=='spawn_waits' then
  -- A character whose pictures the player's game is still loading (pictures.lua) is read and fitted meanwhile, and comes when they are there.
  local timers={}
@@ -271,12 +397,14 @@ elseif scenario=='spawn_waits' then
  local function tick(n) for _=1,n do clock=clock+.05 local due={} for _,fn in pairs(timers) do due[#due+1]=fn end for _,fn in ipairs(due) do fn() end end end
  dofile(folder..'/server.lua')
  local asked,there,fits,spawned={},false,0,{}
- mmdhl.pictures={Ask=function(p,id) asked[#asked+1]={p,id} return function() return there end end}
+ game={SinglePlayer=function() return true end}
+ mmdhl.pictures={Ready=function() return there end,Ask=function(p,id) asked[#asked+1]={p,id} return function() return there end end}
  local n=mmdhl.native n.RequestAsset=function() return true end n.AssetInfo=function() return '{}' end n.RequestCarrierFit=function() fits=fits+1 return fits%3==0 end
  mmdhl.Decode=function() return {} end mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end
  mmdhl.SavedBoneMap=noop mmdhl.LoadSavedFit=noop mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end
  mmdhl.WithSpawnDefaults=function(_,o) return o end mmdhl.FacingPlayerAngles=function() return Vector() end
  mmdhl.SpawnNative=function(_,id,_,cb) spawned[#spawned+1]=id cb(entity('prop_ragdoll')) end
+ n.PrepareCarrier=function() return '{}' end mmdhl.ReadyCarrier=noop RealTime=function() return clock end
  local result local function done(ent,err) result=ent or err end
  mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done)
  check(#asked==1 and asked[1][1]==owner and asked[1][2]==string.rep('a',64),'the pictures were not asked for at the beginning')
@@ -289,6 +417,87 @@ elseif scenario=='spawn_waits' then
  check(#spawned==2 and result=='server.error.player_disconnected' and next(timers)==nil,'a character for somebody who left')
  result=nil mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done) tick(6) mmdhl.cleanupGeneration=1 there=true tick(1)
  check(#spawned==2 and result=='server.error.map_cleanup','a character after the map was cleaned')
+elseif scenario=='spawn_cached' then
+ -- Time the actual timers at 60 and 120 ticks per second. A timer cannot run again in
+ -- the step that created it. This separates warm scheduling latency from native work.
+ local timers,interval={},1/120
+ timer.Create=function(key,delay,repeats,fn)
+  check(repeats==0 and delay>0,'invalid polling timer')
+  timers[key]={delay=delay,due=clock+delay,run=fn}
+ end
+ timer.Remove=function(key) timers[key]=nil end
+ local function tick()
+  clock=clock+interval
+  local due={}
+  for _,t in pairs(timers) do if t.due<=clock+1e-9 then due[#due+1]=t end end
+  for _,t in ipairs(due) do t.due=clock+t.delay t.run() end
+ end
+ local known,single,pictures=true,true,true
+ local model,fit,assetReady,fitReady={}, {},0,0
+ local spawnCount,completed=0,0
+ local id=string.rep('a',64)
+ game={SinglePlayer=function() return single end}
+ dofile(folder..'/server.lua')
+ mmdhl.pictures={Ready=function() return known end,Ask=function() return function() return pictures end end}
+ mmdhl.native.RequestAsset=function() return true end
+ mmdhl.native.AssetInfo=function()
+  model[#model+1]=clock
+  if clock>=assetReady then return '{}' end
+ end
+ mmdhl.native.RequestCarrierFit=function()
+  fit[#fit+1]=clock
+  return clock>=fitReady
+ end
+ mmdhl.Decode=function(v) if v then return {} end end
+ mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end
+ mmdhl.SavedBoneMap=noop mmdhl.LoadSavedFit=noop mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end
+ mmdhl.WithSpawnDefaults=function(_,o) return o end
+ mmdhl.SpawnNative=function(_,_,_,cb) spawnCount=spawnCount+1 cb(entity('prop_ragdoll')) end
+ mmdhl.native.PrepareCarrier=function() return '{}' end mmdhl.ReadyCarrier=noop RealTime=function() return clock end
+ local function spawn()
+  local prior=completed
+  mmdhl.Spawn(owner,id,{backend='source',role='citizen'},function(ent,err)
+   check(ent or err=='server.error.map_cleanup','unexpected completion')
+   completed=completed+1
+  end)
+  check(completed==prior,'synchronous callback')
+ end
+ local function finish()
+  for _=1,160 do if not next(timers) then return end tick() end
+  error('unfinished spawn')
+ end
+ for _,rate in ipairs({60,120}) do
+  interval=1/rate
+  local t=clock local count=spawnCount spawn() finish()
+  local elapsed=clock-t
+  print(string.format('rate=%d delay=%.3f ms',rate,elapsed*1000))
+  check(spawnCount==count+1 and completed==spawnCount,'duplicate or missing spawn')
+  check(math.abs(elapsed-interval)<1e-6,'cached spawn did not come with the next tick')
+ end
+ -- A previously used character can have been evicted. Only the first poll is early.
+ assetReady=clock+.18 fitReady=clock+.36
+ model,fit={},{}
+ spawn() finish()
+ local function paced(times)
+  check(#times>=3,'expected several polls')
+  for i=2,#times do check(times[i]-times[i-1]>=.05-1e-6,'too many native polls') end
+ end
+ paced(model) paced(fit)
+ -- A concurrent client request still shares one asset poll. Cleanup while the fit is awaited cancels the spawn.
+ local prior=spawnCount fitReady=clock+.36
+ model={} spawn()
+ local callback=0 mmdhl.LoadAsset(id,function(info) check(info~=nil,'coalesced caller') callback=callback+1 end)
+ tick() mmdhl.cleanupGeneration=1 finish()
+ check(callback==1 and #model==1 and spawnCount==prior,'coalescing or map cleanup')
+ -- A first appearance still has its full picture wait. Multiplayer keeps its normal cadence.
+ known=false pictures=false
+ local t=clock spawn()
+ for _=1,20 do tick() end
+ check(spawnCount==prior,'ignored pictures')
+ pictures=true finish()
+ check(model[#model]-t>=.05-1e-6 and spawnCount==prior+1,'changed the first use')
+ known=true single=false t=clock spawn() finish()
+ check(clock-t>=.1-1e-6 and spawnCount==prior+2,'changed multiplayer timing')
 elseif scenario=='prop_tool_settings' then
  CLIENT,SERVER=false,true
  local host=true
@@ -449,6 +658,32 @@ elseif scenario=='separator_place' then
  receive('mmdhl_separator_place',owner,string.rep('a',64),source,false,Vector(),true,true,'none',false,'metal')
  check(placedSettings and placedSettings.collide=='none' and placedSettings.gravity==false and
   placedSettings.physprop=='metal','explicit placement choices were not used')
+elseif scenario=='eyes' then
+ -- An eye bone somebody else moves takes the eyes from the eye target (native_tools.lua). Whether a bone is one is asked
+ -- for every bone a dance writes, some hundred times a tick: the short answer must be the one IsMMD and GetRig give.
+ SERVER,CLIENT=true,false angle_zero=Angle() engine={TickCount=function() return 7 end}
+ local asked=0 local function counted(name,fn) E[name]=function(...) asked=asked+1 return fn(...) end end
+ counted('GetTable',function(self) return self end) counted('GetNW2String',function(self,key,default) return self.nw and self.nw[key] or default end) counted('GetClass',function(self) return self.kind end)
+ local written={} for _,name in ipairs({'SetEyeTarget','ManipulateBoneAngles','ManipulateBonePosition'}) do E[name]=function(_,index) written[#written+1]=index end end
+ function FindMetaTable() return E end mmdhl.IsMMD=nil assert(loadstring(cut('identity')))() local loaded=0
+ local function rig(key,left,right) local r={key=key,asset='a',bones={}} for i=1,60 do r.bones[i]={name='Bone '..i} end r.bones[left+1].name='Eye_L' r.bones[right+1].name='Eye_R' return r end
+ local rigs={one=rig('one',40,41),two=rig('two',12,13)} mmdhl.LoadRig=function(key) loaded=loaded+1 return rigs[key] end mmdhl.rigs={}
+ -- (Its eye target, which has a `continue`, is not used here.)
+ assert(loadstring((assert(io.open(folder..'/native_tools.lua','rb')):read('*a'):gsub('%f[%w]continue%f[%W]','do break end')),'@native_tools.lua'))()
+ local cases,eyes=0,0
+ for _,kind in ipairs({'npc_citizen','gmod_hands','viewmodel','mmdhl_ragdoll'}) do for _,asset in ipairs({'','a'}) do for _,key in ipairs({'','one','two','gone'}) do for _,bound in ipairs({false,'one','two'}) do
+  for _,over in ipairs({'none','MMDHLLocalRig','MMDHLPreviewRig','MMDHLLocalRigKey','MMDHLHands','MMDHLLocalAsset'}) do for _,index in ipairs({0,12,40,41,59,'40'}) do
+   local function make() local e=entity(kind,{nw={MMDHLAsset=asset,MMDHLRig=key},MMDHLBoundRig=bound and rigs[bound] or nil,MMDHLManagedEyes={}})
+    if over=='MMDHLLocalRig' or over=='MMDHLPreviewRig' then e[over]=rigs.two elseif over=='MMDHLLocalRigKey' then e[over]='two' elseif over~='none' then e[over]=true end return e end
+   local plain=make() local r=mmdhl.IsMMD(plain) and mmdhl.GetRig(plain) local b=r and r.bones[index+1] local want=b and (b.name=='Eye_L' or b.name=='Eye_R') or false
+   for _,name in ipairs({'ManipulateBoneAngles','ManipulateBonePosition'}) do
+    local e=make() E[name](e,index,Angle()) check((e.MMDHLEyeDriver=='bones')==want,table.concat({name,kind,asset,key,tostring(bound),over,tostring(index),tostring(want)},' ')) check(e.MMDHLManagedEyes==nil or not want,'the target kept the eyes') cases=cases+1 eyes=eyes+(want and 1 or 0)
+   end
+  end end
+ end end end end
+ check(cases==6912 and eyes>200,cases..' cases, '..eyes..' of eyes') E.ManipulateBoneAngles(NULL,40,Angle())
+ -- A dancer with its carrier bound: two questions to the engine for a bone that is no eye, and no carrier read.
+ local dancer=entity('npc_citizen',{nw={MMDHLAsset='a',MMDHLRig='one'},MMDHLBoundRig=rigs.one}) asked,loaded=0,0 for i=0,39 do dancer:ManipulateBoneAngles(i,Angle()) end check(asked==80 and loaded==0,asked..' questions, '..loaded..' carriers read')
 elseif scenario=='rigs' then
  -- Review finding 4: of a model's saved rigs the newest 16 per role and voice stay and the newest 4 are registered at
  -- a map's start; arms rigs stay while a kept rig names them; arms previews are never saved (64 kept this session).
@@ -466,9 +701,11 @@ elseif scenario=='rigs' then
   times['mmd_hotloader/rigs/'..hex(i)..'/rig.json']=i
  end
  for i=1,3 do approved.rigs[hex(200+i)]={asset=A,role='arms'} end
- file={Read=function(path) return rigs[path] and path or nil end,Time=function(path) return times[path] end,Exists=function() return true end}
+ file={Read=function(path) return rigs[path] and path or nil end,Time=function(path) return times[path] end}
+ mmdhl.InCache=function() return true end
  util.JSONToTable=function(text) return rigs[text] end
  mmdhl.IsLoadableRig=function(r) return istable(r) end
+ mmdhl.RigBrief=function(key) local path='mmd_hotloader/rigs/'..key..'/rig.json' return rigs[path],times[path] end mmdhl.SaveRigIndex=function() end
  local restored
  mmdhl.RestoreActors=function(entries) restored=entries end
  assert(loadstring(cut('rigs')))()

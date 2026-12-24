@@ -2,8 +2,11 @@
 #include "rig_geometry.hpp"
 #include "sharing.hpp"
 #include "scene_share.hpp"
+#include "scene_shape_cache.hpp"
 #include <algorithm>
 #include <iostream>
+#include <random>
+#include <unordered_map>
 #include "test_platform.hpp"
 #include <set>
 using namespace mmd;
@@ -52,7 +55,78 @@ static void remoteShapeBudget(){
  guarded.publish(client,fast);auto scene=readScene(&client);auto& published=scene->objects.at(0);
  if(published.velocity.length()>1.0001e5f||published.angular.length()>1.0001e5f||published.velocity.x()<9.999e4f)throw std::runtime_error("Remote collision speeds are not capped");
 }
+// Match the old per-object map over a stable scene, a reordered one, temporary
+// exclusions, disappearing objects, replacement geometry and duplicate entries.
+static void sceneShapeLifetime(){
+ SceneFrameReservation room;
+ for(int i=0;i<32;i++)room.record(3,room.initial(9285,false));
+ if(room.initial(9285,false)!=16||room.initial(9285,true)!=1024||room.initial(9,false)!=9)
+  throw std::runtime_error("Scene reservation ignored the number of nearby objects");
+ room.record(9285,11664);
+ if(room.initial(9285,true)!=9285)throw std::runtime_error("A full scene still grows on every tick");
+ room.record(100,9285);
+ for(int i=0;i<20;i++)room.record(3,room.initial(9285,false));
+ if(room.initial(9285,false)<100)throw std::runtime_error("Scene reservation shrank between bursts");
+ SceneShapeCache cache;
+ struct Expected { uint64_t id; std::weak_ptr<SceneGeometry> shape; unsigned seen; };
+ std::unordered_map<void*,Expected> expected;
+ std::vector<unsigned> objects(4096);
+ std::vector<void*> order;
+ for(auto& object:objects)order.push_back(&object);
+ std::mt19937 random(27128702);
+ uint64_t serial=0;
+ for(unsigned step=1;step<=96;step++){
+  if(step==62){cache.clear();expected.clear();}
+  if(step>4)std::shuffle(order.begin(),order.end(),random);
+  const auto count=step<=4?order.size():step%21==0?0:random()%order.size();
+  cache.begin(count);
+  for(size_t i=0;i<count;i++){
+   auto object=order[i>0&&step>4&&i%19==0?i-1:i];
+   auto shape=cache.find(object);
+   auto it=expected.find(object);
+   if(bool(shape)!=(it!=expected.end()))throw std::runtime_error("Scene shape presence changed");
+   if(shape){
+    if(shape->id!=it->second.id||shape->geometry!=it->second.shape.lock()||shape->radius!=float(shape->id)||shape->collide!=object)
+     throw std::runtime_error("Scene shape identity changed");
+    it->second.seen=step;
+   }
+   if(step>4&&random()%9==0)continue; // a temporarily hidden body
+   if(shape&&step>4&&random()%11==0){
+    auto old=it->second.shape;
+    cache.erase(object);
+    if(!old.expired())throw std::runtime_error("Replaced geometry retained");
+    expected.erase(it);shape=nullptr;
+    if(random()%3==0)continue; // a shape the engine can no longer read
+   }
+   if(!shape){
+    ++serial;
+    shape=cache.insert(object,{serial,object,float(serial),std::make_shared<SceneGeometry>()});
+    expected.emplace(object,Expected{serial,shape->geometry,step});
+   }
+  }
+  cache.finish();
+  for(auto it=expected.begin();it!=expected.end();){
+   if(it->second.seen==step){
+    if(it->second.shape.expired())throw std::runtime_error("A live shape was dropped");
+    ++it;
+   }else{
+    if(!it->second.shape.expired())throw std::runtime_error("An absent shape stayed live");
+    it=expected.erase(it);
+   }
+  }
+  if(cache.size()!=expected.size())throw std::runtime_error("Wrong scene shape count");
+ }
+ // A published frame owns its geometry until its last reader is done.
+ cache.clear();cache.begin(1);
+ auto kept=cache.insert(&objects[0],{1,&objects[0],1,std::make_shared<SceneGeometry>()})->geometry;
+ std::weak_ptr<SceneGeometry> watch=kept;
+ cache.finish();cache.clear();
+ if(watch.expired())throw std::runtime_error("A published shape was dropped");
+ kept.reset();
+ if(!watch.expired())throw std::runtime_error("Scene clear retained a shape");
+}
 int main(int argc,char** argv){try{
+ sceneShapeLifetime();
  remoteShapeBudget();
  // Automatic c_arms exclude upper-arm sleeves near the view camera while
  // retaining forearms/hands. Explicit material choices still override it.

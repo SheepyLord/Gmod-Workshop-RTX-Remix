@@ -20,6 +20,13 @@ end
 hook = {Add = function(event, _, fn) hooks[event] = fn end}
 concommand = {Add = function(name, fn) commands[name] = fn end}
 
+-- The engine's functions of an entity, as the metatable has them; an entity's own fields lie in its table.
+local entityMeta = {IsValid = IsValid, GetTable = function(ent) return ent end}
+for _, name in ipairs({"GetModel", "GetSkin", "GetSubMaterial"}) do
+    entityMeta[name] = function(ent, ...) return ent[name](ent, ...) end
+end
+FindMetaTable = function(name) return name == "Entity" and entityMeta or nil end
+
 local engine = {} -- what ents.GetAll() returns
 ents = {GetAll = function()
     calls.all = calls.all + 1
@@ -94,6 +101,20 @@ if scenario == "bounded" then
     end
     for i = 1, 2000 do engine[#engine + 1] = entity("models/props/crate" .. (i % 40) .. ".mdl", crate) end
 end
+if scenario == "profile" then
+    local brushes = tonumber(arg[4]) or 0
+    assert(brushes >= 0 and brushes <= 100)
+    local crate = {}
+    for i = 1, 8 do
+        local name = "props/crate" .. i
+        native[name] = {string.format("0x%X", 100 + i)}
+        crate[i] = name
+    end
+    for i = 1, 12000 do
+        local model = i % 100 < brushes and "*" .. i or "models/props/crate_" .. (i % 113) .. ".mdl"
+        engine[#engine + 1] = entity(model, crate)
+    end
+end
 
 assert(loadfile(source))()
 assert(created.nativeloader_ignore_outlines.default == "1" and created.nativeloader_ignore_outlines.archived)
@@ -112,6 +133,20 @@ local function frames_until(done, limit)
 end
 -- 2001 entities take a few seconds to look at in turn; one model takes a frame.
 local function settle() frames(scenario == "bounded" and 400 or 30, 1 / 60) end
+
+if scenario == "profile" then
+    collectgarbage("collect")
+    local start = collectgarbage("count")
+    frames(800, 1 / 60)
+    assert(accepted[LIST] == "0x3")
+    collectgarbage("collect")
+    local kept = collectgarbage("count") - start
+    local begin = os.clock()
+    frames(10000, 1 / 60)
+    print(string.format("PROFILE %.2f KiB, %.6f ms/frame, %d model, %d sub, %d materials, %d hashes, %d sweeps",
+        kept, (os.clock() - begin) * 1000 / 10000, calls.model, calls.sub, calls.materials, calls.hashes, calls.all))
+    return
+end
 
 if scenario == "no_api" then
     hooks.OnEntityCreated(ent) settle()
@@ -158,6 +193,47 @@ elseif scenario == "submaterial" then
     assert(accepted[LIST] == "0x3", "a removed sub-material's outline stayed hidden")
 elseif scenario == "proxy" then
     assert(not tracked.pseudoplayermaterial_outline, "a procedural proxy was looked for on disk")
+elseif scenario == "shared" then
+    local twin = entity(ent.model, MMD)
+    engine[2] = twin
+    hooks.OnEntityCreated(twin)
+    frame(1 / 60)
+    assert(calls.materials == 1 and accepted[LIST] == "0x3")
+    -- Two entities of one skin can have unrelated overrides and proxies.
+    native["props/protect"] = {"0x3"}
+    twin.sub[0], ent.sub[1] = "props/protect", "!custom/outline_shell"
+    local function giveProxy()
+        local proxy = {GetName = function() return "pseudoplayermaterial_outline" end}
+        ent.RTXMaterials = {{name = "tex/model/hei", material = proxy}}
+        return setmetatable({proxy}, {__mode = "v"})
+    end
+    local held = giveProxy()
+    frames(30, 1 / 60)
+    assert(accepted[LIST] == "0x4, 0x9")
+    twin.sub[0] = nil
+    frames(30, 1 / 60)
+    assert(accepted[LIST] == "0x3, 0x4, 0x9")
+    ent.model, ent.RTXMaterials, ent.sub[1] = "*4", nil, nil
+    frames(30, 1 / 60)
+    collectgarbage("collect")
+    assert(held[1] == nil, "changing to a brush held a dead proxy material")
+    assert(accepted[LIST] == "0x3", "a brush inherited material names or altered its twin")
+    twin.model = nil
+    ent.model, ent.materials = "models/new.mdl", {}
+    frames(30, 1 / 60)
+    assert(accepted[LIST] == "")
+    ent.materials = MMD
+    frames(30, 1 / 60)
+    assert(accepted[LIST] == "0x3", "the model's materials arrived late")
+elseif scenario == "helper" then
+    -- A light helper of the RTX fixes is marked after its creation was told: never looked at, by the sweeps neither.
+    local made, looks = entity("models/rtx_lightupdater/sample.mdl", {"custom/outline_shell"}), 0
+    function made:GetModel() looks = looks + 1 return self.model end
+    hooks.OnEntityCreated(made)
+    made.MMDHLNeverPlayerCopy = true
+    engine[#engine + 1] = made
+    frames(1500, 1 / 60)
+    assert(looks == 0 and accepted[LIST] == "0x3", "a light helper was looked at " .. looks .. " times")
 elseif scenario == "skin_change" then
     ent.skin = 1 frames(30, 1 / 60)
     assert(calls.materials == 2 and accepted[LIST] == "0x3")

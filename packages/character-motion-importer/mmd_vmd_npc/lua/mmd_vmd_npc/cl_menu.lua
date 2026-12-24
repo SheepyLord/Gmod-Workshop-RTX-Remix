@@ -1566,23 +1566,23 @@ local function apply_local_built_sample(ent, frameA, frameB, fraction, pelvisZOf
     -- the reused scratch objects (the engine copies them).
     local manipulateAngles = ent.ManipulateBoneAngles
     local manipulatePosition = ent.ManipulateBonePosition
-    local bonesB = frameB.bones or {}
+    local bonesA, bonesB = frameA.bones or {}, frameB.bones or {}
 
-    for index, boneA in ipairs(frameA.bones or {}) do
-        local boneB = bonesB[index] or boneA
-        local bone = tonumber(boneA[1]) or -1
+    for at = 1, #bonesA, 7 do
+        local boneB = bonesB[at] and bonesB or bonesA
+        local bone = bonesA[at]
         if bone >= 0 then
             if manipulateAngles then
                 manipulateAngles(ent, bone, scratch_angle(
-                    lerp_angle_value(boneA[2], boneB[2], fraction),
-                    lerp_angle_value(boneA[3], boneB[3], fraction),
-                    lerp_angle_value(boneA[4], boneB[4], fraction)
+                    lerp_angle_value(bonesA[at + 1], boneB[at + 1], fraction),
+                    lerp_angle_value(bonesA[at + 2], boneB[at + 2], fraction),
+                    lerp_angle_value(bonesA[at + 3], boneB[at + 3], fraction)
                 ), false)
             end
             if manipulatePosition then
-                local x = lerp_value(boneA[5], boneB[5], fraction)
-                local y = lerp_value(boneA[6], boneB[6], fraction)
-                local z = lerp_value(boneA[7], boneB[7], fraction)
+                local x = lerp_value(bonesA[at + 4], boneB[at + 4], fraction)
+                local y = lerp_value(bonesA[at + 5], boneB[at + 5], fraction)
+                local z = lerp_value(bonesA[at + 6], boneB[at + 6], fraction)
                 if pelvisBone and bone == pelvisBone then
                     if travelX then x, y = travelX, travelY end
                     z = z + pelvisZOffset
@@ -5007,6 +5007,8 @@ do
         })
 
         send_build_results(buildID, batch.firstFrame, frames)
+        -- The local poser writes no flexes (apply_local_built_sample).
+        for i = 1, batch.count do MMDVMDNPC.FlattenFrame(frames[i], true) end
     end
 
     hook.Add("Think", "MMDVMDNPCClientBuildWorker", function()

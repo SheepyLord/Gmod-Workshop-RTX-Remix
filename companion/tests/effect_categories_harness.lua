@@ -100,6 +100,81 @@ elseif scenario=='hash_budget' then
  local _,count=opt('particle'):gsub('0x','')
  eq(count,64)
  assert(not opt('particle'):find('0000000000000041',1,true),'material hash cap')
+elseif scenario=='burst' then
+ -- A burst can use one alias and then a different name on the very same material object.
+ local label,count='!FX\\Spark.vmt',0
+ local mat={GetName=function()count=count+1 return label end}
+ data['fx/spark']={shader='UnlitGeneric',hashes={'0x0','0x0000000000000000','0xyz','0X00AB','0xab','0xBC'}}
+ data['!fold']={shader='UnlitGeneric',hashes={'0xc0'}}
+ data.fold={shader='UnlitGeneric',hashes={'0xd0'}}
+ render.SetMaterial(mat)
+ local substitutions,gsub=0,string.gsub
+ string.gsub=function(...)substitutions=substitutions+1 return gsub(...)end
+ for i=1,500 do assert(render.DrawSprite(i)=='draw') end
+ string.gsub=gsub
+ eq(count,500)
+ assert(substitutions<=3,'normalized the same alias for every sprite')
+ label='!!fold'
+ render.DrawSprite()
+ label='!fold'
+ render.DrawSprite()
+ -- An ordinary world texture with many variants needs one valid draw to inspect its flags.
+ data.world.hashes={}
+ for i=1,64 do data.world.hashes[i]=string.format('0x%x',1000+i) end
+ local formatted,rep=0,string.rep
+ string.rep=function(...)formatted=formatted+1 return rep(...)end
+ tick(3,30)
+ string.rep=rep
+ assert(formatted<64,'formatted every variant of an ordinary world texture')
+ eq(opt('particle'),'0x000000000000000b, 0x000000000000000c, 0x00000000000000ab, 0x00000000000000bc, 0x00000000000000c0, 0x00000000000000d0')
+elseif scenario=='revision' then
+ -- With the tracker's revision nothing is read again until it changes, or twenty seconds later.
+ local revision,polls,scans=1,0,0
+ local cachedMaterials=RemixMaterial.GetCachedMaterials
+ RemixMaterial.GetCachedMaterials=function()scans=scans+1 return cachedMaterials()end
+ RemixMaterial.GetMaterialHashRevision=function()polls=polls+1 return revision end
+ local function seconds(s) for _=1,s*60 do tick(1/60) end end
+ for i=1,40 do cached[#cached+1]='wall'..i data['wall'..i]={shader='LightmappedGeneric',hashes={'0x'..(100+i)}} end
+ tick(3) seconds(1)
+ local before,read=loads,scans
+ seconds(6)
+ eq(scans,read)
+ -- The three effects are still looked at every two seconds, the walls, the world and the shared white not.
+ assert(loads-before<=4*4,'ordinary materials were looked up again: '..(loads-before))
+ assert(polls<=32,'the revision is asked for four times a second: '..polls)
+ -- A material that comes is there within two seconds and a little.
+ cached[#cached+1]='late' data.late={shader='Sprite',hashes={'0xAA'}} revision=2
+ seconds(2.5) assert(opt('particle'):find('00000000000000aa',1,true),'a new effect')
+ -- One whose hash comes later: the revision says when.
+ cached[#cached+1]='slow' data.slow={shader='Sprite',hashes={}} revision=3
+ seconds(2.5) data.slow.hashes={'0xBB'} revision=4
+ seconds(.75) assert(opt('particle'):find('00000000000000bb',1,true),'a late hash')
+ -- Lua turns a wall into an effect: the render guard says so.
+ seconds(3) data.wall7.shader='Sprite'
+ seconds(1) assert(not opt('particle'):find('0000000000000107',1,true))
+ NativeLoaderRenderGuard.MaterialChanged({GetName=function()return 'Wall7'end})
+ seconds(.5) assert(opt('particle'):find('0000000000000107',1,true),'a changed material')
+ -- One changed that cannot say its name: which one is not known, so all of them are looked at again.
+ seconds(3) data.wall8.shader='Sprite'
+ seconds(3) assert(not opt('particle'):find('0000000000000108',1,true))
+ NativeLoaderRenderGuard.MaterialChanged({GetName=function()error('gone')end})
+ seconds(3) assert(opt('particle'):find('0000000000000108',1,true),'a changed material without a name')
+ -- Nothing said so: it is found all the same once the safety look comes round.
+ data.wall9.shader='Sprite'
+ seconds(43) assert(opt('particle'):find('0000000000000109',1,true),'the safety look')
+ -- Effects still drawn stay although the cache is read every twenty seconds only.
+ seconds(130) assert(opt('particle'):find('000000000000000c',1,true) and opt('decal'):find('000000000000000a',1,true),'expired')
+elseif scenario=='revision_gone' then
+ -- The tracker has no answer while textures stream in or a refresh is under way: the draw cache is read every two seconds.
+ local revision=1
+ RemixMaterial.GetMaterialHashRevision=function() return revision end
+ local function seconds(s) for _=1,s*60 do tick(1/60) end end
+ tick(3) seconds(1)
+ revision=nil
+ cached[#cached+1]='smoke' data.smoke={shader='SpriteCard',hashes={'0xAA'}}
+ local waited=0
+ while not (opt('particle') or ''):find('00000000000000aa',1,true) do seconds(.25) waited=waited+.25 assert(waited<60,'never') end
+ assert(waited<=2.5,'a new effect waited while the lookup was unavailable: '..waited..' s')
 elseif scenario=='quiet' then
  -- R28: nothing changed, so the lists are not built again (no sort, no write); a change builds them once more.
  local sorts,realSort=0,table.sort

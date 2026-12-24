@@ -4000,6 +4000,9 @@ hook.Add( "Think", "BBS.FlushAndDispatchHitBursts", function()
 		end
 	end
 
+	-- Nothing waits to be dispatched: what follows only chooses among waiting hits.
+	if #BBS.HitDispatchQueue == 0 then return end
+
 	-- Backpressure prevents impact setup from outrunning the coroutine query and
 	-- one-material-per-frame paint stages during automatic fire.
 	local paintQueueLength = #( BBS.DamagePaintQueue or {} )

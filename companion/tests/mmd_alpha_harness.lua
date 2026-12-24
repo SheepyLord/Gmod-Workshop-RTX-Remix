@@ -85,6 +85,41 @@ if scenario:match("^soft") then
 end
 if mmdhl_soft and scenario ~= "soft_late" then mmdhl.softMaterials = mmdhl_soft end
 assert(loadfile(source))()
+if scenario == "snapshot_budget" then
+    local parts, copies = {}, {}
+    local function public(i) return "MMD/0123456789ABCDEF/PART" .. i end
+    local function soft(i) return "!MMDHL_SOFT_V1_" .. string.rep("AB", 32) .. "_" .. i end
+    for i = 1, 300 do parts[i], copies[i] = {path = public(i)}, soft(i) end
+    mmdhl.assets.asset.materials, mmdhl.softMaterials.asset = parts, {soft = copies}
+    parts[100], copies[110] = false, 42 -- bad slots cannot change which names are soft
+    for i = 295, 296 do
+        local part, copy = public(i):lower(), soft(i):lower()
+        bindings[part], bindings[copy] = "mmd/t/public", "mmd/t/soft"
+        hashes[part], hashes[copy:sub(2)] = {"0xA" .. i}, {"0xB" .. i}
+    end
+    local lower, calls = string.lower, 0
+    string.lower = function(value)
+        if value:sub(1, 4) == "MMD/" or value:sub(1, 7) == "!MMDHL_" then calls = calls + 1 end
+        return lower(value)
+    end
+    for frame = 1, 60 do
+        local before = lookups
+        calls = 0
+        frames(1)
+        assert(calls <= 128, "normalized " .. calls .. " names in one frame")
+        assert(lookups - before <= 16)
+        -- Names changed after the asset was visited belong to the next sweep.
+        if frame == 1 then parts[295].path, copies[295] = public(296), soft(296) end
+    end
+    string.lower = lower
+    assert(contains("a295") and contains("b295") and contains("a296") and contains("b296"))
+    -- A public name in the soft list and a soft name in the public list cannot keep the old tags alive.
+    parts[295].path, copies[295] = soft(295):sub(2), public(295)
+    frames(180)
+    assert(not contains("a295") and not contains("b295") and contains("a296") and contains("b296"))
+    print("PASS " .. scenario)
+    return
+end
 frames(120)
 if scenario == "no_api" then
     assert(#calls == 0)

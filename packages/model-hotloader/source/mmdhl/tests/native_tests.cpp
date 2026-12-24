@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "skin_stream.hpp"
 #include "scene.hpp"
 #include "secondary.hpp"
 #include "fitter.hpp"
@@ -290,6 +291,38 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
      check(hidden(noneModel)&&!hidden(quarterModel)&&blends(quarterModel)&&!hidden(atlasModel)&&!blends(atlasModel)&&!hidden(opaqueModel)&&!blends(opaqueModel),"RTX Remix skips a part with no coverage left and blends one below half, as before");
      fs::remove_all(cache);
     }catch(const std::exception& e){std::cout<<e.what()<<"\n";check(false,"alpha-test coverage of imported textures");}
+    // Check every output bit, including padding, against independent scalar lookups.
+    // One- and two-texel edges wrap repeatedly. Odd widths can split a group of
+    // sixteen across two mask words even when the previous row did not.
+    {
+     bool exact=true;
+     constexpr unsigned char alpha[]={0,8,9,127,128,246,247,255};
+     for(int w:{1,2,3,5,15,16,17,31,32,33,47,48,49,63,64,65,127})
+      for(int h:{1,2,3,4,5,7,16,19})for(int pattern=0;pattern<5;pattern++){
+       std::vector<unsigned char> data(4*w*h+1,0);
+       auto* pixels=data.data()+1; // intentionally unaligned
+       for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+        const int i=y*w+x;
+        unsigned char a=alpha[(x+3*y)%8];
+        if(pattern==1)a=x==0?8:x==w-1?247:128;
+        if(pattern==2)a=y==0?247:y==h-1?8:9;
+        if(pattern==3)a=i%5?246:247;
+        if(pattern==4)a=i%7?8:9;
+        pixels[4*i+3]=a;
+       }
+       std::vector<uint64_t> pass((w*h+63)/64),soft(pass.size());
+       bool any=false;
+       for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+        const int i=y*w+x;
+        const auto bit=uint64_t(1)<<(i&63);
+        if(pixels[4*i+3]>=128)pass[i>>6]|=bit;
+        if(softTexel(pixels,w,h,(x+.5f)/w,(y+.5f)/h)){soft[i>>6]|=bit;any=true;}
+       }
+       SoftMask mask(pixels,w,h);
+       exact&=AlphaPassMask(pixels,w,h).bits==pass&&mask.bits==soft&&mask.any==any;
+      }
+     check(exact,"alpha masks match the scalar tests at thresholds, wrapped edges, vector tails and word boundaries");
+    }
     // Soft alpha: a partly transparent texel that is no antialiased cutout edge (cutout.hpp
     // softTexel, SoftMask), and the triangles of a part that cover one (loadAsset).
     {std::vector<unsigned char> veil(8*8*4,0),edge(8*8*4,0);
@@ -390,6 +423,17 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
       check(applied,gpu?"a UV morph change reaches the snapshot and the hardware-skinning rest data":"a UV morph change reaches the snapshot UVs");
       check(held,gpu?"a held UV morph neither refills statics nor restamps rest data on the hardware path":"a held UV morph neither refills statics nor republishes an unchanged pose");
       check(buffers.size()==2&&current&&cleared,gpu?"both reused snapshot buffers carry the current UVs (hardware path)":"both reused snapshot buffers carry the current UVs");
+      // Simulate queued draws keeping all earlier snapshots while this
+      // character changes its UVs and moves. New storage must neither borrow
+      // writable data from a queued frame nor apply its UV offset twice.
+      std::vector<std::pair<std::shared_ptr<const Snapshot>,float>> queued;
+      bool independent=true;
+      for(float weight:{1.f,.5f,.5f,0.f,1.f,0.f}){
+       p.morphWeights[size_t(uv)]=weight;p.placement.setOrigin(btVector3(float(queued.size()),0,0));republish();
+       queued.emplace_back(p.snapshot,rest+weight*.5f);
+       for(const auto& [frame,expected]:queued)independent&=frame->vertices[3].u==expected;
+      }
+      check(independent,gpu?"queued hardware snapshots keep independent UVs":"queued CPU snapshots keep independent UVs");
      }
      fs::remove_all(cache);
     }catch(const std::exception& e){std::cerr<<e.what()<<"\n";check(false,"UV morph cutout and publishing");}
@@ -421,10 +465,14 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
      std::string id=first.at("asset");auto manifest=first.at("info");auto texture=manifest["textures"][0]["base"].get<std::string>();
      // The thread that loads a model leaves nothing to be made in the frame in which it first appears.
      {auto plain=loadAsset(cache,id);check(plain->described.empty()&&!plain->skin&&!plain->gpu,"loading alone describes nothing and lays nothing out");
-      std::shared_ptr<Model> ready,host;
+      std::shared_ptr<Model> ready,host,fixed;
       std::thread([&]{ready=prepareAsset(cache,id,true);}).join();std::thread([&]{host=prepareAsset(cache,id,false);}).join();
+      std::thread([&]{fixed=prepareAsset(cache,id,true,nullptr,false);}).join();
       const auto skin=ready->skin;const auto gpu=ready->gpu;
       check(skin&&gpu&&ready->skinLayout()==skin&&ready->gpuSkin()==gpu,"both layouts are there before the first instance");
+      const bool streams=fixed->stream&&!fixed->skin&&fixed->stream->order==skin->order,skins=fixed->skin&&!fixed->stream&&fixed->skin->order==skin->order;
+      check(!fixed->gpu&&fixed->described==ready->described&&(avx2FmaAvailable()?streams:skins),
+            "the fixed-function client gets the layout it draws from and the description, without a hardware plan");
       check(!host->described.empty()&&!host->skin&&!host->gpu,"a host draws nothing and gets the description alone");
       const auto told=Json::parse(ready->described);
       check(ready->described==describeAsset(*plain)&&told.at("id")==id&&told.at("materials").size()==plain->materials.size()&&
@@ -497,6 +545,10 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
      {std::string third(64,'c'),broken(64,'d');writeJson(cache/"assets"/third/"manifest.json",manifest);fs::create_directories(cache/"assets"/broken);{std::ofstream(cache/"assets"/broken/"manifest.json")<<"{\"textures\":[";}
       Json result;try{result=deleteAssets(cache,{third});}catch(const std::exception& e){std::cerr<<e.what()<<"\n";}
       check(!result.is_null()&&!fs::exists(cache/"assets"/third)&&result.value("unreadableManifests",0)==1&&fs::exists(cache/"assets"/broken),"an unrelated unreadable manifest neither blocks deletion nor is removed");fs::remove_all(cache/"assets"/broken);}
+     // A start: nothing is selected. What the last session could not delete goes, and no manifest is read for it.
+     {std::string broken(64,'d'),left(64,'f');fs::create_directories(cache/"assets"/broken);{std::ofstream(cache/"assets"/broken/"manifest.json")<<"{\"textures\":[";}{std::ofstream(cache/"textures"/(left+".png"))<<"x";}
+      writeJson(cache/"cleanup.json",Json::array({"textures/"+left+".png"}));auto result=deleteAssets(cache,{});
+      check(result["removedFiles"]==1&&result["pendingFiles"]==0&&result["unreadableManifests"]==0&&!fs::exists(cache/"textures"/(left+".png"))&&!fs::exists(cache/"cleanup.json"),"a start finishes the last session's deletion and reads no manifest");fs::remove_all(cache/"assets"/broken);}
      check(simdDeformSupported(true,true,true,7)&&!simdDeformSupported(true,false,true,7)&&!simdDeformSupported(false,true,true,7)&&!simdDeformSupported(true,true,false,7)&&!simdDeformSupported(true,true,true,3),"SIMD skinning needs AVX2, FMA3 and OS-saved YMM state");
      {auto jobs=cache/"jobs";fs::create_directories(jobs/"old");fs::create_directories(jobs/"new");writeJson(jobs/"old"/"status.json",{{"state","failed"}});writeJson(jobs/"new"/"status.json",{{"state","running"}});
       fs::last_write_time(jobs/"old",fs::file_time_type::clock::now()-std::chrono::hours(48));auto removed=sweepJobFolders(cache,std::chrono::hours(24));

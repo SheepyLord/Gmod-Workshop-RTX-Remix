@@ -16,6 +16,19 @@ Hash sets are sorted and deduplicated, republished only on change, at most four 
 Lookup retries, two-second refresh, 4,096-entry cap, 120-second expiry and write-failure backoff
 bound the work. Shared white/error/framebuffer textures are excluded.
 
+A material found to be no effect is kept in a list of ordinary ones and not looked at again: what makes it one
+(shader, flags, base texture) changes only through Lua, which the render guard reports through
+`NativeLoaderRenderGuard.MaterialChanged`. The draw cache is read again only when a material or a hash came or went
+(`RemixMaterial.GetMaterialHashRevision`, asked four times a second). Every twenty seconds both are looked at all the
+same. "Not known" is never taken for "nothing changed": without a revision (an older fixes module, or a tracker that
+cannot answer while textures stream in) the cache is read every two seconds, as before, and when a changed material
+cannot say its name all of them are looked at again. The `revision` and `revision_gone` scenarios cover it.
+
+The observer reads the current material name on every sprite, beam and particle. Live entries
+remember whether a name normalizes to itself, and a repeated alias uses the last normalized
+string. One valid hash still has to exist before any material lookup. Only an effect needs the
+full set of formatted hashes, so ordinary map and model materials skip that work.
+
 The observer keeps native arguments, objects, errors and return values and changes no material.
 Named util.Decal variants are discovered through their drawn metadata: it never calls the random
 util.DecalMaterial resolver to guess which variant the engine selected.

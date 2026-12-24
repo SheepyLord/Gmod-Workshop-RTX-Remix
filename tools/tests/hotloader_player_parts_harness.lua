@@ -81,7 +81,8 @@ local RIG={key=string.rep('c',32),asset=ASSET,model='models/mmd/cccccccccccccccc
 local ARMS={key=string.rep('d',32),asset=ASSET,model='models/mmd/dddddddddddddddd/arms.mdl',role='arms',generator=1,version=1}
 mmdhl={native={GetCapabilities=function() return '{}' end},L=function(key) return key end,Localize=function(s) return s end,
  Decode=function() return {} end,actorRegistrations={},CanUseAsset=function() return true end,NoteActorUse=noop,
- IsClientOnly=function() return false end,InvalidateEntityList=noop}
+ IsClientOnly=function() return false end,InvalidateEntityList=noop,
+ CompleteRig=function(rig) return rig end,BriefRig=function(rig) return rig end}
 mmdhl.IsMMD=function(e) return IsValid(e) and e.nw.MMDHLAsset~=nil and e.nw.MMDHLAsset~='' end
 mmdhl.GetAsset=function(e) return e.nw.MMDHLAsset or '' end
 mmdhl.GetRig=function(e) return mmdhl.IsMMD(e) and e.boundRig or nil end
@@ -179,7 +180,7 @@ elseif scenario=='pace' then
 elseif scenario=='client' then
  local presets={Default={visible={true,false,true}},New={visible={false,true,true}},['2024']={visible={true,true,false}}}
  local entry={id=ASSET,settings={bodygroups={presets=presets,default='Default'}}}
- mmdhl.library={entries={[ASSET]=entry},Update=noop}
+ mmdhl.library={Row=function(id) return id==ASSET and entry or nil end,Update=noop}
  mmdhl.UI=nil
  dofile(folder..'/bodygroups.lua')
  dofile(folder..'/actors.lua')
@@ -220,7 +221,8 @@ elseif scenario=='panel' then
  -- The library panel's Use as player model keeps the preset chosen on it (false: the default's own choice).
  local updates={}
  local presets={Default={visible={true,false}},New={visible={false,true}}}
- mmdhl.library={entries={[ASSET]={id=ASSET,settings={bodygroups={presets=presets,default='Default'}}}},
+ local row={id=ASSET,settings={bodygroups={presets=presets,default='Default'}}}
+ mmdhl.library={Row=function(id) return id==ASSET and row or nil end,
   Update=function(id,changes) updates[#updates+1]={id=id,changes=changes} return true end}
  dofile(folder..'/bodygroups.lua')
  local text=assert(io.open(slices,'rb')):read('*a')

@@ -7,6 +7,12 @@ trace and compile it again, over and over (with 1,500 distinct hot functions a f
 5 ms, p99 8.5 ms, with the limits raised; measured in the PoC). Nothing else of LuaJIT's options changes. Does nothing
 where `jit.opt.start` is missing.
 
+Once per map, at the first `Think` after `InitPostEntity`, it calls `jit.flush()`
+([ADR 0521](../../../../../docs/decisions/0521-code-compiled-while-loading-is-thrown-away-once.md)): functions that LuaJIT
+compiled while the code owning their outer locals was still running store into those locals without telling the garbage
+collector, for as long as the compiled code lives. LuaJIT compiles hot functions again at once, now safely. With
+`developer 1` one line says how long the flush took.
+
 Setting: `nativeloader_luajit_limits` (client, archived, default 1); 0 puts `maxtrace=1000`, `maxmcode=512` back and
 flushes (a comparison in one session), 1 raises them again. The server realm's twin is
 [`server/nativeloader_luajit.lua`](../server/nativeloader_luajit.lua.md). Tests:

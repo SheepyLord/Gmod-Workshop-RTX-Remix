@@ -10,6 +10,7 @@
 #include "dependency_scope.hpp"
 #include "cache_png.hpp"
 #include "file_access.hpp"
+#include "pictures.hpp"
 #ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
@@ -31,6 +32,8 @@
 #include <fstream>
 #include <system_error>
 #include <algorithm>
+#include <condition_variable>
+#include <optional>
 #include <cctype>
 #include <cmath>
 #include <set>
@@ -86,18 +89,50 @@ static DWORD openError(const fs::path& io,bool writing){
 #endif
 // The sentences stay 2.2's: a missing texture's is a manifest warning, part of the asset's
 // identity. Why it failed travels as the code and details.why, which a failure report adds.
+#ifdef _WIN32
+// Opens a file to read it. While another thread or process puts a new file in its place, the old one cannot be opened for a
+// moment (a sharing violation, or access denied until its last reader has closed it): a few short tries wait for that,
+// a quarter of a second in all. Deletion is shared, so that a reader does not hold up whoever replaces the file.
+// One that stays denied is not being replaced. Its wait is the only one for ten seconds: a deletion reads every manifest of
+// the cache, and with hundreds that this user may not read each would wait.
+static HANDLE openToRead(const fs::path& io){
+ static std::atomic<ULONGLONG> inVain{0};
+ for(DWORD pause=1;;pause*=2){
+  auto file=CreateFileW(io.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+  if(file!=INVALID_HANDLE_VALUE)return file;
+  auto error=GetLastError();const auto attributes=GetFileAttributesW(io.c_str());
+  if(attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY))error=ERROR_DIRECTORY;
+  const bool denied=error==ERROR_ACCESS_DENIED||error==ERROR_DELETE_PENDING;const auto last=inVain.load();
+  if(pause>128||(denied&&last&&GetTickCount64()-last<10000)||(!denied&&error!=ERROR_SHARING_VIOLATION&&error!=ERROR_LOCK_VIOLATION)){
+   if(denied&&pause>128)inVain=GetTickCount64();
+   SetLastError(error);return file;
+  }
+  Sleep(pause);
+ }
+}
+#endif
 Bytes readFile(const fs::path& path){
- auto io=ioPath(path);std::ifstream f(io,std::ios::binary|std::ios::ate);auto name=utf8(path.wstring());
+ auto io=ioPath(path);auto name=utf8(path.wstring());
+ auto cut=[&](uint64_t read,uint64_t size){importFail("io.device","Incomplete file read",{{"path",name},{"read",int64_t(read)},{"size",size},{"why","reading stopped after "+thousands(read)+" of "+thousands(size)+" bytes (the drive may have been disconnected)"}});};
+#ifdef _WIN32
+ const HANDLE file=openToRead(io);if(file==INVALID_HANDLE_VALUE)fileFailure("Cannot read "+name,path,GetLastError());
+ struct Close {HANDLE file;~Close(){CloseHandle(file);}} close{file};
+ LARGE_INTEGER length{};if(!GetFileSizeEx(file,&length)||length.QuadPart<0)importFail("io.read","Cannot determine file size",{{"path",name},{"why","its size cannot be determined"}});
+ Bytes bytes(static_cast<size_t>(length.QuadPart));size_t done=0;
+ while(done<bytes.size()){DWORD n=0;if(!ReadFile(file,bytes.data()+done,DWORD(std::min<size_t>(bytes.size()-done,size_t(1)<<26)),&n,nullptr)||!n)cut(done,bytes.size());done+=n;}
+ return bytes;
+#else
+ std::ifstream f(io,std::ios::binary|std::ios::ate);
  if(!f)fileFailure("Cannot read "+name,path,openError(io,false));
-#ifndef _WIN32
  // Linux opens a folder like a file (and reports a meaningless size for it).
  {std::error_code error;if(fs::is_directory(io,error))fileFailure("Cannot read "+name,path,ERROR_DIRECTORY);}
-#endif
  auto size=f.tellg();if(size<0)importFail("io.read","Cannot determine file size",{{"path",name},{"why","its size cannot be determined"}});Bytes b(static_cast<size_t>(size));f.seekg(0);
- if(size&&!f.read(reinterpret_cast<char*>(b.data()),size))importFail("io.device","Incomplete file read",{{"path",name},{"read",int64_t(f.gcount())},{"size",uint64_t(size)},{"why","reading stopped after "+thousands(uint64_t(f.gcount()))+" of "+thousands(uint64_t(size))+" bytes (the drive may have been disconnected)"}});
+ if(size&&!f.read(reinterpret_cast<char*>(b.data()),size))cut(uint64_t(f.gcount()),uint64_t(size));
  return b;
+#endif
 }
-void writeAtomic(const fs::path& path,const std::function<void(std::ostream&)>& write){
+void writeAtomic(const fs::path& path,const std::function<void(std::ostream&)>& write,Commit commit){
+ const bool once=commit==Commit::Once;if(std::error_code error;once&&fs::is_regular_file(ioPath(path),error))return;
 #ifdef _WIN32
  auto output=ioPath(path);fs::create_directories(output.parent_path());auto tmp=output;tmp+=L".tmp."+std::to_wstring(GetCurrentProcessId())+L"."+std::to_wstring(GetCurrentThreadId());
 #else
@@ -113,14 +148,17 @@ void writeAtomic(const fs::path& path,const std::function<void(std::ostream&)>& 
   try{write(f);}catch(...){f.close();std::error_code ec;fs::remove(tmp,ec);throw;}
   if(!f.flush()){f.close();failed(0);}}
  #ifdef _WIN32
- for(int attempt=0;;attempt++){if(MoveFileExW(tmp.c_str(),output.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))break;auto error=GetLastError();if(attempt>=99||(error!=ERROR_SHARING_VIOLATION&&error!=ERROR_ACCESS_DENIED)){std::error_code ec;fs::remove(tmp,ec);fileFailure("Cannot commit output file: "+utf8(path.wstring()),path,error,true);}Sleep(10);}
+ for(int attempt=0;;attempt++){if(MoveFileExW(tmp.c_str(),output.c_str(),(once?0:MOVEFILE_REPLACE_EXISTING)|MOVEFILE_WRITE_THROUGH))break;auto error=GetLastError();
+  if(once&&(error==ERROR_ALREADY_EXISTS||error==ERROR_FILE_EXISTS)){std::error_code ec;fs::remove(tmp,ec);break;}
+  if(attempt>=99||(error!=ERROR_SHARING_VIOLATION&&error!=ERROR_ACCESS_DENIED)){std::error_code ec;fs::remove(tmp,ec);fileFailure("Cannot commit output file: "+utf8(path.wstring()),path,error,true);}Sleep(10);}
  #else
  // rename() replaces the target atomically even while it is open elsewhere.
- if(int error=posix::replaceFile(tmp,output)){std::error_code ec;fs::remove(tmp,ec);fileFailure("Cannot commit output file: "+utf8(path.wstring()),path,windowsError(error),true);}
+ if(once){int error=posix::moveFileNoReplace(tmp,output);std::error_code ec;fs::remove(tmp,ec);if(error&&error!=EEXIST)fileFailure("Cannot commit output file: "+utf8(path.wstring()),path,windowsError(error),true);}
+ else if(int error=posix::replaceFile(tmp,output)){std::error_code ec;fs::remove(tmp,ec);fileFailure("Cannot commit output file: "+utf8(path.wstring()),path,windowsError(error),true);}
  #endif
 }
-void writeAtomic(const fs::path& path,std::span<const unsigned char> b){writeAtomic(path,[&](std::ostream& f){f.write(reinterpret_cast<const char*>(b.data()),std::streamsize(b.size()));});}
-void writeJson(const fs::path& path,const Json& j){auto s=j.dump(2);writeAtomic(path,std::span(reinterpret_cast<const unsigned char*>(s.data()),s.size()));}
+void writeAtomic(const fs::path& path,std::span<const unsigned char> b,Commit commit){writeAtomic(path,[&](std::ostream& f){f.write(reinterpret_cast<const char*>(b.data()),std::streamsize(b.size()));},commit);}
+void writeJson(const fs::path& path,const Json& j,Commit commit){auto s=j.dump(2);writeAtomic(path,std::span(reinterpret_cast<const unsigned char*>(s.data()),s.size()),commit);}
 Json readJson(const fs::path& p){auto b=readFile(p);return Json::parse(b.begin(),b.end());}
 // With stop, the data goes in 16 MB steps and the hash ends between them once stop is set (the module closing): the
 // close then waits for one step, not a whole model's hash (the native loader's code validation of 2026-12-01, H4).
@@ -169,17 +207,23 @@ struct CleanupQueueLock{
 }
 void retainCacheFiles(const fs::path& cache,const std::vector<fs::path>& paths){
  CleanupQueueLock lock(cache);
- auto queue=cache/L"cleanup.json";if(!fs::exists(queue))return;auto pending=readJson(queue);Json keep=Json::array();
+ std::error_code error;auto queue=cache/L"cleanup.json";if(!fs::exists(queue,error)&&!error)return;auto pending=readJson(queue);Json keep=Json::array();
  for(auto& item:pending){auto path=fs::path(wide(item.get<std::string>())).lexically_normal();bool retained=false;
   for(auto& root:paths){auto relative=path.lexically_relative(root);retained|=!relative.empty()&&!relative.is_absolute()&&*relative.begin()!=L"..";}if(!retained)keep.push_back(item);
  }
- if(keep.empty())fs::remove(queue);else writeJson(queue,keep);
+ if(keep.size()==pending.size())return;
+ // The game's scripts read the list too, and one that is open cannot always be removed: an empty one says the same.
+ if(keep.empty()&&fs::remove(queue,error))return;
+ writeJson(queue,keep);
 }
+// The file is written once. It used to be written anew at every load, by the client and the server of a hosted game and by
+// several asset checks at once: whoever read it while another one replaced it could not, and the whole load failed.
 void registerShortName(const fs::path& cache,const std::string& kind,const std::string& id){
- auto path=cache/L"names"/wide(kind)/wide(id.substr(0,16)+".json");
+ static std::mutex names;std::lock_guard lock(names);
+ auto path=cache/L"names"/wide(kind)/wide(id.substr(0,16)+".json");writeJson(path,{{"id",id}},Commit::Once);
  // Detect a shortened-identifier collision before mounting any conflicting data.
- if(fs::exists(path)&&readJson(path).value("id","")!=id)throw std::runtime_error("Cache identifier collision; no existing data was overwritten");
- retainCacheFiles(cache,{path.lexically_relative(cache)});writeJson(path,{{"id",id}});
+ if(readJson(path).value("id","")!=id)throw std::runtime_error("Cache identifier collision; no existing data was overwritten");
+ retainCacheFiles(cache,{path.lexically_relative(cache)});
 }
 bool validId(std::string_view s){return s.size()==64&&std::all_of(s.begin(),s.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});}
 // Texels past 4096 on an edge cost four times the memory and import time, so larger
@@ -254,7 +298,7 @@ static std::string normalizeTexture(const Bytes& bytes,const std::string& name,c
     // Only possible with `full`: without it every texture now fits in 4096.
     if(std::max(width,height)>MaxTextureEdge)large=true;
     Bytes png;auto callback=[](void* context,void* p,int n){auto& b=*static_cast<Bytes*>(context);auto src=static_cast<unsigned char*>(p);b.insert(b.end(),src,src+n);};
-    if(!stbi_write_png_to_func(callback,&png,width,height,4,pixels,width*4))throw std::runtime_error("Texture encoding failed");auto id=hash(png);auto path=cache/L"textures"/wide(id+".png");if(!fs::exists(path))writeAtomic(path,png);return id;
+    if(!stbi_write_png_to_func(callback,&png,width,height,4,pixels,width*4))throw std::runtime_error("Texture encoding failed");auto id=hash(png);writeAtomic(cache/L"textures"/wide(id+".png"),png,Commit::Once);return id;
 }
 // The size in a cached PNG's header (stb_image_write writes IHDR first), without decoding it.
 static bool pngSize(const fs::path& path,int& width,int& height){
@@ -327,7 +371,7 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
     vtf[56]=uint8_t(levels.size());std::memcpy(vtf.data()+offsets[0],pixels,size_t(width)*height*4);decoded.pixels.reset();scaled=Bytes();
     for(size_t k=1;k<levels.size();k++){auto [w,h]=levels[k-1];auto [nw,nh]=levels[k];const unsigned char* prior=vtf.data()+offsets[k-1];unsigned char* next=vtf.data()+offsets[k];
      for(int y=0;y<nh;y++)for(int x=0;x<nw;x++)for(int c=0;c<4;c++){unsigned sum=0;for(int yy=0;yy<2;yy++)for(int xx=0;xx<2;xx++)sum+=prior[(size_t(std::min(h-1,y*2+yy))*w+std::min(w-1,x*2+xx))*4+c];next[(size_t(y)*nw+x)*4+c]=uint8_t(sum/4);}}
-    writeAtomic(derivative,vtf);
+    writeAtomic(derivative,vtf,Commit::Once);
    }
    std::string path="materials/"+texturePath+".vtf";
    if(!files.contains(path)){
@@ -347,9 +391,9 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
   auto text=vmt.str();files["materials/"+materialPath(id,i,material.value("name",""))+".vmt"].data=Bytes(text.begin(),text.end());
  }
  const size_t count=materials.size();
- if(!progress){writeGma(package,files,"Model Hotloader materials "+id);return;}
+ if(!progress){writeGma(package,files,"Model Hotloader materials "+id,{},Commit::Once);return;}
  progress(.45,count,count);
- writeGma(package,files,"Model Hotloader materials "+id,[&](uint64_t done,uint64_t total){progress(.45+.55*double(done)/double(std::max<uint64_t>(1,total)),count,count);});
+ writeGma(package,files,"Model Hotloader materials "+id,[&](uint64_t done,uint64_t total){progress(.45+.55*double(done)/double(std::max<uint64_t>(1,total)),count,count);},Commit::Once);
 }
 Json openSourceRegistry(const fs::path& path,std::string& setAside){
     setAside.clear();std::error_code ec;if(!fs::exists(ioPath(path),ec))return Json::object();
@@ -581,14 +625,42 @@ bool transientCheckFailure(std::exception_ptr failure){
  }
  catch(...){return false;}
 }
+// The textures a manifest names, each once, and which parts show one whose alpha has to be looked at.
+struct CachedTexture {std::string hash;std::vector<size_t> parts;int width=0,height=0;};
+static std::vector<CachedTexture> cachedTextures(const Json& textures){
+ std::vector<CachedTexture> out;std::map<std::string,size_t> at;
+ for(size_t i=0;i<textures.size();i++)for(auto key:{"base","sphere","toon"}){
+  const auto h=textures.at(i).value(key,std::string());if(h.empty())continue;
+  if(!validId(h))throw std::runtime_error("Invalid cached texture reference");
+  auto [it,fresh]=at.emplace(h,out.size());if(fresh)out.push_back({h,{},0,0});
+  if(std::string_view(key)=="base"&&textures.at(i).value("alpha",false))out[it->second].parts.push_back(i);
+ }
+ return out;
+}
+// What the alpha of one part's texture says of it (loadAsset): the triangles a texture morph moves, and then the mask.
+struct PartAlpha {std::vector<unsigned> moved;std::shared_ptr<const AlphaPassMask> mask;};
 std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop){
     // The module is closing (a map change, the game quitting): the load ends at its next
     // step, so the close waits only for the step already running (R19, review MH-06).
     auto stopped=[stop]{if(stop&&stop->load())throw std::runtime_error("Model loading stopped: the map is changing");};
-    if(!validId(id))throw std::runtime_error("Invalid asset ID");auto directory=cache/L"assets"/wide(id);auto manifest=readJson(directory/L"manifest.json");checkManifestIdentity(manifest,id);
+    if(!validId(id))throw std::runtime_error("Invalid asset ID");auto directory=cache/L"assets"/wide(id);const auto manifest=readJson(directory/L"manifest.json");checkManifestIdentity(manifest,id);
+    // One entry per material of the model in both lists (review finding 9: a model with no materials and
+    // a manifest naming one made the Source materials read past an empty list).
+    const auto lists=materialLists(manifest);const Json& textures=lists.second;
     stopped();
+    // The textures are checked against their hashes beside the reading of the model.
+    auto files=cachedTextures(textures);
+    auto texturePath=[&](const std::string& h){return cache/L"textures"/wide(h+".png");};
+    SideJobs checks(files.size(),[&](size_t i){
+        stopped();auto& t=files[i];const auto path=texturePath(t.hash);LoadBudget file(fileBytes(path),"A texture of this model");
+        const auto png=readFile(path);if(hash(png,stop)!=t.hash)throw std::runtime_error("Cached texture checksum mismatch");
+        // A PNG only, through the PNG-only decoder (cache_png.hpp, review finding 6).
+        if(!t.parts.empty()&&!pngHeader(png,t.width,t.height))throw std::runtime_error("Cannot inspect cached texture alpha");
+    },sideHelpers());
     // The file, nanoem's objects and the model's own copies are all held at once: checked before any of it is read.
-    LoadBudget budget(times(fileBytes(directory/L"model.bin"),LoadBudget::LoadExpansion),"This model");
+    // Refused while the textures hold some of the memory, it is asked for again when they are done.
+    std::optional<LoadBudget> budget;const auto needed=times(fileBytes(directory/L"model.bin"),LoadBudget::LoadExpansion);
+    try{budget.emplace(needed,"This model");}catch(const ImportError&){checks.finish();budget.emplace(needed,"This model");}
     auto raw=readFile(directory/L"model.bin");stopped();if(hash(raw,stop)!=manifest.at("sourceHash"))throw std::runtime_error("Cached model checksum mismatch");auto model=parse(raw);stopped();model->id=id;for(auto& warning:manifest.value("warnings",std::vector<std::string>{}))if(std::find(model->warnings.begin(),model->warnings.end(),warning)==model->warnings.end())model->warnings.push_back(warning);
     if(manifest.contains("vrm"))model->springs=SpringSetup::fromManifest(manifest["vrm"],*model);
     else if(manifest.contains("conversion")){
@@ -597,13 +669,9 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
         auto map=conversion.value("boneMap",Json::object());if(!map.is_object())throw std::runtime_error("Cached conversion map is invalid");
         for(auto& [key,value]:map.items()){if(!mappedSlotKey(key)||!value.is_number_integer()||value.get<int64_t>()<-1||value.get<int64_t>()>=int64_t(model->bones.size()))throw std::runtime_error("Cached conversion map is invalid");model->conversionBoneMap[key]=value.get<int>();}
     }
-    // One entry per material of the model in both lists (review finding 9: a model with no materials and
-    // a manifest naming one made the Source materials read past an empty list).
-    const auto lists=materialLists(manifest);const Json& textures=lists.second;
     if(textures.size()!=model->materials.size()||lists.first.size()!=model->materials.size())throw std::runtime_error("Cached material count mismatch");
-    std::set<std::string> verified;
-    std::map<std::string,std::vector<size_t>> alphaParts;
-    for(size_t i=0;i<model->materials.size();i++){auto& t=textures.at(i);auto& m=model->materials[i];auto resolve=[&](const char* key){std::string h=t.value(key,std::string());if(h.empty())return h;if(!validId(h))throw std::runtime_error("Invalid cached texture reference");if(verified.insert(h).second){auto p=cache/L"textures"/wide(h+".png");stopped();LoadBudget file(fileBytes(p),"A texture of this model");if(hash(readFile(p),stop)!=h)throw std::runtime_error("Cached texture checksum mismatch");}return h;};m.base=resolve("base");m.sphere=resolve("sphere");m.toon=resolve("toon");m.alphaTexture=t.value("alpha",false);}
+    for(size_t i=0;i<model->materials.size();i++){auto& t=textures.at(i);auto& m=model->materials[i];m.base=t.value("base",std::string());m.sphere=t.value("sphere",std::string());m.toon=t.value("toon",std::string());m.alphaTexture=t.value("alpha",false);}
+    checks.finish();
     // Cached manifests remain immutable. Classify their decoded base alpha at
     // load time so cutout hair writes depth, while authored sheer fabric/glass
     // still blends. Count meaningful coverage rather than empty atlas space.
@@ -633,46 +701,61 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
     // (groupSoftTriangles); the renderer blends each of their texels once (Source after
     // alpha-testing their opaque core, RTX Remix instead of the test). Parts a UV morph
     // moves are left to the test.
-    for(size_t i=0;i<model->materials.size();i++){auto& m=model->materials[i];if(m.alphaTexture&&!m.base.empty())alphaParts[m.base].push_back(i);}
-    if(!alphaParts.empty())model->cutoutTriangles.assign(model->indices.size()/3,1);
+    // One job for each texture with alpha. A job writes to its own parts and to the entries of their
+    // triangles, which belong to no other part, so several can run at once.
+    std::erase_if(files,[](const CachedTexture& t){return t.parts.empty();});
+    const size_t triangles=model->indices.size()/3;
+    if(!files.empty())model->cutoutTriangles.assign(triangles,1);
     std::vector<uint8_t> uvMoved;std::vector<std::vector<std::pair<unsigned,std::array<float,2>>>> uvMorphs;
-    if(!alphaParts.empty())for(auto morph:model->morphs)if(nanoemModelMorphGetType(morph)==NANOEM_MODEL_MORPH_TYPE_TEXTURE){nanoem_rsize_t n=0;auto entries=nanoemModelMorphGetAllUVMorphObjects(morph,&n);std::vector<std::pair<unsigned,std::array<float,2>>> offsets;
-        for(size_t k=0;k<n;k++){int v=vertexIndex(nanoemModelMorphUVGetVertexObject(entries[k]));auto p=nanoemModelMorphUVGetPosition(entries[k]);
-            if(v>=0&&size_t(v)<model->vertices.size()&&(p[0]!=0||p[1]!=0)){if(uvMoved.empty())uvMoved.assign(model->vertices.size(),0);uvMoved[size_t(v)]=1;offsets.push_back({unsigned(v),{p[0],p[1]}});}}
+    if(!files.empty())for(size_t m=0;m<model->morphs.size();m++)if(nanoemModelMorphGetType(model->morphs[m])==NANOEM_MODEL_MORPH_TYPE_TEXTURE){
+        std::vector<std::pair<unsigned,std::array<float,2>>> offsets;
+        for(const auto& o:model->uvOffsets[m])if(o.u!=0||o.v!=0){if(uvMoved.empty())uvMoved.assign(model->vertices.size(),0);uvMoved[o.vertex]=1;offsets.push_back({o.vertex,{o.u,o.v}});}
         if(!offsets.empty())uvMorphs.push_back(std::move(offsets));}
-    std::vector<std::array<float,2>> offset;
-    for(auto& [base,parts]:alphaParts){
-        stopped();auto pngPath=cache/L"textures"/wide(base+".png");LoadBudget file(fileBytes(pngPath),"A texture of this model");
-        auto png=readFile(pngPath);int w=0,h=0;
-        // A PNG only, through the PNG-only decoder (cache_png.hpp, review finding 6); its checksum held above.
-        if(!pngHeader(png,w,h))throw std::runtime_error("Cannot inspect cached texture alpha");
-        // The decoded pixels and the masks made from them.
-        LoadBudget decoded(times(uint64_t(w)*uint64_t(h),8),"A texture of this model");
-        DecodedPng image;try{image=decodeCachedPng(png,base.substr(0,16)+".png");}catch(const std::exception&){throw std::runtime_error("Cannot inspect cached texture alpha");}
-        auto& pixels=image.pixels;
-        size_t visible=0,soft=0;for(size_t k=3;k<size_t(w)*h*4;k+=4){auto a=pixels.get()[k];visible+=a>8;soft+=a>8&&a<247;}
-        auto mask=std::make_shared<const AlphaPassMask>(pixels.get(),w,h);
-        std::optional<SoftMask> softMask;if(soft)softMask.emplace(pixels.get(),w,h);
-        for(auto index:parts){
-            auto& material=model->materials[index];material.translucentTexture=visible>0&&soft>visible/10;bool dynamic=false;
+    // The materials archive holds the pixels of the PNG as they are: reading them there costs far less than decoding.
+    // A picture of another size there was scaled down and is not the PNG's. A new model has no archive yet.
+    const PlacedFile archive(directory/L"materials-v5.gma");const auto pictures=files.empty()?std::map<std::string,ArchivedPicture>{}:archivedPictures(archive);
+    std::vector<uint8_t> softTriangles(files.empty()?0:triangles,0),solidTriangles(softTriangles);std::vector<PartAlpha> found(model->materials.size());
+    SideJobs alpha(files.size(),[&](size_t job){
+        stopped();const auto& texture=files[job];const int w=texture.width,h=texture.height;
+        std::unique_ptr<unsigned char[]> archived;DecodedPng decoded;const unsigned char* pixels=nullptr;
+        // The pixels and the masks made from them.
+        LoadBudget held(times(uint64_t(w)*uint64_t(h),8),"A texture of this model");
+        for(bool full:{false,true})if(auto it=pictures.find(archivedPath(texture.hash,full));!pixels&&it!=pictures.end()&&it->second.width==w&&it->second.height==h){archived=readPicture(archive,it->second);pixels=archived.get();}
+        if(!pixels){
+            const auto path=texturePath(texture.hash);LoadBudget file(fileBytes(path),"A texture of this model");
+            const auto png=readFile(path);
+            try{decoded=decodeCachedPng(png,texture.hash.substr(0,16)+".png");}catch(const std::exception&){throw std::runtime_error("Cannot inspect cached texture alpha");}
+            if(decoded.width!=w||decoded.height!=h)throw std::runtime_error("Cannot inspect cached texture alpha");
+            pixels=decoded.pixels.get();
+        }
+        size_t visible=0,soft=0;for(size_t k=3;k<size_t(w)*h*4;k+=4){auto a=pixels[k];visible+=a>8;soft+=a>8&&a<247;}
+        auto mask=std::make_shared<const AlphaPassMask>(pixels,w,h);
+        std::optional<SoftMask> softMask;if(soft)softMask.emplace(pixels,w,h);
+        std::vector<std::array<float,2>> offset;
+        // The sizes of the texture a triangle without a hole is judged by, and each texture's share of what one model may cost.
+        const AlphaLevels sizes(*mask,pixels);uint64_t solidWork=CutWorkLimit-CutWorkLimit/files.size();
+        for(auto index:texture.parts){
+            auto& material=model->materials[index];material.translucentTexture=visible>0&&soft>visible/10;auto& part=found[index];
             material.alphaCoverage=partCoverage(*model,material,*mask,[&](unsigned v){return model->vertices[v].uv;},[&](size_t t,int hits){
+                // At rest, also where a morph moves the texture: the draw keeps its alpha test either way.
+                const auto* corner=&model->indices[t*3];
+                if(hits==7&&neverCut(sizes,model->vertices[corner[0]].uv,model->vertices[corner[1]].uv,model->vertices[corner[2]].uv,solidWork))solidTriangles[t]=1;
                 bool moved=!uvMoved.empty()&&(uvMoved[model->indices[t*3]]||uvMoved[model->indices[t*3+1]]||uvMoved[model->indices[t*3+2]]);
-                if(moved){model->uvCutoutTriangles.push_back(unsigned(t));dynamic=true;}else if(!hits)model->cutoutTriangles[t]=0;});
-            if(!dynamic){
+                if(moved)part.moved.push_back(unsigned(t));else if(!hits)model->cutoutTriangles[t]=0;});
+            if(part.moved.empty()){
                 double softArea=0,shownArea=0;
                 for(size_t t=material.first;t+2<size_t(material.first)+material.count&&t+2<model->indices.size();t+=3){
                     const auto& a=model->vertices[model->indices[t]];const auto& b=model->vertices[model->indices[t+1]];const auto& d=model->vertices[model->indices[t+2]];
-                    int shown=0,found=softSamples(pixels.get(),w,h,a.uv,b.uv,d.uv,&shown);
+                    int shown=0,samples=softSamples(pixels,w,h,a.uv,b.uv,d.uv,&shown);
                     double weight=std::max(double((b.position-a.position).cross(d.position-a.position).length())*.5,1e-12);
-                    softArea+=weight*found/7;shownArea+=weight*shown/7;
-                    if(!found&&!(softMask&&softFootprint(*softMask,a.uv,b.uv,d.uv)))continue;
-                    if(model->softTriangles.empty())model->softTriangles.assign(model->indices.size()/3,0);
-                    model->softTriangles[t/3]=1;material.softTriangles++;
+                    softArea+=weight*samples/7;shownArea+=weight*shown/7;
+                    if(!samples&&!(softMask&&softFootprint(*softMask,a.uv,b.uv,d.uv)))continue;
+                    softTriangles[t/3]=1;material.softTriangles++;
                 }
                 material.softCoverage=shownArea>0?float(softArea/shownArea):0.f;
                 continue;
             }
-            material.dynamicCutout=true;model->cutoutMasks.resize(model->materials.size());model->cutoutMasks[index]=mask;
+            material.dynamicCutout=true;part.mask=mask;
             // One texture morph at a time, at quarter steps (an atlas slide shows a style per step).
             if(offset.empty())offset.assign(model->vertices.size(),{0.f,0.f});
             for(auto& morph:uvMorphs){
@@ -683,11 +766,21 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
                 for(auto& [v,o]:morph)offset[v]={0.f,0.f};
             }
         }
+    },sideHelpers());
+    alpha.finish();
+    bool anySoft=false;
+    for(size_t i=0;i<found.size();i++){
+        anySoft|=model->materials[i].softTriangles>0;model->uvCutoutTriangles.insert(model->uvCutoutTriangles.end(),found[i].moved.begin(),found[i].moved.end());
+        if(found[i].mask){model->cutoutMasks.resize(model->materials.size());model->cutoutMasks[i]=found[i].mask;}
     }
+    if(anySoft)model->softTriangles=std::move(softTriangles);
+    if(std::find(solidTriangles.begin(),solidTriangles.end(),uint8_t(1))!=solidTriangles.end())model->solidTriangles=std::move(solidTriangles);
     std::sort(model->uvCutoutTriangles.begin(),model->uvCutoutTriangles.end());
     groupSoftTriangles(*model);
     for(auto soft:model->softTriangles)model->firmTriangles.push_back(soft?0:1);
-    stopped();prepareSourceMaterials(cache,id);stopped();prepareModelFit(*model,cache);return model;
+    stopped();prepareSourceMaterials(cache,id);stopped();prepareModelFit(*model,cache);
+    releaseParsedGeometry(*model); // the last to read the file's own vertices were the lines above
+    return model;
 }
 std::string describeAsset(const Model& m){
     auto info=m.info();
@@ -698,6 +791,11 @@ std::string describeAsset(const Model& m){
     const auto body=boneBodyKinds(m);
     for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];
     return info.dump();
+}
+// The pool can outlive the client module while a server still uses this runtime. Both the
+// callback and the destruction of its captures must stay in the same binary as the pool.
+void retireModel(std::shared_ptr<Model> model){
+    enqueueBackground([model=std::move(model)]() mutable {model.reset();});
 }
 void trimModels(ModelPool& pool){
     constexpr size_t Small=32768,Characters=8,SmallVertices=262144;
@@ -713,15 +811,46 @@ void trimModels(ModelPool& pool){
     }
     if(!dropped->empty())enqueueBackground([dropped]{dropped->clear();});
 }
-void layOutVertices(const Model& model){
+void layOutVertices(const Model& model,bool hardware){
     InlinePhysicsScope alone;
-    model.skinLayout();model.gpuSkin();
+    // What the client will draw from: the hardware plan, under RTX Remix the packed layout, or neither without AVX2 (Instance::streams).
+    if(!hardware&&avx2FmaAvailable()){model.streamLayout();return;}
+    model.skinLayout();
+    if(hardware)model.gpuSkin();
 }
-std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop){
+std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop,bool hardware){
     auto model=loadAsset(cache,id,stop);
     model->described=describeAsset(*model);
-    if(drawn&&!(stop&&stop->load()))layOutVertices(*model);
+    if(drawn&&!(stop&&stop->load()))layOutVertices(*model,hardware);
     return model;
+}
+// The client and the server of a hosted game are two modules over this library, each with its own Lua and its own end. Here
+// they meet: whoever comes second waits for the load of the first, or takes the model the other still holds. When
+// the one that loads closes, the one that waits begins anew, so neither depends on the other.
+namespace {
+struct SharedLoad {std::weak_ptr<Model> model;bool loading=false;};
+std::mutex sharedLock;std::condition_variable sharedDone;std::map<std::pair<fs::path,std::string>,SharedLoad> sharedLoads;
+}
+std::shared_ptr<Model> sharedAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop,bool hardware){
+    auto closing=[stop]{return stop&&stop->load();};
+    const auto key=std::pair(cache,id);std::shared_ptr<Model> model;
+    {std::unique_lock lock(sharedLock);
+     std::erase_if(sharedLoads,[](const auto& entry){return !entry.second.loading&&entry.second.model.expired();});
+     for(;;){
+      auto& load=sharedLoads[key];
+      if((model=load.model.lock()))break;
+      if(!load.loading){load.loading=true;break;}
+      sharedDone.wait_for(lock,std::chrono::milliseconds(20));
+      if(closing())throw std::runtime_error("Model loading stopped: the map is changing");
+     }}
+    if(!model){
+        auto over=[&](const std::shared_ptr<Model>& loaded){{std::lock_guard lock(sharedLock);auto& load=sharedLoads[key];load.loading=false;load.model=loaded;}sharedDone.notify_all();};
+        try{model=loadAsset(cache,id,stop);model->described=describeAsset(*model);}catch(...){over({});throw;}
+        over(model);
+    }
+    if(drawn&&!closing())layOutVertices(*model,hardware);
+    // A pointer of the caller's own over the model: how many hold it is then what this realm alone holds (trimModels).
+    return std::shared_ptr<Model>(model.get(),[model](Model*) mutable {model.reset();});
 }
 bool ReadAhead::done(const fs::path& path){
     if(seen.contains(path))return true;
@@ -776,8 +905,9 @@ Json deleteAssets(const fs::path& cache,const std::vector<std::string>& ids){
  if(fs::exists(queue))for(auto& entry:readJson(queue)){auto relative=fs::path(wide(entry.get<std::string>()));checked(relative);paths.insert(relative);}
  // One unreadable manifest must not block every deletion. Its textures are
  // unknown, so no texture is collected for it (a selected one may leak its own).
+ // At a start nothing is selected, only what the last session could not delete is finished: no manifest, fit or rig matters then.
  size_t unreadable=0;
- if(fs::exists(cache/L"assets"))for(auto& entry:fs::directory_iterator(cache/L"assets")){
+ if(!selected.empty()&&fs::exists(cache/L"assets"))for(auto& entry:fs::directory_iterator(cache/L"assets")){
   auto id=utf8(entry.path().filename().wstring());if(!validId(id)||!fs::exists(entry.path()/L"manifest.json"))continue;
   std::set<std::string> refs;
   try{auto manifest=readJson(entry.path()/L"manifest.json");
@@ -787,7 +917,7 @@ Json deleteAssets(const fs::path& cache,const std::vector<std::string>& ids){
  }
  for(auto& id:selected){collect(fs::path(L"assets")/wide(id));collect(fs::path(L"library")/wide(id+".json"));collect(fs::path(L"fit_overrides")/wide(id+".json"));collect(fs::path(L"names/assets")/wide(id.substr(0,16)+".json"));collect(fs::path(L"names/assets")/wide(id.substr(0,16)+"-materials-v5.gma"));}
  for(auto& id:textures)if(!used.contains(id)){for(auto ext:{".png",".vtf",".full.vtf",".png.share2"})collect(fs::path(L"textures")/wide(id+ext));collect(fs::path(L"names/textures")/wide(id.substr(0,16)+".json"));}
- for(auto dir:{L"fits",L"rigs",L"jobs"})if(fs::exists(cache/dir))for(auto& entry:fs::directory_iterator(cache/dir)){
+ for(auto dir:{L"fits",L"rigs",L"jobs"})if(!selected.empty()&&fs::exists(cache/dir))for(auto& entry:fs::directory_iterator(cache/dir)){
   auto path=entry.is_directory()?entry.path()/(std::wstring(dir)==L"rigs"?L"rig.json":L"status.json"):entry.path();if(path.extension()!=L".json"||!fs::exists(path))continue;
   Json metadata;try{metadata=readJson(path);}catch(...){continue;}auto asset=metadata.contains("fit")?metadata["fit"].value("asset",""):metadata.value("asset","");if(selected.contains(asset)){collect(fs::path(dir)/entry.path().filename());if(std::wstring(dir)==L"rigs"){collect(fs::path(L"names/rigs")/wide(metadata.value("key","").substr(0,16)+".json"));collect(fs::path(L"names/rigs")/wide(metadata.value("key","").substr(0,16)+"-carrier.gma"));}}
  }
@@ -801,7 +931,7 @@ Json deleteAssets(const fs::path& cache,const std::vector<std::string>& ids){
  save(paths);std::vector<fs::path> ordered(paths.begin(),paths.end());std::sort(ordered.begin(),ordered.end(),[](auto& a,auto& b){return a.native().size()>b.native().size();});
  uint64_t bytes=0;size_t removed=0;std::vector<fs::path> pending;
  for(auto& relative:ordered){auto path=checked(relative);std::error_code ec;auto size=fs::is_regular_file(path,ec)?fs::file_size(path,ec):0;ec.clear();bool done=fs::remove(path,ec);if(ec)pending.push_back(relative);else if(done){bytes+=size;removed++;}}
- save(pending);if(pending.empty())fs::remove(queue);
+ save(pending);if(std::error_code open;pending.empty())fs::remove(queue,open); // one the scripts have open stays, empty
  return {{"removedFiles",removed},{"removedBytes",bytes},{"pendingFiles",pending.size()},{"unreadableManifests",unreadable}};
 }
 } // namespace mmd

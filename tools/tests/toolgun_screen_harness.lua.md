@@ -25,3 +25,8 @@ nothing is reported. The mocks add `isvector` and `isangle`.
 an opaque depth-writing material enters the lit scene; after injection, the same draw accidentally
 rasterizes. Both orders must draw every screen triangle in the raster HUD. This is a CPU contract
 fixture, supplemented by R20-T's actual 4K noon/night and HUD-order captures; it does not simulate a GPU.
+
+The mocked `mesh` takes one mesh of triangles at a time and checks that it ends with the vertices it was begun for; a
+failure in the middle of one must not leave it open.
+The normal scenarios also check that a frame draws one mesh, that the texture is set again only when the material does
+not have it (after a reload it does not), and that a capture which gives up halfway leaves the frame's earlier one alone.

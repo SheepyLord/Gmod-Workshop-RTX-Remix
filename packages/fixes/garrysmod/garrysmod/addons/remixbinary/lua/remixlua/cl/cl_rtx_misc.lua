@@ -98,7 +98,12 @@ end, "RTX_PseudoweaponToggle")
 
 -- DrawFix runs for every draw of every entity (and with r_novis that is every entity on the
 -- map), so it avoids per-draw allocation: Material() is a lookup plus a new userdata each call,
--- and GetMaterials() builds a table of every material name.
+-- and GetMaterials() builds a table of every material name. GMod answers ent:Method() and
+-- ent.field through a Lua function, so what every draw needs is asked of the metatable (of the
+-- entity's own type first: another add-on may have given players or weapons a function of their
+-- own) and kept in a table of this file.
+local ENTITY = FindMetaTable("Entity")
+local bor = bit.bor
 local overrideMaterials = {}
 local function OverrideMaterial(name)
     local mat = overrideMaterials[name]
@@ -109,18 +114,43 @@ local function OverrideMaterial(name)
     return mat
 end
 
--- Sub-material overrides change rarely; the per-entity list is rebuilt twice a second.
-local function SubMaterialOverrides(ent)
-    local now = RealTime()
-    local model = ent:GetModel()
-    local cached = ent.RTXSubMaterialOverrides
-    if cached and now < cached.refresh and cached.model == model then return cached end
-    local list = { refresh = now + 0.5, model = model }
-    for k in pairs(ent:GetMaterials()) do
-        local sub = ent:GetSubMaterial(k - 1)
-        if sub ~= "" then list[#list + 1] = { k - 1, OverrideMaterial(sub) } end
+-- How many material slots a model has. All entities of a model share the answer for half a second.
+local slotCounts = {}
+local function SlotCount(ent, model, now, methods)
+    local known = model and slotCounts[model]
+    if known and now < known.refresh then return known.count end
+    local count = #(methods.GetMaterials or ENTITY.GetMaterials)(ent)
+    if known then
+        known.count, known.refresh = count, now + 0.5
+    elseif model then
+        slotCounts[model] = { count = count, refresh = now + 0.5 }
     end
-    ent.RTXSubMaterialOverrides = list
+    return count
+end
+
+-- Sub-material overrides change rarely; an entity's list is read again twice a second. Its slots and materials lie in
+-- turn from 1 on, `count` of each. Entities spawned together come due a little apart, never later than half a second.
+local overrideLists = setmetatable({}, { __mode = "k" })
+local function SubMaterialOverrides(ent, methods)
+    local now = RealTime()
+    local model = (methods.GetModel or ENTITY.GetModel)(ent)
+    local list = overrideLists[ent]
+    if list and now < list.refresh and list.model == model then return list end
+    if not list then
+        list = { model = model, refresh = 0, count = 0 }
+        overrideLists[ent] = list
+    end
+    list.model, list.refresh = model, now + 0.5 - (ENTITY.EntIndex(ent) % 16) * 0.01
+    local getSubMaterial, count, last = methods.GetSubMaterial or ENTITY.GetSubMaterial, 0, list.count
+    for slot = 0, SlotCount(ent, model, now, methods) - 1 do
+        local sub = getSubMaterial(ent, slot)
+        if sub ~= "" then
+            count = count + 1
+            list[count * 2 - 1], list[count * 2] = slot, OverrideMaterial(sub)
+        end
+    end
+    for i = count * 2 + 1, last * 2 do list[i] = nil end
+    list.count = count
     return list
 end
 
@@ -129,23 +159,26 @@ local function DrawFix(self, flags)
     render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
 
     -- Handle material overrides
-    local material = self:GetMaterial()
+    local methods = getmetatable(self) or ENTITY
+    local material = (methods.GetMaterial or ENTITY.GetMaterial)(self)
     if material ~= "" then
         render.MaterialOverride(OverrideMaterial(material))
     end
 
     -- Handle submaterials
-    local subs = SubMaterialOverrides(self)
-    for i = 1, #subs do
-        render.MaterialOverrideByIndex(subs[i][1], subs[i][2])
+    local subs = SubMaterialOverrides(self, methods)
+    local count = subs.count
+    for i = 1, count do
+        render.MaterialOverrideByIndex(subs[i * 2 - 1], subs[i * 2])
     end
 
     -- Draw the model with static lighting (handle nil flags from infmap addon). bor, not +:
     -- flags that already carry STUDIO_STATIC_LIGHTING (16) would otherwise turn into STUDIO_WIREFRAME (32).
-    self:DrawModel(bit.bor(flags or 0, STUDIO_STATIC_LIGHTING))
+    local drawModel = methods.DrawModel or ENTITY.DrawModel
+    drawModel(self, bor(flags or 0, STUDIO_STATIC_LIGHTING))
     render.MaterialOverride(nil)
     -- Per-index overrides are global render state: clear them so they do not reach the next entity drawn.
-    if #subs > 0 then render.MaterialOverrideByIndex() end
+    if count > 0 then render.MaterialOverrideByIndex() end
     render.SuppressEngineLighting(false)
 end
 

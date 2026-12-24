@@ -400,7 +400,9 @@ local PAGE = [[
 local function json(value) return util.TableToJSON(value) end
 
 local TIMER = "NativeLoaderBranchNotice"
-local builtFor, script -- the language the page's script was last built for, and that script
+-- `script`: the page's script as last built, `language`: for which language. Fields, not locals: install sets them while
+-- this file loads and again later, and such a store into a local can lose its value (a defect of the game's LuaJIT).
+local built = {}
 local failed = false -- a build that raised, said once
 
 -- Every two seconds while the notice is wanted: nothing while a game runs or the page loads; the page's script (built
@@ -412,18 +414,18 @@ local function install()
     local html = pnlMainMenu.HTML
     if IsValid(html) and isfunction(html.IsLoading) and html:IsLoading() then return end
     local code = language()
-    if code ~= builtFor then
-        local ok, built = pcall(content, code)
+    if code ~= built.language then
+        local ok, texts = pcall(content, code)
         if not ok then
             if not failed then
                 failed = true
-                MsgN("[nativeloader] branch notice failed: " .. tostring(built))
+                MsgN("[nativeloader] branch notice failed: " .. tostring(texts))
             end
             return
         end
-        builtFor, script = code, PAGE .. "(" .. json(built) .. ")"
+        built.language, built.script = code, PAGE .. "(" .. json(texts) .. ")"
     end
-    pnlMainMenu:Call(script)
+    pnlMainMenu:Call(built.script)
 end
 
 local function active() return release ~= nil or previewing end

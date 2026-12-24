@@ -12,7 +12,7 @@ LUA = REPO / 'packages/model-hotloader/mmd_hotloader/lua'
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
-SCENARIOS = ('single_player_catalog', 'multiplayer_catalog', 'manifest_cache')
+SCENARIOS = ('single_player_catalog', 'multiplayer_catalog', 'manifest_cache', 'unlisted')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
@@ -34,19 +34,24 @@ class LibraryRefreshSourceTests(unittest.TestCase):
             body = sharing[sharing.index(name):]
             body = body[:body.index('\n end)')]
             self.assertNotIn('library.Refresh()', body, name)
+            self.assertNotIn('library.Relist()', body, name)
             self.assertIn('catalogChanged()', body, name)
         helper = sharing[sharing.index('local function catalogChanged()'):]
         helper = helper[:helper.index('\n end')]
         self.assertIn('game.SinglePlayer()', helper)
         self.assertIn('RequestRefresh', helper)
 
-    def test_rigs_decoded_once_at_a_map_start(self):
+    def test_a_map_start_decodes_no_whole_rig(self):
+        # Briefs of the saved carriers do (ADR 0515); mmd_lazy_load_harness.lua counts the decodes.
         sharing = (LUA / 'mmdhl/sharing.lua').read_text(encoding='utf8')
         hook = sharing[sharing.index("hook.Add('InitPostEntity','MMDHL.RestorePublishedActors'"):]
         hook = hook[:hook.index('\n end)')]
-        self.assertIn('mmdhl.PruneRigs(decoded)', hook)
-        self.assertNotIn("util.JSONToTable(file.Read('mmd_hotloader/rigs/", hook)
-        self.assertEqual(hook.count('readRig('), 2)
+        prune = sharing[sharing.index('function mmdhl.PruneRigs()'):]
+        prune = prune[:prune.index('\n end\n')]
+        for part in (hook, prune):
+            self.assertIn('mmdhl.RigBrief(', part)
+            self.assertNotIn('util.JSONToTable(', part)
+            self.assertNotIn('readRig(', part)
 
     def test_the_hosts_catalog_request_readies_no_character(self):
         # ADR 0238 started making the kept characters ready from the host's catalog request; ADR 0326 makes none ready

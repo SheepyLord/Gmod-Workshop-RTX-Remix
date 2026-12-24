@@ -1,0 +1,3080 @@
+diff --git a/source/bind_decision_cache.h b/source/bind_decision_cache.h
+index f3ff9e32dcfb66e5e4b456a61759d4ee83d0f213..acd6319aaee6fd44f9dee555e65fcdaed90d5770 100644
+--- a/source/bind_decision_cache.h
++++ b/source/bind_decision_cache.h
+@@ -43,18 +43,54 @@ class PinnedFacts {
+     std::unordered_map<Object*, std::size_t> held;
+     std::size_t next = 0;
+     std::atomic<std::uint64_t> evictions{0};
++    std::atomic<std::uint64_t> released{1};
+     std::mutex mutex;
+ 
++    // A slot's facts end here: first its own readers learn it, then everyone who recalls an object by its address, and
++    // only then may the caller let the reference go. A thread that reads the new count therefore finds the new serial.
++    void Retire(Slot& slot) {
++        slot.serial.fetch_add(1, std::memory_order_acq_rel);
++        released.fetch_add(1, std::memory_order_acq_rel);
++    }
++
+ public:
+     struct Reader {
+         std::unordered_map<Object*, Copy> facts;
+         Object* last = nullptr;
+         Copy* lastCopy = nullptr;
++        // What this thread read last, by address (the twenty-ninth patch, draw-cost).
++        struct Recent {
++            const Object* object = nullptr;
++            std::uint64_t released = 0;
++            const Facts* facts = nullptr;
++        };
++        std::array<Recent, 2048> recent{};
++        Recent latest;  // the last one recalled, in front of the table: most binds repeat the material before
+     };
+ 
++    // The facts of an object this thread has read, by its address alone, or null: ask Read then. The object is still
++    // retained (no reference has been let go since it was read, or not its own), so what lies at the address is the
++    // object that was read, and a retained resource keeps its name and its group: the engine writes both in the
++    // constructor only. The facts live until this thread's next Read.
++    const Facts* Recall(Reader& reader, Object* live) const {
++        const auto current = released.load(std::memory_order_acquire);  // before the serial is looked at (Retire)
++        if (reader.latest.object == live && reader.latest.released == current) return reader.latest.facts;
++        auto& known = reader.recent[SlotFor<2048>(live)];
++        if (known.object != live || known.released != current) {
++            const auto it = reader.facts.find(live);
++            if (it == reader.facts.end() ||
++                it->second.serial != it->second.slot->serial.load(std::memory_order_acquire))
++                return nullptr;
++            known = {live, current, it->second.facts.get()};
++        }
++        reader.latest = known;
++        return known.facts;
++    }
++
+     template<class Build>
+     const Value& Read(Reader& reader, Object* live, const char* name, const char* group,
+                       Build build, bool& hit) {
++        const auto current = released.load(std::memory_order_acquire);  // before the serial is looked at (Retire)
+         Copy* local = reader.lastCopy;
+         if (reader.last != live) {
+             const auto it = reader.facts.find(live);
+@@ -65,6 +101,7 @@ public:
+             hit = true;
+             reader.last = live;
+             reader.lastCopy = local;
++            reader.recent[SlotFor<2048>(live)] = {live, current, local->facts.get()};
+             return local->facts;
+         }
+ 
+@@ -80,7 +117,8 @@ public:
+                 held.emplace(live, index);
+                 live->IncrementReferenceCount();
+             }
+-            slot.serial.fetch_add(1, std::memory_order_acq_rel);
++            if (slot.owner) Retire(slot);
++            else slot.serial.fetch_add(1, std::memory_order_acq_rel);
+             if (!retained) {
+                 if (slot.owner) {
+                     held.erase(slot.owner);
+@@ -100,11 +138,15 @@ public:
+             reader.last = nullptr;
+             reader.lastCopy = nullptr;
+             reader.facts.clear();
++            reader.recent.fill({});
++            reader.latest = {};
+         }
+         auto& copy = reader.facts[live];
+         copy = {&slot, slot.serial.load(std::memory_order_relaxed), name, group, slot.facts};
+         reader.last = live;
+         reader.lastCopy = &copy;
++        // Under the mutex nobody retires a slot, so the count and the facts belong together.
++        reader.recent[SlotFor<2048>(live)] = {live, released.load(std::memory_order_relaxed), copy.facts.get()};
+         return copy.facts;
+     }
+ 
+@@ -114,7 +156,7 @@ public:
+         next = 0;
+         for (auto& slot : slots) {
+             if (!slot.owner) continue;
+-            slot.serial.fetch_add(1, std::memory_order_acq_rel);
++            Retire(slot);
+             slot.owner->DecrementReferenceCount();
+             slot.owner = nullptr;
+             slot.facts.reset();
+@@ -177,11 +219,7 @@ struct Accepted {
+     std::shared_ptr<const Name> name;
+     std::uint64_t source = 0;
+     int detail = 0;
+-
+-    bool Candidate(std::uint64_t current, const void* texture, unsigned sampler,
+-                   const Name* bound) const {
+-        return epoch == current && d3d == texture && stage == sampler && name.get() == bound;
+-    }
++    unsigned width = 0, height = 0;  // level zero's: a D3D9 texture never changes size, and the tracker holds this one
+ };
+ 
+ // The same atlas can serve many logical materials and both samplers. Index the
+@@ -203,23 +241,44 @@ class AcceptedTable {
+                    (reinterpret_cast<std::uintptr_t>(key.name) * 31) ^ key.stage;
+         }
+     };
++    // What a repeated draw needs of an entry, in one cache line. The entry beside it holds the name.
++    struct alignas(64) Recent {
++        const void* d3d = nullptr;
++        const Name* name = nullptr;
++        std::uint64_t source = 0;
++        unsigned stage = 0;
++        int detail = 0;
++        unsigned width = 0, height = 0;
++        std::uint64_t unused[3] = {};
++    };
+     std::unordered_map<Key, Entry, Hash> entries;
+-    std::array<const Entry*, 256> recent{};
++    std::array<Recent, 2048> recent{};
+     std::uint64_t epoch = 0;
+ 
++    // Many logical names share one D3D texture (a material page, a prop's skins): both choose the place.
++    static std::size_t Place(const void* d3d, const Name* name) {
++        return SlotFor<2048>(d3d) ^ (SlotFor<2048>(name) >> 1);
++    }
++
+     void Reset(std::uint64_t current) {
+-        recent.fill(nullptr);
++        recent.fill({});
+         entries.clear();
+         epoch = current;
+     }
++
++    static Recent Short(const Entry& entry) {
++        return {entry.d3d, entry.name.get(), entry.source, entry.stage, entry.detail, entry.width, entry.height};
++    }
+ public:
+-    const Entry* Find(std::uint64_t current, const void* d3d, unsigned stage, const Name* name) {
++    // The entry as a repeated draw needs it; it stays until the next call.
++    const Recent* Find(std::uint64_t current, const void* d3d, unsigned stage, const Name* name) {
+         if (current != epoch) Reset(current);
+-        auto& hint = recent[SlotFor<256>(d3d)];
+-        if (hint && hint->Candidate(current, d3d, stage, name)) return hint;
++        auto& hint = recent[Place(d3d, name)];
++        if (hint.d3d == d3d && hint.name == name && hint.stage == stage && d3d) return &hint;
+         const auto it = entries.find({d3d, name, stage});
+         if (it == entries.end()) return nullptr;
+-        return hint = &it->second;
++        hint = Short(it->second);
++        return &hint;
+     }
+ 
+     void Remember(Entry entry) {
+@@ -227,44 +286,7 @@ public:
+         const Key key{entry.d3d, entry.name.get(), entry.stage};
+         auto& saved = entries[key];
+         saved = std::move(entry);
+-        recent[SlotFor<256>(key.d3d)] = &saved;
+-    }
+-};
+-
+-// FindVar reports absence separately. Some SDK implementations supply a dummy
+-// variable for an unknown name. Learn the engine's numeric symbol from the
+-// ordinary lookup before accepting a fast result; never save the variable.
+-struct SamplerLookup {
+-    unsigned token = 0;
+-    int validSymbol = -1;
+-    int missingSymbol = -1;
+-
+-    static bool SameParameter(const char* actual, const char* wanted) {
+-        if (!actual) return false;
+-        for (; *actual && *wanted; ++actual, ++wanted) {
+-            const char ch = *actual >= 'A' && *actual <= 'Z' ? static_cast<char>(*actual - 'A' + 'a') : *actual;
+-            if (ch != *wanted) return false;
+-        }
+-        return *actual == *wanted;
+-    }
+-
+-    template<class Material>
+-    auto Find(Material* material, const char* name) -> decltype(material->FindVarFast(name, &token)) {
+-        bool found = false;
+-        if (!material->IsPrecached()) {
+-            auto* exact = material->FindVar(name, &found, false);
+-            return found ? exact : nullptr;
+-        }
+-        auto* candidate = material->FindVarFast(name, &token);
+-        if (!candidate) return nullptr;
+-        const int symbol = candidate->GetNameAsSymbol();
+-        if (symbol == validSymbol) return candidate;
+-        if (symbol == missingSymbol) return nullptr;
+-        auto* exact = material->FindVar(name, &found, false);
+-        const bool named = SameParameter(candidate->GetName(), name);
+-        if (found && exact == candidate && named) validSymbol = symbol;
+-        if (!found && !named) missingSymbol = symbol;
+-        return found ? exact : nullptr;
++        recent[Place(key.d3d, key.name)] = Short(saved);
+     }
+ };
+ 
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index 00b6531160cefb2d1bd776f669029ac55f202d75..e15c5b00aaa3959117e1ec5f3c6af9f296e2b3d3 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -13,6 +13,7 @@
+ #include <materialsystem/imaterialsystem.h>
+ #include <materialsystem/imaterial.h>
+ #include <materialsystem/imaterialvar.h>
++#include <materialsystem/ishader.h>
+ #include <materialsystem/itexture.h>
+ #include <filesystem.h>
+ #include <texture_group_names.h>
+@@ -49,9 +50,15 @@ using Materials = BindDecisionCache::PinnedFacts<IMaterial, MaterialFacts, 2048>
+ using Textures = BindDecisionCache::PinnedFacts<ITexture, TextureFacts, 2048>;
+ Materials s_materials;
+ Textures s_textures;
++RenderThreadVars::ShaderTable s_shaders;  // read in Initialize, before the hooks
+ std::atomic<uint64_t> s_variantEpoch{1};
+ std::atomic<bool> s_cacheOn{true}, s_checkOn{false};
+ 
++// One of the samplers the tracker reads for every draw, and what this thread knows about finding it.
++struct NamedSampler : RenderThreadVars::Symbols::Entry {
++    explicit NamedSampler(const char* wanted) { name = wanted; }
++};
++
+ // Values in a draw or an accepted observation own only copied data. Both
+ // Source reference tables can be emptied synchronously before a purge.
+ struct BindReader {
+@@ -60,39 +67,19 @@ struct BindReader {
+     // The native loader's code validation of 2026-12-01 (F1): materials that are never pinned (ReadMaterial).
+     BindDecisionCache::TextFacts<IMaterial, MaterialFacts, 256> unpinned;
+     BindDecisionCache::AcceptedTable<BindName> accepted;
+-    BindDecisionCache::SamplerLookup base, base2, envmap;
++    NamedSampler base{"$basetexture"}, base2{"$basetexture2"}, envmap{"$envmap"};
+     uint64_t samplerEpoch = 0;
+ };
+ 
+-static BindReader& Reader() {
+-    thread_local std::unique_ptr<BindReader> reader;
+-    if (!reader) reader = std::make_unique<BindReader>();
+-    const auto epoch = s_variantEpoch.load(std::memory_order_acquire);
+-    if (reader->samplerEpoch != epoch) {
+-        reader->base = reader->base2 = reader->envmap = {};
+-        reader->unpinned.Clear();
+-        reader->samplerEpoch = epoch;
+-    }
+-    return *reader;
+-}
+-
+ enum Metric { materialHits, materialMisses, textureHits, textureMisses, repeatHits, repeatMisses,
+-              skipped, invalidations, checkedCalls, mismatches, metricCount };
++              skipped, invalidations, checkedCalls, mismatches, quickTextures, metricCount };
+ struct alignas(64) Counts { std::atomic<uint64_t> values[metricCount]{}; };
+ static Counts s_counts[32];
+ static std::atomic<unsigned> s_nextCounterRow{0};
+ static std::atomic<uint64_t> s_nextLog{0};
+ 
+-static void Count(Metric metric) {
+-    thread_local const unsigned row = s_nextCounterRow.fetch_add(1, std::memory_order_relaxed);
+-    if (row < 31) {
+-        // One writer. The console can sample this row without a render-thread lock or interlocked increment.
+-        auto& value = s_counts[row].values[metric];
+-        value.store(value.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+-    } else {
+-        s_counts[31].values[metric].fetch_add(1, std::memory_order_relaxed);
+-    }
+-}
++static void Count(Metric metric);
++
+ 
+ static uint64_t Total(Metric metric) {
+     uint64_t sum = 0;
+@@ -134,6 +121,9 @@ struct ThreadMaterialState {
+     std::string materialName;
+     NameRef cachedName;
+     bool useCachedName = false, cachedEligible = false, cachedBase2 = false;
++    // Whether the material has a valid $basetexture2 is asked when a draw needs to know (SecondBase, the draw-cost
++    // patch): hasBaseTexture2 and cachedBase2 say nothing before that.
++    bool base2Asked = true, pinned = false;
+     const std::string& Name() const { return useCachedName && cachedName ? cachedName->text : materialName; }
+     bool hasFreshBind = false, freshEligible = false, freshBase2 = false;
+     const std::string& FreshName() const { return hasFreshBind ? materialName : Name(); }
+@@ -148,25 +138,70 @@ struct ThreadMaterialState {
+     IDirect3DTexture9* stage0Texture = nullptr;
+ };
+ 
+-thread_local ThreadMaterialState s_threadMaterialState;
+ std::atomic<uint64_t> s_materialStateGeneration{1};
+ 
+-static ThreadMaterialState& GetThreadMaterialState() {
+-    ThreadMaterialState& state = s_threadMaterialState;
++// What a thread keeps for its draws, in one block that is found with one read: the hooks run several times a draw.
++struct BindThread {
++    ThreadMaterialState state;
++    BindReader reader;
++    const unsigned row = s_nextCounterRow.fetch_add(1, std::memory_order_relaxed);
++};
++
++static BindThread& Thread() {
++    thread_local BindThread* current = nullptr;  // no initialiser to run, so no guard to read
++    if (!current) {
++        thread_local std::unique_ptr<BindThread> owner;
++        owner = std::make_unique<BindThread>();
++        current = owner.get();
++    }
++    return *current;
++}
++
++static void Refresh(BindReader& reader) {
++    const auto epoch = s_variantEpoch.load(std::memory_order_acquire);
++    if (reader.samplerEpoch != epoch) {
++        reader.base.shaders.clear();
++        reader.base2.shaders.clear();
++        reader.envmap.shaders.clear();
++        reader.unpinned.Clear();
++        reader.samplerEpoch = epoch;
++    }
++}
++
++static void Count(BindThread& thread, Metric metric) {
++    if (thread.row < 31) {
++        // One writer. The console can sample this row without a render-thread lock or interlocked increment.
++        auto& value = s_counts[thread.row].values[metric];
++        value.store(value.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
++    } else {
++        s_counts[31].values[metric].fetch_add(1, std::memory_order_relaxed);
++    }
++}
++
++static void Count(Metric metric) { Count(Thread(), metric); }
++
++static void Refresh(ThreadMaterialState& state) {
+     const uint64_t generation =
+         s_materialStateGeneration.load(std::memory_order_acquire);
+     if (state.generation != generation) {
+         state = ThreadMaterialState{};
+         state.generation = generation;
+     }
+-    return state;
++}
++
++// The thread's block, brought up to date with the tracker's epochs: once for each hook call.
++static BindThread& CurrentThread() {
++    BindThread& thread = Thread();
++    Refresh(thread.reader);
++    Refresh(thread.state);
++    return thread;
+ }
+ 
+ static void InvalidateThreadMaterialStates() {
+     s_materialStateGeneration.fetch_add(1, std::memory_order_acq_rel);
+     // Reset this caller immediately; other threads reset lazily the next time
+     // they enter a Bind/SetTexture hook.
+-    s_threadMaterialState = ThreadMaterialState{};
++    Thread().state = ThreadMaterialState{};
+ }
+ 
+ static std::string NormalizeTextureName(const char* name) {
+@@ -212,7 +247,15 @@ static NameRef InternName(const char* raw) {
+ // dictionary's "__vgui_texture_*") are deleted by their owners while the game runs, and a pinned reference kept them
+ // and their textures past that delete. They are never pipeline-eligible, so their facts follow from the name's text and
+ // the group: a per-thread table keyed by the object, that text and the group's answer serves them with no reference.
+-static const std::shared_ptr<const MaterialFacts>& ReadMaterial(IMaterial* material, bool* pinned = nullptr) {
++//
++// The facts are the reader's: they stay until this thread reads another material. A pinned material this thread has read
++// answers by its address alone (PinnedFacts::Recall): GetName and GetTextureGroupName each take the symbol table's lock.
++static const MaterialFacts& ReadMaterial(BindThread& thread, IMaterial* material, bool* pinned = nullptr) {
++    if (const auto* known = s_materials.Recall(thread.reader.materials, material)) {
++        if (pinned) *pinned = true;
++        Count(thread, materialHits);
++        return *known;
++    }
+     const char* name = material->GetName();
+     const char* group = material->GetTextureGroupName();
+     bool hit;
+@@ -221,59 +264,71 @@ static const std::shared_ptr<const MaterialFacts>& ReadMaterial(IMaterial* mater
+         vguiGroup, name && MaterialPipeline::MaterialFilter::IsNonSceneMaterialName(name));
+     if (pinned) *pinned = pin;
+     if (!pin) {
+-        const auto& facts = Reader().unpinned.Read(material, name, vguiGroup, [&] {
++        const auto& facts = thread.reader.unpinned.Read(material, name, vguiGroup, [&] {
+             auto normalized = InternName(name);
+             return MaterialFacts{normalized, !vguiGroup && !normalized->nonScene};
+         }, hit);
+-        Count(hit ? materialHits : materialMisses);
+-        return facts;
++        Count(thread, hit ? materialHits : materialMisses);
++        return *facts;
+     }
+-    const auto& facts = s_materials.Read(Reader().materials, material, name, group, [&] {
++    const auto& facts = s_materials.Read(thread.reader.materials, material, name, group, [&] {
+         auto normalized = InternName(name);
+         const bool vgui = group && std::strcmp(group, TEXTURE_GROUP_VGUI) == 0;
+         return MaterialFacts{normalized, !vgui && !normalized->nonScene};
+     }, hit);
+-    Count(hit ? materialHits : materialMisses);
+-    return facts;
++    Count(thread, hit ? materialHits : materialMisses);
++    return *facts;
+ }
+ 
+-static const std::shared_ptr<const TextureFacts>& ReadTexture(ITexture* texture) {
++static const TextureFacts& ReadTexture(BindThread& thread, ITexture* texture) {
++    if (const auto* known = s_textures.Recall(thread.reader.textures, texture)) {
++        Count(thread, textureHits);
++        return *known;
++    }
+     const char* name = texture->GetName();
+     bool hit;
+-    const auto& facts = s_textures.Read(Reader().textures, texture, name, nullptr, [name] {
++    const auto& facts = s_textures.Read(thread.reader.textures, texture, name, nullptr, [name] {
+         // Called under the texture table's mutex. A recycled object receives
+         // a new serial even when its name and every engine pointer are reused.
+         static uint64_t serial = 0;
+         return TextureFacts{name && _stricmp(name, "error") == 0, ++serial};
+     }, hit);
+-    Count(hit ? textureHits : textureMisses);
+-    return facts;
++    Count(thread, hit ? textureHits : textureMisses);
++    return *facts;
+ }
+ 
+-// The SDK's fast lookup caches a symbol/index token. It resolves against the
+-// current shader parameters on every call. Never retain an IMaterialVar*.
++// A sampler is found among the current shader parameters on every call. Never retain an IMaterialVar*.
+ struct Sampler { ITexture* texture = nullptr; uint64_t serial = 0; };
+ 
+-// Render-thread-vars: the fast lookup learns its token, and checks it, through FindVar, whose symbol search must not
+-// run beside the main thread's. Off the main thread the material's own parameter list answers instead.
+-static IMaterialVar* SamplerVar(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
+-    if (RenderThreadVars::OnMainThread()) return lookup.Find(material, name);
+-    return RenderThreadVars::Walk(material, name, RenderThreadVars::ThreadSymbols());
++// Render-thread-vars: FindVar's symbol search must not run beside the main thread's. The material's own parameter list
++// answers what FindVar would, on any thread (the draw-cost patch: on the main thread too, where the search for a name
++// the material does not have goes through the whole list). Without a list FindVar makes one, on the main thread alone:
++// for a material that is not precached, and for a part of a material page, precached itself, whose page is not.
++static IMaterialVar* SamplerVar(IMaterial* material, NamedSampler& sampler) {
++    if (RenderThreadVars::OnMainThread() && (!material->IsPrecached() || material->ShaderParamCount() <= 0)) {
++        bool found = false;
++        IMaterialVar* variable = material->FindVar(sampler.name.c_str(), &found, false);
++        return found ? variable : nullptr;
++    }
++    return RenderThreadVars::Walk(material, sampler,
++        [](const char* shader, const char* wanted, IMaterialVar** params, int count) {
++            return s_shaders.Of(shader, wanted, params, count);
++        });
+ }
+ 
+-static Sampler LiveSampler(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
+-    IMaterialVar* variable = SamplerVar(material, name, lookup);
++static Sampler LiveSampler(BindThread& thread, IMaterial* material, NamedSampler& sampler) {
++    IMaterialVar* variable = SamplerVar(material, sampler);
+     if (!variable) return {};
+     ITexture* texture = variable->GetTextureValue();
+     if (!texture || texture->IsError()) return {};
+-    const auto& facts = ReadTexture(texture);
+-    return facts->errorName ? Sampler{} : Sampler{texture, facts->serial};
++    const auto facts = ReadTexture(thread, texture);
++    return facts.errorName ? Sampler{} : Sampler{texture, facts.serial};
+ }
+ 
+ // LiveSampler's answer without pinning the texture, for a material that is not pinned (F1): its textures belong to the
+ // same owner.
+-static bool HasLiveTexture(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
+-    IMaterialVar* variable = SamplerVar(material, name, lookup);
++static bool HasLiveTexture(IMaterial* material, NamedSampler& sampler) {
++    IMaterialVar* variable = SamplerVar(material, sampler);
+     if (!variable) return false;
+     ITexture* texture = variable->GetTextureValue();
+     if (!texture || texture->IsError()) return false;
+@@ -281,16 +336,30 @@ static bool HasLiveTexture(IMaterial* material, const char* name, BindDecisionCa
+     return !(textureName && _stricmp(textureName, "error") == 0);
+ }
+ 
+-static Sampler ExpectedSampler(IMaterial* material, DWORD stage) {
++static Sampler ExpectedSampler(BindThread& thread, IMaterial* material, DWORD stage) {
+     if (!material) return {};
+-    auto& reader = Reader();
+-    if (stage == 1) return LiveSampler(material, "$basetexture2", reader.base2);
++    if (stage == 1) return LiveSampler(thread, material, thread.reader.base2);
+     if (material->InMaterialPage()) {
+         if (auto* page = material->GetMaterialPage()) material = page;
+     }
+-    const auto base = LiveSampler(material, "$basetexture", reader.base);
++    const auto base = LiveSampler(thread, material, thread.reader.base);
+     if (base.texture) return base;
+-    return LiveSampler(material, "$envmap", reader.envmap);
++    return LiveSampler(thread, material, thread.reader.envmap);
++}
++
++// Whether the bound material has a valid $basetexture2. It was looked up at every bind; it matters to a texture on
++// stage 1 and to a detail stage that is not known yet, so it is looked up then, once for a bind (the draw-cost patch).
++// The texture and its error state are the live ones, after the bind's proxies have run instead of before.
++static bool SecondBase(BindThread& thread, ThreadMaterialState& state) {
++    if (!state.base2Asked) {
++        IMaterial* material = state.material;
++        auto& base2 = thread.reader.base2;
++        const bool present = material && (state.pinned ? LiveSampler(thread, material, base2).texture != nullptr
++                                                       : HasLiveTexture(material, base2));
++        state.base2Asked = true;
++        state.cachedBase2 = state.hasBaseTexture2 = present;
++    }
++    return state.hasBaseTexture2;
+ }
+ 
+ static bool IsMaterialPageAlias(
+@@ -366,11 +435,12 @@ void BindControlChanged(IConVar* var, const char*, float) {
+ void BindStats(const CCommand&) {
+     Msg("[D3D9TextureTracker] bind cache %d check %d; material hits %llu misses %llu; "
+         "source texture hits %llu misses %llu; repeat hits %llu misses %llu; "
+-        "lock skips %llu invalidations %llu pin evictions %llu checked %llu mismatches %llu\n",
++        "lock skips %llu invalidations %llu pin evictions %llu checked %llu mismatches %llu; "
++        "repeated draws' textures %llu\n",
+         int(s_cacheOn.load()), int(s_checkOn.load()), Total(materialHits), Total(materialMisses),
+         Total(textureHits), Total(textureMisses), Total(repeatHits),
+         Total(repeatMisses), Total(skipped), Total(invalidations), s_materials.Evictions() + s_textures.Evictions(),
+-        Total(checkedCalls), Total(mismatches));
++        Total(checkedCalls), Total(mismatches), Total(quickTextures));
+ }
+ }
+ 
+@@ -495,6 +565,7 @@ bool D3D9TextureTracker::Initialize(IDirect3DDevice9Ex* pDevice) {
+     }
+ 
+     m_pDevice = pDevice;
++    if (materials) s_shaders.Read<IShader>(*materials);
+ 
+     // Hook SetTexture (vtable index 65 for IDirect3DDevice9)
+     // SetTexture is method #65 in the IDirect3DDevice9 vtable
+@@ -672,7 +743,8 @@ static void FreshMaterial(ThreadMaterialState& state, IMaterial* pMaterial) {
+ }
+ 
+ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+-    ThreadMaterialState& state = GetThreadMaterialState();
++    BindThread& thread = CurrentThread();
++    ThreadMaterialState& state = thread.state;
+     state.material = pMaterial;
+     state.bindPending = pMaterial != nullptr;
+     // Reset per-draw-call state so the previous material's Stage 0 texture
+@@ -680,6 +752,7 @@ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+     state.stage0Texture = nullptr;
+     state.detailStage = 0;
+     state.hasBaseTexture2 = false;
++    state.base2Asked = true;
+     state.pipelineEligible = false;
+     state.hasFreshBind = false;
+     
+@@ -692,33 +765,31 @@ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+         return;
+     }
+ 
+-    NameRef name;
+-    bool eligible = false, hasBase2 = false;
+-    if (pMaterial && !pMaterial->IsPrecached()) {
+-        // FindVar may initialize shader parameters during the bind immediately
+-        // following a reload. Preserve the original name/sampler/group order.
+-        FreshMaterial(state, pMaterial);
+-        name = InternName(state.materialName.c_str());
+-        eligible = state.pipelineEligible;
+-        hasBase2 = state.hasBaseTexture2;
+-    } else if (pMaterial) {
+-        bool pinned = true;
+-        const auto& facts = ReadMaterial(pMaterial, &pinned);
+-        name = facts->name;
+-        eligible = facts->eligible;
+-        hasBase2 = pinned ? LiveSampler(pMaterial, "$basetexture2", Reader().base2).texture != nullptr
+-                          : HasLiveTexture(pMaterial, "$basetexture2", Reader().base2);
+-    }
++    const MaterialFacts none{};
++    bool pinned = false;
++    const MaterialFacts& facts = pMaterial ? ReadMaterial(thread, pMaterial, &pinned) : none;
++    const bool eligible = facts.eligible;
++    if (state.cachedName != facts.name) state.cachedName = facts.name;  // most binds repeat: no reference counted then
++    state.cachedEligible = eligible;
++    state.cachedBase2 = false;
++    state.pinned = pinned;
++    state.useCachedName = use;
+     if (check) {
++        // Both answers now. A material that is not precached yet gets its parameters from FindVar here, on the main
++        // thread, as the engine's Bind would give them next.
++        const NameRef name = state.cachedName;
+         FreshMaterial(state, pMaterial);
+         state.hasFreshBind = true;
+         state.freshEligible = state.pipelineEligible;
+         state.freshBase2 = state.hasBaseTexture2;
++        state.base2Asked = false;
++        const bool hasBase2 = SecondBase(thread, state);
++        state.hasBaseTexture2 = state.freshBase2;
+         const char* difference = nullptr;
+         bool prediction = false;
+         if (eligible != state.pipelineEligible) {
+             difference = "pipeline eligibility"; prediction = eligible;
+-        } else if (hasBase2 != state.hasBaseTexture2) {
++        } else if (hasBase2 != state.freshBase2) {
+             difference = "$basetexture2 presence"; prediction = hasBase2;
+         } else if (name && name->displacement != IsDisplacement(state.materialName)) {
+             difference = "displacement debug filter"; prediction = name->displacement;
+@@ -727,15 +798,13 @@ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+             Checked("Bind", state.materialName.c_str(), "normalized name", name->text.c_str(), state.materialName.c_str());
+         else
+             Checked("Bind", state.materialName.c_str(), difference, prediction ? "yes" : "no", prediction ? "no" : "yes");
++        if (!use) return;
++        state.hasBaseTexture2 = hasBase2;
++    } else {
++        state.base2Asked = pMaterial == nullptr;
+     }
+-    state.cachedName = std::move(name);
+-    state.cachedEligible = eligible;
+-    state.cachedBase2 = hasBase2;
+-    state.useCachedName = use;
+-    if (!use) return;
+     if (!state.cachedName) state.materialName.clear();
+     state.pipelineEligible = eligible;
+-    state.hasBaseTexture2 = hasBase2;
+ }
+ 
+ IDirect3DTexture9* D3D9TextureTracker::GetTextureForMaterial(const char* materialName) {
+@@ -1152,6 +1221,45 @@ D3D9TextureTracker::MaterialHashStats D3D9TextureTracker::GetMaterialHashStats()
+     return stats;
+ }
+ 
++// A draw the tracker has seen before, in a few reads (the draw-cost patch). True: ObserveTexture would change nothing but
++// this thread's draw state, and what it would write there is written. It looks at what ObserveTexture looks at: the
++// material the engine has current, the texture that material's sampler holds now, that texture's error state and size,
++// and the tracker's epoch. What it cannot settle, a new texture, a conflict, a detail stage, it leaves to ObserveTexture.
++static bool RepeatedTexture(BindThread& thread, ThreadMaterialState& state, DWORD stage, IDirect3DBaseTexture9* texture) {
++    if (!texture || stage > 2) return true;
++    if (!state.useCachedName || !state.cachedName || state.cachedName->text.empty()) return false;
++    if (stage == 0) {
++        IMatRenderContext* context = materials ? materials->GetRenderContext() : nullptr;
++        IMaterial* current = context ? context->GetCurrentMaterial() : nullptr;
++        const MaterialFacts* facts = current ? s_materials.Recall(thread.reader.materials, current) : nullptr;
++        if (!facts || facts->name != state.cachedName) return false;
++        state.material = current;
++        state.bindPending = false;
++    } else if (g_remix && BindDecisionCache::LiveDetail(stage, state.detailStage, texture == state.stage0Texture)) {
++        return false;
++    }
++    if (!state.cachedEligible || stage == 2 || (stage == 1 && !SecondBase(thread, state))) return true;
++
++    const uint64_t epoch = s_variantEpoch.load(std::memory_order_acquire);
++    const auto* accepted = thread.reader.accepted.Find(epoch, texture, stage, state.cachedName.get());
++    if (!accepted) return false;
++    // Engine calls can come back into these hooks: nothing of the table is held over them.
++    const uint64_t source = accepted->source;
++    const int detail = accepted->detail;
++    const unsigned width = accepted->width, height = accepted->height;
++    const auto expected = ExpectedSampler(thread, state.material, stage);
++    if (!expected.texture || expected.serial != source ||
++        !BindDecisionCache::DimensionsMatch(width, height,
++            expected.texture->GetActualWidth(), expected.texture->GetActualHeight()) ||
++        epoch != s_variantEpoch.load(std::memory_order_acquire))
++        return false;
++    if (stage == 0) {
++        state.stage0Texture = static_cast<IDirect3DTexture9*>(texture);
++        state.detailStage = detail;
++    }
++    return true;
++}
++
+ // Hooked SetTexture function
+ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+     IDirect3DDevice9* pDevice,
+@@ -1159,7 +1267,60 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+     IDirect3DBaseTexture9* pTexture)
+ {
+     D3D9TextureTracker& tracker = Instance();
+-    ThreadMaterialState& drawState = GetThreadMaterialState();
++    BindThread& thread = CurrentThread();
++    if (s_cacheOn.load(std::memory_order_acquire) && !s_checkOn.load(std::memory_order_relaxed) &&
++        !tracker.m_enableDebugOutput &&
++        RepeatedTexture(thread, thread.state, Stage, pTexture)) {
++        Count(thread, quickTextures);
++    } else {
++        tracker.ObserveTexture(Stage, pTexture);
++    }
++
++    // Periodically check if the render context changed and re-hook Bind if needed.
++    // This fixes the case where the initial vtable hook was applied to a different
++    // IMatRenderContext instance than the one used during actual rendering.
++    static int setTextureCallCount = 0;
++    setTextureCallCount++;
++    if (setTextureCallCount % 500 == 1) {
++        tracker.EnsureBindHook();
++    }
++
++    // Periodically retry pending categorizations
++    // We do this here because SetTexture is called frequently during rendering
++    // This ensures categories are applied when texture hashes become available
++    // NOTE: Reduced from 500 to 100 calls for more aggressive retry, especially
++    // for particle effects that may have many texture variants with delayed hashing
++    if (setTextureCallCount % 100 == 0) {
++        // Resolve textures whose hash was 0 at first discovery — must run before
++        // the pipeline retry so that the correct hash reaches DetectAndApply.
++        if (!tracker.m_pendingHashResolution.empty()) {
++            tracker.RetryPendingHashResolution();
++        }
++
++        // Retry AutoCategorisation pending queue (from pipeline processing)
++        MaterialPipeline::AutoCategorisation::RetryPendingCategories();
++        
++        // Also retry tracker's own pending queue (legacy path)
++        if (!tracker.m_pendingCategories.empty()) {
++            tracker.RetryPendingCategories();
++        }
++    }
++
++    // Call original function
++    if (tracker.m_pOriginalSetTexture) {
++        return tracker.m_pOriginalSetTexture(pDevice, Stage, pTexture);
++    }
++
++    return D3D_OK;
++}
++
++// Everything the tracker does with a texture the renderer sets.
++void D3D9TextureTracker::ObserveTexture(DWORD Stage, IDirect3DBaseTexture9* pTexture)
++{
++    D3D9TextureTracker& tracker = *this;
++    BindThread& thread = CurrentThread();
++    BindReader& reader = thread.reader;
++    ThreadMaterialState& drawState = thread.state;
+     bool materialIdentityConflict = false;
+     uint64_t hashToReconcile = 0;
+ 
+@@ -1171,6 +1332,14 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+     const char* freshValue = "";
+     bool freshConflict = false;
+ 
++    // The self-check of the repeated draws: what they would have been let off with, on a copy of the draw's state.
++    ThreadMaterialState predicted;
++    bool repeated = false, rebound = false;
++    if (use && check) {
++        predicted = drawState;
++        repeated = RepeatedTexture(thread, predicted, Stage, pTexture);
++    }
++
+     // Compare logical names, including differently spelled names on different
+     // objects. A Bind of a subrect may legitimately query its parent atlas.
+     enum class Identity { Confirm, KeepSubrect, Rebind, Conflict };
+@@ -1188,14 +1357,14 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+             };
+             Identity cached = Identity::Confirm, reference = Identity::Confirm;
+             if (memo) {
+-                queried = ReadMaterial(current)->name;
++                queried = ReadMaterial(thread, current).name;
+                 const bool disagree = drawState.cachedName
+                     ? !drawState.cachedName->text.empty() && drawState.cachedName != queried
+                     : !drawState.materialName.empty() && drawState.materialName != queried->text;
+                 IMaterial* page = nullptr;
+                 if (drawState.bindPending && disagree && drawState.material && drawState.material->InMaterialPage())
+                     page = drawState.material->GetMaterialPage();
+-                cached = choose(disagree, page && ReadMaterial(page)->name == queried);
++                cached = choose(disagree, page && ReadMaterial(thread, page).name == queried);
+             }
+             if (!use || check) {
+                 fresh = NormalizeTextureName(raw);
+@@ -1219,6 +1388,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     drawState.Name().c_str(), use ? queried->text.c_str() : fresh.c_str(), pTexture);
+             }
+             if (materialIdentityConflict || identity == Identity::Rebind) {
++                rebound = true;
+                 tracker.SetCurrentMaterial(current);
+             } else if (identity == Identity::Confirm) {
+                 drawState.material = current;
+@@ -1237,7 +1407,9 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+         if (check) compareLock.lock();
+         observationEpoch = s_variantEpoch.load(std::memory_order_acquire);
+         const bool eligible = drawState.cachedName ? drawState.cachedEligible : drawState.pipelineEligible;
+-        const bool base2 = drawState.cachedName ? drawState.cachedBase2 : drawState.hasBaseTexture2;
++        if (Stage == 1 && eligible) SecondBase(thread, drawState);
++        const bool base2 = Stage == 1 && eligible &&
++            (drawState.cachedName ? drawState.cachedBase2 : drawState.hasBaseTexture2);
+         const auto& memoName = drawState.cachedName ? drawState.cachedName->text : drawState.Name();
+         const bool track = eligible && (Stage == 0 || (Stage == 1 && base2));
+         const bool possibleDetail = pTexture && g_remix && BindDecisionCache::LiveDetail(
+@@ -1250,12 +1422,12 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+         if (track && !materialIdentityConflict && texture && !memoName.empty()) {
+             plan.variant = Variant::Miss;
+             const auto* accepted = drawState.cachedName
+-                ? Reader().accepted.Find(observationEpoch, texture, Stage, drawState.cachedName.get()) : nullptr;
++                ? reader.accepted.Find(observationEpoch, texture, Stage, drawState.cachedName.get()) : nullptr;
+             if (accepted) {
+                 // SDK calls can enter hooks again. Do not borrow a table node across them.
+                 const auto serial = accepted->source;
+                 const int detail = accepted->detail;
+-                const auto expected = ExpectedSampler(drawState.material, Stage);
++                const auto expected = ExpectedSampler(thread, drawState.material, Stage);
+                 D3DSURFACE_DESC desc{};
+                 if (expected.texture && expected.serial == serial &&
+                     SUCCEEDED(texture->GetLevelDesc(0, &desc)) &&
+@@ -1288,6 +1460,15 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                 if (detail == tracker.m_detailTextureCache.end()) return {Variant::Repair};
+                 return {Variant::Known, detail->second};
+             };
++            // The presence is asked at the draw now, not at the bind: a proxy that gives or takes it in between would
++            // move the texture's discovery by one draw.
++            ITexture* late = nullptr;
++            if (!difference && Stage == 1 && eligible && drawState.hasFreshBind && drawState.material &&
++                GetMaterialTexture(drawState.material, "$basetexture2", &late) != drawState.freshBase2) {
++                difference = "$basetexture2 changed during the bind";
++                cachedValue = drawState.freshBase2 ? "gone" : "there";
++                freshValue = drawState.freshBase2 ? "there" : "gone";
++            }
+             const bool freshEligible = drawState.hasFreshBind ? drawState.freshEligible : eligible;
+             const bool freshBase2 = drawState.hasFreshBind ? drawState.freshBase2 : base2;
+             const Plan actual = plan.variant == Variant::Miss
+@@ -1315,6 +1496,18 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                 cachedValue = (stageZero ? rememberZero : liveDetail) ? "yes" : "no";
+                 freshValue = (stageZero ? referenceZero : referenceDetail) ? "yes" : "no";
+             }
++            if (repeated && !difference) {
++                // Left out of the full path: then the full path did nothing but this to the draw's state.
++                const bool idle = !liveDetail && !rebound &&
++                    (plan.variant == Variant::None || plan.variant == Variant::Known);
++                const int detail = Stage == 0 && plan.variant == Variant::Known ? plan.detail : drawState.detailStage;
++                if (!idle || predicted.material != drawState.material || predicted.detailStage != detail ||
++                    predicted.stage0Texture != (rememberZero ? texture : drawState.stage0Texture)) {
++                    difference = "a repeated draw left to the short path";
++                    cachedValue = "nothing to do";
++                    freshValue = idle ? "another draw state" : "work";
++                }
++            }
+             Checked("SetTexture", drawState.FreshName().c_str(), difference, cachedValue, freshValue);
+         }
+         skipLockedBody = use && !tracker.m_enableDebugOutput && !liveDetail &&
+@@ -1365,7 +1558,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+         // texture, or another shader input and must never inherit Stage 0's category.
+         const bool shouldTrackMaterialTexture =
+             drawState.pipelineEligible &&
+-            (Stage == 0 || (Stage == 1 && drawState.hasBaseTexture2));
++            (Stage == 0 || (Stage == 1 && SecondBase(thread, drawState)));
+ 
+         // Remember every Stage 0 pointer, including rejected auxiliary passes.
+         // A following Stage 1 bind of the same pointer is the signal used to
+@@ -1446,7 +1639,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                                 !pBumpVar->GetTextureValue()->IsError();
+ 
+                                             detailStage =
+-                                                (hasBump || drawState.hasBaseTexture2) ? 3 : 2;
++                                                (hasBump || SecondBase(thread, drawState)) ? 3 : 2;
+                                         }
+                                     } else {
+                                         detailStage = 2; // safe default
+@@ -1475,8 +1668,11 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     BindDecisionCache::Accepted<BindName> observation;
+                     if (memo && verified && observationEpoch == s_variantEpoch.load(std::memory_order_acquire)) {
+                         auto name = drawState.useCachedName && drawState.cachedName ? drawState.cachedName : InternName(drawState.Name().c_str());
+-                        observation = {observationEpoch, p2DTexture, Stage, std::move(name),
+-                                       ReadTexture(verified)->serial, Stage == 0 ? drawState.detailStage : 0};
++                        D3DSURFACE_DESC size{};
++                        if (SUCCEEDED(p2DTexture->GetLevelDesc(0, &size)))
++                            observation = {observationEpoch, p2DTexture, Stage, std::move(name),
++                                           ReadTexture(thread, verified).serial, Stage == 0 ? drawState.detailStage : 0,
++                                           size.Width, size.Height};
+                     }
+ 
+                     // Only log when we discover a NEW variant
+@@ -1669,7 +1865,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         }
+                     }
+                     if (observation.source && observationEpoch == s_variantEpoch.load(std::memory_order_acquire))
+-                        Reader().accepted.Remember(std::move(observation));
++                        reader.accepted.Remember(std::move(observation));
+                 } else {
+                     // DEBUG: Log textures that are set without a material name
+                     if (drawState.Name().empty() &&
+@@ -1829,43 +2025,6 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+         MaterialPipeline::AutoCategorisation::ReconcileHashCategories(
+             hashToReconcile);
+     }
+-
+-    // Periodically check if the render context changed and re-hook Bind if needed.
+-    // This fixes the case where the initial vtable hook was applied to a different
+-    // IMatRenderContext instance than the one used during actual rendering.
+-    static int setTextureCallCount = 0;
+-    setTextureCallCount++;
+-    if (setTextureCallCount % 500 == 1) {
+-        tracker.EnsureBindHook();
+-    }
+-
+-    // Periodically retry pending categorizations
+-    // We do this here because SetTexture is called frequently during rendering
+-    // This ensures categories are applied when texture hashes become available
+-    // NOTE: Reduced from 500 to 100 calls for more aggressive retry, especially
+-    // for particle effects that may have many texture variants with delayed hashing
+-    if (setTextureCallCount % 100 == 0) {
+-        // Resolve textures whose hash was 0 at first discovery — must run before
+-        // the pipeline retry so that the correct hash reaches DetectAndApply.
+-        if (!tracker.m_pendingHashResolution.empty()) {
+-            tracker.RetryPendingHashResolution();
+-        }
+-
+-        // Retry AutoCategorisation pending queue (from pipeline processing)
+-        MaterialPipeline::AutoCategorisation::RetryPendingCategories();
+-        
+-        // Also retry tracker's own pending queue (legacy path)
+-        if (!tracker.m_pendingCategories.empty()) {
+-            tracker.RetryPendingCategories();
+-        }
+-    }
+-
+-    // Call original function
+-    if (tracker.m_pOriginalSetTexture) {
+-        return tracker.m_pOriginalSetTexture(pDevice, Stage, pTexture);
+-    }
+-
+-    return D3D_OK;
+ }
+ 
+ // Hooked Bind function
+@@ -1878,7 +2037,7 @@ void D3D9TextureTracker::Hook_Bind(IMatRenderContext* pContext, IMaterial* pMate
+     if (tracker.m_enableDebugOutput && pMaterial) {
+         const char* name = pMaterial->GetName();
+         if (name) {
+-            const auto& state = GetThreadMaterialState();
++            const auto& state = CurrentThread().state;
+             bool displacement;
+             if (state.useCachedName && state.cachedName) {
+                 displacement = state.cachedName->displacement;
+diff --git a/source/d3d9_texture_tracker.h b/source/d3d9_texture_tracker.h
+index 33785d464962e89af5feeda1204169a4107516ef..d67a0b74b35deadeafa7a5da7145fd1b1351ee3e 100644
+--- a/source/d3d9_texture_tracker.h
++++ b/source/d3d9_texture_tracker.h
+@@ -259,6 +259,9 @@ private:
+         IMaterial* pMaterial,
+         void* proxyData);
+ 
++    // What Hook_SetTexture does with a texture that is not a repeated draw's.
++    void ObserveTexture(DWORD Stage, IDirect3DBaseTexture9* pTexture);
++
+     // Re-hook Bind if the render context instance has changed
+     void EnsureBindHook();
+ 
+diff --git a/source/render_thread_vars.h b/source/render_thread_vars.h
+index 09c8cfca5b641f9bbcc17c71d39c352aea7d92bb..e5de655941104aaf5b6d52f6447533e36edcfb9b 100644
+--- a/source/render_thread_vars.h
++++ b/source/render_thread_vars.h
+@@ -15,13 +15,24 @@
+ // A material that is not precached yet has no variables there: reading one's texture (GetTextureValue precaches its
+ // material) would run the engine's precache, whose own FindVar calls search, on this thread. The engine precaches it
+ // in its Bind, as it does without the fixes.
++//
++// The twenty-ninth patch (draw-cost): the walk runs for every draw, so it looks first where the name was last found,
++// it compares a parameter's text once per symbol, and it passes over the parameters the material's shader declares
++// when the name is not one of them (Declared). A name no material of the map has ($basetexture2 on a map without
++// blended displacements) was compared with the text of every parameter, a hundred and more, at every bind; each
++// GetName() takes the symbol table's lock.
+ #include <atomic>
++#include <cstddef>
++#include <cstdint>
+ #include <string>
+ #include <thread>
+ #include <type_traits>
++#include <unordered_map>
++#include <vector>
+ 
+ namespace RenderThreadVars {
+ 
++
+ inline std::atomic<std::thread::id>& MainThread() {
+     static std::atomic<std::thread::id> id{};
+     return id;
+@@ -46,11 +57,46 @@ inline bool SameName(const char* actual, const char* wanted) {
+     return *actual == *wanted;
+ }
+ 
++// Symbols that are not the name looked for. A symbol stands for one name for as long as the engine runs: its table only
++// grows, so what was once compared as text stays compared.
++class OtherSymbols {
++    std::vector<std::uint64_t> words;
++
++public:
++    bool Has(int symbol) const {
++        const auto word = static_cast<std::size_t>(symbol) >> 6;
++        return symbol >= 0 && word < words.size() && ((words[word] >> (symbol & 63)) & 1) != 0;
++    }
++    void Add(int symbol) {
++        if (symbol < 0 || symbol > 0xFFFF) return;  // MaterialVarSym_t has 16 bits
++        const auto word = static_cast<std::size_t>(symbol) >> 6;
++        if (word >= words.size()) words.resize(word + 1);
++        words[word] |= std::uint64_t{1} << (symbol & 63);
++    }
++};
++
++// What a shader declares itself. CMaterial makes a material's parameter list in one go, and makes a new one when the
++// material is loaded again or gets another shader: first the shader's own parameters, all of them and in the shader's
++// order (GetParamName), then what the material's file adds. A name the shader does not declare can only be among the
++// latter, a handful. The shader is known by the address of the name it returns, a constant in its DLL.
++struct Declared {
++    const char* shader = nullptr;
++    int count = 0;   // its own parameters; 0: not known, search the whole list
++    int place = -1;  // where it declares the wanted name; -1: it does not
++    int last = -1;   // the symbol of its last own parameter, looked at again in each list
++};
++
+ // The symbols a thread has seen, by the names it asked for. Symbols are never removed from the engine's table, so
+ // one learned stays right for the session.
+ struct Symbols {
+     static constexpr int Limit = 64;
+-    struct Entry { std::string name; int symbol = -1; };
++    struct Entry {
++        std::string name;
++        int symbol = -1;
++        int place = 0;  // where the last material that has the name keeps it: a hint, its symbol is read there each time
++        OtherSymbols others;
++        std::vector<Declared> shaders;
++    };
+     Entry entries[Limit];
+     int count = 0;
+ 
+@@ -69,30 +115,134 @@ inline Symbols& ThreadSymbols() {
+     return symbols;
+ }
+ 
+-// The material's own parameter with this name, or null. Never calls FindVar, FindVarFast or the symbol table.
+-template<class Material>
+-auto Walk(Material* material, const char* name, Symbols& symbols)
++// For a caller that does not know the engine's shaders: the whole list is searched.
++struct NoShaders {
++    template<class Var>
++    Declared operator()(const char* shader, const char*, Var**, int) const { return {shader}; }
++};
++
++// What the engine's shaders declare, read once on the game's main thread and never changed after that: the engine's own
++// list of shaders is not read on another thread. A shader that comes later is not in it: its materials are searched whole.
++class ShaderTable {
++    struct Entry { int count; std::uint64_t names; };
++    std::unordered_map<const char*, Entry> shaders;  // by the address of the name a shader returns
++
++    // All names in one number, whatever their case.
++    static void Add(std::uint64_t& names, const char* name) {
++        for (; *name; ++name) {
++            const char c = *name >= 'A' && *name <= 'Z' ? static_cast<char>(*name - 'A' + 'a') : *name;
++            names = (names ^ static_cast<unsigned char>(c)) * 1099511628211ull;
++        }
++        names = (names ^ 0xFF) * 1099511628211ull;
++    }
++
++public:
++    template<class Shader, class MaterialSystem>
++    void Read(const MaterialSystem& system) {
++        shaders.clear();
++        std::vector<Shader*> all(4096);
++        const int total = system.GetShaders(0, static_cast<int>(all.size()), all.data());
++        for (int i = 0; i < total && i < static_cast<int>(all.size()); ++i) {
++            const char* shader = all[i] ? all[i]->GetName() : nullptr;
++            const int count = shader ? all[i]->GetNumParams() : 0;
++            if (count <= 0) continue;
++            Entry entry{count, 0};
++            for (int place = 0; place < count; ++place) {
++                const char* name = all[i]->GetParamName(place);
++                Add(entry.names, name ? name : "");
++            }
++            shaders[shader] = entry;
++        }
++    }
++
++    // What the shader with this name declares, once a material of it has shown a list that begins with exactly that;
++    // otherwise nothing is claimed.
++    template<class Var>
++    Declared Of(const char* shader, const char* wanted, Var** params, int count) const {
++        Declared none{shader}, found{shader};
++        const auto known = shaders.find(shader);
++        if (known == shaders.end() || known->second.count > count) return none;
++        std::uint64_t names = 0;
++        for (int place = 0; place < known->second.count; ++place) {
++            const char* name = params[place] ? params[place]->GetName() : nullptr;
++            if (!name) return none;
++            Add(names, name);
++            if (found.place < 0 && SameName(name, wanted)) found.place = place;
++        }
++        if (names != known->second.names) return none;
++        found.count = known->second.count;
++        found.last = params[found.count - 1]->GetNameAsSymbol();
++        return found;
++    }
++};
++
++// The material's own parameter with this name, or null. Never calls FindVar, FindVarFast or the symbol table's search.
++template<class Material, class Shaders = NoShaders>
++auto Walk(Material* material, Symbols::Entry& wanted, const Shaders& shaders = {})
+     -> std::remove_reference_t<decltype(material->GetShaderParams()[0])> {
+-    if (!material || !name || !material->IsPrecached()) return nullptr;
++    if (!material || !material->IsPrecached()) return nullptr;
+     const int count = material->ShaderParamCount();
+     auto** params = material->GetShaderParams();
+     if (!params || count <= 0) return nullptr;
+-    Symbols::Entry* known = symbols.For(name);
+-    if (known && known->symbol >= 0) {
+-        for (int i = 0; i < count; ++i) {
+-            if (params[i] && params[i]->GetNameAsSymbol() == known->symbol) return params[i];
++    // A material names a parameter once, so one with the wanted symbol is the one a search finds.
++    if (wanted.symbol >= 0 && wanted.place < count) {
++        auto* likely = params[wanted.place];
++        if (likely && likely->GetNameAsSymbol() == wanted.symbol) return likely;
++    }
++    int from = 0;
++    if constexpr (!std::is_same_v<Shaders, NoShaders>) {
++        const char* shader = material->GetShaderName();
++        const Declared* own = nullptr;
++        for (const auto& known : wanted.shaders) {
++            if (known.shader == shader) { own = &known; break; }
++        }
++        if (!own && wanted.shaders.size() < 64) {
++            wanted.shaders.push_back(shaders(shader, wanted.name.c_str(), params, count));
++            own = &wanted.shaders.back();
++        }
++        if (own && own->count > 0 && own->count <= count && params[own->count - 1] &&
++            params[own->count - 1]->GetNameAsSymbol() == own->last) {
++            if (own->place < 0) {
++                from = own->count;
++            } else if (auto* declared = params[own->place]; declared && wanted.symbol >= 0 &&
++                       declared->GetNameAsSymbol() == wanted.symbol) {
++                return declared;
++            }
++        }
++    }
++    if (wanted.symbol >= 0) {
++        for (int i = from; i < count; ++i) {
++            if (params[i] && params[i]->GetNameAsSymbol() == wanted.symbol) {
++                wanted.place = i;
++                return params[i];
++            }
+         }
+         return nullptr;
+     }
+-    for (int i = 0; i < count; ++i) {
+-        if (params[i] && SameName(params[i]->GetName(), name)) {
+-            if (known) known->symbol = params[i]->GetNameAsSymbol();
++    for (int i = from; i < count; ++i) {
++        if (!params[i]) continue;
++        const int symbol = params[i]->GetNameAsSymbol();
++        if (wanted.others.Has(symbol)) continue;
++        if (SameName(params[i]->GetName(), wanted.name.c_str())) {
++            wanted.symbol = symbol;
++            wanted.place = i;
+             return params[i];
+         }
++        wanted.others.Add(symbol);
+     }
+     return nullptr;
+ }
+ 
++template<class Material>
++auto Walk(Material* material, const char* name, Symbols& symbols)
++    -> std::remove_reference_t<decltype(material->GetShaderParams()[0])> {
++    if (!material || !name) return nullptr;
++    if (auto* known = symbols.For(name)) return Walk(material, *known);
++    Symbols::Entry once;
++    once.name = name;
++    return Walk(material, once);
++}
++
+ // FindVar(name, found, false) on the main thread; the parameter walk elsewhere, null when the material has none.
+ template<class Material>
+ auto FindVar(Material* material, const char* name, bool* found) -> decltype(material->FindVar(name, found, false)) {
+diff --git a/tests/bind_decision_cache_test.cpp b/tests/bind_decision_cache_test.cpp
+index 270573a089277c35bfac5889911524debcda70df..a4281bb869abef39178c54dce5296b15d42a6ad1 100644
+--- a/tests/bind_decision_cache_test.cpp
++++ b/tests/bind_decision_cache_test.cpp
+@@ -1,9 +1,12 @@
+ #include "../source/bind_decision_cache.h"
+ #include <cassert>
+ #include <cstdio>
++#include <memory>
+ #include <new>
++#include <set>
+ #include <string>
+ #include <thread>
++#include <vector>
+ 
+ using namespace BindDecisionCache;
+ 
+@@ -15,7 +18,146 @@ struct Resource {
+     void DecrementReferenceCount() { assert(references > 0); --references; }
+ };
+ 
++// The twenty-ninth patch (draw-cost): a retained object is known by its address alone, for exactly as long as it is held.
++static void Recalled() {
++    PinnedFacts<Resource, std::string, 2> table;
++    decltype(table)::Reader first{}, second{};
++    bool hit;
++    int builds = 0;
++    const auto read = [&](auto& reader, Resource* item, const char* group = nullptr) {
++        return table.Read(reader, item, item->name, group, [&] { ++builds; return std::string(item->name); }, hit);
++    };
++    alignas(Resource) unsigned char storage[sizeof(Resource)];
++    auto* live = new (storage) Resource{0, 1, "world/brick"};
++    Resource other{0, 2, "world/floor"}, third{0, 3, "world/roof"};
++    assert(!table.Recall(first, live));                       // never read
++    const auto facts = read(first, live);
++    assert(table.Recall(first, live) == facts.get());         // the very facts, no name asked for
++    assert(!table.Recall(second, live));                      // another thread reads for itself
++    assert(read(second, live) == facts && table.Recall(second, live) == facts.get() && builds == 1);
++    read(first, &other);
++    assert(table.Recall(first, live) == facts.get() && table.Recall(first, &other)->compare("world/floor") == 0);
++
++    // A third object takes the first one's slot, on another thread: only the one that was let go is forgotten.
++    std::thread evict([&] { read(second, &third); });
++    evict.join();
++    assert(table.Evictions() == 1 && live->references == 0);
++    assert(!table.Recall(first, live) && !table.Recall(second, live));
++    assert(*table.Recall(first, &other) == "world/floor");    // still held: answered after another release too
++    assert(*table.Recall(first, &other) == "world/floor");
++    assert(!table.Recall(first, &third) && *table.Recall(second, &third) == "world/roof");
++
++    // The engine deletes it and makes another at the same address, its name in the same buffer.
++    live->~Resource();
++    live = new (storage) Resource{0, 4, "world/other"};
++    assert(!table.Recall(first, live) && !table.Recall(second, live));
++    assert(*read(first, live) == "world/other" && !hit && *table.Recall(first, live) == "world/other");
++
++    // Facts built again for a held object replace what was recalled.
++    const auto grouped = read(first, live, "a group");
++    assert(!hit && table.Recall(first, live) == grouped.get());
++
++    // Clear lets everything go, for every thread.
++    table.Clear();
++    assert(live->references == 0 && other.references == 0 && third.references == 0);
++    assert(!table.Recall(first, live) && !table.Recall(first, &other) && !table.Recall(second, &third));
++    live->~Resource();
++
++    // Many more objects than places and slots: an answer is right or there is none, and a table that forgets its oldest
++    // copies hands out no dead facts.
++    PinnedFacts<Resource, std::string, 256> wide;
++    decltype(wide)::Reader reader{};
++    std::vector<std::unique_ptr<Resource>> many;
++    for (int i = 0; i < 3000; ++i) {
++        many.push_back(std::make_unique<Resource>());
++        std::snprintf(many.back()->name, sizeof(many.back()->name), "models/m%d", i);
++    }
++    std::size_t answered = 0;
++    for (int round = 0; round < 3; ++round) {
++        for (int i = 0; i < 3000; ++i) {
++            auto* item = many[static_cast<std::size_t>(i)].get();
++            wide.Read(reader, item, item->name, nullptr, [&] { return std::string(item->name); }, hit);
++            for (int back = 0; back < 300 && back <= i; back += 7) {
++                auto* earlier = many[static_cast<std::size_t>(i - back)].get();
++                const auto* known = wide.Recall(reader, earlier);
++                assert(!known || *known == earlier->name);
++                assert(!known || earlier->references == 1);  // let go: not known
++                answered += known != nullptr;
++            }
++        }
++    }
++    assert(answered > 150000);
++    wide.Clear();
++    for (const auto& item : many) assert(item->references == 0);
++
++    // The engine's pools put objects at one distance. A thousand of them use the places well.
++    for (const std::uintptr_t distance : {0xE0u, 0x88u, 0x90u, 0xC0u, 0x120u}) {
++        std::set<std::size_t> places;
++        for (std::uintptr_t i = 0; i < 1024; ++i) places.insert(SlotFor<2048>(reinterpret_cast<const void*>(0x1f2e4a60000ull + i * distance)));
++        assert(places.size() > 800);
++    }
++}
++
++// One thread recalls while another lets objects go and has them made again at the same addresses. As in the game, an
++// object is not deleted while the first thread draws with it, nor while it is held.
++static void RecalledBesideReleases() {
++    struct Shared {
++        std::atomic<int> references{0};
++        std::atomic<int> identity{0};
++        std::atomic<bool> drawing{false};
++        void IncrementReferenceCount() { ++references; }
++        void DecrementReferenceCount() { --references; }
++    };
++    static Shared objects[48];
++    using Table = PinnedFacts<Shared, int, 16>;
++    static Table table;
++    std::atomic<bool> stop{false};
++    std::atomic<int> recalled{0};
++    const auto claim = [](Shared& object) { return !object.drawing.exchange(true); };
++    std::thread draws([&] {
++        Table::Reader reader{};
++        unsigned random = 1;
++        while (!stop) {
++            random = random * 1103515245u + 12345u;
++            auto& object = objects[(random >> 16) % 48];
++            if (!claim(object)) continue;
++            const int identity = object.identity;
++            if (const auto* known = table.Recall(reader, &object)) {
++                assert(*known == identity);
++                ++recalled;
++            } else {
++                bool hit;
++                // One name for all: only the held reference tells the objects at one address apart.
++                assert(*table.Read(reader, &object, "one name", nullptr, [&] { return identity; }, hit) == identity);
++            }
++            object.drawing = false;
++        }
++    });
++    Table::Reader reader{};
++    unsigned random = 7;
++    for (int i = 0; i < 400000 || recalled < 20000; ++i) {
++        random = random * 1103515245u + 12345u;
++        auto& object = objects[(random >> 16) % 48];
++        if (!claim(object)) continue;
++        if (object.references == 0) {
++            object.identity = i + 1;  // deleted and made anew
++        } else if (random % 5 == 0) {
++            bool hit;
++            const int identity = object.identity;
++            table.Read(reader, &object, "one name", nullptr, [&] { return identity; }, hit);
++        }
++        object.drawing = false;
++        if (random % 4099 == 0) table.Clear();
++    }
++    stop = true;
++    draws.join();
++    table.Clear();
++    for (const auto& object : objects) assert(object.references == 0);
++}
++
+ int main() {
++    Recalled();
++    RecalledBesideReleases();
+     // A one-slot table forces eviction, including eviction by another thread.
+     PinnedFacts<Resource, std::string, 1> table;
+     decltype(table)::Reader first{}, second{};
+@@ -46,11 +188,19 @@ int main() {
+     assert(other.references == 0 && live->references == 1);
+     int d3d = 0;
+     Accepted<std::string> accepted{8, &d3d, 0, old, 12, 3};
+-    assert(accepted.Candidate(8, &d3d, 0, old.get()));
+-    assert(!accepted.Candidate(9, &d3d, 0, old.get())); // explicit invalidation before D3D reuse
+-    assert(!accepted.Candidate(8, &d3d, 1, old.get()));
+-    assert(!accepted.Candidate(8, &other, 0, old.get()));
+-    assert(!accepted.Candidate(8, &d3d, 0, replacement.get()));
++    {
++        AcceptedTable<std::string> one;
++        assert(!one.Find(8, nullptr, 0, nullptr) && !one.Find(8, &d3d, 0, old.get()));
++        one.Remember(accepted);
++        for (int again = 0; again < 2; ++again) {
++            assert(one.Find(8, &d3d, 0, old.get())->source == 12 && one.Find(8, &d3d, 0, old.get())->detail == 3);
++            assert(!one.Find(8, &d3d, 1, old.get()));
++            assert(!one.Find(8, &other, 0, old.get()));
++            assert(!one.Find(8, &d3d, 0, replacement.get()));
++        }
++        assert(!one.Find(9, &d3d, 0, old.get()));  // explicit invalidation before D3D reuse
++        assert(!one.Find(8, &d3d, 0, old.get()));
++    }
+     auto newGroup = read(first, live, "another group");
+     assert(!hit && newGroup != replacement && live->references == 1);
+     table.Clear();
+@@ -69,51 +219,34 @@ int main() {
+         assert(variants.Find(8, &d3d, 0, replacement.get())->source == 20);
+     }
+     assert(!variants.Find(9, &d3d, 0, old.get()));
+-    variants.Remember({9, &d3d, 0, old, 21, 0});
++    variants.Remember({9, &d3d, 0, old, 21, 0, 64, 32});
+     assert(variants.Find(9, &d3d, 0, old.get())->source == 21);
+-
+-    struct Var {
+-        int symbol, texture;
+-        const char* name;
+-        int GetNameAsSymbol() const { return symbol; }
+-        const char* GetName() const { return name; }
+-    } firstVar{42, 0, "BASE"}, reloaded{42, 3, "base"}, dummy{7, 1, "dummy"};
+-    struct Material {
+-        Var* live;
+-        Var* exact;
+-        int lookups = 0;
+-        bool ready = true;
+-        bool IsPrecached() const { return ready; }
+-        Var* FindVarFast(const char*, unsigned*) const { return live; }
+-        Var* FindVar(const char*, bool* found, bool) {
+-            ++lookups;
+-            *found = exact != nullptr;
+-            return exact;
++    assert(variants.Find(9, &d3d, 0, old.get())->width == 64 && variants.Find(9, &d3d, 0, old.get())->height == 32);
++    {
++        AcceptedTable<std::string> many;
++        std::vector<int> textures(600);
++        std::vector<std::shared_ptr<const std::string>> names;
++        for (int i = 0; i < 9; ++i) names.push_back(std::make_shared<const std::string>("name" + std::to_string(i)));
++        const auto source = [](std::size_t texture, std::size_t name, unsigned stage) {
++            return static_cast<std::uint64_t>(texture * 100 + name * 10 + stage);
++        };
++        for (std::size_t i = 0; i < textures.size(); ++i)
++            for (std::size_t n = i % 3; n < names.size(); n += 3)
++                for (unsigned stage = 0; stage < 2; ++stage)
++                    many.Remember({4, &textures[i], stage, names[n], source(i, n, stage), 1, static_cast<unsigned>(i), 7});
++        for (int again = 0; again < 2; ++again) {
++            for (std::size_t i = 0; i < textures.size(); ++i) {
++                for (std::size_t n = 0; n < names.size(); ++n) {
++                    for (unsigned stage = 0; stage < 2; ++stage) {
++                        const auto* known = many.Find(4, &textures[i], stage, names[n].get());
++                        assert((known != nullptr) == (n % 3 == i % 3));
++                        assert(!known || (known->source == source(i, n, stage) && known->width == i && known->height == 7));
++                    }
++                }
++            }
+         }
+-    } material{&firstVar, &firstVar};
+-    SamplerLookup lookup;
+-    assert(lookup.Find(&material, "base")->texture == 0);
+-    firstVar.texture = 9; // a proxy/Lua edit, same material, same variable
+-    assert(lookup.Find(&material, "base")->texture == 9 && material.lookups == 1);
+-    material.live = material.exact = &reloaded;
+-    assert(lookup.Find(&material, "base") == &reloaded && material.lookups == 1);
+-    material.live = &dummy;
+-    material.exact = nullptr;
+-    assert(!lookup.Find(&material, "base") && !lookup.Find(&material, "base") && material.lookups == 2);
+-    material.live = nullptr;
+-    assert(!lookup.Find(&material, "base"));
+-    // A cold shader has no fast slot yet. FindVar can prepare it on this call.
+-    material.ready = false;
+-    material.exact = &reloaded;
+-    assert(lookup.Find(&material, "base") == &reloaded && material.lookups == 3);
+-    // A named but currently missing variable cannot poison the next lookup.
+-    SamplerLookup ambiguous;
+-    material.ready = true;
+-    material.live = &reloaded;
+-    material.exact = nullptr;
+-    assert(!ambiguous.Find(&material, "base"));
+-    material.exact = &reloaded;
+-    assert(ambiguous.Find(&material, "base") == &reloaded);
++    }
++
+     assert(DimensionsMatch(32, 16, 32, 16) && DimensionsMatch(32, 16, 0, -1));
+     assert(!DimensionsMatch(32, 16, 64, 16) && !DimensionsMatch(32, 16, 32, 8));
+     for (unsigned stage = 0; stage <= 4; ++stage) {
+diff --git a/tests/render_thread_vars_test.cpp b/tests/render_thread_vars_test.cpp
+index 290d0bf5d28ed0e1ad8a3d12a826ef1e98b92de2..a620b3852fee0927dc9ad38f6962d9d0838087c2 100644
+--- a/tests/render_thread_vars_test.cpp
++++ b/tests/render_thread_vars_test.cpp
+@@ -3,6 +3,7 @@
+ #include <atomic>
+ #include <cassert>
+ #include <cstdio>
++#include <memory>
+ #include <string>
+ #include <thread>
+ #include <vector>
+@@ -16,8 +17,9 @@
+ struct Var {
+     std::string name;
+     unsigned short symbol;
+-    const char* GetName() const { return name.c_str(); }
+-    unsigned short GetNameAsSymbol() const { return symbol; }
++    static inline std::atomic<int> texts{0}, symbols{0};
++    const char* GetName() const { ++texts; return name.c_str(); }
++    unsigned short GetNameAsSymbol() const { ++symbols; return symbol; }
+ };
+ 
+ struct Material {
+@@ -68,7 +70,294 @@ template<class Body> void OffMainThread(Body body) {
+     worker.join();
+ }
+ 
++// The twenty-ninth patch (draw-cost): the walk runs for every draw.
++static void WalkCost() {
++    using namespace RenderThreadVars;
++    Symbols::Entry base2;
++    base2.name = "$basetexture2";
++    std::vector<Var> many;
++    many.reserve(400);
++    for (int i = 0; i < 120; ++i) many.push_back(Var{"$param" + std::to_string(i), static_cast<unsigned short>(200 + i)});
++    Material model, second;
++    for (int i = 0; i < 110; ++i) model.params.push_back(&many[static_cast<std::size_t>(i)]);
++    for (int i = 10; i < 120; ++i) second.params.push_back(&many[static_cast<std::size_t>(i)]);
++
++    // A name no material has: each symbol's text is read once, whatever the number of materials and draws.
++    Var::texts = 0;
++    for (int draw = 0; draw < 50; ++draw) assert(!Walk(&model, base2) && !Walk(&second, base2));
++    assert(Var::texts == 120 && base2.symbol < 0);
++
++    // A material that has it comes: found by its text, then by its symbol, in every spelling the engine keeps.
++    Var blended{"$BaseTexture2", 900};
++    Material ground;
++    ground.params = {&many[3], &many[4], &blended, &many[5]};
++    assert(Walk(&ground, base2) == &blended && base2.symbol == 900 && Var::texts == 121);
++    assert(!Walk(&model, base2) && Var::texts == 121);
++
++    // Known: read where the last material had it. Its symbol there decides.
++    Var::symbols = 0;
++    for (int draw = 0; draw < 100; ++draw) assert(Walk(&ground, base2) == &blended);
++    assert(Var::symbols == 100 && Var::texts == 121);
++    // Loaded again with its parameters in another order, at the same address: found where it is now.
++    ground.params = {&blended, &many[3], &many[4]};
++    assert(Walk(&ground, base2) == &blended);
++    // Gone, its place taken by another parameter: absent, not the parameter that lies there.
++    ground.params = {&many[7], &many[3], &many[4]};
++    assert(!Walk(&ground, base2));
++    // Fewer parameters than the hinted place, none, or an empty place: nothing is read past the end.
++    Var tail{"$basetexture2", 900};
++    ground.params = {&many[1], &many[2], &many[3], &many[4], &tail};
++    assert(Walk(&ground, base2) == &tail && base2.place == 4);
++    ground.params = {&many[1], &blended};
++    assert(Walk(&ground, base2) == &blended && base2.place == 1);
++    ground.params = {&many[1], nullptr};
++    assert(!Walk(&ground, base2));
++    ground.params.clear();
++    assert(!Walk(&ground, base2));
++    ground.params = {&many[1], &blended};
++    ground.precached = false;
++    assert(!Walk(&ground, base2));
++
++    // Symbols at the edges of the set's words, and what can be no symbol.
++    OtherSymbols set;
++    for (const int symbol : {0, 63, 64, 4095, 65535}) {
++        assert(!set.Has(symbol));
++        set.Add(symbol);
++        assert(set.Has(symbol));
++    }
++    assert(!set.Has(1) && !set.Has(62) && !set.Has(65) && !set.Has(65534));
++    set.Add(-1);
++    set.Add(65536);
++    assert(!set.Has(-1) && !set.Has(65536) && !set.Has(1 << 20));
++
++    // The walk by name answers what the full search answers, for every name, on materials whose parameters come and go.
++    unsigned random = 3;
++    Symbols names;
++    for (int round = 0; round < 4000; ++round) {
++        Material changing;
++        std::vector<int> order;
++        for (int i = 0; i < 40; ++i) {
++            random = random * 1103515245u + 12345u;
++            const int pick = static_cast<int>((random >> 16) % 120);
++            bool have = false;
++            for (const int other : order) have = have || other == pick;
++            if (!have) order.push_back(pick);
++        }
++        for (const int pick : order) changing.params.push_back(&many[static_cast<std::size_t>(pick)]);
++        for (int name = 0; name < 6; ++name) {
++            const std::string wanted = "$PARAM" + std::to_string(name * 17);
++            Var* expected = nullptr;
++            for (Var* var : changing.params) if (SameName(var->name.c_str(), wanted.c_str())) { expected = var; break; }
++            assert(Walk(&changing, wanted.c_str(), names) == expected);
++        }
++    }
++}
++
++// What a shader declares itself is passed over; what the material adds is not.
++struct Shader {
++    std::string name;
++    std::vector<std::string> own;
++    const char* GetName() const { return name.c_str(); }
++    int GetNumParams() const { return static_cast<int>(own.size()); }
++    const char* GetParamName(int parameter) const { return own[static_cast<std::size_t>(parameter)].c_str(); }
++};
++struct ShadedMaterial : Material {
++    const Shader* shader = nullptr;
++    const char* GetShaderName() const { return shader ? shader->GetName() : nullptr; }
++};
++struct ShaderSystem {
++    std::vector<Shader*> all;
++    mutable int asked = 0;
++    int GetShaders(int first, int most, Shader** list) const {
++        ++asked;
++        assert(first == 0);
++        int count = 0;
++        for (auto* shader : all) if (count < most) list[count++] = shader;
++        return count;
++    }
++};
++
++static void DeclaredParameters() {
++    using namespace RenderThreadVars;
++    // The engine's table: one symbol for a name in any spelling.
++    std::vector<std::string> spelled;
++    const auto symbol = [&](const std::string& name) {
++        for (std::size_t i = 0; i < spelled.size(); ++i)
++            if (SameName(spelled[i].c_str(), name.c_str())) return static_cast<unsigned short>(i);
++        spelled.push_back(name);
++        return static_cast<unsigned short>(spelled.size() - 1);
++    };
++    std::vector<std::unique_ptr<Var>> made;
++    const auto fill = [&](ShadedMaterial& material, const Shader& shader, const std::vector<std::string>& extras) {
++        material.shader = &shader;
++        material.params.clear();
++        const auto add = [&](const std::string& name) {
++            made.push_back(std::unique_ptr<Var>(new Var{name, symbol(name)}));
++            material.params.push_back(made.back().get());
++        };
++        for (const auto& name : shader.own) add(name);
++        for (const auto& name : extras) add(name);
++    };
++    Shader lightmapped{"LightmappedGeneric_DX6", {}}, blended{"WorldVertexTransition_DX6", {}}, detailed{"Other", {}};
++    for (auto* shader : {&lightmapped, &blended, &detailed}) {
++        for (int i = 0; i < 100; ++i) shader->own.push_back("$" + shader->name + std::to_string(i));
++        shader->own[6] = "$basetexture";
++    }
++    blended.own[30] = "$BASETEXTURE2";
++    detailed.own[70] = "$basetexture2";
++    Shader hidden = lightmapped;
++    ShaderSystem system{{&blended, nullptr, &lightmapped, &detailed}};
++    ShaderTable table;
++    table.Read<Shader>(system);
++    const auto declared = [&](const char* shader, const char* wanted, Var** params, int count) {
++        return table.Of(shader, wanted, params, count);
++    };
++    Symbols::Entry base2;
++    base2.name = "$basetexture2";
++
++    ShadedMaterial wall;
++    fill(wall, lightmapped, {"$surfaceprop", "%keywords", "$extra"});
++    assert(!Walk(&wall, base2, declared));
++    assert(base2.shaders.size() == 1 && base2.shaders[0].count == 100 && base2.shaders[0].place == -1);
++    Var::texts = Var::symbols = 0;
++    for (int draw = 0; draw < 10; ++draw) assert(!Walk(&wall, base2, declared));
++    assert(Var::texts == 0 && Var::symbols == 10 * (1 + 3));  // the last own one and what it adds
++
++    // Its file changes and it is loaded again: the very next look finds what it adds, and misses it when it is gone.
++    fill(wall, lightmapped, {"$surfaceprop", "$BaseTexture2", "$extra"});
++    assert(Walk(&wall, base2, declared) == wall.params[101] && base2.symbol >= 0);
++    fill(wall, lightmapped, {"$surfaceprop", "$extra"});
++    assert(!Walk(&wall, base2, declared));
++    fill(wall, lightmapped, {});
++    assert(!Walk(&wall, base2, declared));
++
++    // Another shader, which declares it (IMaterial:SetShader, or its file), then back.
++    fill(wall, blended, {"$surfaceprop"});
++    assert(Walk(&wall, base2, declared) == wall.params[30] && base2.shaders.size() == 2 && base2.shaders[1].place == 30);
++    fill(wall, lightmapped, {"$surfaceprop"});
++    assert(!Walk(&wall, base2, declared));
++    // Shaders that declare it in different places take turns: each answers from its own place.
++    ShadedMaterial door;
++    fill(wall, blended, {"$surfaceprop"});
++    fill(door, detailed, {"$surfaceprop"});
++    assert(Walk(&door, base2, declared) == door.params[70]);
++    Var::symbols = 0;
++    for (int draw = 0; draw < 10; ++draw) {
++        assert(Walk(&wall, base2, declared) == wall.params[30]);
++        assert(Walk(&door, base2, declared) == door.params[70]);
++    }
++    assert(Var::symbols <= 20 * 3 && base2.shaders.size() == 3);  // the last place, the shader's last own one, its place
++
++    // A shader the material system does not list, and one that names itself with nothing: the whole list is searched.
++    ShadedMaterial odd;
++    fill(odd, hidden, {"$surfaceprop", "$basetexture2"});
++    assert(Walk(&odd, base2, declared) == odd.params[101]);
++    fill(odd, hidden, {"$surfaceprop"});
++    assert(!Walk(&odd, base2, declared));
++    assert(base2.shaders.back().shader == hidden.GetName() && base2.shaders.back().count == 0);
++    fill(odd, hidden, {"$basetexture2"});
++    odd.shader = nullptr;
++    assert(Walk(&odd, base2, declared) == odd.params[100]);
++
++    // A material whose list does not begin with its shader's own parameters: nothing is passed over, whether it is the
++    // first of its shader or comes later, and whether its list is long enough or not.
++    for (const bool first : {true, false}) {
++        Symbols::Entry fresh;
++        fresh.name = "$basetexture2";
++        if (!first) { fill(wall, lightmapped, {}); assert(!Walk(&wall, fresh, declared)); }
++        ShadedMaterial strange;
++        fill(strange, lightmapped, {"$surfaceprop"});
++        std::swap(strange.params[99], strange.params[100]);
++        made.push_back(std::unique_ptr<Var>(new Var{"$basetexture2", symbol("$basetexture2")}));
++        strange.params[50] = made.back().get();
++        assert(Walk(&strange, fresh, declared) == strange.params[50]);
++        strange.params.resize(60);
++        assert(Walk(&strange, fresh, declared) == strange.params[50]);
++        strange.params[50] = nullptr;
++        assert(!Walk(&strange, fresh, declared));
++    }
++
++    // More shaders than are remembered: the rest is searched whole, and the answers stay right.
++    {
++        Symbols::Entry crowded;
++        crowded.name = "$wanted";
++        std::vector<std::unique_ptr<Shader>> shaders;
++        ShaderSystem big;
++        ShaderTable crowd;
++        const auto all = [&](const char* shader, const char* wanted, Var** params, int count) {
++            return crowd.Of(shader, wanted, params, count);
++        };
++        for (int i = 0; i < 80; ++i) {
++            shaders.push_back(std::unique_ptr<Shader>(new Shader{"shader" + std::to_string(i), {"$a", "$b", "$c"}}));
++            if (i % 3 == 0) shaders.back()->own[static_cast<std::size_t>(i % 2)] = "$Wanted";
++            big.all.push_back(shaders.back().get());
++        }
++        crowd.Read<Shader>(big);
++        for (int again = 0; again < 2; ++again) {
++            for (int i = 0; i < 80; ++i) {
++                ShadedMaterial material;
++                const bool added = i % 3 != 0 && i % 5 == 0;
++                fill(material, *shaders[static_cast<std::size_t>(i)], added ? std::vector<std::string>{"$x", "$wanted"} : std::vector<std::string>{"$x"});
++                Var* expected = i % 3 == 0 ? material.params[static_cast<std::size_t>(i % 2)] : added ? material.params[4] : nullptr;
++                assert(Walk(&material, crowded, all) == expected);
++            }
++        }
++        assert(crowded.shaders.size() == 64 && crowded.shaders[1].count == 3);
++    }
++
++    // The engine's list was read once. A shader whose names differ in case only is the same shader; other names, or as
++    // many in another order, are not what the list promised.
++    assert(system.asked == 1);
++    {
++        Shader upper = lightmapped, turned = lightmapped, shorter = lightmapped;
++        for (auto& name : upper.own) for (auto& c : name) c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
++        std::swap(turned.own[20], turned.own[21]);
++        shorter.own.pop_back();
++        for (Shader* shape : {&upper, &turned, &shorter}) {
++            ShadedMaterial material;
++            fill(material, lightmapped, {"$surfaceprop"});
++            ShaderSystem one{{shape}};
++            ShaderTable own;
++            own.Read<Shader>(one);
++            const auto found = own.Of(shape->GetName(), "$basetexture2", material.params.data(), static_cast<int>(material.params.size()));
++            assert(found.count == (shape == &upper ? 100 : shape == &shorter ? 99 : 0));
++            assert(own.Of(shape->GetName(), "$basetexture2", material.params.data(), 50).count == 0);
++            assert(own.Of("elsewhere", "$basetexture2", material.params.data(), 101).count == 0);
++        }
++    }
++
++    // Any shader, anything added, in any order: the answer is the full search's.
++    unsigned random = 11;
++    const auto below = [&](int limit) {
++        random = random * 1103515245u + 12345u;
++        return static_cast<int>((random >> 16) % static_cast<unsigned>(limit));
++    };
++    Symbols::Entry entries[3];
++    entries[0].name = "$basetexture2";
++    entries[1].name = "$basetexture";
++    entries[2].name = "$surfaceprop";
++    for (int round = 0; round < 20000; ++round) {
++        const Shader* const shaders[] = {&lightmapped, &blended, &detailed, &hidden};
++        ShadedMaterial material;
++        const Shader& shader = *shaders[below(4)];
++        std::vector<std::string> extras;
++        for (const char* name : {"$surfaceprop", "%keywords", "$basetexture2", "$other"}) {
++            bool own = false;
++            for (const auto& have : shader.own) own = own || SameName(have.c_str(), name);
++            if (!own && below(3) == 0) extras.insert(extras.begin() + below(static_cast<int>(extras.size()) + 1), name);
++        }
++        fill(material, shader, extras);
++        auto& wanted = entries[below(3)];
++        Var* expected = nullptr;
++        for (Var* var : material.params) if (SameName(var->name.c_str(), wanted.name.c_str())) { expected = var; break; }
++        assert(Walk(&material, wanted, declared) == expected);
++        if (made.size() > 100000) made.clear();
++    }
++}
++
+ int main() {
++    WalkCost();
++    DeclaredParameters();
+     Var base{"$basetexture", 10}, bump{"$bumpmap", 11}, detail{"$detail", 12};
+     Material world;
+     world.params = {&base, &bump, &detail};
+diff --git a/tests/tracker_world/engine.h b/tests/tracker_world/engine.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6388870971dc22e298ea853c22875689e21a933
+--- /dev/null
++++ b/tests/tracker_world/engine.h
+@@ -0,0 +1,191 @@
++// The engine as the texture tracker sees it, for tests that run the tracker's own source without the game: materials
++// whose parameters can be taken away and built again at the same addresses, textures, the render context, the renderer's
++// API and the console. Only what d3d9_texture_tracker.cpp calls is here. The headers under sdk/ lead here.
++#pragma once
++
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#include <d3d9.h>
++
++#include <cstdarg>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++// The tracker prints a mismatch of its self-check once a second. Here every look at the clock is seconds later, so none
++// hides behind another.
++unsigned long long TestTicks();
++#define GetTickCount64 TestTicks
++
++#define TEXTURE_GROUP_VGUI "VGUI textures"
++#define TEXTURE_GROUP_OTHER "Other textures"
++
++class ITexture {
++public:
++    virtual const char* GetName() const = 0;
++    virtual bool IsError() const = 0;
++    virtual int GetActualWidth() const = 0;
++    virtual int GetActualHeight() const = 0;
++    virtual void IncrementReferenceCount() = 0;
++    virtual void DecrementReferenceCount() = 0;
++};
++
++class IMaterialVar {
++public:
++    virtual ITexture* GetTextureValue() = 0;
++    virtual const char* GetName() const = 0;
++    virtual unsigned short GetNameAsSymbol() const = 0;
++};
++
++class IMaterial {
++public:
++    virtual const char* GetName() const = 0;
++    virtual const char* GetTextureGroupName() const = 0;
++    virtual bool InMaterialPage() = 0;
++    virtual IMaterial* GetMaterialPage() = 0;
++    virtual IMaterialVar* FindVar(const char* name, bool* found, bool complain = true) = 0;
++    virtual IMaterialVar* FindVarFast(const char* name, unsigned* token) = 0;
++    virtual void IncrementReferenceCount() = 0;
++    virtual void DecrementReferenceCount() = 0;
++    virtual int ShaderParamCount() const = 0;
++    virtual IMaterialVar** GetShaderParams() = 0;
++    virtual bool IsErrorMaterial() const = 0;
++    virtual const char* GetShaderName() const = 0;
++    virtual bool IsPrecached() const = 0;
++};
++
++class IMatRenderContext {
++public:
++    virtual void Slot0() {}
++    virtual void Slot1() {}
++    virtual void Slot2() {}
++    virtual void Slot3() {}
++    virtual void Slot4() {}
++    virtual void Slot5() {}
++    virtual void Slot6() {}
++    virtual void Bind(IMaterial* material, void* proxy) = 0;  // the slot the tracker takes over
++    virtual IMaterial* GetCurrentMaterial() = 0;
++};
++
++class IShader {
++public:
++    virtual const char* GetName() const = 0;
++    virtual int GetNumParams() const = 0;
++    virtual const char* GetParamName(int parameter) const = 0;
++};
++
++class IMaterialSystem {
++public:
++    virtual int GetShaders(int first, int most, IShader** list) const = 0;
++    virtual IMatRenderContext* GetRenderContext() = 0;
++    virtual IMaterial* FindMaterial(const char* name, const char* group, bool complain) = 0;
++    virtual bool IsMaterialLoaded(const char* name) = 0;
++};
++
++// The console: two variables and one command, what bind_console_controls.h asks for.
++constexpr int FCVAR_NONE = 0, FCVAR_ARCHIVE = 0x80;
++class CCommand {};
++class ConCommandBase {
++public:
++    virtual ~ConCommandBase() = default;
++    const char* GetName() const { return name.c_str(); }
++    bool IsFlagSet(int) const { return false; }
++    void RemoveFlags(int) {}
++    std::string name;
++};
++class IConVar {
++public:
++    virtual const char* GetName() const = 0;
++};
++class ConVar : public ConCommandBase {
++public:
++    bool GetBool() const { return value; }
++    bool value = false;
++};
++class ConCommand : public ConCommandBase {
++public:
++    ConCommand(const char* command, void (*call)(const CCommand&), const char*) : run(call) { name = command; }
++    void (*run)(const CCommand&);
++};
++class ICvar {
++public:
++    using Changed = void (*)(IConVar*, const char*, float);
++    ConVar cache, check;
++    Changed changed = nullptr;
++    ICvar() {
++        cache.name = "rtx_texture_bind_cache";
++        cache.value = true;
++        check.name = "rtx_texture_bind_cache_check";
++    }
++    void InstallGlobalChangeCallback(Changed callback) { changed = callback; }
++    void RemoveGlobalChangeCallback(Changed) { changed = nullptr; }
++    ConVar* FindVar(const char* wanted) { return cache.name == wanted ? &cache : check.name == wanted ? &check : nullptr; }
++    ConCommandBase* FindCommandBase(const char* wanted) {
++        if (command && command->name == wanted) return command;
++        return FindVar(wanted);
++    }
++    ConCommand* FindCommand(const char* wanted) { return command && command->name == wanted ? command : nullptr; }
++    void RegisterConCommand(ConCommandBase* added) { command = static_cast<ConCommand*>(added); }
++    void UnregisterConCommand(ConCommandBase*) { command = nullptr; }
++    ConCommand* command = nullptr;
++};
++namespace GarrysMod { namespace Lua {
++class ILuaBase;
++class ILuaConVars {
++public:
++    ConVar* CreateConVar(const char*, const char*, const char*, int) { return nullptr; }
++};
++}}
++#define GMOD_LUACONVARS_INTERFACE "LUACONVARS001"
++namespace SourceSDK {
++class FactoryLoader {
++public:
++    explicit FactoryLoader(const char*) {}
++    template<class T> T* GetInterface(const char*) { return nullptr; }
++};
++}
++
++using FileHandle_t = void*;
++class IFileSystem {
++public:
++    FileHandle_t Open(const char*, const char*, const char*) { return nullptr; }
++    int Size(FileHandle_t) { return 0; }
++    void Close(FileHandle_t) {}
++    int Read(void*, int, FileHandle_t) { return 0; }
++};
++
++// What the tracker prints is not compared: only a line that names a mismatch of the self-check is kept.
++void Msg(const char* format, ...);
++void Warning(const char* format, ...);
++
++namespace remix {
++template<class T> class Result {
++public:
++    Result(T answer) : held(answer), good(true) {}
++    explicit operator bool() const { return good; }
++    T value() const { return held; }
++
++private:
++    T held;
++    bool good;
++};
++class Interface {
++public:
++    Result<std::uint64_t> dxvk_GetTextureHash(IDirect3DTexture9* texture);
++    void AddTextureHash(const char* list, const char* hash);
++    void RemoveTextureHash(const char* list, const char* hash);
++};
++}
++
++// The rest of the module: what the tracker tells it is the trace two builds are compared by.
++namespace MaterialPipeline {
++class Pipeline {
++public:
++    static void OnNewMaterialDetected(const std::string& name, std::uint64_t hash, IDirect3DTexture9* texture);
++};
++}
+diff --git a/tests/tracker_world/module/material_hash_lookup.h b/tests/tracker_world/module/material_hash_lookup.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fde331a03710d0daee728bf8ee6cf7c399aa71a
+--- /dev/null
++++ b/tests/tracker_world/module/material_hash_lookup.h
+@@ -0,0 +1,27 @@
++// Stand-in: the ownership index the tracker feeds (the real one is not what these tests are about).
++#pragma once
++#include <cstdint>
++#include <map>
++#include <string>
++#include <vector>
++
++class MaterialHashLookup {
++    std::map<std::string, std::map<std::uintptr_t, std::uint64_t>> seen;
++    std::uint64_t revision = 1;
++
++public:
++    void Observe(const std::string& name, std::uintptr_t texture, std::uint64_t hash) { seen[name][texture] = hash; ++revision; }
++    void RemoveMaterial(const std::string& name) { seen.erase(name); ++revision; }
++    void Clear() { seen.clear(); ++revision; }
++    std::uint64_t HashFor(const std::string& name, std::uintptr_t texture) const {
++        const auto at = seen.find(name);
++        if (at == seen.end()) return 0;
++        const auto known = at->second.find(texture);
++        return known == at->second.end() ? 0 : known->second;
++    }
++    std::vector<std::string> Find(std::uint64_t) const { return {}; }
++    std::uint64_t Revision() const { return revision; }
++    std::size_t MaterialCount() const { return seen.size(); }
++    std::size_t HashCount() const { return 0; }
++    std::size_t VariantCount() const { return 0; }
++};
+diff --git a/tests/tracker_world/module/material_owner_index.h b/tests/tracker_world/module/material_owner_index.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..00d42371bf004cc20a18ab6fccdffb04e5408bf9
+--- /dev/null
++++ b/tests/tracker_world/module/material_owner_index.h
+@@ -0,0 +1,17 @@
++// Stand-in: hash -> the materials seen with it.
++#pragma once
++#include <cstdint>
++#include <string>
++#include <unordered_map>
++#include <unordered_set>
++
++using MaterialOwnerIndex = std::unordered_map<std::uint64_t, std::unordered_set<std::string>>;
++
++inline std::size_t RemoveMaterialOwner(MaterialOwnerIndex& index, const std::string& material) {
++    std::size_t removed = 0;
++    for (auto at = index.begin(); at != index.end();) {
++        removed += at->second.erase(material);
++        at = at->second.empty() ? index.erase(at) : std::next(at);
++    }
++    return removed;
++}
+diff --git a/tests/tracker_world/module/material_pipeline/auto_categorisation/auto_categorisation.h b/tests/tracker_world/module/material_pipeline/auto_categorisation/auto_categorisation.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..46018dba1c693107b5aba3d281b7698a8842c9fe
+--- /dev/null
++++ b/tests/tracker_world/module/material_pipeline/auto_categorisation/auto_categorisation.h
+@@ -0,0 +1,25 @@
++// Stand-in: the categoriser's interface as the tracker calls it. The test says what each answers.
++#pragma once
++#include <cstdint>
++#include <string>
++#include <vector>
++#include <d3d9.h>
++
++class IMaterial;
++
++namespace MaterialPipeline { namespace AutoCategorisation {
++namespace CategoryFlags {
++constexpr std::uint32_t WORLD_UI = 0x1, SKY = 0x4, IGNORED = 0x8, PARTICLE = 0x400, DECAL_STATIC = 0x1000,
++                        DECAL_DYNAMIC = 0x2000, ANIMATED_WATER = 0x40000, EMISSIVE = 0x1000000;
++}
++std::uint32_t DetectAndApply(const std::string& name, IMaterial* material, IDirect3DTexture9* texture);
++bool ApplyKnownCategoryToTexture(const std::string& name, IDirect3DTexture9* texture);
++bool IsIntrinsicDecalMaterial(const std::string& name, IMaterial* material);
++void ApplyForceAlbedoIfNeeded(std::uint64_t hash, const std::string& name);
++void ReconcileHashCategories(std::uint64_t hash);
++void SetWorldTextureNames(const std::vector<std::string>& names);
++void ClearWorldTextureNames();
++void SetHashCategoryFlags(std::uint64_t hash, std::uint32_t flags);
++bool GetHashCategoryFlags(std::uint64_t hash, std::uint32_t* flags);
++int RetryPendingCategories();
++}}
+diff --git a/tests/tracker_world/module/material_pipeline/material_filter.h b/tests/tracker_world/module/material_pipeline/material_filter.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e37b40676da4a64b4bb3719d0bc5ef38be6a286a
+--- /dev/null
++++ b/tests/tracker_world/module/material_pipeline/material_filter.h
+@@ -0,0 +1,18 @@
++// Stand-in with the module's rule: names that are never scene geometry.
++#pragma once
++#include <string_view>
++
++namespace MaterialPipeline { namespace MaterialFilter {
++constexpr char Lower(char c) { return c == '\\' ? '/' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
++constexpr bool Starts(std::string_view value, std::string_view prefix) {
++    if (value.size() < prefix.size()) return false;
++    for (std::size_t i = 0; i < prefix.size(); ++i) if (Lower(value[i]) != prefix[i]) return false;
++    return true;
++}
++constexpr bool IsNonSceneMaterialName(std::string_view name) {
++    if (Starts(name, "materials/")) name.remove_prefix(10);
++    for (const std::string_view prefix : {"__", "engine/", "spawnicons/", "vgui/", "vgui_", "gui/", "console/"})
++        if (Starts(name, prefix)) return true;
++    return false;
++}
++}}
+diff --git a/tests/tracker_world/module/material_pipeline/material_pipeline.h b/tests/tracker_world/module/material_pipeline/material_pipeline.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/module/material_pipeline/material_pipeline.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/GarrysMod/FactoryLoader.hpp b/tests/tracker_world/sdk/GarrysMod/FactoryLoader.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/GarrysMod/FactoryLoader.hpp
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/GarrysMod/Lua/Interface.h b/tests/tracker_world/sdk/GarrysMod/Lua/Interface.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..43f259159f9c1436b80fd9b01f209b1e054dae61
+--- /dev/null
++++ b/tests/tracker_world/sdk/GarrysMod/Lua/Interface.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../../engine.h"
+diff --git a/tests/tracker_world/sdk/GarrysMod/Lua/LuaConVars.h b/tests/tracker_world/sdk/GarrysMod/Lua/LuaConVars.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..43f259159f9c1436b80fd9b01f209b1e054dae61
+--- /dev/null
++++ b/tests/tracker_world/sdk/GarrysMod/Lua/LuaConVars.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../../engine.h"
+diff --git a/tests/tracker_world/sdk/filesystem.h b/tests/tracker_world/sdk/filesystem.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..62305c5b0afaccba243fe469c582429f51b2c1f1
+--- /dev/null
++++ b/tests/tracker_world/sdk/filesystem.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../engine.h"
+diff --git a/tests/tracker_world/sdk/icvar.h b/tests/tracker_world/sdk/icvar.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..62305c5b0afaccba243fe469c582429f51b2c1f1
+--- /dev/null
++++ b/tests/tracker_world/sdk/icvar.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../engine.h"
+diff --git a/tests/tracker_world/sdk/materialsystem/imaterial.h b/tests/tracker_world/sdk/materialsystem/imaterial.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/materialsystem/imaterial.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/materialsystem/imaterialsystem.h b/tests/tracker_world/sdk/materialsystem/imaterialsystem.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/materialsystem/imaterialsystem.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/materialsystem/imaterialvar.h b/tests/tracker_world/sdk/materialsystem/imaterialvar.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/materialsystem/imaterialvar.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/materialsystem/ishader.h b/tests/tracker_world/sdk/materialsystem/ishader.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/materialsystem/ishader.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/materialsystem/itexture.h b/tests/tracker_world/sdk/materialsystem/itexture.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/materialsystem/itexture.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/remix/remix.h b/tests/tracker_world/sdk/remix/remix.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/remix/remix.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/texture_group_names.h b/tests/tracker_world/sdk/texture_group_names.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..62305c5b0afaccba243fe469c582429f51b2c1f1
+--- /dev/null
++++ b/tests/tracker_world/sdk/texture_group_names.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../engine.h"
+diff --git a/tests/tracker_world/sdk/tier0/dbg.h b/tests/tracker_world/sdk/tier0/dbg.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/tier0/dbg.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world/sdk/tier1/convar.h b/tests/tracker_world/sdk/tier1/convar.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..675e617b4b071225b6ba1f31e4ed6c8425bf1e6b
+--- /dev/null
++++ b/tests/tracker_world/sdk/tier1/convar.h
+@@ -0,0 +1,2 @@
++#pragma once
++#include "../../engine.h"
+diff --git a/tests/tracker_world_test.cpp b/tests/tracker_world_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8d053fe4e35c2c72aa74b72ed8b8d3bce418685
+--- /dev/null
++++ b/tests/tracker_world_test.cpp
+@@ -0,0 +1,891 @@
++// The texture tracker's own source, run against a made-up engine (tracker_world/engine.h), so that two builds of it can
++// be compared by what they do: every call to the renderer's API and to the rest of the module, what the tracker holds,
++// and the references it keeps, over draws in which materials and textures are changed, loaded again, deleted and made
++// anew at the same addresses. Also what a draw costs.
++//
++//   tracker_world_test --seed 7 --draws 200000 [--render] [--late] [--check] [--log <file>]
++//   tracker_world_test --bench [--render]
++//
++// --render plays the material system's render thread (the game's main thread is another one). Prints one line: the
++// trace's sum and the end state's. --late also lets a proxy give or take $basetexture2 while a material is bound, and
++// binds materials that are not set up yet: the two builds may then find a texture one draw apart, so such a history is
++// judged by the self-check alone (--late --check), which has to name each of these draws and nothing else.
++#define _CRT_SECURE_NO_WARNINGS
++#include "tracker_world/engine.h"
++
++#include "d3d9_texture_tracker.h"
++#include "render_thread_vars.h"
++#include "material_pipeline/auto_categorisation/auto_categorisation.h"
++
++#include <algorithm>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <map>
++#include <memory>
++#include <new>
++#include <set>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++IMaterialSystem* materials = nullptr;
++remix::Interface* g_remix = nullptr;
++
++namespace {
++
++[[noreturn]] void Fail(const char* what) {
++    std::printf("FAIL %s\n", what);
++    std::exit(1);
++}
++
++struct Random {
++    std::uint64_t state;
++    std::uint32_t Next() {
++        state = state * 6364136223846793005ull + 1442695040888963407ull;
++        return static_cast<std::uint32_t>(state >> 33);
++    }
++    int Below(int limit) { return static_cast<int>(Next() % static_cast<std::uint32_t>(limit)); }
++    bool Chance(int percent) { return Below(100) < percent; }
++};
++Random g_random{1};
++
++// What the tracker does to the rest of the module, as one sum and, on request, as text.
++struct Trace {
++    std::uint64_t sum = 1469598103934665603ull;
++    std::uint64_t events = 0;
++    std::FILE* log = nullptr;
++    void Add(const char* format, ...) {
++        char line[512];
++        va_list args;
++        va_start(args, format);
++        const int length = std::vsnprintf(line, sizeof(line), format, args);
++        va_end(args);
++        for (int i = 0; i < length && i < static_cast<int>(sizeof(line)) - 1; ++i) {
++            sum ^= static_cast<unsigned char>(line[i]);
++            sum *= 1099511628211ull;
++        }
++        ++events;
++        if (log) std::fprintf(log, "%s\n", line);
++    }
++};
++Trace g_trace;
++
++// Memory as the engine's pools hand it out: what was freed last comes back first.
++template<class T, std::size_t Extra = 0>
++struct Pool {
++    std::vector<void*> free;
++    std::vector<std::unique_ptr<unsigned char[]>> blocks;
++    void* Take() {
++        if (free.empty()) {
++            constexpr std::size_t size = (sizeof(T) + Extra + 15) / 16 * 16;
++            blocks.emplace_back(new unsigned char[size * 64 + 16]);
++            auto* first = reinterpret_cast<unsigned char*>((reinterpret_cast<std::uintptr_t>(blocks.back().get()) + 15) / 16 * 16);
++            for (int i = 63; i >= 0; --i) free.push_back(first + i * size);
++        }
++        void* block = free.back();
++        free.pop_back();
++        return block;
++    }
++    template<class... Args> T* New(Args&&... args) { return new (Take()) T(std::forward<Args>(args)...); }
++    void Delete(T* object) {
++        object->~T();
++        std::memset(static_cast<void*>(object), 0xDD, sizeof(T));
++        free.push_back(object);
++    }
++};
++
++struct Names {
++    std::deque<std::string> text;
++    std::map<std::string, unsigned short> known;
++    static std::string Lower(std::string name) {
++        for (auto& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
++        return name;
++    }
++    unsigned short Symbol(const std::string& name) {
++        const auto lower = Lower(name);
++        const auto at = known.find(lower);
++        if (at != known.end()) return at->second;
++        text.push_back(name);
++        const auto symbol = static_cast<unsigned short>(text.size() - 1);
++        known[lower] = symbol;
++        return symbol;
++    }
++    const char* Text(unsigned short symbol) const { return text[symbol].c_str(); }
++};
++Names g_names;      // materials, textures, groups: the engine's CUtlSymbol table
++Names g_variables;  // the material variables' own table
++
++int g_nextTexture = 0;
++
++struct D3DTexture final : IDirect3DTexture9 {
++    int id = ++g_nextTexture;
++    int width, height, references = 1;
++    bool cube;
++    std::uint64_t hash;
++    int hashAfter;  // how often the renderer still answers 0
++    D3DTexture(int w, int h, bool isCube, std::uint64_t contents, int late)
++        : width(w), height(h), cube(isCube), hash(contents), hashAfter(late) {}
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void**) override { return E_NOTIMPL; }
++    ULONG STDMETHODCALLTYPE AddRef() override { return ++references; }
++    ULONG STDMETHODCALLTYPE Release() override;
++    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9**) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID, const void*, DWORD, DWORD) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID, void*, DWORD*) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE FreePrivateData(REFGUID) override { return E_NOTIMPL; }
++    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }
++    DWORD STDMETHODCALLTYPE GetPriority() override { return 0; }
++    void STDMETHODCALLTYPE PreLoad() override {}
++    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return cube ? D3DRTYPE_CUBETEXTURE : D3DRTYPE_TEXTURE; }
++    DWORD STDMETHODCALLTYPE SetLOD(DWORD) override { return 0; }
++    DWORD STDMETHODCALLTYPE GetLOD() override { return 0; }
++    DWORD STDMETHODCALLTYPE GetLevelCount() override { return 1; }
++    HRESULT STDMETHODCALLTYPE SetAutoGenFilterType(D3DTEXTUREFILTERTYPE) override { return D3D_OK; }
++    D3DTEXTUREFILTERTYPE STDMETHODCALLTYPE GetAutoGenFilterType() override { return D3DTEXF_NONE; }
++    void STDMETHODCALLTYPE GenerateMipSubLevels() override {}
++    HRESULT STDMETHODCALLTYPE GetLevelDesc(UINT, D3DSURFACE_DESC* description) override {
++        *description = {};
++        description->Width = static_cast<UINT>(width);
++        description->Height = static_cast<UINT>(height);
++        return D3D_OK;
++    }
++    HRESULT STDMETHODCALLTYPE GetSurfaceLevel(UINT, IDirect3DSurface9**) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE LockRect(UINT, D3DLOCKED_RECT*, const RECT*, DWORD) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE UnlockRect(UINT) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE AddDirtyRect(const RECT*) override { return E_NOTIMPL; }
++};
++Pool<D3DTexture> g_d3dPool;
++int g_d3dAlive = 0;
++ULONG D3DTexture::Release() {
++    if (references <= 0) Fail("a D3D texture released once too often");
++    if (--references > 0) return static_cast<ULONG>(references);
++    --g_d3dAlive;
++    g_d3dPool.Delete(this);
++    return 0;
++}
++
++struct Texture final : ITexture {
++    unsigned short name;
++    int width, height, references = 0;
++    bool error = false;
++    std::vector<D3DTexture*> frames;
++    std::size_t frame = 0;
++    Texture(unsigned short symbol, int w, int h) : name(symbol), width(w), height(h) {}
++    const char* GetName() const override { return g_names.Text(name); }
++    bool IsError() const override { return error; }
++    int GetActualWidth() const override { return width; }
++    int GetActualHeight() const override { return height; }
++    void IncrementReferenceCount() override { ++references; }
++    void DecrementReferenceCount() override {
++        if (--references < 0) Fail("a texture's reference let go once too often");
++    }
++    D3DTexture* Current() const { return frames[frame]; }
++};
++Pool<Texture> g_texturePool;
++Texture* g_errorTexture = nullptr;
++
++struct Variable final : IMaterialVar {
++    unsigned short name;
++    Texture* texture = nullptr;
++    explicit Variable(unsigned short symbol) : name(symbol) {}
++    // The engine answers an undefined variable with its error texture.
++    ITexture* GetTextureValue() override { return texture ? texture : g_errorTexture; }
++    const char* GetName() const override { return g_variables.Text(name); }
++    unsigned short GetNameAsSymbol() const override { return name; }
++};
++Pool<Variable> g_variablePool;
++
++struct Shader final : IShader {
++    std::string name;
++    std::vector<unsigned short> parameters;
++    bool listed = true;
++    Shader(const char* called) : name(called) {}
++    const char* GetName() const override { return name.c_str(); }
++    int GetNumParams() const override { return static_cast<int>(parameters.size()); }
++    const char* GetParamName(int parameter) const override {
++        return g_variables.Text(parameters[static_cast<std::size_t>(parameter)]);
++    }
++};
++std::vector<Shader> g_shaders;
++
++struct ParameterBlock { IMaterialVar* slots[255]; };
++Pool<ParameterBlock> g_blockPool;
++
++struct Material;
++struct QueuedMaterial final : IMaterial {
++    Material* real = nullptr;
++    const char* GetName() const override;
++    const char* GetTextureGroupName() const override;
++    bool InMaterialPage() override;
++    IMaterial* GetMaterialPage() override;
++    IMaterialVar* FindVar(const char* name, bool* found, bool complain) override;
++    IMaterialVar* FindVarFast(const char* name, unsigned* token) override;
++    void IncrementReferenceCount() override;
++    void DecrementReferenceCount() override;
++    int ShaderParamCount() const override;
++    IMaterialVar** GetShaderParams() override;
++    bool IsErrorMaterial() const override { return false; }
++    const char* GetShaderName() const override;
++    bool IsPrecached() const override;
++};
++
++struct Material final : IMaterial {
++    unsigned short name, group;
++    int shader, references = 0;
++    bool precached = false;
++    ParameterBlock* block = nullptr;
++    int count = 0;
++    Material* page = nullptr;  // a part of a material page draws from its parent's texture
++    std::vector<std::string> extras;
++    QueuedMaterial queued;
++    // what its file says
++    Texture *base = nullptr, *base2 = nullptr, *envmap = nullptr, *detail = nullptr, *bump = nullptr;
++    int proxy = 0;
++
++    Material(unsigned short symbol, unsigned short groupSymbol, int shaderIndex)
++        : name(symbol), group(groupSymbol), shader(shaderIndex) { queued.real = this; }
++
++    Variable* Find(const char* wanted) const {
++        const auto at = g_variables.known.find(Names::Lower(wanted));
++        if (at == g_variables.known.end()) return nullptr;
++        for (int i = count - 1; i >= 0; --i)
++            if (static_cast<Variable*>(block->slots[i])->name == at->second) return static_cast<Variable*>(block->slots[i]);
++        return nullptr;
++    }
++    void Give(const char* parameter, Texture* texture) {
++        if (auto* variable = Find(parameter)) variable->texture = texture;
++    }
++    void Precache() {
++        if (precached || page) { precached = true; return; }
++        block = g_blockPool.New();
++        count = 0;
++        for (const auto symbol : g_shaders[static_cast<std::size_t>(shader)].parameters)
++            block->slots[count++] = g_variablePool.New(symbol);
++        for (const auto& extra : extras) {
++            for (int i = 0; i < count; ++i)
++                if (block->slots[i]->GetNameAsSymbol() == g_variables.Symbol(extra)) Fail("a parameter is in a material's list twice");
++            block->slots[count++] = g_variablePool.New(g_variables.Symbol(extra));
++        }
++        precached = true;
++        Give("$basetexture", base);
++        Give("$basetexture2", base2);
++        Give("$envmap", envmap);
++        Give("$detail", detail);
++        Give("$bumpmap", bump);
++    }
++    void Uncache() {
++        if (!precached) return;
++        precached = false;
++        if (!block) return;
++        for (int i = 0; i < count; ++i) g_variablePool.Delete(static_cast<Variable*>(block->slots[i]));
++        g_blockPool.Delete(block);
++        block = nullptr;
++        count = 0;
++    }
++
++    const char* GetName() const override { return g_names.Text(name); }
++    const char* GetTextureGroupName() const override { return g_names.Text(group); }
++    bool InMaterialPage() override { return page != nullptr; }
++    IMaterial* GetMaterialPage() override { return page; }
++    IMaterialVar* FindVar(const char* wanted, bool* found, bool) override {
++        Precache();
++        Material* owner = page ? page : this;
++        owner->Precache();
++        auto* variable = owner->Find(wanted);
++        if (found) *found = variable != nullptr;
++        static Variable dummy(g_variables.Symbol("$dummyvar"));
++        return variable ? variable : &dummy;
++    }
++    IMaterialVar* FindVarFast(const char* wanted, unsigned*) override {
++        Precache();
++        Material* owner = page ? page : this;
++        owner->Precache();
++        return owner->Find(wanted);
++    }
++    void IncrementReferenceCount() override { ++references; }
++    void DecrementReferenceCount() override {
++        if (--references < 0) Fail("a material's reference let go once too often");
++    }
++    int ShaderParamCount() const override { return page ? page->count : count; }
++    IMaterialVar** GetShaderParams() override {
++        auto* own = page ? page->block : block;
++        return own ? own->slots : nullptr;
++    }
++    bool IsErrorMaterial() const override { return false; }
++    const char* GetShaderName() const override { return g_shaders[static_cast<std::size_t>(shader)].name.c_str(); }
++    bool IsPrecached() const override { return precached; }
++};
++const char* QueuedMaterial::GetName() const { return real->GetName(); }
++const char* QueuedMaterial::GetTextureGroupName() const { return real->GetTextureGroupName(); }
++bool QueuedMaterial::InMaterialPage() { return real->InMaterialPage(); }
++IMaterial* QueuedMaterial::GetMaterialPage() { return real->GetMaterialPage(); }
++IMaterialVar* QueuedMaterial::FindVar(const char* name, bool* found, bool complain) { return real->FindVar(name, found, complain); }
++IMaterialVar* QueuedMaterial::FindVarFast(const char* name, unsigned* token) { return real->FindVarFast(name, token); }
++void QueuedMaterial::IncrementReferenceCount() { real->IncrementReferenceCount(); }
++void QueuedMaterial::DecrementReferenceCount() { real->DecrementReferenceCount(); }
++int QueuedMaterial::ShaderParamCount() const { return real->ShaderParamCount(); }
++IMaterialVar** QueuedMaterial::GetShaderParams() { return real->GetShaderParams(); }
++const char* QueuedMaterial::GetShaderName() const { return real->GetShaderName(); }
++bool QueuedMaterial::IsPrecached() const { return real->IsPrecached(); }
++
++Pool<Material> g_materialPool;
++bool g_late = false;
++
++struct Context final : IMatRenderContext {
++    Material* current = nullptr;
++    void Bind(IMaterial* bound, void* real) override {
++        (void)bound;
++        current = static_cast<Material*>(real);  // the world hands the real one over beside the pointer the game binds
++        if (!current) return;
++        current->Precache();
++        if (current->page) current->page->Precache();
++        if (current->proxy == 1 && current->base) {  // an animated texture's proxy
++            current->base->frame = (current->base->frame + 1) % current->base->frames.size();
++        } else if (current->proxy == 2 && g_late) {  // Lua that gives and takes the second base
++            if (auto* second = current->Find("$basetexture2")) second->texture = second->texture ? nullptr : current->base2;
++        }
++    }
++    IMaterial* GetCurrentMaterial() override { return current; }
++};
++Context g_context;
++
++struct System final : IMaterialSystem {
++    std::vector<Material*>* all = nullptr;
++    IMatRenderContext* GetRenderContext() override { return &g_context; }
++    int GetShaders(int first, int most, IShader** list) const override {
++        int found = 0;
++        for (auto& shader : g_shaders) if (shader.listed && first-- <= 0 && found < most) list[found++] = &shader;
++        return found;
++    }
++    IMaterial* FindMaterial(const char* name, const char*, bool) override {
++        for (auto* material : *all) if (std::strcmp(material->GetName(), name) == 0) return material;
++        return nullptr;
++    }
++    bool IsMaterialLoaded(const char* name) override { return FindMaterial(name, "", false) != nullptr; }
++};
++System g_system;
++
++struct Device { void** table; };
++void* g_deviceTable[120] = {};
++Device g_device{g_deviceTable};
++std::uint64_t g_reachedDevice = 0;
++HRESULT STDMETHODCALLTYPE DeviceSetTexture(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*) {
++    ++g_reachedDevice;
++    return D3D_OK;
++}
++
++__declspec(noinline) void Bind(IMatRenderContext* context, IMaterial* bound, Material* real) { context->Bind(bound, real); }
++__declspec(noinline) void Set(DWORD stage, D3DTexture* texture) {
++    using Call = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*);
++    reinterpret_cast<Call>(g_deviceTable[65])(reinterpret_cast<IDirect3DDevice9*>(&g_device), stage, texture);
++}
++
++std::map<std::string, std::set<std::string>> g_lists;
++std::map<std::uint64_t, std::uint32_t> g_flags;
++std::set<std::string> g_mismatches;
++int g_changedDuringBind = 0;
++
++} // namespace
++
++void Msg(const char* format, ...) {
++    char line[1024];
++    va_list args;
++    va_start(args, format);
++    std::vsnprintf(line, sizeof(line), format, args);
++    va_end(args);
++    if (std::strstr(line, "bind cache mismatch")) {
++        if (g_late && std::strstr(line, "$basetexture2 changed during the bind")) ++g_changedDuringBind;
++        else g_mismatches.insert(line);
++    }
++    if (std::strstr(line, "; repeat hits ")) std::fputs(line, stderr);
++}
++void Warning(const char* format, ...) { (void)format; }
++unsigned long long TestTicks() {
++    static unsigned long long now = 0;
++    return now += 2000;
++}
++
++remix::Result<std::uint64_t> remix::Interface::dxvk_GetTextureHash(IDirect3DTexture9* texture) {
++    auto* real = static_cast<D3DTexture*>(texture);
++    if (real->references <= 0) Fail("the renderer asked about a texture that is gone");
++    std::uint64_t answer = real->hash;
++    if (real->hashAfter > 0) { --real->hashAfter; answer = 0; }
++    g_trace.Add("hash %d %llx", real->id, static_cast<unsigned long long>(answer));
++    return answer;
++}
++void remix::Interface::AddTextureHash(const char* list, const char* hash) {
++    g_trace.Add("add %s %s", list, hash);
++    g_lists[list].insert(hash);
++}
++void remix::Interface::RemoveTextureHash(const char* list, const char* hash) {
++    g_trace.Add("remove %s %s", list, hash);
++    g_lists[list].erase(hash);
++}
++
++namespace MaterialPipeline {
++void Pipeline::OnNewMaterialDetected(const std::string& name, std::uint64_t hash, IDirect3DTexture9* texture) {
++    g_trace.Add("new %s %llx %d", name.c_str(), static_cast<unsigned long long>(hash), static_cast<D3DTexture*>(texture)->id);
++    // A particle or a decal, as the categoriser would find them.
++    if (hash % 11 == 0) D3D9TextureTracker::Instance().ApplyCategoryToHash(hash, AutoCategorisation::CategoryFlags::PARTICLE, name.c_str());
++}
++namespace AutoCategorisation {
++std::uint32_t DetectAndApply(const std::string& name, IMaterial*, IDirect3DTexture9* texture) {
++    g_trace.Add("detect %s %d", name.c_str(), static_cast<D3DTexture*>(texture)->id);
++    return 0;
++}
++bool ApplyKnownCategoryToTexture(const std::string& name, IDirect3DTexture9* texture) {
++    g_trace.Add("known %s %d", name.c_str(), static_cast<D3DTexture*>(texture)->id);
++    return false;
++}
++bool IsIntrinsicDecalMaterial(const std::string& name, IMaterial*) {
++    g_trace.Add("decal? %s", name.c_str());
++    // Reading a material can run Lua, and Lua can ask the tracker to forget things (CacheWalks).
++    if (g_random.Chance(1)) D3D9TextureTracker::Instance().InvalidateMaterialCache(name.c_str());
++    if (g_random.Below(400) == 0) D3D9TextureTracker::Instance().ClearCache();
++    return name.find("decal") != std::string::npos;
++}
++void ApplyForceAlbedoIfNeeded(std::uint64_t hash, const std::string& name) {
++    g_trace.Add("albedo %llx %s", static_cast<unsigned long long>(hash), name.c_str());
++}
++void ReconcileHashCategories(std::uint64_t hash) { g_trace.Add("reconcile %llx", static_cast<unsigned long long>(hash)); }
++void SetWorldTextureNames(const std::vector<std::string>& names) { g_trace.Add("world %zu", names.size()); }
++void ClearWorldTextureNames() { g_trace.Add("world 0"); }
++void SetHashCategoryFlags(std::uint64_t hash, std::uint32_t flags) {
++    g_trace.Add("flags %llx %x", static_cast<unsigned long long>(hash), flags);
++    g_flags[hash] = flags;
++}
++bool GetHashCategoryFlags(std::uint64_t hash, std::uint32_t* flags) {
++    const auto at = g_flags.find(hash);
++    if (at == g_flags.end()) return false;
++    *flags = at->second;
++    return true;
++}
++int RetryPendingCategories() { g_trace.Add("retry"); return 0; }
++}
++}
++
++namespace {
++
++struct World {
++    std::vector<Material*> all;
++    std::vector<Texture*> textures;
++    std::vector<D3DTexture*> lightmaps;
++    int named = 0;
++    bool render = false;
++
++    std::string Fresh(const char* prefix) { return prefix + std::to_string(named++); }
++
++    D3DTexture* NewD3D(int width, int height, bool cube = false) {
++        ++g_d3dAlive;
++        const std::uint64_t contents = 0x1000 + static_cast<std::uint64_t>(g_random.Below(4000));
++        const int late = g_random.Chance(30) ? g_random.Below(400) : 0;
++        return g_d3dPool.New(width, height, cube, contents, late);
++    }
++    Texture* NewTexture(const std::string& name, int frames, bool cube = false) {
++        const int width = 32 << g_random.Below(4), height = 32 << g_random.Below(4);
++        auto* texture = g_texturePool.New(g_names.Symbol(name), width, height);
++        for (int i = 0; i < frames; ++i) texture->frames.push_back(NewD3D(width, height, cube));
++        textures.push_back(texture);
++        return texture;
++    }
++    Texture* Any() { return textures[static_cast<std::size_t>(g_random.Below(static_cast<int>(textures.size())))]; }
++    Texture* Maybe(int percent) { return g_random.Chance(percent) ? Any() : nullptr; }
++
++    void FillIn(Material* material) {
++        material->base = Maybe(92);
++        material->base2 = Maybe(35);
++        material->envmap = Maybe(30);
++        material->detail = Maybe(25);
++        material->bump = Maybe(30);
++        material->proxy = g_random.Below(12) == 0 ? 1 : g_random.Below(10) == 0 ? 2 : 0;
++        material->extras.clear();
++        for (int i = g_random.Below(5); i > 0; --i) material->extras.push_back("$extra" + std::to_string(g_random.Below(40) * 8 + i));
++        if (g_random.Below(12) == 0) material->extras.push_back(g_random.Chance(50) ? "$basetexture2" : "$envmap");
++        std::set<std::string> have;
++        // One list never holds a name twice, however it is spelled: the engine drops the second one.
++        for (const auto symbol : g_shaders[static_cast<std::size_t>(material->shader)].parameters) have.insert(Names::Lower(g_variables.Text(symbol)));
++        std::vector<std::string> unique;
++        for (const auto& extra : material->extras) if (have.insert(Names::Lower(extra)).second) unique.push_back(extra);
++        material->extras = unique;
++    }
++    Material* NewMaterial() {
++        static const char* const prefixes[] = {"models/thing", "world/brick", "Decals/Mark", "nature/blend_", "effects/spark"};
++        static const char* const off[] = {"vgui/icon", "__vgui_texture_", "gui/panel", "spawnicons/a"};
++        const bool scene = g_random.Chance(88);
++        const std::string name = Fresh(scene ? prefixes[g_random.Below(5)] : off[g_random.Below(4)]);
++        auto* material = g_materialPool.New(g_names.Symbol(name),
++            g_names.Symbol(g_random.Below(25) == 0 ? "VGUI textures" : "Model textures"), g_random.Below(static_cast<int>(g_shaders.size())));
++        FillIn(material);
++        if (scene && !all.empty() && g_random.Below(12) == 0) {
++            auto* parent = all[static_cast<std::size_t>(g_random.Below(static_cast<int>(all.size())))];
++            if (!parent->page) material->page = parent;
++        }
++        all.push_back(material);
++        return material;
++    }
++
++    void Begin(int count) {
++        const char* const common[] = {"$flags", "$flags_defined", "$flags2", "$flags_defined2", "$color", "$alpha",
++                                      "$basetexture", "$frame", "$basetexturetransform"};
++        const auto shader = [&](const char* name, std::initializer_list<const char*> own, int more) {
++            Shader made(name);
++            for (const char* parameter : common) made.parameters.push_back(g_variables.Symbol(parameter));
++            for (int i = 0; i < more / 2; ++i) made.parameters.push_back(g_variables.Symbol(std::string("$") + name + std::to_string(i)));
++            for (const char* parameter : own) made.parameters.push_back(g_variables.Symbol(parameter));
++            for (int i = more / 2; i < more; ++i) made.parameters.push_back(g_variables.Symbol(std::string("$") + name + std::to_string(i)));
++            g_shaders.push_back(made);
++        };
++        shader("VertexLitGeneric", {"$envmap", "$bumpmap", "$detail"}, 110);
++        shader("UnlitGeneric", {"$detail", "$envmap"}, 40);
++        shader("LightmappedGeneric", {"$envmap", "$bumpmap", "$BaseTexture2", "$detail"}, 95);
++        shader("WorldVertexTransition", {"$basetexture2", "$detail"}, 60);
++        shader("Refract", {"$bumpmap"}, 30);
++        g_shaders.back().listed = false;  // the material system does not name it: its materials are searched whole
++        g_errorTexture = g_texturePool.New(g_names.Symbol("error"), 32, 32);
++        g_errorTexture->frames.push_back(NewD3D(32, 32));
++        for (int i = 0; i < count / 2 + 8; ++i) NewTexture(Fresh("textures/t"), g_random.Below(8) == 0 ? 3 : 1, g_random.Below(15) == 0);
++        for (int i = 0; i < 6; ++i) lightmaps.push_back(NewD3D(512, 256));
++        for (int i = 0; i < count; ++i) NewMaterial();
++        g_system.all = &all;
++        materials = &g_system;
++        g_deviceTable[65] = reinterpret_cast<void*>(&DeviceSetTexture);
++        static remix::Interface renderer;
++        g_remix = &renderer;
++    }
++
++    // One material's draw as the shaders make it: the base (or the environment), a lightmap, a second base or a detail
++    // on the next stages, now and then a second pass or a texture that belongs to nobody.
++    void Draw(Material* material) {
++        if (!g_late) material->Precache();
++        if (!g_late && material->page) material->page->Precache();
++        IMaterial* bound = g_random.Chance(50) ? static_cast<IMaterial*>(&material->queued) : material;
++        if (g_random.Below(40) != 0) Bind(&g_context, bound, material);
++        else g_context.current = material;  // bound where the tracker does not see it
++        Material* owner = material->page ? material->page : material;
++        const auto value = [&](const char* name) -> Texture* {
++            auto* variable = owner->precached && owner->block ? owner->Find(name) : nullptr;
++            return variable && variable->texture ? variable->texture : nullptr;
++        };
++        Texture* base = value("$basetexture");
++        if (!base) base = value("$envmap");
++        Set(0, (base ? base : g_errorTexture)->Current());
++        Texture* second = value("$basetexture2");
++        Texture* detail = value("$detail");
++        const int shader = owner->shader;
++        if (shader == 3 && second) Set(1, second->Current());
++        else if (shader == 2) Set(1, lightmaps[static_cast<std::size_t>(g_random.Below(6))]);
++        else if (shader < 2 && detail) Set(1, detail->Current());
++        else if (g_random.Chance(30)) Set(1, nullptr);
++        if (shader == 2 && detail && !value("$bumpmap")) Set(2, detail->Current());
++        if (g_random.Below(8) == 0) Set(static_cast<DWORD>(g_random.Below(5)), g_random.Chance(50) ? Any()->Current() : nullptr);
++        if (shader == 2 && detail && value("$bumpmap")) {
++            Set(0, detail->Current());
++            Set(1, detail->Current());
++        }
++    }
++
++    void DropFrames(Texture* texture) {
++        for (auto* frame : texture->frames) frame->Release();
++        texture->frames.clear();
++        texture->frame = 0;
++    }
++    void Delete(std::size_t index) {
++        auto* material = all[index];
++        for (auto* other : all) if (other->page == material) return;
++        if (material->references != 0) return;  // the engine deletes nothing that is held
++        if (g_context.current == material) g_context.current = nullptr;
++        material->Uncache();
++        g_materialPool.Delete(material);
++        all[index] = all.back();
++        all.pop_back();
++    }
++
++    void Event(ICvar& console) {
++        auto& tracker = D3D9TextureTracker::Instance();
++        auto* material = all[static_cast<std::size_t>(g_random.Below(static_cast<int>(all.size())))];
++        switch (g_random.Below(14)) {
++        case 0:  // Lua: IMaterial:SetTexture
++            if (material->precached && material->block) material->Give("$basetexture", Any());
++            break;
++        case 1:  // a material loaded again, its file as it was
++        case 2: {  // or changed: other parameters where the old ones were
++            material->Uncache();
++            if (g_random.Chance(60) && !material->page) {
++                material->shader = g_random.Below(static_cast<int>(g_shaders.size()));
++                FillIn(material);
++            }
++            if (g_random.Chance(50)) material->Precache();
++            break;
++        }
++        case 3: {  // a texture loaded again: new pictures, perhaps another size, perhaps missing
++            auto* texture = Any();
++            const std::size_t frames = texture->frames.size();
++            const bool cube = texture->frames[0]->cube;
++            DropFrames(texture);
++            if (g_random.Chance(50)) { texture->width = 32 << g_random.Below(4); texture->height = 32 << g_random.Below(4); }
++            texture->error = g_random.Below(10) == 0;
++            for (std::size_t i = 0; i < frames; ++i) texture->frames.push_back(NewD3D(texture->width, texture->height, cube));
++            break;
++        }
++        case 4:
++        case 5: {  // a panel's material goes, another takes its place
++            for (std::size_t i = 0; i < all.size(); ++i)
++                if (all[i]->GetName()[0] == '_' || std::strncmp(all[i]->GetName(), "vgui/", 5) == 0) { Delete(i); break; }
++            NewMaterial();
++            break;
++        }
++        case 6: {  // the material system lets go of what nobody holds after the tracker forgot everything
++            if (g_random.Below(12) != 0) break;
++            tracker.ClearCache();
++            for (int i = 0; i < 10; ++i) Delete(static_cast<std::size_t>(g_random.Below(static_cast<int>(all.size()))));
++            for (int i = 0; i < 10; ++i) NewMaterial();
++            break;
++        }
++        case 7: tracker.InvalidateMaterialCache(material->GetName()); break;
++        case 8:
++            if (g_random.Below(20) == 0) {
++                std::vector<std::string> names;
++                for (int i = 0; i < 20; ++i) names.push_back(all[static_cast<std::size_t>(g_random.Below(static_cast<int>(all.size())))]->GetName());
++                tracker.SetWorldTextureNames(names);
++                tracker.RecheckWorldTextures();
++            }
++            break;
++        case 9:
++            if (g_random.Below(30) == 0) tracker.RegisterBSPWorldMaterial(material->GetName());
++            break;
++        case 10:
++            if (g_random.Below(60) == 0) tracker.RescanAllMaterials();
++            break;
++        case 11:  // the console switch
++            if (g_random.Below(40) == 0 && console.changed) {
++                console.cache.value = !console.cache.value;
++                struct Name final : IConVar { const char* GetName() const override { return "rtx_texture_bind_cache"; } } name;
++                console.changed(&name, "", 0);
++                if (!console.cache.value) { console.cache.value = true; if (g_random.Chance(70)) console.changed(&name, "", 0); }
++            }
++            break;
++        default: break;
++        }
++    }
++
++    // What the tracker holds, without addresses.
++    void Dump(Trace& trace) {
++        auto& tracker = D3D9TextureTracker::Instance();
++        std::vector<std::string> lines;
++        for (const auto& entry : tracker.DumpAllTextureHashes())
++            lines.push_back(std::get<0>(entry) + " " + std::to_string(static_cast<D3DTexture*>(static_cast<IDirect3DTexture9*>(std::get<1>(entry)))->id));
++        std::sort(lines.begin(), lines.end());
++        for (const auto& line : lines) trace.Add("held %s", line.c_str());
++        for (const auto& list : g_lists) for (const auto& hash : list.second) trace.Add("listed %s %s", list.first.c_str(), hash.c_str());
++        for (std::uint64_t hash = 0x1000; hash < 0x1000 + 4000; ++hash) {
++            std::uint32_t flags = 0;
++            if (tracker.GetHashCategoryFlags(hash, &flags)) trace.Add("category %llx %x", static_cast<unsigned long long>(hash), flags);
++        }
++        trace.Add("pending %zu %zu alive %d", tracker.GetPendingCount(), tracker.GetPendingHashResolutionCount(), g_d3dAlive);
++    }
++
++    void End() {
++        D3D9TextureTracker::Instance().Shutdown();
++        for (auto* material : all) if (material->references != 0) Fail("a material is still held after the tracker's end");
++        for (auto* texture : textures) if (texture->references != 0) Fail("a texture is still held after the tracker's end");
++        for (auto* texture : textures) DropFrames(texture);
++        for (auto* lightmap : lightmaps) lightmap->Release();
++        g_errorTexture->Current()->Release();
++        if (g_d3dAlive != 0) Fail("a D3D texture is still held after the tracker's end");
++    }
++};
++
++int Play(std::uint64_t seed, int draws, bool check) {
++    g_random.state = seed * 7919 + 17;
++    World world;
++    world.Begin(160);
++    ICvar console;
++    auto& tracker = D3D9TextureTracker::Instance();
++    if (!tracker.Initialize(reinterpret_cast<IDirect3DDevice9Ex*>(&g_device))) Fail("the tracker did not start");
++    D3D9TextureTracker::RegisterBindControls(&console);
++    if (check) {
++        console.check.value = true;
++        struct Name final : IConVar { const char* GetName() const override { return "rtx_texture_bind_cache_check"; } } name;
++        console.changed(&name, "", 0);
++    }
++    std::vector<Material*> frame;
++    for (int drawn = 0; drawn < draws;) {
++        if (g_random.Chance(40)) world.Event(console);
++        // A few materials drawn again and again, as a view does.
++        frame.clear();
++        for (int i = 0; i < 12; ++i) frame.push_back(world.all[static_cast<std::size_t>(g_random.Below(static_cast<int>(world.all.size())))]);
++        for (int again = 0; again < 3; ++again) for (auto* material : frame) { world.Draw(material); ++drawn; }
++        if (g_random.Below(200) == 0 && !g_late) world.Dump(g_trace);
++    }
++    // Everything once more without a change, so that nothing is left to find.
++    for (auto* material : world.all) { material->proxy = 0; material->Precache(); }
++    for (int again = 0; again < 40; ++again) for (auto* material : world.all) world.Draw(material);
++    for (int again = 0; again < 60000; ++again) Set(4, nullptr);
++    Trace end;
++    end.log = g_trace.log;
++    world.Dump(end);
++    console.command->run(CCommand{});
++    D3D9TextureTracker::UnregisterBindControls();
++    const auto reached = g_reachedDevice;
++    world.End();
++    std::printf("trace %016llx %llu end %016llx %llu device %llu mismatches %zu", static_cast<unsigned long long>(g_trace.sum),
++        static_cast<unsigned long long>(g_trace.events), static_cast<unsigned long long>(end.sum), static_cast<unsigned long long>(end.events),
++        static_cast<unsigned long long>(reached), g_mismatches.size());
++    if (g_late) std::printf(" changed during the bind %d", g_changedDuringBind);
++    std::printf("\n");
++    for (const auto& line : g_mismatches) std::printf("  %s", line.c_str());
++    return g_mismatches.empty() ? 0 : 2;
++}
++
++// What must hold in single draws. The tracker before this patch misses the last two, the difference in time: it looked for
++// the second base before the bind, so it knew one given during the bind in the next draw only, and off the main thread
++// also that of a material nobody had set up.
++int Scenes(bool render) {
++    World world;
++    world.Begin(4);
++    auto& tracker = D3D9TextureTracker::Instance();
++    if (!tracker.Initialize(reinterpret_cast<IDirect3DDevice9Ex*>(&g_device))) Fail("the tracker did not start");
++    const auto make = [&](const char* name, int shader) {
++        auto* material = g_materialPool.New(g_names.Symbol(name), g_names.Symbol("Model textures"), shader);
++        material->base = world.NewTexture(std::string(name) + "_a", 1);
++        material->base2 = world.NewTexture(std::string(name) + "_b", 1);
++        for (auto* texture : {material->base, material->base2}) texture->frames[0]->hashAfter = 0;
++        world.all.push_back(material);
++        return material;
++    };
++    // The tracker keeps what it finds on the second stage under a name of its own.
++    const auto held = [&](const Material* material) {
++        const std::string name = material->GetName();
++        return tracker.GetTextureVariantCount(name.c_str()) + tracker.GetTextureVariantCount((name + "_stage1").c_str());
++    };
++    const auto draw = [&](Material* material, bool bound = true) {
++        const Material* from = material->page ? material->page : material;
++        if (bound) Bind(&g_context, material, material);
++        else g_context.current = material;  // bound where the tracker does not see it
++        Set(0, from->base->Current());
++        Set(1, from->base2->Current());
++    };
++    const auto expect = [&](const char* scene, const Material* material, std::size_t count) {
++        if (held(material) == count) return;
++        std::printf("scene '%s' on the %s thread: %zu textures held, not %zu\n", scene, render ? "render" : "main", held(material), count);
++        ++g_changedDuringBind;
++    };
++
++    auto* wall = make("world/wall", 3);
++    wall->Precache();
++    draw(wall);
++    expect("a material's two textures", wall, 2);
++
++    // A part of a material page is set up itself, but its list is the page's. The tracker knows the part; then the page
++    // gets another second base and is unloaded before that one is set. On the main thread FindVar loads the page again;
++    // on another there is no list, and nothing is known until the engine loads it.
++    auto* sheet = make("world/sheet", 3);
++    auto* part = make("world/sheet_part", 3);
++    part->page = sheet;
++    sheet->Precache();
++    part->Precache();
++    draw(part);
++    expect("a part of a page", part, 2);
++    sheet->Uncache();
++    sheet->base2 = world.NewTexture("world/sheet_c", 1);
++    sheet->base2->frames[0]->hashAfter = 0;
++    Bind(&g_context, part, part);
++    Set(0, sheet->base->Current());
++    sheet->Uncache();
++    Set(1, sheet->base2->Current());
++    expect("a page unloaded under its part", part, render ? 2 : 3);
++    sheet->Precache();
++    draw(part);
++    expect("the page is there again", part, 3);
++
++    // Lua gives the material its second base while the material is being bound.
++    g_late = true;
++    auto* blend = make("nature/blend_given", 3);
++    blend->proxy = 2;
++    blend->Precache();
++    blend->Give("$basetexture2", nullptr);
++    draw(blend);
++    expect("a second base given during the bind", blend, 2);
++    // A material nobody has set up yet: the bind does.
++    auto* fresh = make("world/fresh", 3);
++    draw(fresh);
++    expect("a material set up by its bind", fresh, 2);
++    g_late = false;
++
++    tracker.ClearCache();
++    world.End();
++    const int failed = g_changedDuringBind;
++    if (!failed) std::printf("PASS scenes on the %s thread\n", render ? "render" : "main");
++    return failed ? 3 : 0;
++}
++
++// What the tracker adds to a draw: a bind, the base texture and a lightmap, over a view of 3,000 draws.
++int Bench() {
++    g_random.state = 5;
++    World world;
++    world.Begin(8);
++    for (auto* material : world.all) material->Uncache();
++    world.all.clear();
++    std::vector<Material*> view;
++    for (int i = 0; i < 600; ++i) {
++        auto* material = g_materialPool.New(g_names.Symbol("models/bench" + std::to_string(i)), g_names.Symbol("Model textures"), i % 3);
++        material->base = world.NewTexture("textures/bench" + std::to_string(i), 1);
++        for (auto* frame : material->base->frames) frame->hashAfter = 0;
++        for (int k = 0; k < 3; ++k) material->extras.push_back("$more" + std::to_string(k));
++        material->Precache();
++        world.all.push_back(material);
++        for (int k = 0; k < 5; ++k) view.push_back(material);
++    }
++    for (std::size_t i = view.size(); i > 1; --i) std::swap(view[i - 1], view[static_cast<std::size_t>(g_random.Below(static_cast<int>(i)))]);
++    const auto run = [&](bool hooked, bool lightmaps) {
++        using Clock = std::chrono::steady_clock;
++        double best = 1e18;
++        for (int round = 0; round < 60; ++round) {
++            const auto start = Clock::now();
++            for (auto* material : view) {
++                Bind(&g_context, &material->queued, material);
++                Set(0, material->base->Current());
++                if (lightmaps) Set(1, world.lightmaps[0]);
++            }
++            const double took = std::chrono::duration<double, std::nano>(Clock::now() - start).count() / static_cast<double>(view.size());
++            if (round >= 20 || !hooked) best = took < best ? took : best;
++        }
++        return best;
++    };
++    const double without = run(false, false), withoutBoth = run(false, true);
++    auto& tracker = D3D9TextureTracker::Instance();
++    if (!tracker.Initialize(reinterpret_cast<IDirect3DDevice9Ex*>(&g_device))) Fail("the tracker did not start");
++    const double with = run(true, false), withBoth = run(true, true);
++    std::printf("bench: the tracker adds %.1f ns to a draw, %.1f ns with a texture on the second stage too\n",
++        with - without, withBoth - withoutBoth);
++    tracker.Shutdown();
++    return 0;
++}
++
++} // namespace
++
++int main(int count, char** arguments) {
++    std::uint64_t seed = 1;
++    int draws = 60000;
++    bool render = false, check = false, bench = false, scenes = false;
++    for (int i = 1; i < count; ++i) {
++        const std::string argument = arguments[i];
++        if (argument == "--seed" && i + 1 < count) seed = std::strtoull(arguments[++i], nullptr, 10);
++        else if (argument == "--draws" && i + 1 < count) draws = std::atoi(arguments[++i]);
++        else if (argument == "--log" && i + 1 < count) g_trace.log = std::fopen(arguments[++i], "wb");
++        else if (argument == "--render") render = true;
++        else if (argument == "--late") g_late = true;
++        else if (argument == "--check") check = true;
++        else if (argument == "--bench") bench = true;
++        else if (argument == "--scenes") scenes = true;
++        else Fail(("unknown argument " + argument).c_str());
++    }
++    // The game's main thread opened the module; here it is this one, or one that is gone.
++    if (render) std::thread([] { RenderThreadVars::RecordMainThread(); }).join();
++    else RenderThreadVars::RecordMainThread();
++    const int result = bench ? Bench() : scenes ? Scenes(render) : Play(seed, draws, check);
++    if (g_trace.log) std::fclose(g_trace.log);
++    return result;
++}

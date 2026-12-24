@@ -9,44 +9,48 @@ local DISCOVER, LOOKUPS = 128, 16 -- maximum asset slots and material/hash looku
 local SWEEP, POLL = 1, 0.1
 local RETRY, RETRY_MAX, REFRESH = 0.25, 4, 8
 local names, list, cursor, epoch = {}, {}, 1, 0
-local assets, assetKey, parts, partIndex, nextSweep = nil, nil, nil, 1, 0
+local assets, assetKey, parts, publicCount, partIndex, nextSweep = nil, nil, nil, 0, 1, 0
 local revision, nextPoll, dirty, published = nil, 0, true, ""
 local sent, writeAt, writeDelay, nextPublish = nil, 0, 1, 0
 
-local function normalize(name)
-    if not isstring(name) then return end
-    name = name:lower():gsub("\\", "/"):gsub("^!", ""):gsub("%.vmt$", "")
-    local short = name:match("^mmd/(%x+)/[^/]+$")
-    if short and #short == 16 then return name end
-end
 -- A part whose every texel is partly transparent (Columbina's lattice mask) is drawn only through the
 -- hotloader's soft copy (mmdhl.softMaterials[asset].soft, created on first draw), never through its
 -- public material, so only the soft copy's name gives the runtime's hash (PoC 14-mask-diag, 16-mask-diag2).
-local function normalizeSoft(name)
-    if not isstring(name) then return end
-    name = name:lower():gsub("^!", "")
-    if name:match("^mmdhl_soft_v%d+_%x+_%d+$") then return name end
-end
 local function retain(name, soft)
     if not name then return end
+    if soft then name = name:lower():gsub("^!", "")
+    else name = name:lower():gsub("\\", "/"):gsub("^!", ""):gsub("%.vmt$", "") end
     local state = names[name]
     if not state then
+        if soft then
+            if not name:match("^mmdhl_soft_v%d+_%x+_%d+$") then return end
+        else
+            local short = name:match("^mmd/(%x+)/[^/]+$")
+            if not short or #short ~= 16 then return end
+        end
         state = {name = name, delay = RETRY, retry = 0, soft = soft}
         names[name], list[#list + 1] = state, state
+    elseif state.soft ~= soft then
+        return -- an existing public name cannot validate a soft copy or vice versa
     end
     state.epoch = epoch
 end
--- The public part names of one asset, then its soft copies' names (false keeps a slot for a bad name).
+-- Snapshot the public names followed by the soft copies. Preserve slots even for bad names.
+-- Normalize each name on its turn so a large asset cannot do all its string work in one frame.
 local function partsOf(key, info)
     local out = {}
     if istable(info) and istable(info.materials) then
-        for _, part in ipairs(info.materials) do out[#out + 1] = istable(part) and normalize(part.path) or false end
+        for _, part in ipairs(info.materials) do
+            local name = istable(part) and part.path
+            out[#out + 1] = isstring(name) and name or false
+        end
     end
+    local public = #out
     local copies = istable(mmdhl.softMaterials) and mmdhl.softMaterials[key]
     if istable(copies) and istable(copies.soft) then
-        for _, copy in ipairs(copies.soft) do out[#out + 1] = {normalizeSoft(copy)} end
+        for _, copy in ipairs(copies.soft) do out[#out + 1] = isstring(copy) and copy or false end
     end
-    return out
+    return out, public
 end
 local function discover(now)
     if not assets then
@@ -56,9 +60,8 @@ local function discover(now)
     end
     for _ = 1, DISCOVER do
         if parts and parts[partIndex] ~= nil then
-            local part = parts[partIndex]
+            retain(parts[partIndex], partIndex > publicCount)
             partIndex = partIndex + 1
-            if istable(part) then retain(part[1], true) else retain(part) end
         else
             local info
             -- Asset removal/reload during the sweep can remove the key used by next(). Restart safely.
@@ -75,7 +78,8 @@ local function discover(now)
                 assets, parts, nextSweep = nil, nil, now + SWEEP
                 return
             end
-            parts, partIndex = partsOf(assetKey, info), 1
+            parts, publicCount = partsOf(assetKey, info)
+            partIndex = 1
         end
     end
 end
@@ -83,15 +87,22 @@ end
 local function hashesOf(state)
     -- This is a read of the draw tracker, not a material lookup. Material/TrackMaterial below would
     -- load the library's unspawned characters; wait until this exact material has a real draw.
-    local hashes = {}
-    for _, hash in ipairs(RemixMaterial.GetAllTextureHashes(state.name) or {}) do
+    local drawn = RemixMaterial.GetAllTextureHashes(state.name)
+    if not drawn then return end
+    -- The usual zero or one distinct hash needs no set, sorting or joining.
+    local first, hashes
+    for _, hash in ipairs(drawn) do
         local digits = isstring(hash) and hash:match("^0[xX](%x+)$")
-        if digits and #digits <= 16 then
-            digits = digits:lower():gsub("^0+", "")
-            if digits ~= "" then hashes["0x" .. string.rep("0", 16 - #digits) .. digits] = true end
+        if digits and #digits <= 16 and digits:find("[^0]") then
+            local key = "0x" .. string.rep("0", 16 - #digits) .. digits:lower()
+            if not first then first = key
+            elseif key ~= first then
+                hashes = hashes or {[first] = true}
+                hashes[key] = true
+            end
         end
     end
-    if not next(hashes) then return end
+    if not first then return end
     -- Never tag Source's shared error/white/fallback textures or a user override from another namespace.
     -- A not-yet-mounted VMT or VTF remains retryable; TrackMaterial is only called once it is real.
     -- A soft copy is made with CreateMaterial: no VMT on disk, found by its "!" name.
@@ -105,9 +116,9 @@ local function hashesOf(state)
     if not state.tracked and isfunction(RemixMaterial.TrackMaterial) then
         state.tracked = RemixMaterial.TrackMaterial(state.name) ~= false
     end
+    if not hashes then return first end
     local values = {}
     for hash in pairs(hashes) do values[#values + 1] = hash end
-    if #values == 0 then return end
     table.sort(values)
     return table.concat(values, ", ")
 end
@@ -137,7 +148,14 @@ local function textureList()
     dirty = false
     local hashes, values = {}, {}
     for _, state in ipairs(list) do
-        for hash in (state.hashes or ""):gmatch("0x%x+") do hashes[hash] = true end
+        local text = state.hashes
+        if text then
+            if #text == 18 then -- one 0x prefix and sixteen digits
+                hashes[text] = true
+            else
+                for hash in text:gmatch("0x%x+") do hashes[hash] = true end
+            end
+        end
     end
     for hash in pairs(hashes) do values[#values + 1] = hash end
     table.sort(values)

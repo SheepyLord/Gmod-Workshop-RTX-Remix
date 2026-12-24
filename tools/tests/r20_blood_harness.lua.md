@@ -17,6 +17,10 @@ choices, cone directions, collision storms/map cap/toggle resistance, menu reloc
 include protection with optional parts present/absent. API doubles model particles, material tint,
 time and normal effect data; no game is launched. Exit 0/PASS on success, nonzero assertion on failure.
 
+`patterns_ahead`: an impact loads nothing in the middle of a frame; its patterns come one material at the end of each
+frame, a stain waits for its own and is dropped by a cleanup of the map; one on an entity does not wait. The drops of a
+colour share one material, the rainbow scheme has one for each pattern, and a change of colour reaches both.
+
 Additional scenarios cover an already-loaded screen on both realms and a server-preloaded legacy
 blood wrapper/hook set. External Lua blood droplets retain their recolour control, extra arguments
 and disabled pass-through. Stock SP/MP blood amounts remain distinct after bounded scaling.

@@ -193,6 +193,8 @@ local function placeRow(list,row)
 end
 -- The character and static-prop subtabs share this panel; Lib() is the list shown.
 function PANEL:Lib() return self.mode=='static' and mmdhl.props and mmdhl.props.library or library end
+-- What it lists by id: the library's rows, whose info is the brief of a manifest (library.lua), or the props' entries.
+function PANEL:Rows() local lib=self:Lib() return lib.Rows and lib.Rows() or lib.entries end
 function PANEL:Init()
  self.S,self.Fonts=metrics() local s,f=self.S,self.Fonts
  self.Paint=function(_,w,h) surface.SetDrawColor(246,248,251) surface.DrawRect(0,0,w,h) end
@@ -202,7 +204,7 @@ function PANEL:Init()
  local top=self:Add('DPanel') top:Dock(TOP) top:SetTall(s(40)) top:SetPaintBackground(false) top:DockMargin(0,0,0,s(8))
  self.Import=button(top,L'ui.import_characters',function() library.BrowseImport(self.mode=='static' and 'static' or nil) end,s(36),f.Strong,true)
  self.Import:Dock(RIGHT) self.Import:SetWide(s(220)) self.Import:DockMargin(s(8),0,0,0)
- local refresh=button(top,L'ui.refresh',function() if self.previewError then self.previewError=nil releasePreview(self) end library.Refresh() if mmdhl.props then mmdhl.props.library.Refresh() end if mmdhl.workshop then mmdhl.workshop.Scan() end self:Refresh() end,s(36),f.Body) refresh:Dock(RIGHT) refresh:SetWide(s(90))
+ local refresh=button(top,L'ui.refresh',function() if self.previewError then self.previewError=nil releasePreview(self) end library.Relist() if mmdhl.props then mmdhl.props.library.Refresh() end if mmdhl.workshop then mmdhl.workshop.Scan() end self:Refresh() end,s(36),f.Body) refresh:Dock(RIGHT) refresh:SetWide(s(90))
  local language=button(top,'',function() mmdhl.LanguageMenu() end,s(36),f.Body) language:Dock(RIGHT) language:SetWide(s(36)) language:DockMargin(0,0,s(6),0)
  language:SetImage('icon16/world.png') language:SetTooltip(L('ui.language.tooltip',{language=mmdhl.I18n.LanguageName(mmdhl.I18n.Language())}))
  language.PerformLayout=function(p,w,h) if IsValid(p.m_Image) then p.m_Image:SetPos(math.floor((w-p.m_Image:GetWide())/2),math.floor((h-p.m_Image:GetTall())/2)) end end
@@ -263,7 +265,7 @@ function PANEL:Init()
  local management=self.Left:Add('DPanel') management:Dock(BOTTOM) management:SetTall(s(76)) management:SetPaintBackground(false) management:DockMargin(0,s(8),0,0)
  self.Manage=management
  self.Rename=button(management,L'common.rename',function() self:RenameSelected() end,s(32),f.Body)
- self.Favorite=button(management,L'ui.manage.favorite',function() local lib=self:Lib() local entry=self.selected and lib.entries[self.selected] if entry then lib.Update(self.selected,{favorite=not entry.settings.favorite}) end end,s(32),f.Body)
+ self.Favorite=button(management,L'ui.manage.favorite',function() local lib=self:Lib() local entry=self.selected and self:Rows()[self.selected] if entry then lib.Update(self.selected,{favorite=not entry.settings.favorite}) end end,s(32),f.Body)
  self.Move=button(management,L'ui.manage.move',function() self:MoveSelected() end,s(32),f.Body)
  self.Delete=button(management,L'ui.manage.delete',function() self:DeleteSelected() end,s(32),f.Body,'danger')
  self.Export=button(management,L'ui.manage.export',function() self:ExportSelected() end,s(32),f.Body)
@@ -284,7 +286,7 @@ function PANEL:Init()
  -- A click on a column header sorts the list by that column; rows added later (AddRows) would not follow that order,
  -- so the next change builds the list again, in its own order, as before.
  local sortBy=self.Models.SortByColumn
- self.Models.SortByColumn=function(list,...) self.built=nil return sortBy(list,...) end
+ self.Models.SortByColumn=function(list,...) self:AllRows() self.built=nil return sortBy(list,...) end
  self.Models.DoDoubleClick=function(_,_,row) self:Choose(row) if self.mode=='library' then self:Place() elseif self.mode=='static' then self:PlaceProp() elseif self.mode=='scene' then mmdhl.OpenEntityEditor(row.entity) end end
  self.Models.OnRowRightClick=function(_,_,row)
   self:Choose(row) local menu=DermaMenu()
@@ -301,7 +303,7 @@ function PANEL:Init()
    if not istable(BM) or not isfunction(BM.Available) then BM=nil end
    if BM and picked and BM.Available('fit') and isfunction(BM.OpenFit) then menu:AddOption(L'ui.menu.assign_bones',function() BM.OpenFit(picked.id,'edit',picked.name) end):SetIcon('icon16/user_edit.png') end
    -- The bone window imports from the source's path: on another server's game the library knows only its file name.
-   if BM and picked and istable(picked.info.conversion) and picked.source~='' and picked.source:find('[\\/]') and not picked.shared and isfunction(BM.Convertible) and isfunction(BM.Probe) and isfunction(BM.BringToFront) and BM.Convertible(picked.source) then
+   if BM and picked and picked.info.conversion and picked.source~='' and picked.source:find('[\\/]') and not picked.shared and isfunction(BM.Convertible) and isfunction(BM.Probe) and isfunction(BM.BringToFront) and BM.Convertible(picked.source) then
     menu:AddOption(L'ui.menu.import_again_bones',function() if library.job then self:SetStatus(L'library.import.busy',true) elseif not BM.BringToFront() then BM.Probe(picked.source) end end):SetIcon('icon16/arrow_refresh.png')
    end
    self:PopulateMoveMenu(menu:AddSubMenu(L'ui.menu.move_selected'))
@@ -316,7 +318,7 @@ function PANEL:Init()
   end
   if self.mode=='scene' then menu:AddOption(L'ui.menu.edit_character',function() mmdhl.OpenEntityEditor(row.entity) end) end
   -- Terms of use were acknowledged at import; they stay readable here, not above the preview.
-  local entry=self.selected and self:Lib().entries[self.selected]
+  local entry=self.selected and self:Rows()[self.selected]
   if entry and mmdhl.terms and (self.mode=='library' or self.mode=='static') and mmdhl.terms.Summary(kindOf(self.mode),entry.id) then
    local terms=menu:AddOption(L'terms.button',function() mmdhl.terms.Show(kindOf(self.mode),entry.id,entry.name) end) terms:SetIcon('icon16/page_white_text.png') terms:SetTooltip(L'terms.button_tip')
   end
@@ -327,7 +329,7 @@ function PANEL:Init()
  self.Right=self.Body:Add('DPanel') self.Right:Dock(FILL) self.Right:SetPaintBackground(false)
  self.Name=label(self.Right,L'ui.select_model',f.Title,s(36)) self.Name:Dock(TOP)
  self.Details=label(self.Right,L'ui.details.intro',f.Small,s(40)) self.Details:Dock(TOP) self.Details:SetWrap(true) self.Details:SetTextColor(muted)
- self.Warnings=button(self.Right,'',function() local entry=self:Lib().entries[self.selected] if entry then mmdhl.ShowWarnings(entry.name,entry.info.warnings) end end,s(30),f.Small,'warning') self.Warnings:Dock(TOP) self.Warnings:SetVisible(false) self.Warnings:DockMargin(0,0,0,s(6))
+ self.Warnings=button(self.Right,'',function() local entry=self:Rows()[self.selected] if entry then mmdhl.ShowWarnings(entry.name,entry.info.warnings) end end,s(30),f.Small,'warning') self.Warnings:Dock(TOP) self.Warnings:SetVisible(false) self.Warnings:DockMargin(0,0,0,s(6))
  self.Origin=self.Right:Add('DPanel') self.Origin:Dock(TOP) self.Origin:SetTall(s(34)) self.Origin:DockMargin(0,0,0,s(6)) self.Origin:SetVisible(false)
  self.Origin.Paint=function(_,w,h) draw.RoundedBox(5,0,0,w,h,Color(222,233,247)) end
  -- The button is OriginButton: a field named OriginAction would hide PANEL:OriginAction.
@@ -361,7 +363,7 @@ end
 function PANEL:BuildCharacterActions()
  local s,f=self.S,self.Fonts
  local actions=self.Right:Add('DPanel') self.Actions=actions actions:Dock(BOTTOM) actions:SetPaintBackground(false) actions:DockMargin(0,s(8),0,0)
- self.AssignBones=button(actions,'',function() local BM=mmdhl.boneMapper local entry=self.selected and library.entries[self.selected] if istable(BM) and isfunction(BM.OpenFit) and entry then BM.OpenFit(entry.id,'rescue',entry.name) end end,s(36),f.Strong,'warning')
+ self.AssignBones=button(actions,'',function() local BM=mmdhl.boneMapper local entry=self.selected and library.Row(self.selected) if istable(BM) and isfunction(BM.OpenFit) and entry then BM.OpenFit(entry.id,'rescue',entry.name) end end,s(36),f.Strong,'warning')
  self.AssignBones:Dock(TOP) self.AssignBones:DockMargin(0,0,0,s(6)) self.AssignBones:SetVisible(false)
  self.ScaleMultiplier=actions:Add('DNumSlider') self.ScaleMultiplier:Dock(TOP) self.ScaleMultiplier:SetTall(s(32)) self.ScaleMultiplier:SetText(L'ui.character.size') self.ScaleMultiplier:SetMinMax(.1,4) self.ScaleMultiplier:SetDecimals(2) self.ScaleMultiplier:SetValue(1) self.ScaleMultiplier:SetDark(true) self.ScaleMultiplier.Label:SetFont(f.Body)
  self.ScaleMultiplier.OnValueChanged=function() releasePreview(self) self:ResetCamera(false) end
@@ -403,10 +405,10 @@ function PANEL:BuildCharacterActions()
  self.FullTextures:SetTooltip(L'library.full_textures.help')
  local publish=button(actions,L'ui.character.share',function()
   if not self.selected then return end
-  local id=self.selected local entry=self:Lib().entries[id]
+  local id=self.selected local entry=self:Rows()[id]
   local function share() local ok,err=mmdhl.PublishAsset(id) self:SetStatus(ok and L'ui.status.sharing_model' or err,not ok) end
   -- A VRM licence may forbid redistribution; sharing sends the model to every player.
-  local short,_,allowed=mmdhl.VrmSummary(entry and entry.info)
+  local short,_,allowed=mmdhl.VrmSummary(library.Manifest(id))
   if short and allowed~=true then
    Derma_Query(allowed==false and L('ui.vrm_share.no_redistribution',{name=entry.name}) or L('ui.vrm_share.unknown',{name=entry.name}),L'ui.vrm_share.title',L'ui.vrm_share.confirm',share,L'common.cancel')
   else share() end
@@ -509,14 +511,11 @@ function PANEL:ResetCamera(face)
  end
  self.cameraScale=IsValid(self.ScaleMultiplier) and self.ScaleMultiplier:GetValue() or 1
  self.yaw=180 self.pitch=0 self.distance=(face and 40 or 185)*self.cameraScale self.target=Vector(0,0,face and 27 or 0)
- local entry=library.entries[self.selected] local info=entry and entry.info
+ local entry=library.Row(self.selected) local info=entry and entry.info
  if not info or not info.bounds then return end
  local lo,hi=Vector(unpack(info.bounds[1])),Vector(unpack(info.bounds[2]))
- local scale=3.23656*(IsValid(self.ScaleMultiplier) and self.ScaleMultiplier:GetValue() or 1) local center=(lo+hi)*.5 local head,foot
- for _,bone in ipairs(info.boneList or {}) do
-  if bone.name=='頭' or (bone.english or ''):lower()=='head' then head=Vector(unpack(bone.position)) end
-  if bone.name=='左足首' or (bone.english or ''):lower()=='leftfoot' then foot=Vector(unpack(bone.position)) end
- end
+ local scale=3.23656*(IsValid(self.ScaleMultiplier) and self.ScaleMultiplier:GetValue() or 1) local center=(lo+hi)*.5
+ local head,foot=info.head and Vector(unpack(info.head)),info.foot and Vector(unpack(info.foot))
  if not head or not foot or head.y<=foot.y then return end
  -- Authored bounds can include hidden geometry below the feet (Cyrene does).
  -- Landmarks frame the character, and the face preset follows its actual head.
@@ -549,7 +548,7 @@ function PANEL:SetMode(mode)
  self.selected=m.selected self.entity=m.entity
  if mode=='scene' and not IsValid(self.entity) then self.selected=nil self.entity=nil end
  self.Search:SetText(m.query or '') self:Refresh()
- if mode~='physics' then setScrollOf(self.Models,m.list) end
+ if mode~='physics' then if (m.list or 0)>0 then self:AllRows() end setScrollOf(self.Models,m.list) end
  if mode=='library' or mode=='static' then setScrollOf(self.Folders,m.tree) end
  self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='scene' and L'ui.status.scene_tab'
   or mode=='static' and L'ui.status.static_tab'
@@ -614,7 +613,7 @@ end
 -- Workshop packages that currently provide visible models of this tab.
 function PANEL:WorkshopGroups()
  local groups,list={},{}
- for _,entry in pairs(self:Lib().entries) do
+ for _,entry in pairs(self:Rows()) do
   local w=entry.workshop
   if w then
    local g=groups[w.package]
@@ -682,26 +681,54 @@ function PANEL:DressRow(row,item,listed)
  end
  for _,column in pairs(row.Columns) do column:SetFont(self.Fonts.Body) end
 end
+-- A long list comes in parts: the rows of 535 characters took most of the frame in which the window opens. What can be seen
+-- comes at once, and the chosen row with all before it; the rest follows in the same order, some in every frame.
+local FirstRows,RowTime=40,.002
+local function fillRows(self,all)
+ local waiting=self.waiting if not waiting then return end
+ local ends=SysTime()+RowTime
+ repeat
+  local item=waiting[waiting.at] if not item then self.waiting=nil break end
+  waiting.at=waiting.at+1 ownScale(self:AddRow(item,waiting.listed))
+ until not all and SysTime()>=ends
+ self.built.lines=#self.Models:GetLines()
+end
 -- The line under the list: rows shown (the search) of the folder's total.
 function PANEL:ShowCount(total)
- local shown=#self.Models:GetLines()
+ local waiting=self.waiting local shown=#self.Models:GetLines()+(waiting and #waiting-waiting.at+1 or 0)
  self.Count:SetText((self.mode=='static' and L('ui.count.props',{shown=shown,total=total}) or L('ui.count.models',{shown=shown,total=total}))..' · '..L'ui.count.multiselect')
 end
+function PANEL:AllRows() fillRows(self,true) end
 -- What the details say while no row is chosen: why the list is empty, or to choose a row.
 function PANEL:NothingChosenText(total)
  local static=self.mode=='static' local deletedView=(self.mode=='library' or static) and self.folder==DELETED
  return total==0 and (self.mode=='scene' and L'ui.empty.scene' or deletedView and L'ui.empty.deleted_workshop' or self.folder==WORKSHOP and L'ui.empty.workshop' or static and L'ui.empty.props' or L'ui.empty.models') or L'ui.select_row'
 end
--- The ids library.Add listed since the list was built, when they are all that changed: each revision since was one
--- of library.Add's (library.added) and the list is as Refresh left it (the same tab, folder and search, its own order,
--- its rows). nil: build the list again.
-function PANEL:AddedSince()
+-- Under Automatic, two different name languages can use the same fallback menu language.
+local function nameTarget() return mmdhl.names and mmdhl.names.Target and mmdhl.names.Target() end
+-- The same view as Refresh left it, including its own order and the rows it made.
+local function sameView(self)
  local lib,built=self:Lib(),self.built
  if not built or not built.additions or built.lib~=lib or built.mode~=self.mode or built.folder~=self.folder then return end
- if self.namesRevision~=(mmdhl.names and mmdhl.names.revision) then return end
+ if self.namesRevision~=(mmdhl.names and mmdhl.names.revision) or self.namesTarget~=nameTarget() then return end
  if built.query~=string.Trim(self.Search:GetText()):lower() then return end
  local lines,sorted=self.Models:GetLines(),self.Models.Sorted
  if #lines~=built.lines or not istable(sorted) or #sorted~=built.lines then return end
+ return true
+end
+-- Init already filled the list, and hiding the spawn menu leaves its panels alive. Keep those rows when
+-- nothing changed. A reopen still updates the chosen character's controls, e.g. after a pending spawn.
+local function reopen(self)
+ if self.mode~='library' or self.revision~=library.revision or not sameView(self) then return self:Refresh() end
+ local selected=self.Models:GetSelected()
+ if #selected~=(self.selected and 1 or 0) or selected[1] and selected[1].asset~=self.selected then return self:Refresh() end
+ self:RefreshFolders()
+ if selected[1] then self:Choose(selected[1]) end
+end
+-- The ids library.Add listed since the list was built, when they are all that changed.
+function PANEL:AddedSince()
+ if not sameView(self) then return end
+ local lib=self:Lib()
  if not istable(lib.added) or not isnumber(lib.revision) or not isnumber(self.revision) or lib.revision<=self.revision then return end
  local ids={}
  for revision=self.revision+1,lib.revision do
@@ -715,12 +742,13 @@ end
 -- selection left as it is. With 220 characters a rebuild of the list cost a frame of 52-59 ms (three panels a row
 -- made again) for each update of a package's install (ADR 0258).
 function PANEL:AddRows(ids)
+ fillRows(self,true)
  local lib,built=self:Lib(),self.built
  self:RefreshFolders() ownScale(self.FolderPanel)
  local rows,chosen={},nil
  for _,line in ipairs(self.Models:GetLines()) do rows[line.asset]=line end
  for _,id in ipairs(ids) do
-  local entry=lib.entries[id]
+  local entry=self:Rows()[id]
   local item=entry and self:FolderShows(entry) and self:RowItem(id,entry) or nil
   -- The folder's total: an entry listed again may join the folder or leave it.
   if item and not built.counted[id] then built.total=built.total+1 built.counted[id]=true
@@ -798,7 +826,7 @@ function PANEL:ShowPhysicsSub(id)
 end
 function PANEL:Refresh()
  local physics=self.mode=='physics' local static=self.mode=='static' local listed=self.mode=='library' or static
- self.namesRevision=mmdhl.names and mmdhl.names.revision
+ self.namesRevision=mmdhl.names and mmdhl.names.revision self.namesTarget=nameTarget() self.waiting=nil
  self.Body:SetVisible(not physics)
  if physics and not IsValid(self.PhysicsSettings) then self:BuildPhysicsPage() end
  if IsValid(self.PhysicsSettings) then self.PhysicsSettings:SetVisible(physics) end
@@ -816,7 +844,7 @@ function PANEL:Refresh()
  local query=string.Trim(self.Search:GetText()):lower()
  if self.mode=='scene' then
   -- Other addons' copies of player models (a first-person body) are not characters of their own.
-  for _,ent in ipairs(mmdhl.Entities()) do if ent.MMDHLCopyOf then continue end local id=mmdhl.GetAsset(ent) local entry=library.entries[id]
+  for _,ent in ipairs(mmdhl.Entities()) do if ent.MMDHLCopyOf then continue end local id=mmdhl.GetAsset(ent) local entry=library.Row(id)
    local tag=ent.MMDHLClientRagdollId and ('  · '..L('ui.scene.local_ragdoll',{number=ent.MMDHLClientRagdollId})) or ('  #'..ent:EntIndex())
    local shown,original=shownName('library',entry)
    rows[#rows+1]={id=id,entry=entry,name=(shown or id:sub(1,12))..tag,original=original,entity=ent}
@@ -827,18 +855,20 @@ function PANEL:Refresh()
     rows[#rows+1]={id=item.id,name=item.name,entry={id=item.id,name=item.name,deleted=true,workshop=item,settings={},info={vertices=0,warnings={}},source=''}}
    end
   end
-  for id,entry in pairs(deletedView and {} or lib.entries) do
+  for id,entry in pairs(deletedView and {} or self:Rows()) do
    if self:FolderShows(entry) then rows[#rows+1]=self:RowItem(id,entry) end
   end
  end
  table.sort(rows,rowBefore)
  self.refreshing=true self.Models:Clear() local kept
- for _,item in ipairs(rows) do
-  if rowMatches(item,query) then
-   local row=self:AddRow(item,listed)
-   if item.id==selected and (self.mode~='scene' or item.entity==entity) then kept=row self.Models:SelectItem(row) end
-  end
+ local function chosen(item) return item.id==selected and (self.mode~='scene' or item.entity==entity) end
+ local matches,first={},listed and FirstRows or #rows
+ for _,item in ipairs(rows) do if rowMatches(item,query) then matches[#matches+1]=item if chosen(item) then first=math.max(first,#matches) end end end
+ for i=1,math.min(first,#matches) do
+  local row=self:AddRow(matches[i],listed)
+  if chosen(matches[i]) then kept=row self.Models:SelectItem(row) end
  end
+ if #matches>first then matches.at,matches.listed=first+1,listed self.waiting=matches end
  self.refreshing=false self.revision=lib.revision
  -- What the list was built from (AddRows brings the rows of entries library.Add lists later up to date): the
  -- entries the folder's total counts, the rows made.
@@ -869,7 +899,7 @@ function PANEL:Choose(row)
   return
  end
  self.deletedRow=nil
- local changed=self.selected~=row.asset self.selected=row.asset self.entity=row.entity local entry=row.entry or self:Lib().entries[row.asset]
+ local changed=self.selected~=row.asset self.selected=row.asset self.entity=row.entity local entry=row.entry or self:Rows()[row.asset]
  self.Delete:SetEnabled(true) self.Rename:SetEnabled(entry~=nil) self.Favorite:SetEnabled(entry~=nil) self.Export:SetEnabled(entry~=nil and not entry.shared)
  if changed then releasePreview(self) self.previewError=nil end
  self:ShowOrigin(entry and entry.workshop,false)
@@ -903,7 +933,7 @@ function PANEL:Choose(row)
   self:ShowFitStatus(entry)
   local shown,original=shownName(self.mode,entry)
   self.Name:SetText(shown) self.Name:SetTooltip(original and L('names.original',{name=original}) or shown)
-  local vrmShort,vrmLong=mmdhl.VrmSummary(entry.info)
+  local vrmShort,vrmLong if entry.info.vrm then vrmShort,vrmLong=mmdhl.VrmSummary(library.Manifest(entry.id)) end
   self.Details:SetText((entry.source~='' and string.GetFileFromFilename(entry.source) or L'ui.details.imported_character')..(vrmShort and (' · '..vrmShort) or '')..'\n'..(entry.settings.folder and entry.settings.folder~='' and L('ui.details.folder',{folder=entry.settings.folder}) or entry.workshop and L'ui.folder.workshop' or L'common.unfiled'))
   self.Details:SetTooltip(L('ui.details.character_stats',{vertices=string.Comma(entry.info.vertices or 0),bones=entry.info.bones or 0,bodies=entry.info.rigidBodies or 0})..'\n'..L('ui.details.source',{path=entry.source})..'\n'..L('ui.details.original_name',{name=entry.info.name or ''})..(vrmLong and ('\n'..vrmLong) or '')..'\n'..table.concat(entry.info.warnings or {},'\n'))
   self.Favorite:SetText(entry.settings.favorite and L'ui.manage.unfavorite' or L'ui.manage.favorite')
@@ -926,7 +956,7 @@ function PANEL:SelectAsset(id,kind)
  self:ResetCamera(false)
 end
 function PANEL:RenameSelected()
- local lib=self:Lib() local entry=lib.entries[self.selected] if not entry then return end
+ local lib=self:Lib() local entry=self:Rows()[self.selected] if not entry then return end
  self.RenameDialog=Derma_StringRequest(self.mode=='static' and L'ui.rename.prop_title' or L'ui.rename.model_title',L'ui.rename.prompt',entry.name,function(name)
   name=string.Trim(name) if name=='' then return end local ok,err=lib.Update(entry.id,{name=utf8.sub(name,1,100)}) if not ok then self:SetStatus(err,true) end
  end,nil,L'common.ok',L'common.cancel')
@@ -1030,11 +1060,11 @@ function PANEL:EditParts()
  mmdhl.props.OpenEditor(self.selected)
 end
 function PANEL:EditBodygroups()
- if not self.selected or not library.entries[self.selected] then self:SetStatus(L'ui.status.select_character',true) return end
- mmdhl.OpenBodygroupEditor(self.selected,function() if IsValid(self) then self:RefreshBodygroupChoices(library.entries[self.selected]) end end)
+ if not self.selected or not library.Row(self.selected) then self:SetStatus(L'ui.status.select_character',true) return end
+ mmdhl.OpenBodygroupEditor(self.selected,function() if IsValid(self) then self:RefreshBodygroupChoices(library.Row(self.selected)) end end)
 end
 function PANEL:EditPhysics()
- if not self.selected or self.mode~='library' or not library.entries[self.selected] then self:SetStatus(L'ui.status.select_character',true) return end
+ if not self.selected or self.mode~='library' or not library.Row(self.selected) then self:SetStatus(L'ui.status.select_character',true) return end
  if mmdhl.OpenModelPhysicsEditor then mmdhl.OpenModelPhysicsEditor(self.selected) end
 end
 function PANEL:RefreshBodygroupChoices(entry)
@@ -1056,12 +1086,13 @@ end
 function PANEL:Think()
  local visible=mmdhl.PanelVisible(self)
  if not visible then if mmdhl.previewOwner==self or self.propPreview then releasePreview(self) end self.wasVisible=false return end
- if not self.wasVisible then self.wasVisible=true self:Refresh() end
+ if not self.wasVisible then self.wasVisible=true reopen(self) end
  local notice=mmdhl.names and mmdhl.names.NeedsNotice() or false
  if self.NamesNotice:IsVisible()~=notice then self.NamesNotice:SetVisible(notice) self:InvalidateLayout() end
  if self.mode~='physics' and (self.revision~=self:Lib().revision or self.namesRevision~=(mmdhl.names and mmdhl.names.revision)) then
   local added=self:AddedSince() if added then self:AddRows(added) else self:Refresh() end
  end
+ fillRows(self)
  if self.mode=='scene' and (self.nextScene or 0)<RealTime() then
   self.nextScene=RealTime()+1 local ids={}
   for _,ent in ipairs(mmdhl.Entities()) do if not ent.MMDHLCopyOf then ids[#ids+1]=(ent.MMDHLClientRagdollId and ('local'..ent.MMDHLClientRagdollId) or ent:EntIndex())..':'..mmdhl.GetAsset(ent) end end
@@ -1078,8 +1109,8 @@ function PANEL:Think()
  if self.importStatus~=library.status then self.importStatus=library.status if library.status then self:SetStatus(library.status) end end
  if self.imported~=library.lastImported then self.imported=library.lastImported if self.imported then self:SelectAsset(self.imported,library.lastImportedKind) end end
  if self.mode=='static' then self:ThinkProp() return end
- local info=self.selected and library.entries[self.selected] and library.entries[self.selected].info
- if info then local head,foot for _,b in ipairs(info.boneList or {}) do if b.name=='頭' or (b.english or ''):lower()=='head' then head=b.position[2] end if b.name=='左足首' or (b.english or ''):lower()=='leftfoot' then foot=b.position[2] end end
+ local info=self.selected and library.Row(self.selected) and library.Row(self.selected).info
+ if info then local head,foot=info.head and info.head[2],info.foot and info.foot[2]
   -- 3.23656 = 0.08 m per PMX unit x 40.457 Source units per metre (SCMI's scale, as the importer uses): units / 40.457 is metres.
   local ratio=3.23656*self.ScaleMultiplier:GetValue() local units=head and foot and (head-foot)*ratio*1.2
   self.SizeInfo:SetText(L('ui.character.size_percent',{percent=math.Round(self.ScaleMultiplier:GetValue()*100)})..(units and '  ·  '..L('ui.character.height',{height=string.format('%.0f',units),meters=string.format('%.2f',units/40.457)}) or ''))
@@ -1089,10 +1120,9 @@ function PANEL:Think()
   local available,renderError=mmdhl.RenderAvailable()
   if not available then self.previewError=renderError self:SetStatus(renderError,true) return end
   if IsValid(mmdhl.previewOwner) and mmdhl.previewOwner~=self and mmdhl.PanelVisible(mmdhl.previewOwner) then return end
-  mmdhl.previewOwner=self native.RequestAsset(self.selected)
+  mmdhl.previewOwner=self
   -- Drawn once its pictures are there (pictures.lua): the first drawing would load them all, and the game stand still.
-  local info,err
-  if mmdhl.pictures.Loaded(self.selected) then info,err=mmdhl.Decode(native.AssetInfo(self.selected)) end
+  local info,err=mmdhl.pictures.Preview(self.selected)
   if info then
    self.previewInfo=info self.previewHandle,err=native.CreatePreview(self.selected,util.TableToJSON({scaleMultiplier=self.ScaleMultiplier:GetValue()})) self.previewAsset=self.selected
    if err then self.previewError=err self:SetStatus(err,true) end

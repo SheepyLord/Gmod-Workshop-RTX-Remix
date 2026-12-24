@@ -174,7 +174,7 @@ return function(scenario, c)
         normal:SetUndefined("$irrelevant")
         local entity=setmetatable({},{__index=c.entityMeta})
         entity:SetMaterial("!custom-program") eq(stats().entity,0)
-        c.cv.nativeloader_guard.value="0"
+        c.cv.nativeloader_guard:SetString("0")
         eq(render.SetMaterial(mat),mat) entity:SetSubMaterial(0,"!custom-program")
         eq(stats().entity,1) noErrors()
     elseif scenario == "r8_material_cost" or scenario == "r8_material_bench" then

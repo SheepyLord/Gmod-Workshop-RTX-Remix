@@ -13,7 +13,7 @@ LUA = REPO / 'packages/model-hotloader/mmd_hotloader/lua'
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
-SCENARIOS = ('record', 'rows_like_a_rebuild', 'views', 'empty_view', 'multi_selection', 'listed_again', 'rebuilds',
+SCENARIOS = ('long_list', 'record', 'rows_like_a_rebuild', 'placement', 'reopen', 'views', 'empty_view', 'multi_selection', 'listed_again', 'rebuilds',
              'gui_scaler', 'random', 'users_tree', 'tab_memory', 'height_metres')
 
 
@@ -47,9 +47,10 @@ class LibraryRowsSourceTests(unittest.TestCase):
         add = add[:add.index('\nend\n')]
         self.assertIn('added[library.revision]=listed', add)
         self.assertIn('not seen[id]', add)
-        refresh = library[library.index('function library.Refresh()'):]
-        refresh = refresh[:refresh.index('\nend\n')]
-        self.assertIn('library.added={}', refresh)
+        self.assertIn('publish(readEntries())', library)
+        publish = library[library.index('local function publish(entries)'):]
+        publish = publish[:publish.index('\nend\n')]
+        self.assertIn('library.added={}', publish)
 
     def test_the_pack_probe_measures_both_updates(self):
         probe = (REPO / 'tools/qa/pack_install_probe.lua').read_text(encoding='utf8')

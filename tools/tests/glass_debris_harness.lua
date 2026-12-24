@@ -713,12 +713,24 @@ repeat
     tick();frames=frames+1
     check(D.Stats().rebuild_vertices<=1800,"pile transformation work is capped per frame")
 until D.Stats().rebuilds>revision or frames>30
-check(frames>1 and frames<=30 and D.Stats().merged==503 and draw()==1,
-    "large pile replaces old meshes atomically after bounded work across frames")
+check(frames>1 and frames<=30 and D.Stats().merged==503 and draw()==5,
+    "a large pile becomes meshes of 111 pieces at most, together, after bounded work across frames")
 tick();check(not oldBatch.valid,"publication defers mesh destruction until the next frame")
-local batchCount=D.Stats().batches
+local batchCount,built=D.Stats().batches,#meshes
+for i=1,built do check((meshes[i].vertexCount or 0)<=4000,"no upload copies more than 4000 vertices") end
 api.bodies[1].asleep,api.bodies[1].dirty=false,true;tick()
-check(draw()==503 and draw()>batchCount,"a wake retires its affected consolidated chunk without stale duplicate geometry")
+local loose=draw()-(batchCount-1)
+check(D.Stats().batches==batchCount-1 and loose+D.Stats().merged==503 and loose>=59 and loose<=111,
+    "a wake retires the one mesh it lies in without stale duplicate geometry")
+-- It rests again: only that mesh is built anew (with the smallest one, if they fit into one), not the pile.
+api.bodies[1].asleep,api.bodies[1].dirty=true,true;tick()
+local others={};for i=1,built do if meshes[i].valid then others[#others+1]=meshes[i] end end
+for _=1,60 do tick();if D.Stats().merged==503 then break end end
+local copied=0;for i=built+1,#meshes do copied=copied+(meshes[i].vertexCount or 0) end
+check(D.Stats().merged==503 and draw()==5 and copied<=(111+59)*36,"one piece costs one part again, "..copied.." vertices")
+local kept=0;for _,m in ipairs(others)do if m.valid then kept=kept+1 end end
+check(kept>=3,"the untouched meshes stay")
+api.bodies[1].asleep,api.bodies[1].dirty=false,true;tick()
 api.delayStep=3;tick()
 local oldCount=D.Count()
 D.Spawn(frame,fragments(3));D.Impulse(Vector(10,10,20),32,10);set("budget",400)
@@ -766,17 +778,27 @@ for _=1,140 do
     tick();check(D.Stats().rebuild_vertices<=1800,"consolidation never transforms over 1800 vertices/frame")
 end
 local s=D.Stats()
-check(s.merged==2000 and s.batches==4 and draw()==4,"2000 differently tinted pieces around grid zero consolidate into four draws")
+check(s.merged==2000 and s.batches==19 and draw()==19,"2000 differently tinted pieces around grid zero consolidate into nineteen draws")
 check(s.rebuild_pool_vertices<=24000,"one bounded scratch pool is shared by all areas and uploads")
 revision=s.rebuilds;for _=1,120 do tick() end
 check(D.Stats().rebuilds==revision,"stable 2000-piece piles schedule no rebuilds")
 vectorCount=calls.vectors
 set("budget",1900)
 for _=1,140 do tick() end
-check(D.Stats().merged==1900 and D.Stats().batches==3 and draw()==3,"removal reconsolidates surviving pieces without stale/duplicate members")
+check(D.Stats().merged==1900 and D.Stats().batches==18 and draw()==18,"removal reconsolidates surviving pieces without stale/duplicate members")
 check(calls.vectors==vectorCount,"rebuilding a warmed pile allocates no new vertex vectors")
 D.Clear()
 for _,m in ipairs(meshes)do check(not m.valid,"Clear releases published, canceled and retired consolidated meshes") end
+D.Shutdown()
+
+-- Pieces that come to rest one after another do not leave a mesh each: two that fit into one become one.
+D=setup("jolt");set("budget",600);set("lifetime",0)
+for i=1,60 do
+    D.Spawn(frame,fragments(5));tick();settle()
+    check(D.Stats().merged==i*5,"arrival "..i.." is merged")
+    check(D.Stats().batches<=2*(i*5*36)/4000+1,"arrival "..i..": "..D.Stats().batches.." meshes for "..i*5 .." pieces")
+end
+D.Clear();for _,m in ipairs(meshes)do check(not m.valid,"no part leaks") end
 D.Shutdown()
 
 -- The actual current render camera supplies the frustum (including scripted/third-person views).
@@ -848,6 +870,38 @@ check(D.Stats().merged==100 and math.abs(D.Stats().upload_peak_ms-2.5)<.00001,
 _G.glassVertexCost=nil;costs.upload=0;tick()
 check(D.Stats().upload_ms==0 and math.abs(D.Stats().upload_peak_ms-2.5)<.00001,
     "upload peaks remain attributable after the pile is quiet")
+D.Shutdown()
+
+-- With nothing broken the hooks ask the native world for nothing; a break, a setting and a blast each wake them.
+D=setup("interaction");set("lifetime",0);D.Prepare()
+for _=1,8 do tick() end
+check(D.Backend()=="jolt","the world is ready before anything breaks")
+local asked=0
+for name,f in pairs(api) do if type(f)=="function" then api[name]=function(...)asked=asked+1;return f(...)end end end
+local function resting(why)
+    for _=1,4 do tick() end
+    asked=0;for _=1,50 do tick();check(draw()==0,"nothing to draw")end
+    check(asked==0,why..": "..asked.." native calls in 50 ticks at rest")
+end
+resting("before the first break")
+convars.sv_gravity.value=600
+D.Spawn(frame,fragments(6));tick()
+check(asked>0 and D.Count()==6 and next(api.bodies),"a break wakes the tick at once")
+for _=1,20 do tick() end
+check(D.Stats().live==6 and draw()>0,"its pieces live and are drawn")
+set("lifetime",.5);clock=clock+2;for _=1,10 do tick() end
+check(D.Count()==0 and next(api.bodies)==nil,"the pieces are gone")
+resting("after the last piece")
+set("interact",0);tick()
+check(asked>0 and api.interaction==false,"a setting reaches the native world while nothing is broken")
+resting("after a setting")
+asked=0;D.Impulse(Vector(),100,100);tick()
+check(asked>0,"a blast is handed on as before")
+resting("after a blast")
+camera={origin=Vector(5,6,7),angles=Angle(),fov=90,aspect=16/9};draw()
+set("lifetime",0);set("budget",2000)
+D.Spawn(frame,fragments(3));tick()
+check(D.Count()==3,"the last view is known although nothing was drawn")
 D.Shutdown()
 
 if arg[2] then

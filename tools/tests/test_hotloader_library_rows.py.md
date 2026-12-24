@@ -9,7 +9,8 @@ rebuilt the list: a frame of 52-59 ms (three panels a row, 660 in all, made agai
 `LibraryRowsTests` runs [hotloader_library_rows_harness.lua](hotloader_library_rows_harness.lua.md) with LuaJIT once
 per scenario: `record` (what `library.Add` records by revision), `rows_like_a_rebuild` (two additions before a frame,
 then a third, beside a selected row and with none; a package's count relabelled in the folder tree, a new package
-building it again), `views` (folders, Workshop packages and searches: only the rows a
+building it again), `placement` (one character's settings and row, with the other 736 left alone),
+`reopen` (unchanged rows and the cases when the list must be built again), `views` (folders, Workshop packages and searches: only the rows a
 view lists are made), `empty_view` (an empty folder and an empty Workshop view gain their first rows), `multi_selection`
 (rows the player selected stay selected), `listed_again` (a package's model over a character the library has: its row
 renamed, badged and moved, the chosen entry's details, rows joining a folder or a search, the total when an entry leaves
@@ -21,8 +22,9 @@ rebuild where a row had to go), `users_tree` (the Users node, its listing and wh
 by row.
 
 `LibraryRowsSourceTests` reads the shipped sources: the window's `Think` brings rows up to date when `AddedSince` names
-them and otherwise calls `Refresh`; only `Refresh` clears the list and records what it was built from (`self.built`);
-`library.Add` records each id it listed once and `library.Refresh` clears the record; the PoC probe
+them and otherwise calls `Refresh`; only the panel's `Refresh` clears the list and records what it was built from (`self.built`).
+`library.Add` records each id it listed once. The shared `publish` step of a library refresh clears
+the record. The PoC probe
 ([pack_install_probe.lua](../qa/pack_install_probe.lua.md)) times `AddRows` beside `Refresh` and reports the window's
 updates, and [pack_install_session.py](../qa/pack_install_session.py.md) runs a branch's `ui.lua` too.
 

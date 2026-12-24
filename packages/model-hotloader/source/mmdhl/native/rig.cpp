@@ -1,4 +1,5 @@
 #include "rig.hpp"
+#include "sharing.hpp"
 #include "physics_profile.hpp"
 #include "rig_animation.hpp"
 #include "rig_geometry.hpp"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <numeric>
 #include <set>
 #include <sstream>
@@ -491,7 +493,7 @@ Bytes makeGma(const std::map<std::string,Bytes>& files,const std::string& title)
  std::vector<GmaItem> items;size_t total=0;for(auto& [name,data]:files){items.push_back({name,data.size(),crc(data)});total+=data.size();}
  auto b=gmaHeader(items,title);b.reserve(b.size()+total+4);for(auto& [name,data]:files)b.insert(b.end(),data.begin(),data.end());b.resize(b.size()+4);return b;
 }
-void writeGma(const fs::path& path,const std::map<std::string,GmaEntry>& files,const std::string& title,const std::function<void(uint64_t,uint64_t)>& progress){
+void writeGma(const fs::path& path,const std::map<std::string,GmaEntry>& files,const std::string& title,const std::function<void(uint64_t,uint64_t)>& progress,Commit commit){
  std::vector<unsigned char> buffer(4u<<20);
  // Every file entry is read twice: for the header's checksums, then into the package.
  uint64_t total=0,done=0;
@@ -514,10 +516,51 @@ void writeGma(const fs::path& path,const std::map<std::string,GmaEntry>& files,c
    if(size!=item.size||~c!=item.crc)throw std::runtime_error("A file changed while its package was written: "+name);
   }
   const char end[4]{};out.write(end,4);
- });
+ },commit);
 }
-Json packageCarrier(const fs::path& cache,const Rig& r,Bytes physics){registerShortName(cache,"rigs",r.key);retainCacheFiles(cache,{fs::path(L"rigs")/wide(r.key)});auto arms=r.manifest.value("role",std::string("ragdoll"))=="arms"?loadAsset(cache,r.manifest.at("asset").get<std::string>()):std::shared_ptr<Model>{};auto files=carrierFiles(r,arms.get());files[r.path.substr(0,r.path.size()-4)+".phy"]=std::move(physics);
- auto bytes=makeGma(files,"Model Hotloader carrier "+r.key);
- auto dir=cache/L"rigs"/wide(r.key);fs::create_directories(dir);auto package=dir/L"carrier.gma";writeAtomic(package,bytes);writeJson(dir/L"rig.json",r.manifest);auto result=r.manifest;result["gma"]="data/mmd_hotloader/rigs/"+r.key+"/carrier.gma";return result;
+Json packageCarrier(const fs::path& cache,const Rig& r,Bytes physics){
+ // Both realms of a hosted game may come with one carrier at once, and the game may have its archive open already: the
+ // second one finds it. The archive is written last, for it says that the carrier is there.
+ static std::mutex one;std::lock_guard lock(one);
+ registerShortName(cache,"rigs",r.key);retainCacheFiles(cache,{fs::path(L"rigs")/wide(r.key)});
+ auto dir=cache/L"rigs"/wide(r.key),package=dir/L"carrier.gma";
+ if(!fs::is_regular_file(package)){
+  auto arms=r.manifest.value("role",std::string("ragdoll"))=="arms"?sharedAsset(cache,r.manifest.at("asset").get<std::string>(),false):std::shared_ptr<Model>{};auto files=carrierFiles(r,arms.get());files[r.path.substr(0,r.path.size()-4)+".phy"]=std::move(physics);
+  auto bytes=makeGma(files,"Model Hotloader carrier "+r.key);
+  fs::create_directories(dir);writeJson(dir/L"rig.json",r.manifest);writeAtomic(package,bytes,Commit::Once);
+ }
+ auto result=r.manifest;result["gma"]="data/mmd_hotloader/rigs/"+r.key+"/carrier.gma";return result;
 }
+namespace {
+struct KnownRigs {
+ static constexpr size_t Kept=4; // about a megabyte each; one that a character uses is found as long as it does
+ std::mutex lock;std::map<std::pair<fs::path,std::string>,std::weak_ptr<const Rig>> all;std::vector<std::shared_ptr<const Rig>> last;
+ std::shared_ptr<const Rig> find(const fs::path& cache,const std::string& key){
+  std::lock_guard held(lock);auto it=all.find({cache,key});auto rig=it==all.end()?nullptr:it->second.lock();if(rig)keep(rig);return rig;
+ }
+ std::shared_ptr<const Rig> add(const fs::path& cache,std::shared_ptr<const Rig> rig){
+  std::lock_guard held(lock);std::erase_if(all,[](const auto& entry){return entry.second.expired();});
+  auto& entry=all[{cache,rig->key}];if(auto there=entry.lock())rig=std::move(there);else entry=rig;
+  keep(rig);return rig;
+ }
+ void keep(const std::shared_ptr<const Rig>& rig){
+  std::erase(last,rig);last.push_back(rig);if(last.size()>Kept)last.erase(last.begin());
+ }
+};
+KnownRigs& knownRigs(){static KnownRigs rigs;return rigs;}
+}
+std::shared_ptr<const Rig> knownCarrierRig(const fs::path& cache,const std::string& key){return knownRigs().find(cache,key);}
+std::shared_ptr<const Rig> carrierRig(const fs::path& cache,const std::string& key){
+ if(auto rig=knownCarrierRig(cache,key))return rig;
+ auto rig=std::make_shared<const Rig>(rigFromManifest(readJson(sharedPath(cache,"rigs/"+key+"/rig.json"))));
+ if(rig->key!=key)throw std::runtime_error("The carrier's file describes another one");
+ return knownRigs().add(cache,std::move(rig));
+}
+void rememberCarrierRig(const fs::path& cache,const Rig& rig){
+ if(!knownCarrierRig(cache,rig.key))knownRigs().add(cache,std::make_shared<const Rig>(rigFromManifest(rig.manifest)));
+ // An antivirus looks at a file when it is opened for the first time, 5 to 14 ms. Here that is not the game's thread.
+ std::ifstream archive(cache/L"rigs"/wide(rig.key)/L"carrier.gma",std::ios::binary);archive.get();
+}
+void keepCarrierRig(const std::shared_ptr<const Rig>& rig){auto& rigs=knownRigs();std::lock_guard held(rigs.lock);rigs.keep(rig);}
+void forgetCarrierRigs(const std::string& asset){auto& rigs=knownRigs();std::lock_guard held(rigs.lock);std::erase_if(rigs.last,[&](const auto& rig){return rig->manifest.value("asset",std::string())==asset;});}
 }

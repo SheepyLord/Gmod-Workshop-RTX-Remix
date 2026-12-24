@@ -32,6 +32,9 @@ class NamesTests(unittest.TestCase):
     def test_an_english_reader_sees_the_name_alone(self):
         self.run_lua('english')
 
+    def test_english_terms_are_read_only_when_their_name_can_be_shown(self):
+        self.run_lua('terms')
+
     def test_a_renamed_model_keeps_the_typed_name(self):
         self.run_lua('renamed')
 

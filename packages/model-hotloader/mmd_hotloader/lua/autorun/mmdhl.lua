@@ -80,6 +80,14 @@ include('mmdhl/installation.lua')
 if CLIENT then include('mmdhl/installation_ui.lua') include('mmdhl/menu.lua') end
 if not mmdhl.CheckInstallation() then include('mmdhl/debug.lua') return end
 local mountedPackages={}
+-- What was seen in the game's files in this frame is still there. A spawn looks for the same two files a dozen times in one
+-- frame, and each time the game goes through all its folders and archives, 1 to 11 ms.
+local seen,seenAt,seenSince={},nil,0
+local function visible(name)
+    if seenAt~=RealTime() or SysTime()-seenSince>.05 then seen,seenAt,seenSince={},RealTime(),SysTime() end
+    if not seen[name] and file.Exists(name,'GAME') then seen[name]=true end
+    return seen[name]==true
+end
 function mmdhl.MountPackage(path,expected)
     local prefix='data/mmd_hotloader/'
     if not isstring(path) or path:sub(1,#prefix)~=prefix then return false end
@@ -88,7 +96,7 @@ function mmdhl.MountPackage(path,expected)
     -- while this realm still remembers success. A live content probe, rather
     -- than a lifetime boolean, decides whether the old mount can be reused.
     local memo=mountedPackages[path]
-    if memo and file.Exists(memo,'GAME') and (not expected or file.Exists(expected,'GAME')) then return true end
+    if memo and visible(memo) and (not expected or visible(expected)) then return true end
     mountedPackages[path]=nil
     -- In single player and on a listen server the server has already mounted the
     -- carrier in this process and the model is loaded. Mounting it again makes the
@@ -100,9 +108,9 @@ function mmdhl.MountPackage(path,expected)
     local key=path:match('^data/mmd_hotloader/rigs/(%x+)/carrier%.gma$')
     if key then
         local folder='models/mmd/'..key:sub(1,16)..'/'
-        local known=mmdhl.rigs and mmdhl.rigs[key]
+        local known=mmdhl.rigs and mmdhl.rigs[key] or mmdhl.RigBrief and mmdhl.RigBrief(key)
         local exact=expected or (istable(known) and isstring(known.model) and known.model) or nil
-        if exact and file.Exists(exact,'GAME') then mountedPackages[path]=exact return true end
+        if exact and visible(exact) then mountedPackages[path]=exact return true end
         if CLIENT and not expected then
             local models=file.Find(folder..'*.mdl','GAME')
             if #models>0 then mountedPackages[path]=folder..models[1] return true end
@@ -111,18 +119,50 @@ function mmdhl.MountPackage(path,expected)
     local mount,err=mmdhl.native.GetMountablePackage(path:sub(#prefix+1))
     if not mount then return false,err end
     local ok,files=game.MountGMA(mount)
-    if ok and expected and not file.Exists(expected,'GAME') then return false end
+    if ok and expected and not visible(expected) then return false end
     if ok then
         for _,name in ipairs(files or {}) do
-            if isstring(name) and file.Exists(name,'GAME') then mountedPackages[path]=name break end
+            if isstring(name) and visible(name) then mountedPackages[path]=name break end
         end
     end
     return ok
 end
+-- The size of a file of the cache by its path there (no data/mmd_hotloader/), -1 when it is not there. file.Size opens
+-- the file, and an antivirus reads what is opened: 4 to 7 ms for each. The natives only ask.
+function mmdhl.CacheSize(path)
+    local query=mmdhl.native and mmdhl.native.CacheFile
+    if query then return (query(path)) or -1 end
+    return file.Size('mmd_hotloader/'..path,'DATA') or -1
+end
+-- Whether a file of the cache is there. file.Exists opens it as well, 4 to 14 ms in the middle of a spawn.
+function mmdhl.InCache(path) return mmdhl.CacheSize(path)>=0 end
+-- The same with the time it was written last, for no more than the size alone. The time is for comparing with one this
+-- function gave before: file.Time can differ from it by an hour (summer time).
+function mmdhl.CacheFile(path)
+    local query=mmdhl.native and mmdhl.native.CacheFile
+    if query then local size,time=query(path) if not size then return -1 end return size,time end
+    local name='mmd_hotloader/'..path
+    local size=file.Size(name,'DATA') or -1
+    if size<0 then return -1 end
+    return size,file.Time(name,'DATA')
+end
 function mmdhl.Decode(value, err)
     if value == nil then return nil, err end
-    if isstring(value) then return util.JSONToTable(value) end
+    if isstring(value) then
+        -- Always the game's decoder. The natives' takes half its time, but reads a number's last bits more exactly, and
+        -- a carrier's scale and mass go into the options a fit is known by: decoded in two ways it would be two fits.
+        return util.JSONToTable(value)
+    end
     return value
+end
+-- A carrier's manifest from the natives' text, or the table this realm still holds of it: 5 to 9 ms and a megabyte of
+-- tables less for a repeated spawn. Nothing writes to a manifest (carrier.lua).
+function mmdhl.DecodeRig(text, err)
+    if not isstring(text) then return text, err end
+    local key=text:match('"key":"(%x+)"') local kept=key and mmdhl.rigs and mmdhl.rigs[key]
+    if not kept or #key~=32 or kept.key~=key then return util.JSONToTable(text) end
+    kept.gma=kept.gma or 'data/mmd_hotloader/rigs/'..key..'/carrier.gma'
+    return kept
 end
 include('mmdhl/pictures.lua')
 if SERVER then include('mmdhl/server.lua') else include('mmdhl/client.lua') end

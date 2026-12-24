@@ -11,7 +11,8 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 ] if p.is_file()), None)
 SCENARIOS = ('normal', 'no_api', 'late_hash', 'late_material', 'fallback', 'invalid_hash',
              'nil_revision', 'no_tracking', 'retry', 'new_asset', 'prune', 'revision', 'bounded', 'namespace',
-             'late_api', 'track_retry', 'soft_only', 'soft_late', 'soft_budget', 'soft_namespace', 'cold_library')
+             'late_api', 'track_retry', 'soft_only', 'soft_late', 'soft_budget', 'soft_namespace', 'cold_library',
+             'snapshot_budget')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

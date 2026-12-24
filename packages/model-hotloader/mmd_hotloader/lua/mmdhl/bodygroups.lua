@@ -6,7 +6,7 @@
 local native=mmdhl.native
 local library=mmdhl.library
 local L=mmdhl.L
-local function store(id) local entry=library.entries[id] return entry and entry.settings.bodygroups or {} end
+local function store(id) local entry=library.Row(id) return entry and entry.settings.bodygroups or {} end
 -- Preset names are table keys, and util.JSONToTable turns numeric ones ("1",
 -- "2024") into numbers when the library entry is read back. Names are strings.
 function mmdhl.BodygroupPresets(id)
@@ -24,7 +24,7 @@ end
 -- the authored look, false or none to follow the default), else the character's default preset. A chosen preset
 -- deleted since falls back to the default.
 function mmdhl.PlayerBodygroupPreset(id)
- local entry=library.entries and library.entries[id]
+ local entry=library.Row(id)
  local chosen=entry and entry.settings.playerBodygroups
  if chosen~=nil and chosen~=false then
   chosen=tostring(chosen)
@@ -41,10 +41,10 @@ local function save(id,presets,default)
  return library.Update(id,{bodygroups={presets=presets,default=default}})
 end
 function mmdhl.OpenBodygroupEditor(id,onChange)
- local UI=mmdhl.UI local entry=library.entries[id]
+ local UI=mmdhl.UI local entry=library.Row(id)
  if not UI or not entry then return end
  if IsValid(mmdhl.bodygroupEditor) then mmdhl.bodygroupEditor:Close() end
- local s,f=UI.metrics() local info=entry.info
+ local s,f=UI.metrics() local info=library.Manifest(id) or entry.info
  local frame=vgui.Create('DFrame') mmdhl.bodygroupEditor=frame
  frame:SetTitle('') frame:SetSize(math.min(ScrW()*.9,s(1080)),math.min(ScrH()*.9,s(720))) frame:Center() frame:MakePopup() frame:DockPadding(s(14),s(12),s(14),s(12)) frame.btnMinim:SetVisible(false) frame.btnMaxim:SetVisible(false)
  frame.Paint=function(_,w,h) draw.RoundedBox(6,0,0,w,h,Color(246,248,251)) end
@@ -96,7 +96,7 @@ function mmdhl.OpenBodygroupEditor(id,onChange)
  syncChecks()
  local function persist(message)
   if not save(id,presets,default) then status:SetText(L'bodygroups.save_failed') status:SetTextColor(Color(180,46,46)) return end
-  entry=library.entries[id] fillCombo() status:SetText(message) status:SetTextColor(UI.colors.muted)
+  entry=library.Row(id) fillCombo() status:SetText(message) status:SetTextColor(UI.colors.muted)
   if onChange then onChange() end
   -- This character as the player's own player model follows its presets at once (actors.lua, ADR 0438).
   if mmdhl.PlayerPartsChanged then mmdhl.PlayerPartsChanged(id) end
@@ -145,8 +145,7 @@ function mmdhl.OpenBodygroupEditor(id,onChange)
     if IsValid(mmdhl.previewOwner) and mmdhl.previewOwner.previewHandle then mmdhl.previewOwner.previewHandle=nil mmdhl.previewOwner.previewAsset=nil end
     native.ClearPreview() mmdhl.previewOwner=frame
    end
-   native.RequestAsset(id)
-   if mmdhl.pictures.Loaded(id) then previewInfo=mmdhl.Decode(native.AssetInfo(id)) end
+   previewInfo=mmdhl.pictures.Preview(id)
    if previewInfo then handle=native.CreatePreview(id,'{}') end
    draw.SimpleText(L'bodygroups.loading_preview',f.Body,w/2,h/2,Color(184,202,222),TEXT_ALIGN_CENTER,TEXT_ALIGN_CENTER) return
   end

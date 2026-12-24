@@ -3,6 +3,9 @@
 Client controller for Blood Overhaul RTX's 26 patterns (eight original, eighteen generated). Keeps the existing archived
 `bloodoverhaul_*` controls and twelve colour schemes, custom RGB, size, variety and droplet tint.
 Pattern materials are lazy: only used shapes load and only these retint after a setting changes.
+`BO.Prepare(code, index, place)` loads one ahead of its use, a material at the end of each frame, and calls `place` once it
+is there; `BO.Ready` says whether that is needed. Loaded at the first landing of a drop, a pattern held a frame up for
+some 25 ms, 26 times in the first fights of a map (ADR 0520).
 Red, yellow/antlion, green/zombie and worker colours have separate materials, so changing a stock
 colour never retints another family. The realistic scheme retains distinct stock species colours.
 

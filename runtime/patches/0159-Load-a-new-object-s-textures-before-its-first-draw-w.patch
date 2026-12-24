@@ -1,0 +1,3997 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:47:10 -0700
+Subject: [PATCH 159/162] Load a new object's textures before its first draw
+ without a stalled frame
+
+Game textures are hashed and copied on the transfer queue as soon as the game has written them, their replacements load then, and what
+a first draw still lacks is read by several threads (the rtx.texturemanager options hashBeforeFirstDraw, uploadBeforeFirstDraw,
+prefetchReplacements and useTransferQueue).
+
+What it holds, in order:
+- Run short pieces of work on a few threads together
+- Find the levels of a DDS texture as one run of bytes in its file
+- Copy replacement textures on the transfer queue, and read what a first draw lacks with several threads
+- Do not hold a memory type's lock while the driver makes memory
+- Let a material's preload wait for a first draw again after the textures were freed
+- Load a material's preloads before their first draw when asked
+- Hash a game texture before its first draw, and load its replacement then
+- Fill a game texture's image on the transfer queue before its first draw
+- Clear a large texture's new CPU copy with several threads
+- Decode the sampler feedback of textures that have been drawn, not of all
+- Describe the loading of a new object's textures in the fork's touchpoints
+- Let replacement textures that gave way come back in the background again
+- Load a queued texture's smallest mips when nothing asks for any
+- Clear a texture's new CPU copy with one thread again
+- Let one switch turn every use of the transfer queue for textures off
+---
+ RtxOptions.md                                 |   4 +
+ docs/fork-touchpoints.md                      |  58 +-
+ src/d3d9/d3d9_common_texture.cpp              |  66 +-
+ src/d3d9/d3d9_common_texture.h                |  19 +
+ src/d3d9/d3d9_device.cpp                      | 209 ++++-
+ src/d3d9/d3d9_device.h                        |  46 +
+ src/d3d9/d3d9_early_hash.cpp                  |  67 ++
+ src/d3d9/d3d9_early_hash.h                    | 123 +++
+ src/d3d9/d3d9_early_image.cpp                 | 131 +++
+ src/d3d9/d3d9_early_image.h                   | 119 +++
+ src/d3d9/d3d9_rtx.cpp                         |  11 +
+ src/d3d9/d3d9_rtx.h                           |  11 +
+ src/d3d9/d3d9_written_rows.h                  |  79 ++
+ src/d3d9/meson.build                          |   5 +
+ src/dxvk/dxvk_memory.cpp                      |  24 +-
+ src/dxvk/dxvk_memory.h                        |   1 +
+ src/dxvk/meson.build                          |   4 +
+ src/dxvk/rtx_render/rtx_asset_data.h          |  24 +
+ .../rtx_render/rtx_asset_data_manager.cpp     |  23 +
+ src/dxvk/rtx_render/rtx_dds_file_parser.h     |  15 +
+ src/dxvk/rtx_render/rtx_material_data.h       |   9 +
+ src/dxvk/rtx_render/rtx_materials.h           |   5 +
+ src/dxvk/rtx_render/rtx_options.h             |  13 +
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     |  21 +
+ src/dxvk/rtx_render/rtx_scene_manager.h       |   4 +
+ src/dxvk/rtx_render/rtx_texture_budget.h      |   8 -
+ src/dxvk/rtx_render/rtx_texture_manager.cpp   | 868 ++++++++++++++----
+ src/dxvk/rtx_render/rtx_texture_manager.h     |  26 +-
+ src/dxvk/rtx_render/rtx_texture_prefetch.h    |  65 ++
+ src/dxvk/rtx_render/rtx_texture_streaming.h   |   5 +
+ src/dxvk/rtx_render/rtx_texture_transfer.cpp  | 194 ++++
+ src/dxvk/rtx_render/rtx_texture_transfer.h    |  66 ++
+ .../rtx_render/rtx_texture_transfer_strips.h  |  54 ++
+ src/util/meson.build                          |   1 +
+ src/util/util_run_together.h                  |  74 ++
+ tests/rtx/unit/meson.build                    |  20 +
+ tests/rtx/unit/test_d3d9_written_rows.cpp     | 117 +++
+ tests/rtx/unit/test_dds_reader.cpp            |  34 +
+ tests/rtx/unit/test_run_together.cpp          |  80 ++
+ .../rtx/unit/test_texture_budget_pressure.cpp |  11 -
+ tests/rtx/unit/test_texture_prefetch.cpp      |  82 ++
+ .../rtx/unit/test_texture_transfer_strips.cpp | 117 +++
+ 42 files changed, 2681 insertions(+), 232 deletions(-)
+ create mode 100644 src/d3d9/d3d9_early_hash.cpp
+ create mode 100644 src/d3d9/d3d9_early_hash.h
+ create mode 100644 src/d3d9/d3d9_early_image.cpp
+ create mode 100644 src/d3d9/d3d9_early_image.h
+ create mode 100644 src/d3d9/d3d9_written_rows.h
+ create mode 100644 src/dxvk/rtx_render/rtx_texture_prefetch.h
+ create mode 100644 src/dxvk/rtx_render/rtx_texture_transfer.cpp
+ create mode 100644 src/dxvk/rtx_render/rtx_texture_transfer.h
+ create mode 100644 src/dxvk/rtx_render/rtx_texture_transfer_strips.h
+ create mode 100644 src/util/util_run_together.h
+ create mode 100644 tests/rtx/unit/test_d3d9_written_rows.cpp
+ create mode 100644 tests/rtx/unit/test_run_together.cpp
+ create mode 100644 tests/rtx/unit/test_texture_prefetch.cpp
+ create mode 100644 tests/rtx/unit/test_texture_transfer_strips.cpp
+
+diff --git a/RtxOptions.md b/RtxOptions.md
+index d64820636..739f574ca 100644
+--- a/RtxOptions.md
++++ b/RtxOptions.md
+@@ -1527,16 +1527,20 @@ This file is auto-generated by RTX Remix. To regenerate it, run Remix with `DXVK
+ |rtx.texturemanager.budgetPercentageOfAvailableVram|int|50|||The percentage of available VRAM we should use for material textures\.  If material textures are required beyond this budget, then those textures will be loaded at lower quality\.  Important note, it's impossible to perfectly match the budget while maintaining reasonable quality levels, so use this as more of a guideline\.  If the replacements assets are simply too large for the target GPUs available vid mem, we may end up going overbudget regularly\.  Defaults to 50% of the available VRAM; rtx\.texturemanager\.limitBudgetByGpuMemory caps it\.|
+ |rtx.texturemanager.fixedBudgetEnable|bool|False|||If true, rtx\.texturemanager\.fixedBudgetMiB is used instead of rtx\.texturemanager\.budgetPercentageOfAvailableVram\.|
+ |rtx.texturemanager.fixedBudgetMiB|int|2048|256|32768|Fixed\-size VRAM budget for replacement textures\. In mebibytes\. To use, set rtx\.texturemanager\.fixedBudgetEnable to True\.|
++|rtx.texturemanager.hashBeforeFirstDraw|bool|True|||Work out the hash of a game texture on another thread as soon as the game has filled it, instead of at its first draw\. D3D9 managed textures only\.|
+ |rtx.texturemanager.hotReload|bool|False|||While a game is running, if a texture file is modified on a disk, it will be automatically reuploaded to GPU\.|
+ |rtx.texturemanager.hotReloadRateMs|int|100|||Amount of time to wait between filesystem OS events, for texture hot\-reloading\. In milliseconds\.|
+ |rtx.texturemanager.limitBudgetByGpuMemory|bool|True|||Limits the texture budget by the GPU's memory size: 512 MiB up to 6 GiB, 1 GiB up to 8 GiB, 2 GiB up to 10 GiB, 3 GiB up to 12 GiB, 4 GiB up to 16 GiB, 6 GiB up to 24 GiB, a quarter of the memory above\.<br>The available VRAM counts neither the memory other applications take later nor the geometry a new scene loads, so a percentage of it can fill a smaller GPU\.<br>Not used with rtx\.texturemanager\.fixedBudgetEnable\.|
+ |rtx.texturemanager.maxResolution|int|0|0|65536|Largest mip of a streamed replacement texture kept in VRAM, in texels \(2048 drops the 4096 mip of 4K textures\)\. 0 = no limit, or 2048 on a low\-memory GPU \(rtx\.lowMemoryGpu\)\.|
+ |rtx.texturemanager.neverDowngradeTextures|bool|False|||Debug option to forcibly prevent uploading lower resolution data, if the texture already has been promoted to a high resolution\.|
++|rtx.texturemanager.prefetchReplacements|bool|True|||Load a material's preloaded textures \(preload\_textures\) in the background as soon as the game has loaded the texture they replace, so that its first draw finds them there\. What nobody draws within a minute, or does not fit beside the texture budget, is dropped again\. Needs rtx\.texturemanager\.preloadOnFirstDraw and rtx\.texturemanager\.hashBeforeFirstDraw\.|
+ |rtx.texturemanager.preloadOnFirstDraw|bool|True|||Load a USD material's preloaded textures \(preload\_textures\) when an instance first draws the material, instead of when its mod loads\. Until then they hold only their smallest mips; the frame that first draws the material loads every mip before it renders, so the material is whole from its first frame\. Off: every mip loads with the mod\. Applies to materials loaded after a change\. Textures too large to stream load with the mod, and so does every preload while rtx\.texturemanager\.neverDowngradeTextures is on\.|
+ |rtx.texturemanager.releaseReplacedGameTextures|bool|True|||Free a game texture's image once the game has destroyed the texture and no instance renders with it, instead of keeping it until the scene is cleared\.<br>Instances still drawn with the destroyed texture are rebound to the texture the game uses now on their next draw\.|
+ |rtx.texturemanager.samplerFeedbackEnable|bool|True|||Enable texture sampler feedback\. If true, a texture prioritization logic considers the amount of mip\-levels that was sampled by a GPU while rendering a scene\.\(For example, if a texture is in the distance, it will have a lower priority compared to a texture rendered just in front of the camera\)\.|
+ |rtx.texturemanager.showProgress|bool|False|||Show texture loading progress in the HUD\.|
+ |rtx.texturemanager.stagingBufferSizeMiB|int|96|||Size of a pre\-allocated staging \(intermediate\) buffer to use when sending a texture from a RAM to GPU VRAM\. If a texture size exceeds this limit, it will not be considered for the texture streaming\. In mebibytes\.|
++|rtx.texturemanager.uploadBeforeFirstDraw|bool|True|||Copy a game texture to the GPU on its transfer queue as soon as the game has filled it during play, instead of at its first draw\. D3D9 managed textures only\. What nothing draws within a minute is dropped again\.|
++|rtx.texturemanager.useTransferQueue|bool|True|||Copy textures into their images on the GPU's transfer queue, from the threads that load them, instead of with a frame's commands\. Off, it also turns uploadBeforeFirstDraw off\. Read when the game starts\. Without a transfer queue of its own a GPU uses the frame's commands\.|
+ |rtx.timeDeltaBetweenFrames|float|0|||Frame time delta in milliseconds to use for rendering\.<br>Setting this to 0 will use actual frame time delta for a given frame\. Non\-zero value allows the actual time delta to be overridden and is primarily used for automation to ensure determinism run to run without variance due to frame time fluctuations\.|
+ |rtx.tonemap.agx.look|int|0|||AgX look preset: 0 = None, 1 = Golden, 2 = Punchy\.|
+ |rtx.tonemap.agx.saturation|float|1|||AgX saturation multiplier\. Range \[0\.0, 2\.0\]\.|
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 4a7b8542f..a10395fbd 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4717,11 +4717,6 @@ packed without loss, with the LZ4 of the USD libraries.
+ - `src/dxvk/dxvk_memory_tracker.{h,cpp}`, `dxvk_buffer.cpp`, `dxvk_image.cpp`: an allocation knows its Vulkan memory object,
+   so that the census can say what holds a chunk.
+ 
+-## Replacement textures that gave way under pressure (GMod)
+-
+-- `src/dxvk/rtx_render/rtx_texture_budget.h`: `preloadWaitsAgain`; `rtx_texture_manager.cpp` arms the first-draw load again
+-  when it releases a preload that had loaded at a first draw, and does not let a smaller load replace a whole texture.
+-
+ ---
+ 
+ ## The neural radiance cache over camera cuts, and its memory (GMod, 0153)
+@@ -4746,3 +4741,56 @@ network before. ADR 0461 of the GMod native loader project.
+   a new network, and the constants' offset moves it; two of the frame's settings differ for the first frames after a start;
+   the option `rtx.neuralRadianceCache.keepOnCameraCut`.
+ - **`tests/rtx/unit/meson.build`** — the unit test.
++
++---
++
++## A new object's textures without a stalled frame (GMod, turbo round)
++
++The first frame that drew a new character read all its replacement textures from their files, hashed the game's own
++textures and copied both to the GPU: one frame of 170 to 430 ms. The game fills a model's textures before it draws them,
++so all of that now begins there, on other threads and on the transfer queue. What is not there at the first draw is still
++loaded in that frame, by several threads together, so nothing appears without its textures or with small ones.
++
++### Fork-owned files
++
++- `src/d3d9/d3d9_written_rows.h` — which rows of a texture's levels the game has written: a texture is filled once each
++  level has been written from its first row to its last, in one piece or in strips.
++- `src/d3d9/d3d9_early_hash.cpp/.h` — the hash of a filled managed texture, worked out on another thread before its first
++  draw. A write drops it; nobody waits for one that is not finished.
++- `src/d3d9/d3d9_early_image.cpp/.h` — the image of a filled managed texture, copied on the transfer queue from the
++  texture's own CPU copy during play, before its first draw.
++- `src/dxvk/rtx_render/rtx_texture_transfer.cpp/.h` — copies into new images on the transfer queue, waited for on the
++  thread that asks, with the release of their ownership; `makeAcquireBarrier` is the other half, for the frame that first
++  uses such an image. `rtx_texture_transfer_strips.h` cuts the copies: each submission is small, because the vertices of a
++  frame go over the same queue.
++- `src/dxvk/rtx_render/rtx_texture_prefetch.h` — how much may be loaded ahead beside the texture budget and the free
++  memory, and when what nobody draws is given up; `TexturePrefetchNote`, what the game's thread and the render thread tell
++  each other about a texture.
++- `src/util/util_run_together.h` — runs numbered jobs on the calling thread and on a few threads of the process's pool.
++- `tests/rtx/unit/test_d3d9_written_rows.cpp`, `test_texture_prefetch.cpp`, `test_texture_transfer_strips.cpp`,
++  `test_run_together.cpp`; `test_dds_reader.cpp` checks `getLevelRun`.
++
++### Upstream files touched
++
++- **`src/d3d9/d3d9_common_texture.cpp/.h`** — **inline**: `SetupForRtxFrom` takes the finished hash, `EnsureImage` the
++  finished image (`AdoptImage`); the destructor gives both up.
++- **`src/d3d9/d3d9_device.cpp/.h`** — **inline** in `LockImage` and `UnlockImage`, where a write drops both and the end of a
++  fill asks for new ones; in `SetStateTexture`, where a bound texture keeps its replacement wanted; in
++  `ManageManagedTextureMemory`, which gives up images nothing drew.
++- **`src/d3d9/d3d9_rtx.cpp/.h`** — **inline**: whether the last frame drew a scene; at a frame's end the finished hashes go
++  to the render thread.
++- **`src/dxvk/rtx_render/rtx_texture_manager.cpp/.h`** — **inline**: `AsyncRunner` reads urgent textures first and with
++  several threads, copies on the transfer queue and hands over finished images. It shares no lock with the render thread
++  while it reads: `TextureLoad` has its own reference to the asset. `loadWholeNow` brings what a first draw still lacks;
++  `prefetchPreload` and `updatePrefetches`; after a purge a material's preload waits for a first draw again; the sampler
++  feedback of textures never drawn is not decoded; both workers' threads start after their other members.
++- **`src/dxvk/rtx_render/rtx_scene_manager.cpp/.h`** — `prefetchReplacementTextures`, the replacements of loaded textures.
++- **`src/dxvk/rtx_render/rtx_material_data.h`**, **`rtx_materials.h`** — `forEachTexture`.
++- **`src/dxvk/rtx_render/rtx_asset_data.h`**, **`rtx_asset_data_manager.cpp`**, **`rtx_dds_file_parser.h`** — where the
++  levels of a texture lie in its file as one run of bytes; `AssetData::readerMutex`, for those that lie otherwise.
++- **`src/dxvk/rtx_render/rtx_texture_streaming.h`** — `TexStreamTails::getSampledStamps`.
++- **`src/dxvk/dxvk_memory.cpp/.h`** — **inline**: the driver makes memory while the lock of its memory type is not held, one
++  thread at a time for chunks.
++- **`src/dxvk/rtx_render/rtx_options.h`** — `rtx.texturemanager.useTransferQueue`, `hashBeforeFirstDraw`,
++  `prefetchReplacements` and `uploadBeforeFirstDraw`, each with an environment variable that switches it off.
++- **`src/d3d9/meson.build`**, **`src/dxvk/meson.build`**, **`src/util/meson.build`**, **`tests/rtx/unit/meson.build`**.
+diff --git a/src/d3d9/d3d9_common_texture.cpp b/src/d3d9/d3d9_common_texture.cpp
+index cecc66cb0..eff776cca 100644
+--- a/src/d3d9/d3d9_common_texture.cpp
++++ b/src/d3d9/d3d9_common_texture.cpp
+@@ -8,6 +8,10 @@
+ #include "d3d9_device.h"
+ #include "d3d9_texture.h"
+ #include "d3d9_texture_hash.h"
++// NV-DXVK start: the hash before the first draw
++#include "d3d9_early_hash.h"
++#include "d3d9_early_image.h"
++// NV-DXVK end
+ // NV-DXVK start: Game render target use census.
+ #include "rtx_fork_render_target_options.h"
+ // NV-DXVK end
+@@ -275,6 +279,14 @@ namespace dxvk {
+       return;
+     }
+     ScopedCpuProfileZone();
++    // NV-DXVK start: the image before the first draw
++    if (m_earlyImage != nullptr) {
++      const Rc<DxvkImage> image = std::exchange(m_earlyImage, nullptr)->Take();
++      if (image != nullptr && AdoptImage(image, cause)) {
++        return;
++      }
++    }
++    // NV-DXVK end
+     m_image = CreatePrimaryImage(m_type, false, nullptr);
+     try {
+       m_device->InitDeferredTexture(this);
+@@ -307,6 +319,31 @@ namespace dxvk {
+   // NV-DXVK end
+ 
+ 
++  // NV-DXVK start: the image before the first draw
++  bool D3D9CommonTexture::AdoptImage(const Rc<DxvkImage>& image, ImageCause cause) {
++    image->setD3D9MemoryInfo(m_desc.Pool, uint32_t(m_desc.Format), m_desc.MipLevels);
++    m_image = image;
++    try {
++      CreateSampleView(m_sampleLod);
++    } catch (const DxvkError&) {
++      m_sampleView = {};
++      m_image = nullptr;
++      return false;
++    }
++    m_device->AcquireEarlyImage(image);
++    // As the upload of the top level does, while the level still counts as waiting for it.
++    SetupForRtx();
++    ClearDirtyBoxes();
++    ClearNeedsUpload();
++    m_device->CountManagedImage(uint32_t(cause), m_image->memSize());
++    if (m_memoryManaged) {
++      m_device->TrackManagedTexture(this);
++    }
++    return true;
++  }
++  // NV-DXVK end
++
++
+   // NV-DXVK start: R13 CPU copy accounting
+   void D3D9CommonTexture::DropBuffer(UINT Subresource) {
+     if (m_buffers[Subresource] != nullptr) {
+@@ -395,6 +432,14 @@ namespace dxvk {
+       DropBuffer(i);
+     }
+     // NV-DXVK end
++    // NV-DXVK start: the hash before the first draw
++    if (m_earlyHash != nullptr) {
++      m_earlyHash->Cancel();
++    }
++    if (m_earlyImage != nullptr) {
++      m_earlyImage->Drop();
++    }
++    // NV-DXVK end
+     if (m_size != 0)
+       m_device->ChangeReportedMemory(m_size);
+ 
+@@ -1057,13 +1102,17 @@ namespace dxvk {
+       RtxOptions::useObsoleteHashOnTextureUpload();
+ 
+     // Generate hash from CPU buffer, without the texel bits the format leaves undefined
+-    // NV-DXVK start: packed CPU copies; the packing thread hashed the same bytes
+-    const XXH64_hash_t imageHash = buffer == nullptr
+-      ? XXH64_hash_t(source->m_packed->hashes[useObsoleteHashMethod ? 1 : 0])
+-      : HashTextureData(
+-          buffer->mapPtr(0), buffer->info().size,
+-          source->Desc()->Format, source->Desc()->Width,
+-          useObsoleteHashMethod);
++    // NV-DXVK start: another thread may have done that since the application filled the level: the one for early hashes
++    // (d3d9_early_hash.h), or the one that packed the copy, which hashed the same bytes
++    const auto& earlyHash = source->m_earlyHash;
++    const XXH64_hash_t imageHash = earlyHash != nullptr && earlyHash->IsReady(useObsoleteHashMethod)
++      ? earlyHash->GetHash()
++      : buffer == nullptr
++        ? XXH64_hash_t(source->m_packed->hashes[useObsoleteHashMethod ? 1 : 0])
++        : HashTextureData(
++            buffer->mapPtr(0), buffer->info().size,
++            source->Desc()->Format, source->Desc()->Width,
++            useObsoleteHashMethod);
+     // NV-DXVK end
+ 
+     // save hash to dxvkImage
+@@ -1085,6 +1134,9 @@ namespace dxvk {
+ 
+   void D3D9CommonTexture::SetupForRtx() {
+     SetupForRtxFrom(this);
++    // NV-DXVK start: the hash before the first draw has done its work
++    m_earlyHash = nullptr;
++    // NV-DXVK end
+   }
+ 
+   void D3D9CommonTexture::ClearHash() {
+diff --git a/src/d3d9/d3d9_common_texture.h b/src/d3d9/d3d9_common_texture.h
+index 9b5b36813..0d7c83a5c 100644
+--- a/src/d3d9/d3d9_common_texture.h
++++ b/src/d3d9/d3d9_common_texture.h
+@@ -12,6 +12,9 @@
+ // NV-DXVK start: packed CPU copies
+ #include "d3d9_texture_packer.h"
+ // NV-DXVK end
++// NV-DXVK start: the hash before the first draw
++#include "d3d9_written_rows.h"
++// NV-DXVK end
+ 
+ #include "../dxvk/dxvk_device.h"
+ 
+@@ -20,6 +23,11 @@
+ namespace dxvk {
+ 
+     class D3D9DeviceEx;
++    // NV-DXVK start: the hash before the first draw
++    class D3D9EarlyHash;
++    class D3D9EarlyImage;
++    struct TexturePrefetchNote;
++    // NV-DXVK end
+ 
+   /**
+    * \brief Image memory mapping mode
+@@ -207,6 +215,8 @@ namespace dxvk {
+     // R13: what created a deferred image, counted for the managed texture log.
+     enum class ImageCause : uint32_t { Sample, View, Flush, PreLoad, Draw, MipGen, Count };
+     void EnsureImage(ImageCause cause);
++    // Makes the image the transfer queue has filled this texture's own. False: it could not.
++    bool AdoptImage(const Rc<DxvkImage>& image, ImageCause cause);
+     // NV-DXVK end
+ 
+     // NV-DXVK start: R13 managed texture memory
+@@ -699,6 +709,15 @@ namespace dxvk {
+     static constexpr uint32_t     kNoCopySlot = ~0u;
+     // NV-DXVK end
+ 
++    // NV-DXVK start: the hash before the first draw (d3d9_early_hash.h)
++    D3D9WrittenRows               m_writtenRows;             // until its first draw
++    uint32_t                      m_earlyAttempts = 0;       // how often something was worked out from its data before
++    std::shared_ptr<D3D9EarlyHash> m_earlyHash;              // of the top level as it is, or null
++    std::shared_ptr<TexturePrefetchNote> m_prefetchNote;     // what the renderer says of its replacement, or null
++    // Its image before the first draw (d3d9_early_image.h)
++    std::shared_ptr<D3D9EarlyImage> m_earlyImage;            // being filled or finished, or null
++    // NV-DXVK end
++
+     D3D9SubresourceBitset         m_locked = { };
+ 
+     D3D9SubresourceBitset         m_readOnly = { };
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index b3156bc50..9a5fcc4de 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -56,6 +56,7 @@
+ #include "../dxvk/rtx_render/rtx_texture_budget.h"
+ #include "../dxvk/rtx_render/rtx_texture_manager.h"
+ #include "../dxvk/rtx_render/rtx_terrain_baker.h"
++#include "../dxvk/rtx_render/rtx_texture_manager.h"
+ 
+ #include "d3d9_initializer.h"
+ // NV-DXVK start: Defer clears of unbacked game attachments.
+@@ -187,6 +188,11 @@ namespace dxvk {
+ 
+ 
+   D3D9DeviceEx::~D3D9DeviceEx() {
++    // NV-DXVK start: the hash and the image before the first draw
++    m_earlyHasher = nullptr;
++    m_earlyUploader = nullptr;
++    m_earlyImages.clear();
++    // NV-DXVK end
+     Flush();
+     SynchronizeCsThread();
+ 
+@@ -4259,6 +4265,12 @@ namespace dxvk {
+     if (m_state.textures[StateSampler] == pTexture)
+       return D3D_OK;
+ 
++    // NV-DXVK start: a replacement held for this texture's first draw is still wanted
++    if (newTexture != nullptr && newTexture->m_prefetchNote != nullptr) {
++      NotePrefetchedTexture(newTexture);
++    }
++    // NV-DXVK end
++
+     auto oldTexture = GetCommonTexture(m_state.textures[StateSampler]);
+ 
+     // We need to check our ops and disable respective stages.
+@@ -4865,10 +4877,9 @@ namespace dxvk {
+     const bool scratch   = desc.Pool == D3DPOOL_SCRATCH;
+ 
+     bool fullResource = pBox == nullptr;
++    VkOffset3D lockOffset = { 0, 0, 0 };
++    VkExtent3D lockExtent = levelExtent;
+     if (unlikely(!fullResource)) {
+-      VkOffset3D lockOffset;
+-      VkExtent3D lockExtent;
+-
+       ConvertBox(*pBox, lockOffset, lockExtent);
+ 
+       fullResource = lockOffset == VkOffset3D{ 0, 0, 0 }
+@@ -4894,6 +4905,26 @@ namespace dxvk {
+     const bool readOnly = Flags & D3DLOCK_READONLY;
+     pResource->SetReadOnlyLocked(Subresource, readOnly);
+ 
++    // NV-DXVK start: what was worked out from a texture's data before its first draw ends where the data changes
++    if (!readOnly && pResource->IsMemoryManaged()) {
++      if (Subresource == 0 && pResource->m_earlyHash != nullptr) {
++        pResource->m_earlyHash->Cancel();
++        pResource->m_earlyHash = nullptr;
++        pResource->m_prefetchNote = nullptr;
++      }
++      if (pResource->m_earlyImage != nullptr) {
++        std::exchange(pResource->m_earlyImage, nullptr)->Drop();
++      }
++      if (m_filledTexture != pResource) {
++        FinishFilledTexture();
++      }
++      if (pResource->GetImage() == nullptr) {
++        pResource->m_writtenRows.Write(MipLevel, desc.MipLevels, levelExtent.height, uint32_t(lockOffset.y),
++          uint32_t(lockOffset.y) + lockExtent.height, lockOffset.x == 0 && lockExtent.width >= levelExtent.width);
++      }
++    }
++    // NV-DXVK end
++
+     // These hashes are configured as stable identities for RTX draw-call setup.
+     // Some games update them after setup, but Remix still needs the original
+     // hash to classify terrain and omit auxiliary textures like lightmaps.
+@@ -5164,6 +5195,15 @@ namespace dxvk {
+       return D3D_OK;
+ 
+     pResource->SetLocked(Subresource, false);
++    // NV-DXVK start: a texture the application has filled gets its hash and its image before its first draw
++    if (Subresource == 0 && pResource->m_earlyHash == nullptr && pResource->m_writtenRows.IsWhole(0)) {
++      QueueEarlyHash(pResource);
++    }
++    if (pResource->m_writtenRows.IsFilled()) {
++      m_filledTexture = pResource;
++    }
++    AnnounceLoadedTextures();
++    // NV-DXVK end
+     // NV-DXVK start: a long-held texture lock is active through Unlock
+     if (pResource->IsMemoryManaged() && (m_managedMemoryPolicy.longIdleSeconds || m_managedMemoryPolicy.packSeconds)) {
+       pResource->m_lastLockTick = m_managedTick;
+@@ -6439,6 +6479,11 @@ namespace dxvk {
+ 
+ 
+   void D3D9DeviceEx::ForgetManagedTexture(D3D9CommonTexture* pResource) {
++    // NV-DXVK start: the image before the first draw
++    if (m_filledTexture == pResource) {
++      m_filledTexture = nullptr;
++    }
++    // NV-DXVK end
+     std::lock_guard<dxvk::mutex> lock(m_managedMutex);
+     UntrackManagedImage(pResource);
+     // NV-DXVK start: packed CPU copies
+@@ -6490,6 +6535,7 @@ namespace dxvk {
+     D3D9DeviceLock lock = LockDevice();
+     std::lock_guard<dxvk::mutex> guard(m_managedMutex);
+     ++m_managedTick;
++    ManageEarlyImages();
+     FinishManagedReadbacks();
+     if (m_managedMemoryPolicy.releaseHostCopies) {
+       ReleaseIdleHostCopies();
+@@ -6945,6 +6991,163 @@ namespace dxvk {
+   }
+ 
+ 
++  // NV-DXVK start: the hash before the first draw
++  void D3D9DeviceEx::QueueEarlyHash(D3D9CommonTexture* pResource) {
++    // Textures whose data stays as it is until a lock says otherwise, and that have no hash yet (a hash stays through
++    // later writes unless rtx.recomputeTextureHashOnWrite clears it).
++    if (!pResource->IsMemoryManaged() || pResource->m_keepHostCopy || pResource->GetStableHash() != kEmptyHash ||
++        pResource->GetBuffer(0) == nullptr || !RtxOptions::TextureManager::hashBeforeFirstDraw() ||
++        pResource->m_earlyAttempts >= D3D9EarlyHash::kMaxAttempts) {
++      return;
++    }
++    pResource->m_earlyAttempts += 1;
++    if (m_earlyHasher == nullptr) {
++      m_earlyHasher = std::make_unique<D3D9EarlyHasher>();
++    }
++    pResource->m_earlyHash = std::make_shared<D3D9EarlyHash>(Rc<DxvkBuffer>(pResource->GetBuffer(0)),
++      pResource->Desc()->Format, pResource->Desc()->Width, RtxOptions::useObsoleteHashOnTextureUpload());
++    pResource->m_prefetchNote = pResource->m_earlyHash->GetNote();
++    m_earlyHasher->Add(pResource->m_earlyHash);
++  }
++
++
++  void D3D9DeviceEx::AnnounceLoadedTextures() {
++    if (m_earlyHasher == nullptr) {
++      return;
++    }
++    auto notes = m_earlyHasher->TakeFinished();
++    if (notes.empty()) {
++      return;
++    }
++    EmitCs([cNotes = std::move(notes)] (DxvkContext* ctx) {
++      static_cast<RtxContext*>(ctx)->getSceneManager().prefetchReplacementTextures(cNotes);
++    });
++    // The application may go on loading for a long time without a frame.
++    FlushCsChunk();
++  }
++
++
++  void D3D9DeviceEx::FinishFilledTexture() {
++    D3D9DeviceLock lock = LockDevice();
++    if (m_filledTexture != nullptr) {
++      D3D9CommonTexture* texture = std::exchange(m_filledTexture, nullptr);
++      texture->m_writtenRows.Restart();
++      QueueEarlyImage(texture);
++    }
++  }
++
++
++  void D3D9DeviceEx::QueueEarlyImage(D3D9CommonTexture* pResource) {
++    constexpr VkDeviceSize kWorthIt = 256 << 10; // a few small textures more or less in a frame's uploads do no harm
++    // Not while a map loads: most of what the application fills then is never drawn, and stays without an image.
++    if (!pResource->IsMemoryManaged() || pResource->m_image != nullptr || pResource->m_imageReleased || pResource->m_keepHostCopy ||
++        !m_rtx.DrewSceneLastFrame() || !RtxOptions::TextureManager::uploadBeforeFirstDraw() || pResource->IsAnySubresourceLocked() ||
++        pResource->m_earlyAttempts >= D3D9EarlyHash::kMaxAttempts) {
++      return;
++    }
++    const uint32_t levels = pResource->CountSubresources();
++    for (uint32_t i = 0; i < levels; i++) {
++      if (pResource->GetBuffer(i) == nullptr) {
++        return;
++      }
++    }
++
++    const DxvkImageCreateInfo info = pResource->GetPrimaryImageInfo(pResource->GetType(), false, nullptr);
++    const DxvkFormatInfo* formatInfo = imageFormatInfo(info.format);
++    if (info.tiling != VK_IMAGE_TILING_OPTIMAL || formatInfo->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT) {
++      return;
++    }
++
++    VkDeviceSize bytes = 0;
++    std::vector<D3D9EarlyImage::Level> regions;
++    regions.reserve(levels);
++    for (uint32_t i = 0; i < levels; i++) {
++      const VkImageSubresource subresource = pResource->GetSubresourceFromIndex(VK_IMAGE_ASPECT_COLOR_BIT, i);
++      const VkExtent3D extent = util::computeMipLevelExtent(info.extent, subresource.mipLevel);
++      // The rows of a level are four-byte aligned in its buffer. Vulkan counts them in texels.
++      const VkDeviceSize pitch = align(util::computeBlockCount(extent, formatInfo->blockSize).width * formatInfo->elementSize, 4);
++      const Rc<DxvkBuffer>& buffer = pResource->GetBuffer(i);
++      if (pitch % formatInfo->elementSize != 0 || buffer->getSliceHandle().offset % std::max<VkDeviceSize>(formatInfo->elementSize, 4) != 0) {
++        return;
++      }
++      VkBufferImageCopy region = { };
++      region.bufferRowLength = uint32_t(pitch / formatInfo->elementSize) * formatInfo->blockSize.width;
++      region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, subresource.mipLevel, subresource.arrayLayer, 1 };
++      region.imageExtent = extent;
++      regions.push_back({ buffer, region });
++      bytes += buffer->info().size;
++    }
++
++    uint64_t held = 0;
++    for (const auto& image : m_earlyImages) {
++      held += image->IsGone() ? 0 : image->GetBytes();
++    }
++    if (bytes < kWorthIt || held + bytes > m_earlyImageLimit) {
++      return;
++    }
++
++    if (!std::exchange(m_hasEarlyUploader, true)) {
++      m_earlyUploader = D3D9EarlyUploader::Create(m_dxvkDevice);
++    }
++    if (m_earlyUploader == nullptr) {
++      return;
++    }
++    pResource->m_earlyAttempts += 1;
++    pResource->m_earlyImage = std::make_shared<D3D9EarlyImage>(info, std::move(regions), bytes, m_managedTick);
++    m_earlyImages.push_back(pResource->m_earlyImage);
++    m_earlyUploader->Add(pResource->m_earlyImage);
++  }
++
++
++  void D3D9DeviceEx::AcquireEarlyImage(const Rc<DxvkImage>& image) {
++    EmitCs([cImage = image, cBarrier = RtxTextureTransfer::makeAcquireBarrier(*m_dxvkDevice, *image)] (DxvkContext* ctx) {
++      const Rc<DxvkCommandList> cmd = ctx->getCommandList();
++      cmd->cmdPipelineBarrier(DxvkCmdBuffer::InitBuffer,
++        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, cImage->info().stages, 0,
++        0, nullptr, 0, nullptr, 1, &cBarrier);
++      cmd->trackResource<DxvkAccess::Write>(cImage);
++    });
++  }
++
++
++  void D3D9DeviceEx::ManageEarlyImages() {
++    constexpr uint32_t kKeepSeconds = 60;
++    for (const auto& image : m_earlyImages) {
++      if (m_managedTick - image->GetTick() >= kKeepSeconds) {
++        image->Drop();
++      }
++    }
++    m_earlyImages.erase(std::remove_if(m_earlyImages.begin(), m_earlyImages.end(),
++      [] (const auto& image) { return image->IsGone(); }), m_earlyImages.end());
++
++    // Without a budget for the application's textures only the free memory counts.
++    const uint64_t budget = m_managedMemoryPolicy.budgetBytes ? m_managedMemoryPolicy.budgetBytes : UINT64_MAX;
++    const uint64_t left = budget - std::min(budget, m_managedResidentBytes);
++    m_earlyImageLimit = uint64_t(earlyImageLimitMib(
++      m_dxvkDevice->getCommon()->getTextureManager().getMemoryPressure(), int64_t(left >> 20))) << 20;
++  }
++
++
++  void D3D9DeviceEx::NotePrefetchedTexture(D3D9CommonTexture* pResource) {
++    TexturePrefetchNote& note = *pResource->m_prefetchNote;
++    const uint32_t state = note.state.load(std::memory_order_relaxed);
++    if (state == TexturePrefetchNote::Idle) {
++      // Most textures have no such replacement, or have been drawn: later binds find no note.
++      pResource->m_prefetchNote = nullptr;
++      return;
++    }
++    note.lastBoundMs.store(std::chrono::duration_cast<std::chrono::milliseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
++    if (state == TexturePrefetchNote::Dropped) {
++      note.state.store(TexturePrefetchNote::Asked, std::memory_order_relaxed);
++      EmitCs([cNotes = std::vector<std::shared_ptr<TexturePrefetchNote>> { pResource->m_prefetchNote }] (DxvkContext* ctx) {
++        static_cast<RtxContext*>(ctx)->getSceneManager().prefetchReplacementTextures(cNotes);
++      });
++    }
++  }
++  // NV-DXVK end
++
++
+   void D3D9DeviceEx::LogManagedTextureMemory(const char* reason) {
+     const auto& c = m_managedCounters;
+     // Any change: releases, read-backs, re-uploads, resident images or CPU copies (in MiB).
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index 726b7af28..dada12d0a 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -36,6 +36,8 @@
+ #include <chrono>
+ #include <set>
+ #include "d3d9_managed_memory.h"
++#include "d3d9_early_hash.h"
++#include "d3d9_early_image.h"
+ // NV-DXVK end
+ #include "d3d9_rtx.h"
+ 
+@@ -824,6 +826,41 @@ namespace dxvk {
+      */
+     void ManageManagedTextureMemory();
+ 
++    /**
++     * \brief The application has written a texture's top level: another thread works its hash out (d3d9_early_hash.h)
++     */
++    void QueueEarlyHash(D3D9CommonTexture* pResource);
++
++    /**
++     * \brief Tells the renderer which textures the application has loaded, so that their replacements can load too
++     */
++    void AnnounceLoadedTextures();
++
++    /**
++     * \brief The application binds a texture whose replacement the renderer holds, or held, for its first draw
++     */
++    void NotePrefetchedTexture(D3D9CommonTexture* pResource);
++
++    /**
++     * \brief The application writes to another texture or ends its frame: the one it has filled gets its image
++     */
++    void FinishFilledTexture();
++
++    /**
++     * \brief The application has filled a texture that has no image yet: the transfer queue fills one (d3d9_early_image.h)
++     */
++    void QueueEarlyImage(D3D9CommonTexture* pResource);
++
++    /**
++     * \brief The first commands that use an image the transfer queue filled: takes it over from there
++     */
++    void AcquireEarlyImage(const Rc<DxvkImage>& image);
++
++    /**
++     * \brief Once per presented second: gives up early images that nothing has drawn, and works out how much they may hold
++     */
++    void ManageEarlyImages();
++
+     /**
+      * \brief Counts CPU copies of textures (bytes, managed pool or not) for the memory log
+      */
+@@ -1421,6 +1458,15 @@ namespace dxvk {
+     uint64_t                        m_managedLoggedChanges = 0;
+     uint32_t                        m_managedLogTick = 0;
+     // NV-DXVK end
++    // NV-DXVK start: the hash before the first draw
++    std::unique_ptr<D3D9EarlyHasher> m_earlyHasher;  // from the first texture on
++    // The image before the first draw. Under the device lock.
++    D3D9CommonTexture*              m_filledTexture = nullptr;   // every level is whole, and it was the last one written to
++    std::unique_ptr<D3D9EarlyUploader> m_earlyUploader;
++    bool                            m_hasEarlyUploader = false;  // asked for once
++    std::vector<std::shared_ptr<D3D9EarlyImage>> m_earlyImages;  // not drawn yet, the oldest first
++    uint64_t                        m_earlyImageLimit = 0;       // the most bytes they may hold
++    // NV-DXVK end
+ 
+     // NV-DXVK start: packed CPU copies of managed textures, guarded like the resident set
+     std::unique_ptr<D3D9TexturePacker> m_texturePacker;            // null: copies are never packed
+diff --git a/src/d3d9/d3d9_early_hash.cpp b/src/d3d9/d3d9_early_hash.cpp
+new file mode 100644
+index 000000000..0af1e63c1
+--- /dev/null
++++ b/src/d3d9/d3d9_early_hash.cpp
+@@ -0,0 +1,67 @@
++#include "d3d9_early_hash.h"
++
++#include "../dxvk/dxvk_scoped_annotation.h"
++#include "../util/util_env.h"
++
++namespace dxvk {
++
++  D3D9EarlyHasher::D3D9EarlyHasher()
++  : m_thread([this] { Run(); }) {
++    // Of normal priority: short bursts of work, which other programs must not hold back until after the draw.
++  }
++
++
++  D3D9EarlyHasher::~D3D9EarlyHasher() {
++    {
++      std::unique_lock<dxvk::mutex> lock(m_mutex);
++      m_stop = true;
++      m_waiting.clear();
++    }
++    m_added.notify_all();
++    m_thread.join();
++  }
++
++
++  void D3D9EarlyHasher::Add(std::shared_ptr<D3D9EarlyHash> Hash) {
++    std::unique_lock<dxvk::mutex> lock(m_mutex);
++    m_waiting.push_back(std::move(Hash));
++    m_added.notify_one();
++  }
++
++
++  std::vector<std::shared_ptr<TexturePrefetchNote>> D3D9EarlyHasher::TakeFinished() {
++    if (!m_hasFinished.load(std::memory_order_relaxed))
++      return {};
++
++    std::unique_lock<dxvk::mutex> lock(m_mutex);
++    m_hasFinished.store(false, std::memory_order_relaxed);
++    return std::exchange(m_finished, {});
++  }
++
++
++  void D3D9EarlyHasher::Run() {
++    env::setThreadName("rtx-early-hash");
++
++    std::unique_lock<dxvk::mutex> lock(m_mutex);
++    while (true) {
++      m_added.wait(lock, [this] { return m_stop || !m_waiting.empty(); });
++      if (m_stop)
++        return;
++
++      std::shared_ptr<D3D9EarlyHash> hash = std::move(m_waiting.front());
++      m_waiting.pop_front();
++      if (hash->IsCancelled())
++        continue;
++
++      lock.unlock();
++      hash->Compute();
++      lock.lock();
++
++      if (!hash->IsCancelled()) {
++        m_finished.push_back(hash->GetNote());
++        m_hasFinished.store(true, std::memory_order_relaxed);
++      }
++    }
++  }
++
++}
+diff --git a/src/d3d9/d3d9_early_hash.h b/src/d3d9/d3d9_early_hash.h
+new file mode 100644
+index 000000000..def74c4c0
+--- /dev/null
++++ b/src/d3d9/d3d9_early_hash.h
+@@ -0,0 +1,123 @@
++#pragma once
++
++#include <atomic>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <vector>
++
++#include "../dxvk/dxvk_buffer.h"
++#include "../dxvk/rtx_render/rtx_texture_prefetch.h"
++#include "../util/thread.h"
++
++#include "d3d9_format.h"
++#include "d3d9_texture_hash.h"
++
++namespace dxvk {
++
++  /**
++   * \brief A managed texture's hash for RTX, known before its first draw
++   *
++   * The first draw of a texture hashes its whole top level. A game fills
++   * its textures earlier, often by seconds, so another thread can do that
++   * in the meantime. Valid until the application writes the level again.
++   */
++  class D3D9EarlyHash {
++
++  public:
++
++    // Hashes and images in all. An application that fills a texture again and again without drawing it gets no more.
++    static constexpr uint32_t kMaxAttempts = 8;
++
++    D3D9EarlyHash(
++            Rc<DxvkBuffer>&&  Buffer,
++            D3D9Format        Format,
++            uint32_t          Width,
++            bool              UseXXH64)
++    : m_buffer(std::move(Buffer)), m_format(Format), m_width(Width), m_useXXH64(UseXXH64),
++      m_note(std::make_shared<TexturePrefetchNote>()) { }
++
++    /**
++     * \brief Whether the hash is known, by the method asked for
++     *
++     * Nobody waits for one that is not: who needs it now works it out.
++     */
++    bool IsReady(bool UseXXH64) const {
++      return m_ready.load(std::memory_order_acquire) && m_useXXH64 == UseXXH64;
++    }
++
++    XXH64_hash_t GetHash() const {
++      return m_hash;
++    }
++
++    /**
++     * \brief What the renderer says of the texture's replacement
++     */
++    const std::shared_ptr<TexturePrefetchNote>& GetNote() const {
++      return m_note;
++    }
++
++    // The texture was written again or is gone: nobody will ask.
++    void Cancel() {
++      m_cancelled.store(true, std::memory_order_relaxed);
++    }
++
++    bool IsCancelled() const {
++      return m_cancelled.load(std::memory_order_relaxed);
++    }
++
++    // One thread, once. As D3D9CommonTexture::SetupForRtxFrom works the hash out.
++    void Compute() {
++      m_hash = HashTextureData(m_buffer->mapPtr(0), m_buffer->info().size, m_format, m_width, m_useXXH64);
++      m_buffer = nullptr;
++      m_note->textureHash.store(m_hash, std::memory_order_relaxed);
++      m_ready.store(true, std::memory_order_release);
++    }
++
++  private:
++
++    Rc<DxvkBuffer>    m_buffer;
++    const D3D9Format  m_format;
++    const uint32_t    m_width;
++    const bool        m_useXXH64;
++    XXH64_hash_t      m_hash = 0;
++    const std::shared_ptr<TexturePrefetchNote> m_note;
++    std::atomic<bool> m_ready = { false };
++    std::atomic<bool> m_cancelled = { false };
++
++  };
++
++
++  /**
++   * \brief The thread that works early hashes out, in the order of their textures
++   */
++  class D3D9EarlyHasher {
++
++  public:
++
++    D3D9EarlyHasher();
++    ~D3D9EarlyHasher();
++
++    void Add(std::shared_ptr<D3D9EarlyHash> Hash);
++
++    /**
++     * \brief The notes of the textures whose hashes were finished since the last call
++     */
++    std::vector<std::shared_ptr<TexturePrefetchNote>> TakeFinished();
++
++  private:
++
++    void Run();
++
++    dxvk::mutex                                 m_mutex;
++    dxvk::condition_variable                    m_added;
++    std::deque<std::shared_ptr<D3D9EarlyHash>>  m_waiting;
++    std::vector<std::shared_ptr<TexturePrefetchNote>> m_finished;
++    std::atomic<bool>                           m_hasFinished = { false };
++    bool                                        m_stop = false;
++
++    dxvk::thread                                m_thread;
++
++  };
++
++}
+diff --git a/src/d3d9/d3d9_early_image.cpp b/src/d3d9/d3d9_early_image.cpp
+new file mode 100644
+index 000000000..6f05638aa
+--- /dev/null
++++ b/src/d3d9/d3d9_early_image.cpp
+@@ -0,0 +1,131 @@
++#include "d3d9_early_image.h"
++
++#include "../dxvk/dxvk_device.h"
++#include "../dxvk/dxvk_scoped_annotation.h"
++#include "../util/util_env.h"
++
++namespace dxvk {
++
++  D3D9EarlyImage::D3D9EarlyImage(
++    const DxvkImageCreateInfo&  Info,
++          std::vector<Level>&&  Levels,
++          VkDeviceSize          Bytes,
++          uint32_t              Tick)
++  : m_info(Info), m_levels(std::move(Levels)), m_bytes(Bytes), m_tick(Tick) {
++    // The formats belong to the texture, which can go before its image is made.
++    if (m_info.viewFormatCount != 0) {
++      m_info.viewFormatCount = std::min<uint32_t>(m_info.viewFormatCount, m_viewFormats.size());
++      std::copy_n(Info.viewFormats, m_info.viewFormatCount, m_viewFormats.begin());
++      m_info.viewFormats = m_viewFormats.data();
++    }
++  }
++
++
++  Rc<DxvkImage> D3D9EarlyImage::Take() {
++    if (m_state.exchange(State::Gone, std::memory_order_acq_rel) == State::Ready)
++      return std::exchange(m_image, nullptr);
++    return nullptr;
++  }
++
++
++  std::unique_ptr<D3D9EarlyUploader> D3D9EarlyUploader::Create(const Rc<DxvkDevice>& Device) {
++    std::unique_ptr<RtxTextureTransfer> transfer = RtxTextureTransfer::create(Device);
++    return transfer != nullptr
++      ? std::unique_ptr<D3D9EarlyUploader>(new D3D9EarlyUploader(Device, std::move(transfer)))
++      : nullptr;
++  }
++
++
++  D3D9EarlyUploader::D3D9EarlyUploader(const Rc<DxvkDevice>& Device, std::unique_ptr<RtxTextureTransfer>&& Transfer)
++  : m_device(Device), m_transfer(std::move(Transfer)), m_thread([this] { Run(); }) {
++    // Of normal priority: little work, which other programs must not hold back until after the draw.
++  }
++
++
++  D3D9EarlyUploader::~D3D9EarlyUploader() {
++    {
++      std::unique_lock<dxvk::mutex> lock(m_mutex);
++      m_stop = true;
++      m_waiting.clear();
++    }
++    m_added.notify_all();
++    m_thread.join();
++  }
++
++
++  void D3D9EarlyUploader::Add(std::shared_ptr<D3D9EarlyImage> Image) {
++    std::unique_lock<dxvk::mutex> lock(m_mutex);
++    m_waiting.push_back(std::move(Image));
++    m_added.notify_one();
++  }
++
++
++  void D3D9EarlyUploader::Fill(const std::vector<std::shared_ptr<D3D9EarlyImage>>& Images) {
++    ScopedCpuProfileZone();
++    std::vector<RtxTextureTransfer::Copy> copies;
++    std::vector<D3D9EarlyImage*> filled;
++    for (const auto& entry : Images) {
++      D3D9EarlyImage::State expected = D3D9EarlyImage::State::Waiting;
++      if (!entry->m_state.compare_exchange_strong(expected, D3D9EarlyImage::State::Working))
++        continue;
++
++      try {
++        entry->m_image = m_device->createImage(entry->m_info,
++          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, DxvkMemoryStats::Category::AppTexture, "D3D9 texture primary");
++      } catch (const DxvkError&) {
++        // The first draw tries again, and reports what is wrong.
++        entry->m_state.store(D3D9EarlyImage::State::Gone);
++        continue;
++      }
++
++      RtxTextureTransfer::Copy copy { entry->m_image, { } };
++      for (const auto& level : entry->m_levels) {
++        const DxvkBufferSliceHandle slice = level.Buffer->getSliceHandle();
++        copy.sources.push_back({ slice.handle, { level.Region } });
++        copy.sources.back().regions[0].bufferOffset += slice.offset;
++      }
++      copies.push_back(std::move(copy));
++      filled.push_back(entry.get());
++    }
++
++    const bool ok = !copies.empty() && m_transfer->run(copies);
++
++    for (D3D9EarlyImage* entry : filled) {
++      // The buffers belong to the texture alone again.
++      entry->m_levels.clear();
++      D3D9EarlyImage::State expected = D3D9EarlyImage::State::Working;
++      if (!entry->m_state.compare_exchange_strong(expected, ok ? D3D9EarlyImage::State::Ready : D3D9EarlyImage::State::Gone,
++                                                  std::memory_order_acq_rel) || !ok)
++        entry->m_image = nullptr;
++    }
++  }
++
++
++  void D3D9EarlyUploader::Run() {
++    env::setThreadName("rtx-early-image");
++
++    // So much at once that a texture a frame waits for is not behind many others.
++    constexpr VkDeviceSize kBatchBytes = 32ull << 20;
++    std::vector<std::shared_ptr<D3D9EarlyImage>> batch;
++
++    std::unique_lock<dxvk::mutex> lock(m_mutex);
++    while (true) {
++      m_added.wait(lock, [this] { return m_stop || !m_waiting.empty(); });
++      if (m_stop)
++        return;
++
++      VkDeviceSize bytes = 0;
++      while (!m_waiting.empty() && (batch.empty() || bytes + m_waiting.front()->GetBytes() <= kBatchBytes)) {
++        bytes += m_waiting.front()->GetBytes();
++        batch.push_back(std::move(m_waiting.front()));
++        m_waiting.pop_front();
++      }
++
++      lock.unlock();
++      Fill(batch);
++      batch.clear();
++      lock.lock();
++    }
++  }
++
++}
+diff --git a/src/d3d9/d3d9_early_image.h b/src/d3d9/d3d9_early_image.h
+new file mode 100644
+index 000000000..c63ed5155
+--- /dev/null
++++ b/src/d3d9/d3d9_early_image.h
+@@ -0,0 +1,119 @@
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <vector>
++
++#include "../dxvk/dxvk_buffer.h"
++#include "../dxvk/dxvk_image.h"
++#include "../dxvk/rtx_render/rtx_texture_transfer.h"
++#include "../util/thread.h"
++
++namespace dxvk {
++
++  /**
++   * \brief A managed texture's image, filled before its first draw
++   *
++   * A managed texture gets its image and its data at its first draw, all
++   * textures of a new model in the same frame. The transfer queue can copy
++   * them as soon as the application has filled them. The copy reads the
++   * texture's own CPU buffers, so it is worth nothing once those change.
++   */
++  class D3D9EarlyImage {
++
++  public:
++
++    struct Level {
++      Rc<DxvkBuffer>    Buffer;
++      VkBufferImageCopy Region;
++    };
++
++    D3D9EarlyImage(
++      const DxvkImageCreateInfo&  Info,
++            std::vector<Level>&&  Levels,
++            VkDeviceSize          Bytes,
++            uint32_t              Tick);
++
++    /**
++     * \brief The finished image, which is the caller's from now on
++     *
++     * Null if it is not finished. Nobody waits: the caller fills an image
++     * of its own then, and this one is dropped.
++     */
++    Rc<DxvkImage> Take();
++
++    /**
++     * \brief Drops the image, finished or not
++     */
++    void Drop() {
++      Take();
++    }
++
++    bool IsGone() const {
++      return m_state.load(std::memory_order_relaxed) == State::Gone;
++    }
++
++    VkDeviceSize GetBytes() const {
++      return m_bytes;
++    }
++
++    uint32_t GetTick() const {
++      return m_tick;
++    }
++
++  private:
++
++    friend class D3D9EarlyUploader;
++
++    enum class State : uint32_t { Waiting, Working, Ready, Gone };
++
++    DxvkImageCreateInfo     m_info;
++    std::array<VkFormat, 2> m_viewFormats = { };
++    std::vector<Level>      m_levels;
++    const VkDeviceSize      m_bytes;
++    const uint32_t          m_tick;
++    Rc<DxvkImage>           m_image;
++    std::atomic<State>      m_state = { State::Waiting };
++
++  };
++
++
++  /**
++   * \brief The thread that fills early images, in the order of their textures
++   */
++  class D3D9EarlyUploader {
++
++  public:
++
++    /**
++     * \brief Null without a transfer queue that is free for it
++     */
++    static std::unique_ptr<D3D9EarlyUploader> Create(const Rc<DxvkDevice>& Device);
++
++    ~D3D9EarlyUploader();
++
++    void Add(std::shared_ptr<D3D9EarlyImage> Image);
++
++  private:
++
++    D3D9EarlyUploader(const Rc<DxvkDevice>& Device, std::unique_ptr<RtxTextureTransfer>&& Transfer);
++
++    void Run();
++    void Fill(const std::vector<std::shared_ptr<D3D9EarlyImage>>& Images);
++
++    Rc<DxvkDevice>                              m_device;
++    std::unique_ptr<RtxTextureTransfer>         m_transfer;
++
++    dxvk::mutex                                 m_mutex;
++    dxvk::condition_variable                    m_added;
++    std::deque<std::shared_ptr<D3D9EarlyImage>> m_waiting;
++    bool                                        m_stop = false;
++
++    dxvk::thread                                m_thread;
++
++  };
++
++}
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 6f3947449..017cbfc65 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -1086,6 +1086,10 @@ namespace dxvk {
+       params.vertexCount = drawInfo.vertexCount;
+     }
+ 
++    // NV-DXVK start: textures loaded in a game get their images before their first draw
++    m_drewScene = true;
++    // NV-DXVK end
++
+     const bool track = D3D9BufferLockOptions::usePerBufferLockWait();
+     const bool skinned = track && m_borrowedVertexStreams && m_activeDrawCallState.futureSkinningData.valid();
+     m_activeDrawCallState.transferResources = moveDrawCallState();
+@@ -2015,6 +2019,9 @@ namespace dxvk {
+     // Reset for the next frame
+     m_sentLights.clear();
+     m_rtxInjectTriggered = false;
++    // NV-DXVK start: textures loaded in a game get their images before their first draw
++    m_drewSceneLastFrame = std::exchange(m_drewScene, false);
++    // NV-DXVK end
+     m_drawCallID = 0;
+     m_seenCameraPositionsPrev = std::move(m_seenCameraPositions);
+ 
+@@ -2030,6 +2037,10 @@ namespace dxvk {
+     // NV-DXVK start: R13 managed texture memory, once per presented second
+     m_parent->ManageManagedTextureMemory();
+     // NV-DXVK end
++    // NV-DXVK start: the hash and the image before the first draw
++    m_parent->FinishFilledTexture();
++    m_parent->AnnounceLoadedTextures();
++    // NV-DXVK end
+     m_parent->LogGameRenderTargets();
+   }
+ 
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 90ffd01ad..c7406d353 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -210,6 +210,13 @@ namespace dxvk {
+       return m_reflexFrameId;
+     }
+ 
++    /**
++      * \brief: Whether the last frame had draws of a scene to ray trace. A loading screen has none.
++      */
++    bool DrewSceneLastFrame() const {
++      return m_drewSceneLastFrame;
++    }
++
+     /**
+       * \brief: This device's copies of the texture category sets, re-copied first if an option changed.
+       */
+@@ -322,6 +329,10 @@ namespace dxvk {
+     D3D9RtxFlags m_flags = 0xFFFFffff;
+ 
+     uint32_t m_drawCallID = 0;
++    // NV-DXVK start: textures loaded in a game get their images before their first draw
++    bool m_drewScene = false;
++    bool m_drewSceneLastFrame = false;
++    // NV-DXVK end
+     // Note: A frame identifier the the main thread holds on to passed down into thread invocations such that
+     // Reflex markers have a consistent ID despite executing in parallel (as typical methods of getting a frame ID
+     // in DXVK depend on say when the submit thread's present happens which is unpredictable).
+diff --git a/src/d3d9/d3d9_written_rows.h b/src/d3d9/d3d9_written_rows.h
+new file mode 100644
+index 000000000..83d1812b9
+--- /dev/null
++++ b/src/d3d9/d3d9_written_rows.h
+@@ -0,0 +1,79 @@
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <vector>
++
++namespace dxvk {
++
++  /**
++   * \brief Which rows of a texture's levels the application has written
++   *
++   * Tells when a texture is filled: each level has been written from its
++   * first row to its last, in one piece or in strips of full width that lie
++   * beside each other. What is worked out from a texture's data before its
++   * first draw waits for that, or each strip would start it again.
++   */
++  class D3D9WrittenRows {
++
++  public:
++
++    /**
++     * \brief The application writes the rows [Top, Bottom) of a level, over its full width or not
++     */
++    void Write(uint32_t Level, uint32_t Levels, uint32_t Height, uint32_t Top, uint32_t Bottom, bool FullWidth) {
++      if (m_rows.empty())
++        m_rows.resize(Levels);
++      if (Level >= m_rows.size() || !FullWidth)
++        return;
++
++      Bottom = std::min(Bottom, Height);
++      if (Top >= Bottom)
++        return;
++
++      Rows& rows = m_rows[Level];
++      if (rows.end == 0 || Top > rows.end || Bottom < rows.begin) {
++        // The first strip, or one that leaves a gap: counted from here.
++        rows.begin = Top;
++        rows.end = Bottom;
++      } else {
++        rows.begin = std::min(rows.begin, Top);
++        rows.end = std::max(rows.end, Bottom);
++      }
++      rows.whole = rows.begin == 0 && rows.end == Height;
++    }
++
++    bool IsWhole(uint32_t Level) const {
++      return Level < m_rows.size() && m_rows[Level].whole;
++    }
++
++    /**
++     * \brief Whether every level is whole
++     *
++     * More writes may still follow: strips of the top level that end in the
++     * same row of a small one write that row again and again.
++     */
++    bool IsFilled() const {
++      return !m_rows.empty() && std::all_of(m_rows.begin(), m_rows.end(), [] (const Rows& rows) { return rows.whole; });
++    }
++
++    /**
++     * \brief The next write is the first one of another fill
++     */
++    void Restart() {
++      std::vector<Rows>().swap(m_rows);
++    }
++
++  private:
++
++    struct Rows {
++      uint32_t begin = 0;
++      uint32_t end   = 0;
++      bool     whole = false;
++    };
++
++    std::vector<Rows> m_rows; // none before a fill's first write
++
++  };
++
++}
+diff --git a/src/d3d9/meson.build b/src/d3d9/meson.build
+index 2d5357db0..eafeaab57 100644
+--- a/src/d3d9/meson.build
++++ b/src/d3d9/meson.build
+@@ -24,6 +24,11 @@ d3d9_src = [
+   'd3d9_common_buffer.cpp',
+   'd3d9_common_buffer.h',
+   'd3d9_common_texture.cpp',
++  'd3d9_early_hash.cpp',
++  'd3d9_early_hash.h',
++  'd3d9_written_rows.h',
++  'd3d9_early_image.cpp',
++  'd3d9_early_image.h',
+   'd3d9_common_texture.h',
+   'd3d9_constant_layout.h',
+   'd3d9_constant_set.h',
+diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
+index f6fb55642..628b0b18a 100644
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -697,7 +697,7 @@ DxvkMemory::DxvkMemory() { }
+           DxvkMemoryStats::Category         category
+           ) {
+     // NV-DXVK start: use a per-memory-type mutex
+-    std::lock_guard<dxvk::mutex> lock(type->mutex);
++    std::unique_lock<dxvk::mutex> lock(type->mutex);
+     // NV-DXVK end
+ 
+     // Prevent unnecessary external host memory fragmentation
+@@ -724,8 +724,12 @@ DxvkMemory::DxvkMemory() { }
+         // NV-DXVK end
+       }
+ 
++      // NV-DXVK start: Other threads need not wait while the driver makes the memory.
++      lock.unlock();
+       DxvkDeviceMemory devMem = this->tryAllocDeviceMemory(
+         type, flags, size, hints, dedAllocInfo, category);
++      lock.lock();
++      // NV-DXVK end
+ 
+       if (devMem.memHandle != VK_NULL_HANDLE) {
+         memory = DxvkMemory(this, nullptr, type, devMem.memHandle, 0, size, devMem.memPointer, category);
+@@ -741,6 +745,20 @@ DxvkMemory::DxvkMemory() { }
+       for (uint32_t i = 0; i < type->chunks.size() && !memory; i++)
+         memory = type->chunks[i]->alloc(flags, size, align, hints, category);
+       
++      // NV-DXVK start: The driver takes 10 ms and more for a chunk. One thread at a time asks for one, as before, but
++      // meanwhile the others find room in the chunks there are.
++      std::unique_lock<dxvk::mutex> growing(type->growMutex, std::defer_lock);
++
++      if (!memory) {
++        lock.unlock();
++        growing.lock();
++        lock.lock();
++
++        for (uint32_t i = 0; i < type->chunks.size() && !memory; i++)
++          memory = type->chunks[i]->alloc(flags, size, align, hints, category);
++      }
++      // NV-DXVK end
++
+       if (!memory) {
+         DxvkDeviceMemory devMem;
+ 
+@@ -762,8 +780,12 @@ DxvkMemory::DxvkMemory() { }
+           // NV-DXVK end
+         }
+ 
++        // NV-DXVK start: without the lock, see above
++        lock.unlock();
+         for (uint32_t i = 0; i < 6 && (chunkSize >> i) >= size && !devMem.memHandle; i++)
+           devMem = tryAllocDeviceMemory(type, flags, chunkSize >> i, hints, nullptr, category);
++        lock.lock();
++        // NV-DXVK end
+ 
+         if (devMem.memHandle) {
+           Rc<DxvkMemoryChunk> chunk = new DxvkMemoryChunk(this, type, devMem, hints);
+diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
+index f278aa4f4..acf6dba3a 100644
+--- a/src/dxvk/dxvk_memory.h
++++ b/src/dxvk/dxvk_memory.h
+@@ -166,6 +166,7 @@ namespace dxvk {
+ 
+     // NV-DXVK start: use a per-memory-type mutex rather than an allocator-wide mutex
+     dxvk::mutex        mutex;
++    dxvk::mutex        growMutex; // held while a chunk is added; taken before mutex
+     // NV-DXVK end
+ 
+     // NV-DXVK start: host memory census; allocations made outside chunks (guarded by mutex)
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 335a6caec..7d5877ca8 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -453,7 +453,11 @@ dxvk_src = files([
+   'rtx_render/rtx_texture_category_memo.h',
+   'rtx_render/rtx_texture_manager.cpp',
+   'rtx_render/rtx_texture_manager.h',
++  'rtx_render/rtx_texture_prefetch.h',
+   'rtx_render/rtx_texture_streaming.cpp',
++  'rtx_render/rtx_texture_transfer.cpp',
++  'rtx_render/rtx_texture_transfer.h',
++  'rtx_render/rtx_texture_transfer_strips.h',
+   'rtx_render/rtx_texture_streaming.h',
+   'rtx_render/rtx_tone_mapping.cpp',
+   'rtx_render/rtx_tone_mapping.h',
+diff --git a/src/dxvk/rtx_render/rtx_asset_data.h b/src/dxvk/rtx_render/rtx_asset_data.h
+index bdbd5de68..41f37e221 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data.h
++++ b/src/dxvk/rtx_render/rtx_asset_data.h
+@@ -23,6 +23,7 @@
+ 
+ #include <filesystem>
+ #include <vulkan/vulkan.h>
++#include "../../util/thread.h"
+ #include "../../util/util_error.h"
+ #include "../../util/rc/util_rc.h"
+ #include "../../util/rc/util_rc_ptr.h"
+@@ -109,6 +110,20 @@ namespace dxvk {
+      */
+     virtual const void* data(int layer, int level) = 0;
+ 
++    // A run of bytes in info().filename.
++    struct StoredRange {
++      uint64_t offset = 0;
++      size_t size = 0;
++      uint64_t minimumFileSize = 0; // A shorter file is not the one this asset was made from
++    };
++
++    // Where the levels [first, end) of a single 2D image lie in info().filename: whole, in order and without gaps, as an
++    // upload wants them. A thread with a file handle of its own can read them there, also while others use the asset.
++    // False: only data() can read them.
++    virtual bool findStoredLevels(uint32_t first, uint32_t end, StoredRange& range) const {
++      return false;
++    }
++
+     // A file-backed mip can go directly into a tightly packed staging slice.
+     // Return false to copy from the checked pointer returned by data(0, level).
+     virtual bool tryStageMappedMip(uint32_t, const void*, void*, size_t) const {
+@@ -153,11 +168,20 @@ namespace dxvk {
+      */
+     virtual void releaseSource() = 0;
+ 
++    // Held from data() to releaseSource() by a thread that may not be the only one with the asset: they share an open file
++    // and a cache. info(), hash() and findStoredLevels() need no lock.
++    dxvk::mutex& readerMutex() {
++      return m_readerMutex;
++    }
++
+   protected:
+     AssetData() = default;
+ 
+     AssetInfo m_info;
+     XXH64_hash_t m_hash;
++
++  private:
++    dxvk::mutex m_readerMutex;
+   };
+ 
+ } // namespace dxvk
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+index f0295b037..476b6b207 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+@@ -249,6 +249,29 @@ namespace dxvk {
+       return m_lpBaseAddress + dataOffset;
+     }
+ 
++    bool findStoredLevels(uint32_t first, uint32_t end, StoredRange& range) const override {
++      uint64_t offset;
++      if (m_layers != 1 || m_faces != 1 || m_depth != 1 || first >= end || end > uint32_t(m_levels) ||
++          !getLevelRun(0, 0, int(first), int(end), offset, range.size)) {
++        return false;
++      }
++      // Each level must take as many bytes as an upload reads for it.
++      size_t wanted = 0;
++      for (uint32_t level = first; level < end; ++level) {
++        if (m_levelSizes[level] == 0 || m_levelSizes[level] != stagingReadSize(int(level))) {
++          return false;
++        }
++        wanted += m_levelSizes[level];
++      }
++      if (wanted != range.size) {
++        return false;
++      }
++      range.offset = m_baseOffset + offset;
++      // As data() asks of the file before it maps it.
++      range.minimumFileSize = m_baseOffset + (m_baseOffset != 0 ? m_fileSize : m_dataOffset + m_dataSize);
++      return true;
++    }
++
+     bool tryStageMappedMip(uint32_t level, const void* source, void* destination, size_t bytes) const override {
+       // Only a single, whole mapped mip is contiguous in the staging layout. Cached tails keep their own bytes.
+       uint64_t offset;
+diff --git a/src/dxvk/rtx_render/rtx_dds_file_parser.h b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+index 309016565..b72592724 100644
+--- a/src/dxvk/rtx_render/rtx_dds_file_parser.h
++++ b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+@@ -195,6 +195,21 @@ namespace dxvk {
+     }
+     // NV-DXVK end
+ 
++    // The levels [first, end) of a layer's face as one run of bytes, which they are in a DDS file. False, with nothing
++    // placed, for levels the file does not have.
++    bool getLevelRun(int layer, int face, int first, int end, uint64_t& offset, size_t& size) const {
++      uint64_t lastOffset;
++      size_t lastSize;
++      if (first >= end || !getDataPlacement(layer, face, first, offset, size) ||
++          !getDataPlacement(layer, face, end - 1, lastOffset, lastSize) || lastOffset + lastSize > m_fileSize) {
++        offset = 0;
++        size = 0;
++        return false;
++      }
++      size = size_t(lastOffset + lastSize - offset);
++      return true;
++    }
++
+   private:
+     FILE* m_file = nullptr;
+   };
+diff --git a/src/dxvk/rtx_render/rtx_material_data.h b/src/dxvk/rtx_render/rtx_material_data.h
+index 31bbb96b4..586310e2c 100644
+--- a/src/dxvk/rtx_render/rtx_material_data.h
++++ b/src/dxvk/rtx_render/rtx_material_data.h
+@@ -237,6 +237,9 @@
+ #define WRITE_TEXTURE_HASH(name, usd_attr, type, minVal, maxVal, defaultVal) \
+       h += m_##name.getImageHash();
+ 
++#define WRITE_TEXTURE_VISIT(name, usd_attr, type, minVal, maxVal, defaultVal) \
++      visit(m_##name);
++
+ #define WRITE_CONSTANT_HASH(name, usd_attr, type, minVal, maxVal, defaultVal) \
+       h = XXH64(&m_##name, sizeof(m_##name), h);
+ 
+@@ -287,6 +290,11 @@ struct name##Data {
+     return m_cachedHash;                                                                             \
+   }                                                                                                  \
+                                                                                                      \
++  template<typename F>                                                                               \
++  void forEachTexture(F&& visit) const {                                                             \
++    X_TEXTURES(WRITE_TEXTURE_VISIT)                                                                  \
++  }                                                                                                  \
++                                                                                                     \
+   void setSamplerOverride(const Rc<DxvkSampler>& sampler) {                                          \
+     m_samplerOverride = sampler;                                                                     \
+   }                                                                                                  \
+@@ -365,6 +373,7 @@ namespace dxvk {
+ #undef WRITE_CONSTANT_RANGES
+ #undef WRITE_CONSTANT_SANITIZATION
+ #undef WRITE_TEXTURE_HASH
++#undef WRITE_TEXTURE_VISIT
+ #undef WRITE_CONSTANT_HASH
+ #undef WRITE_PARAMETER_MEMBERS
+ #undef WRITE_DIRTY_FLAGS
+diff --git a/src/dxvk/rtx_render/rtx_materials.h b/src/dxvk/rtx_render/rtx_materials.h
+index 8f73aa918..d8bea8b22 100644
+--- a/src/dxvk/rtx_render/rtx_materials.h
++++ b/src/dxvk/rtx_render/rtx_materials.h
+@@ -2224,6 +2224,11 @@ struct MaterialData {
+     return std::visit([](auto const& mat) { return mat.getHash(); }, m_data);
+   }
+ 
++  template<typename F>
++  void forEachTexture(F&& fn) const {
++    std::visit([&fn](auto const& mat) { mat.forEachTexture(fn); }, m_data);
++  }
++
+   const Rc<DxvkSampler>& getSamplerOverride() const {
+     return std::visit([](auto const& mat) -> const Rc<DxvkSampler>& { return mat.getSamplerOverride(); }, m_data);
+   }
+diff --git a/src/dxvk/rtx_render/rtx_options.h b/src/dxvk/rtx_render/rtx_options.h
+index 594bc9108..5c1381894 100644
+--- a/src/dxvk/rtx_render/rtx_options.h
++++ b/src/dxvk/rtx_render/rtx_options.h
+@@ -1274,6 +1274,19 @@ namespace dxvk {
+       RTX_OPTION("rtx.texturemanager", int, stagingBufferSizeMiB, 96,
+                  "Size of a pre-allocated staging (intermediate) buffer to use when sending a texture from a RAM to GPU VRAM. "
+                  "If a texture size exceeds this limit, it will not be considered for the texture streaming. In mebibytes.");
++      RTX_OPTION_FLAG_ENV("rtx.texturemanager", bool, useTransferQueue, true, RtxOptionFlags::NoSave, "DXVK_TEXTURES_TRANSFER_QUEUE",
++                 "Copy textures into their images on the GPU's transfer queue, from the threads that load them, instead of with a frame's commands. "
++                 "Off, it also turns uploadBeforeFirstDraw off. Read when the game starts. Without a transfer queue of its own a GPU uses the frame's commands.");
++      RTX_OPTION_FLAG_ENV("rtx.texturemanager", bool, hashBeforeFirstDraw, true, RtxOptionFlags::NoSave, "DXVK_TEXTURES_HASH_EARLY",
++                 "Work out the hash of a game texture on another thread as soon as the game has filled it, instead of at its first draw. "
++                 "D3D9 managed textures only.");
++      RTX_OPTION_FLAG_ENV("rtx.texturemanager", bool, uploadBeforeFirstDraw, true, RtxOptionFlags::NoSave, "DXVK_TEXTURES_UPLOAD_EARLY",
++                 "Copy a game texture to the GPU on its transfer queue as soon as the game has filled it during play, instead of at its first draw. "
++                 "D3D9 managed textures only. What nothing draws within a minute is dropped again.");
++      RTX_OPTION_FLAG_ENV("rtx.texturemanager", bool, prefetchReplacements, true, RtxOptionFlags::NoSave, "DXVK_TEXTURES_PREFETCH",
++                 "Load a material's preloaded textures (preload_textures) in the background as soon as the game has loaded the texture they replace, "
++                 "so that its first draw finds them there. What nobody draws within a minute, or does not fit beside the texture budget, is dropped again. "
++                 "Needs rtx.texturemanager.preloadOnFirstDraw and rtx.texturemanager.hashBeforeFirstDraw.");
+       RTX_OPTION("rtx.texturemanager", bool, releaseReplacedGameTextures, true,
+                  "Free a game texture's image once the game has destroyed the texture and no instance renders with it, "
+                  "instead of keeping it until the scene is cleared.\n"
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index c985152e6..6772affef 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -1425,6 +1425,27 @@ namespace dxvk {
+     }
+   }
+ 
++  void SceneManager::prefetchReplacementTextures(const std::vector<std::shared_ptr<TexturePrefetchNote>>& gameTextures) {
++    ScopedCpuProfileZone();
++    auto& textureManager = m_device->getCommon()->getTextureManager();
++    // As determineMaterialData finds them for a draw with one of these as its first texture.
++    static thread_local EyeWhiteAliasCopy aliases;
++    aliases.refresh();
++    for (const auto& note : gameTextures) {
++      const XXH64_hash_t hash = aliases.original(note->textureHash.load(std::memory_order_relaxed));
++      const std::shared_ptr<MaterialData> material = m_pReplacer->getReplacementMaterial(hash);
++      if (material != nullptr && !material->getIgnored()) {
++        material->forEachTexture([&](const TextureRef& texture) {
++          if (texture.getManagedTexture() != nullptr) {
++            textureManager.prefetchPreload(texture.getManagedTexture(), note);
++          }
++        });
++      }
++      uint32_t asked = TexturePrefetchNote::Asked;
++      note->state.compare_exchange_strong(asked, TexturePrefetchNote::Idle, std::memory_order_relaxed);
++    }
++  }
++
+   MaterialData SceneManager::determineMaterialData(const MaterialData* overrideMaterialData, const DrawCallState& input) {
+     ScopedCpuProfileZone();
+     // First see if we have an explicit override
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.h b/src/dxvk/rtx_render/rtx_scene_manager.h
+index 0e7f1d8ee..ea1dabf86 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.h
++++ b/src/dxvk/rtx_render/rtx_scene_manager.h
+@@ -62,6 +62,7 @@
+ 
+ namespace dxvk
+ {
++struct TexturePrefetchNote;
+ class DxvkContext;
+ class DxvkDevice;
+ struct AssetReplacement;
+@@ -192,6 +193,9 @@ public:
+   void setStartInMediumMaterial(const MaterialData& translucentMaterial);
+   void clearStartInMediumMaterial();
+ 
++  // The game has loaded these textures, and may draw with them soon: the replacements they will ask for start to load.
++  void prefetchReplacementTextures(const std::vector<std::shared_ptr<TexturePrefetchNote>>& gameTextures);
++
+   // Remove an externally created mesh and all associated replacement instances.
+   // Note: this is only safe to call from the dxvk-cs thread.
+   // When the last external mesh goes away, tears the scene down and releases unused
+diff --git a/src/dxvk/rtx_render/rtx_texture_budget.h b/src/dxvk/rtx_render/rtx_texture_budget.h
+index cf468bc03..e6403818c 100644
+--- a/src/dxvk/rtx_render/rtx_texture_budget.h
++++ b/src/dxvk/rtx_render/rtx_texture_budget.h
+@@ -126,14 +126,6 @@ namespace dxvk {
+     return waitsForFirstDraw ? PreloadStrength::AtFirstDraw : PreloadStrength::Yielding;
+   }
+ 
+-  // A preload that loaded at its material's first draw and gave way under pressure waits for a first draw
+-  // again: the frame that draws the material the next time loads it whole before it renders, as the first
+-  // one did, where a restored preload is drawn blurry until the background load is through. While memory is
+-  // free nothing gives way, however long it was not drawn: the frame it comes back in would be a long one.
+-  inline bool preloadWaitsAgain(PreloadPinChange change, PreloadStrength strength) {
+-    return change == PreloadPinChange::Release && strength == PreloadStrength::AtFirstDraw;
+-  }
+-
+   // Raises request to strength unless it is already as strong; never lowers it.
+   inline void raisePreloadRequest(std::atomic<uint8_t>& request, PreloadStrength strength) {
+     uint8_t current = request.load(std::memory_order_relaxed);
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+index 45ec2e41e..e648a9545 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+@@ -21,12 +21,14 @@
+ */
+ 
+ #include <array>
++#include <deque>
+ 
+ #include "dxvk_device.h"
+ #include "rtx_texture_manager.h"
+ #include "../../util/thread.h"
+ #include "../../util/rc/util_rc_ptr.h"
+ #include "../../util/util_global_time.h"
++#include "../../util/util_run_together.h"
+ #include "dxvk_context.h"
+ #include "dxvk_scoped_annotation.h"
+ #include <chrono>
+@@ -38,6 +40,7 @@
+ #include "rtx_texture.h"
+ #include "rtx_io.h"
+ #include "rtx_staging_ring.h"
++#include "rtx_texture_transfer.h"
+ // NV-DXVK start: R13 replacement textures give way under real memory pressure
+ #include "rtx_texture_budget.h"
+ // NV-DXVK end
+@@ -62,6 +65,7 @@ namespace dxvk {
+   static LastTextureBudget g_lastTextureBudget;
+   static void logTextureBudget(size_t budgetBytes, size_t requestedBytes, size_t prioritized, size_t demoted, size_t idleTails, bool becameSparse);
+   static TextureBudgetPressure calcTexturePressure(DxvkDevice* device);
++  static size_t calcConfiguredTextureBudget_Megabytes(DxvkDevice* device);
+   // Materials' preloads released under pressure and preloaded again when drawn, this session.
+   static size_t g_preloadsReleased = 0;
+   static size_t g_preloadsRestored = 0;
+@@ -80,10 +84,12 @@ namespace dxvk {
+   struct FirstDrawFrame {
+     size_t textures = 0;
+     size_t bytes = 0;
++    size_t bytesReadNow = 0; // what the frame itself had to read, the rest was there
+     double stagingMs = 0;
++    double waitedMs = 0; // of that, for textures the worker had in hand
+   };
+   static FirstDrawFrame g_firstDrawFrame;
+-  // First-draw preloads whose synchronous load was not queued at their first draw, because a load of
++  // RTX IO only: first-draw preloads whose synchronous load was not queued at their first draw, because a load of
+   // the texture was in flight: the next frames load them synchronously until every mip is back.
+   static std::vector<Rc<ManagedTexture>> g_firstDrawPending;
+   // NV-DXVK end
+@@ -114,9 +120,12 @@ namespace dxvk {
+       uint16_t                    mip_end;
+       RtxStagingRing*             stagingbuf;
+       uint64_t                    generation;
+-      // A texture whose data could not be read is already marked failed, and is never copied.
+-      // Its staging slice was released when it failed (see releaseStagingReservation).
++      Rc<AssetData>               asset;
++      DxvkImageCreateInfo         imageInfo;
++      // The data could not be read. The staging slice was released then (see releaseStagingReservation).
+       bool                        failed = false;
++      // The finished image, when the worker has copied the mips into it: a frame only takes it over.
++      Rc<DxvkImageView>           uploaded;
+     };
+ 
+     // A range of mips to copy to the 'dstTexture'.
+@@ -148,6 +157,21 @@ namespace dxvk {
+     };
+ 
+ 
++    // A load of a texture, with all a worker needs of it: the render thread may give a texture that is queued no longer
++    // another asset (hot reload, after a purge) while a worker still ends an old load.
++    struct TextureLoad {
++      Rc<ManagedTexture>  texture;
++      Rc<AssetData>       asset;
++      DxvkImageCreateInfo imageInfo = {};
++      uint64_t            generation = 0;
++      bool                isUrgent = false; // before all that are not: a texture that a coming frame needs whole
++
++      TextureLoad() = default;
++      TextureLoad(const Rc<ManagedTexture>& tex, uint64_t gen, bool urgent = false)
++        : texture(tex), asset(tex->m_assetData), imageInfo(tex->imageCreateInfo()), generation(gen), isUrgent(urgent) { }
++    };
++
++
+     // Size in bytes required to upload a range of mips for the given asset.
+     size_t calcSizeForAsset(
+       const AssetData& asset,
+@@ -241,59 +265,162 @@ namespace dxvk {
+     }
+ 
+ 
++    // A texture's whole way from its file to staging memory in one read. The levels keep the places they have in the
++    // file, so those must be places a copy may start at: whole blocks, and multiples of four bytes on a transfer queue.
++    bool findStoredMips(const AssetData& asset, uint32_t mipLevels_begin, uint32_t mipLevels_end,
++                        AssetData::StoredRange& range, std::vector<ReadyToCopyMip>& mips) {
++      constexpr size_t kWorthAnOpenFile = 256 * 1024; // the smallest mips are often in memory already
++      if (!asset.findStoredLevels(mipLevels_begin, mipLevels_end, range) || range.size < kWorthAnOpenFile) {
++        return false;
++      }
++      const DxvkFormatInfo* formatInfo = imageFormatInfo(asset.info().format);
++      mips.clear();
++      mips.reserve(mipLevels_end - mipLevels_begin);
++      VkDeviceSize offset = 0;
++      for (uint32_t level = mipLevels_begin; level < mipLevels_end; ++level) {
++        if (offset % formatInfo->elementSize != 0 || offset % 4 != 0) {
++          return false;
++        }
++        const VkExtent3D extent = util::computeMipLevelExtent(asset.info().extent, level);
++        mips.push_back({ offset, extent });
++        offset += formatInfo->elementSize * util::flattenImageExtent(util::computeBlockCount(extent, formatInfo->blockSize));
++      }
++      return offset == range.size;
++    }
++
++    bool readStoredMips(const char* filename, const AssetData::StoredRange& range, void* destination) {
++      ScopedCpuProfileZone();
++      // Shared as the asset's own handle is: others may read the file, nobody may write it.
++      const HANDLE file = CreateFileA(filename, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
++      if (file == INVALID_HANDLE_VALUE) {
++        return false;
++      }
++      LARGE_INTEGER fileSize = {};
++      bool ok = GetFileSizeEx(file, &fileSize) && uint64_t(fileSize.QuadPart) >= range.minimumFileSize;
++      constexpr size_t kChunk = 8 * Megabytes;
++      for (size_t done = 0; ok && done < range.size;) {
++        const uint64_t offset = range.offset + done;
++        const DWORD wanted = DWORD(std::min(range.size - done, kChunk));
++        OVERLAPPED at = {};
++        at.Offset = DWORD(offset);
++        at.OffsetHigh = DWORD(offset >> 32);
++        DWORD got = 0;
++        ok = ReadFile(file, static_cast<uint8_t*>(destination) + done, wanted, &got, &at) && got == wanted;
++        done += got;
++      }
++      CloseHandle(file);
++      return ok;
++    }
++
++
++    // The mips a texture asks for now, of the asset its load has (as ManagedTexture::calcRequiredMips_BeginEnd). The smallest
++    // ones if it asks for none: a purge took the request back while another thread queued the texture.
++    std::pair<uint16_t, uint16_t> requiredMips(const TextureLoad& load) {
++      const uint32_t levels = load.asset->info().mipLevels;
++      const uint32_t least = std::clamp<uint32_t>(load.asset->info().mininumLevelsToUpload, 1, levels);
++      const uint32_t requested = load.texture->m_requestedMips;
++      return { uint16_t(levels - std::clamp(requested, least, levels)), uint16_t(levels) };
++    }
++
++
++    // Staging memory for the mips a texture asks for now. Empty when the allocator has none.
+     template<
+       typename Allocator,
+       std::enable_if_t<std::is_same_v<Allocator, RtxStagingRing> || 
+                        std::is_same_v<Allocator, DxvkStagingBuffer>, int> = 0
+     >
+-    ReadyToCopy makeStagingForTextureAsset(Allocator& allocator, const Rc<ManagedTexture>& tex, uint64_t generation) {
+-      ScopedCpuProfileZone();
+-
+-      const auto [mip_begin, mip_end] = tex->calcRequiredMips_BeginEnd();
+-
++    ReadyToCopy reserveStaging(Allocator& allocator, const TextureLoad& load) {
++      const auto [mip_begin, mip_end] = requiredMips(load);
+       DxvkBufferSlice stagingDst = allocator.alloc(
+         CACHE_LINE_SIZE, 
+-        calcSizeForAsset(*tex->m_assetData, mip_begin, mip_end)
++        calcSizeForAsset(*load.asset, mip_begin, mip_end)
+       );
+       if (!stagingDst.defined()) {
+         return {};
+       }
+ 
+-      auto ready = ReadyToCopy{
+-        /* .dstTexture = */ tex,
+-        /* .srcBuffer  = */ {},
++      return ReadyToCopy{
++        /* .dstTexture = */ load.texture,
++        /* .srcBuffer  = */ std::move(stagingDst),
+         /* .mips       = */ {},
+         /* .mip_begin  = */ mip_begin,
+         /* .mip_end    = */ mip_end,
+         /* .stagingbuf = */ (RtxStagingRing*)(std::is_same_v<Allocator, RtxStagingRing> ? (void*)&allocator : nullptr),
+-        /* .generation = */ generation,
++        /* .generation = */ load.generation,
++        /* .asset      = */ load.asset,
++        /* .imageInfo  = */ load.imageInfo,
+       };
++    }
++
++
++    // Lets the calling thread give way to everything else for as long as this exists, unless a frame waits for it.
++    class GiveWay {
++    public:
++      explicit GiveWay(const std::atomic<bool>* isAwaited)
++        : m_isOn(isAwaited != nullptr) {
++        if (m_isOn) {
++          ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_LOWEST);
++          // Who begins to wait sets the flag, then the priority. One of the two sees the other's.
++          if (isAwaited->load()) {
++            ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_NORMAL);
++          }
++        }
++      }
+ 
++      ~GiveWay() {
++        if (m_isOn) {
++          ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_NORMAL);
++        }
++      }
++
++      GiveWay(const GiveWay&) = delete;
++      GiveWay& operator=(const GiveWay&) = delete;
++
++    private:
++      const bool m_isOn;
++    };
++
++
++    // Reads a reserved upload's mips. A texture's load ends here if that fails.
++    // isAwaited: for a load that nobody waits for yet, tells when somebody does. No lock is held while the thread gives way:
++    // on a full processor others would wait for a thread that gets none.
++    void fillStaging(ReadyToCopy& ready, const std::atomic<bool>* isAwaited = nullptr) {
++      ScopedCpuProfileZone();
++      AssetData& asset = *ready.asset;
++
++      AssetData::StoredRange range;
++      if (findStoredMips(asset, ready.mip_begin, ready.mip_end, range, ready.mips)) {
++        GiveWay giveWay { isAwaited };
++        if (readStoredMips(asset.info().filename, range, ready.srcBuffer.mapPtr(0))) {
++          return;
++        }
++        // The asset's own reader tries again, and reports what is wrong with the file.
++      }
++
++      auto lock = std::unique_lock{ asset.readerMutex() };
+       try {
+-        ready.mips = dmaCopyDataToStaging(stagingDst, *tex->m_assetData, mip_begin, mip_end);
+-        ready.srcBuffer = std::move(stagingDst);
++        ready.mips = dmaCopyDataToStaging(ready.srcBuffer, asset, ready.mip_begin, ready.mip_end);
+       } catch (const DxvkError& e) {
+         // Only this texture fails, so that the textures queued behind it are still uploaded.
+-        Logger::err(str::format("Unable to read texture data: ", tex->m_assetData->info().filename, ". ", e.message()));
+-        tex->m_state = ManagedTexture::State::kFailed;
++        Logger::err(str::format("Unable to read texture data: ", asset.info().filename, ". ", e.message()));
+ 
+         // Nothing will be submitted from the slice, so its temporary reference is released here.
+         if (ready.stagingbuf != nullptr) {
+           ready.stagingbuf->onSliceSubmitToCmd();
+         }
++        ready.srcBuffer = {};
+         ready.failed = true;
+       }
+ 
+       // Evict all but the tail.
+       // This also runs for a failed texture, so the mips read before the failure are not kept.
+-      for (uint32_t level = mip_begin;
+-        level < std::clamp<uint32_t>(mip_end, 0, tex->m_assetData->info().tailStartLevel()); ++level) {
+-        tex->m_assetData->evictCache(0, level);
++      for (uint32_t level = ready.mip_begin;
++        level < std::clamp<uint32_t>(ready.mip_end, 0, asset.info().tailStartLevel()); ++level) {
++        asset.evictCache(0, level);
+       }
+ 
+       // Release asset source to keep the number of open file low
+-      tex->m_assetData->releaseSource();
+-      return ready;
++      asset.releaseSource();
+     }
+ 
+ 
+@@ -367,7 +494,7 @@ namespace dxvk {
+       const auto stagingHandle = ready.srcBuffer.getSliceHandle();
+       const VkImageLayout imageLayoutTransfer = image->pickLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+       assert(image->info().mipLevels == ready.mips.size());
+-      assert(image->info().numLayers == ready.dstTexture->m_assetData->info().numLayers);
++      assert(image->info().numLayers == ready.asset->info().numLayers);
+ 
+       // The levels have disjoint destination subresources and tightly packed, independently aligned sources.
+       std::array<VkBufferImageCopy, MAX_MIPS> regions;
+@@ -457,15 +584,15 @@ namespace dxvk {
+     // NV-DXVK end
+ 
+ 
+-    template<typename T, typename Predicate>
+-    void erase_ifv(std::vector<T>& target, Predicate eraseIfTrue) {
++    template<typename Sequence, typename Predicate>
++    void erase_ifv(Sequence& target, Predicate eraseIfTrue) {
+       auto it = std::remove_if(target.begin(), target.end(), eraseIfTrue);
+       auto r = target.end() - it;
+       target.erase(it, target.end());
+     }
+ 
+     void releaseStagingReservation(const ReadyToCopy& ready) {
+-      // A failed upload released its slice when it failed (makeStagingForTextureAsset): a second
++      // A failed upload released its slice when it failed (fillStaging): a second
+       // release would drop the ring buffer's use count below its in-flight copies
+       if (ready.stagingbuf && !ready.failed) {
+         ready.stagingbuf->onSliceSubmitToCmd();
+@@ -473,26 +600,57 @@ namespace dxvk {
+     }
+ 
+ 
++    // The same for a thread of the process's pool, which nothing may leave. Each texture has its own file handle and its own
++    // staging memory, so several can be read at once.
++    void fillStagingNoThrow(ReadyToCopy& ready, const std::atomic<bool>* isAwaited = nullptr) {
++      try {
++        fillStaging(ready, isAwaited);
++      } catch (const std::exception&) {
++        // No memory for the list of mips.
++        releaseStagingReservation(ready);
++        ready.failed = true;
++      }
++    }
++
++    std::vector<VkBufferImageCopy> describeCopies(const ReadyToCopy& ready, uint32_t numLayers) {
++      const auto stagingHandle = ready.srcBuffer.getSliceHandle();
++      std::vector<VkBufferImageCopy> regions;
++      regions.reserve(ready.mips.size());
++      for (const ReadyToCopyMip& mip : ready.mips) {
++        regions.push_back({
++          stagingHandle.offset + mip.offset, 0, 0,
++          { VK_IMAGE_ASPECT_COLOR_BIT, uint32_t(regions.size()), 0, numLayers },
++          { 0, 0, 0 }, mip.extent
++        });
++      }
++      return regions;
++    }
++
++
+   } // unnamed namespace
+ 
+ 
+   // AsyncRunner begin
+ 
+ 
+-  // Spawns a low-priority thread that loads files, allocates the staging memory for them with a fixed-size allocator,
+-  // and returns ready-to-copy mip-chains to the Vulkan thread.
+-  // Enforces strong limits on allocator and amount of textures sent to Vulkan thread, to avoid stutter.
++  // Spawns a thread that loads files into staging memory from a fixed-size allocator, and gives way to others while it reads.
++  // On a device with a transfer queue of its own that thread also copies the mips into a new image there, and hands the
++  // finished image to the Vulkan thread. Otherwise it hands over ready-to-copy mip-chains, and enforces strong limits on
++  // the allocator and the amount of textures sent to the Vulkan thread, to avoid stutter.
+   struct AsyncRunner {
+ 
+     static constexpr uint32_t MAX_TEXTURE_UPLOADS_PER_FRAME = 32;
++    // What the worker takes in hand at once when nobody hurries it. Urgent textures fill the staging memory.
++    static constexpr size_t kTransferBatchBytes = 32 * Megabytes;
+ 
+     explicit AsyncRunner(const Rc<DxvkDevice>& device)
+-      : m_ringbuf{ device, stagingBufferSize_Bytes() }
++      : m_device{ device }
++      , m_ringbuf{ device, stagingBufferSize_Bytes() }
+       , m_synchronousAlloc{ device, 4 * Megabytes }
+-      , m_requiresShutdown{ false }
++      , m_transfer{ RtxTextureTransfer::create(device) }
+       , m_thread{ dxvk::thread{ [this] { this->asyncLoop(); } } }
+     {
+-      m_thread.set_priority(ThreadPriority::Lowest);
++      Logger::info(str::format("[RTX Texture Uploads] {\"transfer_queue\":", m_transfer ? "true" : "false", "}"));
+     }
+ 
+     ~AsyncRunner() {
+@@ -520,32 +678,53 @@ namespace dxvk {
+     AsyncRunner& operator=(const AsyncRunner&) = delete;
+     AsyncRunner& operator=(AsyncRunner&&) noexcept = delete;
+ 
+-    void queueAdd(const Rc<ManagedTexture>& tex, bool allowAsync, uint64_t generation);
++    // urgent: before everything that is not (a texture that a coming frame needs whole)
++    void queueAdd(const Rc<ManagedTexture>& tex, bool allowAsync, uint64_t generation, bool urgent = false);
+     std::vector<ReadyToCopy> retrieveReadyToUploadTextures();
+     void invalidateBeforeGeneration(uint64_t generation);
+-    // NV-DXVK start: R13-F an upload of the texture still waiting for the render thread is replaced
+-    // by a synchronous one of the mips requested now; false if none waits (none, or on the worker)
+-    bool replaceReadyWithSync(const Rc<ManagedTexture>& tex, uint64_t generation);
+-    // NV-DXVK end
+-
+-    dxvk::mutex m_assetInfoMutex{};
++    // Render thread: has every mip of these textures among this frame's uploads. What the worker has not brought is read
++    // here, by a few threads together. Returns the bytes read here.
++    size_t loadWholeNow(const std::vector<Rc<ManagedTexture>>& textures, uint64_t generation, double& waitedMs);
+ 
+   private:
+-    void asyncLoop(); // boilerplate
++    void asyncLoop();
++    bool takeNext(TextureLoad& item, bool onlyUrgent, bool wait);
++    bool reserve(const TextureLoad& item, ReadyToCopy& ready);
++    void handOver(std::vector<ReadyToCopy>& batch);
++    enum class Need { Nothing, Read, Wait };
++    Need takeOver(const Rc<ManagedTexture>& tex, bool mayWait);
++    size_t readTogether(const std::vector<Rc<ManagedTexture>>& textures, uint64_t generation);
+ 
+   private:
++    // A texture between the worker's queues and the ready list. An abandoned one is dropped when it is done.
++    struct InHand {
++      const ManagedTexture* texture;
++      uint64_t generation;
++      bool abandoned;
++    };
++
++    Rc<DxvkDevice>            m_device;
++
+     // has a limited budget, returns nothing if fails
+     RtxStagingRing            m_ringbuf;
+ 
+     // assumed to have an unlimited budget, never fails
++    dxvk::mutex               m_synchronousAlloc_mutex;
+     DxvkStagingBuffer         m_synchronousAlloc;
+ 
++    // null: the Vulkan thread copies; used by the worker only
++    const std::unique_ptr<RtxTextureTransfer> m_transfer;
++
+     std::atomic<bool>         m_requiresShutdown { false };
+     std::atomic<uint64_t>     m_minValidGeneration { 1 };
+ 
+     dxvk::mutex               m_texturesToProcess_mutex;
+     dxvk::condition_variable  m_texturesToProcess_cond;
+-    std::unordered_set<PendingTextureUpload, PendingTextureUploadHasher> m_texturesToProcess;
++    dxvk::condition_variable  m_handedOver_cond;
++    std::deque<TextureLoad>   m_urgentTextures;
++    std::deque<TextureLoad>   m_texturesToProcess;
++    std::vector<InHand>       m_inHand;
++    std::atomic<bool>         m_isAwaited { false }; // a frame waits for textures in hand
+ 
+     dxvk::mutex               m_readyTextures_mutex;
+     dxvk::condition_variable  m_readyTextures_cond;
+@@ -556,19 +735,18 @@ namespace dxvk {
+   };
+ 
+ 
+-  void AsyncRunner::queueAdd(const Rc<ManagedTexture>& tex, bool async, uint64_t generation) {
++  void AsyncRunner::queueAdd(const Rc<ManagedTexture>& tex, bool async, uint64_t generation, bool urgent) {
+     assert(tex->m_state == ManagedTexture::State::kQueuedForUpload);
+-    const PendingTextureUpload upload { tex, generation };
+     if (async) {
+       assert(!m_requiresShutdown.load());
++      TextureLoad load { tex, generation, urgent };
+       auto l = std::unique_lock{ m_texturesToProcess_mutex };
+-      m_texturesToProcess.emplace(upload);
++      (urgent ? m_urgentTextures : m_texturesToProcess).push_back(std::move(load));
+       m_texturesToProcess_cond.notify_one();
+     } else {
+-      auto assetLock = std::unique_lock{ m_assetInfoMutex };
+-      auto l = std::unique_lock{ m_readyTextures_mutex };
+       // In CI, we need to overwrite existing ready requests, never wait even a frame for textures that are kQueuedForUpload
+       if (!RtxOptions::asyncAssetLoading() && tex->m_state == ManagedTexture::State::kQueuedForUpload) {
++        auto l = std::unique_lock{ m_readyTextures_mutex };
+         erase_ifv(m_readyTextures, [&tex](const ReadyToCopy& r) {
+           const bool replacesExistingUpload = r.dstTexture == tex;
+           if (replacesExistingUpload) {
+@@ -578,43 +756,158 @@ namespace dxvk {
+         });
+         tex->m_state = ManagedTexture::State::kVidMem;
+       }
+-      m_readyTextures.push_back(makeStagingForTextureAsset(m_synchronousAlloc, tex, generation));
+-      assert(m_readyTextures.back().dstTexture.ptr());
++      ReadyToCopy ready;
++      {
++        auto l = std::unique_lock{ m_synchronousAlloc_mutex };
++        ready = reserveStaging(m_synchronousAlloc, TextureLoad { tex, generation });
++      }
++      assert(ready.dstTexture.ptr());
++      fillStaging(ready);
++      if (ready.failed) {
++        tex->m_state = ManagedTexture::State::kFailed;
++        return;
++      }
++      auto l = std::unique_lock{ m_readyTextures_mutex };
++      m_readyTextures.push_back(std::move(ready));
+     }
+   }
+ 
+-  // NV-DXVK start: R13-F as the CI path of queueAdd: the waiting upload's staging is given back and
+-  // the texture staged again with what it requests now (the render thread uploads it this frame)
+-  bool AsyncRunner::replaceReadyWithSync(const Rc<ManagedTexture>& tex, uint64_t generation) {
+-    auto assetLock = std::unique_lock{ m_assetInfoMutex };
+-    auto l = std::unique_lock{ m_readyTextures_mutex };
+-    bool replaced = false;
+-    erase_ifv(m_readyTextures, [&](const ReadyToCopy& r) {
+-      const bool same = r.dstTexture == tex;
+-      if (same) {
+-        releaseStagingReservation(r);
+-        replaced = true;
+-      }
+-      return same;
++
++  // What is left to do for a texture that this frame needs whole. One to read is the worker's no longer.
++  AsyncRunner::Need AsyncRunner::takeOver(const Rc<ManagedTexture>& tex, bool mayWait) {
++    const auto isTexture = [&tex](const auto& entry) { return entry.texture == tex; };
++    auto lProcess = std::unique_lock{ m_texturesToProcess_mutex };
++    const ManagedTexture::State state = tex->m_state;
++    if (state == ManagedTexture::State::kFailed) {
++      return Need::Nothing;
++    }
++    if (state != ManagedTexture::State::kQueuedForUpload) {
++      return tex->hasUploadedMips(MAX_MIPS, false) ? Need::Nothing : Need::Read;
++    }
++
++    // A texture that was about to give its large mips up still has them: that load is dropped.
++    const bool isWhole = tex->hasUploadedMips(MAX_MIPS, false);
++    const auto dropped = [&]() {
++      if (isWhole) {
++        tex->m_state = ManagedTexture::State::kVidMem;
++      }
++      return isWhole ? Need::Nothing : Need::Read;
++    };
++
++    // Still in a queue: nobody has begun with it.
++    for (auto* queue : { &m_urgentTextures, &m_texturesToProcess }) {
++      const auto found = std::find_if(queue->begin(), queue->end(), isTexture);
++      if (found != queue->end()) {
++        queue->erase(found);
++        return dropped();
++      }
++    }
++
++    const auto inHand = std::find_if(m_inHand.begin(), m_inHand.end(), [&tex](const InHand& e) { return e.texture == tex.ptr() && !e.abandoned; });
++    if (inHand != m_inHand.end()) {
++      if (mayWait && !isWhole) {
++        return Need::Wait;
++      }
++      inHand->abandoned = true;
++      return dropped();
++    }
++
++    // Ready: whole, it goes with this frame's uploads. Otherwise a load of every mip replaces it.
++    auto lReady = std::unique_lock{ m_readyTextures_mutex };
++    const auto ready = std::find_if(m_readyTextures.begin(), m_readyTextures.end(), [&tex](const ReadyToCopy& r) { return r.dstTexture == tex; });
++    if (ready == m_readyTextures.end()) {
++      return dropped(); // Never queued: its state says so only since this frame.
++    }
++    if (uint32_t(ready->mip_end - ready->mip_begin) >= tex->m_assetMipLevels) {
++      return Need::Nothing;
++    }
++    releaseStagingReservation(*ready);
++    m_readyTextures.erase(ready);
++    return dropped();
++  }
++
++
++  size_t AsyncRunner::readTogether(const std::vector<Rc<ManagedTexture>>& textures, uint64_t generation) {
++    size_t bytes = 0;
++    std::vector<ReadyToCopy> reads;
++    reads.reserve(textures.size());
++    for (const Rc<ManagedTexture>& tex : textures) {
++      tex->requestMips(MAX_MIPS);
++      tex->m_state = ManagedTexture::State::kQueuedForUpload;
++      auto l = std::unique_lock{ m_synchronousAlloc_mutex };
++      reads.push_back(reserveStaging(m_synchronousAlloc, TextureLoad { tex, generation }));
++      bytes += reads.back().srcBuffer.length();
++    }
++
++    runTogether(uint32_t(reads.size()), helperThreads(), [&](uint32_t i) {
++      fillStagingNoThrow(reads[i]);
+     });
+-    if (replaced) {
+-      m_readyTextures.push_back(makeStagingForTextureAsset(m_synchronousAlloc, tex, generation));
++
++    auto l = std::unique_lock{ m_readyTextures_mutex };
++    for (ReadyToCopy& ready : reads) {
++      if (ready.failed) {
++        ready.dstTexture->m_state = ManagedTexture::State::kFailed;
++      } else {
++        m_readyTextures.push_back(std::move(ready));
++      }
+     }
+-    return replaced;
++    return bytes;
+   }
+-  // NV-DXVK end
+ 
+-  void AsyncRunner::invalidateBeforeGeneration(uint64_t generation) {
+-    m_minValidGeneration.store(generation);
+ 
++  size_t AsyncRunner::loadWholeNow(const std::vector<Rc<ManagedTexture>>& textures, uint64_t generation, double& waitedMs) {
++    std::vector<Rc<ManagedTexture>> missing, coming;
++    for (const Rc<ManagedTexture>& tex : textures) {
++      // Without a transfer queue the worker's copies wait for a frame's commands to end, and would wait for this frame's.
++      const Need need = takeOver(tex, m_transfer != nullptr);
++      if (need != Need::Nothing) {
++        (need == Need::Read ? missing : coming).push_back(tex);
++      }
++    }
++    if (!coming.empty()) {
++      m_isAwaited.store(true);
++      m_thread.set_priority(ThreadPriority::Normal);
++    }
++    size_t bytes = readTogether(missing, generation);
++    if (coming.empty()) {
++      return bytes;
++    }
++
++    // The worker has these in hand, and is soon done. Not when other programs keep the processor from it: then they are
++    // read here after all.
+     {
+-      auto l = std::unique_lock{ m_assetInfoMutex };
++      const auto start = std::chrono::steady_clock::now();
++      auto lProcess = std::unique_lock{ m_texturesToProcess_mutex };
++      m_handedOver_cond.wait_for(lProcess, std::chrono::milliseconds(30), [&]() {
++        return std::none_of(m_inHand.begin(), m_inHand.end(), [&](const InHand& entry) {
++          return !entry.abandoned && std::any_of(coming.begin(), coming.end(), [&](const auto& tex) { return tex.ptr() == entry.texture; });
++        });
++      });
++      waitedMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
++    }
++    m_isAwaited.store(false);
++    missing.clear();
++    for (const Rc<ManagedTexture>& tex : coming) {
++      if (takeOver(tex, false) == Need::Read) {
++        missing.push_back(tex);
++      }
+     }
++    return bytes + readTogether(missing, generation);
++  }
++
++
++  void AsyncRunner::invalidateBeforeGeneration(uint64_t generation) {
++    // The worker may still end a load from before. It has all it needs of the texture, and drops the result.
++    m_minValidGeneration.store(generation);
++
+     {
+       auto l = std::unique_lock{ m_texturesToProcess_mutex };
+-      erase_if(m_texturesToProcess, [generation](const PendingTextureUpload& upload) {
+-        return upload.generation < generation;
+-      });
++      const auto isStale = [generation](const TextureLoad& load) { return load.generation < generation; };
++      erase_ifv(m_urgentTextures, isStale);
++      erase_ifv(m_texturesToProcess, isStale);
++      for (InHand& entry : m_inHand) {
++        entry.abandoned |= entry.generation < generation;
++      }
+     }
+     {
+       auto l = std::unique_lock{ m_readyTextures_mutex };
+@@ -634,107 +927,161 @@ namespace dxvk {
+     auto l = std::unique_lock{ m_readyTextures_mutex };
+ 
+     std::vector<ReadyToCopy> c = std::move(m_readyTextures);
++    m_readyTextures.clear();
+     m_readyTextures_cond.notify_one();
+     return c;
+   }
+ 
+ 
+-  void AsyncRunner::asyncLoop() {
+-    env::setThreadName("rtx-texture-async");
+-    try {
+-      while (true) {
+-        if (m_requiresShutdown.load()) {
+-          break;
+-        }
+-
+-        PendingTextureUpload itemToProcess{};
+-        {
+-          auto l = std::unique_lock{ m_texturesToProcess_mutex };
+-
+-          m_texturesToProcess_cond.wait(l, [this]() {
+-            // proceed if non-empty, or if teardown has been requested
+-            return !m_texturesToProcess.empty() || m_requiresShutdown.load();
+-          });
++  // The next texture, now in the worker's hands. False: there is none (after a wait: this object goes away).
++  bool AsyncRunner::takeNext(TextureLoad& item, bool onlyUrgent, bool wait) {
++    auto l = std::unique_lock{ m_texturesToProcess_mutex };
++    while (true) {
++      if (wait) {
++        m_texturesToProcess_cond.wait(l, [this]() {
++          return !m_urgentTextures.empty() || !m_texturesToProcess.empty() || m_requiresShutdown.load();
++        });
++      }
++      if (m_requiresShutdown.load()) {
++        return false;
++      }
++      auto& queue = m_urgentTextures.empty() ? m_texturesToProcess : m_urgentTextures;
++      if (queue.empty() || (onlyUrgent && m_urgentTextures.empty())) {
++        return false;
++      }
++      item = std::move(queue.front());
++      queue.pop_front();
++      if (item.generation >= m_minValidGeneration.load()) {
++        m_inHand.push_back({ item.texture.ptr(), item.generation, false });
++        return true;
++      }
++    }
++  }
+ 
+-          if (m_requiresShutdown.load()) {
+-            break;
+-          }
+ 
+-          if (!m_texturesToProcess.empty()) {
+-            itemToProcess = std::move(*m_texturesToProcess.begin());
+-            m_texturesToProcess.erase(m_texturesToProcess.begin());
+-          }
+-        }
++  // Moves staged textures to the ready list, first into their images where the worker does that.
++  void AsyncRunner::handOver(std::vector<ReadyToCopy>& batch) {
++    if (batch.empty()) {
++      return;
++    }
+ 
+-        if (!itemToProcess.texture.ptr() || itemToProcess.generation < m_minValidGeneration.load()) {
++    if (m_transfer) {
++      std::vector<RtxTextureTransfer::Copy> copies;
++      std::vector<std::pair<ReadyToCopy*, Rc<DxvkImageView>>> images;
++      for (ReadyToCopy& ready : batch) {
++        if (ready.failed || !ready.dstTexture.ptr()) {
+           continue;
+         }
+-
+-        // wait a bit, to not over-commit texture uploads in a single frame
+-        {
+-          auto l = std::unique_lock{ m_readyTextures_mutex };
+-          m_readyTextures_cond.wait(l, [this]() {
+-            return m_readyTextures.size() < MAX_TEXTURE_UPLOADS_PER_FRAME || m_requiresShutdown.load();
+-          });
++        try {
++          Rc<DxvkImageView> view = allocDeviceImage(m_device.ptr(), ready.asset, ready.imageInfo, ready.mip_begin, ready.mip_end);
++          view->image()->setLayout(ready.imageInfo.layout); // the transfer leaves it there
++          copies.push_back({ view->image(), { { ready.srcBuffer.getSliceHandle().handle, describeCopies(ready, view->image()->info().numLayers) } } });
++          images.emplace_back(&ready, std::move(view));
++        } catch (const DxvkError&) {
++          // The Vulkan thread allocates it, or reports why not, as without a transfer queue.
+         }
+-
+-        // Released by teardown rather than by the render thread draining uploads: drop the
+-        // item, nothing will ever consume it.
+-        if (m_requiresShutdown.load()) {
+-          break;
++      }
++      if (m_transfer->run(copies)) {
++        for (auto& [ready, view] : images) {
++          ready->uploaded = std::move(view);
++          releaseStagingReservation(*ready);
++          ready->stagingbuf = nullptr;
++          ready->srcBuffer = {};
+         }
++      }
++    }
+ 
+-        ReadyToCopy ready{};
+-        {
+-          {
+-            // we need to lock, as 'makeStagingForTextureAsset' need to access 'ManagedTexture::m_assetData'
+-            // which may be modified by other threads (e.g. file hot reload)
+-            auto lockAssetInfo = std::unique_lock{ m_assetInfoMutex };
++    auto lProcess = std::unique_lock{ m_texturesToProcess_mutex };
++    {
++      auto lReady = std::unique_lock{ m_readyTextures_mutex };
++      for (size_t i = 0; i < batch.size(); i++) {
++        ReadyToCopy& ready = batch[i];
++        // Checked while holding the destination queue lock: an invalidation can
++        // happen after staging completes but before this thread reaches the queue.
++        const bool isWanted = ready.dstTexture.ptr() && !m_inHand[i].abandoned && ready.generation >= m_minValidGeneration.load();
++        if (isWanted && ready.failed) {
++          ready.dstTexture->m_state = ManagedTexture::State::kFailed;
++        } else if (isWanted) {
++          m_readyTextures.push_back(std::move(ready));
++        } else {
++          releaseStagingReservation(ready);
++        }
++      }
++    }
++    // A texture that found no staging memory is behind them, and stays in hand.
++    m_inHand.erase(m_inHand.begin(), m_inHand.begin() + batch.size());
++    batch.clear();
++    m_handedOver_cond.notify_all();
++  }
+ 
+-            if (itemToProcess.generation < m_minValidGeneration.load()) {
+-              continue;
+-            }
+ 
+-            // NOTE: using a ring buffer to alloc staging memory;
+-            //       it has a high chance of alloc fail -- until other threads return
+-            //       memory back to the ring buffer (i.e. after finishing staging->vidmem copy)
+-            ready = makeStagingForTextureAsset(m_ringbuf, itemToProcess.texture, itemToProcess.generation);
+-          }
++  // Staging memory for a texture in hand. False: there is none now.
++  bool AsyncRunner::reserve(const TextureLoad& item, ReadyToCopy& ready) {
++    if (item.generation < m_minValidGeneration.load()) {
++      return true; // Nobody wants it any more: it goes through empty.
++    }
++    // NOTE: using a ring buffer to alloc staging memory;
++    //       it has a high chance of alloc fail -- until other threads return
++    //       memory back to the ring buffer (i.e. after finishing staging->vidmem copy)
++    ready = reserveStaging(m_ringbuf, item);
++    return ready.dstTexture.ptr() != nullptr;
++  }
+ 
+-          while (!ready.dstTexture.ptr()) {
+-            // Ring memory is only recycled once submitted copies retire, which needs the
+-            // render thread; during teardown that never happens, so bail out instead of
+-            // spinning forever and wedging the join in ~AsyncRunner.
+-            if (m_requiresShutdown.load()) {
+-              return;
+-            }
+-            // alloc failed, retry after wait
+-            this_thread::yield();
+ 
+-            // repeat
+-            auto lockAssetInfo = std::unique_lock{ m_assetInfoMutex };
+-            if (itemToProcess.generation < m_minValidGeneration.load()) {
+-              break;
+-            }
+-            ready = makeStagingForTextureAsset(m_ringbuf, itemToProcess.texture, itemToProcess.generation);
++  void AsyncRunner::asyncLoop() {
++    env::setThreadName("rtx-texture-async");
++    try {
++      std::vector<ReadyToCopy> batch; // the first textures in m_inHand, in the same order
++      TextureLoad item;               // in hand behind them, when it found no staging memory
++      while (true) {
++        bool isUrgent = false; // with an urgent one in it. Behind that comes no other.
++        size_t batchBytes = 0;
++        // What fits is read together and handed over together.
++        const uint32_t maxTextures = m_transfer ? MAX_TEXTURE_UPLOADS_PER_FRAME : 1;
++        while (batch.size() < maxTextures) {
++          if (!item.texture.ptr() && !takeNext(item, isUrgent, batch.empty())) {
++            break;
++          }
++          isUrgent |= item.isUrgent;
++          // wait a bit, to not over-commit texture uploads in a single frame
++          if (!m_transfer) {
++            auto l = std::unique_lock{ m_readyTextures_mutex };
++            m_readyTextures_cond.wait(l, [this]() {
++              return m_readyTextures.size() < MAX_TEXTURE_UPLOADS_PER_FRAME || m_requiresShutdown.load();
++            });
++          }
++          ReadyToCopy ready{};
++          while (!reserve(item, ready) && batch.empty() && !m_requiresShutdown.load()) {
++            // Copies of earlier frames hold the memory.
++            Sleep(1);
++          }
++          // Released by teardown rather than by the render thread draining uploads: drop the
++          // item, nothing will ever consume it.
++          if (m_requiresShutdown.load()) {
++            return;
++          }
++          if (!ready.dstTexture.ptr() && item.generation >= m_minValidGeneration.load()) {
++            break; // This batch holds the memory. The next one begins with this texture.
++          }
++          batchBytes += ready.srcBuffer.length();
++          batch.push_back(std::move(ready));
++          item = {};
++          // A frame may need one that is in hand, so a batch that nobody hurries is small.
++          if (!isUrgent && batchBytes >= kTransferBatchBytes) {
++            break;
+           }
+         }
+-
+-        if (!ready.dstTexture.ptr() || ready.generation < m_minValidGeneration.load()) {
+-          releaseStagingReservation(ready);
+-          continue;
++        if (m_requiresShutdown.load()) {
++          return;
+         }
+ 
+-        {
+-          auto l = std::unique_lock{ m_readyTextures_mutex };
+-          // Recheck while holding the destination queue lock. An invalidation can
+-          // happen after staging completes but before this thread reaches the queue.
+-          if (ready.generation < m_minValidGeneration.load()) {
+-            releaseStagingReservation(ready);
+-          } else {
+-            m_readyTextures.push_back(std::move(ready));
++        // A frame needs the urgent ones soon.
++        runTogether(uint32_t(batch.size()), isUrgent ? helperThreads() : 0, [&](uint32_t i) {
++          if (batch[i].dstTexture.ptr()) {
++            fillStagingNoThrow(batch[i], isUrgent ? nullptr : &m_isAwaited);
+           }
+-        }
++        });
++        handOver(batch);
+       }
+     } catch (const DxvkError& e) {
+       Logger::err(str::format("Exception on rtx-texture-async thread!"));
+@@ -1150,6 +1497,8 @@ namespace dxvk {
+     // NV-DXVK end
+     // NV-DXVK start: R13-F their images must not outlive the device
+     g_firstDrawPending.clear();
++    m_firstDraws.clear();
++    m_prefetches.clear();
+     // NV-DXVK end
+ 
+     delete m_asyncThread;
+@@ -1211,13 +1560,17 @@ namespace dxvk {
+                                                       DxvkBarrierSet& execBarriers,
+                                                       DxvkBarrierSet& execAcquires) {
+     ScopedCpuProfileZoneN("Textures: upload to device");
+-
+     if (m_asyncThread) {
++      if (!m_firstDraws.empty()) {
++        const auto start = std::chrono::steady_clock::now();
++        g_firstDrawFrame.bytesReadNow += m_asyncThread->loadWholeNow(m_firstDraws, m_uploadGeneration.current(), g_firstDrawFrame.waitedMs);
++        g_firstDrawFrame.stagingMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
++      }
++
++      std::vector<VkImageMemoryBarrier> acquires;
++      VkPipelineStageFlags acquireStages = 0;
+       for (const ReadyToCopy& ready : m_asyncThread->retrieveReadyToUploadTextures()) {
+         const Rc<ManagedTexture>& tex = ready.dstTexture;
+-        if (ready.failed) {
+-          continue;
+-        }
+ 
+         if (!m_uploadGeneration.isCurrent(ready.generation)
+          || tex->m_state != ManagedTexture::State::kQueuedForUpload) {
+@@ -1225,17 +1578,22 @@ namespace dxvk {
+           continue;
+         }
+ 
+-        // Fewer mips than a texture has that is to be whole: asked for just before something drew it again.
+-        if (!tex->m_canDemote && tex->m_currentMipView.ptr() != nullptr &&
+-            ready.mip_end - ready.mip_begin < tex->m_currentMip_end - tex->m_currentMip_begin) {
+-          releaseStagingReservation(ready);
++        if (ready.uploaded.ptr()) {
++          const Rc<DxvkImage>& image = ready.uploaded->image();
++          acquires.push_back(RtxTextureTransfer::makeAcquireBarrier(*m_device, *image));
++          acquireStages |= image->info().stages;
++          ctx->getCommandList()->trackResource<DxvkAccess::Write>(ready.uploaded);
++
++          tex->m_currentMipView = ready.uploaded;
++          tex->m_currentMip_begin = ready.mip_begin;
++          tex->m_currentMip_end   = ready.mip_end;
+           tex->m_state = ManagedTexture::State::kVidMem;
+           continue;
+         }
+ 
+         tex->m_currentMipView = allocDeviceImage(m_device,
+-                                                 tex->m_assetData,
+-                                                 tex->imageCreateInfo(),
++                                                 ready.asset,
++                                                 ready.imageInfo,
+                                                  ready.mip_begin,
+                                                  ready.mip_end);
+         tex->m_currentMip_begin = ready.mip_begin;
+@@ -1248,6 +1606,19 @@ namespace dxvk {
+ 
+         tex->m_state = ManagedTexture::State::kVidMem;
+       }
++
++      if (!acquires.empty()) {
++        ctx->getCommandList()->cmdPipelineBarrier(
++          DxvkCmdBuffer::InitBuffer,
++          VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, acquireStages, 0,
++          0, nullptr, 0, nullptr, uint32_t(acquires.size()), acquires.data());
++      }
++
++      // A load of the smallest mips that another thread made at the same moment may have come first: the next frame then
++      // brings the rest.
++      erase_ifv(m_firstDraws, [](const Rc<ManagedTexture>& tex) {
++        return tex->m_state == ManagedTexture::State::kFailed || tex->hasUploadedMips(MAX_MIPS, false);
++      });
+     } else if (m_asyncThread_rtxio) {
+       m_asyncThread_rtxio->syncPoint(RtxOptions::alwaysWaitForAsyncTextures());
+       m_asyncThread_rtxio->finalizeReadyRtxioTextures(ctx, m_uploadGeneration.current());
+@@ -1329,29 +1700,112 @@ namespace dxvk {
+     return calcTexturePressure(m_device);
+   }
+ 
++  uint64_t RtxTextureManager::prefetchLimitBytes(int64_t nowMs) {
++    if (m_prefetchLimitMs == INT64_MIN || nowMs - m_prefetchLimitMs >= 250) {
++      m_prefetchLimitMs = nowMs;
++      const int64_t budgetMib = int64_t(calcConfiguredTextureBudget_Megabytes(m_device));
++      m_prefetchLimitBytes = uint64_t(texturePrefetchLimitMib(calcTexturePressure(m_device), budgetMib)) * Megabytes;
++    }
++    return m_prefetchLimitBytes;
++  }
++
++  void RtxTextureManager::updatePrefetches(int64_t nowMs, uint64_t wantedBytes) {
++    if (m_prefetches.empty()) {
++      return;
++    }
++    const uint64_t limit = prefetchLimitBytes(nowMs);
++    const auto forget = [this](Prefetch& prefetch, TexturePrefetchNote::State state) {
++      m_prefetchedBytes -= prefetch.bytes;
++      if (prefetch.note != nullptr) {
++        prefetch.note->state.store(state, std::memory_order_relaxed);
++      }
++    };
++    erase_ifv(m_prefetches, [&](Prefetch& prefetch) {
++      ManagedTexture& tex = *prefetch.texture;
++      if (!tex.m_preloadOnFirstDraw) {
++        forget(prefetch, TexturePrefetchNote::Idle); // drawn: a preload like any other now
++        return true;
++      }
++      if (tex.m_canDemote) {
++        forget(prefetch, TexturePrefetchNote::Dropped); // given up under memory pressure (updateStreaming)
++        return true;
++      }
++      const int64_t usedMs = std::max(prefetch.sinceMs, prefetch.note != nullptr ? prefetch.note->lastBoundMs.load(std::memory_order_relaxed) : 0);
++      const uint64_t held = m_prefetchedBytes + wantedBytes;
++      if (!dropsPrefetch(nowMs - usedMs, held > limit ? held - limit : 0)) {
++        return false;
++      }
++      // Back to a preload that waits for its first draw, with its smallest mips. The streaming policy starts from the last
++      // request in its record, and asks for no more than that while nothing draws the texture.
++      tex.m_canDemote = true;
++      if (tex.m_samplerFeedbackStamp < m_streaming.m_texturesByStamp.size()) {
++        m_streaming.m_texturesByStamp[tex.m_samplerFeedbackStamp].requestedMips = 1;
++      }
++      m_tailsLoading = true;
++      forget(prefetch, TexturePrefetchNote::Dropped);
++      return true;
++    });
++  }
++
++  void RtxTextureManager::prefetchPreload(const Rc<ManagedTexture>& tex, const std::shared_ptr<TexturePrefetchNote>& note) {
++    // Without a worker for files, or with loads that wait, the first draw does it.
++    if (!tex->m_preloadOnFirstDraw || !m_asyncThread || !RtxOptions::TextureManager::prefetchReplacements() ||
++        RtxOptions::alwaysWaitForAsyncTextures() || RtxOptions::TextureManager::neverDowngradeTextures()) {
++      return;
++    }
++    const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++    const auto found = std::find_if(m_prefetches.begin(), m_prefetches.end(), [&tex](const Prefetch& p) { return p.texture == tex; });
++    if (found != m_prefetches.end()) {
++      found->sinceMs = nowMs; // several game textures can share a replacement
++      return;
++    }
++    const ManagedTexture::State state = tex->m_state;
++    if (state == ManagedTexture::State::kQueuedForUpload || state == ManagedTexture::State::kFailed) {
++      return;
++    }
++
++    const uint64_t bytes = calcSizeForAsset(*tex->m_assetData, 0, tex->m_assetData->info().mipLevels);
++    if (m_prefetchedBytes + bytes > prefetchLimitBytes(nowMs)) {
++      updatePrefetches(nowMs, bytes);
++      if (m_prefetchedBytes + bytes > prefetchLimitBytes(nowMs)) {
++        return;
++      }
++    }
++
++    // Pinned and whole like a drawn one, so that the streaming policy leaves it alone.
++    m_streamingTails.wake(tex->m_samplerFeedbackStamp);
++    tex->m_needsReloadAfterPurge.store(false);
++    tex->m_canDemote = false;
++    tex->requestMips(MAX_MIPS);
++    if (!tex->hasUploadedMips(MAX_MIPS, false)) {
++      tex->m_state = ManagedTexture::State::kQueuedForUpload;
++      m_asyncThread->queueAdd(tex, true, m_uploadGeneration.current(), true);
++    }
++    m_prefetches.push_back({ tex, note, bytes, nowMs });
++    m_prefetchedBytes += bytes;
++    if (note != nullptr) {
++      note->state.store(TexturePrefetchNote::Prefetched, std::memory_order_relaxed);
++    }
++  }
++
+   // NV-DXVK start: R13-F
+   void RtxTextureManager::loadPreloadOnFirstDraw(const Rc<ManagedTexture>& tex) {
+-    // As a preload at mod load: pinned, every mip requested, staged synchronously. The upload goes
+-    // with this frame's others (submitTexturesToDeviceLocal, before the scene is built and traced),
+-    // so the frame that first draws the material already samples the whole chain.
++    // As a preload at mod load: pinned, every mip requested. What is not there yet goes with this
++    // frame's uploads (submitTexturesToDeviceLocal, before the scene is built and traced), so the
++    // frame that first draws the material already samples the whole chain.
+     tex->m_preloadOnFirstDraw = false;
+     tex->m_needsReloadAfterPurge.store(false);
+     tex->m_canDemote = false;
+     tex->requestMips(MAX_MIPS);
+-    // A load in flight makes scheduleTextureLoad leave the texture alone. The mod's own load of the
+-    // smallest mips still waits for the render thread when the material is drawn in the frame its
+-    // mod loaded: it is replaced by a load of every mip, uploaded with this frame's. Any other (a
+-    // load on the worker thread) is listed, and the next frames finish it (updateStreaming).
+-    const bool loadInFlight = tex->m_state.load() == ManagedTexture::State::kQueuedForUpload;
+-    const auto start = std::chrono::steady_clock::now();
+-    bool queued = true;
+-    if (!loadInFlight) {
++    if (m_asyncThread) {
++      m_firstDraws.push_back(tex);
++    } else if (tex->m_state.load() != ManagedTexture::State::kQueuedForUpload) {
++      const auto start = std::chrono::steady_clock::now();
+       scheduleTextureLoad(tex, false);
++      g_firstDrawFrame.stagingMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+     } else {
+-      queued = m_asyncThread && m_asyncThread->replaceReadyWithSync(tex, m_uploadGeneration.current());
+-    }
+-    const double stagingMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+-    if (!queued) {
++      // A load in flight makes scheduleTextureLoad leave the texture alone: the next frames finish it (updateStreaming).
+       g_firstDrawPending.push_back(tex);
+     }
+ 
+@@ -1362,7 +1816,6 @@ namespace dxvk {
+     g_firstDrawLoadedBytes += bytes;
+     ++g_firstDrawFrame.textures;
+     g_firstDrawFrame.bytes += bytes;
+-    g_firstDrawFrame.stagingMs += stagingMs;
+   }
+   // NV-DXVK end
+ 
+@@ -1527,6 +1980,16 @@ namespace dxvk {
+         texture->m_requestedMips.store(0);
+         texture->m_state.store(ManagedTexture::State::kInitialized);
+         texture->m_needsReloadAfterPurge.store(true);
++
++        // A material's preload waits for its first draw in the next scene, as it did before its first in this one.
++        if (texture->m_preloadStrength == uint8_t(PreloadStrength::AtFirstDraw)) {
++          texture->m_canDemote = true;
++          if (!texture->m_preloadOnFirstDraw) {
++            texture->m_preloadOnFirstDraw = true;
++            g_firstDrawWaiting.fetch_add(1);
++            g_firstDrawWaitingBytes.fetch_add(int64_t(calcSizeForAsset(*texture->m_assetData, 0, texture->m_assetData->info().mipLevels)));
++          }
++        }
+       }
+     }
+ 
+@@ -1547,6 +2010,15 @@ namespace dxvk {
+       m_hotreloadRequests.clear();
+     }
+ 
++    m_firstDraws.clear();
++    for (const Prefetch& prefetch : m_prefetches) {
++      if (prefetch.note != nullptr) {
++        prefetch.note->state.store(TexturePrefetchNote::Dropped, std::memory_order_relaxed);
++      }
++    }
++    m_prefetches.clear();
++    m_prefetchedBytes = 0;
++
+     g_streamedTextures_usedBytes = 0;
+     m_textureCache.clear();
+     m_gameTextureBindings.clear();
+@@ -1643,16 +2115,10 @@ namespace dxvk {
+         continue;
+       }
+ 
+-      {
+-        // stall async texture streaming thread while this thread
+-        // is patching up the file header information ('ManagedTexture::m_assetData')
+-        auto lockAssetInfo = std::unique_lock{ m_asyncThread->m_assetInfoMutex };
+-        m_streamingTails.wake(tex->m_samplerFeedbackStamp);
+-        tex->setAssetData(newAssetData);
+-        tex->requestMips(0);
+-      }
+-      // Scheduled after the lock is released: the synchronous upload path takes
+-      // m_assetInfoMutex itself, and dxvk::mutex is not recursive.
++      // The async thread has its own reference to the asset of any load it has not ended (TextureLoad).
++      m_streamingTails.wake(tex->m_samplerFeedbackStamp);
++      tex->setAssetData(newAssetData);
++      tex->requestMips(0);
+       constexpr bool forceUnload = true; // do not check current mip count
+       scheduleTextureLoad(tex, false, forceUnload );
+ 
+@@ -1741,7 +2207,16 @@ namespace dxvk {
+       }
+     }
+ 
+-    memset(m_levelSums.get(), 0, textureCount * SAMPLER_FEEDBACK_LEVEL_COUNT * sizeof(m_levelSums[0]));
++    // Most of the textures of the loaded mods have never been drawn: their sums stay zero, and their samples need not be read.
++    const std::vector<uint32_t>* sampledStamps = tails.getSampledStamps();
++    const uint32_t count = sampledStamps ? uint32_t(sampledStamps->size()) : textureCount;
++    if (sampledStamps) {
++      for (const uint32_t stamp : *sampledStamps) {
++        memset(&m_levelSums[stamp * SAMPLER_FEEDBACK_LEVEL_COUNT], 0, SAMPLER_FEEDBACK_LEVEL_COUNT * sizeof(m_levelSums[0]));
++      }
++    } else {
++      memset(m_levelSums.get(), 0, textureCount * SAMPLER_FEEDBACK_LEVEL_COUNT * sizeof(m_levelSums[0]));
++    }
+     // No feedback buffer (sampler feedback off, or no copy in the previous frame): no samples
+     if (feedbackBuffer == nullptr) {
+       return textureCount;
+@@ -1757,7 +2232,8 @@ namespace dxvk {
+ 
+     // A sampled stamp's need also goes to its related stamps, at most SAMPLER_FEEDBACK_RELATED_PER_TEX.
+     // Sampler feedback is taken on an albedo texture, and its roughness, emissive and other textures need as much.
+-    for (uint32_t stamp = 0; stamp < textureCount; stamp++) {
++    for (uint32_t i = 0; i < count; i++) {
++      const uint32_t stamp = sampledStamps ? (*sampledStamps)[i] : i;
+       uint16_t* relatedStamps = &m_related[stamp * SAMPLER_FEEDBACK_RELATED_PER_TEX];
+ 
+       // Sums of its samples from the finest feedback level: each sum counts the samples at its level or finer
+@@ -1783,6 +2259,7 @@ namespace dxvk {
+       }
+     }
+ 
++
+     return textureCount;
+   }
+ 
+@@ -1833,6 +2310,8 @@ namespace dxvk {
+       std::chrono::steady_clock::now().time_since_epoch()).count();
+     // NV-DXVK end
+ 
++    updatePrefetches(nowMs);
++
+     const bool collectTails = m_tailsLoading || m_streaming.m_texturesByStamp.size() != textureCount;
+     m_tailsLoading = false;
+     m_streaming.m_texturesByStamp.resize(textureCount);
+@@ -1858,16 +2337,10 @@ namespace dxvk {
+             texture->m_preloadLastDrawnMs = nowMs;
+           }
+           const int64_t undrawnMs = texture->m_preloadLastDrawnMs < 0 ? INT64_MAX : nowMs - texture->m_preloadLastDrawnMs;
+-          const PreloadPinChange change = preloadPinChange(underPressure, !texture->m_canDemote, drawn, undrawnMs);
+-          switch (change) {
++          switch (preloadPinChange(underPressure, !texture->m_canDemote, drawn, undrawnMs)) {
+           case PreloadPinChange::Release:
+             texture->m_canDemote = true;
+             ++g_preloadsReleased;
+-            if (preloadWaitsAgain(change, PreloadStrength(texture->m_preloadStrength)) && !texture->m_preloadOnFirstDraw) {
+-              texture->m_preloadOnFirstDraw = true;
+-              g_firstDrawWaiting.fetch_add(1);
+-              g_firstDrawWaitingBytes.fetch_add(int64_t(calcSizeForAsset(*texture->m_assetData, 0, texture->m_assetData->info().mipLevels)));
+-            }
+             break;
+           case PreloadPinChange::Restore:
+             texture->m_canDemote = false;
+@@ -1933,8 +2406,11 @@ namespace dxvk {
+     if (g_firstDrawFrame.textures > 0) {
+       Logger::info(str::format("[RTX Preload] {\"frame\":", frameId,
+         ",\"first_draw_textures\":", g_firstDrawFrame.textures, ",\"first_draw_bytes\":", g_firstDrawFrame.bytes,
+-        ",\"staging_ms\":", int64_t(g_firstDrawFrame.stagingMs * 10 + 0.5) / 10.0, ",\"pending\":", g_firstDrawPending.size(),
++        ",\"read_now_bytes\":", g_firstDrawFrame.bytesReadNow,
++        ",\"staging_ms\":", int64_t(g_firstDrawFrame.stagingMs * 10 + 0.5) / 10.0,
++        ",\"waited_ms\":", int64_t(g_firstDrawFrame.waitedMs * 10 + 0.5) / 10.0, ",\"pending\":", g_firstDrawPending.size(),
+         ",\"loaded_textures\":", g_firstDrawLoaded, ",\"loaded_bytes\":", g_firstDrawLoadedBytes,
++        ",\"ahead_textures\":", m_prefetches.size(), ",\"ahead_bytes\":", m_prefetchedBytes,
+         ",\"waiting_textures\":", g_firstDrawWaiting.load(), ",\"waiting_bytes\":", g_firstDrawWaitingBytes.load(), "}"));
+       g_firstDrawFrame = {};
+     }
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.h b/src/dxvk/rtx_render/rtx_texture_manager.h
+index eec34dc9a..880319f0c 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.h
++++ b/src/dxvk/rtx_render/rtx_texture_manager.h
+@@ -36,6 +36,7 @@
+ #include "rtx_texture_budget.h"
+ #include "rtx_texture_streaming.h"
+ #include "rtx_texture_upload_generation.h"
++#include "rtx_texture_prefetch.h"
+ 
+ namespace dxvk {
+   class DxvkContext;
+@@ -177,6 +178,13 @@ namespace dxvk {
+       m_textureCache.free(textureRef);
+     }
+ 
++    /**
++      * \brief Loads a material's preload in the background before its first draw, whole, while memory is free for it.
++      * Render thread. The game has loaded the texture that the material replaces.
++      * \param [in] note Told when the texture is held or given up; the game's thread keeps it wanted through it.
++      */
++    void prefetchPreload(const Rc<ManagedTexture>& tex, const std::shared_ptr<TexturePrefetchNote>& note);
++
+     // The memory textures live in, now (rtx_texture_budget.h). Any thread.
+     TextureBudgetPressure getMemoryPressure() const;
+ 
+@@ -186,7 +194,10 @@ namespace dxvk {
+   private:
+     void scheduleTextureLoad(const Rc<ManagedTexture>& texture, bool async, bool forceUnload = false);
+     void updateSamplerFeedback(const Rc<ManagedTexture>& tex, uint16_t associatedFeedbackStamp);
+-    // NV-DXVK start: R13-F pins a material's preload at its first draw and loads every mip now
++    // Ends what is held for a first draw no longer: drawn, given up under pressure, idle for long or over the limit.
++    void updatePrefetches(int64_t nowMs, uint64_t wantedBytes = 0);
++    uint64_t prefetchLimitBytes(int64_t nowMs);
++    // NV-DXVK start: R13-F pins a material's preload at its first draw, whole with this frame's uploads
+     void loadPreloadOnFirstDraw(const Rc<ManagedTexture>& tex);
+     // NV-DXVK end
+ 
+@@ -211,6 +222,19 @@ namespace dxvk {
+ 
+     AsyncRunner*       m_asyncThread;
+     AsyncRunner_RTXIO* m_asyncThread_rtxio;
++    std::vector<Rc<ManagedTexture>> m_firstDraws; // render thread: preloads this frame drew for the first time
++
++    // Render thread: preloads held whole for their first draw, in the order they were asked for.
++    struct Prefetch {
++      Rc<ManagedTexture> texture;
++      std::shared_ptr<TexturePrefetchNote> note;
++      uint64_t bytes;
++      int64_t sinceMs;
++    };
++    std::vector<Prefetch> m_prefetches;
++    uint64_t m_prefetchedBytes = 0;
++    uint64_t m_prefetchLimitBytes = 0;
++    int64_t m_prefetchLimitMs = INT64_MIN; // when the limit was worked out
+ 
+     fast_unordered_cache<Rc<ManagedTexture>> m_assetHashToTextures;
+     dxvk::mutex m_assetHashToTextures_mutex;
+diff --git a/src/dxvk/rtx_render/rtx_texture_prefetch.h b/src/dxvk/rtx_render/rtx_texture_prefetch.h
+new file mode 100644
+index 000000000..4bd25d79b
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_texture_prefetch.h
+@@ -0,0 +1,65 @@
++/*
++ * Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++ */
++#pragma once
++
++// A material's preload (rtx_texture_budget.h, R13-F) loaded before its material is first drawn: the game has just loaded the
++// texture the material replaces. Pure, for the unit tests.
++
++#include <algorithm>
++#include <atomic>
++#include <cstdint>
++
++#include "rtx_texture_budget.h"
++
++namespace dxvk {
++
++  // What the game's thread and the render thread tell each other about a game texture whose replacement waits for its
++  // first draw.
++  struct TexturePrefetchNote {
++    enum State : uint32_t {
++      Asked,      // the render thread has not looked for a replacement yet
++      Idle,       // nothing waits for this texture
++      Prefetched, // its replacement is held for its first draw: binding the texture shows that it is still wanted
++      Dropped,    // its replacement was given up: binding the texture asks for it again
++    };
++    std::atomic<uint64_t> textureHash { 0 };
++    std::atomic<uint32_t> state { Asked };
++    std::atomic<int64_t>  lastBoundMs { 0 };
++  };
++
++  // Nobody may draw a prefetched texture after all (a model somebody only looked at in a list). So together the undrawn
++  // ones stay small beside the texture budget and the free memory, and none is kept forever.
++  constexpr int64_t kPrefetchLimitMib = 1024;
++  constexpr int64_t kPrefetchKeepMs = 60000;
++  // Past the limit those that nobody asked for since then make room for others. Younger ones belong to the same model.
++  constexpr int64_t kPrefetchYoungMs = 5000;
++
++  // The most undrawn prefetched textures may hold in all. It ends well before real memory pressure begins (the margin): what
++  // is loaded ahead must not be what brings it about.
++  inline int64_t texturePrefetchLimitMib(const TextureBudgetPressure& pressure, int64_t textureBudgetMib) {
++    if (!pressure.known) {
++      return std::clamp<int64_t>(textureBudgetMib / 8, 0, kPrefetchLimitMib);
++    }
++    const int64_t free = pressure.headroomMib() - 2 * pressure.marginMib();
++    return std::clamp<int64_t>(std::min(textureBudgetMib / 2, free / 2), 0, kPrefetchLimitMib);
++  }
++
++  // The same for images of the game's own textures that are filled before their first draw (D3D9EarlyImage). budgetMib: what
++  // is left of the budget for the game's textures.
++  constexpr int64_t kEarlyImageLimitMib = 2048;
++  inline int64_t earlyImageLimitMib(const TextureBudgetPressure& pressure, int64_t budgetMib) {
++    if (!pressure.known) {
++      return std::clamp<int64_t>(budgetMib / 8, 0, kEarlyImageLimitMib);
++    }
++    const int64_t free = pressure.headroomMib() - 2 * pressure.marginMib();
++    return std::clamp<int64_t>(std::min(budgetMib / 2, free / 2), 0, kEarlyImageLimitMib);
++  }
++
++  // Whether an undrawn prefetched texture gives its memory back. idleMs: since it was prefetched or its game texture was
++  // last bound. overBytes: what is held or asked for above the limit.
++  inline bool dropsPrefetch(int64_t idleMs, uint64_t overBytes) {
++    return idleMs >= kPrefetchKeepMs || (overBytes > 0 && idleMs >= kPrefetchYoungMs);
++  }
++
++}
+diff --git a/src/dxvk/rtx_render/rtx_texture_streaming.h b/src/dxvk/rtx_render/rtx_texture_streaming.h
+index 970991ee1..f20e62789 100644
+--- a/src/dxvk/rtx_render/rtx_texture_streaming.h
++++ b/src/dxvk/rtx_render/rtx_texture_streaming.h
+@@ -113,6 +113,11 @@ namespace dxvk {
+     }
+ 
+     const std::vector<uint32_t>& getActiveStamps() const { return m_activeStamps; }
++    // The stamps a frame can have sampled up to the last gather, when they are few: a tail was never tracked, so no draw
++    // had it. Null when all may have samples (many are active, or nothing has been gathered since a reset).
++    const std::vector<uint32_t>* getSampledStamps() const {
++      return !m_tailBytes.empty() && useActiveStamps() ? &m_activeStamps : nullptr;
++    }
+     // Widely scattered reads cost more than a linear scan once enough stamps are active.
+     bool useActiveStamps() const { return m_activeStamps.size() <= m_tailBytes.size() / 8; }
+     uint64_t getTotalBytes() const { return m_totalBytes; }
+diff --git a/src/dxvk/rtx_render/rtx_texture_transfer.cpp b/src/dxvk/rtx_render/rtx_texture_transfer.cpp
+new file mode 100644
+index 000000000..c93d2d193
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_texture_transfer.cpp
+@@ -0,0 +1,194 @@
++/*
++ * Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++ */
++#include "rtx_texture_transfer.h"
++
++#include "dxvk_device.h"
++#include "dxvk_scoped_annotation.h"
++#include "rtx_options.h"
++
++namespace dxvk {
++
++  namespace {
++    VkImageSubresourceRange wholeImage(const DxvkImage& image) {
++      return { image.formatInfo()->aspectMask, 0, image.info().mipLevels, 0, image.info().numLayers };
++    }
++
++    // The two halves of an ownership transfer name the same queues and layouts (Vulkan, "Queue Family Ownership Transfer").
++    VkImageMemoryBarrier makeOwnershipBarrier(const DxvkDevice& device, const DxvkImage& image) {
++      assert(image.info().layout != VK_IMAGE_LAYOUT_UNDEFINED);
++      VkImageMemoryBarrier barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++      barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++      barrier.newLayout = image.info().layout;
++      barrier.srcQueueFamilyIndex = device.queues().transfer.queueFamily;
++      barrier.dstQueueFamilyIndex = device.queues().graphics.queueFamily;
++      barrier.image = image.handle();
++      barrier.subresourceRange = wholeImage(image);
++      return barrier;
++    }
++  }
++
++  std::unique_ptr<RtxTextureTransfer> RtxTextureTransfer::create(const Rc<DxvkDevice>& device) {
++    const DxvkDeviceQueueSet& queues = device->queues();
++    if (!RtxOptions::TextureManager::useTransferQueue() ||
++        !device->hasDedicatedTransferQueue() || queues.transfer.queueFamily == queues.graphics.queueFamily) {
++      return nullptr;
++    }
++    // Frame generation submits to and presents from its queues on threads of its own, without the lock run() takes.
++    for (const DxvkDeviceQueue* other : { &queues.asyncCompute, &queues.present, &queues.imageAcquire, &queues.fsrPresent }) {
++      if (other->queueHandle == queues.transfer.queueHandle) {
++        return nullptr;
++      }
++    }
++
++    auto transfer = std::unique_ptr<RtxTextureTransfer>(new RtxTextureTransfer(device));
++    return transfer->m_failed ? nullptr : std::move(transfer);
++  }
++
++  RtxTextureTransfer::RtxTextureTransfer(const Rc<DxvkDevice>& device)
++    : m_device(device) {
++    const auto& vkd = m_device->vkd();
++
++    VkCommandPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
++    poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
++    poolInfo.queueFamilyIndex = m_device->queues().transfer.queueFamily;
++
++    VkCommandBufferAllocateInfo commandsInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
++    commandsInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++    commandsInfo.commandBufferCount = 1;
++
++    VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++
++    m_failed = vkd->vkCreateCommandPool(vkd->device(), &poolInfo, nullptr, &m_pool) != VK_SUCCESS;
++    commandsInfo.commandPool = m_pool;
++    m_failed = m_failed
++            || vkd->vkAllocateCommandBuffers(vkd->device(), &commandsInfo, &m_commands) != VK_SUCCESS
++            || vkd->vkCreateFence(vkd->device(), &fenceInfo, nullptr, &m_fence) != VK_SUCCESS;
++
++    const auto& vki = m_device->instance()->vki();
++    uint32_t familyCount = 0;
++    vki->vkGetPhysicalDeviceQueueFamilyProperties(m_device->adapter()->handle(), &familyCount, nullptr);
++    std::vector<VkQueueFamilyProperties> families(familyCount);
++    vki->vkGetPhysicalDeviceQueueFamilyProperties(m_device->adapter()->handle(), &familyCount, families.data());
++    m_minRows = families[m_device->queues().transfer.queueFamily].minImageTransferGranularity.height;
++  }
++
++  RtxTextureTransfer::~RtxTextureTransfer() {
++    // run() has waited for everything it submitted.
++    const auto& vkd = m_device->vkd();
++    vkd->vkDestroyFence(vkd->device(), m_fence, nullptr);
++    vkd->vkDestroyCommandPool(vkd->device(), m_pool, nullptr);
++  }
++
++  VkImageMemoryBarrier RtxTextureTransfer::makeAcquireBarrier(const DxvkDevice& device, const DxvkImage& image) {
++    VkImageMemoryBarrier barrier = makeOwnershipBarrier(device, image);
++    barrier.dstAccessMask = image.info().access;
++    return barrier;
++  }
++
++  bool RtxTextureTransfer::run(const std::vector<Copy>& copies) {
++    ScopedCpuProfileZone();
++    if (m_failed || copies.empty()) {
++      return false;
++    }
++
++    std::vector<Piece> pieces;
++    std::vector<TransferStrip> strips;
++    for (size_t i = 0; i < copies.size(); i++) {
++      const DxvkFormatInfo& format = *copies[i].image->formatInfo();
++      for (const Source& source : copies[i].sources) {
++        for (const VkBufferImageCopy& region : source.regions) {
++          strips.clear();
++          cutIntoStrips(region, format.blockSize, format.elementSize, m_minRows, kTransferSubmissionBytes, strips);
++          for (const TransferStrip& strip : strips) {
++            pieces.push_back({ i, source.buffer, strip });
++          }
++        }
++      }
++    }
++
++    for (size_t begin = 0, end = 0; begin < pieces.size(); begin = end) {
++      VkDeviceSize bytes = 0;
++      do {
++        bytes += pieces[end++].strip.bytes;
++      } while (end < pieces.size() && bytes + pieces[end].strip.bytes <= kTransferSubmissionBytes);
++
++      if (!submit(copies, pieces, begin, end)) {
++        m_failed = true;
++        return false;
++      }
++    }
++    return true;
++  }
++
++  bool RtxTextureTransfer::submit(const std::vector<Copy>& copies, const std::vector<Piece>& pieces, size_t begin, size_t end) {
++    const auto& vkd = m_device->vkd();
++    VkCommandBufferBeginInfo beginInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++    if (vkd->vkResetCommandPool(vkd->device(), m_pool, 0) != VK_SUCCESS ||
++        vkd->vkBeginCommandBuffer(m_commands, &beginInfo) != VK_SUCCESS) {
++      return false;
++    }
++
++    // The first image may have begun in the submission before, and the last may end in a later one.
++    std::vector<VkImageMemoryBarrier> before, after;
++    for (size_t i = begin; i < end; i++) {
++      const DxvkImage& image = *copies[pieces[i].copy].image;
++      if (i == 0 || pieces[i - 1].copy != pieces[i].copy) {
++        VkImageMemoryBarrier barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.image = image.handle();
++        barrier.subresourceRange = wholeImage(image);
++        before.push_back(barrier);
++      }
++      if (i + 1 == pieces.size() || pieces[i + 1].copy != pieces[i].copy) {
++        VkImageMemoryBarrier barrier = makeOwnershipBarrier(*m_device, image);
++        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++        after.push_back(barrier);
++      }
++    }
++
++    if (!before.empty()) {
++      vkd->vkCmdPipelineBarrier(m_commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
++                                0, nullptr, 0, nullptr, uint32_t(before.size()), before.data());
++    }
++    for (size_t i = begin; i < end; i++) {
++      vkd->vkCmdCopyBufferToImage(m_commands, pieces[i].buffer, copies[pieces[i].copy].image->handle(),
++                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &pieces[i].strip.region);
++    }
++    if (!after.empty()) {
++      vkd->vkCmdPipelineBarrier(m_commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
++                                0, nullptr, 0, nullptr, uint32_t(after.size()), after.data());
++    }
++
++    if (vkd->vkEndCommandBuffer(m_commands) != VK_SUCCESS ||
++        vkd->vkResetFences(vkd->device(), 1, &m_fence) != VK_SUCCESS) {
++      return false;
++    }
++
++    VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++    submitInfo.commandBufferCount = 1;
++    submitInfo.pCommandBuffers = &m_commands;
++
++    m_device->lockSubmissionUnsynchronized();
++    VkResult result = vkd->vkQueueSubmit(m_device->queues().transfer.queueHandle, 1, &submitInfo, m_fence);
++    m_device->unlockSubmission();
++
++    if (result == VK_SUCCESS) {
++      do {
++        result = vkd->vkWaitForFences(vkd->device(), 1, &m_fence, VK_TRUE, 1'000'000'000ull);
++      } while (result == VK_TIMEOUT);
++    }
++    if (result != VK_SUCCESS) {
++      // A lost device is found and handled by DXVK's own submissions.
++      Logger::warn(str::format("Texture transfer failed: ", result));
++      return false;
++    }
++    return true;
++  }
++
++}
+diff --git a/src/dxvk/rtx_render/rtx_texture_transfer.h b/src/dxvk/rtx_render/rtx_texture_transfer.h
+new file mode 100644
+index 000000000..97523d5fe
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_texture_transfer.h
+@@ -0,0 +1,66 @@
++/*
++ * Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++ */
++#pragma once
++
++#include <memory>
++#include <vector>
++
++#include "dxvk_image.h"
++#include "rtx_texture_transfer_strips.h"
++
++namespace dxvk {
++  class DxvkDevice;
++
++  // Fills new texture images over the device's transfer queue, one batch at a time, for the one thread that owns this object.
++  // The graphics queue only takes finished images over, so no frame waits while texture data crosses the bus.
++  class RtxTextureTransfer {
++  public:
++    struct Source {
++      VkBuffer buffer = VK_NULL_HANDLE;
++      std::vector<VkBufferImageCopy> regions;
++    };
++    struct Copy {
++      Rc<DxvkImage> image;         // New: nothing has used it, and nothing may until run() returns
++      std::vector<Source> sources; // Together every level of the image, whole
++    };
++
++    // Null when the device has no transfer queue of its own, or shares it with a thread that takes no lock, and with
++    // rtx.texturemanager.useTransferQueue off.
++    static std::unique_ptr<RtxTextureTransfer> create(const Rc<DxvkDevice>& device);
++
++    ~RtxTextureTransfer();
++
++    RtxTextureTransfer(const RtxTextureTransfer&) = delete;
++    RtxTextureTransfer& operator=(const RtxTextureTransfer&) = delete;
++
++    // Copies in small submissions, one after the other, and waits for the last. False when the images hold nothing: the
++    // caller uploads them another way.
++    bool run(const std::vector<Copy>& copies);
++
++    // With this barrier the graphics queue takes over an image that run() has filled. It belongs into the first commands
++    // that use the image, before them.
++    static VkImageMemoryBarrier makeAcquireBarrier(const DxvkDevice& device, const DxvkImage& image);
++
++  private:
++    // A strip of a level of copies[copy]
++    struct Piece {
++      size_t        copy;
++      VkBuffer      buffer;
++      TransferStrip strip;
++    };
++
++    explicit RtxTextureTransfer(const Rc<DxvkDevice>& device);
++
++    // Copies pieces [begin, end), waits, and says whether that worked. Pieces of one image follow each other.
++    bool submit(const std::vector<Copy>& copies, const std::vector<Piece>& pieces, size_t begin, size_t end);
++
++    Rc<DxvkDevice>   m_device;
++    VkCommandPool    m_pool = VK_NULL_HANDLE;
++    VkCommandBuffer  m_commands = VK_NULL_HANDLE;
++    VkFence          m_fence = VK_NULL_HANDLE;
++    uint32_t         m_minRows = 0;    // How many rows of blocks the queue copies at least. 0: whole levels only
++    bool             m_failed = false; // After a lost device or a failed submission: every later run() declines
++  };
++
++}
+diff --git a/src/dxvk/rtx_render/rtx_texture_transfer_strips.h b/src/dxvk/rtx_render/rtx_texture_transfer_strips.h
+new file mode 100644
+index 000000000..3616936a5
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_texture_transfer_strips.h
+@@ -0,0 +1,54 @@
++/*
++ * Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++ */
++#pragma once
++
++// How the copies of texture levels are cut for the transfer queue (rtx_texture_transfer.h). Pure, for the unit tests.
++
++#include <algorithm>
++#include <cstdint>
++#include <vector>
++
++#include "../../vulkan/vulkan_loader.h"
++
++namespace dxvk {
++
++  // The transfer queue does one submission after the other, and the vertices of a frame stand in the same line. So no
++  // submission of ours holds it for long: over 16 lanes of PCIe 4.0 this takes about 0.6 ms.
++  constexpr VkDeviceSize kTransferSubmissionBytes = 16 << 20;
++
++  struct TransferStrip {
++    VkBufferImageCopy region;
++    VkDeviceSize      bytes;
++  };
++
++  // Adds the copy of a level, as strips of rows of at most maxBytes where the queue can do that.
++  // blockSize, blockBytes: of the image's format. minRows: how many rows of blocks the queue copies at least, 0 for whole levels.
++  inline void cutIntoStrips(
++    const VkBufferImageCopy&          copy,
++    const VkExtent3D&                 blockSize,
++          VkDeviceSize                blockBytes,
++          uint32_t                    minRows,
++          VkDeviceSize                maxBytes,
++          std::vector<TransferStrip>& strips) {
++    const uint32_t rowTexels = std::max(copy.bufferRowLength, copy.imageExtent.width);
++    const VkDeviceSize rowBytes = VkDeviceSize((rowTexels + blockSize.width - 1) / blockSize.width) * blockBytes;
++    const uint32_t rows = (copy.imageExtent.height + blockSize.height - 1) / blockSize.height;
++    const uint32_t slices = copy.imageExtent.depth * copy.imageSubresource.layerCount;
++
++    uint32_t rowsAtOnce = rows;
++    if (minRows != 0 && slices == 1 && rowBytes * rows > maxBytes) {
++      rowsAtOnce = std::max(uint32_t(maxBytes / rowBytes) / minRows, 1u) * minRows;
++    }
++
++    for (uint32_t row = 0; row < rows; row += rowsAtOnce) {
++      const uint32_t count = std::min(rowsAtOnce, rows - row);
++      TransferStrip strip { copy, rowBytes * count * slices };
++      strip.region.bufferOffset += rowBytes * row;
++      strip.region.imageOffset.y += int32_t(row * blockSize.height);
++      strip.region.imageExtent.height = std::min(count * blockSize.height, copy.imageExtent.height - row * blockSize.height);
++      strips.push_back(strip);
++    }
++  }
++
++}
+diff --git a/src/util/meson.build b/src/util/meson.build
+index 385fe2b15..80fd72168 100644
+--- a/src/util/meson.build
++++ b/src/util/meson.build
+@@ -59,6 +59,7 @@ util_src = files([
+ 
+   'util_sentry_database.h',
+ 
++  'util_run_together.h',
+   'util_threadpool.h',
+   'util_atomic_queue.h',
+   'util_frame_thread.h',
+diff --git a/src/util/util_run_together.h b/src/util/util_run_together.h
+new file mode 100644
+index 000000000..d1ce52e24
+--- /dev/null
++++ b/src/util/util_run_together.h
+@@ -0,0 +1,74 @@
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <cstdint>
++#include <thread>
++
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++
++namespace dxvk {
++
++  /**
++   * \brief How many threads beside the caller's a short piece of work may take
++   *
++   * Few, so that they find a processor each on a computer that does other
++   * things as well.
++   */
++  inline uint32_t helperThreads() {
++    const uint32_t processors = std::thread::hardware_concurrency();
++    return processors >= 8 ? 3 : processors >= 4 ? 1 : 0;
++  }
++
++  /**
++   * \brief Runs job(0) to job(count - 1) on this thread and on threads of the process's pool
++   *
++   * Returns when all are done. This thread takes one job after the other as
++   * well, so it never waits for a helper that found no processor. The helpers
++   * have this thread's priority meanwhile: it waits for the jobs they began.
++   * \param [in] count Number of jobs
++   * \param [in] helpers The most threads beside this one
++   * \param [in] job Called with an index, from several threads at once. Must not throw
++   */
++  template<typename Job>
++  void runTogether(uint32_t count, uint32_t helpers, const Job& job) {
++    struct Work {
++      const Job& job;
++      const uint32_t count;
++      const int priority;
++      std::atomic<uint32_t> next = { 0 };
++
++      void run() {
++        for (uint32_t i = next.fetch_add(1); i < count; i = next.fetch_add(1)) {
++          job(i);
++        }
++      }
++
++      static void CALLBACK callback(PTP_CALLBACK_INSTANCE, void* context, PTP_WORK) {
++        // The pool's thread goes back as it came.
++        Work& work = *static_cast<Work*>(context);
++        const HANDLE thread = GetCurrentThread();
++        const int priority = GetThreadPriority(thread);
++        SetThreadPriority(thread, work.priority);
++        work.run();
++        SetThreadPriority(thread, priority);
++      }
++    } work { job, count, GetThreadPriority(GetCurrentThread()) };
++
++    helpers = std::min(helpers, std::max(count, 1u) - 1);
++    PTP_WORK pool = helpers > 0 ? CreateThreadpoolWork(Work::callback, &work, nullptr) : nullptr;
++    for (uint32_t i = 0; pool && i < helpers; i++) {
++      SubmitThreadpoolWork(pool);
++    }
++    work.run();
++    if (pool) {
++      // Those that have not begun need not begin any more. Those that have still use their job.
++      WaitForThreadpoolWorkCallbacks(pool, TRUE);
++      CloseThreadpoolWork(pool);
++    }
++  }
++
++}
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index f4829ef54..e82b9250c 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -513,6 +513,26 @@ exe = executable('test_texture_budget_pressure', files('test_texture_budget_pres
+ test('test_texture_budget_pressure', exe)
+ tests += exe
+ 
++exe = executable('test_texture_prefetch', files('test_texture_prefetch.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_texture_prefetch', exe)
++tests += exe
++
++exe = executable('test_run_together', files('test_run_together.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_run_together', exe)
++tests += exe
++
++exe = executable('test_texture_transfer_strips', files('test_texture_transfer_strips.cpp'), include_directories: test_include_path,
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_texture_transfer_strips', exe)
++tests += exe
++
++exe = executable('test_d3d9_written_rows', files('test_d3d9_written_rows.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_d3d9_written_rows', exe)
++tests += exe
++
+ exe = executable('test_texture_streaming_tails',
+   files('test_texture_streaming_tails.cpp', '../../../src/dxvk/rtx_render/rtx_texture_streaming.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_d3d9_written_rows.cpp b/tests/rtx/unit/test_d3d9_written_rows.cpp
+new file mode 100644
+index 000000000..e8c28bbe0
+--- /dev/null
++++ b/tests/rtx/unit/test_d3d9_written_rows.cpp
+@@ -0,0 +1,117 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++#include "../../../src/d3d9/d3d9_written_rows.h"
++
++#include <cstdlib>
++#include <iostream>
++#include <string>
++
++namespace {
++
++  void check(bool passed, const std::string& message) {
++    if (!passed) {
++      std::cerr << message << '\n';
++      std::exit(1);
++    }
++  }
++
++  uint32_t levelsOf(uint32_t size) {
++    uint32_t levels = 1;
++    while (size >>= 1) levels++;
++    return levels;
++  }
++
++  // Writes a texture in strips, each through all levels. block: rows a write is rounded to.
++  void fillInStrips(dxvk::D3D9WrittenRows& rows, uint32_t height, uint32_t strip, bool upwards, uint32_t block) {
++    const uint32_t levels = levelsOf(height);
++    const uint32_t strips = (height + strip - 1) / strip;
++    for (uint32_t s = 0; s < strips; s++) {
++      const uint32_t top = (upwards ? strips - 1 - s : s) * strip;
++      const bool last = s + 1 == strips;
++      for (uint32_t level = 0; level < levels; level++) {
++        const uint32_t levelHeight = std::max(height >> level, 1u);
++        uint32_t a = std::min(top >> level, levelHeight - 1);
++        uint32_t b = std::max(std::min(top + strip, height) >> level, a + 1);
++        a = a / block * block;
++        b = (b + block - 1) / block * block;
++        rows.Write(level, levels, levelHeight, a, b, true);
++        if (level == 0) {
++          check(rows.IsWhole(0) == last, "The top level is whole with its last strip, not before");
++        }
++      }
++      // Small levels are whole long before, and written again with every strip.
++      check(rows.IsFilled() == last, "A texture is filled after its last strip, not before");
++    }
++  }
++
++}
++
++int main() {
++  dxvk::D3D9WrittenRows rows;
++  check(!rows.IsFilled() && !rows.IsWhole(0), "Nothing is filled before the first write");
++
++  // As the game loads a texture: each level at once, the largest first.
++  for (uint32_t level = 0; level < 13; level++) {
++    rows.Write(level, 13, 4096 >> level, 0, 4096 >> level, true);
++    check(rows.IsWhole(level), "A level written in one piece is whole");
++    check(rows.IsFilled() == (level == 12), "Filled with the last level");
++  }
++  rows.Restart();
++  check(!rows.IsWhole(0) && !rows.IsFilled(), "Another fill starts over");
++
++  // In strips, in both directions, of any height, also in blocks of four rows.
++  for (const uint32_t height : { 4096u, 2048u, 256u, 4u, 1u }) {
++    for (const uint32_t strip : { 4096u, 1024u, 256u, 128u, 100u, 4u }) {
++      for (const uint32_t block : { 1u, 4u }) {
++        for (const bool upwards : { false, true }) {
++          fillInStrips(rows, height, strip, upwards, block);
++          rows.Restart();
++        }
++      }
++    }
++  }
++
++  // A second strip elsewhere, a narrow one, an empty one and one past the end.
++  rows = {};
++  rows.Write(0, 1, 100, 0, 40, true);
++  rows.Write(0, 1, 100, 60, 100, true);
++  check(!rows.IsWhole(0), "A gap keeps a level from being whole");
++  rows.Write(0, 1, 100, 30, 60, false);
++  check(!rows.IsWhole(0), "A narrow write does not close it");
++  rows.Write(0, 1, 100, 50, 50, true);
++  check(!rows.IsWhole(0), "Nor an empty one");
++  rows.Write(0, 1, 100, 0, 70, true);
++  check(rows.IsWhole(0), "The missing rows do");
++  rows.Write(0, 1, 100, 10, 20, true);
++  check(rows.IsWhole(0), "Writing whole rows again leaves them whole");
++  check(rows.IsFilled(), "Filled");
++  rows.Restart();
++  rows.Write(0, 1, 100, 10, 20, true);
++  check(!rows.IsWhole(0) && !rows.IsFilled(), "A later small write fills nothing");
++  rows.Write(7, 1, 100, 0, 100, true);
++  check(!rows.IsWhole(7), "A level the texture does not have is ignored");
++  rows.Write(0, 1, 100, 0, 4000000000u, true);
++  check(rows.IsFilled(), "Rows past the end count to the end");
++
++  std::cout << "Written rows passed\n";
++  return 0;
++}
+diff --git a/tests/rtx/unit/test_dds_reader.cpp b/tests/rtx/unit/test_dds_reader.cpp
+index fac2d9d9a..c015155d9 100644
+--- a/tests/rtx/unit/test_dds_reader.cpp
++++ b/tests/rtx/unit/test_dds_reader.cpp
+@@ -120,8 +120,40 @@ namespace {
+     bool place(int layer, int face, int level, uint64_t& offset, size_t& size) const {
+       return getDataPlacement(layer, face, level, offset, size);
+     }
++    bool run(int layer, int face, int first, int end, uint64_t& offset, size_t& size) const {
++      return getLevelRun(layer, face, first, end, offset, size);
++    }
+   };
+ 
++  // Every run of levels is what its levels are one after the other, and none is found that the file does not have.
++  void expectRuns(const Probe& probe, const std::string& what) {
++    for (int layer = -1; layer <= probe.layers(); ++layer) {
++      for (int face = -1; face <= probe.faces(); ++face) {
++        for (int first = -1; first <= probe.levels() + 1; ++first) {
++          for (int end = -1; end <= probe.levels() + 1; ++end) {
++            const bool exists = layer >= 0 && layer < probe.layers() && face >= 0 && face < probe.faces() &&
++                                first >= 0 && first < end && end <= probe.levels();
++            uint64_t offset = 1;
++            size_t size = 1;
++            check(probe.run(layer, face, first, end, offset, size) == exists, what + ": a run of levels is wrongly found or refused");
++            if (!exists) {
++              check(offset == 0 && size == 0, what + ": a refused run of levels is placed");
++              continue;
++            }
++            uint64_t next = offset;
++            for (int level = first; level < end; ++level) {
++              uint64_t levelOffset;
++              size_t levelSize;
++              check(probe.place(layer, face, level, levelOffset, levelSize) && levelOffset == next, what + ": a gap in a run of levels");
++              next += levelSize;
++            }
++            check(next == offset + size && next <= probe.ddsSize(), what + ": a run of levels ends elsewhere than its last level");
++          }
++        }
++      }
++    }
++  }
++
+   constexpr uint64_t kCanary = 0xA5C3E1F00F1E3C5Aull;
+ 
+   // The parser between two canary blocks: a write past its level table reaches the fields after the
+@@ -204,6 +236,7 @@ namespace {
+     size_t size = 0;
+     check(probe.place(layers - 1, faces - 1, levels - 1, offset, size) && offset + size == probe.dataOffset() + dataSize,
+           what + ": the last level is not at the end of the data");
++    expectRuns(probe, what);
+     check(!probe.place(layers, 0, 0, offset, size) && size == 0, what + ": a layer past the file was placed");
+     check(!probe.place(0, faces, 0, offset, size) && size == 0, what + ": a face past the file was placed");
+     check(!probe.place(0, 0, levels, offset, size) && size == 0, what + ": a level past the file was placed");
+@@ -255,6 +288,7 @@ int main(int argc, char** argv) {
+           "a DDS 1000 bytes into a file: its first level is not placed from its own start");
+     check(inside.place(0, 0, 2, offset, size) && offset + size == inside.dataOffset() + 84,
+           "a DDS 1000 bytes into a file: its last level is not at the end of its data");
++    expectRuns(inside, "a DDS 1000 bytes into a file");
+     Probe toEnd;
+     check(toEnd.parse(path, 1000) && toEnd.ddsSize() == dds.size() + 500, "a DDS 1000 bytes into a file, to its end: refused");
+     Probe shorter;
+diff --git a/tests/rtx/unit/test_run_together.cpp b/tests/rtx/unit/test_run_together.cpp
+new file mode 100644
+index 000000000..9c79d3830
+--- /dev/null
++++ b/tests/rtx/unit/test_run_together.cpp
+@@ -0,0 +1,80 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++#include "../../../src/util/util_run_together.h"
++
++#include <array>
++#include <atomic>
++#include <cstdlib>
++#include <iostream>
++#include <set>
++#include <thread>
++
++int main() {
++  const auto check = [](bool passed, const char* message) {
++    if (!passed) {
++      std::cerr << message << '\n';
++      std::exit(1);
++    }
++  };
++
++  // Every job runs once, whatever the numbers, and none is left when the call returns.
++  for (uint32_t round = 0; round < 400; round++) {
++    for (const uint32_t count : { 0u, 1u, 2u, 3u, 7u, 26u }) {
++      for (const uint32_t helpers : { 0u, 1u, 3u, 40u }) {
++        std::array<std::atomic<uint32_t>, 26> runs = {};
++        std::atomic<uint32_t> inside = 0;
++        const int priority = round % 2 ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_BELOW_NORMAL;
++        SetThreadPriority(GetCurrentThread(), priority);
++        dxvk::runTogether(count, helpers, [&](uint32_t i) {
++          inside++;
++          check(GetThreadPriority(GetCurrentThread()) == priority, "A helper works with the priority of the thread that waits");
++          for (volatile uint32_t spin = 0; spin < (i % 3) * 200; spin = spin + 1) { }
++          runs[i]++;
++          inside--;
++        });
++        check(inside == 0, "A job was still running when the call returned");
++        for (uint32_t i = 0; i < runs.size(); i++) {
++          check(runs[i] == (i < count ? 1u : 0u), "A job did not run exactly once");
++        }
++      }
++    }
++  }
++
++  // The calling thread does its share, so jobs that wait for each other end only with a helper.
++  {
++    std::atomic<uint32_t> met = 0;
++    std::array<DWORD, 2> threads = {};
++    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
++    dxvk::runTogether(2, 1, [&](uint32_t i) {
++      threads[i] = GetCurrentThreadId();
++      met++;
++      while (met < 2) {
++        std::this_thread::yield();
++      }
++    });
++    check(threads[0] != threads[1], "Two threads worked at once");
++    check(threads[0] == GetCurrentThreadId() || threads[1] == GetCurrentThreadId(), "The calling thread was one of them");
++  }
++
++  std::cout << "Jobs run together passed\n";
++  return 0;
++}
+diff --git a/tests/rtx/unit/test_texture_budget_pressure.cpp b/tests/rtx/unit/test_texture_budget_pressure.cpp
+index 0d0200e70..1bdcd8f96 100644
+--- a/tests/rtx/unit/test_texture_budget_pressure.cpp
++++ b/tests/rtx/unit/test_texture_budget_pressure.cpp
+@@ -97,17 +97,6 @@ int main() {
+ 
+   // R19: the strength of a request, as preloadTextureAsset makes the texture.
+   using S = PreloadStrength;
+-
+-  // What loaded at a first draw waits for the next one after it gave way, and it gives way only when memory is short.
+-  for (int64_t undrawn : { int64_t(0), kPreloadIdleMs, int64_t(3600000), never }) {
+-    const C change = preloadPinChange(false, true, false, undrawn);
+-    check(change == C::Keep && !preloadWaitsAgain(change, S::AtFirstDraw), "Memory free: it stays whole however long it was not drawn");
+-  }
+-  check(preloadWaitsAgain(preloadPinChange(true, true, false, kPreloadIdleMs), S::AtFirstDraw), "Memory short: undrawn, it waits for a first draw again");
+-  check(!preloadWaitsAgain(preloadPinChange(true, true, true, 0), S::AtFirstDraw), "Memory short: a drawn one stays whole");
+-  check(!preloadWaitsAgain(C::Release, S::Yielding), "One that loaded with its mod comes back in the background, as before");
+-  check(!preloadWaitsAgain(C::Restore, S::AtFirstDraw), "A restored one does not wait");
+-
+   check(preloadStrength(false, true, false, false) == S::Streamed, "A material without preload_textures streams");
+   check(preloadStrength(false, false, false, false) == S::Streamed, "The API's materials stream");
+   check(preloadStrength(true, true, true, false) == S::AtFirstDraw, "A material's preload waits for its first draw");
+diff --git a/tests/rtx/unit/test_texture_prefetch.cpp b/tests/rtx/unit/test_texture_prefetch.cpp
+new file mode 100644
+index 000000000..2fb6c0a5c
+--- /dev/null
++++ b/tests/rtx/unit/test_texture_prefetch.cpp
+@@ -0,0 +1,82 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++#include "../../../src/dxvk/rtx_render/rtx_texture_prefetch.h"
++
++#include <cstdlib>
++#include <iostream>
++
++int main() {
++  using namespace dxvk;
++  const auto check = [](bool passed, const char* message) {
++    if (!passed) {
++      std::cerr << message << '\n';
++      std::exit(1);
++    }
++  };
++
++  // Driver budget, the process's use, replacement textures (MiB), as the budget rule sees them.
++  TextureBudgetPressure p = { true, 30000, 9000, 700 };
++  check(texturePrefetchLimitMib(p, 8046) == kPrefetchLimitMib, "A large card with free memory gets the most there is");
++  check(texturePrefetchLimitMib(p, 1024) == 512, "Half the texture budget bounds what is prefetched");
++
++  // An 8 GB card: 7000 MiB of budget, a margin of 256.
++  p = { true, 7000, 5000, 900 };
++  check(texturePrefetchLimitMib(p, 1024) == 512, "An 8 GB card with 2 GB free keeps half its texture budget");
++  p.usedMib = 6000;
++  check(texturePrefetchLimitMib(p, 1024) == 244, "Half of what is free above twice the margin");
++  p.usedMib = 7000 - 512;
++  check(texturePrefetchLimitMib(p, 1024) == 0, "Nothing is loaded ahead with twice the margin free");
++  check(textureBudgetPressureLimitMib(p, 32) == -1, "And that is before the textures in use have to shrink");
++  p.usedMib = 9000;
++  check(texturePrefetchLimitMib(p, 1024) == 0, "Nothing over the budget");
++
++  p = {};
++  check(texturePrefetchLimitMib(p, 2048) == 256, "Without a driver budget an eighth of the texture budget");
++  check(texturePrefetchLimitMib(p, 0) == 0, "No budget, no prefetch");
++
++  // What is held never brings real pressure about by itself.
++  for (int64_t budget = 1000; budget <= 32000; budget += 777) {
++    for (int64_t used = 0; used <= budget + 2000; used += 333) {
++      p = { true, budget, used, 0 };
++      for (const int64_t limit : { texturePrefetchLimitMib(p, 8000), earlyImageLimitMib(p, 8000) }) {
++        check(limit >= 0, "A limit is never negative");
++        TextureBudgetPressure after = p;
++        after.usedMib += 2 * limit; // both kinds at once
++        check(limit == 0 || textureBudgetPressureLimitMib(after, 32) == -1, "Prefetching never starts memory pressure");
++      }
++    }
++  }
++
++  p = { true, 30000, 9000, 700 };
++  check(earlyImageLimitMib(p, 3000) == 1500, "Half of what is left of the budget for the game's textures");
++  check(earlyImageLimitMib(p, 8046) == kEarlyImageLimitMib, "And never more than the constant");
++  p.usedMib = 30000;
++  check(earlyImageLimitMib(p, 8046) == 0, "No image is filled ahead under pressure");
++
++  check(!dropsPrefetch(0, 0) && !dropsPrefetch(kPrefetchKeepMs - 1, 0), "An undrawn texture waits a minute");
++  check(dropsPrefetch(kPrefetchKeepMs, 0), "And no longer");
++  check(!dropsPrefetch(kPrefetchYoungMs - 1, 1), "The textures of one model do not push each other out");
++  check(dropsPrefetch(kPrefetchYoungMs, 1), "Those of an earlier one make room");
++
++  std::cout << "Prefetch limits passed\n";
++  return 0;
++}
+diff --git a/tests/rtx/unit/test_texture_transfer_strips.cpp b/tests/rtx/unit/test_texture_transfer_strips.cpp
+new file mode 100644
+index 000000000..1a778a37f
+--- /dev/null
++++ b/tests/rtx/unit/test_texture_transfer_strips.cpp
+@@ -0,0 +1,117 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++#include "../../../src/dxvk/rtx_render/rtx_texture_transfer_strips.h"
++
++#include <cstdlib>
++#include <iostream>
++#include <map>
++#include <utility>
++
++using namespace dxvk;
++
++namespace {
++  void check(bool passed, const char* message) {
++    if (!passed) {
++      std::cerr << message << '\n';
++      std::exit(1);
++    }
++  }
++
++  struct Format {
++    VkExtent3D   blockSize;
++    VkDeviceSize blockBytes;
++  };
++
++  // Where each row of blocks of the level comes from in the buffer.
++  std::map<uint32_t, VkDeviceSize> readRows(const VkBufferImageCopy& copy, const Format& format) {
++    const uint32_t rowTexels = std::max(copy.bufferRowLength, copy.imageExtent.width);
++    const VkDeviceSize rowBytes = VkDeviceSize((rowTexels + format.blockSize.width - 1) / format.blockSize.width) * format.blockBytes;
++    std::map<uint32_t, VkDeviceSize> rows;
++    for (uint32_t y = 0; y < copy.imageExtent.height; y += format.blockSize.height) {
++      rows[uint32_t(copy.imageOffset.y) + y] = copy.bufferOffset + y / format.blockSize.height * rowBytes;
++    }
++    return rows;
++  }
++}
++
++int main() {
++  const Format formats[] = {
++    { { 1, 1, 1 }, 1 }, { { 1, 1, 1 }, 2 }, { { 1, 1, 1 }, 4 }, { { 1, 1, 1 }, 8 }, { { 4, 4, 1 }, 8 }, { { 4, 4, 1 }, 16 },
++  };
++  const std::pair<uint32_t, uint32_t> sizes[] = {
++    { 1, 1 }, { 4, 4 }, { 1023, 511 }, { 1021, 1023 }, { 64, 8192 }, { 8192, 64 }, { 4096, 4096 }, { 2048, 2047 },
++  };
++
++  for (const Format& format : formats) {
++    for (const auto& [width, height] : sizes) {
++      for (const uint32_t minRows : { 0u, 1u, 8u }) {
++        for (const VkDeviceSize maxBytes : { VkDeviceSize(1000), VkDeviceSize(100000), kTransferSubmissionBytes }) {
++          VkBufferImageCopy level = { };
++          level.bufferOffset = 4096;
++          // As the front end's buffers: rows aligned to four bytes.
++          const uint32_t blocks = (width + format.blockSize.width - 1) / format.blockSize.width;
++          level.bufferRowLength = uint32_t((blocks * format.blockBytes + 3) / 4 * 4 / format.blockBytes) * format.blockSize.width;
++          level.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 3, 0, 1 };
++          level.imageExtent = { width, height, 1 };
++
++          std::vector<TransferStrip> strips;
++          cutIntoStrips(level, format.blockSize, format.blockBytes, minRows, maxBytes, strips);
++
++          const uint32_t rowCount = (height + format.blockSize.height - 1) / format.blockSize.height;
++          const VkDeviceSize rowBytes = VkDeviceSize(level.bufferRowLength / format.blockSize.width) * format.blockBytes;
++          std::map<uint32_t, VkDeviceSize> rows;
++          VkDeviceSize bytes = 0;
++          for (const TransferStrip& strip : strips) {
++            const VkBufferImageCopy& r = strip.region;
++            check(r.imageOffset.x == 0 && r.imageExtent.width == width && r.bufferRowLength == level.bufferRowLength &&
++                  r.imageSubresource.mipLevel == 3 && r.imageSubresource.layerCount == 1, "A strip has the level's full width");
++            check(r.bufferOffset % 4 == 0, "The transfer queue wants offsets of whole words");
++            const uint32_t end = uint32_t(r.imageOffset.y) + r.imageExtent.height;
++            check(r.imageOffset.y % format.blockSize.height == 0 && (end == height || r.imageExtent.height % format.blockSize.height == 0),
++                  "A strip has whole blocks");
++            const uint32_t stripRows = (r.imageExtent.height + format.blockSize.height - 1) / format.blockSize.height;
++            check(minRows == 0 || end == height || stripRows % minRows == 0, "A strip has as many rows as the queue asks for");
++            check(minRows == 0 || strip.bytes <= std::max(maxBytes, rowBytes * minRows), "A strip is small");
++            for (const auto& row : readRows(r, format)) {
++              check(rows.insert(row).second, "No row is copied twice");
++            }
++            bytes += strip.bytes;
++          }
++          check(rows == readRows(level, format), "The strips copy each row of the level from its place");
++          check(bytes == rowBytes * rowCount, "The strips have the level's bytes");
++          check(minRows != 0 || strips.size() == 1, "A queue that copies whole levels only gets them");
++        }
++      }
++    }
++  }
++
++  // Slices and layers stay together.
++  VkBufferImageCopy volume = { };
++  volume.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
++  volume.imageExtent = { 256, 256, 256 };
++  std::vector<TransferStrip> strips;
++  cutIntoStrips(volume, { 1, 1, 1 }, 4, 1, kTransferSubmissionBytes, strips);
++  check(strips.size() == 1 && strips[0].bytes == VkDeviceSize(256) * 256 * 256 * 4, "A volume is one copy");
++
++  std::cout << "Texture transfer strips passed\n";
++  return 0;
++}
+-- 
+2.56.0.windows.1
+

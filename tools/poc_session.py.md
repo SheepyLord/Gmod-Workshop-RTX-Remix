@@ -228,6 +228,9 @@ copy. The record's `settings_back` is `restored`, `not sent` (a command was not 
   Numeric exits also have `exit_hex`; known exits have `exit_name`: `0x60D0DEAD` is Remix's GPU-crash
   exit (also sets `device_lost`), and `0xCFFFFFFF` means Windows closed a not-responding program.
   Both force `normal_quit: false` and a failed record even if a console quit had been requested.
+  `machine` says what other programs did with the graphics card, the processor and the memory during the run
+  ([`machine_load.py`](lib/machine_load.py.md)), and a run without a normal quit has `crash_evidence`: `the machine was
+  quiet`, or `inconclusive: ...` with the reason. It is also printed at the end. An inconclusive crash is no finding.
 - `--reference`: for an install that is only read (the classic RTX install): its `console.log` is
   read from where it ended before the launch and never moved, and the loader's files are not looked
   for. The game itself still writes what it always writes (its logs, `config.cfg` when it quits).

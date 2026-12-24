@@ -2,7 +2,9 @@
 local geometry = include("nlglass/debris_mesh.lua")
 local B = { areas = {}, work = {}, rebuilds = 0, vertices = 0, batch_count = 0, merged = 0,
     pool = {}, upload = {}, retired = {}, retireFirst = 1, retireLast = 0 }
-local maxVertices, frameVertices, frameSeconds = 24000, 1800, .0006
+-- An upload copies its vertices one by one, 0.65 us for each on a busy machine: a pile of 440 pieces in one mesh held a
+-- frame up for 12 ms. So a pile is several meshes of this size, one upload a frame (ADR 0520).
+local maxVertices, frameVertices, frameSeconds = 4000, 1800, .0006
 local function retire(mesh)
     B.retireLast = B.retireLast + 1;B.retired[B.retireLast] = mesh
 end
@@ -56,10 +58,25 @@ function B.Remove(p, individual)
     cancel(area) -- never publish removed/woken/shrinking members from an old snapshot
     dirty(area)
 end
+local function smaller(a, b) return a.size < b.size end
 local function start(area)
-    local list = {}
-    for _, p in pairs(area.members) do list[#list + 1] = p end
-    B.job = { area = area, list = list, cursor = 1, members = {}, count = 0, batches = {} }
+    -- What no valid mesh has yet, and the smallest meshes that fit into the last one with it: a piece that comes to rest
+    -- later does not have the whole pile built again, and a pile does not become many small meshes.
+    local list, size, valid, taken, takes = {}, 0, {}, {}, 0
+    for id, p in pairs(area.members) do
+        if not area.included[id] then list[#list + 1], size = p, size + #p.geometry.vertices end
+    end
+    for _, b in ipairs(area.batches) do if b.valid then valid[#valid + 1] = b end end
+    table.sort(valid, smaller)
+    local fresh, rest = #list, size % maxVertices
+    for _, b in ipairs(valid) do
+        if rest + b.size > maxVertices then break end
+        rest, taken[b], takes = rest + b.size, true, takes + 1
+    end
+    if fresh > 0 or takes > 1 then
+        for b in pairs(taken) do for id in pairs(b.members) do list[#list + 1] = area.members[id] end end
+    else taken = {} end
+    B.job = { area = area, list = list, cursor = 1, members = {}, count = 0, batches = {}, taken = taken }
     area.dirty = false -- arrivals during this snapshot request one later revision
 end
 local function build(job, individual, deadline)
@@ -80,21 +97,25 @@ local function build(job, individual, deadline)
         local mesh = geometry.Build(B.upload, area.material)
         B.upload_ms = (SysTime() - before) * 1000
         B.upload_peak_ms = math.max(B.upload_peak_ms or 0, B.upload_ms)
-        job.batches[#job.batches + 1] = { mesh = mesh, members = job.members, count = job.count, valid = true }
+        job.batches[#job.batches + 1] = { mesh = mesh, members = job.members, count = job.count, size = #B.upload, valid = true }
         job.members, job.count = {}, 0
         resetUpload()
     end
     if job.cursor > #job.list then
-        local included = {}
+        local batches = {}
         for _, b in ipairs(area.batches) do
-            if b.valid then B.batch_count, B.merged = B.batch_count - 1, B.merged - b.count end
+            if b.valid and not job.taken[b] then batches[#batches + 1] = b
+            else
+                if b.valid then B.batch_count, B.merged = B.batch_count - 1, B.merged - b.count end
+                retire(b.mesh)
+            end
         end
         for _, b in ipairs(job.batches) do
+            batches[#batches + 1] = b
             B.batch_count, B.merged = B.batch_count + 1, B.merged + b.count
-            for id in pairs(b.members) do included[id] = b;individual.Remove(area.members[id]) end
+            for id in pairs(b.members) do area.included[id] = b;individual.Remove(area.members[id]) end
         end
-        retireBatches(area.batches)
-        area.batches, area.included, B.job = job.batches, included, nil
+        area.batches, B.job = batches, nil
         if not area.dirty then B.work[area.key] = nil end
         B.rebuilds = B.rebuilds + 1
     end

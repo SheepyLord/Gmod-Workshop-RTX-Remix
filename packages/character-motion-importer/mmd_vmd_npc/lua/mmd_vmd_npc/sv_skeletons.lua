@@ -66,7 +66,7 @@ local function read_rig(path)
     return istable(rig) and rig or nil
 end
 
--- The Hotloader's rig manifest of a carrier: the one it holds for this session, else its rig.json.
+-- The Hotloader's rig manifest of a carrier: the one it holds, the one it reads, else its rig.json.
 function S.RigForModel(modelPath)
     local wanted = S.LowerPath(modelPath)
     local key16 = S.CarrierKey16(wanted)
@@ -74,6 +74,9 @@ function S.RigForModel(modelPath)
     local byModel = istable(mmdhl) and istable(mmdhl.rigsByModel) and mmdhl.rigsByModel or nil
     if byModel then
         local rig = byModel[tostring(modelPath or "")] or byModel[wanted]
+        if istable(rig) then return rig end
+        -- The Hotloader holds only the carriers in use whole (the native loader's ADR 0515) and reads any other here.
+        rig = isfunction(mmdhl.GetRigForModel) and mmdhl.GetRigForModel(wanted) or nil
         if istable(rig) then return rig end
     end
     local _, dirs = file.Find(S.RigRoot .. "/" .. key16 .. "*", "DATA")

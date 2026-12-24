@@ -21,8 +21,16 @@ local ChunkBudget,VerifyBudget=.004,.003
 -- A scan's share of a frame (the stutter round, 2026-12-03): its discovery and reconciliation look at every file of
 -- every Workshop-provided model (a size and a time each, 2,000 and more in the user's game), which in one frame froze
 -- the game for 0.24-10.7 s after a map's start, depending on how fast the disk answered. Paced, they yield once they
--- have used this much of a frame and go on in the next.
+-- have used this much of a frame and go on in the next. The sizes are asked for without opening the files
+-- (mmdhl.CacheSize): opened, one file used up a frame's share, and 10,000 took minutes.
 local ScanBudget=.004
+-- What a frame bears of it. A server that is behind runs several ticks in one frame, 48 after a map's load, and each of them
+-- took these shares again: 200 ms in the frames that were late already.
+-- (After a twentieth of a second they work in any case, should a game's RealTime ever stand still.)
+local function onceAFrame(work)
+ local at,ended=nil,0
+ return function() if at~=RealTime() or SysTime()-ended>.05 then at=RealTime() work() ended=SysTime() end end
+end
 W.packages=W.packages or {}
 W.origins=W.origins or {}
 W.provided=W.provided or {}
@@ -176,31 +184,54 @@ local function sameSums(a,b)
  for path in pairs(b) do if a[path]==nil then return false end end
  return true
 end
+local stateOnDisk=false
 local function loadState()
  local s=util.JSONToTable(file.Read(StatePath,'DATA') or '',true,true)
- if not istable(s) or s.version~=1 or not istable(s.assets) then s={version=1,assets={}} end
+ if not istable(s) or s.version~=1 or not istable(s.assets) then s={version=1,assets={}}
+ else stateOnDisk=true end
  return s
 end
 W.state=W.state or loadState()
 local SaveTimer='MMDHL.WorkshopSave'
-local function saveState() timer.Remove(SaveTimer) file.CreateDir('mmd_hotloader/workshop') file.Write(StatePath,util.TableToJSON(W.state)) end
+local savedJournal=W.state.packJournal
+local function saveState()
+ timer.Remove(SaveTimer) file.CreateDir('mmd_hotloader/workshop')
+ stateOnDisk=file.Write(StatePath,util.TableToJSON(W.state))==true
+ if stateOnDisk then savedJournal=W.state.packJournal end
+end
 -- A record that may wait a moment (a model installed, files hashed again): one write for a burst of them. A record
 -- lost to a crash costs only a check: an install without it is resumed, files without their times are hashed again.
 local function saveStateSoon() if not timer.Exists(SaveTimer) then timer.Create(SaveTimer,1,1,saveState) end end
 hook.Add('ShutDown','MMDHL.WorkshopSave',function() if timer.Exists(SaveTimer) then saveState() end end)
 local function itemFor(package,kind,id) for _,item in ipairs(package and package.items or {}) do if item.kind==kind and item.asset==id then return item end end end
+-- A pack can use one texture on hundreds of models. Share a successful metadata lookup only
+-- within this resume of the scan. A yield or a new scan always asks the filesystem again.
+local scanSizes,scanTimes
+local function fileTime(path) return file.Time('mmd_hotloader/'..path,'DATA') end
+local function sample(path,read,cache)
+ if cache and path:sub(1,9)=='textures/' then
+  local value=cache[path]
+  if value==nil then
+   value=read(path)
+   if value and value>0 then cache[path]=value end
+  end
+  return value
+ end
+ return read(path)
+end
 -- Installed means every file the package lists. A model file arrives before its
 -- textures, so an install that stopped part way (a failed texture, a closed
 -- game) looks cached but has no completion record: it resumes on the next scan.
 -- Files of a model this addon installed must also keep their sizes (verify hashes
 -- those modified since); the player's own import of the model only needs every file.
 local function complete(item,package,installed,pace)
- if not item or not inCache(item.kind,item.asset) then return false end
+ -- ValidatePackage requires both the model and its manifest (or the prop bundle) in this
+ -- list. An installed model checks their sizes here, so no separate Exists calls are needed.
+ if not item or (not installed and not inCache(item.kind,item.asset)) then return false end
  for _,path in ipairs(item.files) do
   if pace then pace() end
-  local name='mmd_hotloader/'..path
-  if installed then if (file.Size(name,'DATA') or -1)~=package.files[path].size then return false end
-  elseif not file.Exists(name,'DATA') then return false end
+  if installed then if sample(path,mmdhl.CacheSize,pace and scanSizes)~=package.files[path].size then return false end
+  elseif not file.Exists('mmd_hotloader/'..path,'DATA') then return false end
  end
  return true
 end
@@ -301,7 +332,7 @@ local function verify(package,item,adopt,pace)
  local rec=W.state.assets[key] local times=rec and rec.times or {} local files={}
  for index,path in ipairs(item.files) do
   if pace then pace() end
-  if times[path]~=file.Time('mmd_hotloader/'..path,'DATA') or (adopt and path:match('^assets/%x+/manifest%.json$')) then files[#files+1]=index end
+  if times[path]~=sample(path,fileTime,pace and scanTimes) or (adopt and path:match('^assets/%x+/manifest%.json$')) then files[#files+1]=index end
  end
  if #files==0 then checked[key]=package.id return end
  for _,check in ipairs(checks) do if check.key==key then if check.package~=package then check.package,check.item,check.files,check.at,check.adopt=package,item,files,1,adopt end return end end
@@ -324,7 +355,7 @@ local function track(rec,item,package,pace)
  end
  verify(package,item,nil,pace) return false
 end
-hook.Add('Think','MMDHL.WorkshopVerify',function()
+hook.Add('Think','MMDHL.WorkshopVerify',onceAFrame(function()
  if not checks[1] or W.Busy() then return end
  local deadline=SysTime()+VerifyBudget
  while checks[1] and SysTime()<deadline do
@@ -354,7 +385,7 @@ hook.Add('Think','MMDHL.WorkshopVerify',function()
    end
   end
  end
-end)
+end))
 local function writeIfMissing(path,value)
  if file.Exists(path,'DATA') then return end
  file.CreateDir(string.GetPathFromFilename(path):sub(1,-2)) file.Write(path,util.TableToJSON(value,true))
@@ -388,21 +419,28 @@ W.RestoreOwn=restoreOwn
 local RefreshTimer,RefreshEvery='MMDHL.WorkshopRefresh',4
 local refreshedAt,pendingFull=-math.huge,false
 local added,addedProps={},false
-local function refreshNow()
- timer.Remove(RefreshTimer) pendingFull=false refreshedAt=SysTime() added={} addedProps=false
- if mmdhl.library then mmdhl.library.Refresh() end
+local listing
+local function refreshNow(commit)
+ timer.Remove(RefreshTimer) pendingFull=false listing=nil refreshedAt=SysTime() added={} addedProps=false
+ if commit then commit() elseif mmdhl.library then mmdhl.library.Relist() end
  if mmdhl.props and mmdhl.props.library then mmdhl.props.library.Refresh() end
 end
 local function flushLibraries()
  if pendingFull then return end
  timer.Remove(RefreshTimer) refreshedAt=SysTime()
  local ids,props=added,addedProps added,addedProps={},false
- if #ids>0 and mmdhl.library then if mmdhl.library.Add then mmdhl.library.Add(ids) else mmdhl.library.Refresh() end end
+ if #ids>0 and mmdhl.library then mmdhl.library.Add(ids) end
  if props and mmdhl.props and mmdhl.props.library then mmdhl.props.library.Refresh() end
 end
-local function refreshLibraries()
+local function refreshLibraries(fromScan)
  if SERVER or pendingFull then return end
- pendingFull=true timer.Create(RefreshTimer,.25,1,refreshNow)
+ pendingFull=true
+ timer.Create(RefreshTimer,.25,1,function()
+  local lib=mmdhl.library
+  if fromScan and game.SinglePlayer() and lib and lib.PrepareWorkshopRefresh and lib.revision==1 and not W.Busy() then
+   listing={library=lib,revision=W.revision}
+  else refreshNow() end
+ end)
 end
 local function listInstalled(item)
  if SERVER then return end
@@ -494,7 +532,7 @@ local function inPlace(f)
  local name='mmd_hotloader/'..f.path
  local w=written[f.path]
  if w and w.sha256==f.sha256 and w.size==f.size and w.time==file.Time(name,'DATA') then return true end
- if (file.Size(name,'DATA') or -1)~=f.size then return false end
+ if mmdhl.CacheSize(f.path)~=f.size then return false end
  return native.SharedFileMatches(f.path,f.size,f.sha256)
 end
 -- One piece of main-thread work: a chunk of the file streaming now, or the next file a model needs. False when
@@ -572,7 +610,7 @@ local function checks()
   end
  end
 end
-hook.Add('Think','MMDHL.WorkshopInstall',function()
+hook.Add('Think','MMDHL.WorkshopInstall',onceAFrame(function()
  -- Models are taken ahead of their checks. Each records itself before anything of it is written: a model left part
  -- way is then resumed by the next scan, not taken for the player's own import (W.Reconcile, R5).
  local taken,recorded=false,false
@@ -619,7 +657,7 @@ hook.Add('Think','MMDHL.WorkshopInstall',function()
  if timer.Exists(SaveTimer) then saveState() end
  flushLibraries()
  if W.AfterInstalls then W.AfterInstalls() end
-end)
+end))
 -- Discovery runs as a coroutine over a few frames: hundreds of addons may be mounted.
 local scanning,rescan
 local function discover(pace)
@@ -707,13 +745,28 @@ function W.Scan()
   if fresh then changed() end
  end)
 end
-hook.Add('Think','MMDHL.WorkshopScan',function()
+hook.Add('Think','MMDHL.WorkshopScan',onceAFrame(function()
+ -- The early listing used to read every model's settings, size and time in the timer's single frame.
+ -- Share the scan's frame budget and keep the ordinary full refresh for concurrent changes.
+ if listing then
+  local lib=listing.library
+  if lib~=mmdhl.library or lib.revision~=1 or W.revision~=listing.revision or lib.job or lib.deleting
+   or W.Busy() or #added>0 or addedProps then return refreshNow() end
+  local task=listing.task or coroutine.create(function() return lib.PrepareWorkshopRefresh(pacer()) end)
+  listing.task=task
+  local ok,commit=coroutine.resume(task)
+  if not ok then ErrorNoHalt('[Model Hotloader workshop] '..tostring(commit)..'\n') return refreshNow() end
+  if coroutine.status(task)=='dead' then refreshNow(commit) end
+  return
+ end
  if rescan and not scanning and not W.Busy() then rescan=nil W.Scan() end
  if not scanning then return end
+ scanSizes,scanTimes={},{}
  local ok,err=coroutine.resume(scanning)
+ scanSizes,scanTimes=nil,nil
  if not ok then ErrorNoHalt('[Model Hotloader workshop] '..tostring(err)..'\n') scanning=nil return end
  if coroutine.status(scanning)=='dead' then scanning=nil if rescan then rescan=nil W.Scan() end end
-end)
+end))
 -- Addons can be mounted while playing (subscriptions, server content); coalesce bursts.
 if CLIENT then hook.Add('GameContentChanged','MMDHL.Workshop',function() timer.Create('MMDHL.WorkshopRescan',2,1,W.Scan) end) end
 hook.Add('InitPostEntity','MMDHL.Workshop',function() timer.Simple(1,W.Scan) end)
@@ -730,6 +783,7 @@ if CLIENT then
   if removing or W.Busy() then return end
   if W.ApplyReplacements() then saveState() refreshNow() notifyHost() end
   local characters,props,used,checkRigs={},{},{},{}
+  local removed=false
   liveRetired={}
   for _,ent in ipairs(mmdhl.Entities()) do
    local id=mmdhl.GetAsset(ent) used[id]=true
@@ -741,8 +795,8 @@ if CLIENT then
    -- A model this addon was updating or repairing when its package went is this addon's too (ADR 0278).
    if not W.provided[key] and (rec.installed or rec.pending) and not rec.adopted then
     -- A model the player had imported before a package took it over stays: theirs again.
-    if rec.ownBefore then restoreOwn(kind,id) W.state.assets[key]=nil
-    elseif not inCache(kind,id) then if not rec.replacement then W.state.assets[key]=nil end
+    if rec.ownBefore then restoreOwn(kind,id) W.state.assets[key]=nil removed=true
+    elseif not inCache(kind,id) then if not rec.replacement then W.state.assets[key]=nil removed=true end
     elseif rec.replacement then
      if not used[id] then
       if noRig[id]==rec then characters[#characters+1]=id
@@ -753,10 +807,13 @@ if CLIENT then
     end
    elseif not W.provided[key] and not rec.installed and not rec.hidden and (rec.installing or rec.ownBefore) then
     -- An install that never finished, for a package that went: nothing to keep.
-    W.state.assets[key]=nil
+    W.state.assets[key]=nil removed=true
    end
   end
-  saveState()
+  -- Discovery replaces the journal table when the loader's generation changes. All other
+  -- changes either save at their source or request a delayed save. A clean scan writes nothing.
+  if removed or not stateOnDisk or savedJournal~=W.state.packJournal or timer.Exists(SaveTimer)
+   or not file.Exists(StatePath,'DATA') then saveState() end
   local function forget(kind,ids)
    for _,id in ipairs(ids) do
     local key=W.Key(kind,id) local rec=W.state.assets[key]
@@ -798,7 +855,7 @@ if CLIENT then
   -- 0377). The checks change what the libraries show only where a model becomes the player's (adopted); then the
   -- libraries list again when they end. The models they queue for installing are listed as each one is in.
   local listed=pace~=nil and fresh~=false
-  if listed then refreshLibraries() end
+  if listed then refreshLibraries(true) end
   local relist=false
   local keys={} for key in pairs(W.provided) do keys[#keys+1]=key end
   for _,key in ipairs(keys) do local list=W.provided[key] if list then
@@ -846,7 +903,8 @@ if CLIENT then
   kind=kind=='static' and 'static' or 'character'
   local lib=kind=='static' and mmdhl.props.library or mmdhl.library
   if W.Busy() then done(false,L'workshop.error.busy') return end
-  local names={} for _,id in ipairs(ids) do local entry=lib.entries[id] names[id]=entry and entry.name end
+  local listed=lib.Rows and lib.Rows() or lib.entries
+  local names={} for _,id in ipairs(ids) do local entry=listed[id] names[id]=entry and entry.name end
   lib.Delete(ids,function(ok,message)
    if ok then
     local tombstones=0

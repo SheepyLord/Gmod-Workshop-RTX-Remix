@@ -10,11 +10,12 @@ at every map start (one per approved character's catalog message, each decoding 
 LuaJIT once per scenario: `single_player_catalog` (93 catalog messages, no rebuild), `multiplayer_catalog` (93
 messages and a withdrawal: one rebuild each, after the tick, no manifest decoded again; asks before a tick are one
 rebuild) and `manifest_cache` (a second build decodes nothing; a manifest written again, of another size, new, gone and
-back; settings and a deletion still read at every build).
+back, with settings and a deletion still read at every build). `unlisted` checks that no
+whole manifest stays in memory and that a hidden character shown again needs no decoding.
 
 `LibraryRefreshSourceTests` reads the shipped `sharing.lua`: the two catalog receivers call `catalogChanged()`, never
-`library.Refresh()` directly; the map-start restoration decodes rigs through `readRig` with one table for
-`PruneRigs` and itself; the server's catalog request only sends the catalog: since
+`library.Relist()` or `library.Refresh()` directly; the map-start restoration and `PruneRigs` read briefs of the
+saved rigs, never whole ones (ADR 0515); the server's catalog request only sends the catalog: since
 [ADR 0326](../../docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md) it starts no
 making ready of characters (ADR 0238's `mmdhl.readiness.HostReady` is gone from `sharing.lua` and `actors.lua`).
 

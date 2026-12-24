@@ -41,6 +41,16 @@
     "dirty": false
    },
    "imported": "2026-12-14T00:01:42+00:00"
+  },
+  "!advanced_bodygroup_tool/lua/advanced_bodygroup_tool/cl_uv_hide.lua": {
+   "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\advanced_bodygroup_tool\\cl_uv_hide.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/turbo",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "1395aad1a313ba8117271bafd0cb023e407c1a4f",
+    "dirty": false
+   },
+   "imported": "2026-12-24T04:05:18+00:00"
   }
  },
  "files": {
@@ -57,9 +67,9 @@
    "stored": "plain"
   },
   "!advanced_bodygroup_tool/lua/advanced_bodygroup_tool/cl_uv_hide.lua": {
-   "size": 57864,
-   "sha256": "81f91415d81679a679647f81434b5bddd1ee64e087c24c396cf08656aa2d587f",
-   "mtime_ns": 1793916125725449800,
+   "size": 59587,
+   "sha256": "ffc51dc85e6225edb9fe637da0d38998a05f77681b99c8cde4318b67a49aedc5",
+   "mtime_ns": 1798072917146500600,
    "stored": "plain"
   },
   "!advanced_bodygroup_tool/lua/advanced_bodygroup_tool/cl_vertex_keep_editor.lua": {

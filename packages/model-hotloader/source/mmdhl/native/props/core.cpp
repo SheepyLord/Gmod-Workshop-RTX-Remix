@@ -60,7 +60,14 @@ Bytes readFile(const fs::path& p,uint64_t maximum) {
     // Status and cached assets are replaced atomically while readers may be open.
     // std::ifstream does not grant FILE_SHARE_DELETE on Windows and can make a
     // progress heartbeat fail with a sharing violation during concurrent polling.
-    HANDLE f=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    // While one is replaced it cannot be opened for a moment: a few short tries, as mmd::readFile.
+    HANDLE f=INVALID_HANDLE_VALUE;
+    for(DWORD pause=1;;pause*=2){
+        f=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        const auto error=f==INVALID_HANDLE_VALUE?GetLastError():0;
+        if(pause>128||(error!=ERROR_SHARING_VIOLATION&&error!=ERROR_LOCK_VIOLATION&&error!=ERROR_ACCESS_DENIED))break;
+        Sleep(pause);
+    }
     if(f==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot open file: "+utf8(p.filename().wstring()));
     try {
         LARGE_INTEGER size{};if(!GetFileSizeEx(f,&size)||size.QuadPart<0||uint64_t(size.QuadPart)>maximum)throw std::runtime_error("File exceeds the configured byte limit");

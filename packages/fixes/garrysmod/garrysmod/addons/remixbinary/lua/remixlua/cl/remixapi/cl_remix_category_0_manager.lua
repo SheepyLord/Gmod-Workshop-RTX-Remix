@@ -1222,8 +1222,13 @@ end
 -- A manual request makes the entry manual (not limited by the player's rtx.conf); callbacks are chained.
 local pendingByMaterial = {}
 local MAX_PENDING = 16384
+-- A look at a waiting entry can only find something new once a material or a hash came or went in the texture tracker,
+-- which is what its revision counts, or once a request changed the queue (pendingWake). The queue is gone through then,
+-- when a watch is over (pendingExpiry), and every few seconds all the same; before, a share of it in every frame.
+local pendingWake, pendingExpiry = true, math.huge
 
 local function QueuePending(entry)
+    pendingWake = true
     local key = string.lower(entry.materialName)
     local existing = pendingByMaterial[key]
     if existing and existing.alive then
@@ -1256,11 +1261,15 @@ local pendingCursor = 1
 local function DropAutomaticQueue()
     local kept = {}
     for _, pending in ipairs(pendingCategorizations) do
-        if pending.automatic then
-            pending.alive = false
-            pendingByMaterial[string.lower(pending.materialName)] = nil
-        else
-            table.insert(kept, pending)
+        -- A callback may switch the setting while expired entries still occupy slots.
+        -- A dead entry no longer owns its name, which may already have a new request.
+        if pending.alive then
+            if pending.automatic then
+                pending.alive = false
+                pendingByMaterial[string.lower(pending.materialName)] = nil
+            else
+                table.insert(kept, pending)
+            end
         end
     end
     pendingCategorizations, pendingCursor = kept, 1
@@ -2714,58 +2723,94 @@ local PENDING_WATCH_SECONDS = 10
 -- ADR 0213: the queue holds every BSP material until it is first drawn, which on a large map is thousands that
 -- may never be. Each frame looks at no more than this many entries (two native lookups each), in turn.
 local PENDING_PER_FRAME = 64
+local PENDING_POLL, PENDING_SAFETY = 0.1, 5 -- seconds between looks at the revision, and at the queue without a reason
+local pendingLeft, pendingNextPoll, pendingNextPass = 0, 0, 0
+local pendingRevision, pendingAllowed
 
-local function DrainPendingCategorizations()
-    local count = #pendingCategorizations
-    if count == 0 then return end
+-- How many entries this frame may look at: none while a pass is over and nothing calls for the next one.
+local function PendingShare(count, automaticAllowed, now)
+    local clock = RealTime()
+    if clock >= pendingNextPoll then
+        pendingNextPoll = clock + PENDING_POLL
+        local current = RemixMaterial and RemixMaterial.GetMaterialHashRevision and RemixMaterial.GetMaterialHashRevision()
+        if current ~= pendingRevision then
+            pendingRevision, pendingWake = current, true
+        end
+    end
+    -- No revision (an older module, a refresh that failed): a share in every frame, as before there was one.
+    if pendingWake or pendingRevision == nil and pendingLeft <= 0 or automaticAllowed ~= pendingAllowed
+        or now >= pendingExpiry or clock >= pendingNextPass then
+        pendingWake, pendingAllowed, pendingExpiry = false, automaticAllowed, math.huge
+        pendingLeft, pendingNextPass = count, clock + PENDING_SAFETY
+    end
+    return math.min(pendingLeft, PENDING_PER_FRAME)
+end
 
-    local automaticAllowed = GetConVar("rtx_auto_categorize"):GetBool()
-    local remaining = {}
-    local now = CurTime()
-    if pendingCursor > count then pendingCursor = 1 end
-    local first, last = pendingCursor, math.min(count, pendingCursor + PENDING_PER_FRAME - 1)
-    pendingCursor = last + 1
-    for index, pending in ipairs(pendingCategorizations) do
-      if index < first or index > last then
-        table.insert(remaining, pending)
-      elseif pending.automatic and not automaticAllowed then
+local function FinishPendingWindow(queue, count, hole, last)
+    -- Most frames leave every entry waiting. Move nothing then. When entries expire,
+    -- close the gaps once, in order, including any new tail appended by callbacks.
+    -- A callback that reset the queue has already set the new cursor.
+    if queue ~= pendingCategorizations then return end
+    if hole then
+        local length = #queue
+        for i = hole + 1, length do
+            if i > last or queue[i].alive then
+                queue[hole] = queue[i]
+                hole = hole + 1
+            end
+        end
+        for i = hole, length do queue[i] = nil end
+    end
+    pendingCursor = math.max(1, pendingCursor - (count - #queue))
+end
+
+local function VisitPendingWindow(queue, first, last, automaticAllowed, now)
+    for index = first, last do
+      local pending = queue[index]
+      if pending.automatic and not automaticAllowed then
         -- Automatic categorisation was switched off: its queued work goes.
         pending.alive = false
         pendingByMaterial[string.lower(pending.materialName)] = nil
       else
         local foundAnyHash = false
 
-        -- callbackFiredForHashes tracks which hashes in this pending entry have already
-        -- had their callback invoked, so the callback fires exactly once per hash even
-        -- across multiple Think ticks while the entry stays in the watch window.
-        if not pending.callbackFiredForHashes then
-            pending.callbackFiredForHashes = {}
-        end
-        if not pending.categoryAttemptedForHashes then
-            pending.categoryAttemptedForHashes = {}
-        end
-
         for _, tryName in ipairs(pending.materialsToTry) do
             local allHashes = RemixMaterial.GetAllTextureHashes and RemixMaterial.GetAllTextureHashes(tryName)
+            if queue ~= pendingCategorizations then return end
             if allHashes and #allHashes > 0 then
+                -- A callback can replace the queue while keeping this manual watch.
+                -- Start it before the callback, even when the category is already set.
+                if not pending.firstApplied then pending.firstApplied = now end
+                -- A model may never be drawn. Only actual hashes need the two sets
+                -- that keep writes and callbacks to once per hash during the watch.
+                if pending.callback and not pending.callbackFiredForHashes then
+                    pending.callbackFiredForHashes = {}
+                end
+                if not pending.categoryAttemptedForHashes then
+                    pending.categoryAttemptedForHashes = {}
+                end
                 for _, hashStr in ipairs(allHashes) do
                     local existing = RemixMaterial.GetHashCategory and
                                      RemixMaterial.GetHashCategory(hashStr) or 0
+                    if queue ~= pendingCategorizations then return end
                     local mergedFlags = bit.bor(existing, pending.categoryFlags)
                     if mergedFlags ~= existing and
                        not pending.categoryAttemptedForHashes[hashStr] then
-                        pending.categoryAttemptedForHashes[hashStr] = true
                         local success =
                             RemixCategoryManager.SetHashCategory(hashStr, mergedFlags, pending.automatic)
-                        if pending.callback and not pending.callbackFiredForHashes[hashStr] then
-                            pending.callbackFiredForHashes[hashStr] = true
-                            pending.callback(success, hashStr)
-                        end
+                        -- A deliberate refusal counts as an attempt. An exception is retryable.
+                        pending.categoryAttemptedForHashes[hashStr] = true
                         -- Reset the watch window each time we categorize a new hash so
                         -- that displacement tiles which render progressively (e.g. the
                         -- player walks across a large blend-displacement) each extend
                         -- the window rather than being cut off by the initial timer.
                         pending.firstApplied = now
+                        if queue ~= pendingCategorizations then return end
+                        if pending.callback and not pending.callbackFiredForHashes[hashStr] then
+                            pending.callbackFiredForHashes[hashStr] = true
+                            pending.callback(success, hashStr)
+                            if queue ~= pendingCategorizations then return end
+                        end
                     elseif pending.callback and
                            not pending.callbackFiredForHashes[hashStr] then
                         -- The requested bits already exist, or reconciliation
@@ -2773,6 +2818,7 @@ local function DrainPendingCategorizations()
                         -- it re-checks which flags actually survived.
                         pending.callbackFiredForHashes[hashStr] = true
                         pending.callback(true, hashStr)
+                        if queue ~= pendingCategorizations then return end
                     end
                 end
                 processedTextures[pending.materialName:lower()] = true
@@ -2783,25 +2829,38 @@ local function DrainPendingCategorizations()
             end
         end
 
-        if not foundAnyHash then
-            -- No hash available yet — keep waiting
-            table.insert(remaining, pending)
-        elseif now - (pending.firstApplied or now) < PENDING_WATCH_SECONDS then
-            -- Hash found but still within the watch window: keep the entry so any
-            -- additional variants that appear over the next few seconds also get caught.
-            if not pending.firstApplied then pending.firstApplied = now end
-            table.insert(remaining, pending)
-        else
-            -- PENDING_WATCH_SECONDS has elapsed since the last new hash was categorized
+        if foundAnyHash and now - pending.firstApplied >= PENDING_WATCH_SECONDS then
             pending.alive = false
             pendingByMaterial[string.lower(pending.materialName)] = nil
+        elseif pending.firstApplied then
+            pendingExpiry = math.min(pendingExpiry, pending.firstApplied + PENDING_WATCH_SECONDS)
         end
       end
+      if not pending.alive and not queue.hole then queue.hole = index end
     end
+end
 
-    -- Entries before the window keep their place; the cursor moves past those that left.
-    pendingCursor = math.max(1, pendingCursor - (count - #remaining))
-    pendingCategorizations = remaining
+local function DrainPendingCategorizations()
+    local queue = pendingCategorizations
+    local count = #queue
+    if count == 0 or queue.draining then return end
+
+    local automaticAllowed = GetConVar("rtx_auto_categorize"):GetBool()
+    local now = CurTime()
+    local share = PendingShare(count, automaticAllowed, now)
+    if share <= 0 then return end
+    if pendingCursor > count then pendingCursor = 1 end
+    local first, last = pendingCursor, math.min(count, pendingCursor + share - 1)
+    pendingCursor, pendingLeft = last + 1, pendingLeft - (last - first + 1)
+
+    -- A callback can re-enter Think. Never compact the same queue beneath a live
+    -- window. If a callback or tracker call fails, close the gaps before rethrowing.
+    queue.draining = true
+    local ok, err = pcall(VisitPendingWindow, queue, first, last, automaticAllowed, now)
+    queue.draining = nil
+    FinishPendingWindow(queue, count, queue.hole, last)
+    queue.hole = nil
+    if not ok then error(err, 0) end
 end
 
 hook.Add("Think", "RemixCategoryManager_DrainPending", function()
@@ -2840,12 +2899,28 @@ end
 -- are queued and drained a little each frame instead of in one burst.
 local chromeQueue, chromeQueueHead = {}, 1
 
-timer.Create("RemixCategoryManager_ChromeScan", 1, 0, function()
-    local processor = MaterialPipeline and MaterialPipeline.ToPBR
-    if not (processor and processor.RegisterChromeMaterial) then return end
+-- Every entity's model is looked at once a second, a share of them in each frame: with some thousand entities the look
+-- at all of them stopped one frame of every second.
+local chromeEntities, chromeAt, chromeNextRound = {}, 1, 0
+local ENTITY = FindMetaTable("Entity")
 
-    for _, ent in ipairs(ents.GetAll()) do
-        local model = IsValid(ent) and ent:GetModel()
+local function ScanChromeModels()
+    local count = #chromeEntities
+    if chromeAt > count then
+        local now = RealTime()
+        if now < chromeNextRound then return end
+        chromeNextRound = now + 1
+        local processor = MaterialPipeline and MaterialPipeline.ToPBR
+        if not (processor and processor.RegisterChromeMaterial) then return end
+        -- GMod's own list, made anew only when an entity came or went.
+        chromeEntities = ents.Iterator and select(2, ents.Iterator()) or ents.GetAll()
+        chromeAt, count = 1, #chromeEntities
+    end
+    local isValid, getModel = ENTITY.IsValid, ENTITY.GetModel
+    local last = math.min(count, chromeAt + math.max(16, math.ceil(count * RealFrameTime() * 1.25)) - 1)
+    for index = chromeAt, last do
+        local ent = chromeEntities[index]
+        local model = isValid(ent) and getModel(ent)
         if model and model ~= "" and not chromeScannedModels[model] then
             chromeScannedModels[model] = true
             local modelMats = GetModelMaterialNames(ent, model)
@@ -2859,9 +2934,12 @@ timer.Create("RemixCategoryManager_ChromeScan", 1, 0, function()
             end
         end
     end
-end)
+    chromeAt = last + 1
+    if chromeAt > count then chromeEntities, chromeAt = {}, 1 end
+end
 
 hook.Add("Think", "RemixCategoryManager_ChromeDrain", function()
+    ScanChromeModels()
     if chromeQueueHead > #chromeQueue then return end
     local deadline = SysTime() + 0.002
     local batch = {}

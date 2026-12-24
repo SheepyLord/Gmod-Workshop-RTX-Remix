@@ -7,6 +7,29 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-23 · Claude · The performance round "turbo"**, on `claude/turbo` (renderer: the fork's `claude/main-0162`,
+  runtime patches 0154-0162): the user's request for more frames, no sudden stops and less memory with the same picture.
+  Twelve parts, their numbers, what was dropped and what is not proven are in the [report](turbo-report.md); the
+  decisions are ADRs 0513 to 0527 (0466 and 0467 for the local study it took over). **In short:** a character's vertices
+  are made where they are drawn and travel beside the picture's work, a new character's textures are there before its
+  first draw, the renderer's options are compiled into its shaders on NVIDIA cards, idle texture copies are packed, the
+  night sky image is read before the evening needs it, and the package's Lua works when something changed. **Against the
+  released package**, quiet: 12.6 -> 10.5 ms with the map alone at 3840x2160, 14.5 -> 11.3 with four characters, 10.9 ->
+  6.9 on gm_csgoagency at 1920x1080; 2.4 GB less memory with four characters. **The user's word** on the picture: "same
+  picture was not exact, small, very hard to notic difference is okay". **Checks:** old and new compared bit by bit
+  wherever that was possible; reviews by agents that had not written the code (the package's commits up to `80182f969`,
+  the renderer's lanes); the packaged `d3d9.dll` beside the released one in the review's averaged scene with ray
+  reconstruction; 3,520 Python tests on the finished runtime and natives; sessions on two copies of the public build,
+  one each on the dev branch and the x86-64 build, and beside the Lua of 137 of the user's add-ons, without an error of
+  ours; Windows Defender on the package and its 2,536 unpacked files. **Not seen:** VR, AMD, Intel and 8 GB cards,
+  mirrors and portals with the compiled options, a server with several players. **Evidence:** `out/lab` of the round's
+  worktree. **The user's verdict** (2026-12-23): "Very good, I like it, you impressed me. Do what ever you need to do,
+  Merge it to main and publish". So it landed on `main` as one commit, the way of the rounds before. **Next:** with the
+  next runtime build the fork's `6317746b2` on `claude/main-0162-next` (a unit test's own fault). A character's pictures
+  in strips are built and switched off (ADR 0517); corrected and compared with what the game loads they are on
+  `claude/turbo-w-load-strips` and need a review and a session with real spawns. The light helpers of large maps that
+  may rest are on `claude/turbo-lights` and the fork's `claude/turbo-lua-rt` (record 0528).
+
 - **2026-12-23 · Claude · The fifth upload since the review round**, one commit, `4d4b4bce3`: the user's four points in the entry
   below. Checks: 3,432 Python tests; the natives' `damage` test with 1,213 checks, each of its 55 rules broken once to see it
   fail; games on copies of the public build with the finished package (a dance with the feet setting and the height offset
@@ -31,12 +54,12 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   Character Director is halted on the user's word of this day ("it is not ready to be delivered yet"): nothing of it is on
   `main`, and nothing is to be done on it until they say so. It was taken out of their game on 2026-12-23.
 
-  **Open: the graphics card lost at the first start of a renderer that is new in a game** (seen in the user's game on
-  2026-12-22 with the preview's renderer and on 2026-12-23 with the published one, runtime 0153, so it is not the preview's).
-  Both times `VK_ERROR_DEVICE_LOST` came one frame after the first path-traced one, in which the radiance cache's network was
-  loaded and frame generation began, and the driver (621.24, an RTX 5090) wrote `SKEDCHECK05_LOCAL_MEMORY_TOTAL_SIZE failed`.
-  Every later start lived, and so did nine first starts in test copies with the user's renderer settings. Not reproduced, the
-  cause not proven; the user had put the search on hold on 2026-12-22, so ask before taking it up.
+  **Inconclusive: the graphics card lost twice at a first start after the renderer had changed**, in the user's game on
+  2026-12-22 08:50 and 2026-12-23 02:25 (`VK_ERROR_DEVICE_LOST`, the driver's `SKEDCHECK05_LOCAL_MEMORY_TOTAL_SIZE failed`).
+  The machine was not quiet: another game had been open for hours at the second, test games of our own ran beside the first,
+  and neither session had recorded it. So it says nothing about our renderer, and what an entry of 2026-12-23 here said of
+  "the published one" is withdrawn. The user put the search on hold. Since then every session records whether the machine was
+  quiet ([rule](../TESTING.md#a-crash-counts-only-on-a-quiet-machine)).
 
 - **2026-12-22 · Claude · The fourth upload of the day**, one commit, `0793e706c`: the three entries below (video memory at
   camera cuts, a character's pictures before it, the render guard's look-up) and why evenings on gm_construct are clearer

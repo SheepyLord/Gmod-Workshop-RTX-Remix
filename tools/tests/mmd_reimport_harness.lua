@@ -98,13 +98,13 @@ local function prepare(id,options)
  disk['mmd_hotloader/names/rigs/'..key:sub(1,16)..'.json']={id=key}
  return table.Copy(rig)
 end
-mmdhl={native={GetCapabilities=function() return {rigGenerator=31,rigGeneratorMin=30,rigVersion=1} end,
+mmdhl={InCache=function(p) return disk['mmd_hotloader/'..p]~=nil end,DecodeRig=function(v,err) return v,err end,native={GetCapabilities=function() return {rigGenerator=31,rigGeneratorMin=30,rigVersion=1} end,
  PrepareCarrier=prepare,ClearPreview=noop,
  DeleteAssets=function(ids)
   -- Client disk deletion leaves mounted GMA files locked, but removes metadata.
   for p,v in pairs(disk) do if p:find('rig.json',1,true) or p:find('names/rigs/',1,true) then disk[p]=nil end end
   return {pendingFiles=3}
- end},library={entries={},Refresh=noop},assets={},rigs={},
+ end},library={Relist=noop},assets={},rigs={},
  L=function(v) return v end,Localize=function(v) return v end,Decode=function(v) return v end,
  CanUseAsset=function() return true end,ActorOptions=function(o) return o end,
  WithSpawnDefaults=function(_,o) return o end,
@@ -200,15 +200,18 @@ else
   SERVER,CLIENT=savedServer,savedClient mmdhl.BindEntity=bind
  end
  local count=prepares
- mmdhl.library.entries[asset]={}
+ mmdhl.library.Rows()[asset]={}
+ mmdhl.assetTexts={[asset]='old',[other]='keep'}
  local deleted=false
  mmdhl.library.Delete({asset},function(ok) assert(ok) deleted=true end) tick()
  assert(deleted) eq(mmdhl.GetRigForModel(first:GetModel()),nil,'deleted lookup survived')
+ eq(mmdhl.assetTexts[asset],nil,'deleted model description survived')
+ eq(mmdhl.assetTexts[other],'keep','cleared another model description')
  eq(mmdhl.GetRigForModel(unrelated.model),unrelated)
  -- Server withdrawal shares the cache but has its own registry lifetime.
  mmdhl.UnregisterAsset(asset)
  boneRevision=2 -- a reimport has a new saved fit: no retired conversion may win
- mmdhl.library.entries[asset]={} -- same immutable source imported again
+ mmdhl.library.Rows()[asset]={} -- same immutable source imported again
  local scale=scenario=='changed_fit' and 1.1 or 1
  local rag=spawn('ragdoll',scale)
  for _,role in ipairs({'citizen','combine','player'}) do spawn(role,scale) end

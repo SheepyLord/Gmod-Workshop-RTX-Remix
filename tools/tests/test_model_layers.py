@@ -10,7 +10,7 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
 SCENARIOS = ('normal', 'no_api', 'late_hash', 'toggle', 'shells', 'collision', 'ordinary_hei', 'submaterial',
-             'proxy', 'world', 'client_entity', 'skin_change', 'retry', 'bounded', 'nil_revision', 'revision',
+             'proxy', 'shared', 'world', 'client_entity', 'helper', 'skin_change', 'retry', 'bounded', 'nil_revision', 'revision',
              'prune', 'revisit')
 # The default revisits followed entities within 0.25 s (performance round 2); "legacy" is
 # nativeloader_model_layers_revisit 0, the rule before it: up to 256 material slots every frame.

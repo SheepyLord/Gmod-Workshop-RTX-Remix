@@ -21,6 +21,12 @@ Outline names are given to `RemixMaterial.TrackMaterial` once; procedural ones (
 proxies) are not, they get hashes when drawn. A texture shared with an ordinary material of any
 loaded model is never hidden.
 
+Entities of the same model and skin share the base list of names. Each contributes its own
+reference counts. Only entities with sub-materials or private copies need extra tables.
+When an entity changes to a brush or loses its model, its old proxy materials are released
+from the outline tracker at the next visit. Every visit still checks the model and each
+applicable sub-material slot.
+
 **Bounded work per frame.** Entities are found by `OnEntityCreated` and a sweep of `ents.GetAll()`
 when suppression starts and every 10 s. A new entity is looked at in the next frame, at most 256
 material slots per frame for new ones: model and skin (a model's material list is read once per
@@ -35,7 +41,8 @@ changed. Names are reference-counted by the entities that use them: a removed en
 dropped and no longer looked up. `RemixMaterial.GetAllTextureHashes` runs for at most 16 names per
 frame, and only for a new name, a name whose texture has no hash yet (retried after 0.25 s, doubling
 to 4 s) or every name after `RemixMaterial.GetMaterialHashRevision()` changed (polled every 0.1 s).
-Without a revision (nil: the native lookup is busy or unavailable) every name is read again after
+The light helpers of the RTX fixes (`MMDHLNeverPlayerCopy`, hundreds on a map) draw only their own small model and are
+never followed. Without a revision (nil: the native lookup is busy or unavailable) every name is read again after
 0.5 s, doubling to 8 s. The hidden list and its protection are rebuilt only when a name's hashes or
 uses changed. The global cached-material registry is not scanned.
 

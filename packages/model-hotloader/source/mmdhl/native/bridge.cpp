@@ -2,6 +2,7 @@
 #include "bridge.hpp"
 #include "physics_profile.hpp"
 #include "scene.hpp"
+#include "scene_shape_cache.hpp"
 #include <chrono>
 #ifdef _WIN32
 #include <windows.h>
@@ -229,19 +230,21 @@ Bytes carrierPhysics(const Rig& rig){
     auto s=physicsText(rig);result.insert(result.end(),s.begin(),s.end());result.push_back(0);return result;
 }
 namespace {
-struct SceneTracked {uint64_t id;void* collide;float radius;V center;std::shared_ptr<SceneGeometry> geometry;uint64_t seen=0;};
-std::unordered_map<void*,SceneTracked> sceneTracked;uint64_t sceneNext=1,sceneSequence=0;
+SceneShapeCache sceneTracked;
+uint64_t sceneNext=1,sceneSequence=0;
+SceneFrameReservation sceneReserve;
 }
-void clearSecondaryScene(){sceneTracked.clear();publishScene(nullptr);}
+void clearSecondaryScene(){sceneTracked.clear();sceneReserve={};publishScene(nullptr);}
 // Every VPhysics object stays tracked (its geometry is read once), but only
 // the ones a scene consumer can reach go into the frame: bounds grown by a
 // quarter second of their own motion must touch a sceneInterest region. Busy
 // maps (animated props' bone followers, ragdolls, builds) used to be read in
 // full every tick. Until a consumer registers, everything is captured.
-Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,double timestamp,const std::unordered_set<void*>& excluded,const std::unordered_map<void*,uint8_t>& actors){
+Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,double timestamp,const std::unordered_set<void*>& excluded,const std::unordered_map<void*,uint8_t>& actors,bool report){
  auto started=std::chrono::steady_clock::now();initialize();int count=0;auto list=call<void**>(environment,abi::EnvironmentObjectList,&count);
  if(count<0||count>100000)throw std::runtime_error("Invalid scene object count");
- auto frame=newSceneFrame();frame->sequence=++sceneSequence;frame->timestamp=timestamp;const uint64_t generation=frame->sequence;
+ auto frame=newSceneFrame();frame->sequence=++sceneSequence;frame->timestamp=timestamp;
+ sceneTracked.begin(size_t(count));
  unsigned triangles=0,excludedLiving=0,livingActors=0,outside=0,unsupportedCollides=0;Json unsupported=Json::array();
  const auto regions=sceneInterest();
  auto reachable=[&](const btVector3& c,const btVector3& e){
@@ -262,14 +265,16 @@ Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,doub
  struct ActorOwner {uint8_t kind;uint64_t entity;};std::unordered_map<void*,ActorOwner> actorOwners;
  if(!actors.empty())for(int i=0;i<count;i++)if(auto it=actors.find(list[i]);it!=actors.end()){checked(list[i]);auto owner=owners.find(list[i]);
   if(auto data=call<void*>(list[i],objectMethod(abi::ObjectGameData)))actorOwners[data]={it->second,owner!=owners.end()?owner->second>>16:0};}
- frame->objects.reserve(size_t(std::min(count,1024)));
+ // A crowded map may have thousands of objects and only three close to the hair.
+ // This is a reservation only. A wider view can still add every object immediately.
+ frame->objects.reserve(sceneReserve.initial(size_t(count),regions.empty()));
  for(int i=0;i<count;i++){void* object=list[i];checked(object);
-  auto it=sceneTracked.find(object);if(it!=sceneTracked.end())it->second.seen=generation;
+  auto* shape=sceneTracked.find(object);
   if(!excludedOwners.empty()&&(excluded.contains(object)||excludedOwners.contains(call<void*>(object,objectMethod(abi::ObjectGameData))))){excludedLiving++;continue;}
   if(call<bool>(object,objectMethod(abi::ObjectIsTrigger))||call<bool>(object,objectMethod(abi::ObjectIsFluid))||!call<bool>(object,objectMethod(abi::ObjectIsCollisionEnabled)))continue;
   bool isStatic=call<bool>(object,objectMethod(abi::ObjectIsStatic));auto collide=call<void*>(object,objectMethod(abi::ObjectCollide));float radius=call<float>(object,objectMethod(abi::ObjectSphereRadius));
   if(!(radius>0)&&collide&&!canReadCollideMesh(collide)){
-   if(it!=sceneTracked.end())sceneTracked.erase(it);
+   if(shape)sceneTracked.erase(object);
    ++unsupportedCollides;
    // The first few by owner and place, so the add-on that leaves such shapes behind can be named in Lua.
    if(unsupported.size()<8){float m[12];call<void>(object,objectMethod(abi::ObjectPositionMatrix),m);auto owner=owners.find(object);
@@ -277,29 +282,31 @@ Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,doub
    continue;
   }
   V center=vectorCall(object,objectMethod(abi::ObjectMassCenter));
-  if(it!=sceneTracked.end()&&(it->second.collide!=collide||it->second.radius!=radius)){sceneTracked.erase(it);it=sceneTracked.end();}
-  if(it==sceneTracked.end()){
+  if(shape&&(shape->collide!=collide||shape->radius!=radius)){sceneTracked.erase(object);shape=nullptr;}
+  if(!shape){
    auto g=newSceneGeometry();g->minimum={BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT};g->maximum=-g->minimum;
    auto append=[&](V value){value=subtract(value,center);if(!finite(value))throw std::runtime_error("Invalid scene geometry");btVector3 v(value.x,value.y,value.z);g->vertices.push_back(v);g->minimum.setMin(v);g->maximum.setMax(v);};
    if(radius>0){g->kind=SceneGeometry::Sphere;g->radius=radius;g->minimum={-radius,-radius,-radius};g->maximum=-g->minimum;}
    else if(collide&&isStatic){V* vertices=nullptr;int n=call<int>(collision,collisionMethod(abi::CollisionDebugMesh),collide,&vertices);if(n<0||n>12000000||n%3)throw std::runtime_error("Invalid scene triangle buffer");for(int i=0;i<n;i++)append(vertices[i]);if(vertices)call<void>(collision,collisionMethod(abi::CollisionDestroyDebugMesh),n,vertices);if(!n)continue;g->kind=SceneGeometry::Triangles;triangles+=n/3;}
    else if(collide){auto query=call<void*>(collision,collisionMethod(abi::CollisionQueryModel),collide);if(!query)continue;try{int n=call<int>(query,abi::QueryConvexCount);if(n<0||n>8192)throw std::runtime_error("Invalid scene convex count");for(int h=0;h<n;h++){int t=call<int>(query,abi::QueryTriangleCount,h);if(t<0||t>100000)throw std::runtime_error("Invalid scene convex triangles");if(!t)continue;g->hullCounts.push_back(t*3);for(int j=0;j<t;j++){V v[3];call<void>(query,abi::QueryTriangleVerts,h,j,v);for(auto p:v)append(p);}triangles+=t;}}catch(...){call<void>(collision,collisionMethod(abi::CollisionDestroyQueryModel),query);throw;}call<void>(collision,collisionMethod(abi::CollisionDestroyQueryModel),query);if(g->vertices.empty())continue;g->kind=SceneGeometry::Convexes;}
    else continue;
-   it=sceneTracked.emplace(object,SceneTracked{sceneNext++,collide,radius,center,std::move(g),generation}).first;
+   shape=sceneTracked.insert(object,{sceneNext++,collide,radius,std::move(g)});
   }
   float matrix[12];call<void>(object,objectMethod(abi::ObjectPositionMatrix),matrix);for(float v:matrix)if(!std::isfinite(v))throw std::runtime_error("Non-finite scene transform");
   btMatrix3x3 rotation(matrix[0],matrix[1],matrix[2],matrix[4],matrix[5],matrix[6],matrix[8],matrix[9],matrix[10]);
   btTransform transform(rotation,rotation*btVector3(center.x,center.y,center.z)+btVector3(matrix[3],matrix[7],matrix[11]));
   V linear,angular;call<void>(object,objectMethod(abi::ObjectVelocity),&linear,&angular);if(!finite(linear)||!finite(angular))throw std::runtime_error("Non-finite scene velocity");
-  const auto& g=*it->second.geometry;
+  const auto& g=*shape->geometry;
   if(!reachable(transform*((g.minimum+g.maximum)*.5f),rotation.absolute()*((g.maximum-g.minimum)*.5f)+btVector3(linear.x,linear.y,linear.z).absolute()*.25f)){outside++;continue;}
-  SceneObject item;item.id=it->second.id;item.geometry=it->second.geometry;item.isStatic=isStatic;item.transform=transform;
+  SceneObject item;item.id=shape->id;item.geometry=shape->geometry;item.isStatic=isStatic;item.transform=transform;
   if(auto owner=owners.find(object);owner!=owners.end()){item.owner=owner->second>>16;item.physicsBone=int(owner->second&65535);frame->ownedObjects++;}
   if(!actorOwners.empty())if(auto actor=actorOwners.find(call<void*>(object,objectMethod(abi::ObjectGameData)));actor!=actorOwners.end()){item.actor=actor->second.kind;if(!item.owner)item.owner=actor->second.entity;livingActors++;}
   item.localCenter={center.x,center.y,center.z};item.velocity={linear.x,linear.y,linear.z};item.angular={angular.x,angular.y,angular.z};frame->objects.push_back(std::move(item));
  }
- for(auto it=sceneTracked.begin();it!=sceneTracked.end();)if(it->second.seen!=generation)it=sceneTracked.erase(it);else ++it;
+ sceneTracked.finish();
+ sceneReserve.record(frame->objects.size(),frame->objects.capacity());
  frame->captureMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();publishScene(frame);
+ if(!report&&!unsupportedCollides)return nullptr;
  return {{"excludedLivingObjects",excludedLiving},{"livingActorObjects",livingActors},{"objects",frame->objects.size()},{"sourceObjects",count},{"outsideInterest",outside},{"unsupportedCollides",unsupportedCollides},{"unsupported",unsupported},{"interestRegions",regions.size()},{"ownedObjects",frame->ownedObjects},{"captureMs",frame->captureMs},{"newTriangles",triangles},{"sequence",frame->sequence},{"feedbackApplied",0}};
 }
 Json capturePhysics(){

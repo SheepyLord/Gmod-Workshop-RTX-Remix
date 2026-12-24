@@ -140,6 +140,25 @@ elseif scenario:match("^jit") then
     eq(flushed, 1, "and a flush")
     set_convar(name, "1")
     eq(asked[3], "maxtrace=8000,maxmcode=16384", "raised again")
+    -- Once per map, a frame after every InitPostEntity handler has ended (ADR 0521).
+    local said = 0
+    SysTime = os.clock
+    local level = 0
+    GetConVar = function(name) assert(name == "developer") return {GetInt = function() return level end} end
+    MsgN = function(text) assert(text:find(CLIENT and "client" or "server", 1, true)) said = said + 1 end
+    run_hooks("Think")
+    eq(flushed, 1, "nothing before the map's loading is over")
+    run_hooks("InitPostEntity")
+    eq(flushed, 1, "not while InitPostEntity runs")
+    run_hooks("Think")
+    eq(flushed, 2, "one flush a frame later")
+    for _ = 1, 50 do run_hooks("Think") end
+    eq(flushed, 2, "and no other")
+    eq(said, 0, "a player's console says nothing")
+    level = 1
+    run_hooks("InitPostEntity") run_hooks("Think")
+    eq(said, 1, "a developer's says it, once per map")
+    eq(#asked, 3, "the limits stay as they are")
 elseif scenario == "jit_missing" then
     jit = nil
     dofile(source)  -- nothing to do, no error

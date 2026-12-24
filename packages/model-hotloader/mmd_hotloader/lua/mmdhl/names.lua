@@ -274,7 +274,11 @@ function N.EntryName(kind,entry)
  local settings=istable(entry.settings) and entry.settings or {} local info=istable(entry.info) and entry.info or {}
  if settings.parent then return entry.name,nil end
  if entry.name~=info.name and not entry.workshop and not entry.shared then return entry.name,nil end
- return N.Display(entry.name,entry.id,englishName(kind,entry.id))
+ -- Terms live in a separate file per model. Only an English reader looking at a non-ASCII
+ -- name with translation allowed can use the original model's English name.
+ local embedded
+ if not ascii(entry.name) and N.Allowed(entry.id) and english(N.Target()) then embedded=englishName(kind,entry.id) end
+ return N.Display(entry.name,entry.id,embedded)
 end
 -- A library entry's name where it names the model (the library's rows and header, editor titles, tool lists): a
 -- translated name always has the name the model or its package came with beside it, since a machine translation

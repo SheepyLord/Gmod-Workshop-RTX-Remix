@@ -1,6 +1,7 @@
 #include "compatibility.hpp"
 #include "installation.hpp"
 #include <windows.h>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 using namespace mmd;
@@ -56,6 +57,44 @@ int main(int argc,char** argv){try{
  // the default branch's 147-entry table look shorter, and its unshifted slots were called.
  {
   auto module=fs::path(own).filename().wstring();void* hook=reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"GetTickCount64"));check(hook!=nullptr);
+  // Adjacent slots still require independent targets and a fresh check on each call.
+  {
+   auto target=reinterpret_cast<void*>(&ownSlot);
+   void* slots[]={target,target};
+   struct {void** vtable;} subject{slots};
+   auto valid=[&]{
+    try{requireOwnedSlots(&subject,module.c_str(),{0,1});return true;}
+    catch(const std::runtime_error&){return false;}
+   };
+   check(valid());
+   slots[1]=hook;check(!valid()); // executable but owned by another image
+   static int data=0;
+   slots[1]=&data;check(!valid()); // owned by this image but not executable
+   slots[1]=target;check(valid());
+   SYSTEM_INFO info{};GetSystemInfo(&info);const size_t page=info.dwPageSize;
+   auto pages=static_cast<unsigned char*>(VirtualAlloc(nullptr,page*2,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+   check(pages!=nullptr);
+   struct FreePages{void* p;~FreePages(){VirtualFree(p,0,MEM_RELEASE);}} cleanup{pages};
+   subject.vtable=reinterpret_cast<void**>(pages+page-sizeof(void*));
+   subject.vtable[0]=subject.vtable[1]=target;
+   check(valid());
+   DWORD old=0;
+   check(VirtualProtect(pages+page,page,PAGE_NOACCESS,&old)!=0);
+   check(!valid()); // the second slot is exactly at the end of the first region
+   check(VirtualProtect(pages+page,page,PAGE_READONLY,&old)!=0);
+   check(valid());
+   // A slot is seen changing at once, back and forth.
+   for(int i=0;i<1000;i++){subject.vtable=slots;slots[0]=target;slots[1]=i%3==1?hook:i%3==2?static_cast<void*>(&data):target;check(valid()==(i%3==0));}
+   // A pointer across the border of two pages: both have to be open.
+   auto across=reinterpret_cast<void**>(pages+page-3);DWORD was=0;
+   check(VirtualProtect(pages+page,page,PAGE_READWRITE,&was)!=0);std::memcpy(across,&target,sizeof target);subject.vtable=across;
+   {auto one=[&]{try{requireOwnedSlots(&subject,module.c_str(),{0});return true;}catch(const std::runtime_error&){return false;}};
+    check(one());check(VirtualProtect(pages+page,page,PAGE_NOACCESS,&was)!=0);check(!one());check(VirtualProtect(pages+page,page,PAGE_READWRITE|PAGE_GUARD,&was)!=0);check(!one());
+    check(VirtualProtect(pages+page,page,PAGE_READWRITE,&was)!=0);check(one());
+    // A page nobody has touched yet is in no working set, and a freed one is gone.
+    auto fresh=static_cast<void**>(VirtualAlloc(nullptr,page,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));check(fresh!=nullptr);subject.vtable=fresh;check(!one());fresh[0]=target;check(one());
+    check(VirtualFree(fresh,0,MEM_RELEASE)!=0);check(!one());}
+  }
   auto measure=[&](size_t count,std::initializer_list<size_t> hooked,size_t compiled,bool& known){
    std::vector<void*> table(count,reinterpret_cast<void*>(&ownSlot));for(auto i:hooked)table[i]=hook;table.push_back(nullptr);
    struct {void* const* vtable;} object{table.data()};

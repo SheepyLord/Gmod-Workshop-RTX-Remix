@@ -117,7 +117,8 @@
       "packages/fixes/licenses/oversized-skinning/rigid-groups/rigid-groups.patch",
       "packages/fixes/licenses/oversized-skinning/rigid-hardware/rigid-hardware.patch",
       "packages/fixes/licenses/oversized-skinning/lua-safety/lua-safety.patch",
-      "packages/fixes/licenses/oversized-skinning/skybox-room/skybox-room.patch"
+      "packages/fixes/licenses/oversized-skinning/skybox-room/skybox-room.patch",
+      "packages/fixes/licenses/oversized-skinning/draw-cost/draw-cost.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -125,7 +126,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "743f46b018f19a6b5f8b4507b789ce5f7f4ee7c2",
+      "source": "a14a41c3f413880abd684ccca8b2580a16681b45",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },

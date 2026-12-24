@@ -71,7 +71,7 @@ local MAX_TOMBSTONES      = 1024
 Store.TransferID = tonumber( Store.TransferID ) or 0
 
 local dirty, saveQueued = false, false
-local diskFailureReason, diskFailureCount = nil, 0
+local diskFailure, diskFailureCount = {}, 0 -- `reason`: a field, not a local, as it is set while this file loads too
 local MAX_AUTOMATIC_SAVE_ATTEMPTS = 4
 
 local function ErrorText( value )
@@ -444,8 +444,8 @@ end
 local function DiskSaveFailed( reason, message )
 	reason = tostring( reason or "unknown persistence failure" )
 	dirty = true
-	local previousReason, previousCount = diskFailureReason, diskFailureCount
-	diskFailureReason = reason
+	local previousReason, previousCount = diskFailure.reason, diskFailureCount
+	diskFailure.reason = reason
 	diskFailureCount = math.min( diskFailureCount + 1, MAX_AUTOMATIC_SAVE_ATTEMPTS )
 	if diskFailureCount == 1 then
 		AdvMat.Log( "%s", tostring( message or reason ) )
@@ -464,7 +464,7 @@ end
 
 local function DiskSaveSucceeded()
 	dirty, saveQueued = false, false
-	diskFailureReason, diskFailureCount = nil, 0
+	diskFailure.reason, diskFailureCount = nil, 0
 	timer.Remove( "AdvMat.RTX.SaveDisk" )
 end
 
@@ -603,7 +603,7 @@ end
 function Store.LoadDisk()
 	timer.Remove( "AdvMat.RTX.SaveDisk" )
 	dirty, saveQueued = false, false
-	diskFailureReason, diskFailureCount = nil, 0
+	diskFailure.reason, diskFailureCount = nil, 0
 	Store.Profiles, Store.Tombstones = {}, {}
 	Store.Revision = 0
 	local decoded = DecodeDatabase( Store.DataFile )

@@ -256,7 +256,7 @@ function S.DefaultName(target)
  local part=best and s.parts[best]
  local model
  if s.kind=='character' then
-  local entry=mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[s.asset]
+  local entry=mmdhl.library and mmdhl.library.Row(s.asset)
   model=entry and (mmdhl.names and isfunction(mmdhl.names.EntryName) and mmdhl.names.EntryName('character',entry) or entry.name) or L'separator.character'
  else model=shortName(s.model) end
  local piece=part and part.name~='' and part.name or L'separator.piece'

@@ -83,6 +83,10 @@ A decaying demand counter (256 fragments/s, threshold 192) or >256 moving bodies
 
 Constructed pieces retain receipt time via inherited expiry; expired queued work creates nothing. A 64-event numeric blast history applies at most eight relevant later kicks at construction, without per-queued-fragment work in the blast callback. Cleanup cancels descriptors/history and frees built meshes. Missing modules keep the conservative 64-fragment fallback and disable new grouping. Settled meshes still use the existing batching path.
 
+While nothing is broken and nothing is on its way, both hooks rest: one whole Think that ends so has told the native
+world, the server and the sounds, and the next ones ask nothing. A break, a blast, a ray, a changed interaction or
+collision setting wakes them in the same tick. The draw hook then only notes where the camera is.
+
 Near-detail protection uses the last actual render-camera snapshot, falling back to EyePos before one is available. A third-person/scripted camera near glass therefore retains individual pieces even when the player eye is farther away.
 
 Budget receipt also retires erased individual meshes instead of synchronously releasing hundreds of GPU objects. Think drains at most 16/frame through debris_draw.lua; Stats adds retired_individual/released_individual. Cleanup joins/frees everything as before. Native removals remain immediate/at the worker boundary so invisible old collision bodies cannot intercept later hits.

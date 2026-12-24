@@ -140,14 +140,34 @@ end
 function M.Source() return state.source end
 function M.Ready() return state.source ~= nil end
 
+-- Lists of every face, leaf or displacement of the map serve whoever builds something of them: the category scan at
+-- the map's start, a renderer that is switched on, a console command. Kept for good they were 12 of the client's 50 MB
+-- of Lua on gm_construct, more on a larger map, and the collector's longest step, which falls into one frame, took
+-- 1.6 to 2.9 ms with them and 0.4 to 0.6 without. So they are let go of once nobody has asked for one for HOLD_SECONDS,
+-- and read again when somebody does.
+local HOLD_SECONDS = 30
+local BUILDING = { faces = true, surfaces = true, leafs = true, dispInfos = true, dispVerts = true, displacements = true }
+
 local function cached(key, build)
     local value = state.cache[key]
     if value == nil then
         value = build() or false
         state.cache[key] = value
     end
+    if BUILDING[key] then
+        state.asked = state.asked or {}
+        state.asked[key] = RealTime()
+    end
     return value or nil
 end
+
+timer.Create("RTXMap_LetGo", 10, 0, function()
+    if not state.asked then return end
+    local now = RealTime()
+    for key, at in pairs(state.asked) do
+        if now - at >= HOLD_SECONDS then state.cache[key], state.asked[key] = nil, nil end
+    end
+end)
 
 local function fromReader() return state.source == "reader" and readerReady() end
 
@@ -341,20 +361,30 @@ local function leafOutside(leaf)
     return leaf.cluster < 0 and bit.band(leaf.contents, CONTENTS_SOLID) ~= 0
 end
 
+-- What is asked of the leafs all the time, as plain numbers by leaf number: the list of leafs itself is not kept.
+local function leafNumbers()
+    return cached("leafNumbers", function()
+        local leafs, clusters, contents = M.Leafs(), {}, {}
+        for index = 0, table.maxn(leafs) do
+            local leaf = leafs[index]
+            if leaf then clusters[index], contents[index] = leaf.cluster, leaf.contents end
+        end
+        return { clusters = clusters, contents = contents }
+    end)
+end
+
 -- The CONTENTS_ flags of the leaf a position is in (a detail brush, which splits no leaf, does not count).
 function M.Contents(pos)
     if state.source == "niknaks" then return state.nk:PointContents(pos) or 0 end
     if not fromReader() then return 0 end
-    local leaf = M.Leafs()[R.LeafAt(pos, 0)]
-    return leaf and leaf.contents or 0
+    return leafNumbers().contents[R.LeafAt(pos, 0)] or 0
 end
 
 -- The visibility cluster of a position; -1 outside the map.
 function M.Cluster(pos)
     if state.source == "niknaks" then return tonumber(state.nk:ClusterFromPoint(pos)) or -1 end
     if not fromReader() then return -1 end
-    local leaf = M.Leafs()[R.LeafAt(pos, 0)]
-    return leaf and leaf.cluster or -1
+    return leafNumbers().clusters[R.LeafAt(pos, 0)] or -1
 end
 
 -- The number of the leaf a position is in, to tell when a position moves into another leaf; nil without a map.
@@ -405,10 +435,10 @@ function M.ClustersInBox(mins, maxs)
             if c >= 0 then set[c] = true end
         end
     elseif fromReader() then
-        local leafs = M.Leafs()
+        local clusters = leafNumbers().clusters
         for _, index in ipairs(R.LeafsInBox(mins, maxs, 0)) do
-            local leaf = leafs[index]
-            if leaf and leaf.cluster >= 0 then set[leaf.cluster] = true end
+            local cluster = clusters[index]
+            if cluster and cluster >= 0 then set[cluster] = true end
         end
     end
     return set

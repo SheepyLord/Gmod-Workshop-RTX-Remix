@@ -9,6 +9,7 @@ local function record(name) calls[name] = (calls[name] or 0) + 1 end
 local vector = {}; vector.__index = vector
 function Vector(x,y,z) return setmetatable({x=x,y=y,z=z},vector) end
 vector.__add = function(a,b) return Vector(a.x+b.x,a.y+b.y,a.z+b.z) end
+function vector:SetUnpacked(x,y,z) self.x,self.y,self.z=x,y,z end
 vector.__sub = function(a,b) return Vector(a.x-b.x,a.y-b.y,a.z-b.z) end
 vector.__mul = function(a,b) return Vector(a.x*b,a.y*b,a.z*b) end
 vector.__div = function(a,b) return Vector(a.x/b,a.y/b,a.z/b) end
@@ -19,6 +20,7 @@ matrix.__mul = function(a,b)
     if b.offset then return Matrix(a.offset.x+b.offset.x,a.offset.y+b.offset.y,a.offset.z+b.offset.z) end
     return a.offset+b
 end
+function matrix:Unpack() return 1,0,0,self.offset.x, 0,1,0,self.offset.y, 0,0,1,self.offset.z, 0,0,0,1 end
 -- Source's axes for angles (0, 0, 0): forward +x, right -y, up +z.
 local angles = {isAngle=true,Forward=function() return Vector(1,0,0) end,Right=function() return Vector(0,-1,0) end,
     Up=function() return Vector(0,0,1) end}
@@ -32,7 +34,10 @@ local originalWrites = 0
 local original = {GetTexture=function() return texture end,SetTexture=function() originalWrites=originalWrites+1 end}
 function Material() return original end
 function CreateMaterial(name, shader, params)
-    return {shader=shader,params=params,SetTexture=function() record("private_texture") end}
+    local first = {GetName=function() return params["$basetexture"] end}
+    local shown = first
+    return {shader=shader,params=params,GetTexture=function() return shown end,Reload=function() shown=first end,
+        SetTexture=function(_, _, value) shown=value record("private_texture") end}
 end
 function CreateClientConVar() return {GetBool=function() return active end} end
 cvars={AddChangeCallback=function(name,fn) callbacks[name]=fn end}
@@ -77,19 +82,36 @@ render={
     GetRenderTarget=function() return scenario=="subview" and texture or nil end,
     GetViewSetup=function() return {viewid=0,origin=origin,angles=angles,aspect=16/9,fovviewmodel=90} end,
 }
-surface={
-    SetMaterial=function(material) currentMaterial=material record("material") end,
-    SetDrawColor=function() end,
-    DrawPoly=function(vertices)
+render.SetMaterial=function(material) currentMaterial=material record("material") end
+MATERIAL_TRIANGLES=2
+local open, vertex
+mesh={
+    Begin=function(kind, count)
+        assert(kind==MATERIAL_TRIANGLES and not open and count>=1 and count<=2048,"One mesh of triangles at a time")
+        open, vertex = {count=count}, {}
+    end,
+    Position=function(v)
         if scenario=="poly_failure" then error("injected polygon failure") end
+        vertex.x, vertex.y = v.x, v.y
+    end,
+    Color=function(r, g, b, a) assert(r==255 and g==255 and b==255 and a==255) end,
+    TexCoord=function(stage, u, v) assert(stage==0) vertex.u, vertex.v = u, v end,
+    AdvanceVertex=function() open[#open+1], vertex = vertex, {} end,
+    End=function()
+        local done=open
+        open=nil
+        if scenario=="poly_failure" then return end
+        assert(#done==done.count*3,"A mesh has the vertices it was begun for")
         -- Model the runtime's orthographic UI boundary: a depth-writing opaque draw before the
         -- first UI draw goes into the scene; once injected, later HUD draws rasterize anyway.
         -- This caught R20-T even though capture/draw counts and projection tests all passed.
         if currentMaterial.params["$ignorez"] == "1" then injected=true end
-        if injected then hudPolys=hudPolys+1 else scenePolys=scenePolys+1 end
-        assert(#vertices==3,"Triangles only")
-        for _, v in ipairs(vertices) do assert(v.x and v.y and v.u and v.v,"Vertex without position or UV") end
-        polys[#polys+1]=vertices
+        record("draws")
+        for i=1,#done,3 do
+            for k=i,i+2 do local v=done[k] assert(v.x and v.y and v.u and v.v,"Vertex without position or UV") end
+            if injected then hudPolys=hudPolys+1 else scenePolys=scenePolys+1 end
+            polys[#polys+1]={done[i],done[i+1],done[i+2]}
+        end
     end,
 }
 function ErrorNoHalt() warnings=warnings+1 end
@@ -175,6 +197,7 @@ elseif scenario=="behind" then
     assert(#polys==0 and warnings==0,"A screen behind the camera was drawn")
 elseif scenario=="poly_failure" then
     assert(warnings==1,"Failure was not reported once")
+    assert(not open,"A failure left the mesh open")
     draw() assert(warnings==1 and #polys==0,"Failure spammed every frame")
     active=false callbacks.nativeloader_toolgun_screen() active=true callbacks.nativeloader_toolgun_screen()
     scenario="normal" draw()
@@ -191,5 +214,19 @@ else
     nowWidth,nowHeight=1920,1080 draw()
     x, y = expected(1920, 1080)
     assert(#polys==256 and math.abs(polys[129][1].x-x)<0.001 and math.abs(polys[129][1].y-y)<0.001,"Output resize was not respected")
+    -- One mesh a frame, and the texture set once.
+    assert(calls.draws==2 and calls.private_texture==1,"A frame's draws: "..calls.draws/2 ..", texture set "..calls.private_texture)
+    -- A second view of the same frame that gives up halfway leaves the first one's capture as it is.
+    frame=frame+1 polys={}
+    hooks.PostDrawViewModel(model,player,weapon)
+    local pose=model.GetBoneMatrix
+    model.GetBoneMatrix=function() return nil end
+    hooks.PostDrawViewModel(model,player,weapon)
+    model.GetBoneMatrix=pose
+    hooks.HUDPaint()
+    assert(#polys==128 and math.abs(polys[1][1].x-x)<0.001,"A capture that gave up took the frame's screen away")
+    -- A material that was reloaded has its first texture again: it gets the screen's back.
+    currentMaterial.Reload() frame=frame+1 draw()
+    assert(calls.private_texture==2 and warnings==0,"The screen stayed blank after its material was reloaded")
 end
 print("PASS "..name)

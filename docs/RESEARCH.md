@@ -15869,3 +15869,296 @@ Measured in the PoC (public build 27128702) and over 107 motions built in the us
   underside of the hips 2.95, the back 3.4, the pelvis' back 4.6, a hand is 1.6 thick.
 - **While a dancer kneels** (a knee under 3 units), the lowest point of its feet is 1.2 units or more in the floor in a
   quarter of the frames and 6.7 or more in a tenth, before any correction (18 dances).
+
+## What frames, spawns and memory cost: the performance round "turbo" (2026-12-23, Claude; ADRs [0513](decisions/0513-what-the-texture-tracker-costs-a-repeated-draw.md) to [0527](decisions/0527-options-compiled-into-the-path-tracing-shaders.md), [report](handover/turbo-report.md))
+
+Measured on one computer (Ryzen 9 9950X3D, 64 GB of memory, RTX 5090, PCIe 5.0 x8), most of the time beside other games
+and builds. Session names are those of the round's lab. "Offline" means outside the game.
+
+### Lua and its collector
+
+- **LuaJIT 2.1.0-beta3 stores into an open upvalue without telling the collector** (its issue 1085), and never checks
+  again whether the upvalue is still open (IR `UREFO` 61, `USTORE` 75, `OBAR` 88). A function compiled while the owner of
+  a local still runs, for example while its file is loading, leaves that local pointing at freed objects later. The hot
+  counters are 64 cells shared by all code, so one call can be the one that is compiled: 88 of 4,000 loads of one of our
+  files were left with such a store ([ADR 0521](decisions/0521-code-compiled-while-loading-is-thrown-away-once.md)). In
+  `lua_shared.dll` (x64) `global_State` is at `L+0x10`, the collector's state byte at `g+0x31`, the root list at `g+0x38`,
+  the trace array at `g+0x418`; a string's length is at `+0x10`.
+- **LuaJIT keeps what it compiled a call of.** A trace holds the function it was recorded in and the functions it calls as
+  constants, so each stays, with all its upvalues, until the traces are flushed. Tables in upvalues are not held that way.
+  A function made for one piece of work and called every tick therefore keeps its data for the rest of the map: 110 MB for
+  each built dance. Check: the live heap before and after `jit.flush()`.
+- **GMod's LuaJIT (64-bit collector references) ignores `__pairs` and `__len` on tables**, so no metatable makes `pairs`
+  over a compact object return the full content. `newproxy` faults in a Lua state made with `luaL_newstate` outside the
+  game.
+- **Each collection ends with one step that cannot be divided.** It goes through every userdata, dead ones included: 5.2
+  ms over the median frame in the middle of 121 collections, 42 at worst (`lua-base1`). `newproxy(true)` with a `__gc`
+  tells when a collection has ended, whoever made its last step.
+- **`debug.getinfo` makes a table of 448 bytes at each call.** `setfenv(level, getfenv(level))` returns the function at
+  that level and makes nothing; the result must go into a local first (returned at once it is a tail call, and the level
+  is another), and a native caller raises an error.
+- **Lua memory:** a decoded character manifest 189 KB on average (of 98.8 MB for 535 characters 66.6 are bones, 18.8
+  materials, 8.9 expressions), a decoded `rig.json` 300 to 350 KB, a normalized motion key about 250 bytes; a built dance
+  of 6,305 frames with 52 bones and 24 expressions 74.2 MB as nested tables and 22.1 MB as one list a frame of the exact
+  size.
+- **`util.TableToJSON`** writes whole numbers exactly up to at least 2^31, and is a unit off in the 17th digit of some
+  doubles. `util.JSONToTable` is not exact in the last bits either. It is RapidJSON's fast method (`client.dll`, 0x3d3cd0
+  in the public build 27128702): the digits are gathered as a whole number up to 2^53, then as a double up to 17 digits,
+  and the result is multiplied or divided by a power of ten. Of the 1,062,291 numbers with a fraction in 535 manifests and
+  27 carriers 111,364 differ from an exact decoder's, by one unit in the last place (50 by two). None is another 32-bit
+  float, 32 print differently in 14 digits (worked out outside the game; it agrees with both numbers the game showed in
+  `load-t4`, where none of 1,097 files compared equal).
+- **One call from Lua**, the fastest of thirty batches, in microseconds: a field of an entity 0.15, `GetTable` 0.13,
+  `GetNW2String` 0.23 on the client and 0.17 on the server, `GetFlexWeight` 0.06 to 0.09, `ManipulateBoneAngles` and
+  `ManipulateBonePosition` 0.65 each.
+- **After a long frame the server runs all the ticks it missed in the next one**, up to 48 after a map's load. Work with a
+  budget for each tick makes a slow computer slower with every frame; a budget has to be a share of real time.
+- A client's `ENT:Think` runs in every frame, whatever `NextThink` says. `Entity:SetNWVarProxy` calls back on the client
+  in the frame in which the new value can be read, and its `old` argument already holds the new value;
+  `EntityNetworkedVarChanged` told the client of 31 of 31 changes before its next frame. `fps_max` is blocked for Lua.
+
+### Files, and what an antivirus looks at
+
+- **`file.Size` and `file.Exists` open the file.** An antivirus looks at a file at its first opening: 4.7 ms in the middle
+  of 200 archives, up to 14 ms on a busy computer. The second opening takes 0.015 ms, `file.Size` for a file the game had
+  open before 0.06 ms, the attributes alone 0.004 ms. `file.Time` does not open the file.
+- `addons/remixbinary/lua/autorun/cl_rtx.lua` follows the free memory at a map's start: 1.0 to 1.8 s with 26 GiB free,
+  nearly all of it in `require` of the fixes' module, 14.3 s with 4.8 GiB free and 34 s with 1.1.
+
+### What waits for the game's render thread
+
+- **Whatever makes a material, a texture or a model takes the material system's lock** (`Material`, `CreateMaterial`,
+  `Entity:GetMaterials`, `SetModel`, `ITexture::Download` for something the game does not have yet), and
+  `CMaterialSystem::Lock` waits until the queued render job is done: up to 15 to 20 ms from Think, a tick or a timer,
+  however little the call itself does. In `PostRender` the game waits there anyway, and after one wait the next calls are
+  free until the frame is handed over. For something known nothing waits: `Material()` 0.08 to 0.2 ms,
+  `Entity:GetMaterials()` 0.02 ms.
+- **What waits and what is work** (`lua-w7`, machine at 100 %, in Think and at the end of a frame): `CreateMaterial` 8.8
+  and 2.7 ms, `GetRenderTargetEx` 6.8 and 2.4, `ClientsideModel` of a new model 6.5 and 3.4. `Material()` with a new
+  texture of 1.4 MB takes about 11 ms in either place, a second material with the same texture 0.3 ms after it. On a
+  calmer machine (`lua-w8`) 260 first uses at the end of frames took 1.1 to 1.8 ms each in the middle and 10 to 48 at
+  worst; a file that is there is found in 0.17 ms, one that is not in 0.75. `IMesh:BuildFromTriangles` copies its vertices
+  one by one, 0.65 microseconds each: 12 ms for a pile of glass with 18,000. It does not wait.
+- **A 4096 x 4096 RGBA8888 file costs the game 90 to 120 ms** on its own thread: reading 32 %, turning the bytes 27 %,
+  copying 23 %, Direct3D 6 %. `CTexture` works its size out at its first write only: before that it is 0 x 0.
+- **The first character of a map** costs the server 32 ms in `PrecacheModel` for the shared citizen animations; the next
+  one 3.5 ms. The first use of the box model that stands for a character costs the client 48 to 74 ms.
+- **The material fixer loads 1,251 materials at each map's start** (1.57 s on a busy machine), changes 602 (`Spritecard`,
+  whose `$addself` is always known) and leaves 649 alone. The texture tracker refreshes its hashes in the first
+  `GetMaterialHashRevision()` of each second, about 1.4 ms on gm_construct.
+- **Listing a map again:** 25 to 30 ms for the 17,048 surfaces of modern_house, 2 to 4 ms for 4,932 leafs, 1.2 ms for 11
+  displacements (`lua-lm1`, busy machine).
+- **A light helper costs about 4 microseconds of frame**, not the 27 to 35 of R28 (`lua-lm1`: 1,032 lights, 8.6 ms with
+  every helper and 6.5 without any, 1280 pixels wide).
+- **In engine.dll (public build, 2026-12-23)** `IVModelRender::SetupLighting` (slot 21) is the light cache's query with
+  flags 7, `SetAmbientLightCube`, `BindLocalCubemap` with the texture the query returns, and `SetLight` for as many lights
+  as the hardware configuration's slot 24 says. `IEngineTool::GetLightingConditions` (slot 77) is the same query, giving
+  the ambient cube and the lights but not the cubemap.
+- **Each frame the engine sets up a carrier's bones twice**: when the Hotloader asks in `PreRender`, and once more after
+  it (0.05 ms for a character).
+- **Lights:** `VEngineEffects001` entry 6 (`CL_GetActiveDLights`, 32 lights of 72 bytes) and `VEngineClient015` entry 44
+  (`LightStyleValue`) are the same in `engine.dll` of the public build and of the x86-64 branch's. `dlight_t::die` is a
+  float in one SDK and a double in the other; position and radius lie in front of it.
+- **`surface.DrawPoly` of a quad does not give the pixels of its two triangles** (60 of 138,000 apart, by up to 240); a
+  mesh of the triangles does. `mesh.Begin(MATERIAL_LINES)` with the coordinates of `surface.DrawLine` lies one pixel up
+  and to the left of it; with the unrounded coordinates plus half a pixel it is the same line to the pixel.
+- **An opaque picture's unused byte.** When the game loads an RGBA picture without transparency, it does not write the
+  fourth byte of each pixel. For pictures of 512 x 512 and larger it was 0 in all 107 compared, for one of 512 x 256 and
+  one of 300 x 300 it varied from load to load (`load-feed4`; probably because small blocks of memory are used again and
+  large ones come empty from Windows). The renderer hashes that byte with the others, so the hash of a small opaque
+  picture may not be stable, and with it the PBR that is found by the hash. 151 of 535 characters have such a picture (195
+  of 5,693); no hash of one was compared.
+- **`ITexture` and the shader device.** `CreateProceduralTexture` fills the texture at once, with the error pattern when
+  it has no regenerator, unless `IShaderDevice::IsUsingGraphics` says no. Without `TEXTUREFLAGS_SINGLECOPY` it has six
+  copies. `ITexture::SwapContents` swaps everything but the name. A write with a rectangle writes the matching rows of
+  every level, and scales the rectangle itself when `mat_picmip` makes the texture smaller. The device comes from
+  `IMaterialSystem::QueryInterface("ShaderDevice001")` and is an object of the class `CShaderAPIDx8`; the factory that
+  `shaderapidx9.dll` exports does not give it.
+- **gm_construct's third second** has one frame of 0.8 to 1.1 s in three sessions with the user's remaster of the map: its
+  own Lua reads the meshes of 156 models at once (`cl_skybox.lua:78`, called from `cl_main.lua:427`). Not in this
+  repository.
+
+### Material parameters, the shader list and the texture tracker's hooks ([ADR 0513](decisions/0513-what-the-texture-tracker-costs-a-repeated-draw.md))
+
+Read from `materialsystem.dll` of the public build of 2026-12-23 and of the x86-64 branch's copy; both agree unless said.
+
+- **How a material's parameter list is made.** `CMaterial` keeps the shader at `+0x20`, the name and group symbols at
+  `+0x28` and `+0x2A` (written in the constructor only), a reference count at `+0x2C`, flags at `+0x30` (bit 1 precached,
+  bit 2 parameters precached), the number of parameters at `+0x32` (one byte) and the array at `+0x38`. The array is only
+  replaced as a whole: when the material is unloaded, loaded, given another shader or the error shader. The parser fills
+  the first `IShader::GetNumParams()` places with the shader's own parameters in `GetParamName` order, then appends what
+  the file adds. Names are compared without case; a repeated one is dropped with "Variable ... is multiply defined in
+  material".
+- **`IMaterialVar::GetNameAsSymbol` is a plain read; `GetName`, `IMaterial::GetName` and `GetTextureGroupName` take the
+  lock of the symbol table.** For a name no material has, comparing by text costs one lock for each of the material's 100
+  to 120 parameters.
+- **`IMaterial::GetShaderName`** first calls the parameter precache, which returns at once for a material that is set up,
+  then the shader's `GetName`, a constant. A part of a material page (`CMaterialSubRect`) has a precached flag of its own
+  (`+0x34`), but `ShaderParamCount`, `GetShaderParams` and `GetShaderName` are the page's.
+- **`IMaterialSystem::ShaderCount` and `GetShaders`** are entries 50 and 51 of the public build's table and 54 and 55 of
+  the x86-64 build's, whose `IAppSystem` has four more functions. Both SDKs the fixes are built with match.
+- **What the tracker's hooks see on gm_csgoagency** (counters, one session): about 4.5 binds for each texture set on stage
+  0, 70 % of them the same material name as before; 98 % of the textures on stage 1 belong to materials without
+  `$basetexture2` (lightmaps); the short path settled 98.7 % of the stage-0 textures.
+- **An unchanged `SetTextureStageState` or `SetSamplerState` in the renderer** returns after the device lock and one
+  comparison. `GetSamplerState` takes the same lock, so asking before setting saves nothing.
+
+### Imported characters
+
+- **What the parser holds:** of one 131,000-vertex character nanoem keeps 65 MB after loading, a heap object of about 280
+  bytes for each vertex and of about 72 for each offset of an expression (570,000 of them in that character).
+- **Bullet 3.25 makes two pools for every world**, 4,096 contact manifolds of 896 bytes and 4,096 pair algorithms, about 5
+  MB together, all of it written by the constructor of `btPoolAllocator`. A manifold is taken for every pair of bodies
+  whose boxes overlap. Of 178 imported characters in motion: pairs median 768, 90 % below 2,219, most 4,326; bodies median
+  277, most 1,010; joints median 391, most 1,268.
+- **A character's pictures:** 131 MB in the middle of 535 characters and 475 MB at the 90th percentile; 9 pictures, 5 of
+  them 2048 x 2048 or larger.
+- **Every material has `$alphatest 1`**, and every part was written into a ring of three vertex buffers in world space
+  under an identity transform. Of one character's 95,501 triangles 490 were opaque geometry.
+- **How much of a character is opaque**, over five characters with 469,830 drawn triangles and their real mip chains: 98.5
+  % at the finest mip level, 85 % at all levels down to 8 x 8, 79 % in draws that are opaque as a whole at all levels.
+- **Draws of 19 characters with 739 visible parts:** 283 when parts that look alike share one, with cut-out triangles
+  apart; 416 when no expression may ever part them.
+- **To compare pictures of a character:** `host_timescale 0.0001` does not hold it still, it goes on swaying slowly.
+  `ent.MMDPresentationStopped = "..."` with its physics paused does, and it is still drawn. The weather must be clear:
+  with "partly cloudy" the clouds pass in front of the sun and change the light of the whole scene.
+- **The physics repeats, what is displayed does not:** 200 of 200 runs of 90 steps are the same to the bit, but hair and
+  clothing are shown with the measured lag of the physics.
+
+### The renderer
+
+- **Copying 4.73 MB in 70 buffers from host memory to the card:** graphics queue 0.296 ms, the same with a barrier after
+  each 0.376, one command with 70 regions 0.296, transfer queue 0.228, one processor thread writing into mapped video
+  memory 0.211 (offline). A semaphore wait also covers every later submission of the same queue, so the copies of one
+  command list are finished for the lists after it.
+- **Structures built for trace speed** (offline replay of dumped scenes: camera rays, three diffuse bounces, two shadow
+  rays): a top-level structure traces 9.4 % faster on gm_construct and 1.7 % on gm_csgoagency, for 0.003 ms more build
+  time. A static merged one adds 3 to 5 % on gm_construct and nothing on gm_csgoagency; cut into parts of 65,536 triangles
+  it costs 30 % there, because the parts of an indoor map overlap; one structure per mesh doubles the time. In the game
+  the static one brought 0.09 ms of 11.5.
+- **Rebuilding a character's structure in every frame** instead of refitting it costs 0.35 ms (fast build) or 0.53 ms
+  (fast trace) and gains nothing. Compacting the merged structures would save 10 MB of 25 on gm_csgoagency and 2 MB on
+  gm_construct.
+- **Opacity micromaps:** `vkGetMicromapBuildSizesEXT` asks for about 128 KB for any micromap, whatever it holds. Special
+  indices cost nothing and are not counted in `pUsageCounts`. A structure with a micromap cannot be updated
+  (`AccelManager::validateUpdateMode`), so a moving mesh with one is built anew in every frame: 0.4 ms for five draws with
+  12,000 triangles. The curve of the small triangles is hierarchical: number i of level L holds 4i to 4i+3 of level L+1,
+  so a coarser bake decides the same or leaves more open.
+- **What rays read:** primary rays the opacity with `SampleGrad` and the ray's cone, so from a distance a coarser mip
+  level; shadow rays the finest. A micromap made from the finest level therefore differs from the shader at cut-out edges,
+  for characters by 0.02 to 0.03 % of the surface at level 3 and 0.1 to 0.15 % at level 4.
+- **Matching objects** (`DrawCallTracker::findOrCreateReplacementInstance`): the second level goes by mesh, material,
+  source buffer and place. The place came from `SpatialMap::move()`, which kept the old centre when only the vertices
+  moved and not the transform.
+- **`SceneManager::processGeometryInfo` copies vertices only when positions, indices, bones or the vertex shader
+  changed.** Texture coordinates that change alone are not copied, but the new hash is taken over.
+- **A mesh without a micromap is updated in place**, so last frame's scene already holds this frame's shape. Shadow rays
+  that the reuse of light samples sends there hit the mesh itself, and it gets too bright: 1.5 of 255 for a skinned mesh
+  against a picture without reuse, -0.3 with a micromap. With ray reconstruction there is no last scene and no difference.
+  The published renderer does the same.
+- **Code that never runs costs time on the card** (the driver's own pipeline statistics). The primary rays' shader with
+  all options open: 932 KB of code, 9,216 bytes of spill space for each thread, 15.6 s to compile. With the options'
+  values as constants: 400 KB, 512 bytes, 5.3 s. Direct light needs 168 registers instead of 244, NEE 128 instead of 167,
+  the composite 0.64 instead of 1.8 MB of code.
+- **The compiler does not move a surface's own terms out of a loop over lights.** RTXDI derived the tangent frame of the
+  shading normal anew for each of 32 candidates; derived once, the pass takes 0.620 instead of 0.667 ms with the same
+  output (`gpu-fin2`).
+- **The time of a pass that overlaps with another is not its cost.** The Enhanced sky's cloud pass shows 0.25 ms beside
+  RTXDI's first samples and takes 0.017 ms alone with the same inputs.
+- **RTXDI's temporal pass is not repeatable:** the same shader with the same inputs gives other reprojection confidences
+  in 0.1 to 0.6 % of the pixels, because it reads and writes that image in place.
+- **The primary ray misses decals that the decal pass finds:** 11 to 55 pixels a frame at decal edges, about 2,000 on
+  gm_construct in rain beside the lake.
+- **gm_construct is 46,000 triangles in the ray tracing data, one imported character 360,000.** The map's groups stay as
+  they are for hundreds of frames; the character's are refitted every frame from the tree of their first build
+  (`rtx.logMergedBlasStats`).
+- **The night sky image** is read between about 19:13 and 19:16 of the sky's clock, with the Sun 2 degrees up, and can be
+  seen from 1.1 degrees below the horizon.
+- **A pass timer repeats to a microsecond within one launch but differs by 4 to 8 % between launches.** DLSS, which nobody
+  here changes, took 2.43, 2.37 and 2.06 ms in three quiet ones. Compare inside one launch, or with DLSS as the yardstick.
+  Two equal sides of one launch differ by up to 0.02 ms in the median frame and 0.16 ms in the 10th percentile.
+- **`ShowCursor` costs about 15 microseconds a call**; the renderer called it every frame, and its counter grew each time.
+  The package's defaults ignore all three kinds of Direct3D 9 game lights (`rtx.ignoreGame*Lights`), yet each model draw
+  still sent and converted them. The draw queue (6,144 entries) was never full in any traced window.
+- **The transfer queue** was used for buffers only. DXVK's Direct3D 11 front end has filled images there for years
+  (`DxvkContext::uploadImage`: copy, release barrier on the transfer queue, acquire barrier on the graphics queue). Both
+  halves must name the same layouts, so the image's info needs its final layout before the barriers are made;
+  `allocDeviceImage` leaves it UNDEFINED.
+- **No pipeline is compiled at a spawn;** the last one is compiled in the map's first seconds (17 on the command thread,
+  52 ms in all). Ray portals are the exception: `includePortals` turns on with the first active portal, but the variant is
+  made ahead only if `rtx.rayPortalModelTextureHashes` is set, so the first portal made through the Remix API compiles one
+  on demand.
+
+### What the first frame of a new character cost (`stream-diag1`, the published renderer with a recorder, 1920x1080, busy machine)
+
+Four characters with 264 to 528 MB of replacement textures each; longest frame 295 to 927 ms.
+
+- Command thread: the DDS files read one after the other, 165 to 725 ms, 0.6 to 1.7 ms per MB. Of 350 samples of such a
+  frame 125 were in the opening of the files, because an antivirus looks at each at its first opening, and 127 in copying.
+  `vkAllocateMemory` for 320 MB: 14 ms.
+- The game's thread: the hash of the game's own textures (XXH64 over every top level), about 35 ms for 480 MB. The first
+  lock of a 64 MB level: 6.8 to 8 ms, nearly all of it the first touch of new memory. Several threads are no faster:
+  medians of 3.8 and 6.1 ms against 3.6 and 3.7 with one (outside the game, builds that differ in nothing else).
+- The card: the copies of the game's textures into their images 25 to 54 ms, of the replacements 14 to 31 ms, both in that
+  frame's commands. The next two frames were long too (73 and 76 ms): Reflex paces them after the long one.
+- **The head start is there:** the game fills a character's textures 1 to 4 s before the first draw.
+- Every frame after it: the streaming pass walked all 44,627 textures the packs name, 44,511 of them idle: 0.48 ms in the
+  middle, 2.2 at most.
+
+### Memory
+
+- **Private bytes of a Remix process contain its video memory** (mapped into the process write-combined), its
+  card-readable system memory and its heaps. Subtract `gpu_local_usage_bytes` and `gpu_nonlocal_usage_bytes` in
+  `memory.csv` to get the heaps.
+- **LZ4 of `usd_tf.dll`** (`pxr::TfFastCompression`) on 909 MB of characters' textures in blocks of 128 KB: 17.9 % of the
+  size, 1.22 GB/s to pack; to unpack 5.0, 8.1, 10.5, 11.8 and 13.1 GB/s with 1, 2, 4, 6 and 8 threads (busy computer).
+- **What the driver takes for memory**, in milliseconds (RTX 5090, driver 616):
+
+  | | 16 MB | 32 MB | 64 MB | 128 MB | 256 MB | 320 MB |
+  |---|---|---|---|---|---|---|
+  | video memory: allocate / free | 0.31 / 0.62 | 0.39 / 0.89 | 0.53 / 1.42 | 0.94 / 2.13 | 1.5 / 4.1 | 1.98 / 5.1 |
+  | host cached: allocate / free | 0.85 / 0.61 | 1.6 / 0.82 | 3.1 / 2.2 | 4.2 / 2.7 | 1.2 / 35 (66 at worst) | 1.9 / 45 |
+
+- **`nvoglv64.dll` reserves one block of 1 GB in the process** and had 829 to 1,022 MB of it committed in four games.
+- **A character that comes back costs frames of 80 and 63 ms with every texture still on the card** (`mem-return1`, quiet
+  machine), so they are not the upload. With the round's Lua and natives ten returns had a longest frame of 16.5 to 19.4
+  ms (`load-end2`, 1920x1080, busy computer): it was the spawn's own work on the game's thread. The process heap grows by
+  about 150 MB with each new character; the owners were not found.
+
+### Measuring
+
+- **A second game that makes its Direct3D 9 device causes others on the same desktop to load all textures and models
+  again:** a hitch and a memory peak that are not theirs. Look at the start time of a neighbour before explaining such a
+  frame.
+- **The driver keeps compiled Vulkan pipelines in `%LOCALAPPDATA%\NVIDIA\GLCache`,** at most 1 GiB in all on this
+  computer. Many builds push each other's entries out, and the next start compiles again.
+- **`VirtualQuery` looks at a region's pages one by one:** 8.1 microseconds for an address in engine.dll (a region of
+  3,672 KB), 1.6 for materialsystem.dll. `QueryWorkingSetEx` takes 0.40 for one page and 0.50 for five.
+- **A sampler that suspends threads inflates their time without a core:** 0.15 ms per sample with the Python one, 0.04 ms
+  with a C++ one.
+- **The fork's device tests** end with 0xC0000005 when NRD and DLSS are not beside the executable (the twenty of the
+  section on the radiance cache above). Run beside the runtime's DLLs they end with 0.
+- **The Khronos validation layer without the Vulkan SDK:** Steam ships a signed copy
+  (`<Steam>\bin\cef\cef.win64\VkLayer_khronos_validation.dll`). A manifest of one's own that points to it,
+  `VK_LAYER_PATH`, `VK_LAYER_SETTINGS_PATH` and `DXVK_ENABLE_VALIDATION_LAYERS=1` are enough; its messages come in
+  `remix-dxvk.log`. Shader checks must be off (`check_shaders = false`), and Reflex too (`rtx.isReflexEnabled = False`;
+  `rtx.reflexMode = 0` is not enough): the layer never sees that the driver signals Reflex's semaphore, and every wait
+  takes ten seconds.
+- **Two traps of that layer.** It shows each message six times only (`duplicate_message_limit`): raise that before
+  comparing two builds, or new messages of a known kind stay hidden. And it does not follow the wait for a fence of the
+  graphics queue to copies on the transfer queue that the same frame waited for, so it reports WRITE_AFTER_WRITE when
+  vertex memory is used again there. `batch_tag` in the message tells the age of the earlier write: no fault while it is
+  older than the frames in flight.
+- **What the layer finds in the published renderer,** none of it seen on an NVIDIA card. In every frame the last blit
+  reads the image "final output" after a compute shader wrote it, without a barrier that makes the write visible to a
+  transfer: `createImageResource` (`rtx_resources.cpp:108`) names neither the transfer stage nor transfer reads. On an AMD
+  card that could show as stale tiles. At start two fills of an "NRC buffer" and two clears of "shadow terminator fix"
+  follow each other without a barrier, and at exit 68 buffers are still alive.
+- **Slang looks for an include beside the including file first.** A folder with changed shaders must hold the files that
+  include them, too.
+- **Windows Defender took a freshly compiled test for a virus** (`cache_walks_test.exe` of `test_lua_safety`) in two of
+  five runs. A repeat passed.
+- **Random Direct3D 9 draws can lose the device**, with alpha blending and alpha tests in the path traced scene: the
+  published renderer in 2 of 2 runs, the new one in 2 of 5, none of 17 runs with an opaque scene. Other jobs used the
+  machine, so this is inconclusive and the cause is not known.
+- `windows.h` takes the names near, far and small: a test that includes it cannot use them for variables.

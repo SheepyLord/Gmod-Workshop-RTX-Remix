@@ -139,6 +139,7 @@ end
 
 -- Render all markers
 function MapMarker:RenderMarkers()
+    if next(self.Markers) == nil then return end
     -- Always render markers, regardless of debug setting
     cam.Start3D()
     for name, data in pairs(self.Markers) do
@@ -148,6 +149,7 @@ function MapMarker:RenderMarkers()
 end
 
 -- Render a specific mesh
+local transform -- filled again for every marker: cam.PushModelMatrix copies it
 function MapMarker:RenderMesh(id, pos, ang, color)
     local meshData = self:GenerateMesh(id)
     if not meshData or not meshData.imesh then return end
@@ -166,11 +168,12 @@ function MapMarker:RenderMesh(id, pos, ang, color)
     render.SetMaterial(self.Config.DebugMaterial)
     
     -- Set up transform matrix
-    local matrix = Matrix()
-    matrix:Translate(pos)
-    matrix:Rotate(ang)
+    transform = transform or Matrix()
+    transform:Identity()
+    transform:Translate(pos)
+    transform:Rotate(ang)
     
-    cam.PushModelMatrix(matrix)
+    cam.PushModelMatrix(transform)
     
     -- Draw the pre-built
     meshData.imesh:Draw()

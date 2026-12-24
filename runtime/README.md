@@ -5,6 +5,67 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The performance round "turbo" (0154-0162)
+
+The user's request of 2026-12-23: more frames, fewer stops, less memory, the same picture
+([report](../docs/handover/turbo-report.md)). One patch per topic, on the fork's `claude/main-0162` after 0153's
+`6665f3b57`; the head of each patch lists the commits it holds.
+
+- [**0154**](patches/0154-Do-the-work-for-a-repeated-draw-and-its-textures-onc.patch) (`752b354c7`), from Codex's study
+  ([ADR 0526](../docs/decisions/0526-the-frames-threads-and-a-draws-preparation.md)): the geometry cache lets go of
+  superseded entries at the next draw, published hashes and bounds are read without jobs, a rewritten managed vertex
+  buffer has its raster copy only when a raster draw needs it (`D3D9CommonBuffer::deferVertexUpload`), DDS levels go
+  straight into staging memory with one copy a mip chain, small mapped pools start at 16 MiB, and the lens flare is
+  metered once for four tiles.
+- [**0155**](patches/0155-Prepare-a-draw-without-locks-and-keep-a-frame-s-thre.patch) (`22480899d`,
+  [ADR 0526](../docs/decisions/0526-the-frames-threads-and-a-draws-preparation.md)): `d3d9_geometry_job.h` (hashes and
+  bounds in one pass), `rtx_draw_hash_options.h`, `rtx_frame_hash_counter.h`, `rtx_replacement_owner_cache.h`,
+  `util_frame_thread.h` (thread priorities and frame generation's pacer); a waiting thread runs queued tasks, idle workers
+  poll for 100 microseconds (`kWorkerSpinWindow`), a task's result is the last write to its slot.
+- [**0156**](patches/0156-Copy-vertices-and-indices-on-the-transfer-queue.patch) (`58207b60b`) and
+  [**0160**](patches/0160-Restore-a-merged-BLAS-only-while-its-instances-hold-.patch) (`219d5d5aa`,
+  [ADR 0525](../docs/decisions/0525-mesh-uploads-on-the-transfer-queue.md)): `DxvkContext::copyMappedBufferAsync`, and an
+  instance that holds the name of its merged bucket. `test_async_copy` runs on the machine's own device.
+- [**0157**](patches/0157-Pack-idle-copies-of-game-textures-and-lay-memory-out.patch) (`8efa82d28`,
+  [ADR 0522](../docs/decisions/0522-idle-copies-of-game-textures-are-packed.md),
+  [ADR 0518](../docs/decisions/0518-memory-lies-by-how-long-it-stays.md)): `d3d9_packed_copy.h`, `d3d9_texture_packer.*`,
+  `d3d9_spare_blocks.h`, `rtx_fork_memory_reclaim.h`; `DxvkCommandList::addHostWork`, work on host memory that has to be
+  done before a list goes to the card; `rtx.profiler.memory.requestSnapshot` says what lies in each chunk.
+- [**0158**](patches/0158-Keep-a-moving-character-s-history-and-size-opacity-m.patch) (`1ea2b33ea`,
+  [ADR 0523](../docs/decisions/0523-moving-characters-keep-their-history-and-micromaps-are-sized-per-triangle.md)):
+  `rtx_rotating_object_match.h`, `rtx_source_buffer_history.h`, `rtx_omm_triangle_layout.h`, `omm_triangle_scan.h` and the
+  bake shader.
+- [**0159**](patches/0159-Load-a-new-object-s-textures-before-its-first-draw-w.patch) (`97d8a9f12`,
+  [ADR 0524](../docs/decisions/0524-a-new-objects-textures-are-loaded-before-its-first-draw.md)): `d3d9_written_rows.h`,
+  `d3d9_early_hash.*`, `d3d9_early_image.*`, `rtx_texture_transfer.*`, `rtx_texture_prefetch.h`, `util_run_together.h`.
+  `rtx.texturemanager.useTransferQueue` off (`DXVK_TEXTURES_TRANSFER_QUEUE=0`) keeps every texture off the transfer queue,
+  the night sky's too.
+- [**0161**](patches/0161-Compile-the-current-options-into-the-path-tracing-sh.patch) (`bac838ff7`,
+  [ADR 0527](../docs/decisions/0527-options-compiled-into-the-path-tracing-shaders.md)): `rtx_fork_shader_options.*`,
+  `rtx_fork_baked_shaders.*`, `rtx_fork_pass_overlap.h`, the fork's `documentation/CompiledOptions.md`, and a timer of
+  every labelled pass. It changes shaders, so the first start with it compiles them anew.
+- [**0162**](patches/0162-Read-the-night-sky-image-on-a-thread-of-its-own-as-t.patch) (`bf8668617`,
+  [ADR 0524](../docs/decisions/0524-a-new-objects-textures-are-loaded-before-its-first-draw.md)):
+  `rtx_fork_background_read.h`, one read at a time on a thread of its own, which can be dropped; `rtx_atmosphere.*` takes
+  a finished layer of the night sky image over. `test_background_read` runs a day, a dusk, a jump of the clock, a dropped
+  and a failed read and the end of the owner without a graphics card.
+
+**New rows in `RtxOptions.md`**, each in the patch that brings the option: `d3d9.managedTextureIdleKeepMiB` (0),
+`d3d9.packManagedHostCopySeconds` (20 for GMod), `rtx.raiseFrameThreads`, `rtx.uploadGeometryAsync`,
+`rtx.trackRotatingVertexBuffers`, `rtx.opacityMicromap.building.perTriangleLevels`, `rtx.bakeShaderOptions`,
+`rtx.atmosphere.starMapReadInBackground` and the four of `rtx.texturemanager` (`useTransferQueue`, `hashBeforeFirstDraw`,
+`prefetchReplacements`, `uploadBeforeFirstDraw`), all True; `rtx.opacityMicromap.building.texelsPerMicroTriangle` (1),
+`rtx.opacityMicromap.bindToChangingGeometry` (False), and for tests `rtx.overlapPasses` (all bits) and
+`rtx.profiler.gpu.window` (0). `dxvk.memoryByLifetime` (True) and the chunk sizes are DXVK's own launch options, which
+that list does not hold.
+
+`docs/fork-touchpoints.md` describes each part for the next merge with upstream. The gate test holds the options, the
+rules a merge must not lose and the three ideas that lost pixels:
+[`test_runtime_turbo.py`](../tools/tests/test_runtime_turbo.py.md).
+
+**The packaged runtime** has 0001-0145 and 0147-0162, built by `build_runtime.ps1` from the fork's `bf8668617`:
+**`d3d9.dll` 542,561,280 bytes, SHA-256 `61d46947c6fbfeb0063a58b0eb96a4ad07910f042c3ac4b6406f3addd3284204`**.
+
 ## The radiance cache over camera cuts, and its memory (0153)
 
 Found while the memory of long test games was measured on 2026-12-22

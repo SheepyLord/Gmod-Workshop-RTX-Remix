@@ -45,6 +45,8 @@ struct Shared {
     btVector3 gravity{0, 0, -15.24f};           // m/s2 (GMod's 600 in/s2)
 };
 Shared& shared();
+// Reads a map (collectMap's bytes) and builds its tree on a worker; mapState, 1 when this is called, says 2 or 3 at its end.
+void prepareMap(std::vector<uint8_t> bytes);
 // What the hands cost the frames since it was last read (PrepareFrame adds to it; HandsFrameStats reads it).
 struct FrameCost { std::atomic<int64_t> stepNs{0}, evaluateNs{0}, steps{0}, evaluations{0}, frames{0}; };
 FrameCost& frameCost();

@@ -16,6 +16,7 @@ luajit tools\tests\hotloader_names_harness.lua packages\model-hotloader\mmd_hotl
 | `label` | A Workshop package's model with a cached translation: `EntryName` gives `岩石`, `Iansan`; `EntryLabel` gives `岩石 (Iansan)` and the original; `Both` the same text |
 | `untranslated` | A name kept as authored, and one still waiting for its translation: the name alone, no original |
 | `english` | An English reader: an ASCII name shows alone and no request is made |
+| `terms` | English names in per-model files are read once, only for eligible non-ASCII rows. Language changes and consent still take effect |
 | `renamed` | A name the player typed stays as typed |
 
 **Arguments:** the `mmd_hotloader` folder (it reads `lua/mmdhl/names.lua` and

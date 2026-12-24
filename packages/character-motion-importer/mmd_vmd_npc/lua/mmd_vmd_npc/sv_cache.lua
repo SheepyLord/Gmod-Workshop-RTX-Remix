@@ -5,6 +5,8 @@ MMDVMDNPC = MMDVMDNPC or {}
 -- serving objects in the OLD shape — and MotionMetadata would then persist
 -- that stale shape into _meta_index.dat under the new schema stamp.
 MMDVMDNPC.Cache = {}
+-- The same without their tracks, for playback (LoadMotionForPlayback).
+MMDVMDNPC.PlaybackMotions = {}
 MMDVMDNPC.FlexAliases = MMDVMDNPC.FlexAliases or nil
 MMDVMDNPC.FlexOverrides = MMDVMDNPC.FlexOverrides or nil
 MMDVMDNPC.FlexOverrideUnassigned = MMDVMDNPC.FlexOverrideUnassigned or "__mmd_vmd_npc_unassigned__"
@@ -37,7 +39,30 @@ local function validate_key(raw, trackName)
     }
 end
 
-local function normalize_track(raw, index)
+-- A track's keys, each checked, in the order of their frames. The writer's are in order already: sorting six thousand of
+-- them again took longer than reading them. pace: called now and then (a load in slices).
+-- A load in slices (MotionForBuild) keeps what it is making here as well, not only on the stack of its coroutine.
+local held
+local function hold(value)
+    if held then held[#held + 1] = value end
+    return value
+end
+
+local function normalize_keys(list, validate, name, pace)
+    local keys, ordered, last = hold({}), true, nil
+    for _, rawKey in ipairs(list) do
+        local key, err = validate(rawKey, name)
+        if not key then return nil, err end
+        if last and key.frame <= last then ordered = false end
+        last = key.frame
+        keys[#keys + 1] = key
+        if pace and #keys % 512 == 0 then pace() end
+    end
+    if not ordered then table.sort(keys, function(a, b) return a.frame < b.frame end) end
+    return keys
+end
+
+local function normalize_track(raw, index, pace)
     if not istable(raw) then return nil, "bad bone track" end
 
     local source = tostring(raw.g or raw.target or raw.source or "")
@@ -46,14 +71,8 @@ local function normalize_track(raw, index)
         return nil, "bone track has no target GMod bone: " .. mmd
     end
 
-    local keys = {}
-    for _, rawKey in ipairs(raw.k or raw.keys or {}) do
-        local key, err = validate_key(rawKey, mmd ~= "" and mmd or source)
-        if not key then return nil, err end
-        keys[#keys + 1] = key
-    end
-
-    table.sort(keys, function(a, b) return a.frame < b.frame end)
+    local keys, err = normalize_keys(raw.k or raw.keys or {}, validate_key, mmd ~= "" and mmd or source, pace)
+    if not keys then return nil, err end
     if #keys <= 0 then
         return nil, "bone track has no keyframes: " .. source
     end
@@ -78,7 +97,7 @@ local function validate_flex_key(raw, trackName)
     }
 end
 
-local function normalize_flex_track(raw, index)
+local function normalize_flex_track(raw, index, pace)
     if not istable(raw) then return nil, "bad flex track" end
 
     local source = tostring(raw.g or raw.target or raw.source or raw.flex or "")
@@ -87,14 +106,8 @@ local function normalize_flex_track(raw, index)
         return nil, "flex track has no target Source flex: " .. mmd
     end
 
-    local keys = {}
-    for _, rawKey in ipairs(raw.k or raw.keys or {}) do
-        local key, err = validate_flex_key(rawKey, mmd ~= "" and mmd or source)
-        if not key then return nil, err end
-        keys[#keys + 1] = key
-    end
-
-    table.sort(keys, function(a, b) return a.frame < b.frame end)
+    local keys, err = normalize_keys(raw.k or raw.keys or {}, validate_flex_key, mmd ~= "" and mmd or source, pace)
+    if not keys then return nil, err end
     if #keys <= 0 then
         return nil, "flex track has no keyframes: " .. source
     end
@@ -601,7 +614,8 @@ local function clamp_meta_string(value, limit)
     return string.sub(value, 1, limit or 256)
 end
 
-local function build_motion_from_parsed(parsed, path, realm, info)
+-- pace: called between two tracks and now and then in one (a load in slices).
+local function build_motion_from_parsed(parsed, path, realm, info, pace)
     if parsed.format ~= EXPECTED_FORMAT then
         return nil, "unsupported motion JSON format: " .. tostring(parsed.format or "missing")
     end
@@ -647,16 +661,18 @@ local function build_motion_from_parsed(parsed, path, realm, info)
         camera = normalize_camera_track(parsed.camera),
     }
     motion.duration = math.max(0, (motion.frameEnd - motion.frameStart) / motion.fps)
+    hold(motion)
 
-    local seenTargets = {}
+    local seenTargets = hold({})
     for index, rawTrack in ipairs(parsed.bones or {}) do
-        local track, err = normalize_track(rawTrack, index)
+        local track, err = normalize_track(rawTrack, index, pace)
         if not track then return nil, err end
         if seenTargets[track.source] then
             return nil, "motion JSON has duplicate target GMod bone: " .. track.source
         end
         seenTargets[track.source] = true
         motion.boneTracks[#motion.boneTracks + 1] = track
+        if pace then pace() end
     end
 
     table.sort(motion.boneTracks, function(a, b)
@@ -664,9 +680,10 @@ local function build_motion_from_parsed(parsed, path, realm, info)
     end)
 
     for index, rawTrack in ipairs(parsed.flexes or parsed.morphs or {}) do
-        local track, err = normalize_flex_track(rawTrack, index)
+        local track, err = normalize_flex_track(rawTrack, index, pace)
         if not track then return nil, err end
         motion.flexTracks[#motion.flexTracks + 1] = track
+        if pace then pace() end
     end
 
     table.sort(motion.flexTracks, function(a, b)
@@ -765,6 +782,84 @@ local function parse_motion_header(info)
     return parsed
 end
 
+-- The same file whole, as util.JSONToTable gives it, but some keys at a time with pace() between them: a dance of three
+-- and a half minutes is 13 MB of text and a freeze of a second in one piece. In the writer's layout a track is an object
+-- with its names and "k", its keys. Keys are lists of numbers, so "],[" is always between two of them and the first "]]"
+-- the end of the last. Any other layout, or not as many tracks as the header counts: nil, and the caller reads the motion
+-- in one piece.
+local MOTION_SLICE_BYTES = 16384
+
+-- The track whose "{" is at `at`, and the place behind its "}".
+local function parse_track(raw, at, pace)
+    local _, keysAt = string.find(raw, '"k":[', at, true)
+    if not keysAt or string.sub(raw, keysAt + 1, keysAt + 1) ~= "[" then return nil end
+    local last = string.find(raw, "]]", keysAt, true)
+    local stop = last and string.find(raw, "}", last, true)
+    if not stop then return nil end
+    -- The object without its keys (`last` is the last key's "]", the one behind it the list's).
+    local track = util.JSONToTable(string.sub(raw, at, keysAt) .. string.sub(raw, last + 1, stop))
+    if not istable(track) or not istable(track.k) then return nil end
+    hold(track)
+    local from, keys = keysAt + 1, track.k
+    while from <= last do
+        local to = last
+        if last - from > MOTION_SLICE_BYTES then
+            to = string.find(raw, "],[", from + MOTION_SLICE_BYTES, true)
+            if not to or to > last then to = last end
+        end
+        local part = util.JSONToTable("[" .. string.sub(raw, from, to) .. "]")
+        if not istable(part) then return nil end
+        for i = 1, #part do keys[#keys + 1] = part[i] end
+        from = to + 2
+        pace()
+    end
+    return track, stop + 1
+end
+
+-- The tracks of the array whose first one starts at `at`, and the place of its "]".
+local function parse_tracks(raw, at, count, pace)
+    local list = hold({})
+    if string.sub(raw, at, at) == "]" then return count == 0 and list or nil, at end
+    while true do
+        local track, after = parse_track(raw, at, pace)
+        if not track then return nil end
+        list[#list + 1] = track
+        local mark = string.sub(raw, after, after)
+        if mark == "]" then return #list == count and list or nil, after end
+        if mark ~= "," or #list >= count then return nil end
+        at = after + 1
+    end
+end
+
+local function parse_motion_in_slices(info, pace)
+    local parsed = hold(parse_motion_header(info) or nil)
+    if not parsed then return nil end
+    pace()
+    local f = file.Open(info.path, "rb", info.realm)
+    if not f then return nil end
+    local parts, left = hold({}), f:Size() or 0
+    while left > 0 do
+        local part = f:Read(math.min(left, 2097152))
+        if not part or part == "" then break end
+        parts[#parts + 1], left = part, left - #part
+        pace()
+    end
+    f:Close()
+    if left > 0 then return nil end
+    local raw = hold(table.concat(parts))
+    for i = #parts, 1, -1 do parts[i] = nil end
+
+    local bonesKey, flexesKey, countKey = '"bones":[', '],"flexes":[', '],"flex_count":'
+    local bonesAt = string.find(raw, bonesKey, 1, true)
+    if not bonesAt then return nil end
+    local bones, flexesAt = parse_tracks(raw, bonesAt + #bonesKey, parsed.bone_count, pace)
+    if not bones or string.sub(raw, flexesAt, flexesAt + #flexesKey - 1) ~= flexesKey then return nil end
+    local flexes, countAt = parse_tracks(raw, flexesAt + #flexesKey, parsed.flex_count, pace)
+    if not flexes or string.sub(raw, countAt, countAt + #countKey - 1) ~= countKey then return nil end
+    parsed.bones, parsed.flexes = bones, flexes
+    return parsed
+end
+
 -- Lightweight persistent header/metadata indexes -----------------------------
 -- Parsing every motion or built-cache JSON in full (each can be several MB of
 -- baked frames) just to read a handful of header fields is what made the first
@@ -852,10 +947,10 @@ function MMDVMDNPC.MotionMetadata(motionID)
     -- same normalization, skipping the multi-MB track arrays entirely. Falls
     -- back to the exact full parse for any file that does not match the
     -- writer's layout. The header-mode motion has stubbed (empty) tracks and
-    -- must NEVER enter MMDVMDNPC.Cache — playback would pose nothing. Known
+    -- must NEVER enter MMDVMDNPC.Cache — a build would pose nothing. Known
     -- trade-off: track-level validation (duplicate targets, bad keyframes)
     -- is skipped here, so such a broken file gets listed and only errors when
-    -- played — LoadMotion still full-parses on every play/build path.
+    -- built — LoadMotion still full-parses on every build path.
     -- A motion already resident in the Cache skips the header I/O: LoadMotion
     -- serves it from memory when fresh, exactly like the old path.
     local motion, headerCounts
@@ -1141,6 +1236,63 @@ function MMDVMDNPC.CachedMotionMetadata(motionID)
     return cached.meta
 end
 
+-- Whole motions in memory: some 90 MB of tables for a dance of three and a half minutes, which only a build and the
+-- debug window use. Two are kept, and none longer than this many seconds after the last build or debug window that needed
+-- it: the next build reads it again while it counts down (the native loader's ADR 0516).
+MMDVMDNPC.MotionCacheMost = 2
+MMDVMDNPC.MotionCacheSeconds = 30
+local MOTION_CACHE_TIMER = "MMDVMDNPCMotionCache"
+
+-- A build that runs or waits needs it, or an open debug window, which asks for a frame at each step of its slider.
+local function motion_needed(id)
+    for _, job in pairs(MMDVMDNPC.BuildJobs or {}) do
+        if job.motionID == id then return true end
+    end
+    for _, queue in pairs(MMDVMDNPC.BuildQueues or {}) do
+        for _, request in ipairs(queue) do
+            if request.motionID == id then return true end
+        end
+    end
+    for ply, last in pairs(MMDVMDNPC.LastDebugFrame or {}) do
+        if IsValid(ply) and MMDVMDNPC.NormalizeMotionID(last.motionID) == id then return true end
+    end
+    return false
+end
+
+local function trim_motions()
+    local now, count, oldest = RealTime(), 0, nil
+    for id, entry in pairs(MMDVMDNPC.Cache) do
+        if motion_needed(id) then entry.used = now end
+        if now - (entry.used or now) >= MMDVMDNPC.MotionCacheSeconds then
+            MMDVMDNPC.Cache[id] = nil
+        else
+            count = count + 1
+            if not oldest or (entry.used or now) < (MMDVMDNPC.Cache[oldest].used or now) then oldest = id end
+        end
+    end
+    if count > MMDVMDNPC.MotionCacheMost then MMDVMDNPC.Cache[oldest] = nil end
+    if count == 0 then timer.Remove(MOTION_CACHE_TIMER) end
+end
+
+local function same_file(entry, info, modified)
+    return entry and entry.modified == modified and entry.path == info.path and entry.realm == info.realm
+end
+
+local function keep_motion(info, modified, motion)
+    motion.id = info.id
+    motion.modified = modified
+    MMDVMDNPC.Cache[info.id] = {
+        modified = modified,
+        path = info.path,
+        realm = info.realm,
+        motion = motion,
+        used = RealTime(),
+    }
+    trim_motions()
+    if not timer.Exists(MOTION_CACHE_TIMER) then timer.Create(MOTION_CACHE_TIMER, 10, 0, trim_motions) end
+    return motion
+end
+
 function MMDVMDNPC.LoadMotion(motionID)
     local info = motion_file_info(motionID)
     if not info then
@@ -1150,25 +1302,178 @@ function MMDVMDNPC.LoadMotion(motionID)
     local id = info.id
     local modified = info.modified or file.Time(info.path, info.realm) or 0
     local cached = MMDVMDNPC.Cache[id]
-    if cached and cached.modified == modified and cached.path == info.path and cached.realm == info.realm then
+    if same_file(cached, info, modified) then
+        cached.used = RealTime()
         return cached.motion
     end
 
     local motion, err = read_motion_file(info)
     if not motion then return nil, err end
+    return keep_motion(info, modified, motion)
+end
 
+-- What a playback needs of a motion: its music, its camera path, its frames' range and its names, everything but the
+-- tracks, which the built animation has replaced. Read from the head and the tail of the file as the details are; a file
+-- laid out differently, and a small one, is read whole.
+function MMDVMDNPC.LoadMotionForPlayback(motionID)
+    local info = motion_file_info(motionID)
+    if not info then
+        return nil, "invalid motion id"
+    end
+
+    local id = info.id
+    local modified = info.modified or file.Time(info.path, info.realm) or 0
+    local cached = MMDVMDNPC.PlaybackMotions[id]
+    if same_file(cached, info, modified) then return cached.motion end
+
+    local whole, motion = MMDVMDNPC.Cache[id], nil
+    if not same_file(whole, info, modified) then
+        local parsed = parse_motion_header(info)
+        motion = parsed and build_motion_from_parsed(parsed, info.path, info.realm, info) or nil
+    end
+    if not motion then
+        local loaded, err = MMDVMDNPC.LoadMotion(motionID)
+        if not loaded then return nil, err end
+        motion = {}
+        for key, value in pairs(loaded) do motion[key] = value end
+        motion.boneTracks, motion.flexTracks = {}, {}
+    end
     motion.id = id
     motion.modified = modified
-    MMDVMDNPC.Cache[id] = {
-        modified = modified,
-        path = info.path,
-        realm = info.realm,
-        motion = motion,
-    }
-
+    -- (A playback holds its own; a camera path can be a few megabytes.)
+    if table.Count(MMDVMDNPC.PlaybackMotions) >= 16 then MMDVMDNPC.PlaybackMotions = {} end
+    MMDVMDNPC.PlaybackMotions[id] = { modified = modified, path = info.path, realm = info.realm, motion = motion }
     return motion
+end
+
+-- What a load in slices has in hand is in a table, and the functions that work on it are this file's own. A function made
+-- for one load would not go away after it: the game's LuaJIT keeps every function a call of which it has compiled, with
+-- all that function can reach, until the map ends. That was 110 MB more for each build.
+local sliceEnd = 0
+local function pace()
+    if SysTime() >= sliceEnd then coroutine.yield() end
+end
+
+local function motion_work(load)
+    local info = load.info
+    local parsed = parse_motion_in_slices(info, pace)
+    if not parsed then return MMDVMDNPC.LoadMotion(load.id) end
+    local motion, why = build_motion_from_parsed(parsed, info.path, info.realm, info, pace)
+    if not motion then return nil, why end
+    return keep_motion(info, load.modified, motion)
+end
+
+-- A motion for a build: the whole one when it is in memory. Otherwise the one a playback gets, and what LoadMotionSlice
+-- needs to bring the whole one a few milliseconds at a time while the build counts down. A file that has to be read in
+-- one piece is read here.
+function MMDVMDNPC.MotionForBuild(motionID)
+    local info = motion_file_info(motionID)
+    if not info then return nil, "invalid motion id" end
+    local modified = info.modified or file.Time(info.path, info.realm) or 0
+    local function whole() return same_file(MMDVMDNPC.Cache[info.id], info, modified) end
+    if whole() then return MMDVMDNPC.LoadMotion(motionID) end
+    local light, err = MMDVMDNPC.LoadMotionForPlayback(motionID)
+    if not light then return nil, err end
+    if whole() then return MMDVMDNPC.LoadMotion(motionID) end
+    MMDVMDNPC.WorkDone()
+    return light, nil, { id = motionID, info = info, modified = modified, making = {}, work = coroutine.create(motion_work) }
+end
+
+-- Reads on for about this many seconds: false while there is more to do, then true and the motion, or true, nil and why.
+function MMDVMDNPC.LoadMotionSlice(load, seconds)
+    -- (Another build may have brought it meanwhile.)
+    if same_file(MMDVMDNPC.Cache[load.info.id], load.info, load.modified) then
+        return true, MMDVMDNPC.LoadMotion(load.id)
+    end
+    sliceEnd = SysTime() + seconds
+    held = load.making
+    local ok, motion, why = coroutine.resume(load.work, load)
+    held = nil
+    if not ok then return true, nil, tostring(motion) end
+    if coroutine.status(load.work) ~= "dead" then return false end
+    return true, motion, why
 end
 
 function MMDVMDNPC.ClearMotionCache()
     MMDVMDNPC.Cache = {}
+    MMDVMDNPC.PlaybackMotions = {}
+end
+
+-- A built dance's frames, read while its countdown runs (the native loader's ADR 0516) ------------------------------
+-- Eighteen megabytes of text for three and a half minutes: half a second in one piece, at the first dance of a session.
+-- The writer (built_json in sv_commands.lua) puts the frames last and nothing but numbers in them, so "]},{" and the next
+-- "frame" is always between two of them. Each frame is flattened as it comes (sh_core.lua, FlattenFrame).
+-- Built table -> what is left to read of it: the text, where to go on in it and the seconds spent on it so far.
+MMDVMDNPC.BuiltLoaders = {}
+local BUILT_SLICE_BYTES = 16384
+
+-- Reads the next frames into built.frames: true when there are no more, nil when they cannot be read.
+local function read_built_slice(built, left)
+    local raw, from, to, frames = left.raw, left.from, left.last, built.frames
+    if left.last - from > BUILT_SLICE_BYTES then
+        local cut = string.find(raw, ']},{"frame":', from + BUILT_SLICE_BYTES, true)
+        if cut and cut < left.last then to = cut + 1 end
+    end
+    local part = util.JSONToTable("[" .. string.sub(raw, from, to) .. "]")
+    if not istable(part) then
+        local whole = util.JSONToTable(raw)
+        if not istable(whole) or not istable(whole.frames) then return nil end
+        for i = 1, math.max(#frames, #whole.frames) do frames[i] = MMDVMDNPC.FlattenFrame(whole.frames[i]) end
+        return true
+    end
+    for i = 1, #part do frames[#frames + 1] = MMDVMDNPC.FlattenFrame(part[i]) end
+    left.from = to + 2
+    return left.from > left.last
+end
+
+-- The built animation in this text with its first frames, the others to come (LoadBuiltFrames); nil when it is laid out
+-- in any other way.
+function MMDVMDNPC.ReadBuilt(raw)
+    local framesKey = '"frames":['
+    local at = string.find(raw, framesKey .. '{"frame":', 1, true)
+    if not at or string.sub(raw, -2) ~= "]}" then return nil end
+    local built = util.JSONToTable(string.sub(raw, 1, at - 1) .. framesKey .. "]}")
+    if not istable(built) or not istable(built.frames) or next(built.frames) ~= nil then return nil end
+
+    local first, began = at + #framesKey, SysTime()
+    local left = { raw = raw, first = first, from = first, last = #raw - 2 }
+    local done = read_built_slice(built, left)
+    if done == nil then return nil end
+    left.spent = SysTime() - began
+    MMDVMDNPC.WorkDone()
+    if not done then MMDVMDNPC.BuiltLoaders[built] = left end
+    return built
+end
+
+-- A piece of it in this tick, while a countdown runs: as large a share of the time as it takes to be done when the dance
+-- begins, between a quarter and two thirds.
+function MMDVMDNPC.LoadBuiltInCountdown(built, now)
+    local left, starts = MMDVMDNPC.BuiltLoaders[built], nil
+    if not left then return end
+    for _, state in pairs(MMDVMDNPC.Playbacks) do
+        if state.built == built then starts = math.min(starts or math.huge, tonumber(state.delayUntil) or now) end
+    end
+    local read, share = (left.from - left.first) / math.max(1, left.last - left.first), 0.35
+    if starts and read > 0.02 then
+        share = math.Clamp(left.spent * (1 - read) / read / math.max(0.05, starts - now - 0.25), 0.25, 0.67)
+    end
+    local seconds = MMDVMDNPC.WorkSeconds(share / (1 - share), 0.03)
+    if not seconds then return end
+    local began = SysTime()
+    MMDVMDNPC.LoadBuiltFrames(built, seconds)
+    left.spent = left.spent + SysTime() - began
+    MMDVMDNPC.WorkDone()
+end
+
+-- Reads on for about this many seconds. True when every frame is there. A file that cannot be read further leaves none
+-- and is marked: its dance ends with that message.
+function MMDVMDNPC.LoadBuiltFrames(built, seconds)
+    local left = MMDVMDNPC.BuiltLoaders[built]
+    if not left then return built.unreadable ~= true end
+    local stop, done = SysTime() + seconds, nil
+    repeat done = read_built_slice(built, left) until done ~= false or SysTime() >= stop
+    if done == false then return false end
+    MMDVMDNPC.BuiltLoaders[built] = nil
+    if done == nil then built.frames, built.unreadable = {}, true end
+    return done == true
 end

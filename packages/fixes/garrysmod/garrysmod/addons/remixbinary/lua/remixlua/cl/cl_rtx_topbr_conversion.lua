@@ -797,6 +797,20 @@ local function syncGameMaps()
     if p and p.SetGameEnabled then p.SetGameEnabled(GetConVarBoolSafe("rtx_topbr_game_maps", true)) end
 end
 cvars.AddChangeCallback("rtx_topbr_game_maps", syncGameMaps, "RTXToPBRGameMaps")
+-- The Model Hotloader's library keeps a small row for each character and reads a manifest's materials when they are
+-- asked for (the native loader's ADR 0514). An older Hotloader has whole manifests in library.entries.
+local function LibraryRow(id)
+    local library = mmdhl and mmdhl.library
+    if not library or not id then return nil end
+    if isfunction(library.Row) then return library.Row(id) end
+    return library.entries and library.entries[id]
+end
+local function LibraryMaterials(id)
+    local library = mmdhl and mmdhl.library
+    if library and id and isfunction(library.Materials) then return library.Materials(id) end
+    local entry = LibraryRow(id)
+    return entry and entry.info and entry.info.materials
+end
 hook.Add("Think", "RTXToPBR_GameMaps", function()
     local p = GetProcessor()
     if not p or not p.QueueGameMaterial then return end
@@ -812,12 +826,13 @@ hook.Add("Think", "RTXToPBR_GameMaps", function()
             local slot = gameSlot
             local part = gameParts[slot]
             gameSlot = slot + 1
-            local entry = mmdhl and mmdhl.library and mmdhl.library.entries[gameKey]
-            local original = entry and entry.info and entry.info.materials and entry.info.materials[slot]
             local name = istable(part) and part.path
-            local source = entry and entry.source
-            local base = original and original.base
             if isstring(name) and not gameSubmitted[name] then
+                local entry = LibraryRow(gameKey)
+                local originals = entry and LibraryMaterials(gameKey)
+                local original = originals and originals[slot]
+                local source = entry and entry.source
+                local base = original and original.base
                 -- Native restores only recorded, validated maps for the live texture identity.
                 if p.QueueGameMaterial(name, isstring(source) and source or "", isstring(base) and base or "") then
                     gameSubmitted[name] = true
@@ -886,8 +901,7 @@ local function RetryRescans()
 end
 hook.Add("MMDHL.Imported", "RTXToPBR_GameRescan", function(id)
     if not isstring(id) or #id ~= 64 or id:find("[^0-9a-f]") then return end
-    local entries = mmdhl and mmdhl.library and mmdhl.library.entries
-    local entry = istable(entries) and entries[id] or nil
+    local entry = LibraryRow(id)
     local source = istable(entry) and entry.source or nil
     if not isstring(source) or source == "" then return end
     local prefix = "mmd/" .. id:sub(1, 16) .. "/"
@@ -1209,10 +1223,11 @@ local actionErrors = {}
 function P.Materials(ent)
     local id = IsValid(ent) and mmdhl and mmdhl.GetAsset and mmdhl.GetAsset(ent)
     local asset = id and mmdhl.assets and mmdhl.assets[id]
-    local entry = id and mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[id]
+    local entry = id and LibraryRow(id)
+    local originals = entry and LibraryMaterials(id)
     local rows = {}
     for slot, part in ipairs(asset and asset.materials or {}) do
-        local original = entry and entry.info and entry.info.materials and entry.info.materials[slot] or {}
+        local original = originals and originals[slot] or {}
         if isstring(part.path) then rows[#rows + 1] = {name=part.path, source=entry and entry.source or "",
             base=original.base or "", label=original.name or part.name or original.base or part.path} end
     end
@@ -1224,7 +1239,7 @@ function P.Targets()
         if #targets >= 128 then break end
         if IsValid(ent) and not (mmdhl.PresentationSuppressed and mmdhl.PresentationSuppressed(ent)) and #P.Materials(ent) > 0 then
             local id = mmdhl.GetAsset(ent)
-            local entry = mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[id]
+            local entry = LibraryRow(id)
             local asset = mmdhl.assets[id]
             local label = entry and (entry.name or entry.info and entry.info.name) or asset and asset.name
             if not isstring(label) or label == "" then label = L("Character") end

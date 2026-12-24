@@ -246,13 +246,31 @@ local function ready()
     return istable(RemixConfig) and isfunction(RemixConfig.SetConfigVariable)
 end
 
--- Option -> text last given to Remix, so an unchanged value is not sent again.
-local sent = {}
+-- Option -> text last given to Remix, so an unchanged value is not sent again, and the value that text was made from
+-- (setValue).
+local sent, made = {}, {}
 local function set(option, text)
     if sent[option] == text then return true end
+    made[option] = nil
     local ok, result = pcall(RemixConfig.SetConfigVariable, option, text)
     if ok and result ~= false then sent[option] = text return true end
     return false
+end
+
+-- set() for a number, a switch or a colour, as optionText writes it (with `format`, as string.format does). Its text is
+-- made only for a value other than the last one: the clock and the weather come here fifty times a second with about
+-- eighty options, of which three to ten have changed.
+local function setValue(option, value, integer, format)
+    local last = made[option]
+    if last ~= nil and sent[option] ~= nil then
+        if last == value then return true end
+        if istable(last) and istable(value) and last[1] == value[1] and last[2] == value[2] and last[3] == value[3] then
+            return true
+        end
+    end
+    if not set(option, format and string.format(format, value) or model.optionText(value, integer)) then return false end
+    made[option] = istable(value) and { value[1], value[2], value[3] } or value
+    return true
 end
 
 local function configured(option)
@@ -260,7 +278,8 @@ local function configured(option)
     if ok and isstring(value) and value ~= "" then return value end
     return nil
 end
-local enhanced = include("nativeloader/enhanced_sky.lua")(model, set, configured, presets.defaults, function(key) sent[key] = nil end)
+local enhanced = include("nativeloader/enhanced_sky.lua")(model, set, configured, presets.defaults,
+    function(key) sent[key] = nil end, setValue)
 
 ---------------------------------------------------------------- the map's sun
 
@@ -527,7 +546,7 @@ local function pushWeather(values)
             -- Forget what was sent, so the weather's fog comes back once the preset is cleared.
             sent[field.option] = nil
         elseif v ~= nil then
-            set(field.option, model.optionText(v, field.integer))
+            setValue(field.option, v, field.integer)
             weatherSet[field.option] = true
         end
     end
@@ -565,13 +584,21 @@ local function wander(values, t, name)
     end
 end
 
--- The values now: the blend between two presets, plus the slow variation of the cover and the wind.
+-- The values now: the blend between two presets, plus the slow variation of the cover and the wind. The table of the
+-- last tick is filled again, except where a change of weather blends from it (setWeather); once a blend is over only
+-- what wanders is filled.
 local function weatherNow(t)
-    local values = {}
+    local from, to, values = weather.from, weather.to, weather.values
+    if not values or values == from or values == to then values = {} end
     local progress = weather.seconds > 0 and model.ease((t - weather.began) / weather.seconds) or 1
-    for _, field in ipairs(presets.fields) do
-        local a, b = weather.from[field.name], weather.to[field.name]
-        values[field.name] = (progress >= 1 or a == nil) and b or model.blend(field.kind, a, b, progress)
+    if progress >= 1 and weather.settled == to and weather.filled == values then
+        for _, w in ipairs(WANDER) do values[w[1]] = to[w[1]] end
+    else
+        for _, field in ipairs(presets.fields) do
+            local a, b = from[field.name], to[field.name]
+            values[field.name] = (progress >= 1 or a == nil) and b or model.blend(field.kind, a, b, progress)
+        end
+        weather.settled, weather.filled = progress >= 1 and to or nil, values
     end
     wander(values, t, weather.name)
     return values, progress
@@ -746,25 +773,28 @@ function overruled()
     return chosenOther() or takenOver or (ownFromStart and not fixed())
 end
 
-local function inCharge()
-    return ready() and (resolution().sky ~= "addon" or overruled())
+-- r: this moment's resolution() where the caller has it already (the tick asks several of these at once).
+local function inCharge(r)
+    return ready() and ((r or resolution()).sky ~= "addon" or overruled())
 end
 
 -- What the companion shows while in charge: "rtx" (the RTX sky) or "own" (the map's own sky or a sky file's). A sky
 -- or weather setting changed in the session shows the RTX sky until the next map's start.
-local function shownSky()
-    local r = resolution()
+local function shownSky(r)
+    r = r or resolution()
     if takenOver or r.sky == "rtx" or r.sky == "addon" then return "rtx", r end
     return "own", r
 end
 
-local function physicalWanted()
-    return (shownSky()) == "rtx"
+local function physicalWanted(r)
+    return (shownSky(r)) == "rtx"
 end
 
 local leaving = false
-local function wantEnhanced()
-    return cv.nativeloader_sky_enhanced:GetBool() and not leaving and not enhanced.inVR() and inCharge() and physicalWanted()
+local function wantEnhanced(r)
+    if not cv.nativeloader_sky_enhanced:GetBool() or leaving or enhanced.inVR() or not ready() then return false end
+    r = r or resolution()
+    return inCharge(r) and physicalWanted(r)
 end
 
 -- What shows now, for the chat line, the panel and nativeloader_sky_status (map_sky.state's `e`).
@@ -840,27 +870,40 @@ local function pushSky()
     ownsSkyDraws = want
 end
 
+-- now(), kept while the time, the direction, the season and the moon stay the same.
+local celestial, celestialFrom = nil, {}
+local function celestialNow()
+    local hours, bearing, day, from = clock or 12, north(), season(), celestialFrom
+    local phase, moonLatitude = moonPhase()
+    if not celestial or from[1] ~= hours or from[2] ~= bearing or from[3] ~= day or from[4] ~= phase
+        or from[5] ~= moonLatitude then
+        from[1], from[2], from[3], from[4], from[5] = hours, bearing, day, phase, moonLatitude
+        celestial = model.sky(hours, day, phase, bearing, nil, moonLatitude)
+    end
+    return celestial
+end
+
 local function pushCelestial()
-    local sky = now()
+    local sky = celestialNow()
     if enhanced.active then
         enhanced.celestial(sky, clock or 12, season(), north(), eclipse(), moonByDay())
         -- The same sun on the Standard sky's two options (ADR 0334): map add-ons made before the Enhanced sky follow the
         -- companion's clock by watching RemixConfig.SetConfigVariable for them (the gm_construct and gm_flatgrass
         -- remasters' night lights and haze sun did, and under Enhanced kept their own daytime sun all night). The
         -- runtime draws the Enhanced sky without them: the Standard sky's sun light exists in Standard alone.
-        set("rtx.atmosphere.sunElevation", string.format("%.3f", sky.sun.elevation))
-        set("rtx.atmosphere.sunRotation", string.format("%.3f", sky.sun.bearing))
+        setValue("rtx.atmosphere.sunElevation", sky.sun.elevation, nil, "%.3f")
+        setValue("rtx.atmosphere.sunRotation", sky.sun.bearing, nil, "%.3f")
         return
     end
-    set("rtx.atmosphere.sunElevation", string.format("%.3f", sky.sun.elevation))
-    set("rtx.atmosphere.sunRotation", string.format("%.3f", sky.sun.bearing))
-    set("rtx.atmosphere.moon0.elevation", string.format("%.3f", sky.moon.elevation))
-    set("rtx.atmosphere.moon0.rotation", string.format("%.3f", sky.moon.bearing))
-    set("rtx.atmosphere.moon0.phase", string.format("%.3f", sky.moon.phase))
-    set("rtx.atmosphere.starRotation", string.format("%.3f", sky.stars.rotation))
-    set("rtx.atmosphere.starAxisElevation", string.format("%.3f", sky.stars.poleElevation))
-    set("rtx.atmosphere.starAxisRotation", string.format("%.3f", sky.stars.poleBearing))
-    set("rtx.atmosphere.surfaceMoonBrightness", string.format("%.1f", moonlight(sky.sun.elevation)))
+    setValue("rtx.atmosphere.sunElevation", sky.sun.elevation, nil, "%.3f")
+    setValue("rtx.atmosphere.sunRotation", sky.sun.bearing, nil, "%.3f")
+    setValue("rtx.atmosphere.moon0.elevation", sky.moon.elevation, nil, "%.3f")
+    setValue("rtx.atmosphere.moon0.rotation", sky.moon.bearing, nil, "%.3f")
+    setValue("rtx.atmosphere.moon0.phase", sky.moon.phase, nil, "%.3f")
+    setValue("rtx.atmosphere.starRotation", sky.stars.rotation, nil, "%.3f")
+    setValue("rtx.atmosphere.starAxisElevation", sky.stars.poleElevation, nil, "%.3f")
+    setValue("rtx.atmosphere.starAxisRotation", sky.stars.poleBearing, nil, "%.3f")
+    setValue("rtx.atmosphere.surfaceMoonBrightness", moonlight(sky.sun.elevation), nil, "%.1f")
 end
 
 -- The horizon (R26, ADR 0139) is how the player sees whichever physical sky is shown, the
@@ -1108,8 +1151,12 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     -- first sky on, not only once the 10 s timer below finds it.
     followMapAddon()
     if not clock or leaving then return end
-    if wantEnhanced() ~= enhanced.active or enhanced.hasSavedVolume() then apply() end
-    if not inCharge() then
+    local r = ready() and resolution() or nil
+    if wantEnhanced(r) ~= enhanced.active or enhanced.hasSavedVolume() then
+        apply()
+        r = nil -- what decides it may have changed
+    end
+    if not inCharge(r) then
         ownsSkyDraws = false
         muteMapSun(false)
         return

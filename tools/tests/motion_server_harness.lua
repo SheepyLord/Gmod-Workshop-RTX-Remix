@@ -75,6 +75,7 @@ function Matrix() return setmetatable({},{__index=function() return noop end}) e
 function Angle(p,y,r) return {p=p or 0,y=y or 0,r=r or 0} end
 function FindMetaTable() return nil end
 function math.Clamp(v,a,b) return math.max(a,math.min(b,v)) end
+function math.NormalizeAngle(a) return (a+180)%360-180 end
 function string.Trim(s) return (tostring(s):gsub('^%s*(.-)%s*$','%1')) end
 function string.Replace(s,a,b) return (s:gsub(a:gsub('%p','%%%0'),b)) end
 IN_ATTACK,IN_ATTACK2,IN_USE,IN_RELOAD,IN_JUMP,IN_DUCK,IN_ZOOM=1,2048,32,8192,2,4,524288
@@ -100,7 +101,8 @@ function CreateConVar(name,value) return cvar(name,value,true) end
 local issued={}
 function RunConsoleCommand(name,value) commands[#commands+1]={name,tostring(value)} issued[#issued+1]=name..' '..tostring(value) end
 timer={Simple=function(delay,fn) timers[#timers+1]={at=clock+(delay or 0),fn=fn} end,
- Create=function(name,delay,_,fn) named[name]={at=clock+delay,fn=fn} end,Remove=function(name) named[name]=nil end}
+ Create=function(name,delay,_,fn) named[name]={at=clock+delay,fn=fn} end,Remove=function(name) named[name]=nil end,
+ Exists=function(name) return named[name]~=nil end}
 local function tick(seconds)
  for _,c in ipairs(commands) do if cvars[c[1]] then cvars[c[1]].value=c[2] end end commands={}
  clock=clock+(seconds or 0)
@@ -216,15 +218,26 @@ local function fresh()
   LookupReferenceSequence=function() return 0 end,NormalizeMotionID=function(id) id=tostring(id or '') return id~='' and id or nil end,
   BuiltPath=function(id,model) id=tostring(id or '') if id=='' then return nil end return 'mmd_vmd_npc/built/'..id..'_'..model:gsub('%W','_')..'.json',id end,
   LoadMotion=function(id) loads[#loads+1]=id return {frameStart=0,frameEnd=10,fps=30,boneTracks={},flexTracks={}} end,
+  LoadMotionForPlayback=function(id) loads[#loads+1]=id return {frameStart=0,frameEnd=10,fps=30,boneTracks={},flexTracks={}} end,
+  MotionForBuild=function(id) loads[#loads+1]=id return {frameStart=0,frameEnd=10,fps=30,boneTracks={},flexTracks={}} end,
   ModelFlexList=function(ent) local list={} for id=0,3 do list[#list+1]={id=id} end return list end,
   SetModelFlexWeight=function(ent,id,v) ent.flexes=rawget(ent,'flexes') or {} ent.flexes[id]=v return true end,
+  SetModelFlexWeights=function(ent,list,n) for at=1,n,2 do MMDVMDNPC.SetModelFlexWeight(ent,list[at],list[at+1]) end end,
   GetModelFlexWeight=function(ent,id) return (rawget(ent,'flexes') or {})[id] or 0 end,
   -- As sh_core's: the motions built for a model, from one listing of the built folder.
   BuiltMotionIDs=function(model) listings=listings+1 local ids={} local tail='_'..model:gsub('%W','_')..'.json'
    for path in pairs(disk) do local name=path:match('^mmd_vmd_npc/built/(.+)$') if name and name:sub(-#tail)==tail then ids[name:sub(1,#name-#tail)]=true end end
    return ids end,
   NormalizeTravelSettings=function() return 100,100,0 end,BuiltTravel=function() return false end,BuiltPoseCuts=function() return {} end,
-  NoteBuiltHeader=noop,ForgetBuiltHeader=noop,MotionPath=function() return nil end,ListMotions=function() return {} end}
+  NoteBuiltHeader=noop,ForgetBuiltHeader=noop,BuiltLoaders={},ReadBuilt=noop,LoadBuiltFrames=function() return true end,MotionPath=function() return nil end,ListMotions=function() return {} end}
+ do -- how long a piece of spread work may go on, as sh_core.lua has it
+  local text=assert(io.open(folder..'/sh_core.lua','rb')):read('*a'):gsub('\r\n','\n') local from=assert(text:find('do\n    local tick, rest, ended = ',1,true)) local to=select(2,assert(text:find('function MMDVMDNPC.WorkDone() ended = SysTime() end\nend\n',from,true)))
+  assert(loadstring(text:sub(from,to),'sh_core work'))()
+ end
+ do -- a built frame in memory, as sh_core.lua has it
+  local text=assert(io.open(folder..'/sh_core.lua','rb')):read('*a') local from=assert(text:find('MMDVMDNPC.FrameBone = 7',1,true)) local to=assert(text:find('local pelvisCache',from,true))
+  assert(loadstring(text:sub(from,to-1),'sh_core frames'))()
+ end
  -- The feet on the ground (ADR 0463): these entities have no bone matrices, so their dances keep the constant height
  -- (mmd_ground_harness.lua poses a whole body).
  dofile(folder..'/sh_ground.lua')
@@ -690,6 +703,136 @@ elseif scenario=='debug_apply_dancing' then
  poses=0
  receive('mmdvmd_debug_apply',attacker,dancer,1,0,Angle(1,2,3),0,0,0,0)
  check(poses>0,'a preview frame did not pose the actor once its dance stopped')
+elseif scenario=='built_in_slices' then
+ -- The first dance of a session reads its built file while it counts down: the same frames as read in one piece, the
+ -- same start, and all of them there when they are needed.
+ local LoadMotionForPlayback=M().LoadMotionForPlayback M().MotionRoot='mmd_vmd_npc/motions' M().MotionRealms={} dofile(folder..'/sv_cache.lua') M().LoadMotionForPlayback=LoadMotionForPlayback M().NoteBuiltHeader=noop
+ function table.Count(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+ local function same(a,b,where) if type(a)~=type(b) then error(where..': '..tostring(a)..' ~= '..tostring(b)) end if type(a)~='table' then if a~=b then error(where..': '..tostring(a)..' ~= '..tostring(b)) end return end
+  for k,v in pairs(a) do same(v,b[k],where..'.'..tostring(k)) end for k in pairs(b) do if a[k]==nil then error(where..'.'..tostring(k)..' is only in the second') end end end
+ -- Real time passes between the ticks and with the text that is read: 20 MB a second.
+ local parsed,decode,speed,spent=0,util.JSONToTable,20e6,0 util.JSONToTable=function(s) parsed=parsed+#s spent=spent+#s/speed return decode(s) end
+ local real=clock SysTime=function() return real+spent end
+ local function text(ent,count)
+  local frames={} for i=1,count do local bones={} for b=1,40 do bones[b]=string.format('[%d,%.5f,%.17g,-3.5,0,0,%d]',b+100,i*.03125,b/7,i) end frames[i]=string.format('{"frame":%d,"bones":[%s],"flexes":%s}',i-1,table.concat(bones,','),i%3==0 and '[]' or '[[1,0.25],[2,'..i/count..']]') end
+  return '{"format":"built-test","model":"'..ent:GetModel()..'","frame_start":0,"frame_end":'..(count-1)..',"frame_count":'..count..',"fps":30,"flexes":[{"id":1,"name":"\\"frames\\":["}],"frames":['..table.concat(frames,',')..']}'
+ end
+ local function start(count,delay,change)
+  local ent=entity('npc') local path=M().BuiltPath('m',ent:GetModel()) disk[path]=text(ent,count) if change then disk[path]=change(disk[path]) end parsed=0
+  M().DebugTargets[attacker]=ent local ok=M().StartPlaybackForPlayer(attacker,'m',{},{startDelay=delay}) return ent,path,ok,parsed
+ end
+ local function think(seconds) real=real+seconds tick(seconds) hooks.Think.MMDVMDNPCBuiltPlaybackThink() end
+ local ent,path,ok,first=start(600,2) local whole=decode(disk[path])
+ for i,frame in ipairs(whole.frames) do
+  -- One list of numbers for the bones and one for the flexes, the numbers of the file in their order.
+  local bones,flexes={}, {} for _,b in ipairs(frame.bones) do for k=1,7 do bones[#bones+1]=b[k] end end for _,f in ipairs(frame.flexes) do flexes[#flexes+1]=f[1] flexes[#flexes+1]=f[2] end frame.bones,frame.flexes=bones,flexes
+ end
+ local state=M().Playbacks[ent]
+ check(ok and state and first<80000 and #disk[path]>900000,'the start read '..first..' of '..#disk[path]..' bytes') check(M().BuiltLoaders[state.built] and #state.built.frames>5 and #state.built.frames<100,'no first frames, or all')
+ local most=0 for _=1,60 do local before=parsed think(1/66) most=math.max(most,parsed-before) end
+ check(most<220000,'one tick read '..most..' bytes') check(M().BuiltLoaders[state.built]==nil and M().Playbacks[ent]==state,'not read during the countdown') same(state.built,whole,'built')
+ check(M().BuiltCache[path]==state.built,'not kept') think(2) check(state.sentPlaying and state.nextTick>clock-1,'the dance did not start') M().StopPlayback(ent,true)
+ -- A computer that reads forty times more slowly: a frame of the game runs all the ticks the last one took, one after the other.
+ -- What is read in them must not make each frame longer than the one before.
+ do
+  speed=.5e6 ent,path=start(600,3) state=M().Playbacks[ent] local longest,frame,frames=0,.016,0
+  while M().BuiltLoaders[state.built] and frames<400 do
+   local began=spent real=real+.014 for _=1,math.min(66,math.max(1,math.floor(frame*66+.5))) do think(0) tick(1/66) end frame=.014+spent-began longest=math.max(longest,frame) frames=frames+1
+  end
+  check(longest<.11,'a frame of '..math.floor(longest*1000)..' ms on a slow computer') check(frames<400 and #state.built.frames==600,'not read') M().StopPlayback(ent,true) speed=20e6
+ end
+ -- No countdown to speak of: the dance's first tick has every frame. So has whoever asks for the pelvis track.
+ ent,path=start(600,0) state=M().Playbacks[ent] check(M().BuiltLoaders[state.built],'nothing to wait for') think(3) check(M().BuiltLoaders[state.built]==nil and #state.built.frames==600,'a dance began without its frames') M().StopPlayback(ent,true)
+ -- A file broken further in ends its dance with the words it always had; laid out otherwise it is read in one piece.
+ ent,path=start(600,2,function(s) return (s:gsub('"frame":300,','"frame":300,,',1)) end) check(M().Playbacks[ent],'refused at once') local broken=0 local tell=net.WriteString net.WriteString=function(s) if s=='built animation JSON is invalid' then broken=broken+1 end end
+ util.JSONToTable=function(s) if s:find(',,',1,true) then return nil end return decode(s) end for _=1,30 do think(1/66) end check(M().Playbacks[ent]==nil and M().BuiltCache[path]==nil and broken>0,'a broken file went on') net.WriteString=tell
+ local _,_,refused=start(600,2,function(s) return (s:sub(1,-3):gsub('"frame":3,','"frame":3,,',1)) end) check(refused==false,'a cut file was danced')
+ ent,path=start(5,2,function(s) return (s:gsub('}$',',"extra":1}')) end) check(M().Playbacks[ent] and #M().Playbacks[ent].built.frames==5 and next(M().BuiltLoaders)==nil,'another layout')
+elseif scenario=='build_in_slices' then
+ -- A build waits for its motion's tracks while it counts down, and sends its plan once they are there; a motion that
+ -- cannot be read ends the build with the reason, and the next one in the queue starts.
+ local a,b=entity('npc',{model='models/caped1.mdl'}),entity('npc',{model='models/caped2.mdl'}) local steps,result,reason=0,nil,nil
+ local load={} M().MotionForBuild=function() return {id='m',frameStart=0,frameEnd=10,fps=30,boneTracks={},flexTracks={}},nil,load end
+ M().LoadMotionSlice=function(which,seconds) check(which==load and seconds>0 and seconds<=.012,'too long a slice') steps=steps+1 return result~=nil,result or nil,reason end
+ M().DebugTargets[attacker]=a check(M().BeginBuildForPlayer(attacker,'m',{},{startDelay=1}),'the build did not start')
+ local job=M().BuildJobs[attacker] check(job and job.motionLoad==load and job.startFrame==0 and job.endFrame==10,'the job lacks its range')
+ for _=1,5 do tick(.1) hooks.Think.MMDVMDNPCBuiltPlaybackThink() end check(steps==5 and not job.sentPlan,'not loading during the countdown')
+ for _=1,20 do tick(.1) hooks.Think.MMDVMDNPCBuiltPlaybackThink() end check(steps==25 and not job.sentPlan,'the plan went out without the tracks')
+ M().BuildFlexIndex=function() return {} end
+ local whole={id='m',frameStart=0,frameEnd=10,fps=30,boneTracks={{keys={{frame=0,x=0,y=0,z=0,px=0,py=0,pz=0}},source='ValveBiped.Bip01_Spine',mmd='x'}},flexTracks={}} result=whole
+ tick(.1) hooks.Think.MMDVMDNPCBuiltPlaybackThink() check(job.sentPlan and job.motion==whole and not job.motionLoad,'no plan with the tracks') check(M().BuildJobs[attacker]==job,'the job ended')
+ M().CancelBuildTasksForPlayer(attacker) check(M().BuildJobs[attacker]==nil,'not cancelled')
+ result,reason,steps=false,'flex track has no keyframes: x',0 M().BeginBuildForPlayer(attacker,'m',{},{startDelay=1}) M().DebugTargets[attacker]=b M().BeginBuildForPlayer(attacker,'m2',{},{startDelay=1})
+ local failed=M().BuildJobs[attacker] check(failed and #(M().BuildQueues[attacker] or {})==1,'no queue') tick(.1) result=false
+ hooks.Think.MMDVMDNPCBuiltPlaybackThink() check(M().BuildJobs[attacker]~=failed,'a failed load kept its build') check(sentCount('mmdvmd_build_done')>0,'nobody was told')
+elseif scenario=='playback_motion' then
+ -- A dance needs a motion's music, camera and range, not its tracks: read from the file's head and tail (arg 3: the
+ -- bundled motion, 13 MB), equal to the whole motion in everything else. Whole motions leave the memory.
+ local text=assert(io.open(arg[3],'rb')):read('*a')
+ local function same(a,b,where)
+  if type(a)~=type(b) then error(where..': '..tostring(a)..' ~= '..tostring(b)) end
+  if type(a)~='table' then if a~=b then error(where..': '..tostring(a)..' ~= '..tostring(b)) end return end
+  for k,v in pairs(a) do same(v,b[k],where..'.'..tostring(k)) end for k in pairs(b) do if a[k]==nil then error(where..'.'..tostring(k)..' is only in the second') end end
+ end
+ function math.Round(v) return math.floor(v+.5) end function table.Count(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+ function string.GetPathFromFilename(p) return p:match('^(.*[/\\])') or '' end
+ local parsed,modified=0,5 local decode=util.JSONToTable
+ util.JSONToTable=function(s) parsed=parsed+#s return decode(s) end
+ file.Time=function() return modified end
+ file.Open=function(p) local at=1 local s=disk[p] return s and {Size=function() return #s end,Seek=function(_,n) at=n+1 end,Read=function(_,n) local part=s:sub(at,at+n-1) at=at+n return part end,Close=noop} end
+ M().MotionRoot='mmd_vmd_npc/motions' M().NormalizeMotionID=function(id) return id end M().MotionPath=function(id) return 'mmd_vmd_npc/motions/'..id..'.json',id end
+ M().VMDFPS,M().MotionRealms=30,{}
+ dofile(folder..'/sv_cache.lua')
+ for _,id in ipairs({'one','two','three'}) do disk[M().MotionPath(id)]=text end
+ local light=assert(M().LoadMotionForPlayback('one'))
+ check(parsed<200000,'a playback decoded '..parsed..' bytes of a motion of '..#text) check(next(M().Cache)==nil,'a whole motion was kept')
+ check(#light.boneTracks==0 and light.music and light.camera and #light.camera.keys>900,'the header lacks music or camera')
+ local before=parsed check(M().LoadMotionForPlayback('one')==light and parsed==before,'read twice')
+ local whole=assert(M().LoadMotion('one')) check(#whole.boneTracks==58 and #whole.flexTracks==28,'the whole motion lacks tracks')
+ local bare={} for k,v in pairs(whole) do bare[k]=v end bare.boneTracks,bare.flexTracks={},{} same(light,bare,'motion')
+ -- Beside a whole motion a playback still gets its own light one, and its music never lands in the other.
+ M().PlaybackMotions={} before=parsed local beside=M().LoadMotionForPlayback('one') check(parsed==before and beside~=whole and #beside.boneTracks==0,'the whole motion went to a playback') same(beside,light,'beside')
+ -- A file written again is read again; one laid out differently is read whole.
+ modified=6 before=parsed check(M().LoadMotionForPlayback('one')~=light and parsed>before,'an old motion was kept')
+ disk[M().MotionPath('two')]='{"flex_count":28,'..text:sub(2) M().Cache={} local odd=M().LoadMotionForPlayback('two') check(odd and #odd.boneTracks==0 and odd.camera,'another layout')
+ -- Two whole motions at most, and none long after its last use. (arg 4: the same motion with a few of its tracks.)
+ local some=assert(io.open(arg[4],'rb')):read('*a') M().Cache={} for _,id in ipairs({'one','two','three'}) do disk[M().MotionPath(id)]=some end M().LoadMotion('one') clock=clock+1 M().LoadMotion('two') clock=clock+1 M().LoadMotion('one') clock=clock+1 M().LoadMotion('three')
+ check(M().Cache.one and M().Cache.three and not M().Cache.two,'not the one used last was dropped')
+ local function later(seconds) for _=1,math.ceil(seconds/10) do clock=clock+10 local t=named.MMDVMDNPCMotionCache if t then t.fn() end end end
+ clock=clock+9 local t=named.MMDVMDNPCMotionCache check(t,'no timer') t.fn() later(10) check(table.Count(M().Cache)==2,'dropped while still fresh')
+ later(20) check(next(M().Cache)==nil and named.MMDVMDNPCMotionCache==nil,'whole motions stay')
+ -- While a build runs or waits, or a debug window shows it, it stays however long that takes; the other one goes.
+ local player=attacker or {valid=true}
+ for name,use in pairs({['a build']=function(on) M().BuildJobs=on and {[player]={motionID='one'}} or {} end,['a build that waits']=function(on) M().BuildQueues=on and {[player]={{motionID='three'},{motionID='one'}}} or {} end,
+  ['a debug window']=function(on) M().LastDebugFrame=on and {[player]={motionID='one',frame=5}} or {} end}) do
+  M().BuildJobs,M().BuildQueues,M().LastDebugFrame={}, {}, {} M().LoadMotion('one') M().LoadMotion('two') use(true) later(600)
+  check(M().Cache.one and not M().Cache.two,name..': '..tostring(M().Cache.one)..' '..tostring(M().Cache.two)) local read=parsed M().LoadMotion('one') check(parsed==read,name..': read again')
+  use(false) later(20) check(M().Cache.one,name..': gone at once') later(20) check(next(M().Cache)==nil and named.MMDVMDNPCMotionCache==nil,name..': stays afterwards')
+ end
+ check(M().LoadMotionForPlayback('gone')==nil,'a motion that is not there')
+ -- For a build the whole motion comes in slices: never more than a track's text at a time, equal to the one read whole.
+ M().ClearMotionCache() disk[M().MotionPath('one')]=text local first,why,loader=M().MotionForBuild('one') check(first and #first.boneTracks==0 and istable(loader),'no loader') light.modified=first.modified same(first,light,'the motion a build starts with')
+ local steps,most,done,got=0,0,false
+ repeat before=parsed done,got,why=M().LoadMotionSlice(loader,0) steps=steps+1 most=math.max(most,parsed-before) until done
+ check(got and steps>200 and most<90000,'steps '..steps..', the largest '..most..' bytes, '..tostring(why)) check(M().Cache.one and M().Cache.one.motion==got,'not kept')
+ got.modified=whole.modified same(got,whole,'in slices') local again,_,none=M().MotionForBuild('one') check(again==got and none==nil,'a whole motion in memory was read again')
+ -- Once it is let go nothing of it stays, although compiled code has called what read it (LuaJIT keeps the functions it
+ -- compiled calls of, with all they can reach: 110 MB for each build when that was a function made for the load).
+ got,again,whole,first,loader=nil local function kilobytes() M().ClearMotionCache() collectgarbage() collectgarbage() return collectgarbage('count') end
+ local empty=kilobytes() for _=1,2 do M().ClearMotionCache() local _,_,load=M().MotionForBuild('one') local over repeat over=M().LoadMotionSlice(load,0) until over end
+ local more=kilobytes()-empty check(more<8000,'a motion read for a build leaves '..math.floor(more)..' KB behind')
+ text=some
+ -- Names that look like the layout, a track without keys, a list that is not closed as the writer closes it and another
+ -- order of keys: the same result, in slices or in one piece.
+ local function sliced(id) local m,e,l=M().MotionForBuild(id) if not l then return m,e end local d,g,w repeat d,g,w=M().LoadMotionSlice(l,0) until d return g,w end
+ for name,change in pairs({name=function(s) return (s:gsub('"m":"','"m":"]]},{[',1)) end,brace=function(s) return (s:gsub('"role":"','"role":"}',1)) end,order=function(s) return (s:gsub('],"flexes":%[','],"extra":1,"flexes":[',1)) end,
+  spaced=function(s) return (s:gsub('"k":%[%[','"k": [ [',2)) end,count=function(s) return (s:gsub('"bone_count":4','"bone_count":3',1)) end}) do
+  M().ClearMotionCache() disk[M().MotionPath(name)]=change(text) local m=sliced(name) check(m and #m.boneTracks==4 and #m.flexTracks==2,name) local w=(function() M().ClearMotionCache() return M().LoadMotion(name) end)() same(m,w,name)
+ end
+ -- A track that is refused is refused in slices too, with the same words; so is a file that ends early.
+ for name,change in pairs({empty=function(s) return (s:gsub('"k":%[%[.-%]%]}','"k":[]}',1)) end,target=function(s) return (s:gsub('"g":"ValveBiped.Bip01_Head1"','"g":""',1)) end}) do
+  M().ClearMotionCache() disk[M().MotionPath(name)]=change(text) local m,e=sliced(name) M().ClearMotionCache() local w,we=M().LoadMotion(name) check(m==nil and w==nil and e==we and e,name..': '..tostring(e)..' | '..tostring(we))
+ end
 else
  error('unknown scenario '..tostring(scenario))
 end

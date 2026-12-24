@@ -52,7 +52,9 @@ class DomeZenithTests(unittest.TestCase):
         body = text[text.index('void filterDomeZenith('):text.index('Rc<DxvkImageView> cloudDome(')]
         self.assertIn('RtxNumos::cloudDomeZenithFilter()', body)
         self.assertIn('out.args.cloudSecondaryLutEnable != 0u', body)
-        self.assertIn('RtxMipmap::updateMipmap(rtxCtx, zenithDome, MipmapMethod::Gaussian);', body)
+        # Every level below the top one, each by itself since patch 0161, so that other passes run beside them.
+        self.assertIn('for (uint32_t level = 1; level < zenithDome.views.size(); ++level) {', body)
+        self.assertIn('RtxMipmap::updateMipLevel(ctx, filtered, MipmapMethod::Gaussian, level);', body)
         self.assertIn('return zenithDomeCurrent ? zenithDome.view : gpu.getView(out.cloudSecondaryLut);', text)
         release = text[text.index('void RtxNumos::releaseResources('):]
         self.assertIn('impl.releaseZenithDome(ctx);', release[:release.index('impl.releaseHorizon();')])

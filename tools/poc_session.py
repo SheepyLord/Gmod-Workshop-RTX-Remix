@@ -24,6 +24,9 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import machine_load  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = Path(r"H:\SteamLibrary\steamapps\common\GarrysMod_PoC")
 FIELD_ROOT = Path(r"H:\SteamLibrary\steamapps\common\GarrysMod")
@@ -38,8 +41,10 @@ MOUNT_MARKER = re.compile(r"(?m)^NL_SESSION_MOUNT true")
 EYE_MARKER = re.compile(r"(?m)^NL_SESSION_EYE ")
 FPS_MARKER = re.compile(r"(?m)^NL_SESSION_FPS (\{.*\})\s*$")
 LUA_MARKER = re.compile(r"(?m)^NL_SESSION_LUA (\d+)\s*$")
-SHOT_MARKER = re.compile(r"(?m)^NL_SHOT ([A-Za-z0-9_.-]{1,48})\s*$")
-SHOTS_DONE_MARKER = re.compile(r"(?m)^NL_SHOT_DONE\s*$")
+# The game sometimes writes two prints as one line, so a marker counts wherever it stands; a quote after it is Lua code that
+# the console repeats, not a marker.
+SHOT_MARKER = re.compile(r"NL_SHOT ([A-Za-z0-9_.-]{1,48})(?=\s)")
+SHOTS_DONE_MARKER = re.compile(r"NL_SHOT_DONE(?![A-Za-z0-9_\"'])")
 WORKSHOP_MOUNTED = re.compile(r"(?m)^Mounted (\d+) of (\d+) workshop addons!")
 WORKSHOP_REMOUNTING = re.compile(r"(?m)^Addons have changes - remounting")
 # How long a first mount of some but not all subscriptions waits for GMod's remount before it counts as
@@ -1081,13 +1086,13 @@ def step_run(args) -> dict:
         """One screenshot for each "NL_SHOT <label>" line the Lua prints, in order, each answered with
         the console command "nl_shot_taken <n>" so the Lua can go on to its next view; until it prints
         NL_SHOT_DONE, the game exits or `limit` seconds pass. Returns the shots and whether it was done."""
-        shots, seen, began_shots = [], 0, time.monotonic()
+        shots, seen, read, began_shots = [], 0, 0, time.monotonic()
         record["lua_shots"], record["lua_shots_done"] = shots, False
         while time.monotonic() < began_shots + limit and process.poll() is None:
             health.check()
             text = log_text()
-            for label in SHOT_MARKER.findall(text)[seen:]:
-                seen += 1
+            for marker in SHOT_MARKER.finditer(text, read):  # on from the last one, whatever has joined its line since
+                label, read, seen = marker[1], marker.end(), seen + 1
                 if window:
                     shot = take_screenshot(window, evidence / f"shot-{seen:02d}-{label}.png")
                     shot.update(label=label, seconds=round(time.monotonic() - began_shots, 1))
@@ -1154,6 +1159,8 @@ def step_run(args) -> dict:
         not_ours.update(others)
         return stopped
 
+    # What other programs do meanwhile: a crash counts only when the machine was quiet (the user, 2026-12-23).
+    machine = machine_load.Watch().start()
     began = time.monotonic()
     launched_at = filetime_now()
     executable = game_executable(root)
@@ -1318,6 +1325,7 @@ def step_run(args) -> dict:
             else:
                 record["normal_quit"] = False
     except Failure as error:
+        machine.failed()  # now, before the waits below: the minute before this decides
         if getattr(args, 'lua_manual', False) and process.poll() == 0 and str(error) == 'game exited before the next window operation':
             record_manual_exit(process, record)
         else:
@@ -1331,6 +1339,8 @@ def step_run(args) -> dict:
                 wait_exit(process, 5)
             record["failure_exit_wait_seconds"] = round(time.monotonic() - since, 1)
     finally:
+        if not record.get("normal_quit"):
+            machine.failed()
         try:
             time.sleep(2)
             leftovers = stop()
@@ -1338,6 +1348,7 @@ def step_run(args) -> dict:
                 record["terminated_helpers"] = leftovers
         finally:
             watchdog.close()
+            record["machine"] = machine.close()
     record["exit"] = process.poll()
     if record["exit"] is None:
         record["failed"], record["normal_quit"] = "game did not exit after bounded shutdown", False
@@ -1364,6 +1375,7 @@ def step_run(args) -> dict:
     if not_ours:
         record["not_ours"] = sorted(not_ours)  # same-root games this run did not start: left running
     if not record.get("normal_quit"):
+        record["crash_evidence"] = machine_load.crash_evidence(record["machine"])
         errors = []
         crashed = sorted(watchdog.reports | set(keep_crash_reports(root, evidence / "crash-reports", errors)))
         if crashed:
@@ -1529,6 +1541,8 @@ def main(argv=None) -> int:
     history.append(record)
     write_json(log, history)
     print(json.dumps(record, indent=2))
+    if record.get("crash_evidence"):
+        print("what a crash here is worth: " + record["crash_evidence"], file=sys.stderr)
     return code
 
 

@@ -261,6 +261,26 @@
     "dirty": false
    },
    "imported": "2026-12-17T21:33:19+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/cl_50_apply.lua": {
+   "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_50_apply.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/turbo",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "1395aad1a313ba8117271bafd0cb023e407c1a4f",
+    "dirty": false
+   },
+   "imported": "2026-12-24T04:05:18+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/sv_31_rtx_store.lua": {
+   "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sv_31_rtx_store.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/turbo",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "1395aad1a313ba8117271bafd0cb023e407c1a4f",
+    "dirty": false
+   },
+   "imported": "2026-12-24T04:05:18+00:00"
   }
  },
  "files": {
@@ -349,9 +369,9 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_50_apply.lua": {
-   "size": 34917,
-   "sha256": "960bc5fc6eb89c245111955272ffc87eb7228091a68e67cd2584323a15781fd2",
-   "mtime_ns": 1791849141890082700,
+   "size": 35335,
+   "sha256": "284b01f9822d59797fe6a0f6c3563446fcb0d737cd428c5a57155a8b987c2585",
+   "mtime_ns": 1798082037823579500,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_55_normalgen.lua": {
@@ -631,9 +651,9 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/sv_31_rtx_store.lua": {
-   "size": 53171,
-   "sha256": "b2394374053d57183ff1b7fb024949676d76bf8e08231a0cd80c0a608f6bf8e4",
-   "mtime_ns": 1793916270076460100,
+   "size": 53242,
+   "sha256": "70013a4d3a8509368308ba94a37198272004cb0ee1e9a0c089814d4377c9f647",
+   "mtime_ns": 1798076274701081000,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/sv_32_rtx_tool.lua": {

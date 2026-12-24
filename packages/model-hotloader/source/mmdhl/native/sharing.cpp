@@ -3,6 +3,7 @@
 #include <set>
 #include <cstring>
 #ifdef _WIN32
+#include <windows.h>
 #include <compressapi.h>
 #endif
 #include "xpress_huffman.hpp"
@@ -123,7 +124,8 @@ std::string mountablePackage(const fs::path& cache,const std::string& relative){
  auto destination=cache/alias;
  if(destination.native().size()>=250)throw std::runtime_error("Game installation path is too long for Source to mount models");
  if(fs::exists(destination)&&!fs::equivalent(source,destination)&&hash(readFile(source))!=hash(readFile(destination)))throw std::runtime_error("Model mount alias conflicts with another archive");
- if(!fs::exists(destination))fs::create_hard_link(source,destination);
+ // The other realm may make the same link at this moment.
+ if(std::error_code error;!fs::exists(destination)){fs::create_hard_link(source,destination,error);if(error&&!fs::exists(destination))throw fs::filesystem_error("Cannot give the model archive its short name",source,destination,error);}
  retainCacheFiles(cache,{alias});
  return "data/mmd_hotloader/"+utf8(alias.generic_wstring());
 }
@@ -131,6 +133,21 @@ fs::path sharedPath(const fs::path& cache,const std::string& relative){
  static const std::regex allowed("(assets/[a-f0-9]{64}/(manifest\\.json|model\\.bin|materials-v5\\.gma)|textures/[a-f0-9]{64}\\.png|rigs/[a-f0-9]{32}/(rig\\.json|carrier\\.gma)|static/assets/[a-f0-9]{64}\\.gmdl)");
  if(!std::regex_match(relative,allowed))throw std::runtime_error("Shared package contains a forbidden path");
  auto path=(cache/wide(relative)).lexically_normal();auto rel=path.lexically_relative(cache.lexically_normal());if(rel.empty()||rel.is_absolute()||*rel.begin()==L"..")throw std::runtime_error("Shared path escaped cache");return path;
+}
+std::optional<CachedFile> cachedFile(const fs::path& cache,const std::string& relative){
+ // Only names this module gives, so nothing leads out of the cache. Not sharedPath: a scan asks for thousands in a row.
+ const bool plain=!relative.empty()&&relative.size()<200&&relative.front()!='/'&&relative.find("..")==relative.npos&&
+  std::all_of(relative.begin(),relative.end(),[](char c){return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='/'||c=='_'||c=='-'||c=='.';});
+ if(!plain)throw std::runtime_error("Shared package contains a forbidden path");
+ const auto path=ioPath(cache/wide(relative));
+#ifdef _WIN32
+ WIN32_FILE_ATTRIBUTE_DATA found{};if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&found)||(found.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))return std::nullopt;
+ auto whole=[](DWORD high,DWORD low){return uint64_t(high)<<32|low;};
+ return CachedFile{whole(found.nFileSizeHigh,found.nFileSizeLow),int64_t(whole(found.ftLastWriteTime.dwHighDateTime,found.ftLastWriteTime.dwLowDateTime)/10000000)-11644473600};
+#else
+ struct stat found{};if(stat(path.c_str(),&found)!=0||!S_ISREG(found.st_mode))return std::nullopt;
+ return CachedFile{uint64_t(found.st_size),int64_t(found.st_mtime)};
+#endif
 }
 void validateSharedFile(const std::string& relative,std::span<const unsigned char> bytes){
  if(!relative.ends_with(".gma"))return;

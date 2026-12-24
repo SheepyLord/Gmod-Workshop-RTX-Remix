@@ -60,3 +60,11 @@ screen out; the toolgun's screen goes on. `nativeloader_weapon_screens 0` (archi
 `nativeloader_toolgun_status` also prints how many screens the last capture had.
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+**What a frame costs.** How a screen is cut (the small triangles' weights and texture coordinates) belongs to the model
+and is made once; a frame poses the screen's corners and works out where the small ones' corners land, in plain numbers
+and in tables it uses again. A screen goes to the game as one mesh with the small triangles in their old order: the picture
+of a draw for each of them, pixel by pixel (seventy-two polygons, tried in between, moved some sixty pixels at their edges),
+at half the time. A capture fills a table of its own and takes
+the last one's place only when it is whole. With new tables and vectors for all of it a toolgun in hand made 90 KB of
+garbage in every frame.

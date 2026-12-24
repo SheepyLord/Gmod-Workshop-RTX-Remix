@@ -15,7 +15,8 @@ for _, info in pairs(mmdhl and mmdhl.assets or {}) do
 end
 local actors, library, soft = 0, 0, 0
 for _ in pairs(mmdhl and mmdhl.actorRegistrations or {}) do actors = actors + 1 end
-for _ in pairs(mmdhl and mmdhl.library and mmdhl.library.entries or {}) do library = library + 1 end
+-- (Not library.entries where there are rows: it would decode every manifest into the memory this probe looks at.)
+for _ in pairs(mmdhl and mmdhl.library and (mmdhl.library.Rows and mmdhl.library.Rows() or mmdhl.library.entries) or {}) do library = library + 1 end
 for _ in pairs(mmdhl and mmdhl.softMaterials or {}) do soft = soft + 1 end
 emit("CONTEXT", {map = game.GetMap(), width = ScrW(), height = ScrH(), assets = assets,
     materials = materials, entities = #ents.GetAll(), seconds = RealTime(), actor_registrations = actors,

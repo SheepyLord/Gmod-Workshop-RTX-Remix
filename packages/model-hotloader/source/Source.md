@@ -511,7 +511,7 @@ origin repository:
 
 ## Changes made here (2026-12-22: a layer beneath holes, and where a cut ends)
 
-`layer-beneath-holes.patch` applies after `loading-thread.patch` and gives `mmdhl/` as it is now. It holds this
+`layer-beneath-holes.patch` applies after `loading-thread.patch`. It holds this
 repository's third change of 2026-12-22, for the bullet holes, which stay off and unannounced
 ([ADR 0464](../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md),
 [report](../../../docs/handover/issue41-beneath-report.md)). Not in the origin repository:
@@ -561,6 +561,52 @@ repeat it. The native source, binaries, guards and feature gating are unchanged.
 still wait, and every other warning remains. The user accepts current and future game updates and
 will fix actual failures as they occur; R20's separate new-build validation/evidence-refresh task
 is dropped. The origin repository is untouched.
+
+## Changes made here on 2026-12-23
+
+`performance-20261223.patch` applies after `layer-beneath-holes.patch` and gives the current
+`mmdhl/` sources. [ADR 0467](../../../docs/decisions/0467-character-loading-and-drawing.md)
+describes both the native and Lua changes.
+
+- `native/cutout.hpp` builds the alpha masks in groups of sixteen pixels with a rolling neighbourhood.
+  `assets.cpp` and `module.cpp` finish abandoned preview loads and retire duplicate models in the
+  shared runtime. A healthy presentation can ask `HasSourceError` without a full diagnostics report.
+- `native/model.cpp` and `runtime.hpp` keep only the extra UV components used by the runtime,
+  reuse a held expression and group SIMD transforms and bounds. The original nanoem data remains intact.
+- `native/renderer.cpp`, `renderer.hpp`, `mesh_topology.hpp` and `vertex_upload.hpp` use the known
+  renderer to choose the necessary layouts, index mesh parts in draw order and update a single
+  dirty span directly. `native/compatibility.cpp` shares region information within one check.
+- `native/physics.cpp`, `secondary.cpp`, `secondary.hpp` and `secondary_quality.cpp` queue the
+  Source-controlled pose entries with aliases. `broadphase.cpp` and `broadphase.hpp` omit the world
+  ray-query tree where no query uses it. `bridge.cpp` and `scene_shape_cache.hpp` keep contiguous
+  shape records while preserving the engine's iteration order.
+- **Drawn where they are shown** ([ADR 0519](../../../docs/decisions/0519-a-characters-vertices-are-made-where-they-are-drawn.md)).
+  `native/skin_stream.cpp`, `skin_stream.hpp`, `skin_packet.hpp` (new): under RTX Remix a character's vertices are skinned
+  where they are drawn. A snapshot holds the bone matrices and what expressions moved, not vertices; the packed layout
+  (`Model::streamLayout`) is made while the character loads. `renderer.cpp` groups parts that give a draw the same state into
+  one draw, the triangles of an alpha-tested texture that can have a hole apart from the others (`cutout.hpp` `neverCut`,
+  `AlphaLevels`, `Model::solidTriangles`). `model.cpp` numbers the parts by what expressions can do to them (`Model::looks`)
+  and keeps the way before for everything that needs every vertex. `SetStreamedSkinning` and `SetMergedParts` switch both off.
+- `native/model.cpp`, `runtime.hpp`: expression offsets in arrays; `releaseParsedGeometry` frees nanoem's vertices.
+  `native/nanoem_backend.cpp`: a character's physics world starts with room for 256 pairs of bodies instead of 4,096.
+- `native/jobs.cpp`: eight lanes at most, above normal priority only while a frame waits. `jobs.hpp`: only the runtime's code
+  may hand in a background job (`hands/system.cpp` `prepareMap`).
+- `native/compatibility.cpp`: the interface check asks the working set about pages.
+- **Loaded once, in parts** ([ADR 0517](../../../docs/decisions/0517-a-character-is-loaded-once-and-made-in-parts.md)).
+  `native/assets.cpp`: the client and the server of a hosted game share a character's parsed asset (`sharedAsset`), whose
+  textures are checked beside the reading; a file of the character cache can be read while another load writes it, and one
+  that stays denied is waited for once in ten seconds, not each. `native/sharing.cpp`: `cachedFile` finds a file's size and
+  time without opening it, and both ends may give an archive its short name at once. `native/rig.cpp`, `module.cpp`: the
+  shared fit; `RequestAsset`, `CollectAssetLoad`, `RequestRig` and `AssetReady` load on threads and answer when a load is
+  through; `CacheFile` is `cachedFile` for Lua; `SetMorphWeights` takes an expression's weights from the Lua table itself.
+- `native/lua_json.hpp` (new): `DecodeJSON` makes Lua tables of a text. Nothing in the add-on calls it: it reads a number's last
+  bits exactly, the game's decoder does not, and one carrier decoded in two ways could be fitted twice.
+- `native/pictures.*`, `picture_textures.*` (new): a character's pictures given to the game in strips. Switched off: the
+  module does not offer `FeedPictures` until its correction is reviewed and tried with real spawns.
+- `tests/skin_stream_tests.cpp`, `loading_tests.cpp`, `shared_cache_tests.cpp`, `lua_json_tests.cpp` (new) compare both ways of
+  making the vertices byte for byte, loads that run side by side, and what the decoder makes of a text.
+- The patch includes the corresponding native tests. Build and install all four native files and
+  both records together. An older module expects the previous in-memory vertex layout.
 
 ## Build
 

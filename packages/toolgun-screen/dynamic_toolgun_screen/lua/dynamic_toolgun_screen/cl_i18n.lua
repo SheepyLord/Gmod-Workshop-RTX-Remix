@@ -23,8 +23,9 @@ local catalogs = {}
 -- phrases from DTS.AddPhrases, kept when the files are read again (and over a Lua refresh of this file)
 local added = DTS.AddedPhrases or {}
 DTS.AddedPhrases = added
-local english = {}
-local current = {}
+-- The phrases in use. In a table, not in locals: ApplyLanguage sets them while this file loads and again later, and what
+-- such a function puts into a local of the file can be freed while it is in use (a defect of the game's LuaJIT).
+local used = { english = {}, current = {}, fontAdjust = {} }
 
 local function Load( code )
 
@@ -120,8 +121,8 @@ end
 
 local function Lookup( key )
 
-	local s = current[ key ]
-	if ( s == nil ) then s = english[ key ] end
+	local s = used.current[ key ]
+	if ( s == nil ) then s = used.english[ key ] end
 	return s
 
 end
@@ -258,15 +259,14 @@ function DTS.FontFace( kind )
 end
 
 -- Size factor and weight snapping for the language's own fonts (CJK fonts read small and smear at 500/600).
-local fontAdjust = {}
-
 function DTS.FontAdjust( face )
-	return fontAdjust[ face ]
+	return used.fontAdjust[ face ]
 end
 
 local function RebuildFontAdjust()
 
-	fontAdjust = {}
+	local fontAdjust = {}
+	used.fontAdjust = fontAdjust
 
 	local scale = tonumber( Lookup( "_font.scale" ) or "1" ) or 1
 	local snap = Lookup( "_font.snap" ) == "1"
@@ -303,10 +303,10 @@ local GAME_PHRASES = {
 
 function DTS.ApplyLanguage()
 
-	english = Load( "en" ) or {}
+	used.english = Load( "en" ) or {}
 
 	local code = DTS.LanguageCode()
-	current = Load( code ) or english
+	used.current = Load( code ) or used.english
 	DTS.LangCode = code
 
 	RebuildFontAdjust()

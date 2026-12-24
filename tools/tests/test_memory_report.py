@@ -56,6 +56,32 @@ class MemoryReportTests(unittest.TestCase):
         self.assertEqual(phase['ram']['working_set'], {'peak_gb': 6.5, 'last_gb': 6.5})
         self.assertEqual(phase['vram']['dxvk_used'], {'peak_gb': 6.5, 'last_gb': 6.5})
 
+    def test_loader_milliseconds_and_companion_seconds_share_one_window(self):
+        logs = self.root / 'native-loader/logs'
+        (logs / 'memory.1.csv').write_text(RAM_HEADER + '2026-11-03T10:00:00.976Z,13000000000,,,,,,,,\n',
+                                           encoding='utf-8')
+        (logs / 'memory.csv').write_text(RAM_HEADER + '2026-11-03T10:00:11.097Z,11000000000,,,,,,,,\n'
+                                        '2026-11-03T10:00:21.127Z,15000000000,,,,,,,,\n', encoding='utf-8')
+        report = self.tool.report(self.root, '2026-11-03T10:00:00Z', '2026-11-03T10:00:21Z', [])
+        session = report['phases']['session']
+        self.assertEqual((session['ram_samples'], session['vram_samples']), (2, 1))
+        self.assertEqual(session['ram']['private'], {'peak_gb': 13.0, 'last_gb': 11.0})
+
+    def test_fractional_window_bounds_are_inclusive_and_keep_precision(self):
+        logs = self.root / 'native-loader/logs'
+        (logs / 'memory.csv').write_text(RAM_HEADER + '2026-11-03T10:00:00.999Z,17000000000,,,,,,,,\n'
+                                        '2026-11-03T10:00:00.001Z,16000000000,,,,,,,,\n'
+                                        '2026-11-03T10:00:00.500Z,14000000000,,,,,,,,\n', encoding='utf-8')
+        phase = self.tool.phase('spawn=2026-11-03T10:00:00.500Z/2026-11-03T10:00:00.500Z')
+        result = self.tool.report(self.root, '2026-11-03T10:00:00.001Z', '2026-11-03T10:00:00.500Z', [phase])
+        session = result['phases']['session']
+        self.assertEqual(session['ram_samples'], 2)
+        self.assertEqual(session['ram']['private'], {'peak_gb': 16.0, 'last_gb': 14.0})
+        self.assertEqual(result['phases']['spawn']['ram_samples'], 1)
+        self.assertEqual(result['phases']['spawn']['ram']['private']['peak_gb'], 14.0)
+        with self.assertRaises(self.tool.ReportError):
+            self.tool.utc('2026-11-03T10:00:00.500')
+
     def test_command_line_writes_the_report_and_refuses_empty_windows(self):
         out = self.root / 'report.json'
         self.assertEqual(self.tool.main(['--root', str(self.root), '--since', '2026-11-03T10:00:00Z',

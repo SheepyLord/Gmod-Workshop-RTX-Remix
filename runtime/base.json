@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "aaa21a37600dba766a6e7ce0321c1cee5016c79e6f9f2b7e5ad864f31547ed1b",
-  "built_from": "HEAD -> claude/main-0153 6665f3b57 (with what the rest of this record names)",
+  "d3d9.dll": "61d46947c6fbfeb0063a58b0eb96a4ad07910f042c3ac4b6406f3addd3284204",
+  "built_from": "HEAD -> claude/main-0162 bf8668617 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -212,6 +212,15 @@
    "patches/0151-Store-shaders-with-the-same-SPIR-V-once-in-the-DLL.patch": "9a8560a2320a4578c9b85103f700c5da02483936100a4c18f05b6689405cdcf5",
    "patches/0152-Cut-and-darken-a-draw-s-surface-by-a-damage-mask-the.patch": "e4c01fab04535689e1ade832299f79414c248fc0690853b300371835d07fc598",
    "patches/0153-Keep-the-radiance-cache-over-a-camera-cut-and-count-.patch": "e9bb04332502b4825b23238c9162320a0cd388506e1787d53fdb9b5f36a769e5",
+   "patches/0154-Do-the-work-for-a-repeated-draw-and-its-textures-onc.patch": "a3b754cfe6c88f31161e49cdc448dba287e459d5fb461b6089854882abbd905a",
+   "patches/0155-Prepare-a-draw-without-locks-and-keep-a-frame-s-thre.patch": "8e8ca9515a60bc78a27d7adba9f37a5a90b71fd5ce4ba291a82955972f2e66e3",
+   "patches/0156-Copy-vertices-and-indices-on-the-transfer-queue.patch": "af7d57ee2b5ed96ab8f3c63101be41d85d65cb656992b89a1cb177eee4434bff",
+   "patches/0157-Pack-idle-copies-of-game-textures-and-lay-memory-out.patch": "6e382a8fbb8e077b44b6a81a5443d2baa5f829247f87febececaacbaac9e2c70",
+   "patches/0158-Keep-a-moving-character-s-history-and-size-opacity-m.patch": "e64a353f6a40e94d6d77845081e3fe58c2a6283b1055bf61172f449aefa7e215",
+   "patches/0159-Load-a-new-object-s-textures-before-its-first-draw-w.patch": "8706da8fc634187e009bb0b01984ab9e764e0f9a9f775a8e4f4f1bd8c0a9efc5",
+   "patches/0160-Restore-a-merged-BLAS-only-while-its-instances-hold-.patch": "92fca5c8c4c82fb7b62e41e4651bd56099f41c7e536bcc289766362132207889",
+   "patches/0161-Compile-the-current-options-into-the-path-tracing-sh.patch": "53f956733e2ff18424c988ccabcc5adae5ca689acaccb57703d61df8b641ddc6",
+   "patches/0162-Read-the-night-sky-image-on-a-thread-of-its-own-as-t.patch": "1ac02049484d9088976dfb7f08ab0bd4e23c0918af8917328f8a59b24d2bb200",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

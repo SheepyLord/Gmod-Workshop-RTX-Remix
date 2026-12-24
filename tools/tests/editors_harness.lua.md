@@ -29,3 +29,8 @@ saves.
 
 It writes no files and touches no network. Prints `PASS <scenario>` and exits 0, or fails an assertion
 with a message and exits 1.
+
+`abt_scan` runs the bodygroup tool's look for entities with hidden parts over 700 entities: at most 40 in one frame, each
+within 0.35 s, a new one at the end of its round, a state gone once its entity hides nothing or is gone, and the whole
+rest of a round after a long frame. An entity that hides something without the count which goes with it is found within
+eight rounds, and from then on every entity is asked in every round.

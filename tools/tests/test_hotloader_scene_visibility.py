@@ -43,6 +43,9 @@ class SceneVisibilityTests(unittest.TestCase):
     def test_invisible_players_and_npcs_are_left_out(self):
         self.run_lua('living')
 
+    def test_overlapping_interests_share_one_classification(self):
+        self.run_lua('overlap')
+
     def test_entities_without_a_model(self):
         self.run_lua('no_model')
 

@@ -5,6 +5,7 @@
 #include "installation.hpp"
 #include "compatibility.hpp"
 #include "renderer.hpp"
+#include "picture_textures.hpp"
 #include "presentation_matrix.hpp"
 #include "rig_animation.hpp"
 #include "sharing.hpp"
@@ -41,6 +42,7 @@
 #include "import_error.hpp"
 #include "file_access.hpp"
 #include "picked_models.hpp"
+#include "lua_json.hpp"
 namespace {
 using namespace mmd;using Lua=GarrysMod::Lua::ILuaBase;
 #ifdef MMDHL_SERVER
@@ -62,7 +64,12 @@ struct SharedExport{fs::path path;std::future<fs::path> preparing;bool discarded
 struct PackageJob{std::shared_ptr<PackageProgress> progress;std::future<Json> future;Json result;bool finished=false;};
 // finished: when a poll or a later start first saw the scan done (GetTickCount64).
 struct AddonScan{std::future<Json> future;std::shared_ptr<std::atomic_bool> cancel;uint64_t finished=0;};
-struct Context{ReadAhead pictures;std::map<uint64_t,PackageJob> packages;std::map<uint64_t,AddonScan> addonScans;std::map<uint64_t,std::future<void>> assetChecks;fs::path root;SceneShare sceneShare;std::map<uint64_t,SharedExport> exports;std::map<uint64_t,std::future<bool>> commits;std::map<uint64_t,std::shared_ptr<SharedTransfer>> transfers;std::unique_ptr<World> runtime=std::make_unique<World>();fs::path bin,cache;uint64_t sequence=1;std::map<uint64_t,Job> jobs;std::map<std::string,std::shared_ptr<Model>> assets;std::map<std::string,std::future<std::shared_ptr<Model>>> loading;std::map<std::string,std::future<Rig>> fitting;std::map<std::string,Rig> fitted;PreviewQueue previews;std::unique_ptr<World> preview;std::map<uint64_t,std::unique_ptr<World>> editors;std::unique_ptr<FileAccess> files;std::unique_ptr<PickedModels> picked;
+struct Context{ReadAhead pictures;
+#ifndef MMDHL_SERVER
+ std::unique_ptr<PictureFeed> feed;std::string fed; // FeedPictures, and the asset it is at
+ std::unique_ptr<PictureFeed> filed;std::string filedAt; // FeedPictureFile, and the file it is at
+#endif
+ std::map<uint64_t,PackageJob> packages;std::map<uint64_t,AddonScan> addonScans;std::map<uint64_t,std::future<void>> assetChecks;std::map<std::string,std::future<std::shared_ptr<const Rig>>> rigs;fs::path root;SceneShare sceneShare;std::map<uint64_t,SharedExport> exports;std::map<uint64_t,std::future<bool>> commits;std::map<uint64_t,std::shared_ptr<SharedTransfer>> transfers;std::unique_ptr<World> runtime=std::make_unique<World>();fs::path bin,cache;uint64_t sequence=1;std::map<uint64_t,Job> jobs;std::map<std::string,std::shared_ptr<Model>> assets;std::map<std::string,std::future<std::shared_ptr<Model>>> loading;std::map<std::string,std::future<Rig>> fitting;std::map<std::string,Rig> fitted;PreviewQueue previews;std::unique_ptr<World> preview;std::map<uint64_t,std::unique_ptr<World>> editors;std::unique_ptr<FileAccess> files;std::unique_ptr<PickedModels> picked;
  // Set when the module closes: loads and checks still running stop at their next step, so the
  // close (a map change) waits only for the step each is in (R19, review MH-06).
  std::shared_ptr<std::atomic_bool> closing=std::make_shared<std::atomic_bool>(false);};
@@ -90,6 +97,9 @@ std::string stringArg(Lua* l,int i){if(!l->IsType(i,GarrysMod::Lua::Type::String
 uint64_t number(Lua* l,int i){double v=l->GetNumber(i);if(!std::isfinite(v)||v<0||v>9007199254740991.||std::floor(v)!=v)throw std::runtime_error("Invalid handle/index");return uint64_t(v);}
 Json json(Lua* l,int i){return l->IsType(i,GarrysMod::Lua::Type::String)?Json::parse(stringArg(l,i)):Json::object();}
 void push(Lua* l,const Json& j){auto s=j.dump();l->PushString(s.data(),unsigned(s.size()));}
+// As a table when one is asked for and every value is certain to be what util.JSONToTable would make of it, else as text.
+// The value is kept here while it is pushed: an error of Lua's leaves this frame without its destructors (ADR 0454).
+void pushTable(Lua* l,Json j){static Json held;held=std::move(j);if(lua_json::certain(held))lua_json::push(l,held);else push(l,held);held=nullptr;}
 int failure(Lua* l,const std::exception& e){l->PushNil();l->PushString(e.what());return 2;}
 // table[key] onto the stack, without metamethods: no Lua runs, so an instance looked up before is still there after it
 // (the native loader's ADR 0454). A pose comes in a plain table.
@@ -175,6 +185,7 @@ static void forgetAssets(const std::vector<std::string>& ids){
  for(auto& id:ids){
   context->assets.erase(id);
   for(auto it=context->fitted.begin();it!=context->fitted.end();)if(it->first.starts_with(id))it=context->fitted.erase(it);else ++it;
+  forgetCarrierRigs(id);
   context->previews.forget(id);
  }
 }
@@ -308,19 +319,82 @@ FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->j
 FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->jobs.end()){auto& j=it->second;j.child.kill();j.process=false;
 #endif
 j.result={{"state","cancelled"}};retireJob(j);}LUA->PushBool(true);return 1;} END_FUNCTION
-#ifdef MMDHL_SERVER
-constexpr bool drawsModels=false;
-#else
-constexpr bool drawsModels=true;
-#endif
-FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return prepareAsset(cache,id,drawsModels,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
-std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();context->assets[id]=m;trimModels(context->assets);return m;}return {};}
-FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}if(m->described.empty())m->described=describeAsset(*m);
- LUA->PushString(m->described.data(),unsigned(m->described.size()));return 1;} END_FUNCTION
+FUNCTION(RequestAsset) {
+    auto id=stringArg(LUA,1);
+    if(!validId(id))throw std::runtime_error("Invalid asset ID");
+    if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");
+    if(!context->assets.contains(id)&&!context->loading.contains(id)){
+        auto cache=context->cache;
+        // Capture the renderer choice here. The loading thread has no renderer or Lua state.
+        bool hardware=false;
 #ifndef MMDHL_SERVER
+        hardware=!fixedFunctionRenderer();
+#endif
+        context->loading[id]=std::async(std::launch::async,[cache,id,hardware,closing=context->closing]{
+            return sharedAsset(cache,id,!ServerRealm,closing.get(),hardware);
+        });
+    }
+    LUA->PushBool(true);return 1;
+} END_FUNCTION
+std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();context->assets[id]=m;trimModels(context->assets);return m;}return {};}
+// AssetInfo(asset, table): what the interface shows of a model, as text or, with `table`, decoded. DecodeJSON(text): the
+// same for any text; nil when util.JSONToTable has to do it.
+FUNCTION(DecodeJSON) {
+ static Json held;const char* text=LUA->CheckString(1);const auto size=size_t(LUA->ObjLen(1));held=Json::parse(text,text+size,nullptr,false);
+ if(lua_json::certain(held))lua_json::push(LUA,held);else LUA->PushNil();held=nullptr;return 1;
+} END_FUNCTION
+FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}if(m->described.empty())m->described=describeAsset(*m);
+ if(LUA->GetBool(2)){pushTable(LUA,Json::parse(m->described));return 1;}
+ LUA->PushString(m->described.data(),unsigned(m->described.size()));return 1;} END_FUNCTION
+// AssetReady(asset): true once a requested model is at hand, false while it is being loaded or when nobody asked for it, nil
+// and why when it cannot be loaded. For whoever needs no description of it, which AssetInfo gives as 200 KB of text.
+FUNCTION(AssetReady) {LUA->PushBool(asset(stringArg(LUA,1))!=nullptr);return 1;} END_FUNCTION
+#ifndef MMDHL_SERVER
+// FeedPictures(asset, seconds): gives the game a character's pictures a strip at a time (picture_textures.hpp), for about so
+// many seconds in this call. True when none is left, else false; then the strips given and all of them, and the seconds spent
+// waiting for the game's lock, giving, and in the longest call. nil and why when
+// it cannot be done: the game then loads them its own way. Its archive must be mounted. FeedPictures() ends what is going on
+// and lets go of the pictures: call it when the character's materials hold them.
+FUNCTION(FeedPictures) {
+ if(!LUA->IsType(1,GarrysMod::Lua::Type::String)){context->feed.reset();context->fed.clear();return 0;}
+ const auto id=stringArg(LUA,1);const double seconds=std::clamp(LUA->CheckNumber(2),0.,1.);
+ if(context->fed!=id){context->feed.reset();context->fed.clear();context->feed=std::make_unique<PictureFeed>(context->cache,id,context->closing.get());context->fed=id;if(LUA->GetBool(3))context->feed->measureFilled();}
+ bool over=false;try{over=context->feed->step(seconds);}catch(...){context->feed.reset();context->fed.clear();throw;}
+ const auto p=context->feed->progress();LUA->PushBool(over);for(double v:{double(p.given),double(p.all),p.waited,p.spent,p.longest})LUA->PushNumber(v);return 6;
+} END_FUNCTION
+// SettleDrawing(): waits for the game's render thread once, so that the lookups after it do not each (picture_textures.hpp).
+FUNCTION(SettleDrawing) {settleDrawing();return 0;} END_FUNCTION
+// FeedPictureFile(path, seconds): the same for one texture that lies in the data folder by itself (path: there, with .vtf), which
+// a material names "../data/<path without .vtf>". True when it is over, false while it goes on, nil and why when it cannot be
+// done. FeedPictureFile() lets go of it: call it when a material holds it.
+FUNCTION(FeedPictureFile) {
+ if(!LUA->IsType(1,GarrysMod::Lua::Type::String)){context->filed.reset();context->filedAt.clear();return 0;}
+ const auto path=stringArg(LUA,1);const double seconds=std::clamp(LUA->CheckNumber(2),0.,1.);
+ const bool plain=path.size()>4&&path.size()<200&&path.ends_with(".vtf")&&path.front()!='/'&&path.find("..")==path.npos&&
+  std::all_of(path.begin(),path.end(),[](char c){return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='/'||c=='_'||c=='-'||c=='.';});
+ if(!plain)throw std::runtime_error("Not a texture of the data folder");
+ if(context->filedAt!=path){context->filed.reset();context->filedAt.clear();context->filed=std::make_unique<PictureFeed>(PictureFeed::Filed{context->cache.parent_path()/wide(path),"../data/"+path.substr(0,path.size()-4)},context->closing.get());context->filedAt=path;}
+ try{LUA->PushBool(context->filed->step(seconds));}catch(...){context->filed.reset();context->filedAt.clear();throw;}
+ return 1;
+} END_FUNCTION
 // PicturesRead(asset): has the archive with a character's pictures read beside the game, so that its thread finds them in
 // memory when it loads them (pictures.lua). False while that goes on.
 FUNCTION(PicturesRead) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");LUA->PushBool(context->pictures.done(context->cache/L"assets"/wide(id)/L"materials-v5.gma"));return 1;} END_FUNCTION
+// A preview switched to another character mid-load. Take a completed request into the normal
+// cache for any other user of that model without copying its full description through Lua.
+// If a synchronous caller already loaded its own copy, only the worker's duplicate can go.
+FUNCTION(CollectAssetLoad) {
+ auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");
+ auto it=context->loading.find(id);
+ if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+  if(!context->assets.contains(id))asset(id);
+  else{
+   auto pending=std::move(it->second);context->loading.erase(it);
+   retireModel(pending.get());
+  }
+ }
+ LUA->PushBool(!context->loading.contains(id));return 1;
+} END_FUNCTION
 #endif
 // A Workshop item's files all match their hashes; whether they make up the model the package
 // names is checked as using it would: a character as loadAsset reads it (manifest version and
@@ -375,12 +449,45 @@ FUNCTION(PreviewCarrierFit) {
 // realms: the window and the server's save check). Bad pins are issues, not errors.
 FUNCTION(GetBoneMapProposal) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Load the asset before requesting a bone map");Json options;try{options=json(LUA,2);}catch(const Json::exception&){throw std::runtime_error("Invalid bone map options");}if(!options.is_object())throw std::runtime_error("Invalid bone map options");push(LUA,boneMapProposal(*m,options));return 1;} END_FUNCTION
 FUNCTION(InspectBoneMap) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Load the asset before requesting a bone map");Json options;try{options=json(LUA,2);}catch(const Json::exception&){throw std::runtime_error("Invalid bone map options");}if(!options.is_object())throw std::runtime_error("Invalid bone map options");push(LUA,inspectBoneMap(*m,options));return 1;} END_FUNCTION
-FUNCTION(CreateInstance) {auto id=stringArg(LUA,1);auto m=asset(id);if(!m){m=loadAsset(context->cache,id);context->assets[id]=m;}LUA->PushNumber(double(world().create(m,json(LUA,2))));return 1;} END_FUNCTION
+FUNCTION(CreateInstance) {auto id=stringArg(LUA,1);auto m=asset(id);if(!m){m=sharedAsset(context->cache,id,false);context->assets[id]=m;}
+ // rigKey: a carrier of the cache, which the natives read themselves (RequestRig), instead of its whole manifest.
+ const auto options=json(LUA,2);auto rig=options.contains("rigKey")?carrierRig(context->cache,options.at("rigKey").get<std::string>()):std::shared_ptr<const Rig>{};
+ LUA->PushNumber(double(world().create(m,options,std::move(rig))));return 1;} END_FUNCTION
+// RequestRig(key): true once the carrier is at hand for CreateInstance's rigKey, false while its file is being read, nil and
+// why when it cannot be used.
+FUNCTION(RequestRig) {
+ const auto key=stringArg(LUA,1);if(knownCarrierRig(context->cache,key)){LUA->PushBool(true);return 1;}
+ auto it=context->rigs.find(key);
+ if(it==context->rigs.end()){
+  // One that is done and never asked for again, because its character went before, makes room for others.
+  if(context->rigs.size()>=64)std::erase_if(context->rigs,[](auto& entry){return entry.second.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
+  if(context->rigs.size()<64)context->rigs[key]=std::async(std::launch::async,[cache=context->cache,key]{return carrierRig(cache,key);});
+  LUA->PushBool(false);return 1;
+ }
+ if(it->second.wait_for(std::chrono::seconds(0))!=std::future_status::ready){LUA->PushBool(false);return 1;}
+ auto done=std::move(it->second);context->rigs.erase(it);keepCarrierRig(done.get());LUA->PushBool(true);return 1;
+} END_FUNCTION
 FUNCTION(SubmitSourcePose) {requireServer();auto& p=world().get(number(LUA,1));if(!p.sourceRig)throw std::runtime_error("Instance has no Source carrier");
  auto read=[&](int table,size_t count){std::vector<btTransform> out;out.reserve(count);for(size_t i=0;i<count;i++){rawIndex(LUA,table,double(i*2+1));auto pos=vector(LUA,-1);LUA->Pop();rawIndex(LUA,table,double(i*2+2));auto a=LUA->GetAngle(-1);LUA->Pop();if(!std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(a.z))throw std::runtime_error("Invalid Source angle");btQuaternion q;q.setEulerZYX(a.y*SIMD_RADS_PER_DEG,a.x*SIMD_RADS_PER_DEG,a.z*SIMD_RADS_PER_DEG);out.emplace_back(q,pos);}return out;};
  auto physical=read(2,18),manual=read(3,p.sourceRig->bones.size());p.submitSourcePose(physical,manual,LUA->GetNumber(4),LUA->IsType(5,GarrysMod::Lua::Type::Bool)&&LUA->GetBool(5));LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(StepSources) {requireServer();std::vector<Instance*> pending;for(auto& [id,p]:world().instances)if(p->pendingSourceDelta>0&&p->sourceError.empty())pending.push_back(p.get());parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];try{p->stepSource();}catch(const std::exception& e){p->sourceError=e.what();}}});Json errors=Json::array();for(auto p:pending)if(!p->sourceError.empty())errors.push_back({{"id",p->id},{"error",p->sourceError}});push(LUA,errors);return 1;} END_FUNCTION
-FUNCTION(SetMorphs) {auto& p=world().get(number(LUA,1));auto weights=json(LUA,2);if(!weights.is_array()||weights.size()!=p.morphWeights.size())throw std::runtime_error("Morph state does not match model");bool changed=false;std::vector<float> values;for(auto& item:weights){float value=item.get<float>();if(!std::isfinite(value))throw std::runtime_error("Invalid morph weight");values.push_back(std::clamp(value,-2.f,2.f));}for(size_t i=0;i<values.size();i++)if(p.morphWeights[i]!=values[i]){p.morphWeights[i]=values[i];changed=true;}if(changed)p.updatePose();LUA->PushBool(true);return 1;} END_FUNCTION
+// All of an instance's weights, checked before any is taken.
+static void setMorphs(Instance& p,std::vector<float>& values){
+ if(values.size()!=p.morphWeights.size())throw std::runtime_error("Morph state does not match model");
+ for(float& value:values){if(!std::isfinite(value))throw std::runtime_error("Invalid morph weight");value=std::clamp(value,-2.f,2.f);}
+ bool changed=false;for(size_t i=0;i<values.size();i++)if(p.morphWeights[i]!=values[i]){p.morphWeights[i]=values[i];changed=true;}
+ if(changed)p.updatePose();
+}
+FUNCTION(SetMorphs) {auto& p=world().get(number(LUA,1));auto weights=json(LUA,2);if(!weights.is_array())throw std::runtime_error("Morph state does not match model");std::vector<float> values;for(auto& item:weights)values.push_back(item.get<float>());setMorphs(p,values);LUA->PushBool(true);return 1;} END_FUNCTION
+// The same from the Lua table itself: a face that moves sends its weights every frame, and as text they are written and read each time.
+FUNCTION(SetMorphWeights) {
+ auto& p=world().get(number(LUA,1));std::vector<float> values;const size_t count=p.morphWeights.size();values.reserve(count);
+ for(size_t i=1;i<=count+1;i++){
+  rawIndex(LUA,2,double(i));const bool given=LUA->IsType(-1,GarrysMod::Lua::Type::Number);const float value=given?float(LUA->GetNumber(-1)):0.f;const bool end=LUA->IsType(-1,GarrysMod::Lua::Type::Nil);LUA->Pop();
+  if(i>count?!end:!given)throw std::runtime_error("Morph state does not match model");if(given)values.push_back(value);
+ }
+ setMorphs(p,values);LUA->PushBool(true);return 1;
+} END_FUNCTION
 FUNCTION(GetMaterialState) {auto& p=world().get(number(LUA,1));p.ensureSnapshot();Json alphas=Json::array();for(auto& m:p.snapshot->materials)alphas.push_back(m.alpha);push(LUA,alphas);return 1;} END_FUNCTION
 FUNCTION(DestroyInstance) {world().remove(number(LUA,1));return 0;} END_FUNCTION
 // Argument 4: the Collide:: kinds the subscriber asked for (all when absent).
@@ -394,6 +501,12 @@ FUNCTION(ClearRemoteScene) {context->sceneShare.clear();world().externalScene.st
 FUNCTION(GetSharedManifest) {push(LUA,sharedManifest(context->cache,stringArg(LUA,1),json(LUA,2),LUA->GetBool(3)));return 1;} END_FUNCTION
 FUNCTION(GetMountablePackage) {auto path=mountablePackage(context->cache,stringArg(LUA,1));LUA->PushString(path.c_str());return 1;} END_FUNCTION
 FUNCTION(SharedFileMatches) {auto path=sharedPath(context->cache,stringArg(LUA,1));auto size=number(LUA,2);auto digest=stringArg(LUA,3);LUA->PushBool(fs::is_regular_file(path)&&fs::file_size(path)==size&&hash(readFile(path))==digest);return 1;} END_FUNCTION
+// CacheFile(path): the size of a file of the cache and when it was written last, nil when it is not there. The game's
+// file.Size opens the file for it (sharing.hpp cachedFile).
+FUNCTION(CacheFile) {
+ const auto file=cachedFile(context->cache,stringArg(LUA,1));if(!file){LUA->PushNil();return 1;}
+ LUA->PushNumber(double(file->size));LUA->PushNumber(double(file->time));return 2;
+} END_FUNCTION
 FUNCTION(ReadSharedChunk) {auto path=sharedPath(context->cache,stringArg(LUA,1));auto offset=number(LUA,2),length=number(LUA,3);if(length>32768)throw std::runtime_error("Transfer chunk too large");std::ifstream stream(path,std::ios::binary);if(!stream)throw std::runtime_error("Shared file missing");stream.seekg(offset);std::string bytes(size_t(length),'\0');stream.read(bytes.data(),length);bytes.resize(size_t(stream.gcount()));LUA->PushString(bytes.data(),unsigned(bytes.size()));return 1;} END_FUNCTION
 FUNCTION(StartSharedExport) {
  pruneSharedWork();if(context->exports.size()>=16)throw std::runtime_error("Model export queue is full");
@@ -576,14 +689,21 @@ FUNCTION(RequestCarrierFit) {
  // Canonical physics first: equal profiles share one fit, and a stale fit is never reused.
  auto id=stringArg(LUA,1);auto options=normalizeCarrierOptions(json(LUA,2));auto key=carrierFitKey(id,options);if(context->fitted.contains(key)){LUA->PushBool(true);return 1;}
  auto m=asset(id);if(!m)throw std::runtime_error("Load the asset before requesting a fit");
- if(!context->fitting.contains(key)){context->fitting[key]=std::async(std::launch::async,[m,options]{return fitRig(*m,options);});LUA->PushBool(false);return 1;}
+ if(!context->fitting.contains(key)){context->fitting[key]=std::async(std::launch::async,[m,options,cache=context->cache]{auto rig=fitRig(*m,options);rememberCarrierRig(cache,rig);return rig;});LUA->PushBool(false);return 1;}
  auto& pending=context->fitting.at(key);if(pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready){LUA->PushBool(false);return 1;}
  auto ready=std::move(pending);context->fitting.erase(key);if(context->fitted.size()>=16)context->fitted.erase(context->fitted.begin());context->fitted.emplace(key,ready.get());LUA->PushBool(true);return 1;
 } END_FUNCTION
+// PrepareCarrier(asset, options, table, kept): its manifest as text or, with `table`, decoded. One that Lua still has in the
+// table `kept`, by its key, is given back as it is: a megabyte of new tables less for every repeated spawn.
 FUNCTION(PrepareCarrier) {
- auto id=stringArg(LUA,1);auto options=normalizeCarrierOptions(json(LUA,2));auto key=carrierFitKey(id,options);auto m=asset(id);if(!m){m=loadAsset(context->cache,id);context->assets[id]=m;}
- auto rig=context->fitted.contains(key)?context->fitted.at(key):fitRig(*m,options);auto cached=context->cache/L"rigs"/wide(rig.key)/L"carrier.gma";
- if(fs::is_regular_file(cached)){registerShortName(context->cache,"rigs",rig.key);retainCacheFiles(context->cache,{fs::path(L"rigs")/wide(rig.key)});auto result=rig.manifest;result["gma"]="data/mmd_hotloader/rigs/"+rig.key+"/carrier.gma";push(LUA,result);}else push(LUA,packageCarrier(context->cache,rig,carrierPhysics(rig)));return 1;
+ const bool decoded=LUA->GetBool(3);auto give=[&](Json j){if(decoded)pushTable(LUA,std::move(j));else push(LUA,j);};
+ auto id=stringArg(LUA,1);auto options=normalizeCarrierOptions(json(LUA,2));auto key=carrierFitKey(id,options);auto m=asset(id);if(!m){m=sharedAsset(context->cache,id,false);context->assets[id]=m;}
+ // The fit is read where it is kept: a copy of its manifest is eleven thousand small pieces, 2 to 3 ms each way.
+ std::optional<Rig> made;if(!context->fitted.contains(key))made=fitRig(*m,options);const Rig& rig=made?*made:context->fitted.at(key);auto cached=context->cache/L"rigs"/wide(rig.key)/L"carrier.gma";
+ if(fs::is_regular_file(cached)){registerShortName(context->cache,"rigs",rig.key);retainCacheFiles(context->cache,{fs::path(L"rigs")/wide(rig.key)});const auto archive="data/mmd_hotloader/rigs/"+rig.key+"/carrier.gma";
+  if(decoded&&LUA->IsType(4,GarrysMod::Lua::Type::Table)){LUA->PushString(rig.key.c_str());LUA->RawGet(4);if(LUA->IsType(-1,GarrysMod::Lua::Type::Table)){LUA->PushString("gma");LUA->PushString(archive.c_str());LUA->RawSet(-3);return 1;}LUA->Pop();}
+  if(decoded&&lua_json::certain(rig.manifest)){lua_json::push(LUA,rig.manifest);LUA->PushString("gma");LUA->PushString(archive.c_str());LUA->RawSet(-3);return 1;}
+  auto result=rig.manifest;result["gma"]=archive;give(std::move(result));}else give(packageCarrier(context->cache,rig,carrierPhysics(rig)));return 1;
 } END_FUNCTION
 
 FUNCTION(ProbePhysics) {push(LUA,probePhysics());return 1;} END_FUNCTION
@@ -599,7 +719,9 @@ FUNCTION(CaptureSecondaryScene) {
  // Living players' (4) and NPCs' (5) bodies: tagged, each world chooses (2.2).
  std::unordered_map<void*,uint8_t> actors;
  for(int index:{4,5})if(LUA->IsType(index,GarrysMod::Lua::Type::Table)){LUA->PushNil();while(LUA->Next(index)){if(auto object=LUA->GetUserType<void>(-1,GarrysMod::Lua::Type::PhysObj))actors[object]=index==4?SceneObject::LivingPlayer:SceneObject::LivingNpc;LUA->Pop();}}
- push(LUA,captureSecondaryScene(owners,LUA->GetNumber(2),excluded,actors));return 1;
+ // The report is text the caller has to read: true instead when the sixth argument is false and no shape was left out.
+ auto report=captureSecondaryScene(owners,LUA->GetNumber(2),excluded,actors,!LUA->IsType(6,GarrysMod::Lua::Type::Bool)||LUA->GetBool(6));
+ if(report.is_null())LUA->PushBool(true);else push(LUA,report);return 1;
 } END_FUNCTION
 FUNCTION(CapturePhysics) {push(LUA,capturePhysics());return 1;} END_FUNCTION
 // The scene consumers' regions as a flat list (6 numbers each: minimum, maximum);
@@ -702,6 +824,11 @@ FUNCTION(SubmitPresentationBatch) {
 // The animation jumps (a scene cut, loop or seek): the next presented poses within
 // arg 2 seconds are carried across instead of simulated (Instance::markTeleport).
 FUNCTION(MarkTeleport) {world().get(number(LUA,1)).markTeleport(LUA->GetNumber(2));LUA->PushBool(true);return 1;} END_FUNCTION
+// Every vertex of an instance's present pose. Whoever reads them uses the model's vertex numbers, so there must be as many.
+static const std::vector<DrawVertex>& posedVertices(Instance& p){
+ p.requireCpuVertices();if(!p.snapshot||p.snapshot->vertices.size()!=p.model->vertices.size())throw std::runtime_error("The character has no pose yet");
+ return p.snapshot->vertices;
+}
 FUNCTION(GetAlignmentProbe) {
  auto& p=world().get(number(LUA,1));p.ensureSnapshot();
  // The drawn vertex farthest from every presentation bone and the one nearest the world origin.
@@ -715,7 +842,7 @@ FUNCTION(GetAlignmentProbe) {
    if(v.length2()<closest){closest=v.length2();nearAt=i;nearPos=v;}});
   if(spread>=0)farthest={{"index",farAt},{"distance",std::sqrt(spread)},{"position",{farPos.x(),farPos.y(),farPos.z()}},{"modelHeight",(p.model->maximum.y()-p.model->minimum.y())*p.scale/Inch}};
   if(closest<BT_LARGE_FLOAT)nearest={{"index",nearAt},{"distance",std::sqrt(closest)},{"position",{nearPos.x(),nearPos.y(),nearPos.z()}}};}
- p.requireCpuVertices();Json bones=Json::array(),vertices=Json::array();
+ posedVertices(p);Json bones=Json::array(),vertices=Json::array();
  if(p.sourceRig)for(size_t i=0;i<p.sourceRig->bones.size();i++){auto& b=p.sourceRig->bones[i];if(b.mmd<0)continue;auto t=p.placement*convert(p.snapshot->bones[b.mmd],p.scale);auto pos=t.getOrigin()/Inch;Json j={{"source",i},{"mmd",b.mmd},{"meshBone",{pos.x(),pos.y(),pos.z()}}};if(i<p.presentationBones.size()){auto v=p.presentationBones[i].getOrigin();j["sourceBone"]={v.x(),v.y(),v.z()};j["error"]=(pos-v).length();}
   // The bone's scale as presented (ADR 0376).
   if(i<p.presentationScales.size()){auto s=p.presentationScales[i];j["scale"]={s.x(),s.y(),s.z()};}bones.push_back(j);}
@@ -729,8 +856,8 @@ FUNCTION(GetAlignmentProbe) {
 } END_FUNCTION
 FUNCTION(GetModelAnimationDiagnostics) {auto value=modelAnimationDiagnostics(stringArg(LUA,1));LUA->PushString(value.c_str());return 1;} END_FUNCTION
 FUNCTION(CreateEditorPreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");auto host=std::make_unique<World>();host->next=1000000000+context->sequence++;auto rig=json(LUA,2);auto id=host->create(m,{{"backend","source"},{"rigManifest",rig},{"frozen",true}});context->editors[id]=std::move(host);LUA->PushNumber(double(id));return 1;} END_FUNCTION
-FUNCTION(GetEditorPreviewBounds) {auto id=number(LUA,1);auto it=context->editors.find(id);if(it==context->editors.end())throw std::runtime_error("Unknown editor preview");auto& p=it->second->get(id);p.ensureSnapshot();btVector3 lo(BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT),hi=-lo;bool found=false;
- for(auto& part:p.snapshot->materials)if(part.alpha>.0001f)for(unsigned i=part.first;i<part.first+part.count;i++){auto& v=p.snapshot->vertices[p.model->indices[i]];btVector3 pos(v.x,v.y,v.z);lo.setMin(pos);hi.setMax(pos);found=true;}
+FUNCTION(GetEditorPreviewBounds) {auto id=number(LUA,1);auto it=context->editors.find(id);if(it==context->editors.end())throw std::runtime_error("Unknown editor preview");auto& p=it->second->get(id);const auto& all=posedVertices(p);btVector3 lo(BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT),hi=-lo;bool found=false;
+ for(auto& part:p.snapshot->materials)if(part.alpha>.0001f)for(unsigned i=part.first;i<part.first+part.count;i++){auto& v=all[p.model->indices[i]];btVector3 pos(v.x,v.y,v.z);lo.setMin(pos);hi.setMax(pos);found=true;}
  if(!found){lo={-1,-1,-1};hi={1,1,1};}push(LUA,{{"minimum",{lo.x(),lo.y(),lo.z()}},{"maximum",{hi.x(),hi.y(),hi.z()}}});return 1;} END_FUNCTION
 FUNCTION(DestroyEditorPreview) {if(auto it=context->editors.find(number(LUA,1));it!=context->editors.end()){auto gone=std::move(it->second);context->editors.erase(it);retireWorld(std::move(gone));}return 0;} END_FUNCTION
 FUNCTION(DrawEditorPreview) {auto id=number(LUA,1);auto it=context->editors.find(id);if(it!=context->editors.end())drawInstanceNative(it->second->get(id),unsigned(number(LUA,2)),stringArg(LUA,3),false);return 0;} END_FUNCTION
@@ -740,7 +867,7 @@ FUNCTION(GetMaterialMesh) {
  for(unsigned i=part.first;i<part.first+std::min(part.count,90000u);i++){auto vi=m->indices[i];auto [it,added]=seen.emplace(vi,unsigned(seen.size()));if(added){auto& v=m->vertices[vi];auto p=toSource(v.position)*scale,n=toSource(v.normal);vertices.push_back({p.x(),p.y(),p.z(),n.x(),n.y(),n.z(),v.uv[0],v.uv[1]});}indices.push_back(it->second);}
  push(LUA,{{"vertices",vertices},{"indices",indices}});return 1;
 } END_FUNCTION
-FUNCTION(GetMaterialPositions) {auto& p=world().get(number(LUA,1));auto index=number(LUA,2);if(index>=p.model->materials.size())throw std::runtime_error("Invalid material slot");p.requireCpuVertices();Json out=Json::array();auto& part=p.model->materials[index];for(unsigned i=part.first;i<part.first+std::min(part.count,90000u);i++){auto& v=p.snapshot->vertices[p.model->indices[i]];out.push_back({v.x,v.y,v.z});}push(LUA,out);return 1;} END_FUNCTION
+FUNCTION(GetMaterialPositions) {auto& p=world().get(number(LUA,1));auto index=number(LUA,2);if(index>=p.model->materials.size())throw std::runtime_error("Invalid material slot");const auto& all=posedVertices(p);Json out=Json::array();auto& part=p.model->materials[index];for(unsigned i=part.first;i<part.first+std::min(part.count,90000u);i++){auto& v=all[p.model->indices[i]];out.push_back({v.x,v.y,v.z});}push(LUA,out);return 1;} END_FUNCTION
 // The mesh separator (props/mesh_prop.hpp). SeparatorMesh: the instance's visible parts as one mesh for selecting,
 // as three values: a JSON string (posed, asset, parts: slot, name, public material, base texture hash, first triangle
 // in this mesh and in the model, triangles), the positions (x y z of each vertex: the drawn world positions, or the
@@ -749,7 +876,7 @@ FUNCTION(GetMaterialPositions) {auto& p=world().get(number(LUA,1));auto index=nu
 // stops arrays at 15,000 entries unless told otherwise.
 FUNCTION(SeparatorMesh) {
  auto& p=world().get(number(LUA,1));const bool posed=LUA->GetBool(2);const auto& model=*p.model;
- if(posed){p.requireCpuVertices();if(!p.snapshot||p.snapshot->vertices.size()!=model.vertices.size())throw std::runtime_error("The character has no pose yet");}
+ if(posed)posedVertices(p);
  const float unit=p.scale/Inch;
  // Everything that can fail first; the tables are filled afterwards.
  Json parts=Json::array();std::vector<size_t> slots;size_t triangles=0;
@@ -801,7 +928,7 @@ FUNCTION(PropFromMesh) {
   const auto& list=options.at("triangles");if(!list.is_array()||list.empty())throw std::runtime_error("Select at least one triangle");
   const size_t triangleCount=model.indices.size()/3;if(list.size()>triangleCount||list.size()>2000000)throw std::runtime_error("Too many triangles");
   const bool posed=pose=="current";
-  if(posed){p.requireCpuVertices();if(!p.snapshot||p.snapshot->vertices.size()!=model.vertices.size())throw std::runtime_error("The character has no pose yet");}
+  if(posed)posedVertices(p);
   const float unit=p.scale/Inch;
   // The part of each triangle: the parts cover the indices in order.
   std::vector<size_t> starts;for(auto& m:model.materials)starts.push_back(m.first/3);
@@ -907,9 +1034,15 @@ FUNCTION(RenderFrameStats) {LUA->PushString(renderFrameStats().c_str());return 1
 FUNCTION(SetNativeVertexCache) {setNativeVertexCache(LUA->GetBool(1));return 0;} END_FUNCTION
 FUNCTION(SetCompactVertices) {setCompactVertices(LUA->GetBool(1));return 0;} END_FUNCTION
 FUNCTION(SetGpuSkinning) {setGpuSkinning(LUA->GetBool(1));return 0;} END_FUNCTION
+// RTX Remix: vertices skinned where they are uploaded; parts that look alike drawn as one, in draws of at most so many triangles.
+FUNCTION(SetStreamedSkinning) {setStreamedSkinning(LUA->GetBool(1));return 0;} END_FUNCTION
+FUNCTION(SetMergedParts) {setMergedParts(LUA->GetBool(1),LUA->IsType(2,GarrysMod::Lua::Type::Number)?unsigned(number(LUA,2)):50000u);return 0;} END_FUNCTION
 // Render frames since the instance was last drawn in any pass (color, depth, flashlight or shadow).
 FUNCTION(SetPoseSmoothing) {world().poseSmoothing=LUA->GetBool(1);return 0;} END_FUNCTION
 FUNCTION(GetDrawAge) {auto& p=world().get(number(LUA,1));LUA->PushNumber(p.lastDrawFrame?double(renderFrameNumber()-p.lastDrawFrame):1e9);return 1;} END_FUNCTION
+// The presentation check runs on the game thread between frame jobs. A healthy instance
+// needs no snapshot of its secondary world and no JSON report.
+FUNCTION(HasSourceError) {LUA->PushBool(!world().get(number(LUA,1)).sourceError.empty());return 1;} END_FUNCTION
 FUNCTION(SetupSourceLighting) {auto p=vector(LUA,1);setupSourceLighting(p.x(),p.y(),p.z());LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(RegisterSourceShadow) {
  auto instance=number(LUA,2);int key;void* physics=nullptr;
@@ -1029,12 +1162,7 @@ FUNCTION(HandsLoadMap) {
     std::memcpy(out.data(),data,length);LUA->Pop();offset+=length;out=out.subspan(length);}
   });
  }catch(const std::exception& e){std::lock_guard lock(sh.mutex);sh.mapError=e.what();sh.mapState=3;throw;}
- enqueueBackground([bytes=std::move(bytes)]{
-  auto& sh=hands::shared();
-  try{auto data=std::make_shared<hands::MapData>();data->geometry=hands::readMap(bytes);data->bvh.build(std::move(data->geometry.triangles));data->geometry.triangles.clear();
-   std::atomic_store(&sh.map,std::shared_ptr<const hands::MapData>(data));sh.mapState=2;}
-  catch(const std::exception& e){std::lock_guard lock(sh.mutex);sh.mapError=e.what();sh.mapState=3;}
- });
+ hands::prepareMap(std::move(bytes));
  LUA->PushBool(true);return 1;
 } END_FUNCTION
 // HandsFrameStats(): what the hands cost since the last call: their steps and the poses evaluated again for them
@@ -1065,7 +1193,11 @@ FUNCTION(PrepareFrame) {
  // instance has hands.
  std::vector<hands::Peer> peers;
  bool anyHands=false;for(auto& [id,p]:world().instances)if(p->hands&&p->hands->usable()){anyHands=true;break;}
- if(anyHands){peers=hands::collectPeers(world());hands::frameCost().frames++;}
+ // Hands read other characters' vertices, so while there are any every snapshot has them.
+ world().renderFrame=renderFrameNumber();world().streamedSkinning=streamsVertices();world().keepVertices=anyHands;
+ if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&p->snapshot->source)p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
+ // A character that holds still changes over too when the way its vertices are made does (a switch, a hole that healed).
+ for(auto& [id,p]:world().instances)if(p->snapshot&&bool(p->snapshot->source)!=p->streams())p->poseDirty=true;
  for(auto& [id,p]:world().instances)if(p->sourceError.empty()&&(!p->snapshot||p->poseDirty||(p->hands&&p->hands->usable())||(p->presentationDriven&&(p->pendingSourceDelta>0||p->presentationDirty))))pending.push_back(p.get());
  setSecondaryWorkload(unsigned(pending.size()));
  unsigned gpuDue=0;for(auto p:pending)if(p->secondary&&p->secondary->effectiveBackend=="gpu_opencl"&&p->secondary->accumulator+p->pendingSourceDelta+1e-8>=1./60)gpuDue++;setComputeBatchSize(gpuDue);
@@ -1289,17 +1421,23 @@ GMOD_MODULE_OPEN(){
         REGISTER(GetInstallationInfo);REGISTER(ConfigureCompatibility);REGISTER(CheckCompatibility);
 #ifndef MMDHL_SERVER
         REGISTER(StartInstallationProbe);REGISTER(PollInstallationProbe);REGISTER(StartPackageExport);REGISTER(PollPackageExport);REGISTER(CancelPackageExport);REGISTER(RevealPackageExport);REGISTER(InspectModelNotes);REGISTER(GetSourcePaths);REGISTER(PicturesRead);
+        // FeedPictures and FeedPictureFile are not registered: no game has shown yet that every texture they give is the one
+        // the game loads. Without them Lua has the natives read the archive beside the game and the game load its pictures.
+        REGISTER(SettleDrawing);
+        REGISTER(CollectAssetLoad);
 #endif
         REGISTER(GetMountablePackage);REGISTER(StartAddonPackageScan);REGISTER(PollAddonPackageScan);
+        REGISTER(AssetReady);REGISTER(DecodeJSON);REGISTER(CacheFile);REGISTER(RequestRig);
         REGISTER(ExportSecondaryScene);REGISTER(ReadSceneChunk);REGISTER(AcceptSceneGeometry);REGISTER(PublishRemoteScene);REGISTER(ClearRemoteScene);REGISTER(StartSharedMaterialBuild);REGISTER(StartSharedExport);REGISTER(GetSharedExportSize);REGISTER(ReadSharedExport);REGISTER(ReleaseSharedExport);REGISTER(PollSharedCommit);REGISTER(GetSharedManifest);REGISTER(SharedFileMatches);REGISTER(ReadSharedChunk);REGISTER(BeginSharedFile);REGISTER(AppendSharedChunk);REGISTER(CommitSharedFile);REGISTER(CancelSharedFile);REGISTER(ForgetAssets);REGISTER(GetCapabilities);REGISTER(Browse);REGISTER(BeginImport);REGISTER(Reload);REGISTER(PollJob);REGISTER(CancelJob);REGISTER(RequestAsset);REGISTER(StartAssetCheck);REGISTER(PollAssetCheck);REGISTER(AssetInfo);REGISTER(InspectBoneMap);REGISTER(GetBoneMapProposal);REGISTER(PreviewCarrierFit);REGISTER(CreateInstance);REGISTER(DestroyInstance);REGISTER(GetDiagnostics);REGISTER(SetMaterialVisibility);REGISTER(SetSecondaryCollisionMode);REGISTER(SetSecondaryCollisionFlags);REGISTER(GetSecondaryCapabilities);REGISTER(GetSecondaryBackend);REGISTER(SetSecondaryBackend);REGISTER(SetVulkanSolverOrdering);REGISTER(Step);REGISTER(ResetPhysics);REGISTER(SetFrozen);REGISTER(SetMorph);REGISTER(SetBonePose);REGISTER(SetMirror);REGISTER(RemoveMirror);REGISTER(TakeImpulses);REGISTER(Raycast);REGISTER(BeginPhysgun);REGISTER(UpdatePhysgun);REGISTER(GetBoneTransform);REGISTER(GetMorphWeights);REGISTER(BeginGrab);REGISTER(UpdateGrab);REGISTER(EndGrab);REGISTER(Clear);
-        REGISTER(RebindSourceEntity);REGISTER(GetBounds);REGISTER(GetBoundsValues);REGISTER(GetState);REGISTER(SetState);REGISTER(SubmitSourcePose);REGISTER(StepSources);REGISTER(SetMorphs);REGISTER(GetMaterialState);
+        REGISTER(RebindSourceEntity);REGISTER(GetBounds);REGISTER(GetBoundsValues);REGISTER(GetState);REGISTER(SetState);REGISTER(SubmitSourcePose);REGISTER(StepSources);REGISTER(SetMorphs);REGISTER(SetMorphWeights);REGISTER(GetMaterialState);
 #ifdef MMDHL_SERVER
         REGISTER(ReadAnimationModel);REGISTER(ProbePhysics);REGISTER(ProbeCarrierCollisions);REGISTER(CapturePhysics);REGISTER(CaptureSecondaryScene);REGISTER(SceneInterest);REGISTER(PrepareCarrier);REGISTER(RequestCarrierFit);
 #endif
 #ifndef MMDHL_SERVER
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
         REGISTER(CapturePresentationBones);
-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+        REGISTER(HasSourceError);
+        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
 #endif
         registerPropFunctions(LUA,context->cache);
@@ -1317,6 +1455,8 @@ shutdownProps();
 drainRenderQueue();shutdownSourceShadows();pruneRenderCache(true);closeRenderQueue();
 // Workers that read a model for its holes end here, not while the library is unloaded.
 damage::settle();
+// The pictures still being given, and what the game's textures would ask this module for later.
+if(context){*context->closing=true;context->feed.reset();context->filed.reset();}closePictureTextures();
 #endif
 if(context){
 #ifdef MMDHL_SERVER

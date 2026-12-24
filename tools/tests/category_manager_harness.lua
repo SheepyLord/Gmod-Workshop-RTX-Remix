@@ -57,7 +57,13 @@ hook = {Add = function(event, name, fn) hooks[event] = hooks[event] or {} hooks[
 timer = {Simple = function(_, fn) timers[#timers + 1] = fn end, Create = function() end}
 local mapName = "gm_test"
 game = {GetMap = function() return mapName end}
-ents = {GetAll = function() return {} end}
+local entities, rounds = {}, 0
+ents = {Iterator = function() rounds = rounds + 1 return ipairs({}), entities, 0 end}
+function FindMetaTable(name)
+    assert(name == "Entity")
+    return {IsValid = function(ent) return ent.valid end, GetModel = function(ent) ent.looks = ent.looks + 1 return ent.model end}
+end
+function RealFrameTime() return 1 / 60 end
 local propMaterials = {["models/props/crate.mdl"] = {"models/props/crate_sheet"}}
 util = {} -- no GetModelMaterials, as in the game: static props' materials come from RTXMap.ModelMaterials
 
@@ -151,6 +157,41 @@ end
 dofile(path)
 assert(RemixCategoryManager and RemixCategoryManager.StartWorldScan, "the packaged manager has the scan job")
 Set("rtx_auto_categorize_emissive", "0")
+
+if arg[2] == "queue_bench" then
+    -- Like the native API, an undrawn material returns a fresh empty table. Measure
+    -- Lua work only. The game also has to ask the tracker on the other side of the call.
+    RemixMaterial.GetAllTextureHashes = function()
+        lookups = lookups + 1
+        return {}
+    end
+    jit.off(RemixMaterial.GetAllTextureHashes)
+    local drain = hooks.Think.RemixCategoryManager_DrainPending
+    for _, size in ipairs({256, 2048, 8192, 16384}) do
+        hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+        for i = 1, size do RemixCategoryManager.SetMaterialCategory("absent/m" .. i, 0x1000, nil, true) end
+        collectgarbage("collect")
+        local start = collectgarbage("count")
+        for i = 1, size / 64 do drain() end
+        collectgarbage("collect")
+        local kept = collectgarbage("count") - start
+        lookups = 0
+        local frames = 2048
+        start = os.clock()
+        for i = 1, frames do drain() end
+        local ms = (os.clock() - start) * 1000 / frames
+        collectgarbage("collect")
+        collectgarbage("stop")
+        start = collectgarbage("count")
+        for i = 1, 32 do drain() end
+        local heap = (collectgarbage("count") - start) / 32
+        collectgarbage("restart")
+        assert(RemixCategoryManager.GetPendingCount() == size and lookups == (frames + 32) * 128)
+        io.write(string.format("%d entries, %.6f ms/frame, %.2f KiB/frame, %+.2f KiB retained after a lap\n",
+            size, ms, heap, kept))
+    end
+    return
+end
 
 local function Think()
     for _, fn in pairs(hooks.Think) do fn() end
@@ -303,6 +344,267 @@ assert(Look() == nil, "no surface is named when no displacement meets the line")
 local said = false
 for _, line in ipairs(log) do if line:find("met none of the map's displacements", 1, true) then said = true end end
 assert(said, "the look says that no displacement met the line")
+
+-- 10. Expire entries throughout the list. The cursor still advances in registration order,
+-- without copying the whole waiting list into a new table every tick.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+local requested, fired, lookup = {}, {}, RemixMaterial.GetAllTextureHashes
+local drain = hooks.Think.RemixCategoryManager_DrainPending
+for i = 1, 141 do
+    local name = "queue/" .. i
+    RemixCategoryManager.SetMaterialCategory(name, 0x1000, function(success, hash)
+        assert(success and not fired[hash], "one callback per late hash")
+        fired[hash] = name
+    end, true)
+    if i % 3 ~= 0 then hashes[name] = {string.format("0xB%04X", i)} end
+end
+RemixMaterial.GetAllTextureHashes = function(name)
+    if not name:find("_stage1", 1, true) then requested[#requested + 1] = name end
+    return lookup(name)
+end
+local function lap(every)
+    requested = {}
+    for _ = 1, math.ceil(141 / every / 64) do drain() end
+    assert(#requested == 141 / every)
+    for i = 1, #requested do assert(requested[i] == "queue/" .. i * every, "material order at " .. i) end
+end
+local inserted, insert = 0, table.insert
+table.insert = function(list, value, ...)
+    if type(value) == "table" and value.materialsToTry then inserted = inserted + 1 end
+    return insert(list, value, ...)
+end
+lap(1)
+table.insert = insert
+assert(inserted == 0, "unchanged queue copied " .. inserted .. " entries")
+assert(table.Count(fired) == 94)
+clock = clock + 9
+hashes["queue/64_stage1"] = {"0xD100"}
+lap(1)
+assert(fired["0xD100"] == "queue/64")
+clock = clock + 2
+lap(1)
+assert(RemixCategoryManager.GetPendingCount() == 48, "a late displacement extended its watch")
+clock = clock + 9
+drain()
+assert(RemixCategoryManager.GetPendingCount() == 47, "only unseen materials remain")
+lap(3)
+hashes["queue/141"] = {"0xD101"}
+lap(3)
+assert(fired["0xD101"] == "queue/141" and table.Count(fired) == 96, "the last late hash still arrives")
+
+-- 11. A callback can register another material while older entries expire in the same window.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+hashes["append/expired"] = {"0xD200"}
+RemixCategoryManager.SetMaterialCategory("append/expired", 0x1000, nil, true)
+RemixCategoryManager.SetMaterialCategory("append/source", 0x1000, function()
+    RemixCategoryManager.SetMaterialCategory("append/late", 0x1000, nil, true)
+end, true)
+clock = clock + 11
+hashes["append/source"] = {"0xD201"}
+drain()
+assert(RemixCategoryManager.GetPendingCount() == 2)
+hashes["append/late"] = {"0xD202"}
+drain()
+assert(FlagsFor("0xD202") == 0x1000, "appended material survived compaction")
+
+-- A callback that disables automatic work replaces the queue. The old drain must stop there.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+RemixCategoryManager.SetMaterialCategory("switch/first", 0x1000, function() Set("rtx_auto_categorize", "0") end, true)
+RemixCategoryManager.SetMaterialCategory("switch/second", 0x1000, nil, true)
+RemixCategoryManager.SetMaterialCategory("switch/manual", 0x1000)
+hashes["switch/first"], hashes["switch/second"] = {"0xD300"}, {"0xD301"}
+drain()
+assert(FlagsFor("0xD301") == 0 and RemixCategoryManager.GetPendingCount() == 1, "automatic switch wins during drain")
+
+-- Expired watches still have a slot until this window closes. Switching off from
+-- a later callback must not carry a dead manual entry into the replacement queue.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+Set("rtx_auto_categorize", "1")
+hashes["expired/manual"] = {"0xF100"}
+RemixCategoryManager.SetMaterialCategory("expired/manual", 0x1000)
+RemixCategoryManager.SetMaterialCategory("flip/off", 0x1000, function() Set("rtx_auto_categorize", "0") end, true)
+clock = clock + 11
+hashes["flip/off"] = {"0xF101"}
+drain()
+assert(RemixCategoryManager.GetPendingCount() == 0, "a switch revived an expired manual watch")
+hashes["expired/manual"] = {"0xF102"}
+drain()
+assert(FlagsFor("0xF102") == 0)
+
+-- The converse: an expired automatic watch must not delete the index for a fresh
+-- manual entry of the same name. Here the callback runs with the bits already set.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+Set("rtx_auto_categorize", "1")
+hashes["expired/automatic"] = {"0xF110"}
+RemixCategoryManager.SetMaterialCategory("expired/automatic", 0x1000, nil, true)
+RemixCategoryManager.SetMaterialCategory("flip/world", 0x1000, function()
+    hashes["expired/automatic"] = nil
+    RemixCategoryManager.SetMaterialCategory("expired/automatic", 0x400)
+    Set("rtx_auto_categorize_world", "0")
+end, true)
+clock = clock + 11
+hashes["flip/world"], categories["0xF111"] = {"0xF111"}, 0x1000
+drain()
+RemixCategoryManager.SetMaterialCategory("EXPIRED/AUTOMATIC", 0x800)
+assert(RemixCategoryManager.GetPendingCount() == 1, "a dead watch removed a replacement's index")
+hashes["expired/automatic"] = {"0xF112"}
+drain()
+assert(FlagsFor("0xF112") == 0xC00)
+
+-- A map reset in a callback stops the old drain before its next hash or next
+-- material, and anything queued by the new map must keep its own cursor.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+RemixCategoryManager.SetMaterialCategory("flip/map", 0x1000, function()
+    hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+    RemixCategoryManager.SetMaterialCategory("map/same", 0x400)
+end, true)
+RemixCategoryManager.SetMaterialCategory("map/same", 0x1000)
+hashes["flip/map"], hashes["map/same"] = {"0xF120", "0xF121"}, {"0xF122"}
+drain()
+assert(FlagsFor("0xF121") == 0 and FlagsFor("0xF122") == 0x400, "a reset let old work through")
+assert(RemixCategoryManager.GetPendingCount() == 1)
+
+-- An exception still reaches the caller, but it cannot leave a dead watch to
+-- claim a new hash if the player resumes the game after the error.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+hashes["failed/expired"] = {"0xF130"}
+RemixCategoryManager.SetMaterialCategory("failed/expired", 0x1000)
+local token = {}
+RemixCategoryManager.SetMaterialCategory("failed/callback", 0x400, function() error(token, 0) end, true)
+clock = clock + 11
+hashes["failed/callback"] = {"0xF131"}
+local ok, why = pcall(drain)
+assert(not ok and why == token, "the callback's error must propagate")
+assert(RemixCategoryManager.GetPendingCount() == 1, "a failed callback retained an earlier expiration")
+hashes["failed/expired"] = {"0xF132"}
+drain()
+assert(FlagsFor("0xF132") == 0)
+
+-- A nested Think during a callback cannot compact the queue out from under
+-- its caller. The tail still runs once, in the original window.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+hashes["nested/expired"] = {"0xF140"}
+RemixCategoryManager.SetMaterialCategory("nested/expired", 0x1000)
+RemixCategoryManager.SetMaterialCategory("nested/first", 0x400, function() drain() end, true)
+RemixCategoryManager.SetMaterialCategory("nested/last", 0x800)
+clock = clock + 11
+hashes["nested/first"], hashes["nested/last"] = {"0xF141"}, {"0xF142"}
+lookups = 0
+drain()
+assert(lookups == 6 and FlagsFor("0xF142") == 0x800 and RemixCategoryManager.GetPendingCount() == 2)
+
+-- A manual entry can survive its own callback's switch. A newly applied variant
+-- must extend the watch before that callback hands the slot to a new queue.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+Set("rtx_auto_categorize", "1")
+RemixCategoryManager.SetMaterialCategory("active/manual", 0x1000, function(_, hash)
+    if hash == "0xF151" then Set("rtx_auto_categorize", "0") end
+end)
+hashes["active/manual"] = {"0xF150"}
+drain()
+clock = clock + 9.5
+hashes["active/manual"][2] = "0xF151"
+drain()
+clock = clock + 1
+drain()
+assert(RemixCategoryManager.GetPendingCount() == 1, "a switch cut short the manual watch extension")
+hashes["active/manual"][3] = "0xF152"
+drain()
+assert(FlagsFor("0xF152") == 0x1000, "a variant after the switch was missed")
+
+-- An existing category also starts its first watch at discovery time, even if
+-- the callback changes the setting before the tick ends.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+Set("rtx_auto_categorize", "1")
+RemixCategoryManager.SetMaterialCategory("active/already", 0x1000, function() Set("rtx_auto_categorize", "0") end)
+hashes["active/already"], categories["0xF160"] = {"0xF160"}, 0x1000
+drain()
+clock = clock + 11
+drain()
+assert(RemixCategoryManager.GetPendingCount() == 0, "the first watch started after its callback")
+
+-- An exception on either side of the tracker boundary must close the same
+-- gaps as a callback error. The active entry can be retried once the API works.
+for i, method in ipairs({"GetAllTextureHashes", "GetHashCategory", "SetHashCategory"}) do
+    hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+    local expired, live = "tracker/expired" .. i, "tracker/live" .. i
+    local initial, current, late = "0xF17" .. i, "0xF18" .. i, "0xF19" .. i
+    hashes[expired] = {initial}
+    RemixCategoryManager.SetMaterialCategory(expired, 0x1000)
+    RemixCategoryManager.SetMaterialCategory(live, 0x400)
+    clock = clock + 11
+    hashes[live] = {current}
+    local original = RemixMaterial[method]
+    RemixMaterial[method] = function(key, ...)
+        if key == live or key == current then error(token, 0) end
+        return original(key, ...)
+    end
+    local success, reason = pcall(drain)
+    RemixMaterial[method] = original
+    assert(not success and reason == token and RemixCategoryManager.GetPendingCount() == 1, method)
+    hashes[expired] = {late}
+    drain()
+    assert(FlagsFor(late) == 0 and FlagsFor(current) == 0x400, method)
+end
+
+-- The tracker can also intentionally decline a category. No new
+-- attempt is made for that hash until the material is requested again.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+local tries, original = 0, RemixMaterial.SetHashCategory
+RemixCategoryManager.SetMaterialCategory("tracker/declined", 0x400)
+hashes["tracker/declined"] = {"0xF200"}
+RemixMaterial.SetHashCategory = function() tries = tries + 1 return false end
+drain()
+drain()
+RemixMaterial.SetHashCategory = original
+assert(tries == 1)
+
+-- 12. With the tracker's revision a queue at rest asks for nothing. What wakes it: a revision, a request, the end of a
+-- watch and, all the same, five seconds.
+hooks.InitPostEntity.RemixCategoryManager_InitFlags()
+local revision = 7
+RemixMaterial.GetMaterialHashRevision = function() return revision end
+Set("rtx_auto_categorize", "1")
+hashes["rest/watched"] = {"0xF300"}
+RemixCategoryManager.SetMaterialCategory("rest/watched", 0x1000)
+for i = 1, 200 do RemixCategoryManager.SetMaterialCategory("rest/" .. i, 0x1000, nil, true) end
+local function drains(count) for _ = 1, count do clock = clock + 1 / 60 drain() end end
+drains(20)
+lookups = 0
+drains(120)
+assert(lookups == 0, "a queue at rest asked for " .. lookups .. " materials")
+hashes["rest/150"] = {"0xF301"}
+revision = 8
+drains(12)
+assert(FlagsFor("0xF301") == 0x1000 and lookups == 402, "one pass for one change: " .. lookups)
+lookups = 0
+RemixCategoryManager.SetMaterialCategory("rest/watched", 0x400)
+drains(6)
+assert(FlagsFor("0xF300") == 0x1400, "a request for more bits wakes the queue")
+hashes["rest/20"] = {"0xF302"} -- nobody says so
+drains(5 * 60 + 10)
+assert(FlagsFor("0xF302") == 0x1000, "the safety pass")
+assert(RemixCategoryManager.GetPendingCount() == 201)
+clock = clock + 4
+drains(60)
+assert(RemixCategoryManager.GetPendingCount() == 199, "watches end without a revision: " .. RemixCategoryManager.GetPendingCount())
+RemixMaterial.GetMaterialHashRevision = nil
+
+-- 13. Every entity's model is looked at once a second, never all of them in one frame.
+MaterialPipeline = {ToPBR = {RegisterChromeMaterial = function() return true end}}
+for i = 1, 1200 do entities[i] = {valid = i % 100 ~= 0, model = "models/m" .. i % 7 .. ".mdl", looks = 0,
+    GetMaterials = function() return {} end} end
+local most = 0
+rounds = 0
+for _ = 1, 180 do
+    clock = clock + 1 / 60
+    local before = 0 for i = 1, 1200 do before = before + entities[i].looks end
+    hooks.Think.RemixCategoryManager_ChromeDrain()
+    local after = 0 for i = 1, 1200 do after = after + entities[i].looks end
+    most = math.max(most, after - before)
+end
+assert(most <= 30 and rounds <= 4, "a frame looked at " .. most .. " models, " .. rounds .. " rounds")
+for i = 1, 1200 do assert(entities[i].looks == 0 == not entities[i].valid and entities[i].looks <= 4, i) end
 
 print = io.write
 print("PASS category manager: scan job in steps, switches obeyed, tracker names, one VMT read, unreadable material skipped, idempotent, bounded merged queue, manual vs automatic, master switch and map change, the look at a displacement\n")

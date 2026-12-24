@@ -1513,27 +1513,57 @@ local function BuildState( entity, identity )
 end
 
 local pending = setmetatable( {}, { __mode = "k" } )
-local nextScan = 0
 
-hook.Add( "Think", "AdvancedBodygroupTool.UVHideScan", function()
-	if RealTime() < nextScan then return end
-	nextScan = RealTime() + 0.35
-	local seen = {}
-	for _, entity in ipairs( ents.GetAll() ) do
-		local hidden = entity:GetNW2String( ABT.HiddenNWKey, "" )
-		local hiddenRegions = ABT.GetHiddenRegionEncoding( entity )
-		local vertexKeep = ABT.GetVertexKeepEncoding( entity )
-		if hidden ~= "" or hiddenRegions ~= "" or vertexKeep ~= "" then
-			seen[ entity ] = true
-			local identity = HiddenIdentity( entity )
-			local state = ABT.ClientStates[ entity ]
-			if not state or state.identity ~= identity then
-				pending[ entity ] = identity
-			elseif next( state.resources or {} ) ~= nil then
-				InstallRenderOverride( entity, state )
-			end
+-- Native loader: every entity is looked at once in each round of SCAN_SECONDS, as before, but a share of them in each
+-- frame. The look at all of them stopped one frame of every round, for about a millisecond with 300 props. What was made
+-- since the round began is looked at at its end.
+local SCAN_SECONDS = 0.35
+local round, roundAt, roundBegan, seen = {}, 1, -SCAN_SECONDS, {}
+local created = {}
+-- GMod answers entity:Method() through a Lua function of its own; the look at every entity asks the metatable.
+local ENTITY = FindMetaTable( "Entity" )
+
+hook.Add( "OnEntityCreated", "AdvancedBodygroupTool.UVHideScan", function( entity )
+	created[ #created + 1 ] = entity
+end )
+
+-- What hides a part is published with a count that only grows (PublishState): 0 is an entity nothing was ever hidden
+-- on, which is nearly every one. 0 is also what a server shows whose version of the tool does not count. So in every
+-- eighth round, some three seconds, each entity is asked what it hides all the same, and once one hides something
+-- without a count nobody's is asked any more.
+local counted, rounds = true, 0
+local function LookAt( entity )
+	if not ENTITY.IsValid( entity ) then return end
+	local uncounted = not ABT.RevisionNWKey or ENTITY.GetNW2Int( entity, ABT.RevisionNWKey, 0 ) == 0
+	if uncounted and counted and rounds % 8 ~= 0 then return end
+	local hidden = entity:GetNW2String( ABT.HiddenNWKey, "" )
+	local hiddenRegions = ABT.GetHiddenRegionEncoding( entity )
+	local vertexKeep = ABT.GetVertexKeepEncoding( entity )
+	if hidden ~= "" or hiddenRegions ~= "" or vertexKeep ~= "" then
+		if uncounted then counted = false end
+		seen[ entity ] = true
+		local identity = HiddenIdentity( entity )
+		local state = ABT.ClientStates[ entity ]
+		if not state or state.identity ~= identity then
+			pending[ entity ] = identity
+		elseif next( state.resources or {} ) ~= nil then
+			InstallRenderOverride( entity, state )
 		end
 	end
+end
+
+hook.Add( "Think", "AdvancedBodygroupTool.UVHideScan", function()
+	local now = RealTime()
+	local count = #round
+	local share = math.ceil( count * ( now - roundBegan ) / SCAN_SECONDS )
+	while roundAt <= count and roundAt <= share do
+		LookAt( round[ roundAt ] )
+		roundAt = roundAt + 1
+	end
+	if now < roundBegan + SCAN_SECONDS then return end
+	for index = 1, #created do LookAt( created[ index ] ) end
+	created = {}
+	-- The round is over: what no longer hides anything is put back.
 	for entity in pairs( ABT.ClientStates ) do
 		if not seen[ entity ] or not IsValid( entity ) then RemoveState( entity ) end
 	end
@@ -1542,6 +1572,7 @@ hook.Add( "Think", "AdvancedBodygroupTool.UVHideScan", function()
 			ABT.ResourceVariantCache[ entity ] = nil
 		end
 	end
+	round, roundAt, roundBegan, seen, rounds = ents.GetAll(), 1, now, {}, rounds + 1
 end )
 
 hook.Add( "PreRender", "AdvancedBodygroupTool.UVHideBuild", function()

@@ -28,6 +28,11 @@ event cannot identify an exit wound. Every fifth particle is low-opacity mist la
 other droplets last .75–1.8 s, with several sizes, gravity, size-dependent drag and one collision
 stamp each. Collision traces reject sky/solid starts; all stains use `util.DecalEx` and owned maps.
 
+The drops of one colour share a material, those of the mist another; only a scheme with a colour for every pattern makes
+one for each pattern. An impact has the patterns of its drops loaded while they fly (`BO.Prepare`). A drop that lands on
+the world before that leaves its stain with its pattern, some frames later; on anything else, which could move away, the
+pattern is loaded at once.
+
 Hard limits: 80 accepted events/rolling second; 640 particle admissions/rolling second, 512 live
 (conservative expiry count), 42 per impact; 48 stains/rolling second, 384 per map/explicit-clear
 epoch. A saturated budget suppresses extra work. Engine decals have no individual retirement API,

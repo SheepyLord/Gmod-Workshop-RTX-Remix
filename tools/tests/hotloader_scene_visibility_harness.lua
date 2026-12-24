@@ -15,6 +15,7 @@ function V.DistToSqr(a,b) local dx,dy,dz=a.x-b.x,a.y-b.y,a.z-b.z return dx*dx+dy
 V.__tostring=function(v) return v.x..' '..v.y..' '..v.z end
 function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
 function ErrorNoHalt(text) error(text) end
+function isstring(v) return type(v)=='string' end
 function IsValid(v) return type(v)=='table' and v.valid~=false end
 local hooks={}
 hook={Add=function(event,id,fn) hooks[event]=hooks[event] or {} hooks[event][id]=fn end,Remove=noop}
@@ -268,6 +269,52 @@ elseif scenario=='seldom' then
  props[8].nodraw=true check(excluded(capture(),props[8])==true,'a hidden prop was kept')
  props[8].nodraw=false check(excluded(capture(),props[8])==false,'a prop drawn again was left out')
  local late=entity({nodraw=true}) check(excluded(capture(),late)==true,'a new hidden prop was kept')
+elseif scenario=='overlap' then
+ -- The player and a moving character can be in more than one interest box. The scene should
+ -- contain each body only once and supply extra owners for remote clients only on a server.
+ local single,modeChecks=true,0
+ function game.SinglePlayer() modeChecks=modeChecks+1 return single end
+ local me=entity({class='player'}) players[1]=me
+ local guard=entity({class='npc_citizen',npc=true,health=50})
+ local prop=entity()
+ local spare=entity()
+ local ghost=entity({nodraw=true,bodies={{},{}}})
+ local ids=0
+ function prop:EntIndex() ids=ids+1 return self.index end
+ function mmdhl.native.SceneInterest() return {-30,-30,-30,0,0,0,0,0,0,30,30,30} end
+ function ents.FindInBox(a,b)
+  if a.x< -64 then return {me,prop,guard,ghost,character} end
+  return {me,prop,guard,ghost,spare}
+ end
+ local function checkBodies()
+  check(#captured.excluded==2 and excluded({[captured.excluded[1]]=true,[captured.excluded[2]]=true},ghost),'duplicate or missing exclusion')
+  check(#captured.players==1 and listed(captured.players,me),'a player was tagged twice')
+  check(#captured.npcs==1 and listed(captured.npcs,guard),'an NPC was tagged twice')
+  check(mmdhl.sceneDiagnostics.hiddenEntities==1 and mmdhl.sceneDiagnostics.livingEntities==2,'duplicate counts for overlapping boxes')
+  check(captured.owners[character.index][1]==character.bodies[1] and captured.owners[me.index][1]==me.bodies[1],'lost an owner')
+ end
+ capture() checkBodies()
+ check(not captured.owners[prop.index] and not captured.owners[spare.index],'single player added ordinary owner entries')
+ local initial=ids
+ capture() checkBodies()
+ check(ids==initial,'an ordinary prop was still asked for its index on a warm single-player tick')
+ single=false
+ capture() checkBodies()
+ check(captured.owners[prop.index][1]==prop.bodies[1] and captured.owners[spare.index][1]==spare.bodies[1],'a remote player lost an ordinary owner')
+ check(modeChecks==3,'asked for the game mode '..modeChecks..' times in three ticks')
+ local interest=mmdhl.native.SceneInterest
+ function mmdhl.native.SceneInterest() return {} end
+ for i=1,600 do entity() end
+ local remote=entity()
+ capture() checkBodies()
+ check(captured.owners[remote.index]~=nil,'initial whole-map capture missed unrelated owners')
+ mmdhl.native.SceneInterest=interest
+ for i=1,3 do
+  capture() checkBodies()
+  check(captured.owners[remote.index]==nil,'the smaller capture kept an object outside both boxes')
+ end
+ hooks.PostCleanupMap['MMDHL.SecondarySceneCleanup']()
+ capture() checkBodies()
 elseif scenario=='unreadable' then
  -- ADR 0337: the natives leave out collision shapes VPhysics can no longer read and hand back the first few
  -- by owner and place; the console names each entity once a map, an owner first, else the nearest entity.
@@ -300,6 +347,14 @@ elseif scenario=='unreadable' then
  now=1002.6 capture() check(reads==1,'not read after a second')
  now=3 capture() check(reads==2,'not read on a new map')
  report={unsupported={{owner=drum.index,position={1,2,3}}}} now=3.015 capture() check(reads==3,'a shape left out was not read at once')
+ -- Newer natives write the report only when it is asked for, or when they left a shape out: true otherwise.
+ local asked,texts=0,0 local text=mmdhl.native.CaptureSecondaryScene report={}
+ mmdhl.native.CaptureSecondaryScene=function(o,t,x,p,n,want) if want then asked=asked+1 end local s=text(o,t,x,p,n) if want or report.unsupported then texts=texts+1 return s end return true end
+ now=10 capture() asked,texts,reads=0,0,0
+ for i=1,66 do now=10+i*.015 capture() end check(asked==0 and texts==0 and reads==0,'asked for the report within a second')
+ check(mmdhl.sceneDiagnostics.livingEntities~=nil and mmdhl.sceneError==nil,'the report in use was lost')
+ now=11.1 capture() check(asked==1 and reads==1,'not asked for after a second')
+ report={unsupported={{owner=drum.index,position={1,2,3}}}} now=11.115 capture() check(asked==1 and texts==2 and reads==2,'a shape left out went unread')
 else
  error('unknown scenario '..tostring(scenario))
 end

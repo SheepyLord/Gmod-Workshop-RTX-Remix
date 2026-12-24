@@ -8,6 +8,7 @@ function MsgC(...) end
 function tobool(v) return v==true or v==1 or v=="1" end
 function isstring(v) return type(v)=="string" end
 function istable(v) return type(v)=="table" end
+function isfunction(v) return type(v)=="function" end
 function RealTime() return 100 end
 function CreateClientConVar(name,value)
     if not vars[name] then

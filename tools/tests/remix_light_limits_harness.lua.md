@@ -38,6 +38,10 @@ The folder holds the converted files under short names (`rt_shared.lua`, `rt_ini
   normal projected texture as it was; the light entity's client creates and updates each light type with finite
   values within the limits from crafted networked values, keeps a bonemerged light at its bone when its offsets are
   not numbers, and passes a valid light through unchanged.
+- `labels` (ADR 0520): what the screen shows of a light in view is at most two meshes and five draws for each text,
+  whatever its shape; every quad is clockwise (the game leaves the others out), a level edge has five pixels of outline
+  and two of colour, a text's outline lies on its four diagonals and the sign where `draw.SimpleText` puts it; nothing is
+  drawn behind the camera, out of range or switched off, and a frame that failed leaves nothing for the next.
 - `distant_sun` (the follow-up of 2026-11-16): a distant RT light asks a stand-in `Light2RTX.SetEnvMuted` to mute the
   map's sun once, not every frame; a second distant light keeps the mute until both are gone (one removed, the other
   switched to a sphere); the player's saved `rtx_api_map_lights_env_brightness_mult` (1.7 here) is never written, also

@@ -17,9 +17,10 @@ local TRACKED_SOURCE_COMMANDS = {}
 local function LoadTrackedParameters()
     local defaultPath = CONFIG_DIR .. "/default.txt"
     
-    -- Clear existing arrays
-    TRACKED_CONFIGS = {}
-    TRACKED_SOURCE_COMMANDS = {}
+    -- Clear existing arrays. In place: this runs while the file loads and again at each map's start, and a new table
+    -- put into a local of the file by such a function can be freed while it is in use (a defect of the game's LuaJIT).
+    table.Empty(TRACKED_CONFIGS)
+    table.Empty(TRACKED_SOURCE_COMMANDS)
     
     if not file.Exists(defaultPath, "DATA") then
         DebugPrint("No default.txt found, using empty tracking lists")

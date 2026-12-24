@@ -830,6 +830,15 @@ function A.Refresh( ent )
 		return
 	end
 
+	-- Without a rule that could concern this entity there is nothing to do. Asking
+	-- it for its materials waits for the game's render thread: 16 ms for every
+	-- entity that appears, up to three times.
+	local C = AdvMat.Client
+	if table.IsEmpty( C.Rules ) and not C.EntRules[ ei ] and not C.Preview[ ei ]
+		and not A.ClientSet[ ei ] and not A.DecalOverrides[ ei ] and not ClientSideMode() then
+		return
+	end
+
 	local mats = ent:GetMaterials()
 	if not istable( mats ) then
 		SetDecalSuppression( ent, false )

@@ -40,8 +40,13 @@ local function presetFog(values, sceneScale)
         fogAlbedo = albedo, fogAnisotropy = tonumber(values[4])}
 end
 
-return function(model, set, configured, remixDefaults, forget)
+return function(model, set, configured, remixDefaults, forget, setValue)
     local E = {active = false, inVR = inVR}
+    -- key -> its option's whole name: some eighty of them are asked for fifty times a second.
+    local names = setmetatable({}, {__index = function(known, key)
+        known[key] = prefix .. key
+        return known[key]
+    end})
     local editor = include("nativeloader/enhanced_editor.lua")(weather)
     E.editor = editor
     local saved = CreateClientConVar("nativeloader_sky_volumetrics_saved", "", false, false,
@@ -59,24 +64,34 @@ return function(model, set, configured, remixDefaults, forget)
     for key, value in pairs(weather.defaults) do defaults[key] = model.optionText(value) end
 
     local function send(key, value)
-        set(prefix .. key, model.optionText(value))
+        setValue(names[key], value)
     end
 
     -- Only owned weather settings return to their configured values on "(leave to Remix)" or exit.
     local function weatherOption(key, value)
         if previous[key] == nil then previous[key] = configured(prefix .. key) or defaults[key] end
-        set(prefix .. key, value)
+        setValue(names[key], value)
+    end
+    local function weatherText(key, text)
+        if previous[key] == nil then previous[key] = configured(prefix .. key) or defaults[key] end
+        set(names[key], text)
     end
 
     local function release(key)
         if previous[key] ~= nil and set(prefix .. key, previous[key]) then previous[key] = nil end
     end
 
-    local function current(t)
+    -- into: a table to fill instead of a new one, whose keys are this look's (pushWeather).
+    local function fill(values, into)
+        if not into then return copy(values) end
+        for key, value in pairs(values) do into[key] = value end
+        return into
+    end
+    local function current(t, into)
         local p = duration > 0 and model.ease((t - began) / duration) or 1
-        if p >= 1 then return copy(target) end
+        if p >= 1 then return fill(target, into) end
         if p <= 0 then return copy(from) end
-        local result = {}
+        local result = into or {}
         for key, b in pairs(to) do
             local a = from[key]
             if type(b) == "boolean" then
@@ -161,10 +176,19 @@ return function(model, set, configured, remixDefaults, forget)
             if fog or set(key, before) then nearFog[key] = nil end
         end
     end
-    local function nearOption(name, text)
-        local key = "rtx.volumetrics." .. name
+    local function nearOption(key, text)
         if not nearFog[key] then nearFog[key] = configured(key) or remixDefaults[key] or "False" end
         set(key, text)
+    end
+    local function nearValue(key, value)
+        if not nearFog[key] then nearFog[key] = configured(key) or remixDefaults[key] or "False" end
+        setValue(key, value)
+    end
+    -- A grey as a colour. setValue copies what it keeps, so one table does for all.
+    local grey = {0, 0, 0}
+    local function greyOf(v)
+        grey[1], grey[2], grey[3] = v, v, v
+        return grey
     end
     local function pushNear(values)
         if not remixNear or fog or not values then releaseNear() return end
@@ -172,24 +196,26 @@ return function(model, set, configured, remixDefaults, forget)
         -- at a measuring distance in its own metres. A white medium at any distance is clear.
         local vis, albedo = values.fogVisibilityMeters, values.fogAlbedo
         local c = vis > 0 and (1.055 * 0.02 ^ (1 / 2.4) - 0.055) or 1
-        nearOption("enableFogRemap", "False")
-        nearOption("transmittanceColor", model.optionText({c, c, c}))
-        nearOption("transmittanceMeasurementDistanceMeters", model.optionText(vis > 0 and vis / (1.905 * sceneScale()) or 1))
-        nearOption("singleScatteringAlbedo", model.optionText({albedo, albedo, albedo}))
-        nearOption("anisotropy", model.optionText(values.fogAnisotropy))
+        nearOption("rtx.volumetrics.enableFogRemap", "False")
+        nearValue("rtx.volumetrics.transmittanceColor", greyOf(c))
+        nearValue("rtx.volumetrics.transmittanceMeasurementDistanceMeters", vis > 0 and vis / (1.905 * sceneScale()) or 1)
+        nearValue("rtx.volumetrics.singleScatteringAlbedo", greyOf(albedo))
+        nearValue("rtx.volumetrics.anisotropy", values.fogAnisotropy)
     end
 
     -- The preset remains the owner's when weather is left to Remix. While the companion supplies a
     -- weather, send its settings directly: an adapter-selected preset would mask the tuned values.
+    local shown, shownFor = nil, nil -- the last tick's values, filled again while the look they belong to stays
     function E.pushWeather(t, name, wander)
         send("rainbow.strength", wetness(t) * rainbow)
         if releaseAt and t >= releaseAt then releaseLook() end
         local values
         if target then
-            weatherOption("weather.followGame", "False")
-            weatherOption("weather.transitionSeconds", "0")
-            weatherOption("weather.preset", "None")
-            values = current(t)
+            weatherText("weather.followGame", "False")
+            weatherText("weather.transitionSeconds", "0")
+            weatherText("weather.preset", "None")
+            if shownFor ~= target then shown, shownFor = {}, target end
+            values = current(t, shown)
             wander(values, t, name or "partlyCloudy")
             -- Work on this frame's copy. A preset from the Fog page takes precedence below.
             if mistStrength ~= 1 then
@@ -198,11 +224,11 @@ return function(model, set, configured, remixDefaults, forget)
                 values.fogVisibilityMeters = mistStrength > 0 and values.fogVisibilityMeters / mistStrength or 0
             end
             for key, value in pairs(values) do
-                weatherOption(key, model.optionText(fog and fog[key] or value))
+                weatherOption(key, fog and fog[key] or value)
             end
         elseif fog then
             for key, value in pairs(fog) do
-                weatherOption(key, model.optionText(value))
+                weatherOption(key, value)
             end
         end
         pushNear(values)
@@ -316,7 +342,7 @@ return function(model, set, configured, remixDefaults, forget)
         local brightness = sky.sun.elevation > 0 and daytime or 1
         -- At a solar eclipse the Moon still covers the Sun if its daylight radiance is set to zero.
         send("moon0.enabled", brightness > 0 or eclipseKind == "solar")
-        send("moon0.color", {brightness, brightness, brightness})
+        send("moon0.color", greyOf(brightness))
     end
 
     return E

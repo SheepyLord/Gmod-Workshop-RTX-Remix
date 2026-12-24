@@ -24,6 +24,7 @@ MMDVMDNPC={SettingsRoot='settings',MotionRoot='motions',BuiltRoot='built'}
 local M=MMDVMDNPC
 if mode=='mount' then
  SERVER,CLIENT=true,false
+ local frame=0 function RealTime() frame=frame+1 return frame end SysTime=RealTime -- every look is in a frame of its own: within one, a found file counts
  local visible,mounts,allowed=false,0,true
  local model='models/mmd/aaaaaaaaaaaaaaaa/a.mdl'
  file.Exists=function(name) return name==model and visible end
@@ -62,7 +63,7 @@ if mode=='actor' then
  player_manager={AddValidModel=noop,AddValidHands=noop,RemoveValidModel=noop}
  mmdhl={native={GetCapabilities=function() return {rigGenerator=31,rigGeneratorMin=30,rigVersion=1} end},
   Decode=function(v) return v end,L=function(v) return v end,Localize=function(v) return v end,
-  RememberRig=function() return true end,
+  RememberRig=function() return true end,CompleteRig=function(rig) return rig end,BriefRig=function(rig) return rig end,
   MountPackage=function(path) if not mountOK then return false end
    if path:find('carrier.gma',1,true) then mounted['models/mmd/test/a.mdl']=true mounted['models/mmd/test/arms.mdl']=true end
    return true
@@ -133,6 +134,16 @@ eq(ids(resolve('eye_blink_happy_left','ウィンク')),'0')
 morph('extra','笑い',-1) eq(ids(resolve('eye_blink_happy','笑い')),'3,8')
 assert(M.SetModelFlexWeight(ent,8,.75)) eq(ent.morphID,4) eq(ent.morphWeight,.75)
 eq(M.GetModelFlexName(ent,8),'extra')
+do -- Many controllers at once: what one call for each does, in the same order, with one look at the model.
+ local log,looks={},0 local setFlex,setMorph,getMorphs=ent.SetFlexWeight,mmdhl.SetMorphWeight,mmdhl.GetMorphs
+ ent.SetFlexWeight=function(_,id,v) log[#log+1]='f'..id..'='..v end mmdhl.SetMorphWeight=function(_,i,v) log[#log+1]='m'..i..'='..v return true end
+ mmdhl.GetMorphs=function(...) looks=looks+1 return getMorphs(...) end
+ local list={} for id=-1,14 do list[#list+1]=id list[#list+1]=id/16 end local count=#list
+ for at=1,count,2 do M.SetModelFlexWeight(ent,list[at],list[at+1]) end local one=table.concat(log,' ') log,looks={},0
+ list[count+1],list[count+2]=3,9 -- left from a longer frame
+ M.SetModelFlexWeights(ent,list,count) eq(table.concat(log,' '),one) eq(looks,1) assert(one:find('m4=',1,true) and one:find('f3=',1,true),one)
+ ent.SetFlexWeight,mmdhl.SetMorphWeight,mmdhl.GetMorphs=setFlex,setMorph,getMorphs
+end
 assert(M.ModelFlexLabel(ent,8):find('笑い',1,true))
 morphs={} geometry={}
 morph('left_in_name','EL_Happy_l_CLO',0)

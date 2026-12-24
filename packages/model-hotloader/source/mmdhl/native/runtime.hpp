@@ -58,14 +58,18 @@ constexpr float ScmiSourceUnitsPerPmx=.08f*40.457f;
 float resolveSourceScale(const Json&,float height);
 constexpr unsigned ApiVersion=1;
 struct Vertex {
-    btVector3 position{0,0,0},normal{0,1,0},c{0,0,0},r0{0,0,0},r1{0,0,0};
-    std::array<float,2> uv{};
-    std::array<std::array<float,4>,4> extra{};
+    // Geometry and weights together for the layout and mesh builders. The
+    // original nanoem model keeps all four additional UV sets. This runtime
+    // copy only consumes the first two components of the first set.
+    btVector3 position{0,0,0},normal{0,1,0};
     std::array<int,4> bones{-1,-1,-1,-1};
     std::array<float,4> weights{};
+    std::array<float,2> uv{},uv1{};
     float edge=1;
     int type=0;
+    btVector3 c{0,0,0},r0{0,0,0},r1{0,0,0};
 };
+static_assert(sizeof(Vertex)<=144);
 struct Bone {
     std::string name,english;
     int parent=-1,inherit=-1,stage=0;
@@ -101,6 +105,9 @@ struct Rig;
 struct SpringSetup;
 struct AlphaPassMask;
 struct RemixCutout;
+struct StreamLayout;   // skin_stream.hpp
+struct SkinSource;
+struct Streaming;
 struct OverlapTriangle {unsigned primitive;std::array<unsigned,3> vertices;unsigned material;};
 // Source hardware skinning (the path studio models use): three bones per
 // vertex, 53 bone matrices per draw. Built once per model. Vertices the shaders
@@ -144,6 +151,10 @@ struct Model {
     // Per triangle, 0 when the 0.5 alpha test removes every sampled texel of it
     // (loadAsset; empty: nothing measured). Only RTX Remix draws skip those.
     std::vector<uint8_t> cutoutTriangles;
+    // Per triangle, 1 when that test takes nothing from it wherever it is seen (cutout.hpp neverCut; loadAsset, empty: no
+    // alpha-tested triangle is known to be one). RTX Remix draws these apart from the others of their texture: a draw without
+    // a hole is opaque to its rays, a single triangle that may have one makes them test every triangle of its draw.
+    std::vector<uint8_t> solidTriangles;
     // Alpha-tested triangles a texture (UV) morph moves, ascending: they stay 1 in
     // cutoutTriangles and are cut at an instance's current UVs with the pass mask
     // of their part's texture (cutoutMasks, set only for Material::dynamicCutout parts).
@@ -165,6 +176,15 @@ struct Model {
     std::vector<JointReference> jointReferences;
     std::vector<const nanoem_model_soft_body_t*> softBodies;
     std::vector<const nanoem_model_morph_t*> morphs;
+    // By material: two have the same number when no expression can ever give them different colours or opacities. They have
+    // the same in the file, and every material morph changes both the same way.
+    std::vector<unsigned> looks;
+    // What the vertex morphs and the texture (UV and UVA1) morphs move, by morph, in the file's order: the vertex and
+    // its offset. A pose reads them at every change of an expression; nanoem holds each as an object of its own.
+    struct VertexOffset {unsigned vertex;float x,y,z;};
+    struct UvOffset {unsigned vertex;float u,v;};
+    std::vector<std::vector<VertexOffset>> vertexOffsets;
+    std::vector<std::vector<UvOffset>> uvOffsets;
     btVector3 minimum{0,0,0},maximum{0,0,0};
     std::shared_ptr<Rig> fittedRig;
     // Fits of the bone window's pins (options.boneMap alone) by the pins' JSON, made once
@@ -176,7 +196,8 @@ struct Model {
     // Characters converted from other formats: their bone assignment (slot key ->
     // bone index or -1, manifest.conversion.boneMap). Empty for PMX, PMD and VRM.
     std::map<std::string,int> conversionBoneMap;
-    // Vertices grouped by skinning type and bone set, padded to SIMD blocks; built once per model.
+    // Vertices grouped by the part that uses them first, skinning type and bone set, padded to SIMD blocks; built once per
+    // model. A part's vertices lie together, so a draw skins whole blocks (skin_stream.hpp).
     struct SkinLayout {
         struct Group {int influences=0;std::array<int,4> bones{-1,-1,-1,-1};unsigned first=0,count=0;};
         std::vector<int> order,sorted;
@@ -190,7 +211,13 @@ struct Model {
     mutable std::shared_ptr<const SkinLayout> skin;
     mutable std::mutex gpuMutex;
     mutable std::shared_ptr<const GpuSkin> gpu;
+    mutable std::mutex streamMutex;
+    mutable std::shared_ptr<const StreamLayout> stream;
+    // The parts something has changed on any character of this model so far (Instance::apart): the next one starts with them.
+    mutable std::mutex apartMutex;
+    mutable std::shared_ptr<const std::vector<uint8_t>> apart;
     std::shared_ptr<const SkinLayout> skinLayout() const;
+    std::shared_ptr<const StreamLayout> streamLayout() const;
     std::shared_ptr<const GpuSkin> gpuSkin() const;
     void invalidateSkinLayout();
     ~Model();
@@ -198,6 +225,10 @@ struct Model {
     Json info() const;
 };
 std::shared_ptr<Model> parse(std::span<const unsigned char>);
+// Frees what nanoem holds of the vertices, the triangles and the vertex morphs once the model has them itself: about
+// 300 bytes for each vertex. Not for a model with soft bodies, whose physics is made from those objects at every spawn.
+// Nothing may ask nanoem for a vertex, an index or a vertex morph's offsets afterwards.
+void releaseParsedGeometry(Model&);
 btVector3 vec(const float*);
 btQuaternion quat(const float*);
 int boneIndex(const nanoem_model_bone_t*);
@@ -226,10 +257,14 @@ Json deleteAssets(const fs::path& cache,const std::vector<std::string>& ids);
 size_t sweepJobFolders(const fs::path& cache,std::chrono::hours age);
 // CPU skinning's SIMD path needs AVX2, FMA3 and OS-saved YMM registers (XCR0 bits 1-2).
 bool simdDeformSupported(bool avx2,bool fma,bool osxsave,uint64_t xcr0);
-void writeAtomic(const fs::path&,std::span<const unsigned char>);
+bool avx2FmaAvailable(); // whether this computer has that
+// Once: for a file whose name fixes its content (it carries a hash). One that is there, or has come to be meanwhile, stays as
+// it is: another thread or process may be reading it, and the game may have it open.
+enum class Commit {Replace,Once};
+void writeAtomic(const fs::path&,std::span<const unsigned char>,Commit commit=Commit::Replace);
 // Streams the content through `write` into a temporary file, then replaces the target.
-void writeAtomic(const fs::path&,const std::function<void(std::ostream&)>& write);
-void writeJson(const fs::path&,const Json&);
+void writeAtomic(const fs::path&,const std::function<void(std::ostream&)>& write,Commit commit=Commit::Replace);
+void writeJson(const fs::path&,const Json&,Commit commit=Commit::Replace);
 Json readJson(const fs::path&);
 // stop (optional): set when the module closes; the hash then ends between 16 MB steps with an error (H4).
 std::string hash(std::span<const unsigned char>,const std::atomic_bool* stop=nullptr);
@@ -248,13 +283,18 @@ Json importAsset(const fs::path& source,const fs::path& cache,const Json& option
 std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop=nullptr);
 // What Lua is told of a loaded model (AssetInfo): its manifest, each part's soft triangles and each bone's rigid body.
 std::string describeAsset(const Model&);
-// Both layouts of a model's vertices, made by a thread of its own and without the frame's workers: the game's thread
-// replaces those when a player sets their number (SetWorkers), and waits for no load.
-void layOutVertices(const Model&);
+// The renderer's layouts of a model's vertices, made without the frame's workers: the game's thread
+// replaces those when a player sets their number (SetWorkers), and waits for no load. Fixed-function
+// rendering uses the CPU layout only.
+void layOutVertices(const Model&,bool hardware=true);
 // loadAsset with everything that is made once for a model, for the thread that loads it: the description and, where the
 // model is drawn, the layouts of its vertices. Made at first use, all of that fell into the frame in which a character
 // first appeared.
-std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr);
+std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr,bool hardware=true);
+// The same for a game that also runs the server: both realms get one model, loaded and checked once, instead of one each.
+// Each gets a pointer of its own over it, so that each keeps and drops it by itself (ModelPool). The model must not change
+// once it is loaded, except for its layouts, which are made behind their locks.
+std::shared_ptr<Model> sharedAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr,bool hardware=true);
 // Files read once by a thread of their own, so that the game finds them in memory when it needs them. One at a time: the
 // next one ends the one before.
 class ReadAhead {
@@ -274,6 +314,8 @@ public:
 // character that would have to be read again. What is dropped is taken apart by the background threads.
 using ModelPool=std::map<std::string,std::shared_ptr<Model>>;
 void trimModels(ModelPool&);
+// A duplicate left by a load that finished after a synchronous caller made the model ready.
+void retireModel(std::shared_ptr<Model>);
 // The memory a load in this process may take: half of the physical memory free when it
 // starts, less what loads already running hold. A model is estimated at LoadExpansion times
 // its file (the bytes, nanoem's objects, the model's own copies and what is derived from
@@ -319,6 +361,9 @@ struct Snapshot {
     double time=0;
     bool materialsPristine=false;
     std::vector<DrawVertex> vertices;
+    // Each reusable snapshot restores its own previous UV overrides before
+    // applying new ones. Draws queued on another thread keep their snapshot.
+    std::vector<unsigned> uvTouched;
     std::vector<btTransform> bones;
     std::vector<Material> materials;
     btVector3 minimum{0,0,0},maximum{0,0,0};
@@ -332,6 +377,9 @@ struct Snapshot {
     // the renderer draws the rest from the instance's rest data and this
     // palette (12 floats per entry, rest MMD space to Source world).
     bool gpu=false;uint64_t restVersion=0;std::vector<float> palette;
+    // RTX Remix: what the vertices are made from where they are drawn (skin_stream.hpp). `vertices` is empty then.
+    std::shared_ptr<SkinSource> source;
+    std::shared_ptr<const std::vector<uint8_t>> apart;   // Instance::apart, as it was at this pose
 };
 struct Body {
     std::unique_ptr<btCollisionShape> shape;
@@ -369,9 +417,11 @@ struct Instance {
     std::shared_ptr<const std::vector<btTransform>> shareManual();
     std::vector<btTransform> effectiveScratch;
     std::vector<btQuaternion> rotationPalette,dualPalette;
-    // Sparse morph state in the skin layout order plus per-vertex UV overrides.
-    std::vector<float> morphX,morphY,morphZ,uvU,uvV,uvE0,uvE1,palette;
-    std::vector<unsigned> morphTouched,uvTouched;
+    // Unmorphed positions come from the model's shared layout. The first
+    // vertex morph makes this instance's private copy in the same order.
+    std::vector<float> morphX,morphY,morphZ,palette;
+    std::vector<unsigned> morphTouched;
+    std::vector<std::pair<unsigned,float>> vertexWeights;
     // Weights of the texture and UVA1 morphs the UV state holds (morph, weight), and
     // a version that changes only with them: held UV morphs cost nothing per publish.
     std::vector<std::pair<unsigned,float>> uvWeights;uint64_t uvVersion=0;
@@ -386,7 +436,7 @@ struct Instance {
     uint64_t staticsVersion=1;
     mutable std::vector<float> cachedMorphInputs,cachedMorphWeights;
     double evaluateMs=0,deformMs=0;
-    std::shared_ptr<Rig> sourceRig;
+    std::shared_ptr<const Rig> sourceRig; // one object for all of a carrier (rig.hpp carrierRig); nobody writes to it
     std::unique_ptr<Secondary> secondary;
     // Physical fingers (P1 of the RTX package's physical-fingers plan): set while Lua has this character's hands
     // simulated; the frame steps them before the pose is evaluated.
@@ -455,6 +505,12 @@ struct Instance {
     // With each bone's scale (empty: all 1).
     void submitPresentationPose(std::span<const btTransform> bones,std::span<const btVector3> scales,double timestamp,uint64_t frame);
     std::vector<bool> materialVisible;
+    // RTX Remix, by material (none yet: null): 1 once an expression or a tool has shown, hidden or tinted the part. Until then it
+    // shares a draw with all that look like it, from then on only with those that always change with it (Model::looks). To the
+    // renderer a draw with another list of triangles is another mesh, without the positions of the frame before: so a part that
+    // appears never changes a draw that is there, and one that was visible leaves its draw once and never joins it again. A new
+    // character starts with what earlier ones of its model have shown (Model::apart); those already there are left alone.
+    std::shared_ptr<const std::vector<uint8_t>> apart;
     uint64_t sceneOwner=0;
     std::vector<bool> materialForceOpaque;
     // renderView marks the first-person colour view; its triangle mask is built
@@ -483,15 +539,25 @@ struct Instance {
     uint64_t lastDrawFrame=0;
     std::shared_ptr<GpuRest> gpuRest=std::make_shared<GpuRest>();uint64_t gpuRestVersion=0;
     std::vector<float> gpuMorphWeights;std::vector<unsigned> gpuTouched;
-    // Deform every vertex in the next publish (Lua position queries), then return to hardware skinning.
-    void requireCpuVertices(){if(snapshot&&snapshot->gpu){cpuRequest=true;poseDirty=true;}ensureSnapshot();}
+    // RTX Remix: what is kept from pose to pose for vertices that are skinned where they are drawn (skin_stream.hpp). Not
+    // before the render frame streamBlockedUntil: a draw could not take them (renderer.cpp).
+    std::unique_ptr<Streaming> streaming;uint64_t streamBlockedUntil=0;
+    bool streams() const;
+    // Deform every vertex in the next publish (Lua position queries), then return to hardware or streamed skinning.
+    // The present pose with all its vertices in the snapshot, for whoever reads them (a shot, a tool). Without this the next
+    // snapshot, also the first of all, may be one that streams and has none.
+    void requireCpuVertices(){if(!snapshot||poseDirty||snapshot->gpu||snapshot->source){cpuRequest=true;poseDirty=true;}ensureSnapshot();}
     // Every vertex of the parts the renderer draws, where the published snapshot draws it (Source
     // units): under hardware skinning from the rest data and the palette, as the vertex shader does.
     void drawnVertices(const std::function<void(size_t,const btVector3&)>& visit) const;
-    Instance(World&,std::shared_ptr<Model>,uint64_t,const Json&);
+    Instance(World&,std::shared_ptr<Model>,uint64_t,const Json&,std::shared_ptr<const Rig> rig={});
     ~Instance();
     void evaluate(bool physics);
     void publish(double time);
+    void publishStreamed(double time);
+    // The bones' matrices for this pose, whether one is scaled (ADR 0376), and which moved since the last snapshot.
+    bool makePalette();
+    void stampBones(uint64_t sequence);
     void ensureSnapshot();
     void beforeStep();
     void buildPhysics(const Json&);
@@ -531,11 +597,15 @@ public:
     // Set by the client renderer: carrier instances publish rest data plus a
     // bone palette and draw through Source hardware skinning.
     bool gpuSkinning=false;
+    // Set by the client for each frame: whether carrier instances are drawn by RTX Remix from vertices skinned where they are
+    // uploaded, and whether something reads every character's vertices this frame (physical fingers).
+    bool streamedSkinning=false,keepVertices=false;uint64_t renderFrame=0;
     bool poseSmoothing=true; // interpolate stepped (tick-rate) skeletons one update behind
     World();
     ~World();
     btSoftRigidDynamicsWorld& dynamics();
-    uint64_t create(std::shared_ptr<Model>,const Json&);
+    // rig: the carrier, when the caller has it; else the options describe it (rigManifest) or it is fitted.
+    uint64_t create(std::shared_ptr<Model>,const Json&,std::shared_ptr<const Rig> rig={});
     Instance& get(uint64_t);
     void remove(uint64_t);
     void step(double seconds,const btVector3& gravity,bool publishSnapshots=true);

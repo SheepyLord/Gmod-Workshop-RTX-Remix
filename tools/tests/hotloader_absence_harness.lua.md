@@ -12,6 +12,10 @@ Usage: `luajit tools/tests/hotloader_absence_harness.lua <mmdhl/carrier.lua> <mm
 - of six characters left behind all keep their worlds for ten seconds, then the four seen last, and no two go in one frame;
 - a hide by the server, a removal and a cleaned map release at once, also out of sight, and a hide on this computer after
   five seconds as before;
-- the body of a character that died out of sight takes its world over, carried to where the body lies.
+- the body of a character that died out of sight takes its world over, carried to where the body lies;
+- a new character whose carrier the natives still read is tried again in every frame, and after half a second like one that
+  waits for anything else;
+- only the first of a character waits a frame for its world: a second one, the ragdoll that takes the place of another, a
+  corpse and a player have it at once.
 
 Prints `PASS absence`; a failed check raises `FAIL <why>` (exit code 1). Writes no file.

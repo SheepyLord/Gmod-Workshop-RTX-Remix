@@ -24,8 +24,19 @@ function BO.ImpactPlan(scale, distance, quality)
     return math.Clamp(math.floor((12 + 8 * scale) * quality * lod + 0.5), 1, 42), scale
 end
 
+local function tint(entry)
+    local col = BO.ConVars.droplets:GetBool() and BO.Colour(entry.code, entry.index) or BO.StockColour(entry.code)
+    -- Again with each impact, but not with each of its drops: materials that the game reloads during a map come back white.
+    local now = CurTime()
+    if entry.at == now and entry.r == col.r and entry.g == col.g and entry.b == col.b then return end
+    entry.at, entry.r, entry.g, entry.b = now, col.r, col.g, col.b
+    entry.mat:SetVector("$color", Vector(col.r / 255, col.g / 255, col.b / 255))
+end
 local function material(code, index, mist)
     local family = BO.Family(code)
+    -- One material for each colour: only a scheme that colours every pattern in its own way needs one for each pattern.
+    -- The first impact of a map made some fifty of them, and the drops of each are a draw of their own.
+    if not BO.ColourVaries(code) then index = 1 end
     local key = family .. "_" .. index .. (mist and "_mist" or "_drop")
     if not materials[key] then
         local mat = CreateMaterial("nlfluid_" .. key, "UnlitGeneric", {
@@ -35,16 +46,12 @@ local function material(code, index, mist)
         materials[key] = { mat = mat, code = code, index = index }
     end
     local entry = materials[key]
-    local col = BO.ConVars.droplets:GetBool() and BO.Colour(code, index) or BO.StockColour(code)
-    entry.mat:SetVector("$color", Vector(col.r / 255, col.g / 255, col.b / 255))
+    tint(entry)
     return entry.mat
 end
 BO.ParticleMaterial = material
 hook.Add("NativeLoaderBloodColoursChanged", "nativeloader_blood", function()
-    for _, entry in pairs(materials) do
-        local col = BO.ConVars.droplets:GetBool() and BO.Colour(entry.code, entry.index) or BO.StockColour(entry.code)
-        entry.mat:SetVector("$color", Vector(col.r / 255, col.g / 255, col.b / 255))
-    end
+    for _, entry in pairs(materials) do tint(entry) end
 end)
 local function clear_particles()
     local now = CurTime()
@@ -58,8 +65,10 @@ for _, name in ipairs({ "nativeloader_blood_impacts", "bloodoverhaul_enable", "n
         if not enabled:GetBool() or not BO.ConVars.enable:GetBool() or amount:GetFloat() <= 0 then clear_particles() end
     end, "nativeloader_blood_impacts")
 end
+local cleanups = 0
 local function reset()
     clear_particles()
+    cleanups = cleanups + 1 -- a stain that waits for its pattern is dropped
     particles:Reset() stains:Reset() events:Reset()
 end
 hook.Add("PostCleanupMap", "nativeloader_blood", reset)
@@ -83,11 +92,19 @@ local function stamp(code, index, size, position, normal)
         stats.trace_misses = stats.trace_misses + 1
         return
     end
-    local mat = BO.Pattern(code, index)
-    if not mat or not stains:Take(CurTime(), math.huge) then return end
-    local scale = size * finite(BO.ConVars.size:GetFloat(), 1, 0.25, 3) / BO.Shapes[index].units
-    util.DecalEx(mat, tr.HitWorld and game.GetWorld() or tr.Entity, tr.HitPos, tr.HitNormal, color_white, scale, scale)
-    stats.stains = stats.stains + 1
+    local world, entity, at, facing, made = tr.HitWorld, tr.Entity, tr.HitPos, tr.HitNormal, cleanups
+    local function place(taken)
+        if made ~= cleanups then return end
+        local mat = BO.Pattern(code, index)
+        if not mat or not taken and not stains:Take(CurTime(), math.huge) then return end
+        local scale = size * finite(BO.ConVars.size:GetFloat(), 1, 0.25, 3) / BO.Shapes[index].units
+        util.DecalEx(mat, world and game.GetWorld() or entity, at, facing, color_white, scale, scale)
+        stats.stains = stats.stains + 1
+    end
+    -- A drop that lands before its pattern is loaded leaves its stain some frames later, if it lies on the world: on
+    -- something that moves it could miss it.
+    if not world or BO.Ready(code, index) then return place(false) end
+    if stains:Take(CurTime(), math.huge) then BO.Prepare(code, index, function() place(true) end) end
 end
 
 local EFFECT = {}
@@ -120,6 +137,7 @@ function EFFECT:Init(data)
         local lifetime = mist and math.Rand(0.10, 0.22) or math.Rand(0.75, 1.8)
         if not particles:Take(now, lifetime) then stats.denied = stats.denied + 1 break end
         local index = BO.ConVars.variety:GetBool() and math.random(#BO.Shapes) or 1
+        if not mist then BO.Prepare(code, index) end
         local particle = emitter:Add(material(code, index, mist), origin + direction * (forward and 1.5 or -1.5))
         if particle then
             local spread = forward and 0.42 or 0.85

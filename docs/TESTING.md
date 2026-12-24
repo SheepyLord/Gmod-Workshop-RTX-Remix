@@ -244,6 +244,22 @@ there, and there is no screen to grab instead, so the run is counted as failed a
 session with `--screenshots 0`, or on the visible desktop when its picture matters; without the screenshot step the
 same session loaded its map and quit normally.
 
+## A crash counts only on a quiet machine
+
+The user's rule of 2026-12-23 ([ADR 0465](decisions/0465-a-crash-counts-only-on-a-quiet-machine.md)): whoever logs a crash
+confirms that the machine was not busy. A second game, a build or full
+memory can bring a test game or the graphics card down as well, and a crash logged without that says nothing about our code.
+
+- **[`poc_session.py`](../tools/poc_session.py.md) checks it in every run**: [`machine_load.py`](../tools/lib/machine_load.py.md)
+  watches the other programs from before the start to the end. A run without a normal quit has `crash_evidence` in its record,
+  either `the machine was quiet` or `inconclusive: ...` with the reason.
+- **An inconclusive crash is no finding.** Write "inconclusive" and the reason wherever it is mentioned, name no cause and no
+  culprit, and do not build a fix or a warning on it. Repeat the run on a quiet machine first.
+- **Before a run meant to reproduce a crash**, wait for quiet: `python tools\lib\machine_load.py --wait 900`. The user's own
+  game and our own other test games count as busy; never end the user's programs for it.
+- A crash reported by a player, or found in a log without such a record, is inconclusive in the same sense until it is
+  reproduced: ask what else was running.
+
 ## Tests on a busy computer and in a checkout with a long path
 
 The gate runs beside other checkouts' builds and games, so nothing in a test may depend on how soon Windows gives it a

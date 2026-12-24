@@ -5,6 +5,8 @@ local function check(ok, why) if not ok then error("FAIL " .. why, 2) end end
 function IsValid(v) return type(v) == "table" and v.valid ~= false end
 function istable(v) return type(v) == "table" end
 function LocalPlayer() return {} end
+function RealTime() return 0 end
+function CurTime() return 0 end
 timer = {Simple = function() end}
 hook = {Add = function() end, Remove = function() end}
 local written, decoded = {}, 0
@@ -66,6 +68,7 @@ local function character(asset, rig)
     function ent:EntIndex() return self.index end
     function ent:GetNW2Int() return 0 end
     function ent:GetNW2String() return "" end
+    function ent:GetNW2Float(_, default) return default end
     function ent:IsPlayer() return false end
     function ent:IsRagdoll() return false end
     function ent:GetModel() return self.rig.model end
@@ -101,6 +104,24 @@ descriptions.person = '{"name":"person","boneList":["a","b","c"]}'
 check(mmdhl.AttachPresentation(character("person", rig)) and decoded == 2 and #mmdhl.assets.person.boneList == 3, "a new description was not read")
 mmdhl.assets.person = nil
 check(mmdhl.AttachPresentation(character("person", rig)) and decoded == 3 and mmdhl.assets.person, "a forgotten description was not read")
+-- Natives that read the carrier from the cache themselves get its key, not its text. While they read, nothing is made and
+-- the next frame asks again; without the file they get the text.
+local asked, answer = 0
+native.RequestRig = function(key) asked = asked + 1 check(key == "rig1", "which carrier") if answer == nil then return nil, "no file" end return answer end
+local texts, worlds = #written, #made
+answer = false
+local late = character("person", rig)
+for _ = 1, 3 do local done, reason, soon = mmdhl.AttachPresentation(late) check(done == false and reason == nil and soon == "soon", "it does not wait") end
+check(asked == 3 and #made == worlds and #written == texts and not late.MMDHLClientInstance, "something was made meanwhile")
+answer = true
+check(mmdhl.AttachPresentation(late) and #made == worlds + 1, "it does not come")
+options = made[#made].options
+check(options.rigKey == "rig1" and options.rigManifest == nil and options.sourceEntity == late.index and options.iterations == 10, "the key did not arrive")
+answer = nil
+check(mmdhl.AttachPresentation(character("person", rig)), "without the file")
+options = made[#made].options
+check(options.rigKey == nil and options.rigManifest.key == "rig1", "the text did not arrive")
+native.RequestRig = nil
 -- A rig whose text is at hand is not written at all.
 local known = {key = "rig3", model = "models/a.mdl", materialGma = "a.gma"}
 local before = #written

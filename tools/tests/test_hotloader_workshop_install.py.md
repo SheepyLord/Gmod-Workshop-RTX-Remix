@@ -41,3 +41,8 @@ reconciliation on a slow disk takes many short steps with the scan's pacer and g
 
 `scan_lists_first` ([ADR 0377](../../docs/decisions/0377-workshop-models-listed-before-the-scans-checks.md)): a scan that
 found other packages lists the Workshop models before its paced checks, once; no second listing at the end.
+
+The inventory cases exercise the delayed Workshop listing on a slow disk, including a concurrent
+change to a placement setting. The staged result must never replace the newer choice.
+The shared-file cases test the lifetime of each lookup and detection of changed or missing files.
+The state test distinguishes a clean scan from updates, missing files and failed writes.

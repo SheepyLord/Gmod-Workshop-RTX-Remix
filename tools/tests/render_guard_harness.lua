@@ -1,7 +1,8 @@
 local source, scenario, lookupMilliseconds = ...
 lookupMilliseconds = tonumber(lookupMilliseconds) or 0
 local measuredClock=os.clock
-if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i18_bench" or scenario=="hud_bench" then
+if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i18_bench" or scenario=="hud_bench"
+    or scenario=="world_bench" then
     local ffi=require("ffi")
     if ffi.os=="Windows" then
         ffi.cdef[[int QueryPerformanceCounter(int64_t*); int QueryPerformanceFrequency(int64_t*);]]
@@ -46,9 +47,13 @@ function cvMeta:GetString() return self.value end
 function cvMeta:GetInt() return tonumber(self.value) or 0 end
 function cvMeta:GetFloat() return tonumber(self.value) or 0 end
 function cvMeta:GetBool() getBoolCalls=getBoolCalls+1 return tonumber(self.value) ~= 0 end
+-- The engine calls a setting's change callbacks inside the change, as every setter here does (conVarChanged, below).
+local conVarChanged
 for _,name in ipairs({"SetInt","SetFloat","SetString","SetBool"}) do
     cvMeta[name]=function(self,value)
+        local old=self.value
         self.value=type(value)=="boolean" and (value and "1" or "0") or tostring(value)
+        if conVarChanged and old~=self.value then conVarChanged(self.name,old,self.value) end
         return "set",value
     end
 end
@@ -140,7 +145,7 @@ end
 local created,mats,shaderQueries,stringQueries={},{},0,0
 local nativeMaterials,materialRequests={},{}
 local mutationCalls=0
-for _,method in ipairs({"SetShader","SetShaderAndParams","SetTexture","SetString","SetInt","SetFloat","SetVector","SetMatrix","SetUndefined","Recompute"}) do
+for _,method in ipairs({"SetShader","SetShaderAndParams","SetTexture","SetString","SetInt","SetFloat","SetVector","SetMatrix","SetUndefined","Recompute","SetDynamicImage"}) do
     materialMeta[method]=function(self,key,value) mutationCalls=mutationCalls+1 self[key or "recomputed"]=value or true end
 end
 local function material(shader,data,name)
@@ -197,6 +202,17 @@ render.DrawQuad=render.DrawScreenQuad
 render.DrawSprite=render.DrawScreenQuad
 render.BrushMaterialOverride=render.MaterialOverride
 render.WorldMaterialOverride=render.MaterialOverride
+local resets,slotCalls=0,0
+if scenario=="world_bench" or scenario=="hot_paths" then
+    render.MaterialOverride=function(mat) if mat==nil then resets=resets+1 end return mat end
+    render.MaterialOverrideByIndex=function(index,mat)
+        slotCalls=slotCalls+1
+        return index,nil,mat,nil
+    end
+    -- Prevent LuaJIT from folding a loop of mock engine calls into one arithmetic expression.
+    for _,fn in ipairs({cvMeta.GetBool,render.MaterialOverride,render.MaterialOverrideByIndex,
+                       materialMeta.SetFloat,materialMeta.SetVector}) do jit.off(fn) end
+end
 surface={SetMaterial=nativeMaterialArgument,DrawTexturedRect=function()surfaceDraws=surfaceDraws+1 end,SetTexture=function()end}
 surface.DrawTexturedRectUV=surface.DrawTexturedRect
 local fontCalls={}
@@ -223,8 +239,31 @@ function cam.End2D()
     cameraModes[cameraDepth]=nil cameraDepth=cameraDepth-1
 end
 function cam.Start3D() return cam.Start({type="3D"}) end
-function cam.PushModelMatrix() modelDepth=modelDepth+1 end
-function cam.PopModelMatrix() assert(modelDepth>0) modelDepth=modelDepth-1 end
+local matrixCalls=0
+function cam.PushModelMatrix()
+    modelDepth=modelDepth+1
+    matrixCalls=matrixCalls+1
+end
+function cam.PopModelMatrix()
+    assert(modelDepth>0) modelDepth=modelDepth-1
+    matrixCalls=matrixCalls+1
+end
+if scenario=="world_bench" then
+    jit.off(cam.PushModelMatrix)
+    jit.off(cam.PopModelMatrix)
+elseif scenario=="hot_paths" then
+    local push,pop=cam.PushModelMatrix,cam.PopModelMatrix
+    function cam.PushModelMatrix(fail,...)
+        if fail then error(fail,0) end
+        push()
+        return ...
+    end
+    function cam.PopModelMatrix(fail,...)
+        if fail then error(fail,0) end
+        pop()
+        return ...
+    end
+end
 function cam.Start3D2D() cameraDepth=cameraDepth+1 cameraModes[cameraDepth]="3D2D" cam.PushModelMatrix() end
 function cam.End3D2D()
     assert(cameraDepth>0 and cameraModes[cameraDepth]=="3D2D","native 3D2D counter underflow")
@@ -255,6 +294,7 @@ function hook.Run(event,...) return hook.Call(event,nil,...) end
 local timers,changes={},{}
 timer={Create=function(id,delay,count,fn)timers[id]=fn end,Simple=function(delay,fn)timers.simple=fn end}
 cvars={AddChangeCallback=function(name,fn,id)changes[name]={fn=fn,id=id}end}
+function conVarChanged(name,old,new) if changes[name] then changes[name].fn(name,old,new) end end
 local postCalls=0
 function DrawBloom(...) postCalls=postCalls+1 return "bloom",... end
 halo={Render=function(...)postCalls=postCalls+1 return "halo",... end}
@@ -1504,16 +1544,130 @@ elseif scenario=="hud_bench" then
         table.sort(times)
         print(string.format('BENCH {"case":"%s","calls":1000,"frames":500,"elapsed_ms":%.6f}',row[1],times[250]*1000))
     end
+elseif scenario=="world_bench" then
+    -- A busy game, measured one activity at a time. The number of calls through to the engine is invariant.
+    local mat=material("UnlitGeneric")
+    local hooksRun=0
+    for n=1,200 do
+        hook.Add("HUDPaint","world_"..n,function() hooksRun=hooksRun+1 end)
+    end
+    local reset=assert(loadstring([[return function() for i=1,1000 do render.MaterialOverride(nil) end end]],
+        "@lua/remixlua/cl/cl_rtx_misc.lua"))()
+    local slots=assert(loadstring([[return function(mat) for i=1,10 do
+        for slot=0,19 do render.MaterialOverrideByIndex(slot,mat) end render.MaterialOverrideByIndex() end end]],
+        "@lua/entities/rtx_pseudoplayer.lua"))()
+    local set=assert(loadstring([[return function(mat) for i=1,100 do
+        mat:SetFloat("$alpha",1) mat:SetVector("$color",i) end end]],
+        "@lua/mmdhl/native_render.lua"))()
+    local function measure(label,calls,run,read)
+        local times,before={},read()
+        for frame=1,600 do
+            local start=measuredClock()
+            run(mat)
+            if frame>100 then times[#times+1]=measuredClock()-start end
+        end
+        eq(read()-before,600*calls,label..": the number of calls changed")
+        table.sort(times)
+        -- A separate, short run to count temporary allocations. No collection inside these 20 frames.
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local start=collectgarbage("count")
+        for frame=1,20 do run(mat) end
+        local kib=(collectgarbage("count")-start)/20
+        collectgarbage("restart")
+        eq(read()-before,620*calls,label..": calls during allocation measurement")
+        print(string.format('BENCH {"case":"%s","calls":%d,"frames":500,"elapsed_ms":%.6f,"heap_kib":%.6f}',
+            label,calls,times[250]*1000,kib))
+    end
+    measure("hooks",200,function() hook.Call("HUDPaint") end,function() return hooksRun end)
+    measure("reset",1000,reset,function() return resets end)
+    measure("slots",210,slots,function() return slotCalls end)
+    measure("setters",200,set,function() return mutationCalls end)
+    -- Each pane with a mesh in NLGlass.Draw has one model matrix push and one pop.
+    hook.Add("PostDrawTranslucentRenderables","glass",function()
+        for i=1,269 do cam.PushModelMatrix(i) cam.PopModelMatrix() end
+    end)
+    measure("matrices",538,function() hook.Call("PostDrawTranslucentRenderables") end,function() return matrixCalls end)
+    eq(modelDepth,0)
+    eq(#guard.errors,0)
+    eq(#guard.blocked,0)
+elseif scenario=="late_finish" or scenario=="late_finish_twice" then
+    -- A callback that waits in a coroutine ends after the one that started it: the record of neither may be used again
+    -- while another still leads to it. `turns` ends a walk in a circle.
+    local tex,turns=texture("late",8,8),0
+    jit.off() jit.flush()
+    debug.sethook(function()
+        turns=turns+1
+        -- Not an error: the guard's handler would walk the same circle again.
+        if turns>200 then io.stderr:write("the guard walks in a circle\n") os.exit(1) end
+    end,"",100000)
+    local waiting={}
+    hook.Add("PostDrawHUD","waits",function() if waiting.start then coroutine.yield() end end)
+    hook.Add("HUDPaint","starts",function()
+        waiting.start=true
+        for i=1,scenario=="late_finish" and 1 or 2 do
+            waiting[i]=coroutine.create(function() hook.Call("PostDrawHUD") end)
+            assert(coroutine.resume(waiting[i]))
+        end
+        waiting.start=false
+        -- Of two, the first ends while the one that started it still runs.
+        if waiting[2] then assert(coroutine.resume(waiting[1])) end
+    end)
+    for round=1,3 do
+        hook.Call("HUDPaint")
+        assert(coroutine.resume(waiting[2] or waiting[1]))
+        hook.Add("PreDrawOpaqueRenderables","opens",function() render.PushRenderTarget(tex) end)
+        hook.Add("PostDrawOpaqueRenderables","outer",function() hook.Call("PostRender") end)
+        hook.Add("PostRender","closes",function() render.PopRenderTarget() end)
+        hook.Call("PreDrawOpaqueRenderables") hook.Call("PostDrawOpaqueRenderables")
+        eq(#rtStack,0,"render targets left open")
+        hook.Remove("PreDrawOpaqueRenderables","opens") hook.Remove("PostDrawOpaqueRenderables","outer") hook.Remove("PostRender","closes")
+    end
+    debug.sethook()
+    eq(#guard.errors,0,"errors")
+elseif scenario=="material_changed" then
+    -- The effect observer is told of every change that can make a material another kind, and only of those; the guard's
+    -- switch does not matter, a refused change is none.
+    local told={}
+    guard.MaterialChanged=function(mat) told[#told+1]=mat end
+    local mat=Material("effects/some")
+    local function count(what,wanted,fn) local before=#told fn() eq(#told-before,wanted,what) end
+    for _,switch in ipairs({"1","0"}) do
+        cv.nativeloader_guard:SetString(switch)
+        count("shader",1,function()mat:SetShader("UnlitGeneric")end)
+        count("shader with parameters",1,function()mat:SetShaderAndParams("UnlitGeneric",{})end)
+        count("recomputed",1,function()mat:Recompute()end)
+        count("another picture",1,function()mat:SetDynamicImage("some.png")end)
+        for _,key in ipairs({"$flags","$additive","$TRANSLUCENT","$vertexcolor","$vertexalpha","$decal"}) do
+            count(key,1,function()mat:SetInt(key,1)end)
+        end
+        count("base texture",1,function()mat:SetTexture("$basetexture",texture("effects/other",4,4))end)
+        count("made undefined",1,function()mat:SetUndefined("$additive")end)
+        for _,key in ipairs({"$color","$alpha","$frame","$detail"}) do count(key,0,function()mat:SetFloat(key,1)end) end
+    end
 elseif scenario=="hot_paths" then
     -- hook.Call reads the switch only for the events it protects.
     local reads=getBoolCalls
     for _=1,50 do hook.Call("Think") hook.Call("Tick") end
     eq(getBoolCalls,reads,"unprotected events never read the guard switch")
     -- A protected callback that never touches render targets queries no entry target.
-    hook.Add("HUDPaint","plain",function()end)
-    local queries=targetQueries
+    local plain=0
+    hook.Add("HUDPaint","plain",function()plain=plain+1 end)
+    local queries,files=targetQueries,asked.S
     for _=1,50 do hook.Call("HUDPaint") end
+    eq(plain,50,"every hook ran")
+    eq(asked.S-files<=1,true,"a render hook's source is read once")
     eq(targetQueries,queries,"entry render target recorded lazily")
+    -- Replacing a hook directly bypasses registration. The old callback's answer must not follow its name.
+    local old=hooks.HUDPaint.plain
+    hooks.HUDPaint.plain=assert(loadstring("return function() error('inert effect ran') end","@lua/postprocess/fxaa.lua"))()
+    hook.Call("HUDPaint") eq(#guard.errors,0) eq(plain,50)
+    hooks.HUDPaint.plain=old
+    hook.Call("HUDPaint") eq(plain,51)
+    local resetLookups=asked.f+asked.S+asked.Sl
+    for _=1,50 do render.MaterialOverride(nil) end
+    eq(resets,50,"every model reset reached the engine")
+    eq(asked.f+asked.S+asked.Sl,resetLookups,"a reset needs no file, line or caller")
     -- Shader names are cached per material object.
     local mat=Material("normal") local before=shaderQueries
     for _=1,50 do render.SetMaterial(mat) end
@@ -1521,6 +1675,38 @@ elseif scenario=="hot_paths" then
     local fresh=material("UnlitGeneric")
     for _=1,50 do render.SetMaterial(fresh) end
     eq(shaderQueries,before+2,"one query for a new material object")
+    local function changes(label)
+        return assert(loadstring([[return function(mat)
+            mat:SetShader("screenspace_general")
+            local a,b,c,d=render.MaterialOverrideByIndex(3,mat)
+            return a,b,c,d
+        end]],"@"..label))()
+    end
+    local own=changes("lua/mmdhl/native_render.lua")
+    local other=changes("lua/mmdhl/native_render.lua:123")
+    local raw=material("screenspace_general")
+    local lines,slots,mutations=asked.Sl,slotCalls,mutationCalls
+    for _=1,50 do own(raw) end
+    eq(asked.Sl-lines<=1,true,"no repeated location normalization for an approved setter or override")
+    eq(slotCalls-slots,50) eq(mutationCalls-mutations,50)
+    local result=pack(render.MaterialOverrideByIndex(5,mat))
+    eq(result.n,4) eq(result[1],5) eq(result[2],nil) eq(result[3],mat) eq(result[4],nil)
+    slots,mutations=slotCalls,mutationCalls
+    for _=1,50 do other(raw) end
+    eq(slotCalls,slots,"a derived source label cannot grant a bundled override")
+    eq(mutationCalls,mutations,"a derived source label cannot grant a bundled mutation")
+    eq(guard.blocked[#guard.blocked].source,"lua/mmdhl/native_render.lua:123:3")
+    render.MaterialOverrideByIndex()
+    local function transient()
+        local temporary=assert(loadstring([[return function(mat) mat:SetFloat("$alpha",1) end]],"@lua/temporary.lua"))()
+        hook.Add("HUDPaint","temporary",temporary)
+        hook.Call("HUDPaint",nil,mat)
+        hook.Remove("HUDPaint","temporary")
+        return setmetatable({temporary},{__mode="v"})
+    end
+    local held=transient()
+    collectgarbage("collect")
+    eq(held[1],nil,"the caches release a removed callback that changes a material")
     -- A drawing call's caller is looked up once for a function and once for a file; its line only for a refusal.
     local hud=assert(loadstring([[return function(mat) surface.SetMaterial(mat) surface.DrawTexturedRect(0,0,1,1)
         render.SetMaterial(mat) end, function() return function(mat) surface.SetMaterial(mat) end end]],"@lua/autorun/client/some_hud.lua"))
@@ -1544,6 +1730,29 @@ elseif scenario=="hot_paths" then
     render.SetRenderTarget(base)
     hook.Add("PostRender","switch",function()render.SetRenderTarget(other)error("switch failed")end)
     hook.Call("PostRender") eq(currentRT,base) eq(targetQueries,queries+1)
+    -- A callback may open and close many scopes before it fails. Only the live ones unwind.
+    local token,complete={},false
+    hook.Add("PostDrawEffects","matrix",function()
+        local ok,why=pcall(cam.PushModelMatrix,token)
+        eq(ok,false) eq(why,token)
+        for i=1,269 do
+            local values=pack(cam.PushModelMatrix(nil,i,nil,3,nil))
+            eq(values.n,4) eq(values[1],i) eq(values[2],nil) eq(values[3],3) eq(values[4],nil)
+            ok,why=pcall(cam.PopModelMatrix,token)
+            eq(ok,false) eq(why,token) eq(modelDepth,1)
+            values=pack(cam.PopModelMatrix(nil,nil,i,nil))
+            eq(values.n,3) eq(values[1],nil) eq(values[2],i) eq(values[3],nil)
+        end
+        render.PushRenderTarget(other) render.PopRenderTarget()
+        cam.Start2D() cam.End2D()
+        cam.PushModelMatrix() render.PushCustomClipPlane()
+        eq(modelDepth,1) eq(clipDepth,1)
+        complete=true
+        error("deliberate failure with two scopes left")
+    end)
+    hook.Call("PostDrawEffects")
+    eq(complete,true) eq(modelDepth,0) eq(clipDepth,0) eq(cameraDepth,0)
+    eq(currentRT,base) eq(#guard.cleanup_errors,0)
 elseif scenario=="callbacks" then
     local calls=0
     timer.Create("bad",1,0,function()calls=calls+1 error("bad")end)

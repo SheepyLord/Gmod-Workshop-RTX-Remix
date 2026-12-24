@@ -21,9 +21,21 @@ bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time
 struct RenderTint {float r=1,g=1,b=1,a=1;};
 void setupSourceLighting(float x,float y,float z);
 void checkRenderer();
+}
+class IMaterialSystem;
+namespace mmd {
+// The game's material system, checked, and one of its methods by the slot it has in the headers this module is compiled with.
+IMaterialSystem* materialSystem();
+void* materialSystemMethod(size_t compiled);
 void setNativeVertexCache(bool enabled);
 void setCompactVertices(bool enabled);
+bool fixedFunctionRenderer();
 void setGpuSkinning(bool enabled);
+// RTX Remix (skin_stream.hpp): vertices skinned where they are uploaded, and parts with the same texture and state drawn as
+// one, in draws of at most this many triangles. streamsVertices: whether this session draws that way now.
+void setStreamedSkinning(bool enabled);
+void setMergedParts(bool enabled,unsigned triangles=50000);
+bool streamsVertices();
 uint64_t renderFrameNumber();
 // Diagnostic: skip native colour and shadow drawing while set.
 void setRenderSuspended(bool suspended);

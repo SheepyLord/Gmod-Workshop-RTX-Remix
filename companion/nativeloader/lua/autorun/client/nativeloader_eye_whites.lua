@@ -266,19 +266,36 @@ local function build(textureName, texture)
     for _, row in ipairs(marks) do text[#text + 1] = row[2] end
     local digest = util.SHA256(table.concat(text, "\n"))
     local path = CACHE .. digest .. ".vtf"
+    -- A copy made before is opened by the natives' own thread first: an antivirus looks at a file then, 4 to 14 ms.
+    local give = istable(mmdhl) and istable(mmdhl.native) and mmdhl.native.FeedPictureFile
+    if isfunction(give) and #file.Find(path, "DATA") > 0 then
+        give(path, 0)
+        coroutine.yield()
+        coroutine.yield()
+    end
     local written = file.Exists(path, "DATA") or copy(input, path, size, at, byte)
     input:Close()
     if not written then return nil, "cache unavailable" end
     coroutine.yield()
-    if not intact(path, size, marks, at, byte) then return nil, "cache differs" end
+    if not intact(path, size, marks, at, byte) then
+        if isfunction(give) then give() end
+        return nil, "cache differs"
+    end
     owned[path] = true
     coroutine.yield()
     local name = "nativeloader_eye_" .. digest
     local original = CreateMaterial(name .. "_source", "UnlitGeneric", {["$basetexture"] = textureName})
     original:SetTexture("$basetexture", texture)
     coroutine.yield()
+    -- The game would load the copy in one go: 100 ms for one of 4096 x 4096. The Model Hotloader's natives give it the copy in
+    -- strips, a fifth of a frame at a time, as they do with a character's pictures. Where they cannot, it is as before.
+    if isfunction(give) then
+        local till = RealTime() + 10
+        while give(path, math.min(math.max(RealFrameTime() * .2, .0015), .008)) == false and RealTime() < till do coroutine.yield() end
+    end
     local proxy = CreateMaterial(name .. "_proxy", "UnlitGeneric", {["$basetexture"] = "../data/" .. path:sub(1, -5)})
     local copied = proxy and proxy:GetTexture("$basetexture")
+    if isfunction(give) then give() end -- the material holds it now
     if not copied or copied:IsError() or sameTexture(copied, texture) then return nil, "proxy texture unavailable" end
     preparedBytes = preparedBytes + size
     return {original = texture, proxy = copied, sourceMat = original, proxyMat = proxy,
@@ -319,7 +336,10 @@ local function prepare(state, now)
 end
 -- Hash tracking requires a real D3D texture bind. Warm immutable helpers in a tiny offscreen 2D
 -- target on separate frames, allowing Source's queued material/texture ownership to settle.
+-- An atlas is built at the end of frames as well: making its materials waits for the render thread, 15 to 25 ms in the middle
+-- of a frame, and here the game waits for that anyway.
 hook.Add("PostRender", "nativeloader_eye_white_warm", function()
+    if building then buildStep() end
     local atlas = warmQueue[1]
     if not atlas then return end
     table.remove(warmQueue, 1)
@@ -338,17 +358,21 @@ hook.Add("PostRender", "nativeloader_eye_white_warm", function()
         atlas.warmStage = 1
     end
 end)
+local shownBrightness, brightnessText -- the setting as last read, and its text for Remix
 local function sync()
     if not istable(RemixConfig) or not isfunction(RemixConfig.SetConfigVariable) or
         not istable(RemixMaterial) or not isfunction(RemixMaterial.GetAllTextureHashes) then return end
     local now = RealTime()
     supported = write("automaticEyeWhites", enabled:GetBool() and "True" or "False", now)
     if not supported then return end -- older runtimes never get a changed material/texture
-    local value = tonumber(brightness:GetString()) or 100
-    if value ~= value or value == math.huge or value == -math.huge then value = 100 end
-    write("eyeWhiteBrightness", string.format("%.6g", math.max(0, math.min(value, 200)) / 100), now)
+    local chosen = brightness:GetString()
+    if chosen ~= shownBrightness then
+        local value = tonumber(chosen) or 100
+        if value ~= value or value == math.huge or value == -math.huge then value = 100 end
+        shownBrightness, brightnessText = chosen, string.format("%.6g", math.max(0, math.min(value, 200)) / 100)
+    end
+    write("eyeWhiteBrightness", brightnessText, now)
     discover(now)
-    if building then buildStep() end
     for _ = 1, math.min(8, #list) do
         if cursor > #list then cursor = 1 end
         local state = list[cursor]

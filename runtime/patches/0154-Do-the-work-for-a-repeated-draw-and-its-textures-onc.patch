@@ -1,0 +1,2040 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:47:10 -0700
+Subject: [PATCH 154/162] Do the work for a repeated draw and its textures once
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A mesh the game writes again retires its old geometry cache entries at the next draw, published hashes and bounds are read
+without jobs, large DDS levels go straight into staging memory, a replacement's mip chain is one copy between two barriers, and
+managed vertex buffers reach the raster copy only when something draws with it.
+
+What it holds, in order:
+- Retire superseded geometry cache entries on the next draw of a rewritten mesh
+- Copy published geometry hashes and bounds into the draw without worker jobs
+- Process independent position and UV hashes in one pass over indexed vertices
+- Account for unused texture tails once until first use
+- Start the game's small mapped memory pools at 16 MiB
+- Batch consecutive geometry input barriers before merged BLAS builds
+- Keep persistent D3D9 mesh indices off transient draw uploads
+- Transfer draw buffer slices without temporary ownership round trips
+- Report sparse streaming transitions from the device’s own stamp list
+- Back the Enhanced sky's unused light injection input with one zero voxel
+- Read large DDS levels directly into texture staging
+- Submit one copy and paired barriers for a replacement mip chain
+- Defer full managed vertex uploads until the raster copy is needed
+- Fall back to the mapped raster upload when a private snapshot cannot be allocated
+- Preserve no-feedback texture requests when the frame counter wraps
+- Keep queued replacement mip data paired with its original image layout
+- Keep raster streams current for sky geometry classified on the command thread
+- Invalidate overlapping index memo entries by byte count at nonzero offsets
+- Meter the flare once for four tiles and skip ghosts beyond their widest rim
+- Preserve the lens ghosts' original edge rounding
+---
+ src/d3d9/d3d9_common_buffer.h                 |  19 ++
+ src/d3d9/d3d9_device.cpp                      |  57 +++++-
+ src/d3d9/d3d9_device.h                        |   5 +-
+ src/d3d9/d3d9_rtx.cpp                         | 100 ++++++---
+ src/d3d9/d3d9_rtx.h                           |  30 ++-
+ src/d3d9/d3d9_rtx_geometry.cpp                |  72 ++++---
+ src/dxvk/dxvk_memory.cpp                      |  33 ++-
+ src/dxvk/dxvk_memory.h                        |  13 ++
+ src/dxvk/rtx_render/rtx_accel_manager.cpp     |  28 ++-
+ src/dxvk/rtx_render/rtx_asset_data.h          |   6 +
+ .../rtx_render/rtx_asset_data_manager.cpp     |  19 ++
+ src/dxvk/rtx_render/rtx_context.cpp           |   2 +-
+ src/dxvk/rtx_render/rtx_fork_lens_flare.cpp   |   2 +-
+ src/dxvk/rtx_render/rtx_numos.cpp             |   3 +-
+ src/dxvk/rtx_render/rtx_numos_gpu.cpp         |   4 +-
+ src/dxvk/rtx_render/rtx_numos_policy.h        |  14 ++
+ .../rtx_render/rtx_texture_category_sets.h    |   2 +
+ src/dxvk/rtx_render/rtx_texture_manager.cpp   | 191 ++++++++++--------
+ src/dxvk/rtx_render/rtx_texture_manager.h     |   5 +-
+ src/dxvk/rtx_render/rtx_texture_streaming.cpp |  56 ++++-
+ src/dxvk/rtx_render/rtx_texture_streaming.h   |  31 ++-
+ src/dxvk/rtx_render/rtx_types.cpp             |  14 +-
+ src/dxvk/rtx_render/rtx_types.h               |   8 +
+ src/dxvk/rtx_render/rtx_utils.h               |   9 +-
+ .../pass/post_fx/fork_lens_flare.comp.slang   |  37 +++-
+ .../rtx/pass/post_fx/fork_lens_flare.h        |   2 +
+ .../rtx/pass/post_fx/fork_lens_flare_shapes.h |  16 +-
+ src/util/util_memoization.h                   |   4 +-
+ tests/rtx/unit/meson.build                    |   6 +
+ tests/rtx/unit/test_enhanced_sky.cpp          |  30 +++
+ tests/rtx/unit/test_lens_flare.cpp            |  14 ++
+ .../rtx/unit/test_texture_streaming_tails.cpp | 145 +++++++++++++
+ 32 files changed, 790 insertions(+), 187 deletions(-)
+ create mode 100644 tests/rtx/unit/test_texture_streaming_tails.cpp
+
+diff --git a/src/d3d9/d3d9_common_buffer.h b/src/d3d9/d3d9_common_buffer.h
+index f06c2f445..fe2cd3047 100644
+--- a/src/d3d9/d3d9_common_buffer.h
++++ b/src/d3d9/d3d9_common_buffer.h
+@@ -206,6 +206,22 @@ namespace dxvk {
+      */
+     inline bool NeedsUpload() { return m_desc.Pool != D3DPOOL_DEFAULT && !m_dirtyRange.IsDegenerate(); }
+ 
++    // NV-DXVK start: Keep a complete mapped vertex update available for a later raster draw.
++    bool deferVertexUpload() {
++      if (m_desc.Type != D3DRTYPE_VERTEXBUFFER || (m_desc.Usage & D3DUSAGE_DYNAMIC) ||
++          m_lockCount || m_wasWrittenByGPU || m_uploadUsingStaging ||
++          m_dirtyRange.min || m_dirtyRange.max != m_desc.Size) {
++        return false;
++      }
++      // An option change can return the next lock to the legacy upload-overlap check.
++      m_gpuReadingRange.Conjoin(m_dirtyRange);
++      m_deferredVertexUpload = true;
++      return true;
++    }
++    bool hasDeferredVertexUpload() const { return m_deferredVertexUpload; }
++    void clearDeferredVertexUpload() { m_deferredVertexUpload = false; }
++    // NV-DXVK end
++
+     inline bool DoesStagingBufferUploads() const { return m_uploadUsingStaging; }
+ 
+     inline void EnableStagingBufferUploads() {
+@@ -279,6 +295,9 @@ namespace dxvk {
+     DWORD                       m_mapFlags;
+     bool                        m_wasWrittenByGPU = false;
+     bool                        m_uploadUsingStaging = false;
++    // NV-DXVK start: Deferred raster copy of mapped vertices.
++    bool                        m_deferredVertexUpload = false;
++    // NV-DXVK end
+ 
+     Rc<DxvkBuffer>              m_buffer;
+     Rc<DxvkBuffer>              m_stagingBuffer;
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index e35c77a48..e67ece0ba 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -3049,6 +3049,12 @@ namespace dxvk {
+         decl = iter->second.ptr();
+     }
+ 
++    // NV-DXVK start: A GPU destination can replace only part of a previous CPU update.
++    if (dst->hasDeferredVertexUpload()) {
++      FlushBuffer(dst);
++    }
++    // NV-DXVK end
++
+     uint32_t offset = DestIndex * decl->GetSize();
+ 
+     auto slice = dst->GetBufferSlice<D3D9_COMMON_BUFFER_TYPE_REAL>();
+@@ -5366,6 +5372,16 @@ namespace dxvk {
+     uint32_t size   = respectUserBounds ? std::min(SizeToLock, desc.Size - offset) : desc.Size;
+     D3D9Range lockRange = D3D9Range(offset, offset + size);
+ 
++    // NV-DXVK start: A partial or untracked write cannot replace the pending copy as a whole.
++    if (pResource->hasDeferredVertexUpload() && !(Flags & D3DLOCK_READONLY) &&
++        (offset || size != desc.Size || (Flags & D3DLOCK_NO_DIRTY_UPDATE))) {
++      const HRESULT status = FlushBuffer(pResource, true);
++      if (FAILED(status)) {
++        return status;
++      }
++    }
++    // NV-DXVK end
++
+     if ((desc.Pool == D3DPOOL_DEFAULT || !(Flags & D3DLOCK_NO_DIRTY_UPDATE)) && !(Flags & D3DLOCK_READONLY))
+       pResource->DirtyRange().Conjoin(lockRange);
+ 
+@@ -5514,6 +5530,11 @@ namespace dxvk {
+     if (!(Flags & D3DLOCK_READONLY))
+       oldFlags &= ~D3DLOCK_READONLY;
+ 
++    // NV-DXVK start: Only a successful write lock can supersede the pending copy.
++    if (!(Flags & D3DLOCK_READONLY)) {
++      pResource->clearDeferredVertexUpload();
++    }
++    // NV-DXVK end
+     pResource->SetMapFlags(Flags | oldFlags);
+     pResource->IncrementLockCount();
+ 
+@@ -5527,8 +5548,11 @@ namespace dxvk {
+   }
+ 
+ 
++  // NV-DXVK start: An imminent write must not race the upload it triggered.
+   HRESULT D3D9DeviceEx::FlushBuffer(
+-        D3D9CommonBuffer*       pResource) {
++        D3D9CommonBuffer*       pResource,
++        bool                    snapshot) {
++  // NV-DXVK end
+     ScopedCpuProfileZone();
+     auto dstBuffer = pResource->GetBufferSlice<D3D9_COMMON_BUFFER_TYPE_REAL>();
+     auto srcSlice = pResource->GetMappedSlice();
+@@ -5536,8 +5560,30 @@ namespace dxvk {
+     D3D9Range& range = pResource->DirtyRange();
+ 
+     DxvkBufferSlice copySrcSlice;
+-    if (pResource->DoesStagingBufferUploads()) {
+-      D3D9BufferSlice slice = AllocTempBuffer<false>(range.max - range.min);
++    // NV-DXVK start: Take a private copy so the new lock does not wait on its own upload.
++    bool staged = snapshot || pResource->DoesStagingBufferUploads();
++    D3D9BufferSlice slice;
++    if (staged) {
++      try {
++        slice = AllocTempBuffer<false>(range.max - range.min);
++      } catch (const std::bad_alloc&) {
++        if (!snapshot) {
++          throw;
++        }
++        return D3DERR_OUTOFVIDEOMEMORY;
++      } catch (const DxvkError&) {
++        if (!snapshot) {
++          throw;
++        }
++        if (pResource->DoesStagingBufferUploads()) {
++          return D3DERR_OUTOFVIDEOMEMORY;
++        }
++        // A managed lock has NOOVERWRITE cleared. Normal mapping overlap checks wait for this copy.
++        staged = false;
++      }
++    }
++    if (staged) {
++    // NV-DXVK end
+       copySrcSlice = slice.slice;
+       void* srcData = reinterpret_cast<uint8_t*>(srcSlice.mapPtr) + range.min;
+       memcpy(slice.mapPtr, srcData, range.max - range.min);
+@@ -5560,7 +5606,7 @@ namespace dxvk {
+     });
+ 
+     // NV-DXVK start: A staged upload has already copied the mapped bytes on this thread.
+-    if (D3D9BufferLockOptions::usePerBufferLockWait() && !pResource->DoesStagingBufferUploads()) {
++    if (D3D9BufferLockOptions::usePerBufferLockWait() && !staged) {
+       TrackBufferMappingBufferSequenceNumber(pResource);
+       pResource->mappingReadRange().Conjoin(range);
+     }
+@@ -5568,6 +5614,9 @@ namespace dxvk {
+ 
+     pResource->GPUReadingRange().Conjoin(pResource->DirtyRange());
+     pResource->DirtyRange().Clear();
++    // NV-DXVK start: The copy has been submitted.
++    pResource->clearDeferredVertexUpload();
++    // NV-DXVK end
+ 
+     ConsiderFlush(GpuFlushType::ImplicitWeakHint);
+ 
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index 5ee37535f..2a7e51826 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -745,8 +745,11 @@ namespace dxvk {
+             void**                  ppbData,
+             DWORD                   Flags);
+ 
++    // NV-DXVK start: A lock about to overwrite a pending upload needs a private source.
+     HRESULT FlushBuffer(
+-            D3D9CommonBuffer*       pResource);
++            D3D9CommonBuffer*       pResource,
++            bool                    snapshot = false);
++    // NV-DXVK end
+ 
+     HRESULT UnlockBuffer(
+             D3D9CommonBuffer*       pResource);
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 0d188b349..54b0e1f57 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -23,6 +23,7 @@
+ #include <cassert>
+ #include <cstring>
+ #include <limits>
++#include <utility>
+ 
+ namespace dxvk {
+   static const bool s_isDxvkResolutionEnvVarSet = (env::getEnvVar("DXVK_RESOLUTION_WIDTH") != "") || (env::getEnvVar("DXVK_RESOLUTION_HEIGHT") != "");
+@@ -34,8 +35,7 @@ namespace dxvk {
+   #define CATEGORIES_REQUIRE_GEOMETRY_COPY    InstanceCategories::Terrain, InstanceCategories::WorldUI, InstanceCategories::LegacyEmissive
+ 
+   D3D9Rtx::D3D9Rtx(D3D9DeviceEx* d3d9Device, bool enableDrawCallConversion)
+-    : m_rtStagingData(d3d9Device->GetDXVKDevice(), "RtxStagingDataAlloc: D3D9", (VkMemoryPropertyFlagBits) (VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+-    , m_parent(d3d9Device)
++    : m_parent(d3d9Device)
+     , m_enableDrawCallConversion(enableDrawCallConversion) {
+   }
+ 
+@@ -96,6 +96,39 @@ namespace dxvk {
+     return *m_parent->GetRawState();
+   }
+ 
++  DxvkBufferSlice D3D9Rtx::stageGeometry(VkDeviceSize size, bool staticIndices) {
++    ScopedCpuProfileZone();
++
++    // A memoized index slice can live as long as the mesh. Keep it off the transient draw blocks.
++    constexpr VkDeviceSize kTransientSize = 32ull << 20;
++    constexpr VkDeviceSize kStaticSize = 4ull << 20;
++    const VkDeviceSize capacity = staticIndices ? kStaticSize : kTransientSize;
++    GeometryBlock& block = staticIndices ? m_staticIndices : m_transientGeometry;
++    if (block.buffer == nullptr || size > capacity - block.offset) {
++      DxvkBufferCreateInfo info;
++      info.size = std::max(size, capacity);
++      info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
++      info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT;
++      info.access = VK_ACCESS_TRANSFER_READ_BIT;
++      auto buffer = m_parent->GetDXVKDevice()->createBuffer(info,
++        VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, DxvkMemoryStats::Category::AppBuffer,
++        staticIndices ? "D3D9 static indices" : "D3D9 transient geometry");
++      if (m_drawStats.frequency) {
++        ++(staticIndices ? m_drawStats.staticIndexBlocks : m_drawStats.transientBlocks);
++      }
++      if (size > capacity) {
++        return DxvkBufferSlice(buffer);
++      }
++      // Never recycle a published range. Slices and workers own the old block until its last reader leaves.
++      block.buffer = std::move(buffer);
++      block.offset = 0;
++    }
++
++    DxvkBufferSlice result(block.buffer, block.offset, size);
++    block.offset = dxvk::align(block.offset + size, CACHE_LINE_SIZE);
++    return result;
++  }
++
+   template<typename T>
+   void D3D9Rtx::copyIndices(const uint32_t indexCount, T*& pIndicesDst, T* pIndices, uint32_t& minIndex, uint32_t& maxIndex) {
+     ScopedCpuProfileZone();
+@@ -129,14 +162,11 @@ namespace dxvk {
+     const size_t numIndexBytes = size_t(indexCount) * indexStride;
+     const size_t indexOffset = size_t(indexStride) * startIndex;
+ 
+-    auto processing = [this, &indexCtx, indexCount](const size_t offset, const size_t size) -> D3D9CommonBuffer::RemixIndexBufferMemoizationData {
++    const bool memoize = enableIndexBufferMemoization() && indexCtx.ibo != nullptr;
++    auto processing = [this, &indexCtx, indexCount, memoize](const size_t offset, const size_t size) -> D3D9CommonBuffer::RemixIndexBufferMemoizationData {
+       D3D9CommonBuffer::RemixIndexBufferMemoizationData result;
+ 
+-      // Get our slice of the staging ring buffer
+-      result.slice = m_rtStagingData.alloc(CACHE_LINE_SIZE, size);
+-
+-      // Acquire prevents the staging allocator from re-using this memory
+-      result.slice.buffer()->acquire(DxvkAccess::Read);
++      result.slice = stageGeometry(size, memoize && !(indexCtx.ibo->Desc()->Usage & D3DUSAGE_DYNAMIC));
+ 
+       const uint8_t* pBaseIndex = (uint8_t*) indexCtx.indexBuffer.mapPtr + offset;
+ 
+@@ -147,20 +177,20 @@ namespace dxvk {
+       return result;
+     };
+ 
+-    if (enableIndexBufferMemoization() && indexCtx.ibo != nullptr) {
++    if (memoize) {
+       // If we have an index buffer, we can utilize memoization
+       D3D9CommonBuffer::RemixIboMemoizer& memoization = indexCtx.ibo->remixMemoization;
+-      const auto result = memoization.memoize(indexOffset, numIndexBytes, processing);
++      auto result = memoization.memoize(indexOffset, numIndexBytes, processing);
+       minIndex = result.min;
+       maxIndex = result.max;
+-      return result.slice;
++      return std::move(result.slice);
+     }
+ 
+     // No index buffer (so no memoization) - this could be a DrawPrimitiveUP call (where IB data is passed inline)
+-    const auto result = processing(indexOffset, numIndexBytes);
++    auto result = processing(indexOffset, numIndexBytes);
+     minIndex = result.min;
+     maxIndex = result.max;
+-    return result.slice;
++    return std::move(result.slice);
+   }
+ 
+   DxvkBufferSlice allocVertexCaptureBuffer(DxvkDevice* pDevice, const VkDeviceSize size) {
+@@ -339,6 +369,16 @@ namespace dxvk {
+       m_borrowedVertexStreams = 0;
+     }
+ 
++    // Late sky classification can rasterize even streams this capture copies or does not read.
++    if (geoData.hasSkyGeometryTags) {
++      for (uint32_t i = 0; i < caps::MaxStreams; ++i) {
++        auto* pBuffer = GetCommonBuffer(d3d9State().vertexBuffers[i].vertexBuffer);
++        if (pBuffer && pBuffer->hasDeferredVertexUpload()) {
++          m_parent->FlushBuffer(pBuffer);
++        }
++      }
++    }
++
+     // Process vertex buffers from CPU
+     for (const auto& element : d3d9State().vertexDecl->GetElements()) {
+       // Get vertex context
+@@ -391,8 +431,14 @@ namespace dxvk {
+           }
+           if (canUseBuffer && !isOrphan) {
+             // Use the buffer directly if it is not an orphan
+-            if (ctx.pVBO != nullptr && ctx.pVBO->NeedsUpload())
+-              m_parent->FlushBuffer(ctx.pVBO);
++            if (ctx.pVBO != nullptr && ctx.pVBO->NeedsUpload()) {
++              // The capture reads the mapping. PrepareDraw still uploads a buffer needed by rasterization.
++              const bool deferred = track && !geoData.hasSkyGeometryTags && IsPoolManaged(ctx.pVBO->Desc()->Pool)
++                && ctx.pVBO->deferVertexUpload();
++              if (!deferred) {
++                m_parent->FlushBuffer(ctx.pVBO);
++              }
++            }
+ 
+             streamCopies[element.Stream] = ctx.buffer.subSlice(vertexOffset, numVertexBytes);
+           } else if (canUseBuffer && numVertexBytes > kMinSizeToClone) {
+@@ -404,10 +450,7 @@ namespace dxvk {
+             clone->rename(ctx.mappedSlice);
+             streamCopies[element.Stream] = DxvkBufferSlice(clone, ctx.buffer.offset() + vertexOffset, numVertexBytes);
+           } else {
+-            streamCopies[element.Stream] = m_rtStagingData.alloc(CACHE_LINE_SIZE, numVertexBytes);
+-
+-            // Acquire prevents the staging allocator from re-using this memory
+-            streamCopies[element.Stream].buffer()->acquire(DxvkAccess::Read);
++            streamCopies[element.Stream] = stageGeometry(numVertexBytes, false);
+ 
+             memcpy(streamCopies[element.Stream].mapPtr(0), (uint8_t*) ctx.mappedSlice.mapPtr + vertexOffset, numVertexBytes);
+           }
+@@ -768,6 +811,7 @@ namespace dxvk {
+     // The packet we'll send to RtxContext with information about geometry
+     RasterGeometry& geoData = m_activeDrawCallState.geometryData;
+     geoData = {};
++    geoData.hasSkyGeometryTags = m_textureCategories.hasSkyGeometryTags;
+     geoData.cullMode = DecodeCullMode(D3DCULL(d3d9State().renderStates[D3DRS_CULLMODE]));
+     geoData.frontFace = VK_FRONT_FACE_CLOCKWISE;
+     geoData.topology = DecodeInputAssemblyState(drawContext.PrimitiveType).primitiveTopology;
+@@ -870,7 +914,7 @@ namespace dxvk {
+       m_streamlineGeometryJobs = streamlineGeometryJobSubmission();
+       processVertices(vertexContext, vertexIndexOffset, geoData, scoped);
+       geoData.futureGeometryHashes = computeHash(geoData, maxOffsetedIndex);
+-      if (!scoped || geoData.futureGeometryHashes.valid()) {
++      if (!scoped || geoData.hasGeometryHashes()) {
+         geoData.futureBoundingBox = computeAxisAlignedBoundingBox(geoData);
+         m_activeDrawCallState.futureSkinningData = processSkinning(geoData);
+       } else {
+@@ -1607,7 +1651,8 @@ namespace dxvk {
+         " workerDirect=", stats.workerDirect, " workerLegacy=", stats.workerLegacy, " moved=", stats.moved, " copied=", stats.copied,
+         " handoffMs=", stats.handoffTicks * msPerTick,
+         " reuseHits=", stats.reuseHits, " reuseMisses=", stats.reuseMisses, " reuseIneligible=", stats.reuseIneligible,
+-        " reuseEntries=", m_geometryReuse.size()));
++        " reuseEntries=", m_geometryReuse.size(), " staticIndexBlocks=", stats.staticIndexBlocks,
++        " transientBlocks=", stats.transientBlocks));
+       const int64_t frequency = stats.frequency;
+       stats = {};
+       stats.frequency = frequency;
+@@ -1809,22 +1854,24 @@ namespace dxvk {
+       return ineligible();
+     }
+ 
++    const GeometryGenerations generations = {
++      draw.position.buffer->remixWriteGeneration(),
++      texcoords ? draw.texcoord.buffer->remixWriteGeneration() : 0,
++      indexed ? draw.indexBuffer->remixWriteGeneration() : 0
++    };
+     GeometryReuseKey key;
+     key.positionBuffer = draw.position.buffer->remixUid();
+-    key.positionGeneration = draw.position.buffer->remixWriteGeneration();
+     key.positionOffset = draw.position.offset;
+     key.positionStride = draw.position.stride;
+     key.positionType = draw.position.type;
+     if (texcoords) {
+       key.texcoordBuffer = draw.texcoord.buffer->remixUid();
+-      key.texcoordGeneration = draw.texcoord.buffer->remixWriteGeneration();
+       key.texcoordOffset = draw.texcoord.offset;
+       key.texcoordStride = draw.texcoord.stride;
+       key.texcoordType = draw.texcoord.type;
+     }
+     if (indexed) {
+       key.indexBuffer = draw.indexBuffer->remixUid();
+-      key.indexGeneration = draw.indexBuffer->remixWriteGeneration();
+       key.indexStart = draw.indexStart;
+       key.indexType = draw.indexType;
+     }
+@@ -1838,8 +1885,9 @@ namespace dxvk {
+     key.rule = uint64_t(RtxOptions::geometryHashGenerationRule().raw());
+ 
+     std::shared_ptr<GeometryReuseEntry>& slot = m_geometryReuse[key];
+-    if (!slot) {
+-      slot = std::make_shared<GeometryReuseEntry>();
++    if (!slot || slot->generations != generations) {
++      // Keep the worker's original entry alive until it publishes, without retaining obsolete generations.
++      slot = std::make_shared<GeometryReuseEntry>(generations);
+     }
+     slot->lastUsedFrame = m_geometryReuseFrame;
+     if (m_drawStats.frequency) {
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 0d0c9d365..d49f83095 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -240,6 +240,8 @@ namespace dxvk {
+       uint64_t reuseHits = 0;
+       uint64_t reuseMisses = 0;
+       uint64_t reuseIneligible = 0;
++      uint64_t staticIndexBlocks = 0;
++      uint64_t transientBlocks = 0;
+       // NV-DXVK end
+       bool attemptedJob = false;
+     } m_drawStats;
+@@ -294,7 +296,14 @@ namespace dxvk {
+     // Refreshed at the start of each draw's preparation.
+     TextureCategorySets m_textureCategories;
+ 
+-    RtxStagingDataAlloc m_rtStagingData;
++    struct GeometryBlock {
++      Rc<DxvkBuffer> buffer;
++      VkDeviceSize offset = 0;
++    };
++    GeometryBlock m_staticIndices;
++    GeometryBlock m_transientGeometry;
++    DxvkBufferSlice stageGeometry(VkDeviceSize size, bool staticIndices);
++
+     D3D9DeviceEx* m_parent;
+ 
+     std::optional<D3DPRESENT_PARAMETERS> m_activePresentParams;
+@@ -344,9 +353,9 @@ namespace dxvk {
+     // NV-DXVK start (GMod): reuse of a draw's geometry hashes and bounding box (reuseGeometryHashes).
+     // The hashes and the bounds are a function of the bytes they are computed from: the draw's position and texcoord
+     // elements, its rebased indices and its descriptor, layout and vertex shader hashes. A static buffer keeps its
+-    // bytes until it is locked for writing or unlocked again (D3D9CommonBuffer::remixWriteGeneration), so a key of
+-    // each source buffer's identity and write generation with the ranges and layouts read names the same bytes for
+-    // as long as it matches. A draw whose key is found takes the stored results through a job that only copies them.
++    // bytes until it is locked for writing or unlocked again (D3D9CommonBuffer::remixWriteGeneration).
++    // A draw must match both its source ranges and their write generations. A write retires the previous
++    // result for those ranges, even if a worker still holds it.
+     struct GeometryReuseSource {
+       const D3D9CommonBuffer* buffer = nullptr;
+       uint64_t offset = 0;        // bytes into the buffer's mapping of the first vertex's element
+@@ -356,13 +365,10 @@ namespace dxvk {
+     };
+     struct GeometryReuseKey {
+       uint64_t positionBuffer = 0;
+-      uint64_t positionGeneration = 0;
+       uint64_t positionOffset = 0;
+       uint64_t texcoordBuffer = 0;
+-      uint64_t texcoordGeneration = 0;
+       uint64_t texcoordOffset = 0;
+       uint64_t indexBuffer = 0;
+-      uint64_t indexGeneration = 0;
+       uint64_t descriptorHash = 0;
+       uint64_t layoutHash = 0;
+       uint64_t vertexShaderHash = 0;
+@@ -380,11 +386,15 @@ namespace dxvk {
+       // No padding: every member is compared and hashed as bytes.
+       bool operator==(const GeometryReuseKey& other) const { return std::memcmp(this, &other, sizeof(*this)) == 0; }
+     };
+-    static_assert(sizeof(GeometryReuseKey) == 12 * 8 + 10 * 4, "GeometryReuseKey must have no padding");
++    static_assert(sizeof(GeometryReuseKey) == 9 * 8 + 10 * 4, "GeometryReuseKey must have no padding");
+     struct GeometryReuseKeyHash {
+       size_t operator()(const GeometryReuseKey& key) const { return size_t(XXH3_64bits(&key, sizeof(key))); }
+     };
++    using GeometryGenerations = std::array<uint64_t, 3>;
+     struct GeometryReuseEntry {
++      explicit GeometryReuseEntry(const GeometryGenerations& versions) : generations(versions) { }
++
++      const GeometryGenerations generations;
+       // Written once, by the first geometry job that finishes, then only read.
+       std::mutex store;
+       std::atomic<bool> hashesReady = false;
+@@ -472,9 +482,9 @@ namespace dxvk {
+ 
+     Future<SkinningData> processSkinning(const RasterGeometry& geoData);
+ 
+-    Future<AxisAlignedBoundingBox> computeAxisAlignedBoundingBox(const RasterGeometry& geoData);
++    Future<AxisAlignedBoundingBox> computeAxisAlignedBoundingBox(RasterGeometry& geoData);
+ 
+-    Future<GeometryHashes> computeHash(const RasterGeometry& geoData, const uint32_t maxIndexValue);
++    Future<GeometryHashes> computeHash(RasterGeometry& geoData, const uint32_t maxIndexValue);
+ 
+     void submitActiveDrawCallState();
+   };
+diff --git a/src/d3d9/d3d9_rtx_geometry.cpp b/src/d3d9/d3d9_rtx_geometry.cpp
+index 2dfc9d423..fcd917481 100644
+--- a/src/d3d9/d3d9_rtx_geometry.cpp
++++ b/src/d3d9/d3d9_rtx_geometry.cpp
+@@ -18,6 +18,10 @@
+ #include "../dxvk/rtx_render/rtx_resources.h"
+ #include "../util/util_fastops.h"
+ 
++// Keep the fixed-size hashes in the vertex loop.
++#define XXH_INLINE_ALL
++#include "../util/xxHash/xxhash.h"
++
+ namespace dxvk {
+   // Geometry indices should never be signed.  Using this to handle the non-indexed case for templates.
+   typedef int NoIndices;
+@@ -30,13 +34,39 @@ namespace dxvk {
+     };
+   }
+ 
+-  // NOTE: Intentionally leaving the legacy hashes out of here, because they are special (REMIX-656)
+-  const std::map<HashComponents, VertexRegions::Type> componentToRegionMap = {
+-    { HashComponents::VertexPosition,   VertexRegions::Position },
+-    { HashComponents::VertexTexcoord,   VertexRegions::Texcoord },
+-  };
+-
+   namespace {
++    template<typename T>
++    void hashVertexRegions(const HashQuery& positions, const HashQuery& texcoords, const std::vector<T>& uniqueIndices,
++                           const HashRule& rule, GeometryHashes& hashes) {
++      ScopedCpuProfileZone();
++
++      const bool hashPositions = rule.test(HashComponents::VertexPosition);
++      const bool hashTexcoords = rule.test(HashComponents::VertexTexcoord);
++      constexpr size_t kPositionSize = 3 * sizeof(float);
++      constexpr size_t kTexcoordSize = 2 * sizeof(float);
++
++      // Each hash depends on its previous vertex. Interleave the independent chains without changing either order.
++      if (hashPositions && hashTexcoords && !uniqueIndices.empty()
++          && positions.elementSize == kPositionSize && texcoords.elementSize == kTexcoordSize) {
++        XXH64_hash_t positionHash = 0;
++        XXH64_hash_t texcoordHash = 0;
++        for (const T index : uniqueIndices) {
++          positionHash = XXH3_64bits_withSeed(positions.pBase + index * positions.stride, kPositionSize, positionHash);
++          texcoordHash = XXH3_64bits_withSeed(texcoords.pBase + index * texcoords.stride, kTexcoordSize, texcoordHash);
++        }
++        hashes[HashComponents::VertexPosition] = positionHash;
++        hashes[HashComponents::VertexTexcoord] = texcoordHash;
++        return;
++      }
++
++      if (hashPositions) {
++        hashes[HashComponents::VertexPosition] = hashVertexRegionIndexed(positions, uniqueIndices);
++      }
++      if (hashTexcoords) {
++        hashes[HashComponents::VertexTexcoord] = hashVertexRegionIndexed(texcoords, uniqueIndices);
++      }
++    }
++
+     using ExactPosition = std::array<uint32_t, 3>;
+     using QuantizedPosition = std::array<int64_t, 3>;
+     using ExactTriangle = std::array<uint32_t, 9>;
+@@ -351,15 +381,8 @@ namespace dxvk {
+ 
+     }
+ 
+-    // Do vertex based rules
+-    for (uint32_t i = 0; i < (uint32_t) HashComponents::Count; i++) {
+-      const HashComponents& component = (HashComponents) i;
+-
+-      if (globalHashRule.test(component) && componentToRegionMap.count(component) > 0) {
+-        const VertexRegions::Type region = componentToRegionMap.at(component);
+-        hashesOut[component] = hashVertexRegionIndexed(vertexRegions[(uint32_t)region], uniqueIndices);
+-      }
+-    }
++    hashVertexRegions(vertexRegions[VertexRegions::Position], vertexRegions[VertexRegions::Texcoord],
++                      uniqueIndices, globalHashRule, hashesOut);
+ 
+     // TODO (REMIX-656): Remove this once we can transition content to new hash
+     if (globalHashRule.test(HashComponents::LegacyPositions0) || globalHashRule.test(HashComponents::LegacyPositions1)) {
+@@ -395,7 +418,7 @@ namespace dxvk {
+     }
+   }
+ 
+-  Future<GeometryHashes> D3D9Rtx::computeHash(const RasterGeometry& geoData, const uint32_t maxIndexValue) {
++  Future<GeometryHashes> D3D9Rtx::computeHash(RasterGeometry& geoData, const uint32_t maxIndexValue) {
+     ScopedCpuProfileZone();
+ 
+     const uint32_t indexCount = geoData.indexCount;
+@@ -408,7 +431,7 @@ namespace dxvk {
+       return Future<GeometryHashes>(); //invalid
+ 
+     // NV-DXVK start (GMod): the hashes that need no geometry bytes come first, so a draw whose bytes were hashed
+-    // before (reuseGeometryHashes) takes no holds and schedules only a copy of the stored hashes.
++    // before (reuseGeometryHashes) takes no holds and needs no worker.
+     // Assume the GPU changed the data via shaders, include the constant buffer data in hash
+     XXH64_hash_t vertexShaderHash = kEmptyHash;
+     if (m_parent->UseProgrammableVS() && useVertexCapture()) {
+@@ -445,9 +468,9 @@ namespace dxvk {
+       geoData, maxIndexValue, geometryDescriptorHash, vertexLayoutHash, vertexShaderHash, collectDebugData);
+     m_geometryReuseDraw.entry = reuse;
+     if (reuse && reuse->hashesReady.load(std::memory_order_acquire)) {
+-      return scheduleGeometryJob([reuse]() -> GeometryHashes {
+-        return reuse->hashes;
+-      });
++      geoData.hashes = reuse->hashes;
++      geoData.hasCachedHashes = true;
++      return {};
+     }
+ 
+     // Acquire prevents the staging allocator from re-using this memory
+@@ -460,7 +483,7 @@ namespace dxvk {
+     }
+ 
+     // Make sure we hold a ref to the index buffer while hashing.
+-    const Rc<DxvkBuffer> indexBufferRef = geoData.indexBuffer.buffer();
++    const Rc<DxvkBuffer>& indexBufferRef = geoData.indexBuffer.buffer();
+     if (indexBufferRef.ptr()) {
+       indexBufferRef->acquire(DxvkAccess::Read);
+       indexBufferRef->incRef();
+@@ -528,7 +551,7 @@ namespace dxvk {
+     return future;
+   }
+ 
+-  Future<AxisAlignedBoundingBox> D3D9Rtx::computeAxisAlignedBoundingBox(const RasterGeometry& geoData) {
++  Future<AxisAlignedBoundingBox> D3D9Rtx::computeAxisAlignedBoundingBox(RasterGeometry& geoData) {
+     ScopedCpuProfileZone();
+ 
+     // NV-DXVK start (GMod): computeHash's lookup for this draw, if its bytes allow reuse (reuseGeometryHashes)
+@@ -542,9 +565,8 @@ namespace dxvk {
+ 
+     // NV-DXVK start (GMod)
+     if (reuse && reuse->boundsReady.load(std::memory_order_acquire)) {
+-      return scheduleGeometryJob([reuse]() -> AxisAlignedBoundingBox {
+-        return reuse->bounds;
+-      });
++      geoData.boundingBox = reuse->bounds;
++      return {};
+     }
+     // NV-DXVK end
+ 
+diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
+index bd04bd46a..c28b13e5e 100644
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -276,8 +276,11 @@ DxvkMemory::DxvkMemory() { }
+           DxvkMemoryStats::Category category) {
+     // Property flags must be compatible. This could
+     // be refined a bit in the future if necessary.
+-    if (m_memory.memFlags != flags || !checkHints(hints))
++    // NV-DXVK start: GMod's small mapped pools
++    if (!accepts(flags, hints)) {
+       return DxvkMemory();
++    }
++    // NV-DXVK end
+     
+     // If the chunk is full, return
+     if (m_freeList.size() == 0)
+@@ -411,6 +414,21 @@ DxvkMemory::DxvkMemory() { }
+       m_memTypes[i].memTypeId  = i;
+     }
+ 
++    // NV-DXVK start: GMod's small mapped pools
++    if (m_devProps.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && env::isGarrysMod() && !device->isUnifiedMemoryArchitecture()) {
++      const Config& config = device->instance()->config();
++      const bool localDefault = !config.findOption("dxvk.deviceLocalMemoryChunkSizeMB") &&
++                                !config.findOption("dxvk.hostVisibleDeviceLocalMemoryChunkSizeMB");
++      const bool hostDefault = !config.findOption("dxvk.otherMemoryChunkSizeMB");
++      for (uint32_t i = 0; i < m_memProps.memoryTypeCount; i++) {
++        const VkMemoryPropertyFlags flags = m_memTypes[i].memType.propertyFlags;
++        if ((flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) && !(flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
++          m_memTypes[i].smallFirstChunk = (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ? localDefault : hostDefault;
++        }
++      }
++    }
++    // NV-DXVK end
++
+     /* Check what kind of heap the HVV memory type is on, if any. If the
+      * HVV memory type is on the largest device-local heap, we either have
+      * an UMA system or an RBAR-enabled system. Otherwise, there will likely
+@@ -674,6 +692,16 @@ DxvkMemory::DxvkMemory() { }
+       if (!memory) {
+         DxvkDeviceMemory devMem;
+ 
++        // NV-DXVK start: GMod's small mapped pools
++        // The HUD and uploads have their own uncached pools. Keep normal growth and dedicated thresholds.
++        if (type->smallFirstChunk && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) &&
++            !hints.test(DxvkMemoryFlag::IgnoreConstraints) && chunkSize > kSmallChunkSize &&
++            dxvk::align(size, align) <= kSmallChunkSize &&
++            std::none_of(type->chunks.begin(), type->chunks.end(), [&](const auto& chunk) { return chunk->accepts(flags, hints); })) {
++          chunkSize = kSmallChunkSize;
++        }
++        // NV-DXVK end
++
+         if (this->shouldFreeEmptyChunks(type->heap, chunkSize)) {
+           // NV-DXVK start: use a per-memory-type mutex
+           type->mutex.unlock();
+@@ -885,8 +913,7 @@ DxvkMemory::DxvkMemory() { }
+ 
+     // Small allocations capped at host-visible override
+     if (hints.test(DxvkMemoryFlag::Small)) {
+-      const VkDeviceSize smallChunkSize = VkDeviceSize(16) << 20;
+-      chunkSize = hasHostVisibleOverride ? std::min(chunkSize, smallChunkSize) : smallChunkSize;
++      chunkSize = hasHostVisibleOverride ? std::min(chunkSize, kSmallChunkSize) : kSmallChunkSize;
+     }
+     // NV-DXVK end
+ 
+diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
+index 31233b340..0ddeb62c5 100644
+--- a/src/dxvk/dxvk_memory.h
++++ b/src/dxvk/dxvk_memory.h
+@@ -168,6 +168,10 @@ namespace dxvk {
+     // NV-DXVK start: host memory census; allocations made outside chunks (guarded by mutex)
+     std::vector<DxvkDeviceMemory> dedicated;
+     // NV-DXVK end
++
++    // NV-DXVK start: GMod's small mapped pools
++    bool smallFirstChunk = false;
++    // NV-DXVK end
+   };
+   
+   
+@@ -362,6 +366,12 @@ namespace dxvk {
+      */
+     bool isCompatible(const Rc<DxvkMemoryChunk>& other) const;
+ 
++    // NV-DXVK start: GMod's small mapped pools
++    bool accepts(VkMemoryPropertyFlags flags, DxvkMemoryFlags hints) const {
++      return m_memory.memFlags == flags && checkHints(hints);
++    }
++    // NV-DXVK end
++
+     // NV-DXVK start: host memory census
+     const DxvkDeviceMemory& deviceMemory() const {
+       return m_memory;
+@@ -400,6 +410,9 @@ namespace dxvk {
+     friend class DxvkMemoryChunk;
+ 
+     constexpr static VkDeviceSize SmallAllocationThreshold = 256 << 10;
++    // NV-DXVK start: GMod's small mapped pools
++    static constexpr VkDeviceSize kSmallChunkSize = VkDeviceSize(16) << 20;
++    // NV-DXVK end
+   public:
+     
+     DxvkMemoryAllocator(const DxvkDevice* device);
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index 6d6929bb6..f02a08f96 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -730,22 +730,14 @@ namespace dxvk {
+     return true;
+   }
+ 
+-  static void trackBlasBuildResources(const Rc<DxvkContext>& ctx, DxvkBarrierSet& execBarriers, const BlasEntry* blasEntry) {
++  static void trackBlasBuildResources(const Rc<DxvkContext>& ctx, DxvkBarrierSet& execBarriers, const BlasEntry* blasEntry, bool recordImmediately = true) {
+     auto& positionBuffer = blasEntry->modifiedGeometryData.positionBuffer.buffer();
+-
+-    execBarriers.accessBuffer(
+-      positionBuffer->getSliceHandle(),
+-      positionBuffer->info().stages,
+-      positionBuffer->info().access,
+-      VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+-      VK_ACCESS_SHADER_READ_BIT);
+-
+     auto& indexBuffer = blasEntry->modifiedGeometryData.indexBuffer.buffer();
+ 
+-    execBarriers.accessBuffer(
+-      indexBuffer->getSliceHandle(),
+-      indexBuffer->info().stages,
+-      indexBuffer->info().access,
++    // accessBuffer emits the same global dependency. No slice hazard is queried before recordCommands.
++    execBarriers.accessMemory(
++      positionBuffer->info().stages | indexBuffer->info().stages,
++      positionBuffer->info().access | indexBuffer->info().access,
+       VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+       VK_ACCESS_SHADER_READ_BIT);
+ 
+@@ -754,7 +746,9 @@ namespace dxvk {
+     cb->trackResource<DxvkAccess::Read>(indexBuffer);
+     cb->trackResource<DxvkAccess::Read>(positionBuffer);
+ 
+-    execBarriers.recordCommands(cb);
++    if (recordImmediately) {
++      execBarriers.recordCommands(cb);
++    }
+   }
+ 
+   // Tracks the micromaps a BLAS was built with, so they outlive every command list that uses the BLAS.
+@@ -2630,12 +2624,16 @@ namespace dxvk {
+           if (pInstance != pPrevious) {
+             transformAddress = m_transformBuffer->getDeviceAddress() + instanceTransforms.size() * sizeof(VkTransformMatrixKHR);
+             instanceTransforms.push_back(pInstance->getVkInstance().transform);
+-            trackBlasBuildResources(ctx, execBarriers, pInstance->getBlas());
++            // The first input flushes any earlier work. No GPU commands separate the remaining inputs.
++            trackBlasBuildResources(ctx, execBarriers, pInstance->getBlas(), instanceTransforms.size() == 1);
+             pPrevious = pInstance;
+           }
+           bucket->geometries[i].geometry.triangles.transformData.deviceAddress = transformAddress;
+         }
+       }
++      if (instanceTransforms.size() > 1) {
++        execBarriers.recordCommands(ctx->getCommandList());
++      }
+       uploadTransforms(ctx, execBarriers, instanceTransforms);
+     }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_asset_data.h b/src/dxvk/rtx_render/rtx_asset_data.h
+index 9cbcb1302..bdbd5de68 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data.h
++++ b/src/dxvk/rtx_render/rtx_asset_data.h
+@@ -109,6 +109,12 @@ namespace dxvk {
+      */
+     virtual const void* data(int layer, int level) = 0;
+ 
++    // A file-backed mip can go directly into a tightly packed staging slice.
++    // Return false to copy from the checked pointer returned by data(0, level).
++    virtual bool tryStageMappedMip(uint32_t, const void*, void*, size_t) const {
++      return false;
++    }
++
+     /**
+      * \brief Get asset data location in the source
+      *
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+index 14ea14bbf..f0295b037 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+@@ -249,6 +249,25 @@ namespace dxvk {
+       return m_lpBaseAddress + dataOffset;
+     }
+ 
++    bool tryStageMappedMip(uint32_t level, const void* source, void* destination, size_t bytes) const override {
++      // Only a single, whole mapped mip is contiguous in the staging layout. Cached tails keep their own bytes.
++      uint64_t offset;
++      size_t placed;
++      if (!m_hFile || !m_lpBaseAddress || m_layers != 1 || m_faces != 1 || m_depth != 1 ||
++          bytes > MAXDWORD || !getDataPlacement(0, 0, int(level), offset, placed) || bytes != placed ||
++          offset > m_fileSize || bytes > m_fileSize - offset || source != m_lpBaseAddress + offset) {
++        return false;
++      }
++
++      // This handle was opened synchronously. The explicit 64-bit offset also addresses an archive member.
++      const uint64_t fileOffset = m_baseOffset + offset;
++      OVERLAPPED location = {};
++      location.Offset = DWORD(fileOffset);
++      location.OffsetHigh = DWORD(fileOffset >> 32);
++      DWORD copied = 0;
++      return ReadFile(m_hFile, destination, DWORD(bytes), &copied, &location) && copied == bytes;
++    }
++
+     void evictCache(int layer, int level) override {
+       // NV-DXVK start: the mod texture cache (ADR 0195): the kept mips go once the smallest is copied (the last
+       // dmaCopyDataToStaging copies); a later upload of them reads the file, as before
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index dd226064b..915892d3d 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -1304,7 +1304,7 @@ namespace dxvk {
+     const RasterGeometry& geoData = drawCallState.getGeometryData();
+     DrawCallTransforms& transformData = drawCallState.modifyTransformData();
+ 
+-    assert(geoData.futureGeometryHashes.valid());
++    assert(geoData.hasGeometryHashes());
+     assert(geoData.positionBuffer.defined());
+ 
+     const auto fusedMode = RtxOptions::fusedWorldViewMode();
+diff --git a/src/dxvk/rtx_render/rtx_fork_lens_flare.cpp b/src/dxvk/rtx_render/rtx_fork_lens_flare.cpp
+index 7b54506fd..34ad98458 100644
+--- a/src/dxvk/rtx_render/rtx_fork_lens_flare.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_lens_flare.cpp
+@@ -123,7 +123,7 @@ namespace dxvk {
+       ctx.pushConstants(0, sizeof(args), &args);
+       ctx.bindResourceView(LENS_FLARE_COLOR, color.view, nullptr);
+       ctx.bindResourceView(LENS_FLARE_EXPOSURE, exposure, nullptr);
+-      const VkExtent3D groups = util::computeBlockCount(extent, VkExtent3D { LENS_FLARE_TILE_SIZE, LENS_FLARE_TILE_SIZE, 1 });
++      const VkExtent3D groups = util::computeBlockCount(extent, VkExtent3D { LENS_FLARE_GROUP_SPAN, LENS_FLARE_GROUP_SPAN, 1 });
+       ctx.dispatch(groups.width, groups.height, 1);
+     }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_numos.cpp b/src/dxvk/rtx_render/rtx_numos.cpp
+index 25bb16f6c..3013876d8 100644
+--- a/src/dxvk/rtx_render/rtx_numos.cpp
++++ b/src/dxvk/rtx_render/rtx_numos.cpp
+@@ -50,6 +50,7 @@
+ #include "rtx_global_volumetrics.h"
+ #include "rtx_light_manager.h"
+ #include "rtx_numos_gpu.h"
++#include "rtx_numos_policy.h"
+ #include "rtx_fork_numos_rays.h"
+ #include "rtx_numos_settings.h"
+ #include "rtx_numos_weather.h"
+@@ -779,7 +780,7 @@ namespace dxvk {
+     inputs.hostSkyOverride = m_hostSkyOverride;
+     inputs.volumetricsHandoffWorldUnits = constants.volumeArgs.enable == NUMOS_VOLUME_BOUNDED
+       ? constants.volumeArgs.froxelMaxDistance : 0.f;
+-    inputs.hostLocalLightInjection = false;
++    inputs.hostLocalLightInjection = enhancedSky::kHostLocalLightInjection;
+     inputs.debugViewActive = ctx.getCommonObjects()->metaDebugView().getDebugViewIndex() != DEBUG_VIEW_DISABLED;
+ 
+     const bool noHorizon = RtxAtmosphere::noHorizon() && !m_hostSkyOverride;
+diff --git a/src/dxvk/rtx_render/rtx_numos_gpu.cpp b/src/dxvk/rtx_render/rtx_numos_gpu.cpp
+index ffa981d6c..dfafb0135 100644
+--- a/src/dxvk/rtx_render/rtx_numos_gpu.cpp
++++ b/src/dxvk/rtx_render/rtx_numos_gpu.cpp
+@@ -23,6 +23,7 @@
+ #include <cstring>
+ 
+ #include "rtx_numos_gpu.h"
++#include "rtx_numos_policy.h"
+ #include "rtx_context.h"
+ #include "numos_lower_shaders.h"
+ #include "rtx/pass/numos/numos_lower_tiles.h"
+@@ -273,7 +274,8 @@ namespace dxvk {
+     return pResource && pResource->kind == Resource::Kind::Sampler ? pResource->sampler : nullptr;
+   }
+ 
+-  GpuHandle NumosGpu::createTexture(const numos::TextureDesc& desc) {
++  GpuHandle NumosGpu::createTexture(const numos::TextureDesc& requested) {
++    const auto desc = enhancedSky::hostTextureDesc(requested, enhancedSky::kHostLocalLightInjection);
+     Resource r;
+     r.kind = Resource::Kind::Texture;
+     r.texture.desc = desc;
+diff --git a/src/dxvk/rtx_render/rtx_numos_policy.h b/src/dxvk/rtx_render/rtx_numos_policy.h
+index 97ba8c0c0..70a7a84ef 100644
+--- a/src/dxvk/rtx_render/rtx_numos_policy.h
++++ b/src/dxvk/rtx_render/rtx_numos_policy.h
+@@ -4,6 +4,7 @@
+ #include <string>
+ #include <string_view>
+ 
++#include "numos/gpu.h"
+ #include "numos/weather.h"
+ 
+ namespace dxvk::enhancedSky {
+@@ -11,6 +12,19 @@ namespace dxvk::enhancedSky {
+   inline constexpr char category[] = "rtx.atmosphere.numos";
+   inline constexpr char weatherCategory[] = "rtx.atmosphere.numos.weather";
+ 
++  // Remix supplies a light list. It never writes a second contribution into the optional injection volume.
++  inline constexpr bool kHostLocalLightInjection = false;
++
++  inline numos::TextureDesc hostTextureDesc(numos::TextureDesc desc, bool hostLocalLightInjection) {
++    if (!hostLocalLightInjection && desc.type == numos::TextureType::Tex3D &&
++        desc.format == numos::Format::RGBA16Float && desc.mipLevels == 1 &&
++        desc.debugName && std::string_view(desc.debugName) == "Atmosphere AP Light Injection") {
++      // The pinned library clears this texture to zero. A single voxel keeps the sampled binding valid.
++      desc.width = desc.height = desc.depth = 1;
++    }
++    return desc;
++  }
++
+   // Preserve the key from reflection even when the C++ member has a different name.
+   inline std::string settingName(std::string_view key) {
+     constexpr std::string_view prefix = "rtx.atmosphere.";
+diff --git a/src/dxvk/rtx_render/rtx_texture_category_sets.h b/src/dxvk/rtx_render/rtx_texture_category_sets.h
+index efdebad6c..3b4c68b47 100644
+--- a/src/dxvk/rtx_render/rtx_texture_category_sets.h
++++ b/src/dxvk/rtx_render/rtx_texture_category_sets.h
+@@ -27,6 +27,7 @@ namespace dxvk {
+       // Read again under the mutex: the copies below include every change up to this revision.
+       m_revision = RtxOptionImpl::getAnyResolvedRevision();
+       eyeWhiteAliases.refreshLocked();
++      hasSkyGeometryTags = !RtxOptions::skyBoxGeometriesObject().getValueNoLock().empty();
+       bool setsChanged = false;
+       for (RtxOptionHashSetCopy* set : {
+              &uiTextures, &worldSpaceUiTextures, &worldSpaceUiBackgroundTextures, &legacyEmissiveTextures,
+@@ -95,6 +96,7 @@ namespace dxvk {
+     }
+     EyeWhiteAliasCopy eyeWhiteAliases;
+     TextureCategoryMemo memo;
++    bool hasSkyGeometryTags = false;
+ 
+   private:
+     uint64_t m_revision = std::numeric_limits<uint64_t>::max();
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+index 8ebac011a..83921856d 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+@@ -20,6 +20,8 @@
+ * DEALINGS IN THE SOFTWARE.
+ */
+ 
++#include <array>
++
+ #include "dxvk_device.h"
+ #include "rtx_texture_manager.h"
+ #include "../../util/thread.h"
+@@ -58,7 +60,7 @@ namespace dxvk {
+     int64_t pinnedMib = -1;  // what pinned textures held, summed only under pressure
+   };
+   static LastTextureBudget g_lastTextureBudget;
+-  static void logTextureBudget(size_t budgetBytes, size_t requestedBytes, size_t prioritized, size_t demoted);
++  static void logTextureBudget(size_t budgetBytes, size_t requestedBytes, size_t prioritized, size_t demoted, size_t idleTails, bool becameSparse);
+   static TextureBudgetPressure calcTexturePressure(DxvkDevice* device);
+   // Materials' preloads released under pressure and preloaded again when drawn, this session.
+   static size_t g_preloadsReleased = 0;
+@@ -96,17 +98,17 @@ namespace dxvk {
+ 
+   namespace {
+ 
+-    // A staging buffer slice that holds the data of a single mip.
++    // Every mip belongs to one staging slice reserved for the whole upload.
+     struct ReadyToCopyMip {
+-      DxvkBufferSlice srcBuffer;
+-      VkExtent3D      mipExtent;
+-      uint32_t        mipLevel;
++      VkDeviceSize offset;
++      VkExtent3D   extent;
+     };
+ 
+     // A range of mips to copy to the 'dstTexture'.
+     // So that the Vulkan thread would only call 'vkCmdCopyBufferToImage'.
+     struct ReadyToCopy {
+       Rc<ManagedTexture>          dstTexture;
++      DxvkBufferSlice             srcBuffer;
+       std::vector<ReadyToCopyMip> mips; // TODO: fixed size instead of dynamic std::vector
+       uint16_t                    mip_begin;
+       uint16_t                    mip_end;
+@@ -215,23 +217,24 @@ namespace dxvk {
+           CACHE_LINE_SIZE);
+ 
+         assert(levelByteOffset % CACHE_LINE_SIZE == 0);
+-        auto dstSlice = stagingDst.subSlice(levelByteOffset, levelByteSize);
+-
+-
+-        util::packImageData(
+-         dstSlice.mapPtr(0),
+-          levelData,
+-          elementCount,
+-          formatInfo->elementSize,
+-          pitchPerRow,
+-          pitchPerLayer);
++        // Avoid faulting in and unmapping a view page by page for a large replacement mip.
++        constexpr size_t kDirectReadThreshold = 256 * 1024;
++        const size_t mipBytes = size_t(pitchPerRow) * elementCount.height * elementCount.depth;
++        if (mipBytes > levelByteSize || levelByteOffset > stagingDst.length() || levelByteSize > stagingDst.length() - levelByteOffset) {
++          throw DxvkError("Texture mip does not fit its staging buffer.");
++        }
++        void* destination = stagingDst.mapPtr(levelByteOffset);
++        if (mipBytes < kDirectReadThreshold || !asset.tryStageMappedMip(level, levelData, destination, mipBytes)) {
++          util::packImageData(
++            destination,
++            levelData,
++            elementCount,
++            formatInfo->elementSize,
++            pitchPerRow,
++            pitchPerLayer);
++        }
++        readyMips.push_back({ levelByteOffset, levelExtent });
+         levelByteOffset += levelByteSize;
+-
+-        readyMips.push_back(ReadyToCopyMip{
+-          /* .srcBuffer = */ dstSlice,
+-          /* .mipExtent = */ levelExtent,
+-          /* .mipLevel  = */ level - mipLevels_begin,
+-        });
+       }
+ 
+       return readyMips;
+@@ -258,6 +261,7 @@ namespace dxvk {
+ 
+       auto ready = ReadyToCopy{
+         /* .dstTexture = */ tex,
++        /* .srcBuffer  = */ {},
+         /* .mips       = */ {},
+         /* .mip_begin  = */ mip_begin,
+         /* .mip_end    = */ mip_end,
+@@ -267,6 +271,7 @@ namespace dxvk {
+ 
+       try {
+         ready.mips = dmaCopyDataToStaging(stagingDst, *tex->m_assetData, mip_begin, mip_end);
++        ready.srcBuffer = std::move(stagingDst);
+       } catch (const DxvkError& e) {
+         // Only this texture fails, so that the textures queued behind it are still uploaded.
+         Logger::err(str::format("Unable to read texture data: ", tex->m_assetData->info().filename, ". ", e.message()));
+@@ -359,41 +364,37 @@ namespace dxvk {
+         ctx->changeImageLayout(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+       }
+ 
+-      for (const ReadyToCopyMip& level : ready.mips) {
+-
+-        const auto subresources = VkImageSubresourceLayers{
+-          VK_IMAGE_ASPECT_COLOR_BIT,
+-          level.mipLevel,
+-          0,
+-          image->info().numLayers,
+-        };
+-        assert(image->info().numLayers == ready.dstTexture->m_assetData->info().numLayers); // paranoia
+-
+-        const auto stagingHandle = level.srcBuffer.getSliceHandle();
+-
+-        // from DxvkContext::updateImage
+-
+-        // Prepare the image layout. If the given extent covers
+-        // the entire image, we may discard its previous contents.
+-        auto subresourceRange = vk::makeSubresourceRange(subresources);
+-        {
+-          subresourceRange.aspectMask = image->formatInfo()->aspectMask;
++      const auto stagingHandle = ready.srcBuffer.getSliceHandle();
++      const VkImageLayout imageLayoutTransfer = image->pickLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++      assert(image->info().mipLevels == ready.mips.size());
++      assert(image->info().numLayers == ready.dstTexture->m_assetData->info().numLayers);
++
++      // The levels have disjoint destination subresources and tightly packed, independently aligned sources.
++      std::array<VkBufferImageCopy, MAX_MIPS> regions;
++      for (uint32_t first = 0; first < ready.mips.size(); first += MAX_MIPS) {
++        const uint32_t count = std::min<uint32_t>(MAX_MIPS, uint32_t(ready.mips.size()) - first);
++        VkImageLayout imageLayoutInitial = VK_IMAGE_LAYOUT_UNDEFINED;
++        for (uint32_t i = 0; i < count; i++) {
++          const auto& mip = ready.mips[first + i];
++          regions[i] = {
++            stagingHandle.offset + mip.offset, 0, 0,
++            { VK_IMAGE_ASPECT_COLOR_BIT, first + i, 0, image->info().numLayers },
++            { 0, 0, 0 }, mip.extent
++          };
++          if (!image->isFullSubresource(regions[i].imageSubresource, mip.extent)) {
++            imageLayoutInitial = image->info().layout;
++          }
+         }
+ 
++        VkImageSubresourceRange subresourceRange = image->getAvailableSubresources();
++        subresourceRange.baseMipLevel = first;
++        subresourceRange.levelCount = count;
+         ctx->prepareImage(execBarriers, image, subresourceRange);
+ 
+         if (execBarriers.isImageDirty(image, subresourceRange, DxvkAccess::Write)) {
+           execBarriers.recordCommands(cmd);
+         }
+ 
+-        // Initialize the image if the entire subresource is covered
+-        VkImageLayout imageLayoutInitial = image->info().layout;
+-        VkImageLayout imageLayoutTransfer = image->pickLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+-
+-        if (image->isFullSubresource(subresources, level.mipExtent)) {
+-          imageLayoutInitial = VK_IMAGE_LAYOUT_UNDEFINED;
+-        }
+-
+         if (imageLayoutTransfer != imageLayoutInitial) {
+           execAcquires.accessImage(
+             image,
+@@ -408,26 +409,13 @@ namespace dxvk {
+ 
+         execAcquires.recordCommands(cmd);
+ 
+-        // Copy contents of the staging buffer into the image.
+-        // Since our source data is tightly packed, we do not
+-        // need to specify any strides.
+-        VkBufferImageCopy region;
+-        {
+-          region.bufferOffset = stagingHandle.offset;
+-          region.bufferRowLength = 0;
+-          region.bufferImageHeight = 0;
+-          region.imageSubresource = subresources;
+-          region.imageOffset = { 0, 0, 0 };
+-          region.imageExtent = level.mipExtent;
+-        }
+-
+         cmd->cmdCopyBufferToImage(
+           DxvkCmdBuffer::ExecBuffer,
+           stagingHandle.handle,
+           image->handle(),
+           imageLayoutTransfer,
+-          1,
+-          &region);
++          count,
++          regions.data());
+ 
+         // Transition image back into its optimal layout
+         execBarriers.accessImage(
+@@ -439,10 +427,9 @@ namespace dxvk {
+           image->info().layout,
+           image->info().stages,
+           image->info().access);
+-
+-        cmd->trackResource<DxvkAccess::Read>(level.srcBuffer.buffer());
+       }
+ 
++      cmd->trackResource<DxvkAccess::Read>(ready.srcBuffer.buffer());
+       cmd->trackResource<DxvkAccess::Write>(ready.dstTexture->m_currentMipView);
+     }
+ 
+@@ -1013,11 +1000,13 @@ namespace dxvk {
+     // Samples per miplevel, and the need, from a stamp's sample sums per feedback level.
+     // Note: Level n is the n smallest mips: level 1 is the smallest mip, level mipLevels the largest (mip 0).
+     uint8_t describeSamples(TexStreamTexture& record, const uint32_t* levelSums) {
+-      memset(record.samplesUsingLevel, 0, sizeof(record.samplesUsingLevel));
+-
+       const int lastLevel = SAMPLER_FEEDBACK_LEVEL_COUNT - 1;
+       const uint32_t allSamples = levelSums[lastLevel]; // the sums add up from the finest level: the last has them all
+       if (allSamples == 0) {
++        // Level 1 sees every sample. Clear only once when the texture leaves the view.
++        if (record.samplesUsingLevel[1]) {
++          memset(record.samplesUsingLevel, 0, sizeof(record.samplesUsingLevel));
++        }
+         return 0; // not sampled
+       }
+ 
+@@ -1274,6 +1263,9 @@ namespace dxvk {
+     }
+     // NV-DXVK start: R13 every consumer tracks through here, also those that do not retain the
+     // texture (the terrain baker): a preload in use this frame does not give way
++    if (tex->m_lastTrackedFrame == kNeverTracked) {
++      m_streamingTails.wake(tex->m_samplerFeedbackStamp);
++    }
+     tex->m_lastTrackedFrame = m_device->getCurrentFrameId();
+     // NV-DXVK end
+ 
+@@ -1418,6 +1410,7 @@ namespace dxvk {
+       tex->m_refCount = 0;
+     }
+     if (tex->m_refCount++ == 0) {
++      m_streamingTails.wake(tex->m_samplerFeedbackStamp);
+       m_retainedCount.fetch_add(1, std::memory_order_relaxed);
+     }
+   }
+@@ -1531,6 +1524,7 @@ namespace dxvk {
+     // The streaming policy's records hold each texture's sampled history and last request (the level
+     // sums are rebuilt every frame): they start over, as for textures loaded for the first time
+     m_streaming.m_texturesByStamp.clear();
++    m_streamingTails.reset();
+ 
+     {
+       auto lockRequestsList = std::unique_lock{ m_hotreloadMutex };
+@@ -1603,6 +1597,12 @@ namespace dxvk {
+     for (auto it = m_hotreloadRequests.begin(); it != m_hotreloadRequests.end();) {
+       const Rc<ManagedTexture>& tex = *it;
+ 
++      // An upload already staged still needs its original format and extent. Retry once it finishes.
++      if (tex->m_state == ManagedTexture::State::kQueuedForUpload) {
++        ++it;
++        continue;
++      }
++
+       const char* filepath = tex->m_assetData->info().filename;
+       if (!filepath || filepath[0] == '\0') {
+         it = m_hotreloadRequests.erase(it); // pop request
+@@ -1631,6 +1631,7 @@ namespace dxvk {
+         // stall async texture streaming thread while this thread
+         // is patching up the file header information ('ManagedTexture::m_assetData')
+         auto lockAssetInfo = std::unique_lock{ m_asyncThread->m_assetInfoMutex };
++        m_streamingTails.wake(tex->m_samplerFeedbackStamp);
+         tex->setAssetData(newAssetData);
+         tex->requestMips(0);
+       }
+@@ -1713,7 +1714,7 @@ namespace dxvk {
+     return false;
+   }
+ 
+-  uint32_t SamplerFeedback::decodeLevelSums(const uint32_t* feedbackBuffer) {
++  uint32_t SamplerFeedback::decodeLevelSums(const uint32_t* feedbackBuffer, TexStreamTails& tails) {
+     uint32_t textureCount;
+     {
+       auto lock = std::unique_lock{ m_idToTexture_mutex };
+@@ -1731,6 +1732,7 @@ namespace dxvk {
+     }
+     // Merge sums into a stamp: per feedback level, the larger sum wins
+     auto mergeLevelSums = [&](uint32_t stamp, const uint32_t* levelSums) {
++      tails.wake(stamp);
+       uint32_t* merged = &m_levelSums[stamp * SAMPLER_FEEDBACK_LEVEL_COUNT];
+       for (uint32_t level = 0; level < SAMPLER_FEEDBACK_LEVEL_COUNT; level++) {
+         merged[level] = std::max(merged[level], levelSums[level]);
+@@ -1768,13 +1770,14 @@ namespace dxvk {
+     return textureCount;
+   }
+ 
+-  static void loadCacheLinesAhead(const std::vector<Rc<ManagedTexture>>& textures, uint32_t stamp, uint32_t textureCount) {
++  static void loadCacheLinesAhead(const std::vector<Rc<ManagedTexture>>& textures, const uint32_t* stamps, uint32_t i, uint32_t count) {
+     constexpr uint32_t kCacheAheadStamps = 8; // the gather is bound by CPU cache misses into scattered textures
+-    const uint32_t aheadStamp = stamp + kCacheAheadStamps;
+-    if (aheadStamp >= textureCount) {
++    const uint32_t ahead = i + kCacheAheadStamps;
++    if (ahead >= count) {
+       return;
+     }
+ 
++    const uint32_t aheadStamp = stamps ? stamps[ahead] : ahead;
+     static_assert(sizeof(ManagedTexture) <= 2 * CACHE_LINE_SIZE, "the gather reads a ManagedTexture from its first two cache lines");
+     if (const char* bytes = reinterpret_cast<const char*>(textures[aheadStamp].ptr())) {
+       _mm_prefetch(bytes, _MM_HINT_T0);
+@@ -1785,17 +1788,23 @@ namespace dxvk {
+   void RtxTextureManager::updateStreaming(const uint32_t* feedbackBuffer) {
+     ScopedCpuProfileZone();
+ 
+-    const uint32_t textureCount = m_sf.decodeLevelSums(feedbackBuffer);
++    const uint32_t textureCount = m_sf.decodeLevelSums(feedbackBuffer, m_streamingTails);
+ 
+     // Turning sampler feedback on or off starts the policy's records over: one mode's needs do not carry into the other
+     const bool feedbackEnabled = RtxOptions::TextureManager::samplerFeedbackEnable();
+     if (feedbackEnabled != m_streamingWithFeedback) {
+       m_streamingWithFeedback = feedbackEnabled;
+       m_streaming.m_texturesByStamp.clear();
++      m_streamingTails.reset();
+     }
+ 
+     const uint32_t frameId = m_device->getCurrentFrameId();
+ 
++    // On wrap the no-feedback marker compares equal to this frame, including for unseen textures.
++    if (frameId == kInvalidFrameIndex) {
++      m_streamingTails.reset();
++    }
++
+     // NV-DXVK start: R13 a material's preload gives way under real memory pressure while undrawn.
+     // Restored preloads stay listed until all their mips are back: the streaming policy leaves a
+     // texture that cannot demote alone, so nothing else would reschedule one whose 1-mip load was
+@@ -1808,11 +1817,19 @@ namespace dxvk {
+       std::chrono::steady_clock::now().time_since_epoch()).count();
+     // NV-DXVK end
+ 
++    const bool collectTails = m_tailsLoading || m_streaming.m_texturesByStamp.size() != textureCount;
++    m_tailsLoading = false;
+     m_streaming.m_texturesByStamp.resize(textureCount);
++    const bool wasSparse = m_streamingTails.useActiveStamps();
++    m_streamingTails.gather(textureCount);
++    const bool sparse = m_streamingTails.useActiveStamps();
++    const uint32_t* stamps = sparse ? m_streamingTails.getActiveStamps().data() : nullptr;
++    const uint32_t count = sparse ? uint32_t(m_streamingTails.getActiveStamps().size()) : textureCount;
+     {
+       auto lock = std::unique_lock{ m_sf.m_idToTexture_mutex };
+-      for (uint32_t stamp = 0; stamp < textureCount; stamp++) {
+-        loadCacheLinesAhead(m_sf.m_idToTexture, stamp, textureCount);
++      for (uint32_t i = 0; i < count; i++) {
++        const uint32_t stamp = stamps ? stamps[i] : i;
++        loadCacheLinesAhead(m_sf.m_idToTexture, stamps, i, count);
+         ManagedTexture* texture = m_sf.m_idToTexture[stamp].ptr();
+         // NV-DXVK start: R13 decided before the policy reads the texture: a released preload streams
+         // from this frame like any texture, and the policy cuts an undrawn one's levels first; a
+@@ -1911,16 +1928,27 @@ namespace dxvk {
+     g_lastTextureBudget.pinnedMib = underPressure ? int64_t(pinnedBytes >> 20) : -1;
+     // NV-DXVK end
+     // The policy counts its windows in the global time: it follows a fixed or frozen frame time when one is set
+-    m_streaming.update(textureBudgetBytes, resolutionCap(), GlobalTime::get().absoluteTimeSeconds());
++    m_streaming.update(textureBudgetBytes, resolutionCap(), GlobalTime::get().absoluteTimeSeconds(), sparse ? &m_streamingTails : nullptr);
+ 
+     // NV-DXVK start: R13 budget log: streamed textures the policy holds below their sampled need
+     size_t demoted = 0;
+     // NV-DXVK end
+-    for (const TexStreamTexture& record : m_streaming.m_texturesByStamp) {
+-      if (requestNotUploadedOrQueued(record)) {
++    for (uint32_t i = 0; i < count; i++) {
++      const uint32_t stamp = stamps ? stamps[i] : i;
++      const TexStreamTexture& record = m_streaming.m_texturesByStamp[stamp];
++      const bool request = requestNotUploadedOrQueued(record);
++      if (request) {
+         record.managedTexture->requestMips(record.requestedMips);
+         scheduleTextureLoad(record.managedTexture, true);
+       }
++      if (collectTails && record.canDemote && record.managedTexture && record.managedTexture->m_lastTrackedFrame == kNeverTracked) {
++        // First tracking, a retain, sampler feedback (including shared stamps) or a hot reload wakes it.
++        if (request || record.isLoading) {
++          m_tailsLoading = true;
++        } else {
++          m_streamingTails.remember(stamp, record);
++        }
++      }
+       // NV-DXVK start: R13 budget log
+       demoted += (record.asset && record.canDemote && record.requestedMips < record.sampledNeedMips) ? 1 : 0;
+       // NV-DXVK end
+@@ -1929,8 +1957,9 @@ namespace dxvk {
+     g_streamedTextures_budgetBytes = m_streaming.m_frameBudgetBytes;
+     g_streamedTextures_usedBytes   = m_streaming.m_vramDuringLoadsBytes;
+     // NV-DXVK start: R13 budget log
++    const size_t idleTails = textureCount - count;
+     logTextureBudget(m_streaming.m_frameBudgetBytes, m_streaming.m_vramDuringLoadsBytes,
+-                     m_streaming.m_budgetStamps.size(), demoted);
++                     m_streaming.m_budgetStamps.size() + idleTails, demoted, idleTails, sparse && !wasSparse);
+     // NV-DXVK end
+   }
+ 
+@@ -2177,7 +2206,7 @@ namespace dxvk {
+ 
+   // At a change of regime (free, within the margin, over the budget), every 10 s under pressure
+   // and every 5 minutes otherwise.
+-  static void logTextureBudget(size_t budgetBytes, size_t requestedBytes, size_t prioritized, size_t demoted) {
++  static void logTextureBudget(size_t budgetBytes, size_t requestedBytes, size_t prioritized, size_t demoted, size_t idleTails, bool becameSparse) {
+     static std::chrono::steady_clock::time_point s_last = {};
+     static int s_lastRegime = -2;
+     const TextureBudgetPressure& pressure = g_lastTextureBudget.pressure;
+@@ -2190,7 +2219,7 @@ namespace dxvk {
+     static size_t s_lastPreloadChanges = 0;
+     const size_t preloadChanges = g_preloadsReleased + g_preloadsRestored;
+     const bool preloadsChanged = preloadChanges != s_lastPreloadChanges && now - s_last >= std::chrono::seconds(1);
+-    if (regime == s_lastRegime && now - s_last < interval && !preloadsChanged) {
++    if (regime == s_lastRegime && now - s_last < interval && !preloadsChanged && !becameSparse) {
+       return;
+     }
+     s_lastRegime = regime;
+@@ -2204,7 +2233,7 @@ namespace dxvk {
+       ",\"percentage\":", RtxOptions::TextureManager::budgetPercentageOfAvailableVram(),
+       ",\"driver_budget_mib\":", pressure.budgetMib, ",\"driver_used_mib\":", pressure.usedMib,
+       ",\"texture_mib\":", pressure.textureMib, ",\"requested_bytes\":", requestedBytes,
+-      ",\"prioritized\":", prioritized, ",\"demoted\":", demoted,
++      ",\"prioritized\":", prioritized, ",\"demoted\":", demoted, ",\"idle_tails\":", idleTails,
+       ",\"preloads_released\":", g_preloadsReleased, ",\"preloads_restored\":", g_preloadsRestored, "}"));
+   }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.h b/src/dxvk/rtx_render/rtx_texture_manager.h
+index 28cabf593..54de4a6e7 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.h
++++ b/src/dxvk/rtx_render/rtx_texture_manager.h
+@@ -52,7 +52,7 @@ namespace dxvk {
+     std::atomic_uint16_t  m_idToTexture_count{ 0 };
+ 
+     bool shareSampledNeed(uint16_t sampledStamp, uint16_t relatedStamp);
+-    uint32_t decodeLevelSums(const uint32_t* feedbackBuffer);
++    uint32_t decodeLevelSums(const uint32_t* feedbackBuffer, TexStreamTails& tails);
+   };
+ 
+   class RtxTextureManager : public CommonDeviceObject {
+@@ -214,6 +214,9 @@ namespace dxvk {
+     SamplerFeedback m_sf = {};
+     uint32_t m_feedbackReadFrame = 0; // the frame after the last sampler feedback copy to the host: it reads the copy
+     TextureStreaming m_streaming;
++    // CS thread only, alongside the streaming records. Loaders append stamps under the feedback lock.
++    TexStreamTails m_streamingTails;
++    bool m_tailsLoading = false;
+     bool m_streamingWithFeedback = true; // the sampler feedback option the policy's records were made with
+ 
+     RTX_OPTION("rtx.texturemanager", bool, showProgress, false, "Show texture loading progress in the HUD.");
+diff --git a/src/dxvk/rtx_render/rtx_texture_streaming.cpp b/src/dxvk/rtx_render/rtx_texture_streaming.cpp
+index 13be5e3e1..7d91c990b 100644
+--- a/src/dxvk/rtx_render/rtx_texture_streaming.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_streaming.cpp
+@@ -339,11 +339,20 @@ namespace dxvk {
+     }
+ 
+ 
++    template<bool sparse>
+     Totals addSamplesAndCalcLevelCosts(std::vector<TexStreamTexture>& textures, double nowSeconds,
+-                                       uint32_t maxResolution, std::vector<uint32_t>& budgetStamps) {
++                                       uint32_t maxResolution, std::vector<uint32_t>& budgetStamps,
++                                       const TexStreamTails* tails) {
+       Totals totals;
++      if constexpr (sparse) {
++        totals.minMipsBytes = tails->getTotalBytes();
++        totals.vramDuringLoadsBytes = tails->getTotalBytes();
++        totals.vramAfterLoadsBytes = tails->getTotalBytes();
++      }
+       budgetStamps.clear();
+-      for (uint32_t stamp = 0; stamp < textures.size(); stamp++) {
++      const size_t count = sparse ? tails->getActiveStamps().size() : textures.size();
++      for (uint32_t i = 0; i < count; i++) {
++        const uint32_t stamp = sparse ? tails->getActiveStamps()[i] : i;
+         TexStreamTexture& texture = textures[stamp];
+         if (texture.sampledNeedMips != 0) {
+           addSample(texture, nowSeconds);
+@@ -550,12 +559,51 @@ namespace dxvk {
+   }
+ 
+ 
+-  void TextureStreaming::update(uint64_t textureBudgetBytes, uint32_t maxResolution, double timeSeconds) {
++  void TexStreamTails::reset() {
++    m_tailBytes.clear();
++    m_activeStamps.clear();
++    m_totalBytes = 0;
++    m_changed = false;
++  }
++
++  void TexStreamTails::gather(uint32_t textureCount) {
++    if (!m_changed && textureCount == m_tailBytes.size()) {
++      return;
++    }
++    if (textureCount < m_tailBytes.size()) {
++      reset();
++    }
++    m_tailBytes.resize(textureCount);
++    m_activeStamps.clear();
++    for (uint32_t stamp = 0; stamp < textureCount; stamp++) {
++      if (!m_tailBytes[stamp]) {
++        m_activeStamps.push_back(stamp);
++      }
++    }
++    m_changed = false;
++  }
++
++  void TexStreamTails::remember(uint32_t stamp, const TexStreamTexture& texture) {
++    if (texture.inScene || texture.isLoading || !texture.canDemote || !neverSampled(texture) ||
++        !texture.mipLevels || texture.sampledNeedMips || m_tailBytes[stamp]) {
++      return;
++    }
++    const uint8_t minMips = calcMinMips(texture);
++    if (texture.requestedMips == minMips && texture.residentMips == minMips && texture.uploadedOrQueuedMips == minMips) {
++      m_tailBytes[stamp] = texture.bytesForMips[minMips];
++      m_totalBytes += m_tailBytes[stamp];
++      m_changed = true;
++    }
++  }
++
++  void TextureStreaming::update(uint64_t textureBudgetBytes, uint32_t maxResolution, double timeSeconds, const TexStreamTails* tails) {
+     m_clockSeconds += calcFrameSeconds(timeSeconds, m_lastTimeSeconds);
+     m_lastTimeSeconds = timeSeconds;
+     const double nowSeconds = m_clockSeconds;
+ 
+-    Totals totals = addSamplesAndCalcLevelCosts(m_texturesByStamp, nowSeconds, maxResolution, m_budgetStamps);
++    Totals totals = tails
++      ? addSamplesAndCalcLevelCosts<true>(m_texturesByStamp, nowSeconds, maxResolution, m_budgetStamps, tails)
++      : addSamplesAndCalcLevelCosts<false>(m_texturesByStamp, nowSeconds, maxResolution, m_budgetStamps, nullptr);
+ 
+     m_frameBudgetBytes = textureBudgetBytes - std::min(textureBudgetBytes, totals.nonDemotableBytes);
+     const uint64_t usableBudgetBytes = updateLowestBudget(m_budgetWindow, m_lowestBudgetThisWindow,
+diff --git a/src/dxvk/rtx_render/rtx_texture_streaming.h b/src/dxvk/rtx_render/rtx_texture_streaming.h
+index 70c98284e..970991ee1 100644
+--- a/src/dxvk/rtx_render/rtx_texture_streaming.h
++++ b/src/dxvk/rtx_render/rtx_texture_streaming.h
+@@ -96,6 +96,35 @@ namespace dxvk {
+   };
+ 
+ 
++  // A never-used texture at its minimum contributes only its tail bytes, even under pressure.
++  // Stamps stay in their original order because that breaks ties at the budget cutoff.
++  class TexStreamTails {
++  public:
++    void reset();
++    void gather(uint32_t textureCount);
++    void remember(uint32_t stamp, const TexStreamTexture& texture);
++
++    void wake(uint32_t stamp) {
++      if (stamp < m_tailBytes.size() && m_tailBytes[stamp]) {
++        m_totalBytes -= m_tailBytes[stamp];
++        m_tailBytes[stamp] = 0;
++        m_changed = true;
++      }
++    }
++
++    const std::vector<uint32_t>& getActiveStamps() const { return m_activeStamps; }
++    // Widely scattered reads cost more than a linear scan once enough stamps are active.
++    bool useActiveStamps() const { return m_activeStamps.size() <= m_tailBytes.size() / 8; }
++    uint64_t getTotalBytes() const { return m_totalBytes; }
++
++  private:
++    std::vector<uint64_t> m_tailBytes; // zero for active stamps
++    std::vector<uint32_t> m_activeStamps;
++    uint64_t m_totalBytes = 0;
++    bool m_changed = false;
++  };
++
++
+   // Texture streaming budget policy: how many mips each streamed texture keeps in VRAM.
+   // It depends only on its inputs and its own state, so the runtime and an offline replay run the same code.
+   struct TextureStreaming {
+@@ -121,6 +150,6 @@ namespace dxvk {
+     // textureBudgetBytes: VRAM for all textures, the non-demotables paid first.
+     // maxResolution: the texel limit of a texture's largest mip, 0 = no cap.
+     // timeSeconds: a steady time, of which one frame counts at most 0.1 s.
+-    void update(uint64_t textureBudgetBytes, uint32_t maxResolution, double timeSeconds);
++    void update(uint64_t textureBudgetBytes, uint32_t maxResolution, double timeSeconds, const TexStreamTails* tails = nullptr);
+   };
+ }
+diff --git a/src/dxvk/rtx_render/rtx_types.cpp b/src/dxvk/rtx_render/rtx_types.cpp
+index e16eba58e..5478390d0 100644
+--- a/src/dxvk/rtx_render/rtx_types.cpp
++++ b/src/dxvk/rtx_render/rtx_types.cpp
+@@ -320,11 +320,13 @@ namespace dxvk {
+   }
+ 
+   bool DrawCallState::finalizeGeometryHashes() {
+-    if (!geometryData.futureGeometryHashes.valid()) {
++    if (!geometryData.hasGeometryHashes()) {
+       return false;
+     }
+ 
+-    geometryData.hashes = geometryData.futureGeometryHashes.get();
++    if (!geometryData.hasCachedHashes) {
++      geometryData.hashes = geometryData.futureGeometryHashes.get();
++    }
+ 
+     if (geometryData.hashes[HashComponents::VertexPosition] == kEmptyHash) {
+       throw DxvkError("Position hash should never be empty");
+@@ -470,8 +472,14 @@ namespace dxvk {
+   }
+ 
+   void DrawCallState::setupCategoriesForGeometry() {
++    const auto& sky = RtxOptions::skyBoxGeometriesObject();
++    // A tag enabled after this draw was prepared cannot request a raster copy it never uploaded.
++    if (!geometryData.hasSkyGeometryTags) {
++      sky.tagInvalidationScope();
++      return;
++    }
+     const XXH64_hash_t assetReplacementHash = getHash(RtxOptions::geometryAssetHashRule());
+-    setCategory(InstanceCategories::Sky, lookupHash(RtxOptions::skyBoxGeometries(), assetReplacementHash));
++    setCategory(InstanceCategories::Sky, sky.containsHash(assetReplacementHash));
+   }
+ 
+   static std::optional<Vector3> makeCameraPosition(const Matrix4& worldToView,
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index 545d86b99..0f0809c35 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -513,6 +513,14 @@ struct RasterGeometry {
+   // Used by replacements mostly, to force the cull bit to that set by the geometry data
+   bool forceCullBit = false;
+ 
++  // A cache hit fills hashes directly. A failed worker submission also has no future.
++  bool hasCachedHashes = false;
++  // A geometry tag can require the bound raster streams after draw preparation.
++  bool hasSkyGeometryTags = true;
++  bool hasGeometryHashes() const {
++    return hasCachedHashes || futureGeometryHashes.valid();
++  }
++
+   // One emitter picking ID per generated particle, in triangle draw order.
+   RasterBuffer particlePickingBuffer;
+   uint16_t particlePickingPrimitivesPerParticle = 0;
+diff --git a/src/dxvk/rtx_render/rtx_utils.h b/src/dxvk/rtx_render/rtx_utils.h
+index 4076f41a4..cc6c97d14 100644
+--- a/src/dxvk/rtx_render/rtx_utils.h
++++ b/src/dxvk/rtx_render/rtx_utils.h
+@@ -25,6 +25,7 @@
+ #include <iomanip>
+ #include <cassert>
+ #include <optional>
++#include <utility>
+ #include <vulkan/vulkan.h>
+ #include <glm/gtc/packing.hpp>
+ #include "dxvk_buffer.h"
+@@ -106,15 +107,15 @@ class GeometryBuffer : public DxvkBufferSlice {
+  public:
+    GeometryBuffer() { }
+ 
+-   GeometryBuffer(const DxvkBufferSlice slice, uint32_t offsetFromSlice, uint32_t stride, VkIndexType type)
+-    : DxvkBufferSlice(slice)
++   GeometryBuffer(DxvkBufferSlice slice, uint32_t offsetFromSlice, uint32_t stride, VkIndexType type)
++    : DxvkBufferSlice(std::move(slice))
+     , m_offsetFromSlice(offsetFromSlice)
+     , m_stride(stride) {
+     m_format.index = type;
+   }
+ 
+-  GeometryBuffer(const DxvkBufferSlice slice, uint32_t offsetFromSlice, uint32_t stride, VkFormat vertexFormat)
+-    : DxvkBufferSlice(slice)
++  GeometryBuffer(DxvkBufferSlice slice, uint32_t offsetFromSlice, uint32_t stride, VkFormat vertexFormat)
++    : DxvkBufferSlice(std::move(slice))
+     , m_offsetFromSlice(offsetFromSlice)
+     , m_stride(stride) {
+     m_format.vertex = vertexFormat;
+diff --git a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.comp.slang b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.comp.slang
+index 8b6a79efb..e0e78a596 100644
+--- a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.comp.slang
+@@ -30,7 +30,7 @@ float luminance(float3 c) {
+ 
+ [shader("compute")]
+ [numthreads(LENS_FLARE_TILE_SIZE, LENS_FLARE_TILE_SIZE, 1)]
+-void main(uint2 pixel : SV_DispatchThreadID, uint2 lane : SV_GroupThreadID, uint index : SV_GroupIndex)
++void main(uint2 group : SV_GroupID, uint2 lane : SV_GroupThreadID, uint index : SV_GroupIndex)
+ {
+   const float exposure = max(cb.exposureFactor * (cb.enableAutoExposure != 0u ? Exposure[0] : 1.f), 1e-12f);
+ 
+@@ -75,7 +75,35 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 lane : SV_GroupThreadID, uint
+   // The light's hue at unit luminance; an over-saturated channel cannot tint the flare beyond three times white.
+   const float3 tint = min(lightColor / lightLuminance, 3.f) * strength;
+ 
++  // Neighbouring tiles use the same disc samples. Bound each ghost over the whole group before shading pixels.
++  const uint2 origin = group * LENS_FLARE_GROUP_SPAN;
++  const float2 centre = float2(cb.imageSize) * .5f;
++  const float2 s = (lightPixel - centre) * cb.invHeight;
++  const float2 first = (float2(origin) + .5f - centre) * cb.invHeight;
++  const float2 last = (float2(origin + LENS_FLARE_GROUP_SPAN - 1) + .5f - centre) * cb.invHeight;
++  uint ghostMask = 0u;
++  [unroll]
++  for (int i = 0; i < 8; ++i)
++  {
++    const float2 position = s * kLensFlareGhostPlace[i];
++    if (all(max(first - position, position - last) <= lensFlareGhostReach(i, cb.invHeight)))
++    {
++      ghostMask |= 1u << i;
++    }
++  }
++
++  [loop]
++  for (uint tile = 0; tile < LENS_FLARE_TILES_PER_AXIS * LENS_FLARE_TILES_PER_AXIS; ++tile)
++  {
++    const uint2 offset = uint2(tile % LENS_FLARE_TILES_PER_AXIS, tile / LENS_FLARE_TILES_PER_AXIS);
++    drawFlare(origin + lane + offset * LENS_FLARE_TILE_SIZE, ghostMask, tint, exposure);
++  }
++}
++
++void drawFlare(uint2 pixel, uint ghostMask, float3 tint, float exposure)
++{
+   if (any(pixel >= cb.imageSize)) return;
++  const float2 lightPixel = cb.lightPixel;
+   const float2 at = float2(pixel) + .5f;
+   if (distance(at, lightPixel) <= cb.lightRadiusPixels + kLensFlareKeepOutPixels) return;
+ 
+@@ -85,8 +113,13 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 lane : SV_GroupThreadID, uint
+ 
+   float3 ghosts = float3(0.f, 0.f, 0.f);
+   if (cb.ghostIntensity > 0.f) {
+-    for (int i = 0; i < 8; ++i) {
++    [loop]
++    while (ghostMask)
++    {
++      const int i = firstbitlow(ghostMask);
++      ghostMask &= ghostMask - 1u;
+       const float2 d = q - s * kLensFlareGhostPlace[i];
++      // Keep the original expression here. Moving this division into a helper changed half-float rounding on NVIDIA.
+       const float edge = .05f + 1.5f * cb.invHeight / kLensFlareGhostRadius[i];
+       const float3 shape = float3(lensFlareGhost(i, d.x, d.y, 1.f + kLensFlareDispersion, edge),
+                                   lensFlareGhost(i, d.x, d.y, 1.f, edge),
+diff --git a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.h b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.h
+index aa175e894..89d4cbdc8 100644
+--- a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.h
++++ b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare.h
+@@ -6,6 +6,8 @@
+ #define LENS_FLARE_EXPOSURE 1
+ 
+ #define LENS_FLARE_TILE_SIZE 16
++#define LENS_FLARE_TILES_PER_AXIS 2
++#define LENS_FLARE_GROUP_SPAN (LENS_FLARE_TILE_SIZE * LENS_FLARE_TILES_PER_AXIS)
+ 
+ struct LensFlareArgs {
+   uint2 imageSize;
+diff --git a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare_shapes.h b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare_shapes.h
+index 4ad928aaf..161aece9a 100644
+--- a/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare_shapes.h
++++ b/src/dxvk/shaders/rtx/pass/post_fx/fork_lens_flare_shapes.h
+@@ -50,12 +50,26 @@ inline float lensFlareApertureEdge(float angle) {
+   return cos(.5f * sector) / cos(a);
+ }
+ 
++inline float lensFlareGhostLimit(float radius, float edge) {
++  return radius * (1.f + edge) + .002f;
++}
++
++inline float lensFlareGhostSoftness(int ghost, float invHeight) {
++  return .05f + 1.5f * invHeight / kLensFlareGhostRadius[ghost];
++}
++
++// The widest channel is red. One extra pixel covers roundoff between the tile and pixel calculations.
++inline float lensFlareGhostReach(int ghost, float invHeight) {
++  const float radius = kLensFlareGhostRadius[ghost] * (1.f + kLensFlareDispersion);
++  return lensFlareGhostLimit(radius, lensFlareGhostSoftness(ghost, invHeight)) + invHeight;
++}
++
+ // Ghost `ghost` at (dx, dy) screen heights from its centre, for a colour whose radius is `spread` times the ghost's.
+ // `edge` is the outline's softness as a share of the radius.
+ inline float lensFlareGhost(int ghost, float dx, float dy, float spread, float edge) {
+   const float radius = kLensFlareGhostRadius[ghost] * spread;
+   const float r = sqrt(dx * dx + dy * dy);
+-  if (r > radius * (1.f + edge) + .002f) return 0.f;
++  if (r > lensFlareGhostLimit(radius, edge)) return 0.f;
+   const float x = r / (radius * lensFlareApertureEdge(atan2(dy, dx)));
+   if (ghost == kLensFlareRingGhost) {
+     const float t = (x - 1.f) / .07f;
+diff --git a/src/util/util_memoization.h b/src/util/util_memoization.h
+index f25a99f01..2ebb9cfc2 100644
+--- a/src/util/util_memoization.h
++++ b/src/util/util_memoization.h
+@@ -43,7 +43,7 @@ namespace dxvk {
+       }
+ 
+       // No exact match, invalidate all overlapping ranges
+-      invalidate(currentRange.start, currentRange.end);
++      invalidate(start, size);
+ 
+       // If we didn't find a usable cached result, compute and store the result
+       T result = std::invoke(func, start, size);
+@@ -72,4 +72,4 @@ namespace dxvk {
+       cache.clear();
+     }
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index dc4783ea3..84d3ab596 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -476,6 +476,12 @@ exe = executable('test_texture_budget_pressure', files('test_texture_budget_pres
+ test('test_texture_budget_pressure', exe)
+ tests += exe
+ 
++exe = executable('test_texture_streaming_tails',
++  files('test_texture_streaming_tails.cpp', '../../../src/dxvk/rtx_render/rtx_texture_streaming.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_texture_streaming_tails', exe)
++tests += exe
++
+ exe = executable('test_dds_reader', files('test_dds_reader.cpp'),
+   include_directories: test_include_path,
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_enhanced_sky.cpp b/tests/rtx/unit/test_enhanced_sky.cpp
+index dacfc1898..f92415d80 100644
+--- a/tests/rtx/unit/test_enhanced_sky.cpp
++++ b/tests/rtx/unit/test_enhanced_sky.cpp
+@@ -98,9 +98,39 @@ static void checkSolarEclipse() {
+         "The advancing clock and actual topocentric Moon shade this frame");
+ }
+ 
++static void checkLightInjectionVolume() {
++  using namespace dxvk::enhancedSky;
++  const numos::TextureDesc volume {
++    numos::TextureType::Tex3D, numos::Format::RGBA16Float, 240, 135, 96, 1, "Atmosphere AP Light Injection"
++  };
++  const auto bound = hostTextureDesc(volume, false);
++  check(bound.width == 1 && bound.height == 1 && bound.depth == 1 && bound.type == volume.type &&
++        bound.format == volume.format && bound.mipLevels == 1, "An unused injection target needs only one zero voxel");
++  const auto full = [&](const numos::TextureDesc& input, bool injection) {
++    const auto output = hostTextureDesc(input, injection);
++    return output.width == volume.width && output.height == volume.height && output.depth == volume.depth;
++  };
++  check(full(volume, true), "A host that injects light gets a full volume");
++  auto other = volume;
++  other.debugName = "Atmosphere AP Near Scatter";
++  check(full(other, false), "Near scatter retains its full grid");
++  other.debugName = nullptr;
++  check(full(other, false), "An unnamed texture retains its full grid");
++  other = volume;
++  other.type = numos::TextureType::Tex2DArray;
++  check(full(other, false), "An array retains all layers");
++  other = volume;
++  other.format = numos::Format::R32Uint;
++  check(full(other, false), "A new format falls back to the requested grid");
++  other = volume;
++  other.mipLevels = 3;
++  check(full(other, false), "A mip chain retains its requested dimensions");
++}
++
+ int main() {
+   using namespace dxvk;
+   using namespace enhancedSky;
++  checkLightInjectionVolume();
+   static_assert(sizeof(NumosNightArgs) == 144 && offsetof(NumosNightArgs, flags) == 60 && offsetof(NumosNightArgs, fullSun) == 80 &&
+                 offsetof(NumosNightArgs, groundAlbedo) == 96 && offsetof(NumosNightArgs, halo) == 112 &&
+                 sizeof(NumosIceHaloArgs) == 32);
+diff --git a/tests/rtx/unit/test_lens_flare.cpp b/tests/rtx/unit/test_lens_flare.cpp
+index f49e9b879..476284f62 100644
+--- a/tests/rtx/unit/test_lens_flare.cpp
++++ b/tests/rtx/unit/test_lens_flare.cpp
+@@ -53,6 +53,20 @@ int main() {
+   check(worst < kLensFlareKeepOutPixels, "Every pixel the pass reads lies inside the zone it never writes");
+   check(worst < .71 && kLensFlareKeepOutPixels >= 1.f, "The keep-out zone has room beyond half a pixel's diagonal");
+ 
++  // Reach must cover even the red channel's soft rim. Check a single-pixel image and subpixel ghosts too.
++  for (int height : {1, 17, 31, 127, 720, 1080, 2160, 4320, 16384}) {
++    const float invHeight = 1.f / float(height);
++    for (int ghost = 0; ghost < 8; ++ghost) {
++      const float edge = lensFlareGhostSoftness(ghost, invHeight);
++      const float reach = lensFlareGhostReach(ghost, invHeight);
++      for (float spread : {1.f - kLensFlareDispersion, 1.f, 1.f + kLensFlareDispersion}) {
++        const float limit = lensFlareGhostLimit(kLensFlareGhostRadius[ghost] * spread, edge);
++        check(reach > limit, "A rejected tile lies outside every channel's radial cut-off");
++        check(lensFlareGhost(ghost, reach, 0.f, spread, edge) == 0.f, "No ghost reaches a rejected tile");
++      }
++    }
++  }
++
+   // The aperture: six blades, the outline at the circumradius toward a corner and cos(30 degrees) of it mid-edge.
+   const float sector = 2.f * kLensFlarePi / kLensFlareBlades;
+   check(std::abs(lensFlareApertureEdge(kLensFlareApertureRotation) - 1.f) < 1e-4f &&
+diff --git a/tests/rtx/unit/test_texture_streaming_tails.cpp b/tests/rtx/unit/test_texture_streaming_tails.cpp
+new file mode 100644
+index 000000000..2b114ffd3
+--- /dev/null
++++ b/tests/rtx/unit/test_texture_streaming_tails.cpp
+@@ -0,0 +1,145 @@
++/*
++ * Copyright (c) 2026 native-loader contributors. MIT licence.
++ */
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++#include <iostream>
++
++#include "../../../src/dxvk/rtx_render/rtx_texture_streaming.h"
++
++namespace {
++  using namespace dxvk;
++
++  void check(bool ok, const char* message) {
++    if (!ok) {
++      std::cerr << message << '\n';
++      std::exit(1);
++    }
++  }
++
++  TexStreamTexture makeTexture(uint32_t stamp) {
++    TexStreamTexture texture = {};
++    texture.maxExtent = 1024;
++    texture.mipLevels = 11;
++    texture.loaderMinMips = 1 + stamp % 5;
++    texture.residentMips = texture.loaderMinMips;
++    texture.uploadedOrQueuedMips = texture.residentMips;
++    texture.canDemote = true;
++    for (uint32_t level = 1; level <= texture.mipLevels; level++) {
++      texture.bytesForMips[level] = texture.bytesForMips[level - 1] + std::max(64u, 4u << (2 * level - 2));
++    }
++    return texture;
++  }
++
++  void checkStamps() {
++    TexStreamTails tails;
++    tails.wake(UINT16_MAX);
++    tails.gather(10);
++    check(!tails.useActiveStamps(), "a dense library keeps its linear scan");
++    auto texture = makeTexture(4);
++    texture.requestedMips = texture.loaderMinMips;
++    const uint64_t bytes = texture.bytesForMips[texture.loaderMinMips];
++    tails.remember(1, texture);
++    tails.remember(1, texture);
++    tails.remember(8, texture);
++    tails.remember(4, texture);
++    texture.isLoading = true;
++    tails.remember(2, texture);
++    texture.isLoading = false;
++    texture.inScene = true;
++    tails.remember(3, texture);
++    texture.inScene = false;
++    texture.canDemote = false;
++    tails.remember(5, texture);
++    texture.canDemote = true;
++    texture.uploadedOrQueuedMips = 1;
++    tails.remember(6, texture);
++    texture.uploadedOrQueuedMips = texture.residentMips;
++    texture.lastSampledSeconds = 0;
++    tails.remember(7, texture);
++    tails.gather(10);
++    check(tails.getTotalBytes() == 3 * bytes, "only unseen, settled, demotable tails can rest");
++    check(tails.getActiveStamps() == std::vector<uint32_t>{ 0, 2, 3, 5, 6, 7, 9 }, "stamp order");
++    tails.wake(8);
++    tails.wake(1);
++    tails.wake(1);
++    tails.gather(12);
++    check(tails.getTotalBytes() == bytes, "waking charges exactly once");
++    check(tails.getActiveStamps() == std::vector<uint32_t>{ 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11 }, "wake and grow");
++    tails.reset();
++    tails.gather(10);
++    check(!tails.getTotalBytes() && tails.getActiveStamps().size() == 10, "reset after a purge or mode switch");
++    texture.lastSampledSeconds = kTexStreamNeverSampled;
++    for (uint32_t stamp = 0; stamp < 10; stamp++) {
++      tails.remember(stamp, texture);
++    }
++    tails.gather(10);
++    check(tails.useActiveStamps() && tails.getActiveStamps().empty(), "all tails can be idle");
++    tails.wake(5);
++    tails.gather(10);
++    check(tails.useActiveStamps() && tails.getActiveStamps().size() == 1, "one draw wakes one dormant stamp");
++    tails.wake(6);
++    tails.gather(10);
++    check(!tails.useActiveStamps(), "large active shares return to the linear path");
++  }
++
++  void checkBudget() {
++    TextureStreaming all;
++    for (uint32_t stamp = 0; stamp < 1024; stamp++) {
++      all.m_texturesByStamp.push_back(makeTexture(stamp));
++    }
++    TextureStreaming sparse = all;
++    TexStreamTails tails;
++    for (uint32_t frame = 0; frame < 1024; frame++) {
++      if (frame == 400) {
++        tails.reset();
++      }
++      for (uint32_t i = 0; i < 4; i++) {
++        const uint32_t stamp = (frame * 43 + i * 53) % 256;
++        tails.wake(stamp);
++        for (auto policy : { &all, &sparse }) {
++          auto& texture = policy->m_texturesByStamp[stamp];
++          if (i == 0) {
++            texture = makeTexture(frame);
++          }
++          texture.inScene = i > 1;
++          texture.canDemote = frame % 29 != 0;
++          texture.isLoading = frame % 27 == 0;
++          texture.sampledNeedMips = i == 3 ? 11 : 0;
++          texture.samplesUsingLevel[10] = frame;
++        }
++      }
++      const uint64_t budget = (1 + (frame / 23) % 9) * 1024 * 1024;
++      const uint32_t cap = (frame / 71) % 2 ? 0 : 128;
++      const double time = frame * 0.095;
++      tails.gather(uint32_t(sparse.m_texturesByStamp.size()));
++      all.update(budget, cap, time);
++      sparse.update(budget, cap, time, &tails);
++      check(all.m_frameBudgetBytes == sparse.m_frameBudgetBytes, "non-demotable accounting");
++      check(all.m_vramDuringLoadsBytes == sparse.m_vramDuringLoadsBytes, "resident and requested bytes");
++      check(all.m_budgetStamps.size() == sparse.m_budgetStamps.size() +
++            sparse.m_texturesByStamp.size() - tails.getActiveStamps().size(), "budget stamp count");
++      for (uint32_t stamp = 0; stamp < all.m_texturesByStamp.size(); stamp++) {
++        auto& a = all.m_texturesByStamp[stamp];
++        auto& b = sparse.m_texturesByStamp[stamp];
++        check(a.requestedMips == b.requestedMips, "every mip request matches under pressure");
++        if (frame % 3 == 0 && !a.isLoading) {
++          a.residentMips = b.residentMips = a.requestedMips;
++          a.uploadedOrQueuedMips = b.uploadedOrQueuedMips = a.requestedMips;
++        }
++      }
++      for (uint32_t stamp : tails.getActiveStamps()) {
++        tails.remember(stamp, sparse.m_texturesByStamp[stamp]);
++      }
++    }
++    check(tails.getActiveStamps().size() <= 256, "the unused part of the library stays out of the loop");
++  }
++}
++
++int main() {
++  checkStamps();
++  checkBudget();
++  return 0;
++}
+-- 
+2.56.0.windows.1
+

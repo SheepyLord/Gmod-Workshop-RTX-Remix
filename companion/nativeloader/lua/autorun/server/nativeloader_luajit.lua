@@ -22,3 +22,19 @@ apply(enabled:GetBool())
 cvars.AddChangeCallback("nativeloader_luajit_limits_server", function(_, _, value)
     apply(tonumber(value) ~= 0)
 end, "nativeloader_luajit")
+
+-- The code compiled while files were loading goes once per map, as in the client realm's file (ADR 0521; why: there).
+local TAG = "nativeloader_luajit"
+local function forget()
+    hook.Remove("Think", TAG)
+    if not isfunction(jit.flush) then return end
+    local before = SysTime()
+    jit.flush()
+    local developer = GetConVar("developer")
+    if developer and developer:GetInt() > 0 then
+        MsgN(string.format("[nativeloader] LuaJIT (server): code compiled while loading is compiled again (%.1f ms)",
+            (SysTime() - before) * 1000))
+    end
+end
+-- A frame later than InitPostEntity: its handlers are code that is still running too.
+hook.Add("InitPostEntity", TAG, function() hook.Add("Think", TAG, forget) end)

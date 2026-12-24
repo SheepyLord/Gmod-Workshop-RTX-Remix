@@ -11,7 +11,8 @@ precache, entities and network adapters are instrumented; appearance binding is 
 readiness and manifest publication boundary. Both realm simulations use the server persistence
 wrapper to exercise it against their separate reusable state. Existing entities retain their
 immutable rig while deleted reusable entries and conversion variants are invalidated; another
-asset remains cached. Writes stdout only. Exit 0 with `PASS <realm> <scenario>`, otherwise nonzero.
+asset remains cached. It also checks that a deletion releases the cached native description text
+of the removed model and keeps the description of an unrelated model. Writes stdout only. Exit 0 with `PASS <realm> <scenario>`, otherwise nonzero.
 
 `orphan_variant` removes just a converted carrier's sidecar before a withdrawal callback arrives
 and changes the saved bone pins: mounted bytes and a cached Lua object cannot satisfy readiness.

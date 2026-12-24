@@ -137,7 +137,10 @@ local function declined(choices, version)
 end
 
 -- What the box shows: "preparing", "approved", "offered", "failed", "withdrawn", or nil for no box.
-local mode, version, message
+local mode, version
+-- `message`: what went wrong, `script`: what the page was last given. Fields, not locals: they are set while this file
+-- loads and again later, and such a store into a local can lose its value (a defect of the game's LuaJIT).
+local told = {}
 local hidden = false
 local previewing = false -- nativeloader_loader_update_preview: shown for a screenshot, its buttons only hide it
 local why = "not decided"
@@ -165,7 +168,7 @@ else
     version = state0.offered
     if automatic then
         mode, why = "preparing", "installing " .. version .. " by itself"
-        if not startInstall() then mode, message = "failed", "the install could not start" end
+        if not startInstall() then mode, told.message = "failed", "the install could not start" end
     else
         mode = "offered"
         why = istable(choices) and choices.known == false and
@@ -202,7 +205,7 @@ local function content(code)
         buttons[#buttons + 1] = { id = "ok", label = L(TEXT.not_now, code), primary = false }
         buttons[#buttons + 1] = { id = "skip", label = L(TEXT.skip, code), primary = false }
     elseif mode == "failed" then
-        status = format(TEXT.failed, code, tostring(message or "?"))
+        status = format(TEXT.failed, code, tostring(told.message or "?"))
         if istable(NativeLoaderRTXClient) and isfunction(NativeLoaderRTXClient.ReviewUpdate) then
             buttons[#buttons + 1] = { id = "review", label = L(TEXT.review, code), primary = true }
         end
@@ -354,7 +357,6 @@ local function json(value) return util.TableToJSON(value) end
 
 local TIMER = "NativeLoaderUpdateNotice"
 local failed = false -- a build that raised, said once
-local lastScript
 
 -- Every second while the box is wanted: the work's state is read again, and the page is given the box's text when it
 -- changed (built again for a language chosen meanwhile). Nothing while a game runs or the page loads.
@@ -365,7 +367,7 @@ local function follow()
             if s.work == "approved" then
                 mode = "approved"
             elseif s.work == "failed" then
-                mode, message = "failed", s.message ~= "" and s.message or "?"
+                mode, told.message = "failed", s.message ~= "" and s.message or "?"
             end
         end
     end
@@ -385,11 +387,11 @@ local function install()
         return
     end
     local script = PAGE .. "(" .. json(built) .. ")"
-    if script == lastScript then
+    if script == told.script then
         pnlMainMenu:Call("if (window.NativeLoaderUpdateNotice) window.NativeLoaderUpdateNotice.place();")
         return
     end
-    lastScript = script
+    told.script = script
     pnlMainMenu:Call(script)
 end
 
@@ -440,7 +442,7 @@ function NativeLoaderUpdateNotice.Open(which)
         mode = "withdrawn"
     elseif which == "install" and mode == "offered" and version then
         mode = "preparing"
-        if not startInstall() then mode, message = "failed", "the install could not start" end
+        if not startInstall() then mode, told.message = "failed", "the install could not start" end
     elseif which == "skip" and mode == "offered" and version then
         choose(automatic, version)
         remember(version)
@@ -476,8 +478,8 @@ if concommand and concommand.Add then
         previewing, hidden = true, false
         version = named or offered or "1.1.0"
         mode = (wanted == "preparing" or wanted == "offered" or wanted == "failed") and wanted or "approved"
-        message = mode == "failed" and "The release asset is missing." or nil
-        lastScript = nil
+        told.message = mode == "failed" and "The release asset is missing." or nil
+        told.script = nil
         MsgN("[nativeloader] loader update preview: " .. mode .. " " .. version)
         install()
         timer.Create(TIMER, 1, 0, install)

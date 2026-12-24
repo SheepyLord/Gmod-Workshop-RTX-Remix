@@ -153,14 +153,14 @@ local function build_frame(body, number, turns, height, travel)
         local p, y, r = to_angles(times(turned(base), desired))
         packets[i] = { i - 1, p, y, r, i == 1 and (travel or 0) or 0, 0, i == 1 and height or 0 }
     end
-    return { frame = number, bones = packets, flexes = {} }
+    return MMDVMDNPC.FlattenFrame({ frame = number, bones = packets, flexes = {} })
 end
 
 -- The engine: poses the body by a frame's manipulations and returns each bone's matrix and place.
 local function engine(body, packets, lift)
     local world, place = {}, {}
     local by = {}
-    for _, p in ipairs(packets or {}) do by[p[1]] = p end
+    for k = 1, #(packets or {}), 7 do by[packets[k]] = { unpack(packets, k, k + 6) } end
     for i, b in ipairs(BONES) do
         local up = b[2] and ID[b[2]] + 1
         local p = by[i - 1] or { i - 1, 0, 0, 0, 0, 0, 0 }
@@ -247,7 +247,7 @@ end
 
 local function animated_of(built)
     local animated = {}
-    for _, p in ipairs(built.frames[1].bones) do animated[p[1]] = true end
+    for k = 1, #built.frames[1].bones, 7 do animated[built.frames[1].bones[k]] = true end
     return animated
 end
 -- shape: what Ground.PlaceFeet would give; by default the real shoe.
@@ -549,6 +549,18 @@ elseif scenario == "slices" then
     repeat calls = calls + 1 until G.RunJob(job, 0) or calls > 1000
     check(calls >= 9 and calls < 20, "not worked out in slices: " .. calls)
     for i = 1, 300 do check(offsets[i] == job.offsets[i], "a slice changed frame " .. i) end
+    -- The same heights again while the built file is still being read: the frames there are worked on, the rest awaited.
+    local partial = { frames = {} }
+    for key, value in pairs(built) do if key ~= "frames" then partial[key] = value end end
+    MMDVMDNPC.BuiltLoaders = { [partial] = function() error("the job read the frames itself") end }
+    local early = G.NewJob(partial, solver, rest_of(body), ID.Pelvis)
+    for i = 1, 300 do
+        partial.frames[i] = built.frames[i]
+        check(not G.RunJob(early, math.huge) and early.done == i, "finished without its frames, or left some")
+    end
+    MMDVMDNPC.BuiltLoaders = {}
+    check(G.RunJob(early, math.huge), "not finished with all its frames")
+    for i = 1, 300 do check(offsets[i] == early.offsets[i], "an early start changed frame " .. i) end
     check(solver.key == solve(body, built).key, "the same body has another key")
     check(solver.key ~= solve(make_body({ size = 1.06, legs = 1.15, sole = 2.4 }), built).key, "another body has the same key")
 elseif scenario == "message" then
@@ -646,7 +658,7 @@ elseif scenario == "capture" or scenario == "writers" then
     function entityMeta:GetBoneParent(bone) local up = BONES[bone + 1][2] return up and ID[up] or -1 end
     function entityMeta:ManipulateBonePosition(bone, v) local m = self.manip[bone] or { bone, 0, 0, 0, 0, 0, 0 } m[5], m[6], m[7] = v.x, v.y, v.z self.manip[bone] = m end
     function entityMeta:ManipulateBoneAngles(bone, a) local m = self.manip[bone] or { bone, 0, 0, 0, 0, 0, 0 } m[2], m[3], m[4] = a.p, a.y, a.r self.manip[bone] = m end
-    function entityMeta:packets() local out = {} for _, m in pairs(self.manip) do out[#out + 1] = m end return out end
+    function entityMeta:packets() local out = {} for _, m in pairs(self.manip) do out[#out + 1] = m end return MMDVMDNPC.FlattenFrame({ bones = out }).bones end
     function entityMeta:GetBoneMatrix(bone)
         local world, place = engine(self.body, self:packets())
         local turn = from_angles(0, self.yaw, 0)
@@ -780,6 +792,9 @@ elseif scenario == "capture" or scenario == "writers" then
         S.NormalizeMotionID = function(id) return id end
         S.Skeletons = { RigForModel = function() return rig_of(body, G.HullInset * 1.195, 2.4) end }
         S.LoadMotion = function() return { frameStart = 0, frameEnd = 299, fps = 30 } end
+        S.LoadMotionForPlayback = S.LoadMotion
+        S.BuiltLoaders = {}
+        S.ReadBuilt = function() return nil end
         -- A share of a turn about its own axis, as the engine's matrices give it in the game.
         S.PartialRotation = function(p, y, r, share)
             local m = from_angles(p, y, r)
@@ -883,7 +898,7 @@ elseif scenario == "capture" or scenario == "writers" then
             near(manip(seen), manip(dancer), 1e-9, "the client's pelvis against the server's")
             local at = (clock - state.started) * 30
             local lower = math.floor(at)
-            local a, b = built.frames[lower + 1].bones[1][7], built.frames[lower + 2].bones[1][7]
+            local a, b = built.frames[lower + 1].bones[7], built.frames[lower + 2].bones[7]
             return manip(dancer) - (a + (b - a) * (at - lower))
         end
         near(run(3), -2.5, 1e-6, "offset with the setting off")

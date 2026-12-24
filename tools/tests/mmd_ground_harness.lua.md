@@ -32,7 +32,7 @@ was not good enough.
 | `motion_body` | The legs the module gives the motion's own body are the importer's, whatever way a character's model faces |
 | `other_motion_body` | Motions made on legs 6 % shorter and longer than the importer's: soles within 0.6 units, a jump within 1 |
 | `shapes` | Where the soles are: from a Model Hotloader rig (its floor, a barefoot version, a rig that is not there), from the vertices in a compiled model's `.mdl` and `.vvd` that follow the foot and toe bones (read once, the files closed), at the origin when the files are cut short, of another kind or missing |
-| `slices` | Slices of next to nothing give the same numbers as one run; the same body has one key, another body another |
+| `slices` | Slices of next to nothing give the same numbers as one run, and so does a run beside a built file whose frames are still being read; the same body has one key, another body another |
 | `message` | `Encode` and `Decode` within half a hundredth of a unit, with jumps; a cut message is refused |
 | `no_body` | A skeleton without feet, upside down or without its pelvis in the dance gives nothing: the constant stays; missing toes, hands and head do not matter |
 | `capture` | The skeleton from an entity somewhere, turned and scaled; the floor under an entity whose box stands on an edge |

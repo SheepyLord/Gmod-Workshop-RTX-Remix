@@ -1,5 +1,30 @@
 # Roadmap
 
+**The performance round "turbo", 2026-12-23.** The user's request: more frames, no sudden stops, less memory, the same picture or a
+difference that is very hard to notice. Twelve parts ([report](handover/turbo-report.md)): a character's
+vertices made where they are drawn ([ADR 0519](decisions/0519-a-characters-vertices-are-made-where-they-are-drawn.md)) and sent to
+the card beside the picture's work ([ADR 0525](decisions/0525-mesh-uploads-on-the-transfer-queue.md)); a new character's textures
+loaded before its first draw ([ADR 0524](decisions/0524-a-new-objects-textures-are-loaded-before-its-first-draw.md)) and the
+character loaded once and made in parts ([ADR 0517](decisions/0517-a-character-is-loaded-once-and-made-in-parts.md)); the library
+and the saved carriers as briefs ([ADR 0514](decisions/0514-the-library-keeps-briefs-of-its-characters.md),
+[ADR 0515](decisions/0515-saved-carriers-are-read-at-their-first-use.md)), dances read in their countdown
+([ADR 0516](decisions/0516-a-dance-reads-what-it-needs-in-its-countdown.md)); the renderer's options compiled into its shaders
+([ADR 0527](decisions/0527-options-compiled-into-the-path-tracing-shaders.md)); moving characters with a history, micromaps of the
+size a triangle needs ([ADR 0523](decisions/0523-moving-characters-keep-their-history-and-micromaps-are-sized-per-triangle.md));
+less work for each draw and a busy processor ([ADR 0526](decisions/0526-the-frames-threads-and-a-draws-preparation.md),
+[ADR 0513](decisions/0513-what-the-texture-tracker-costs-a-repeated-draw.md)); packed texture copies and memory that goes back
+([ADR 0522](decisions/0522-idle-copies-of-game-textures-are-packed.md),
+[ADR 0518](decisions/0518-memory-lies-by-how-long-it-stays.md)); the package's Lua only when something changed
+([ADR 0520](decisions/0520-the-packages-lua-works-when-something-changed.md)), and a fault of the game's LuaJIT kept from lasting
+([ADR 0521](decisions/0521-code-compiled-while-loading-is-thrown-away-once.md)). Runtime patches 0154-0162, the last for the four
+long frames of every evening in which the night sky image was read. Measured on a quiet machine against the package before, started
+in the user's own game and published on their word. Open: the game's own loading of very large pictures, whose replacement is built and switched off; the light helpers of large
+maps, built and not for this round; cards of other makers and with 8 GB, and VR.
+
+**Local performance study, 2026-12-23.** Done on `codex/perf23` and taken into the round above after a review of every commit
+([ADR 0466](decisions/0466-bounded-lua-work-on-busy-maps.md), [ADR 0467](decisions/0467-character-loading-and-drawing.md)). It measured
+a map alone and with an imported character; its [brief](handover/perf23-plan.md) lists the work areas.
+
 **The user's four points of 2026-12-22, published 2026-12-23.** Done, package only: dances keep the feet on the ground and have a
 height offset that works ([ADR 0463](decisions/0463-dances-keep-the-feet-on-the-ground.md)); the MMD player's dance light minds
 whoever stands in it ([ADR 0462](decisions/0462-the-dance-light-minds-whoever-stands-in-it.md)); **Recalculate normals for RTX**

@@ -3097,7 +3097,7 @@ function M.SetActive(on)
    if why~='no_module' then fail('the engine',why) end
    return
   end
-  existing=setmetatable({},{__mode='k'})
+  for ent in pairs(existing) do existing[ent]=nil end
   for _,ent in ipairs(ents.GetAll()) do if ent:IsNPC() or ent:IsRagdoll() then existing[ent]=true end end
   M.active=true
   E.Wrap()

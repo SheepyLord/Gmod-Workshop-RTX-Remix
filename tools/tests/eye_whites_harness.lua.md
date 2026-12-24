@@ -19,6 +19,10 @@ less than 160 KB are read, and a file somebody painted or cut is neither used no
 image under the same name and size, `torn` ends the game in the middle of a copy, and in `unwritable` the folder takes
 no file.
 
+`strips`, `strips_refused` and `strips_endless` have the Model Hotloader's natives give the game the copy a strip at a
+time: the material is made only after the last one, and only then are the strips let go; natives that refuse are asked
+once, and ones that never end are waited for ten seconds. In both cases the game loads the copy itself.
+
 `cache_cap` (R19, companion F-03) names the cached proxies as the companion does (64 lowercase hex
 digits) and adds older, larger files under other names (`my_edit`, 64 uppercase hex digits, 63 and 65
 digits): the oldest digest-named proxy goes, and every other file stays. It fails on the controller

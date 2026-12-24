@@ -912,13 +912,13 @@ end
 -- The Texture detail can change while the menu runs (the game's video options, this start's raise): checked every
 -- second, as GMod checks its own settings. A change of the level or of the raise is counted on the warning sign, shown
 -- in an open RTX Remix tab and said on the console.
-local textureSeen
+local textureSeen = {} -- its text: a field, not a local, since watchTexture first runs while this file loads
 local function watchTexture()
     local texture = textureState()
     local seen = string.format("%d:%s", texture.level, texture.raise)
-    if seen == textureSeen then return end
-    local first = textureSeen == nil
-    textureSeen = seen
+    if seen == textureSeen.text then return end
+    local first = textureSeen.text == nil
+    textureSeen.text = seen
     if first then return end
     MsgN("[nativeloader] requirements: " .. textureLine(texture))
     if IsValid(lastView) and isfunction(lastView.Refresh) then lastView.Refresh() else refreshBadge() end

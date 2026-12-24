@@ -10,3 +10,14 @@ The setting takes effect during play. `rtx_lightupdater_debug 1` draws visible f
 `rtx_lightupdater_status` prints the number of selected helpers and the model in use. A different
 mounted cone or unavailable compact model selects the original path. Shutdown and disabling
 `rtx_lightupdater` release the helper entities.
+
+When a map loads or the positions are recalculated, the updater temporarily indexes static props in
+256-unit cells after seven searches. The exact 3D distance check and prop order are unchanged.
+Tiny, oversized or malformed lists keep the full scan. The index is released after placement.
+
+The helpers are drawn without the fixes' draw fix (`cl_rtx_misc.lua`), which every entity is given: they have one
+material and no overrides, so the state that fix sets around a draw is set once around all of them, with the same
+flags (static lighting) and `rtx_disablevertexlighting`. Under `rtx_experimental_manuallight` nothing is drawn, as before.
+
+Every helper opts out of the Model Hotloader's player copy detection before its first draw. It can only
+show the cone or the one-triangle model. The flag has no effect without the Hotloader.

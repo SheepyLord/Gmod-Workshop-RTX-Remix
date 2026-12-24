@@ -59,10 +59,11 @@ end
 cvars={AddChangeCallback=noop}
 RunConsoleCommand=noop
 -- The disk: manifests and settings as tables (util.JSONToTable hands out copies).
-local disk={}
+local disk,times={}, {}
 file={Read=function(p) return disk[p] end,Exists=function(p) return disk[p]~=nil end,
- Write=function(p,v) disk[p]=v end,CreateDir=noop,Delete=function(p) disk[p]=nil end,
- Time=function(p) return disk[p]~=nil and 1 or 0 end,Size=function(p) return disk[p]~=nil and 100 or -1 end,
+ Write=function(p,v) disk[p]=v times[p]=os.time() end,CreateDir=noop,Delete=function(p) disk[p]=nil end,
+ Rename=function(a,b) disk[b]=disk[a] disk[a]=nil return true end,
+ Time=function(p) return disk[p]~=nil and (times[p] or 1) or 0 end,Size=function(p) return disk[p]~=nil and 100 or -1 end,
  Find=function(pattern)
   local dirs,seen={},{}
   if pattern=='mmd_hotloader/assets/*' then
@@ -279,7 +280,7 @@ local function row(line,selection)
  local c=badge.color
  return table.concat({line.asset,tostring(line:GetColumnText(1)),tostring(line:GetColumnText(2)),tostring(line:GetTooltip()),
   tostring(badge.text),c and (c.r..','..c.g..','..c.b) or '',tostring(line.Columns[1]:GetFont()),tostring(line.Columns[2]:GetFont()),
-  tostring(line.gScF),tostring(line.entry==library.entries[line.asset]),selection and tostring(line:IsLineSelected()) or ''},' | ')
+  tostring(line.gScF),tostring(line.entry==library.Rows()[line.asset]),selection and tostring(line:IsLineSelected()) or ''},' | ')
 end
 local function tree(node,depth,out)
  for _,n in ipairs(node.nodes) do
@@ -345,7 +346,7 @@ end
 local function mustRebuild(panel,ids,query)
  local rows={} for _,line in ipairs(panel.Models:GetLines()) do rows[line.asset]=true end
  for _,id in ipairs(ids) do
-  local entry=library.entries[id]
+  local entry=library.Rows()[id]
   if rows[id] then
    if not panel:FolderShows(entry) then return true end
    local item=panel:RowItem(id,entry)
@@ -381,6 +382,116 @@ if scenario=='rows_like_a_rebuild' then
  library.Add(install({{name='Lynette'},{name='Freminet',favorite=true}}))
  check(plain,{},'no selection',2)
  eq(plain.selected,nil,'nothing chosen')
+elseif scenario=='placement' then
+ -- A placement saves its own settings. Other models stay listed without visiting their files.
+ for n=20,740 do put(n,{name='Extra '..n}) end
+ library.Relist()
+ local view={selected=hex(4)}
+ local panel=window(view)
+ local selected,other=hex(4),hex(6)
+ local old=library.Rows()[other]
+ local before=library.revision
+ local changed=0 hook.Add('MMDHL.LibraryChanged','count',function() changed=changed+1 end)
+ local reads,stats,writes,finds=0,0,0,0
+ local read,write,size,time,find=file.Read,file.Write,file.Size,file.Time,file.Find
+ file.Read=function(...) reads=reads+1 return read(...) end
+ file.Size=function(...) stats=stats+1 return size(...) end
+ file.Time=function(...) stats=stats+1 return time(...) end
+ file.Write=function(...) writes=writes+1 return write(...) end
+ file.Find=function(...) finds=finds+1 return find(...) end
+ local request
+ mmdhl.GetGlobalSettings=function() return {} end
+ mmdhl.GetArmsParts=function() return {} end
+ mmdhl.BodygroupDefault=function() return 'Default' end
+ mmdhl.RequestSpawn=function(id,options)
+  eq(selected,id,'the selected model')
+  eq(library.Rows()[id].settings.spawn.scaleMultiplier,options.scaleMultiplier,'settings visible before the request')
+  request=options return true
+ end
+ panel.bodygroupPreset='Chosen'
+ panel.ScaleMultiplier:SetValue(1.25)
+ panel:Place('player')
+ eq(request.role,'player','the request')
+ eq(request.scaleMultiplier,1.25,'the requested size')
+ eq(writes,1,'only one settings write') eq(finds,0,'no directory scan')
+ eq(stats,4,'only the chosen manifest and settings checked') eq(reads,3,'cleanup queue, settings check and entry')
+ eq(library.revision,before+1,'one revision') eq(changed,1,'one notification')
+ eq(library.Rows()[other],old,'unrelated entries untouched')
+ eq(library.Rows()[selected].settings.playerBodygroups,'Chosen','the player preset')
+ eq(disk['mmd_hotloader/library/'..selected..'.json'].spawn.scaleMultiplier,1.25,'the saved size')
+ eq(library.Rows()[selected].settings.folder,'Heroes','other settings')
+ check(panel,view,'placed a player model',0)
+ panel.ScaleMultiplier:SetValue(.75)
+ panel:Place('citizen')
+ eq(request.role,'citizen','an NPC')
+ eq(request.scaleMultiplier,.75,'another size')
+ eq(library.Rows()[selected].settings.playerBodygroups,'Chosen','the player preset survives the NPC')
+ check(panel,view,'placed an NPC',0)
+ -- The same size again: the click lists it as before, and writes nothing.
+ local sofar=writes before=library.revision panel:Place('citizen')
+ eq(writes,sofar,'the same size was written again') eq(library.revision,before+1,'not listed') check(panel,view,'placed it again',0)
+ assert(library.Update(selected,{spawn={scaleMultiplier=.75+1e-16}})) eq(writes,sofar,'a file does not hold that difference')
+ assert(library.Update(selected,{spawn={scaleMultiplier=.75},folder='Heroes'})) eq(writes,sofar+1,'other settings are always written')
+ -- A failed write changes nothing. A lost model must disappear, not keep a stale row.
+ file.Write=noop before=library.revision
+ eq(library.Update(selected,{spawn={scaleMultiplier=2}}),false,'disk full')
+ eq(library.revision,before,'no revision after a failed write')
+ eq(library.Rows()[selected].settings.spawn.scaleMultiplier,.75,'no visible change')
+ file.Write=write
+ disk['mmd_hotloader/assets/'..selected..'/manifest.json']=nil
+ assert(library.Update(selected,{spawn={scaleMultiplier=2}}))
+ eq(library.Rows()[selected],nil,'a missing manifest')
+ rebuilt(panel,view,'the model went away')
+elseif scenario=='reopen' then
+ local visible=true
+ mmdhl.PanelVisible=function() return visible end
+ local function close(panel)
+  visible=false panel:Think() visible=true
+ end
+ local function reopen(panel,view,why)
+  close(panel)
+  check(panel,view,why,0)
+ end
+ local plain=mmdhl.CreateLibrary(nil)
+ local clears=plain.Models.clears
+ plain:Think()
+ eq(plain.Models.clears,clears,'the first Think duplicated the initial build')
+ reopen(plain,{},'unchanged library')
+ local view={selected=hex(4)}
+ local panel=window(view)
+ mmdhl.pendingSpawn=1 panel:EnableActions(false)
+ close(panel) mmdhl.pendingSpawn=nil
+ check(panel,view,'selection after a hidden placement',0)
+ for _,b in pairs(panel.SpawnButtons) do assert(b:IsEnabled(),'a spawn button stayed disabled') end
+ -- A hidden change still gets the current rows. A sorted or multi-selected list
+ -- reopens in the normal order with just the last selection, as before.
+ close(panel) library.Relist() rebuilt(panel,view,'changed while hidden')
+ close(panel) mmdhl.names.revision=mmdhl.names.revision+1 rebuilt(panel,view,'translation while hidden')
+ panel.Models:SortByColumn(1,true)
+ close(panel) rebuilt(panel,view,'reopen sorted list')
+ panel.Models:SelectItem(panel.Models.Sorted[2])
+ close(panel) rebuilt(panel,view,'reopen multiple selections')
+ eq(#panel.Models:GetSelected(),1,'one selection after reopening')
+ view={folder='Heroes',query='hu',selected=hex(4)}
+ panel=window(view)
+ reopen(panel,view,'same folder with a search')
+ close(panel) panel.Search:SetText('kei') view.query='kei' rebuilt(panel,view,'changed search')
+ close(panel) panel.folder=nil view.folder=nil rebuilt(panel,view,'changed folder')
+ -- Automatic language may keep the same menu language and revision while changing which
+ -- cached translations are visible. A search must use those new names after reopening.
+ local target='en'
+ mmdhl.names.Target=function() return target end
+ local show=mmdhl.names.EntryName
+ mmdhl.names.EntryName=function(kind,entry)
+  if entry.id==hex(11) then return target=='en' and 'Gun' or 'Pistole',nil end
+  return show(kind,entry)
+ end
+ view={query='pistole'}
+ panel=window(view)
+ eq(#panel.Models:GetLines(),0,'the name was not visible in English')
+ close(panel) target='de'
+ rebuilt(panel,view,'a new translation target with the same menu language')
+ eq(#panel.Models:GetLines(),1,'the search found the new translation')
 elseif scenario=='views' then
  -- Each folder and search: only the rows the view lists are made; the total counts the folder's.
  local views={
@@ -394,7 +505,7 @@ elseif scenario=='views' then
   library.Add(ids)
   local listed=0
   for _,id in ipairs(ids) do
-   local entry=library.entries[id]
+   local entry=library.Rows()[id]
    if panel:FolderShows(entry) then
     local item=panel:RowItem(id,entry)
     local q=view.query or ''
@@ -413,8 +524,8 @@ elseif scenario=='empty_view' then
  check(panel,view,'into an empty folder',1)
  eq(panel.Details:GetText(),'ui.select_row','choose a row')
  local workshop={folder=WORKSHOP}
- for id,origin in pairs(origins) do if library.entries[id] then origins[id]=nil end end
- library.Refresh()
+ for id,origin in pairs(origins) do if library.Rows()[id] then origins[id]=nil end end
+ library.Relist()
  local none=window(workshop)
  eq(none.Details:GetText(),'ui.empty.workshop','no Workshop models')
  library.Add(install({{name='Chasca',package='D'}}))
@@ -439,7 +550,7 @@ elseif scenario=='rebuilds' then
  local view={selected=hex(2)}
  local panel=window(view)
  library.Update(hex(7),{name='Raiden Shogun'}) rebuilt(panel,view,'a rename')
- library.Refresh() rebuilt(panel,view,'a full rebuild')
+ library.Relist() rebuilt(panel,view,'a full rebuild')
  library.Update(hex(9),{favorite=true}) rebuilt(panel,view,'a favourite')
  assert(library.CreateFolder('Moved')) panel:Think()
  assert(library.MoveToFolder({hex(10)},'Moved')) rebuilt(panel,view,'a move')
@@ -452,7 +563,7 @@ elseif scenario=='rebuilds' then
  local searchPanel=window(search)
  library.Add({relist(hex(15),{name='Prinzessin'})}) rebuilt(searchPanel,search,'listed again out of the search')
  -- An addition and a rebuild before the window's next frame.
- library.Add(install({added[1]})) library.Refresh() rebuilt(panel,view,'an addition then a rebuild')
+ library.Add(install({added[1]})) library.Relist() rebuilt(panel,view,'an addition then a rebuild')
  -- Names translated meanwhile.
  library.Add(install({added[2]})) mmdhl.names.revision=mmdhl.names.revision+1 rebuilt(panel,view,'names')
  -- More additions than the record keeps.
@@ -525,7 +636,7 @@ elseif scenario=='record' then
  eq(#library.added[r],2,'ids recorded') eq(library.added[r][1],a) eq(library.added[r][2],b)
  library.Add({c}) eq(library.added[r+1][1],c,'next revision')
  library.Add({c,hex(5000)}) eq(#library.added[r+2],1,'a listing again') eq(library.added[r+2][1],c)
- library.Refresh() eq(next(library.added),nil,'a rebuild clears the record')
+ library.Relist() eq(next(library.added),nil,'a rebuild clears the record')
  for i=1,20 do library.Add(install({{name='Record '..i}})) end
  eq(table.Count(library.added),16,'the last sixteen revisions')
  for revision in pairs(library.added) do assert(revision>library.revision-16,'old revision kept') end
@@ -547,10 +658,10 @@ elseif scenario=='random' then
   for p in pairs(disk) do if p:find('^mmd_hotloader/') then disk[p]=nil end end
   origins,sources={}, {} mmdhl.native.GetSourcePaths=function() return sources end
   for _=1,math.random(0,40) do nextId=nextId+1 put(nextId,spec()) end
-  library.Refresh()
+  library.Relist()
   local viewFolders={nil,'','Heroes','Heroes/Sub',WORKSHOP,WORKSHOP..':A',WORKSHOP..':C'}
   local view={folder=viewFolders[math.random(7)],query=queries[math.random(#queries)]}
-  local ids=table.GetKeys(library.entries) table.sort(ids)
+  local ids=table.GetKeys(library.Rows()) table.sort(ids)
   if #ids>0 and math.random()<.6 then view.selected=ids[math.random(#ids)] end
   local panel=window(view)
   -- Batches of new characters and of characters listed again with other settings; the window takes them as rows,
@@ -566,7 +677,7 @@ elseif scenario=='random' then
   end
   for _=1,math.random(1,4) do
    local batch={} for _=1,math.random(0,6) do nextId=nextId+1 batch[#batch+1]=put(nextId,spec()) end
-   local existing=table.GetKeys(library.entries) table.sort(existing)
+   local existing=table.GetKeys(library.Rows()) table.sort(existing)
    for _=1,(#existing>0 and math.random(0,3) or 0) do
     local s=spec()
     batch[#batch+1]=relist(existing[math.random(#existing)],{name=s.name,favorite=s.favorite or NONE,folder=s.folder or NONE,
@@ -581,6 +692,34 @@ elseif scenario=='random' then
  end
  print(string.format('random: %d updates as rows, %d that had to build the list again',counts.rows,counts.rebuilt))
  assert(counts.rows>100 and counts.rebuilt>10,'the random batches cover both kinds of update')
+elseif scenario=='long_list' then
+ -- Three hundred characters: what can be seen at once, the rest some in every frame, and in the end what a list made at
+ -- once shows. Whatever needs all of them before that has them made first.
+ for i=1,300 do put(1000+i,{name=('Character %03d'):format((i*97)%300),package=i%3==0 and 'A' or nil,favorite=i%50==0}) end
+ local clock,step=0,.0004 SysTime=function() clock=clock+step return clock end
+ library.Relist()
+ local total=table.Count(library.Rows()) assert(total>=300,'characters')
+ local function open(view) view=view or {} local panel=mmdhl.CreateLibrary(nil) panel.folder=view.folder panel.Search:SetText(view.query or '') panel.selected=view.selected panel:Refresh() return panel end
+ local function whole(view) step=0 local panel=open(view) panel:AllRows() step=.0004 return panel end
+ local function finish(panel) local frames=0 while panel.waiting do local before=#panel.Models:GetLines() panel:Think() frames=frames+1 assert(#panel.Models:GetLines()-before<=6,'too many rows in one frame') assert(frames<200,'it never ends') end return frames end
+ local all=whole() eq(#all.Models:GetLines(),total,'all rows')
+ local panel=open() eq(#panel.Models:GetLines(),40,'rows at once') eq(panel.Count:GetText(),all.Count:GetText(),'the count while it is filled')
+ for i=1,40 do eq(row(panel.Models.Sorted[i]),row(all.Models.Sorted[i]),'row '..i..' at once') end
+ local frames=finish(panel) assert(frames>30,'all in '..frames..' frames') same(snapshot(panel,true),snapshot(all,true),'filled') eq(panel.Models.clears,all.Models.clears,'built again')
+ -- The chosen row is there at once, with all before it.
+ local far=all.Models.Sorted[200].asset panel=open({selected=far}) eq(#panel.Models:GetLines(),200,'up to the chosen row') eq(panel.selected,far,'the chosen row')
+ finish(panel) same(snapshot(panel,true),snapshot(whole({selected=far}),true),'with a chosen row')
+ -- A character comes while the list is filled, a click on a column's header, a search, a window that is hidden and shown.
+ panel=open() panel:Think() put(2000,{name='Character 150 b'}) library.Add({hex(2000)}) panel:Think()
+ eq(panel.waiting,nil,'rows are missing after an addition') same(snapshot(panel,true),snapshot(whole(),true),'an addition')
+ panel=open() panel:Think() panel.Models:SortByColumn(1,true) eq(#panel.Models.Sorted,total+1,'rows are missing after a click on a header') panel:Think() eq(panel.waiting,nil,'filled again')
+ panel=open() panel:Think() panel.Search:SetText('character 01') panel:Refresh() assert(#panel.Models:GetLines()<=40) finish(panel) same(snapshot(panel,true),snapshot(whole({query='character 01'}),true),'a search')
+ local visible=true mmdhl.PanelVisible=function() return visible end
+ panel=open() panel:Think() visible=false for _=1,20 do panel:Think() end local held=#panel.Models:GetLines() assert(held<total,'filled while hidden')
+ visible=true panel:Think() finish(panel) same(snapshot(panel,true),snapshot(whole(),true),'hidden and shown')
+ -- Another tab and back, where the list was scrolled down.
+ panel=open() finish(panel) panel.Models.VBar={GetScroll=function() return 4000 end,SetScroll=function(self,v) self.set=v end}
+ panel:SetMode('scene') panel.Models.VBar.set=nil panel:SetMode('library') eq(panel.waiting,nil,'scrolled before the rows are there') eq(panel.Models.VBar.set,4000,'the scroll')
 elseif scenario=='users_tree' then
  -- Users holds Unfiled and the player's folders (with their subfolders); Workshop and Deleted stay beside it; clicking
  -- Users lists every model that is not from a Workshop package; a folder made while it is chosen goes to the top level.
@@ -596,13 +735,13 @@ elseif scenario=='users_tree' then
  eq(panel.folderNodes[USERS],users,'the node of the Users path')
  -- Users lists every model that is not from a package.
  panel.folder=USERS panel.selected=nil panel:Refresh()
- local expected=0 for _,entry in pairs(library.entries) do if not entry.workshop then expected=expected+1 end end
- assert(expected>0 and expected<table.Count(library.entries),'the library has both kinds')
+ local expected=0 for _,entry in pairs(library.Rows()) do if not entry.workshop then expected=expected+1 end end
+ assert(expected>0 and expected<table.Count(library.Rows()),'the library has both kinds')
  eq(#panel.Models:GetLines(),expected,'Users lists the non-Workshop models')
  for _,line in ipairs(panel.Models:GetLines()) do eq(line.entry.workshop,nil,'a package model in Users') end
  eq(panel.Folders.selectedNode,users,'Users selected in the tree')
  panel.folder=WORKSHOP panel:Refresh()
- eq(#panel.Models:GetLines(),table.Count(library.entries)-expected,'Workshop and Users split the library')
+ eq(#panel.Models:GetLines(),table.Count(library.Rows())-expected,'Workshop and Users split the library')
  -- A folder made with Users chosen is a top-level folder, never inside the special path.
  local made
  local create=library.CreateFolder
@@ -648,7 +787,7 @@ elseif scenario=='height_metres' then
  -- The character's height shows in metres after the Source units (units / 40.457), from the head and the left ankle.
  local id=put(500,{name='Tall'})
  disk['mmd_hotloader/assets/'..id..'/manifest.json'].boneList={{name='頭',position={0,20,0}},{name='左足首',position={0,2,0}}}
- library.Refresh()
+ library.Relist()
  local panel=window({selected=id})
  panel.ScaleMultiplier:SetValue(1) panel:Think()
  -- (20 - 2) x 3.23656 x 1.2 = 69.91 units = 1.73 m

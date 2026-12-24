@@ -18,6 +18,8 @@ calls.
 - Names: the MMD family's hei/touming, ordinary-image protection (`collision`, `ordinary_hei`),
   sub-materials added and removed (`submaterial`), private proxies and slots without a material
   (`proxy`), clientside entities (`client_entity`), skin changes (`skin_change`).
+- The `shared` case gives two entities of one skin separate overrides, then turns one into a
+  brush and checks its old proxy can be collected. A model with late materials still contributes.
 - Only model entities: map textures named `*_outline` in Remix's cached-material registry, on a brush
   entity or on the world are never hidden or tracked, and the registry is not scanned (`world`, and
   every scenario).
@@ -30,4 +32,13 @@ calls.
 - A refused write waits 1 s, then 2 s, then 4 s before the next attempt (`retry`); missing APIs
   write nothing (`no_api`).
 
-No files, network or user settings are changed. Exit zero on success; assertion failures are nonzero.
+For a separate measurement use `luajit tools/tests/model_layers_harness.lua <source> profile default 65`.
+The last argument is the percentage of brushes in 12,000 entities. The other entities repeat
+113 models of eight materials each. The fixture adds one character, measures Lua heap growth
+after collection at 800 frames, then times 10,000 frames and prints engine and tracker call
+counts. All calls are stand-ins. The heap measurement excludes the cost of creating the entities.
+
+No files, network or user settings are changed. Exit zero on success. Assertion failures are nonzero.
+
+`helper`: a light helper of the RTX fixes, marked after its creation was told, is never looked at, by the sweeps neither.
+The stand-in for the Entity metatable passes each call on to the entity's own function, so the counts stay per entity.

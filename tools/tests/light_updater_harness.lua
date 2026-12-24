@@ -143,10 +143,20 @@ function helper_meta:SetAngles(angles) self.angles = angles end
 function helper_meta:SetPos(pos) self.pos = pos end
 function helper_meta:SetModel(model) self.model = model end
 function helper_meta:Remove() self.valid = false end
-function helper_meta:DrawModel()
+-- What the fixes' draw fix (DrawFix, cl_rtx_misc.lua) sees to around an entity's draw. Every entity is given it when it
+-- is made; the updater draws its helpers without it, in the same state and with the same flags.
+STUDIO_RENDER, STUDIO_STATIC_LIGHTING = 1, 16
+local override, suppressed = "another add-on's", nil
+local function DrawFix() error("a helper went through the draw fix") end
+function FindMetaTable(name) if name == "Entity" then return helper_meta end end
+function helper_meta:DrawModel(flags)
     if scenario == "bench" then bench_draws = bench_draws + 1 return end
+    if self.RenderOverride then return self:RenderOverride(flags) end
+    check(flags == 17, "static lighting asked for")
+    check(override == nil and suppressed == false, "no override left, engine lighting as the setting says")
     draws[#draws + 1] = self.pos
     if scenario == "submission" or scenario == "fallback" then
+        check(self.MMDHLNeverPlayerCopy == true, "helper opted out before the draw")
         check(self.valid and self.noDraw and self.group == RENDERGROUP_OTHER, "hidden manual studio draw")
         check(self.angles.pitch == 0 and self.angles.yaw == 0 and self.angles.roll == 0, "helper angles")
         check(red == 1 and green == 1 and blue == 1, "white modulation during submission")
@@ -157,10 +167,12 @@ helper_meta.__index = helper_meta
 function ClientsideModel(model, group)
     if failed_sample and model == sample .. ".mdl" then return nil end
     helper_count = helper_count + 1
-    return setmetatable({valid = true, model = model, group = group}, helper_meta)
+    return setmetatable({valid = true, model = model, group = group, RenderOverride = DrawFix}, helper_meta)
 end
 local view_setup = {fov = 106.26, fov_unscaled = 90, aspect = 1920 / 1080, zfar = 0}
 render = {
+    MaterialOverride = function(material) override = material end,
+    SuppressEngineLighting = function(on) suppressed = on end,
     GetColorModulation = function() return red, green, blue end,
     SetColorModulation = function(r, g, b) red, green, blue = r, g, b end,
     GetBlend = function() return blend end, SetBlend = function(b) blend = b end,
@@ -684,6 +696,72 @@ elseif scenario == "fallback" then
         for _, draw in ipairs(submitted) do check(draw.model == cone .. ".mdl", "original mounted cone") end
     end
     check(file_opens <= 8, "model files checked only once")
+elseif scenario == "placement" then
+    -- First run the map interface's full scan, then offer its list of static props. A light near
+    -- the edge of a cell has a prop across it at exactly 8 or 48 units, or just too far away.
+    local props, scans, distances, reads = {}, 0, 0, 0
+    local function addProp(pos)
+        props[#props + 1] = {origin=pos, mins=Vector(-18,-18,-18), maxs=Vector(18,18,18)}
+    end
+    for i = -6, 6 do
+        for j = -4, 4 do
+            local x, y = i * 512, j * 512
+            light("light", x, y, 100)
+            addProp(Vector(x, y, 100))
+            addProp(Vector(x - 8, y, 108.01))
+            addProp(Vector(x - 8, y - 8.01, 100))
+            addProp(Vector(x - 8, y + 8, 100))
+            addProp(Vector(x - 12, y - 8.01, 100))
+        end
+    end
+    -- A separate row needs the 48-unit search for the least obstructed direction.
+    for i = -6, 6 do
+        local x = i * 512 - 32
+        light("light", x, 3072, 100)
+        addProp(Vector(x + 48, 3072, 100))
+        addProp(Vector(x + 48.01, 3072, 100))
+    end
+    addProp(Vector(100000, 0, 0))
+    function util.TraceHull(query)
+        local p = query.start
+        return {Hit=p.y == 3072 and (p.x + 32) % 512 > 470}
+    end
+    local dist = vector.DistToSqr
+    function vector:DistToSqr(pos) distances = distances + 1 return dist(self, pos) end
+    function RTXMap.StaticPropsNear(pos, radius)
+        scans = scans + 1
+        local found = {}
+        for _, prop in ipairs(props) do
+            if prop.origin:DistToSqr(pos) <= radius * radius then found[#found + 1] = prop end
+        end
+        return found
+    end
+    local function place()
+        scans, distances, reads = 0, 0, 0
+        math.randomseed(23)
+        commands.rtx_lightupdater_force_move_cmd()
+        run(0, 0)
+        local positions = {}
+        for _, pos in ipairs(draws) do
+            positions[#positions + 1] = string.format("%.17g,%.17g,%.17g", pos.x, pos.y, pos.z)
+        end
+        check(#positions == 130, "all helpers placed")
+        table.sort(positions)
+        return table.concat(positions, " ")
+    end
+    load()
+    local control = place()
+    local full = distances
+    check(at(-12, 0), "8-unit obstruction displaced the original helper")
+    check(not at(-30, 3072), "48-unit obstruction changed the preferred direction")
+    function RTXMap.StaticProps() reads = reads + 1 return props end
+    check(place() == control, "same positions on both sides of cell boundaries")
+    check(reads == 1 and scans > 0 and distances < full / 10, "one temporary index avoided most distance checks")
+    props[#props] = {origin=Vector(math.huge, 0, 0), mins=Vector(), maxs=Vector()}
+    check(place() == control and reads == 1 and distances == full, "fallback on an extreme map coordinate")
+    props = {}
+    check(place() ~= control and at(-8, 0), "recalculation forgot the previous list")
+
 elseif scenario == "bench" then
     compact_row(142)
     convars.rtx_lightupdater_all = "0"

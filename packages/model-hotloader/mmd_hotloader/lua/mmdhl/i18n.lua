@@ -87,9 +87,10 @@ function I.Language() local chosen=I.Chosen() return chosen~='' and chosen or I.
 function I.Choose(code) if CLIENT then RunConsoleCommand('mmdhl_language',code or '') end end
 -- Reloads the catalogues from disk.
 function I.Reload() catalogues={} end
-local currentLanguage
+-- I.current: the language in use, a field: I.Check runs while this file loads, and such a function must not put a new value
+-- into a local of its file (what the game's LuaJIT compiles then never tells the collector).
 local function phrase(key)
- local language=currentLanguage or I.Language()
+ local language=I.current or I.Language()
  return catalogue(language)[key] or catalogue('en')[key]
 end
 I.Phrase=phrase
@@ -182,10 +183,10 @@ if not CLIENT then return end
 -- weights are smeared by synthesis), and their line spacing makes them render smaller at
 -- the same size, so both are adjusted.
 local faces={['zh-cn']={'Microsoft YaHei UI',1.2},['zh-tw']={'Microsoft JhengHei UI',1.2},ja={'Meiryo UI',1.1},ko={'Malgun Gothic',1.05}}
-function I.FontFace() local face=faces[currentLanguage or I.Language()] return face and face[1] or 'Segoe UI' end
+function I.FontFace() local face=faces[I.current or I.Language()] return face and face[1] or 'Segoe UI' end
 -- surface.CreateFont data for text of this size and weight in the current language.
 function I.FontData(size,weight)
- local face=faces[currentLanguage or I.Language()]
+ local face=faces[I.current or I.Language()]
  if not face then return {font='Segoe UI',size=math.Round(size),weight=weight,extended=true} end
  return {font=face[1],size=math.Round(size*face[2]),weight=weight>=600 and 700 or 400,extended=true}
 end
@@ -215,9 +216,9 @@ function I.Check()
  local language=I.Language()..'/'..(debugVar and debugVar:GetInt() or 0)
  if language==I.applied then return end
  local first=I.applied==nil
- I.applied=language currentLanguage=I.Language()
+ I.applied=language I.current=I.Language()
  addGamePhrases()
- if not first then hook.Run('MMDHL.LanguageChanged',currentLanguage) end
+ if not first then hook.Run('MMDHL.LanguageChanged',I.current) end
 end
 I.Check()
 hook.Add('InitPostEntity','MMDHL.GamePhrases',addGamePhrases)

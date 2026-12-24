@@ -315,6 +315,11 @@ class CiToolTests(unittest.TestCase):
                 # And lua-safety's before the twenty-seventh (ADR 0457).
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), '55a535c4572a5e96b1a915d03b3bd1ccdf29060d')
+            if Path(patch).name == 'draw-cost.patch':
+                # And skybox-room's, or leftover-edges', before the twenty-ninth (ADR 0513).
+                before = git('write-tree')
+                self.assertIn(git('rev-parse', f'{before}:source'),
+                              ('743f46b018f19a6b5f8b4507b789ce5f7f4ee7c2', '76069afc485c2063690d68bec68e748971dd2865'))
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

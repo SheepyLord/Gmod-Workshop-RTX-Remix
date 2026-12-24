@@ -1,29 +1,29 @@
 {
   "api": 1,
-  "build": "295c54957050-20261223T074938Z",
+  "build": "source-20261224T044927Z",
   "installApi": 1,
   "platform": "win64",
   "release": "2.3.1",
   "files": {
     "client": {
       "name": "gmcl_mmdhl_win64.dll",
-      "size": 3041792,
-      "sha256": "f797953ee835b2af9faab2ae6f856a3bbf8cfe25408d527fba54444d22c754c5"
+      "size": 3170816,
+      "sha256": "6541fed6cfc6911a1eb64f0e3b24b05df70fc6e41a15f0ce2dd9cacc8732b1fc"
     },
     "server": {
       "name": "gmsv_mmdhl_win64.dll",
-      "size": 1917440,
-      "sha256": "0ee2d29863efefa5f50aa393bb45f0954c921949a5c099dab3fe589235347bcf"
+      "size": 1952768,
+      "sha256": "947d32486a2d48ae8e973c1c4d9119624ef45783c927d60dadb7c564672ddfee"
     },
     "runtime": {
       "name": "mmdhl_runtime_win64.dll",
-      "size": 11685376,
-      "sha256": "03e839b873afac0d1d641b473b8197c5245da0672424173ce234c5c27b25a966"
+      "size": 11868672,
+      "sha256": "739f5d13c49fdcac57ef30390d4f62102574cde25b6d62f23e7bedfe79b8b051"
     },
     "worker": {
       "name": "mmdhl_worker.exe",
       "size": 4257792,
-      "sha256": "9815f8f5701d78f66dc811b7370c95b793f7e4396c0841ef8549835a471dea6b"
+      "sha256": "0f818eb2fc7754332a58f283cd29eaf4263b74790913f23acd34a9bd29696a1b"
     },
     "coacd": {
       "name": "lib_coacd.dll",

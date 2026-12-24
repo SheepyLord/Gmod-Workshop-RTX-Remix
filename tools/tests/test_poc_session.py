@@ -23,6 +23,41 @@ if sys.platform != 'win32':
 
 import poc_session as ps  # noqa: E402
 
+
+
+class QuietWatch:
+    """machine_load.Watch without a thread or Windows' counters: a quiet machine, and when the run called it failed."""
+
+    seen = {'samples': 3, 'quiet': True, 'why': [], 'gpu_measured': True}
+    last = None
+
+    def __init__(self):
+        self.calls = []
+        type(self).last = self
+
+    def start(self):
+        self.calls.append('start')
+        return self
+
+    def failed(self):
+        self.calls.append('failed')
+        self.failed_at = getattr(self, 'failed_at', ps.time.monotonic())
+
+    def close(self):
+        self.calls.append('close')
+        return dict(self.seen)
+
+
+def setUpModule():
+    global watching
+    watching = mock.patch.object(ps.machine_load, 'Watch', QuietWatch)
+    watching.start()
+
+
+def tearDownModule():
+    watching.stop()
+
+
 REPO = Path(__file__).resolve().parents[2]
 SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9
 CHUNK_LINE = re.compile(r'^lua_run_cl NL_S=NL_S\.\."([0-9a-f]{1,200})"$')
@@ -363,7 +398,8 @@ class StepRunTests(unittest.TestCase):
         log = self.root / 'garrysmod' / 'console.log'
         script = self.root.parent / 'tour.lua'
         script.write_text('-- a tour\nprint("hello; world")\n', encoding='utf-8')
-        replies = {'nl_shot_taken 1': 'NL_SHOT dusk\n', 'nl_shot_taken 2': 'NL_SHOT_DONE\n'}
+        # (The game joins two prints now and then: behind a marker already read, and before one.)
+        replies = {'nl_shot_taken 1': 'more of the same line\nsomethingNL_SHOT dusk \n', 'nl_shot_taken 2': 'NL_SHOT_DONE\n'}
 
         def launch(*_, **__):
             log.write_text('Clientside Lua startup!\n', encoding='utf-8')
@@ -373,7 +409,7 @@ class StepRunTests(unittest.TestCase):
             sent.append(command)
             text = None
             if command.endswith('"nl_session_lua1")'):
-                text = 'NL_SESSION_LUA 1\nhello; world\nNL_SHOT noon_clear\n'
+                text = 'NL_SESSION_LUA 1\nhello; world\nprint("NL_SHOT_DONE")\nNL_SHOT noon_clear '
             elif command in replies:
                 text = replies[command]
             elif command == 'quit':
@@ -534,6 +570,7 @@ class StepRunTests(unittest.TestCase):
                 mock.patch.object(ps, 'modules_of', return_value=[]):
             record = ps.step_run(run_args(self.root, self.evidence, name='crashed'))
         self.assertFalse(record['normal_quit'])
+        self.assertEqual(record['crash_evidence'], 'the machine was quiet')
         self.assertEqual(record['crash_reports_before'], ['reports-earlier.dmp'])
         self.assertEqual(record['crash_reports'], ['reports-this.dmp'])
         step = self.evidence / 'crashed'
@@ -762,6 +799,12 @@ class StepRunTests(unittest.TestCase):
         self.assertTrue(record['device_lost'])
         self.assertTrue(record['map_loaded'])
         self.assertIn('VK_ERROR_DEVICE_LOST', record['failed'])
+        # The watcher runs from before the launch to the end and is told of the failure before the exit is waited for.
+        self.assertEqual(QuietWatch.last.calls[0], 'start')
+        self.assertEqual(QuietWatch.last.calls[1], 'failed')
+        self.assertEqual(QuietWatch.last.calls[-1], 'close')
+        self.assertLess(QuietWatch.last.failed_at, 1003)
+        self.assertEqual(record['machine'], QuietWatch.seen)
         self.assertEqual(record['failure_exit_wait_seconds'], ps.FAILURE_EXIT_TIMEOUT)
         self.assertLessEqual(clock.now, 1002 + ps.FAILURE_EXIT_TIMEOUT + 3)
         self.assertTrue(game.killed)

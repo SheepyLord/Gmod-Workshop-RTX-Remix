@@ -27,6 +27,12 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_idle_frames.py  
 | `test_the_natives_rest_only_when_nothing_needs_them` | An empty map is idle from the first frame; a character model ends it at once; after the last one goes, the natives keep working two seconds (their caches are swept) and then rest; a held instance, an editor preview, the library preview, a reader of the frame profile and a legacy entity each keep them working |
 | `test_the_server_searches_for_server_side_worlds_only_once_one_exists` | The server's `MMDHL.NativePose` tick (`carrier.lua`, server realm) on a map of 200 props and 20 ragdolls: ten seconds of ticks search the map at most three times (one search every five seconds) while no ragdoll has a server-side world (`MMDHLInstance`); one given a world with the change hook has its morphs sent in the next tick, every tick searches from then on, a changed weight is sent in the next tick and an unchanged one is not sent again |
 | `test_an_unannounced_server_side_world_is_found` | The same with a world given without the change hook: found by the search every five seconds |
+| `test_host_carrier_tracking_does_not_poll_every_prop` | With 661 ordinary candidates and then a character, the busiest tick in a ten-second run asks only a fraction of them for their networked asset |
+| `test_host_carriers_follow_attachment_and_removal` | New, changed, cleared and removed characters, including corpses, list order, explicit refresh and a missed notification on the host |
+| `test_presentation_reports_on_error` | A healthy presentation asks for no physics report. A failed or absent probe falls back to the report. A faulty instance stops and reports once. |
+| `test_material_poll_resolves_the_rig_once_per_pass` | A 69-part visibility and override poll makes at most eight class queries. Local changes, network revisions, custom readers and player copies keep their correct appearance. |
+| `test_light_helpers_bypass_player_copy_detection` | The client-only light helper opts out once. Other models still switch into and out of player copies. |
+| `test_disabled_source_shadows_under_remix` | An explicitly disabled Source shadow under Remix needs no materials. Bounds still update, enabling the switch registers once and existing shadows follow opacity. Programmable Source and a missing switch still register immediately. |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit code 0 on success.
 
@@ -35,4 +41,5 @@ LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit 
 `test_pose_capture_switch_and_palette_consumers` and
 `test_unchanged_parts_and_live_morphs` exercise the two presentation scenarios in
 [the Lua harness](hotloader_idle_frames_harness.lua.md). The fixtures use an
-in-memory carrier and run without Garry's Mod.
+in-memory carrier and run without Garry's Mod. Every flex and overflow value is read
+at each pose, including a replacement method on the owner of a player-model copy.

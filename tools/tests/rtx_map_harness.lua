@@ -167,7 +167,13 @@ local hdrEnabled = false
 local modelOpens = 0
 local setting = "auto"
 local said = {}
+local now, letGo = 0, nil
 local env = setmetatable({
+    RealTime = function() return now end,
+    timer = { Create = function(name, delay, times, fn)
+        assert(name == "RTXMap_LetGo" and delay == 10 and times == 0)
+        letGo = fn
+    end },
     CLIENT = true, Vector = Vector, Angle = Angle, Color = Color,
     isvector = function(v) return type(v) == "table" and v.__vector == true end,
     isangle = function(v) return type(v) == "table" and v.__angle == true end,
@@ -485,6 +491,50 @@ local nkMats = M.ModelMaterials("models/props/y.mdl")
 check(#nkMats == 1 and nkMats[1] == "models/props/crate" and nkMaterialCalls == 1, "a model's materials from NikNaks, as names")
 check(next(M.Leafs()) == nil, "Leafs is the reader's alone")
 check(env.NikNaks.CurrentMap == nkMap and env.NikNaks.VERSION == 9.99, "NikNaks itself is left as it is")
+
+-- Lists made of every face, leaf or displacement are let go of -----------------------------------------------------------
+do
+    check(M.Start(nil, "reader") == "reader", "the reader for the lists")
+    local reads, native = { Faces = 0, Leafs = 0 }, { Faces = reader.Faces, Leafs = reader.Leafs }
+    for name, fn in pairs(native) do reader[name] = function(...) reads[name] = reads[name] + 1 return fn(...) end end
+    local spots = { Vector(-5, 0, 0), Vector(50, 0, 0), Vector(200, 0, 0), Vector(200, 0, 900) }
+    local function answers()
+        local out = {}
+        for _, pos in ipairs(spots) do
+            local seen = M.Visible(pos)
+            local list = {}
+            for cluster in pairs(seen or {}) do list[#list + 1] = cluster end
+            table.sort(list)
+            out[#out + 1] = M.Contents(pos) .. "/" .. M.Cluster(pos) .. "/" .. table.concat(list, "+")
+        end
+        local box = {}
+        for cluster in pairs(M.ClustersInBox(Vector(), Vector())) do box[#box + 1] = cluster end
+        table.sort(box)
+        return table.concat(out, " ") .. " box " .. table.concat(box, "+")
+    end
+    check(answers() == "1/-1/ 0/0/0+1 0/1/1 0/2/2 box 0+1", "leafs answer as before: " .. answers())
+    local function told()
+        local out = {}
+        for _, s in ipairs(M.Surfaces()) do out[#out + 1] = s.index .. s.material .. tostring(s.world) .. tostring(s.drawn) .. s.normal.z end
+        for _, d in ipairs(M.Displacements()) do out[#out + 1] = d.index .. d.material .. d.size .. #d.vertices end
+        return table.concat(out, " ")
+    end
+    local first = told()
+    local kept = M.Surfaces()[1]
+    local weak = setmetatable({ surfaces = M.Surfaces(), displacements = M.Displacements(), leafs = M.Leafs() }, { __mode = "v" })
+    local facesRead, leafsRead = reads.Faces, reads.Leafs
+    now = now + 25 letGo()
+    check(M.Surfaces() == weak.surfaces and reads.Faces == facesRead, "a list asked for a while ago is still the same one")
+    now = now + 25 letGo()
+    check(M.Surfaces() == weak.surfaces, "asking for it keeps it")
+    now = now + 31 letGo()
+    collectgarbage() collectgarbage()
+    check(weak.surfaces == nil and weak.displacements == nil and weak.leafs == nil, "after half a minute without a question the lists are gone")
+    check(answers() == "1/-1/ 0/0/0+1 0/1/1 0/2/2 box 0+1" and reads.Leafs == leafsRead, "what is asked of a leaf needs none of them")
+    check(#M.Corners(kept) == 4 and #M.Triangles(kept) == 6, "a surface somebody kept still tells its corners and triangles")
+    check(told() == first and reads.Faces == facesRead + 1, "asked for again, they are read again and are the same")
+    for name, fn in pairs(native) do reader[name] = fn end
+end
 
 -- How the source is chosen ---------------------------------------------------------------------------------------------
 check(M.Start(nil, "reader") == "reader", "the test override takes the reader with NikNaks loaded")

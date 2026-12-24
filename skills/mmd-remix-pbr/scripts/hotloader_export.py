@@ -53,8 +53,9 @@ local meta = util.JSONToTable(__META__)
 local native = mmdhl.native
 if not native.StartPackageExport then return { error = "this Model Hotloader has no package export" } end
 local items = {}
+local rows = mmdhl.library.Rows and mmdhl.library.Rows() or mmdhl.library.entries
 for _, id in ipairs(meta.assets) do
-  local entry = mmdhl.library.entries[id]
+  local entry = rows[id]
   if not entry then return { error = "not in the library: " .. id } end
   if entry.shared then return { error = "a shared (Workshop) model cannot be exported: " .. id } end
   if not mmdhl.workshop.InCache("character", id) then return { error = "not in the cache: " .. id } end

@@ -56,6 +56,9 @@ class RemixLightLimitTests(unittest.TestCase):
     def test_dupes_the_editor_and_the_spawn_message_keep_the_limits(self):
         self.run_lua('apply')
 
+    def test_a_label_is_a_few_draws(self):
+        self.run_lua('labels')
+
     def test_sky_editor_is_admin_only_and_clamped(self):
         self.run_lua('sky')
 
@@ -66,6 +69,9 @@ class RemixLightLimitTests(unittest.TestCase):
         # A distant RT light had written 0 into the player's archived map-light Brightness and put it back later; a
         # crash in between left the map's sun dark for good. Now a session-only mute through Light2RTX.SetEnvMuted.
         self.run_lua('distant_sun')
+
+    def test_a_light_tells_remix_only_what_changed(self):
+        self.run_lua('think')
 
     def test_the_map_lights_read_the_sun_brightness_through_the_mute(self):
         text = (LUA / 'remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights.lua').read_text(encoding='utf-8')

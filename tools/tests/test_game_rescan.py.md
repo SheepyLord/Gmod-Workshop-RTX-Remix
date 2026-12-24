@@ -35,9 +35,9 @@ cd tools; python -m unittest discover -s tests -p test_game_rescan.py -v
     a publication; `overrides.Select` still decides first.
   - `test_the_driver_rescans_after_an_import`: `cl_rtx_topbr_conversion.lua` adds `RTXToPBR_GameRescan` to
     `MMDHL.Imported`, outside the R12 panel's section, naming ADR 0263: an id of 64 lower-case hex digits, the prefix
-    from its first 16, the source from `mmdhl.library.entries` (not `mmdhl.assets`), `RescanGameSource` asked before
+    from its first 16, the source from the library's row (`LibraryRow`, not `mmdhl.assets`), `RescanGameSource` asked before
     the submissions are forgotten, a refusal or error leaving them, and the pass started at once. The Model Hotloader's
-    `library.lua` fires the event after `library.Refresh()` with ids its `validId` takes (64 hex digits), and
+    `library.lua` fires the event after `library.Relist()` with ids its `validId` takes (64 hex digits), and
     `naming.cpp` builds material names from the id's first 16 digits. The hook's behaviour runs in
     [topbr_harness.lua](topbr_harness.lua.md) ([test_topbr.py](test_topbr.py.md)).
 - `GameRescanRegression` (Windows with the VS 2022 Build Tools): every patch folder's `source/` and `tests/` in

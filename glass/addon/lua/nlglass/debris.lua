@@ -454,7 +454,17 @@ local function fractures()
         damageQueue, damageFirst, damageLast = compact, 1, #compact
     end
 end
+-- Nothing is broken and nothing is on its way. One whole tick that ends so has told the native world, the server and the
+-- sounds; the ticks after it would only ask them again.
+local rested = false
+local function nothingLeft()
+    return count == 0 and queuedCount == 0 and not stepBusy and #impulses == 0 and #rays == 0 and next(removals) == nil and
+        next(pending) == nil and damageFirst > damageLast and scene.bodies == 0 and knownFlags == clamp(collisionFlags:GetInt(), 0, 15) and
+        (not interactionAvailable or knownInteraction == interact:GetBool())
+end
 local function nativeTick()
+    if rested and nothingLeft() then return end
+    rested = false
     stepElapsed = math.min(.25, stepElapsed + math.min(FrameTime(), .25))
     if stepBusy then
         local done, reason = world.api.PollStep()
@@ -534,7 +544,7 @@ local function nativeTick()
             if sceneMoved == nil then failed(reason);return end
         elseif scene.bodies > 0 then world.api.SyncBodies({}, .016);scene.Reset() end
     end
-    if nativeMoving == 0 and sceneMoved == 0 then stepElapsed = 0;return end -- settled scenes keep their fast path
+    if nativeMoving == 0 and sceneMoved == 0 then stepElapsed, rested = 0, nothingLeft();return end -- settled scenes keep their fast path
     ok, reason = world.api.BeginStep(stepElapsed)
     stepElapsed = 0
     if not ok then failed(reason);return end
@@ -610,7 +620,12 @@ hook.Add("Think", "NLGlass.Debris", think)
 hook.Add("PostDrawTranslucentRenderables", "NLGlass.Debris", function(depth, sky)
     if stopped or depth or sky then return end
     local before = SysTime()
-    advanceFrame();view.Capture()
+    advanceFrame()
+    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil then
+        view.CaptureOrigin() -- D.Spawn asks where the last view was
+        return
+    end
+    view.Capture()
     local settledCalls, settledCulled = batches.Draw(view)
     local movingCalls, movingCulled = individual.Draw(view)
     local previewCalls=preview.Draw(geometry,individual.Retire)

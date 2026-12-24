@@ -280,7 +280,73 @@ else
         for _,p in ipairs(added) do
             if p.props.SetCollideCallback then p.props.SetCollideCallback[1](p,Vector(),Vector(0,0,1)) break end
         end
-        assert(BO.ImpactStats.landings==1 and BO.ImpactStats.stains==1 and BO.ImpactStats.trace_misses==0)
+        assert(BO.ImpactStats.landings==1 and BO.ImpactStats.trace_misses==0)
+        for _=1,60 do hook.Run('PostRender') end
+        assert(BO.ImpactStats.stains==1 and #calls.decals==1)
+    elseif scenario=='patterns_ahead' then
+        -- An impact's patterns are loaded one material a frame, at the ends of frames, while its drops fly.
+        util.TraceLine=function(t) return {Hit=true,HitWorld=true,Entity=false,HitPos=t.start,HitNormal=Vector(0,0,1)} end
+        local loads,find={},Material
+        Material=function(name)
+            if name:find('decals/bloodoverhaul/red/',1,true) and not loads[name] then loads[name]=true loads[#loads+1]=name end
+            return find(name)
+        end
+        local turn=0
+        math.random=function(n) turn=turn+1 return (turn-1)%n+1 end
+        hit()
+        assert(#loads==0,'nothing is loaded in the middle of a frame')
+        local drops,mist,used={},0,{}
+        for _,p in ipairs(added) do
+            used[p.material:GetName()]=true
+            if p.props.SetCollideCallback then drops[#drops+1]=p else mist=mist+1 end
+        end
+        local kinds=0 for _ in pairs(used) do kinds=kinds+1 end
+        assert(#drops>3 and mist>0 and kinds==2,'one material for the drops and one for the mist, not one for each pattern')
+        -- The first drop lands at once: its stain waits for its pattern, the others' patterns come in their turn.
+        drops[1].props.SetCollideCallback[1](drops[1],Vector(1,2,3),Vector(0,0,1))
+        assert(not calls.decals and #loads==0 and BO.ImpactBudgets.stains.total==1)
+        for frame=1,2*#drops do
+            local before=#loads
+            hook.Run('PostRender')
+            assert(#loads-before==1,'one material a frame, got '..#loads-before)
+            assert((calls.decals and #calls.decals or 0)==(frame>=2 and 1 or 0),'the stain comes with its pattern')
+        end
+        local d=calls.decals[1]
+        assert(d[1]:GetName()=='decals/bloodoverhaul/red/bo_blood1' and d[3].x==1 and d[3].z==5 and d[4].z==1)
+        hook.Run('PostRender') hook.Run('PostRender')
+        assert(#loads==2*#drops,'and nothing after them')
+        -- From now on a drop of a loaded pattern leaves its stain at once.
+        drops[2].props.SetCollideCallback[1](drops[2],Vector(),Vector(0,0,1))
+        assert(#calls.decals==2 and BO.ImpactStats.stains==2)
+        -- One on something that moves does not wait, loaded or not; a cleanup drops what waits.
+        util.TraceLine=function(t) return {Hit=true,Entity={},HitPos=t.start,HitNormal=Vector(0,0,1)} end
+        data.GetColor=function() return 1 end
+        local first=#added+1 hit()
+        local landed=0
+        for i=first,#added do
+            local cb=added[i].props.SetCollideCallback
+            if cb and landed==0 then landed=1 cb[1](added[i],Vector(),Vector(0,0,1)) end
+        end
+        assert(#calls.decals==3,'a stain on an entity is there at once')
+        util.TraceLine=function(t) return {Hit=true,HitWorld=true,Entity=false,HitPos=t.start,HitNormal=Vector(0,0,1)} end
+        for i=#added,first,-1 do
+            local cb=added[i].props.SetCollideCallback
+            if cb then cb[1](added[i],Vector(),Vector(0,0,1)) break end
+        end
+        assert(#calls.decals==3)
+        hook.Run('PostCleanupMap')
+        for _=1,80 do hook.Run('PostRender') end
+        assert(#calls.decals==3,'no stain appears after the map was cleaned up')
+        -- The rainbow has a colour for every pattern, so a material for each.
+        RunConsoleCommand('bloodoverhaul_scheme','rainbow')
+        clock=5 first=#added+1 hit() used,kinds={},0
+        for i=first,#added do used[added[i].material:GetName()]=true end
+        for _ in pairs(used) do kinds=kinds+1 end
+        assert(kinds>6,'rainbow: '..kinds)
+        local one,two=added[first].material,added[first+1].material
+        assert(one~=two and (one['$color'].x~=two['$color'].x or one['$color'].y~=two['$color'].y))
+        RunConsoleCommand('bloodoverhaul_scheme','blue')
+        assert(one['$color'].z==232/255 and two['$color'].z==232/255,'a change of the colours reaches the drops in the air')
     elseif scenario=='stock_materials' then
         local original=Material('decals/blood1_subrect')
         local oldtex,oldcol=original:GetTexture('$basetexture'):GetName(),original:GetVector('$color')

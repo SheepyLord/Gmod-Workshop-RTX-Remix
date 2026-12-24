@@ -1,5 +1,6 @@
 // Physical fingers in the runtime (system.hpp).
 #include "system.hpp"
+#include "../jobs.hpp"
 #include "../rig.hpp"
 #include <algorithm>
 #include <chrono>
@@ -281,6 +282,20 @@ btQuaternion sourceToMmd(const btQuaternion& q) { const btMatrix3x3 c = basis();
 } // namespace
 
 Shared& shared() { static Shared s; return s; }
+
+// The player can leave the map while this waits or runs. The client module goes then, but not the pool, which a server
+// shares: the job's code must lie here, beside the pool, never in a module (retireModel).
+void prepareMap(std::vector<uint8_t> bytes) {
+    enqueueBackground([bytes = std::move(bytes)] {
+        auto& sh = shared();
+        try {
+            auto data = std::make_shared<MapData>();
+            data->geometry = readMap(bytes);
+            data->bvh.build(std::move(data->geometry.triangles)); data->geometry.triangles.clear();
+            std::atomic_store(&sh.map, std::shared_ptr<const MapData>(data)); sh.mapState = 2;
+        } catch (const std::exception& e) { std::lock_guard lock(sh.mutex); sh.mapError = e.what(); sh.mapState = 3; }
+    });
+}
 
 FrameCost& frameCost() { static FrameCost c; return c; }
 

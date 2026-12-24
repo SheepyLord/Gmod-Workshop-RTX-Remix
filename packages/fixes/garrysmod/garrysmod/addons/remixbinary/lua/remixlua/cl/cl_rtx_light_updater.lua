@@ -31,6 +31,7 @@ local fastHelpers = CreateConVar("rtx_lightupdater_fast", 1, FCVAR_NONE,
 local lights_dirty = true
 
 -- Cached world bounds and helpers (refreshed per map)
+local propGrid, searchesLeft
 local cached_world_min, cached_world_max
 local cached_bounds_valid = false
 local outside_check_failed = false
@@ -112,6 +113,7 @@ local function CleanupModel()
 	all_discovered_lights = {}
 	lights = nil
 	light_positions = nil
+    propGrid, searchesLeft = nil, nil
     cached_world_min, cached_world_max = nil, nil
     cached_bounds_valid = false
     outside_check_failed = false
@@ -190,6 +192,54 @@ local function IsInWorld(pos)
 	return true
 end
 
+-- Each placement can test many spots. StaticPropsNear scans the entire map for each of them.
+-- After a few searches, index just this batch. For a query up to 48 units across a cell boundary,
+-- put the prop into every cell within 49 units on either axis (one extra for float rounding).
+-- The lists keep map order. The map interface's exact 3D distance test still decides each hit.
+local function IndexProps()
+    if not RTXMap.StaticProps then return end
+    local props = RTXMap.StaticProps()
+    if #props < 64 or #props > 65536 then return end
+    local grid = {}
+    for _, prop in ipairs(props) do
+        local x, y = prop.origin.x, prop.origin.y
+        -- Malformed or extreme positions must never become non-advancing loop bounds.
+        if not (math.abs(x) < 1e9 and math.abs(y) < 1e9) then return end
+        local low, high = math.floor((y - 49) / 256), math.floor((y + 49) / 256)
+        for i = math.floor((x - 49) / 256), math.floor((x + 49) / 256) do
+            local column = grid[i]
+            if not column then column = {} grid[i] = column end
+            for j = low, high do
+                local cell = column[j]
+                if not cell then cell = {} column[j] = cell end
+                cell[#cell + 1] = prop
+            end
+        end
+    end
+    return grid
+end
+
+local function NearbyProps(pos, radius)
+    if searchesLeft then
+        searchesLeft = searchesLeft - 1
+        if searchesLeft == 0 then
+            searchesLeft = nil
+            propGrid = IndexProps()
+        end
+    end
+    if not propGrid or radius > 48 then return RTXMap.StaticPropsNear(pos, radius) end
+    local column = propGrid[math.floor(pos.x / 256)]
+    local cell = column and column[math.floor(pos.y / 256)]
+    local found = {}
+    if cell then
+        local limit = radius * radius
+        for _, prop in ipairs(cell) do
+            if prop.origin:DistToSqr(pos) <= limit then found[#found + 1] = prop end
+        end
+    end
+    return found
+end
+
 -- Check if a position conflicts with static props
 local function IsPositionInStaticProp(pos)
 	if not (RTXMap and RTXMap.Ready()) then
@@ -198,7 +248,7 @@ local function IsPositionInStaticProp(pos)
 	
 	-- Check against static props in a small area around the position
 	local check_radius = 8 -- Increased radius to catch more props
-	local nearby_props = RTXMap.StaticPropsNear(pos, check_radius)
+	local nearby_props = NearbyProps(pos, check_radius)
 	
 	for _, prop in ipairs(nearby_props) do
 		-- Check ALL static props, not just ones with collision
@@ -395,7 +445,7 @@ local function FindBestDirection(light_origin, max_distance, sample_directions)
 	-- Get nearby static props to account for in space calculations
 	local nearby_props = {}
 	if RTXMap and RTXMap.Ready() then
-		nearby_props = RTXMap.StaticPropsNear(light_origin, max_distance * 1.5)
+		nearby_props = NearbyProps(light_origin, max_distance * 1.5)
 	end
 	
 	-- Test each direction to find available space
@@ -740,6 +790,7 @@ local function InitializeLights()
 		
 		-- Pre-calculate all positions and add to known lights
 		light_positions = {}
+		propGrid, searchesLeft = nil, 8
 		for i, light in pairs(lights) do
 			-- Add to all discovered lights first
 			local light_id = GetLightID(light)
@@ -790,6 +841,7 @@ local function InitializeLights()
 			end
 		end
 		
+		propGrid, searchesLeft = nil, nil
 		lights_dirty = true
 		-- Report processing results
 		if debugconsole:GetBool() or lights_processed < total_lights_found then
@@ -1046,6 +1098,11 @@ local function GetHelper(light_id, pos)
             sampleAvailable = false
             SelectHelperModel(false)
         end
+        -- This entity only ever draws the sample or the cone. It cannot be a copy of a player's model.
+        helper.MMDHLNeverPlayerCopy = true
+        -- Every entity gets the fixes' draw fix (cl_rtx_misc.lua) when it is made. DrawHelpers does the same for all
+        -- helpers at once, so that a helper's draw does not go through Lua twice more.
+        helper.RenderOverride = nil
         helper:SetNoDraw(true)
         helper:SetAngles(zero_angle)
         helpers[light_id] = helper
@@ -1772,6 +1829,27 @@ local function SelectLights()
     return count
 end
 
+-- Draws the helpers of the first `count` records of the list, or of todo. Around each draw stands what the draw fix
+-- (DrawFix, cl_rtx_misc.lua) does for an entity without overrides: engine lighting suppressed as its setting says, no
+-- material override, static lighting asked for, and nothing drawn with the manual lighting experiment on.
+local ENTITY = FindMetaTable("Entity")
+local HELPER_FLAGS = bit.bor(STUDIO_RENDER or 1, STUDIO_STATIC_LIGHTING or 16)
+local function DrawHelpers(count, listed)
+    local manual, plain = GetConVar("rtx_experimental_manuallight"), GetConVar("rtx_disablevertexlighting")
+    if manual and manual:GetBool() then return end
+    render.MaterialOverride(nil)
+    render.SuppressEngineLighting(plain ~= nil and plain:GetBool())
+    local isValid, drawModel = ENTITY.IsValid, ENTITY.DrawModel
+    for index = 1, count do
+        local record = order[listed and todo[index] or index]
+        local id, pos = record.id, record.data.pos
+        local helper = helpers[id]
+        if not helper or not isValid(helper) or helperPos[id] ~= pos then helper = GetHelper(id, pos) end
+        if helper then drawModel(helper, HELPER_FLAGS) end
+    end
+    render.SuppressEngineLighting(false)
+end
+
 -- Per-frame rendering of helper models
 local function RenderLightUpdaters(bDrawingDepth, bDrawingSkybox)
     if bDrawingDepth or bDrawingSkybox then return end
@@ -1786,15 +1864,12 @@ local function RenderLightUpdaters(bDrawingDepth, bDrawingSkybox)
     local total = #order
     if total == 0 then return end
     local debugDraw = debugtext:GetBool()
-    local fast = SelectHelperModel(fastHelpers:GetBool() and not debugDraw)
+    SelectHelperModel(fastHelpers:GetBool() and not debugDraw)
     local count
     local mode = drawall:GetInt()
     local all = mode > 0 or not bounded_ok or frame <= warm_until or (mode == 0 and total < BOUNDED_FROM)
     if all then
         count = total
-        if not fast then
-            for index = 1, total do todo[index] = index end
-        end
     else
         count = SelectLights()
     end
@@ -1805,23 +1880,7 @@ local function RenderLightUpdaters(bDrawingDepth, bDrawingSkybox)
         local prevBlend = render.GetBlend()
         render.SetColorModulation(1, 1, 1)
         render.SetBlend(alpha)
-        if fast then
-            for index = 1, count do
-                local record = order[all and index or todo[index]]
-                local id, pos = record.id, record.data.pos
-                local helper = helpers[id]
-                if not helper or not helper:IsValid() or helperPos[id] ~= pos then
-                    helper = GetHelper(id, pos)
-                end
-                if helper then helper:DrawModel() end
-            end
-        else
-            for index = 1, count do
-                local record = order[todo[index]]
-                local helper = GetHelper(record.id, record.data.pos)
-                if helper then helper:DrawModel() end
-            end
-        end
+        DrawHelpers(count, not all)
         render.SetBlend(prevBlend or 1)
         if prevR and prevG and prevB then
             render.SetColorModulation(prevR, prevG, prevB)

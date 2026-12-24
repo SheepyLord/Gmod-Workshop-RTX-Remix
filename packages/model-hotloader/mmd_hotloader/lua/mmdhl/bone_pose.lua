@@ -229,7 +229,7 @@ function B.Open(ent)
  if IsValid(B.frame) then B.frame:Remove() end
  local UI=mmdhl.UI local s,f=UI.metrics()
  local e={ent=ent,sliders={},boneButtons={}} B.editor=e
- local entry=mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[mmdhl.GetAsset(ent)]
+ local entry=mmdhl.library and mmdhl.library.Row(mmdhl.GetAsset(ent))
  local name=entry and (mmdhl.names and mmdhl.names.EntryName('character',entry) or entry.name) or ''
  local frame=vgui.Create('DFrame') B.frame=frame e.frame=frame
  local w,h=s(440),math.min(s(820),ScrH()-s(80))

@@ -181,6 +181,14 @@ print("PASS server")
     def test_hot_paths_skip_switch_reads_target_queries_and_repeated_shader_lookups(self):
         self.run_case("hot_paths")
 
+    def test_callbacks_that_end_out_of_order_never_make_the_guard_walk_in_a_circle(self):
+        for scenario in ("late_finish", "late_finish_twice"):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
+    def test_the_effect_observer_hears_of_every_change_of_a_materials_kind(self):
+        self.run_case("material_changed")
+
     def test_a_frame_of_a_thousand_drawing_calls_is_drawn_whole(self):
         self.run_case("hud_bench")
 

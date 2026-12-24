@@ -233,7 +233,7 @@ local function summary()
     return { started = startedAt, done = P.doneAt, seconds = P.doneAt and startedAt and math.Round(P.doneAt - startedAt, 2) or nil,
         installed = installTimes, install_frames = install, before_install = before, median_ms = median(all),
         long_frames = P.long, functions = rows, events = P.events, trace = P.trace, library_updates = P.updates,
-        library = mmdhl and mmdhl.library and mmdhl.library.entries and table.Count(mmdhl.library.entries) or nil }
+        library = mmdhl and mmdhl.library and table.Count(mmdhl.library.Rows and mmdhl.library.Rows() or mmdhl.library.entries or {}) or nil }
 end
 local function finish(reason)
     if finished then return end

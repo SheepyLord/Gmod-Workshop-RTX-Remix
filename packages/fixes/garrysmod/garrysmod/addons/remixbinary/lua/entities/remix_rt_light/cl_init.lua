@@ -53,63 +53,187 @@ local function GetOutlineColor(r, g, b)
     end
 end
 
--- Helper function to draw thick lines with outline
-local function DrawThickLine(x1, y1, x2, y2, thickness, r, g, b, a)
-    -- Draw outline first (thicker, contrasting color)
-    local outlineR, outlineG, outlineB = GetOutlineColor(r, g, b)
-    surface.SetDrawColor(outlineR, outlineG, outlineB, a * 0.8)
-    for i = 0, thickness + 2 do
-        local offset = i - math.floor((thickness + 2) / 2)
-        surface.DrawLine(x1 + offset, y1, x2 + offset, y2)
-        surface.DrawLine(x1, y1 + offset, x2, y2 + offset)
-    end
-    
-    -- Draw main line on top
-    surface.SetDrawColor(r, g, b, a)
-    for i = 0, thickness - 1 do
-        local offset = i - math.floor(thickness / 2)
-        surface.DrawLine(x1 + offset, y1, x2 + offset, y2)
-        surface.DrawLine(x1, y1 + offset, x2, y2 + offset)
+-- What the overlay draws besides texts: quads, gathered here and drawn as one mesh before the next text, so everything lies
+-- on top of each other as it did. A thick line was fourteen lines of a pixel and every line a draw of its own, some seven
+-- hundred draws a light; ten lights in view cost 7 ms a frame.
+local overlayMaterial = Material("vgui/white")
+local quads, quadCount = {}, 0 -- four corners and a colour each, clockwise on the screen
+local corner = Vector(0, 0, 0)
+local QUADS_A_MESH = 4096
+local floor, abs, sqrt, min, max = math.floor, math.abs, math.sqrt, math.min, math.max
+
+local function AddQuad(x1, y1, x2, y2, x3, y3, x4, y4, r, g, b, a)
+    local at = quadCount * 12
+    quads[at + 1], quads[at + 2], quads[at + 3], quads[at + 4] = x1, y1, x2, y2
+    quads[at + 5], quads[at + 6], quads[at + 7], quads[at + 8] = x3, y3, x4, y4
+    quads[at + 9], quads[at + 10], quads[at + 11], quads[at + 12] = r, g, b, max(0, min(255, a))
+    quadCount = quadCount + 1
+end
+
+local function DrawShapes()
+    if quadCount == 0 then return end
+    local count = quadCount
+    quadCount = 0
+    local Position, Color, AdvanceVertex = mesh.Position, mesh.Color, mesh.AdvanceVertex
+    render.SetMaterial(overlayMaterial)
+    for first = 0, count - 1, QUADS_A_MESH do
+        local last = min(first + QUADS_A_MESH, count) - 1
+        mesh.Begin(MATERIAL_QUADS, last - first + 1)
+        for quad = first, last do
+            local at = quad * 12
+            local r, g, b, a = quads[at + 9], quads[at + 10], quads[at + 11], quads[at + 12]
+            for i = at + 1, at + 7, 2 do
+                corner:SetUnpacked(quads[i], quads[i + 1], 0)
+                Position(corner)
+                Color(r, g, b, a)
+                AdvanceVertex()
+            end
+        end
+        mesh.End()
     end
 end
 
--- Helper function to draw filled polygon from world space points (both sides) with outline
-local function DrawFilledWorldPoly(worldPoints, r, g, b, a)
-    local screenVerts = {}
-    for _, wp in ipairs(worldPoints) do
-        local sp = wp:ToScreen()
-        if not sp.visible then return end -- Skip if any vertex is not visible
-        table.insert(screenVerts, { x = sp.x, y = sp.y })
+-- A line `width` pixels wide with its middle at `shift` from its two ends, `beyond` them at both sides. Its width is
+-- measured along the nearer axis of the screen, as that of a bundle of shifted lines is. (surface.DrawLine draws through
+-- the middle of a pixel, half a pixel from the coordinates it is given.)
+local function AddLine(x1, y1, x2, y2, width, shift, beyond, r, g, b, a)
+    local dx, dy = x2 - x1, y2 - y1
+    local length = sqrt(dx * dx + dy * dy)
+    if length < 0.01 then dx, dy = 1, 0 else dx, dy = dx / length, dy / length end
+    local half = width * 0.5 * max(abs(dx), abs(dy))
+    local ax, ay, nx, ny = dx * beyond, dy * beyond, -dy * half, dx * half
+    x1, y1, x2, y2 = x1 + shift - ax, y1 + shift - ay, x2 + shift + ax, y2 + shift + ay
+    AddQuad(x1 - nx, y1 - ny, x2 - nx, y2 - ny, x2 + nx, y2 + ny, x1 + nx, y1 + ny, r, g, b, a)
+end
+
+-- How strong something is that was drawn `times` times over itself with the strength a (0 to 255).
+local function Layered(a, times) return 255 * (1 - (1 - max(0, min(255, a)) / 255) ^ times) end
+
+-- An outlined text, as draw.SimpleTextOutlined with an outline of one pixel puts it: that draws the outline's colour nine
+-- times around the text, of which three lie on each other along a stroke; four on the diagonals look the same.
+local textSizes, sizeCount = {}, 0
+local function TextSize(font, text)
+    local sizes = textSizes[font]
+    if not sizes or sizeCount > 512 then
+        if sizeCount > 512 then textSizes, sizeCount = {}, 0 end
+        sizes = {}
+        textSizes[font] = sizes
     end
-    
-    -- Draw outline first
-    local outlineR, outlineG, outlineB = GetOutlineColor(r, g, b)
-    for i = 1, #screenVerts do
-        local next_i = (i % #screenVerts) + 1
-        local v1 = screenVerts[i]
-        local v2 = screenVerts[next_i]
-        
-        -- Draw thick outline edge
-        surface.SetDrawColor(outlineR, outlineG, outlineB, a * 0.8)
-        for t = 0, 2 do
-            local offset = t - 1
-            surface.DrawLine(v1.x + offset, v1.y, v2.x + offset, v2.y)
-            surface.DrawLine(v1.x, v1.y + offset, v2.x, v2.y + offset)
+    local size = sizes[text]
+    if not size then
+        size = { surface.GetTextSize(text) }
+        sizes[text], sizeCount = size, sizeCount + 1
+    end
+    return size[1], size[2]
+end
+
+local function DrawText(text, font, x, y, col, xalign, yalign, _, outline)
+    DrawShapes()
+    surface.SetFont(font)
+    local w, h = TextSize(font, text)
+    if xalign == TEXT_ALIGN_CENTER then x = x - w / 2 end
+    if yalign == TEXT_ALIGN_CENTER then y = y - h / 2 end
+    x, y = math.ceil(x), math.ceil(y)
+    surface.SetTextColor(outline.r, outline.g, outline.b, Layered(outline.a, 1.5))
+    for dx = -1, 1, 2 do
+        for dy = -1, 1, 2 do
+            surface.SetTextPos(x + dx, y + dy)
+            surface.DrawText(text)
         end
     end
-    
-    surface.SetDrawColor(r, g, b, a)
-    draw.NoTexture()
-    
-    -- Draw front face
-    surface.DrawPoly(screenVerts)
-    
-    -- Draw back face (reversed winding order)
-    local reversedVerts = {}
-    for i = #screenVerts, 1, -1 do
-        table.insert(reversedVerts, screenVerts[i])
+    surface.SetTextPos(x, y)
+    surface.SetTextColor(col.r, col.g, col.b, col.a)
+    surface.DrawText(text)
+end
+
+-- The outline of a thick line (thicker, contrasting color), and the line itself
+local function DrawLineOutline(x1, y1, x2, y2, thickness, r, g, b, a)
+    local outlineR, outlineG, outlineB = GetOutlineColor(r, g, b)
+    local dx, dy = abs(x2 - x1), abs(y2 - y1)
+    local slope = min(dx, dy) / max(dx, dy, 0.01) -- 0 along an axis, 1 on the diagonal, where shifted lines meet
+    local width = floor(thickness + 2) + 1
+    AddLine(x1, y1, x2, y2, width, width / 2 - floor((thickness + 2) / 2), 1.5,
+        outlineR, outlineG, outlineB, Layered(a * 0.8, 1 + slope))
+end
+
+local function DrawMainLine(x1, y1, x2, y2, thickness, r, g, b, a)
+    local width = floor(thickness - 1) + 1
+    AddLine(x1, y1, x2, y2, width, width / 2 - floor(thickness / 2), 0.5, r, g, b, Layered(a, 2))
+end
+
+-- Helper function to draw thick lines with outline
+local function DrawThickLine(...)
+    DrawLineOutline(...)
+    DrawMainLine(...)
+end
+
+-- Points on the screen, in tables that are used again: x, y and whether it is visible, from 0.
+local function NewPoints() return { x = {}, y = {}, visible = {} } end
+local function PutPoint(points, i, position)
+    local s = position:ToScreen()
+    points.x[i], points.y[i], points.visible[i] = s.x, s.y, s.visible
+end
+
+-- pos + right * s + up * t, without new vectors
+local spot, part = Vector(0, 0, 0), Vector(0, 0, 0)
+local function Beside(pos, right, s, up, t)
+    spot:Set(right) spot:Mul(s) spot:Add(pos)
+    part:Set(up) part:Mul(t) spot:Add(part)
+    return spot
+end
+
+-- A turn in equal steps, both ends included: every circle below goes through the same few.
+local turns = {}
+local function Turn(segments)
+    local turn = turns[segments]
+    if not turn then
+        turn = { cos = {}, sin = {} }
+        for i = 0, segments do
+            local angle = (i / segments) * math.pi * 2
+            turn.cos[i], turn.sin[i] = math.cos(angle), math.sin(angle)
+        end
+        turns[segments] = turn
     end
-    surface.DrawPoly(reversedVerts)
+    return turn
+end
+
+-- The points of an ellipse around pos, 0 to `segments`: the last is the first again.
+local function PutRing(points, pos, right, xrad, up, yrad, segments)
+    local turn = Turn(segments)
+    for i = 0, segments do PutPoint(points, i, Beside(pos, right, turn.cos[i] * xrad, up, turn.sin[i] * yrad)) end
+end
+
+-- All outlines first: one drawn after its neighbour's line would cut that line's end.
+local function DrawRing(points, segments, thickness, r, g, b, a)
+    local xs, ys, visible = points.x, points.y, points.visible
+    for pass = 1, 2 do
+        local draw = pass == 1 and DrawLineOutline or DrawMainLine
+        for i = 0, segments - 1 do
+            if visible[i] and visible[i + 1] then
+                draw(xs[i], ys[i], xs[i + 1], ys[i + 1], thickness, r, g, b, a)
+            end
+        end
+    end
+end
+
+-- Helper function to draw a filled polygon (convex, an even number of corners, seen from either side) from the first
+-- `count` points on the screen. A thick line follows along its edge.
+local function DrawFilledPoly(points, count, r, g, b, a)
+    local xs, ys, visible = points.x, points.y, points.visible
+    local area = 0
+    for i = 0, count - 1 do
+        if not visible[i] then return end -- Skip if any vertex is not visible
+        local n = (i + 1) % count
+        area = area + xs[i] * ys[n] - xs[n] * ys[i]
+    end
+    local x, y = xs[0], ys[0]
+    for i = 1, count - 3, 2 do
+        if area > 0 then
+            AddQuad(x, y, xs[i], ys[i], xs[i + 1], ys[i + 1], xs[i + 2], ys[i + 2], r, g, b, a)
+        else
+            AddQuad(x, y, xs[i + 2], ys[i + 2], xs[i + 1], ys[i + 1], xs[i], ys[i], r, g, b, a)
+        end
+    end
 end
 
 -- Color scheme for different light types
@@ -132,6 +256,9 @@ local lightIcons = {
 function ENT:Draw()
     -- Don't draw the physics prop - only visualizations in HUDPaint
 end
+
+-- The points of the shape being drawn
+local ring, otherRing, quad = NewPoints(), NewPoints(), NewPoints()
 
 -- Cache for light entities
 local cachedLightEnts = {}
@@ -164,6 +291,7 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
     local vizScale = math.Clamp(cv_vis_scale:GetFloat(), 0.1, 10.0)
     local fillOpacity = math.Clamp(cv_vis_fill_opacity:GetInt(), 0, 255)
     local lineThickness = 2
+    quadCount = 0 -- a frame that failed halfway leaves nothing for this one
     
     for _, ent in ipairs(cachedLightEnts) do
         if not IsValid(ent) then continue end
@@ -206,16 +334,16 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
         
         -- Draw icon/symbol with subtle outline
         local icon = lightIcons[lt] or "●"
-        draw.SimpleTextOutlined(icon, "DermaLarge", x, y, col, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1, outlineCol)
+        DrawText(icon, "DermaLarge", x, y, col, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1, outlineCol)
         
         -- Draw light type label with subtle outline
         local label = string.upper(lt)
-        draw.SimpleTextOutlined(label, "DermaDefault", x, y + 20, col, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, outlineCol)
+        DrawText(label, "DermaDefault", x, y + 20, col, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, outlineCol)
         
         -- Draw properties with subtle outline
         local info = string.format("R:%.0f B:%.1f", radius, brightness)
         local infoCol = Color(255, 255, 255, alpha * 0.8)
-        draw.SimpleTextOutlined(info, "DermaDefaultBold", x, y + 35, infoCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, Color(0, 0, 0, alpha * 0.4))
+        DrawText(info, "DermaDefaultBold", x, y + 35, infoCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, Color(0, 0, 0, alpha * 0.4))
         
         -- Draw bonemerge status if applicable
         if ent:GetNWBool("rtx_light_is_bonemerged", false) then
@@ -230,7 +358,7 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
                 local boneName = parent:GetBoneName(boneID) or "Entity"
                 local parentName = parent:GetClass()
                 local bonemergeText = string.format("🔗 %s [%s]", parentName, boneName)
-                draw.SimpleTextOutlined(bonemergeText, "DermaDefault", x, y + 50, bonemergeCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, bonemergeOutline)
+                DrawText(bonemergeText, "DermaDefault", x, y + 50, bonemergeCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, bonemergeOutline)
                 
                 -- Draw line from light to parent bone
                 local parentPos = parent:GetPos()
@@ -246,7 +374,7 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
                     DrawThickLine(x, y, parentScreen.x, parentScreen.y, lineThickness * 0.8, 100, 255, 100, alpha * 0.4)
                 end
             else
-                draw.SimpleTextOutlined(NL("🔗 DETACHED"), "DermaDefault", x, y + 50, Color(255, 100, 100, alpha * 0.9), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, bonemergeOutline)
+                DrawText(NL("🔗 DETACHED"), "DermaDefault", x, y + 50, Color(255, 100, 100, alpha * 0.9), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, bonemergeOutline)
             end
         end
         
@@ -291,11 +419,11 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             
             -- Draw filled cone with gradient (more lines for smoother appearance)
             local numRays = 16
+            local turn = Turn(numRays)
             for i = 0, numRays - 1 do
-                local angle = (i / numRays) * math.pi * 2
-                local offset = (up * math.cos(angle) + right * math.sin(angle)) * coneRadius
-                local edgePos = coneEnd + offset
-                local edgeScreen = edgePos:ToScreen()
+                spot:Set(up) spot:Mul(turn.cos[i]) part:Set(right) part:Mul(turn.sin[i]) spot:Add(part)
+                spot:Mul(coneRadius) spot:Add(coneEnd)
+                local edgeScreen = spot:ToScreen()
                 
                 if edgeScreen.visible then
                     -- Brighter lines for better visibility
@@ -305,35 +433,32 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             
             -- Draw cone base circle (spotlight coverage area)
             local numCirclePoints = 24
-            local circlePoints = {}
+            turn = Turn(numCirclePoints)
+            local seen = -1
             for i = 0, numCirclePoints do
-                local angle = (i / numCirclePoints) * math.pi * 2
-                local offset = (up * math.cos(angle) + right * math.sin(angle)) * coneRadius
-                local circlePos = coneEnd + offset
-                local circleScreen = circlePos:ToScreen()
+                spot:Set(up) spot:Mul(turn.cos[i]) part:Set(right) part:Mul(turn.sin[i]) spot:Add(part)
+                spot:Mul(coneRadius) spot:Add(coneEnd)
+                local circleScreen = spot:ToScreen()
                 if circleScreen.visible then
-                    table.insert(circlePoints, {x = circleScreen.x, y = circleScreen.y})
+                    -- Draw circle segments, from one visible point to the next
+                    seen = seen + 1
+                    otherRing.x[seen], otherRing.y[seen], otherRing.visible[seen] = circleScreen.x, circleScreen.y, true
                 end
             end
-            
-            -- Draw circle segments
-            for i = 1, #circlePoints - 1 do
-                DrawThickLine(circlePoints[i].x, circlePoints[i].y, circlePoints[i+1].x, circlePoints[i+1].y, 
-                             lineThickness, col.r, col.g, col.b, alpha * 0.7)
-            end
+            DrawRing(otherRing, seen, lineThickness, col.r, col.g, col.b, alpha * 0.7)
             
             -- Draw center indicator at spotlight target
             local endScreen = coneEnd:ToScreen()
             if endScreen.visible then
                 local dotSize = 4
-                surface.SetDrawColor(col.r, col.g, col.b, alpha)
-                surface.DrawRect(endScreen.x - dotSize/2, endScreen.y - dotSize/2, dotSize, dotSize)
+                local left, top = floor(endScreen.x - dotSize / 2), floor(endScreen.y - dotSize / 2)
+                AddQuad(left, top, left + dotSize, top, left + dotSize, top + dotSize, left, top + dotSize, col.r, col.g, col.b, alpha)
             end
             
             -- Draw cone angle text with subtle outline
             local coneTextCol = Color(col.r, col.g, col.b, alpha * 0.8)
             local subtleOutline = Color(outlineR, outlineG, outlineB, alpha * 0.3)
-            draw.SimpleTextOutlined(string.format(NL("∠%.0f° (softness: %.2f)"), coneAngle, coneSoftness),
+            DrawText(string.format(NL("∠%.0f° (softness: %.2f)"), coneAngle, coneSoftness),
                                    "DermaDefault", x, y + 50, coneTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
         end
         
@@ -350,32 +475,24 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             local halfX = xsize / 2
             local halfY = ysize / 2
             
-            -- Reuse table to avoid allocation
-            local corners = corners or {}
-            corners[1] = pos + right * halfX + up * halfY      -- Top-right
-            corners[2] = pos + right * halfX - up * halfY      -- Bottom-right
-            corners[3] = pos - right * halfX - up * halfY      -- Bottom-left
-            corners[4] = pos - right * halfX + up * halfY      -- Top-left
+            PutPoint(ring, 0, Beside(pos, right, halfX, up, halfY))      -- Top-right
+            PutPoint(ring, 1, Beside(pos, right, halfX, up, -halfY))     -- Bottom-right
+            PutPoint(ring, 2, Beside(pos, right, -halfX, up, -halfY))    -- Bottom-left
+            PutPoint(ring, 3, Beside(pos, right, -halfX, up, halfY))     -- Top-left
+            ring.x[4], ring.y[4], ring.visible[4] = ring.x[0], ring.y[0], ring.visible[0]
             
             -- Draw filled rectangle
             if fillOpacity > 0 then
-                DrawFilledWorldPoly(corners, col.r, col.g, col.b, fillOpacity * (alpha / 255))
+                DrawFilledPoly(ring, 4, col.r, col.g, col.b, fillOpacity * (alpha / 255))
             end
             
             -- Draw rectangle outline with thick lines
-            for i = 1, 4 do
-                local next_i = (i % 4) + 1
-                local c1 = corners[i]:ToScreen()
-                local c2 = corners[next_i]:ToScreen()
-                if c1.visible and c2.visible then
-                    DrawThickLine(c1.x, c1.y, c2.x, c2.y, lineThickness, col.r, col.g, col.b, alpha * 0.9)
-                end
-            end
+            DrawRing(ring, 4, lineThickness, col.r, col.g, col.b, alpha * 0.9)
             
             -- Draw dimensions text with subtle outline
             local dimTextCol = Color(col.r, col.g, col.b, alpha * 0.8)
             local subtleOutline = Color(outlineR, outlineG, outlineB, alpha * 0.3)
-            draw.SimpleTextOutlined(string.format("%.0f×%.0f", xsize / vizScale, ysize / vizScale), "DermaDefault", x, y + 50, dimTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
+            DrawText(string.format("%.0f×%.0f", xsize / vizScale, ysize / vizScale), "DermaDefault", x, y + 50, dimTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
             
         elseif lt == "disk" then
             local xrad = RemixRTLight.Get(ent, "rtx_light_xradius") * vizScale
@@ -385,41 +502,20 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             local right = ang:Right()
             local up = ang:Up()
             local segments = 24
+            PutRing(ring, pos, right, xrad, up, yrad, segments)
             
-            -- Build ellipse points for fill (skip if fillOpacity is 0 to save work)
+            -- Fill it (skip if fillOpacity is 0 to save work)
             if fillOpacity > 0 then
-                local ellipsePoints = ellipsePoints or {}  -- Reuse table
-                for i = 0, segments - 1 do
-                    local angle = (i / segments) * math.pi * 2
-                    ellipsePoints[i + 1] = pos + right * (math.cos(angle) * xrad) + up * (math.sin(angle) * yrad)
-                end
-                -- Trim table if needed
-                for i = segments + 1, #ellipsePoints do
-                    ellipsePoints[i] = nil
-                end
-                DrawFilledWorldPoly(ellipsePoints, col.r, col.g, col.b, fillOpacity * (alpha / 255))
+                DrawFilledPoly(ring, segments, col.r, col.g, col.b, fillOpacity * (alpha / 255))
             end
             
             -- Draw outline with thick lines
-            for i = 0, segments - 1 do
-                local angle1 = (i / segments) * math.pi * 2
-                local angle2 = ((i + 1) / segments) * math.pi * 2
-                
-                local p1 = pos + right * (math.cos(angle1) * xrad) + up * (math.sin(angle1) * yrad)
-                local p2 = pos + right * (math.cos(angle2) * xrad) + up * (math.sin(angle2) * yrad)
-                
-                local s1 = p1:ToScreen()
-                local s2 = p2:ToScreen()
-                
-                if s1.visible and s2.visible then
-                    DrawThickLine(s1.x, s1.y, s2.x, s2.y, lineThickness, col.r, col.g, col.b, alpha * 0.9)
-                end
-            end
+            DrawRing(ring, segments, lineThickness, col.r, col.g, col.b, alpha * 0.9)
             
             -- Draw radii text with subtle outline
             local radiiTextCol = Color(col.r, col.g, col.b, alpha * 0.8)
             local subtleOutline = Color(outlineR, outlineG, outlineB, alpha * 0.3)
-            draw.SimpleTextOutlined(string.format("R:%.0f,%.0f", xrad / vizScale, yrad / vizScale), "DermaDefault", x, y + 50, radiiTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
+            DrawText(string.format("R:%.0f,%.0f", xrad / vizScale, yrad / vizScale), "DermaDefault", x, y + 50, radiiTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
             
         elseif lt == "cylinder" then
             local axisLen = RemixRTLight.Get(ent, "rtx_light_axis_len") * vizScale
@@ -435,78 +531,49 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             
             -- Draw top and bottom circles (12 segments each)
             local segments = 12
+            local turn = Turn(segments)
+            local top, bottom = ring, otherRing
+            for i = 0, segments do
+                spot:Set(right) spot:Mul(turn.cos[i] * cylRadius)
+                part:Set(forward) part:Mul(turn.sin[i] * cylRadius) spot:Add(part)
+                part:Set(topCenter) part:Add(spot) PutPoint(top, i, part)
+                part:Set(bottomCenter) part:Add(spot) PutPoint(bottom, i, part)
+            end
             
-            -- Build circle points for filling (skip if fillOpacity is 0)
+            -- Fill it (skip if fillOpacity is 0)
             if fillOpacity > 0 then
-                local topPoints = topPoints or {}
-                local bottomPoints = bottomPoints or {}
-                for i = 0, segments - 1 do
-                    local angle = (i / segments) * math.pi * 2
-                    local offset = right * (math.cos(angle) * cylRadius) + forward * (math.sin(angle) * cylRadius)
-                    topPoints[i + 1] = topCenter + offset
-                    bottomPoints[i + 1] = bottomCenter + offset
-                end
-                -- Trim tables if needed
-                for i = segments + 1, #topPoints do
-                    topPoints[i] = nil
-                    bottomPoints[i] = nil
-                end
-                DrawFilledWorldPoly(topPoints, col.r, col.g, col.b, fillOpacity * (alpha / 255))
-                DrawFilledWorldPoly(bottomPoints, col.r, col.g, col.b, fillOpacity * (alpha / 255))
+                DrawFilledPoly(top, segments, col.r, col.g, col.b, fillOpacity * (alpha / 255))
+                DrawFilledPoly(bottom, segments, col.r, col.g, col.b, fillOpacity * (alpha / 255))
                 
-                -- Fill cylinder sides with quads between top and bottom
+                -- Fill cylinder sides with quads between top and bottom: top1 -> top2 -> bottom2 -> bottom1
                 for i = 0, segments - 1 do
-                    local angle1 = (i / segments) * math.pi * 2
-                    local angle2 = ((i + 1) / segments) * math.pi * 2
-                    
-                    local offset1 = right * (math.cos(angle1) * cylRadius) + forward * (math.sin(angle1) * cylRadius)
-                    local offset2 = right * (math.cos(angle2) * cylRadius) + forward * (math.sin(angle2) * cylRadius)
-                    
-                    -- Create quad: top1 -> top2 -> bottom2 -> bottom1
-                    local sideQuad = {
-                        topCenter + offset1,
-                        topCenter + offset2,
-                        bottomCenter + offset2,
-                        bottomCenter + offset1,
-                    }
-                    DrawFilledWorldPoly(sideQuad, col.r, col.g, col.b, fillOpacity * (alpha / 255) * 0.7)
+                    quad.x[0], quad.y[0], quad.visible[0] = top.x[i], top.y[i], top.visible[i]
+                    quad.x[1], quad.y[1], quad.visible[1] = top.x[i + 1], top.y[i + 1], top.visible[i + 1]
+                    quad.x[2], quad.y[2], quad.visible[2] = bottom.x[i + 1], bottom.y[i + 1], bottom.visible[i + 1]
+                    quad.x[3], quad.y[3], quad.visible[3] = bottom.x[i], bottom.y[i], bottom.visible[i]
+                    if quad.visible[0] and quad.visible[1] and quad.visible[2] and quad.visible[3] then
+                        -- Only some of the sides' edges get a thick line below
+                        local strength = Layered(fillOpacity * (alpha / 255) * 0.7 * 0.8, 2)
+                        AddLine(quad.x[1], quad.y[1], quad.x[2], quad.y[2], 3, 0.5, 0, outlineR, outlineG, outlineB, strength)
+                        AddLine(quad.x[3], quad.y[3], quad.x[0], quad.y[0], 3, 0.5, 0, outlineR, outlineG, outlineB, strength)
+                    end
+                    DrawFilledPoly(quad, 4, col.r, col.g, col.b, fillOpacity * (alpha / 255) * 0.7)
                 end
             end
             
-            -- Draw circles outline with thick lines
-            for i = 0, segments - 1 do
-                local angle1 = (i / segments) * math.pi * 2
-                local angle2 = ((i + 1) / segments) * math.pi * 2
-                
-                local offset1 = right * (math.cos(angle1) * cylRadius) + forward * (math.sin(angle1) * cylRadius)
-                local offset2 = right * (math.cos(angle2) * cylRadius) + forward * (math.sin(angle2) * cylRadius)
-                
-                -- Top circle
-                local top1 = (topCenter + offset1):ToScreen()
-                local top2 = (topCenter + offset2):ToScreen()
-                if top1.visible and top2.visible then
-                    DrawThickLine(top1.x, top1.y, top2.x, top2.y, lineThickness, col.r, col.g, col.b, alpha * 0.9)
-                end
-                
-                -- Bottom circle
-                local bot1 = (bottomCenter + offset1):ToScreen()
-                local bot2 = (bottomCenter + offset2):ToScreen()
-                if bot1.visible and bot2.visible then
-                    DrawThickLine(bot1.x, bot1.y, bot2.x, bot2.y, lineThickness, col.r, col.g, col.b, alpha * 0.9)
-                end
-                
-                -- Connecting lines (draw 4 vertical lines)
-                if i % 3 == 0 then
-                    if top1.visible and bot1.visible then
-                        DrawThickLine(top1.x, top1.y, bot1.x, bot1.y, lineThickness, col.r, col.g, col.b, alpha * 0.7)
-                    end
+            -- Draw 4 connecting lines, then the circles' outlines, with thick lines
+            for i = 0, segments - 1, 3 do
+                if top.visible[i] and bottom.visible[i] then
+                    DrawThickLine(top.x[i], top.y[i], bottom.x[i], bottom.y[i], lineThickness, col.r, col.g, col.b, alpha * 0.7)
                 end
             end
+            DrawRing(top, segments, lineThickness, col.r, col.g, col.b, alpha * 0.9)
+            DrawRing(bottom, segments, lineThickness, col.r, col.g, col.b, alpha * 0.9)
             
             -- Draw cylinder dimensions text with subtle outline
             local cylTextCol = Color(col.r, col.g, col.b, alpha * 0.8)
             local subtleOutline = Color(outlineR, outlineG, outlineB, alpha * 0.3)
-            draw.SimpleTextOutlined(string.format("L:%.0f R:%.0f", axisLen / vizScale, cylRadius / vizScale), "DermaDefault", x, y + 50, cylTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
+            DrawText(string.format("L:%.0f R:%.0f", axisLen / vizScale, cylRadius / vizScale), "DermaDefault", x, y + 50, cylTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
             
         elseif lt == "sphere" then
             -- Draw a circle representing the sphere radius
@@ -527,44 +594,24 @@ hook.Add("HUDPaint", "RemixRTLight_Visualize", function()
             local up = right:Cross(toCamera):GetNormalized()
             
             local segments = 20
+            PutRing(ring, pos, right, sphereRadius, up, sphereRadius, segments)
             
-            -- Build circle points for fill (skip if fillOpacity is 0)
+            -- Fill it (skip if fillOpacity is 0)
             if fillOpacity > 0 then
-                local circlePoints = circlePoints or {}
-                for i = 0, segments - 1 do
-                    local angle = (i / segments) * math.pi * 2
-                    circlePoints[i + 1] = pos + right * (math.cos(angle) * sphereRadius) + up * (math.sin(angle) * sphereRadius)
-                end
-                -- Trim table if needed
-                for i = segments + 1, #circlePoints do
-                    circlePoints[i] = nil
-                end
-                DrawFilledWorldPoly(circlePoints, col.r, col.g, col.b, fillOpacity * (alpha / 255) * 0.5)
+                DrawFilledPoly(ring, segments, col.r, col.g, col.b, fillOpacity * (alpha / 255) * 0.5)
             end
             
             -- Draw circle outline with thick lines
-            for i = 0, segments - 1 do
-                local angle1 = (i / segments) * math.pi * 2
-                local angle2 = ((i + 1) / segments) * math.pi * 2
-                
-                local p1 = pos + right * (math.cos(angle1) * sphereRadius) + up * (math.sin(angle1) * sphereRadius)
-                local p2 = pos + right * (math.cos(angle2) * sphereRadius) + up * (math.sin(angle2) * sphereRadius)
-                
-                local s1 = p1:ToScreen()
-                local s2 = p2:ToScreen()
-                
-                if s1.visible and s2.visible then
-                    DrawThickLine(s1.x, s1.y, s2.x, s2.y, lineThickness, col.r, col.g, col.b, alpha * 0.7)
-                end
-            end
+            DrawRing(ring, segments, lineThickness, col.r, col.g, col.b, alpha * 0.7)
             
         elseif lt == "distant" then
             local angDiam = RemixRTLight.Get(ent, "rtx_light_distant_angle")
             -- Draw angular diameter text with subtle outline
             local angTextCol = Color(col.r, col.g, col.b, alpha * 0.8)
             local subtleOutline = Color(outlineR, outlineG, outlineB, alpha * 0.3)
-            draw.SimpleTextOutlined(string.format("∅%.2f°", angDiam), "DermaDefault", x, y + 50, angTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
+            DrawText(string.format("∅%.2f°", angDiam), "DermaDefault", x, y + 50, angTextCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, subtleOutline)
         end
+        DrawShapes()
     end
 end)
 
@@ -680,9 +727,50 @@ local function ensure_light(ent)
     ent.LightCreateQueued = nil
 end
 
+-- The networked numbers updateLight makes a light of. A light thinks in every frame, and in nearly every one none of
+-- them changed: they are compared as they are networked, and only a difference (or a value that is not a number, which
+-- differs from itself) goes on to their limits below.
+local ENTITY = FindMetaTable("Entity")
+local NUMBERS = { "rtx_light_color_r", "rtx_light_color_g", "rtx_light_color_b", "rtx_light_brightness",
+    "rtx_light_radius", "rtx_light_shape_cone", "rtx_light_shape_softness", "rtx_light_shape_focus",
+    "rtx_light_volumetric", "rtx_light_xsize", "rtx_light_ysize", "rtx_light_xradius", "rtx_light_yradius",
+    "rtx_light_axis_len", "rtx_light_distant_angle" }
+
+local function settingsChanged(self, seen)
+    local getNWFloat, limits, changed = ENTITY.GetNWFloat, RemixRTLight.LIMITS, false
+    for i = 1, #NUMBERS do
+        local key = NUMBERS[i]
+        local value = getNWFloat(self, key, limits[key][3])
+        if seen[i] ~= value then seen[i], changed = value, true end
+    end
+    local lt = ENTITY.GetNWString(self, "rtx_light_type", "sphere")
+    local shaping = ENTITY.GetNWBool(self, "rtx_light_shape_enabled", false)
+    if seen.lt ~= lt or seen.shaping ~= shaping then seen.lt, seen.shaping, changed = lt, shaping, true end
+    return changed
+end
+
+-- Whether the light still stands where it was last given to Remix, within the thresholds of updateLight.
+local function stillThere(self, cache)
+    if not cache.pos or not cache.ang then return false end
+    local phys = ENTITY.GetPhysicsObject(self)
+    local moving = IsValid(phys) and not phys:IsAsleep()
+    local far, turned = moving and 0.01 or 1, moving and 0.01 or 0.1
+    if cache.pos:DistToSqr(ENTITY.GetPos(self)) > far * far then return false end
+    local ang, was = ENTITY.GetAngles(self), cache.ang
+    return not (math.abs(math.AngleDifference(ang.p, was.p)) > turned or math.abs(math.AngleDifference(ang.y, was.y)) > turned
+        or math.abs(math.AngleDifference(ang.r, was.r)) > turned)
+end
+
 -- Helper function to perform light update (called from Think and per-frame update)
 local function updateLight(self)
-    if not self.LightId or not RemixLight then return end
+    local own = ENTITY.GetTable(self)
+    if not own.LightId or not RemixLight then return end
+    local last = own.LastUpdateCache
+    if last then
+        local seen = last.seen
+        if not seen then seen = {} last.seen = seen end
+        if not settingsChanged(self, seen) and not own.NeedsUpdate and stillThere(self, last) then return end
+    end
     
     -- Read position directly from entity (not networked) for smooth movement
     local pos = self:GetPos()

@@ -59,6 +59,9 @@ class EditorsLuaTests(unittest.TestCase):
     def test_region_analysis_cache_is_bounded(self):
         self.run_lua('abt_cache')
 
+    def test_bodygroup_scan_is_spread(self):
+        self.run_lua('abt_scan')
+
     def test_refused_destruction_settings_are_logged_sparingly(self):
         self.run_lua('bbs_denied')
 

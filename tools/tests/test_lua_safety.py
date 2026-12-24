@@ -108,19 +108,25 @@ class PatchFiles(unittest.TestCase):
         self.assertIn(DEBUG_BEFORE, readme)
         self.check(folder, folder / 'rtxdebug-lua-safety.patch')
 
+    # What was applied after lua-safety.patch, newest first (source/Source.md): each comes off before it.
+    LATER = ('performance-20261223', 'layer-beneath-holes', 'loading-thread', 'first-appearance', 'bullet-damage')
+
     def test_the_hotloaders_patch_is_its_source(self):
-        """The patch taken off the source it gives leaves files that no longer hold what it adds."""
-        patch = HOTLOADER / 'lua-safety.patch'
-        names = re.findall(r'^diff --git a/(mmdhl/\S+) b/\1$', patch.read_text(encoding='utf-8'), re.M)
+        """The patches taken off the source they give, newest first, leave files without what this one adds."""
+        patches = [HOTLOADER / f'{name}.patch' for name in (*self.LATER, 'lua-safety')]
+        names = {name for patch in patches
+                 for name in re.findall(r'^diff --git a/(mmdhl/\S+) b/\1$', patch.read_text(encoding='utf-8'), re.M)}
         self.assertIn('mmdhl/native/module.cpp', names)
         with tempfile.TemporaryDirectory(prefix='lua-safety-hotloader-', dir=SCRATCH) as directory:
             root = Path(directory)
             subprocess.run(['git', 'init', '--quiet', root], check=True)
             for name in names:
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(HOTLOADER / name, root / name)
-            subprocess.run(['git', '-C', root, '-c', 'core.autocrlf=false', 'apply', '--reverse', '--whitespace=nowarn',
-                            patch], check=True)
+                if (HOTLOADER / name).is_file():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(HOTLOADER / name, root / name)
+            for patch in patches:
+                subprocess.run(['git', '-C', root, '-c', 'core.autocrlf=false', 'apply', '--reverse', '--whitespace=nowarn',
+                                patch], check=True)
             self.assertIn('LUA->GetTable(table)', text(root / 'mmdhl/native/module.cpp'))
             self.assertNotIn('DrawScope', text(root / 'mmdhl/native/physics.cpp'))
             self.assertFalse((root / 'mmdhl/tests/draw_scope_tests.cpp').exists())

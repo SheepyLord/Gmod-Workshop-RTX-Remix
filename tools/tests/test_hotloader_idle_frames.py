@@ -36,6 +36,20 @@ class IdleFramesTests(unittest.TestCase):
     def test_unchanged_parts_and_live_morphs(self):
         self.run_lua('pose_state')
 
+    def test_presentation_reports_on_error(self):
+        self.run_lua('pose_diagnostics')
+
+    def test_material_poll_resolves_the_rig_once_per_pass(self):
+        self.run_lua('material_slots')
+
+    def test_light_helpers_bypass_player_copy_detection(self):
+        self.run_lua('player_copy')
+
+    def test_disabled_source_shadows_under_remix(self):
+        for scenario in ('shadow_remix', 'shadow_source', 'shadow_unknown'):
+            with self.subTest(scenario=scenario):
+                self.run_lua(scenario)
+
     def test_a_new_character_model_is_listed_at_once(self):
         self.run_lua('spawn')
 
@@ -71,6 +85,12 @@ class IdleFramesTests(unittest.TestCase):
 
     def test_an_unannounced_server_side_world_is_found(self):
         self.run_lua('server_pose_unannounced')
+
+    def test_host_carrier_tracking_does_not_poll_every_prop(self):
+        self.run_lua('server_measure')
+
+    def test_host_carriers_follow_attachment_and_removal(self):
+        self.run_lua('server_carriers')
 
 
 if __name__ == '__main__':

@@ -21,6 +21,12 @@ local CODES = { red = 0, alien = 1, green = 2, worker = 6 }
 local function custom(family)
     return Color(cv[family .. "_r"]:GetInt(), cv[family .. "_g"]:GetInt(), cv[family .. "_b"]:GetInt())
 end
+-- Whether a scheme gives every pattern a colour of its own.
+function BO.ColourVaries(code)
+    if not cv.enable:GetBool() or cv.scheme:GetString() == "realistic" then return false end
+    local scheme = BO.GetScheme(cv.scheme:GetString())
+    return (code == 0 and scheme.red or scheme.alien) == "rainbow"
+end
 function BO.Colour(code, index)
     if not STOCK[code] then return end
     local scheme = BO.GetScheme(cv.scheme:GetString())
@@ -78,6 +84,46 @@ function BO.Pattern(code, index)
     end
     return cached[name]
 end
+-- A pattern is two materials and a texture of 1.4 MB. Loaded at the first landing of a drop of it, in the middle of a
+-- frame, it held that frame up for some 25 ms, and the first fights of a map had 26 such frames. An impact knows the
+-- patterns of its drops when it is made, so they are loaded while the drops still fly, one material at the end of each
+-- frame, where the game waits for its render thread anyway (ADR 0520).
+-- `place`, if given, is called once the pattern is there.
+local due, waiting, tried = {first = 1, last = 0}, {}, {}
+function BO.Ready(code, index)
+    local family, shape = FAMILIES[code], BO.Shapes[index]
+    if not family or not shape or not cv.enable:GetBool() then return true end
+    local name = "decals/bloodoverhaul/" .. family .. "/" .. shape.key
+    return cached[name] ~= nil or tried[name] == true
+end
+function BO.Prepare(code, index, place)
+    if BO.Ready(code, index) then
+        if place then place() end
+        return
+    end
+    local key = code * 64 + index
+    local entry = waiting[key]
+    if not entry then
+        entry = {code = code, index = index, key = key, places = {}}
+        waiting[key], due.last = entry, due.last + 1
+        due[due.last] = entry
+    end
+    if place then entry.places[#entry.places + 1] = place end
+end
+hook.Add("PostRender", "nativeloader_blood_patterns", function()
+    local entry = due[due.first]
+    if not entry then return end
+    local name = "decals/bloodoverhaul/" .. FAMILIES[entry.code] .. "/" .. BO.Shapes[entry.index].key
+    if not entry.half then
+        entry.half = Material(name) -- with its texture; the model's material comes with the next frame
+        return
+    end
+    due[due.first], waiting[entry.key] = nil, nil
+    due.first = due.first + 1
+    BO.Pattern(entry.code, entry.index)
+    tried[name] = true
+    for _, place in ipairs(entry.places) do place() end
+end)
 local stock = {}
 local TEX = "decals/bloodoverhaul/tex/"
 for code, count in pairs({ [0] = 8, [1] = 6 }) do

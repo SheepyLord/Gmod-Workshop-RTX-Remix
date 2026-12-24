@@ -83,10 +83,14 @@ function mmdhl.AttachPresentation(ent)
  if not mount(rig.materialGma) or not mount('data/mmd_hotloader/rigs/'..rig.key..'/carrier.gma') then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,L'instances.waiting_files',true end
  native.RequestAsset(id)
  local info,err=mmdhl.DescribeAsset(id) if not info then if err and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,err or L'instances.loading',true end
+ -- The natives take the carrier from the cache by its key, once for both realms and all characters of the model. One they
+ -- do not have yet they read beside the game: a frame or two later it is there. Without its file they get the text.
+ local known=native.RequestRig and native.RequestRig(rig.key)
+ if known==false then return false,nil,'soon' end
  local settings=mmdhl.GetGlobalSettings()
  settings.backend='source' settings.presentationDriven=true
  settings.sourceEntity=math.max(0,ent:EntIndex())
- local handle,createError=native.CreateInstance(id,'{"rigManifest":'..mmdhl.RigText(rig)..','..util.TableToJSON(settings):sub(2))
+ local handle,createError=native.CreateInstance(id,(known and '{"rigKey":"'..rig.key..'"' or '{"rigManifest":'..mmdhl.RigText(rig))..','..util.TableToJSON(settings):sub(2))
  if not handle then return false,createError end
  ent.MMDHLClientInstance=handle ent.MMDHLAttachmentKey=key ent.MMDHLClientMorphs={} ent.MMDHLShadowIndex=mmdhl.ShadowKey(ent,handle)
  ent.MMDHLClientCollisionFlags=settings.collisionFlags
@@ -145,18 +149,25 @@ function mmdhl.SyncActorMorphs(ent)
  -- Two buffers alternate: nothing is allocated unless a weight changed.
  local previous=ent.MMDHLClientMorphs or {} local weights=ent.MMDHLMorphBuffer or {} local changed=false
  -- Another addon's copy of a player model shows that player's expressions and poses.
- local source=IsValid(ent.MMDHLCopyOf) and ent.MMDHLCopyOf or ent
+ local owner=ent.MMDHLCopyOf local source=IsValid(owner) and owner or ent
  local scale=source:GetFlexScale() local localMorphs=source.MMDHLLocalMorphs
- for i,m in ipairs(mmdhl.GetMorphs(ent)) do
+ -- Resolving an entity method passes through its metatable. Do it once per pose,
+ -- then read every live weight, including changes that came without a Lua setter.
+ local morphs=mmdhl.GetMorphs(ent)
+ local flex,netFloat=source.GetFlexWeight,source.GetNW2Float
+ for i,m in ipairs(morphs) do
   local value
-  if m.native>=0 then value=source:GetFlexWeight(m.native)
+  if m.native>=0 then value=flex(source,m.native)
   elseif localMorphs then value=localMorphs[i] or 0
-  else m.networkKey=m.networkKey or ('MMDHLMorph'..m.mmd) value=source:GetNW2Float(m.networkKey,0) end
+  else
+   if not m.networkKey then m.networkKey='MMDHLMorph'..m.mmd end
+   value=netFloat(source,m.networkKey,0)
+  end
   weights[i]=value*scale changed=changed or weights[i]~=previous[i]
  end
- for i=#mmdhl.GetMorphs(ent)+1,#weights do weights[i]=nil changed=true end
+ for i=#morphs+1,#weights do weights[i]=nil changed=true end
  if #previous~=#weights then changed=true end
- if changed then native.SetMorphs(mmdhl.GetInstance(ent),util.TableToJSON(weights)) ent.MMDHLClientMorphs=weights ent.MMDHLMorphBuffer=previous end
+ if changed then mmdhl.SendMorphs(mmdhl.GetInstance(ent),weights) ent.MMDHLClientMorphs=weights ent.MMDHLMorphBuffer=previous end
  -- The PMX bones' poses (bone_pose.lua, ADR 0376): only the ones that changed, a cleared one back at rest.
  if mmdhl.bonePose then mmdhl.bonePose.Apply(ent,source,mmdhl.GetInstance(ent),mmdhl.assets[mmdhl.GetAsset(ent)].bones or 0) end
 end
@@ -191,15 +202,24 @@ function mmdhl.UpdateClientInstances()
   if not ent.MMDHLEditorPreview and not ent.MMDHLHands and (not ent:IsPlayer() or ent:Alive()) and RealTime()>=(ent.MMDHLAttachAfter or 0) then
    local former=ent.MMDHLFormerActor or ent:GetNW2Entity('MMDHLFormerActor')
    if IsValid(former) and not ent.MMDHLClientInstance then mmdhl.TransferPresentation(former,ent) end
-   local ok,err,waiting=mmdhl.AttachPresentation(ent)
-   if not ok and not ent.MMDHLFallbackPending then
+   -- One that a spawn has just made has its world made in the next frame: in a hosted game the server made it in this one.
+   -- The server marks these alone (server.lua). Whatever follows one on the screen gets its world at once: a corpse, a
+   -- player, the ragdoll that the physics editor puts in the place of another.
+   local new=not ent.MMDHLClientInstance and not ent.MMDHLSeen and math.abs(CurTime()-ent:GetNW2Float('MMDHLFresh',-9))<1 ent.MMDHLSeen=true
+   local ok,err,waiting if new then ok,waiting=false,'soon' else ok,err,waiting=mmdhl.AttachPresentation(ent) end
+   -- For a frame or two nothing stands in for a character. A disk that takes longer is waited for like everything else.
+   if waiting=='soon' then
+    ent.MMDHLSoonSince=ent.MMDHLSoonSince or RealTime()
+    if RealTime()-ent.MMDHLSoonSince>.5 then waiting=true end
+   else ent.MMDHLSoonSince=nil end
+   if not ok and waiting~='soon' and not ent.MMDHLFallbackPending then
     ent.MMDHLFallbackPending=true
     timer.Simple(0,function()
      if not IsValid(ent) then return end ent.MMDHLFallbackPending=nil
      if not ent.MMDHLClientInstance then fallback(ent) end
     end)
    end
-   ent.MMDHLAttachError=not ok and err or nil ent.MMDHLAttachAfter=RealTime()+(ok and 0 or waiting and .05 or .5)
+   ent.MMDHLAttachError=not ok and err or nil ent.MMDHLAttachAfter=RealTime()+((ok or waiting=='soon') and 0 or waiting and .05 or .5)
   end
  end
 end

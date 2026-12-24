@@ -2972,7 +2972,8 @@ local function load_built_animation(motionID, ent, options)
     local raw = file.Read(path, "DATA")
     if not raw then return nil, "build the animation for this actor model first", "missing" end
 
-    local parsed = util.JSONToTable(raw)
+    -- (Its frames come while the countdown runs.)
+    local parsed = MMDVMDNPC.ReadBuilt(raw) or util.JSONToTable(raw)
     if not istable(parsed) then return nil, "built animation JSON is invalid" end
     if parsed.format ~= MMDVMDNPC.BuiltFormat then
         return nil, "unsupported built animation format: " .. tostring(parsed.format or "missing")
@@ -2981,6 +2982,9 @@ local function load_built_animation(motionID, ent, options)
         return nil, "built animation model does not match selected actor"
     end
 
+    if not MMDVMDNPC.BuiltLoaders[parsed] then
+        for _, frame in ipairs(parsed.frames or {}) do MMDVMDNPC.FlattenFrame(frame) end
+    end
     store_built_cache(path, parsed, #raw)
     return parsed, path
 end
@@ -3206,11 +3210,11 @@ function MMDVMDNPC.DeleteMotionForPlayer(ply, motionID)
         return false, "select a motion JSON first"
     end
 
-    local motion = MMDVMDNPC.LoadMotion(id)
+    local motion = MMDVMDNPC.LoadMotionForPlayback(id)
     local musicSound = motion and motion.music and motion.music.sound or ""
     local existed = file.Exists(path, "DATA") == true
     if not existed then
-        MMDVMDNPC.Cache[id] = nil
+        MMDVMDNPC.Cache[id], MMDVMDNPC.PlaybackMotions[id] = nil, nil
         send_delete_motion_done(ply, false, id, "motion JSON not found: " .. path, 0, "", false)
         return false, "motion JSON not found"
     end
@@ -3235,7 +3239,7 @@ function MMDVMDNPC.DeleteMotionForPlayer(ply, motionID)
     local removedBuilt = remove_matching_built_cache(id, nil)
 
     file.Delete(path)
-    MMDVMDNPC.Cache[id] = nil
+    MMDVMDNPC.Cache[id], MMDVMDNPC.PlaybackMotions[id] = nil, nil
     if MMDVMDNPC.ForgetMotionMeta then MMDVMDNPC.ForgetMotionMeta(id) end
 
     local musicPath, musicRemoved, musicExisted = try_delete_imported_music(musicSound)
@@ -3526,7 +3530,7 @@ do
     local angleMeta, vectorMeta = FindMetaTable("Angle"), FindMetaTable("Vector")
     local setAngle = angleMeta and angleMeta.SetUnpacked or function(a, p, y, r) a.p, a.y, a.r = p, y, r end
     local setVector = vectorMeta and vectorMeta.SetUnpacked or function(v, x, y, z) v.x, v.y, v.z = x, y, z end
-    local sampleAngle, sampleVector = Angle(0, 0, 0), Vector(0, 0, 0)
+    local sampleAngle, sampleVector, sampleFlexes = Angle(0, 0, 0), Vector(0, 0, 0), {}
 
     -- travelX/travelY: the pelvis horizontal travel under the stage-placement
     -- and movement options (MMDVMDNPC.BuiltTravel), when they change it.
@@ -3544,14 +3548,14 @@ do
         local blend = weight ~= nil and weight < 1 and math.max(0, weight) or nil
 
         local manipulatePosition = ent.ManipulateBonePosition
-        local bonesB = frameB.bones or {}
-        for index, boneA in ipairs(frameA.bones or {}) do
-            local boneB = bonesB[index] or boneA
-            local bone = tonumber(boneA[1]) or -1
+        local bonesA, bonesB = frameA.bones or {}, frameB.bones or {}
+        for at = 1, #bonesA, 7 do
+            local boneB = bonesB[at] and bonesB or bonesA
+            local bone = bonesA[at]
             if bone >= 0 then
-                local x = lerp_value(boneA[5], boneB[5], fraction)
-                local y = lerp_value(boneA[6], boneB[6], fraction)
-                local z = lerp_value(boneA[7], boneB[7], fraction)
+                local x = lerp_value(bonesA[at + 4], boneB[at + 4], fraction)
+                local y = lerp_value(bonesA[at + 5], boneB[at + 5], fraction)
+                local z = lerp_value(bonesA[at + 6], boneB[at + 6], fraction)
                 local isPelvis = pelvisBone ~= nil and bone == pelvisBone
                 if isPelvis and travelX then x, y = travelX, travelY end
                 if blend then x, y, z = x * blend, y * blend, z * blend end
@@ -3572,9 +3576,9 @@ do
                     x = 0
                     y = 0
                 end
-                local p = lerp_angle_value(boneA[2], boneB[2], fraction)
-                local yaw = lerp_angle_value(boneA[3], boneB[3], fraction)
-                local r = lerp_angle_value(boneA[4], boneB[4], fraction)
+                local p = lerp_angle_value(bonesA[at + 1], boneB[at + 1], fraction)
+                local yaw = lerp_angle_value(bonesA[at + 2], boneB[at + 2], fraction)
+                local r = lerp_angle_value(bonesA[at + 3], boneB[at + 3], fraction)
                 if blend then p, yaw, r = MMDVMDNPC.PartialRotation(p, yaw, r, blend) end
                 setAngle(sampleAngle, p, yaw, r)
                 ent:ManipulateBoneAngles(bone, sampleAngle, true)
@@ -3588,18 +3592,22 @@ do
         if ent.SetFlexWeight then
             -- A dance that keeps expressions blends from the face it found, not from 0.
             local base = state and state.flexBase or nil
-            for index, flexA in ipairs(frameA.flexes or {}) do
-                local flexB = (frameB.flexes or {})[index] or flexA
-                local flexID = tonumber(flexA[1]) or -1
+            local flexesA, flexesB = frameA.flexes or {}, frameB.flexes or {}
+            local count = 0
+            for at = 1, #flexesA, 2 do
+                local flexB = flexesB[at] and flexesB or flexesA
+                local flexID = flexesA[at]
                 if flexID >= 0 then
-                    local weight = lerp_value(flexA[2], flexB[2], fraction)
+                    local weight = lerp_value(flexesA[at + 1], flexB[at + 1], fraction)
                     if blend then
                         local from = base and base[flexID] or 0
                         weight = from + (weight - from) * blend
                     end
-                    MMDVMDNPC.SetModelFlexWeight(ent, flexID, math.Clamp(weight, 0, 1))
+                    sampleFlexes[count + 1], sampleFlexes[count + 2] = flexID, math.Clamp(weight, 0, 1)
+                    count = count + 2
                 end
             end
+            MMDVMDNPC.SetModelFlexWeights(ent, sampleFlexes, count)
         end
 
         setup_bones_now(ent)
@@ -3870,7 +3878,7 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         fromFrame = math.Clamp(math.floor(fromFrame), first, math.floor(tonumber(built.frame_end) or first))
         startAt = startAt - (fromFrame - first) / math.max(1, tonumber(built.fps) or MMDVMDNPC.VMDFPS or 30)
     end
-    local motion = preparedMotion or MMDVMDNPC.LoadMotion(motionID) or {}
+    local motion = preparedMotion or MMDVMDNPC.LoadMotionForPlayback(motionID) or {}
     if not motion.music and built.music then
         motion.music = built.music
     end
@@ -4029,7 +4037,7 @@ function MMDVMDNPC.StartAssignedGroupPlaybackForPlayer(ply, playbackSettings)
                 if not built then
                     missing[#missing + 1] = tostring(assignment.motionID or "?") .. " on " .. tostring(ent)
                 else
-                    local motion = MMDVMDNPC.LoadMotion(assignment.motionID) or {}
+                    local motion = MMDVMDNPC.LoadMotionForPlayback(assignment.motionID) or {}
                     if not motion.music and built.music then motion.music = built.music end
                     prepared[#prepared + 1] = {
                         ent = ent,
@@ -4325,6 +4333,7 @@ local function apply_start_transition(ent, state, now, delayUntil)
     local sourceFPS = math.max(1, tonumber(built.fps) or MMDVMDNPC.VMDFPS or 30)
     -- The frame the dance shows the moment the countdown ends.
     local frame = math.Clamp(math.floor(startFrame + (delayUntil - (tonumber(state.started) or delayUntil)) * sourceFPS), startFrame, endFrame)
+    if frame - startFrame + 1 > #frames and MMDVMDNPC.BuiltLoaders[built] and not MMDVMDNPC.LoadBuiltFrames(built, math.huge) then return end
     local index = math.Clamp(frame - startFrame + 1, 1, #frames)
     local travelX, travelY
     if state.travel then
@@ -4376,6 +4385,12 @@ local function update_playback_state(ent, state, now)
         set_self_player_hidden(state.realPlayer, true)
         set_self_player_movement_locked(state.realPlayer, true)
     end
+    if state.built and state.built.unreadable then
+        MMDVMDNPC.BuiltCache[state.path or ""] = nil
+        MMDVMDNPC.StopPlayback(ent, true)
+        if IsValid(state.ply) then send_play_status(state.ply, "error", "built animation JSON is invalid", ent) end
+        return
+    end
     if state.paused then
         if state.sentPlaying then
             apply_runtime_eye_tracking(ent, state, now)
@@ -4424,6 +4439,8 @@ local function update_playback_state(ent, state, now)
     state.nextTick = now + (1 / clamp_playback_hz(state.playbackHz))
 
     local built = state.built or {}
+    -- A countdown too short for all its frames: the rest of them now.
+    if MMDVMDNPC.BuiltLoaders[built] and not MMDVMDNPC.LoadBuiltFrames(built, math.huge) then return end
     local frames = built.frames or {}
     if #frames <= 0 then
         MMDVMDNPC.Playbacks[ent] = nil
@@ -4543,6 +4560,27 @@ local function update_build_job(ply, job, now)
         job.referenceCheckedModel = model
     end
 
+    if job.motionLoad then
+        local loaded, motion, why
+        local seconds = MMDVMDNPC.WorkSeconds(0.5, 0.012)
+        if seconds then
+            loaded, motion, why = MMDVMDNPC.LoadMotionSlice(job.motionLoad, seconds)
+            MMDVMDNPC.WorkDone()
+        end
+        if loaded and motion then
+            job.motionLoad, job.motion = nil, motion
+        elseif loaded then
+            local message = why or "failed to load motion"
+            local abortedID = job.id
+            clear_build_job(ply)
+            freeze_player_target(job.ent, false)
+            send_build_done(ply, false, "", message, abortedID)
+            send_play_status(ply, "error", message, job.ent)
+            if start_next_queued_build then start_next_queued_build(ply) end
+            return
+        end
+    end
+
     local delayUntil = tonumber(job.delayUntil) or 0
     if delayUntil > now then
         if job.holdVisibleReference ~= false then
@@ -4556,6 +4594,7 @@ local function update_build_job(ply, job, now)
         return
     end
 
+    if job.motionLoad then return end
     if not job.sentPlan then
         job.sentPlan = true
         if job.holdVisibleReference ~= false then
@@ -4601,6 +4640,8 @@ hook.Add("Think", "MMDVMDNPCBuiltPlaybackThink", function()
     for ply, job in pairs(MMDVMDNPC.BuildJobs) do
         update_build_job(ply, job, now)
     end
+    local loading = next(MMDVMDNPC.BuiltLoaders)
+    if loading then MMDVMDNPC.LoadBuiltInCountdown(loading, now) end
     for ent, state in pairs(MMDVMDNPC.Playbacks) do
         update_playback_state(ent, state, now)
         -- The ragdoll's bodies follow the pose this tick gave the bones.
@@ -5062,7 +5103,7 @@ local function start_build_for_entity(ply, ent, motionID, options, playbackSetti
     end
     warn_if_ai_enabled(ply, ent)
 
-    local motion, err = MMDVMDNPC.LoadMotion(motionID)
+    local motion, err, motionLoad = MMDVMDNPC.MotionForBuild(motionID)
     if not motion then
         return false, err or "failed to load motion"
     end
@@ -5099,6 +5140,8 @@ local function start_build_for_entity(ply, ent, motionID, options, playbackSetti
         ent = ent,
         motionID = normalizedID or MMDVMDNPC.NormalizeMotionID(motionID) or tostring(motionID or ""),
         motion = motion,
+        -- Brings the motion's tracks while the build counts down (update_build_job).
+        motionLoad = motionLoad,
         model = ent:GetModel() or "",
         options = options,
         path = path,
@@ -5525,6 +5568,7 @@ net.Receive("mmdvmd_build_frame_result", function(_, ply)
                 job.flexes[flexID] = job.ent.GetFlexName and (MMDVMDNPC.GetModelFlexName(job.ent, flexID) or "") or ""
             end
         end
+        MMDVMDNPC.FlattenFrame(frameData)
     end
     local chunkText = table.concat(chunk, ",")
     job.jsonBytes = (tonumber(job.jsonBytes) or 0) + #chunkText + 1

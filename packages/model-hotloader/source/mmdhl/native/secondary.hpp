@@ -52,7 +52,7 @@ public:
  // state. Nothing in the frame waits for physics unless a wait budget is set.
  struct Input {
   double time=0,elapsed=0;
-  std::vector<btTransform> pose;
+  std::vector<btTransform> pose; // compact carrier sample, filled by submitAsync
   std::vector<float> morphs;
   std::shared_ptr<const std::vector<btTransform>> manual;
   btVector3 boundsMinimum{0,0,0},boundsMaximum{0,0,0};
@@ -147,6 +147,12 @@ private:
  std::vector<std::vector<int>> softPins;
  struct SoftVertex {int index;bool pinned;btVector3 previous,current,normal,previousNormal;};
  std::vector<std::vector<SoftVertex>> softFrames;
+ // The model can have hundreds of simulated or decorative bones. Only
+ // the carrier-controlled bones (including aliases) appear in the queue.
+ // This list is immutable after construction, shared by the frame and tick.
+ std::vector<size_t> sampleBones;
+ std::vector<btTransform> samplePose(const std::vector<btTransform>& full)const;
+ void restorePose(std::vector<btTransform>& full,const std::vector<btTransform>& sample)const;
  struct Sample {double time;std::vector<btTransform> pose;};
  std::deque<Sample> inputs;
  btTransform previousRoot=btTransform::getIdentity(),currentRoot=btTransform::getIdentity();
@@ -199,7 +205,7 @@ private:
  FrameStats statsFrom(const Solved&) const;
  void publishSolved(unsigned steps,double startedMs,double poseMs,double submittedTime);
  void runAsync();
- void tickAsync(const Input&);
+ void tickAsync(Input&);
  void resetTick(const Input&);
  void carryTick(const Input&);
  void applyCollisionFlags(unsigned flags);

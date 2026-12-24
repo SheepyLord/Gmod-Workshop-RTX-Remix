@@ -8,6 +8,9 @@ Loaded by the Model Hotloader autorun; no standalone command or exit code. Input
 player choices and spawn options. Side effects include entity models, networked actor identity, hooks and messages
 to a server running the Hotloader; it does not send an NPC-health userinfo value at join.
 
+When a corpse inherits an actor's model, the host notes it in [the carrier list](carrier.lua.md)
+as soon as it has the identity. The hair and clothing physics can then find it in the same tick.
+
 A player model's parts ([ADR 0438](../../../../../docs/decisions/0438-a-player-model-keeps-its-body-group-preset.md),
 GitHub issue 47): the server asks the player's client which preset its player model shows (`mmdhl.AskPlayerParts`,
 the `mmdhl_player_parts` message) when it attaches a character without parts (a player model selector's choice, the
@@ -17,3 +20,8 @@ the server keeps the answer as the selection's `options.bodygroups` (one message
 parts, only for the player's current player-model character). After a pass over every bodygroup from
 `cl_playerbodygroups` (`mmdhl.PlayerPartsSwept`, called by `materials.lua`) the preset goes back on the next tick
 when the parts are what `cl_playerbodygroups` gives.
+
+A published entry (`mmdhl.actorRegistrations[model]`: `rig`, `arms`, `lazy`) holds briefs of its carriers, not their
+manifests ([carrier.lua](carrier.lua.md), ADR 0515). `mmdhl.ReadyActor`, the hooks `MMDHLCanSetPlayerModel` and
+`MMDHLActorCreated` and every attachment get the manifests, decoded at the character's first real use. The entries are
+also kept by asset, so a character is compared with its own other entries, not with everyone's.

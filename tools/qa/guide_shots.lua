@@ -104,7 +104,8 @@ end
 -- has them, else the first one. Each spawned frozen in front of the player.
 local character, eyes_character
 local function pick_character(pattern)
-    local entries = istable(mmdhl) and istable(mmdhl.library) and mmdhl.library.entries or {}
+    local library = istable(mmdhl) and istable(mmdhl.library) and mmdhl.library or {}
+    local entries = library.Rows and library.Rows() or library.entries or {}
     local first, wanted
     for id, entry in pairs(entries) do
         local name = istable(entry) and (entry.name or entry.info and entry.info.name) or ""

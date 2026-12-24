@@ -157,7 +157,7 @@ void Secondary::resumeQualityPose(const std::vector<btTransform>& skin,const std
   rigid->setLinearVelocity({0,0,0});rigid->setAngularVelocity({0,0,0});rigid->clearForces();rigid->activate(true);
  }
  nanoemPhysicsWorldReset(world);followSoft(true,skin);if(springs)springs->settle(skin);
- inputs.clear();inputs.push_back({inputTime,pose});accumulator=0;simulationTime=inputTime;
+ inputs.clear();inputs.push_back({inputTime,samplePose(pose)});accumulator=0;simulationTime=inputTime;
  readSolved(true,instance.sourceRig->bones[0].mmd>=0?pose[instance.sourceRig->bones[0].mmd]:btTransform::getIdentity(),skin);
 }
 }

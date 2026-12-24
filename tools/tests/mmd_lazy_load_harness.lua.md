@@ -4,7 +4,11 @@ LuaJIT harness for R13-A's load-on-first-use regression, invoked by
 [test_mmd_lazy_load.py](test_mmd_lazy_load.py.md). Arguments: the generated production snippet, the
 packaged `lua/mmdhl` folder, and one scenario: `server_none`, `server_budget`, `server_convar`,
 `server_first_use`, `server_fallback`, `server_map_change`, `server_forget`, `server_dedicated`,
-`server_hosted`, `client_host`, `client_remote`, `server_workshop_update` or `client_workshop_choice`.
+`server_hosted`, `client_host`, `client_remote`, `server_workshop_update`, `client_workshop_choice`,
+`server_one_look` (a mounted file is looked for once a frame, a missing one each time), `server_held_manifest` (a carrier's
+manifest that the realm holds is not decoded again), `server_briefs`, `server_old_rig`,
+`server_missing_carrier`, `server_index_damaged`, `client_briefs`, `client_joining` or `client_missing_carrier` (the last
+seven: ADR 0515).
 
 `server_workshop_update` reads the host's Workshop state and refits its saved Citizen, player and
 hands. It checks the registered NPC spawn, the previous player selector, exact recent timestamps

@@ -16,18 +16,24 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 SCENARIOS = ('server_none', 'server_budget', 'server_convar', 'server_first_use', 'server_fallback', 'server_dedicated',
              'server_hosted',
              'server_map_change', 'server_forget', 'client_host', 'client_remote',
-             'server_workshop_update', 'client_workshop_choice')
+             'server_workshop_update', 'client_workshop_choice',
+             'server_one_look', 'server_held_manifest',
+             'server_briefs', 'server_old_rig', 'server_missing_carrier', 'server_index_damaged', 'client_briefs', 'client_joining',
+             'client_missing_carrier')
 
 
 def production_slices() -> str:
-    """The real MountPackage (autorun), RememberRig/ForgetAssetRigs (carrier.lua) and
+    """The real MountPackage (autorun), the carriers' manifests, briefs and index and GetRig (carrier.lua) and
     GetRigForModel (materials.lua); the harness loads the rest of the files whole."""
     autorun = (LUA / 'autorun/mmdhl.lua').read_text(encoding='utf8')
     carrier = (LUA / 'mmdhl/carrier.lua').read_text(encoding='utf8')
     materials = (LUA / 'mmdhl/materials.lua').read_text(encoding='utf8')
     code = autorun[autorun.index('local mountedPackages={}'):autorun.index('function mmdhl.Decode(')]
+    code += autorun[autorun.index('function mmdhl.DecodeRig('):autorun.index("include('mmdhl/pictures.lua')")]
     code += carrier[:carrier.index('-- On the client, networked strings')]
     code += materials[materials.index('function mmdhl.GetRigForModel('):materials.index('if CLIENT then\n mmdhl.editorPreviews')]
+    code += "local function networkedRig(ent) return ent:GetNW2String('MMDHLRig','') end\n"
+    code += carrier[carrier.index('local absentRigs={}'):carrier.index('function mmdhl.GetMetadata(')]
     return code
 
 

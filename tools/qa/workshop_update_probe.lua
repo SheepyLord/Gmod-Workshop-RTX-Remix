@@ -58,7 +58,7 @@ local function libraryState()
     if not mmdhl or not mmdhl.workshop or not mmdhl.library then return false, "Hotloader unavailable" end
     local w, rows, gyms = mmdhl.workshop, {}, 0
     local gymOK, controlOK = false, false
-    for id, e in pairs(mmdhl.library.entries or {}) do
+    for id, e in pairs(mmdhl.library.Rows and mmdhl.library.Rows() or mmdhl.library.entries or {}) do
         local package = e.workshop and e.workshop.package or ""
         if id == old or id == revised or id == helena or e.name == label or package == request.package then
             rows[#rows + 1] = {asset = id, name = e.name, package = package}

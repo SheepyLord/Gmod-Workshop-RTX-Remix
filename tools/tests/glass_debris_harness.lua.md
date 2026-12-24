@@ -31,7 +31,7 @@ settled manager CPU times and final batch counts. It can run against an old copy
 for a controlled comparison. This excludes actual Jolt, engine mesh upload and Remix drawing.
 
 Second-pass regressions check pooled transforms against the complete Source basis, tint/alpha
-updates, 2,000 tinted pieces across zero in four consolidated draws, bounded/shared scratch,
+updates, 2,000 tinted pieces across zero in nineteen consolidated draws, bounded/shared scratch,
 zero new vertex vectors on a warmed rebuild, deferred retirement and complete cleanup.
 `skip renderperf` runs moving/settling/settled samples with 2,000 quads in a 50-pane footprint.
 It uses Windows QueryPerformanceCounter through LuaJIT FFI, stops GC during each 240-frame sample
@@ -73,3 +73,10 @@ retain binary replacements, exercising the compatibility path.
 
 `r9_multi` verifies six-child adoption within the original fragment budget, inherited expiry and
 nonblocking motion diagnostics between worker steps.
+
+Parts of a pile (ADR 0520): no upload copies more than 4,000 vertices; a piece that is woken and rests again has one part
+built anew, with the smallest one, while the others keep their meshes; and sixty arrivals of five pieces leave no more than
+twice as many meshes as their vertices fill, and one.
+
+With nothing broken the scenario counts the native calls of 50 frames: none before the first break, after the last piece,
+after a changed setting and after a blast; each of those events reaches the native world in the next tick.

@@ -33,14 +33,14 @@
    "imported": "2026-10-30T11:10:28+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua": {
-   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_30_overlay.lua",
+   "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_30_overlay.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/turbo",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
-    "dirty": true
+    "commit": "1395aad1a313ba8117271bafd0cb023e407c1a4f",
+    "dirty": false
    },
-   "imported": "2026-10-30T11:10:28+00:00"
+   "imported": "2026-12-24T04:05:38+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua": {
    "source": "<repo>\\out\\rj\\import\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage.lua",
@@ -143,9 +143,9 @@
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua": {
-   "size": 189113,
-   "sha256": "b0d75aa4b19259e27aaa3d8504404a51dd8f72b23689d5707280e7d4c607a311",
-   "mtime_ns": 1793358619391165100,
+   "size": 189246,
+   "sha256": "51bb4ac4fccbe4b3a74010a967c8b95c2600b8337753ac955e0d50e87ff55577",
+   "mtime_ns": 1798071004760724400,
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_32_mesh_persistence.lua": {

@@ -57,6 +57,8 @@ elseif scenario == 'normals' then
     local props={}
     mmdhl={Entities=function() return actors end,props={RenderCache={a={materials={{GetName=function() return 'prop' end}}}}}}
     ents={FindByClass=function() return props end}
+    local merged,switch={},nil
+    function GetConVar(name) equal(name,'mmdhl_merged_parts') return switch end
     local fail=false
     RemixConfig={SetConfigVariable=function(key,value)
         equal(key,'rtx.gmod.importedModelSmoothNormalTextures')
@@ -79,5 +81,15 @@ elseif scenario == 'normals' then
     fail=false now=4 tick() equal(#calls,count+1) equal(calls[#calls],'0xb, 0xc')
     actors={} props={} now=5 tick() equal(calls[#calls],'')
     RemixMaterial=nil now=6 tick()
+    -- Merged draws of the Hotloader: parted while the option is on, also when its natives come later or its own switch
+    -- says otherwise; merged again afterwards unless that switch says no; nothing at all while the option stays off.
+    mmdhl.native={} now=7 tick() equal(#merged,0)
+    mmdhl.native={SetMergedParts=function(value) merged[#merged+1]=value end}
+    now=8 tick() equal(#merged,1) equal(merged[1],false)
+    now=9 tick() equal(#merged,2) equal(merged[2],false)
+    on=false callback() tick() equal(#merged,3) equal(merged[3],true)
+    now=10 tick() equal(#merged,3)
+    on=true callback() tick() switch={GetBool=function() return false end} on=false callback() tick() equal(merged[#merged],false)
+    local settled=#merged now=11 tick() equal(#merged,settled)
 else error('unknown scenario') end
 print('PASS '..scenario)

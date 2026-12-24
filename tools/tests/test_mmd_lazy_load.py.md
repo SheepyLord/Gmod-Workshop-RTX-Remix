@@ -32,6 +32,15 @@ From [ADR 0326](../../docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-c
 player hosts no character is made ready ahead, not at the map's start and not while it runs (`server_hosted`; ADR
 0238's queue is gone), and the chosen ones are made ready at once on a dedicated server (`server_dedicated`).
 
+From ADR 0515, briefs instead of whole manifests: `server_briefs` and `client_briefs` (a map's start decodes each
+saved carrier once, the next one none; the same menus; changed, new and removed carriers), `server_old_rig` (a save or
+duplicate that names a carrier no menu lists, `PrimeRig`), `server_index_damaged` (sixteen damaged or lying indexes),
+`client_joining` (a remote client with forty carriers holds sixteen whole ones at most, and those in use),
+`server_missing_carrier` (a save, a duplicate, `SetModel` or a new NPC that names a carrier this computer does not have, or
+no longer has: refused in the words it always was, the entity made for a paste removed, nothing listed, mounted or
+written) and `client_missing_carrier` (a remote client asks the server for it, looks for it once a frame and has it as
+soon as it arrives).
+
 Writes the snippet to a temporary folder in `out/tmp` and removes it. No game or installed data is
 touched. Requires LuaJIT (otherwise one explicit skip). Exit 0 on pass, nonzero on an assertion, a Lua
 error or a timeout.

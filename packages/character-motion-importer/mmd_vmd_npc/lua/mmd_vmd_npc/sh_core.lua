@@ -67,6 +67,20 @@ function M.SetModelFlexWeight(ent,id,value)
  if id>=0 and id<(ent:GetFlexNum() or 0) then ent:SetFlexWeight(id,value) return true end
  return false
 end
+-- The same for many controllers, list = {id, weight, id, weight, ...} with n numbers: what they belong to is asked for once,
+-- not for each (a dance sets its face every tick).
+function M.SetModelFlexWeights(ent,list,n)
+ local base,morphs=ent:GetFlexNum() or 0,nil
+ for at=1,n,2 do
+  local id=list[at]
+  if id<base then if id>=0 then ent:SetFlexWeight(id,list[at+1]) end
+  else
+   morphs=morphs or M.ModelMorphs(ent)
+   local morph=morphs[id-base+1]
+   if morph and (morph.native or -1)<0 then mmdhl.SetMorphWeight(ent,morph.mmd,list[at+1],morphs) end
+  end
+ end
+end
 -- The weight SetModelFlexWeight last gave this controller (a dance's start keeps what it does not drive).
 function M.GetModelFlexWeight(ent,id)
  local morphIndex=overflow(ent,id)
@@ -181,9 +195,48 @@ MMDVMDNPC.CutRatio = 4
 MMDVMDNPC.CutNeighbours = 3
 MMDVMDNPC.PoseCutNW2 = "MMDVMDNPCPoseCut"
 
+-- A built frame in memory: its bones are one list of numbers, {bone, pitch, yaw, roll, x, y, z, bone, ...}, and its flexes
+-- another, {flex, weight, flex, ...}. The file has a list for each bone of each frame: 540,000 tables and 69 MB for a dance
+-- of three and a half minutes, which Lua's collector went through in every cycle (the native loader's ADR 0516).
+-- bonesOnly: for whoever never reads the flexes.
+MMDVMDNPC.FrameBone = 7
+MMDVMDNPC.FrameFlex = 2
+function MMDVMDNPC.FlattenFrame(frame, bonesOnly)
+    if not istable(frame) then return frame end
+    for _, field in ipairs({ "bones", "flexes" }) do
+        local rows, width = frame[field], field == "bones" and 7 or 2
+        if not istable(rows) or istable(rows[1]) or rows[1] == nil then
+            local list, n = {}, 0
+            for _, row in ipairs(istable(rows) and not (bonesOnly and field == "flexes") and rows or {}) do
+                list[n + 1] = tonumber(row[1]) or -1
+                for k = 2, width do list[n + k] = row[k] or 0 end
+                n = n + width
+            end
+            -- (A list grows by doubling; a copy has the room it needs and no more, a quarter less.)
+            frame[field] = n > 0 and n < 4000 and { unpack(list, 1, n) } or list
+        end
+    end
+    return frame
+end
+
 local pelvisCache = setmetatable({}, { __mode = "k" })
 local poseCutCache = setmetatable({}, { __mode = "k" })
 local travelCache = setmetatable({}, { __mode = "k" })
+
+-- Long work of the server that is spread over its ticks: how long a piece of it may go on now, `ratio` times as long as
+-- everything else has taken since the last one, at most `most` seconds, or nil. After a long frame the game makes up for the
+-- ticks it missed, all in the next one: a few milliseconds in each of them made that frame longer still, up to a second and
+-- several in a row, at a dance's start on a busy computer. Every such work asks here and calls WorkDone after each piece.
+do
+    local tick, rest, ended = -1, 0, 0
+    function MMDVMDNPC.WorkSeconds(ratio, most)
+        local now = engine.TickCount()
+        if now ~= tick then tick, rest = now, SysTime() - ended end
+        local seconds = math.min(rest * ratio, most)
+        return seconds >= 0.001 and seconds or nil
+    end
+    function MMDVMDNPC.WorkDone() ended = SysTime() end
+end
 
 -- Pelvis position per built frame ({x, y, z} arrays like built.frames, Source
 -- units in the dancer's start frame): x and y are the dance's horizontal
@@ -191,23 +244,24 @@ local travelCache = setmetatable({}, { __mode = "k" })
 local function built_pelvis(built, pelvisBone)
     local cached = pelvisCache[built]
     if cached and cached.bone == pelvisBone then return cached end
+    -- (On the server a built dance may still be reading its frames, sv_cache.lua; whoever asks needs them all.)
+    if MMDVMDNPC.BuiltLoaders and MMDVMDNPC.BuiltLoaders[built] then MMDVMDNPC.LoadBuiltFrames(built, math.huge) end
 
     local xs, ys, zs, slot = {}, {}, {}, nil
     for index, frame in ipairs(built.frames or {}) do
         local bones = istable(frame) and frame.bones or {}
-        local entry = slot and bones[slot] or nil
-        if not entry or tonumber(entry[1]) ~= pelvisBone then
-            entry = nil
-            for k, candidate in ipairs(bones) do
-                if tonumber(candidate[1]) == pelvisBone then
-                    slot, entry = k, candidate
+        local at = slot and bones[slot] == pelvisBone and slot or nil
+        if not at then
+            for k = 1, #bones, 7 do
+                if bones[k] == pelvisBone then
+                    slot, at = k, k
                     break
                 end
             end
         end
-        xs[index] = tonumber(entry and entry[5]) or 0
-        ys[index] = tonumber(entry and entry[6]) or 0
-        zs[index] = tonumber(entry and entry[7]) or 0
+        xs[index] = at and bones[at + 4] or 0
+        ys[index] = at and bones[at + 5] or 0
+        zs[index] = at and bones[at + 6] or 0
     end
     cached = { bone = pelvisBone, x = xs, y = ys, z = zs }
     pelvisCache[built] = cached

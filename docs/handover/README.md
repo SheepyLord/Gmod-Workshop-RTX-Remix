@@ -24,11 +24,15 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   ours; Windows Defender on the package and its 2,536 unpacked files. **Not seen:** VR, AMD, Intel and 8 GB cards,
   mirrors and portals with the compiled options, a server with several players. **Evidence:** `out/lab` of the round's
   worktree. **The user's verdict** (2026-12-23): "Very good, I like it, you impressed me. Do what ever you need to do,
-  Merge it to main and publish". So it landed on `main` as one commit, the way of the rounds before. **Next:** with the
-  next runtime build the fork's `6317746b2` on `claude/main-0162-next` (a unit test's own fault). A character's pictures
-  in strips are built and switched off (ADR 0517); corrected and compared with what the game loads they are on
-  `claude/turbo-w-load-strips` and need a review and a session with real spawns. The light helpers of large maps that
-  may rest are on `claude/turbo-lights` and the fork's `claude/turbo-lua-rt` (record 0528).
+  Merge it to main and publish". So it landed on `main` as one commit, `30f0299ea`. Published as
+  `0.0.0-dev.20261224061229+e2828c29`, content digest `2978a7e5`, the same as that of the package that was tested and
+  measured; Steam's record: 3,463,453,887 bytes, updated 2026-12-24 06:13 UTC. Before the push, on that commit: 3,520
+  Python tests, 64 CTests, a session on the dev branch (build 27327625) and Windows Defender on the archive and its
+  2,536 unpacked files. **Next:** with the next runtime build the fork's `6317746b2` on `claude/main-0162-next` (a unit
+  test's own fault). A character's pictures in strips are built and switched off (ADR 0517); corrected and compared with
+  what the game loads they are on `claude/turbo-w-load-strips` and need a review and a session with real spawns. The
+  light helpers of large maps that may rest are on `claude/turbo-lights` and the fork's `claude/turbo-lua-rt` (record
+  0528).
 
 - **2026-12-23 · Claude · The fifth upload since the review round**, one commit, `4d4b4bce3`: the user's four points in the entry
   below. Checks: 3,432 Python tests; the natives' `damage` test with 1,213 checks, each of its 55 rules broken once to see it

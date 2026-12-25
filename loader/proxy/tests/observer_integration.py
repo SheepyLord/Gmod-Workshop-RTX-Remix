@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
+from busy_computer import PATIENCE, keep_normal_priority, low_threads  # noqa: E402
 
 kernel = ctypes.WinDLL('kernel32', use_last_error=True)
 kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -281,6 +281,21 @@ def main():
             assert observer, ctypes.get_last_error()
             assert kernel.WaitForSingleObject(observer, 0) == 258  # alive while game is alive
             assert not list((root / 'native-loader/logs').glob('sessions/**/exit-report.json'))
+            if name == 'clean':
+                # A start, the end of a game and an update wait for threads of these two processes, so none may be one that
+                # Windows leaves out while other programs use every processor. The memory worker lowers itself only while it
+                # takes a later sample (telemetry.cpp), which the wait lets pass.
+                commit = root / 'garrysmod/data/native-loader/memory.json'
+                wait_for(lambda: commit.stat().st_size)  # its first sample is done
+                low = {}
+
+                def none_low():
+                    low.update(game=low_threads(process.pid), observer=low_threads(pid))
+                    return not any(low.values())
+                try:
+                    wait_for(none_low, 30)
+                except AssertionError:
+                    raise AssertionError(f'threads below normal priority in a game that runs: {low}') from None
             if log:
                 write(root, 'rtx-remix/logs/remix-dxvk.log', log + '\n')
             if name == 'gpu-marker':

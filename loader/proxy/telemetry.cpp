@@ -7,18 +7,30 @@
 namespace nl::proxy::telemetry {
 namespace {
 struct Context { std::filesystem::path root; bool history; HMODULE module; };
+// Pair a successful priority change with its restoration, including when a sample throws.
+struct SamplePriority {
+  explicit SamplePriority(bool background) noexcept
+      : entered(background && SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) != FALSE) {}
+  ~SamplePriority() {
+    if (entered) SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
+  }
+  const bool entered;
+};
+
 DWORD WINAPI worker(void* pointer) noexcept {
   HMODULE module = nullptr;
   {
     std::unique_ptr<Context> context(static_cast<Context*>(pointer));
     module = context->module;
-    if (!SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN))
-      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    // Keep the first sample and the waits at normal priority. Under heavy load a background thread can
+    // wait minutes for its next time slice and delay shutdown. Only later samples use background mode (ADR 0063).
     try {
       memory::Sampler sampler(context->history);
       const auto token = memory::process_token();
       bool history = context->history;
-      for (;;) {
+      for (bool first = true;; first = false) {
+        if (!first) Sleep(memory::kIntervalMs);
+        const SamplePriority priority(!first);
         const auto sample = sampler.query(history);
         try { memory::write_commit(context->root, sample, token); }
         catch (...) { OutputDebugStringW(L"Native Loader: menu memory snapshot unavailable.\n"); }
@@ -35,7 +47,6 @@ DWORD WINAPI worker(void* pointer) noexcept {
             OutputDebugStringW(L"Native Loader: memory history stopped; existing files were kept.\n");
           }
         }
-        Sleep(memory::kIntervalMs);
       }
     } catch (...) { OutputDebugStringW(L"Native Loader: memory diagnostics worker stopped.\n"); }
   }

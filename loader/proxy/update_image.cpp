@@ -41,7 +41,11 @@ std::string image_version(const fs::Path& root, std::string_view relative, std::
     }
   };
   Mapping mapped{
-      LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)};
+      LoadLibraryExW(fs::long_path(path).c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)};
+  if (!mapped.h) {
+    const DWORD code = GetLastError();
+    throw std::runtime_error("Windows could not open the bootstrap DLL to read its version (error " + std::to_string(code) + ").");
+  }
   const auto id = mapped.h ? FindResourceExW(mapped.h, RT_VERSION, MAKEINTRESOURCEW(VS_VERSION_INFO), 0x409) : nullptr;
   const auto len = id ? SizeofResource(mapped.h, id) : 0;
   auto resource = id ? LockResource(LoadResource(mapped.h, id)) : nullptr;

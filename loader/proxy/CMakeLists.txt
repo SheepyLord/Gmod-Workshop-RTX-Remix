@@ -74,6 +74,9 @@ function(nl_add_proxy target name generated_dir)
   # bootstrap.cpp includes "exports.h": this proxy's.
   target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${generated_dir}")
   target_link_libraries(${target} PRIVATE nl_proxy_common nl_build_options)
+  # Without the linker's own manifest, which asks for nothing here: Windows adds nine characters to the path to look for
+  # it, and then refuses to load the updater's saved copy of this DLL from a path of 251 characters or more.
+  target_link_options(${target} PRIVATE /MANIFEST:NO)
   # C++ switches from nl_build_options do not apply to ml64.exe or rc.exe.
   set_source_files_properties("${generated_dir}/thunks.asm" PROPERTIES COMPILE_OPTIONS "/nologo")
   add_dependencies(${target} nl_check_proxy_exports)
@@ -98,6 +101,7 @@ function(nl_add_forwarder target)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME wsock32)
   target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/generated/wsock32")
   target_link_libraries(${target} PRIVATE nl_build_options)
+  target_link_options(${target} PRIVATE /MANIFEST:NO)  # as nl_add_proxy
   set_source_files_properties(generated/wsock32/thunks.asm PROPERTIES COMPILE_OPTIONS "/nologo")
   add_dependencies(${target} nl_check_proxy_exports)
 endfunction()

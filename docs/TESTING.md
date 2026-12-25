@@ -271,12 +271,12 @@ ones:
   their scripts share one, 120 s. What has a cost of its own is judged by that: processor time in the glass benchmark, a
   plain notification's latency for the worker pool. A call that must not wait is tested with the thing held until it has
   returned (`test_vr.cpp`), not with a stopwatch.
-- **What must run promptly runs at normal priority.** While every processor has normal work Windows gives a thread of lower
-  priority one only every few seconds, or minutes. The loader lowers three of its threads, and a start, the end of a game and
-  its observer wait for them; and a whole test run can be lowered from outside, as a coordinating session did with its other work that night. So the tests that
-  start stand-in games raise both ([busy_computer.py](../loader/proxy/tests/busy_computer.py.md)). A longer limit alone was
-  not enough: a start took 28 s, an observer 87 s
-  ([RESEARCH](RESEARCH.md#what-windows-does-to-tests-beside-other-builds-2026-12-21-claude)).
+- **What must run promptly runs at normal priority.** Under load a startup once took 28 seconds and
+  an observer needed 87 seconds ([measurements](RESEARCH.md#what-windows-does-to-tests-beside-other-builds-2026-12-21-claude)).
+  The [test helper](../loader/proxy/tests/busy_computer.py.md) keeps the test processes at normal priority.
+  The loader keeps its startup evidence work, exit observer, first memory sample and waits at normal priority.
+  Later memory samples use background mode. The observer test checks the game and its observer after the first
+  sample, allowing a later sample time to finish. A failed thread query cannot count as a pass.
 - **A test compares only what is its own**: a repository made for it (`test_publish_workshop.py`), a drive size it gives
   (`test_poc_parity.py`), a process list it gives (`test_leftovers.cpp`).
 - **A virus scanner or the search indexer opens any new file for some milliseconds** and shares everything. Delete scratch
@@ -284,10 +284,10 @@ ones:
   kill test of the deployer starts such a trial again ([deploy_faults.py](../loader/tests/deploy_faults.py.md)).
 - **Scratch stays under `out\tmp` whatever `TEMP` says**: `dir=` in every `tempfile` call, or `tempfile.tempdir` at the top
   of the file. [`tools/check_repo.py`](../tools/check_repo.py.md) refuses a test without it.
-- **Keep the checkout's path short**: `out\worktrees\<short name>` in the main checkout, never a worktree inside a worktree.
-  `nl_tests` passes from a program folder of up to 116 characters (one case's archive reaches Windows' 260 after that),
-  and System32's `rundll32` loads the updater's saved copy of the loader from a path of 250 at most. The programs say
-  so after a failure; `loader_update.py` says it before it starts.
+- **Keep the checkout's path short** under `out\worktrees\<short name>` in the main checkout.
+  One `nl_tests` archive reaches the Windows path limit when the program folder exceeds 116 characters.
+  The updater has a separate [long-path test](../loader/proxy/tests/loader_update.py.md) on both game layouts.
+  It stages the DLLs and starts the saved helper at paths beyond 260 characters.
 
 To see how a test behaves on a busy computer without loading all of it, pin the test and a few busy threads to the same few
 logical processors (`SetProcessAffinityMask`; a child process inherits it).

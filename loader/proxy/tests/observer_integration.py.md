@@ -39,6 +39,8 @@ First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` (win
 `WSAGetLastError` (wsock32). It must exit 0 with no loader files written.
 Exit 0 on success; nonzero on an assertion, timeout or OS error. The time limits end a hang and measure
 nothing, and everything runs at normal priority ([busy_computer.py](busy_computer.py.md)). Run via CTest normally.
+The `clean` case also checks that no thread of the running game or of its observer is below normal priority: a start, the
+end of a game and an update wait for them, for minutes where other programs use every processor.
 
 The main-route synthetic executable can seed an unrelated WER flag before loading its launcher.
 The parent reads the held process's flags to check an enabled start, disabled configuration

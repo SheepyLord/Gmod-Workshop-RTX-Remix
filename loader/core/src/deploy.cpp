@@ -104,8 +104,10 @@ void sort_dirs(std::vector<std::string>& dirs) {
   std::sort(dirs.begin(), dirs.end(), [](const std::string& a, const std::string& b) { return fold(a) < fold(b); });
 }
 
-// An exclusive handle on native-loader\lock: one deployer per game folder at a time. Windows closes
-// the handle when the process ends, however it ends.
+// The deployer's handle on native-loader\lock: one deployer per game folder at a time. Each asks to write and shares
+// reading only, so two refuse each other whichever comes first, a loader up to 1.1.0 included, which shares nothing; a
+// program that only reads the file (a virus scanner, in the moment after the last deployment closed it) is none.
+// Windows closes the handle when the process ends, however it ends.
 class Lock {
  public:
   Lock() = default;
@@ -114,7 +116,7 @@ class Lock {
   Lock& operator=(const Lock&) = delete;
 
   bool acquire(const Path& file) {
-    handle_ = CreateFileW(fs::long_path(file).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+    handle_ = CreateFileW(fs::long_path(file).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
                           FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle_ != INVALID_HANDLE_VALUE) return true;
     error_ = GetLastError();

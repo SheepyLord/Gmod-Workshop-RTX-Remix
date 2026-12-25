@@ -216,7 +216,8 @@ Refusal observe(std::wstring_view command) {
   Handle original_log{pin_start_log(root)};
   if (!SetEvent(ready.value)) return kReadyEvent;
   CloseHandle(ready.value); ready.value = nullptr;
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+  // While the game runs this process only waits. Its work comes after the game, whose files it keeps in use until then: at
+  // normal priority, or it takes minutes beside other programs' work, and the next start or an update waits for it.
   if (WaitForSingleObject(game.value, INFINITE) != WAIT_OBJECT_0) return kBound;
   DWORD code = 0;
   if (!GetExitCodeProcess(game.value, &code)) return kBound;

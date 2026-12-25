@@ -39,24 +39,6 @@ std::string read(const fs::path& path) {
   return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
 }
 
-// Waits for a stand-in game, two minutes at most: a hang, never a measure. The loader lowers some of its threads, and a
-// start waits for those, beside other programs' work for seconds or minutes: they get the game's own priority, which is
-// normal whatever this program's is (busy_computer.py).
-bool ended(HANDLE process) {
-  using NextThread = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
-  const auto next = reinterpret_cast<NextThread>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread"));
-  for (unsigned i = 0; next && i < 2400; ++i) {
-    for (HANDLE thread = nullptr, following = nullptr;; thread = following) {
-      const auto none_left = next(process, thread, THREAD_QUERY_INFORMATION | THREAD_SET_INFORMATION, 0, 0, &following);
-      if (thread) CloseHandle(thread);
-      if (none_left) break;
-      if (GetThreadPriority(following) < 0) SetThreadPriority(following, THREAD_PRIORITY_NORMAL);
-    }
-    if (WaitForSingleObject(process, 50) == WAIT_OBJECT_0) return true;
-  }
-  return false;
-}
-
 // The x86-64 branch's game is <root>\bin\win64\gmod.exe; the main branches' is <root>\gmod_win64.exe. Both start
 // through bin\win64\launcher.dll (ADR 0308).
 struct MainLayout { const char* launcher = NL_MAIN_LAUNCHER_PATH; };
@@ -136,7 +118,7 @@ struct TempGame {
                            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | NORMAL_PRIORITY_CLASS, block.data(), root.c_str(),
                            &startup, &process));
     CloseHandle(process.hThread);
-    const bool done = ended(process.hProcess);
+    const bool done = WaitForSingleObject(process.hProcess, 120000) == WAIT_OBJECT_0;  // a hang, never a measure
     if (!done) TerminateProcess(process.hProcess, 99);
     DWORD exit_code{};
     const bool got_exit_code = GetExitCodeProcess(process.hProcess, &exit_code) != FALSE;

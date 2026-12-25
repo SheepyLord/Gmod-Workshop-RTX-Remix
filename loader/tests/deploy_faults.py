@@ -274,8 +274,7 @@ def deploy(host, game):
 
 def recover_beside_a_scanner(host, scratch, before, command, find):
     """Kills `command` before the first change at which `find` names something that a recovery deletes, and recovers while
-    another program has it open. That recovery must succeed and show that something stays, and the run after the program
-    let go must finish the job, as the report promises."""
+    another program has it open. That one recovery must finish the job: a deleted name goes although the file is open."""
     done, work = scratch / 'after', scratch / 'work'
     replicas = (scratch.parent / 'game', before, done, work)
     report, new_state = finished(host, command, before, done, replicas)
@@ -292,12 +291,9 @@ def recover_beside_a_scanner(host, scratch, before, command, find):
         check(False, f'{command}: no change leaves what {find.__name__} looks for')
     name = target.relative_to(work).as_posix()
     with scanned(target):
-        code, report, err = host.run('recover', work)
-        check(code == 0, f'recovery beside a program that has {name} open failed ({code}): {report} {err}')
-        check(disturbed(report, err), f'recovery beside a program that has {name} open did not show it: {report}')
-    problem, _ = recover_once(host, work, states, counters, replicas)
-    check(not problem, f'{command} killed before change {n}, {name} open during the first recovery: {problem}')
-    print(f'ok  {command} killed before change {n}, {name} open during the recovery: the next run finishes it', flush=True)
+        problem, _ = recover_once(host, work, states, counters, replicas)
+    check(not problem, f'{command} killed before change {n}, {name} open during the recovery: {problem}')
+    print(f'ok  {command} killed before change {n}, {name} open during the recovery', flush=True)
 
 
 def staged_file(root):

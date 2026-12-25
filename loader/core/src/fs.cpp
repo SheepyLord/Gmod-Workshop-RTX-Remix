@@ -570,6 +570,12 @@ void FileSystem::erase(StableFile& file, Parents& parents, bool disposable) {
       fail("cannot unlink read-only staging name", file.path_, GetLastError());
     return;
   }
+  // The name goes at once, although another program (a virus scanner, the search indexer) has the file open. The classic
+  // way keeps it until that program lets go, and its folder with it. A loaded DLL is refused in both.
+  FILE_DISPOSITION_INFO_EX at_once{FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS |
+                                   FILE_DISPOSITION_FLAG_FORCE_IMAGE_SECTION_CHECK};
+  if (SetFileInformationByHandle(file.handle_, FileDispositionInfoEx, &at_once, sizeof(at_once))) return;
+  // Refused, or a file system or a Wine that does not know it: the classic way decides, and names the error.
   FILE_DISPOSITION_INFO info{TRUE};
   if (!SetFileInformationByHandle(file.handle_, FileDispositionInfo, &info, sizeof(info)))
     fail("cannot delete verified file", file.path_, GetLastError());

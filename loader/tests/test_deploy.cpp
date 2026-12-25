@@ -1565,18 +1565,27 @@ TEST_CASE("deploy: a dry run reports the changes and makes none") {
   CHECK(!g.has("native-loader/lock"));
 }
 
-TEST_CASE("deploy: refused while another deployment holds the lock, and with an invalid journal") {
+TEST_CASE("deploy: refused while another deployment holds the lock, not while a program reads it, and with an invalid journal") {
   Game g("deploy_refused");
   version_1(g);
-  {
-    const HANDLE lock = CreateFileW((g.root / "native-loader" / "lock").c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  const auto beside = [&](DWORD access, DWORD share) {
+    const HANDLE lock = CreateFileW((g.root / "native-loader" / "lock").c_str(), access, share, nullptr, OPEN_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
     REQUIRE(lock != INVALID_HANDLE_VALUE);
     const auto r = apply_at(g.root);
     CloseHandle(lock);
+    return r;
+  };
+  // A loader up to 1.1.0 shares nothing, one of this version reading.
+  for (const DWORD share : {DWORD{0}, DWORD{FILE_SHARE_READ}}) {
+    const auto r = beside(GENERIC_READ | GENERIC_WRITE, share);
     CHECK(r.outcome == "refused");
     CHECK(r.error.find("another deployment") != std::string::npos);
   }
+  // A virus scanner reads the file in the moment after the last deployment closed it.
+  CHECK(beside(GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).outcome == "deployed");
+  CHECK(g.has(kModDir + "mod.usda"));
+  REQUIRE(nl::deploy::uninstall(g.root).outcome == "removed");
   write_file(g.root / "native-loader" / "state.json", "{\"schema\": 1}");
   CHECK_THROWS_AS(apply_at(g.root), nl::journal::Error);
   CHECK(!g.has(kModDir + "mod.usda"));

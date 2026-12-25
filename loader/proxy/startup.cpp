@@ -323,6 +323,7 @@ void failed_startup(StartupContext& context, const char* message, DWORD error) n
       activation.environment_set.clear();
       activation.arguments_added.clear();
       activation.vulkan_path.clear();
+      activation.reshade.rolled_back();
       activation.elapsed_ms = context.runtime.elapsed_ms();
     }
     context.report.errors.emplace_back(message);
@@ -413,8 +414,9 @@ void startup_cxx(StartupContext& context) noexcept {
         const auto root = context.root;
         const auto start = evidence::now_filetime();
         const auto process = context.report.process_id;
+        // At normal priority: the start waits for it below and again before the engine's entry point, and while other
+        // programs use every processor Windows gives a lower thread one only every few seconds.
         context.evidence_worker = std::async(std::launch::async, [root, start, process, ready] {
-          SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
           return evidence::collect(root, start, process, [ready] { ready->set_value(); });
         });
         context.evidence_log_ready = std::move(signal);
@@ -488,7 +490,8 @@ void startup_cxx(StartupContext& context) noexcept {
         // ReShade (ADR 0028) is decided for RTX sessions only; a problem reading for it costs ReShade.
         auto& shade = context.report.activation.reshade;
         try {
-          shade.plan = reshade::plan(generation, context.prepared.config, reshade::probe(context.root, generation));
+          const auto folder = in_folder(g_bootstrap.exe, g_bootstrap.root) ? reshade::GameFolder::root : reshade::GameFolder::win64;
+          shade.plan = reshade::plan(generation, context.prepared.config, reshade::probe(context.root, generation, folder));
         } catch (const std::exception& error) {
           shade.plan.reason = std::string("ReShade not checked: ") + error.what();
         }

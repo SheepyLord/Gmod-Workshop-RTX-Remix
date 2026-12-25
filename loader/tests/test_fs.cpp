@@ -110,6 +110,43 @@ TEST_CASE("fs: paths longer than MAX_PATH work") {
   nl::test::remove_scratch(dir);
 }
 
+TEST_CASE("fs: an erased name is gone at once while another program has the file open; a loaded DLL stays") {
+  const auto dir = nl::test::scratch_dir("fs_erase_open");
+  const auto erase = [&](const sfs::path& path, nl::fs::StableFile::Access access) {
+    nl::fs::Parents pins(dir);
+    nl::fs::StableFile entry(path, access);
+    nl::fs::win32().erase(entry, pins);
+  };
+  const auto folder = dir / "payload", file = folder / "rtx.conf";
+  write(file, "payload");
+  // As a virus scanner or the search indexer has a new file open: to read, sharing everything.
+  const HANDLE scanner = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(scanner != INVALID_HANDLE_VALUE);
+  erase(file, nl::fs::StableFile::Access::mutate);
+  CHECK(!nl::fs::stat(file).exists);
+  CHECK(nl::fs::empty_directory(folder));
+  erase(folder, nl::fs::StableFile::Access::directory);
+  CHECK(!nl::fs::stat(folder).exists);
+  CloseHandle(scanner);
+  // Payload files have several names (ADR 0312): a DLL that a game has loaded keeps each of them.
+  wchar_t system[MAX_PATH]{};
+  REQUIRE(GetSystemDirectoryW(system, MAX_PATH));
+  const auto dll = dir / "loaded.dll", second = dir / "second.dll";
+  sfs::copy_file(sfs::path(system) / "version.dll", dll);
+  REQUIRE(CreateHardLinkW(second.c_str(), dll.c_str(), nullptr));
+  const HMODULE loaded = LoadLibraryExW(dll.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+  REQUIRE(loaded);
+  for (const auto& name : {dll, second}) {
+    CHECK_THROWS_AS(erase(name, nl::fs::StableFile::Access::mutate), nl::fs::Error);
+    CHECK(nl::fs::stat(name).exists);
+  }
+  FreeLibrary(loaded);
+  erase(second, nl::fs::StableFile::Access::mutate);
+  CHECK(!nl::fs::stat(second).exists && nl::fs::stat(dll).exists);
+  nl::test::remove_scratch(dir);
+}
+
 TEST_CASE("fs: Counting counts every change, and its hook can make one fail") {
   const auto dir = nl::test::scratch_dir("fs_counting");
   std::uint64_t fail_at = 0;

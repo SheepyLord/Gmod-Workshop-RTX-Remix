@@ -40,12 +40,11 @@ must perform at least five operations, and is killed before every operation that
 ## Another program with a file open
 
 A virus scanner or the search indexer opens new files, for some milliseconds, and shares everything. The loader
-deletes files the way Windows always did: the name of a deleted file stays until the last program has closed it, and
-its folder cannot go before it. The deployer then leaves the rest to the next run and mostly says so in its report.
+deletes a file so that its name goes at once all the same. Where Windows cannot (another file system than NTFS), or for a
+program that shares less, the deployer leaves the rest to the next run and mostly says so in its report.
 
 - **Three scenarios do this on purpose.** After a kill, the test itself holds a staged file, a staged folder or a file
-  of a retired runtime open while `recover` runs. That run must succeed and show that something stays; the next one,
-  with the file closed again, must leave exactly the old or the new state.
+  of a retired runtime open while `recover` runs. That one run must leave exactly the old or the new state.
 - **Everywhere else it says nothing about the deployer**, so a trial that met it starts again from a fresh copy, for up
   to 60 s at one change, and prints a line. The host shows it: Windows error 5, 32 or 145 in the report or its notes, a
   deleted name that is still there when the deployer goes on (`still_listed`), or, where the deployer stays silent, a

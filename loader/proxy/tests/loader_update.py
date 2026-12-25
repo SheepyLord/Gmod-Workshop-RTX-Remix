@@ -582,6 +582,18 @@ def scenario(args, folder, case):
                 dll = root / 'bin/win64' / (name + '.dll')
                 wait(lambda: not users(dll), 'every process to let go of ' + dll.name)
             assert helper_running() and phase() == 'pending'
+            # One look at the files that Windows refuses for another reason than a program that has them open (here: to write
+            # to a read-only file) is no end either. The helper says so once, and looks again.
+            dll = root / 'bin/win64/winmm.dll'
+            original_mode = dll.stat().st_mode
+            dll.chmod(0o444)
+            try:
+                wait(lambda: 'Windows could not lock the update file.' in log_text(), 'the helper to be refused')
+                time.sleep(1.5)  # three more looks
+            finally:
+                dll.chmod(original_mode)
+            assert helper_running() and phase() == 'pending', log_text()
+            assert log_text().count('Windows could not lock the update file.') == 1, log_text()
             K.CloseHandle(lock)
             lock = INVALID
         if case in ('kill', 'revoked'):
@@ -772,13 +784,11 @@ def main():
              'busy', 'image', 'repair', 'manual', 'junction', 'pkg', 'pkg-both', 'pkg-tampered-record',
              'pkg-tampered-file', 'pkg-older', 'pkg-current', 'pkg-untrusted', 'pkg-expired', 'pkg-github-newer',
              'pkg-github-disabled', 'pkg-github-revoked', 'pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back',
-             'pkg-changed-file', 'pkg-withheld', 'pkg-auto', 'pkg-auto-withdraw')
-    # Folder names of one short length: which scenarios fit Windows' path limits must not depend on their names. System32's
-    # rundll32 does not start a saved helper whose path has 251 characters or more (docs/RESEARCH.md).
+             'pkg-changed-file', 'pkg-withheld', 'pkg-auto', 'pkg-auto-withdraw', 'long-path')
+    # Folder names of one short length: which scenarios meet Windows' path limits must not depend on their names. The
+    # scenario 'long-path' does it on purpose: its saved helper and its staged files lie beyond 260 characters.
     helper = base / '00/steamapps/common/Synthetic Game/native-loader/updates' / ('helper-' + 64 * '0' + '.dll')
-    assert len(str(helper)) <= 250, ('The path of this checkout is too long for the update tests: %s has %d characters, and '
-                                     'rundll32 loads the loader from 250 at most. Run them from a shorter one, such as '
-                                     'out\\worktrees\\<short name> in the main checkout.' % (helper, len(str(helper))))
+    long_name = 'x' * max(0, 270 - len(str(helper)))
     left = {}  # finished scenarios whose folder could not be deleted yet, and why
 
     def delete(folder):
@@ -789,7 +799,7 @@ def main():
             left[folder] = e
 
     for number, case in enumerate(args.cases.split(',') if args.cases else cases):
-        folder = base / f'{number:02}'
+        folder = base / (f'{number:02}' + (long_name if case == 'long-path' else ''))
         try:
             scenario(args, folder, case)
         except Exception:

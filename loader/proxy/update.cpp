@@ -572,16 +572,17 @@ void run_helper(bool repair) noexcept {
     // Names the copy that runs: the saved helper of the loader that approved the update (I2).
     log(root, "The update helper " + fs::utf8(module().filename()).substr(7, 64) + " is running.");
     const auto end = GetTickCount64() + 12ULL * 60 * 60 * 1000;
+    std::string told;
     while (GetTickCount64() < end) {
-      if (released(root)) {
-        try {
-          if ((repair ? repair_step(root, disk) : update_step(root, disk)) == Step::done) {
-            log(root, "The update helper has finished.");
-            return;
-          }
-        } catch (const fs::Error& e) {
-          log(root, e.what());  // a file busy for a moment: try again on the next round
+      try {
+        if (released(root) && (repair ? repair_step(root, disk) : update_step(root, disk)) == Step::done) {
+          log(root, "The update helper has finished.");
+          return;
         }
+      } catch (const fs::Error& e) {
+        const std::string problem = e.what();  // a file busy or out of reach for a moment: try again on the next round
+        if (problem != told) log(root, problem);  // once, not twice a second for twelve hours
+        told = problem;
       }
       Sleep(500);
     }

@@ -1,5 +1,20 @@
 # Research notes
 
+## Loader 1.1.1 checks (2026-12-25)
+
+- The first-boot [settings probe](../loader/core/src/reshade.cpp) now checks the game-root INI when
+  the executable is in that folder. Preserving an existing RTX profile skips migration, so that check
+  must itself stop preparation when a file is unreadable. A file with an explicit BasePath followed
+  by more than one MiB of data reproduced the risk. See [the tests](../loader/tests/test_reshade.cpp).
+- In the [module watcher](../loader/proxy/modules.cpp), a second publication may change the UTC
+  timestamp without changing the mapping. In a blocked-write test, wait for the writer barrier
+  before sampling the file that must remain unchanged after rollback. The [test](../loader/proxy/tests/test_recipe_watcher.cpp)
+  passed eight consecutive repetitions after that adjustment.
+- The tagged loader job used to check out pointers for all package files. On a local simulation,
+  two tests tried to decode tag texture pointers as XZ content. Fetching the compressed VTFs under
+  just two folders restored all content checks. See [ADR 0594](decisions/0594-loader-test-texture-inputs.md)
+  and the [release report](handover/loader-111-report.md).
+
 ## ReShade and the Home key (2026-12-25)
 
 - [Issue 57](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/57) follows

@@ -132,3 +132,8 @@ the native button, the deadline and the process WER flag interface.
 `auto_update_probe.cpp` (`--auto-update`, `--auto-withdraw`) runs the RTX client module's automatic consent in the synthetic host: `loader/client/update_consent.cpp` built as `nl_client_update_test` with the test seams, the hosts taking the test key (`nl_test_keys`) as the test proxies do ([ADR 0394](../../../docs/decisions/0394-loader-updates-install-by-default.md)). `loader_update.py`'s `pkg-auto` has it approve the update the RTX package delivers and follows the swap, the trial and the commit; `pkg-auto-withdraw` withdraws the approval from a later start and nothing is replaced.
 
 `update_probe.cpp` requests the native review in the synthetic host, checks the signer and files, and presses the real dialog controls (install, withdraw, try again). `loader_update.py` exercises staging, exit, restart, rollback, repair, withdrawal, a start racing the helper's game lock, a swap refused by a mapped DLL, retirement of a finished journal under a hand-installed pair and a library reached through a junction on both routes with signed local fixtures, synchronised with the helper's exit. CTest registers `nl_loader_update_bin` and `nl_loader_update_main`.
+
+For loader 1.1.1, `activation_probe.cpp` observes the host's effective ReShade and Vulkan variables.
+`test_recipe_watcher.cpp` checks the selected DLL path, a different DLL of the same name, a mapping
+that predates registration, unload and reload, rollback during a pending write, and no allocations
+in the notification callback. See [ADR 0592](../../../docs/decisions/0592-reshade-startup-and-layer-observation.md).

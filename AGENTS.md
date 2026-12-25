@@ -12,12 +12,11 @@ as `rtx-remix\mods`) and loads the Remix runtime before the engine creates its D
 How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Components: [docs/COMPONENTS.md](docs/COMPONENTS.md).
 This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
-## Status (2026-12-24)
+## Status (2026-12-25)
 
 - **Ships:** loader 1.1.0 (GMod's default, prerelease, dev and x86-64 branches) and the RTX package, Workshop item
   3829070317, which follows `main`.
-- **In progress:** for the next loader, ReShade beside the game (ADR 0424). R2, field parity with the classic install,
-  closed on 2026-12-21 (ADR 0447).
+- **In progress:** loader 1.1.1, ReShade and five stability fixes (ADRs 0592–0594). Release pending.
 - **Shipped off, not announced** (keep out of the changelog, the README and the Workshop page until the user decides):
   physical fingers (ADR 0419). The Dynamic Active Ragdoll is on by default and announced (ADR 0578).
 - **Not in git:** the recordings of the part `sounds`, until the user decides (ADR 0538). A checkout that builds the

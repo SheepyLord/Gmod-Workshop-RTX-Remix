@@ -289,21 +289,23 @@ RTX content from other Workshop items
 ReShade
 -------
 
-- RTX Remix draws through Vulkan, so a ReShade installed for Direct3D 9 (bin\win64\d3d9.dll) has
-  nothing to work on with RTX. It never loads into an RTX session, and the loader never changes
-  its files: without RTX it works exactly as before.
-- The RTX package brings ReShade 6.8.0 (by crosire, BSD 3-clause) for RTX sessions instead. If
-  ReShade is set up for the game (bin\win64\ReShade.ini), the first RTX session copies its settings
-  and presets into native-loader\reshade, and RTX sessions use those copies from then on. Your own
-  ReShade.ini and presets stay as they are, so turning RTX off or removing the package needs no
-  restoring.
-- Home opens ReShade's overlay in an RTX session, as usual.
+- Press Home or your chosen shortcut to open the overlay. The RTX package supplies ReShade
+  6.8.0 by crosire (BSD 3-clause) as a Vulkan layer. Your standalone setup stays in place.
+- Loader 1.1.1 looks for bin\win64\ReShade.ini on first launch. If the game starts from
+  gmod_win64.exe in the game folder, it also checks beside that executable. If both have
+  settings, bin\win64 takes priority. An explicit [INSTALL] BasePath can prevent the loader
+  from isolating your settings, so it leaves ReShade off in that case.
+- RTX sessions keep their own copy in native-loader\reshade. Changes to that copy survive
+  updates. If Home does nothing, check KeyOverlay under [INPUT] in that copy's ReShade.ini.
+  Run nativeloader_status in the game console. "requested" means the loader asked Vulkan
+  to load the layer. Check native-loader\reshade\ReShade.log for this launch.
 - ReShade costs some frame rate. Measured on an RTX 5090: nothing measurable at 1280 x 720; at
   3840 x 2160 a light effect cost about 0.9 ms a frame (7 %) and a heavy full-screen blur 2.8 ms.
   With "auto", the default, it is on only where ReShade is set up for the game. Setting
   "remix": { "reshade": "off" } in config.json turns it off; "on" turns it on for a game without a
   ReShade of its own.
-- To take your Direct3D 9 settings over again, delete native-loader\reshade\ReShade.ini.
+- To import your game settings again, close the game and move the native-loader\reshade
+  folder to a backup outside the game. The next launch can then make a fresh copy.
 
 Updating
 --------

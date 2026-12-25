@@ -6,6 +6,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0594](0594-loader-test-texture-inputs.md) | Fetch only the VTF tags required by the loader tests in Actions | Accepted 2026-12-25 |
+| [0593](0593-loader-stability-under-load.md) | Handle concurrent readers, long update paths and busy machines | Accepted 2026-12-25 |
+| [0592](0592-reshade-startup-and-layer-observation.md) | Use ReShade at first launch and report which layer was loaded | Accepted 2026-12-25 |
 | [0359](0359-keep-reviewed-hook-priorities-and-bound-model-textures.md) | The filtered view keeps the reviewed Srlion hook library's five priority tables by identity, and the RTX fixes' model material reader checks a `.mdl` file's extents before it reads; package only | Accepted 2026-12-06 |
 | [0358](0358-reviewed-packed-lua-startup.md) | One exact reviewed packed-Lua (GluaPack) startup and its hook library run before the filtered view exists; later packed server code compiles into the view; anything else that early disconnects; package only | Accepted 2026-12-06 |
 | [0357](0357-remote-spawn-menu-survives-late-addon-resets.md) | Refresh the remote RTX tab through late field add-on menu resets | Accepted for package field follow-up 2026-12-06 |

@@ -50,7 +50,7 @@ delete the loader's two files.
 - Realistic glass, water and blood decals. 
 - Add-ons that use particles and decals, such as Physics Blood, render correctly.
 - Multiplayer works natively, including on servers that set `sv_allowcslua 0`, without `-insecure`. RTX-Remix will still work.
-- ReShade in RTX sessions will work along side Remix if you had ReShade installed, with minor performance loss.
+- RTX sessions can use your ReShade effects and presets. The performance cost depends on the effects you enable.
 - Upscaling and frame generation support.
 - Imported characters (Model Hotloader) fall and come to rest like real bodies, and shots tear holes in their clothing. You can turn either off.
 - Imported characters are alive: they breathe, look at you, feel what happens to them, use their hands and have a voice
@@ -171,7 +171,7 @@ The player guide has more, such as display scaling and logs: [README-native-load
   console.
 - Press **Alt+X** for RTX Remix's own menu. Settings that you save there win over the package's
   defaults.
-- If you use ReShade, press **Home** for its overlay.
+- Press **Home** or your configured ReShade shortcut to open its overlay.
 - With RTX on, the game runs as a borderless window that covers your main screen, because exclusive
   fullscreen crashes the RTX Remix runtime. For another size, add `-w <width> -h <height>` to the
   game's launch options.
@@ -270,7 +270,7 @@ out completely, set `"remix": { "enabled": false }` in `native-loader\config.jso
 | RTX does not start and there is no `native-loader\logs` folder | The loader never ran. Check that `winmm.dll` and `wsock32.dll` are both in `bin\win64`, not in the main game folder, and that you start the 64-bit game. On Linux, check the [launch options](#linux-proton) too: both names must be in them. |
 | Low frame rate, stutter, or the card runs out of video memory | Set a lower performance tier in `config.json`, lower the resolution, or try frame generation. The guide's *Performance and memory* page covers 8 GB cards and PCs with 16 GB of RAM. |
 | The window says "Not Responding" while a big map loads | The game is still working. Mounting hundreds of add-ons or loading a large map can take minutes. Since loader 0.12.1, Windows no longer marks the window during these loads. |
-| My ReShade presets don't appear with RTX | RTX Remix draws through Vulkan, so a Direct3D 9 ReShade has nothing to work on. The package brings its own ReShade for RTX sessions and copies your settings on the first RTX start. Press **Home** to open it. |
+| My ReShade presets don't appear with RTX | RTX uses the package’s Vulkan layer and keeps its own settings in `native-loader\reshade`. Loader 1.1.1 checks `bin\win64\ReShade.ini` and, for a game launched from the root, `ReShade.ini` beside the executable. On 1.1.0, launch again after reaching the main menu if the file is only in the root. Check `KeyOverlay` in the RTX copy and run `nativeloader_status` in the console. |
 | A package from the Workshop doesn't load | Content packages (Remix mods and Lua add-ons) load from any item that you subscribed to. Since loader 0.14.0 they never load from an item that only a server made the game download. A package that contains native code is skipped until you add its Workshop ID to `"allow"`. Only do that for authors you trust. |
 
 **Reporting a problem:** open a

@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · Loader 1.1.1 candidate** on `codex/issue57-reshade`, from `e2dabe5b5`.
+  The player approved the two ReShade fixes plus all five reviewed startup and update fixes,
+  conditional on testing. The [release report](loader-111-report.md) records checks and remaining
+  release steps. [The reply](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/57#issuecomment-8076433115)
+  is on issue 57. Keep the issue open and leave the signed 1.1.0 offer in place pending a new release.
+
 - **2026-12-25 · Codex · ReShade Home key, issue 57**, local `codex/issue57-reshade` from `e2dabe5b5`.
   The [investigation](issue57-reshade-report.md) reproduced the root-only first-start gap and a false
   active status with a Vulkan path override. The working Direct3D 9 install and both RTX packages

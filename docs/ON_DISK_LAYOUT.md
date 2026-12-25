@@ -114,7 +114,7 @@ GarrysMod\
 │  │                                         two D3D9 budgets for the runtime (ADR 0101)
 │  ├─ reshade\                             loader 0.5.0: ReShade's base folder in RTX sessions (ADR 0028):
 │  │                                         ReShade.ini, presets, ReShade.log; made once from
-│  │                                         bin\win64\ReShade.ini, then the user's (never journaled)
+│  │                                         the bin or root INI, then the user's (never journaled)
 │  └─ logs\loader.log                      start-up step log (rotated)
 ├─ rtx-remix\mods\<mod>\...                root files from packages (journaled)
 ├─ rtx.conf, dxvk.conf, user.conf          the user's own Remix configs (top layers; never overwritten)
@@ -178,7 +178,7 @@ Implemented by `nl::config` (`loader/core/src/config.cpp`). Check what the loade
 | `allow.dev_folders` | `[]` | unpacked package folders (with `native/manifest.json`), relative or absolute |
 | `allow.subscribed_content` | `true` | content-only packages from every subscribed Workshop item, without listing them ([ADR 0027](decisions/0027-content-packages-from-any-subscription.md)); `false` turns that off |
 | `remix.enabled` | `true` | `false`: runtime packages stay planned but no runtime is loaded (vanilla rendering) |
-| `remix.reshade` | `"auto"` | the RTX package's ReShade in RTX sessions ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md)): `"auto"` when the game has a ReShade (`bin\win64\ReShade.ini`) or `native-loader\reshade\ReShade.ini` exists, `"on"` always, `"off"` never |
+| `remix.reshade` | `"auto"` | Use the RTX copy first. Otherwise check `bin\win64\ReShade.ini` and, for a root executable, the INI beside it. `"on"` can start fresh. `"off"` disables the layer. A conflicting `[INSTALL] BasePath` or unreadable profile leaves the layer off. [ADR 0592](decisions/0592-reshade-startup-and-layer-observation.md) |
 | `patch_sets.require_insecure` | `true` | general in-memory patch sets (M5) only with `-insecure`; the exact RTX rendering exception below is separate |
 | `patch_sets.allow_rtx_render_patches` | `true` | loader 0.9.0: allow only the seven fingerprinted rendering recipes owned by `gmod-rtx-remix` without `-insecure`; `false` disables this exception, and from loader 0.10.1 RTX then starts only where the general gate lets the recipes apply ([ADR 0056](decisions/0056-guard-and-startup-fallbacks.md)) |
 | `workshop.account` | `"auto"` | loader 1.0.4 ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)): `"auto"` the signed-in account's list decides when it can be read, else 0.16.0's shared Workshop record for that start; `"required"` the list decides, and when it cannot be read no Workshop package is activated, installed, updated or removed that start; `"off"` 0.16.0's shared record, the account never read |
@@ -331,7 +331,7 @@ without RTX deletes a marker no process holds (left by a power loss), and so doe
 | `activation.windows_error`, `missing_system_dependencies` | Win32/SEH code and missing System32 redistributable/Vulkan DLL names when preload fails |
 | `activation.gpu_vendors`, `non_nvidia` | Loader 0.5.0, ADR 0030: the hardware graphics adapters' PCI vendor ids (DXGI; empty when not read or RTX is off), and whether none is NVIDIA, so `native-loader/remix/non-nvidia.conf` is in `layers.dxvk` |
 | `activation.preloaded` | Loader 0.5.0, ADR 0030: absolute paths of the runtime's late bare-name DLLs (`amd_fidelityfx_vk.dll`, `cudart64_*`, `nvrtc64_*`, `nvrtc-builtins64_*`) loaded right after it; one that failed is a `session.notes` entry instead |
-| `activation.reshade` | Loader 0.5.0, ADR 0028: `outcome` (`active`, `off`, `failed`: the session runs without ReShade), `reason`, `package`, `layer`, `layer_manifest`, `folder`, `settings` (`kept`, `migrated`, `fresh`), `presets` copied this start, `environment` set for the layer, `notes` |
+| `activation.reshade` | Loader 1.1.1 reports `requested`, `off` or `failed`. Older versions used `active` for a request. Also includes `reason`, `package`, `layer`, `layer_manifest`, `folder`, `settings` (`kept`, `migrated`, `fresh`), `presets`, `environment` (only the loader additions) and `notes`. For the later DLL observation see `session.json` below. |
 | `activation.rolled_back`, `elapsed_ms` | Whether applied settings were undone, and activation duration |
 | `errors` | Startup errors, JSON-escaped strings; empty on ordinary success/inactivity |
 
@@ -355,6 +355,8 @@ stopped, else `unavailable (<why>)`. The `capabilities` array is in `status.json
 
   ```text
   {"schema": 1, "utc": "<time written>", "process_id": ...,
+   "session_token": "<startup token>" (when ReShade is requested),
+   "reshade": {"layer_dll_seen": true|false, "layer_dll_mapped": true|false} (when observed by a watcher),
    "render_recipes": null | {"sequence", "key"},
    "render_recipe_not_applicable": [{"module", "label", "condition", "reason"}],
    "patches": [{"module", "name", "result", "reason", "observations",
@@ -367,6 +369,13 @@ stopped, else `unavailable (<why>)`. The `capabilities` array is in `status.json
    "notes": [...], "hooked_modules": N}
   ```
 
+  - Loader 1.1.1 includes the optional ReShade observation in sessions with a watcher when the
+    loader requests the layer. Compare the PID and session token to `status.json`. Both booleans
+    start false. `layer_dll_seen` remains true after a matching load, while `layer_dll_mapped`
+    follows later loads and unloads. These record the packaged path only. Even a matching DLL
+    can fail initialization. The console suppresses stale or inconsistent observations, including
+    a report already more than 15 minutes old when a client starts. The files remain available
+    in that case. See [ADR 0592](decisions/0592-reshade-startup-and-layer-observation.md).
   - The shape of `patches` changed with the signed render recipes
     ([ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)); loader 0.16.0 and earlier wrote
     one row per application (`module`, `name`, `result` `applied` or `skipped`, `reason`) and no

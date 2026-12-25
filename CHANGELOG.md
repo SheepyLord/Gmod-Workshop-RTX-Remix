@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Loader 1.1.1 (2026-12-25)
+
+- **Open ReShade on the first RTX launch.** The loader can read settings beside the game executable
+  and in `bin\win64`. It keeps your existing RTX settings and preserves your Vulkan layer search paths.
+  The loader records whether the game loaded the requested ReShade DLL.
+- **Start and exit more reliably on a busy computer.** A scanner reading the deployment lock can
+  share it with the loader. On supported file systems, cleanup can finish even while a scanner reads
+  an old file. Startup and shutdown work runs at normal priority.
+- **Updates tolerate longer installation paths and brief file access errors.** If an older loader
+  cannot update itself in a long path, close the game and copy both new DLLs into `bin\win64` by hand.
+
 ### A character on the ground (2026-12-25)
 
 - **Watch the eyes and hands after a fall.** A hurt NPC can wince, glance at the injury or look back when

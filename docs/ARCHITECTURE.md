@@ -76,8 +76,9 @@ Both routes: the game root is the folder two levels above the proxy file.
                the runtime folder first on PATH (ADR 0010) and an AddDllDirectory folder,
                without an NVIDIA GPU a layer with Remix's own preset (ADR 0030),
                ReShade's Vulkan layer when remix.reshade allows it: native-loader\reshade
-               made once from bin\win64\ReShade.ini, VK_ADD_LAYER_PATH, VK_INSTANCE_LAYERS,
-               RESHADE_BASE_PATH_OVERRIDE (ADR 0028), then
+               made once from the bin or root ReShade.ini, VK_LAYER_PATH if present or
+               VK_ADD_LAYER_PATH otherwise, VK_INSTANCE_LAYERS, RESHADE_BASE_PATH_OVERRIDE
+               (ADRs 0028 and 0592), then
                LoadLibraryExW(<absolute package runtime d3d9.dll>, LOAD_WITH_ALTERED_SEARCH_PATH),
                then the runtime's late bare-name DLLs (FSR, NRC's CUDA) by absolute path: by the
                time the runtime asks for them, PATH has been rewritten (ADR 0030)
@@ -106,7 +107,7 @@ continues vanilla. A broken deployment is rolled back from the journal on the ne
 | `LauncherMain` hook | When `wsock32.dll` loads, the entry point has already run. The launcher's export `LauncherMain` is the next call the executable makes: found by name in the export table, checked against the exception table, patched and restored like the entry point |
 | Preloading `d3d9.dll` | Windows binds an import to an already-loaded module of the same name, wherever it came from, so the runtime lives in a versioned folder and `bin\win64` stays clean ([ADR 0004](decisions/0004-runtime-in-versioned-folder.md)) |
 | Config layers through env vars | The runtime accepts comma-separated lists in `DXVK_CONFIG_FILE` and `DXVK_RTX_CONFIG_FILE`; package defaults go below the user's own `rtx.conf` instead of overwriting it |
-| ReShade as a Vulkan layer | The runtime renders through Vulkan, so a Direct3D 9 ReShade has nothing to draw on in an RTX session (and never loads there). The Vulkan loader takes a layer from environment variables at instance creation, and ReShade its base folder from one, so the layer and its own settings apply to the RTX session only ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md)) |
+| ReShade as a Vulkan layer | The loader prepares isolated settings and requests the package layer before Vulkan starts. The module watcher can later report a mapping of the deployed DLL. See [ADR 0592](decisions/0592-reshade-startup-and-layer-observation.md). |
 | Patch sets applied at module load | RTXFixesBinary applies its culling patches from Lua, after the device exists; its shaderapidx9/materialsystem sets "don't apply properly" that late. Patching when the DLL is mapped, before its code runs, should fix that (verified in M5) |
 | Two-phase updates | GMod downloads Workshop updates after start-up, when `d3d9.dll` is already loaded; replacing a loaded runtime is impossible, so the next launch deploys it |
 | Status file instead of a binary module | The Lua companion only needs to read state; `file.Read` on `data/` needs no native code |

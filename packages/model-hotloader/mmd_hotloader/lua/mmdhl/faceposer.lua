@@ -127,7 +127,7 @@ local function ask(ply,ent)
  ply.MMDHLReadFace=request
  net.Start(READ) net.WriteUInt(id,16) net.WriteEntity(ent) net.WriteUInt(request.generation,32) net.Send(ply)
 end
-local prediction,pending
+local prediction,pending,stopWatching
 if SERVER then
  util.AddNetworkString(READ)
  local function clear(ent)
@@ -205,6 +205,47 @@ else
    timer.Simple(0,function() if IsValid(ent) then ent.MMDHLFaceQueued=nil remember(ent) end end)
   end
  end)
+ -- Sandbox can finish a batch of stored flex values after applying the live sliders.
+ -- Only repair an observed live -> previous reversal in the *same frame*. A drag, a
+ -- later change, a new selection or a replaced model always wins. No per-frame poll.
+ local function watchSliders(sample)
+  if stopWatching then stopWatching() end
+  local ent=sample.ent
+  local saved=mmdhl.BeforeFace(ent)
+  if not saved or not cvars or not cvars.AddChangeCallback or not cvars.RemoveChangeCallback then return end
+  local watched,rig={},mmdhl.GetMorphs(ent)
+  local function changed(name,_,text)
+   local row=watched[name] local v=tonumber(text)
+   if not row or not v then return end
+   local frame=FrameNumber()
+   if math.abs(row.target-v)<.000001 then row.applied,row.reset=frame,false
+   else row.reset=row.applied==frame and math.abs(row.original-v)<.000001 row.applied=nil end
+  end
+  for i,value in pairs(sample.face) do
+   local m,old=rig[i],saved.values[i]
+   if m and m.native>=0 and m.native<96 and old~=nil and math.abs(old-value)>.00001 then
+    local lo,hi=ent:GetFlexBounds(m.native)
+    local name='faceposer_flex'..m.native
+    watched[name]={target=lo+(hi-lo)*value,original=lo+(hi-lo)*old}
+    cvars.AddChangeCallback(name,changed,'MMDHL.LiveSlider')
+   end
+  end
+  local function stop()
+   for name in pairs(watched) do cvars.RemoveChangeCallback(name,'MMDHL.LiveSlider') end
+   stopWatching=nil
+  end
+  stopWatching=stop
+  timer.Simple(.12,function()
+   if stopWatching~=stop then return end
+   stop()
+   if not current(ent,sample) or mmdhl.faceClipboard~=sample.pose or not ent:GetNW2Bool(HELD,false)
+     or not selecting(LocalPlayer(),ent) or RealTime()>=sample.expires then return end
+   for name,row in pairs(watched) do
+    local v=row.reset and GetConVar(name)
+    if v and math.abs(v:GetFloat()-row.original)<.000001 then RunConsoleCommand(name,tostring(row.target)) end
+   end
+  end)
+ end
  -- Stock single player can queue console commands for all 96 sliders and send the new selection a
  -- frame later. Set ours last, only when the server accepted this exact sample and still selects it.
  local function confirmed(sample)
@@ -222,6 +263,7 @@ else
     or not IsValid(panel.MMDHLResume)) then tool:RebuildControlPanel(sample.ent) end
   remember(sample.ent)
   if sample.scale<1 then RunConsoleCommand('faceposer_scale','1') end
+  watchSliders(sample)
   sliders(sample.ent,sample.face)
   if IsValid(panel) and panel.MMDHLTarget==sample.ent and IsValid(panel.MMDHLResume) then panel.MMDHLResume:SetEnabled(true) end
   mmdhl.faceClipboard=sample.pose
@@ -284,6 +326,7 @@ local function wrap(tool)
  tool.RightClick=function(self,tr,...)
   local ent=target(tr)
   if IsFirstTimePredicted() then
+   if stopWatching then stopWatching() end
    prediction,pending=nil,nil
    if mmdhl.IsMMD(ent) then
     local face,count=visible(ent)
@@ -297,7 +340,10 @@ local function wrap(tool)
   return right(self,tr,...)
  end
  tool.LeftClick=function(self,tr,...)
-  if IsFirstTimePredicted() then prediction,pending=nil,nil end
+  if IsFirstTimePredicted() then
+   if stopWatching then stopWatching() end
+   prediction,pending=nil,nil
+  end
   return left(self,tr,...)
  end
  local build=tool.BuildCPanel
@@ -311,7 +357,12 @@ local function wrap(tool)
   local function button(label,fn)
    local b=vgui.Create('DButton',panel)
    b:SetText(label)
-   b.DoClick=function() if editing() then fn() end end
+   b.DoClick=function()
+    if editing() then
+     if stopWatching then stopWatching() end
+     fn()
+    end
+   end
    panel:AddItem(b)
    return b
   end

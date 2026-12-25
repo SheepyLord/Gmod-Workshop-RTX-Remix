@@ -3117,24 +3117,24 @@
    "imported": "2026-12-25T10:19:54+00:00"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua",
+   "source": "<repo>\\out\\worktrees\\a1\\out\\alive6\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua",
    "git": {
     "repository": "<repo>/out/worktrees/a1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "a10cb9fc41c0432be0ce42c07b898beb1bf7186e",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-25T13:32:40+00:00"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua.md": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua.md",
+   "source": "<repo>\\out\\worktrees\\a1\\out\\alive6\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/a1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "a10cb9fc41c0432be0ce42c07b898beb1bf7186e",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-25T13:32:40+00:00"
   },
   "source/alive-20261225.patch": {
    "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\source\\alive-20261225.patch",
@@ -3841,15 +3841,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua": {
-   "size": 18935,
-   "sha256": "f23153ad2ecf61e9cf83043a5d7417a24cd0b3f159a6bc72b330bf3f3f1d694c",
-   "mtime_ns": 1798193915418766000,
+   "size": 21084,
+   "sha256": "af184648504142f1906269f34e31e4482ae43d314b496cafd0fde991d4c2ce72",
+   "mtime_ns": 1798205433935336600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua.md": {
-   "size": 2709,
-   "sha256": "b36937b07a5b2c3f7ab7947526b8af09d9b2918310d439428bf721963ad54411",
-   "mtime_ns": 1798193958289454100,
+   "size": 3156,
+   "sha256": "2020772779e9aa16a0bfe2d1f35b6ae408bc8bec8aaa5f2969b006dc51d1b3e5",
+   "mtime_ns": 1798205503966688100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/file_access.lua": {

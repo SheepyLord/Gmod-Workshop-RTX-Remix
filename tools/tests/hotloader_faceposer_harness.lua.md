@@ -18,3 +18,8 @@ selection, transfers the sliders and applies them after its one-second grace per
 | `fallback` | Older native modules, missing instances and lifeless characters |
 
 Only in-memory fixtures are used. Success prints `PASS` and the scenario name. An assertion exits nonzero.
+
+A confirmed snapshot watches only changed stock sliders for 120 milliseconds. If the captured value is immediately
+replaced by its previous stored value in the same frame, the client can repair that channel once before the
+stock tool reads the sliders. A later edit, changing targets, a replaced model, Reset or Resume cancels recovery.
+The lateSliders case checks these paths, the server's next read and removal of the temporary callbacks.

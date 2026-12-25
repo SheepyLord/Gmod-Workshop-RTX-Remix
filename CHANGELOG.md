@@ -13,7 +13,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   face down can make a small turn onto one cheek while still conscious.
 - **The face changes with each breath.** Quick, deep breaths gradually slow. You can hear them from a
   standing position at first. The brows, mouth and eyelids work together, including on models with their
-  own pain expressions. Face Poser still captures what you see.
+  own pain expressions. Face Poser keeps the captured mouth even if Sandbox sends an old slider value late.
 - **A hit leaves time to see the reaction.** The jaw and eyelids hold briefly after the recoil and relax
   over several seconds. Small movements come in uneven groups, weaken and leave longer stretches of stillness.
   A body held by the physics gun skips the movements that would have happened during the hold.

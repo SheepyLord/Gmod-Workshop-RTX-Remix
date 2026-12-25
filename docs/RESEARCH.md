@@ -2,6 +2,12 @@
 
 ## Character reactions on the ground (2026-12-25)
 
+- In two of nine repeated Face Poser selections on a guest, the client received both new mouth controls
+  and then zeros in the same frame. The clipboard and server snapshot were correct until the stock
+  tool read the sliders again. The trace in `out/alive6/multi/runs/pose6sweep-1225-062712` shows
+  the incoming values on controls 48 and 49. The client now repairs only a return to the saved value
+  in the exact frame that applied the captured value. The test simulates a subsequent edit as well.
+
 - In the previous version of `life.cpp`, `InstanceLife::strike` left a delay before the slow movement.
   `slacken` then needed another sixth of its duration to build up. In a fixed-camera 490 × 480 native
   test, both versions of the test character had an 8-pixel lip outline at rest. After the same hit the

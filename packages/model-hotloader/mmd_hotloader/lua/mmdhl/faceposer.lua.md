@@ -32,3 +32,8 @@ and release only. The count and character generation prevent late or incomplete 
 [New bodies](actors.lua.md) inherit the underlying face and the latest unrelated choices. The original actor keeps its
 selection during a temporary takeover. The clipboard survives both handoff and release. Resume restores the original
 scale and facial weights, and tells the life layer that the player just interacted with the body.
+
+A confirmed snapshot watches only changed stock sliders for 120 milliseconds. If the captured value is immediately
+replaced by its previous stored value in the same frame, the client can repair that channel once before the
+stock tool reads the sliders. A later edit, changing targets, a replaced model, Reset or Resume cancels recovery.
+The lateSliders case checks these paths, the server's next read and removal of the temporary callbacks.

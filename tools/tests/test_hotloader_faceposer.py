@@ -27,6 +27,9 @@ class FacePoserTests(unittest.TestCase):
     def test_only_the_automatic_face_pauses_while_editing(self):
         self.scenario('mask')
 
+    def test_a_late_stock_slider_cannot_replace_a_live_channel(self):
+        self.scenario('lateSliders')
+
     def test_native_sliders_and_named_overflow(self):
         self.scenario('copy')
 

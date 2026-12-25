@@ -38,7 +38,29 @@ Evidence paths are relative to `out/issue57-next` in the primary checkout. Raw g
   corrected step retrieved only 34 objects from a local test endpoint. All 15 tag and water tests
   passed with those files. A missing download still fails that job. The worktree's
   `out/tmp/issue57-ci/results.json` records the simulation.
-- Full release checks and game evidence are recorded below as they finish.
+- The release-trust rehearsal (`tools/test.ps1 -Config Release -ReleaseTrust`) passed 64 native
+  and 3,870 Python tests with 19 skipped (`trust-gate01.log`). The candidate ZIP used the ordinary
+  development build. Windows Defender cleared that archive, both DLLs, all four unpacked files,
+  and the separate integration package and its 2,698 unpacked files. The signed 1.1.0 record and
+  its packaged files verified. An in-memory update history check retained 1.0.4, 1.0.5 and 1.1.0.
+- Nine isolated game sessions passed 363 checks with 72 captures (`qa/summary.json`). The public,
+  dev and older x86-64 references used builds 27128702, 27327625 and 27102206. On the public
+  copy the reported package loaded ReShade from the root settings at first launch with two inherited
+  Vulkan directories still visible. The current package retained edited settings. When the layer
+  was deliberately filtered, the status said requested while the DLL observation and both images
+  showed it absent. A separate standalone helper still produced a log. The private integration
+  package printed the correct console observations in both the positive and blocked runs.
+- All nine games quit normally, restored settings and had zero Lua errors. The first cleanup attempt
+  compared against the rebuilt rehearsal and correctly refused a different binary. Using the staged
+  test binaries restored the three copies. All 8,642 original depot files verified, and the standalone
+  ReShade DLLs, profiles and presets kept their hashes.
+- [The first manual GitHub run](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/51850871974)
+  passed all native tests. Three Lua policy suites could not import the pinned LuaJIT build's generated
+  `jit.vmdef` from the tools folder. Reproduced locally without a user Lua path. Staging that same table
+  beside the executable under `lua/jit` and testing the import from `tools` passed the 19 affected Lua
+  and workflow tests with no skips. Only checks and documentation changed after the local rehearsal.
+  See [the candidate checks](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/workflows/build.yml?query=branch%3Acodex%2Fissue57-reshade)
+  for the latest result.
 
 ## Release boundary
 

@@ -97,12 +97,29 @@ jobs:
           } finally { Pop-Location }
           $luaJitBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # msvcbuild generates jit/vmdef.lua in src. From other directories LuaJIT
+      # searches lua/jit next to its executable for this build-specific bytecode table.
+      - name: Stage LuaJIT bytecode definitions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = 'out/ci-luajit/src'
+          $dest = Join-Path $src 'lua/jit'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -LiteralPath (Join-Path $src 'jit/vmdef.lua') -Destination $dest -Force
+
       - name: Conventions, Release build, CTest and Python tests (tools\test.ps1)
         shell: pwsh
         run: |
           # Fail rather than silently skip the guard/companion LuaJIT scenarios.
           python -c "import shutil; assert shutil.which('luajit'), 'CI requires the pinned LuaJIT build'"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Use the policy tests' working directory so the generated definitions cannot be found by accident.
+          Push-Location -LiteralPath 'tools'
+          try {
+            luajit -e "assert(#require('jit.vmdef').bcnames > 0)"
+            if ($LASTEXITCODE -ne 0) { throw 'The pinned LuaJIT cannot load its bytecode definitions' }
+          } finally { Pop-Location }
           ./tools/test.ps1 -Config Release
 
       - name: End-user bundle (tools\package_loader.py)

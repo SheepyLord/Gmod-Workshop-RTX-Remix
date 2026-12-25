@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'build.yml'
 SCRATCH = ROOT / 'out' / 'tmp'
 TEXTURES_STEP = 'Fetch tag textures for the loader tests'
+LUA_TABLE_STEP = 'Stage LuaJIT bytecode definitions'
 BUNDLE_STEP = r'End-user bundle (tools\package_loader.py)'
 SIGN_STEP = 'Sign the loader update for this tag'
 
@@ -141,6 +142,25 @@ class BuildSteps(unittest.TestCase):
                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         calls = [line for line in log.read_text(encoding='utf-8').split('\n') if line]
         return done.returncode, calls, done.stdout + done.stderr
+
+    def test_luajit_generated_table_is_present_before_the_policy_checks(self):
+        build, release = WORKFLOW.read_text(encoding='utf-8').split('\n  release:\n', 1)
+        self.assertNotIn(LUA_TABLE_STEP, release)
+        steps = ['msvcbuild.bat static', LUA_TABLE_STEP, "Push-Location -LiteralPath 'tools'",
+                 "require('jit.vmdef').bcnames", './tools/test.ps1']
+        offsets = [build.index(part) for part in steps]
+        self.assertEqual(offsets, sorted(offsets))
+        src = 'out/ci-luajit/src/jit/vmdef.lua'
+        dest = self.path / 'work/out/ci-luajit/src/lua/jit/vmdef.lua'
+        table = b'return {bcnames = "TEST  "}\r\n'
+        for shell in shells():
+            with self.subTest(shell=Path(shell).name):
+                code, _, out = self.run_step(shell, LUA_TABLE_STEP, {}, {src: table})
+                self.assertEqual(code, 0, out)
+                self.assertEqual(dest.read_bytes(), table)
+                code, _, _ = self.run_step(shell, LUA_TABLE_STEP, {})
+                self.assertNotEqual(code, 0)
+                self.assertFalse(dest.exists())
 
     def test_loader_tests_fetch_only_the_two_tag_folders(self):
         build, release = WORKFLOW.read_text(encoding='utf-8').split('\n  release:\n', 1)

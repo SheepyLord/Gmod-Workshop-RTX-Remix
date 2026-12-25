@@ -2,6 +2,13 @@
 
 ## Loader 1.1.1 checks (2026-12-25)
 
+- [The first GitHub run](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/51850871974)
+  stopped before running the three Lua bytecode test classes. The pinned Windows LuaJIT builds
+  `src/jit/vmdef.lua`. Running from `src` found it, while running from `tools` failed without an
+  installed Lua search path. [The Windows defaults](https://github.com/LuaJIT/LuaJIT/blob/ea9eb7edb5eac4a9d175d74523db34fac0fa5180/src/luaconf.h#L20-L25)
+  include `lua` beside the executable. With the generated table there, both working directories
+  read the same 624-byte opcode name string. The workflow tests check a missing table too.
+
 - The first-boot [settings probe](../loader/core/src/reshade.cpp) now checks the game-root INI when
   the executable is in that folder. Preserving an existing RTX profile skips migration, so that check
   must itself stop preparation when a file is unreadable. A file with an explicit BasePath followed

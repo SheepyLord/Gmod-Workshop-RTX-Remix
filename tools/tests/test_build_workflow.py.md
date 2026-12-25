@@ -15,6 +15,7 @@ of angle brackets, so an argument that arrives in pieces shows as pieces.
 
 | Test | What it holds |
 |---|---|
+| `test_luajit_generated_table_is_present_before_the_policy_checks` | Run the stage step with a generated `jit/vmdef.lua` and with the file missing. Require the pinned build's table beside its executable and an import check from the tools folder before the full suite. |
 | `test_loader_tests_fetch_only_the_two_tag_folders` | Both manual and tag builds pull just the tag textures for RTX Water and the Poolrooms remaster before running the tests. The test checks their combined stored size against a 128 KiB budget, the arguments and the failure status from Git LFS. |
 | `test_the_bundle_of_a_tag_requires_a_release_build_and_a_manual_run_does_not` | The bundle step: for a pushed `v*` tag `package_loader.py` gets `--require-release` as one argument; started by hand (on a branch or on a tag) or for a pushed branch it gets none |
 | `test_the_update_record_continues_the_published_one_or_is_the_first` | The signing step: the latest release's list of files decides. No record there (or no file at all): `make --first`, nothing downloaded. A record there: it is downloaded and `make --previous out/previous` follows. A latest release that cannot be read, or a record that cannot be downloaded: the step fails with "Nothing was released" and nothing is signed |

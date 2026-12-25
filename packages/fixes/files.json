@@ -528,14 +528,14 @@
    "imported": "2026-12-24T04:05:20+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\int\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/int",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "618c0f48aea85a407e906b391e2f02cc04bbc66d",
+    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
     "dirty": false
    },
-   "imported": "2026-12-22T08:04:19+00:00"
+   "imported": "2026-12-25T21:24:25+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\worktrees\\secfix\\out\\fx\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -683,14 +683,14 @@
    "imported": "2026-12-17T20:02:25+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\lau\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/lau",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "3a873b42039f154b4e191fe9a2b4a03af575fa9c",
+    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
     "dirty": false
    },
-   "imported": "2026-12-18T20:28:43+00:00"
+   "imported": "2026-12-25T21:24:49+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "<repo>\\.claude\\worktrees\\elastic-wilbur-1c4bbe\\out\\gscam\\fixes-lua\\cl_arc9.lua",
@@ -5194,19 +5194,19 @@
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "size": 844800,
-   "sha256": "8e299aa9f4268363c5159c8c1c5990b424455b4b29deae4603b6442eacbfdfab",
-   "mtime_ns": 1797625400850256500,
+   "sha256": "5d68e20ac6292655aa230a1c9e36914377bd9a7196745e147edd16fd15829abc",
+   "mtime_ns": 1798233775429714300,
    "stored": "xz",
-   "stored_size": 285312,
-   "stored_sha256": "21f555b1af42255d6da6411e8ba439666e9193ca24051a8eea1d54570198248d"
+   "stored_size": 285220,
+   "stored_sha256": "88a35a37125e1a87376c41c89b25d8bc1f765df405d4c13e4bdb37a14c7d2350"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 1590272,
-   "sha256": "fd245e6592c98dd363906123f217a47a840c91d83823f1b0cc6d6ce88cb1da6d",
-   "mtime_ns": 1797926654253737200,
+   "size": 1590784,
+   "sha256": "9ae1202913b109df67da63a017401ca9d7b54fa4b6c70c5042b5a4fbcbff10f7",
+   "mtime_ns": 1798233773611543300,
    "stored": "xz",
-   "stored_size": 450028,
-   "stored_sha256": "9062866cea252a92058fdb6623c38fd5fa637736b816d98a2410ce5be53bee37"
+   "stored_size": 449904,
+   "stored_sha256": "259a8f03166d65d60049b0bc7502230521d79cf9d68dd0ef593aba5cdca4953d"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

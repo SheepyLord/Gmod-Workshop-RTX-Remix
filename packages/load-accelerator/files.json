@@ -3,42 +3,42 @@
  "part": "load-accelerator",
  "origins": {
   "bin/gmcl_nlfsaccel_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\fs_accel\\gmcl_nlfsaccel_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\fs_accel\\gmcl_nlfsaccel_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "b690d399a9cdec0d06a1969659b2da79d839350d",
+    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
     "dirty": false
    },
-   "imported": "2026-12-12T11:51:11+00:00"
+   "imported": "2026-12-25T21:24:50+00:00"
   },
   "bin/gmsv_nlfsaccel_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\fs_accel\\gmsv_nlfsaccel_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\fs_accel\\gmsv_nlfsaccel_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "b690d399a9cdec0d06a1969659b2da79d839350d",
+    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
     "dirty": false
    },
-   "imported": "2026-12-12T11:51:13+00:00"
+   "imported": "2026-12-25T21:24:51+00:00"
   }
  },
  "files": {
   "bin/gmcl_nlfsaccel_win64.dll": {
    "size": 358912,
-   "sha256": "6d75f2c1ead00e633413a30601680c11067566013b3572177219c5d042c4afe0",
-   "mtime_ns": 1797070987608895600,
+   "sha256": "a2bbaf83013865e028d5b06091339e56eeeb18e1907891993b56bd92538bbde0",
+   "mtime_ns": 1798233386590927900,
    "stored": "xz",
-   "stored_size": 145256,
-   "stored_sha256": "a923b93acf6c03a4843122d2452491791734c7a3d8765d5d9b7e93ca9add4c5a"
+   "stored_size": 145312,
+   "stored_sha256": "93a95244d066878126538a4d546a1b8fa7b08b3262af8abb5b962a6846d9c158"
   },
   "bin/gmsv_nlfsaccel_win64.dll": {
    "size": 358912,
-   "sha256": "3d3ff039a5da013c8fb3c184b67f4e4c888103553de1386cceef498d044534f6",
-   "mtime_ns": 1797070987617418500,
+   "sha256": "e22da01e579ab149a68813c4df57336956a1741815cce1f122f391b5e0dfada4",
+   "mtime_ns": 1798233386771344500,
    "stored": "xz",
-   "stored_size": 145248,
-   "stored_sha256": "535b3ede1478e22f9e44850756e1628a8545a94f743ffe3630eb541b70ed9112"
+   "stored_size": 145300,
+   "stored_sha256": "4696542c409091c467658642e3e858244d22f714f72284322d57e93dce70b463"
   }
  }
 }

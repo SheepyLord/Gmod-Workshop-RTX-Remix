@@ -357,13 +357,13 @@
         "loader/client/tests"
       ],
       "packaged": {
-        "sha256": "9ae1202913b109df67da63a017401ca9d7b54fa4b6c70c5042b5a4fbcbff10f7",
+        "sha256": "e1cceb5ac22bac6aea7f1dba969693f65f2086d006c95fea8aba1df7a1f169eb",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "loader/CMakeLists.txt": "3effb64605e65ba8a06cc421a85ce5013d5dba6d51d0810980494fd017004ccc",
           "loader/client": "56eb285f54013897f2fcef2c004d7a5acec99241360bb75bf7b5d158ee5df70d",
-          "loader/core": "65aa97eb8246c937446b473167f8088fd5c70d9537df025d84efe343e311b86f",
+          "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "loader/proxy/CMakeLists.txt": "154a5c3c3506e56ceb6e4fcc42267198a1df821cc310c3eb48e9ad59f70ea4f1",
           "loader/proxy/activation.cpp": "284ea933f955a6881c057c00cfa6e58ef03a8b6e69620f3f171a1dfed33c1d07",
           "loader/proxy/activation.h": "f78cdc3b404fbadf034ce28677c7f3083f5d3c9e52c707ba59cef1f2fe1f9174",
@@ -382,7 +382,7 @@
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -437,18 +437,18 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "8b2ebba8b0a740d3bbb156a3ae6f18e3fa60030443169eaa947ec5be8ba59ad5",
+        "sha256": "41e19825dfa0c5cfe7639156864f1fc6da3877a1fddfff5fdef2ab41e2bc3f02",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "2f3d4cecd00cc350406ea14caab67e9276dda194e11e4910a71793987f697c40",
-          "loader/core": "65aa97eb8246c937446b473167f8088fd5c70d9537df025d84efe343e311b86f",
+          "engine_guard": "94238bec27a3341fdf9304a7667aef9a6f914eabfe01684967bb43a1ba41459a",
+          "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "kept: a build of these sources is the same image"
+        "how": "imported: built from these sources"
       }
     },
     {
@@ -468,16 +468,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "5d68e20ac6292655aa230a1c9e36914377bd9a7196745e147edd16fd15829abc",
+        "sha256": "13178617c8c56dbe2f73cdcdff7cff2e4897eec4fa87699b6baafca204b79a6f",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "2f3d4cecd00cc350406ea14caab67e9276dda194e11e4910a71793987f697c40",
-          "loader/core": "65aa97eb8246c937446b473167f8088fd5c70d9537df025d84efe343e311b86f",
+          "engine_guard": "94238bec27a3341fdf9304a7667aef9a6f914eabfe01684967bb43a1ba41459a",
+          "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -599,7 +599,7 @@
           "vr/native/probe/probe_data.h": "8cb2e41273cf61624d9243c9426acaaba4847d0034c9384ee769241ac05175e3",
           "vr/native/probe/discovery.cpp": "45061b092460fe2c31dfb525f05a9a82a6bbdb1a0b8ff441bc0239f05e6eb392",
           "vr/native/probe/discovery.h": "cf909d16d7ccf106d3d7ee2f3e7463ee5cd0039fea4e9545e3906c808fcaa627",
-          "loader/core": "65aa97eb8246c937446b473167f8088fd5c70d9537df025d84efe343e311b86f",
+          "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693",
           "third_party/openvr": "9e999de5f07aa53887aa936f997542ca565a24f1718d2b08a0e792453ef29636",
@@ -609,7 +609,7 @@
           "vr/native/single_player.cpp": "a97859347f850b169fc080eaaa0e72c18790ad87e88db8a258e3ead963581069",
           "vr/native/single_player.h": "b1aeab6edebe219915bef36f22a5ee32b5f9fdefb3f06a9407809657628e9a56"
         },
-        "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }

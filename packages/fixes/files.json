@@ -528,14 +528,14 @@
    "imported": "2026-12-24T04:05:20+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/issue57",
+    "repository": "<repo>/out/worktrees/issue53",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+    "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
     "dirty": false
    },
-   "imported": "2026-12-25T21:24:25+00:00"
+   "imported": "2026-12-25T23:37:48+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\worktrees\\secfix\\out\\fx\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -673,24 +673,24 @@
    "imported": "2026-12-03T19:30:22+00:00"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/issue53",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "ede1f3b5d141a76e1358eda6c304531bd8f43cce",
+    "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
     "dirty": false
    },
-   "imported": "2026-12-17T20:02:25+00:00"
+   "imported": "2026-12-25T23:37:49+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\issue57\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
+   "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/issue57",
+    "repository": "<repo>/out/worktrees/issue53",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "23190d4a64c7ae450c2192621181a88fba3bbb95",
+    "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
     "dirty": false
    },
-   "imported": "2026-12-25T21:24:49+00:00"
+   "imported": "2026-12-25T23:37:51+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "<repo>\\.claude\\worktrees\\elastic-wilbur-1c4bbe\\out\\gscam\\fixes-lua\\cl_arc9.lua",
@@ -5137,12 +5137,12 @@
    "stored": "plain"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "size": 658432,
-   "sha256": "8b2ebba8b0a740d3bbb156a3ae6f18e3fa60030443169eaa947ec5be8ba59ad5",
-   "mtime_ns": 1797537744538717900,
+   "size": 666112,
+   "sha256": "41e19825dfa0c5cfe7639156864f1fc6da3877a1fddfff5fdef2ab41e2bc3f02",
+   "mtime_ns": 1798241683575568700,
    "stored": "xz",
-   "stored_size": 217012,
-   "stored_sha256": "5d86e858598ddfb0b25e74a67689c4424d8342bf592c1e49d1206fb1a074bcf8"
+   "stored_size": 219876,
+   "stored_sha256": "890950b8de08142527b7de53cd7cba5b969f9a33dcd8a43193e807c2b2d708fd"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 449024,
@@ -5193,20 +5193,20 @@
    "stored_sha256": "220a5d5764dd029b674bfe463aa72005a2764ecf0d2c097cac2e6f45f2ed9cb1"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "size": 844800,
-   "sha256": "5d68e20ac6292655aa230a1c9e36914377bd9a7196745e147edd16fd15829abc",
-   "mtime_ns": 1798233775429714300,
+   "size": 847872,
+   "sha256": "13178617c8c56dbe2f73cdcdff7cff2e4897eec4fa87699b6baafca204b79a6f",
+   "mtime_ns": 1798241683873036300,
    "stored": "xz",
-   "stored_size": 285220,
-   "stored_sha256": "88a35a37125e1a87376c41c89b25d8bc1f765df405d4c13e4bdb37a14c7d2350"
+   "stored_size": 286836,
+   "stored_sha256": "ba6264794e794ecae800480049b7608d581cb92e3b5a56a0cea430278a803098"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 1590784,
-   "sha256": "9ae1202913b109df67da63a017401ca9d7b54fa4b6c70c5042b5a4fbcbff10f7",
-   "mtime_ns": 1798233773611543300,
+   "size": 1609216,
+   "sha256": "e1cceb5ac22bac6aea7f1dba969693f65f2086d006c95fea8aba1df7a1f169eb",
+   "mtime_ns": 1798241678655936900,
    "stored": "xz",
-   "stored_size": 449904,
-   "stored_sha256": "259a8f03166d65d60049b0bc7502230521d79cf9d68dd0ef593aba5cdca4953d"
+   "stored_size": 460400,
+   "stored_sha256": "a4220d59a30ef3be9c8a08f90305d43dd7705db9d23da8a58ac6f20226f5e92b"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

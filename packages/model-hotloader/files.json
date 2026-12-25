@@ -2167,14 +2167,14 @@
    "imported": "2026-12-24T04:55:52+00:00"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua.md": {
-   "source": "<repo>\\out\\worktrees\\perf23\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\workshop.lua.md",
+   "source": "<repo>\\out\\worktrees\\issue53\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\workshop.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/perf23",
+    "repository": "<repo>/out/worktrees/issue53",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84a690487c38486c615a6432b9d0b9778965eff8",
+    "commit": "7f6f84eea3061371d2fb12c7028c7c200a2d9a4b",
     "dirty": false
    },
-   "imported": "2026-12-23T14:05:21+00:00"
+   "imported": "2026-12-25T23:39:44+00:00"
   },
   "source/mmdhl/native/compatibility.cpp": {
    "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\model-hotloader\\source\\mmdhl\\native\\compatibility.cpp",
@@ -4399,9 +4399,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua.md": {
-   "size": 1572,
-   "sha256": "0ab01554355fe14b52739e217fb515cb311a4570ded213600b00ef9ab2453698",
-   "mtime_ns": 1798033142671700100,
+   "size": 2415,
+   "sha256": "cd59f96e5240d2371ba80c7a8b1a20face3a1f27fb321d66753fee004a7ad7ea",
+   "mtime_ns": 1798237689890928600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/workshop_export.lua": {

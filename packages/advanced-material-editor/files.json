@@ -123,14 +123,14 @@
    "imported": "2026-10-31T05:11:23+00:00"
   },
   "source": {
-   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\source",
+   "source": "<repo>\\out\\worktrees\\issue53\\packages\\advanced-material-editor\\source",
    "git": {
-    "repository": "<repo>/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/issue53",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "f5bbedd27395d5f267b376e3cdde3236d4605194",
+    "commit": "7f6f84eea3061371d2fb12c7028c7c200a2d9a4b",
     "dirty": false
    },
-   "imported": "2026-11-05T23:02:32+00:00"
+   "imported": "2026-12-25T23:39:43+00:00"
   },
   "!advanced_material_editor/lua/advmat/sh_00_config.lua": {
    "source": "<repo>\\out\\worktrees\\rv-lu\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_00_config.lua",
@@ -301,6 +301,16 @@
     "dirty": false
    },
    "imported": "2026-12-25T23:09:13+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua.md": {
+   "source": "<repo>\\out\\worktrees\\issue53\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/issue53",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7f6f84eea3061371d2fb12c7028c7c200a2d9a4b",
+    "dirty": false
+   },
+   "imported": "2026-12-25T23:39:43+00:00"
   }
  },
  "files": {
@@ -350,6 +360,12 @@
    "size": 88638,
    "sha256": "ff920c764b007874d38e4805c6224a30b52b2f2fc9b50d45ed9cae655c685aec",
    "mtime_ns": 1798238534345634400,
+   "stored": "plain"
+  },
+  "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua.md": {
+   "size": 776,
+   "sha256": "889c7a808233204bf82698a74ce4860880dabd6e99a3ec23ee346b73f6d7c263",
+   "mtime_ns": 1798241539354051500,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_29_rtx_normals.lua": {
@@ -723,15 +739,15 @@
    "stored_sha256": "683cb3f232320186710ac9dfb02af59bfc4e4a6ed8363709a5494f4869ef1740"
   },
   "source/provenance.json": {
-   "size": 5275,
-   "sha256": "3bced30c937bbc750e25087996ae1f541bce83632690853897c64a57ae37238d",
-   "mtime_ns": 1793919752874639700,
+   "size": 6154,
+   "sha256": "1186f0680f8b534af640ed41b3b07b2d2189c83b63f38f32d1f74bce4a93a0f1",
+   "mtime_ns": 1798239056508443000,
    "stored": "plain"
   },
   "source/rtx_bridge/CMakeLists.txt": {
-   "size": 3196,
-   "sha256": "4491f9726fd4bb1c59d38545f619a48af40fca87ea40e3d6ffa5bbd5beda61bb",
-   "mtime_ns": 1793916810262280100,
+   "size": 3663,
+   "sha256": "f472266cd785602d182b445966840b82866b97d2180bd31374c2e10843eb0a68",
+   "mtime_ns": 1798238730694903200,
    "stored": "plain"
   },
   "source/rtx_bridge/include/advmat_rtx_bridge/bridge.h": {
@@ -747,9 +763,9 @@
    "stored": "plain"
   },
   "source/rtx_bridge/README.md": {
-   "size": 6667,
-   "sha256": "e4e7540e9224065aae44f6efcc08d29d6fb309607bb9f8d0a8e98d3d6b8d09dc",
-   "mtime_ns": 1793919721668001300,
+   "size": 8045,
+   "sha256": "aef65c76ca7d45f8f848e5da122ecb40289ceb64086a2e5ad9bdde91e246716f",
+   "mtime_ns": 1798239030368792700,
    "stored": "plain"
   },
   "source/rtx_bridge/src/bridge.cpp": {
@@ -765,9 +781,9 @@
    "stored": "plain"
   },
   "source/rtx_bridge/src/internal.h": {
-   "size": 3634,
-   "sha256": "f87bc9c74d9c8d2523966a2b08b76bf238754832b0d46e6450a4591659ea6232",
-   "mtime_ns": 1793846279609621200,
+   "size": 3793,
+   "sha256": "5105ee554424ea33e7d3bc3d3b6afa4503424fddea41005a9d4770dff31e71f3",
+   "mtime_ns": 1798238598763822300,
    "stored": "plain"
   },
   "source/rtx_bridge/src/lua_bindings.cpp": {
@@ -783,15 +799,21 @@
    "stored": "plain"
   },
   "source/rtx_bridge/src/texture_ingest.cpp": {
-   "size": 44745,
-   "sha256": "99572defa0e68a87871fc0dc14fe860bcdac3264c5401ffd8e33694ee386cd70",
-   "mtime_ns": 1793919653004258500,
+   "size": 49960,
+   "sha256": "7341f9d7950e94b6a62e35993c0518baee8134792f6299672a19319ede4426bb",
+   "mtime_ns": 1798238662800535200,
    "stored": "plain"
   },
   "source/rtx_bridge/src/usda_writer.cpp": {
    "size": 16259,
    "sha256": "aad83a96b7f462f12fe40e99eb0b1620a56d5147e4790b9018e21f4448e4c2f7",
    "mtime_ns": 1793846279620517000,
+   "stored": "plain"
+  },
+  "source/rtx_bridge/tests/fake_mounted_dds.cpp": {
+   "size": 1354,
+   "sha256": "2ee02884c03a7b58ec464ce939210bf89c3cd8660fb4c9f56179a105be418166",
+   "mtime_ns": 1798238730687393300,
    "stored": "plain"
   },
   "source/rtx_bridge/tests/lua_binding_tests.cpp": {
@@ -801,15 +823,15 @@
    "stored": "plain"
   },
   "source/rtx_bridge/tests/writer_tests.cpp": {
-   "size": 101283,
-   "sha256": "65d9c0a548a9cd2086137717af9834fbc31b9d071a175cf1b55467d9e71e8432",
-   "mtime_ns": 1793919672481621800,
+   "size": 105870,
+   "sha256": "81a301cfb47a2d9f9190d53fbaf805cacd45367c83f31829ceb1d92c8f9b1300",
+   "mtime_ns": 1798238730696402700,
    "stored": "plain"
   },
   "source/Source.md": {
-   "size": 3908,
-   "sha256": "8c699da5b44da9d3caeadaaa3ecba9f71a5f23e5c6c837233d77f09443e5e4a8",
-   "mtime_ns": 1793919713266723000,
+   "size": 4298,
+   "sha256": "8aa1a0183282c8c4caa346156d8906092c3083b387f54034e67f525955bf44c2",
+   "mtime_ns": 1798239030377132400,
    "stored": "plain"
   }
  }

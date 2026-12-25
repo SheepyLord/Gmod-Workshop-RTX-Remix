@@ -1,48 +1,45 @@
 # fracture.lua
 
-G1 integration (the user, 2026-11-01: breaks were always an octagon): a new hit takes 6–10 rays by
-its seed (two more per 120,000 energy, at most 16), splits the turn at seeded gap weights 7–13 (the
-widest wedge stays under 100 degrees, so tiles stay convex and the outer ring covers the pane) and
-gives every ray its own inner ring radii, 0.8–1.2 of the ring's (consecutive radii grow at least
-1.55 times, so a ray's rings stay ordered). A break also releases about a third of the next ring's
-cells (seeded by cell ID) that are small (at most 2.5 piece sizes squared) and do not lie along the
-frame: a ragged hole edge. All of it is integer-seeded, identical on server and clients.
+Deterministic fracture of a convex pane, and what still holds. Pure Lua 5.1: no GMod globals, no global randomness, no
+library square roots or sines, no files. Server and clients run the same code on the same quantized hits, so only hits
+travel.
 
-Second pass: CellLimit caps live annealed topology at 200 and tempered shatter at 300 (also
-bounded by the 512-cell wire ceiling). Complete distant groups coarsen before refinement can
-exceed the kind's cap. Radial cuts retain their small inner rings and stretch the final far ring
-when necessary to fit the budget. Tempered uses an evenly divided grid with a bounded integer
-row/column product, including thin/huge outlines. Break radius queries generate radii only,
-without allocating unused tile polygons. See ADR 0076 and the README's measured counts.
+`New(def)`, `Apply(state, impact, forceAll, watchOnly, sheet)` (mutates the state; returns the released pieces, whether the hit
+counted, whether it broke), `Snapshot`, `Restore`, `Remaining`, `Threshold`, `CrackFloor`, `Hull`, `Clip`, `Area`, `Center`,
+`Generator`.
 
-G1-A fix pass: Apply accumulates positive weak hits in `pending`/damage; the crack floor is capped
-at 36,000. Cells are immutable live convexes with stable IDs, plus a bounded subdivision tree.
-Only the contact neighbourhood is refined. Complete distant subtrees can coarsen to their exact
-parent; incomplete groups are pruned after breaks, preserving holes. Remaining/Cracks are cached;
-support connectivity runs once only when glass is released. Snapshot returns an immutable view;
-Restore accepts cells, pending/retired energy, groups and nextCellID after the original arguments.
-Tempered pieces are generated only at shatter; pre-break cracks are small local spiderwebs.
-Hull/Clip collapse adjacent vertices closer than 1/256; crack edges omit the pane perimeter.
-Remaining/Cracks/Snapshot arrays are read-only to callers. Repeated hits preserve the cell array
-identity so clients can reuse pane meshes. If dense cuts on a still-intact engine-owned pane
-cannot coarsen enough, simplify its visual topology and refine the actual latest contact; native
-health never causes an early cosmetic shatter.
+- **Energy.** Weak hits add up (`pending`); nothing shows before the crack floor (8 % of the threshold, 36,000 at most). The
+  threshold grows with thickness squared, strength and the root of the area (scale 0.35 to 2), and 3.5 times for tempered.
+- **Annealed cells** (at most 200). Each hit starts 6 to 10 rays by its seed, two more per 120,000 energy up to 16; long
+  daggers between them, few cross cracks, and it stops when both of a wedge's cracks have left the pane. Only the
+  neighbourhood of a hit is refined; complete distant groups coarsen to their exact parent when the budget runs out.
+- **What comes out.** A hit with `parts` (the discs of a body or a prop) releases the cells they meet, so the hole has their
+  shape; a bullet or a blast releases what its energy pays for; then whatever no longer hangs together with the frame.
+- **Tempered** glass holds as one cell until it lets go; then all of it: compact clumps of nine units or more (at most 120),
+  each `craze` and `brittle`, with a `delay`: at once where a body meets it, otherwise from the hit outwards within 0.7 s.
+- **A whole annealed break** (a blast): `impact.left` of a hundred of the small shards that sit in the frame stay as cells of
+  the pane, at most sixteen, more of them in its corners; the state is then `open`, not `all`. Without that number all of it goes.
+- **What is left of a pane with a hole** (`open`, ADR 0567) is loose glass: a blow meets the cells at its point (0.6 units wide for
+  a bullet, 3 for a club) or under its `parts`, a blast meets all. Each needs an energy by its area and by the share of its round
+  that the frame and its neighbours hold (1,000 for a loose splinter, about 160,000 inside a cracked region that still
+  hangs together); the loosest go first, each for its share. Those cells crack through the point that was struck and go, and `Apply` answers the
+  energy spent as its fourth value. If the blow is too weak for all of them it is a pane's blow as before: it cracks and adds up.
+  Through a gap nothing is met and nothing happens. What lay beside a piece that went lets go by chance within 0.7 s (`delay`),
+  slivers always, since the engine's collision passes over them. `Takes` answers beforehand, `Meets` and `Nearest` say where glass is.
+- **How pieces leave** (`fly`): with what hit them, small ones ahead and tumbling, large ones behind, fanned out from the
+  middle; the rest topples out of the frame the same way. Never against the blow.
 
-Pure Lua 5.1 deterministic fracture and support connectivity.
+- **As a collision** (`Solids`): what stands in as few convex polygons as the cuts allow; where every part of an older cell is
+  there, the older cell stands for them. A pane that is only cracked is one polygon, whatever its cracks.
+- **Later** (`Weak`, `Release`): which shard that borders a hole is held along less than half of its edge; and that shard, with
+  whatever hung only on it, letting go without a blow.
 
-Use dofile/include to obtain New, Apply, Restore, Remaining, Cracks, Hull and geometry helpers. Inputs are validated convex CCW definitions and quantized impacts; outputs are bounded state and piece polygons/local velocity/spin. Apply mutates its state. No GMod globals, global randomness, files or network are used.
+LuaJIT's compiler is off in this file, in [`shape.lua`](shape.lua.md) and in the other code that runs only when glass breaks: for
+the first panes of a game it took three times as long to compile it as it takes to run it, in the one frame that must not
+stall, and it filled LuaJIT's cache, which is thrown away whole when it is full.
 
-This is a runtime Lua module, not a process: it has no exit code. Engine/load errors propagate to the caller. See the glass README for the full setting and frame contract.
+Cells and impacts are immutable across `Apply`; the arrays of `Remaining` and `Snapshot` are read-only. At most eight impacts
+and 512 cells reach a message. Clipping merges corners nearer than 1/256.
 
-
-R9-G: annealed rings start at max(0.75, 0.14*piece_size), branch into tapered triangles and grow
-more rapidly outside the crushed core. Tempered shatter recursively cuts oblique convex cells with
-seeded shared intersections and greater density near the impact. No uniform grid remains. The
-200/300 live and 512 wire bounds remain. A visual-only cut at capacity can simplify intact glass;
-it never refills a real hole or releases glass before the energy threshold. Follow-up local Jolt
-fracture has an independent one-unit area floor; initial spacing remains a pane setting.
-
-R9 review (Claude): each tempered cut now crosses the cell's longest extent, chosen from six seeded
-directions by a linear scan, at 40-60 % across. With purely random directions, cuts often ran along
-a long side and left full-length slivers and seams. The granules are now compact and irregular,
-like tempered glass dicing. Counts, areas, limits and determinism are unchanged.
+`sheet()` is asked when all of a pane of tempered glass comes down. True: somebody else works its pieces out (the client's native world; the server wants none), and
+`Apply` answers one piece, the whole outline.

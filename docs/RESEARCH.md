@@ -1,5 +1,35 @@
 # Research notes
 
+## Imported characters in a local field build (2026-12-25)
+
+- The installed Sandbox Face Poser reads the entity flexes in RightClick and starts writing them again in Think
+  after a one-second pause. A single-player right click runs on the server. The visible weights are on the client,
+  in `model.cpp` at `Instance::livedMorphs`, before `expandedMorphs`. The two test rigs exposed 20 automatic
+  channels each. The stock tool missed seven changed channels in one startle and one in a blink. With the client
+  sample, the largest difference after Think was zero on both rigs in the first single-player checks.
+- In `native/life.cpp`, `heaveOf` sets the scale of each part of the breath. The synthetic face fixture's minute
+  at rest gave 14 breaths before and after. Shoulder displacement fell from 0.474 to 0.121 game units, chest motion
+  from 0.469 to 0.241 and lateral hand displacement from 0.420 to 0.063. An independent pressure term keeps the
+  chest responsive. On two rigs whose frown keys move the corners about 0.21 iris heights, combining the two
+  previous corner requests already exceeded an entire key before adding a vowel.
+- The old arm and clavicle ranges allowed a vertical upper arm. On the reference carrier 32 target positions
+  peaked at 122.2 degrees. Adjusting the elbow directions lowered the highest to 95.6. Limiting the reaches after
+  composing them also kept 2,592 combinations within 110 degrees. In the fresh game, an intentional pull reached
+  133.6 and 136.1 degrees. During release both arms fell within 13 degrees of hanging and the body slept after landing.
+- In the hidden game the resting finger solver registered 39.27 degrees at the most responsive joint for a
+  left-hand impact and 0.00 on the other side. The first fingers moved at 0.07 seconds, the last at 0.23.
+  Setting a new life state used to store its copy modifier before applying the chosen default. On a second map,
+  a Sandbox save and restore retained three seeds and the lifeless and asleep choices even with Awake selected
+  as the next default.
+- The active controller had grown to 62,195 bytes compressed. After separating the server code, the host
+  measured 7,853 bytes for the shared file. A host without RTX made no character network strings and started no
+  character server logic. A host running RTX must send its own map interface even with sv_allowcslua disabled.
+
+In the field session, `life_server.lua` at `grab` and `letGo` recorded no hit from the physics gun. A second
+shot after release produced one belly hit with a 0.4 air fraction. The local character was down for 28.325
+seconds followed by 25 seconds without voluntary movement. These timings vary between characters.
+See the [Alive 5 field report](handover/alive5-field-report.md) for the session and the 66 Hz comparison.
+
 ## Server-delivered includes and hook-library compatibility (2026-12-05, Codex)
 
 - The PoC `ILuaShared::LoadFile`/`RunStringEx` trace recorded DLib and ULib client files
@@ -16162,3 +16192,574 @@ Four characters with 264 to 528 MB of replacement textures each; longest frame 2
   published renderer in 2 of 2 runs, the new one in 2 of 5, none of 17 runs with an opaque scene. Other jobs used the
   machine, so this is inconclusive and the cause is not known.
 - `windows.h` takes the names near, far and small: a test that includes it cannot use them for variables.
+
+## Characters, water and glass that are alive: what the round "alive" found out (2026-12-24, Claude; ADRs [0529](decisions/0529-who-is-here-and-nothing-runs-without-somebody.md) to [0585](decisions/0585-which-way-a-finger-bends-is-said-once.md), [report](handover/alive-report.md))
+
+The same computer as in the section before (Ryzen 9 9950X3D, 64 GB of memory, RTX 5090), all day beside other test
+games and builds: counts, bytes and physics steps are exact, times are at most what is said and no proof of speed.
+Session names are those of the round's lab. "Offline" means outside the game; "the public build" is 27128702.
+
+### Who is here, and a player's death on a client
+
+- **A dead player still counts as alive on a client.** `CreateClientsideRagdoll` for a player runs while
+  `Player:Alive()` says true; it goes on saying so for 5 to 11 frames of 1/120 s (40 to 90 ms, two sessions of the
+  public build), and `Health()` is 0 in the hook already. A gate that asks only `Alive()` misses the moment of death.
+- **A player's corpse** is a networked `C_HL2MPRagdoll` (it has an entity index, 82 in the sessions) that a client
+  meets in the same hook as an NPC's `C_ClientRagdoll` (index -1); the server's hooks know nothing of it.
+- **Order at a death with a server ragdoll:** `OnNPCKilled`, then `CreateEntityRagdoll` (`prop_ragdoll`, group 0). A
+  scripted entity made in a zero timer thinks first 0.1 s (12 ticks of 120) later.
+- **A `prop_dynamic` that wears a character's carrier has 18 `phys_bone_follower` entities** with the prop's model
+  name: the engine makes them for a model with more than one solid and no `bone_followers` key values. The model that
+  dances in a player's place is one. They are hidden and solid.
+- **What the game tells of a character's kind comes in pieces**: the server's `MMDHLRole` is written again a tick
+  after the spawn (`persistence.lua`), a dancer's owner reaches a client one to four frames after the entity. Look
+  after all of a tick or a frame is done, and expect a change.
+- **`hook.Call` walks the hook table with `pairs`** and carries on with the key it has: a listener that adds a hook to
+  the very event it runs in can end the walk early or see it twice. Hooks of ours that come and go are switched from a
+  zero timer or from another event.
+- **A client's `CreateConVar` does not get a saved value back**: one made with `FCVAR_ARCHIVE + FCVAR_REPLICATED` had
+  its default, though `cfg/client.vdf` held another value before the start (one session of the public build).
+  `IsFlagSet(FCVAR_ARCHIVE)` answers false on a client even for variables the game does keep in `server.vdf`: it
+  proves nothing. A value a slider set is saved as `100.000000`, one a script set as `100`.
+- **The duplicator** puts every plain field of an entity's Lua table on the pasted copy, marks of add-ons included;
+  `PhysicsObjects` on the entity tells a pasted or loaded one.
+
+### Faces, bodies and flexes
+
+- **Numbers of people** used in `native/life.cpp`, with their sources: an eye jumps in 21 ms and 2.2 ms a degree
+  (Collewijn 1988); a head follows 30 to 60 ms after the eyes and stays behind for small looks (PMC3191847); a blink
+  on a drawn face looks best at 0.233 s, 0.067 down, 0.025 shut, 0.141 up, and fully shut (Trutoiu 2011); 17 blinks a
+  minute at rest, 26 in talk, 5 when reading or aiming (Bentivoglio 1997); a look of 10 degrees brings a blink with
+  25 %, one of 33 with 97 % (Evinger 1994); eye contact is liked at 3.3 s (Binetti 2016); lids go with the eyes, 0.95
+  down and 0.45 up; breath 13 to 16 a minute, 0.42 of it in.
+- **Most of the game's animations say nothing of the fingers** and leave a carrier's 28 to 36 degrees off the model's
+  own rest, the same in every one of them (measured in the game with `LifeInfo(i).hands`): a hand that is off its rest
+  is not a posed hand. The aiming ones do pose them, 68 to 96 degrees off, and better than a made-up grip:
+  `active_hands.lua`'s "animations do not move its fingers" holds for the others alone.
+- **A character's hair wakes when an anchor moves by 0.02 PMX units.** A ragdoll at rest can therefore only breathe in
+  the bone matrices (`Instance::makePalette`), not by its bones. And long hair amplifies what the head does: a trunk
+  thrown back 25 degrees by a spring of 4 Hz with a bounce sent a long lock over the head; 3.3 Hz and two thirds of
+  critical damping keep it down with the same picture of a blow.
+- **Eye bones are not always what an iris hangs on:** many models have a bone below (`左目先`) that takes 0.7 of the turn
+  back, so that the iris goes aside without tilting. And many hide other eyes (hearts, spirals) behind the face on the
+  same bone: the iris is the frontmost part of decent size, not all that the bone moves.
+- **A blink leaves the lower lid where it is on many models:** how much a smiling eye closes must be read from the
+  smile's own lower lid.
+- **In a shared draw the parts take turns at being bound**
+  ([ADR 0519](decisions/0519-a-characters-vertices-are-made-where-they-are-drawn.md)): whatever is named with a draw
+  (a mask, a wetness) must be the same for all of them, or it flickers. It belongs in `StreamKey`. 494 of the 535
+  characters of a library have a draw that joins parts that stay dry with parts that get wet.
+- **Flex weights from Lua** (public build, gm_construct, probe `eeer-ws_facts`): `SetFlexWeight` on the server makes a
+  `manipulate_flex` child, and a weight reads back as float32, values below 0 and above 1 included. Removing the child
+  gives the face back on a ragdoll and on a player; the next write makes a new one. In reading, an entity without the
+  child answers 0.
+- **Bones from Lua:** the first `ManipulateBoneAngles`, also one of zero, makes a bone manipulator that stays for
+  good. A write costs 0.8 to 0.85 microseconds whether it changes anything or not; a read 0.14; `GetPhysicsObjectNum`
+  0.35, and it answers nil for any index a ragdoll has not got (-1 to 5000 tried).
+- **What a question to the game costs on the server**, the first of a tick (`life/seen6`): a trace 64 microseconds
+  (another add-on wraps `util.TraceLine`), `GetAttachment` 25 to 30, `EyePos` and `GetForward` together 8,
+  `util.PointContents` 9, 41 flex weights 107. `Entity:GetAttachment` sets up all bones of the model: ask for an
+  attachment once and take the place from a body after that.
+- **What the life layer costs the server**, in milliseconds of a second, half of the characters ragdolls, before and
+  after it asked for attachments once and for one line of sight for two who see each other (busy machine,
+  `life/pagecost`, `life/cost2`); no turn of its timer takes more than about a millisecond (one of 17 ms in four
+  minutes). On the client 24 characters cost 2.2 ms of Lua a second and 0.44 ms a frame on the natives' workers. With
+  nobody here, or switched off, nothing.
+
+  | Characters | At ease, before | Now | In a fight, before | Now | The joints' step at ease, before and now |
+  |---|---|---|---|---|---|
+  | 1 | 1.2 | 0.8 | 2.6 | 1.8 | |
+  | 4 | 8.0 | 4.1 | 9.8 | 6.2 | 12.2, 3.5 |
+  | 12 | 19.3 | 9.8 | 19.3 | 12.4 | 26.9, 14.7 |
+  | 24 | 30.6 | 19.9 | 34.6 | 20.8 | 27.3, 17.3 |
+
+- **An idle NPC turns as smoothly as one likes** with `NPC:SetIdealYawAndUpdate(yaw, speed)` called every tick with
+  the next point of a curve; the game's blended motor adds `ACT_GESTURE_TURN_LEFT/RIGHT` by itself. A gesture of
+  `models/humans/female_shared.mdl` lies over an NPC's animation with `AddGestureSequence`: `Wave`, `Wave_close` and
+  `Fear_Reaction_gesture` are there; `female_gestures.mdl` is not included by a carrier.
+- **The feet of some characters twitch while they stand**, by 0.3 to 0.5 units two to four times a second (79 and 44
+  jumps in 22 s for one, none for another): the game's own foot IK on legs that are nearly straight, in the package
+  before this round as well. The natives hold such a foot still now.
+- **The life layer over the net:** a character at ease costs 77 changed NW2 numbers and 48 bytes of messages in two
+  minutes; with a hit a second 4.3 numbers a second and 13 bytes a hit (offline).
+- **EEER's own clean-up of a ragdoll** puts the expression back to what it was when the last hit began, not to rest:
+  five shapes and fifty bent bones stayed (`life/truce1`).
+- **Derma's `DCheckBoxLabel`**: `SetText` and `SetFont` set the row's height to the label's in the font it has at that
+  moment, over any `SetTall` before; its box is always 15 pixels. At 4K the labels were cut in half.
+- **Degrees say nothing about what one sees of a breath.** The collarbones of these models are 3.7 units long:
+  1.8 degrees lifted the skin of a shoulder by a millimetre and a half, half a pixel at 1080p from three metres. Sizes
+  are told in units on the skin now.
+- **What one sees of a model and what the physics know of it differ**: a crate's lid is recessed, a car's hull stands
+  over the curve of its roof and closes its windows. `util.GetModelMeshes` gives the triangles; it costs 1 to 6 ms,
+  once a model, and cannot be parted.
+- **A server that is behind makes up the ticks it owes in one picture**, up to half a second of them. Work that is
+  done in every tick then makes the next picture later still: with twenty characters in a fight at 120 ticks a second,
+  six active ragdolls (5.8 ms a tick) and the scene for hair and clothing (1.5 ms a capture, sixty in one picture) a
+  picture took 741 ms. What serves the picture is done once a picture (the scene: 1.5 to 0.1 ms a tick); what serves
+  the server watches the clock: 43 to 68 ms.
+- **The game removes an entity one of whose parts goes or spins past its limits** ("Crazy angular velocity" on the
+  console): a full magazine into a body that hangs on a welded gun is enough.
+- **What a mask for holes costs**, for each torn part at 512, 1,024 and 2,048 texels a side: 1.3, 5.3 and 21 MB of
+  video memory; the first hole 2.3 to 2.9, 4.3 to 6.5 and 5.9 to 10 ms, each further one 0.9 to 1.9 (two characters,
+  72 shots each, without the renderer's part). A map of the texels that other triangles use, at the mask's own size,
+  had made the first hole at 2,048 cost 20 to 55 ms; it stays at 512 cells.
+- **The hair of one who lies was not seen to sleep in the game**: 21 s after a fall 0 of 304 hair bodies were asleep,
+  and the character sent 92 to 101 MB a second to the card, with a life or without. Not looked into; the largest
+  saving left.
+- **Two layers of cloth on the same points** (a one-sided lining under a cloth marked as two-sided) are at one
+  distance for a ray, which takes either after each rebuild of the ray tracer's tree. 0.005 units between them settles
+  it (`tracedLayerRanks`).
+
+### Sounds and the engine's mix
+
+- **Archives inside an add-on folder:** `game.MountGMA("addons/<name>/data_static/<file>.gma")` mounts a `.gma` that
+  lies in a loose add-on (client, x86-64 and public build alike). 1,258 clips take 9 ms, 1,900 take 9 to 13; mounting
+  is kept over map changes.
+- **What a clip's first play costs** (90 clips a way, taken in turn, archives out of the system's memory, NVMe disk,
+  run `first1`): with nothing done before, 1.4 ms in the middle and at times 11 on the game's main thread; after
+  `SoundDuration(path)` once, 0.06 ms, at most 0.35, like every later play. `SoundDuration` itself takes 1.1 ms, at
+  times 10.6; 0.75, at most 1.4, when the file is in the system's memory. With the archives in memory from a copy just
+  made, first plays took 0.56 to 1.03 ms: measure with cold files.
+- **`file.AsyncRead` outlives its map** (read in the public build's 64-bit `client.dll`, functions 0xd1520 and
+  0xd3f70; not run): a request keeps only the number of its callback's reference. An answer that arrives after the map
+  has changed is not called, but its reference is given back in the NEW Lua state (0xd1615), where the number can
+  belong to a timer or a panel. For a file that is not there the callback runs at once, inside the call, with status
+  -1. No shipped Lua uses it ([`test_lua_engine_calls.py`](../tools/tests/test_lua_engine_calls.py.md)).
+- **The engine's sound memory** holds at most 128 MB for all sounds together (a quarter of `mem_max_heapsize`, 512 by
+  default) and drops the oldest (read in the public build).
+- **MS ADPCM** (1,024-byte blocks, mono, 44.1 kHz) plays with a likeness of .999 to its decoded samples; `smpl` loops
+  close without a click.
+- **Distance:** full loudness within `36 * 10^((level - 60) / 20)` units, then 6 dB for each doubling, and 1 dB more
+  every 300 units. At 75 dB: -4.1 dB at 320 units, -7.3 at 400, -20.2 at 1,200. A wall takes 10.3 dB. `dsp` 14 takes
+  5.9 dB, 30 takes 14.8 (dull), 31 takes 24.
+- **Channels:** a second sound on an entity's `CHAN_VOICE` ends the first; voice and body sound together. A second
+  `CreateSound` of the same file on the same entity sets the volume of the same sound: end the fading one first.
+  `EntityEmitSound` runs for `EmitSound` with a position, with `Pos` set and the world as entity.
+- **A ragdoll's thud** (`physics/body/body_medium_impact_*`) comes from the world on `CHAN_STATIC` at the origin of
+  the body that struck, one to three ticks after the contact, at volume .60 for almost any blow (-20 LUFS at 160 units
+  for a drop from 40 and from 130 units alike), so it can only be told by place and time. Drops from 150 units bring
+  some 170 contacts, 36 of them at 90 units a second or more.
+- **A ragdoll that falls into water makes no engine sound.** `OnEntityWaterLevelChanged` runs for it (0 to 3, with its
+  velocity still on it).
+- **A corpse that only a client has** (`C_ClientRagdoll`, `ai_serverragdolls 0`, the default) calls
+  `AddCallback("PhysicsCollide")` on that client with the same data as on the server, `GetIndex` included. Its thud is
+  made there, from the world at the origin of the body that struck (`EntityEmitSound` on the client, channel 6, the
+  same instant); its scrape names the ragdoll and moves its volume every frame.
+- **What a soldier or a metrocop says, and its pain and death, are sentences:** `EntityEmitSound` gets
+  `SoundName = "invalid.wav"`, the sentence's name in `OriginalSoundName` (`COMBINE_DIE2`) and a `SentenceIndex`.
+  Other sounds have no such field.
+- **An NPC's steps are made on the client** (`player/footsteps/<ground><n>.wav` by the ground); the server's
+  `EntityEmitSound` never sees them.
+- **A server's explosions on the client**: `EntityEmitSound` runs for the engine's explosion effect with `Pos` and a
+  name holding "explode", on any server; that is enough to know where something blew up.
+- **A client does not see the physical material that a server gives a prop**: a look at the ground there names the
+  model's own. 21 of 37 recorded falls open with both feet in the same instant.
+- **A server gets no `EntityEmitSound` for `env_explosion`**; it is heard through whatever it hurts (`DMG_BLAST` in
+  `PostEntityTakeDamage`).
+- **Whose voice:** a model says by its `$includemodel` list whether it moves like a woman (`female_*`, `f_*`,
+  `alyx*`); of 85 player models and NPCs whose path says nothing, 84 do.
+- **Making sounds of a person with a generator:** previews of ElevenLabs Voice Design speak lines like "[gasps] ..."
+  as clean, separate sounds in one character's voice at about one credit a character for three takes, some thirty
+  times cheaper than the effects model and better. Breath without a voice works only with the effects model: the voice
+  model speaks it.
+- **A sound on an entity lies at the entity's origin**, for an NPC between its feet, whatever its channel. What must
+  come from a mouth is played at a place.
+- **The local player's own model entity is a character like others** for client code that asks who is nearest, at
+  distance 0.
+- **Which hook of `EntityEmitSound` is asked first is the order of a Lua table**, not the order of names or of hanging
+  up, and the first answer that is not nil ends it. The gamemode's function of the same name is asked after all hooks;
+  Sandbox has none.
+- **The game's scraping loop of a ragdoll** asks that hook when it begins and at each change of loudness, never when
+  it ends: a tape that listens there cannot know the end.
+- **`startmovie` at `volume 0.01` cannot show what lies under some -48 LUFS**; 0.02 gives 8 dB more and is still
+  inaudible on the computer.
+
+### Ragdolls: the joints' four settings together, and rest
+
+`defaults/ground2`, `defaults/crowd1`: the physics' steps do not depend on how busy the machine is.
+
+| | New defaults (ADR 0530) | Limpness 100, the carrier's weights and ranges |
+|---|---|---|
+| 55 on flat ground: at rest after the release, median / latest | 2.5 / 5.0 s | 2.7 / 9.5 s |
+| farthest creep of a body, from 0.5 s after rest to 15 s | 0.43 units | 0.62 units |
+| legs open sideways at rest (knees against hips along the pelvis), widest; above 30 degrees | 39; 2 | 13; 0 |
+| 40 models, dropped: at rest, median / latest | 2.8 / 4.2 s | 2.3 / 5.3 s |
+| widest legs; above 30 degrees | 109; 3 | 40; 1 |
+| released in the pose they are made in: an upper arm thrown out | 4 of 40 at 878 units/s, hand 20 to 22 units in 0.2 s | the same 4 at 415 units/s, 7 to 16 units |
+
+- The plain angle between the thighs counts crossed legs as spread ones; measure sideways.
+- **The engine's push between two overlapping bodies of a ragdoll is a fixed speed for its masses** (878 or 415 units
+  a second for every one of the four models), given in every step until they are clear, and lasts three to four steps.
+- **A body thrown out at an impact** (2,054 and 4,619 units a second for 4 to 7 ticks, a foot and a hand wedged under
+  the body) is the engine putting a part that left its joint back into the floor: 1 of 40 drops with either set, 1 of
+  16 falls from 15 metres.
+- **The server's first change of a ragdoll's bones reaches a client between `Think` and `PreRender`**: the fingers
+  read zero from `PreRender` to `PostRender` of that frame and are set again in the next `Think` (12 of 12 ragdolls,
+  one drawn frame each). The 575 frames of 2026-12-20 without a flat one were taken during later changes, which come
+  bone by bone and put nothing back.
+- **Sleep:** `AddAngleVelocity` wakes a physics body even with zero; `SetMass`, `SetBuoyancyRatio`, `SetDamping` and
+  every reading do not. An add-on that pushes a corpse a little for ever keeps all of its bodies awake for ever: the
+  published EEER's corpses never slept in 75 s; with its idle motion fading out all 15 bodies slept from second 28 on
+  (`stock-pub`, `stock-new`).
+- **The game's ragdoll joint turns the child against its parent about x first, then about y, then about z**, from the
+  bind pose. Measured on 17 joints in 15 films: read so, bellies, chests, heads, forearms, thighs, calves and feet are
+  0 to 5 degrees outside their ranges; read as Source angles (z, y, x) up to 23 % of the time, by up to 79. A forearm
+  that may turn 90 degrees about its length therefore folds its elbow to the side when it is bent: 35 ragdolls each
+  way, dropped from 120 units: 11 s later their elbows were 82 degrees off the hinge (median; 56 of 70 more than 25)
+  without the joints' new term, 4 degrees (6 of 70) with it (`life/bodies5`).
+- **A frozen body of a ragdoll can move:** with a hand of 0.39 kg frozen 98 units over the ground and 70 kg on it, the
+  hand was at 44 to 62 after a second and stayed there, `IsMotionEnabled()` false all the time (8 of 8, `life/pin1`).
+  With the carrier's masses (hand 0.95 kg), and with a ragdoll of the game's own (1.00 kg), it stayed at 98.0 (6 of
+  6); with the masses of whatever bears the body put back 18 of 18 (`life/pin2`).
+- **A ragdoll that lands sends several `PhysicsCollide` within half a second**, not the hardest first: only a harder
+  one than the last is a new landing.
+- **35 drops from 120 units with muscles**, a player beside them, so that some look up, draw up a knee or lay a hand
+  on the belly: moved last after 2.5 to 11 s (median 6.5; the measurement ends at 11), crept 0.1 units after 6.5 s
+  (median), two more than half a unit (1.6 and 2.6), 19 asleep at the end (`life/bodies5`). Ten without anything asked
+  of them moved last after 1.3 to 7.2 s and crept 0.1 units or less.
+- `A.PlanFor` hands one plan to all ragdolls of the same model and weight. What stands in `joint.angle` is the last
+  one's: read a joint from the ragdoll's own bodies with `A.JointAngle`.
+- **A head turns about the top of its neck**: 2.3 kg at 3.3 inches are two thirds of what its turn costs, and its
+  weight pulls with some 6,000 degrees a second, a second, when it is tilted all the way. A control that knows only
+  the head's own inertia is a third as strong as it says.
+- **Impulses of a joint's limits go along what each angle grows by, not about what it turns**: with the middle angle
+  at b the other two lean toward each other by sin b (a bench that pushed about the turning axes wedged a head in the
+  corner of its range).
+- **Shoulders:** the carrier's default ranges for an upper arm (x -15..20, y -40..32, z -80..25) hold 2 of 15 everyday
+  arm places. A pose at the end of a range is thrown off at 1,200 degrees a second and more.
+- **Muscles:** an elbow and a knee need 2.4 times the strength (degrees a second, a second) of the shoulder and the
+  hip for what they move: a forearm alone needs 5,000 against its own weight, a thigh that comes up throws the shin
+  outward with some 11,000.
+- **The active ragdolls' engine keeps of a hosted body only its hips' motion and every part's spin** and joins the
+  parts again from the hips each step (`delirium/native/src/bridge.rs`, `sync`, `lead_guided`). A push given to the
+  hips is therefore carried over to the whole body; a turn written past `Lead` leaves its reaction in the chest.
+  `advance` ("Keep the carrier joints above the supplied ground") lifts a whole body whose get-up clip puts one joint
+  under the floor beneath its hips: a hand over the edge of a stair lifts it 15 inches in a sixth of a second.
+- **Everything a body hangs by needs some inertia**: a collarbone has 0.0003 kg m2 about its length, and with 39 kg
+  hanging from it it whirls (game, 66 ticks: 4,000 to 7,800 degrees a second). A twentieth of what the held part gets
+  ends it; more mass alone does not.
+- **The game throws out what overlaps by any little when a pair may collide again**: of arms given back 0 to 0.18
+  inches deep four of five jumped at 4,000 to 9,500 degrees a second, of those with a gap none of eight.
+- **An NPC that was hurt while it was frozen is alert when it thaws**, and `SCHED_ALERT_STAND` begins with facing a
+  "reasonable" direction (8 of 8 within 0.2 s, up to 146 degrees). Setting its ideal yaw does nothing; setting the
+  state back to idle before `COND_NPC_UNFREEZE` does.
+- **An error in another add-on's hook comes back through `hook.Run`** to the caller, in the middle of whatever it was
+  doing.
+- **`bodyRelax`, `bodyBalance maxSteps` and `shot maxSteps` sent in the middle of a shot's reaction change nothing**:
+  the running task sends its own values every step (identical results to the last digit). `CatchFall` ends a balance
+  at any time.
+- gm_flatgrass: the spawn stands on a platform 513 to 770 units above the grass; take the ground's height from a long
+  trace.
+- **`NPC:GetVelocity()` is 0 while an NPC walks or runs** (269 of 275 hits; the other six were falling).
+  `GetMoveVelocity()` gives the speed its legs mean. Its place changes in steps, ten times a second, so two looks
+  50 ms apart see 0 or twice the speed.
+- **The first physics step of an entity whose bodies were just made** keeps only the velocity they were given in that
+  same tick (32 of 32 ragdolls in two sessions). A ragdoll's sent pose is written after that step; a tick before it a
+  client draws the pose of its spawn.
+- **A player stays on the ground while the upward speed is under 140 units a second**, and does not move at all while
+  they stand inside what they stand on.
+- **A networked entity** (`SetNW2Entity`, `SetNWEntity`) whose number another one has now reads as NULL on both sides:
+  it holds more than the number.
+- **NPC conditions 67 and 68** freeze and unfreeze, 73 is the frozen schedule. An unfreeze set while the NPC is not
+  frozen stays and ends the next freeze.
+- **`hook.Run('NotifyShouldTransmit')` ends at the first hook that answers**: another add-on's can keep ours from
+  hearing that an entity is sent again.
+- **Sandbox's NPC tab** sets an NPC 32 units from the wall one looks at and drops it to the floor; its first think
+  drops it once more. Before one window slit some went through the floor and fell out of the world, alive.
+- **`COLLISION_GROUP_DEBRIS` lets crates fall through a ragdoll**; in `COLLISION_GROUP_WEAPON` props rest on it and
+  players walk through.
+- **The dynamic joints cost 12.2 microseconds a body and tick, with muscles 14.0, a mind's step 1.5** (LuaJIT,
+  offline). A whole press-up is more than the ragdolls' muscles have.
+- **The game says that an NPC has died before the hook that tells of the damage has run its follow-up of the next
+  tick**: whatever counts hits upon somebody dying has to leave out the one that killed.
+- **The nearest joint is a poor judge of the part a bullet struck**: a hit in the chest is nearest to a collarbone,
+  one in the side of the belly to the hip. Right are a trace against that entity alone (`PhysicsBone` of a ragdoll,
+  `HitBox` of an NPC) and limbs as segments with a thickness.
+- **A speed that is set on a sleeping ragdoll in the moment it is woken moves it by nothing**; an explosion and
+  `ApplyForceCenter` do. Seen twice, the cause in the engine not looked up.
+- **A sound that begins with a shot is not heard**: a breath lay 12 dB under a pistol's. A quarter of a second later
+  it is.
+- **Look at the picture, not at the number.** A dead face that changed by a tenth of an iris had passed for a
+  reaction; the user saw nothing.
+- **The last bone of each finger of an imported carrier has the reference skeleton's rotation**, identical in 733 of
+  733 stored skeletons. It says nothing of the phalanx.
+- **A thumb's pad faces across the hand**: 0.05 toward the palm, 0.98 toward the index finger, 0.18 along the hand,
+  from the cross-section of the last phalanx of 881 thumbs (8.6 degrees off in the median). As modelled their end
+  joints lie at -11, -2 and 4 degrees (5th percentile, median, 95th), the farthest back at -19.
+- **Deaths can be tuned without the game**: LuaJIT runs the add-on's own arithmetic, Bullet moves eighteen weighed
+  bodies on a floor, and forty-five seconds of a death take ten. Twitches there and in the game: feet 10 to 18 and 15
+  to 17 degrees, hands 13 to 23 and 12 to 18. It cannot say how the game's water brakes a limb.
+- In deep water the active ragdolls' engine sets the feet of a hosted body on the ground far below for `Melee`,
+  `Explosion` and `HighFall`; `Push` is safe there. Its get-up clips move the hips 40 units toward the feet from the
+  front, 21 from the back.
+
+### Water
+
+- **Thin surfaces and the sun behind them** (`utility/brdf.slangh`, `opaque_surface_material_interaction.slangh`): a
+  thin opaque material with a measurement distance d of up to 0.05 passes indirect light half and half, like a white
+  sheet. Direct light always goes through `evalHanrahanSingleScatteringDiffuseTransmission`, whose depth is
+  -ln(transmittance) * d. With d = 0.04 the sun from behind added 0.0002 per sr where a white sheet gives 0.15, and
+  spray against a low sun was dark grey. With d = 1, a transmittance of 0.5 and an anisotropy of 0.75 it is 0.73
+  straight on, 0.45 at 10 degrees, 0.19 at 20 and 0.08 at 30. A shadow ray keeps 0.03 of the light through such a
+  film, so only the outermost two or three cards of a thick cloud glow.
+- **Foam lives on the renderer's clock**, which is real time unless `rtx.timeDeltaBetweenFrames` is set: in a film
+  slowed four times the 2.4 s of foam last some 0.3 s. Films of water need `rtx.timeDeltaBetweenFrames = 8.3333333`
+  (120 steps a second).
+- **Tint of layered white geometry.** Light passes many cards of spray; an albedo of (0.62, 0.70, 0.76) with a
+  transmittance of (0.86, 0.92, 0.95) gave a turquoise splash. Under 2 % between the channels stays white
+  (`test_rtx_water_look.py`).
+- **Clear things before the eye hide the view model**: Remix shows what one holds in the hands to the eye's own rays
+  only, not to those that went on through something clear. A film of water over the view therefore cut the gun away
+  (`game14`, film `own`, 2.7 to 3.1 s); drops do not cover enough of it to show.
+- **A face without thickness** in a clear mesh (two triangles in the same place, one the back of the other) lets a ray
+  enter and never leave: dark blue triangles (`game12`, film `lens`). Skip them.
+- **Smooth clear geometry from Lua** needs a material whose vertices have normals: `Mesh()` takes its format from the
+  material, `UnlitGeneric` has none, and Remix then bends the light at every flat triangle, so water on the view
+  looked like cut glass (`game11`, film `lens`). `VertexLitGeneric` with the same tag texture keeps them; the renderer
+  goes by the texture and does not care which of both it is.
+- **Dry floor lower than the water beside it**: on 15 of 53 installed maps with level water one can stand on dry floor
+  right beside water that is higher than the floor (read from the maps' own brushes). Height alone does not say that
+  somebody is in the water.
+- **Strings of water**, in units of 19 mm: one of radius r holds for 0.80 r^1.5 s and leaves a bead for every nine
+  radii (Rayleigh, Plateau). A round strand 2 mm thick lives 0.01 s, one of 7 mm 0.06 s, a flat one 0.02 to 0.05 s
+  longer.
+- **The new solver against the shipped one** (its own seven scenes, every dumped height field): equal to 0.00002 units
+  where the water moves; 0.036 at most, rms 0.002, at the last ripples of a tile, which now fade out instead of
+  vanishing.
+- **A stress scene, old and new in turn, three times** (offline, a lake of 5,329 tiles, a crate every 0.6 s): shipped,
+  High 1.36 to 1.43 ms of simulation and 1.46 to 1.56 ms of mesh an update; now 0.40 to 0.54 and 0.39 to 0.85 with
+  more tiles drawn (308 instead of 269), Ultra 0.78 to 0.91 and 0.55 to 1.00 (300 instead of 134). Eight falling
+  bodies 0.35 ms, 4,000 drops 0.6, 5,356 cards 0.41.
+- **What waves cost a frame** (gm_construct's lake after a body has been pulled out, 1920x1080, Ultra, medians of
+  whole frames in windows of 2 s, one launch each). `lakecost`: 14.3 ms right after it, then 10.7, 9.0 and 8.5, 6.7
+  with the last wave mesh held instead of made anew, 6.1 over calm water. The card's passes cost the same with and
+  without waves (4.2 to 4.5 ms together, acceleration structures 0.1 to 0.3), and the still world's merged structure
+  is never built again (0 builds in 20 s of waves): the rest is the way of 11 MB of vertices a frame. `last`, with no
+  more vertices than the waves need (76,000 at first, where 114,000 to 129,000 had stood, 55,000, 37,000 and 25,000 in
+  the next windows, 5,600 after 16 s; pictures 0.3 of 255 apart): 7.2, 7.1, 6.9 and 6.9 ms, 6.4 with the mesh held,
+  6.2 to 7.5 over calm water.
+- **`VirtualQuery` walks the pages from the address to the end of the region**: four calls into the queued context's
+  16 MB arena a frame, with the comparison of its methods' code, were 0.7 to 1.0 ms of the main thread (worst 8.4).
+- Fourteen crates and more dropped into gm_construct's canal glide a few units a second by themselves (the engine's
+  own physics) and are all asleep about a minute later; the water under them is under 0.4 units high after 49 s.
+- **The hit speed of a contact is as high for a leg that walks as for one that falls**: only the part's own downward
+  speed tells them apart. Somebody who walked through knee-deep water for two seconds had sent 67 discs and 4,177
+  flecks of foam.
+- **The view changes from air to water at the water's height at rest**, but one's own bow wave stands some units
+  higher there: walking into a lake at 60 units a second the drawn water stood 41 degrees over the eye, and the eye
+  was on the wrong side of it for 0.28 s. Bent near the eye: 2 degrees, never.
+- **A clear drop drawn six times as long as wide reads as a grey bullet of glass**; 2.4 to one reads as a drop. A
+  bubble of silver without a share of white looks like a black pearl under water.
+- **`queueSpace` answers full, not broken**, where the engine's cursor stands at the end of what its call arena has
+  committed so far. Taken for damage it had stopped the native core for a whole map.
+
+### Glass
+
+- **What the engine gives a hook for bullets** (`server.dll` of the public build and of the x86-64 branch,
+  disassembled): `PostEntityFireBullets` gets AmmoType, Tracer, Damage, Force, Attacker, Inflictor, TracerName and
+  Trace, nothing else; `Callback`, `Distance` and `HullSize` are given to `EntityFireBullets` alone. A test that puts
+  a `Callback` into the second one's data proves nothing.
+- **`PhysObj:GetAABB` answers nothing for spheres** (the AR2's ball, bouncy balls); same source.
+- **A grenade hurts first and makes its sound afterwards** (`CBaseGrenade`): whoever learns of a blast from the first
+  victim has the radius of a reduced damage.
+- **`PhysicsInitMultiConvex` costs 0.1 ms for each convex**, on the server and on the client, boxes as much as cells:
+  0.07 ms for 1, 0.6 for 8, 1.7 for 16, 3.7 for 32, 7.0 for 64, 11.9 for 96 (session `final1`, medians of nine). It
+  passes over a convex that is too thin and refuses a list of nothing else (asked on the server: 2,315 lists of
+  183,713 cells, none refused). Alone, a slab one unit thick and ten long is refused from a third of a unit of width
+  (0.33 for a rectangle, 0.39 for a triangle). 260 convexes in a list are fine.
+- **What drawing costs in Lua** (session `map2`, medians of 62 frames): 1,000 crumbs of four vertices as one new mesh
+  through `mesh.*` 0.36 ms (without `mesh.Color` 0.30, as triangles 0.29, `mesh.Quad` with vectors 0.30,
+  `mesh.QuadEasy` 0.26); 200 meshes each with its own matrix 0.08 ms; setting and pushing 200 matrices 0.09 ms. Fewer
+  draws are not worth Lua work. For 1,500 vertices: `mesh.Begin` with numbers 0.18 to 0.46 ms, `BuildFromTriangles`
+  with new tables 2.5 to 4.4, with a pool of tables 1.2 to 1.4 (`glass_spike1`).
+- **LuaJIT and code that runs once in a while**: with every way through it compiled, the new glass code made 13,142
+  traces in 22 breaks and, at LuaJIT's own limits, 31 flushes of the whole cache; with
+  [ADR 0404](decisions/0404-luajits-trace-limits-raised.md)'s limits the first break of a game still cost 34 ms, two
+  thirds of it in the compiler (`-jp=v`), against 9 ms with the compiler off for that code (`jit.off(true, true)` at
+  the top of a file, `jit.on` for what runs every frame). A trace exit that fails with "register coalescing too
+  complex" is tried again each time it is taken (242 times in six breaks): keep branches out of loops with many live
+  numbers. Offline, LuaJIT 2.1.1720049189, the engine's calls as empty functions.
+- **`util.TraceLine` and `util.TraceHull` answer nil for a while after a map starts** on the public build too (the dev
+  build: [the hull trace of
+  2026-12-17](#a-hull-trace-that-answered-nil-on-the-dev-build-2026-12-17-claude-the-merge)); three places of the
+  glass add-on failed on it, and the portals part's detour in every session's first second.
+- **What the engine's trace says a scripted entity is made of follows the surface property of its model**, not that of
+  its physics object. `ENT:ImpactTrace` is asked before the engine's own effect.
+- **The dust and chips of a bullet have the colour of the surface it ends in**: at a shard in a frame that is the wall
+  behind it.
+- **A snapshot of the entities round a place costs by calls into the engine, not by Lua**: 1.9 ms on a house map; 0.08
+  with things that stand still asked only for their place and angles (busy computer).
+
+### The renderer
+
+- **A frame is not path traced while a general shader compiles** (`rtx_context.cpp`, `asyncShaderCompilationActive`):
+  the picture is black until it is done. A shader that is first needed in the middle of a game shows as black pictures
+  if nothing has prewarmed it. The background compile of
+  [ADR 0527](decisions/0527-options-compiled-into-the-path-tracing-shaders.md) does not count. In the game all 131
+  shaders are compiled before the first map is drawn; only the sky's `numos_horizon_air` and `numos_sun_rays` come
+  later, at the first traced frame. A bench that switches the compile at the start off
+  (`RTX_ASYNC_SHADER_PREWARMING=0`) showed black pictures at each first break of glass: 23 black pictures, the same 23
+  frames that the renderer logs as not traced.
+- **What a shader costs that nobody uses**: with the options compiled in, a feature that is off by a value in the
+  constants still takes registers, because the driver reserves them for the widest place of the whole shader. Only
+  what a compiled option cuts away is free. By NVIDIA's driver `integrate_direct_rayquery` has 168 registers and
+  10,752 bytes of spill, `gbuffer_rayquery` 250 and 0, its mirror pass 234 and 0 at `6317746b2` on an RTX 5090.
+- **`RtxNumos::readsBakes` decides by the slots a shader declares** whether the sky's tables run beside the primary
+  rays. A single look at the clouds' shadow in the first pass switched that off for every frame.
+- **The transmittance colour of thick glass is read raw.** `rtx_materials.h` hands `transmittance_color` to the shader
+  as it stands in the USD file, and `translucentSurfaceMaterialEvalVolumeTransmittance` uses it as linear, while a
+  transmittance texture goes through `gammaToLinear`. A colour picked by eye in sRGB comes out lighter than meant.
+  Left as it is: every water type is tuned to it.
+- **`RtDistantLight::getRadiance()` is the light on a square divided by pi**, not a radiance: the shaders divide it by
+  the squared sine of the light's half angle (`distantLightSampleArea`). The light on a square is
+  `getRadiance() * pi`.
+- **A light's radius in this package is no lamp's size:** the flashlight is a ball of 20 units, 20 units behind the
+  eyes.
+- **Volume attenuation twice** (upstream, 11ea7532b of March 2024): in the ordered resolve every translucent hit after
+  the first bounce was multiplied by the material's transmittance colour, also when the approximation for it did not
+  handle the surface ([ADR 0545](decisions/0545-closed-bodies-of-glass.md)).
+- `rtx.translucentMaterial.normalIntensity` is set by RTX Water's wave strength and scaled every normal map on glass.
+- **A soaked white dress still looked white**, with the first wet look ([ADR 0548](decisions/0548-wet-things.md)) that
+  darkened it. White cloth went to about two thirds (0.62 to 0.73 of its dry brightness by one lane's patches, 0.51 to
+  0.77 in linear light by another's), but the camera's exposure follows the darker character: stone and wall that
+  nobody wetted get 1.2 to 1.3 times brighter (`joint6`). Measure wet and dry against a patch that stays dry.
+- **The renderer's own GPU particles** (a USD material with `ParticleSystemAPI`) are spawned, moved and drawn by the
+  log in the game, 1,200 of them, and none is seen. The cause is not known.
+- **Two free places are used now:** `RtSurface`'s two bytes of padding (`CheckRtInstanceSize` checks the size), and
+  seven bits of its `flags0`.
+- `tests/rtx/unit/*` is git-ignored in the fork: new tests need `git add -f`. Bit-fields with default values need
+  C++20; the fork's headers are compiled as C++17.
+- **Remix paints a decal on whatever lies behind it, at any distance** (`resolveDecalAtSurface`): a sprite in
+  `rtx.decalTextures` is a stain on the far wall, with a hole where that is sky or water.
+- **A sprite's colour stands in its vertices**, and `rtx.vertexColorIsBakedLighting` divides it by its strongest
+  channel: (60, 62, 32) became (247, 255, 132), neon yellow. Off for particles. What the engine takes for the colour
+  of the ground (`render.GetSurfaceColor`) is a guess with no blue: sand (113 59 0), red soil (113 9 0), grass (77 75
+  33); the dust gets it times the light baked into the map.
+- **Ray Reconstruction hands over negative numbers** beside a glaring highlight. Between -1 and 0 they are dark
+  undershoots at hard edges; beyond -1 they were black dots.
+- **Ray Reconstruction ignores the mask for no history** where a feature moves over a still surface: it follows the
+  surface's motion vector, so a running drop has to give its motion to it.
+- **A pattern in a texture's space that picks its scale by `round(log2(...))` of a triangle's density** jumps between
+  neighbours and draws the triangles. Let it go over from one scale to the next.
+- **Values that a shader keeps in globals** from the material to the end of the first pass cost 2 KB of spilled
+  registers for four floats; written into the surface's motion at once they cost nothing.
+- **Closed bodies of glass that touch trap a camera ray**: it takes the second body's front for its way out and goes
+  to and fro until its bounces are used up. One thin sheet a shard has no inside and is right in piles. Thin glass
+  takes `transmittance_color` for what one crossing lets through, whatever the measurement distance.
+- **Meshes of the Remix API have their front where their corners run clockwise**, like the game's own draws; closed
+  glass wound the other way absorbs the light of the whole way to the next wall.
+- **Judge skin beside dry skin in the same place.** Wet legs that seemed green at a lake were as green when dry: under
+  a skirt only the sunlit meadow lights them.
+- **`rtx_instance_manager.cpp` trusts previous positions only in the frame a BLAS entry was updated**, and never for
+  translucent materials. The shaders read previous positions with the current stride and offset, so a slice of the
+  same vertex buffer that starts 48 bytes later serves (offset alignment 16 on NVIDIA). `remixapi_HardcodedVertex`:
+  0.1000.4 put `texcoordBounds` where `_pad0` and `_pad1` were; bytes 48 to 63 are spare in every version.
+- **Only the first translucent surface splits reflection from transmission** (`geometryPSRResolverVertex`,
+  `geometry_resolver.slangh`); later ones follow the transmission alone (the comment at `useTransmissionPSRSample`),
+  which is why water behind a drop, a glass or a window has no mirror image.
+- **Under water the engine draws with D3D9 fog** (`D3DRS_FOGENABLE`), and Remix lays the first unreplaced fog state of
+  a frame over the finished picture by distance (`composite.comp.slang`, `applyFog`), the sky left out. That was the
+  flat green of every dive. The Remix API's `SetCameraMediumMaterial` does not switch it off.
+- **The Enhanced sky has its own options for the sun and the clouds** (`rtx.atmosphere.numos.sunElevation`,
+  `.sunRotation`, `.cloudEnabled`); `rtx.atmosphere.sunRotation` and `.cloudEnabled` change nothing there.
+- **Code in the primary rays' shaders costs time even where it never runs**: foam and rings made them 0.05 to 0.08 ms
+  dearer (1920 x 1080 traced, RTX 5090) in a scene without water. A switch in the ray tracing constants whose name
+  begins with `enable` takes the code out when the options are compiled in. Up to four versions of a pipeline are
+  kept, so a switch may follow the place of the player; name both in `prewarmShaders()`, or the thread that records
+  the frame waits for the driver at the first change (13 to 22 s for the direct light's shader). On AMD cards the
+  renderer never prepares shaders (`rtx_initializer.cpp:258`, from NVIDIA): there each new one is waited for when it
+  is first needed.
+- **The clock of a frame says little while another program uses the card**: the whole frame read 2 to 4 times the sum
+  of its passes. The lowest tenth of each pass's times (`rtx.profiler.gpu.window`) stayed the same to a few percent.
+- **[ADR 0397](decisions/0397-rtx-water-looks-like-water.md)'s numbers for the water's colour hold for the way to the
+  eye only.** With the light under water ([ADR 0554](decisions/0554-sunlight-under-water-follows-the-waves.md)) the
+  sun's way to the ground counts as well, the depth divided by the cosine under water. Under 100 units of water of
+  (0.772, 0.917, 0.876) over 52.5 units 34 % of the red is left on the eye's way as before, and now only 34 % of it
+  arrives at the ground: 11 % together.
+- **`r11g11b10ToColor` and `colorToR11G11B10` hold 0 to 1 only**: a subsurface albedo above 1 is cut. A thin sheet's
+  transmission lobe counts light that is scattered once and gives at most about a tenth of what a white surface sends
+  back, so foam from below needs light of its own on top.
+- **`rtxdi_compute_gradients` checks a light's sample along the straight way**, also under water. With NRD the
+  confidence therefore falls at the edges of shadows under water; no fault was seen in the pictures. Ray
+  Reconstruction does not read it.
+- **When a black film is only a cold renderer**: `RenderPass GBuffer Raytrace Mode` and
+  `Compiled the current options into N path tracing pipelines` in `remix-dxvk.log` say when it is over (90 to 200 s in
+  a small bench on a busy computer).
+- **Anti-culling keeps draws that the game has stopped** while their old place is outside the view
+  (`rtx_draw_call_tracker.cpp`, `garbageCollectReplacementInstances`), skinned ones excepted. With
+  `mat_softwareskin 1` the engine skins, so nothing counts as skinned. Such an instance shares its acceleration
+  structure with the draws of now and shows their newest vertices with its own old material: a view model from the
+  time the shaders compiled, when nothing is cleaned up, followed the camera as a second, pale weapon.
+- **An exposure that follows the whole picture makes up for a weaker lamp**: with a brightness of 1,000 down to 60
+  somebody near was as white, and only the place around them darker. The exposure's sample is read back every frame
+  and is three pictures old; a lamp that follows it settles without swinging.
+- `Player:FlashlightIsOn()` on the client reads `EF_DIMLIGHT`; the engine looks after its flashlight between `Think`
+  and `PreRender`.
+
+### Materials and pictures for the renderer
+
+- **A Remix material without a `diffuse_texture` takes the legacy texture's colour**, not `diffuse_color_constant`:
+  with a dark tag texture the surface is black. Give every opaque replacement of a tag a picture, if only 8 x 8 of one
+  colour.
+- **A 16-bit R16G16_UNORM DDS works as an octahedral normal map**; slopes of 0.3 degrees need it.
+- **`nvtt_export --scale-alpha --alpha-threshold 127`** keeps the coverage of cut-out pictures in the smaller mips;
+  without it a web of thin lines vanishes with distance.
+- **Thin opaque transmission** (`subsurface_measurement_distance` > 0): the optical depth is -ln(transmittance) x
+  distance (`rtx_scene_manager.cpp:2798`; `brdf.slangh`, `evalHanrahanSingleScatteringDiffuseTransmission`), single
+  scattering, brightest near a depth of 0.7 to 1. The back of a white surface then reaches about a fifth of what its
+  lit side throws back. A second surface of the same kind right behind keeps the light away: of two bands of flakes,
+  front and back, neither glowed.
+- **A sprite is lit as a particle only when its texture stands in `rtx.particleTextures`**; the companion files
+  emitter sprites within two seconds, too late for the first break. As a plain blended surface it shows as hard balls
+  with noise.
+- **Lua and unknown renderer options**: `RemixConfig.GetConfigVariable` reads rtx.conf only and says nothing about the
+  runtime; setting an option to find out whether it exists overwrites the player's.
+- **The player's coat**: GMod's own Kleiner is tinted by the player's colour (`models/kleiner/players_sheet`,
+  `$blendtintbybasealpha` with the `PlayerColor` proxy), so the coat is blue in the plain game; when automatic PBR (or
+  a content package) replaces that texture, the tint is lost and the coat turns white, in `game11` in the middle of a
+  film. Older than this round and not repaired.
+
+### Menus and pages
+
+- **`DCheckBoxLabel` has no `SetEnabled`**: only the empty container is disabled. Tell its children one by one and
+  fade it. A mouse click asks `IsEnabled`, a call of `DoClick` does not.
+- **A slider's text box shows the saved text of its setting** (`0.500000`), whatever the slider's decimals.
+- **An unknown `rtx.gmod.*` option is refused**, and `RemixConfig.SetConfigVariable` answers false: that tells an
+  older renderer from Lua, by setting, never by reading. What Lua sets lies in Remix's user layer, so **Save
+  Settings** in the Remix menu writes it into `user.conf`.
+- **An option of a texture list set through `RTXDebug.Remix.SetConfig` adds to what was set so before**: `-0x...`
+  after `0x...` leaves the picture in the list. To compare, start with the layer you want and only add.
+- **The spawn menu's right column is 460 pixels wide on any screen** until somebody drags it, 274 of them a page. GUI
+  Scaler (Workshop 3495129511) doubles the letters in the same column at 4K: a layout has to reckon from `GetFont()`.
+- `spawnmenu.ActivateTool(name, true)` opens a page of any tab of the tool menu without its tool; the spawn menu
+  itself has to be open.
+
+### Measuring
+
+- **The engine's own mix can be recorded:** the console commands `startmovie <name> wav` and `endmovie` write
+  `garrysmod/<name>.WAV` (inside aliases; `volume` scales it, 0.01 is enough; `snd_mute_losefocus 0` for a window in
+  the background). The file runs by frames, not by the clock: a heavy scene is shorter in it (0.68 to 0.95 of real
+  time). Find a scene by the clips in it, never by the time. A matching pursuit with the clips a log names leaves 1 to
+  6 % of the energy over.
+- **A cold file:** one leaves Windows' memory when it is opened once with `FILE_FLAG_NO_BUFFERING` while nobody holds
+  it (a 4 KB read then takes 70 to 140 microseconds instead of 5).
+- **Writing a film picture by picture costs three times its rendering** (0.10 to 0.13 s a picture at the lab's size).
+  A Python helper that waits holds 764 MB when numpy starts a thread for each processor, 18 MB with
+  `OPENBLAS_NUM_THREADS=1`.
+- **`sh` reads a script as it runs:** replacing a running `.sh` makes it go on in the new text.
+- `tools/tests/test_render_guard_addons.py` has no `unittest.main()`: run as a script it tests nothing and exits 0.
+  `test_inputs.py`'s `test_plain_and_xz_and_the_index` fails in every work tree that lies outside the main checkout's
+  folder.
+
+### Two players
+
+- **A guest with RTX is not behind the server view today.** The RTX client module puts a server's Lua behind a view
+  that hides the package, but only if the first file, `lua/includes/init.lua`, is the game's own by its hash; a host
+  who started with RTX sends the render guard's copy, so the view stands aside (229 of 230 files as pinned). Whoever
+  teaches the view to accept that copy makes characters, glass and sounds vanish for every guest of such a host,
+  unless the package's own server Lua is let through first.
+- **What a guest costs the host**: life, glass and body sounds some hundred bytes a second; the scene that hair and
+  clothing touch 120 to 250 kB a second as long as something moves, 5 kB at rest since it is told once a second then.
+  A character of average size (37 MB) comes at 0.3 to 0.45 MiB a second, a minute and three quarters.
+- **The engine drops a player for whom more than 256 kB of reliable messages wait**: what a joining player is told
+  goes out in portions of 8 kB. 900 saved characters had been 320 kB in one tick.

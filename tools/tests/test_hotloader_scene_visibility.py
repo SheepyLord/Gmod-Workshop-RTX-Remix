@@ -46,6 +46,10 @@ class SceneVisibilityTests(unittest.TestCase):
     def test_overlapping_interests_share_one_classification(self):
         self.run_lua('overlap')
 
+    def test_a_picture_that_makes_up_many_ticks_collects_in_its_last(self):
+        # Twenty characters in a fight at 120 ticks a second: sixty captures a picture, 1.5 ms each, for a hair that reads one.
+        self.run_lua('slow')
+
     def test_entities_without_a_model(self):
         self.run_lua('no_model')
 

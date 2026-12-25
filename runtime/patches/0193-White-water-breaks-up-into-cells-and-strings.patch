@@ -1,0 +1,348 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:55:00 -0700
+Subject: [PATCH] White water breaks up into cells and strings
+
+A splash was one smooth white sheet for a second. Its film was closed at half its thickness and the cloud of air under it just as white, and at
+noon the picture takes no more light: white on white without a hole in it. Half a second after a fall the water also stands up as a hill, whose
+flank showed nothing else to whoever stood beside it.
+
+- The film breaks up into cells of a hand's width with smaller ones in them. Their middles open first, the strings between them hold longest,
+  and a last lace fades within two seconds.
+- The cloud of air under it is thinner and less white, so that a hole in the film is a hole.
+- Its lumps stand out more while the sun is high. Under a low sun they stay as they were.
+- Cells and lumps go only half the way with the water, because a splash pushes it apart and would draw them out.
+---
+ docs/Water.md                                 |  8 +--
+ ...lucent_surface_material_interaction.slangh |  2 +-
+ .../rtx/pass/water/water_foam_lace.slangh     | 13 +++++
+ .../rtx/pass/water/water_foam_light.slangh    | 26 ++++++----
+ .../shaders/rtx/pass/water/water_foam_look.h  | 49 +++++++++++++------
+ .../rtx/pass/water/water_light.comp.slang     |  2 +-
+ .../pass/water/water_surface_detail.slangh    | 11 +++--
+ tests/rtx/unit/test_water_foam.cpp            | 33 ++++++++-----
+ 8 files changed, 99 insertions(+), 45 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index b6107bfd7..426d11017 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -75,9 +75,11 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+   something took down stands in the water as a cloud, until it has risen. A torus of 512 x 512 nodes around the camera, 4 units apart, keeps
+   how much there is of both, and how far the water has carried them (`water_foam.comp.slang`). Both wear off as fast at every frame rate,
+   and end, whatever the flow gathers (`water_foam_look.h`).
+-  - What is finer than the nodes is drawn where the water was when it turned white: lumps, and bubbles where the film is thin. So it moves
+-    with the water, and nothing slides over it or tears. From more than two or three metres the bubbles even out into a smooth film that is
+-    just as white.
++  - What is finer than the nodes is drawn where the water was when it turned white: cells, lumps, and bubbles where the film is thin. The film
++    breaks up into cells of a hand's width with smaller ones in them. Their middles open first and the strings between them hold longest, so
++    a splash has light and dark in it from the first moment, also at noon, where the picture takes no more light, and at night. Lumps and
++    cells go only half the way with the water, because a splash pushes it apart and would draw them out until nothing of them is seen.
++  - The air under the film is less white than the film. Else every hole in the film would show white as well.
+   - Neither is an opaque surface, and no dice are thrown. The film is a white layer on the water (the diffuse layer of translucent
+     materials), which lets the rest of the light through. The cloud is worked out along the way of a camera ray in the water, in five steps
+     (`water_foam_light.slangh`). So both are free of noise, and what lies behind them keeps its place in the denoiser.
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+index 350452b74..b31b76d91 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+@@ -237,7 +237,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+     if (film > 0.0f)
+     {
+       diffuseOpacity = film;
+-      diffuseColor = vec3(0.96f, 0.98f, 1.0f) * exp(-cb.waterArgs.absorption * WATER_FILM_PATH);
++      diffuseColor = WATER_FILM_WHITE * vec3(0.97f, 0.99f, 1.0f) * exp(-cb.waterArgs.absorption * WATER_FILM_PATH);
+       isFoam = true;
+     }
+   }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_lace.slangh b/src/dxvk/shaders/rtx/pass/water/water_foam_lace.slangh
+index 9d0aed054..179a9a026 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_lace.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_lace.slangh
+@@ -7,6 +7,8 @@
+ // Noise and cells for white water: the bubbles of the film on the surface, and the lace of water that is thrown up, which is torn open
+ // from the start.
+ 
++#include "rtx/pass/water/water_foam_look.h"
++
+ vec2 waterFoamHash(ivec2 cell, uint seed)
+ {
+   uint h = (uint(cell.x) * 0x8da6b343u) ^ (uint(cell.y) * 0xd8163841u) ^ (seed * 0x9e3779b1u);
+@@ -77,6 +79,17 @@ float waterEvalBubbles(vec2 place, float share)
+   return lerp(1.0f - smoothstep(edge - soft, edge + soft, nearest), 1.0f, saturate(5.0f * share - 4.0f)) * (1.12f - 0.35f * min(nearest, 0.8f));
+ }
+ 
++// Returns how early a film opens at a place: 0 on the strings between its cells, 1 in the middle of one. The footprint is the width of the pixel:
++// cells that are finer than that even out.
++float waterEvalCells(vec2 place, float size, float footprint)
++{
++  const vec2 bend = 0.35f * size * vec2(waterFoamNoise(place / size + vec2(0.0f, 3.0f)), waterFoamNoise(place / size + vec2(37.0f, 0.0f)));
++  const vec2 blurred = smoothstep(vec2(0.12f), vec2(0.5f), footprint / vec2(size, 0.45f * size));
++  const float wide = blurred.x < 1.0f ? min(waterFoamBorder((place + bend) / size, 1) / 0.75f, 1.0f) : WATER_FILM_OPEN_MEAN;
++  const float narrow = blurred.y < 1.0f ? min(waterFoamBorder((place - bend) / (0.45f * size), 2) / 0.75f, 1.0f) : WATER_FILM_OPEN_MEAN;
++  return 0.6f * lerp(wide, WATER_FILM_OPEN_MEAN, blurred.x) + 0.4f * lerp(narrow, WATER_FILM_OPEN_MEAN, blurred.y);
++}
++
+ // Returns how high the lumps of churned water stand at a place, 0 on average and seldom beyond -0.6 and 0.6.
+ float waterEvalLumps(vec2 place)
+ {
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_light.slangh b/src/dxvk/shaders/rtx/pass/water/water_foam_light.slangh
+index 3c69ef165..47f5f50ad 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_light.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_light.slangh
+@@ -44,7 +44,10 @@ vec3 waterEvalFoamLight(vec3 position, vec3 normal, vec2 slopes)
+       // Lumps have a lit and a shaded side. Light goes about between bubbles before it leaves them, so under a low sun, which shows every
+       // lump, the relief is weaker than that of a solid thing. It would be a spotted hide.
+       const float height = saturate(1.1f * dot(allTowards, up) / max(length(allTowards), 1e-6f));
+-      up = normalize(up - vec3(lerp(0.04f, 1.0f, height * height) * slopes, 0.0f));
++      // And no lump is ever dark on its far side, or there would be specks of dirt in the white.
++      vec2 lean = lerp(0.04f, 1.0f, height * height) * slopes;
++      lean *= rsqrt(1.0f + dot(lean, lean) / (WATER_LUMP_LEAN * WATER_LUMP_LEAN));
++      up = normalize(up - vec3(lean, 0.0f));
+ 
+       // What is left when the sun is taken out comes from all around, more from one side. That much is near enough for the light on a face
+       // (Geomerics, Reconstructing Diffuse Lighting from Spherical Harmonic Data, 2015). A single sun would be too bright on level water when it
+@@ -66,16 +69,18 @@ vec3 waterEvalFoamLight(vec3 position, vec3 normal, vec2 slopes)
+   return cb.waterArgs.sunIrradiance * (share * skyShare * (max(dot(up, cb.waterArgs.sunDirection), 0.0f) + 0.15f) / pi);
+ }
+ 
+-// Returns the slopes of the lumps of churned water, `height` units high, at the place that it had before the water carried it.
++// Returns the slopes of the lumps of churned water, `height` units high, at the place that it had before the water carried it. Under a high sun
++// they are steeper, or nobody would see them. The grain on them stays as it is.
+ vec2 waterEvalLumpSlopes(vec2 place, float height)
+ {
+   static const float kStep = 0.9f;
+   const vec2 aside[2] = { vec2(kStep, 0.0f), vec2(0.0f, kStep) };
+-  const float here = waterEvalLumps(place) + 0.3f * waterFoamNoise(place / 1.6f);
++  const float steeper = lerp(1.0f, WATER_LUMP_RELIEF, smoothstep(0.3f, 0.6f, cb.waterArgs.sunDirection.z));
++  const float here = steeper * waterEvalLumps(place) + 0.3f * waterFoamNoise(place / 1.6f);
+   vec2 rise;
+   for (uint axis = 0; axis < 2; ++axis)
+   {
+-    rise[axis] = waterEvalLumps(place + aside[axis]) + 0.3f * waterFoamNoise((place + aside[axis]) / 1.6f) - here;
++    rise[axis] = steeper * waterEvalLumps(place + aside[axis]) + 0.3f * waterFoamNoise((place + aside[axis]) / 1.6f) - here;
+   }
+   return height / kStep * rise;
+ }
+@@ -83,7 +88,7 @@ vec2 waterEvalLumpSlopes(vec2 place, float height)
+ // Returns the light on the film, divided by pi, for the side that the normal of the water points to.
+ vec3 waterEvalFilmLight(vec3 position, vec3 normal)
+ {
+-  return waterEvalFoamLight(position, normal, waterEvalLumpSlopes(position.xy - waterLoadFoam(position.xy).zw, 1.3f));
++  return waterEvalFoamLight(position, normal, waterEvalLumpSlopes(position.xy - WATER_LUMP_SHARE * waterLoadFoam(position.xy).zw, 1.3f));
+ }
+ 
+ // What a camera ray sees of the air in the water: the light that the cloud throws towards the eye, and the share of what lies behind it
+@@ -122,10 +127,11 @@ WaterAirHit waterEvalAir(vec3 start, vec3 direction, float distance, float surfa
+     float density = max(foam.y * waterEvalFoamPresence(position.xy) - depth / WATER_AIR_REACH, 0.0f) * exp(-depth / WATER_AIR_DEPTH);
+     if (density > 0.01f)
+     {
+-      // The bubbles rise in billows that wander past each other. Farther down the cloud is even, or these would stand in it like curtains.
+-      const vec2 place = position.xy - foam.zw;
+-      const float uneven = WATER_AIR_UNEVEN * exp(-depth / 6.0f);
+-      density *= 1.0f + uneven * (1.24f * waterFoamNoise((place + churn) / 11.0f) + 0.76f * waterFoamNoise((place.yx - churn) / 5.5f + 5.0f) - 1.0f);
++      // The bubbles rise in billows that wander past each other.
++      const vec2 place = position.xy - WATER_LUMP_SHARE * foam.zw;
++      const float wide = 2.0f * waterFoamNoise((place + churn) / 13.0f) - 1.0f;
++      const float narrow = 2.0f * waterFoamNoise((place.yx - churn) / 5.5f + 5.0f) - 1.0f;
++      density *= max(1.0f + WATER_AIR_UNEVEN_WIDE * exp(-depth / 18.0f) * wide + WATER_AIR_UNEVEN_NARROW * exp(-depth / 6.0f) * narrow, 0.0f);
+       sum += waterAirDensity(saturate(density));
+       depths += waterAirDensity(saturate(density)) * depth;
+       places += waterAirDensity(saturate(density)) * vec4(position.xy, place);
+@@ -148,7 +154,7 @@ WaterAirHit waterEvalAir(vec3 start, vec3 direction, float distance, float surfa
+   const float shade = direction.z > 0.0f ? waterAirPassed(0.6f * thickness) : 1.0f;
+   places /= sum;
+   const vec3 light = waterEvalFoamLight(vec3(places.xy, surface), vec3(0.0f, 0.0f, 1.0f), waterEvalLumpSlopes(places.zw, 1.5f));
+-  hit.radiance = light * tint * (0.97f * shade * waterAirThrown(thickness));
++  hit.radiance = light * tint * (WATER_AIR_WHITE * shade * waterAirThrown(thickness));
+   hit.passed = waterAirPassed(thickness);
+   return hit;
+ }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+index c8e7e8c1a..2fb6a2358 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+@@ -8,23 +8,42 @@
+ // test_water_foam.cpp compiles this file alone.
+ //
+ // There are two kinds of it, both kept as an amount from 0 to 1 at every node (water_foam.comp.slang):
+-// - the film, bubbles that lie on the surface: soft patches that shrink from their edges as they wear off;
++// - the film, bubbles that lie on the surface: patches that break up into cells and strings as they wear off;
+ // - the air, which a body takes down with it: a cloud in the water, in soft billows, that clears as its bubbles rise.
+ 
+ // The film's share of the light at its thickest. Foam is no paint: some of what lies under it always shows.
+ #define WATER_FILM_MOST 0.82f
+-// The amounts at which the film begins to show, and at which it lies as thick as it gets. The way from one to the other makes its
+-// edges soft, and lets a thin rest disappear instead of leaving a veil.
+-#define WATER_FILM_FIRST 0.10f
+-#define WATER_FILM_FULL  0.50f
+-// How much the lumps of churned water change the thickness of the film and of the air.
++// The film breaks up into cells. On the strings between them it shows from the first amount on, and in their middles only from so much more. The
++// way from there to its full thickness makes its edges soft, and lets a thin rest disappear instead of leaving a veil.
++#define WATER_FILM_FIRST 0.06f
++#define WATER_FILM_OPEN 0.50f
++#define WATER_FILM_SOFT 0.34f
++// What stands for all places of many cells together, where nobody can tell them apart: fitted to 400,000 of them, 0.03 of the light off at most.
++#define WATER_FILM_OPEN_MEAN 0.36f
++// How wide the cells are, in units: a hand, with others of half its size in them.
++#define WATER_FILM_CELL 7.5f
++// The colors of the film and of the air under it. The air is less white, as in nature. Else every hole in the film would show white, too.
++#define WATER_FILM_WHITE 0.86f
++#define WATER_AIR_WHITE 0.62f
++// How much the lumps of churned water change the thickness of the film.
+ #define WATER_FILM_UNEVEN 0.8f
+-#define WATER_AIR_UNEVEN 0.9f
++// How much the billows change that of the air: wide ones far down into the cloud, narrow ones only at its top, or they would stand in it like
++// curtains.
++#define WATER_AIR_UNEVEN_WIDE 1.3f
++#define WATER_AIR_UNEVEN_NARROW 0.6f
++// The share of the water's way that lumps and billows go along. A splash pushes the water apart, and lumps that went all the way with it would
++// be drawn out until nothing of them can be seen.
++#define WATER_LUMP_SHARE 0.5f
++// How much steeper the lumps look while the sun stands high. Under a low one, which shows every lump, they stay as they are.
++#define WATER_LUMP_RELIEF 2.2f
++// The steepest that a lump gets.
++#define WATER_LUMP_LEAN 0.3f
+ // How deep the air stands, in units: it gets less by two thirds over this, and the most there can be ends at its reach.
+ #define WATER_AIR_DEPTH 20.0f
+ #define WATER_AIR_REACH 44.0f
+-// How many times over light is thrown about on its way straight down through the most air.
+-#define WATER_AIR_THICKNESS 18.0f
++// How many times over light is thrown about on its way straight down through the most air. Much more, and the cloud is as white as the film
++// above it: white on white, in which no opening and no lump can be seen. It looked like the white of an egg.
++#define WATER_AIR_THICKNESS 7.5f
+ // How far light goes through the water of the film, and of a thick cloud, while it is thrown about between the bubbles, in units. It gives
+ // white water the color of the water it is made of: none in a clear lake, a cool white in a turquoise pool.
+ #define WATER_FILM_PATH 40.0f
+@@ -44,10 +63,12 @@ inline float waterFoamSmooth(float from, float to, float x) {
+   return t * t * (3.0f - 2.0f * t);
+ }
+ 
+-// The share of the light at a place that the film throws back. `strength` 1 is foam as it is meant, 2 twice as much of it, 0 none.
+-inline float waterFilmCover(float amount, float strength) {
++// The share of the light at a place that the film throws back. `open` is 0 on the strings between its cells and 1 in the middle of one.
++// `strength` 1 is foam as it is meant, 2 twice as much of it, 0 none.
++inline float waterFilmCover(float amount, float open, float strength) {
+   const float most = WATER_FILM_MOST * (strength < 1.0f ? strength : 1.0f);
+-  return most * waterFoamSmooth(WATER_FILM_FIRST, WATER_FILM_FULL, amount * (strength > 1.0f ? strength : 1.0f));
++  const float from = WATER_FILM_FIRST + WATER_FILM_OPEN * open;
++  return most * waterFoamSmooth(from, from + WATER_FILM_SOFT, amount * (strength > 1.0f ? strength : 1.0f));
+ }
+ 
+ // How much air stands along a way through the water, from its amount: a little of it is nearly invisible.
+@@ -85,9 +106,9 @@ inline float waterFoamLife(float seconds) {
+ }
+ 
+ // The most film that there can be `rest` seconds after the last white water was made. Water that runs together would gather it into a closed
+-// white body again; under this ceiling its lumps open it.
++// white body again; under this ceiling its cells open. It sinks fast at first, then slowly, so that a last lace stands for a while.
+ inline float waterFilmCeiling(float rest, float seconds) {
+-  return exp(-5.25f * rest / seconds);
++  return 0.75f * exp(-6.5f * rest / seconds) + 0.25f * exp(-2.0f * rest / seconds);
+ }
+ 
+ // Where something plunges in, `distance` from its middle in shares of its radius: the film it leaves, a little less of it in the middle, and
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
+index df244dd4c..f26095613 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
+@@ -171,7 +171,7 @@ void land(uint3 texel, uint slice)
+     const vec2 foam = evalPresence(position) * lerp(
+       lerp(loadFoam(node), loadFoam(node + ivec2(1, 0)), t.x),
+       lerp(loadFoam(node + ivec2(0, 1)), loadFoam(node + ivec2(1, 1)), t.x), t.y);
+-    energy *= (1.0f - waterFilmCover(foam.x, cb.waterArgs.foamStrength)) *
++    energy *= (1.0f - waterFilmCover(foam.x, WATER_FILM_OPEN_MEAN, cb.waterArgs.foamStrength)) *
+       waterAirPassed(0.16f * WATER_AIR_THICKNESS * cb.waterArgs.foamStrength * waterAirDensity(foam.y));
+   }
+ 
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh b/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
+index 39b274f3f..a9387edb5 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
+@@ -98,18 +98,19 @@ float waterEvalFilm(vec3 position, vec3 geometryNormal, vec3 viewDirection, floa
+     return 0.0f;
+   }
+ 
+-  // Its lumps make the outline uneven by a hand's width, and open it where it is thin.
+-  const vec2 place = position.xy - foam.zw;
+-  const float cover = waterFilmCover(amount * (1.0f + WATER_FILM_UNEVEN * waterEvalLumps(place)), cb.waterArgs.foamStrength);
++  // Its lumps make it uneven, and its cells open it, the sooner the thinner it lies.
++  const vec2 place = position.xy - WATER_LUMP_SHARE * foam.zw;
++  const float footprint = 2.0f * coneRadius / max(abs(dot(viewDirection, geometryNormal)), 0.1f);
++  const float cover = waterFilmCover(amount * (1.0f + WATER_FILM_UNEVEN * waterEvalLumps(place)), waterEvalCells(place, WATER_FILM_CELL, footprint),
++                                     cb.waterArgs.foamStrength);
+ 
+   // From a step away its rim is made of bubbles, 3 to 10 mm wide. In water that is still churned nobody could tell them apart.
+   const float share = cover / WATER_FILM_MOST;
+-  const float footprint = 2.0f * coneRadius / max(abs(dot(viewDirection, geometryNormal)), 0.1f);
+   const float isClose = 1.0f - smoothstep(0.045f, 0.09f, footprint);
+   const float isRim = smoothstep(0.02f, 0.15f, share) * (1.0f - smoothstep(0.35f, 0.75f, share));
+   const float isStill = smoothstep(0.4f, 0.9f, 0.01f * float(cb.waterArgs.hasFoam - 1));
+   const float shown = 0.5f * isClose * isRim * isStill;
+-  return shown > 0.0f ? lerp(cover, WATER_FILM_MOST * waterEvalBubbles(place / 0.36f, share), shown) : cover;
++  return shown > 0.0f ? lerp(cover, WATER_FILM_MOST * waterEvalBubbles((position.xy - foam.zw) / 0.36f, share), shown) : cover;
+ }
+ 
+ // White water in the air at a hit: how thick it is, and how much of the sky the place sees.
+diff --git a/tests/rtx/unit/test_water_foam.cpp b/tests/rtx/unit/test_water_foam.cpp
+index c35c125df..5049a5bc8 100644
+--- a/tests/rtx/unit/test_water_foam.cpp
++++ b/tests/rtx/unit/test_water_foam.cpp
+@@ -44,32 +44,43 @@ int main() {
+   // The most that a fall lays down: three times 0.4 of what is still clear, or one stroke of 1 for a blast.
+   constexpr float fall = 0.784f;
+ 
+-  // White, and no paint.
+-  check(waterFilmCover(1.0f, 1.0f) >= 0.7f && waterFilmCover(1.0f, 1.0f) <= 0.85f && waterFilmCover(1.0f, 2.0f) <= 0.85f, "the thickest film lets some of the water through");
+-  check(waterFilmCover(fall, 1.0f) > 0.6f && cloud(fall) > 0.6f, "where somebody fell in, the water is white");
+-  check(waterFilmCover(0.1f, 1.0f) == 0.0f && cloud(0.05f) < 0.02f, "a thin rest is not seen");
+-  check(waterFilmCover(1.0f, 0.0f) == 0.0f, "a strength of 0 shows none");
++  // White, and no paint. A place is on a string between two cells, or in the middle of one.
++  constexpr float string = 0.0f, middle = 1.0f;
++  check(waterFilmCover(1.0f, string, 1.0f) >= 0.7f && waterFilmCover(1.0f, middle, 1.0f) >= 0.7f && waterFilmCover(1.0f, string, 2.0f) <= 0.85f, "the thickest film is closed, and lets some of the water through");
++  check(waterFilmCover(fall, string, 1.0f) > 0.7f && cloud(fall) > 0.5f, "where somebody fell in, the water is white");
++  check(waterFilmCover(0.06f, string, 1.0f) == 0.0f && cloud(0.05f) < 0.02f, "a thin rest is not seen");
++  check(waterFilmCover(1.0f, string, 0.0f) == 0.0f, "a strength of 0 shows none");
++  check(WATER_AIR_WHITE < 0.8f * WATER_FILM_WHITE, "a hole in the film shows something darker than the film");
+   for (float amount = 0.0f; amount < 1.0f; amount += 0.05f) {
+-    check(waterFilmCover(amount + 0.05f, 1.0f) >= waterFilmCover(amount, 1.0f) && cloud(amount + 0.05f) > cloud(amount), "more foam is whiter");
+-    check(waterFilmCover(amount, 2.0f) >= waterFilmCover(amount, 1.0f) && waterFilmCover(amount, 1.0f) >= waterFilmCover(amount, 0.5f), "and so is a greater strength");
++    check(waterFilmCover(amount + 0.05f, 0.5f, 1.0f) >= waterFilmCover(amount, 0.5f, 1.0f) && cloud(amount + 0.05f) > cloud(amount), "more foam is whiter");
++    check(waterFilmCover(amount, string, 1.0f) >= waterFilmCover(amount, 0.5f, 1.0f) && waterFilmCover(amount, 0.5f, 1.0f) >= waterFilmCover(amount, middle, 1.0f), "and whitest on the strings");
++    check(waterFilmCover(amount, 0.5f, 2.0f) >= waterFilmCover(amount, 0.5f, 1.0f) && waterFilmCover(amount, 0.5f, 1.0f) >= waterFilmCover(amount, 0.5f, 0.5f), "and so is a greater strength");
+     check(std::abs(waterAirThrown(amount * 9.0f) + waterAirPassed(amount * 9.0f) - 1.0f) < 1e-5f, "air takes no light, it only turns it about");
+   }
+ 
+   // It clears soon.
+   const float air = WATER_AIR_SECONDS_SHARE * seconds;
+-  check(waterFilmCover(after(fall, 0.5f, seconds, 60), 1.0f) > 0.4f, "after half a second the film is there");
++  const auto film = [=](float time) { return std::min(after(fall, time, seconds, 60), waterFilmCeiling(time, seconds)); };
++  check(waterFilmCover(film(0.5f), string, 1.0f) > 0.7f, "after half a second the strings are there");
+   check(cloud(after(fall, 1.0f, air, 60)) < 0.55f * cloud(fall) && cloud(after(fall, 1.0f, air, 60)) > 0.02f, "after one second the cloud is half gone");
+   check(cloud(after(fall, 1.6f, air, 60)) < 0.03f, "after a second and a half it is gone");
+-  check(waterFilmCover(after(fall, 2.0f, seconds, 60), 1.0f) < 0.25f && waterFilmCover(after(fall, 2.8f, seconds, 60), 1.0f) == 0.0f, "islands are left for a while");
++  check(waterFilmCover(film(1.2f), string, 1.0f) > 0.1f && waterFilmCover(film(2.2f), string, 1.0f) < 0.01f, "and a last lace a second longer");
+   check(after(1.0f, waterFoamLife(seconds) + 0.02f, seconds, 60) == 0.0f, "after its life nothing is left, not even of a blast");
+   check(after(1.0f, waterFoamLife(seconds) - 0.1f, seconds, 60) > 0.0f, "and that is not too early");
+-  check(waterFilmCover(after(1.0f, 4.0f, seconds, 60), 1.0f) == 0.0f, "four seconds after a blast the water is clear");
++  check(waterFilmCover(after(1.0f, 4.0f, seconds, 60), string, 1.0f) == 0.0f, "four seconds after a blast the water is clear");
+   check(waterFilmCeiling(0.0f, seconds) == 1.0f && waterFilmCeiling(0.2f, seconds) > 0.65f, "nothing holds a splash down while it is made");
+-  check(waterFilmCeiling(0.7f, seconds) < 0.32f && waterFilmCover(waterFilmCeiling(1.6f, seconds), 1.0f) == 0.0f, "but nothing keeps it closed, whatever the water gathers");
++  check(waterFilmCeiling(0.7f, seconds) < 0.34f && waterFilmCover(waterFilmCeiling(2.2f, seconds), string, 1.0f) < 0.01f, "but nothing keeps it closed, whatever the water gathers");
+   for (const int rate : { 24, 30, 144, 360 }) {
+     check(std::abs(after(fall, 1.0f, seconds, rate) - after(fall, 1.0f, seconds, 60)) < 1e-3f, "it wears off as fast at every frame rate");
+   }
+ 
++  // It breaks up at once. White on white without a hole in it looked like the white of an egg, or a sheet that drifts there: at noon the picture
++  // takes no more light, and at night there is hardly any to show a relief. So the holes say what it is.
++  const float lump = 1.0f + 0.35f * WATER_FILM_UNEVEN;
++  check(waterFilmCover(film(0.3f), string, 1.0f) - waterFilmCover(film(0.3f), middle, 1.0f) > 0.5f, "the middles of its cells are open a moment after the fall");
++  check(waterFilmCover(lump * film(0.3f), string, 1.0f) - waterFilmCover(lump * film(0.3f), middle, 1.0f) > 0.15f, "even where it lies thicker");
++  check(waterFilmCover(lump * film(0.45f), middle, 1.0f) < 0.15f, "and soon there, too");
++
+   // Where it lies.
+   check(waterPlungeFilm(0.0f) > 0.7f && waterPlungeAir(0.0f) == 1.0f, "a plunge is white in its middle");
+   check(waterPlungeFilm(WATER_PLUNGE_REACH) == 0.0f && waterPlungeAir(WATER_PLUNGE_REACH) == 0.0f, "and ends where the renderer stops to lay it");
+-- 
+2.56.0.windows.1
+

@@ -310,6 +310,40 @@ local function AutoGain(ply, flashData, eyePos, origin, forward, right, up)
     return flashData.gain
 end
 
+-- In the dark the exposure is set by the dark, so somebody two steps away in your light was burned to white, and
+-- turning Brightness down changed nothing, for the exposure made up for it (ADR 0581). The renderer gives less of
+-- your light to what is too near for the exposure of the moment and all of it to what lies beyond. The number is
+-- how bright a middle grey may get, 1 being white; 0, the renderer's default, leaves the light as it is.
+local LAMP_BRIGHTNESS = "1"
+local lampTold = "0"
+local function TellRenderer(limited)
+    local value = limited and LAMP_BRIGHTNESS or "0"
+    if value == lampTold or not istable(RemixConfig) or not RemixConfig.SetConfigVariable then return end
+    lampTold = value
+    RemixConfig.SetConfigVariable("rtx.gmod.lampBrightness", value)
+end
+
+-- The engine's own flashlight is on as well, for the server switches it on beside this one. It lights nothing
+-- that is path traced, and with it every bullet that hit uneven ground left dark squares there for a moment.
+-- The engine looks after it between Think and PreRender, so your client takes the mark of your own one off for
+-- that long: whoever asks Player:FlashlightIsOn() while the picture is drawn still hears that it is on.
+local engineLightHidden = false
+local function OwnLight(ply)
+    local own = IsValid(ply) and playerFlashlights[ply]
+    return own and own.active
+end
+hook.Add("Think", "RTXFlashlight_EngineLight", function()
+    local ply = LocalPlayer()
+    if engineLightHidden or not OwnLight(ply) or not ply:IsEffectActive(EF_DIMLIGHT) then return end
+    ply:RemoveEffects(EF_DIMLIGHT)
+    engineLightHidden = true
+end)
+local function ShowEngineLight(ply)
+    if not engineLightHidden then return end
+    engineLightHidden = false
+    if OwnLight(ply) then ply:AddEffects(EF_DIMLIGHT) end
+end
+
 -- Update the RTX flashlight position and direction for a specific player
 local function UpdateFlashlight(ply, posOverride, angOverride)
     ply = ply or LocalPlayer()
@@ -442,6 +476,8 @@ hook.Add("PreRender", "RTXFlashlight_Update", function(origin, angles, fov)
     UpdateCachedSettings()
     
     local localPly = LocalPlayer()
+    ShowEngineLight(localPly)
+    TellRenderer(cachedSettings.auto and OwnLight(localPly))
     local useCamera = IsValid(localPly) and not localPly:ShouldDrawLocalPlayer()
 
     -- Update all active player flashlights

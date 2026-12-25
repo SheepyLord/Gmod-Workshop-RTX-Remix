@@ -1,6 +1,9 @@
 # 0087: Irregular shards, immediate break visibility and bounded local environment effects
 
 - Status: Implemented for R9-G, 2026-11-02; Claude reviews and accepts game performance.
+- Amended by: [ADR 0550](0550-broken-glass-has-a-look-of-its-own.md) (the client's collision of a broken pane has a
+  frame of its own) and [ADR 0553](0553-the-finest-glass-is-no-body.md) (the smallest pieces are no bodies),
+  2026-12-24.
 - Requested by: the user ([brief](../handover/R9-G-glass.md)).
 - Supersedes the rectangular secondary fracture/four-unit floor in [0084](0084-glass-one-way-interaction.md),
   tempered grid in [0076](0076-glass-bounded-break-density.md), and breaking-hole delay in

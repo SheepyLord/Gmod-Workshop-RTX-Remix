@@ -28,7 +28,7 @@ KNOWN = {
     'autorun/_nativeloader_guard.lua:library': "adoptDLib stores DLib's own hook table, which DLib holds",
     'autorun/_nativeloader_guard.lua:ulibRegistry': "adoptULib stores ULib's own registry, which ULib holds",
     'entities/seamless_portal/cl_init.lua:mirrored': 'ToggleMirror stores a yes or no',
-    'mmdhl/active.lua:N': "load stores the engine's module, which the game's global table holds",
+    'mmdhl/sv_active.lua:N': "load stores the engine's module, which the game's global table holds",
     'remixlua/cl/cl_map_fixes.lua:enabledMaps': 'LoadEnabledMaps runs once, while the file loads, and never again',
     'remixlua/cl/cl_rtx_light_updater.lua:helperModel': 'ReleaseHelpers stores coneModel, which its own local holds',
 }

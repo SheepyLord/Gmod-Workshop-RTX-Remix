@@ -23,6 +23,7 @@ luajit tools\tests\rtx_water_health_harness.lua <lua\rtx_water> crc <folder of t
 | `categories_error` | A category call that raises (the Remix API not initialised) is a refusal with its message |
 | `recover` | At the next map's start, even with RTX Water off there, water materials an earlier map left hidden are put back, also one that kept only the no-draw flag after another add-on bound other textures to it; a material's own no-draw flag stays |
 | `calm` | Auto resolves to Calm without a map profile ([ADR 0430](../../docs/decisions/0430-rtx-water-is-calm-by-default.md)), gm_construct's built-in profile names only its lake (calm), a map add-on's profile with waves and then the player's own choice still win, and the setting's default stays Auto |
+| `scattering` | How much light the water throws back (`rtx.gmod.water.scattering`): by the water's type, the same for every look of one's own, written once a change; and the page's slider for the light in it (`rtx.gmod.water.lightInWater`): written when it leaves 100 and when it comes back, so that the same slider in Remix's own menu holds otherwise |
 
 **Arguments:** the `lua/rtx_water` folder, a scenario, and for `crc`, `tags_ok` and `tags_copy` the folder of the
 unpacked tag VTFs (`<name>.vtf`). **Output:** `PASS <scenario>`; an error and a non-zero exit otherwise.

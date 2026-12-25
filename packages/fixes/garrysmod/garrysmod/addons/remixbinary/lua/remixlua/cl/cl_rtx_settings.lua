@@ -384,7 +384,7 @@ if jit.arch == "x64" then
             local range = panel:ComboBox(NL("Apply to"))
             if range then
                 if range.SetSortItems then range:SetSortItems(false) end
-                range:AddChoice(NL("The map's own surfaces (default)"), 0)
+                range:AddChoice(NL("Map surfaces (default)"), 0)
                 range:AddChoice(NL("The map's surfaces and props"), 1)
                 range:AddChoice(NL("Everything ToPBR can convert"), 2)
                 local scope = GetConVar("rtx_topbr_scope")

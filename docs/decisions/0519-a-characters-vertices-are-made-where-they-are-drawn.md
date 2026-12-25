@@ -1,6 +1,8 @@
 # 0519. Under RTX Remix a character's vertices are made where they are drawn, and parts that look alike are one draw
 
 - **Status** Accepted 2026-12-23, in the performance round "turbo".
+- **Amended by** [0536](0536-a-changed-expression-uploads-what-it-moves.md): characters with bullet holes no longer
+  take the way before (decision 6), and an expression uploads what it moves (2026-12-24).
 - **Scope** The Model Hotloader's natives and `mmdhl/native_render.lua`; one line of behaviour in the companion's
   `nativeloader_imported_normals.lua`. Package only, no runtime change.
 - **Extends** [0467](0467-character-loading-and-drawing.md).

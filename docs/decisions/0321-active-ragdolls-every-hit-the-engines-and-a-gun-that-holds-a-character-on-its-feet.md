@@ -13,6 +13,8 @@
   more closely be grabbed by physics gun, which means that if the physics gun get moved too fast, the character can
   not keep up and could lost balance. The character's physics gun active location should be more attached to the
   physics gun."
+- Amended by: [ADR 0533](0533-active-ragdolls-a-characters-own-muscles.md): what a character does in the beam, and how
+  it dies there (2026-12-24).
 - The instructions of 2026-12-02 from the rounds before stand: an experiment, for characters spawned while the
   switch is on, off by default, inert while off, not on the Workshop page, in the changelog or on the GitHub page
   until the user decides; and "push a passed version on your own judge".

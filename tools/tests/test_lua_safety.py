@@ -109,7 +109,7 @@ class PatchFiles(unittest.TestCase):
         self.check(folder, folder / 'rtxdebug-lua-safety.patch')
 
     # What was applied after lua-safety.patch, newest first (source/Source.md): each comes off before it.
-    LATER = ('performance-20261223', 'layer-beneath-holes', 'loading-thread', 'first-appearance', 'bullet-damage')
+    LATER = ('alive-20261225', 'alive-20261224', 'performance-20261223', 'layer-beneath-holes', 'loading-thread', 'first-appearance', 'bullet-damage')
 
     def test_the_hotloaders_patch_is_its_source(self):
         """The patches taken off the source they give, newest first, leave files without what this one adds."""

@@ -4,7 +4,7 @@ A hit can produce a wince, a gasp, gritted teeth or a shout, followed by lowered
 
 The face and the eyes of a body the Dynamic Active Ragdoll's engine moves
 ([ADR 0330](../../../../../docs/decisions/0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md)):
-experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and calls
+on by default since ADR 0578. The server's alone: [active.lua](active.lua.md) includes it past its client part and calls
 it for each body it drives, every tick, from its `face` (with the setting `mmdhl_active_ragdoll_face`, on by default
 while the feature is on, the body's own face and eyes; off, the NPC's face alone). It is never sent to a client.
 
@@ -19,6 +19,11 @@ its feet; effort while it gets up; a dying face), and the weights from `M.FaceTa
 then, breath through the mouth, blinks), on the model's own expression morphs (`M.FACE_MORPHS`: by the Model
 Hotloader's names for them, which come from SCMI's table, or the standard MMD ones). A model without such a morph goes
 without it. EEER's code is not changed and not needed.
+
+**The package's life layer comes first.** Where `mmdhl.life` has a character (`A.Theirs` in
+[active_acts.lua](active_acts.lua.md)), its face, lids and eyes are that layer's to draw and `active.lua` does not call this
+file for it at all: two writers on one face is what no face survives. It is told what happens instead. Without the layer,
+or while it is off, everything below is as it was.
 
 ## What it has
 

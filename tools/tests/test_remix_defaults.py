@@ -104,6 +104,30 @@ class RemixDefaultsTest(unittest.TestCase):
         for key, value in rd.PINNED.items():
             self.assertEqual(rd.read_conf(layer)[key], value, key)
 
+    def test_smoke_and_spray_are_sprites_not_decals(self):
+        # ADR 0571: Remix paints a decal on whatever lies behind it, however far away. The classic install had the pictures of
+        # smoke, spray and rain in its decal list, so the smoke of an explosion over a lake was painted on the water.
+        smoke, wall = '0x2CB02C7BB3702A1F', '0x59058CADCABB5612'
+        self.assertIn(smoke, rd.SPRITES)
+        classic = self.write('user.conf', f'rtx.decalTextures = {smoke.lower()}, {wall}, -0xDD\n'
+                                          f'rtx.dynamicDecalTextures = {smoke}\nrtx.particleTextures = 0xAA, -{smoke}, -0xBB\n')
+        out = self.root / 'defaults.conf'
+        self.assertEqual(rd.main([str(classic), '--out', str(out)]), 0)
+        values = rd.read_conf(out)
+        self.assertEqual(values['rtx.decalTextures'], f'{wall}, -0xDD')
+        self.assertEqual(values['rtx.dynamicDecalTextures'], '')
+        particles = [t.strip() for t in values['rtx.particleTextures'].split(',')]
+        self.assertEqual(particles, ['0xAA', *rd.SPRITES, '-0xBB'])
+        # and so it is in the layer that ships
+        shipped = rd.read_conf(REPO / 'packages' / 'runtime' / 'layers' / 'classic_remix_defaults.conf')
+        lists = {key: {t.strip().lower() for t in value.split(',')} for key, value in shipped.items() if 'textures' in key.lower()}
+        for picture, name in rd.SPRITES.items():
+            self.assertRegex(picture, r'^0x[0-9A-F]{16}$')
+            self.assertIn(picture.lower(), lists['rtx.particleTextures'], name)
+            for key in lists:
+                if 'decal' in key.lower():
+                    self.assertNotIn(picture.lower(), lists[key], f'{name} in {key}')
+
     def test_options_no_runtime_declares_are_left_out(self):
         # R2, ADR 0447: the classic install's dxvk.conf (the RTX fixes' stock file) set 14 options of NVIDIA's older
         # Remix and its user layer a nightly's rtx.occluderTextures; neither the classic runtime nor any later one of

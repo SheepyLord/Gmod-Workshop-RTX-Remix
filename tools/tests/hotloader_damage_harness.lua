@@ -116,7 +116,8 @@ local function copy(t) if type(t)~='table' or getmetatable(t) then return t end 
 function util.TableToJSON(t) count=count+1 local key='json#'..count encoded[key]=copy(t) return key end
 function util.JSONToTable(s) return copy(encoded[s]) end
 local files={}
-file={Read=function(path) return files[path] end,Write=function(path,text) files[path]=text end,CreateDir=function() end,Delete=function(path) files[path]=nil end}
+local root,reads={},0 -- (the game's own folder: {time=, text=})
+file={Read=function(path,where) if where=='BASE_PATH' then reads=reads+1 return root[path] and root[path].text end return files[path] end,Time=function(path) return root[path] and root[path].time or 0 end,Size=function(path) return root[path] and #root[path].text or -1 end,Write=function(path,text) files[path]=text end,CreateDir=function() end,Delete=function(path) files[path]=nil end}
 -- Who a message goes to: the players around a point (its PVS), and those added by name.
 function RecipientFilter() return {players={},AddPVS=function(self,where) self.pvs=where end,AddPlayer=function(self,ply) self.players[#self.players+1]=ply end} end
 local humans={}
@@ -163,6 +164,11 @@ function E:WorldSpaceCenter() return self:GetPos() end function E:GetShootPos() 
 function V:Distance(o) return (self-o):Length() end
 mmdhl={L=function(k) return k end,IsMMD=function(e) return IsValid(e) and e.mmd~=false end,GetInstance=function(e) return e.instance or 0 end,
  GetAsset=function(e) return e.asset end,Entities=function() return ents.GetAll() end}
+-- Whether a character is here, as carrier.lua says it, and its word that one came or went (ADR 0529).
+local here=true
+function mmdhl.AnyCharacter() return here end
+local function comes() here=true hook.Run('MMDHLCharacterAppeared',{},{}) end
+local function goes() here=false hook.Run('MMDHLCharacterGone',{},{}) end
 ents={GetAll=function() return {} end}
 local function load(server)
  SERVER=server CLIENT=not server
@@ -175,11 +181,13 @@ local function switch(value)
  if CLIENT then deliver('MMDHL.DamageState',{{value,'bool'}}) end
 end
 local asset=string.rep('a',64)
+-- Every scenario but the settings' begins in a game whose host has turned the holes off.
+if scenario~='settings' then convar('mmdhl_damage','1',FCVAR_REPLICATED) vars.mmdhl_damage.value='0' end
 
 if scenario=='settings' then
  local server,client='mmd_hotloader/damage_server.json','mmd_hotloader/damage_client.json'
  local D=load(true)
- check(vars.mmdhl_damage and vars.mmdhl_damage.default=='0','the switch is not off by default')
+ check(vars.mmdhl_damage and vars.mmdhl_damage.default=='1' and D.active==true and hookList():find('EntityTakeDamage/MMDHL.Damage',1,true),'the switch is not on by default, or the server does not watch the game from the start')
  -- The game would keep an archived variable's value for good, changed or not, and with it a default nobody has tried.
  for _,d in ipairs(D.SETTINGS) do check(vars[d[1]].flags==FCVAR_REPLICATED,d[1]..' is archived, or not replicated') end
  for _,name in ipairs({'mmdhl_damage_ragdolls','mmdhl_damage_npcs','mmdhl_damage_players','mmdhl_damage_corpses','mmdhl_damage_blasts'}) do
@@ -187,25 +195,31 @@ if scenario=='settings' then
  end
  mmdhl.damage=nil
  D=load(false)
- local defaults={mmdhl_damage_show='1',mmdhl_damage_size='100',mmdhl_damage_fray='25',mmdhl_damage_through='1',mmdhl_damage_depth='12',mmdhl_damage_beneath='0',mmdhl_damage_parts='0',mmdhl_damage_holes='64',mmdhl_damage_resolution='512',mmdhl_damage_test='0'}
+ local defaults={mmdhl_damage_show='1',mmdhl_damage_size='100',mmdhl_damage_fray='25',mmdhl_damage_through='1',mmdhl_damage_depth='12',mmdhl_damage_beneath='0',mmdhl_damage_parts='0',mmdhl_damage_holes='64',mmdhl_damage_resolution='0',mmdhl_damage_test='0'}
  for name,value in pairs(defaults) do check(vars[name] and vars[name].default==value,name..' does not default to '..value) check(vars[name].flags==0,name..' is archived') end
  check(#D.CLIENT_SETTINGS==9 and props.mmdhl_damage_clear and props.mmdhl_damage_parts,'the right-click entries are missing')
  check(next(files)==nil,'a start wrote a setting nobody changed')
  -- What somebody changes is kept, each realm's in its own file, and is there at the next start; what goes back to its
  -- default is let go of, and the file with the last of them.
- set('mmdhl_damage',1) set('mmdhl_damage_size','150') set('mmdhl_damage_fray','40') set('mmdhl_damage_through','0')
- check(encoded[files[server]].mmdhl_damage==1 and encoded[files[client]].mmdhl_damage_size==150 and encoded[files[client]].mmdhl_damage==nil,'a changed setting was not kept in its realm\'s file')
+ set('mmdhl_damage',0) set('mmdhl_damage_size','150') set('mmdhl_damage_fray','40') set('mmdhl_damage_through','0')
+ check(encoded[files[server]].mmdhl_damage==0 and encoded[files[client]].mmdhl_damage_size==150 and encoded[files[client]].mmdhl_damage==nil,'a changed setting was not kept in its realm\'s file')
  set('mmdhl_damage_fray','25')
  check(encoded[files[client]].mmdhl_damage_fray==nil and encoded[files[client]].mmdhl_damage_size==150,'a setting back at its default is still kept')
  local function restart() vars,cvarCallbacks,mmdhl.damage={},{},nil load(true) local kept=mmdhl.damage mmdhl.damage=nil load(false) return kept end
  restart()
- check(vars.mmdhl_damage.value=='1' and vars.mmdhl_damage_size.value=='150' and vars.mmdhl_damage_through.value=='0' and vars.mmdhl_damage_fray.value=='25' and vars.mmdhl_damage_npcs.value=='1','a kept setting was not there at the next start')
+ check(vars.mmdhl_damage.value=='0' and vars.mmdhl_damage_size.value=='150' and vars.mmdhl_damage_through.value=='0' and vars.mmdhl_damage_fray.value=='25' and vars.mmdhl_damage_npcs.value=='1','a kept setting was not there at the next start')
  -- A file from anywhere: numbers within the setting's range, names of its own.
  files[client]=util.TableToJSON({mmdhl_damage_size=9000,mmdhl_damage_holes='x',mmdhl_damage=0,sv_cheats=1})
  restart()
- check(vars.mmdhl_damage_size.value=='300' and vars.mmdhl_damage_holes.value=='64' and vars.mmdhl_damage.value=='1' and vars.sv_cheats==nil,'a kept value was taken unchecked')
- set('mmdhl_damage',0) set('mmdhl_damage_size','100')
+ check(vars.mmdhl_damage_size.value=='300' and vars.mmdhl_damage_holes.value=='64' and vars.mmdhl_damage.value=='0' and vars.sv_cheats==nil,'a kept value was taken unchecked')
+ set('mmdhl_damage',1) set('mmdhl_damage_size','100')
  check(files[server]==nil and (files[client]==nil or encoded[files[client]].mmdhl_damage_size==nil),'the last change went back, and its file stayed')
+ -- From before the holes were on by default (ADR 0530): a host who had turned them on is at the default now, and the next
+ -- change lets go of the old line. Off, from now on, stays off.
+ files[server]=util.TableToJSON({mmdhl_damage=1,mmdhl_damage_blasts=0}) D=restart()
+ check(vars.mmdhl_damage.value=='1' and vars.mmdhl_damage_blasts.value=='0' and D.active==true,'a switch turned on before the holes were on by default')
+ set('mmdhl_damage_npcs',0) check(encoded[files[server]].mmdhl_damage==nil and encoded[files[server]].mmdhl_damage_blasts==0,'the old line stayed in the file')
+ set('mmdhl_damage',0) hooks={} D=restart() check(vars.mmdhl_damage.value=='0' and D.active~=true and not hookList():find('EntityTakeDamage',1,true),'an off is not kept')
 end
 
 if scenario=='off' then
@@ -246,8 +260,8 @@ if scenario=='off' then
  switch(false)
  -- The client's half: one read of the switch when the game has it, then nothing.
  mmdhl.damage,hooks,timers,sent,cvarCallbacks=nil,{},{},{},{}
- local calls=0
- mmdhl.native=setmetatable({},{__index=function(_,name) return name:sub(1,6)=='Damage' and function() calls=calls+1 return name=='DamageAvailable' or name=='DamageClear' or nil end or nil end})
+ local calls,readied=0,0
+ mmdhl.native=setmetatable({},{__index=function(_,name) return name:sub(1,6)=='Damage' and function() calls=calls+1 if name=='DamagePrepare' then readied=readied+1 end return name=='DamageAvailable' or name=='DamageClear' or nil end or nil end})
  me=entity({kind='player'})
  local character=entity({instance=5,index=9,asset=asset})
  ents.GetAll=function() return {character} end
@@ -258,10 +272,13 @@ if scenario=='off' then
  deliver('MMDHL.Damage',{character,{1,8},Vector(),Vector(1,0,0),{20,10},{0,2},{5,16},{6,32}})
  set('mmdhl_damage_size','200') set('mmdhl_damage_size','100')
  check(calls==0 and hookList()=='' and #sent==0 and D.active~=true,'the client\'s half did something while off')
- -- On and off again.
- switch(true)
- check(timers['MMDHL.Damage'] and hookList()=='NotifyShouldTransmit/MMDHL.Damage','the client does not watch its characters while on: '..hookList())
+ -- On: it hears of characters, and looks at them every half second only while one is here (ADR 0529). And off again.
+ here=false switch(true)
+ check(timers['MMDHL.Damage']==nil and hookList()=='MMDHLCharacterAppeared/MMDHL.Damage MMDHLCharacterGone/MMDHL.Damage NotifyShouldTransmit/MMDHL.Damage','the client does something while nobody is here: '..hookList())
+ comes() check(timers['MMDHL.Damage'],'the client does not watch its characters while on')
  timers['MMDHL.Damage']() check(#sent==1,'the log was not asked for')
+ character.instance=0 goes() check(timers['MMDHL.Damage']==nil,'it goes on after the last one has gone')
+ check(readied==1,'its model was not made ready once') character.instance=5 comes() timers['MMDHL.Damage']() check(readied==2,'what it knew of a character that had gone stayed: its model is not made ready again')
  D.Replay(character,{{bone=0,pos=Vector(),dir=Vector(1,0,0),damage=9,kind=0,seed=1,serial=1}})
  calls=0 switch(false)
  check(calls>0 and hookList()=='' and next(timers)==nil,'something of the client\'s half is left when it is off again: '..hookList())
@@ -466,7 +483,7 @@ if scenario=='client' then
  check(c.kind=='hit' and c.instance==7,'the natives were not asked to paint the instance')
  check(near(c.origin.x,24) and near(c.origin.y,0) and near(c.dir.x,-1),'the shot is not on the hit bone of this pose: '..c.origin.x..','..c.origin.y)
  local o=c.options
- check(near(o.radius,1) and near(o.fray,.25) and o.seed==77 and o.maskSize==512 and o.firstPartOnly==false and o.tearable==nil,'the default options are wrong')
+ check(near(o.radius,1) and near(o.fray,.25) and o.seed==77 and o.maskSize==1024 and o.firstPartOnly==false and o.tearable==nil,'the default options are wrong')
  check(near(o.depth,12) and near(o.length,36),'a bullet\'s shot is not traced as far behind the hit as its cut goes')
  check(c.pose==nil and o.cloth==nil,'a hit seen as it happens was traced in a pose of its own')
  check(o.at and o.at[1]==1 and o.at[3]==-2 and o.at[6]==1 and o.at[8]==12,'the natives were not told the hit on its bone')
@@ -474,18 +491,18 @@ if scenario=='client' then
  local function radius(damage) return D.Options(ent,{bone=1,pos=Vector(),dir=Vector(1,0,0),damage=damage,kind=0,seed=1}).radius end
  check(radius(5)==.5 and radius(80)==2 and near(radius(180),3) and near(radius(1023),3) and radius(0)>=.2,'a hole\'s size does not follow the damage, or has no end')
  -- The player's own settings.
- set('mmdhl_damage_size',200) set('mmdhl_damage_through',0) set('mmdhl_damage_resolution',1024) set('mmdhl_damage_parts',1) set('mmdhl_damage_depth',40)
+ set('mmdhl_damage_size',200) set('mmdhl_damage_through',0) set('mmdhl_damage_resolution',2048) set('mmdhl_damage_parts',1) set('mmdhl_damage_depth',40)
  o=D.Options(ent,hit)
  check(near(o.depth,40) and near(o.length,64),'the shot is traced less far than it may cut')
  set('mmdhl_damage_depth',1)
  check(near(D.Options(ent,hit).depth,1) and near(D.Options(ent,hit).length,32) and near(D.Options(ent,{bone=1,pos=Vector(),dir=Vector(1,0,0),damage=20,kind=D.KIND_BLAST,seed=1}).length,88),'a shallow cut shortens the shot')
- check(near(o.radius,2) and o.firstPartOnly==true and o.maskSize==1024 and o.tearable=='every' and near(radius(1023),6),'the settings do not reach the options')
+ check(near(o.radius,2) and o.firstPartOnly==true and o.maskSize==2048 and o.tearable=='every' and near(radius(1023),6),'the settings do not reach the options')
  set('mmdhl_damage_parts',2)
  check(D.Options(ent,hit).tearable==nil,'a character without its own choice does not keep the default rule')
  files['mmd_hotloader/damage_parts/'..string.rep('b',64)..'.json']=util.TableToJSON({3,5})
  local own=D.Options(entity({instance=8,asset=string.rep('b',64)}),hit)
  check(own.tearable=='listed' and own.parts[1]==3 and own.parts[2]==5,'a character\'s own parts are not used')
- for name,value in pairs({mmdhl_damage_size=100,mmdhl_damage_through=1,mmdhl_damage_depth=12,mmdhl_damage_resolution=512,mmdhl_damage_parts=0}) do set(name,value) end
+ for name,value in pairs({mmdhl_damage_size=100,mmdhl_damage_through=1,mmdhl_damage_depth=12,mmdhl_damage_resolution=0,mmdhl_damage_parts=0}) do set(name,value) end
  -- The hole limit: past it, the newest three quarters stay, named by the natives' numbers.
  set('mmdhl_damage_holes',8)
  for i=2,8 do D.Apply(ent,{bone=0,pos=Vector(0,0,i),dir=Vector(1,0,0),damage=20,kind=0,seed=i}) end
@@ -679,6 +696,14 @@ if scenario=='log' then
  hooks.MMDHLActiveReturned['MMDHL.Damage'](npc,'steady')
  check(#D.Log(npc).hits==4 and D.Log(npc).hits[4]==onBody,'the NPC did not get the holes its body took')
  check(answer(npc,had,D.Log(npc).hits[3].serial).all,'a game that had the NPC\'s log before was not told all of it again')
+ -- Its body went while it stood in (undone, cleaned up): there is nobody to take holes from, and the game answers an error
+ -- to whoever asks nobody for a class. It keeps its own.
+ local assetOf=mmdhl.GetAsset
+ mmdhl.GetAsset=function(ent) check(ent~=nil and ent~=NULL,'the holes asked for the character of nobody') return assetOf(ent) end
+ npc.nw_MMDHLFormerActor=NULL hooks.MMDHLActiveReturned['MMDHL.Damage'](npc,'its body was removed')
+ npc.nw_MMDHLFormerActor=nil hooks.MMDHLActiveReturned['MMDHL.Damage'](npc,'its body was removed')
+ mmdhl.GetAsset=assetOf
+ check(#D.Log(npc).hits==4,'the NPC lost its holes with its body')
  local mixed=entity({asset=asset})
  local first=strike(mixed,1) strike(npc,2) local last=strike(mixed,2)
  hooks.CreateEntityRagdoll['MMDHL.Damage'](npc,mixed)
@@ -1038,5 +1063,73 @@ if scenario=='replay' then
  logged(late,90,712,true,{},{{serial=709},{serial=710},{serial=711},{serial=712}}) finish()
  check(#calls==before+2 and calls[#calls].options.seed==712 and D.Holes(late)==2,'the holes of a character not seen since the clear came back, or newer ones did not')
  logged(anew,80,713,false,{},{{serial=713}}) finish() check(D.Holes(anew)==1,'a hole made after the clear was not painted')
+end
+-- Off and on again with characters here that have holes on the server: each one's log is asked for once more, and nothing while it is off.
+if scenario=='offon' then
+ mmdhl.native=setmetatable({},{__index=function(_,name) return name:sub(1,6)=='Damage' and function() return name=='DamageAvailable' or name=='DamageClear' or nil end or nil end})
+ local a,b=entity({instance=5,index=9,asset=asset}),entity({instance=6,index=10,asset=asset})
+ ents.GetAll=function() return {a,b} end
+ me=nil local D=load(false) me=entity({kind='player'}) hooks.InitPostEntity['MMDHL.Damage']() here=true switch(true)
+ local function asks() local n=0 for _,m in ipairs(sent) do if m.name=='MMDHL.DamageLog' and m.values[1][1]==false then n=n+1 end end sent={} return n end
+ sent={} timers['MMDHL.Damage']() check(asks()==2,'the logs are not asked for') timers['MMDHL.Damage']() check(asks()==0,'a log is asked for twice')
+ switch(false) check(asks()==0 and timers['MMDHL.Damage']==nil,'something is asked for while it goes off, or goes on')
+ switch(true) timers['MMDHL.Damage']() check(asks()==2,'on again, a character that was here all the time stays whole')
+ -- The last one goes while it is on: one look more, for what is known of it.
+ a.valid,b.valid=false,false goes() check(timers['MMDHL.Damage']==nil,'it goes on after the last one has gone')
+end
+-- A player with holes dies and lives again within half a second (an instant respawn): the corpse has their native instance and keeps the
+-- holes, the next life begins whole. The same after the client's look at everybody.
+if scenario=='respawn' then
+ for _,looked in ipairs({false,true}) do
+  mmdhl.damage,hooks,timers,sent=nil,{},{},{}
+  local cleared={}
+  mmdhl.native=setmetatable({},{__index=function(_,name) return name:sub(1,6)=='Damage' and function(instance)
+   if name=='DamageClear' then cleared[#cleared+1]=instance return true end
+   if name=='DamageHit' then return util.TableToJSON({shot=frame}) end
+   return name=='DamageAvailable' or nil end or nil end})
+  local ply,corpse=entity({kind='player',instance=5,index=2,asset=asset}),entity({class='hl2mp_ragdoll',index=40,asset=asset})
+  local everybody={ply} ents.GetAll=function() return everybody end
+  me=nil local D=load(false) me=entity({kind='player',index=1}) hooks.InitPostEntity['MMDHL.Damage']() here=true vars.mmdhl_damage.value='1' D.SetActive(true) timers['MMDHL.Damage']()
+  for i=1,4 do deliver('MMDHL.Damage',{ply,{1,8},Vector(),Vector(1,0,0),{20,10},{0,2},{i,16},{i,32}}) frame=frame+1 while hooks.Think and hooks.Think['MMDHL.DamageReplay'] do hooks.Think['MMDHL.DamageReplay']() frame=frame+1 end end
+  check(D.Holes(ply)==4,'the player has '..D.Holes(ply)..' holes')
+  ply.instance,corpse.instance=nil,5 corpse.MMDHLFormerActor=ply everybody={ply,corpse} if looked then timers['MMDHL.Damage']() end
+  check(D.Holes(corpse)==4 and D.Holes(ply)==0,'the corpse has '..D.Holes(corpse)..' of them')
+  ply.instance=7 deliver('MMDHL.DamageClear',{{false,'bool'},ply})
+  check(D.Holes(corpse)==4,'the next life took the holes from the corpse'..(looked and ', after a look' or '')) for _,i in ipairs(cleared) do check(i~=5,'the corpse was made whole') end
+ end
+end
+if scenario=='resolution' then
+ -- How fine holes are: the player's own choice, or, left alone, what goes with their graphics preset.
+ local D
+ local function start(status)
+  vars.mmdhl_damage_resolution,mmdhl.damage=nil,nil files['native-loader/status.json']=status and util.TableToJSON(status) or nil
+  D=load(false)
+ end
+ local function size(seconds) clock=clock+(seconds or 30) return D.Resolution() end
+ local function saved(name,time,text) root[name]={time=time,text=text} end
+ convar('nativeloader_remix_graphics_preset','',0) convar('nativeloader_remix_reapply','0',0) start()
+ check(size()==1024,'nothing is known of the player\'s graphics')
+ -- Remix's own files: what its menu saved wins, the last line of a file counts, and only the option itself.
+ saved('rtx.conf',1,'rtx.graphicsPreset = 0\n') check(size()==2048,'Ultra in rtx.conf')
+ saved('user.conf',1,'rtx.other = 1\r\nrtx.graphicsPreset = 3\r\n') check(size()==512,'Low, saved in Remix\'s menu')
+ saved('user.conf',2,'rtx.graphicsPreset = 3\n rtx.graphicsPreset=2\n# rtx.graphicsPreset = 0\nrtx.graphicsPresets = 0\n') check(size()==1024,'Medium')
+ saved('user.conf',3,'rtx.graphicsPreset = 1') check(size()==1024,'High')
+ saved('user.conf',4,'x'..string.rep('y',2^20)..'\nrtx.graphicsPreset = 3') saved('rtx.conf',4,'') check(size()==1024,'a file without end is not read')
+ -- It looks twenty seconds apart at most, and reads only what has changed.
+ saved('user.conf',5,'rtx.graphicsPreset = 0') check(size()==2048,'Ultra, saved') local before=reads
+ for _=1,50 do check(size()==2048,'the same as before') end check(reads==before,'read again although nothing changed')
+ saved('user.conf',6,'rtx.graphicsPreset = 3') check(size(1)==2048,'looked again within a second') check(size()==512,'and then it sees it')
+ -- Chosen on the tab: at once, until Remix's menu saves something else; replayed at each start: the tab's word.
+ set('nativeloader_remix_graphics_preset','0') check(size(0)==2048,'chosen on the tab') check(size()==2048,'and it stays') saved('user.conf',7,'rtx.graphicsPreset = 3') check(size()==512,'saved since')
+ set('nativeloader_remix_graphics_preset','') check(size(0)==512,'left to Remix again')
+ set('nativeloader_remix_graphics_preset','0') start() check(size()==512,'a new map knows only what is saved') set('nativeloader_remix_reapply','1') start() check(size()==2048,'replayed at each start') set('nativeloader_remix_reapply','0')
+ -- A preset that says nothing of the card: the loader's tier. One that does wins over it.
+ for tier,most in pairs({low=512,medium=1024,high=1024}) do
+  for _,preset in ipairs({'rtx.graphicsPreset = 4','rtx.graphicsPreset = 5','rtx.graphicsPreset = 77',''}) do root['user.conf']={time=8,text=preset} start({activation={performance_tier={tier=tier}}}) check(size()==most,tier..' with '..preset) end
+  saved('user.conf',9,'rtx.graphicsPreset = 0') check(size()==2048,'Ultra on a card of the tier '..tier)
+ end
+ for _,odd in ipairs({{},{activation=3},{activation={performance_tier='low'}}}) do root['user.conf']=nil start(odd) check(size()==1024,'a report with something else in it') end
+ -- The player's own choice, whatever the preset.
+ saved('user.conf',10,'rtx.graphicsPreset = 3') for value,most in pairs({[512]=512,[1024]=1024,[2048]=2048,[700]=512,[1500]=1024}) do set('mmdhl_damage_resolution',value) check(size()==most,'chosen: '..value) end
 end
 print('PASS '..scenario)

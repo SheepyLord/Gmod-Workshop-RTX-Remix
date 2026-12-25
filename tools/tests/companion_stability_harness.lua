@@ -208,7 +208,7 @@ if scenario:find("^guide") or json_body then
     dofile(guide)
     commands.nativeloader_stability_guide(nil, "nativeloader_stability_guide", {})
     local shown = NATIVELOADER_GUIDE.shown
-    assert(#NATIVELOADER_GUIDE.pages == 6 and shown.id == "memory" and shown.title == i18n.L("Performance and memory"))
+    assert(#NATIVELOADER_GUIDE.pages == 7 and shown.id == "memory" and shown.title == i18n.L("Performance and memory"))
     local body = table.concat(shown.texts, "\n")
     for _, token in ipairs({"30", "OBS", "Committed", "Alt+X", "User Settings (user.conf): Save",
         "rtx_vram_stats", "vram.previous.csv", "status.json", "session.json", "rtx-remix\\logs\\",

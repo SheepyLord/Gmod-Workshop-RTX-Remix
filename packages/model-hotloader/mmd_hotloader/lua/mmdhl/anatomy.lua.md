@@ -5,20 +5,30 @@ When an active Citizen or Combine NPC needs a physical carrier, `A.SpawnPhysics`
 The dynamic ragdoll collision joints (the realistic ragdoll joints of
 [ADR 0295](../../../../../docs/decisions/0295-realistic-ragdoll-joints.md),
 [ADR 0296](../../../../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md) and
-[ADR 0298](../../../../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md)) in the game: off by default, Model
-Hotloader ragdolls only. The model and data are [anatomy_model.lua](anatomy_model.lua.md); the add-on's autorun
+[ADR 0298](../../../../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md)) in the game: on by default since
+ADR 0530, Model Hotloader ragdolls only. The model and data are [anatomy_model.lua](anatomy_model.lua.md); the add-on's autorun
 includes this file in both realms after `physics_editor.lua`.
 
-- **The switch:** the server's `mmdhl_realistic_ragdoll` (0 by default, archived, replicated), shown on the library's
-  Dynamic Ragdoll Collision Joint sub-tab and in the ragdoll editor's Feel tab (`physics_editor_ui.lua`; only the host
-  of the game can set it). While it is 0 nothing here runs: no hook (but a client's one-off read of the value at its
-  first entity), timer or net message, and no ragdoll or bone is touched. The server's change callback turns
-  everything on or off and tells the clients (`mmdhl_anatomy`, one bool); a client reads the value once at its first
-  entity. The console variables keep their `mmdhl_realistic_ragdoll` names, so players' saved settings carry over.
+- **The switch:** the server's `mmdhl_realistic_ragdoll` (1 by default since ADR 0530, 0 before; archived, replicated),
+  shown on the library's Dynamic Ragdoll Collision Joint sub-tab and in the ragdoll editor's Feel tab
+  (`physics_editor_ui.lua`; only the host of the game can set it). While it is 0 nothing here runs: no hook (but a
+  client's one-off read of the value at its first entity), timer or net message, and no ragdoll or bone is touched. The
+  server's change callback turns everything on or off and tells the clients (`mmdhl_anatomy`, one bool); a client reads
+  the value once at its first entity. The console variables keep their `mmdhl_realistic_ragdoll` names, so players' saved
+  settings carry over.
+- **What runs while it is on (`A.Arm`, ADR 0529):** nothing until there is somebody to run it for. The tick runs while a
+  ragdoll's joints are moved in this realm, the sweep of each second while a Model Hotloader ragdoll, corpse or active
+  body is here, and on a client the fingers' `Think` while one is on this screen. The character hooks of
+  [carrier.lua](carrier.lua.md#who-is-here-adr-0529) say when one comes, changes and goes, and the tick when it moves none
+  any more. The physical fingers rest with the sweep. What is not needed goes at once; what is needed begins from a zero
+  timer, for `A.Arm` may be asked from inside the very event (the active ragdolls' `Tick` puts a body down).
 - **Settings:** `A.SETTINGS`, the server's (replicated, archived): `mmdhl_realistic_ragdoll_limpness` (percent,
-  default 100 since ADR 0298, 50 before), `_stiffness` (100), `_damping` (100), `_coupling` (100), `_legs`, `_arms`,
-  `_trunk` (100 each), `_sleep` (1), `_weights` (0, ADR 0298), `_limits` (0, ADR 0299) and `_physical_fingers` (0,
-  ADR 0419, [hands.lua](hands.lua.md)); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
+  default 50 since ADR 0530, 100 from ADR 0298 on), `_stiffness` (100), `_damping` (100), `_coupling` (100), `_legs`,
+  `_arms`, `_trunk` (100 each), `_sleep` (1), `_weights` (1 since ADR 0530; ADR 0298), `_limits` (1 since ADR 0530;
+  ADR 0299) and `_physical_fingers` (0, ADR 0419, [hands.lua](hands.lua.md)). **Once per server**
+  (`mmdhl_realistic_ragdoll_defaults`, archived, 0 to `A.DEFAULTS_VERSION` 3) a saved setting still at an old default
+  (`A.OLD_DEFAULTS`, compared as numbers: the switch 0, limpness 100, weights 0, ranges 0) moves to the new one, since the
+  game writes every archived value, changed or not; what is set after that stays. `A.CLIENT_SETTINGS`, each player's own: `_fingers`
   (1), `_finger_curl` (100) and `_finger_contact` (0 since ADR 0436, 1 before), and the physical fingers'
   `mmdhl_physical_fingers_quality` (2), `_range` (400), `_count` (4) and `_view` (0). `A.Options` reads the server's
   once a tick into the factors `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
@@ -49,19 +59,42 @@ includes this file in both realms after `physics_editor.lua`.
   the Hotloader's remove the driver (`A.DropDriver`); drivers nothing tracks (this file loaded again by Lua's refresh)
   are removed when the joints go on. Where no driver can be made (no entity left), and on a client for
   its own corpses, `A.Simulate` runs `A.Step` itself and applies the impulses with `ApplyTorqueCenter` (world frame,
-  kg m2 deg/s) before each tick. A ragdoll whose root body sleeps is skipped. New ragdolls are found at their creation
-  (`OnEntityCreated`, the next tick) and by a sweep each second (`MMDHL.AnatomySweep`), which also plans a tracked
+  kg m2 deg/s) before each tick. A ragdoll whose root body sleeps is skipped. New ragdolls are taken when they appear
+  (`MMDHLCharacterAppeared`, a tick after their spawn, their death or an active body's return) and by the sweep each second
+  (`MMDHL.AnatomySweep`), which also plans a tracked
   ragdoll again when a body's mass changed in place (the Weight tool), so the impulses always use the inertias the
   bodies have (the ragdoll editor replaces the ragdoll instead). Frozen bodies are never pushed.
-- **Body weights (ADR 0298):** while `_weights` is 1 (0 by default), `A.Weigh` gives a tracked ragdoll's bodies de
-  Leva's segment masses (`A.Segments`: each body's share of the ragdoll's own total, which stays the same), the
+- **Muscles (ADR 0532):** `A.Simulate` asks the life layer (`mmdhl.life.Muscles(ent)`, [life_server.lua](life_server.lua.md)
+  on the server, [life_client.lua](life_client.lua.md) for a client's own corpses) what this ragdoll's muscles want; nil
+  most of the time, and then everything is as without it. While they want something they pull inside the same step
+  (`A.Step`'s last argument), a sleeping ragdoll is woken, and nothing counts towards rest, until the wish stands (it has not changed
+  for a while, `muscles.stands`): then she comes to rest and sleeps with it, and is woken when it changes.
+- **Body weights (ADR 0298):** while `_weights` is 1 (the default since ADR 0530), `A.Weigh` gives a tracked ragdoll's bodies de
+  Leva's segment masses (`A.Segments`: each body's share of the ragdoll's own total, times the life layer's `mmdhl_life_weight`), the
   inertias of real segments times `A.WEIGHT_INERTIA` (3; at 1 the feet spun against the ankle's stop in the PoC; the
   head, hands and feet keep at least the carrier's inertia per kilogram and its damping, ADR 0301) and
-  damping of their own (`A.WEIGHT_LINEAR_DAMPING` 0.1, `A.WEIGHT_ANGULAR_DAMPING` 1; the joints damp the rest). It
-  starts off because in the PoC a weighed ragdoll's thighs swung apart over an edge within seconds, where the
-  carrier's values kept the legs together. `A.Track` plans the ragdoll, weighs it, then plans it again with the new masses. What the bodies had is
+  damping of their own (`A.WEIGHT_LINEAR_DAMPING` 0.1, `A.WEIGHT_ANGULAR_DAMPING` 1; the joints damp the rest). At
+  limpness 100 a weighed ragdoll's thighs swung apart over an edge within seconds (ADR 0298); the default limpness of 50
+  keeps them together. **What somebody set in the ragdoll editor stays** (the rig's `physicsOverrides`, which holds only what
+  differs from the editor's defaults), body by body and value by value: a weight share (or weights by volume), an inertia, a
+  damping, a rotational damping; the other bodies share what is left of the total weight.
+  `A.Track` plans the ragdoll, weighs it, then plans it again with the new masses. What the bodies had is
   kept; `A.Unweigh` puts it back when the setting goes to 0 (the sweep), the switch goes off, the ragdoll stops being
   tracked or its step fails.
+- **Hanging by a limb** (`A.Bear`, ADR 0532): a hand weighed like a real one is 0.4 kg between what holds it and the rest of 70. The
+  engine lets the joints of so light a chain stretch and then puts each stretched body back at its parent's joint, a frozen one too:
+  a ragdoll slid down from its frozen hand until it stood on the ground. While a limb bears her, the bodies from there to the trunk
+  have the carrier's own mass and inertia (times the weight slider), and a real one's again after it: a frozen body that is not
+  one of the trunk, the body in a physics gun's beam (`ent.MMDHLGrabbed`, [carrier.lua](carrier.lua.md)), or any limb of a ragdoll
+  that is tied or welded to something (`st.tied`, looked at by the sweep).
+- **A calm release (ADR 0530):** one model in ten has an upper arm that overlaps the chest in its bind pose. Let go of
+  there, the engine pushes the two apart at 880 units a second (415 with the carrier's own weights), step after step until they
+  are clear, and the arm flies out. For `A.CALM_SECONDS` (0.15) after a ragdoll of its own (no corpse, no actor's body) is made
+  or its root is unfrozen, a body faster than `A.CALM_KICK` (250) against the ragdoll as a whole tells of such a push, and every
+  body is brought down to what a falling limb reaches by then (`A.CALM_SPEED` 40 and `A.CALM_SPIN` 100, growing with time and
+  gravity). Slower bodies, and everything later, are not touched. The server only.
+  Her own muscles wait meanwhile and come from nothing in the `A.EASE` seconds after it: a pull there would go on top of that
+  push. One that is let go of asleep is woken by her wish all the same.
 - **Rest:** told by how far the bodies go, since a light body resting against the world with a moment on it trembles a
   little (and the impulses before each tick, where they are used, keep the physics awake; inside the step the engine
   also puts a still ragdoll to sleep by itself, about 4 s after it stops, ADR 0306). When for `A.STILL_WINDOWS` (4) windows of `A.STILL_WINDOW` (0.5)
@@ -80,8 +113,8 @@ includes this file in both realms after `physics_editor.lua`.
   Otherwise it waits with its joints on and is checked again every `A.REST_EVERY` (6) ticks. `PhysObj:Sleep` on a
   ragdoll that another awake body touches does not hold: the engine wakes it in its next step and kicks both (also
   for plain Source ragdolls), so two stacked ragdolls put to sleep in turn kicked each other awake every 2-3 s.
-- **Anatomical joint ranges ([ADR 0299](../../../../../docs/decisions/0299-anatomical-joint-ranges.md)), off by
-  default:** `A.SpawnPhysics(options)`, which `server.lua`'s `mmdhl.Spawn` calls after it has read the model's saved
+- **Anatomical joint ranges ([ADR 0299](../../../../../docs/decisions/0299-anatomical-joint-ranges.md)), on by
+  default since ADR 0530:** `A.SpawnPhysics(options)`, which `server.lua`'s `mmdhl.Spawn` calls after it has read the model's saved
   default, returns the options' physics profile as it is (the same table) unless the switch and
   `mmdhl_realistic_ragdoll_limits` are both on; then, for a ragdoll (no role, or `ragdoll`; players' and NPCs' models keep
   theirs), the profile with `A.HARD_LIMITS` in every axis the player did not set (`A.WithHardLimits`). The profile is
@@ -102,11 +135,14 @@ includes this file in both realms after `physics_editor.lua`.
   (`A.HandState`, [ADR 0437](../../../../../docs/decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)):
   a finger back at zero where this set it was put back by the server (Garry's Mod sends a ragdoll's whole manipulation
   table to each client whenever the server changes any bone of it: another add-on's eyes, the Eye Poser, Edit Bones),
-  and every finger of that hand is set again in the same frame, a resting hand too; a finger at another angle is
+  and every finger of that hand is set again in the next `Think`, a resting hand too (the table comes between `Think` and the
+  picture, so one frame shows it, once for each ragdoll: later changes come bone by bone); a finger at another angle is
   another tool's (the Finger Poser): what this set on the hand's other bones goes back to zero, so the hand shows the
   tool's pose alone (the server sends only the bones it changes once it has a table), and the hand is left alone until
   that tool puts every finger back to zero (checked every `A.POSED_CHECK`, 0.5 s). A hand whose step fails, or whose
-  model lacks a finger bone, is left alone for good. Off again, every finger this posed is put back. The fingers of a
+  model lacks a finger bone, is left alone for good. A resting hand is asked in every frame only where it is and for the one
+  bone that was turned furthest (a server's update puts back all of them at once), and for every bone each `A.POSED_READ`
+  (0.1 s, up to twice that, by the ragdoll's index). Off again, every finger this posed is put back. The fingers of a
   character the Dynamic Active Ragdoll's own finger driver holds are that driver's
   ([active_hands.lua](active_hands.lua.md),
   [ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
@@ -117,3 +153,8 @@ includes this file in both realms after `physics_editor.lua`.
 - **Bodies the Dynamic Active Ragdoll drives ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)):** one system at a time per body.
   `A.Eligible` refuses a ragdoll marked `MMDHLActive`, and `A.Untrack(ent)` lets go of one the joints had at the tick
   it is taken ([active.lua](active.lua.md)); let go by the engine, it is a ragdoll the joints find again.
+
+A [Life finger reaction](life_client.lua.md#finger-reactions) wakes only the affected hand. It changes
+joint targets before the normal spring, gravity, limits and contact correction run. The existing ownership
+checks leave hands posed by a tool to that tool. Once motion settles, the normal rest check skips the
+finger solver again.

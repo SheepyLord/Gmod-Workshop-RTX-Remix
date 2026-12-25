@@ -3,24 +3,708 @@
  "part": "glass",
  "origins": {
   "bin/gmcl_nlglass_win64.dll": {
-   "source": "out/build/win64-release/glass/native/gmcl_nlglass_win64.dll",
+   "source": "<repo>\\out\\build\\win64-release\\glass\\native\\gmcl_nlglass_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "43daa914765093d3bb9df5c9de7eb3ce1c75e12b",
+    "commit": "54bd2afa9462ba9b004a7dd3cc61819e0ccb1586",
     "dirty": false
    },
-   "imported": "2026-11-28T10:57:37+00:00"
+   "imported": "2026-12-25T07:27:30+00:00"
+  },
+  "materials/nlglass/blue.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\blue.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/bronze.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\bronze.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/clear.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\clear.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/crack.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\crack.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/craze.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\craze.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/crumb.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\crumb.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/crush.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\crush.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/dice.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\dice.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/dust.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\dust.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/edge.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\edge.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/frost.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\frost.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/glitter.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\glitter.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/green.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\green.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/grey.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\grey.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/rain.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\rain.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "materials/nlglass/wire.vtf": {
+   "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\wire.vtf",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/materials.usda": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\materials.usda",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/mod.usda": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\mod.usda",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/crack.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\crack.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/crack.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\crack.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/craze.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\craze.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/craze.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\craze.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/crumb.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\crumb.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/crush.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\crush.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/crush.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\crush.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/edge.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\edge.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/edge.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\edge.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/edge.r.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\edge.r.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/frost.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\frost.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/glitter.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\glitter.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/glitter.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\glitter.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/rain.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\rain.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/wave.n.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\wave.n.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods/nlglass_rtx/textures/wire.a.rtex.dds": {
+   "source": "<repo>\\out\\tmp\\part\\mods\\nlglass_rtx\\textures\\wire.a.rtex.dds",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "2541b8f0987f03a5ee39e22815b7bf4a42ebb4f0",
+    "dirty": false
+   },
+   "imported": "2026-12-24T15:12:16+00:00"
+  },
+  "mods": {
+   "source": "<repo>\\out\\tmp\\part\\mods",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "a23eae5c2cc9a800110337e300325f6051794700",
+    "dirty": false
+   },
+   "imported": "2026-12-25T02:36:18+00:00"
+  },
+  "materials": {
+   "source": "<repo>\\out\\tmp\\part\\materials",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "a23eae5c2cc9a800110337e300325f6051794700",
+    "dirty": false
+   },
+   "imported": "2026-12-25T02:36:18+00:00"
   }
  },
  "files": {
   "bin/gmcl_nlglass_win64.dll": {
-   "size": 1555968,
-   "sha256": "63ce9163d57f3bd99e6deb4208e11a8d0d342992792670c70d6e330df9f9ef24",
-   "mtime_ns": 1795863432384646400,
+   "size": 1800192,
+   "sha256": "7485b3d2a8aedf3dad2cc5868f980352ce57389671e8e1f3c711f094fe296403",
+   "mtime_ns": 1798183627627089100,
    "stored": "xz",
-   "stored_size": 563776,
-   "stored_sha256": "ee395952281d5ea260750a3cc88755f9afb93ab3a3ccedcc6396d00ea894150f"
+   "stored_size": 656824,
+   "stored_sha256": "1b7725311a9f24803a697376896d8f72c186929346def2852cbf3580b58d1e36"
+  },
+  "materials/nlglass/blue.vtf": {
+   "size": 1444,
+   "sha256": "aefe8cfb5a7eb67978de73e61466105e98d644cb77867fcb14ee7fc299c266af",
+   "mtime_ns": 1798125134709095400,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "5cff5da201dfc23a9cb59cc9713cea369d287fb8b4c14122bb10e5e0c9be3d45"
+  },
+  "materials/nlglass/bronze.vtf": {
+   "size": 1444,
+   "sha256": "4c88bd12f79d965ad39087d27ab5f8c541be5bb71b47486e460bdc1ffdb09ff0",
+   "mtime_ns": 1798125134708088600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "8bee8a65fa1801b7d5065e92a7236f43e84d2576800e3aaaa7826b4534587930"
+  },
+  "materials/nlglass/clear.vtf": {
+   "size": 1444,
+   "sha256": "11c06c772d88e43b4eb5390ef48b1aa4b6aa7eacb58b0e2ad6334c5dadbe47aa",
+   "mtime_ns": 1798125134698567600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "d089c6014013134cab076f9a2a1927fe4d8e953de13fe2831280e46b3c76457d"
+  },
+  "materials/nlglass/crack.vtf": {
+   "size": 1444,
+   "sha256": "ed9bb27b61d108245670ae9eab7e8e9693795ac6d1ce4d818fc7a0cb67b9e298",
+   "mtime_ns": 1798125134700574300,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "5d24a391e405dc592df674af9b121b74133ef014288154d977ee4b5e1d614740"
+  },
+  "materials/nlglass/craze.vtf": {
+   "size": 1444,
+   "sha256": "67ed95a54908fc729c687e29244420275fcf319c75319a27ce4130eb73bf073a",
+   "mtime_ns": 1798125134701573600,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "5725423ff37fd93b8cfcd7ea43df0a5e3c538fd64f01db5749845327514c1765"
+  },
+  "materials/nlglass/crumb.vtf": {
+   "size": 1444,
+   "sha256": "d9df7e3356a90ed779936c40a7be0e69cf4776bb7668b382b0c1a7b7701a5172",
+   "mtime_ns": 1798125134702573200,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "a01ca81348b4f27eb71d582464ef15e512d7664265794984c46f58cd485b13ad"
+  },
+  "materials/nlglass/crush.vtf": {
+   "size": 1444,
+   "sha256": "2154510cfd64d8ecc03216efa2ad09dd74ffab59ea0e71820daac2c5c4abdb36",
+   "mtime_ns": 1798125134701573600,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "e10c05fc707c6b738d588507b2a7d6bbf12d85d42b054923e8b304921da7588f"
+  },
+  "materials/nlglass/dust.vtf": {
+   "size": 87460,
+   "sha256": "3363f777084fc987d03d699c26b5ae0fe88f6514d701978286c38ee07b28aa59",
+   "mtime_ns": 1798135263408994500,
+   "stored": "xz",
+   "stored_size": 8948,
+   "stored_sha256": "27020accca9e7ed7bcb3a45d5f47c29438948175a3a186e1324338f9feb89c0e"
+  },
+  "materials/nlglass/edge.vtf": {
+   "size": 1444,
+   "sha256": "872c423e42e1d6e6f701629065a00bb48ffd52fffb494ff59bb35691c0dd8f51",
+   "mtime_ns": 1798125134699574600,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "e6c4be4e67415d2b357228e1700d1b5727194b54c1ee7aa7eda8fae9faccec8e"
+  },
+  "materials/nlglass/frost.vtf": {
+   "size": 1444,
+   "sha256": "1259026779e1074d639213e06cf55c2cc0a023714316160b160d41f73a759ebc",
+   "mtime_ns": 1798125134710093800,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "1666dca0b25380028f47ef136652a6ac55d05c7f4f5fe4490771382848a65f57"
+  },
+  "materials/nlglass/green.vtf": {
+   "size": 1444,
+   "sha256": "107b8fc329c50a8a546b6092efdbb075c89fadf2eeb002a87054744cf942caa3",
+   "mtime_ns": 1798125134707089500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "58d4cfdef85e27765d204df71410a292718ba38f29f295369f7c3b0a94993328"
+  },
+  "materials/nlglass/grey.vtf": {
+   "size": 1444,
+   "sha256": "02379f11284067dc9417cd00c8a47cd012ac9b07d7ffe3ddeb889d5fd2b283f6",
+   "mtime_ns": 1798125134709095400,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "f29b2e774d43bedfd344ebc2a692ec0211f251a0ed4b79cc762d3109e362b268"
+  },
+  "materials/nlglass/lying.vtf": {
+   "size": 1444,
+   "sha256": "43688fd7d38d47bb27f14916461a7e109f29d2df75865fdea6b4b231335859ea",
+   "mtime_ns": 1798163759455587700,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "b64edc6c4a71aea64d9d9a4bbbdf22fea52699b4a496f3a8b09922f73c2e4afa"
+  },
+  "materials/nlglass/lying_blue.vtf": {
+   "size": 1444,
+   "sha256": "7bfbc55e1dbd5ac9208035bf0af51bdd5e47ff9fd3a6baa17c16bd2f793e5a40",
+   "mtime_ns": 1798163759458101000,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "ad7437daaa1f77634b5ac8593ba56fc3d579ac70b3b8a0a3a58008e994edfc15"
+  },
+  "materials/nlglass/lying_bronze.vtf": {
+   "size": 1444,
+   "sha256": "761fa264d40eb634ca4c157cab03349b7e7c78195fba4ca82c287ddc21e99190",
+   "mtime_ns": 1798163759457093100,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "30fa8b980010234c3e599891156e8089b92f38786fd04a7492d6259917ac40e8"
+  },
+  "materials/nlglass/lying_green.vtf": {
+   "size": 1444,
+   "sha256": "ba6d36ef95987e4c31a7cda15a6fd376e6f973e34cf04748d7bee6fec90ddff2",
+   "mtime_ns": 1798163759457093100,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "3fbf71440e00aef51b23a0fbfd1e8d750dd93443ab90a82800f90642a45ec392"
+  },
+  "materials/nlglass/lying_grey.vtf": {
+   "size": 1444,
+   "sha256": "b0b961ae337fbfbd79994a87881d853b8b141c54474283178ba1999ba847afbe",
+   "mtime_ns": 1798163759458101000,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "e8e6fc9e53fcd30db5182fee8919d7201faed90ec75be265519ac51b660cdc45"
+  },
+  "materials/nlglass/pile.vtf": {
+   "size": 1444,
+   "sha256": "cbbf68311ff8c5960797ac0c27497a391274fbebf11c87690cacbcedfd690436",
+   "mtime_ns": 1798135263386441700,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "503d043e7c3b61ae6ac2beb38da944e8b5581f306fb740fd388cf0d3e25dcd9a"
+  },
+  "materials/nlglass/rain.vtf": {
+   "size": 1444,
+   "sha256": "45124d1d50d5858c431dbe83fc98050b315e4fa414c2c9a0dafa31480e45c2d5",
+   "mtime_ns": 1798125134710093800,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "8278a3b9be9787e58b5611b21a43b6f3761c953e83644cc14c78cefe278599ca"
+  },
+  "materials/nlglass/wire.vtf": {
+   "size": 1444,
+   "sha256": "183f3552c00c33f296aab3bbfbf1465187db126466b5c75f30819457fb1fc33a",
+   "mtime_ns": 1798125134711094400,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "d48b8280b2bc8c9840eaf9185dae3cf15f77324c928bc7c2f1a9d8128b452f71"
+  },
+  "mods/nlglass_rtx/materials.usda": {
+   "size": 17517,
+   "sha256": "0e32de27273fb500c3a0585dc1dcb163662e4c61f728b3c6f23f93c7c13f2d78",
+   "mtime_ns": 1798163757644508300,
+   "stored": "plain"
+  },
+  "mods/nlglass_rtx/mod.usda": {
+   "size": 461,
+   "sha256": "63c8ae10a50872863087449a5c0d9b156e1d2edfc8a5a5086ab0f2801e9e63ac",
+   "mtime_ns": 1798125132631361100,
+   "stored": "plain"
+  },
+  "mods/nlglass_rtx/textures/crack.a.rtex.dds": {
+   "size": 2796388,
+   "sha256": "5fb7a01bad0498c4a2765c41b4dc9f94286f46cdcdf9f387a3793791474fa564",
+   "mtime_ns": 1798135255688744800,
+   "stored": "xz",
+   "stored_size": 237220,
+   "stored_sha256": "8685189097fa2565adf655d018fb302ad55042ace6db8f17a875bb1e8f7f9b4d"
+  },
+  "mods/nlglass_rtx/textures/crack.n.rtex.dds": {
+   "size": 2796388,
+   "sha256": "c1a3d1c640d0f553a3a6f811f37f50a8dbc0c58cfcecfd088c9eaa0a5086bbae",
+   "mtime_ns": 1798135255898991400,
+   "stored": "xz",
+   "stored_size": 1922884,
+   "stored_sha256": "c055cb4c3b6fae529cd29f8675a83651fc08a8559cbb8d2ea916d7961e9e2aa3"
+  },
+  "mods/nlglass_rtx/textures/craze.a.rtex.dds": {
+   "size": 1398276,
+   "sha256": "bdba202edd9fdd9876fbb29e227fe872ccebc8d5d014cc6e41f4623b66d2817e",
+   "mtime_ns": 1798166177200997500,
+   "stored": "xz",
+   "stored_size": 564248,
+   "stored_sha256": "23407c97e20656e4d03a1099b84bc5ade30d5767a9b7e7d5f85e38218463d8cd"
+  },
+  "mods/nlglass_rtx/textures/craze.n.rtex.dds": {
+   "size": 1398276,
+   "sha256": "62ebc2222282cd6978da3d063d62e6175c1a4974f01ee0fb585bd1ae8fafad3f",
+   "mtime_ns": 1798166177252109300,
+   "stored": "xz",
+   "stored_size": 1066772,
+   "stored_sha256": "36437c526b75bbd9eaada5ca3dd714d18b855142e38e45a2beb91ecf56e2aad3"
+  },
+  "mods/nlglass_rtx/textures/crumb.a.rtex.dds": {
+   "size": 349700,
+   "sha256": "04f50c8cdd37c41064f1ca11f625f4a4e7d947b1802b65df4c54c771b9db127a",
+   "mtime_ns": 1798166177302804000,
+   "stored": "xz",
+   "stored_size": 108280,
+   "stored_sha256": "4c4324d7ad8db1062d2dcc3c3ad69ff37a73c4a6bd6d287f289efa14c3a2b422"
+  },
+  "mods/nlglass_rtx/textures/crumb.m.rtex.dds": {
+   "size": 174924,
+   "sha256": "25ee73600ae857f76b19e3900fd73b643eb8c66c0d016003aac36f510a3c0de3",
+   "mtime_ns": 1798166177350886500,
+   "stored": "xz",
+   "stored_size": 27116,
+   "stored_sha256": "ef0e6fff33e0aa34a5ebbade53a835d81347ec355da28e90ba0c2f631bb94861"
+  },
+  "mods/nlglass_rtx/textures/crumb.r.rtex.dds": {
+   "size": 174924,
+   "sha256": "144fc1a852fd96127571792f3432e82673987ec8e61ad2274c677d14ff5a74c4",
+   "mtime_ns": 1798166177395537900,
+   "stored": "xz",
+   "stored_size": 26784,
+   "stored_sha256": "b40b9fef9c1b4f1a589f74b052a969af99891adfee93617cd18525593493f6a0"
+  },
+  "mods/nlglass_rtx/textures/crush.a.rtex.dds": {
+   "size": 349700,
+   "sha256": "ed3a834fc7374106670bb06f3fbad0620f6a37bc4e52525a4e00fabf9b7abe88",
+   "mtime_ns": 1798125133334204000,
+   "stored": "xz",
+   "stored_size": 189212,
+   "stored_sha256": "c73841d074beff49be4c61cc193c017cdea9f9139fa0b881d9ca549e51c8d87f"
+  },
+  "mods/nlglass_rtx/textures/crush.n.rtex.dds": {
+   "size": 349700,
+   "sha256": "e1ffe2069df754de635eaebec23be0ed5db680c93f30721ed0fe47eed74e1862",
+   "mtime_ns": 1798125133434880900,
+   "stored": "xz",
+   "stored_size": 241180,
+   "stored_sha256": "94254c87a294e718146c15ae2887fa78e3ad7736fb154a6e0a515dd4ef740447"
+  },
+  "mods/nlglass_rtx/textures/edge.a.rtex.dds": {
+   "size": 175012,
+   "sha256": "c85b84bc136eeac44d744594769cdf7f97125ba7fab484b88e372424f1fe16e4",
+   "mtime_ns": 1798163758483585800,
+   "stored": "xz",
+   "stored_size": 88636,
+   "stored_sha256": "27e885cfdbbb08b89a8320d59f95ccb07de16583e17865051e2f2dfe423091c5"
+  },
+  "mods/nlglass_rtx/textures/edge.n.rtex.dds": {
+   "size": 175012,
+   "sha256": "50b0494ce595090093fbfb46e216cc67ba7d4ba43ca10056e8007b099f28b33e",
+   "mtime_ns": 1798163758552519600,
+   "stored": "xz",
+   "stored_size": 134600,
+   "stored_sha256": "23ea61caca92c1ad46a5fb4cd963746ab09cfb2b67626083c0043e907d465d01"
+  },
+  "mods/nlglass_rtx/textures/edge.r.rtex.dds": {
+   "size": 87580,
+   "sha256": "9fd2a6f39d27530ce84145f726a515b3d2eecaf44c8536fc84640182f93ac897",
+   "mtime_ns": 1798163758617643300,
+   "stored": "xz",
+   "stored_size": 60216,
+   "stored_sha256": "e1bc316209c14eff49d72b823e2e5b2fcb4af8ca37aaad28179ed14cacf746e4"
+  },
+  "mods/nlglass_rtx/textures/frost.a.rtex.dds": {
+   "size": 349700,
+   "sha256": "a2132a4177402fd5754b6725c38ec39dd7a8e59e76cb6b0af35c586aa9785a6b",
+   "mtime_ns": 1798125133808475600,
+   "stored": "xz",
+   "stored_size": 209004,
+   "stored_sha256": "18a87f07071f7edeb5e42ce1e93460441031d4ad1bc4dfcc2af2b969b8ae0ad1"
+  },
+  "mods/nlglass_rtx/textures/pile.a.rtex.dds": {
+   "size": 4194500,
+   "sha256": "8cc7fcf04192b0017503cb073507cbe91b09c9d76ae4b783a7277e2cf839ea9a",
+   "mtime_ns": 1798145253777701300,
+   "stored": "xz",
+   "stored_size": 1880396,
+   "stored_sha256": "eaaf96a565d50306636541e62a75ed01526012c6bca308cfc32dea7d31890fa3"
+  },
+  "mods/nlglass_rtx/textures/pile.m.rtex.dds": {
+   "size": 2097324,
+   "sha256": "ec56580e2ff1230650f6ad6f79acf6c60a125594803356777c8ff68478e3a1c7",
+   "mtime_ns": 1798145253837035600,
+   "stored": "xz",
+   "stored_size": 130728,
+   "stored_sha256": "b063354ca1f1d8f6247f09b00ed5b69a345fc561af1d27eafa35ae5c1b7e9327"
+  },
+  "mods/nlglass_rtx/textures/pile.n.rtex.dds": {
+   "size": 4194500,
+   "sha256": "4c3075dfec9274bde18b2dec6b6453b21c4d9946bc9e38a59afc2ad58e2218c4",
+   "mtime_ns": 1798145253899807000,
+   "stored": "xz",
+   "stored_size": 1310620,
+   "stored_sha256": "882236eb0fde2bd6871d41db77723b9fe78dd667e62bfae9ca657e7e1643dd24"
+  },
+  "mods/nlglass_rtx/textures/rain.n.rtex.dds": {
+   "size": 5592580,
+   "sha256": "56c09fed7f2f7bf2a87fec65df56e3a191686b728a3442040c3d02e827098a16",
+   "mtime_ns": 1798125134091759200,
+   "stored": "xz",
+   "stored_size": 556628,
+   "stored_sha256": "2146d2b548c11444140a5fdabca822b6710579bbfd6bf18de756583013874ae7"
+  },
+  "mods/nlglass_rtx/textures/wave.n.rtex.dds": {
+   "size": 349672,
+   "sha256": "74a472fc610e39b0914786056b8cb68cdcb423271e4c4312b124f81eee79ee27",
+   "mtime_ns": 1798125134177013100,
+   "stored": "xz",
+   "stored_size": 135884,
+   "stored_sha256": "9f3ca6973070eb90f1d7bdc02ac8f0605c7e73dc1943aade5400fe8953730176"
+  },
+  "mods/nlglass_rtx/textures/wire.a.rtex.dds": {
+   "size": 87556,
+   "sha256": "88ffd06376a1f05fbb71695cc3d22f24fe1055b996b7cee3b7d43d2d3247ac7c",
+   "mtime_ns": 1798125134259381900,
+   "stored": "xz",
+   "stored_size": 6488,
+   "stored_sha256": "f53d2fabec50edb80d16d40043b68f127f978c06e154a8a83003443a9b886bbb"
   }
  }
 }

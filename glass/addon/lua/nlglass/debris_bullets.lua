@@ -62,6 +62,7 @@ net.Receive(INTEREST, function(bits, ply)
     end
     B.clients[ply] = {regions = regions, untilTime = now + 6, nextUpdate = now + 1}
     nextLeaseSweep = 0
+    if NLGlass.Server and NLGlass.Server.Stir then NLGlass.Server.Stir() end
 end)
 -- Brief start-up bridge before a new client's first interest update. Never a lifetime authority.
 function B.Mark(origin, radius)
@@ -151,9 +152,58 @@ function B.Forward(entity, from, to, damage, radius, attacker)
     net.WriteUInt(math.max(0,math.min(16,radius or 0)),5);net.Send(recipients)
     return true
 end
+-- A bullet makes its hole and goes on (ADR 0552): who stands behind a window is hit. The engine lets bullets through its own breakable
+-- glass; to it a pane of ours is a thing like any other, so the way beyond is a second bullet, from the far side, a little
+-- weaker, a tick later. A shot with a callback belongs to a weapon that reckons with walls itself: left alone. Tempered
+-- glass that still stands has stopped it. At most three panes in a row and sixteen bullets a tick.
+B.PASSES, B.PASS_TICK = 3, 16
+local passing, passed, passedTick = 0, 0, -1
+local shot = {}
+-- Once an entity has fired with a callback in a tick, all it fires in that tick counts as such: penetration code fires
+-- plain bullets of its own from inside the callback.
+hook.Add("EntityFireBullets", "NLGlass.DebrisBullets", function(entity, data)
+    local tick = engine.TickCount()
+    local same = shot.entity == entity and shot.tick == tick
+    shot.callback = data.Callback ~= nil or same and shot.callback
+    shot.entity, shot.tick, shot.distance, shot.hull = entity, tick, data.Distance, data.HullSize
+end)
+local function ownPenetration(entity)
+    if shot.entity == entity and shot.tick == engine.TickCount() then return shot.callback end
+    -- Another add-on answered the hook before ours was asked: only a weapon of the engine is known to have none.
+    local weapon = entity.GetActiveWeapon and entity:GetActiveWeapon()
+    return IsValid(weapon) and weapon:IsScripted()
+end
+function B.GoOn(entity, data, attacker, damage)
+    local hit, trace = data.Trace.Entity, data.Trace
+    if ownPenetration(entity) or damage < 1 or not IsValid(hit) or not hit.NLGlassID or hit:GetClass() == "func_breakable" then return end
+    local S = NLGlass.Server
+    local record = S and S.byEntity[hit]
+    if record and record.state.def.kind == "tempered" and not record.state.all then return end
+    local depth, tick = passing, engine.TickCount()
+    if passedTick ~= tick then passedTick, passed = tick, 0 end
+    if depth >= B.PASSES or passed >= B.PASS_TICK then return end
+    passed = passed + 1
+    local way = trace.HitPos - trace.StartPos
+    local length = way:Length()
+    local left = math.min(shot.entity == entity and tonumber(shot.distance) or 56756, 56756) - length
+    if length < .01 or left < 8 then return end
+    way = way * (1 / length)
+    local thickness = record and record.state.def.thickness or 1
+    local bullet = { Attacker = attacker, Inflictor = data.Inflictor, Damage = damage * .85, Force = (tonumber(data.Force) or 1) * .85,
+        Num = 1, Tracer = 0, AmmoType = data.AmmoType, Dir = way, Spread = vector_origin, Src = trace.HitPos + way * (thickness + .5),
+        HullSize = shot.entity == entity and shot.hull or nil, Distance = left, IgnoreEntity = hit }
+    timer.Simple(0, function()
+        if not IsValid(entity) then return end
+        passing = depth + 1
+        local ok, err = pcall(entity.FireBullets, entity, bullet)
+        passing = 0
+        if not ok then ErrorNoHalt("[NLGlass] a bullet beyond the glass: " .. tostring(err) .. "\n") end
+    end)
+end
 hook.Add("PostEntityFireBullets", "NLGlass.DebrisBullets", function(entity, data)
     if not IsValid(entity) or type(data) ~= "table" or type(data.Trace) ~= "table" then return end
     if data.Trace.StartSolid or data.Trace.AllSolid then return end
+    if NLGlass.Server and NLGlass.Server.Grain and IsValid(data.Trace.Entity) then NLGlass.Server.Grain(data.Trace.Entity, data.Trace.HitPos) end
     local attacker = IsValid(data.Attacker) and data.Attacker or entity
     local damage = tonumber(data.Damage) or 0
     if damage <= 0 and game.GetAmmoID and game.GetAmmoPlayerDamage then
@@ -161,6 +211,7 @@ hook.Add("PostEntityFireBullets", "NLGlass.DebrisBullets", function(entity, data
         damage = (attacker:IsNPC() and game.GetAmmoNPCDamage and game.GetAmmoNPCDamage(ammo) or game.GetAmmoPlayerDamage(ammo)) or 0
     end
     B.Forward(entity,data.Trace.StartPos,data.Trace.HitPos,damage,0,attacker)
+    B.GoOn(entity,data,attacker,damage)
     -- Do not return a value: other listeners and the actual pellet remain untouched.
 end)
 hook.Add("PreCleanupMap", "NLGlass.DebrisBullets", B.Clear)

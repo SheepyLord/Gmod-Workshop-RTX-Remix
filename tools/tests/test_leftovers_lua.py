@@ -141,6 +141,14 @@ class GateSourceTests(unittest.TestCase):
             with self.subTest(path=path.relative_to(REPO).as_posix()):
                 self.assertEqual(first_code_line(path), gate)
 
+    def test_a_host_with_rtx_sends_sandboxs_own_lamp_and_light(self):
+        # ADR 0561: a guest without RTX includes them; on a host with RTX they never run and so never send themselves.
+        for cls in sorted(SANDBOX_CLASSES):
+            text = (FIXES / '../entities' / (cls + '.lua')).read_text(encoding='utf-8')
+            sends = 'AddCSLuaFile("sandbox/entities/entities/%s.lua")' % cls
+            self.assertEqual(text.count(sends), 1, cls)
+            self.assertLess(text.index('\nAddCSLuaFile()'), text.index(sends), cls)
+
     def test_the_answer_is_set_before_the_engine_guard_stops_outside_rtx(self):
         text = (COMPANION / '!!!!nativeloader_engine_guard.lua').read_text(encoding='utf-8')
         answer = text.find('NativeLoaderRTXStart = function() return isRTXStart end')

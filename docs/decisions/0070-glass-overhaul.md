@@ -3,6 +3,8 @@
 - Status: Accepted 2026-10-31 (G1). Supersedes, when G1 ships, the glass behaviour of
   [0040](0040-native-map-glass-debris.md) and [0061](0061-loose-glass-breaks-again-and-expires.md)
   (server-side pieces, their interactions and the 256-piece budget).
+- Amended by: [ADR 0551](0551-windows-are-the-glass-their-place-asks-for.md) (which glass a window is) and
+  [ADR 0550](0550-broken-glass-has-a-look-of-its-own.md) (what it looks like), 2026-12-24.
 - Decided by: the user, choosing among the options of the [G1 plan](../handover/G1-plan.md).
 
 ## Context

@@ -30,6 +30,7 @@ SeamlessPortals = SeamlessPortals or {}
 SeamlessPortals.TraceLine = SeamlessPortals.TraceLine or util.TraceLine
 util.TraceLine = function(data) -- Trace line that can go through portals
 	local tr = SeamlessPortals.TraceLine(data)
+	if not tr then return end -- for a while after a map's entities are made the game answers nothing
 
 	if IsValid(tr.Entity) then
 		if tr.Entity:GetClass() == "seamless_portal" and IsValid(tr.Entity:GetExitPortal()) then

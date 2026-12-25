@@ -9,6 +9,7 @@
 #include "mesh_topology.hpp"
 #include "cutout.hpp"
 #include "jobs.hpp"
+#include "life.hpp"
 #include "rig.hpp"
 #include <algorithm>
 #include <chrono>
@@ -27,6 +28,7 @@ struct Aligned {
 };
 bool drawn(const Model& m,const StreamSegment& segment,size_t triangle){
     if(segment.holes!=StreamSegment::Any&&(m.solidTriangles[triangle]!=0)!=(segment.holes==StreamSegment::Never))return false;
+    if(!segment.own.empty()&&segment.own[triangle-segment.first/3]!=segment.wanted)return false;
     for(auto* mask:segment.masks)if(mask&&!mask[triangle])return false;return true;}
 // Model::looks on a model of eight parts with one triangle each: which parts have one number, and that no weights part them.
 int looksChecks(){
@@ -139,6 +141,86 @@ size_t compare(const Model& m,const Snapshot& eager,const Snapshot& streamed,std
     if(!chunks.empty()&&(chunk!=chunks.size()-1||corner!=chunks[chunk].indices.size()))fail("a draw has more triangles than its parts");
     return vertices;
 }
+// The renderer's three buffers for each draw: only what has moved since a buffer was last written is written into it
+// (changedRuns), and after any sequence of poses, expressions and textures each holds what one written whole would hold.
+int ringChecks(const std::shared_ptr<Model>& model,const std::string& label){
+    const auto& m=*model;int checks=0;auto check=[&](bool ok,const std::string& what){if(!ok)throw std::runtime_error(label+": "+what);++checks;};
+    World host;host.streamedSkinning=true;auto& p=host.get(host.create(model,{{"backend","source"},{"presentationDriven",true},{"secondaryCollision",0}}));p.secondary.reset();
+    Random random;random.seed=unsigned(m.vertices.size())*3+1;std::vector<size_t> vertexMorphs,uvMorphs;
+    for(size_t i=0;i<m.morphs.size();i++){if(!m.vertexOffsets[i].empty())vertexMorphs.push_back(i);if(!m.uvOffsets[i].empty())uvMorphs.push_back(i);}
+    std::vector<StreamSegment> every;for(const auto& part:m.materials)every.push_back({part.first,part.count,0.f,{}});
+    StreamScratch scratch;std::vector<StreamChunk> chunks=streamTopology(m,*m.streamLayout(),every,50000,scratch);
+    for(auto& small:streamTopology(m,*m.streamLayout(),every,700,scratch))chunks.push_back(std::move(small));
+    for(const auto& chunk:chunks)for(const auto& run:chunk.runs)if(run.group!=StreamRun::Scalars&&run.first/PageBlocks!=(run.first+run.count-1)/PageBlocks)throw std::runtime_error(label+": a run lies in two pages");
+    struct Slot {std::vector<std::unique_ptr<Aligned>> buffers;std::vector<uint64_t> uploaded;};std::array<Slot,3> ring;
+    auto write=[&](const Snapshot& s){
+        auto& slot=ring[s.sequence%3];size_t written=0;
+        for(size_t i=0;i<chunks.size();i++){
+            const auto& chunk=chunks[i];StreamChange change;
+            if(slot.buffers.size()<=i){slot.buffers.push_back(std::make_unique<Aligned>(size_t(chunk.vertices)*StreamStride));slot.uploaded.push_back(0);change={0,chunk.runs.size(),0,chunk.vertices};}
+            else if(slot.uploaded[i]<s.sequence)change=changedRuns(s,*s.source->stream,chunk,slot.uploaded[i]);
+            if(!change)continue;
+            // Nothing outside what the change names is touched: a game's lock ends there.
+            const Aligned before(size_t(chunk.vertices)*StreamStride);std::memcpy(before.data,slot.buffers[i]->data,size_t(chunk.vertices)*StreamStride);
+            streamVertices(*s.source,chunk,change.first,change.last,slot.buffers[i]->data);
+            const size_t from=size_t(change.vertex)*9,to=size_t(change.vertex+change.vertices)*9,end=size_t(chunk.vertices)*9;
+            if(std::memcmp(before.data,slot.buffers[i]->data,from*4)||std::memcmp(before.data+to,slot.buffers[i]->data+to,(end-to)*4))throw std::runtime_error(label+": a partial upload writes outside its range");
+            slot.uploaded[i]=s.sequence;written+=change.vertices;
+        }
+        return written;
+    };
+    auto holds=[&](const Snapshot& s,const char* what){
+        const auto& slot=ring[s.sequence%3];bool same=true;
+        for(size_t i=0;same&&i<chunks.size();i++){const Aligned whole(size_t(chunks[i].vertices)*StreamStride);streamVertices(*s.source,chunks[i],whole.data);same=!std::memcmp(whole.data,slot.buffers[i]->data,size_t(chunks[i].vertices)*StreamStride);}
+        check(same,what);
+    };
+    auto turn=[&](size_t b,float much){btVector3 axis(random()*2-1,random()*2-1,random()*2-1);if(axis.length2()<1e-6f)axis={0,1,0};p.skin[b]=btTransform(btQuaternion(axis.normalized(),(random()*2-1)*much),btVector3(random()-.5f,random()-.5f,random()-.5f));};
+    for(int pose=0;pose<90;pose++){
+        const int kind=pose<6?0:int(random.below(9));
+        if(kind==0)for(size_t b=0;b<p.skin.size();b++)turn(b,.6f);                         // every bone
+        else if(kind==1)turn(random.below(unsigned(p.skin.size())),.3f);                    // one
+        else if(kind<=4&&!vertexMorphs.empty()){p.morphWeights[vertexMorphs[random.below(unsigned(vertexMorphs.size()))]]=random()<.35f?0.f:random();}
+        else if(kind==5&&!uvMorphs.empty())p.morphWeights[uvMorphs[random.below(unsigned(uvMorphs.size()))]]=random()<.35f?0.f:random();
+        else if(kind==6)for(auto& w:p.morphWeights)w=0;                                     // the face at rest again
+        else if(kind==7){p.requireCpuVertices();p.poseDirty=true;}                          // somebody reads the vertices
+        // kind 8: nothing at all
+        const auto before=p.snapshot?p.snapshot->sequence:0;p.poseDirty=true;p.publish(float(pose)*.01f);const auto& s=*p.snapshot;
+        if(kind==7)check(s.source!=nullptr,"a character does not stream after a reader");
+        if(s.sequence==before){check(kind!=0,"a pose in which every bone moved made no snapshot");continue;}
+        write(s);holds(s,"a buffer written in part differs from one written whole");
+    }
+    // One expression that moves while the body rests: only the draws it touches are written, and of these only what lies
+    // between its first and its last run. Draws of parts with one picture, as the renderer has them.
+    std::map<std::string,std::vector<StreamSegment>> pictures;for(size_t k=0;k<m.materials.size();k++)pictures[m.materials[k].base+(m.materials[k].alpha<1?"?":"")].push_back(every[k]);
+    chunks.clear();for(auto& [picture,segments]:pictures)for(auto& one:streamTopology(m,*m.streamLayout(),segments,50000,scratch))chunks.push_back(std::move(one));
+    for(auto& slot:ring)slot=Slot{};size_t all=0;for(const auto& chunk:chunks)all+=chunk.vertices;
+    auto show=[&]{p.poseDirty=true;p.publish(9);const size_t written=write(*p.snapshot);holds(*p.snapshot,"a buffer written for an expression differs from one written whole");return written;};
+    auto settle=[&]{for(int k=0;k<4;k++){p.skin[0].setOrigin(p.skin[0].getOrigin()+btVector3(.25f,0,0));show();}for(auto& w:p.morphWeights)w=0;for(int k=0;k<4;k++){p.skin[0].setOrigin(p.skin[0].getOrigin()+btVector3(.25f,0,0));show();}};
+    for(const char* name:{"\xe3\x81\xbe\xe3\x81\xb0\xe3\x81\x9f\xe3\x81\x8d" /* a blink */,"\xe3\x81\x82" /* the mouth's a */}){
+        const auto it=std::find(m.morphNames.begin(),m.morphNames.end(),name);if(it==m.morphNames.end()||m.vertexOffsets[size_t(it-m.morphNames.begin())].empty())continue;
+        settle();size_t written=0;constexpr int Steps=9;for(int k=1;k<=Steps;k++){p.morphWeights[size_t(it-m.morphNames.begin())]=float(k)/Steps;written+=show();}
+        std::cout<<"  "<<(name[2]=='\xbe'?"a blink":"a mouth that opens")<<" writes "<<double(written)*100/double(all*Steps)<<" % of the "<<all<<" vertices of "<<chunks.size()<<" draws ("<<written/Steps*StreamStride/1024<<" KB a frame)\n";
+        check(written<all*Steps,"an expression alone writes everything");
+    }
+    // The same with a life over it (life.hpp): its turns, its weights, its breath in the chest's matrices, while an animation
+    // moves her or she lies still, somebody else changes her face, and the life goes and another comes.
+    std::vector<btTransform> rest;if(p.sourceRig)for(auto& b:p.sourceRig->bones)rest.push_back(b.rest);
+    auto live=[&](uint32_t seed){try{p.life=std::make_unique<life::InstanceLife>(p,seed);}catch(const std::exception&){p.life.reset();}};
+    live(5);if(!p.life)return checks;
+    for(auto& slot:ring)slot=Slot{};double time=20;uint64_t frame=1000;for(auto& w:p.morphWeights)w=0;
+    for(int k=0;k<320;k++){
+        if(p.life&&random()<.12f)p.life->setMood(life::Mood(random.below(life::MoodCount)),random());
+        if(p.life&&random()<.08f){const btVector3 d(random()-.5f,random()-.5f,0);p.life->happen(life::Event(random.below(unsigned(life::Event::Count))),random(),&d,int(random.below(60))-1,int(random.below(256)));}
+        if(!vertexMorphs.empty()&&random()<.06f)p.morphWeights[vertexMorphs[random.below(unsigned(vertexMorphs.size()))]]=random()<.35f?0.f:random();
+        if(k==150&&p.life)p.life->leave();if(k==200){p.life.reset();p.poseDirty=true;}if(k==210)live(6);
+        auto pose=rest;if(k%80<45){const btTransform moved(btQuaternion(btVector3(0,0,1),float(k)*.02f),btVector3(float(k)*.3f,0,0));for(auto& b:pose)b=moved*b;}
+        time+=k%80<60?1/60.:.2;p.submitPresentationPose(pose,time,++frame);const bool lived=p.life&&p.life->step(p,life::shared());p.evaluate(true);if(lived)p.updateFace();
+        const auto before=p.snapshot->sequence;p.publish(float(time));const auto& s=*p.snapshot;if(s.sequence==before||!s.source)continue;
+        write(s);holds(s,"with a life over it a buffer written in part differs from one written whole");
+    }
+    p.life.reset();
+    return checks;
+}
 }
 int wmain(int argc,wchar_t** argv){try{
  std::vector<std::wstring> files;int poses=24,times=0;
@@ -202,6 +284,23 @@ int wmain(int argc,wchar_t** argv){try{
    std::vector<DrawVertex> all;skinEverything(*b.source,m,all);bool same=all.size()==n;for(size_t i=0;same&&i<n;i++)same=!std::memcmp(&all[i],&a.vertices[i],StreamStride);
    check(same,at+": a vertex differs when all are made");
    for(size_t i=0;i<n;i+=97){const auto uv=skinnedUv(*b.source,unsigned(i));check(uv[0]==a.vertices[i].u&&uv[1]==a.vertices[i].v,at+": a UV differs");}
+   {std::vector<unsigned> asked;for(int k=0;k<200;k++)asked.push_back(random()<.5f&&k?std::min(unsigned(n-1),asked.back()+1):random.below(unsigned(n)));
+    std::vector<DrawVertex> got(asked.size());skinSome(*b.source,asked,got.data());bool right=true;for(size_t k=0;k<asked.size();k++)right&=!std::memcmp(&got[k],&all[asked[k]],StreamStride);check(right,at+": a vertex differs when some are made");}
+   // A part with holes: its whole triangles, the torn ones, and what lies beneath some of these.
+   for(size_t p=size_t(pose)%5;p<m.materials.size();p+=5){
+    const auto& part=m.materials[p];if(!part.count)continue;std::vector<uint8_t> torn(part.count/3),under(part.count/3);
+    for(size_t t=0;t<torn.size();t++){torn[t]=random()<.2f;under[t]=torn[t]?uint8_t(random.below(3)):uint8_t(0);}
+    size_t kept=0;for(uint8_t wanted=0;wanted<2;wanted++){StreamSegment one{part.first,part.count,.25f,{}};one.own=torn;one.wanted=wanted;compared+=compare(m,a,b,{&one,1},50000,scratch,at+", part "+std::to_string(p)+", torn");for(const auto& chunk:streamTopology(m,layout,{&one,1},50000,scratch))kept+=chunk.indices.size();}
+    check(kept==part.count,at+": the whole and the torn triangles of a part are not its triangles");
+    StreamSegment beneath{part.first,part.count,0.f,{}};beneath.own=under;beneath.wanted=1;
+    std::vector<uint32_t> group{0,1,2};auto fellows=[&](unsigned i)->std::span<const uint32_t>{return i%3==0&&n>2?std::span<const uint32_t>(group):std::span<const uint32_t>{};};
+    for(const auto& chunk:streamTopology(m,layout,{&beneath,1},50000,scratch)){
+     Aligned layer(size_t(chunk.vertices)*StreamStride);streamBeneath(*b.source,chunk,.4f,fellows,[&](unsigned i){return std::array<float,2>{float(i),-1.f};},layer.data);
+     const auto ids=streamedVertices(layout,chunk);bool right=true;
+     for(size_t k=0;k<ids.size();k++){const auto& v=a.vertices[ids[k]];btVector3 way(v.nx,v.ny,v.nz);if(!fellows(ids[k]).empty()){btVector3 sum(0,0,0);for(auto i:group)sum+=btVector3(a.vertices[i].nx,a.vertices[i].ny,a.vertices[i].nz);if(sum.length2()>.09f)way=sum.normalized();}
+      const float want[9]={v.x+way.x()*-.4f,v.y+way.y()*-.4f,v.z+way.z()*-.4f,v.nx,v.ny,v.nz,0,float(ids[k]),-1.f};const float* got=layer.data+k*9;
+      for(int q=0;q<9;q++)right&=q==6||want[q]==got[q];}
+     check(right,at+": the layer beneath a hole lies elsewhere");}}
    // Draws: each part alone; every part in one; every third with offsets, masks and small draws.
    std::vector<StreamSegment> every,some;
    for(size_t p=0;p<m.materials.size();p++){const auto& part=m.materials[p];const StreamSegment segment{part.first,part.count,0.f,{}};every.push_back(segment);
@@ -228,6 +327,7 @@ int wmain(int argc,wchar_t** argv){try{
    auto& next=make();check(count?next.snapshot->apart&&*next.snapshot->apart==*kept:!next.snapshot->apart,label+": a new character forgets what changes on its model");
    witness.poseDirty=true;witness.skin[0].setOrigin(btVector3(0,1,0));witness.publish(4);check(!witness.snapshot->apart,label+": one character's expression parts another's draws");
   }
+  checks+=ringChecks(model,label);
   // Nothing changed: no new snapshot. A reader that wants every vertex gets them for one snapshot.
   // Whoever reads vertices gets them whatever was there before: no snapshot yet, one that streams, and one with vertices whose
   // pose has moved since (two calls in one frame with an expression between them).
@@ -235,6 +335,13 @@ int wmain(int argc,wchar_t** argv){try{
    p.poseDirty=true;p.skin[0].setOrigin(btVector3(0,0,2));p.ensureSnapshot();check(p.snapshot->source&&p.snapshot->vertices.empty(),label+": a new character does not stream");
    for(int k=0;k<3;k++){p.poseDirty=true;p.skin[0].setOrigin(btVector3(0,0,float(3+k)));if(!p.morphWeights.empty())p.morphWeights[0]=.1f*float(k+1);p.requireCpuVertices();check(!p.snapshot->source&&p.snapshot->vertices.size()==n,label+": a reader gets no vertices after the pose has moved");}
    p.poseDirty=true;p.skin[0].setOrigin(btVector3(0,1,0));p.ensureSnapshot();check(p.snapshot->source&&p.snapshot->vertices.empty(),label+": a character does not stream again after a reader");}
+  // One who only reads them leaves the character streaming, and gets the pose of the moment.
+  {World host;host.streamedSkinning=true;auto& p=host.get(host.create(model,options));p.secondary.reset();p.poseDirty=true;p.skin[0].setOrigin(btVector3(0,0,2));
+   const auto first=p.readVertices();const auto held=p.snapshot;check(held->source&&held->vertices.empty()&&first&&first->size()==n,label+": a reader stops a character from streaming");
+   check(p.readVertices()==first&&p.snapshot==held,label+": a second reader of one pose gets another copy");
+   std::vector<DrawVertex> every;skinEverything(*held->source,m,every);check(!std::memcmp(every.data(),first->data(),n*sizeof(DrawVertex)),label+": a reader gets other vertices than are drawn");
+   p.poseDirty=true;p.skin[0].setOrigin(btVector3(0,5,2));const auto second=p.readVertices();check(second!=first&&p.snapshot->source,label+": a reader gets the pose before");
+   p.owner->streamedSkinning=false;p.poseDirty=true;const auto third=p.readVertices();check(!p.snapshot->source&&third->data()==p.snapshot->vertices.data(),label+": a reader copies vertices that are there");}
   {s.poseDirty=true;s.publish(9);const auto held=s.snapshot->sequence;s.poseDirty=true;s.publish(9);check(s.snapshot->sequence==held,label+": an unchanged pose makes a new snapshot");
    s.requireCpuVertices();check(!s.snapshot->source&&s.snapshot->vertices.size()==n,label+": a reader gets no vertices");
    bool same=true;e.skin=s.skin;e.poseDirty=true;e.publish(9);for(size_t i=0;same&&i<n;i++)same=!std::memcmp(&s.snapshot->vertices[i],&e.snapshot->vertices[i],StreamStride);check(same,label+": a reader gets other vertices");

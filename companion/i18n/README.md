@@ -181,3 +181,8 @@ English word elsewhere), and NikNaks and Nak2 stay as they are.
 The switch **Recalculate normals for RTX** came to the companion from the Model Hotloader's catalogs on 2026-12-22: its
 label is theirs, its help line and the guide's question and answer are new. All four texts in all six catalogs are
 agent-written by Claude and not yet human-reviewed.
+
+The guide's page **Things to try** and its new texts on water, glass, Life and Feelings and bullet holes (2026-12-24) add
+or change 88 messages. Their translations in all six catalogs are agent-written by Claude and not yet human-reviewed;
+the names of pages, menus and switches are the add-ons' own in each language, which
+[`test_companion_guide_labels.py`](../../tools/tests/test_companion_guide_labels.py.md) checks.

@@ -1,0 +1,252 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:37:14 -0700
+Subject: [PATCH] Only water is water: rooms behind windows keep their daylight
+ near a lake
+
+With water near, a room behind a window of one sheet got about half of its
+bounced daylight, and lost light below the height of the highest water: what the
+renderer does at the water's surface and inside the water also counted for panes.
+A see-through material now says itself whether it is water. The wet edge of the
+shore no longer darkens things a second time that the game has wetted already,
+and sprites and decals no longer pay for it.
+---
+ docs/fork-touchpoints.md                           |  3 +++
+ src/dxvk/rtx_render/rtx_materials.h                | 12 +++++++++---
+ src/dxvk/rtx_render/rtx_scene_manager.cpp          | 14 ++++++++++++--
+ src/dxvk/rtx_render/rtx_scene_manager.h            |  3 ++-
+ .../shaders/rtx/algorithm/geometry_resolver.slangh | 13 ++++++++++---
+ .../rtx/algorithm/integrator_indirect.slangh       |  6 ++++--
+ .../opaque_surface_material_interaction.slangh     |  4 ++--
+ src/dxvk/shaders/rtx/pass/water/water_sun.slangh   |  7 +++++++
+ src/dxvk/shaders/rtx/utility/shared_constants.h    |  2 ++
+ 9 files changed, 51 insertions(+), 13 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 9dc29de91..346aa783d 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5047,6 +5047,9 @@ sky's (`rtx.gmod.water.scattering`, `underwaterScattering`, `shafts`).
+ 
+ - **`src/dxvk/rtx_render/rtx_context.cpp`** — **hook** after the G-buffer: `dispatchScattering`; **inline** in `dispatchComposite` and where
+   the volumetrics get their arguments: no fog while `RtxWater::replacesFog()`.
++- **`src/dxvk/rtx_render/rtx_materials.h`**, **`rtx_scene_manager.cpp/.h`**, **`src/dxvk/shaders/rtx/utility/shared_constants.h`** — a
++  see-through material says whether it is the surface of animated water (`TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER`), so that the inside of a
++  pane is not taken for water (`waterIsMedium` in `water_sun.slangh`).
+ - **`src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh`** — **inline** at both places that attenuate by the medium: what the water
+   throws aside is lost to what lies behind.
+ - **`RtxOptions.md`**.
+diff --git a/src/dxvk/rtx_render/rtx_materials.h b/src/dxvk/rtx_render/rtx_materials.h
+index 998f7e499..762093bec 100644
+--- a/src/dxvk/rtx_render/rtx_materials.h
++++ b/src/dxvk/rtx_render/rtx_materials.h
+@@ -1234,8 +1234,8 @@ struct RtTranslucentSurfaceMaterial {
+     float refractiveIndex,
+     float transmittanceMeasurementDistance, const Vector3& transmittanceColor,
+     bool enableEmission, float emissiveIntensity, const Vector3& emissiveColorConstant,
+-    bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, bool enableTransmissionMask, bool isSolidGlass, uint32_t samplerIndex,
+-    uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID) :
++    bool isThinWalled, float thinWallThickness, bool useDiffuseLayer, bool enableTransmissionMask, bool isSolidGlass, bool isWater,
++    uint32_t samplerIndex, uint16_t samplerFeedbackStamp = SAMPLER_FEEDBACK_INVALID) :
+     m_normalTextureIndex(normalTextureIndex),
+     m_transmittanceTextureIndex(transmittanceTextureIndex),
+     m_emissiveColorTextureIndex(emissiveColorTextureIndex),
+@@ -1243,7 +1243,7 @@ struct RtTranslucentSurfaceMaterial {
+     m_transmittanceMeasurementDistance(transmittanceMeasurementDistance), m_transmittanceColor(transmittanceColor),
+     m_enableEmission(enableEmission), m_emissiveIntensity(emissiveIntensity), m_emissiveColorConstant(emissiveColorConstant),
+     m_isThinWalled(isThinWalled), m_thinWallThickness(thinWallThickness), m_useDiffuseLayer(useDiffuseLayer),
+-    m_enableTransmissionMask(enableTransmissionMask), m_isSolidGlass(isSolidGlass), m_samplerIndex(samplerIndex),
++    m_enableTransmissionMask(enableTransmissionMask), m_isSolidGlass(isSolidGlass), m_isWater(isWater), m_samplerIndex(samplerIndex),
+     m_samplerFeedbackStamp(samplerFeedbackStamp)
+   {
+     updateCachedData();
+@@ -1269,6 +1269,9 @@ struct RtTranslucentSurfaceMaterial {
+     if (m_isSolidGlass && !m_isThinWalled) {
+       flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS;
+     }
++    if (m_isWater) {
++      flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER;
++    }
+ 
+     // data[0- 1]
+     writeGPUHelper(data, offset, flags);
+@@ -1356,6 +1359,7 @@ private:
+       uint32_t useDiffuseLayer; // NOTE: uint32_t to avoid padding
+       uint32_t enableTransmissionMask; // NOTE: uint32_t to avoid padding
+       uint32_t isSolidGlass; // NOTE: uint32_t to avoid padding
++      uint32_t isWater; // NOTE: uint32_t to avoid padding
+       uint32_t samplerIndex;
+       uint32_t samplerFeedbackStamp; // NOTE: uint32_t to avoid padding
+       // NOTE: There must be NO padding between members, as the struct is used for hashing
+@@ -1376,6 +1380,7 @@ private:
+       m_useDiffuseLayer,
+       m_enableTransmissionMask,
+       m_isSolidGlass,
++      m_isWater,
+       m_samplerIndex,
+       m_samplerFeedbackStamp,
+     };
+@@ -1419,6 +1424,7 @@ private:
+   bool m_useDiffuseLayer;
+   bool m_enableTransmissionMask;
+   bool m_isSolidGlass;
++  bool m_isWater;
+   uint16_t m_samplerFeedbackStamp;
+ 
+   XXH64_hash_t m_cachedHash;
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index e13b0502f..80491ea11 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -2680,6 +2680,13 @@ namespace dxvk {
+     preCreationHash = XXH64(&samplerIndex, sizeof(samplerIndex), preCreationHash);
+     preCreationHash = XXH64(&samplerIndex2, sizeof(samplerIndex2), preCreationHash);
+     preCreationHash = XXH64(&hasTexcoords, sizeof(hasTexcoords), preCreationHash);
++    // NV-DXVK start (GMod): water tells its material from the same one on something else, see TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER.
++    const bool isWater = renderMaterialDataType == MaterialDataType::Translucent &&
++      drawCallState.testCategoryFlags(InstanceCategories::AnimatedWater);
++    if (isWater) {
++      preCreationHash = XXH64(&isWater, sizeof(isWater), preCreationHash);
++    }
++    // NV-DXVK end
+     preCreationHash = XXH64(&drawCallState.isUsingRaytracedRenderTarget, sizeof(drawCallState.isUsingRaytracedRenderTarget), preCreationHash);
+     const bool albedoOpacityIsRenderTarget = renderMaterialDataType == MaterialDataType::Opaque &&
+       drawCallState.isRaytracedRenderTargetTexture(renderMaterialData.getOpaqueMaterialData().getAlbedoOpacityTexture());
+@@ -2911,7 +2918,8 @@ namespace dxvk {
+ 
+       surfaceMaterial.emplace(opaqueSurfaceMaterial);
+     } else if (renderMaterialDataType == MaterialDataType::Translucent) {
+-      surfaceMaterial.emplace(createTranslucentSurfaceMaterial(renderMaterialData.getTranslucentMaterialData(), samplerIndex, hasTexcoords));
++      surfaceMaterial.emplace(
++        createTranslucentSurfaceMaterial(renderMaterialData.getTranslucentMaterialData(), samplerIndex, hasTexcoords, isWater));
+     } else if (renderMaterialDataType == MaterialDataType::RayPortal) {
+       const auto& rayPortalMaterialData = renderMaterialData.getRayPortalMaterialData();
+ 
+@@ -2952,7 +2960,8 @@ namespace dxvk {
+ 
+   RtTranslucentSurfaceMaterial SceneManager::createTranslucentSurfaceMaterial(const TranslucentMaterialData& translucentMaterialData,
+                                                                               uint32_t samplerIndex,
+-                                                                              bool hasTexcoords) {
++                                                                              bool hasTexcoords,
++                                                                              bool isWater) {
+     uint32_t normalTextureIndex = kSurfaceMaterialInvalidTextureIndex;
+     uint32_t transmittanceTextureIndex = kSurfaceMaterialInvalidTextureIndex;
+     uint32_t emissiveColorTextureIndex = kSurfaceMaterialInvalidTextureIndex;
+@@ -2977,6 +2986,7 @@ namespace dxvk {
+       translucentMaterialData.getEnableDiffuseLayer(),
+       translucentMaterialData.getEnableTransmissionMask(),
+       translucentMaterialData.getSolidGlass() && MatterOptions::solidGlass(),
++      isWater,
+       samplerIndex,
+       samplerFeedbackStamp
+     };
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.h b/src/dxvk/rtx_render/rtx_scene_manager.h
+index ea1dabf86..83aff900a 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.h
++++ b/src/dxvk/rtx_render/rtx_scene_manager.h
+@@ -393,7 +393,8 @@ private:
+ 
+   RtTranslucentSurfaceMaterial createTranslucentSurfaceMaterial(const TranslucentMaterialData& translucentMaterialData,
+                                                                 uint32_t samplerIndex,
+-                                                                bool hasTexcoords);
++                                                                bool hasTexcoords,
++                                                                bool isWater = false);
+   Rc<DxvkSampler> getOrCreateExternalSampler();
+ 
+   // Acquire/update stable buffer-cache slots for all geometry buffers in geo.
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 9535d383b..7424fb8c1 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -3509,8 +3509,12 @@ void geometryPSRResolverVertex(
+     if (rayInteractionHasHit(rayInteraction))
+     {
+       volumeTransmittance = translucentSurfaceMaterialEvalVolumeTransmittance(
+-        translucentSurfaceMaterial, rayInteraction.hitDistance + pomSilhouetteExtraDistance) *
+-        waterEvalScatteringTransmittance(ray.origin + ray.direction * (0.5f * rayInteraction.hitDistance), rayInteraction.hitDistance);
++        translucentSurfaceMaterial, rayInteraction.hitDistance + pomSilhouetteExtraDistance);
++      if (waterIsMedium(geometryPSRResolverState.mediumMaterialIndex, translucentSurfaceMaterial.flags))
++      {
++        volumeTransmittance *= waterEvalScatteringTransmittance(
++          ray.origin + ray.direction * (0.5f * rayInteraction.hitDistance), rayInteraction.hitDistance);
++      }
+     }
+     else
+     {
+@@ -5312,7 +5316,10 @@ void geometryPSRResolverPass(ivec2 pixelCoordinate, bool isTransmissionPSR) {
+     geometryFlags.portalSpace = geometryPSRResolverState.portalSpace;
+     geometryFlags.pomOpaqueSurfaceEncountered = geometryPSRResolverState.pomOpaqueSurfaceEncountered;
+     geometryFlags.objectMask = primaryRayMaskToObjectMask(geometryPSRResolverState.rayMask, geometryPSRResolverState.isViewModelSurface);
+-    geometryFlags.insideMedium = cb.waterArgs.enableLight && geometryPSRResolverState.insideMedium;
++    // Only for water: what lies behind a pane of one sheet is not in its glass.
++    geometryFlags.insideMedium = cb.waterArgs.enableLight && geometryPSRResolverState.insideMedium &&
++      waterIsMedium(geometryPSRResolverState.mediumMaterialIndex,
++                    translucentSurfaceMaterialCreate(surfaceMaterials[geometryPSRResolverState.mediumMaterialIndex]).flags);
+ 
+     geometryResolverWriteFlags(geometryFlags, uvec2(pixelCoordinate), compactedCoordinate);
+   }
+diff --git a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
+index fd51b482a..2c5a5a3c2 100644
+--- a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
+@@ -733,8 +733,10 @@ void integratePathVertex(
+       polymorphicSurfaceMaterialInteraction, pathState.mediumMaterialIndex);
+ 
+     // From under water the whole sky lies in a narrow cone, and holds all of its light there: radiance grows with the square of the
+-    // refractive index. Paths carry that only where they know that they start under water.
+-    if (cb.waterArgs.enableIndirectMedium && materialType == surfaceMaterialTypeTranslucent && oldInsideMedium != pathState.insideMedium)
++    // refractive index. Paths carry that only where they know that they start under water. Not at glass: maps have panes of one sheet, which
++    // a path enters and never leaves.
++    if (cb.waterArgs.enableIndirectMedium && surface.isAnimatedWater && materialType == surfaceMaterialTypeTranslucent &&
++        oldInsideMedium != pathState.insideMedium)
+     {
+       const float refractiveIndex = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction).refractiveIndex;
+       const float squaredIndex = refractiveIndex * refractiveIndex;
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 8df6bb999..ecfbbd435 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -1131,8 +1131,8 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   }
+   // NV-DXVK end
+ #ifdef WATER_SIM_SAMPLE
+-  // The game's water keeps its edge wet, see water_shore.slangh.
+-  if (cb.waterArgs.enableWater && cb.waterArgs.shoreReach > 0.0f && surface.isStatic)
++  // The game's water keeps its edge wet, see water_shore.slangh. What the application has wetted itself has that look already.
++  if (enableWater && cb.waterArgs.enableWater && cb.waterArgs.shoreReach > 0.0f && surface.isStatic && surface.wetSlot == 0)
+   {
+     const float shore = waterEvalShore(surfaceInteraction.position, surfaceInteraction.geometryNormal);
+     if (shore > 0.0f)
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_sun.slangh b/src/dxvk/shaders/rtx/pass/water/water_sun.slangh
+index b90c3c4f7..ea1110af2 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_sun.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_sun.slangh
+@@ -14,6 +14,13 @@ bool waterIsSunSample(vec3 position, vec3 lightPosition)
+     dot(normalize(lightPosition - position), cb.waterArgs.sunDirection) > kWaterSunCosine;
+ }
+ 
++// Returns whether a medium that a camera ray is in is the application's water, and not the inside of a pane: by the surface that led into it,
++// or as the medium that the application has set for the camera.
++bool waterIsMedium(uint mediumMaterialIndex, uint mediumFlags)
++{
++  return (mediumFlags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER) != 0 || mediumMaterialIndex == uint(cb.startInMediumMaterialIndex);
++}
++
+ // Returns the share of the light from a point under water that the water does not throw aside on a way of the given length.
+ float waterEvalScatteringTransmittance(vec3 position, float distance)
+ {
+diff --git a/src/dxvk/shaders/rtx/utility/shared_constants.h b/src/dxvk/shaders/rtx/utility/shared_constants.h
+index e56f60c13..c0a7eb825 100644
+--- a/src/dxvk/shaders/rtx/utility/shared_constants.h
++++ b/src/dxvk/shaders/rtx/utility/shared_constants.h
+@@ -78,5 +78,7 @@ static const uint8_t surfaceMaterialTypeMask = uint8_t(0x3u);
+ #define TRANSLUCENT_SURFACE_MATERIAL_FLAG_ENABLE_TRANSMISSION_MASK (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(1))
+ // NV-DXVK (GMod): a closed body of clear glass whose faces look outwards, see solid_glass.h
+ #define TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(2))
++// NV-DXVK (GMod): the surface of animated water, see waterIsMedium
++#define TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER (1 << COMMON_MATERIAL_FLAG_TYPE_OFFSET(3))
+ 
+ #endif // ifndef SHARED_CONSTANTS_H
+-- 
+2.56.0.windows.1
+

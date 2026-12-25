@@ -1,12 +1,14 @@
 # active.lua
 
+The shared file loads the settings and the client controls. On the server it continues in [sv_active.lua](sv_active.lua.md). The server sends only the shared file and its client dependencies to guests.
+
 The native balance and shot tasks control standing movement, including foot placement under a level physics gun. A downed character uses small limb movements from its landing pose. The server claims a physgun target for the duration of a trigger press. The client holds the view steady while Use and mouse input rotate the selected limb.
 
 The Dynamic Active Ragdoll in the game
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md), its second round,
 [ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md), and its third,
 [ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
-experimental, off by default, Model Hotloader characters only, on the game's own server (single player, or the host
+on by default since ADR 0578, Model Hotloader characters only, on the game's own server (single player, or the host
 of a listen server). The arithmetic is [active_model.lua](active_model.lua.md), the body shapes are
 [active_body.lua](active_body.lua.md), the world a body is in is [active_world.lua](active_world.lua.md), a
 character's weapon and what its hands do are [active_weapon.lua](active_weapon.lua.md) (the three are the server's
@@ -16,22 +18,31 @@ part; the engine is the module `nldelirium` (the package's `delirium-physics` pa
 [delirium/native](../../../../../delirium/native/README.md)). The add-on's autorun includes this file in both realms
 after `anatomy.lua`.
 
-- **The switch:** the server's `mmdhl_active_ragdoll` (0 by default, archived, replicated). While it is 0 nothing
+- **The switch:** the server's `mmdhl_active_ragdoll` (1 by default since ADR 0578, archived, replicated). While it is 0 nothing
   here runs: no hook (but a client's one-off read of the value at its first entity), no timer, no net message, no
-  entity class, the module is not loaded, and no ragdoll, NPC or bone is touched. On, `M.SetActive` loads the module
+  entity class, the module is not loaded, and no ragdoll, NPC or bone is touched. On, it sleeps until there is somebody it could
+  move: two server hooks (`MMDHLActorCreated`, `OnEntityCreated`), the right-click entries, nothing else, and the module is still not
+  loaded. The first character known to it (`manage`) wakes it (`M.WakeSoon`): 0.05 s after her spawn the module's file is loaded, in the
+  next frame `K.wake` opens the engine and puts the hooks in place, so neither the spawn nor the first hit pays for it (offline: 0.5 to 3 ms
+  for the file, 0.6 to 10 ms to open). `M.Wake` on a ragdoll wakes it at once (`M.WakeNow`). Half a minute (`M.SLEEPS`) after the last
+  character and the last body have gone it sleeps again (`M.Sleep`, asked every 3 s by the tick), the engine left open. `K.wake` loads the module
   (`util.IsBinaryModuleInstalled`, `require` in a `pcall`; a module without the second and the third round's
-  functions, as a game not started again after an update still has, is refused with a word for the settings page),
-  opens the engine, registers the shapes' class, adds sixteen server hooks, all under the name `MMDHL.Active`
+  functions, as a game not started again after an update still has, or one that does not open, is refused with a word for the settings page and
+  one plain line on the console, and everybody falls and dies as the game has it; without a module, as on a dedicated server or without the
+  package, there is not even that),
+  opens the engine, registers the shapes' class, adds the server hooks, all under the name `MMDHL.Active`
   (`Tick`, `EntityTakeDamage`, `PostEntityTakeDamage`, `OnNPCKilled`, `EntityRemoved`, `OnEntityCreated`,
   `ShouldCollide`, `PhysgunPickup`, `OnPhysgunReload`, `StartCommand`, `GravGunPunt`, `GravGunPickupAllowed`,
   `AllowPlayerPickup`, `PreCleanupMap`, `ShutDown`, and from the third round `EntityFireBullets`), registers the two
-  right-click entries and tells the clients (`mmdhl_active`, one bool; a client adds two hooks of its own while it
-  is on, `PlayerBindPress` for the wheel during a pull and the fingers' `Think`, `MMDHL.ActiveHands`). The
+  right-click entries and tells the clients (`mmdhl_active`, two bools: on, and awake; the global bool `MMDHLActiveAwake` for whoever joins later).
+  A client has its own hooks (the physics gun's view and beam, `PlayerBindPress` for the wheel during a pull, the fingers' `Think`,
+  `MMDHL.ActiveHands`) only while the server is awake. The
   server's word on how that went is the global string `MMDHLActiveStatus`: `on`, `off`, `no_module`, or the reason
   the engine did not start, which the settings page shows. Off again: every body is let go as it is, every waiting
   NPC put back, every shape removed and every box put back into the physics, the hooks go, the engine's bodies are
   freed and it is closed. The module itself never raises a Lua error: it answers `false, text`, and a fault inside
-  the engine ends one body; an error in one body's tick ends that body (`bail`), not the tick.
+  the engine ends one body; an error in one body's tick ends that body (`bail`), not the tick. An engine whose
+  step fails ten times in a row is said once, and all of it goes off with the reason as its status.
 - **Settings:** `M.SETTINGS`, the server's (archived, replicated; [active_ui.lua](active_ui.lua.md) shows them):
   `mmdhl_active_ragdoll_npcs` (2: every hit hands a living NPC over; 1 only the hit that kills it; 0 none),
   `_min_damage` (0), `_strength` (100 %), `_force` (100 %), `_knockdown` (35 % of its health: below it a hit
@@ -46,11 +57,36 @@ after `anatomy.lua`.
   `_variety` (1: reactions by the weapon, the character and the moment), `_near_miss` (1: a body the engine moves
   flinches at shots that pass it; 2 also takes a living NPC a player shoots past; 0 nothing), `_weapons` (1: a held
   weapon is kept or dropped by its size; 0 always kept, 2 always dropped), `_aim` (1: a kept gun is pointed at who
-  hit it; 2 also fired; 0 it looks at no one) and `_fingers` (1).
+  hit it; 2 also fired; 0 it looks at no one) and `_fingers` (1). `_hostile` (1: [active_will.lua](active_will.lua.md)) and
+  `_push` (100 %: what a player feels of somebody he stands on, [active_burden.lua](active_burden.lua.md)).
+- **Asked by others:** `M.Has(ent)` (a body is this file's in any way, until it is left as a corpse), `M.Hostile(ent)`, `M.Shove(player,
+  direction, strength)`, `M.HandBack(npc, why)`. A body whose NPC was killed carries `MMDHLKilled` = {`at`, `by`, `part` (0 to 17),
+  `amount`, `head`, `blast`, `speed`, `running`, and, once it lies, `left`: whether the hand on the wound is her left one}; it goes when nothing has moved or touched it for `_corpse_time` seconds, by the life
+  layer's `Still` where that has it, and never before that layer's `Stage` says that she is dead (4): one who lies there and has not died is
+  not tidied away. A body that stands in for a living NPC carries `MMDHLStandsIn`, which the game's quick save keeps: after a quick load nobody knows it any more,
+  and [seen.lua](seen.lua.md) takes it away and shows her. Past `M.DEAD_MOST` (24) bodies the one that has been dead the longest makes room.
+- **The server's time** (`K.clock`, `K.room`, `K.thin`). A tick has to be done before the next one is due; where it is not, the game runs those it owes in one
+  picture, up to half a second of them. Twenty in a fight at 120 ticks a second, six of them in the engine's hands: 8.5 ms a tick of the 8.3 there are, 60 ticks and
+  0.74 s a picture (run r3g; 0.09 s with the switch off). So a body more is taken only while this file's tick, that body counted in, keeps under `M.TICK_SHARE` (a quarter)
+  of a tick, by what bodies have cost so far on this computer (`K.unit`), and none for two seconds after the server was behind: fewer ticks in half a second of the
+  clock than there should have been (`M.IN_TIME`; slow motion counted out, a menu or a load left out). While it is behind, or this file takes more than its share, one
+  body goes every half second (two when it is far behind), the one farthest from every player: to its animation the short way when it is on its feet, to the ground as the game's own ragdoll
+  otherwise, one that is dead to whoever has the dead. Never one that somebody holds or looks at from near (150 inches), nor the last. `_max` (6) stays the upper end.
+- **Nothing past all reason** (`K.sane`, `K.look`, `K.lookAll`, `K.onto`). The game removes an entity one of whose parts goes or spins past its limits ("Crazy angular
+  velocity ... Removing!"), and with it a character. The place of a hit on any of a character's ragdolls is put onto her when the damage names one off her (the game pushes
+  the part at that place: a lever of its length), and what a part has more than 2,500 degrees or 900 inches a second (against all of her) is taken back, not a number becomes
+  rest: at once after every hit, in every tick for three seconds after one, and while she is dying (until the life layer's fourth stage) as long as anything is
+  made fast to her, that thing included (an add-on that welds a dying soldier's gun to the hand and lets it fire on pushes our light hands with 2,000 a shot).
+- **Which part a deadly hit met** (`K.partOf`): of one who was still herself her body is made in that very tick, and a line meets it in the pose its model is spawned in;
+  the game's own hitbox group for the shot says it (`LastHitGroup`), and of that group's parts the one whose middle is nearest.
+- **Ready before the first hit** (`K.prepare`, one character each half second while she stands about): the engine's body for a character of her kind,
+  and once a session an agent made and let go, which has the engine's own code read from the disk (offline 5 ms at the first body, 1 ms after).
+- **A body that lies and never comes to rest**, a limb caught between two things, waits no longer than `M.RESTLESS` (4 s) past its time.
 - **Old defaults** (`M.DEFAULTS_VERSION`, `M.OLD_DEFAULTS`, `mmdhl_active_ragdoll_defaults`): the game keeps every
   archived console variable's value whether or not it was changed, so a new default does not reach a game that ran
   the old one. Once per server, at load, a setting still at an old default is moved to the new one (the flinch's
-  share, 12 in the fourth round, to 0; [ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)), and the version is kept; a value set after that stays.
+  share, 12 in the fourth round, to 0; the switch itself, 0 until ADR 0578, to 1 with version 5, and whose game it is reads one line in the chat, once, that it is on now
+  and where the switch is (`MMDHLActiveMoved`, `mmdhl.active.moved`); [ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)), and the version is kept; a value set after that stays.
 - **Whose characters:** only the citizens and Combine soldiers spawned while the switch is on are the engine's to
   take (the user's limit for the second round): `OnEntityCreated` looks at each new NPC 0.3 and 1.5 seconds later,
   once the Hotloader has made it its own, and keeps a record of it (`M.Characters()`). What stood in the map before
@@ -61,8 +97,11 @@ after `anatomy.lua`.
   18 shapes weighs (`Masses`).
 - **One system at a time per body.** A character is, at any moment, one of:
   - its own animation (a living NPC), with body shapes that follow its bones (`shadow`) when it is among the
-    nearest to a player, its box out of the physics meanwhile (the box still answers traces, blocks players and
-    moves the NPC);
+    nearest to a player and something that moves by the game's physics, or that somebody carries, is within `M.PROPS_NEAR` (300) inches
+    of it, or a fast one that could be there before the next look (`M.PROPS_FAR`, 900) (looked at twice a second, `K.propsNear`; for `M.PROPS_KEEP`
+    seconds after; not a gun that falls, nor another body of this file's). They are told where to be thirty times a second (`M.FOLLOW`), not in every tick. Its box is out of the physics meanwhile (the box still
+    answers traces, blocks players and moves the NPC). Otherwise the shapes are parked, nothing is moved for them, and the box is the game's
+    again; back in use they are put where the bones are (`B.Resume`), not swept there;
   - the engine's (`engage`): a ragdoll of its carrier shows it, placed each tick where the engine has the body
     (`N.Step`, `N.Pose`), with its motion and its own collisions off (traces still find it) and kept awake (the
     game sends a ragdoll's pose to the clients only while one of its bodies is awake); what the game's physics has
@@ -129,17 +168,36 @@ after `anatomy.lua`.
 - **Living NPCs:** `takeNPC` creates a `prop_ragdoll` of the NPC's model in its pose (`GetBoneMatrix`), gives it
   the character's look and drawn model (`mmdhl.InheritCorpse`, as a corpse gets them), hands it to the engine
   balancing with the character's shapes (made here if it carried none), and leaves the NPC not solid, frozen
-  (`COND_NPC_FREEZE`), its middle kept near the body's hips (`follow`: moved when the hips have gone
+  (`COND_NPC_FREEZE`; a thaw left over from before is taken away first, or the freeze ends with its next thought and it goes on
+  fighting beside its body), its middle kept near the body's hips (`follow`: moved when the hips have gone
   `M.NPC_FOLLOW`, 3 units, from where it waits, not every tick), and hidden a tenth of a second later
   (`MMDHLActiveTaken`); the damage is marked `DMG_REMOVENORAGDOLL`, so a waiting NPC never leaves a second body.
+  The body begins with the speed the NPC's legs had (`K.pace`): the game says 0 for the velocity of one that walks or runs, its
+  `GetMoveVelocity` says what it does. All 18 bodies are told that speed after they are let go to move (a pinned body takes no motion),
+  so one that is hit while it runs goes on for two or three steps instead of stopping dead.
   Not taken: a dancer of the Advanced MMD Animation Player, a posed proxy, one an add-on refuses with the hook
-  `MMDHLActiveCanTake`, and one past the most bodies at once. The hit's reaction comes in `PostEntityTakeDamage`,
+  `MMDHLActiveCanTake(npc, why)` (why: `gun`, `hit`, `push`, `other`; it is asked often, twice a second for each character for its shapes and its face, and
+  the question alone means nothing: answer it quickly and do nothing else), one in a map's own scene (`NPC_STATE_SCRIPT`), one whom prop protection keeps from
+  the player who shoots or runs into it (`K.mayHurt`: `CPPICanDamage`; its own hook may come after this one), one past the most bodies at once, and one more
+  than the server has time for (below). A hit that somebody
+  else takes away is not answered; one that is refused outright is forgotten with the next. The physics gun asks prop
+  protection first (`K.gunMay`: `CPPICanPhysgun`, `PhysgunDisabled`), and the body has the NPC's creator and owner, and what is persistent (Sandbox's `sbox_persist`) stays where it is. The hit's reaction comes in `PostEntityTakeDamage`,
   when the game has said how much health is left. A hit on the stand-in body is passed on to the NPC
   (`ScaleNPCDamage` by where the hit landed, then `TakeDamageInfo`; the fifth round below): its health is the NPC's. Killed
   (`OnNPCKilled`), the body is the corpse: the pending hit is reacted to as a kill, its shapes go on with the body,
   `CreateEntityRagdoll` is run for add-ons, and the NPC goes a tenth of a second later; at rest the corpse is
-  Source's ragdoll again, removed after the corpse time when the game keeps no corpses. Add-ons hear
+  Source's ragdoll again, removed after the corpse time when the game keeps no corpses. One killed while the beam has it
+  hangs from it by the same point while its strength goes (`dyingHeld`, about a second, or until the trigger is let go of);
+  then the game's own gun has the corpse. Add-ons hear
   `MMDHLActiveTaken(npc, body)` and `MMDHLActiveReturned(npc, why)`.
+  Every hook is run apart (`ask`): a mistake in another add-on's function is printed once and ends nothing here. When the
+  way out of a body fails itself, the body is struck off and its character shown again (`leave`).
+- **What cannot go on as it is** (`bail`, [active_ways.lua](active_ways.lua.md)): never a jump. A character that stands goes over
+  to its animation in a picture that moves, one that lies, falls or is off its feet lies as the game's ragdoll and gets up later.
+  A get-up that is blocked or fails is tried again, for as long as it takes; the NPC is not stood up where it lies.
+- **Calm again** (`calmAgain`): one that stood calm before the hit and has no enemy is put back into that state before it may
+  move. The hit makes an NPC alert, and the first thing an alert one does is to turn the way the game finds reasonable, 20 to
+  140 degrees in a fifth of a second. One whom an enemy hit is left alert.
 - **Back to its animation** (`goBack`, `handBack`, `seat`): steady on its feet (`M.Decide`: `handback`), the NPC is
   stood where the body stands, facing as its hips face (`M.Facing`), moved so that the feet of its animation are
   the body's; the body's picture then goes from the engine's pose to the pose the frozen NPC has there (`M.Blend`,
@@ -218,8 +276,8 @@ after `anatomy.lua`.
   went down hurt (`wentDownHurt`) or stays down (`staysDown`: less than `mmdhl_active_ragdoll_wounded` of its
   health left, or a leg that does not carry it, `M.LegsOut`) is told the engine's injured-on-the-ground with its
   wound and who hit it, for `M.FloorTime`; then it gets up, or, staying down, rests as the game's ragdoll for
-  `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit. (From the fifth round it
-  stirs for `M.STIR` seconds at a time and lies still between stirs: below.)
+  `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit. (What it does there is its
+  own muscles' now: "Alive" below.)
 - **The physics gun** on a driven body ([ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)): the game's physics
   holds the point aimed at on the beam's end (`st.drag.body`, the point in that body's frame, the beam's end;
   `D.After` does the holding), and what the character does in that hold goes by whether it is on its feet. The
@@ -240,7 +298,9 @@ after `anatomy.lua`.
     put back by `unpull`'s `D.Ungrip`), so that the game's joints draw the body after it;
     A character taken by its hips is held by the body over them, at the same point: the hips are the engine's
     root, and a point held off them turns the whole character over;
-  - **off its feet** it is carried (`gunCarry`): `D.Held` tells the engine to hang (`st.carried`), the point is
+  - its own muscles have it whenever something holds it off its feet or until it is exhausted, the gun or not (`hangs`):
+    a tie, a tool's freeze. Every way out of a hold ends them, and the tick watches that nobody hangs from nothing;
+  - **off its feet** it is carried (`gunCarry`): `D.Held` hands it to its own muscles (`st.carried`, "Alive" below), the point is
     on the beam's end in height too, and it keeps the slower pace until it has caught up with the beam's end
     (`st.drag.easeAt`; within `M.GUN_CAUGHT` inches, or `M.GUN_EASE` seconds on). A body taken where it lay or while
     it got up is carried from the start; a limp one, dying or put down, is held the same way and the engine is told
@@ -290,10 +350,6 @@ The arms at rest are the engine's module's (`Engine::rest_arms`), the hands' sta
   `ScaleNPCDamage` is the one the model's own hitboxes give that part's bone (read once per model: as a shot on the
   NPC itself has it; `HITGROUP_GENERIC` for a model with none, as the NPC's box is), or `M.HitGroup` where they give
   that bone none (a collarbone is the chest). A ragdoll brought to life is killed by a shot whose line meets its head.
-- **On the ground** (`stir`, `lieStill`, `onFloor`): a hurt character stirs for `M.STIR` seconds at a time (the
-  engine's `injuredOnGround`: curled round its wound, a hand on it, looking at who did it); then that behaviour and
-  `pedalLegs` are stopped and it lies still in the pose it has (`bodyRelax`, `M.LIE_RELAX` percent relaxed, holding
-  the pose) for `M.StirGap` seconds, until the next stir.
 - **The face** (`face`, every tick of a driven body and of one that lies as the game's ragdoll): what changes on a
   waiting NPC's face (its morphs, `mmdhl.GetMorphWeight`) by more than `M.FACE_CHANGE` is put on its body's
   (`mmdhl.SetMorphWeight`), at most every `M.FACE_EVERY` seconds, against what the body was given at the takeover.
@@ -324,3 +380,31 @@ ragdoll.
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (a made-up game and a recorder in place of the module).
+
+## Alive
+
+The round of 2026-12-24: a character should look as if it felt what happens to it. Weight and timing before activity:
+"held too active, too light" and "keeps rolling" were the user's words on earlier rounds.
+
+- **One actor, two movers.** Where the engine has no word the body moves by its own muscles
+  ([active_muscles.lua](active_muscles.lua.md), `st.muscle`) and the engine leaves it out of its steps (the module's
+  `Pause`): carried by the physics gun (`gunCarry`, `D.Held`), lying (`floor`, `D.FloorMotion`; a body that rests as the
+  game's own ragdoll and is hit, `lying`), dying (`D.After` in the phase `limp`). Back to the engine it gets a fresh agent
+  in its pose; one that is set down or let go where it can stand (`gunStand`, `st.standNow`) gets the one that stands it,
+  before anything is asked of the old one. A dying body is let go by its own motion, not by the engine's word.
+- **Nothing of its own pushes it** ([active_drive.lua](active_drive.lua.md)'s `D.NeckWant`,
+  [active_muscles.lua](active_muscles.lua.md)'s `U.Arms`). The engine holds head and arms itself and braces them against the
+  chest; a head turned past the module left the chest with the engine's half of it, tick after tick. A character touched
+  without any force walked 299 units and at 66 ticks always fell, only because it looked at who had touched it. Head and
+  arms now go through the module's `Lead`: 20 and 36 units, no fall. This was the largest part of what looked unstable
+  and too light: a pistol's shot in the arm took a citizen down in 7 of 8 runs, now in 3 of 10, by a draw.
+- **A hit has a beginning and an end** ([active_acts.lua](active_acts.lua.md)): the jolt (`react` calls `A.Jolt`), the
+  engine's reaction, the coda, and the way back limb by limb (`M.BlendStaged`). Whether it takes a character down is drawn by
+  the share of its health it took and what it has left (`M.GivesWay`, `M.LegHolds`): a moment later its legs give
+  (`A.GiveWay`). A stagger without a stand between does not go on for ever (`A.Stagger`).
+- **A thing on its head** (`A.Bonk`): it ducks, puts both hands over its head, rubs it and looks who did it.
+- **Its shoulders** ([active_body.lua](active_body.lua.md), `M.SHOULDERS`): a moved NPC's joints hold arms that hang, and that
+  go up to what holds it. Before, every takeover began 20 degrees outside its shoulders' range.
+- **Where it hurts** (`st.woundSpot`: the place, in that body's frame, and the body) is kept for the hand that goes there.
+- **What it tells**: `A.Tell` at each event, `A.Feed` for what lasts: the life layer and the hook `MMDHLActiveFeeling`.
+- New setting: `mmdhl_active_ragdoll_struggle` (60 %).

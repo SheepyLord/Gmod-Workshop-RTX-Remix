@@ -74,7 +74,10 @@ if not NATIVELOADER_VERIFIED_MULTIPLAYER then NATIVELOADER_RTX_NORMAL_LOAD = tru
 -- binary module (ADR 0388). The package carries no NikNaks (ADR 0389). rtx_map_source reader uses the reader even with
 -- NikNaks loaded (for tests; from the next map).
 local nikNaksError
-if NikNaks == nil then
+-- A missing Lua module raises an engine error even inside pcall. Use the built-in reader when
+-- the client has no NikNaks, whether this is an ordinary start or the verified multiplayer loader.
+if NikNaks == nil and (file.Exists("includes/modules/niknaks.lua", "LUA")
+        or file.Exists("includes/modules/niknaks/init.lua", "LUA")) then
     local loaded, reason = pcall(function() require("niknaks") end)
     if not loaded then nikNaksError = tostring(reason) end
 end

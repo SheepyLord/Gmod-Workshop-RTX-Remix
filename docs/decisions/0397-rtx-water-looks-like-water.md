@@ -1,6 +1,8 @@
 # 0397: RTX Water looks like water: pure water's clarity and ripples at water's speeds
 
 - Status: Accepted 2026-12-13 (package only), by the user's "Keep the look" after the before and after screenshots
+- Amended by: [ADR 0554](0554-sunlight-under-water-follows-the-waves.md): the numbers for the water's colour hold for
+  the way to the eye; the sun's way to the ground counts as well now (2026-12-24).
 - Decided by: the user's report of 2026-12-13, relayed by the coordinating session: "RTX Water looks like oil rather
   than water. Refine its look: its Remix material, colour and absorption, roughness, transmission, normals and the
   like", with screenshots shown to the user before the look change is published. Claude choosing how, from

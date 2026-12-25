@@ -9,7 +9,18 @@ the flying player are no bodies; a dropped weapon and a prop on a walking player
 player has a hull. Landed, the player's hull returns and the prop on it is an object again. It fails on the
 code before the fix (the weapons were props).
 
-Cases: `scene_kinds`, `scene_ghost_carries`, `scene_caps`, `scene_fallback`, `bullets_filter`, `bullets_rate`, `bullets_client`.
+Cases: `scene_kinds`, `scene_ghost_carries`, `scene_still`, `scene_bears`, `scene_caps`, `scene_fallback`, `bullets_filter`, `bullets_rate`, `bullets_client`,
+`bullets_go_on`.
+
+`scene_bears` (ADR 0579): what loose glass may lie on is told with a number of its own: a crate as its box, a table by its physics object's shape, a desk of the server's by its model's sixteen largest
+parts, a lift by what one sees of it from above, without its rails; one shape a snapshot, and then nobody is asked again; what is gone, or nothing to run into any more, is told once.
+`scene_still`: forty things stand round a heap of dice: in between two proper looks a second they are only asked where they are, one that moves is seen in the same frame as the same thing, one that is
+gone is gone, no shape is asked for while only dice lie there and each once when shards come, a light is no body. It fails on the code before 2026-12-24.
+
+`bullets_go_on`: a bullet flies on behind a pane as a second bullet, a tick later, weaker and no farther than its reach. The
+two hooks get exactly the fields the engine gives them (`Callback`, `Distance` and `HullSize` only to the first); weapons with a
+callback, tempered glass that stands, the engine's own glass and other things stay as they are; at most three panes deep and a
+bounded number a tick.
 
 `scene_sweep_bounds` verifies approaching/away/distant bodies, the 192-unit lookahead cap,
 immediate fast boxes, later convex upgrade, stable identities and resettable fast counters.

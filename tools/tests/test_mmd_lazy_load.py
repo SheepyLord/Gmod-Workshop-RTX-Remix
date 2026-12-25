@@ -13,12 +13,12 @@ LUA = REPO / 'packages/model-hotloader/mmd_hotloader/lua'
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
-SCENARIOS = ('server_none', 'server_budget', 'server_convar', 'server_first_use', 'server_fallback', 'server_dedicated',
+SCENARIOS = ('server_tells_a_guest', 'server_none', 'server_budget', 'server_convar', 'server_first_use', 'server_fallback', 'server_dedicated',
              'server_hosted',
              'server_map_change', 'server_forget', 'client_host', 'client_remote',
              'server_workshop_update', 'client_workshop_choice',
              'server_one_look', 'server_held_manifest',
-             'server_briefs', 'server_old_rig', 'server_missing_carrier', 'server_index_damaged', 'client_briefs', 'client_joining',
+             'server_one_of_a_size', 'client_one_of_a_size', 'server_briefs', 'server_old_rig', 'server_missing_carrier', 'server_index_damaged', 'client_briefs', 'client_joining',
              'client_missing_carrier')
 
 

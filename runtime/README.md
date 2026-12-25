@@ -5,6 +5,161 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The round "alive" (0163-0204)
+
+The user's request of 2026-12-24: better water and glass, characters that feel what happens to them, and all of it
+fast ([report](../docs/handover/alive-report.md)). One patch per topic, on the fork's `6317746b2` after 0162.
+
+- [**0163**](patches/0163-A-pixel-that-is-no-number-cannot-turn-the-picture-bl.patch) (`6aa68b515`,
+  [ADR 0559](../docs/decisions/0559-new-parts-of-the-renderer-cost-nothing-where-nobody-uses-them.md)): light, the
+  finished picture, hit distances, motion vectors and guide normals are tested on their bits before anything that
+  remembers gets them (`sanitizeRadianceHitDistance` did not).
+- [**0164**](patches/0164-Light-see-through-particles-from-a-grid-of-their-own.patch) (`74635309b`,
+  [ADR 0544](../docs/decisions/0544-see-through-particles-are-lit-from-a-grid-of-their-own.md)):
+  `rtx_fork_particle_light.*`, `rtx_fork_particle_bounds.h`, `particle_light*.slang*`: three boxes of 32 x 32 x 32
+  cells round the camera, filled where particles are. `test_particle_light`.
+- [**0165**](patches/0165-Closed-bodies-of-glass-rims-that-shine-and-both-face.patch) (`f253aeb28`,
+  [ADR 0545](../docs/decisions/0545-closed-bodies-of-glass.md)): the material input `solid_glass` and `solid_glass.h`;
+  for all glass and water, a bounced ray is no longer tinted by the whole measurement distance at each hit.
+  `test_solid_glass`.
+- [**0166**](patches/0166-Light-through-closed-bodies-of-glass.patch) (`cc51df3c7`,
+  [ADR 0546](../docs/decisions/0546-light-through-closed-bodies-of-glass.md)): `glass_light.*`: shadow rays count the
+  faces of such bodies. `test_glass_light`.
+- [**0167**](patches/0167-Lamps-in-the-mirror-of-glass-and-water-glints-on-bro.patch) (`1269eed7f`,
+  [ADR 0547](../docs/decisions/0547-lamps-in-the-mirror-of-glass-and-water.md)): `rtx_fork_lamp_glints.*`,
+  `lamp_glints.slangh`, `glass_glint.*`: lamps in mirrored rays, highlights on edges, cracks and faces.
+  `test_glass_glint`, `test_lamp_glints`.
+- [**0168**](patches/0168-Wet-surfaces-slots-a-game-sets-dark-cloth-a-film-dro.patch) (`2a807a55a`,
+  [ADR 0548](../docs/decisions/0548-wet-things.md)): `rtx_fork_wet.*`, `rtx_wet_api.h`, `wet_look.h`,
+  `wet_surface.slangh`, and the exports `rtxwet_GetApiVersion`, `rtxwet_Set`, `rtxwet_SetForDraws`, `rtxwet_SetBody`.
+  The slot lies in seven bits of a surface's `flags0`. `test_wet_look`, `test_wet_slots`.
+- [**0169**](patches/0169-One-switch-for-particles-light-glass-lamps-in-mirror.patch) (`2107c9929`,
+  [ADR 0559](../docs/decisions/0559-new-parts-of-the-renderer-cost-nothing-where-nobody-uses-them.md)):
+  `GlassLightArgs::enableMatter`, compiled in
+  ([ADR 0527](../docs/decisions/0527-options-compiled-into-the-path-tracing-shaders.md)): scenes without these things
+  run the shaders of before.
+- [**0170**](patches/0170-Drops-on-skin-in-full-sun-are-no-dark-dots.patch) (`c36297bca`,
+  [ADR 0548](../docs/decisions/0548-wet-things.md)): flatter drops on nearly white skin that is lit.
+- [**0171**](patches/0171-Keep-what-lies-under-water-in-its-place-while-the-ca.patch) (`ea277a782`,
+  [ADR 0555](../docs/decisions/0555-what-is-seen-through-water-keeps-its-place.md)): `rtx_fork_water.*`,
+  `water_optics.h`, `water_refraction.slangh`: the motion of the first hit beyond a level surface is that of the point
+  seen through it. `test_water_optics`.
+- [**0172**](patches/0172-Let-the-sun-light-what-is-under-water-through-its-wa.patch) (`fac7a870e`,
+  [ADR 0554](../docs/decisions/0554-sunlight-under-water-follows-the-waves.md)): `rtx_water_api.h` with the exports
+  `rtxwater_GetApiVersion`, `SetSurface`, `SetWaves`, `AddFoam`, `AddDrops` and `GetStats`,
+  `rtx_fork_water_surface.*`, the light maps (`water_heights`, `water_receivers`, `water_light*`) and the fork's
+  `docs/Water.md`. `test_water_surface`.
+- [**0173**](patches/0173-Moving-water-has-motion-rtxwater_CreateMovingMesh-ta.patch) (`69ddd147c`,
+  [ADR 0549](../docs/decisions/0549-moving-water-has-motion-and-water-behind-something-clear-its-sky.md)):
+  `rtx_moving_mesh_exports.h`: a batched mesh whose vertices say where they were (bytes 48 to 59).
+- [**0174**](patches/0174-Water-behind-something-clear-keeps-the-sky-it-mirror.patch) (`632eac4aa`,
+  [ADR 0549](../docs/decisions/0549-moving-water-has-motion-and-water-behind-something-clear-its-sky.md)): one ray
+  more where a path past the first clear surface enters water, near water of ours only.
+- [**0175**](patches/0175-Moving-water-has-motion-name-the-decision-record.patch) (`2b0546bef`,
+  [ADR 0549](../docs/decisions/0549-moving-water-has-motion-and-water-behind-something-clear-its-sky.md)): comments
+  only.
+- [**0176**](patches/0176-Fill-the-game-s-water-with-light-and-keep-its-flat-f.patch) (`2804c16ca`,
+  [ADR 0556](../docs/decisions/0556-the-waters-own-light-replaces-the-engines-fog.md)): `water_scatter.comp.slang` and
+  `water_cover.comp.slang`; the engine's fog stays out of a dive (`RtxWater::replacesFog`).
+- [**0177**](patches/0177-Show-foam-rings-wind-and-a-wet-edge-on-the-game-s-wa.patch) (`954d41409`,
+  [ADR 0557](../docs/decisions/0557-white-water-rings-and-a-wet-edge-in-the-renderer.md)): `water_foam*`,
+  `water_rings.slangh`, `water_shore.slangh`, `water_surface_detail.slangh`.
+- [**0178**](patches/0178-Water-under-a-roof-over-a-room-laid-out-anew-and-see.patch) (`24c45e755`,
+  [ADR 0554](../docs/decisions/0554-sunlight-under-water-follows-the-waves.md)): repairs after a review: no light on
+  places without water, no diver's light in a dry room under water, both versions of the direct light's shader
+  prepared at the start, nothing left of a surface that is laid out anew.
+- [**0179**](patches/0179-The-shore-is-wet-as-everything-else-is.patch) (`5af37dc0e`,
+  [ADR 0557](../docs/decisions/0557-white-water-rings-and-a-wet-edge-in-the-renderer.md)): the wet edge uses
+  `wetApply` of the wet things ([ADR 0548](../docs/decisions/0548-wet-things.md)).
+- [**0180**](patches/0180-In-the-sun-the-rims-of-glass-are-green-not-chalk.patch) (`3bac79705`,
+  [ADR 0547](../docs/decisions/0547-lamps-in-the-mirror-of-glass-and-water.md)): the glow of a narrow side has the
+  colour of the glass.
+- [**0181**](patches/0181-Only-water-is-water-rooms-behind-windows-keep-their-.patch) (`062bbbc30`,
+  [ADR 0556](../docs/decisions/0556-the-waters-own-light-replaces-the-engines-fog.md)): a sheet of glass near water is
+  no water: rooms behind windows keep their daylight, and nothing at a shore is darkened twice.
+- [**0182**](patches/0182-Glass-in-water-is-clear-again-and-what-else-the-seco.patch) (`d2e1fd5fe`,
+  [ADR 0545](../docs/decisions/0545-closed-bodies-of-glass.md)): a path in water goes straight on through closed
+  bodies of glass; negative numbers of Ray Reconstruction end at -1; the lamps in mirrors stand outside the switch of
+  0169.
+- [**0183**](patches/0183-The-wet-shore-fades-into-dry-sand-again.patch) (`c2048bdcf`,
+  [ADR 0557](../docs/decisions/0557-white-water-rings-and-a-wet-edge-in-the-renderer.md)): the wet edge has a soft
+  end.
+- [**0184**](patches/0184-Meshes-and-materials-from-beside-the-thread-that-dra.patch) (`c7ecff568`,
+  [ADR 0568](../docs/decisions/0568-loose-glass-gives-way.md)): three exports that take meshes and materials of the
+  Remix API from another thread than the one that draws.
+- [**0185**](patches/0185-Sunlight-in-water-costs-nothing-where-it-is-switched.patch) (`0fa8965b1`,
+  [ADR 0572](../docs/decisions/0572-every-effect-has-a-switch-a-player-finds.md)): no light maps and none of their
+  memory at `lightStrength` 0 or with `light` off.
+- [**0186**](patches/0186-A-wet-shore-shines-instead-of-getting-dark.patch) (`ab972857d`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): wet ground is a little darker instead of
+  half as bright.
+- [**0187**](patches/0187-White-water-is-a-soft-film-and-a-cloud-of-air-and-di.patch) (`a6641a12a`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): the foam anew: `water_foam.comp.slang`
+  keeps a film and the air under it at each node of the torus; `test_water_foam`.
+- [**0188**](patches/0188-A-wet-shore-has-a-sheen-and-is-no-white-line-in-the-.patch) (`6d247eaa4`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): no band that mirrors towards the sun.
+- [**0189**](patches/0189-Nothing-keeps-a-splash-closed.patch) (`e4b02aace`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): the most film there can be sinks with the
+  time since white water was made last.
+- [**0190**](patches/0190-Ground-that-is-laid-as-decals-stays-dry-at-a-shore.patch) (`d6fe8f780`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): decal ground stays dry at a shore.
+- [**0191**](patches/0191-Wet-sand-is-nowhere-brighter-than-dry-sand.patch) (`6e0b5260c`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): the roughness of wet ground.
+- [**0192**](patches/0192-The-water-s-test-compiles-in-the-renderer-s-own-buil.patch) (`c0e35ceda`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): a test only.
+- [**0193**](patches/0193-White-water-breaks-up-into-cells-and-strings.patch) (`b6828dd87`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): cells and strings instead of soft islands.
+- [**0194**](patches/0194-Small-splashes-leave-foam-too.patch) (`611f1d8b2`,
+  [ADR 0570](../docs/decisions/0570-white-water-is-a-film-and-a-cloud.md)): cells of 4.5 units, islands and holes of
+  10 and 16.
+- [**0195**](patches/0195-Wet-is-light-and-lies-where-the-water-was.patch) (`f000b401b`,
+  [ADR 0573](../docs/decisions/0573-wet-is-light-and-lies-where-the-water-was.md)): `rtx_wet_api.h` version 2: a
+  material and up to 16 places a slot, a film of structured light, drops that stick to the skin;
+  `rtx.gmod.wetStrength`, `wetLight`, `wetDrops`, `wetDarkness`. `test_wet_look`, `test_wet_slots`.
+- [**0196**](patches/0196-Sprites-keep-their-own-color-and-dust-is-earth.patch) (`400ae78f8`,
+  [ADR 0544](../docs/decisions/0544-see-through-particles-are-lit-from-a-grid-of-their-own.md)): `dust_color.h`: baked
+  light is off for particles, the smoke of explosions and the dust of bullets are earth.
+- [**0197**](patches/0197-Damage-masks-of-2048-texels.patch) (`a59db053e`,
+  [ADR 0582](../docs/decisions/0582-faces-that-answer-a-blow-and-finer-holes.md)): the exports take masks of 2,048
+  texels a side (`RTXMASK_SIZE_HUGE`). `test_damage_mask`.
+- [**0198**](patches/0198-The-player-s-flashlight-does-not-outshine-the-eye.patch) (`04ac9c568`,
+  [ADR 0581](../docs/decisions/0581-the-flashlight-does-not-outshine-the-eye.md)): `rtx_fork_lamp_eye.*`,
+  `lamp_near.h`: what is too near for the exposure gets less of the player's lamp, everything beyond all of it.
+  `test_lamp_eye`.
+- [**0199**](patches/0199-The-dust-of-bullets-is-a-pale-earth-in-every-dull-hu.patch) (`de359ca00`,
+  [ADR 0544](../docs/decisions/0544-see-through-particles-are-lit-from-a-grid-of-their-own.md)): `dust_color.h`: any
+  dull, tinted colour becomes earth, violet and blue as well; strong colours, white and grey stay.
+- [**0200**](patches/0200-More-drops-run-on-skin-that-has-just-left-the-water.patch) (`f803bb09a`,
+  [ADR 0573](../docs/decisions/0573-wet-is-light-and-lies-where-the-water-was.md)): up to twice the drops while the
+  water still runs off, and more of them run.
+- [**0201**](patches/0201-A-look-under-water-that-meets-nothing-sees-the-lake-.patch) (`6d93e3dab`,
+  [ADR 0580](../docs/decisions/0580-a-look-under-water-that-meets-nothing-sees-water.md)): a look that met no ground
+  tries again more steeply; deep water where there is none.
+- [**0202**](patches/0202-The-foam-of-a-splash-opens-sooner-by-torchlight-too.patch) (`0aa084325`,
+  [ADR 0580](../docs/decisions/0580-a-look-under-water-that-meets-nothing-sees-water.md)): two numbers of the foam's
+  look.
+- [**0203**](patches/0203-The-mirror-under-the-surface-is-as-bright-as-the-wat.patch) (`2570c738c`,
+  [ADR 0580](../docs/decisions/0580-a-look-under-water-that-meets-nothing-sees-water.md)): `water_haze.slangh`: the
+  haze of the depths behind the mirror, by the law of the direct view.
+- [**0204**](patches/0204-A-view-model-that-is-no-longer-drawn-is-gone.patch) (`292673d51`,
+  [ADR 0393](../docs/decisions/0393-the-players-copies-are-the-players-at-any-distance.md)):
+  `rtx_draw_call_tracker.cpp`: anti-culling no longer keeps a view model from the time the shaders compiled, which
+  followed the camera as a second, pale gun.
+
+**New rows in `RtxOptions.md`**, each in the patch that brings the option: `rtx.gmod.particleLight` (True),
+`particleLightStrength` (1), `particleLightGlow` (1), `particleLightSamples` (24,576), `solidGlass` (True),
+`glassLight` (True), `glassLightPattern` (1), `lampGlints` (1), `glassEdgeGlints` (2), `wetStrength` (1), `wetLight`
+(1), `wetDrops` (1), `wetDarkness` (0) and `lampBrightness` (0; the flashlight sets 1); under `rtx.gmod.water`
+`refractedMotion`, `light`, `indirectLight`, `foam` and `rings` (True), `wind` (False), `lightStrength` (1),
+`lightResolution` (0, by the resolution), `lightWind` (0.02), `thrownLight` (1.5), `lightInWater` (1), `scattering`
+(0.08), `underwaterScattering` (0.13), `shafts` (1), `foamSeconds` (3), `foamStrength` (1), `shoreReach` (2),
+`windSlope` (0.04), `windLength` (42) and `windDirection` (30).
+
+`docs/fork-touchpoints.md` and `docs/Water.md` of the fork describe the parts for the next merge with upstream. [`test_runtime_matter.py`](../tools/tests/test_runtime_matter.py.md) checks them.
+
+**The packaged runtime** has 0001-0145 and 0147-0204, built by `build_runtime.ps1` from the fork's commit `34185b9df`:
+**`d3d9.dll` 713,401,344 bytes, SHA-256 bce3b2c59e36e35e7e2e4c24ebf2affdc5689b337c20c1cfa574898100e935ae**.
+
 ## The performance round "turbo" (0154-0162)
 
 The user's request of 2026-12-23: more frames, fewer stops, less memory, the same picture

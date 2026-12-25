@@ -7,6 +7,62 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · Alive 5 field follow-up** on `codex/alive5-field`. The player tried Alive 4 and
+  requested quieter breathing, visible Face Poser capture, lower arms, lifeless spawns and more natural reactions.
+  The [field report](alive5-field-report.md) covers the changes, checks, package hash and outstanding review.
+  The server controller split, renderer import, dev, public and x86-64 starts, two-player checks and Defender
+  scans supersede the outstanding checks in the preceding handoff. The local field game passed 14 of 14 checks.
+  The player then requested a GitHub main merge and a locally staged GMA. **No Workshop upload.** The shared
+  publisher is on hold. Keep the sound archives outside Git. The next step is explicit authorization to publish.
+
+- **2026-12-24 · Claude · The round "alive": water, glass and characters that feel what happens to them**, on
+  `claude/alive-int` (renderer: the fork's `claude/alive-joint11-safe`, `34185b9df`, one commit a patch on
+  `claude/alive-joint-linear`, from `6317746b2`): the user's request for better water and glass, characters that are
+  alive with their add-on EEER built in, and bullet holes and ragdoll joints on by default, all of it fast; then two
+  rounds from what they said after playing the first and the third build. **It is in the user's own game only**: they
+  decided that nothing goes to the Workshop or to `origin` this round. For the landing three branches lie ready,
+  unpushed, and merge without a conflict: `claude/alive-int` (the code), `claude/alive-land-rt` (runtime patches 0163
+  to 0204 with their gate test) and `claude/alive-land-docs` (records, changelog, report). What a player gets, the
+  numbers, what the reviews found and **what is not proven** are in the [report](alive-report.md); the decisions are
+  ADRs 0529 to 0585 (0558 was reserved and not used). **In short:** `mmdhl.CharacterKind(ent)` and the hooks
+  `MMDHLCharacterAppeared`, `Changed`, `Gone` say who is here, and joints, holes, sounds and the life layer run only
+  then ([ADR 0529](../decisions/0529-who-is-here-and-nothing-runs-without-somebody.md)). One mind for each character
+  on the server, `mmdhl.life` ([ADR 0531](../decisions/0531-life-and-feelings-of-imported-characters.md)), says what
+  is true; the Model Hotloader's natives make faces, looks, breath and hands of it
+  ([ADR 0537](../decisions/0537-the-life-of-a-character-is-made-in-the-natives.md)); a death goes through stages
+  ([ADR 0564](../decisions/0564-the-last-moments-and-what-is-left-of-a-body.md),
+  [ADR 0576](../decisions/0576-four-stages-from-life-to-death.md)), and ragdolls can drown
+  ([ADR 0565](../decisions/0565-ragdolls-can-drown.md)). **The Dynamic Active Ragdoll is on by default and announced**
+  ([ADR 0578](../decisions/0578-the-dynamic-active-ragdoll-is-on-by-default.md)), the physical fingers are not. Sounds
+  are a part of their own, asked for by name
+  ([ADR 0538](../decisions/0538-the-packages-sounds-are-a-part-of-their-own.md)). RTX Water finds what each limb does
+  and its core throws the water ([ADR 0541](../decisions/0541-what-a-body-does-in-the-water-is-found-part-by-part.md),
+  [ADR 0543](../decisions/0543-rtx-waters-core-the-same-waves-for-less.md)). Loose glass is grains in the glass module
+  ([ADR 0568](../decisions/0568-loose-glass-gives-way.md)). The renderer lights particles, closed bodies of glass and
+  wet things and lets the sun shine through the game's waves (ADRs 0544 to 0549, 0554 to 0559,
+  [0570](../decisions/0570-white-water-is-a-film-and-a-cloud.md),
+  [0573](../decisions/0573-wet-is-light-and-lies-where-the-water-was.md)). Every effect has a switch that a player
+  finds ([ADR 0572](../decisions/0572-every-effect-has-a-switch-a-player-finds.md)). **Mind the size:** the package is
+  3.8 GB, and the game refuses a `.gma` with more than 4 GiB (4.29 GB) of data; the renderer's file alone grew by
+  171 MB. **Before you build the package:** the five archives of the part `sounds` are not in git; they have to lie
+  under `out/inputs-alive/sounds` of the checkout or of the main checkout
+  ([packages/sounds](../../packages/sounds/README.md)), and GitHub's package workflow cannot build the part until the
+  user says whether they may be public. **Before it lands:** split the Model Hotloader's `active.lua`: packed it is
+  62,195 bytes, over our own margin of 61,440 (the game sends 65,536 at most), and
+  [`test_client_lua_size.py`](../../tools/tests/test_client_lua_size.py.md) is red until then. **Before it goes to the
+  Workshop:** the user's word; a start on the dev and x86-64 branches, Defender's check, the whole gate; and their
+  word on what guests of a server get and on EEER's own upload (its branch `alive/eeer` in the add-on's repository).
+  **Written and not in it:** the cure for flat looks through distant waves (the fork's `claude/alive-water-flat`,
+  `2d502b3a5`; tried on the bench only), the fade over the head's step at a take-over (`claude/alive-w-native-fade`;
+  not as it is, it would twist somebody who runs), and sharing that reads a character's files beside the game's thread
+  (lane twoplayers' report). **Evidence:** `out/alive` of the main checkout (state page, reports, reviews, pictures)
+  and `out/lab` of the round's worktree `out/worktrees/alive` (sessions, films, probes). **Checks, package and the
+  user's word:** the last package (0.0.0-dev.20261225080531, SHA-256 `d22b9b6acbdbb84f...`, renderer `bce3b2c59e36e35e...`)
+  went into the user's game on 2026-12-25; one hidden start there at 3840x2160 with their settings and add-ons: no Lua
+  error, a normal quit, frame rates as with the build before. The four stages were seen in the test copies only. The
+  user's verdict was open at that handoff. Their subsequent comments and the verified field installation
+  are recorded in the [Alive 5 follow-up](alive5-field-report.md).
+
 - **2026-12-23 · Claude · The performance round "turbo"**, on `claude/turbo` (renderer: the fork's `claude/main-0162`,
   runtime patches 0154-0162): the user's request for more frames, no sudden stops and less memory with the same picture.
   Twelve parts, their numbers, what was dropped and what is not proven are in the [report](turbo-report.md); the

@@ -1520,6 +1520,12 @@ NATIVELOADER_SKY = {
     ownsSkyDraws = function() return ownsSkyDraws end,
     clock = function() return clock end,
     enhanced = function() return enhanced.active end,
+    -- How hard it rains under this sky, 0 to 1, for who gets wet in it (RTX Water asks): the weather's own number, also while the
+    -- camera is under a roof. Snow and sand do not count.
+    rain = function()
+        local values = ownsSkyDraws and (weather.name == "drizzle" or weather.name == "rainstorm" or weather.name == "thunderstorm") and weather.values
+        return values and math.Clamp(values.precipitationIntensity or 0, 0, 1) or 0
+    end,
     -- The sun, moon and stars as given to Remix now (sky_model.sky's table). RemixConfig's
     -- GetConfigVariable reads rtx.conf from disk, not these live values.
     sky = function() return now() end,
@@ -1660,11 +1666,7 @@ local function buildPanel(panel)
         button:SetText(L(t[1]))
         button.DoClick = function() RunConsoleCommand("nativeloader_sky_time", t[2]) end
     end
-    row.PerformLayout = function(self, w)
-        local buttons = self:GetChildren()
-        local width = math.floor((w - (#buttons - 1) * 4) / #buttons)
-        for i, b in ipairs(buttons) do b:SetPos((i - 1) * (width + 4), 0) b:SetSize(width, 22) end
-    end
+    include("nativeloader/panel_rows.lua").Several(row)
     panel:AddItem(row)
     panel:NumSlider(L("Sun direction"), "nativeloader_sky_direction", 0, 360, 0)
     panel:ControlHelp(L("Turns the sun's path around the sky."))

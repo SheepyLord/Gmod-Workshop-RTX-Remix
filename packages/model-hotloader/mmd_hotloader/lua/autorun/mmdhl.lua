@@ -24,6 +24,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/physics_lod.lua')
     AddCSLuaFile('mmdhl/secondary_water.lua')
     AddCSLuaFile('mmdhl/server_settings.lua')
+    AddCSLuaFile('mmdhl/seen.lua')
     AddCSLuaFile('mmdhl/instances.lua')
     AddCSLuaFile('mmdhl/client_ragdolls.lua')
     AddCSLuaFile('mmdhl/player_copies.lua')
@@ -61,10 +62,18 @@ if SERVER then
     AddCSLuaFile('mmdhl/active.lua')
     AddCSLuaFile('mmdhl/active_ui.lua')
     AddCSLuaFile('mmdhl/active_hands.lua')
+    AddCSLuaFile('mmdhl/active_glide.lua')
+    AddCSLuaFile('mmdhl/life_model.lua')
+    AddCSLuaFile('mmdhl/life_body.lua') AddCSLuaFile('mmdhl/life_last.lua') AddCSLuaFile('mmdhl/life_drown.lua')
+    AddCSLuaFile('mmdhl/life.lua')
+    AddCSLuaFile('mmdhl/life_voice.lua')
+    AddCSLuaFile('mmdhl/life_client.lua')
+    AddCSLuaFile('mmdhl/life_ui.lua')
     AddCSLuaFile('mmdhl/bone_mapper.lua')
     AddCSLuaFile('mmdhl/bone_mapper_rules.lua')
     AddCSLuaFile('mmdhl/bone_mapper_ui.lua')
     AddCSLuaFile('mmdhl/file_access.lua')
+    AddCSLuaFile('mmdhl/life_sound.lua')
     AddCSLuaFile('mmdhl/pictures.lua')
 end
 mmdhl = mmdhl or {}
@@ -183,6 +192,8 @@ include('mmdhl/secondary_backend.lua')
 include('mmdhl/secondary_collision.lua')
 include('mmdhl/settings.lua')
 include('mmdhl/server_settings.lua')
+-- Nobody alive is ever invisible (ADR 0562): both realms.
+include('mmdhl/seen.lua')
 if CLIENT then include('mmdhl/instances.lua') end
 if CLIENT then include('mmdhl/client_ragdolls.lua') end
 if CLIENT then include('mmdhl/player_copies.lua') end
@@ -196,17 +207,23 @@ include('mmdhl/native_tools.lua')
 include('mmdhl/persistence.lua')
 include('mmdhl/collision_editor.lua')
 include('mmdhl/physics_editor.lua')
--- Dynamic ragdoll collision joints (ADR 0295-0297): nothing runs while mmdhl_realistic_ragdoll is 0; its settings
--- (a sub-tab of the library's Physics & Performance tab) are always there.
+-- Dynamic ragdoll collision joints (ADR 0295-0297, on by default since ADR 0530): nothing runs while
+-- mmdhl_realistic_ragdoll is 0 or no Hotloader ragdoll is here; its settings (a sub-tab of the library's Physics &
+-- Performance tab) are always there.
 include('mmdhl/anatomy.lua')
 include('mmdhl/hands.lua')
--- Bullet holes in imported characters (GitHub issue 41; experimental, off by default): both realms, its settings tab on clients.
+-- Bullet holes in imported characters (GitHub issue 41, on by default since ADR 0530): both realms, its settings tab on clients.
 include('mmdhl/damage.lua')
 if CLIENT then include('mmdhl/damage_ui.lua') end
 if CLIENT then include('mmdhl/anatomy_ui.lua') end
 include('mmdhl/active.lua')
 if CLIENT then include('mmdhl/active_ui.lua') end
+-- Life and feelings (ADR 0531): characters breathe, look, feel and speak; both realms, its settings tab on clients.
+include('mmdhl/life.lua')
+if CLIENT then include('mmdhl/life_ui.lua') end
 if CLIENT then include('mmdhl/names.lua') include('mmdhl/terms.lua') end
+-- Bodies that are heard, and the voices' table (ADR 0539): falls, sliding and steps by body part, clothing and ground (after life.lua).
+include('mmdhl/life_sound.lua')
 include('mmdhl/workshop.lua')
 if CLIENT then include('mmdhl/workshop_export.lua') end
 include('mmdhl/bone_mapper.lua')

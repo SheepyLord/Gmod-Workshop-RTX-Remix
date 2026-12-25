@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:08:49 -0700
+Subject: [PATCH] The mirror under the surface is as bright as the water in
+ front of the diver
+
+A way through water that meets nothing goes as far as a lake is wide, not without end: the direct view has no sun from beyond the shores either.
+---
+ src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh | 2 +-
+ src/dxvk/shaders/rtx/pass/water/water_haze.slangh       | 4 ++++
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index ff0f8a29e..c6454d78a 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -3561,7 +3561,7 @@ void geometryPSRResolverVertex(
+ #ifdef WATER_SIM_SAMPLE
+     if (cb.waterArgs.enableWater && waterIsMedium(geometryPSRResolverState.mediumMaterialIndex, translucentSurfaceMaterial.flags))
+     {
+-      const float wayToHit = rayInteractionHasHit(rayInteraction) ? rayInteraction.hitDistance : 1e5f;
++      const float wayToHit = rayInteractionHasHit(rayInteraction) ? rayInteraction.hitDistance : kWaterLakeWidth;
+       if (cb.startInMediumMaterialIndex != SURFACE_INDEX_INVALID)
+       {
+         // A diver sees the water's light on the way to the surface (water_scatter.comp.slang), and here the one behind the mirror there.
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_haze.slangh b/src/dxvk/shaders/rtx/pass/water/water_haze.slangh
+index 1b5788872..652fa7678 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_haze.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_haze.slangh
+@@ -11,6 +11,10 @@
+ static const float kWaterForwardShare = 0.5f;
+ static const float kWaterForwardness = 0.8f;
+ 
++// How far a way through water goes that meets nothing: across a lake. The direct view has no sun from beyond the shores either, and the mirror under
++// the surface was brighter than the water in front of the diver.
++static const float kWaterLakeWidth = 1400.0f;
++
+ // Returns how much of the sun's light goes from its direction into another one, per steradian. The cosine is 1 straight on.
+ float waterEvalPhase(float cosine)
+ {
+-- 
+2.56.0.windows.1
+

@@ -32,8 +32,7 @@ local function handModels(rig)
  if m==nil then
   m={}
   for _,side in ipairs({1,-1}) do
-   local hand=A.SetupHand(rig,side)
-   if hand then M.FitDigits(rig,hand,A.Palm and A.Palm(rig,side)) m[side]=hand end
+   m[side]=A.SetupHand(rig,side)
   end
   if not (m[1] or m[-1]) then m=false end
   models[key]=m
@@ -123,10 +122,18 @@ local function step(ent,rec,code,dt,now,idle)
   if not h.posed then
    local state=M.HandOf(code,side) or 0
    local rate=M.HAND_RATE[state] or 8
+   -- A weapon or a hand braced on the ground keeps its own pose. On free hands,
+   -- let a brief Life cue through the normal joint limits and easing.
+   local life=mmdhl.life
+   local free=state==M.HAND.relaxed or state==M.HAND.limp or state==M.HAND.tense
+   local cue=free and life and life.FingerCue and life.FingerCue(ent,side,true)
+   if cue then rate=math.max(rate,17) end
    for _,f in ipairs(h.fingers) do
     local sway=idle and state==M.HAND.relaxed and math.sin(now*H.IDLE_RATE*2*math.pi+f.turn)*H.IDLE or 0
     for k,c in ipairs(f.model.chain) do
-     local target=M.HandTarget(state,k,c.rest,c.lo,c.hi,c.bindFlex,f.model.index,k<3 and sway/k or 0)
+     local offset=k<3 and sway/k or 0
+     if cue then offset=offset+life.FingerDelta(cue,f.model.index,k) end
+     local target=M.HandTarget(state,k,c.base or c.rest,c.lo,c.hi,c.bindFlex,f.model.index,offset)
      -- (One first seen is in its state at once: nobody saw its hand flat.)
      f.theta[k]=fresh and target or M.HandEase(f.theta[k],target,rate,dt)
     end

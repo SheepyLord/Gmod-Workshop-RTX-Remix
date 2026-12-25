@@ -231,7 +231,7 @@ msgid "Detailed collisions for small glass shards (higher cost)"
 msgstr "Точные столкновения мелких осколков (выше нагрузка)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/client/glass_spawnmenu.lua:142
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1528
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1616
 msgid "Reset to Defaults"
 msgstr "Восстановить значения по умолчанию"
 
@@ -393,11 +393,11 @@ msgstr "Не удалось создать физический объект"
 msgid "Glass"
 msgstr "Стекло"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/gmod_lamp.lua:13
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/gmod_lamp.lua:16
 msgid "Lamp"
 msgstr "Лампа"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/gmod_light.lua:13
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/gmod_light.lua:16
 msgid "Light"
 msgstr "Источник света"
 
@@ -417,48 +417,48 @@ msgstr "Копия модели оружия"
 msgid "For firstperson self shadows and reflections with RTX"
 msgstr "Показывает вашу тень и отражение с RTX от первого лица"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:249
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:377
 msgid "🔗 DETACHED"
 msgstr "🔗 ОТКРЕПЛЕНО"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:336
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:461
 #, c-format
 msgid "∠%.0f° (softness: %.2f)"
 msgstr "∠%.0f° (мягкость: %.2f)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:770
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:858
 msgid " [MOVING]"
 msgstr " [ДВИЖЕТСЯ]"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:971
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1059
 msgid "Remix Light"
 msgstr "Источник света Remix"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:985
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1073
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:299
 msgid "Sphere"
 msgstr "Сферический"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:986
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1074
 msgid "Rect"
 msgstr "Прямоугольный"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:987
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1075
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:301
 msgid "Disk"
 msgstr "Дисковый"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:988
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1076
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:302
 msgid "Cylinder"
 msgstr "Цилиндрический"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:989
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1077
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:303
 msgid "Distant"
 msgstr "Удалённый"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1000
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1088
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:602
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:363
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_cylinder.lua:97
@@ -466,11 +466,11 @@ msgstr "Удалённый"
 msgid "Radius"
 msgstr "Радиус"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1009
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1097
 msgid "Volumetrics Scale"
 msgstr "Множитель объёмного света"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1030
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1118
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:601
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:53
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:364
@@ -482,139 +482,139 @@ msgstr "Множитель объёмного света"
 msgid "Brightness"
 msgstr "Яркость"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1040
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1128
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:380
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:111
 msgid "Enable Light Shaping"
 msgstr "Включить настройку формы света"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1046
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1134
 msgid "Cone Angle (deg)"
 msgstr "Угол конуса (градусы)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1055
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1143
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:604
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:382
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:113
 msgid "Cone Softness"
 msgstr "Мягкость краёв конуса"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1064
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1152
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:383
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:114
 msgid "Focus Exponent"
 msgstr "Показатель фокусировки"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1076
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1164
 msgid "Rect X Size"
 msgstr "Размер прямоугольника по X"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1085
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1173
 msgid "Rect Y Size"
 msgstr "Размер прямоугольника по Y"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1094
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1182
 msgid "Disk X Radius"
 msgstr "Радиус диска по X"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1103
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1191
 msgid "Disk Y Radius"
 msgstr "Радиус диска по Y"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1112
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1200
 msgid "Cylinder Axis Length"
 msgstr "Длина оси цилиндра"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1121
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1209
 msgid "Distant Angular Diameter"
 msgstr "Угловой диаметр удалённого света"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1131
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1219
 msgid "-- Bonemerge Offsets --"
 msgstr "-- Смещения привязки к кости --"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1138
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1226
 msgid "Position X (Forward)"
 msgstr "Позиция X (вперёд)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1147
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1235
 msgid "Position Y (Right)"
 msgstr "Позиция Y (вправо)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1156
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1244
 msgid "Position Z (Up)"
 msgstr "Позиция Z (вверх)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1165
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1253
 msgid "Angle Pitch"
 msgstr "Угол тангажа"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1174
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1262
 msgid "Angle Yaw"
 msgstr "Угол рыскания"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1183
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1271
 msgid "Angle Roll"
 msgstr "Угол крена"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1389
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1477
 msgid "Close"
 msgstr "Закрыть"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1397
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1485
 msgid "Edit Remix Light"
 msgstr "Изменить источник света Remix"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1408
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1496
 msgid "Edit Attached Lights"
 msgstr "Изменить привязанные источники света"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1446
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1534
 msgid "origin"
 msgstr "начало координат"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1449
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1537
 msgid "Bone "
 msgstr "Кость "
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1452
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1540
 #, c-format
 msgid "Light #%d: %s [%s]"
 msgstr "Свет № %d: %s [%s]"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1521
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1609
 msgid "Entity Light HUD"
 msgstr "HUD источников света сущностей"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1524
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1612
 msgid "Enable HUD"
 msgstr "Включить HUD"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1525
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1613
 msgid "HUD Range"
 msgstr "Дальность HUD"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1526
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1614
 msgid "Fill Opacity"
 msgstr "Непрозрачность заливки"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1542
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1630
 msgid "sphere"
 msgstr "сфера"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1542
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1630
 msgid "rect"
 msgstr "прямоугольник"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1542
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1630
 msgid "disk"
 msgstr "диск"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1542
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1630
 msgid "distant"
 msgstr "удалённый"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1542
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1630
 msgid "cylinder"
 msgstr "цилиндр"
 
@@ -729,23 +729,23 @@ msgstr "[GMRTX - Исправления карт] Не были включены
 msgid "[GMRTX - Map Fixes] Auto-enabled for map: "
 msgstr "[GMRTX - Исправления карт] Автоматически включены для карты: "
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:1958
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2017
 msgid " (EMERGENCY)"
 msgstr " (ЭКСТРЕННОЕ СМЕЩЕНИЕ)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:1960
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2019
 msgid " (MOVED)"
 msgstr " (ПЕРЕМЕЩЁН)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:1968
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2027
 msgid " (OUT OF BOUNDS)"
 msgstr " (ЗА ГРАНИЦАМИ)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2005
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2064
 msgid "BOUNDS CHECK FAILED"
 msgstr "ОШИБКА ПРОВЕРКИ ГРАНИЦ"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2036
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua:2095
 msgid " (NO UPDATER)"
 msgstr " (НЕТ ОБНОВЛЕНИЯ СВЕТА)"
 
@@ -955,8 +955,8 @@ msgid "Apply to"
 msgstr "Применять к"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:387
-msgid "The map's own surfaces (default)"
-msgstr "Только поверхности самой карты (по умолчанию)"
+msgid "Map surfaces (default)"
+msgstr "Только карта (по умолч.)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
 msgid "The map's surfaces and props"
@@ -1119,7 +1119,7 @@ msgstr " — Готово!"
 msgid " - Build appears stuck! (no progress for %d s)"
 msgstr " — Построение, похоже, зависло! (Нет продвижения %d с)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1106
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1136
 msgid "Remix Render Debug"
 msgstr "Отладка рендеринга Remix"
 
@@ -1642,213 +1642,351 @@ msgstr "Создаёт и редактирует сферические исто
 msgid "Remix Sphere Light"
 msgstr "Сферический свет Remix"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:15
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:43
 msgid "Swimming pool"
 msgstr "Бассейн"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:41
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:69
 msgid "Clear spring"
 msgstr "Чистый родник"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:67
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:95
 msgid "Lake"
 msgstr "Озеро"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:93
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:121
 msgid "Ocean"
 msgstr "Океан"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:119
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:147
 msgid "Murky pond"
 msgstr "Мутный пруд"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:146
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:174
 msgid "Muddy / sewer"
 msgstr "Грязная вода / канализация"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:175
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:203
 msgid "Calm (mirror flat)"
 msgstr "Штиль (зеркальная поверхность)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:178
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:95
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:206
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
 msgid "Ripples"
 msgstr "Рябь"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:184
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:33
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:212
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
 msgid "Waves"
 msgstr "Волны"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:24
+msgid "Gentle"
+msgstr "Спокойная"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:25
+msgid "Natural"
+msgstr "Естественная"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+msgid "Wild"
+msgstr "Бурная"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
 msgid "Path-traced water for RTX Remix on any map: water type, waves, and the waves players, objects and bullets make in it."
 msgstr "Вода с трассировкой путей RTX Remix на любой карте: тип воды, волны и рябь от игроков, объектов и пуль."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:25
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
 msgid "Enable RTX Water"
 msgstr "Включить RTX Water"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:27
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:31
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
+msgid "Water effects"
+msgstr "Эффекты воды"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:65
+msgid "Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves. What you set below is kept. Away from water none of it costs anything."
+msgstr "Брызги, пена, водяная пыль, капель, пузыри, мокрые предметы и солнечный свет в воде. Выключено: только вода и её волны. Настройки ниже сохраняются. Вдали от воды всё это ничего не стоит."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:67
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:71
 msgid "Auto (map default)"
 msgstr "Авто (настройка карты)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:29
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
 msgid "Water type"
 msgstr "Тип воды"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:34
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
 msgid "Wave strength"
 msgstr "Сила волн"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:35
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
 msgid "Wave speed"
 msgstr "Скорость волн"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:36
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
 msgid "Wave direction"
 msgstr "Направление волн"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:37
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
 msgid "Wave size"
 msgstr "Размер волн"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:39
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+msgid "Light in the water (%)"
+msgstr "Свет в воде (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:101
+msgid "Strength (%)"
+msgstr "Сила (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+msgid "Bodies in the water"
+msgstr "Тела в воде"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:107
 msgid "Waves from players, NPCs and objects"
 msgstr "Волны от игроков, NPC и объектов"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:40
-msgid "Bullet impacts make waves"
-msgstr "Волны от попаданий пуль"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:108
+msgid "How lively the water is"
+msgstr "Живость воды"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:41
-msgid "How hard bodies push the water"
-msgstr "Сила воздействия тел на воду"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:120
+msgid "As set below"
+msgstr "По настройкам ниже"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:42
-msgid "Wave reach (how far waves travel before they die out)"
-msgstr "Дальность распространения волн до затухания"
-
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:43
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:122
 msgid "Splashes: drops, sheets and jets thrown up by bodies and bullets"
 msgstr "Брызги: капли, водяные плёнки и струи от тел и пуль"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:44
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:123
 msgid "Splash strength"
 msgstr "Сила брызг"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:45
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
 msgid "Splash randomness (0 = the same every time)"
 msgstr "Случайность брызг (0 = каждый раз одинаковые)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:46
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:125
 msgid "Maximum airborne droplets"
 msgstr "Максимум капель в воздухе"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:47
-msgid "Simulation quality"
-msgstr "Качество симуляции"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:127
+msgid "Loudness of splashes, strokes and drips (0 = the game's own splashes)"
+msgstr "Громкость всплесков, гребков и капель (0 — собственные звуки игры)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
-msgid "Low"
-msgstr "Низкое"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:128
+msgid "How hard bodies push the water"
+msgstr "Сила воздействия тел на воду"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
-msgid "Medium"
-msgstr "Среднее"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+msgid "Wave reach (how far waves travel before they die out)"
+msgstr "Дальность распространения волн до затухания"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
-msgid "High"
-msgstr "Высокое"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
+msgid "Bullet impacts make waves"
+msgstr "Волны от попаданий пуль"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
-msgid "Ultra"
-msgstr "Ультра"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
+msgid "Drops fall past your eyes when you come up"
+msgstr "Капли падают перед глазами, когда вы выныриваете"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:50
-msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
-msgstr "Ультра: более мелкие волны прорисовываются и на дальней воде; с нативным ядром — ещё и между точками симуляции, со 120 шагами симуляции в секунду и обновлением каждый кадр."
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:132
+msgid "Floating things ride the waves (in your own game)"
+msgstr "Плавающие предметы качаются на волнах (в вашей собственной игре)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:51
-msgid "Wave mesh updates per second (0 = every frame)"
-msgstr "Обновлений сетки волн в секунду (0 = каждый кадр)"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:134
+msgid "Stand and walk on the water yourself (in your own game)"
+msgstr "Самому стоять и ходить по воде (в вашей собственной игре)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:52
-msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
-msgstr "Рисовать поверхность через RTX Water (выкл.: исходные поверхности карты без волн от взаимодействий)"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:135
+msgid "Characters: hold C, right-click one and choose Stand on the water. Every step makes its ring."
+msgstr "Персонажи: удерживая C, щёлкните правой кнопкой и выберите «Стоять на воде». Каждый шаг оставляет круг."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:53
-msgid "Use the native core when installed (fastest)"
-msgstr "Использовать нативное ядро, если установлено (быстрее всего)"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:137
+msgid "Wet things"
+msgstr "Мокрые предметы"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:55
-msgid "Custom water look (native core only):"
-msgstr "Собственный вид воды (только нативное ядро):"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:139
+msgid "Things and characters get wet"
+msgstr "Предметы и персонажи намокают"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:56
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:141
+msgid "Shine (%)"
+msgstr "Блеск (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:142
+msgid "Drops (%)"
+msgstr "Капли (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+msgid "Darker when wet (%)"
+msgstr "Темнее, когда мокрое (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:144
+msgid "Dry again after (s)"
+msgstr "Высыхает за (с)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:145
+msgid "Wet footprints and puddles"
+msgstr "Мокрые следы и лужицы"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:146
+msgid "Wet edge where the water meets the ground"
+msgstr "Мокрая кромка там, где вода касается земли"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:148
+msgid "Foam, mist and bubbles"
+msgstr "Пена, туман, пузыри"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:149
+msgid "Foam on the water"
+msgstr "Пена на воде"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
+msgid "Mist over splashes"
+msgstr "Водяная пыль над брызгами"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:151
+msgid "Water runs off in strings and drops"
+msgstr "Вода стекает струйками и каплями"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
+msgid "Bubbles under water"
+msgstr "Пузыри под водой"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
+msgid "Small rings from drops and rain"
+msgstr "Мелкие круги от капель и дождя"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
+msgid "Sunlight in the water"
+msgstr "Солнце в воде"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:156
+msgid "Net of light on the ground under water"
+msgstr "Сетка света на дне"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
+msgid "Light from the waves on walls and bridges"
+msgstr "Отсветы волн на стенах и мостах"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
+msgid "Shafts of light while you dive"
+msgstr "Лучи света при погружении"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
+msgid "Custom water look"
+msgstr "Свой вид воды"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
 msgid "Use a custom colour and clarity"
 msgstr "Свои цвет и прозрачность"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
 msgid "Clarity (units for that colour)"
 msgstr "Прозрачность (расстояние для выбранного цвета)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:70
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
 msgid "Refraction index"
 msgstr "Показатель преломления"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
+msgid "Simulation quality"
+msgstr "Качество симуляции"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "Low"
+msgstr "Низкое"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "Medium"
+msgstr "Среднее"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "High"
+msgstr "Высокое"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "Ultra"
+msgstr "Ультра"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:182
+msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
+msgstr "Ультра: более мелкие волны прорисовываются и на дальней воде; с нативным ядром — ещё и между точками симуляции, со 120 шагами симуляции в секунду и обновлением каждый кадр."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:183
+msgid "Wave mesh updates per second (0 = every frame)"
+msgstr "Обновлений сетки волн в секунду (0 = каждый кадр)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
+msgstr "Рисовать поверхность через RTX Water (выкл.: исходные поверхности карты без волн от взаимодействий)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
+msgid "Use the native core when installed (fastest)"
+msgstr "Использовать нативное ядро, если установлено (быстрее всего)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:194
 msgid "Problem: RTX Water's tag textures are not the RTX package's files, so the water may look wrong. Remove other copies of RTX Water; rtx_water_status in the console says where they are."
 msgstr "Проблема: текстуры-метки RTX Water — не файлы пакета RTX, поэтому вода может выглядеть неправильно. Удалите другие копии RTX Water; команда rtx_water_status в консоли покажет, где они находятся."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:78
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
 msgid "Problem: RTX Remix has not taken RTX Water's texture categories yet; RTX Water keeps trying."
 msgstr "Проблема: RTX Remix ещё не принял категории текстур RTX Water; RTX Water продолжает попытки."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:89
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+msgid "Without the RTX package's native water core, splashes are white water only: no clear drops, no strings running off, no drips."
+msgstr "Без нативного водного ядра пакета RTX брызги — только белая вода: ни прозрачных капель, ни стекающих струек, ни капели."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
 msgid "Not active on this map."
 msgstr "Не активно на этой карте."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:89
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
 msgid "RTX Remix API not available."
 msgstr "RTX Remix API недоступен."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:92
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
 msgid "native core"
 msgstr "нативное ядро"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:92
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
 msgid "Lua meshes"
 msgstr "сетки Lua"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:92
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
 msgid " (native core: "
 msgstr " (нативное ядро: "
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
 #, c-format
 msgid "%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."
 msgstr "%s, %s; %s. %s: %d, плиток: %d, вершин: %d, %.2f мс на обновление%s. Капель: %d."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:95
-msgid "Bodies in the water"
-msgstr "Тела в воде"
-
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:96
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
 msgid " (worker thread)"
 msgstr " (рабочий поток)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:105
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
 msgid "Reset settings"
 msgstr "Сбросить настройки"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:239
 msgid "Rebuild water for this map"
 msgstr "Перестроить воду для этой карты"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:110
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:243
 msgid "RTX Water"
 msgstr "RTX Water"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/sh_stand.lua:176
+msgid "Stand on the water"
+msgstr "Стоять на воде"
 
 #: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_25_profiler.lua:236
 msgid "Procedural Bodygroup Destruction — performance"
@@ -1956,81 +2094,81 @@ msgid "UV result bookkeeping"
 msgstr "Учёт результатов UV"
 
 #: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:3362
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4296
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4299
 msgid "hit"
 msgstr "найдено"
 
 #: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:3362
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4296
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4299
 msgid "miss"
 msgstr "не найдено"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4254
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4257
 msgid "Procedural Bodygroup Destruction — hit debugger"
 msgstr "Процедурное разрушение бодигрупп — отладка попаданий"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4256
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4259
 #, c-format
 msgid "#%d  ent %d  %s  damage %.1f"
 msgstr "№ %d  сущность %d  %s  урон %.1f"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4257
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4260
 msgid "TRACE MISS"
 msgstr "ТРАССИРОВКА НЕ ПОПАЛА"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4257
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4260
 msgid "surface: "
 msgstr "поверхность: "
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4259
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4262
 #, c-format
 msgid "hitbox %d | physbone %d | model bone %d (%s)"
 msgstr "Хитбокс %d | физическая кость %d | кость модели %d (%s)"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4263
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4266
 msgid "removal hull mesh query unavailable"
 msgstr "Поиск сеток удаляемого объёма недоступен"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4269
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4272
 msgid "loading persistent mesh"
 msgstr "загрузка сохранённой сетки"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4270
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4273
 msgid "packing native mesh"
 msgstr "подготовка нативной сетки"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4271
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4274
 msgid "checking bodygroups"
 msgstr "проверка бодигрупп"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4272
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4275
 msgid "releasing native mesh memory"
 msgstr "освобождение памяти нативной сетки"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4273
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4276
 msgid "opening model cache"
 msgstr "открытие кэша модели"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4286
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4289
 #, c-format
 msgid "cache: %s… %.2f s | %s chunks | %.1f ms/frame"
 msgstr "Кэш: %s… %.2f с | блоков: %s | %.1f мс/кадр"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4290
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4293
 #, c-format
 msgid "hull: analyzing impact snapshot… queue %d | budget %.1f ms/frame"
 msgstr "Объём: анализ снимка попадания… очередь %d | лимит %.1f мс/кадр"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4294
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4297
 #, c-format
 msgid "hull envelope: %d verts (%d inside) | %d tris / %d meshes | cache %s | %.2f ms"
 msgstr "Оболочка: вершин %d (внутри %d) | треугольников %d / сеток %d | кэш %s | %.2f мс"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4299
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4302
 msgid "removal hull query failed: "
 msgstr "Не удалось найти удаляемый объём: "
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4308
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua:4311
 #, c-format
 msgid "retained %d / received %d"
 msgstr "Сохранено %d / получено %d"

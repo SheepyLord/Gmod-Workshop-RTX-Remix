@@ -82,12 +82,17 @@ int main() {
         for (const auto& s : h.segments) {
             // A positive turn about the flexion axis moves the segment towards the palm.
             btVector3 bent = quatRotate(btQuaternion(s.flex, .2f), s.along);
-            const btVector3 toward = s.finger == 0 ? (h.palmNormal * .6f - h.radial * .8f).normalized() : h.palmNormal;
+            const btVector3 toward = s.finger == 0 ? (s.link == 0 ? h.palmNormal * .6f - h.radial * .8f : -h.radial).normalized() : h.palmNormal;
             check(bent.dot(toward) > s.along.dot(toward), name + ": flexion towards the palm, finger " + std::to_string(s.finger));
-            // Straight chains bind straight; the thumb's metacarpal leaves the wrist bent towards the palm (here
-            // about 12 degrees), which is its bind flexion.
-            if (s.finger == 0 && s.link == 0) check(s.bindFlex > .1f && s.bindFlex < .35f, name + ": the thumb's base bent towards the palm " + std::to_string(s.bindFlex));
-            else check(std::fabs(s.bindFlex) < .05f, name + ": straight bind, finger " + std::to_string(s.finger) + " link " + std::to_string(s.link));
+            // The thumb's two outer joints bend across the hand, towards the index finger, where its pad faces; not to the palm.
+            if (s.finger == 0 && s.link > 0) {
+                const btVector3 across = (-h.radial + s.along * s.along.dot(h.radial)).normalized();
+                check(s.pad.dot(across) > .97f, name + ": the thumb's pad faces the index finger, link " + std::to_string(s.link) + " " + std::to_string(s.pad.dot(across)));
+            }
+            // Straight chains bind straight; the thumb's base counts from the bind pose, wherever the wrist's joint lies.
+            check(std::fabs(s.bindFlex) < .05f, name + ": straight bind, finger " + std::to_string(s.finger) + " link " + std::to_string(s.link) + " " + std::to_string(s.bindFlex));
+            // At rest no joint of a thumb is turned back from the pose it is modelled in.
+            if (s.finger == 0) check(s.flexion.rest - s.bindFlex > .15f && s.flexion.softLow < s.flexion.rest - .3f, name + ": a relaxed thumb is bent, link " + std::to_string(s.link));
             const float r = (s.capsule.r0 + s.capsule.r1) * .5f;
             check(r > .055f && r < .085f, name + ": capsule radius " + std::to_string(r));
             check(s.length > .15f && s.length < .6f, name + ": length " + std::to_string(s.length));

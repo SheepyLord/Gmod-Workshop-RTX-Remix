@@ -6,6 +6,8 @@
   [`tools/remix_defaults.py`](../../tools/remix_defaults.py.md). Applies [ADR 0043](0043-player-body-viewmodel-and-shadows.md)
   and [ADR 0252](0252-the-weapon-copy-draws-only-with-its-private-textures.md) to how the runtime tells the player's
   pieces from other objects. A guard: the reports' cause was not reproduced.
+  One second, pale weapon seen on 2026-12-25 was a view model that the renderer had kept from the time its shaders
+  compiled (runtime patch 0204); whether it is these reports' cause is not known.
 
 ## Context
 

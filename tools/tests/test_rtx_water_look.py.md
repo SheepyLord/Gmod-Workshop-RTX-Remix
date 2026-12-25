@@ -15,6 +15,10 @@ Lua's meshes get through their tag textures. The test reads both from `packages/
 - **No wave layer scrolls slower than water's slowest wave:** each normal layer's motion times its repeat is at
   least the minimum phase speed of capillary-gravity waves, (4 g sigma / rho)^(1/4) = 0.231 m/s, 12.1 units a second.
 
+- **The sun behind a splash comes through it:** with the sun 20 degrees beside the line of sight, the spray's material
+  (`w_spray`) passes on at least as much of its light as a white sheet that lets half of it through, by the renderer's own
+  formula for thin surfaces.
+
 ## Usage
 
 ```powershell

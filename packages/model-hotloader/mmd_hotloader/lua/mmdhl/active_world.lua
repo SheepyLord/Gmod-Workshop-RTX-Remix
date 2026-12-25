@@ -91,29 +91,61 @@ function W.Raise(st,lift)
 end
 -- Samples the patch round (x, y) for a body whose hips are at z, and gives it to the engine with the lift the body
 -- has (st.raised).
-local unknown={}
-function W.Sample(st,x,y,z,now)
- local cell,cells=M.CELL,M.CELLS
- local x0,y0=M.PatchOrigin(x,y,cell,cells)
- local top=z+M.PATCH_ABOVE local bottom=top-M.PATCH_REACH
- local heights=st.heights or {} st.heights=heights
- local n=0
- for iy=0,cells-1 do
-  local py=y0+iy*cell
+-- All of it at once is 625 traces in one tick: that is for a body that has none, or has left it (W.NeedsNow). One that
+-- only nears its edge or grows old is taken W.ROWS rows a tick, into a table of its own, and given when it is whole.
+W.ROWS=5
+local function rows(job,heights,unknown,count)
+ local cell,cells,top,bottom=job.cell,job.cells,job.top,job.bottom
+ for iy=job.row,math.min(job.row+count,cells)-1 do
+  local py,n=job.y0+iy*cell,iy*cells
   for ix=0,cells-1 do
-   from:SetUnpacked(x0+ix*cell,py,top) to:SetUnpacked(x0+ix*cell,py,bottom)
+   from:SetUnpacked(job.x0+ix*cell,py,top) to:SetUnpacked(job.x0+ix*cell,py,bottom)
    util.TraceLine(line)
    n=n+1
    -- A sample that meets nothing is a drop. One that starts inside something has no height of its own.
-   if result.StartSolid then heights[n]=top unknown[n]=true else heights[n]=result.Hit and result.HitPos.z or bottom end
+   if result.StartSolid then heights[n]=top unknown[n]=true else heights[n]=result.Hit and result.HitPos.z or bottom unknown[n]=nil end
   end
  end
+ job.row=math.min(job.row+count,cells)
+ return job.row>=cells
+end
+local function begin(job,x,y,z)
+ job.cell,job.cells=M.CELL,M.CELLS
+ job.x0,job.y0=M.PatchOrigin(x,y,job.cell,job.cells)
+ job.top=z+M.PATCH_ABOVE job.bottom=job.top-M.PATCH_REACH job.row=0
+ return job
+end
+local function give(st,job,heights,unknown,now)
  -- With walls as tiles such a sample is ground as high as its neighbours (M.FillGround); without them it is the
  -- wall itself, as it was in the second round.
- M.FillGround(heights,unknown,cells,top+M.PATCH_WALL,K.setting('walls',1)~=0 and M.FILL_PASSES or 0)
+ M.FillGround(heights,unknown,job.cells,job.top+M.PATCH_WALL,K.setting('walls',1)~=0 and M.FILL_PASSES or 0)
  local patch=st.patch or {} st.patch=patch
- patch.x0,patch.y0,patch.cell,patch.cells,patch.top,patch.at=x0,y0,cell,cells,top,now
+ patch.x0,patch.y0,patch.cell,patch.cells,patch.top,patch.at,patch.broke=job.x0,job.y0,job.cell,job.cells,job.top,now,nil
  return W.Raise(st,st.raised or 0)
+end
+local whole,unknown={},{}
+function W.Sample(st,x,y,z,now)
+ st.sampling=nil
+ local heights=st.heights or {} st.heights=heights
+ rows(begin(whole,x,y,z),heights,unknown,M.CELLS)
+ return give(st,whole,heights,unknown,now)
+end
+-- Whether a body cannot wait for its ground: it has none, what it lay on broke, it is over the edge of what it has, or at
+-- another height.
+function W.NeedsNow(patch,x,y,z)
+ if not patch or patch.broke then return true end
+ local span,near=patch.cell*(patch.cells-1),patch.cell*2
+ return x<patch.x0+near or x>patch.x0+span-near or y<patch.y0+near or y>patch.y0+span-near or z>patch.top-M.PATCH_RISE or z<patch.top-M.PATCH_DROP
+end
+-- One tick's share. Returns true when the new patch was given (or why it was not), nil while there is more to take.
+function W.SampleSome(st,x,y,z,now)
+ local job=st.sampling
+ if not job then job=begin(st.sampled or {heights={},unknown={}},x,y,z) st.sampling=job end
+ if not rows(job,job.heights,job.unknown,W.ROWS) then return nil end
+ -- (The table it had is the next one's: nothing new is made.)
+ st.sampling,st.sampled=nil,job
+ local old=st.heights or {} st.heights,job.heights=job.heights,old
+ return give(st,job,st.heights,job.unknown,now)
 end
 
 -- Walls -----------------------------------------------------------------------------------------------------------
@@ -250,9 +282,14 @@ function W.Glass(st,now,dt)
    d:SetDamagePosition(Vector(b.x,b.y,b.z)) d:SetDamageForce(Vector(b.vx,b.vy,b.vz)*b.mass)
    local ok,err=pcall(e.TakeDamageInfo,e,d)
    if not ok then K.fail('a thing that breaks',err) end
-   -- What broke is no wall and no ground any more: both are taken again at once.
+   -- What broke is no wall and no ground any more: both are taken again at once, and whole (a share of the ground taken
+   -- before has rows with the pane still in them).
    st.tilesAt=nil
-   if e==st.under and st.patch then st.patch.at=-math.huge st.under=nil end
+   -- (The patch itself stays till then: without one a body that stands counts as fallen.)
+   if e==st.under then
+    st.sampling,st.under=nil,nil
+    if st.patch then st.patch.at,st.patch.broke=-math.huge,true end
+   end
    K.say(st,'met %s at %.0f with %.0f kg behind it: %.0f damage',IsValid(e) and e:GetClass() or 'a thing that broke',b.closing,b.mass,amount)
   end
  end
@@ -325,6 +362,14 @@ W.SWIM_SPEED,W.SWIM_GAIN=42,.07
 -- A body that is under: its hips more than W.RISE_UNDER below the surface. It is pushed up toward W.RISE_SPEED as it
 -- is pushed toward the shore (the engine's float alone brings a body up at 25 units a second).
 W.RISE_UNDER,W.RISE_SPEED=18,70
+-- How far over the surface the joint of her head is to be, inches, and how fast it is brought there (a second, for each inch).
+-- HEAD_GAIN: the share of what is wanting of that speed that she gets, a second. Not with her hips nearer to the surface than
+-- HEAD_HIPS: with her head down she would be pushed out of the water feet first.
+W.HEAD_HIPS=2
+W.HEAD_OUT,W.HEAD_UP,W.HEAD_GAIN,W.HEAD_OVER=5.5,8,13,1.2
+-- How upright she is in it (the sine of her trunk's angle to the water): as one that treads water, not flat on her front with her
+-- mouth in every wave. TREADS: how hard she is brought there, metres a second a second, and how much of its turning is taken from it.
+W.TREAD,W.TREADS,W.TREAD_EASE=.95,35,7
 local INCH=.0254
 local probe=Vector()
 -- The nearest place a body that swims can stand, or nil.
@@ -400,9 +445,17 @@ function W.Water(st,now)
  -- Whether any of it is in water at all: a get-up there is slower than the clip (active.lua).
  st.inWater=W.Surface(probe.x,probe.y,probe.z)~=nil
  local surface=W.DeepWater(probe,st.swim and h*W.WADE/W.WATER_DEEP or h)
+ -- (A wave, a blow or her own strokes had her out of it for a moment: she is over deep water all the same.)
+ if not surface and st.swim and not st.inWater then
+  probe.z=hips.z-h*1.3 surface=W.DeepWater(probe,h*W.WADE/W.WATER_DEEP)
+ end
  if surface then
   if st.phase=='limp' or st.kind=='corpse' then return end
-  if not st.swim then swimStart(st,surface,now) else st.swim.surface=surface end
+  if not st.swim then
+   -- (One that sank to the ground, or was getting up down there, lets go of it.)
+   if st.phase=='floor' or st.phase=='rise' then K.afloat(st,now) end
+   swimStart(st,surface,now)
+  else st.swim.surface=surface end
  elseif st.swim then swimEnd(st,now,'shallow') end
 end
 -- Each tick for a body that swims: the way to where it can stand, looked for every W.SWIM_EVERY seconds, and the
@@ -488,6 +541,25 @@ function W.Swim(st,now)
  local at,v=hips:GetPos(),hips:GetVelocity()
  local up=0
  if s.surface-at.z>W.RISE_UNDER then up=(W.RISE_SPEED-v.z)*W.SWIM_GAIN end
+ -- And her mouth out of the water: by her head, however she lies in it. (By the hips alone a swimmer's lips were at the surface or
+ -- under it, and the life layer counts how long she has had no air.)
+ local head=st.bodies[3]
+ local low=IsValid(head) and s.surface+W.HEAD_OUT-head:GetPos().z or 0
+ if low>0 and at.z>=s.surface-W.HEAD_HIPS then low=0 end
+ if low>0 then up=math.max(up,(math.min(low*W.HEAD_UP,W.RISE_SPEED)-v.z)*math.min(W.HEAD_GAIN*engine.TickInterval(),.5))
+ -- (And no further out of it: the game's own water lifts her as well, and upright she stood in it to the hips.)
+ elseif low<-W.HEAD_OVER and up==0 then
+  up=(math.max((low+W.HEAD_OVER)*W.HEAD_UP*.6,-26)-v.z)*math.min(W.HEAD_GAIN*engine.TickInterval(),.5)
+ end
+ -- Upright: up at the chest and down at the hips by as much, which moves her nowhere.
+ local chest=st.bodies[2]
+ if IsValid(chest) then
+  local c=chest:GetPos() local x,y,z=c.x-at.x,c.y-at.y,c.z-at.z
+  local long=math.max(math.sqrt(x*x+y*y+z*z),1)
+  local want=math.Clamp((W.TREAD-z/long)*W.TREADS-(chest:GetVelocity().z-v.z)*.0254*W.TREAD_EASE,-8,8)
+  local ns=want*(st.mass or 45)*.5*math.min(engine.TickInterval(),.03)
+  if math.abs(ns)>.02 then N.Push(st.id,c.x,c.y,c.z,0,0,ns) N.Push(st.id,at.x,at.y,at.z,0,0,-ns) end
+ end
  local dx,dy,l=0,0,0
  if to then dx,dy=to.x-at.x,to.y-at.y l=math.sqrt(dx*dx+dy*dy) end
  if l<8 then

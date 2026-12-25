@@ -1,0 +1,252 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 22:16:37 -0700
+Subject: [PATCH] Sprites keep their own color, and dust is earth
+
+The application writes the color of dust and smoke into the vertices.
+rtx.vertexColorIsBakedLighting took it for a wall's baked light and divided it
+by its strongest channel: dust from grass was neon yellow, and dark blood was
+bright red. Nobody saw it while sprites had no light of their own.
+
+- What is tagged as a particle keeps the color of its vertices.
+- The picture of the dust and smoke of explosions gets a dull earth
+  (kDustTexture), because the application's guess at the color of the ground is
+  dark red on sand.
+- The dust of bullets (kBulletDustTexture) has the same guess, times the light
+  baked into the map: on one bank of sand it was black as burning oil here and
+  bright red four meters on. What is nearly black or has the hue of a ground is
+  a pale earth now (dust_color.h). White, greys and the loud colors of signal
+  smoke stay to the bit, for the same picture draws steam and add-ons' smoke.
+---
+ docs/fork-touchpoints.md                      |  4 ++
+ src/dxvk/rtx_render/rtx_fork_matter.h         |  8 +++
+ src/dxvk/rtx_render/rtx_instance_manager.cpp  | 16 +++++-
+ .../rtx/concept/surface_material/dust_color.h | 55 +++++++++++++++++++
+ ...opaque_surface_material_interaction.slangh | 12 ++++
+ tests/rtx/unit/test_particle_light.cpp        | 37 ++++++++++++-
+ 6 files changed, 130 insertions(+), 2 deletions(-)
+ create mode 100644 src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index f011752c9..45591dbb6 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4872,6 +4872,10 @@ moon with the shadows of walls and clouds, lamps, the sky, and light that surfac
+ - **`src/dxvk/rtx_render/rtx_context.cpp`** — one line beside the frame's constants, one beside `dispatchVolumetrics`.
+ - **`src/dxvk/rtx_render/rtx_pathtracer_gbuffer.cpp`**, **`rtx_pathtracer_integrate_indirect.cpp`** and their binding files — the grid's two
+   images. **`raytrace_args.h`** — `particleLight`. **`dxvk_objects.h`**, **`dxvk_device.cpp`** — `metaParticleLight`.
++- **`src/dxvk/rtx_render/rtx_instance_manager.cpp`** — the vertex color of what is tagged as a particle is its own, and is not taken for a wall's
++  with light baked into it (`rtx.vertexColorIsBakedLighting`): dust is as dull as its ground, smoke as dark as the application makes it.
++  The picture of the dust and smoke of explosions (`kDustTexture`, `rtx_fork_matter.h`) gets a dull earth instead of it, and that of the dust of
++  bullets (`kBulletDustTexture`) is put right by the shaders: `dust_color.h`, called in `opaque_surface_material_interaction.slangh`.
+ 
+ ## Closed bodies of glass
+ 
+diff --git a/src/dxvk/rtx_render/rtx_fork_matter.h b/src/dxvk/rtx_render/rtx_fork_matter.h
+index 16cdd31cd..d16053bbf 100644
+--- a/src/dxvk/rtx_render/rtx_fork_matter.h
++++ b/src/dxvk/rtx_render/rtx_fork_matter.h
+@@ -26,6 +26,14 @@ namespace dxvk {
+     bool m_wasAbout = false;
+   };
+ 
++  // The dust and smoke of explosions are one picture of Source's (particle/particle_noisesphere). The color that the engine takes for that of the
++  // ground is wrong on many maps, dark red on sand, and nobody saw it while sprites had no light. Lit, this dust is a dull earth everywhere.
++  constexpr XXH64_hash_t kDustTexture = 0x2CB02C7BB3702A1F;
++  constexpr uint32_t kDustColor = 0x8a7e6c;
++  // The dust of bullets is another one (particle/particle_smokegrenade), which draws steam and colored smoke as well: the shaders put its color
++  // right where it is nearly black or that of a ground (dust_color.h).
++  constexpr XXH64_hash_t kBulletDustTexture = 0xF12275CBAFC9CA75;
++
+   // Options of bodies of glass (shaders: solid_glass.h, glass_light.slangh).
+   struct MatterOptions {
+     RTX_OPTION("rtx.gmod", bool, solidGlass, true,
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index af00db86d..5deeee646 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -33,6 +33,7 @@
+ #include "rtx_model_layers.h"
+ #include "rtx_mmd_alpha.h"
+ #include "rtx_fork_damage_mask.h"
++#include "rtx_fork_matter.h"
+ #include "rtx_alpha_blend_dissolve.h"
+ #include "rtx_camera_manager.h"
+ #include "rtx_options.h"
+@@ -1327,7 +1328,20 @@ namespace dxvk {
+         currentInstance.surface.isSludge = currentInstance.testCategoryFlags(InstanceCategories::Sludge);
+         currentInstance.surface.associatedGeometryHash = drawCall.getHash(RtxOptions::geometryAssetHashRule());
+         currentInstance.surface.isTextureFactorBlend = drawCall.getMaterialData().isTextureFactorBlend;
+-        currentInstance.surface.isVertexColorBakedLighting = drawCall.getMaterialData().isVertexColorBakedLighting;
++        // NV-DXVK (GMod): the color of a sprite is its own, with no light baked into it: dust is as dull as its ground, and smoke as dark as the
++        // application makes it. Divided by its strongest channel, the dust of grass was neon yellow.
++        const bool isSprite = currentInstance.testCategoryFlags(InstanceCategories::Particle);
++        const XXH64_hash_t spriteTexture = isSprite ? drawCall.getMaterialData().getColorTexture().getImageHash() : kEmptyHash;
++        // On a sprite the flag means the dust of bullets, whose color the shaders put right (dust_color.h).
++        currentInstance.surface.isVertexColorBakedLighting = isSprite ?
++          spriteTexture == kBulletDustTexture : drawCall.getMaterialData().isVertexColorBakedLighting;
++        // See kDustTexture. Its alpha stays that of the vertices.
++        if (spriteTexture == kDustTexture) {
++          for (RtTextureArgSource* source : { &currentInstance.surface.textureColorArg1Source, &currentInstance.surface.textureColorArg2Source }) {
++            *source = *source == RtTextureArgSource::VertexColor0 ? RtTextureArgSource::TFactor : *source;
++          }
++          currentInstance.surface.tFactor = (currentInstance.surface.tFactor & 0xff000000u) | kDustColor;
++        }
+         currentInstance.surface.isRaytracedRenderTargetScreenSpace = drawCall.isRaytracedRenderTargetScreenSpace;
+         currentInstance.surface.isMotionBlurMaskOut = currentInstance.testCategoryFlags(InstanceCategories::IgnoreMotionBlur);
+ 
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h b/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
+new file mode 100644
+index 000000000..c9d08663c
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
+@@ -0,0 +1,55 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// The color of the dust that bullets throw up. Source takes it from the ground, times the light that is baked into the map there, and that is no
++// color to rely on: on one and the same bank of sand it is black here and a bright red four meters on, and on grass a cloud of it is neon by
++// torchlight. So whatever is nearly black, or has the hue of a ground, becomes a pale earth with a tenth of its own tint.
++// The same picture draws steam, smoke and the signal smoke of add-ons. All that is no such color stays to the bit what it is: white and grey, blue,
++// violet and pink, pure green, and a strong, pure red. The guess at red soil is as pure (113 9 0 on that bank), but never as strong.
++// Plain floats, the same in Slang and C++: test_particle_light.cpp compiles this file alone. All colors are gamma encoded, as vertices have them.
++
++// The pale earth, sRGB 165 158 148
++#define DUST_EARTH_R 0.647f
++#define DUST_EARTH_G 0.620f
++#define DUST_EARTH_B 0.580f
++
++inline float dustClamp01(float x) {
++  return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
++}
++
++inline float dustLess(float a, float b) {
++  return a < b ? a : b;
++}
++
++inline float dustStrongest(float r, float g, float b) {
++  const float most = r > g ? r : g;
++  return most > b ? most : b;
++}
++
++// How much a color is no more than a guess at the ground's, 0 to 1.
++inline float dustShare(float r, float g, float b) {
++  const float strongest = dustStrongest(r, g, b);
++  // Nearly black: six hundredths of the light or less, and nothing from a tenth on
++  const float black = dustClamp01((0.35f - strongest) / 0.07f);
++  if (black >= 1.0f) {
++    return 1.0f;
++  }
++  // The hue of a ground, from sand and red soil to grass: blue is the weakest channel, and red is not under half of green.
++  const float saturation = (strongest - b) / strongest;
++  const float overBlue = (dustLess(r, g) - b) / (0.15f * b > 0.06f ? 0.15f * b : 0.06f);
++  const float red = g > 0.0f ? dustClamp01((r / g - 0.5f) / 0.2f) : 0.0f;
++  const float hue = dustClamp01(overBlue) * red;
++  // Red soil, in which green may be as weak as blue
++  const float soil = r >= strongest ? dustClamp01((0.45f - b / r) / 0.15f) * dustClamp01((0.75f - r) / 0.10f) : 0.0f;
++  const float ground = dustClamp01((saturation - 0.10f) / 0.05f) * (hue > soil ? hue : soil);
++  return black > ground ? black : ground;
++}
++
++// One channel of the dust's color. `earth` is that channel of the pale earth.
++inline float dustChannel(float channel, float strongest, float share, float earth) {
++  if (share <= 0.0f) {
++    return channel;
++  }
++  const float own = strongest > 0.0f ? channel / strongest : 1.0f;
++  return channel + (0.9f * earth + 0.1f * DUST_EARTH_R * own - channel) * share;
++}
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 1b0dfc05b..390f0f897 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -24,6 +24,7 @@
+ #include "opaque_surface_material_blending.slangh"
+ #include "rtx/external/simplex_noise.slangh"
+ #include "rtx/concept/surface_material/wet_surface.slangh"
++#include "rtx/concept/surface_material/dust_color.h"
+ #include "rtx/pass/water/water_shore.slangh"
+ 
+ // Opaque Surface Material Interaction Constants
+@@ -835,6 +836,17 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   if (applyTextureOperations) 
+ #endif
+   {
++    // NV-DXVK start (GMod): no sprite has light baked into it. One with this flag is the dust of bullets (kBulletDustTexture).
++    if (surface.isVertexColorBakedLighting && surface.isParticle) {
++      const vec3 ground = surfaceInteraction.vertexColor.rgb;
++      const float strongest = dustStrongest(ground.r, ground.g, ground.b);
++      const float share = dustShare(ground.r, ground.g, ground.b);
++      surfaceInteraction.vertexColor.rgb = vec3(dustChannel(ground.r, strongest, share, DUST_EARTH_R),
++                                                dustChannel(ground.g, strongest, share, DUST_EARTH_G),
++                                                dustChannel(ground.b, strongest, share, DUST_EARTH_B));
++    }
++    else
++    // NV-DXVK end
+     if (surface.isVertexColorBakedLighting) {
+       // "Normalize" vertex color to remove lighting contribution in different vertices.
+       // We assume the diffuse term contributes most lighting. Therefore, vertex color = diffuseColor * (N*L).
+diff --git a/tests/rtx/unit/test_particle_light.cpp b/tests/rtx/unit/test_particle_light.cpp
+index a5016f784..5aa5a8f81 100644
+--- a/tests/rtx/unit/test_particle_light.cpp
++++ b/tests/rtx/unit/test_particle_light.cpp
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // The light grid of see-through particles (particle_light_grid.h): the torus of cells, the copied layers that let the sampler filter across
+-// its seam, the hand-over from box to box, and how bright a puff is for the light it stands in.
++// its seam, the hand-over from box to box, and how bright a puff is for the light it stands in. And the color of the dust of bullets (dust_color.h).
+ #include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -11,6 +11,7 @@ using std::sqrt;
+ 
+ using uint = unsigned int;
+ #include "../../../src/dxvk/shaders/rtx/pass/particle_light/particle_light_grid.h"
++#include "../../../src/dxvk/shaders/rtx/concept/surface_material/dust_color.h"
+ 
+ namespace {
+   int failures = 0;
+@@ -111,6 +112,40 @@ int main() {
+   }
+   check(rises, "The glow only grows towards the light");
+ 
++  // The dust of bullets
++  struct Dust { float r, g, b; };
++  const auto dust = [](float r, float g, float b) {
++    const float strongest = dustStrongest(r, g, b), share = dustShare(r, g, b);
++    return Dust { dustChannel(r, strongest, share, DUST_EARTH_R), dustChannel(g, strongest, share, DUST_EARTH_G), dustChannel(b, strongest, share, DUST_EARTH_B) };
++  };
++  const auto stays = [&](float r, float g, float b) { const Dust d = dust(r / 255.f, g / 255.f, b / 255.f); return d.r == r / 255.f && d.g == g / 255.f && d.b == b / 255.f; };
++  for (int c = 90; c <= 255; ++c) {
++    check(stays(float(c), float(c), float(c)) && stays(float(c), c * 0.97f, c * 0.93f), "White, steam and grey smoke stay to the bit");
++  }
++  check(stays(200, 30, 30) && stays(210, 30, 30) && stays(255, 0, 0) && stays(40, 80, 220) && stays(40, 200, 40) && stays(0, 255, 0) && stays(160, 60, 220) && stays(255, 120, 190) &&
++        stays(40, 210, 220), "So does signal smoke: red, blue, green, violet, pink, cyan");
++  // One bank of sand: black here, dark red there, and bright red four meters on. And grass, dark and by torchlight
++  for (const Dust ground : { Dust { 0, 0, 0 }, Dust { 4, 3, 3 }, Dust { 12, 8, 5 }, Dust { 20, 9, 2 }, Dust { 230, 70, 30 }, Dust { 254, 118, 28 }, Dust { 60, 62, 32 },
++                             Dust { 120, 130, 60 }, Dust { 222, 227, 130 },
++                             // What the engine says of that map: sand, red soil, two lawns
++                             Dust { 113, 59, 0 }, Dust { 113, 9, 0 }, Dust { 141, 11, 0 }, Dust { 117, 38, 0 }, Dust { 80, 76, 34 }, Dust { 56, 48, 26 },
++                             Dust { 39, 0, 5 }, Dust { 90, 0, 11 }, Dust { 54, 40, 0 } }) {
++    const Dust d = dust(ground.r / 255.f, ground.g / 255.f, ground.b / 255.f);
++    check(std::fabs(d.r - DUST_EARTH_R) < 0.03f && std::fabs(d.g - DUST_EARTH_G) < 0.07f && std::fabs(d.b - DUST_EARTH_B) < 0.06f && d.b <= d.g && d.b <= d.r,
++          "Dust is a pale earth, nowhere black, red or neon");
++  }
++  // Nothing jumps from one shade to the next
++  for (int i = 0; i < 255; ++i) {
++    const auto step = [&](float r, float g, float b, float r1, float g1, float b1) {
++      const Dust a = dust(r / 255.f, g / 255.f, b / 255.f), c = dust(r1 / 255.f, g1 / 255.f, b1 / 255.f);
++      return std::fmax(std::fabs(a.r - c.r), std::fmax(std::fabs(a.g - c.g), std::fabs(a.b - c.b)));
++    };
++    const float c = float(i), n = c + 1.f;
++    check(step(c, c, c, n, n, n) < 0.05f && step(c, c * 0.8f, c * 0.5f, n, n * 0.8f, n * 0.5f) < 0.05f, "Darker or brighter, it goes over smoothly");
++    check(step(c, 30, 30, n, 30, 30) < 0.08f && step(120, c * 0.47f, 5, 120, n * 0.47f, 5) < 0.08f, "from red soil to red smoke and to sand");
++    check(step(230, 230, c * 0.9f, 230, 230, n * 0.9f) < 0.08f && step(230, c * 0.9f, 20, 230, n * 0.9f, 20) < 0.08f, "and so from grey to tinted and from red to yellow");
++  }
++
+   if (failures == 0) {
+     std::printf("particle light: all checks passed\n");
+   }
+-- 
+2.56.0.windows.1
+

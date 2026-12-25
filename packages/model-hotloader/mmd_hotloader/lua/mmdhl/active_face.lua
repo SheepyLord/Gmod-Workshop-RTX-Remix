@@ -741,8 +741,9 @@ function F.BodyIdle(st,native,now)
  local head,hip=st.bodies[3],st.bodies[0]
  if not IsValid(head) or not IsValid(hip) then return end
  local origin=head:GetPos() local forward=bodyHeading(st)
- F.Attention(st,now)
- local at=F.AttentionPoint(st)
+ -- (Her eyes are the life layer's when it has her: her head goes where they are.)
+ local at
+ if st.faceTheirs then at=st.gazePoint else F.Attention(st,now) at=F.AttentionPoint(st) end
  local dt=math.Clamp(now-(st.lookTime or now-.16),0,.25) st.lookTime=now
  local point=at or origin+Angle(2*math.sin(now*.86+seed*5),forward+7*math.sin(now*.57+seed*11),0):Forward()*90
  lookAngles(st,origin,point,forward,dt)

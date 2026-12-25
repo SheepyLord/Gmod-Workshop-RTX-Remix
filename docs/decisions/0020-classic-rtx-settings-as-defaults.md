@@ -1,6 +1,9 @@
 # 0020: The classic RTX install's settings are the package's defaults
 
 - Status: Accepted 2026-10-29
+- Amended by: [ADR 0540](0540-rtx-water-starts-with-its-own-defaults.md) and
+  [ADR 0551](0551-windows-are-the-glass-their-place-asks-for.md): RTX Water's settings and the glass's are no longer
+  in the table (2026-12-24).
 - Decided by: the user ("all RTX-Remix setting in the addon should by default use the setting we
   already have in GarrysMod_RTX_c (record our setting as the default value)"), Claude choosing how.
 - Builds on: [0008](0008-activation-at-startup.md) (config layers), [0010](0010-rtx-session-extras.md)

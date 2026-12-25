@@ -9,8 +9,9 @@
 #include <stdint.h>
 
 #define RTXMASK_API_VERSION 1u
-#define RTXMASK_SIZE_SMALL 512u            /* a mask is square: RTXMASK_SIZE_SMALL or RTXMASK_SIZE_LARGE texels a side */
+#define RTXMASK_SIZE_SMALL 512u            /* a mask is square: RTXMASK_SIZE_SMALL, _LARGE or _HUGE texels a side */
 #define RTXMASK_SIZE_LARGE 1024u
+#define RTXMASK_SIZE_HUGE 2048u            /* renderers before runtime patch 0197 answer RTXMASK_E_ARGUMENT to it */
 #define RTXMASK_MAX_MASKS 512u             /* masks alive at once */
 #define RTXMASK_MAX_BYTES (1024ull << 20)  /* video memory of all masks, their mip levels and destroyed ones not yet freed */
 

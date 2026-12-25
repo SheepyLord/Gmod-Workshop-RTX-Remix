@@ -8,4 +8,4 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_absence.py    # 
 ```
 
 It fails when a character is made again at every corner the player walks round, and when one that is gone, hidden by the
-server, cleaned away or long forgotten keeps its world. No side effects. Exit codes as `unittest`.
+server, cleaned away or long forgotten keeps its world, and when the client's character hooks do not tell of it (ADR 0529). No side effects. Exit codes as `unittest`.

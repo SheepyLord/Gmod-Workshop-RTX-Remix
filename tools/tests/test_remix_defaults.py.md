@@ -14,6 +14,8 @@ it exists) and delete it.
 - The 15 options no runtime of the package declares (`INERT`: the classic install's old exposure, local tonemap and
   bloom options, `rtx.tonemap.finalizeWithACES`, `rtx.occluderTextures`) are left out of a merge while the options
   around them stay, and no packaged layer holds one ([ADR 0447](../../docs/decisions/0447-classic-options-no-runtime-reads.md)).
+- Smoke, spray and rain (`SPRITES`) leave every decal list and stand in the particle list, whatever the inputs say, and so it
+  is in the packaged layer (ADR 0571).
 - The packaged layer, `packages\runtime\layers\classic_remix_defaults.conf`, regenerated from itself
   comes out byte for byte the same, and holds every pinned value: nothing in it is typed by hand
   where the generator would write another value (the 12/1 bounces once were).

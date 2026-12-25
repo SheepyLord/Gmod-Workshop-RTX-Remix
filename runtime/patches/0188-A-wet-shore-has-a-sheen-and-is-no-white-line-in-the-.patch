@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:08:37 -0700
+Subject: [PATCH] A wet shore has a sheen, and is no white line in the sun
+
+On rough ground the film over a wet shore lay as a sheet, whose mirror image of the sun ran along the whole edge of a lake like chalk. The
+ground keeps its own bumps now and stays a little rough under the film, so that it glints here and there and shines softly where the sky
+stands in it.
+---
+ .../opaque_surface_material_interaction.slangh         | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index d8b0b2e8e..1b971a977 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -1139,10 +1139,14 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     const float shore = waterEvalShore(surfaceInteraction.position, surfaceInteraction.geometryNormal);
+     if (shore > 0.0f)
+     {
+-      // The film's soft shine says that a shore is wet. Its colors hardly get darker, or the edge would look like a shadow on the sand: that keeps
+-      // three quarters of its brightness.
++      // A soft shine says that a shore is wet. Its colors hardly get darker, or the edge would look like a shadow on the sand: that keeps three
++      // quarters of its brightness. The ground keeps its own bumps and stays a little rough, for what mirrors as a sheet stands in the sun as a
++      // white line along the water.
+       const float porous = 0.1f * saturate((roughness - 0.35f) / 0.4f) * (1.0f - metallic);
+-      wetApply(shore, porous, 0.0f, vec3(0.0f), metallic, surfaceInteraction.geometryNormal, albedo, normal, roughness);
++      vec3 filmNormal = normal;
++      float filmRoughness = roughness;
++      wetApply(shore, porous, 0.0f, vec3(0.0f), metallic, surfaceInteraction.geometryNormal, albedo, filmNormal, filmRoughness);
++      roughness = max(filmRoughness, min(roughness, 0.5f));
+     }
+   }
+ #endif
+-- 
+2.56.0.windows.1
+

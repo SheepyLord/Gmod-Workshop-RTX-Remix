@@ -5,6 +5,9 @@
   be off by default, it won't do anything when off. After you ship, I will do in-game test for verdicts." Shipped in the
   Workshop package and committed on `main`, off; left out of `CHANGELOG.md` until their verdict, as rounds one and two
   of the joints were, under a commit subject that names no feature.
+- Amended by: [ADR 0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default and
+  announced; [ADR 0532](0532-muscles-for-ragdolls-inside-the-dynamic-joints.md): the shoulders and clavicles have
+  anatomical ranges, too (2026-12-24).
 - Package only: the Model Hotloader's Lua (`anatomy_model.lua`, `anatomy.lua`, `anatomy_ui.lua`, one line in
   `server.lua`, `physics_editor.lua`) and its seven catalogs.
 - Report: [realistic-ragdoll-report.md](../handover/realistic-ragdoll-report.md), "Anatomical joint ranges".

@@ -1,4 +1,4 @@
-"""ADR 0295: realistic ragdoll joints for Model Hotloader ragdolls (experimental, off by default). Runs
+"""ADR 0295: realistic ragdoll joints for Model Hotloader ragdolls (on by default since ADR 0530). Runs
 hotloader_anatomy_harness.lua under LuaJIT. See test_hotloader_anatomy.py.md."""
 import os
 from pathlib import Path
@@ -49,6 +49,9 @@ class AnatomyTests(unittest.TestCase):
     def test_a_spread_leg_is_pulled_back_and_settles(self):
         self.run_lua('step_returns')
 
+    def test_the_upper_arm_respects_the_chest_and_the_players_limits(self):
+        self.run_lua('upper_arm')
+
     def test_a_thigh_folded_past_its_swing_end_is_pushed_back(self):
         self.run_lua('hip_fold')
 
@@ -76,6 +79,12 @@ class AnatomyTests(unittest.TestCase):
     def test_fingers_give_way_to_a_surface(self):
         self.run_lua('fingers_contact')
 
+    def test_a_thumb_bends_the_way_its_pad_faces_on_any_model(self):
+        self.run_lua('thumbs')
+
+    def test_relaxed_fingers_come_to_rest_clear_of_their_limits(self):
+        self.run_lua('fingers_settle')
+
     def test_the_server_switch(self):
         self.run_lua('switch_server')
 
@@ -93,6 +102,12 @@ class AnatomyTests(unittest.TestCase):
 
     def test_a_still_ragdoll_sleeps_until_woken(self):
         self.run_lua('rest')
+
+    def test_an_elbow_does_not_bend_to_the_side(self):
+        self.run_lua('elbow_side')
+
+    def test_muscles_pull_in_the_step_and_do_not_count_as_rest(self):
+        self.run_lua('muscles')
 
     def test_limpness_lets_go_inside_the_range_only(self):
         self.run_lua('limpness')
@@ -124,11 +139,29 @@ class AnatomyTests(unittest.TestCase):
     def test_ragdolls_that_touch_are_put_to_sleep_together(self):
         self.run_lua('rest_together')
 
+    def test_a_limb_that_bears_her_has_the_carriers_weight(self):
+        self.run_lua('bears')
+
     def test_the_report_names_heels_and_weights(self):
         self.run_lua('report')
 
-    def test_round_two_default_limpness_moves_once(self):
+    def test_the_defaults_and_their_one_move(self):
         self.run_lua('defaults_migration')
+
+    def test_what_the_ragdoll_editor_set_stays(self):
+        self.run_lua('weights_edited')
+
+    def test_a_resting_ragdolls_fingers_ask_for_little(self):
+        self.run_lua('fingers_at_rest')
+
+    def test_no_hook_is_added_inside_the_event_that_runs(self):
+        self.run_lua('taken_inside_a_tick')
+
+    def test_a_release_is_calm(self):
+        self.run_lua('calm_release')
+
+    def test_nothing_runs_without_a_ragdoll(self):
+        self.run_lua('nobody_here')
 
     def test_anatomical_hard_ranges_widen_scmi_and_step_aside(self):
         self.run_lua('hard_limits')

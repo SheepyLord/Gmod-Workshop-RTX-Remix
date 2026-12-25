@@ -14,7 +14,7 @@ it to clients and includes it after `damage.lua`.
   through inner layers, **Cut depth** below it, pale while inner layers stay whole, **Beneath a hole**: the
   character's skin, a dark inside or nothing where the model has no body, with a line on what it is for
   ([ADR 0464](../../../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md)), parts that tear, holes per
-  character, hole texture); Clear all holes (`D.ClearAll`, for everyone in
+  character, hole texture: Automatic, 512, 1024 or 2048); Clear all holes (`D.ClearAll`, for everyone in
   a game this player hosts); Restore Defaults (this player's settings and, for the host, the server's; the switch stays).
   The corpses' tooltip says that only corpses the server keeps take new holes and names the game's own switch for it, **Keep
   Corpses** in its NPCs menu, as each language's game does.

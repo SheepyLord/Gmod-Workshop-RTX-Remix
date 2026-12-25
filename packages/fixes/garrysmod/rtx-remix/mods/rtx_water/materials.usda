@@ -345,5 +345,75 @@ over "RootNode"
                 bool inputs:use_diffuse_layer = 1
             }
         }
+
+        # White water: cut-out pictures of torn spray, solid. Light goes through, most of it straight on, as through drops, so that the sun behind a
+        # splash makes it glow (cl_white.lua, tools/water_textures.py; the native core gives its own cards the same numbers). The renderer's direct
+        # light squares the measurement distance: at 0.04 units nothing of the sun came through, and spray stood against it like mud.
+        over "mat_07B91F7EE0456801"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                asset inputs:diffuse_texture = @./textures/spray_a.dds@ (
+                    colorSpace = "auto"
+                )
+                asset inputs:normalmap_texture = @./textures/spray_n.dds@ (
+                    colorSpace = "raw"
+                )
+                int inputs:encoding = 0
+                float inputs:reflection_roughness_constant = 0.1
+                float inputs:metallic_constant = 0
+                color3f inputs:subsurface_transmittance_color = (0.489, 0.497, 0.499)
+                float inputs:subsurface_measurement_distance = 1
+                color3f inputs:subsurface_single_scattering_albedo = (0.97, 0.98, 0.985)
+                float inputs:subsurface_volumetric_anisotropy = 0.75
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                int inputs:alpha_test_reference_value = 110
+            }
+        }
+
+        # Air under water: clusters of bubbles, silver as total reflection makes them
+        over "mat_F0644E7144AEB837"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                asset inputs:diffuse_texture = @./textures/air_a.dds@ (
+                    colorSpace = "auto"
+                )
+                asset inputs:normalmap_texture = @./textures/air_n.dds@ (
+                    colorSpace = "raw"
+                )
+                int inputs:encoding = 0
+                float inputs:reflection_roughness_constant = 0.12
+                float inputs:metallic_constant = 0.75
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                int inputs:alpha_test_reference_value = 110
+            }
+        }
+
+        # Wet marks on the ground: a decal that darkens it and makes it smooth (cl_prints.lua)
+        over "mat_26A388CF6FC8BA22"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                asset inputs:diffuse_texture = @./textures/wet_a.dds@ (
+                    colorSpace = "auto"
+                )
+                float inputs:reflection_roughness_constant = 0.05
+                float inputs:metallic_constant = 0
+            }
+        }
     }
 }

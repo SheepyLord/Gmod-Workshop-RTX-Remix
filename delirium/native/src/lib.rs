@@ -659,6 +659,25 @@ fn f_get_up_stop(s: &Stack, e: &mut Option<Engine>) -> Reply {
     Ok(vec![Value::Bool(open(e)?.get_up_stop(s.id(1)?))])
 }
 
+/// GetUpPace(id[, pace]) -> how far into its get-up's clip a body is and how long that is, in the clip's seconds; nothing
+/// when it is not getting up. pace: the clip's seconds in one of the game's from now on (1 as it was made, 0 a pause,
+/// down to -1 back the way it came, up to 3); left out, it goes on as it does.
+fn f_get_up_pace(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let pace = if s.given(2) { Some(s.float(2)?) } else { None };
+    Ok(match open(e)?.get_up_pace(id, pace)? {
+        Some((t, seconds)) => vec![Value::Number(t as f64), Value::Number(seconds as f64)],
+        None => vec![],
+    })
+}
+
+/// Pause(id, on) -> whether it was paused before: an actor the steps leave out until it is told otherwise (its host moves
+/// the body itself for a while). A body that was moved meanwhile goes on with a fresh agent in its pose (Renew) or a
+/// get-up from it (GetUp); both end the pause.
+fn f_pause(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.pause(s.id(1)?, s.flag(2))?)])
+}
+
 /// Thrown(id, ax, ay, az, vx, vy, vz, look, avoid): something coming at it from a (in) at v (in/s).
 fn f_thrown(s: &Stack, e: &mut Option<Engine>) -> Reply {
     open(e)?.thrown_at(s.id(1)?, metres(s.vector(2)?), metres(s.vector(5)?), s.flag(8), s.flag(9))?;
@@ -739,6 +758,7 @@ exported! {
     c"Centres" => l_centres => f_centres, c"Feel" => l_feel => f_feel, c"Drive" => l_drive => f_drive,
     c"Drag" => l_drag => f_drag, c"Undrag" => l_undrag => f_undrag, c"Thrown" => l_thrown => f_thrown,
     c"GetUp" => l_get_up => f_get_up, c"GetUpStop" => l_get_up_stop => f_get_up_stop,
+    c"GetUpPace" => l_get_up_pace => f_get_up_pace, c"Pause" => l_pause => f_pause,
     c"Near" => l_near => f_near, c"FallDown" => l_fall_down => f_fall_down, c"Ease" => l_ease => f_ease,
     c"Attacker" => l_attacker => f_attacker, c"GunReady" => l_gun_ready => f_gun_ready,
     c"Dive" => l_dive => f_dive, c"Observe" => l_observe => f_observe, c"Host" => l_host => f_host, c"Hosted" => l_hosted => f_hosted,

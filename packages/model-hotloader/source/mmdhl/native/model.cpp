@@ -2,6 +2,7 @@
 #include "backface_twins.hpp"
 #include "runtime.hpp"
 #include "hands/system.hpp"
+#include "life.hpp"
 #include "import_error.hpp"
 #include "presentation_matrix.hpp"
 #include <nanoem_p.h>
@@ -20,6 +21,7 @@
 #include "skin_packet.hpp"
 #include "skin_stream.hpp"
 #include "damage.hpp"
+#include "wet.hpp"
 #ifdef _MSC_VER
 #include <intrin.h>
 #else
@@ -504,9 +506,15 @@ SkinnedFrame skinFrame(const Vertex& v,const std::vector<btTransform>& t,const b
 // exponentially with depth; the visit budget stops a crafted lattice there.
 constexpr float MaxExpandedMorph=1e3f;constexpr size_t MorphExpansionBudget=size_t(1)<<20;
 static float boundedMorph(float w){return std::isfinite(w)?std::clamp(w,-MaxExpandedMorph,MaxExpandedMorph):0.f;}
+const std::vector<float>& Instance::livedMorphs() const {
+    if(!life||life->failed())return morphWeights;
+    if(livedVersion!=life->faceVersion()||livedBase!=morphWeights){livedBase=livedWeights=morphWeights;livedVersion=life->faceVersion();life->face(livedWeights);}
+    return livedWeights;
+}
 const std::vector<float>& Instance::expandedMorphs() const {
-    if(cachedMorphInputs==morphWeights&&cachedMorphWeights.size()==morphWeights.size())return cachedMorphWeights;
-    const auto& instance=*this;auto& m=*instance.model;auto weights=instance.morphWeights;std::vector<int> path(weights.size());size_t visits=0;
+    const auto& given=livedMorphs();
+    if(cachedMorphInputs==given&&cachedMorphWeights.size()==given.size())return cachedMorphWeights;
+    const auto& instance=*this;auto& m=*instance.model;auto weights=given;std::vector<int> path(weights.size());size_t visits=0;
     std::function<void(int,float,int)> expand=[&](int i,float weight,int depth){
         if(i<0||size_t(i)>=weights.size()||depth>64||path[i]||++visits>MorphExpansionBudget)return;
         auto s=m.morphs[i];int type=nanoemModelMorphGetType(s);nanoem_rsize_t n=0;path[i]=1;
@@ -515,8 +523,8 @@ const std::vector<float>& Instance::expandedMorphs() const {
         if(type==NANOEM_MODEL_MORPH_TYPE_FLIP){auto entries=nanoemModelMorphGetAllFlipMorphObjects(s,&n);if(n&&weight>0){size_t k=std::min(n-1,size_t(weight*n));add(morphIndex(nanoemModelMorphFlipGetMorphObject(entries[k])),nanoemModelMorphFlipGetWeight(entries[k]));}}
         path[i]=0;
     };
-    for(size_t i=0;i<weights.size();i++)if(instance.morphWeights[i])expand(int(i),instance.morphWeights[i],0);
-    cachedMorphInputs=morphWeights;cachedMorphWeights=std::move(weights);return cachedMorphWeights;
+    for(size_t i=0;i<weights.size();i++)if(given[i])expand(int(i),given[i],0);
+    cachedMorphInputs=given;cachedMorphWeights=std::move(weights);return cachedMorphWeights;
 }
 std::vector<int> ikAnchors(const Model& m,const std::vector<int>& sourceControl){
     std::vector<int> anchor;const size_t n=m.bones.size();if(!n||sourceControl.size()<n)return anchor;
@@ -611,9 +619,15 @@ void Instance::evaluate(bool physics){
     }
     if(hands&&hands->usable())hooks.override=[&](size_t i,btTransform& g,const btTransform* parentGlobal){return hands->overrideBone(i,g,parentGlobal);};
     const bool hooked=physics||bool(hooks.override);
+    evaluatedBoneMorphs=boneMorphs();
     // Evaluate in place: feedback reads the live `local` array for mode-2 bodies.
     evaluatePose(*model,manual,expandedMorphs(),sourceRig?&sourceControl:nullptr,sourceRig?&sourcePose:nullptr,hooked?&hooks:nullptr,local,global,skin,effectiveScratch,sourceRig?sourceRig->bones[0].mmd:-1);
     evaluateMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+}
+std::vector<std::pair<unsigned,float>> Instance::boneMorphs() const {
+    std::vector<std::pair<unsigned,float>> out;const auto& weights=expandedMorphs();
+    for(size_t i=0;i<weights.size();i++)if(weights[i]!=0&&nanoemModelMorphGetType(model->morphs[i])==NANOEM_MODEL_MORPH_TYPE_BONE)out.emplace_back(unsigned(i),weights[i]);
+    return out;
 }
 void Instance::ensureSnapshot(){if(!snapshot||poseDirty)publish(owner->time);}
 namespace {
@@ -854,10 +868,19 @@ bool Instance::makePalette(){
     {float unit=scale/Inch;btMatrix3x3 frame=placement.getBasis()*basis();btVector3 placementOrigin=placement.getOrigin()/Inch;auto c=basis();btMatrix3x3 placementBasis=placement.getBasis();
      for(size_t b=0;b<=boneCount;b++){btTransform t=b<boneCount?skin[b]:btTransform::getIdentity();btMatrix3x3 rotation=frame*t.getBasis()*unit;btVector3 origin=placementBasis*(c*t.getOrigin())*unit+placementOrigin;float* out=&palette[b*12];for(int r=0;r<3;r++){out[r*4]=rotation[r].x();out[r*4+1]=rotation[r].y();out[r*4+2]=rotation[r].z();out[r*4+3]=origin[r];}}}
     // Bone scale (ADR 0376): each bone's part scaled after its rigid pose; nothing scaled leaves the palette as it was.
-    const bool scaled=bonePostTransforms(bonePost)&&bonePost.size()==boneCount*12;
-    if(scaled)for(size_t b=0;b<boneCount;b++){const float* a=&bonePost[b*12];float* m=&palette[b*12];float r[12];
+    auto before=[](const float* a,float* m){float r[12];   // m, after it a
      for(int i=0;i<3;i++){for(int j=0;j<3;j++)r[i*4+j]=a[i*4]*m[j]+a[i*4+1]*m[4+j]+a[i*4+2]*m[8+j];r[i*4+3]=a[i*4]*m[3]+a[i*4+1]*m[7]+a[i*4+2]*m[11]+a[i*4+3];}
-     std::memcpy(m,r,sizeof r);}
+     std::memcpy(m,r,sizeof r);};
+    bool scaled=bonePostTransforms(bonePost)&&bonePost.size()==boneCount*12;
+    if(scaled)for(size_t b=0;b<boneCount;b++)before(&bonePost[b*12],&palette[b*12]);
+    // A breath in the chest (life.hpp): the few bones it moves, last of all. Vertices that are not skinned from the palette (SDEF,
+    // QDEF) find it where they find the scales.
+    if(life&&!life->failed()){auto put=[&](int b,const std::array<float,12>& rows){
+        if(b<0||size_t(b)>=boneCount)return;
+        if(!scaled){static constexpr float same[12]={1,0,0,0,0,1,0,0,0,0,1,0};bonePost.resize(boneCount*12);for(size_t i=0;i<boneCount;i++)std::memcpy(&bonePost[i*12],same,sizeof same);scaled=true;}
+        before(rows.data(),&palette[size_t(b)*12]);before(rows.data(),&bonePost[size_t(b)*12]);
+    };
+     if(life->swell(put))life->drape([&](int b){const float* m=&palette[size_t(b)*12];const auto& p=model->bones[size_t(b)].position;return btVector3(m[0]*p.x()+m[1]*p.y()+m[2]*p.z()+m[3],m[4]*p.x()+m[5]*p.y()+m[6]*p.z()+m[7],m[8]*p.x()+m[9]*p.y()+m[10]*p.z()+m[11]);},put);}
     return scaled;
 }
 // Record which palette bones moved since the previous publish, so the
@@ -1068,7 +1091,7 @@ void Instance::publish(double t){
             all.lo.setMin(c-e);all.hi.setMax(c+e);}
         for(auto& b:bounds){result->minimum.setMin(b.lo);result->maximum.setMax(b.hi);}
         result->gpu=true;result->restVersion=gpuRestVersion;result->palette=palette;result->source.reset();
-        backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;poseDirty=false;
+        backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;readCopy.reset();poseDirty=false;
         deformMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();return;
     }
     result->gpu=false;result->palette.clear();result->source.reset();
@@ -1132,12 +1155,20 @@ void Instance::publish(double t){
     for(auto& b:bounds){result->minimum.setMin(b.lo);result->maximum.setMax(b.hi);}
     for(auto& soft:softBodies){for(size_t j=0;j<soft.vertexIndices.size();j++){auto& node=soft.body->m_nodes[int(j)];auto p=node.m_x/Inch;auto& d=result->vertices[soft.vertexIndices[j]];d.x=p.x();d.y=p.y();d.z=p.z();d.nx=node.m_n.x();d.ny=node.m_n.y();d.nz=node.m_n.z();result->minimum.setMin(p);result->maximum.setMax(p);}}
     if(secondary)secondary->deformSoft(*result);
-    backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;poseDirty=false;
+    backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;readCopy.reset();poseDirty=false;
     deformMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
 bool Instance::streams() const {
     return owner&&owner->streamedSkinning&&!owner->keepVertices&&!owner->gpuSkinning&&sourceRig&&!cpuRequest&&owner->renderFrame>=streamBlockedUntil&&
-        softBodies.empty()&&!(secondary&&secondary->deformsSoft())&&!(damage&&damage->drawState())&&avx2FmaAvailable();
+        softBodies.empty()&&!(secondary&&secondary->deformsSoft())&&avx2FmaAvailable();
+}
+std::shared_ptr<const std::vector<DrawVertex>> Instance::readVertices(){
+    ensureSnapshot();if(snapshot&&snapshot->gpu)requireCpuVertices();
+    if(!snapshot)return nullptr;
+    if(!snapshot->source)return {snapshot,&snapshot->vertices};
+    // Into the memory of the last copy, once nobody reads that any more: a burst asks for one in every frame.
+    if(!readCopy){if(!readMemory||readMemory.use_count()>1)readMemory=std::make_shared<std::vector<DrawVertex>>();else std::atomic_thread_fence(std::memory_order_acquire);skinEverything(*snapshot->source,*model,*readMemory);readCopy=readMemory;}
+    readFrame=owner?owner->renderFrame:0;return readCopy;
 }
 // publish() for a character RTX Remix draws from streamed vertices: everything they are made from, and the exact bounds, but
 // no vertex. The same values in the same order throughout, so either way gives the same bytes (skin_stream.hpp).
@@ -1175,9 +1206,16 @@ void Instance::publishStreamed(double t){
     result->apart=apart;
     const bool layoutChanged=keep.layout!=stream;keep.layout=stream;
     // An expression's own blocks, made again only when a weight changes.
-    bool moved=false;
+    // Where it moves vertices, and where it moved them until now, they are uploaded again (changedRuns), and nowhere else.
+    const uint64_t seq=result->sequence;bool moved=false;
+    if(layoutChanged){keep.pageChanged.assign((blocks+PageBlocks-1)/PageBlocks,0);keep.pagesChanged=keep.scalarsChanged=0;}
+    auto stamp=[&](const auto& values,bool scalars){
+        if(values){for(auto b:values->blocks)keep.pageChanged[b/PageBlocks]=seq;if(!values->blocks.empty())keep.pagesChanged=seq;moved=moved||!values->blocks.empty();}
+        if(scalars){keep.scalarsChanged=seq;moved=true;}
+    };
     if(layoutChanged||vertexState!=keep.vertexWeights){
-        moved=keep.positions||!keep.scalarMoves.empty();keep.positions.reset();keep.scalarMoves.clear();
+        if(!layoutChanged)stamp(keep.positions,!keep.scalarMoves.empty());
+        keep.positions.reset();keep.scalarMoves.clear();
         if(!vertexState.empty()){
             auto positions=keep.spare(keep.positionRing);positions->reset(blocks);
             auto move=[&](unsigned vertex,float x,float y,float z){
@@ -1192,11 +1230,11 @@ void Instance::publishStreamed(double t){
             }
             if(!positions->blocks.empty())keep.positions=positions;
         }
-        keep.vertexWeights=std::move(vertexState);moved|=keep.positions||!keep.scalarMoves.empty();
+        keep.vertexWeights=std::move(vertexState);stamp(keep.positions,!keep.scalarMoves.empty());
     }
     if(layoutChanged||uvState!=uvWeights){uvWeights=std::move(uvState);++uvVersion;++staticsVersion;}
-    const bool uvChanged=layoutChanged||keep.uvVersion!=uvVersion;
-    if(uvChanged){
+    if(layoutChanged||keep.uvVersion!=uvVersion){
+        if(!layoutChanged)stamp(keep.uvs,!keep.scalarUvs.empty());
         keep.uvVersion=uvVersion;keep.uvs.reset();keep.scalarUvs.clear();
         std::shared_ptr<MovedUvs> uvs;
         for(const auto& [i,w]:uvWeights)if(nanoemModelMorphGetType(model->morphs[i])==NANOEM_MODEL_MORPH_TYPE_TEXTURE)for(const auto& o:model->uvOffsets[i]){
@@ -1205,17 +1243,19 @@ void Instance::publishStreamed(double t){
             if(!uvs){uvs=keep.spare(keep.uvRing);uvs->reset(blocks);}
             const size_t block=size_t(s)/SkinLanes;float* at=uvs->edit(block,layout.uvs(block))+size_t(s)%SkinLanes;at[0]+=o.u*w;at[SkinLanes]+=o.v*w;
         }
-        keep.uvs=uvs;
+        keep.uvs=uvs;stamp(keep.uvs,!keep.scalarUvs.empty());
     }
     result->staticsVersion=staticsVersion;result->uvVersion=uvVersion;
-    const bool scaled=makePalette();const size_t boneCount=skin.size();const uint64_t seq=result->sequence;
+    const bool scaled=makePalette();const size_t boneCount=skin.size();
     stampBones(seq);
-    fullChangeReasons=(moved?1u:0u)|(uvChanged?2u:0u)|(layoutChanged||!snapshot||!snapshot->source?8u:0u);
+    fullChangeReasons=layoutChanged||!snapshot||!snapshot->source?8u:0u;
     fullChange=fullChangeReasons!=0;if(fullChange)allChangedState=seq;
-    if(fullChange||changedBones)geometryState=seq;
+    if(fullChange||changedBones||moved)geometryState=seq;
     result->boneChanged=boneChangedState;result->allChanged=allChangedState;result->geometry=geometryState;
+    if(result->pagesChanged!=keep.pagesChanged||result->pageChanged.size()!=keep.pageChanged.size()){result->pageChanged=keep.pageChanged;result->pagesChanged=keep.pagesChanged;}
+    result->scalarsChanged=keep.scalarsChanged;
     auto done=[&]{poseDirty=false;deformMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();};
-    if(snapshot&&snapshot->source&&changedBones==0&&!fullChange&&sameAppearance(snapshot->materials,result->materials)){idleFrames++;done();return;}
+    if(snapshot&&snapshot->source&&changedBones==0&&!fullChange&&!moved&&sameAppearance(snapshot->materials,result->materials)){idleFrames++;done();return;}
     result->gpu=false;if(!result->vertices.empty()){std::vector<DrawVertex>().swap(result->vertices);result->uvTouched.clear();}
     if(!result->source)result->source=std::make_shared<SkinSource>();
     auto& source=*result->source;source.stream=stream;source.positions=keep.positions;source.uvs=keep.uvs;source.palette=palette;
@@ -1232,6 +1272,6 @@ void Instance::publishStreamed(double t){
         }});
     }
     skinBounds(source,result->minimum,result->maximum,keep.bounds);
-    backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;done();
+    backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;readCopy.reset();done();
 }
 } // namespace mmd

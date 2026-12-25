@@ -4,8 +4,11 @@ The engine of the Model Hotloader's second ragdoll sub-menu, the Dynamic Active 
 ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second round,
 [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
 [ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md); its fourth,
-[ADR 0310](../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)): experimental and off by default.
-While its switch (`mmdhl_active_ragdoll`) is off the module is not loaded.
+[ADR 0310](../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)), on by default since
+2026-12-24 ([ADR 0578](../../docs/decisions/0578-the-dynamic-active-ragdoll-is-on-by-default.md)). While its switch (`mmdhl_active_ragdoll`) is off the module is not loaded. Since module 0.7.0 a body that the game's physics
+and the character's own muscles move (carried, lying, dying) is left out of the engine's steps (`Pause`), and a get-up
+runs at the pace the Lua gives it (`GetUpPace`); both are this repository's own code, the engine's source is changed no
+further.
 
 | File | What |
 |---|---|

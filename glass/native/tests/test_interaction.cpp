@@ -52,7 +52,7 @@ TEST_CASE("glass collision flags default to objects and ragdolls and filter each
     for(unsigned i=0;i<4;++i)if(flags&(1u<<i)) { ++expected;CHECK((w.scene_pose(i+1).position-rows[i].position).length()<.001f); }
     CHECK(w.stats().scene_bodies==expected);
   }
-  CHECK_THROWS_AS(w.set_collision_flags(16),Error);
+  CHECK_THROWS_AS(w.set_collision_flags(32),Error);
   rows[0].kind=3;CHECK_THROWS_AS(w.sync_bodies(rows,1.0/60),Error);
   w.set_interaction(false);CHECK(w.stats().scene_bodies==0);
 }
@@ -139,6 +139,20 @@ TEST_CASE("glass Source mirrors push sleeping pieces but never yield to them") {
   for(unsigned i=0;i<20;++i) { w.sync_bodies({body},1.0/60);w.step(1.0/60); }
   CHECK((w.scene_pose(19).position-body.position).length()<.001f);
   w.sync_bodies({},1.0/60);CHECK(w.stats().scene_bodies==0);CHECK(w.stats().awake<=w.stats().live);
+}
+TEST_CASE("glass a trembling Source body lets the pieces under it rest and a creeping one still moves") {
+  World w(16,0);ready(w);w.set_interaction(true);
+  std::vector<std::uint32_t> ids;
+  for(int i=0;i<6;++i)ids.push_back(w.spawn(fixture::box(6,6,.3f),{float(i%3)*7-7,float(i/3)*7-4,1.0f+i*.4f},{0,float(i)*17,0},{},{},4));
+  auto body=mirror(9,{0,0,10});
+  const auto run=[&](int frames,auto&& place) { unsigned moves=0;for(int i=0;i<frames;++i) { place(i);moves+=w.sync_bodies({body},1.0/60);w.step(1.0/60); } return moves; };
+  run(300,[](int) {});CHECK(w.stats().awake==0);
+  // Three tenths of a millimetre and a tenth of a degree, every frame: the engine's own unrest.
+  const auto trembling=run(240,[&](int i) { body.position={i%2?.012f:-.012f,0,10};body.angles={0,i%2?.1f:0.0f,0}; });
+  CHECK(trembling==0);CHECK(w.stats().awake==0);
+  // Slowly, but somewhere: it is followed, never more than a millimetre behind.
+  const auto creeping=run(120,[&](int i) { body.position={i*.02f,0,10}; });
+  CHECK(creeping>40);CHECK((w.scene_pose(9).position-body.position).length()<.08f);
 }
 TEST_CASE("glass moving Source body generates follow-up damage and teleports do not fling glass") {
   World w(8,0);ready(w);w.set_interaction(true);

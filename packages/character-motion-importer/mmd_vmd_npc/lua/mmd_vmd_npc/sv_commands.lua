@@ -658,13 +658,29 @@ hook.Add("InitPostEntity", "MMDVMDNPCRestoreCVars", function()
     end
 end)
 
-local function has_active_animation_playback()
+-- A Model Hotloader character whose life and feelings are the Hotloader's own
+-- (mmdhl.life) is left alone by the RPE add-on in any case, and the Hotloader
+-- pauses for a dance by itself. Its dance or build needs nothing switched off
+-- for everybody else on the map.
+function guard.rpe_leaves_alone(ent)
+    local life = mmdhl and mmdhl.life
+    return life ~= nil and isfunction(life.Owns) and life.Owns(ent) == true
+end
+
+function guard.playback_suppresses_rpe()
     for ent, state in pairs(MMDVMDNPC.Playbacks or {}) do
-        if state and IsValid(ent) then
-            return true
-        end
+        if state and IsValid(ent) and not guard.rpe_leaves_alone(ent) then return true end
     end
     return false
+end
+
+function guard.suppressed_cvars(ent, names)
+    if not guard.rpe_leaves_alone(ent) then return names end
+    local others = {}
+    for _, name in ipairs(names) do
+        if not name:find("^sv_rpe_") then others[#others + 1] = name end
+    end
+    return others
 end
 
 -- Debug-window flex poses being HELD per entity ({[flexID] = weight}). A
@@ -675,11 +691,12 @@ end
 MMDVMDNPC.DebugFlexHolds = MMDVMDNPC.DebugFlexHolds or {}
 
 local function has_debug_flex_hold()
+    local held = false
     for ent in pairs(MMDVMDNPC.DebugFlexHolds) do
-        if IsValid(ent) then return true end
-        MMDVMDNPC.DebugFlexHolds[ent] = nil
+        if not IsValid(ent) then MMDVMDNPC.DebugFlexHolds[ent] = nil
+        elseif not guard.rpe_leaves_alone(ent) then held = true end
     end
-    return false
+    return held
 end
 
 update_rpe_body_suppression = function()
@@ -690,7 +707,7 @@ update_rpe_body_suppression = function()
     -- creates the Playbacks entry before its countdown, so this still covers the
     -- pre-roll where the NPC must hold the reference pose. A held debug flex
     -- pose counts too: the debug window's face would otherwise be overwritten.
-    local needed = has_active_animation_playback() or has_debug_flex_hold()
+    local needed = guard.playback_suppresses_rpe() or has_debug_flex_hold()
     local token = MMDVMDNPC.RPEBodySuppressionToken
     if needed and not token then
         MMDVMDNPC.RPEBodySuppressionToken = begin_scoped_cvar_suppression(RPE_BODY_SUPPRESSED_CVARS)
@@ -703,6 +720,11 @@ end
 function MMDVMDNPC.UpdateRPEBodySuppression()
     if update_rpe_body_suppression then update_rpe_body_suppression() end
 end
+
+-- The Hotloader's life layer was switched on or off during a dance.
+hook.Add("MMDHLLifeOwns", "MMDVMDNPCRPEBody", function()
+    if next(MMDVMDNPC.Playbacks or {}) ~= nil then timer.Simple(0, MMDVMDNPC.UpdateRPEBodySuppression) end
+end)
 
 clear_build_job = function(ply)
     local job = MMDVMDNPC.BuildJobs[ply]
@@ -3917,7 +3939,7 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         eyeTrackMoveBack = playbackSettings.eyeTrackMoveBack,
         eyeTrackPosUD = playbackSettings.eyeTrackPosUD,
         eyeTrackPosLR = playbackSettings.eyeTrackPosLR,
-        cvarSuppression = begin_scoped_cvar_suppression(PLAYBACK_SUPPRESSED_CVARS),
+        cvarSuppression = begin_scoped_cvar_suppression(guard.suppressed_cvars(playbackEnt, PLAYBACK_SUPPRESSED_CVARS)),
         sentPlaying = false,
         nextTick = 0,
         flexBase = flexBase,
@@ -5159,7 +5181,7 @@ local function start_build_for_entity(ply, ent, motionID, options, playbackSetti
         delayUntil = now + delay,
         holdVisibleReference = not buildTargetIsPlayer,
         sentPlan = false,
-        cvarSuppression = begin_scoped_cvar_suppression(BUILD_SUPPRESSED_CVARS),
+        cvarSuppression = begin_scoped_cvar_suppression(guard.suppressed_cvars(ent, BUILD_SUPPRESSED_CVARS)),
     }
     nextBuildID = nextBuildID + 1
     MMDVMDNPC.BuildJobs[ply] = job

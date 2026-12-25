@@ -25,12 +25,27 @@ goes through with it. Its weapons had counted as props of their own once their o
 living, and pushed the pieces under it (the default mask keeps objects). A player's weapon is never an
 object now, whatever the player's state, and an entity parented to a flying or spectating player is not a
 body; one parented to a walking player still follows the objects bit, as before.
+**What stands still is not asked again** (2026-12-24). Dice lie for minutes, and whoever walks among them needs a snapshot in every frame: beside a furnished room that cost 1.9 ms a frame, nearly
+all of it for things that did not move. What never changes of an entity is kept (`described`); a thing with one body that rests is given again with the box it had, for which it is
+only asked where it is and how it stands, and looked at properly twice a second; of a dead body that lies still one bone answers for all; one in motion is seen in the same frame. `S.quiet` and
+`S.again`: nothing moved, nothing was new; while only dice lie there the manager then asks nobody until the next look round. Dice more than `S.FAR` units away need nobody to push them. Lights, sprites and other things nobody can run into are left
+out. `S.shards` false: only dice lie there, which boxes push, and no shape is asked of the engine but those they may lie on; else each model's shape is asked for once.
+
+**What loose glass may lie on** (ADR 0579). `S.Bears(e)` gives a thing a number of its own for as long as it is there (row 9 of `SyncBodies`), once it is known where its top is: a physics object
+that fills nine tenths of its box bears as that box, any other by its own shape; what the server moves has no physics object here, so its model's shape is asked of a copy that is gone at once
+(`world.lua`'s `W.Collision`, the sixteen largest parts, kept by model); a brush of the map, or a model without a shape, is looked at from above: twenty-five traces against itself, once, and where at
+least thirteen of them agree on a height the box ends there, without its rails. One shape a snapshot is asked for, and never for more than a twentieth of the time. Ragdolls, weapons and whoever lives
+only push. **What one sees of it** is another matter than its shape: a crate's lid is recessed, a car's hull stands over the curve of its roof and closes its windows, and dice on it would hang in the
+air. So the triangles of its model (`util.GetModelMeshes`, a snapshot after its shape, once a model, as plain numbers) go to the module (`AddLooks`), and the thing is told with their number (row 10).
+Models whose vertex file is larger than `S.LOOKS` bytes (some three thousand corners) and scaled things keep to their shape. `S.things` holds those that were told: one that is no longer valid, or nothing to run into any more, goes into the third argument of `SyncBodies`, and what lay on it falls.
+A thing is told where it is drawn, and one that moves without a speed (a script's) is seen to move by its place.
+
 Every idle worker boundary refreshes at most 96 nearby bodies. Living players/NPCs/
 NextBots use collision hulls, dead players are excluded, ragdolls use up to 24 physics bones (or bone
 hitboxes without client physics), props use physics convexes or an oriented box. Invalid/oversized
 convexes retain a coarse physics AABB, placed with the physics object's pose: `PhysObj:GetAABB` is in
 the object's own frame (a client prop at 831,400,-100 reported -14,-14,0 .. 14,14,45). Server props have
-no client physics object and use their oriented box. New shapes cap at two/snapshot, eight convexes and 512 points;
+no client physics object and use their oriented box until dice may lie on them. New shapes cap at two/snapshot, sixteen convexes and 512 points;
 after the first, extraction stops once capture has spent 0.5 ms. Engine calls cannot be preempted.
 Cold physics bodies at least 160 units/s use their AABB immediately, bypassing mesh extraction for
 as long as they are fast. On slowing they can upgrade under the ordinary two-shape budget, keeping
@@ -57,3 +72,6 @@ R8-G Capture(api, dt, flags) defaults to mask 3: objects=1, ragdolls=2, living p
 Flag changes also invalidate the Lua shape cache: the native side removes mirrors, so retained categories must resend cold shapes under the existing two-shape limit instead of falsely assuming a convex still exists.
 
 Living actors' equipped weapons and phys_bone_follower attachments are excluded as duplicate contacts, even when they expose physics. The selected owner hull supplies living contact. Dropped weapon pickups and unrelated physics objects still follow the objects bit; an attachment cannot bypass living-off defaults. A weapon owned by or parented to any player, living, dead, flying or spectating, is excluded the same way (2026-11-14; the harness's `scene_ghost_carries`).
+
+While loose glass gives way (`rtx_glass_give`), whoever walks near it is sent as two soles too (category 16, keys of their own), living players and NPCs whose hulls are
+switched off included. `Owner(key)` names the entity behind a key of the last snapshot.

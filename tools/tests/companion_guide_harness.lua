@@ -109,6 +109,60 @@ if mode == "structure" then
     return
 end
 
+if mode == "scroll" then
+    -- A section is scrolled to where it lies once the page has found its heights, and only for the page that was opened last. The place
+    -- changes from frame to frame; timers run several times within one frame, as they do in the game after a long one.
+    local queue, places, moved, content = {}, {}, {}, nil
+    timer.Simple = function(_, fn) queue[#queue + 1] = fn end
+    local create = vgui.Create
+    vgui.Create = function(class, parent)
+        local panel = create(class, parent)
+        if class == "DScrollPanel" then
+            local bar = { SetScroll = function(_, y) moved[#moved + 1] = y end, AnimateTo = function(_, y) moved[#moved + 1] = y end }
+            function panel:GetVBar() return bar end
+            function panel:GetCanvas() return { GetChildPosition = function() return 0, places[1] end } end
+            content = panel  -- the page: made after the contents on the left
+        end
+        return panel
+    end
+    local function frames(count)
+        for _ = 1, count do
+            for _ = 1, 6 do
+                local now = queue
+                queue = {}
+                for _, fn in ipairs(now) do fn() end
+            end
+            local think = rawget(content, "Think")
+            if think then think(content) end
+            if #places > 1 then table.remove(places, 1) end
+        end
+        assert(#queue == 0 and not rawget(content, "Think"), "the guide stops looking for the section")
+    end
+    places = { 4321, 3976, 3166 }
+    commands.nativeloader_guide(nil, "nativeloader_guide", { "characters", "active" })
+    frames(40)
+    assert(#moved == 1 and moved[1] == 3156, "scrolled once, to the place at rest: " .. table.concat(moved, " "))
+    -- A long frame in between, in which nothing moves on: still the place at rest.
+    moved, places = {}, { 5200, 5200, 5200, 3100, 3100, 1650 }
+    commands.nativeloader_guide(nil, "nativeloader_guide", { "characters", "active" })
+    frames(40)
+    assert(#moved == 1 and moved[1] == 1640, "scrolled once, after the pauses: " .. table.concat(moved, " "))
+    -- Nothing comes to rest: it stops looking all the same.
+    moved, places = {}, {}
+    for y = 1, 1000 do places[y] = y + 10 end
+    commands.nativeloader_guide(nil, "nativeloader_guide", { "characters", "active" })
+    frames(200)
+    assert(#moved == 1, "scrolled once although nothing came to rest: " .. #moved)
+    -- Another page before the first came to rest: only the last one counts, and a page without a section starts at its top.
+    moved, places = {}, { 700 }
+    commands.nativeloader_guide(nil, "nativeloader_guide", { "characters", "active" })
+    commands.nativeloader_guide(nil, "nativeloader_guide", { "tab" })
+    frames(40)
+    assert(#moved == 1 and moved[1] == 0, "the page opened last, from its top: " .. table.concat(moved, " "))
+    print("PASS scroll")
+    return
+end
+
 if mode == "scale" then
     -- A GUI scaler draws DermaDefault 31/14 times as tall as the guide's Tahoma 13 probe: the guide's
     -- fonts follow, its pictures by a whole step; nativeloader_guide_scale overrides the measurement.

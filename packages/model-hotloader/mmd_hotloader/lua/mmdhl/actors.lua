@@ -86,13 +86,23 @@ local function sameActor(a,b)
  local function gender(r) return istable(r.animation) and isstring(r.animation.profile) and r.animation.profile:find('_male$') and 'male' or 'female' end
  return a.asset==b.asset and a.role==b.role and gender(a)==gender(b)
 end
--- The registration of a newer rig generator for the same character, role and gender.
--- It replaces the older one (2.2's generator 30 after a 2.3.0 spawn or fit) in the
--- clients' NPC tab and player-model selector. The server keeps both registered:
--- saves, dupes and players who chose the older entry keep its carrier.
+-- When the native module last prepared this carrier: it writes the short-name record each time, for a spawn or a fit.
+local function lastPrepared(rig) return tonumber(file.Time('mmd_hotloader/names/rigs/'..rig.key:sub(1,16)..'.json','DATA')) or 0 end
+-- 1: a replaces b in the menus, -1: b replaces a, 0: neither does yet, nil: both are listed. A newer rig generator's
+-- replaces an older one's (2.2's generator 30 after a 2.3.0 spawn or fit). Of one generator's in one size, which differ
+-- in their ragdoll's physics alone (joint ranges, an edited profile), the one prepared last does: the name is the same,
+-- and an older one would leave its corpse without what the player has set since. Other sizes stay.
+local function order(a,b)
+ if a.generator~=b.generator then return a.generator>b.generator and 1 or -1 end
+ if a.key==b.key or a.scale~=b.scale then return end
+ local mine,other=lastPrepared(a),lastPrepared(b)
+ return mine>other and 1 or mine<other and -1 or 0
+end
+-- The registration that replaces this one in the clients' NPC tab and player-model selector. The server keeps both
+-- registered: saves, dupes and players who chose the older entry keep its carrier.
 function mmdhl.NewerActor(rig)
  for model,entry in pairs(entriesOf[rig.asset] or {}) do
-  if mmdhl.actorRegistrations[model]==entry and entry.rig.generator>rig.generator and sameActor(entry.rig,rig) then return entry end
+  if mmdhl.actorRegistrations[model]==entry and sameActor(entry.rig,rig) and order(entry.rig,rig)==1 then return entry end
  end
 end
 function mmdhl.ReadyActor(rig,arms)
@@ -136,7 +146,8 @@ local function publish(rig,arms,lazy)
  if mmdhl.workshop and mmdhl.workshop.Replacement(rig.asset) then return true end
  if CLIENT then
   if mmdhl.NewerActor(rig) then return true end
-  local older={} for model,entry in pairs(entriesOf[rig.asset] or {}) do if entry.rig.generator<rig.generator and sameActor(entry.rig,rig) then older[#older+1]=model end end
+  -- (Told apart by nothing, as on a guest's computer, which prepares none: the one published last.)
+  local older={} for model,entry in pairs(entriesOf[rig.asset] or {}) do local o=sameActor(entry.rig,rig) and order(rig,entry.rig) if o and o>=0 then older[#older+1]=model end end
   for _,model in ipairs(older) do mmdhl.UnregisterActor(model) end
  end
  local role=rig.role local key='mmd_'..rig.key:sub(1,16)
@@ -178,6 +189,16 @@ function mmdhl.PrepareRegisteredActor(model)
  if not mmdhl.ReadyActor(entry.rig,entry.arms) then return false end
  entry.lazy=nil
  return true
+end
+-- A tool snapshot belongs to this entity alone. Carry the underlying expression and the player's current
+-- unrelated choices to a stand-in or corpse. The tool can still resume the original NPC when it returns.
+local function inheritedFace(source)
+ local saved=mmdhl.BeforeFace and mmdhl.BeforeFace(source)
+ local values={}
+ for i in ipairs(mmdhl.GetMorphs(source)) do
+  values[i]=saved and saved.values[i] or mmdhl.GetMorphWeight(source,i-1)
+ end
+ return values,saved and saved.scale or source:GetFlexScale()
 end
 if SERVER then
  local function friendlyCitizen(ent)
@@ -240,7 +261,7 @@ if SERVER then
   mmdhl.ClearAssetState(ent,mmdhl.GetRig(ent))
   ent.MMDHLPlayerSelection=nil ent.MMDOptions=nil
   for _,name in ipairs({'MMDHLAsset','MMDHLRig','MMDHLRole','MMDHLArms'}) do ent:SetNW2String(name,'') end
-  ent:SetNW2Int('MMDHLGeneration',ent:GetNW2Int('MMDHLGeneration',0)+1)
+  ent:SetNW2Int('MMDHLGeneration',mmdhl.NewGeneration())
  end
  function mmdhl.AttachRegisteredPlayer(p)
   local registration=mmdhl.actorRegistrations[p:GetModel()]
@@ -450,9 +471,15 @@ if SERVER then
   for _,gender in ipairs({'female','male'}) do mmdhl.ActorOptions({role='citizen',gender=gender}) end
  end
  hook.Add('InitPostEntity','MMDHL.ActorReferences',mmdhl.ReadyActorReferences)
- -- The registration message alone, for catalogs; PublishActor also registers and approves.
+ -- Whether this is the player whose own computer runs the game: their client reads the server's files itself.
+ function mmdhl.IsHost(p) return game.SinglePlayer() or IsValid(p) and p:IsPlayer() and p:IsListenServerHost() end
+ -- The registration message alone, for catalogs; PublishActor also registers and approves. With what a guest's menus need to
+ -- name a character that is not on their computer (ADR 0584): some 300 bytes, no file. The host's own client needs none of it.
  function mmdhl.SendActorRegistration(rig,arms,target)
-  net.Start('mmdhl_actor_registration') net.WriteString(rig.key) net.WriteString(arms and arms.key or '') if target then net.Send(target) else net.Broadcast() end
+  net.Start('mmdhl_actor_registration') net.WriteString(rig.key) net.WriteString(arms and arms.key or '')
+  net.WriteString(mmdhl.IsHost(target) and '' or util.TableToJSON({asset=rig.asset,model=rig.model,name=rig.name,role=rig.role,version=rig.version,generator=rig.generator,scale=rig.scale,
+   profile=istable(rig.animation) and rig.animation.profile or nil,hands=arms and arms.model or nil,handsGenerator=arms and arms.generator or nil}) or '')
+  if target then net.Send(target) else net.Broadcast() end
  end
  function mmdhl.PublishActor(rig,arms,target,ready)
   if mmdhl.workshop and mmdhl.workshop.Replacement(rig.asset) then return false end
@@ -554,13 +581,14 @@ if SERVER then
   if not mmdhl.IsMMD(source) or not IsValid(corpse) then return end
   -- The engine has already created and posed its corpse. Do not SetModel,
   -- Spawn, alter velocities, replace the corpse or change cleanup ownership.
-  corpse:SetNW2String('MMDHLAsset',mmdhl.GetAsset(source)) corpse:SetNW2String('MMDHLRig',source:GetNW2String('MMDHLRig')) corpse:SetNW2String('MMDHLRole','corpse') corpse:SetNW2Int('MMDHLGeneration',1)
+  corpse:SetNW2String('MMDHLAsset',mmdhl.GetAsset(source)) corpse:SetNW2String('MMDHLRig',source:GetNW2String('MMDHLRig')) corpse:SetNW2String('MMDHLRole','corpse') corpse:SetNW2Int('MMDHLGeneration',mmdhl.NewGeneration())
   mmdhl.NoteCarrier(corpse)
   corpse.MMDOptions=table.Copy(source.MMDOptions or {}) corpse:SetColor(source:GetColor()) corpse:SetMaterial(source:GetMaterial())
   mmdhl.ApplyMaterialState(corpse,mmdhl.CaptureMaterialState(source))
   for index,pose in pairs(source.MMDHLManual or {}) do mmdhl.SetManualBonePose(corpse,index-1,pose) end
-  local values={} for i in ipairs(mmdhl.GetMorphs(source)) do values[i]=mmdhl.GetMorphWeight(source,i-1) end mmdhl.SetMorphWeights(corpse,values)
-  corpse:SetFlexScale(source:GetFlexScale()) corpse:SetNW2Entity('MMDHLFormerActor',source)
+  local values,scale=inheritedFace(source)
+  corpse:SetFlexScale(scale) mmdhl.SetMorphWeights(corpse,values)
+  corpse:SetNW2Entity('MMDHLFormerActor',source)
   corpse:SetNW2Int('MMDHLFormerGeneration',source:GetNW2Int('MMDHLGeneration',0))
  end
  hook.Add('CreateEntityRagdoll','MMDHL.NativeCorpse',inherit)
@@ -625,12 +653,34 @@ else
  end)
  -- The game's own server (single player, or the listen server this player hosts) runs in this
  -- process and shares its mounts: it mounts and loads a character right before its first use, so
- -- the entry is published from metadata here. A player on another server mounts the carrier now,
- -- before that server's first use of it can reach this client.
+ -- the entry is published from metadata here. A player on another server who has a character's files
+ -- mounts the carrier now, before that server's first use of it can reach this client. One who has
+ -- not is told of it and fetches nothing (ADR 0584): every guest had fetched every character the
+ -- server had saved, 40 MB each and ten times that on the disk, seen or not. The character stands in the
+ -- menus by name; the files come when they stand there (instances.lua) or a menu shows them.
  function mmdhl.HostsServer() return game.SinglePlayer() or (IsValid(LocalPlayer()) and LocalPlayer():IsListenServerHost()) end
+ -- What the server says of a character, checked as everything another computer sends: nil unless it is a brief as a saved
+ -- carrier's (carrier.lua), of a carrier this module loads. absent: none of its files is here.
+ local function noted(key,armsKey,text)
+  local n=isstring(text) and #text<=4096 and util.JSONToTable(text) if not istable(n) then return nil end
+  if n.role~='player' and n.role~='citizen' and n.role~='combine' then return nil end
+  local function brief(k,model,role,generator)
+   local r={brief=true,absent=true,key=k,asset=n.asset,model=model,role=role,version=n.version,generator=generator,
+    name=isstring(n.name) and #n.name<=1024 and n.name or k:sub(1,12),scale=isnumber(n.scale) and n.scale or nil,animation=isstring(n.profile) and {profile=n.profile} or nil}
+   return mmdhl.RigNamesItself(r) and mmdhl.IsLoadableRig(r) and r or nil
+  end
+  local rig=brief(key,n.model,n.role,n.generator) if not rig then return nil end
+  if armsKey=='' then return rig end
+  local arms=brief(armsKey,n.hands,'arms',n.handsGenerator) if not arms then return nil end
+  return rig,arms
+ end
+ -- By a carrier's key: what makes the entries ready that name it.
+ local awaited={}
+ hook.Add('MMDHL.CharacterFetched','MMDHL.Actors',function(key) for _,ready in pairs(awaited[key] or {}) do if ready() then awaited[key]=nil return end end end)
  net.Receive('mmdhl_actor_registration',function()
   local key,armsKey=net.ReadString(),net.ReadString()
-  if mmdhl.HostsServer() then
+  local hosts=mmdhl.HostsServer()
+  if hosts then
    local rig,arms=mmdhl.RigBrief(key),mmdhl.RigBrief(armsKey)
    if rig and (armsKey=='' or arms) and mmdhl.PublishActorEntry(rig,arms) then return end
   end
@@ -640,7 +690,23 @@ else
    mmdhl.MountPackage('data/mmd_hotloader/rigs/'..key..'/carrier.gma') if arms then mmdhl.MountPackage('data/mmd_hotloader/rigs/'..armsKey..'/carrier.gma') end
    return mmdhl.RegisterActor(rig,arms)
   end
-  if not ready() and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(key,ready) if armsKey~='' then mmdhl.RequestSharedRig(armsKey,ready) end end
+  if ready() then return end
+  if hosts then
+   if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(key,ready) if armsKey~='' then mmdhl.RequestSharedRig(armsKey,ready) end end
+   return
+  end
+  local rig,arms=noted(key,armsKey,net.ReadString())
+  if not rig then return end
+  for _,k in ipairs({key,armsKey}) do if k~='' then awaited[k]=awaited[k] or {} awaited[k][key]=ready end end
+  publish(rig,arms,true)
+ end)
+ -- The hands of the player model a guest wears themselves: nobody else's are ever drawn, so nobody else's are fetched.
+ timer.Create('MMDHL.OwnHands',1,0,function()
+  -- (The host has them all: there the timer ends itself.)
+  if mmdhl.HostsServer() then timer.Remove('MMDHL.OwnHands') return end
+  local me=LocalPlayer() if not mmdhl.RequestSharedRig or not IsValid(me) then return end
+  local key=me:GetNW2String('MMDHLArms','')
+  if key~='' and not mmdhl.InCache('rigs/'..key..'/carrier.gma') then mmdhl.RequestSharedRig(key,nil,me) end
  end)
  -- NPC and player-model list entries hold translated names; renew them before the spawn menu is
  -- rebuilt, without readying (loading) characters nobody uses.
@@ -653,9 +719,10 @@ if CLIENT then hook.Add('MMDHL.NamesTranslated','MMDHL.Actors',function() mmdhl.
   corpse.MMDHLFormerGeneration=source:GetNW2Int('MMDHLGeneration',0)
   corpse.MMDHLFormerActor=source
   mmdhl.ApplyMaterialState(corpse,mmdhl.CaptureMaterialState(source))
-  for _,m in ipairs(mmdhl.GetMorphs(source)) do if m.native>=0 then corpse:SetFlexWeight(m.native,source:GetFlexWeight(m.native)) end end
-  corpse.MMDHLLocalMorphs={} for i in ipairs(mmdhl.GetMorphs(source)) do corpse.MMDHLLocalMorphs[i]=mmdhl.GetMorphWeight(source,i-1) end
-  corpse:SetFlexScale(source:GetFlexScale()) corpse:SetColor(source:GetColor()) corpse:SetMaterial(source:GetMaterial())
+  local values,scale=inheritedFace(source)
+  corpse.MMDHLLocalMorphs=values
+  for i,m in ipairs(mmdhl.GetMorphs(source)) do if m.native>=0 then corpse:SetFlexWeight(m.native,values[i]) end end
+  corpse:SetFlexScale(scale) corpse:SetColor(source:GetColor()) corpse:SetMaterial(source:GetMaterial())
   if mmdhl.TransferPresentation then mmdhl.TransferPresentation(source,corpse) end
  end)
 end
@@ -735,7 +802,13 @@ if CLIENT then
   mmdhl.LazyClientModels=true
   local function mounted(create)
    return function(model,...)
-    if isstring(model) and mmdhl.IsCarrierModel and mmdhl.IsCarrierModel(model) and mmdhl.EnsureModel then mmdhl.EnsureModel(model) end
+    if isstring(model) and mmdhl.IsCarrierModel and mmdhl.IsCarrierModel(model) and mmdhl.EnsureModel then
+     -- (A server's character that is not on this computer: a menu shows them, so they are fetched.)
+     local entry=mmdhl.actorRegistrations[model:lower()]
+     if not (entry and entry.rig.absent) then mmdhl.EnsureModel(model)
+     elseif mmdhl.ShowSharedRig and vgui.CursorVisible() then mmdhl.ShowSharedRig(entry.rig.key)
+     elseif mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(entry.rig.key) end
+    end
     return create(model,...)
    end
   end

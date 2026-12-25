@@ -85,6 +85,40 @@ PATH_BOUNCES = {'rtx.pathMinBounces': '1', 'rtx.pathMaxBounces': '12'}
 # (GitHub issue 1, ADR 0220).
 EYES = {'rtx.eye.enable': 'True'}
 
+# Pictures that the game draws only in the air: smoke, dust, spray, spit, rain. The classic install had marked them as decals, because the
+# renderer drew every see-through sprite black; since it lights them they are sprites. Remix paints a decal on whatever lies behind it, however far
+# away (resolveDecalAtSurface in geometry_resolver.slangh asks no distance), so the smoke of an explosion over a lake stood on the water as a
+# hill of brown and black, and before a wall as a stain on it. In both lists a picture is a decal: they leave that one, whatever the merged files
+# say. Remix's hash of each (XXH64 of the largest picture as the game uploads it) with its place among the game's materials; named from
+# the base game's archives, where no decal or overlay uses them.
+SPRITES = {
+    '0x2CB02C7BB3702A1F': 'particle/particle_noisesphere',  # the smoke of explosions, muzzles and bullet hits
+    '0xF12275CBAFC9CA75': 'particle/particle_smokegrenade',
+    '0xFFC88527F4693A87': 'particle/particle_glow_04',
+    '0x4D1A0BDA56370C3B': 'particle/rain',
+    '0xA4F23219B697D8D1': 'effects/splash1',  # and effects/blood_puff, blood_gore, blood_drop
+    '0xE1F68FFEDA8F8E33': 'effects/splash3',
+    '0x4A155C868C9A821D': 'effects/fleck_antlion2',
+    '0x8D00F16BB7C124FB': 'sprites/bigspit',  # its three frames
+    '0xCBA237260BC67581': 'sprites/bigspit',
+    '0x3CAB89A1ACBF92FA': 'sprites/bigspit',
+}
+
+
+def file_sprites(values: dict) -> None:
+    """Takes the SPRITES out of every decal list and puts them into the particle list, as the generator's last word."""
+    sprites = {h.lower(): h for h in SPRITES}
+    for key in [k for k in values if k.startswith('rtx.') and 'decaltextures' in k.lower()]:
+        tokens = hash_tokens(values[key])
+        if tokens:
+            values[key] = ', '.join(t for t in tokens if t.lstrip('-').lower() not in sprites)
+    tokens = [t for t in hash_tokens(values.get('rtx.particleTextures', '')) or [] if t.lower() not in {'-' + h for h in sprites}]
+    adds = [t for t in tokens if not t.startswith('-')]
+    there = {t.lower() for t in adds}
+    # (removals last, as merge() writes them: the layer is regenerated from itself)
+    values['rtx.particleTextures'] = ', '.join(adds + [h for low, h in sprites.items() if low not in there] + [t for t in tokens if t.startswith('-')])
+
+
 PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PLAYER_DETECTION | PATH_BOUNCES | EYES
 
 # Options no runtime this package has shipped declares, left out of the layer (R2, ADR 0447). The classic install's
@@ -120,12 +154,15 @@ def main(argv=None) -> int:
     for key, value in PINNED.items():
         merged[key] = value
         origin[key] = 'remix_defaults.py'
+    file_sprites(merged)
+    origin.setdefault('rtx.particleTextures', 'remix_defaults.py')
     header = ['# Remix defaults for the native loader package, merged by tools/remix_defaults.py (ADR 0021).',
               '# Sources, weakest first: ' + ', '.join(p.name for p in args.inputs) + '.',
               '# Frame generation is left off and at one generated frame: it depends on the GPU (ADR 0037).',
               '# Player texture categories are assigned to private local-body proxies (ADR 0043).',
               "# Source eyes use Remix's eye shading, so their irises show (ADR 0220).",
               "# Options no runtime of this package declares are left out; the classic install's ignored them too (ADR 0447).",
+              '# Smoke, dust, spray and rain are sprites, not decals (ADR 0571).',
               '# The player\'s own rtx.conf and user.conf in the game folder override every value here.']
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text('\n'.join(header + [f'{k} = {v}'.rstrip() for k, v in merged.items()]) + '\n', encoding='utf-8', newline='\n')

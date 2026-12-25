@@ -10,6 +10,9 @@ SERVER,CLIENT=true,false
 RENDERMODE_NORMAL,RENDERMODE_TRANSCOLOR,RENDERMODE_TRANSALPHA,RENDERMODE_NONE=0,1,4,10
 bit=require('bit')
 function CurTime() return 1000 end
+-- The clock of real time: another picture at every tick, unless a scenario holds it.
+local realTime,held=0,false
+function RealTime() if not held then realTime=realTime+1 end return realTime end
 local V={} V.__index=V
 function V.DistToSqr(a,b) local dx,dy,dz=a.x-b.x,a.y-b.y,a.z-b.z return dx*dx+dy*dy+dz*dz end
 V.__tostring=function(v) return v.x..' '..v.y..' '..v.z end
@@ -355,6 +358,26 @@ elseif scenario=='unreadable' then
  check(mmdhl.sceneDiagnostics.livingEntities~=nil and mmdhl.sceneError==nil,'the report in use was lost')
  now=11.1 capture() check(asked==1 and reads==1,'not asked for after a second')
  report={unsupported={{owner=drum.index,position={1,2,3}}}} now=11.115 capture() check(asked==1 and texts==2 and reads==2,'a shape left out went unread')
+elseif scenario=='slow' then
+ -- A game that is behind makes up many ticks in one picture: only the last ones collect, for the hair reads the newest scene alone.
+ local runs=0 local native=mmdhl.native.CaptureSecondaryScene
+ mmdhl.native.CaptureSecondaryScene=function(...) runs=runs+1 return native(...) end
+ held=true
+ -- One picture of so many ticks: how many collected, and whether the last did.
+ local function picture(count) realTime=realTime+1 runs=0 local last for i=1,count do local before=runs tick() last=runs>before end return runs,last end
+ for _,count in ipairs({1,2}) do for i=1,4 do local n,last=picture(count) check(n==count and last,'a game that keeps up collected '..n..' times in '..count..' ticks') end end
+ for _,count in ipairs({6,60}) do
+  picture(count) picture(count)
+  for i=1,3 do local n,last=picture(count) check(n==2 and last,'a picture of '..count..' ticks collected '..n..' times') end
+ end
+ -- Pictures of uneven length: the last tick of each has the newest scene, or one tick after it does.
+ picture(6) picture(6)
+ for i=1,12 do local count=i%2==0 and 6 or 3 local n,last=picture(count) check(i<2 or last,'an uneven picture ('..count..' ticks) kept an older scene') end
+ for i=1,12 do local count=5+i%2 local n,last=picture(count) check(i<2 or last and n<=3,'a picture of '..count..' ticks collected '..n..' times') end
+ -- Fast again after a long one: at most two pictures with the scene before.
+ for i=1,3 do picture(60) end local late=0 for i=1,5 do local _,last=picture(1) if not last then late=late+1 end end check(late<=2,late..' pictures without a new scene after a long one')
+ -- A clock that never stands still (a dedicated server): every tick.
+ held=false runs=0 for i=1,40 do tick() end check(runs==40,'a dedicated server collected '..runs..' times in 40 ticks')
 else
  error('unknown scenario '..tostring(scenario))
 end

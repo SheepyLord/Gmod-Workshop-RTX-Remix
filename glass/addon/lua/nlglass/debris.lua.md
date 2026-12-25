@@ -4,7 +4,8 @@ Client module included by G1-A's client initializer. Defines `NLGlassDebris` wit
 
 - `Spawn(frame, pieces)`: frame origin/angles/material/optional color, convex CCW pane-local
   polygons, thickness, world velocity and spin (degrees/s); newest fragments within budget survive.
-- `Prepare()`: starts background map preparation ahead of the first break. Pieces arriving during
+- `Prepare()`: starts background map preparation ahead of the first break, makes the drifts' shapes and, when the package's
+  sound add-on is there, has it read the glass clips. Pieces arriving during
   preparation or a worker step stay drawn at their last known pose, bounded by the player budget.
 - `Impulse(origin, radius, speed)`: radial velocity kick; wakes and unbatches affected pieces.
 - `Ray(from, to, damage)`: validated server pellet trace; queues at most 32 for 0.5 s and applies
@@ -14,7 +15,7 @@ Client module included by G1-A's client initializer. Defines `NLGlassDebris` wit
   at most eight/frame, only with native interaction available and the local setting enabled.
 - `Clear`, `Count`, `Backend` (`jolt`, `vphysics`, `none`); cleanup keeps the imported map.
 - `Stats`: reused QA counts and native statistics. Adds `worker_busy`, `pose_updates` and
-  `rebuild_vertices`, `rebuild_ms`, `upload_ms`, `rebuild_pool_vertices` and `retiring_meshes`
+  `rebuild_vertices`, `rebuild_ms`, `upload_ms`, `retiring_meshes`, `waiting`, `crumbs` and `carpets`
   (copy values if retaining a sample). Upload timing measures the engine call on the client.
   `rebuild_peak_ms`/`upload_peak_ms` retain the worst frame/call until `Clear`.
 - `Shutdown`: releases all resources; also called before re-inclusion.
@@ -51,6 +52,12 @@ and `culled_pieces` its running skipped-piece count. `think_samples`/`draw_sampl
 Timings cover only the manager hooks (including its rebuild/upload work), not fracture/network
 handlers or GPU time; `Spawn` outside Think is not included. Counters use reused numeric rings.
 
+**What is a body, and when** (2026-12-24). `Spawn` hands the smallest pieces to [`debris_crumbs.lua`](debris_crumbs.lua.md).
+A piece may carry `delay` (seconds it still holds: it waits in `waiting`, drawn by the preview, and counts against the
+budget), `field` and `drawn` (how it is bent and how thick it looks), `craze` and `brittle` (a clump of tempered glass: when
+its fall ends it becomes dice, at most sixteen clumps a tick). At most 24 bodies, 8,192 vertices or 0.9 ms are built a frame.
+Settled pieces are counted on squares of 32 units, so that a foot can ask whether it stands on glass.
+
 R7-C adds archived per-player `rtx_glass_debris_interact` (default 1). Native capability detection
 lets older modules retain G1 behaviour. At idle worker boundaries, the setting enables/disables
 mirrors/contact damage, drains bounded ray/damage queues and captures Source through `debris_scene`.
@@ -77,7 +84,7 @@ R8-G always enables map/piece collision and reads the archived Source collision 
 
 R8-G Ray(from,to,damage,radius=0) shares the 32-entry/0.5-second/eight-casts-per-frame queue for bullets and melee. Radius 1-16 uses optional native Melee, with a 256-unit range cap; old modules fall back to a line kick. Idle boundaries renew actual local interest, including fully sleeping scenes. Splits add cause bit 16 (melee).
 
-R8-G replaces synchronous receipt with a FIFO construction queue. Receipt plans numeric descriptors only; Think creates at most 12 meshes/bodies and 8192 vertices per frame, yielding after 0.75 ms (a single geometry/upload/cook cannot be preempted). Never enters an in-flight world. Pending descriptors share the configured fragment budget with live glass; oldest-first eviction counts every original fragment inside a rigid group, so grouping cannot multiply the geometry budget. Group eviction may underfill by at most seven fragments. Count includes planned bodies; Stats.live counts built bodies, fragments counts their retained original fragments, creation_pending/creation_fragments describe the queue. created_last/creation_ms/creation_peak_ms/creation_peak_pending and grouped_fragments expose work and pressure.
+R8-G replaces synchronous receipt with a FIFO construction queue. Receipt plans numeric descriptors only; Think creates at most 24 meshes/bodies and 8192 vertices per frame, yielding after 0.9 ms (a single geometry/upload/cook cannot be preempted). Never enters an in-flight world. Pending descriptors share the configured fragment budget with live glass; oldest-first eviction counts every original fragment inside a rigid group, so grouping cannot multiply the geometry budget. Group eviction may underfill by at most seven fragments. Count includes planned bodies; Stats.live counts built bodies, fragments counts their retained original fragments, creation_pending/creation_fragments describe the queue. created_last/creation_ms/creation_peak_ms/creation_peak_pending and grouped_fragments expose work and pressure.
 
 A decaying demand counter (256 fragments/s, threshold 192) or >256 moving bodies permits distant detail grouping when SpawnGroup is available. debris_detail.lua keeps every original polygon/hull and protects bounds within 256 units of the eye. Groups share one mesh/rigid transform, at most eight fragments/512 hull points in a 32-unit cell; large fragments remain separate. Groups move on further hits instead of splitting. Fine pieces retain R7 fracture. No authoritative pane density/outline/hole changes, and no forced sleeps or solver changes.
 
@@ -89,16 +96,21 @@ collision setting wakes them in the same tick. The draw hook then only notes whe
 
 Near-detail protection uses the last actual render-camera snapshot, falling back to EyePos before one is available. A third-person/scripted camera near glass therefore retains individual pieces even when the player eye is farther away.
 
-Budget receipt also retires erased individual meshes instead of synchronously releasing hundreds of GPU objects. Think drains at most 16/frame through debris_draw.lua; Stats adds retired_individual/released_individual. Cleanup joins/frees everything as before. Native removals remain immediate/at the worker boundary so invisible old collision bodies cannot intercept later hits.
+Budget receipt also retires erased individual meshes instead of synchronously releasing hundreds of GPU objects. Think drains at most 24/frame through debris_draw.lua; Stats adds retired_individual/released_individual. Cleanup joins/frees everything as before. Native removals remain immediate/at the worker boundary so invisible old collision bodies cannot intercept later hits.
 
 
-R9-G: pending descriptors draw immediately through debris_detail.lua Preview; physics remains capped at
-12 creations/8192 vertices per frame with a 0.75-ms soft allowance. Construction prioritizes impact
+R9-G: pending descriptors draw immediately through debris_detail.lua Preview. Construction prioritizes impact
 then camera distance. Preview face meshes share ballistic transforms in chunks of at most 24 rows;
 bodies begin at the same pose, with age capped at 0.5 s during import. The new module's one-unit
 follow-up floor is independent of initial pane spacing. A split replaces at most six children per
 frame; older modules keep binary splitting. Count original fragments, preserve original expiry and
 evict other oldest fragments to make room. New diagnostics: preview_draws/uploads and sounds_received/
-played/culled/limited. debris_draw.lua Audio events drain only at idle worker boundaries. Diagnostics(maximum)
+played/culled/limited. Native sound events (sounds.lua) drain only at idle worker boundaries. Diagnostics(maximum)
 reads at most 256 native motion rows for QA, returning nil/reason while busy/unavailable. Cleanup
 also cancels previews and sound rate state. No gameplay state is sent back to Source.
+
+**Grains and sheets** (ADR 0568). Where the native world has them ([`debris_grains.lua`](debris_grains.lua.md)), the smallest pieces, the splinters each shard sheds
+and every die are grains: they give way to whatever moves among them and no tick of the lifetime, of a drift or of a carpet is spent here. `Sheet(record,
+impact)` hands a pane of tempered glass over that comes down: where it stands, what struck it, how thick, which tint, how many dice, and how much larger they are (the glass of a large front is thick); it
+is taken between two steps. Answers for how many seconds the pane is still to be drawn, or nothing when it has to be done here (no such module or renderer, crumbs or
+the budget switched off). `Stats` adds `grains`, `grains_why` and the native world's own numbers.

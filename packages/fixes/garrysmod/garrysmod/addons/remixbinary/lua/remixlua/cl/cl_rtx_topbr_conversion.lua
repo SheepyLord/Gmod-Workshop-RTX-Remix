@@ -1502,7 +1502,9 @@ concommand.Add("rtx_topbr_game_editor", function()
     P.Frame = frame
     frame:SetTitle(L("Imported game PBR")) frame:MakePopup()
     local scroll = vgui.Create("DScrollPanel", frame) scroll:Dock(FILL)
-    local panel = vgui.Create("DForm", scroll) panel:SetName(L("Imported game PBR")) panel:Dock(TOP) P.Build(panel)
+    local panel = vgui.Create("DForm", scroll) panel:SetName(L("Imported game PBR")) panel:Dock(TOP)
+    if NATIVELOADER_I18N then NATIVELOADER_I18N.PreparePanel(panel) end
+    P.Build(panel)
 end)
 
 end

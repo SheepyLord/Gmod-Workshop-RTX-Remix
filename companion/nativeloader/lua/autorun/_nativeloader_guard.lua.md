@@ -437,3 +437,5 @@ still reaches the engine and clears the corresponding refusal without looking up
 results directly on the Lua stack. If a pop closes the last action in its own callback's undo log,
 the next push in that callback can reuse its record. A virtual push, a push owned by another
 callback or one followed by other logged work keeps the original cleanup and restoration rules.
+
+The Model Hotloader server controller is listed separately in the package file inventory.

@@ -51,6 +51,116 @@ class ActiveTests(unittest.TestCase):
     def test_exclusive_physics_gun_press(self):
         self.run_lua('exclusive_gun_press')
 
+    def test_a_characters_own_muscles_reach_and_move_nothing_from_nowhere(self):
+        # Where the engine has no word (carried, lying, dying) a character moves by muscles of its own: what a limb
+        # gets the trunk gives, so in the air all of it together goes nowhere.
+        self.run_lua('muscles')
+
+    def test_carried_it_is_frightened_struggles_rests_and_tires(self):
+        self.run_lua('carried_struggle')
+
+    def test_the_life_layer_has_the_face_while_it_owns_her(self):
+        # Two writers on one face is what no face survives: not one morph, eye or living finger is written while
+        # mmdhl.life owns a character, and what was written is given back.
+        self.run_lua('life_layer')
+
+    def test_an_arm_inside_the_body_meets_it_again_once_it_is_out(self):
+        self.run_lua('arms_inside')
+
+    def test_an_npc_whose_body_the_module_refuses_is_back(self):
+        self.run_lua('refused')
+
+    def test_an_npcs_body_model_is_made_in_the_background(self):
+        self.run_lua('npc_fit')
+
+    def test_nobody_hangs_from_a_hold_that_is_gone(self):
+        self.run_lua('loosed')
+
+    def test_the_ground_under_a_body_is_taken_in_shares(self):
+        self.run_lua('ground_shares')
+
+    def test_what_one_sees_never_jumps_on_any_way_out_of_a_body(self):
+        self.run_lua('ways_out')
+
+    def test_a_hostile_character_wants_the_player_all_the_while(self):
+        self.run_lua('hostile_will')
+
+    def test_whoever_stands_on_one_that_lives_is_thrown_off(self):
+        self.run_lua('stood_on')
+
+    def test_what_one_does_on_the_ground_that_wants_something(self):
+        self.run_lua('on_the_ground')
+
+    def test_the_fall_of_one_that_is_killed(self):
+        self.run_lua('last_steps')
+
+    def test_what_the_second_review_found(self):
+        self.run_lua('reviewed')
+
+    def test_a_runner_that_is_hit_goes_on_where_one_sees_it(self):
+        self.run_lua('glide')
+
+    def test_in_the_water_and_without_air(self):
+        self.run_lua('under_water')
+
+    def test_the_arm_a_body_hangs_by_does_not_whirl(self):
+        self.run_lua('grip_chain')
+
+    def test_one_that_stood_calm_is_not_turned_round_when_it_is_itself_again(self):
+        self.run_lua('calm_again')
+
+    def test_one_killed_in_the_beam_hangs_from_it_while_its_strength_goes(self):
+        self.run_lua('dies_in_the_beam')
+
+    def test_a_gun_is_pointed_at_its_mark_at_any_tick_rate(self):
+        self.run_lua('aim_mended')
+
+    def test_another_add_ons_mistake_does_not_strand_a_character(self):
+        self.run_lua('strangers')
+
+    def test_a_get_up_does_not_begin_with_a_hop(self):
+        self.run_lua('rise_soft')
+
+    def test_a_leg_that_lies_has_the_strength_for_a_drawn_up_knee(self):
+        self.run_lua('lying_strength')
+
+    def test_the_neck_of_a_body_that_hangs_bears_its_head(self):
+        self.run_lua('neck_bears')
+
+    def test_a_joint_turns_as_the_games_does_and_an_elbow_is_a_hinge(self):
+        self.run_lua('joint_order')
+
+    def test_a_library_characters_spawn_has_the_wide_shoulders(self):
+        self.run_lua('spawn_shoulders')
+        # server.lua asks anatomy.lua's SpawnPhysics: active_body.lua's word on it only counts when it loads after it.
+        autorun = (ADDON / 'lua/autorun/mmdhl.lua').read_text(encoding='utf-8')
+        self.assertLess(autorun.index("include('mmdhl/anatomy.lua')"), autorun.index("include('mmdhl/active.lua')"))
+        self.assertIn('options.physicsOverrides=mmdhl.anatomy.SpawnPhysics(options)', (LUA / 'server.lua').read_text(encoding='utf-8'))
+
+    def test_a_stagger_does_not_run_on(self):
+        self.run_lua('stagger')
+
+    def test_a_get_up_begins_from_how_it_lies(self):
+        self.run_lua('smooth_rise')
+
+    def test_its_arms_do_not_turn_it(self):
+        self.run_lua('arms_balance')
+
+    def test_a_thing_on_the_head_and_legs_that_give(self):
+        self.run_lua('struck_from_above')
+
+    def test_no_arm_pose_lies_at_the_end_of_its_range(self):
+        self.run_lua('arm_poses')
+
+    def test_dying_its_legs_bear_less_and_less(self):
+        self.run_lua('dying_muscles')
+
+    def test_a_hits_jolt_gestures_the_end_of_a_reaction_and_what_it_tells(self):
+        self.run_lua('acts')
+
+    def test_its_own_pace_steps_shoulders_and_the_way_back(self):
+        self.run_lua('own_pace_model')
+
     def test_small_ground_movements_leave_the_trunk_to_physics(self):
         self.run_lua('small_floor_writhe')
 
@@ -103,6 +213,28 @@ class ActiveTests(unittest.TestCase):
 
     def test_off_nothing_runs_and_the_module_is_not_loaded(self):
         self.run_lua('off_is_inert')
+
+    def test_on_by_default_it_sleeps_until_somebody_is_there(self):
+        # ADR 0578: on for everybody. Without a character nothing is loaded and two hooks wait; the module comes in the
+        # frames after the first one's spawn, not at the first hit; without the module, or with one that refuses, everybody
+        # falls and dies as the game has it.
+        self.run_lua('on_by_default')
+
+    def test_what_the_review_of_on_by_default_found(self):
+        self.run_lua('default_review')
+
+    def test_the_page_says_whether_the_engine_runs(self):
+        self.run_lua('page_status')
+
+    def test_no_part_of_anybody_goes_past_all_reason(self):
+        # The game removes an entity one of whose parts spins or flies past its limits, and with it a character.
+        self.run_lua('past_reason')
+
+    def test_the_gun_and_the_tools_of_every_day(self):
+        self.run_lua('everyday')
+
+    def test_the_shapes_of_one_who_only_stands_about_rest(self):
+        self.run_lua('shapes_rest')
 
     def test_the_switch_with_and_without_the_module(self):
         self.run_lua('switch')
@@ -303,11 +435,11 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 70)
-        active = (LUA / 'active.lua').read_text(encoding='utf-8')
-        # The server's files: active.lua and the two it shares the module with (as K.N).
+        self.assertEqual(len(exported), 72)
+        active = (LUA / 'sv_active.lua').read_text(encoding='utf-8')
+        # The server's files: sv_active.lua and those it shares the module with (as K.N).
         called = set()
-        for name in ('active.lua', 'active_world.lua', 'active_weapon.lua', 'active_drive.lua'):
+        for name in ('sv_active.lua', 'active_world.lua', 'active_weapon.lua', 'active_drive.lua', 'active_muscles.lua'):
             source = (LUA / name).read_text(encoding='utf-8')
             found = set(re.findall(r'\bN\.(\w+)\(', source))
             self.assertTrue(found, name)
@@ -441,7 +573,7 @@ class ActivePiecesTests(unittest.TestCase):
         start = player.index('local function start_playback_on_entity(')
         self.assertLess(start, player.index(call))
         self.assertLess(player.index(call), player.index('force_reference_pose(playbackEnt)', start))
-        active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        active = (LUA / 'sv_active.lua').read_text(encoding='utf-8')
         for words in ("function M.HandBack(npc,why)", "MMDVMDNPC.Playbacks[npc]", "npc:GetNW2Bool('MMDVMDNPCDancing',false)",
                       "rag:SetNW2Entity('MMDHLFormerActor',NULL)",
                       # A dancer has the Animation Player's own colliders: HandBack takes the Hotloader's shapes off it.
@@ -464,20 +596,31 @@ class ActivePiecesTests(unittest.TestCase):
 
     def test_the_addon_loads_the_new_files_in_order(self):
         autorun = (ADDON / 'lua/autorun/mmdhl.lua').read_text(encoding='utf-8')
-        for name in ('active_model', 'active', 'active_ui', 'active_hands'):
+        for name in ('active_model', 'active', 'active_ui', 'active_hands', 'active_glide'):
             self.assertIn(f"AddCSLuaFile('mmdhl/{name}.lua')", autorun)
         # The body shapes, the world and the weapons are the server's alone: never sent to a client, read by active.lua
         # past its client part. The fingers are each client's: read in its client part, never by the server.
-        for name in ('active_body', 'active_world', 'active_weapon'):
+        for name in ('active_body', 'active_world', 'active_weapon', 'active_moves', 'active_muscles', 'active_acts', 'active_ways', 'active_will', 'active_burden', 'active_ground', 'active_drown'):
             self.assertNotIn(name, autorun)
-        active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        active = (LUA / 'sv_active.lua').read_text(encoding='utf-8')
+        shared = (LUA / 'active.lua').read_text(encoding='utf-8')
+        self.assertNotIn("AddCSLuaFile('mmdhl/sv_active.lua')", shared + autorun)
+        self.assertIn("include('mmdhl/sv_active.lua')", shared)
+        self.assertNotIn('N.Switches(', shared)
+        self.assertIn('if not (M and SERVER) then return end', active)
+        active = shared + active
         self.assertIn("AddCSLuaFile('mmdhl/active_face.lua')", active)
         server = active.index('-- The server ---')
         self.assertLess(active.index("include('mmdhl/active_hands.lua')"), server)
         self.assertLess(server, active.index("include('mmdhl/active_world.lua')"))
         self.assertLess(active.index("include('mmdhl/active_world.lua')"), active.index("include('mmdhl/active_weapon.lua')"))
+        # A character's own muscles: the arithmetic first, then what moves it, then what it does over the engine's word.
+        order = [active.index(f"include('mmdhl/{name}.lua')") for name in ('active_drive', 'active_moves', 'active_muscles', 'active_acts')]
+        self.assertEqual(order, sorted(order))
         for name, guard in (('active_world', 'if not (M and SERVER) then return end'), ('active_weapon', 'if not (M and SERVER) then return end'),
-                            ('active_hands', 'if not (M and CLIENT) then return end')):
+                            ('active_muscles', 'if not (M and SERVER) then return end'), ('active_acts', 'if not (M and SERVER) then return end'),
+                            ('active_ways', 'if not (M and SERVER) then return end'), ('active_will', 'if not (M and SERVER) then return end'),
+                            ('active_burden', 'if not (M and SERVER) then return end'), ('active_ground', 'if not (M and SERVER) then return end'), ('active_drown', 'if not (M and SERVER) then return end'), ('active_hands', 'if not (M and CLIENT) then return end')):
             self.assertIn('local M=mmdhl.active ' + guard, (LUA / f'{name}.lua').read_text(encoding='utf-8'), name)
         # While the switch is off no finger is moved: the frame hook is the switch's.
         hands = (LUA / 'active_hands.lua').read_text(encoding='utf-8')
@@ -492,7 +635,9 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertEqual(body.count('scripted_ents.Register('), 1)
         self.assertLess(body.index('function B.Register()'), body.index('scripted_ents.Register('))
         self.assertEqual(active.count('B.Register()'), 1)
-        self.assertLess(active.index('function M.SetActive(on)', active.index('-- The switch')), active.index('B.Register()'))
+        # (Registered when it wakes: with the first character, not when the switch is on. ADR 0578.)
+        self.assertLess(active.index('function K.wake()'), active.index('B.Register()'))
+        self.assertLess(active.index('B.Register()'), active.index('function M.SetActive(on)', active.index('-- The switch')))
         self.assertLess(autorun.index("include('mmdhl/anatomy.lua')"), autorun.index("include('mmdhl/active.lua')"))
         self.assertIn("if CLIENT then include('mmdhl/active_ui.lua') end", autorun)
         ui = (LUA / 'ui.lua').read_text(encoding='utf-8')
@@ -504,11 +649,12 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 63)
-        self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
+        self.assertEqual(len(made), 66)
+        self.assertIn("CreateConVar('mmdhl_active_ragdoll','1'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
-        for name in ('active', 'active_body', 'active_drive', 'active_eeer', 'active_face', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
+        for name in ('active', 'sv_active', 'active_body', 'active_drive', 'active_eeer', 'active_face', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world',
+                     'active_moves', 'active_muscles', 'active_acts'):
             self.assertIn(f'\nlua/mmdhl/{name}.lua\n', guard)
 
 

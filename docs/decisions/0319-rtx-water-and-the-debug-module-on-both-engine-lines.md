@@ -1,6 +1,6 @@
 # 0319. RTX Water and the debug module on both engine lines
 
-**Status** Accepted, 2026-12-02. After the first port the user wrote, “Not ported: RTX Water's native core and the debug module stay off on the default/dev engine; Water draws its Lua meshes there. Also delegate CodeX to port it.” This is package work under the same day's instruction, “With Codex, please built all items recorded in the loader-next-designs.md”. Supersedes decision 7 of [ADR 0309](0309-the-packages-native-modules-on-both-engine-lines.md) (Water and the debug module off on the default, prerelease and dev branches' engine until ported).
+**Status** Accepted, 2026-12-02. Decision 3, "Each append validates the live list before taking any jobs", is amended by [ADR 0543](0543-rtx-waters-core-the-same-waves-for-less.md) (2026-12-24). After the first port the user wrote, “Not ported: RTX Water's native core and the debug module stay off on the default/dev engine; Water draws its Lua meshes there. Also delegate CodeX to port it.” This is package work under the same day's instruction, “With Codex, please built all items recorded in the loader-next-designs.md”. Supersedes decision 7 of [ADR 0309](0309-the-packages-native-modules-on-both-engine-lines.md) (Water and the debug module off on the default, prerelease and dev branches' engine until ported).
 
 ## Context
 

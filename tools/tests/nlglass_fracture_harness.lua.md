@@ -11,7 +11,10 @@ Second-pass `density` covers centre/corner hits on 96x64, 256x128 and 128x256 pa
 and pre-damaged counts at default spacing. The regression fails on ad3ed46. The coarsen/timing
 probes now use the kind's lower active topology cap; 512 remains the snapshot wire ceiling.
 
-Fix-pass modes `cap_local`, `weak`, `incremental`, `tempered_spider`, `tiny_edges`, `border` fail
+`teeth` (2026-12-24): of a whole annealed break some shards that sit in the frame stay for a while or for good, never of a pane
+that still stands. `tempered` checks the clumps and their moments. Cracks are those one sees (`shape.lua`).
+
+Fix-pass modes `cap_local`, `weak`, `incremental`, `tiny_edges`, `border` fail
 against the original 3096b2e modules. `coarsen` drives 100 separated impacts to the 512-cell cap;
 `hole_coarsen` proves complete-group coarsening cannot refill an existing opening. `tiny_edges`
 also checks generated edges over 180 seeds. `timings` prepares a near-cap pane and reports 80

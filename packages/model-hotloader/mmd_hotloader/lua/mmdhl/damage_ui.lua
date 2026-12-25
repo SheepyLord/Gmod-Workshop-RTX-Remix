@@ -87,7 +87,7 @@ local function rows(ui)
  ui.text(L'damage.parts.help')
  slider(ui,'mmdhl_damage_holes',L'damage.holes',8,512,L'damage.holes.tooltip')
  choice(ui,'mmdhl_damage_resolution',L'damage.resolution',L'damage.resolution.tooltip',
-  {{L'damage.resolution.512',512},{L'damage.resolution.1024',1024}})
+  {{L'damage.resolution.auto',0},{L'damage.resolution.512',512},{L'damage.resolution.1024',1024},{L'damage.resolution.2048',2048}})
  ui.action(L'damage.clear_all',function() D.ClearAll() end)
  ui.text(L'damage.clear_all.help')
  ui.action(L'damage.restore',restore)

@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 15:08:43 -0700
+Subject: [PATCH] The wet shore fades into dry sand again
+
+With the look that clothes have when they are wet, the edge of a lake was a dark
+stripe with a hard outline, like a shadow. It is damp first and wet with a film
+of water only where the waves come every time, and wet sand and stone keep a
+good half of their brightness, as they do outside.
+---
+ .../opaque_surface_material_interaction.slangh               | 5 +++--
+ src/dxvk/shaders/rtx/pass/water/water_shore.slangh           | 4 +++-
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index ecfbbd435..ecd789ab8 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -1137,8 +1137,9 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     const float shore = waterEvalShore(surfaceInteraction.position, surfaceInteraction.geometryNormal);
+     if (shore > 0.0f)
+     {
+-      // Rough things soak, and smooth ones only get the film. No water stands on them.
+-      const float porous = saturate((roughness - 0.35f) / 0.4f) * (1.0f - metallic);
++      // Rough things soak, and smooth ones only get the film. No water stands on them. Fully porous is cloth, through which the dark behind it
++      // shows; wet sand and stone keep a good half of their brightness.
++      const float porous = 0.5f * saturate((roughness - 0.35f) / 0.4f) * (1.0f - metallic);
+       wetApply(shore, porous, 0.0f, vec3(0.0f), metallic, surfaceInteraction.geometryNormal, albedo, normal, roughness);
+     }
+   }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+index fb6571559..113e0cba6 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+@@ -53,7 +53,9 @@ float waterEvalShore(vec3 position, vec3 normal)
+   const float uneven = 0.65f * waterFoamNoise(along / 13.0f) + 0.35f * waterFoamNoise(along / 3.7f + 7.0f);
+   const float line = reach * (0.45f + 1.1f * uneven);
+ 
+-  return (1.0f - smoothstep(0.55f * line, line, above)) * saturate(1.0f + above / 1.5f) * isShore;
++  // On the scale of wetApply, which has a thing soaked from 0.62 on: damp from the line down, soaked at 0.55 of it, and with a film of water
++  // on top below that. Its own curve makes this soft, so no other one belongs here.
++  return saturate(0.62f * (line - above) / (0.45f * line)) * saturate(1.0f + above / 1.5f) * isShore;
+ }
+ 
+ #endif
+-- 
+2.56.0.windows.1
+

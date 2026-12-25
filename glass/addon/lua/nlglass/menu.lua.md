@@ -6,6 +6,9 @@ Defaults restores `rtx_glass_debris_interact=1`, independently of administrator 
 Player break speed reads/resets to the shared 250-unit/s default. A translated help line explains
 that walking stays below that default threshold; its six catalogs and generated Lua are updated.
 
+2026-12-24: the kinds of map windows (automatic, annealed, tempered, wired) with a line that explains automatic, blasts that
+break windows farther away, shard size, and crumbs and glitter; 21 controls for an administrator of a listen server.
+
 The debris budget slider caps at 8,192, matching the debris manager's convar/native limit.
 
 Translated glass settings page and glass_open_panel command.

@@ -780,17 +780,33 @@ function PANEL:BuildPhysicsPage()
  local bar=page:Add('DPanel') bar:Dock(TOP) bar:SetTall(s(34)) bar:SetPaintBackground(false) bar:DockMargin(0,0,0,s(6))
  page.Subtabs={}
  local subs={{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}
+ -- Life and feelings (life_ui.lua, ADR 0531).
+ if mmdhl.BuildLifeSettings then subs[#subs+1]={'life',L'physics.subtab.life'} end
  if mmdhl.BuildActiveSettings then subs[#subs+1]={'active',L'physics.subtab.active'} end
- -- Bullet holes (damage_ui.lua, GitHub issue 41; experimental, off by default).
+ -- Bullet holes (damage_ui.lua, GitHub issue 41).
  if mmdhl.BuildDamageSettings then subs[#subs+1]={'damage',L'physics.subtab.damage'} end
  -- The experimental fingers (anatomy_ui.lua, ADR 0436): a sub-tab shown only while mmdhl_experimental_fingers is 1 or
  -- one of its settings is on.
  local experimental=mmdhl.BuildExperimentalFingerSettings and mmdhl.ExperimentalFingersShown
  if experimental then subs[#subs+1]={'fingers',L'physics.subtab.fingers'} end
- for _,sub in ipairs(subs) do
+ local tabs={}
+ for i,sub in ipairs(subs) do
   local b=button(bar,sub[2],function() self:ShowPhysicsSub(sub[1]) end,s(32),f.Body,'tab')
-  surface.SetFont(f.Body) b:SetWide(surface.GetTextSize(sub[2])+s(36)) b:Dock(LEFT) b:DockMargin(0,0,s(6),0)
-  page.Subtabs[sub[1]]=b
+  b:Dock(LEFT) b:DockMargin(0,0,s(6),0)
+  page.Subtabs[sub[1]]=b tabs[i]=b
+ end
+ -- The tabs take the width of their words; where that is more than there is, closer together, then in the small font, then shrunk.
+ bar.PerformLayout=function(_,w)
+  for try,look in ipairs({{f.Body,36},{f.Body,22},{f.Small,22}}) do
+   local total,widths=0,{}
+   surface.SetFont(look[1])
+   for i,b in ipairs(tabs) do widths[i]=b:IsVisible() and surface.GetTextSize(b:GetText())+s(look[2]) or 0 total=total+widths[i]+(b:IsVisible() and s(6) or 0) end
+   if total<=w or try==3 then
+    local k=math.min(1,w/math.max(total,1))
+    for i,b in ipairs(tabs) do b.BaseFont=look[1] if b:IsVisible() then b:SetWide(math.floor(widths[i]*k)) end end
+    break
+   end
+  end
  end
  if experimental then
   page.Subtabs.fingers:SetVisible(mmdhl.ExperimentalFingersShown())
@@ -814,12 +830,14 @@ function PANEL:ShowPhysicsSub(id)
  if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
  if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
  if id=='active' and not IsValid(page.Active) and mmdhl.BuildActiveSettings then page.Active=mmdhl.BuildActiveSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Active) end
+ if id=='life' and not IsValid(page.Life) and mmdhl.BuildLifeSettings then page.Life=mmdhl.BuildLifeSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Life) end
  if id=='damage' and not IsValid(page.Damage) and mmdhl.BuildDamageSettings then page.Damage=mmdhl.BuildDamageSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Damage) end
  if id=='fingers' and not IsValid(page.Fingers) and mmdhl.BuildExperimentalFingerSettings then page.Fingers=mmdhl.BuildExperimentalFingerSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Fingers) end
  for k,b in pairs(page.Subtabs) do b.Selected=k==id end
  if IsValid(page.Secondary) then page.Secondary:SetVisible(id=='secondary') end
  if IsValid(page.Ragdoll) then page.Ragdoll:SetVisible(id=='ragdoll') end
  if IsValid(page.Active) then page.Active:SetVisible(id=='active') end
+ if IsValid(page.Life) then page.Life:SetVisible(id=='life') end
  if IsValid(page.Damage) then page.Damage:SetVisible(id=='damage') end
  if IsValid(page.Fingers) then page.Fingers:SetVisible(id=='fingers') end
  page:InvalidateLayout(true)
@@ -1313,6 +1331,11 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
   if mmdhl.BuildAnatomySettingsForm then
    local ragdoll=vgui.Create('DForm',panel) ragdoll:SetName(L'physics.subtab.ragdoll') panel:AddItem(ragdoll)
    mmdhl.BuildAnatomySettingsForm(ragdoll)
+  end
+  -- Life and feelings, the library sub-tab's rows (life_ui.lua).
+  if mmdhl.BuildLifeSettingsForm then
+   local life=vgui.Create('DForm',panel) life:SetName(L'physics.subtab.life') life:SetExpanded(false) panel:AddItem(life)
+   mmdhl.BuildLifeSettingsForm(life)
   end
   -- The experimental fingers (anatomy_ui.lua, ADR 0436), shown as on the library's tab. A hidden panel does not think,
   -- so the page's own Think shows and hides the section (with the row DForm:AddItem wraps it in).

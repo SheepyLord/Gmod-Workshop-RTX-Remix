@@ -17,7 +17,8 @@ local function permitted(ent,owner)
     return not ent.CPPICanTool or ent:CPPICanTool(owner,"procedural_glass_tool")
 end
 local function properties(tool,outline,thickness)
-    local def=NLGlass.Server.Definition(outline,thickness,tool:GetClientInfo("kind")=="tempered" and "tempered" or "annealed",
+    local kind=tool:GetClientInfo("kind")
+    local def=NLGlass.Server.Definition(outline,thickness,NLGlass.Config.Kinds[kind] and kind or "annealed",
         math.Clamp(tool:GetClientNumber("strength",1),0.1,10))
     return NLGlass.Geometry.ValidDefinition(def)
 end
@@ -79,7 +80,7 @@ function TOOL.BuildCPanel(panel)
     panel:Help(L("Right: create a pane at the surface"))
     panel:Help(L("Props become a flat convex envelope; complex shapes are simplified."))
     local box=panel:ComboBox(L("Glass kind"),"procedural_glass_tool_kind")
-    box:AddChoice(L("Annealed glass"),"annealed") box:AddChoice(L("Tempered glass"),"tempered")
+    box:AddChoice(L("Annealed glass"),"annealed") box:AddChoice(L("Tempered glass"),"tempered") box:AddChoice(L("Wired glass"),"wired")
     box.OnSelect=function(_,_,_,value) RunConsoleCommand("procedural_glass_tool_kind",value) end
     for _,s in ipairs({{L("Width"),"width",8,1024,0},{L("Height"),"height",8,1024,0},{L("Thickness"),"thickness",0.25,16,2},{L("Glass strength"),"strength",0.1,10,2}}) do
         panel:Help(s[1]) panel:NumSlider("","procedural_glass_tool_"..s[2],s[3],s[4],s[5])

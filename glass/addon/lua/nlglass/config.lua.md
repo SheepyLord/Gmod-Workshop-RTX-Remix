@@ -1,26 +1,13 @@
 # config.lua
 
-R7-C adds per-player `rtx_glass_debris_interact=1` to the debris reset list; its convar is created
-only by the client manager and never enters the server/admin settings message.
+The server's settings of glass, in both realms: names, defaults, ranges (`Settings`), which words a setting of several
+choices may hold (`Choices`), and the client settings that Reset to Defaults puts back (`Debris`). Creates the replicated,
+archived convars, so that a remote client reads the server's values; creates `rtx_glass_debris_collide_with` on the client.
 
-The player/body contact-speed default is 250 units/s, between default walking (200) and running
-(400). Existing archived values are respected, except the two that Glass-Rewrite-Remix archived
-under the same names with other meanings (contact speed, velocity transfer): `server.lua` resets
-them once. Menu/server Reset to Defaults uses this same table.
+`Number(name, default)` and `Kind(name)` read them; a word nobody knows counts as the default. The place in `Settings` is the
+number an administrator's change travels under. `rtx_glass_windows` and `rtx_glass_shard_size` are new names since
+2026-12-24 (ADR 0551), because what they mean changed; [`server.lua`](server.lua.md) takes a chosen kind over. All settings:
+[glass/README.md](../../../README.md#settings).
 
-Creates the same replicated gameplay convars in both realms, so a remote client can receive and
-read the server's values. These remain server/admin settings; debris controls belong to G1-B.
-
-Shared glass setting names, defaults and bounds.
-
-Included by the bootstrap in both realms. Creates eight archived replicated gameplay convars in
-each realm; returns Settings, Debris and read helpers. G1-B owns creation of the three client debris
-convars. No direct file writes or debris calls.
-
-This is a runtime Lua module, not a process: it has no exit code. Engine/load errors propagate to the caller. See the glass README for the full setting and frame contract.
-
-R8-G adds client collision-mask default 3 to local Reset to Defaults. The mask is created client-side so the menu also works with an older optional debris manager.
-
-
-R9-G adds rtx_glass_debris_sounds=1 to local reset defaults; the client debris_sound.lua helper
-creates its archived convar. No replicated gameplay setting or existing archived value changes.
+`Hook(event, name, f)` answers a switch: `switch(true)` adds the hook, `switch(false)` takes it away, and asking again for what is so does nothing.
+What glass asks for in every frame, tick or movement hangs on one, so that a map without glass pays nothing.

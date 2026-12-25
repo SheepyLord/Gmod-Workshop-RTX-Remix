@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:44:08 -0700
+Subject: [PATCH] Glass in water is clear again, and what else the second look
+ found
+
+Our glass under water was a blue mirror of the sky. A path counts the faces it meets to know whether it is in glass. In water it already is in
+something: it left the water at the front of a pane and the glass at its back, was bent away both times, and the second face mirrored
+everything. A path in water now goes straight on through a closed body of glass and stays in the water. Each face takes a little light and
+color, so that shards on the ground of a pool are seen; frost and dirt stay seen, too. Behind a map's window of a single sheet, which a path
+enters and never leaves, glass was the same mirror: the path is taken for what it is there, in the air.
+
+Black dots stood in the middle of a lamp and of its mirror image: Ray Reconstruction gives numbers below -1 (after the exposure) for what is
+brighter than the end of its scale, and the tone mappers made black of them. They are bright now. The dark undershoot beside a hard edge never
+goes below -1 and stays dark.
+
+Lamps in mirrors no longer switch on the code for wet things, sprites and closed bodies of glass: a window and a lamp are nearly everywhere.
+The switch asks for closed bodies of glass itself, also where rtx.gmod.glassLight is off.
+---
+ docs/fork-touchpoints.md                      | 12 +++--
+ src/dxvk/rtx_render/rtx_context.cpp           |  9 ++--
+ src/dxvk/rtx_render/rtx_fork_matter.h         |  6 +--
+ .../rtx/algorithm/geometry_resolver.slangh    | 45 +++++++++++++++-
+ .../rtx/algorithm/integrator_indirect.slangh  | 10 +++-
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh | 51 +++++++++++++++++++
+ .../tonemapping_apply_tonemapping.comp.slang  |  7 +++
+ 7 files changed, 127 insertions(+), 13 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 346aa783d..29e8c3bec 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4814,11 +4814,12 @@ images over. `rtx.atmosphere.starMapReadInBackground` (True) turns it off.
+ - **`src/dxvk/dxvk_device.cpp`** — **inline** in `DxvkObjects::onDestroy`: ends that thread.
+ - **`RtxOptions.md`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**.
+ 
+-## One switch for particles' light, glass, lamps in mirrors and wet things
++## One switch for particles' light, glass and wet things
+ 
+ The parts below are in shaders that every pixel runs. `GlassLightArgs::enableMatter` says whether anything of them is about, and because its
+-name begins with `enable` it is compiled in (`rtx_fork_shader_options.h`): a scene without glass, water, see-through particles and wet things
+-runs the shaders it had before. It stays on for half a minute after the last of them (`MatterWatch`, `rtx_fork_matter.h`; `rtx_context.h`).
++name begins with `enable` it is compiled in (`rtx_fork_shader_options.h`): a scene without closed bodies of glass, see-through particles and
++wet things runs the shaders it had before, but for the lamps in mirrors, a small loop in the mirror pass that a window and a lamp are enough
++for. The switch stays on for half a minute after the last of them (`MatterWatch`, `rtx_fork_matter.h`; `rtx_context.h`).
+ 
+ ## What is no number does not spread
+ 
+@@ -4831,6 +4832,8 @@ and can turn whole pictures black. Such a pixel now ends where light and guides
+ - **`integrator_helpers.slangh`** — `sanitizeRadianceHitDistance` now does what its name says: all direct and indirect light goes through it.
+ - **`composite.comp.slang`** — the picture and the hit distance that accumulation, ReSTIR GI and the upscalers get. `storableRadiance` also
+   keeps light within what a picture of half floats can hold: a larger number would be infinite in it.
++- **`tonemapping_apply_tonemapping.comp.slang`** — Ray Reconstruction gives numbers below -1 (after the exposure) for what is brighter than the
++  end of its scale: black dots in the middle of a lamp or its mirror image. They are bright now.
+ - **`virtual_hit_projection.slangh`** — motion vectors. **`geometry_resolver.slangh`** — the normals Ray Reconstruction gets, and the light the
+   first pass hands on.
+ 
+@@ -4891,6 +4894,9 @@ it lost all light on its last way. `rtx.gmod.solidGlass`, `glassLight` and `glas
+   **`integrator_indirect.slangh`** — the count. **`translucent_surface_material.slangh`** — the absorption.
+   **`translucent_surface_material_interaction.slangh`** — the mirror, and normal maps at their own strength: `normalIntensity` is the
+   strength of the water's waves. **`decal_material_interaction.slangh`** — decals.
++- **`resolve.slangh`**, **`geometry_resolver.slangh`**, **`integrator_indirect.slangh`** — such a body in water: the path is in the water already
++  and would leave it at the front of a pane, so it goes straight on through the glass and stays in the water (`resolveSetPathMedium`).
++  Behind a map's window of a single sheet, which a path enters and never leaves, such a body is met from the air.
+ - **`visibility.slangh`** — `traceVisibilityRay` counts the faces of such bodies and multiplies the light after the ray. A shadow ray sees
+   other glass only where its caller asks for it, as before; in a frame with such bodies it stops at other glass and water, too, and goes on.
+ 
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index 671108dfa..f60f5cb49 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -1864,10 +1864,13 @@ namespace dxvk {
+     m_common->metaParticleLight().prepare(*this, constants.particleLight);
+     const bool isAnyWet = wet::fillShaderParams(constants.wet, m_device->getCurrentFrameId(), GlobalTime::get().deltaTime(), getSceneManager().getSceneUp());
+     LampGlints::fillShaderParams(constants.lampGlints, getSceneManager().getLightManager().getLinearizedLights(), getSceneManager().getCamera().getPosition());
+-    constants.glassLight.active = MatterOptions::glassLight() && getSceneManager().getAccelManager().hasSolidGlass() ? 1u : 0u;
++    if (!getSceneManager().getAccelManager().hasGlassOrWater()) {
++      constants.lampGlints.count = 0;
++    }
++    const bool hasSolidGlass = getSceneManager().getAccelManager().hasSolidGlass();
++    constants.glassLight.active = MatterOptions::glassLight() && hasSolidGlass ? 1u : 0u;
+     constants.glassLight.pattern = std::max(MatterOptions::glassLightPattern(), 0.0f);
+-    constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || constants.glassLight.active != 0 || constants.particleLight.active != 0 ||
+-      (constants.lampGlints.count != 0 && getSceneManager().getAccelManager().hasGlassOrWater())) ? 1u : 0u;
++    constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || hasSolidGlass || constants.particleLight.active != 0) ? 1u : 0u;
+     m_common->metaWater().updateShaderParams(*this, constants.waterArgs);
+     ViewDistanceOptions::fillShaderParams(constants.viewDistanceArgs, RtxOptions::getMeterToWorldUnitScale());
+     constants.alphaBlendSurfacePackMult = RtxOptions::getMeterToWorldUnitScale();
+diff --git a/src/dxvk/rtx_render/rtx_fork_matter.h b/src/dxvk/rtx_render/rtx_fork_matter.h
+index 035b8c5f5..16cdd31cd 100644
+--- a/src/dxvk/rtx_render/rtx_fork_matter.h
++++ b/src/dxvk/rtx_render/rtx_fork_matter.h
+@@ -6,9 +6,9 @@
+ #include "rtx_option.h"
+ 
+ namespace dxvk {
+-  // Whether closed bodies of glass, sprites to light, wet things or lamps to mirror are about. The path tracing shaders are compiled with the
+-  // answer (GlassLightArgs::enableMatter), so that a scene without any of them has the shaders it had before. It stays true for half a minute
+-  // after the last of them: a change takes a compile in the background, meanwhile the general shaders are used.
++  // Whether closed bodies of glass, sprites to light or wet things are about. The path tracing shaders are compiled with the answer
++  // (GlassLightArgs::enableMatter), so that a scene without any of them has the shaders it had before. It stays true for half a minute after
++  // the last of them: a change takes a compile in the background, meanwhile the general shaders are used.
+   class MatterWatch {
+   public:
+     bool update(bool isAbout) {
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 7424fb8c1..60b4d6d4d 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -2142,6 +2142,26 @@ vec3 approximateDiffuseLayerRadiance(SurfaceInteraction surfaceInteraction,
+   return diffuseLayerWeight * accumulatedOutgoingRadiance / 4;
+ }
+ 
++// NV-DXVK start (GMod): the light of the frost, dirt and marks on glass that a path in water went straight through (g_isPathInWater)
++vec3 passedGlassLayerRadiance(RayInteraction rayInteraction, SurfaceInteraction surfaceInteraction,
++                              PolymorphicSurfaceMaterialInteraction polymorphicSurfaceMaterialInteraction)
++{
++  if (GBUFFER_FEATURE_LEAN || !g_hasPassedGlass || !rayInteraction.frontHit)
++  {
++    return vec3(0.0f);
++  }
++  // A layer of the glass's own asks for cells of the grid by itself. Marks alone do not, and darken what lies behind them.
++  const TranslucentSurfaceMaterialInteraction glass = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
++  vec3 layerLight;
++  if ((glass.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER) == 0 || cb.particleLight.active == 0 ||
++      !evalLayerLight(surfaceInteraction.position, glass.shadingNormal, randomFloat(uvec4(floatBitsToUint(surfaceInteraction.position), cb.frameIdx)), layerLight))
++  {
++    return vec3(0.0f);
++  }
++  return vec3(glass.diffuseColor) * float(glass.diffuseOpacity) * layerLight;
++}
++// NV-DXVK end
++
+ // Performs NRC related updates after a GBuffer miss
+ // Query buffers are indexed by `compactedCoordinate`, and training paths are indexed by their training-space coordinate.
+ void updateNrcOnGBufferMiss(
+@@ -2474,6 +2494,8 @@ void geometryResolverVertex(
+   // The vertex starts from unit attenuation, so that the sky can take its attenuation without that of the unordered layers.
+   vec3 vertexAttenuation = vec3(1.0f);
+   vec3 vertexEmissiveRadiance = vec3(0.0f);
++  // NV-DXVK (GMod): a camera under water sees glass in the water
++  resolveSetPathMedium(cb.startInMediumMaterialIndex != SURFACE_INDEX_INVALID, cb.startInMediumMaterialIndex);
+   const float approximationTransmittance = resolveVertex<GeometryResolverState>(
+     resolveMode,
+     rayHitInfo, geometryResolverState,
+@@ -2497,6 +2519,8 @@ void geometryResolverVertex(
+ #endif
+   geometryResolverAddEyeTextureMotion(rayInteraction, surface, surfaceInteraction);
+   opacityTransmittance *= approximationTransmittance;
++  // NV-DXVK (GMod): see g_isPathInWater
++  vertexEmissiveRadiance += passedGlassLayerRadiance(rayInteraction, surfaceInteraction, polymorphicSurfaceMaterialInteraction);
+   emissiveRadiance += vertexEmissiveRadiance * radianceAttenuation;
+   radianceAttenuation *= vertexAttenuation;
+ 
+@@ -3438,6 +3462,9 @@ void geometryPSRResolverVertex(
+   // The resolve loop sets this before each trace, false on its last allowed interaction.
+   const bool canContinueResolving = geometryPSRResolverState.continueResolving;
+   
++  // NV-DXVK (GMod): see g_isPathInWater
++  const vec3 attenuationBeforeVertex = radianceAttenuation;
++  resolveSetPathMedium(geometryPSRResolverState.insideMedium, geometryPSRResolverState.mediumMaterialIndex);
+   resolveVertex<GeometryPSRResolverState>(
+     resolveMode,
+     rayHitInfo, geometryPSRResolverState,
+@@ -3451,6 +3478,9 @@ void geometryPSRResolverVertex(
+     geometryPSRResolverState.pomOpaqueSurfaceEncountered,
+     isRaytracedRenderTarget, false, false, GBUFFER_FEATURE_RAYTRACED_RENDER_TARGET);
+   geometryResolverAddEyeTextureMotion(rayInteraction, surface, surfaceInteraction);
++  // NV-DXVK (GMod): see g_isPathInWater
++  emissiveRadiance += attenuationBeforeVertex *
++    passedGlassLayerRadiance(rayInteraction, surfaceInteraction, polymorphicSurfaceMaterialInteraction);
+ 
+   // POM silhouettes behind translucency: a short ray from the low poly hit to the POM hit finds where the view leaves the
+   // solid through its side (a back face), or what stands in its carved out part (a front face). Resolving continues there.
+@@ -3561,8 +3591,9 @@ void geometryPSRResolverVertex(
+   }
+   geometryPSRResolverState.mirroredSkyAttenuation = 0;
+ 
+-  // NV-DXVK start (GMod): the lamps that a mirrored ray passes (lamp_glints.slangh)
+-  if (!GBUFFER_FEATURE_LEAN && cb.glassLight.enableMatter != 0 && geometryPSRResolverState.mirroredByGlass && cb.lampGlints.count != 0)
++  // NV-DXVK start (GMod): the lamps that a mirrored ray passes (lamp_glints.slangh). They do not wait for GlassLightArgs::enableMatter: a window
++  // and a lamp are nearly everywhere, and their small loop here is cheaper than the other parts in every shader.
++  if (!GBUFFER_FEATURE_LEAN && geometryPSRResolverState.mirroredByGlass && cb.lampGlints.count != 0)
+   {
+     emissiveRadiance += radianceAttenuation * lampGlints(
+       ray.origin, ray.direction, rayInteractionHasHit(rayInteraction) ? rayInteraction.hitDistance : floatMax, ray.coneRadius, ray.spreadAngle);
+@@ -3576,6 +3607,12 @@ void geometryPSRResolverVertex(
+ 
+   if (geometryPSRResolverState.continueResolving)
+   {
++    // NV-DXVK (GMod): what glass in water takes of the light, see g_isPathInWater
++    if (g_hasPassedGlass)
++    {
++      geometryPSRResolverState.attenuation *= radianceAttenuation;
++    }
++
+     // Compute the pixel error compared to a direct ray from camera    
+     if (rayInteraction.materialType == surfaceMaterialTypeRayPortal)
+     {
+@@ -3682,6 +3719,10 @@ void geometryPSRResolverVertex(
+       geometryPSRResolverState.insideMedium = true;
+       geometryPSRResolverState.mediumMaterialIndex = glass.sourceSurfaceMaterialIndex;
+     }
++    else if (g_isPathInSheet && isSolidGlass && rayInteraction.frontHit)
++    {
++      geometryPSRResolverState.insideMedium = false;
++    }
+   }
+   // NV-DXVK end
+ 
+diff --git a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
+index 2c5a5a3c2..490cd991f 100644
+--- a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
+@@ -311,6 +311,8 @@ void integratePathVertex(
+   bool isStochasticAlphaBlend = false; // note: not used here
+   uint8_t firstRayPortal = invalidRayPortalIndex;
+ 
++  // NV-DXVK (GMod): glass in water, see g_isPathInWater
++  resolveSetPathMedium(pathState.insideMedium, pathState.mediumMaterialIndex);
+   resolveVertex<PathState>(
+     resolveMode,
+     rayHitInfo, pathState,
+@@ -665,15 +667,19 @@ void integratePathVertex(
+     updateReSTIRGIHitDistance(oldLuminance, calcBt709Luminance(pathState.radiance), restirHitT, pathState.accumulatedHitDistance);
+     
+     // NV-DXVK start (GMod): a path that meets the back of a closed glass body was inside it (solid_glass.h)
+-    if (materialType == surfaceMaterialTypeTranslucent && !pathState.insideMedium)
++    if (materialType == surfaceMaterialTypeTranslucent && (!pathState.insideMedium || g_isPathInSheet))
+     {
+       const TranslucentSurfaceMaterialInteraction glass = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+       const bool isSolidGlass = (glass.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) != 0;
+-      if (solidGlassIsInside(false, isSolidGlass, rayInteraction.frontHit))
++      if (!pathState.insideMedium && solidGlassIsInside(false, isSolidGlass, rayInteraction.frontHit))
+       {
+         pathState.insideMedium = true;
+         pathState.mediumMaterialIndex = glass.sourceSurfaceMaterialIndex;
+       }
++      else if (g_isPathInSheet && isSolidGlass && rayInteraction.frontHit)
++      {
++        pathState.insideMedium = false;
++      }
+     }
+     // NV-DXVK end
+ 
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index 8abf67f9c..3e1d8833d 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -37,6 +37,7 @@
+ #include "rtx/concept/ray_portal/ray_portal.slangh"
+ #include "rtx/algorithm/view_distance.slangh"
+ #include "rtx/algorithm/volume_lighting.slangh"
++#include "rtx/pass/water/water_sun.slangh"
+ #ifdef RESOLVE_OPACITY_LIGHTING_APPROXIMATION
+ #include "rtx/algorithm/particle_light.slangh"
+ #endif
+@@ -326,6 +327,34 @@ bool evaluateTranslucentApproximations(
+   return false;
+ }
+ 
++// NV-DXVK start (GMod): closed bodies of glass (solid_glass.h), and what a path that meets one is in already
++// A path counts the faces that it meets to know whether it is in glass. In water it already is in something: it left the water at the front of a
++// pane and the glass at its back, was bent away both times, and from some 26 degrees on the second face mirrored everything. Shards in a pool
++// were blue mirrors of the sky. Glass hardly bends light that comes out of water, so such a path goes straight on through glass and stays in
++// the water. A window of a single sheet, as maps have them, is entered and never left: a path that meets glass behind it is in the air.
++// Who resolves a vertex says before what its path is in (resolveSetPathMedium), and learns whether it went through glass (g_hasPassedGlass).
++static bool g_isPathInWater = false;
++static bool g_isPathInSheet = false;
++static bool g_hasPassedGlass = false;
++
++// To be called before each vertex.
++void resolveSetPathMedium(bool insideMedium, uint mediumMaterialIndex)
++{
++  g_isPathInWater = false;
++  g_isPathInSheet = false;
++  g_hasPassedGlass = false;
++  // Set while there are closed bodies of glass, and compiled in.
++  if (cb.glassLight.enableMatter == 0 || !insideMedium)
++  {
++    return;
++  }
++  const uint mediumFlags = mediumMaterialIndex == SURFACE_INDEX_INVALID ? 0u :
++    uint(translucentSurfaceMaterialCreate(surfaceMaterials[mediumMaterialIndex]).flags);
++  g_isPathInWater = waterIsMedium(mediumMaterialIndex, mediumFlags);
++  g_isPathInSheet = !g_isPathInWater && (mediumFlags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) == 0;
++}
++// NV-DXVK end
++
+ // Resolve Functions
+ 
+ // Handles updating of the resolve state after each iteration when resolving is intended to continue.
+@@ -778,6 +807,28 @@ float resolveVertex<T: IBasePayloadState>(
+     surfaceInteraction.pomRayDistance = skipWaterSilhouette ? min(waterSimRayOffset, shoreRefractionLimit) : waterSimRayOffset;
+ #endif
+ 
++    // NV-DXVK start (GMod): closed bodies of glass in water, see g_isPathInWater. On the last resolve iteration they are shaded as usual, so that
++    // the hit has a material.
++    if (g_isPathInWater && resolveVertexState.continueResolving &&
++        (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) != 0)
++    {
++      // Each face takes a little light and a little of the glass's color, so that a shard on the ground of a pool is still seen, and a heap of
++      // them is not dark.
++      radianceAttenuation *= 0.97f * pow(max(vec3(translucentSurfaceMaterialInteraction.transmittanceColor), vec3(0.01f)), 0.02f);
++      // Frost, dirt and marks lie on the outside.
++      if (rayInteraction.frontHit && (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER) != 0)
++      {
++        radianceAttenuation *= mix(vec3(1.0f), vec3(translucentSurfaceMaterialInteraction.diffuseColor), float(translucentSurfaceMaterialInteraction.diffuseOpacity));
++      }
++      g_hasPassedGlass = true;
++
++      // Note: Must call resolve final on any return which expects resolving to continue.
++      resolveVertexFinalContinue(ray, surfaceInteraction, teleport, teleportMatrix, resolveVertexState);
++
++      return 1.0f;
++    }
++    // NV-DXVK end
++
+     // Handle translucent approximations
+ 
+     // Note: Disable translucent approximations when the separate unordered approximations flag is enabled as
+diff --git a/src/dxvk/shaders/rtx/pass/tonemap/tonemapping_apply_tonemapping.comp.slang b/src/dxvk/shaders/rtx/pass/tonemap/tonemapping_apply_tonemapping.comp.slang
+index 6ae7836ad..430de7371 100644
+--- a/src/dxvk/shaders/rtx/pass/tonemap/tonemapping_apply_tonemapping.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/tonemap/tonemapping_apply_tonemapping.comp.slang
+@@ -44,6 +44,13 @@ float3 applyToneMapping(float3 color, uint2 pixelPosition)
+ {
+   color *= getExposure(InExposure, cb.enableAutoExposure, cb.exposureFactor);
+ 
++  // NV-DXVK start (GMod): Ray Reconstruction behaves as if it compressed the picture to x / (1 + x) and expanded its result again: a result past
++  // the end of that scale, in a lamp or its mirror image, comes back below -1. The operators make black dots of it, yet it is brighter than
++  // anything. What lies between -1 and 0 is the undershoot beside a hard edge and stays dark.
++  const float kPastTheScale = 1000.0f;
++  color = float3(color.x < -1.0f ? kPastTheScale : color.x, color.y < -1.0f ? kPastTheScale : color.y, color.z < -1.0f ? kPastTheScale : color.z);
++  // NV-DXVK end
++
+   if (cb.toneMappingEnabled != 0)
+   {
+     // Observer adaptive state passed to psycho17; all other operators
+-- 
+2.56.0.windows.1
+

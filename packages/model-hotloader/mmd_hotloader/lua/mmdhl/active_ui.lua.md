@@ -21,10 +21,12 @@ the add-on's autorun after [active.lua](active.lua.md), whose `M.SETTINGS` it sh
   (by its size, always kept, always dropped), what a staggering character does about whoever hit it (points its
   gun, points and fires, only looks) and finger motion; under Ragdolls, a line on the right-click entries and the
   health of a
-  ragdoll brought to life; under Body, muscle strength, hit force, head shots and the most bodies at once; under
+  ragdoll brought to life; under Body, muscle strength, hit force, head shots, the most bodies at once and whether characters are drawn at any distance
+  (`mmdhl_keep_drawn`, each player's own, [seen.lua](seen.lua.md)); under
   Touch and pull, how many characters carry body shapes and within what range, how hard a prop's push must be to
   start a reaction, how fast a player must run into a character to shove it, impact damage, whether the physics
-  gun pulls a character and how hard, whether walls stop a body and how hard a body hits glass; under More, whether
+  gun pulls a character and how hard, how much a carried character struggles (`_struggle`, 60 %; 0: it hangs and
+  looks), whether walls stop a body and how hard a body hits glass; under More, whether
   a hard push takes a character down and the console
   output; Restore Defaults (every setting, the switch left as it is); and a line that names the engine and its
   licence. One setting has no row: the engine's extra reactions (`_reactions`, for trials). A setting with a few
@@ -39,3 +41,5 @@ touches a character, whether the game's physics moves the body, and swimming.
 
 Every text comes from the add-on's catalogs (`mmdhl.active.*`, `mmdhl.physics.subtab.active`), in the seven
 languages.
+
+The status line says that the engine is running only while it is (`MMDHLActiveAwake`): on, with nobody there, nothing is loaded yet.

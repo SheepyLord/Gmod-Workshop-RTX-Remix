@@ -20,238 +20,238 @@ msgid ""
 "If that happens again, disable that add-on."
 msgstr ""
 
-#: nativeloader/lua/autorun/_nativeloader_effect_categories.lua:230
+#: nativeloader/lua/autorun/_nativeloader_effect_categories.lua:298
 #, c-format
 msgid "Effect categories: %d observed materials"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
 msgid "Clear"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
 msgid "Partly cloudy"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1509
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
 msgid "Overcast"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
 msgid "Hazy"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
 msgid "Foggy"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
 msgid "Drizzle"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1510
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
 msgid "Rain"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
 msgid "Thunderstorm"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
 msgid "Snow"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1511
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
 msgid "Blizzard"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1512
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1565
 msgid "Sandstorm"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1512
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1565
 msgid "Smog"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
 msgid "Spring"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
 msgid "Summer"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
 msgid "Autumn"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1514
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
 msgid "Winter"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
 msgid "New moon"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1515
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
 msgid "Waxing crescent"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
 msgid "First quarter"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
 msgid "Waxing gibbous"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1516
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
 msgid "Full moon"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
 msgid "Waning gibbous"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
 msgid "Last quarter"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1518
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
 msgid "Waning crescent"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
 msgid "No eclipse"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
 msgid "Lunar eclipse"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1519
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
 msgid "Solar eclipse"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1520
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1521
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
 msgid "Night sky image"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1520
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1735
 msgid "Simulated stars"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1521
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
 msgid "Real stars"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
 msgid "Sunrise"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
 msgid "Morning"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
 msgid "Noon"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1524
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
 msgid "Sunset"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1524
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
 msgid "Night"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1534
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1662
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1711
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:279
 msgid "The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1538
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1591
 #, c-format
 msgid "On this map %s keeps a sky of its own, such as space, that no time of day or weather fits. It keeps that sky until a setting here is changed; your settings then replace it until the next map."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1540
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1593
 #, c-format
 msgid "On this map %s also sets the sky. It keeps its sky while Follow the map's sun is ticked and nothing here is changed; otherwise your settings here replace it."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1548
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1601
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:133
 msgid "Enhanced sky is unavailable in VR. The RTX sky uses Standard."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
 msgid "This map"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
 msgid "Remembered for this map. Automatic shows the sky of the map's RTX version where it has one, else the choice under Other maps."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
 msgid "This map has no sky of its own to switch to."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1632
 msgid "Other maps"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1633
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "RTX sky"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1634
 msgid "Their own sky"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1635
 msgid "The RTX sky has a sun, clouds, stars and a moon, and lights the map from them. A map's own sky shows its sky textures and, where it has one, its 3D skybox."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1636
 msgid "Say which sky shows"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
 msgid "A chat line at each map's start says which sky shows and how to switch."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
 msgid "Sky quality"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
 msgid "Standard"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
 msgid "Enhanced"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1586
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1639
 msgid "Enhanced, the default, adds denser clouds, sun rays and lit mist. Both skies use the Night sky editor for image layers and shooting stars."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1640
 msgid "Enhanced detail"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:247
@@ -260,13 +260,13 @@ msgstr ""
 msgid "High"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 msgid "Medium"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
@@ -274,287 +274,287 @@ msgstr ""
 msgid "Low"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1589
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1642
 msgid "Automatic uses the loader's performance tier for clouds and mist."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1590
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1643
 msgid "Shape clouds, air and light in the Enhanced sky editor. Set the Moon's size, brightness and glow in the Night sky editor for either sky."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1595
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
 msgid "Time of day, weather and the night sky are the RTX sky's. On a map that shows another sky, changing one of them shows the RTX sky until the next map starts."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1596
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
 msgid "No horizon"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1597
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1650
 msgid "For maps that float in the sky or in space: below the horizon the sky goes on, with clouds, the stars and the moon, instead of the haze of a ground."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1598
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1651
 msgid "Follow the map's sun"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1599
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 msgid "Puts the sun where the map's own sun is; on a map whose add-on sets its own sky, such as Modern House RTX, keeps that sky. Moving Time of day or Sun direction turns this off."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1600
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1653
 msgid "Time of day"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1604
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1657
 #, c-format
 msgid "Now %s"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1622
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1671
 msgid "Sun direction"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1623
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1672
 msgid "Turns the sun's path around the sky."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1624
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1666
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1715
 msgid "Time passes"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1625
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1674
 msgid "Day length (min)"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
 msgid "Time passes is on by default. A whole day takes 20 real minutes; untick Time passes to stop the clock."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1627
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
 msgid "Sky update interval (s)"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1628
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
 msgid "How often the sun, moon, stars and weather move, in seconds: 0.02 is 50 times a second, 0 is every frame. A longer interval costs a little less frame time, but the sky moves in steps."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
 msgid "Season"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1692
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1741
 msgid "Moon"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
 msgid "Moon by day"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1632
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
 msgid "How bright the moon is while the sun is up. At 1 it is as bright as the real Moon: a pale disc over the blue sky, a quarter clear in the afternoon, a crescent faint near the sun. Higher makes it stand out; 0 hides it by day."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1633
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
 msgid "Eclipse"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1634
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
 msgid "Eclipse progress"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1635
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
 msgid "At 0 the eclipse begins. Lunar totality starts at 70. At 90 a solar eclipse is total or leaves a ring if the Moon looks smaller than the Sun. At 100 the discs are centred. Choosing an eclipse sets the phase and moves the clock if needed."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1636
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1670
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1685
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1719
 msgid "Night sky"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
 msgid "This choice sets the stars in Standard. For Enhanced, use Stars in the Night sky editor."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
 msgid "The Night sky editor, next to this page, sets how each part of the night sky looks."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1639
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
 msgid "Weather"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1640
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:288
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:186
 msgid "(leave to Remix)"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1645
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
 msgid "Clouds, haze, fog, rain and snow. The Enhanced sky editor's Preset weather is the same setting: choosing a weather fills the editor with its settings and turns My own look off."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1646
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
 msgid "Weather change (s)"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1647
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
 msgid "How long a change of weather takes."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
 msgid "Reset the sky and weather"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1664
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1713
 msgid "How each part of the night sky looks. Brightness: 1 is as drawn, 0 hides it. Colour: 0 is grey, 1 as drawn, 2 stronger. Look up at the night sky while you drag."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1665
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1714
 msgid "Go to night"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1667
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1716
 msgid "Untick Time passes to keep the night while you edit."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1668
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1717
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
 msgid "Stars"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1669
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1718
 msgid "For Enhanced, choose Night sky image for the four editable layers or Real stars for the star catalogue and Milky Way."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1671
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1720
 msgid "Standard uses this choice for its night sky image or simulated stars."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1674
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1723
 msgid "All layers"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1725
 msgid "Star colour"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1726
 msgid "Constellations"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1727
 msgid "Constellation colour"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1728
 msgid "The constellations' bright blue and violet stars. They come out with the first stars at dusk; the Milky Way and the nebulae wait for full darkness."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1729
 msgid "Milky Way"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1730
 msgid "Milky Way colour"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1731
 msgid "Nebulae"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1732
 msgid "Nebula colour"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1733
 msgid "Set a layer's brightness to 0 to hide it. Standard also releases its texture from video memory."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1736
 msgid "These sliders change Standard's simulated stars. For real stars in Enhanced, use Starlight and Star twinkle in the Enhanced sky editor."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1693
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1703
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1737
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1742
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1752
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1756
 msgid "Brightness"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1738
 msgid "Density"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1690
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1739
 msgid "Twinkle"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1743
 msgid "Brightness changes the lunar disc in both skies and its light on the map in Standard. In Enhanced, use Moonlight in the Enhanced sky editor for light on the ground."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1744
 msgid "Size (degrees)"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1745
 msgid "How wide the moon looks: the real Moon is about 0.5 degrees. Its light on the map stays the same. A larger moon passes further from Earth's shadow, so it moves a little in the sky; eclipses follow its size."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1746
 msgid "Glow"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1698
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1747
 msgid "Earthshine"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1699
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1748
 msgid "Glow surrounds the Moon in both skies. Earthshine adjusts its dark side in Standard. Enhanced calculates earthshine from the Moon's phase."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1701
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1750
 msgid "Shooting stars"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1702
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1751
 msgid "Per minute"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1704
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1753
 msgid "Shooting stars work with either star source in both skies. Set the rate to 0 to turn them off."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1706
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1755
 msgid "Night glow"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1708
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1757
 msgid "Night glow changes Standard's airglow between the stars. Enhanced keeps its physical airglow and zodiacal light."
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1709
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1758
 msgid "Reset the night sky"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1721
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1721
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1770
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1770
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1771
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1773
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/nativeloader/guide_pages.lua:108
+#: nativeloader/lua/nativeloader/guide_pages.lua:178
 msgid "Sky and weather"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1771
 msgid "Night sky editor"
 msgstr ""
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1773
 msgid "Enhanced sky editor"
 msgstr ""
 
@@ -736,68 +736,152 @@ msgstr ""
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
-#: nativeloader/lua/nativeloader/guide_pages.lua:127
+#: nativeloader/lua/nativeloader/guide_pages.lua:197
 msgid "Rendering"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:482
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:53
+msgid "Windows break like glass"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:55
+msgid "Cracks, long shards, the little dice of safety glass, and what lies about afterwards. Off: the map's windows are the game's own."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:59
+msgid "Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:61
+msgid "Whatever was in the water shines and drips until it is dry. How strong, how dark and how long stands on the page RTX Water, under Wet things."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:62
+msgid "Light on smoke, dust and spray"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:63
+msgid "The sun, lamps and the sky light them, and against the light they glow. Off: smoke and dust are dark."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:115
+msgid "Brightness (%)"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:116
+msgid "Glow (%)"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:119
+#, c-format
+msgid "Open %s"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:171
+msgid "The large switches of the newest effects. All of them are on from the start; untick what you do not like. The button below a switch opens its page with the rest of its settings."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:172
+msgid "Where there is no water, no glass and no character, they cost nothing."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:173
+msgid "On a small computer start at the top: the switches stand in the order of what they cost."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:174
+msgid "The host of this game decides about the glass and the characters: those switches are grey for you."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:176
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:179
+msgid "Everything back to how it came"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:178
+msgid "All settings of water, glass, lit smoke, active ragdolls, life and feelings, ragdoll joints and bullet holes go back to how they came, on every page. What you set yourself is lost."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:179
+msgid "Put everything back"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:179
+msgid "Leave it"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:188
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:199
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:207
+msgid "New effects"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_effects.lua:207
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/nativeloader/guide_pages.lua:157
+msgid "Start here"
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:506
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:363
 msgid "Choose eye-white materials"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:486
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:510
 msgid "Choose a spawned character here, or look at one before you open this window. Your choices are saved for this character and apply to all its copies at once, without respawning. Steady eye whites for imported characters and Eye-white brightness still apply."
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:489
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:513
 msgid "Choose a spawned character"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:492
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:516
 msgid "Spawn an imported character first, from External Models. Only the materials of imported characters can be chosen."
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:496
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:520
 msgid "Previous materials"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:497
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:521
 msgid "Next materials"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:509
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:533
 msgid "Ticked materials are eye whites. Use automatic detection removes your choice for that material. When the eyes share a texture with the face, the picture shows the face too; only the material you tick changes."
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:560
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:584
 msgid "Eye white"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:562
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:586
 msgid "Use automatic detection"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:572
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:596
 msgid "Chosen: eye white"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:572
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:596
 msgid "Chosen: ordinary material"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:574
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:598
 msgid "Automatic: eye white"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:574
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:598
 msgid "Automatic: ordinary material"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:576
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:600
 msgid "Texture not available"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:581
+#: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:605
 msgid "Your choice could not be saved: the character may have been removed, or the file of saved choices was changed or cannot be read. No file was overwritten."
 msgstr ""
 
@@ -811,11 +895,11 @@ msgstr ""
 msgid "Next: %s"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_guide.lua:379
+#: nativeloader/lua/autorun/client/nativeloader_guide.lua:388
 msgid "Contents"
 msgstr ""
 
-#: nativeloader/lua/autorun/client/nativeloader_guide.lua:417
+#: nativeloader/lua/autorun/client/nativeloader_guide.lua:426
 msgid "RTX Remix guide"
 msgstr ""
 
@@ -925,27 +1009,20 @@ msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:21
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/nativeloader/guide_pages.lua:152
+#: nativeloader/lua/nativeloader/guide_pages.lua:222
 msgid "Lights"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:22
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:23
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:26
-#: nativeloader/lua/nativeloader/guide_pages.lua:164
+#: nativeloader/lua/nativeloader/guide_pages.lua:234
 msgid "Water and glass"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
-#: nativeloader/lua/nativeloader/guide_pages.lua:87
-msgid "Start here"
-msgstr ""
-
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
-#: nativeloader/lua/nativeloader/guide_pages.lua:98
+#: nativeloader/lua/nativeloader/guide_pages.lua:168
 msgid "Remix settings"
 msgstr ""
 
@@ -954,7 +1031,7 @@ msgid "VR"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:80
-#: nativeloader/lua/nativeloader/guide_pages.lua:70
+#: nativeloader/lua/nativeloader/guide_pages.lua:71
 msgid "Graphics preset"
 msgstr ""
 
@@ -1012,7 +1089,7 @@ msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:88
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:316
-#: nativeloader/lua/nativeloader/guide_pages.lua:69
+#: nativeloader/lua/nativeloader/guide_pages.lua:70
 msgid "Frame generation"
 msgstr ""
 
@@ -1170,7 +1247,7 @@ msgid "Performance and memory guide"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:265
-#: nativeloader/lua/nativeloader/guide_pages.lua:334
+#: nativeloader/lua/nativeloader/guide_pages.lua:450
 msgid "Print the loader's status to the console"
 msgstr ""
 
@@ -1337,7 +1414,7 @@ msgid "Model outlines"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
-#: nativeloader/lua/nativeloader/guide_pages.lua:249
+#: nativeloader/lua/nativeloader/guide_pages.lua:365
 msgid "Eye whites"
 msgstr ""
 
@@ -2755,1076 +2832,1496 @@ msgid "If something looks wrong, read Troubleshooting."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:66
+msgid "Things to try: water, glass and characters"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:67
 msgid "Words used in this guide"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:67
+#: nativeloader/lua/nativeloader/guide_pages.lua:68
 msgid "Path tracing"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:67
+#: nativeloader/lua/nativeloader/guide_pages.lua:68
 msgid "Lighting computed by tracing rays of light through the scene. It makes RTX look real, and it is demanding for the graphics card."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:68
+#: nativeloader/lua/nativeloader/guide_pages.lua:69
 msgid "DLSS"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:68
+#: nativeloader/lua/nativeloader/guide_pages.lua:69
 msgid "NVIDIA's upscaler: the game is drawn at a lower resolution and enlarged with AI, which raises the frame rate."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:69
+#: nativeloader/lua/nativeloader/guide_pages.lua:70
 msgid "Extra frames made between the drawn ones: smoother motion, with a little more input delay."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:70
+#: nativeloader/lua/nativeloader/guide_pages.lua:71
 msgid "A set of Remix's quality settings chosen together: Ultra, High, Medium, Low or Custom."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:71
+#: nativeloader/lua/nativeloader/guide_pages.lua:72
 msgid "PBR"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:71
+#: nativeloader/lua/nativeloader/guide_pages.lua:72
 msgid "Physically based rendering: extra texture maps tell the path tracer how rough, metallic or bumpy a surface is."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:72
+#: nativeloader/lua/nativeloader/guide_pages.lua:73
 msgid "Remix mod"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:72
+#: nativeloader/lua/nativeloader/guide_pages.lua:73
 msgid "A folder in rtx-remix\\mods with replacements: better textures, materials or models that Remix shows instead of the game's own."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:73
+#: nativeloader/lua/nativeloader/guide_pages.lua:74
 msgid "Remix API"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:73
+#: nativeloader/lua/nativeloader/guide_pages.lua:74
 msgid "The connection through which the RTX add-ons control Remix: its settings, lights and materials."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:74
+#: nativeloader/lua/nativeloader/guide_pages.lua:75
 msgid "VRAM"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:74
+#: nativeloader/lua/nativeloader/guide_pages.lua:75
 msgid "The graphics card's own memory. Textures, characters and the path tracer all need it."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:76
-msgid "The RTX Remix tab"
+#: nativeloader/lua/nativeloader/guide_pages.lua:77
+msgid "Things to try"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:77
-msgid "Hold Q and click RTX Remix at the top right of the spawn menu. Its list has six groups: click a name in a group, and its panel opens on the right. Most changes apply at once and are kept for your next game."
+#: nativeloader/lua/nativeloader/guide_pages.lua:78
+msgid "The water, the glass and the imported characters in your game answer to what you do. Pick something and see what happens."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:79
-msgid "Quick Filter: type part of a name to find a panel."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:80
-msgid "Start here: the loader's choices for your computer, this guide and the language."
+msgid "Make a splash"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:81
-msgid "Remix settings: the Remix options people change most."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:82
-msgid "Sky and weather: the sun, moon, stars and weather."
+msgid "Whatever falls into the water throws it up, sends out waves, and comes out wet and dripping."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:83
-msgid "Rendering: characters, materials and performance."
+msgid "Carry a crate over the water with the physics gun and let go. Throw a grenade beside it, and it rides the waves. Then lift it out: it is dark as far as the water stood, and it drips."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:84
-msgid "Lights: the flashlight and the map's lights."
+msgid "Dive in yourself and look up. When you come up again, drops fall past your eyes."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:85
-msgid "Water and glass."
+msgid "Let a character stand on the water: hold C, right-click it and choose Stand on the water. Then lift it with the physics gun, push it out over the water with the mouse wheel and let go. Every step it takes there makes a ring."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:86
-msgid "Drag the divider between the two halves of the spawn menu to give the RTX Remix tab more room."
+msgid "Go out there yourself: in RTX Water, tick Stand and walk on the water yourself, and step onto the water."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:87
+msgid "Break a window"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:89
-msgid "What the loader chose for your computer: the performance tier and the memory profile."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:90
-msgid "Open the RTX Remix guide: opens this guide."
+msgid "Each kind of glass breaks in its own way: a window into long shards, a shop front or a glass door into little dice that pour down, and wired glass cracks and holds."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:91
-msgid "Performance and memory guide: opens the guide's page about memory and crashes."
+msgid "Shoot a window. Every bullet leaves a hole in a star of cracks, until the glass gives way."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:92
-msgid "Print the loader's status to the console: the loader's report, for when something is wrong."
+msgid "Throw a crate through a window, or run through it yourself with your sprint key held. What breaks it goes on, and the hole has its shape. Walking does not break glass."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:93
-msgid "Use the classic RTX settings: applies the original RTX install's settings again."
+msgid "Set off an explosion in a street: the windows near it break, and those farther away crack, one after another."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:94
-msgid "RTX session guard: stops other add-ons from undoing RTX settings."
+msgid "In Sky and weather, make it night and point your flashlight at the floor: the broken glass glitters. Let it rain, and drops run down the windows."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:95
-msgid "Language: the language of this tab and this guide."
+msgid "No windows on your map? The spawn menu's Entities tab has panes of every kind, under Glass Rewrite."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:96
-msgid "When RTX first ran, the RTX add-ons took the settings of the original RTX install, except for settings you had already changed. Use the classic RTX settings applies all of them again, also over your own changes: use it to undo your own experiments."
+msgid "Meet a character"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:97
-msgid "Leave RTX session guard on. Turn it off only for a moment, to find out whether an add-on that misbehaves is the cause."
+#: nativeloader/lua/nativeloader/guide_pages.lua:98
+msgid "Come near, and an imported character looks at you, follows you with its eyes and turns round to you. One character, Linlong, comes with the package:"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:99
-msgid "Common Remix settings changes the Remix options people change most, without opening Alt+X. A change applies at once, for this session."
+#: nativeloader/lua/nativeloader/guide_pages.lua:100
+msgid "Hold Q. In the bar at the top of the screen, choose NPCs > Weapon Override > None, so that her hands are free."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:101
-msgid "Reapply these overrides at every launch: leave it off, and save in Alt+X instead."
+msgid "Click External Models, choose Linlong in the list and click Spawn Friendly NPC."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:102
-msgid "A choice. (leave to Remix) means this panel does not touch that option."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:103
-msgid "A number is used only while the box above it, Set ... here, is ticked."
+msgid "Then try this:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:104
-msgid "Fog: Remix's fog presets, from light mist to heavy fog, dust and smoke."
+msgid "Press your use key (E) to greet her. Up close, a downed character may look back at you. The same key helps a fainted character wake up. It cannot revive the dead."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:105
-msgid "Clear this panel's overrides: forgets every choice made here."
+msgid "Take the Camera from the spawn menu's Weapons tab and point it at her, and she looks into the lens. Point a gun at a character, and it is wary until you lower it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:106
-msgid "To keep a change for your next game, press Alt+X and save it there, as The Remix menu (Alt+X) shows. Or tick Reapply these overrides at every launch: this panel then applies its choices at every start, over Remix's saved settings."
+msgid "Run into her with your sprint key held, or pull her along with the physics gun. She steps after her balance; if she loses it, she falls, lies there for a moment and gets up again."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:107
-msgid "Max light bounces: more bounces light rooms more fully, and cost frame rate. Sky brightness changes only the map's own skybox. Post effects are bloom, motion blur and film grain. The other choices are the same settings as in Alt+X."
+msgid "Spawn her as a ragdoll. Hold C, right-click her and choose Life and Feelings > Bring to life. Now lift her by one hand with the physics gun and watch her reach with the other."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:108
+msgid "Spawn a second character two steps beside the first, and wait. Now and then they glance at each other, and when one is hurt, the other turns round to it."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:109
+msgid "The game's own gestures are answered too: type act wave, act laugh or act dance in the console while a character sees you."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:110
-msgid "What this map shows, and This map: Automatic, the RTX sky, the map's own sky with its 3D skybox, or its RTX version's sky. Remembered for the map."
+msgid "Voice and temper"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:111
-msgid "Other maps: the sky of every map without a choice of its own."
+msgid "The same greeting makes one character laugh and another look away: each has a temper and a voice of its own, and keeps both on every map."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:112
-msgid "Say which sky shows: the chat line at each map's start."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:113
-msgid "No horizon: the sky in every direction, for maps that float in the sky or in space."
+msgid "Hold C, right-click a character and open Life and Feelings:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:114
-msgid "Follow the map's sun: the sun stands where the map's own sun is."
+msgid "Greet, Startle and Comfort show you at once how it feels."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:115
-msgid "Time of day, with buttons for sunrise, morning, noon, sunset and night."
+msgid "For a ragdoll: Let them sleep closes its eyes until a touch or a noise wakes it, and Make lifeless turns it into a doll that you can pose."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:116
-msgid "Sun direction: turns the sun's path around the map."
+msgid "Voice: choose another, and you hear it at once."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:117
-msgid "Time passes is on by default; a whole day takes 20 real minutes."
+msgid "Temper: choose another, then greet the character again."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:118
-msgid "Season, moon phase and eclipse."
+msgid "Falls sound like: clothes or bare skin on the ground."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:119
-msgid "The Night sky editor offers the night sky image in both skies, real stars in Enhanced and simulated stars in Standard."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:120
-msgid "Weather, and how long a change of weather takes."
+msgid "Listen"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:121
-msgid "Every map shows the RTX sky by default. This map switches one map to its own sky, with its 3D skybox where it has one, and back; the choice is remembered for that map. A map whose RTX version brings a sky of its own shows that sky first. A chat line at each map's start says which sky shows and how to switch. Time of day and weather belong to the RTX sky: changing one on a map that shows another sky shows the RTX sky until the next map starts."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:122
-msgid "The physical sky lights the map with a real sun, clouds, the moon and the stars. By default the day starts at the map's own sun, then time passes with a whole day taking 20 real minutes. Move Time of day or Sun direction to choose your own. Untick Time passes to stop the clock; Day length (min) changes its speed. A map's sky add-on keeps control while Follow the map's sun is ticked, until you change a sky or weather setting."
+msgid "You hear what a character falls on, how big a splash is and how large a window was."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:123
-msgid "The moon has the real Moon's face and goes through its phases. At night you see a detailed image of the stars, a galaxy and nebulae that turns with the hour and the season."
+msgid "Drop a character's ragdoll on wood, on metal and on grass, then drag it along the ground."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:124
-msgid "Eclipse: a lunar eclipse turns the full moon copper red; a solar eclipse covers the sun, darkens the day and shows the corona. Eclipse progress moves it from first contact (0) to the middle (100)."
+msgid "Stand close to a character and keep still: you hear it breathe."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:125
-msgid "Weather has twelve kinds, from clear to thunderstorm, snow and sandstorm. A fog preset chosen in Remix settings replaces the weather's fog until you set Fog back to (leave to Remix)."
+msgid "Walk over broken glass."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:126
-msgid "Console shortcuts: nativeloader_sky_time sunset (or sunrise, noon, night, 18:30) sets the time; nativeloader_sky_status prints the sky's state."
+msgid "Put your head under water while something falls in above you."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:127
+msgid "Where the switches are"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:128
-msgid "Rendering holds the panels for characters, materials and performance:"
+msgid "All of this is on from the start, except walking on the water yourself. If a part of it is too much for you, turn it down or off:"
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:130
-msgid "Base Options: your own body's shadow and reflection, map fixes, and which lights Remix uses."
+#: nativeloader/lua/nativeloader/guide_pages.lua:129
+msgid "All large switches in one place: RTX Remix tab > Start here > New effects."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:131
-msgid "Model outlines: outline shells, imported game PBR, painted shadows and solid hair, described in Characters."
+msgid "Untick an effect that you do not like. They stand in the order of what they cost: on a small computer, start at the top."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:132
-msgid "Eye whites: steady eye whites for imported characters, their brightness and the eye-white chooser, described in Characters."
+msgid "The button under a switch opens the page with the rest of its settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:133
-msgid "Imported game PBR: the texture maps that imported characters bring from their games, described in Characters."
+msgid "Everything back to how it came: for all of these effects, on every page."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:134
-msgid "Player models: your own body's shadow and reflection, and the height it is drawn at."
+msgid "Open the large switches"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:135
-msgid "Performance: draws the map faster. Mesh replacements stop working while Performance Mode is on."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:136
-msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
+msgid "The pages with the rest of the settings:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:137
-msgid "Auto-Categorization: sorts textures into Remix's categories automatically."
+msgid "Water: RTX Remix tab > Water and glass > RTX Water. How lively the water is sets waves and splashes together."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:138
-msgid "Toolgun screen: keeps the toolgun's screen text sharp."
+msgid "Glass: RTX Remix tab > Water and glass > Glass settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:139
-msgid "Dynamic toolgun screen, beside Toolgun screen in Rendering, customizes the live display, its layouts and language. The same panel selects its entity-tracking tool."
+msgid "Characters: External Models > Physics & Performance > Life and Feelings. Bring characters to life turns all of it on or off; below it you set how strongly feelings show and how loud voices are."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:140
-msgid "Blood > Blood and impacts sets the blood patterns, colours and bullet spray. Turn Realistic bullet impacts off, or set Impact amount to zero, for the engine's original impact. Clear all decals removes existing stains and starts a fresh stain budget. Crunchy's add-on is optional."
+msgid "Falling and getting up: External Models > Physics & Performance > Dynamic Active Ragdoll. Dynamic Ragdoll Collision Joint and Bullet holes are beside it."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:141
+msgid "Water and glass: all settings"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:142
-msgid "Pseudoplayer Enabled: lets you see your own shadow and reflection."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:143
-msgid "Pseudoweapon Enabled: the same for the weapon you hold."
+msgid "Life and Feelings: all settings"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:144
-msgid "Hardware Skinning: needed by some mesh replacements; experimental."
+msgid "The RTX Remix tab"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:145
-msgid "Fix Skybox Leaking: hides parts of the map that show through the sky."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:146
-msgid "Disable Remix API Lights: ticked (the default), Remix uses the game's own lights; unticked, every map light becomes a Remix light."
+msgid "Hold Q and click RTX Remix at the top right of the spawn menu. Click a name in one of the groups on its left, and its panel opens on the right. Most changes apply at once and are kept for your next game."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:147
-msgid "Map Fixes: repairs broken map geometry on this map, at some cost in frame rate."
+msgid "Quick Filter: type part of a name to find a panel."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:148
+msgid "Start here: the switches of the new effects, the loader's choices for your computer, this guide and the language."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:149
-msgid "Performance Mode: draws the map's world and props faster, and breaks mesh replacements."
+msgid "Remix settings: the Remix options people change most."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:150
-msgid "Culling and 3D Sky: which props are skipped, and the map's 3D skybox. Both need Performance Mode."
+msgid "Sky and weather: the sun, moon, stars and weather."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:151
-msgid "Advanced: Engine Patches. Leave them alone unless you are asked to change them."
+msgid "Rendering: characters, materials and performance."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:152
+msgid "Lights: the flashlight and the map's lights."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:153
-msgid "Press your flashlight key (F by default) for a path-traced flashlight. Lights > Flashlight sets how it looks."
+msgid "Water and glass."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:154
+msgid "Blood: its patterns and colours, and what bullets do."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:155
-msgid "Brightness and radius of the light."
+msgid "VR: the game in a SteamVR headset."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:156
-msgid "Cone Angle and Cone Softness: the width of the beam and how soft its edge is."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:157
-msgid "Volumetric Scale: how much the beam lights up fog and dust."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:158
-msgid "The light's color."
+msgid "Drag the divider between the two halves of the spawn menu to give the RTX Remix tab more room."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:159
-msgid "Position Offset: where the light sits relative to your eyes: forward, right and up."
+msgid "What the loader chose for your computer: the performance tier and the memory profile."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:160
-msgid "Reset: back to the defaults."
+msgid "Open the RTX Remix guide: opens this guide."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:161
-msgid "Map: by default Remix lights the map from the game's own lights. When Disable Remix API Lights (Rendering > Base Options) is unticked, every map light becomes a Remix light, and the Map panel scales the brightness, size and glow in fog of point lights, spot lights and the sun."
+msgid "Performance and memory guide: opens the guide's page about memory and crashes."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:162
-msgid "Wrapper - Basic, Wrapper - Dynamic and Wrapper - Projected Texture turn the lights of other add-ons into Remix lights. Entity Light HUD shows the Remix lights near you."
+msgid "Print the loader's status to the console: the loader's report, for when something is wrong."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:163
-msgid "Advanced MMD Animation Player: its flashlight becomes a Remix light when the Remix API is ready (nativeloader_status says Remix API: ready). The light's strength grows with its radius: a radius of 1 is almost invisible; start with 20 to 30."
+msgid "Use the classic RTX settings: applies the original RTX install's settings again."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:164
+msgid "RTX session guard: stops other add-ons from undoing RTX settings."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:165
+msgid "Language: the language of this tab and this guide."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:166
-msgid "Map windows and Spawned glass: annealed glass breaks into large shards, tempered glass into many small pieces."
+msgid "When RTX first ran, the RTX add-ons took the settings of the original RTX install, except for settings you had already changed. Use the classic RTX settings applies all of them again, also over your own changes: use it to undo your own experiments."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:167
-msgid "Glass strength."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:168
-msgid "Show cracks."
+msgid "Leave RTX session guard on. Turn it off only for a moment, to find out whether an add-on that misbehaves is the cause."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:169
-msgid "Player break speed: how fast you must move to break a window. At the default of 250, walking does not break windows."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:170
-msgid "Debris lifetime and budget: how long broken pieces stay, and how many there may be."
+msgid "Common Remix settings changes the Remix options people change most, without opening Alt+X. A change applies at once, for this session."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:171
-msgid "Clear broken glass."
+msgid "Reapply these overrides at every launch: leave it off, and save in Alt+X instead."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:172
-msgid "The server settings need an administrator; in a single-player game that is you. Kind, strength and piece size apply to new panes: clean up the map to replace its windows. Flying through glass in noclip never breaks it."
+msgid "A choice. (leave to Remix) means this panel does not touch that option."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:173
-msgid "RTX Water makes the map's water path traced, with waves, ripples from players, objects and bullets, and splashes. Choose the water type and the waves there, or leave them on Auto (map default)."
+msgid "A number is used only while the box above it, Set ... here, is ticked."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:174
+msgid "Fog: Remix's fog presets, from light mist to heavy fog, dust and smoke."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:175
-msgid "Enable RTX Water."
+msgid "Clear this panel's overrides: forgets every choice made here."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:176
-msgid "Water type and Waves: Auto (map default) uses what the map sets."
+msgid "To keep a change for your next game, press Alt+X and save it there, as The Remix menu (Alt+X) shows. Or tick Reapply these overrides at every launch: this panel then applies its choices at every start, over Remix's saved settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:177
-msgid "The waves: strength, speed, direction and size."
+msgid "Max light bounces: more bounces light rooms more fully, and cost frame rate. Sky brightness changes only the map's own skybox. Post effects are bloom, motion blur and film grain. The other choices are the same settings as in Alt+X."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:178
-msgid "Waves from players, NPCs, objects and bullets, and how far they travel."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:179
-msgid "Splashes thrown up by bodies and bullets."
+#: nativeloader/lua/nativeloader/guide_pages.lua:180
+msgid "What this map shows, and This map: Automatic, the RTX sky, the map's own sky with its 3D skybox, or its RTX version's sky. Remembered for the map."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:181
-msgid "The Remix menu (Alt+X)"
+msgid "Other maps: the sky of every map without a choice of its own."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:182
-msgid "Alt+X opens and closes Remix's own menu, drawn over the game. It comes in two forms: the simple menu, User Graphics Settings, and the developer menu with every option. While the menu is open, the mouse works in the menu."
+msgid "Say which sky shows: the chat line at each map's start."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:183
-msgid "The simple menu"
+msgid "No horizon: the sky in every direction, for maps that float in the sky or in space."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:184
+msgid "Follow the map's sun: the sun stands where the map's own sun is."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:185
-msgid "The tabs. General: the language, DLSS and frame generation. Graphics: Graphics Preset and the quality settings. Content: Remix's replacements on or off. Permissions: what NVIDIA may collect."
+msgid "Time of day, with buttons for sunrise, morning, noon, sunset and night."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:186
-msgid "DLSS Preset: Custom lets you choose the DLSS settings below yourself."
+msgid "Sun direction: turns the sun's path around the map."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:187
-msgid "DLSS Mode: how much smaller the game is drawn before DLSS enlarges it. Performance is faster, Quality is sharper."
+msgid "Time passes is on by default; a whole day takes 20 real minutes."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:188
-msgid "Frame Generation."
+msgid "Season, moon phase and eclipse."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:189
-msgid "Developer Settings Menu: opens the developer menu."
+msgid "The Night sky editor offers the night sky image in both skies, real stars in Enhanced and simulated stars in Standard."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:190
-msgid "Save Settings: keeps your changes in user.conf. It is orange while something is not saved."
+msgid "Weather, and how long a change of weather takes."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:191
-msgid "Delete All User Settings: forgets everything saved in user.conf."
+msgid "Every map shows the RTX sky by default. This map switches one map to its own sky, with its 3D skybox where it has one, and back; the choice is remembered for that map. A map whose RTX version brings a sky of its own shows that sky first. A chat line at each map's start says which sky shows and how to switch. Time of day and weather belong to the RTX sky: changing one on a map that shows another sky shows the RTX sky until the next map starts."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:192
-msgid "The developer menu"
+msgid "The physical sky lights the map with a real sun, clouds, the moon and the stars. By default the day starts at the map's own sun, then time passes with a whole day taking 20 real minutes. Move Time of day or Sun direction to choose your own. Untick Time passes to stop the clock; Day length (min) changes its speed. A map's sky add-on keeps control while Follow the map's sun is ticked, until you change a sky or weather setting."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:193
+msgid "The moon has the real Moon's face and goes through its phases. At night you see a detailed image of the stars, a galaxy and nebulae that turns with the hour and the season."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:194
-msgid "Graphics Settings Menu: back to the simple menu."
+msgid "Eclipse: a lunar eclipse turns the full moon copper red; a solar eclipse covers the sun, darkens the day and shows the corona. Eclipse progress moves it from first contact (0) to the middle (100)."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:195
-msgid "Default Menu: when ticked, Alt+X opens this developer menu instead of the simple one."
+msgid "Weather has twelve kinds, from clear to thunderstorm, snow and sandstorm. A fog preset chosen in Remix settings replaces the weather's fog until you set Fog back to (leave to Remix)."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:196
-msgid "The tabs: Rendering, Game Setup, Enhancements, About and Dev Settings."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:197
-msgid "How much video memory Remix uses."
+msgid "Console shortcuts: nativeloader_sky_time sunset (or sunrise, noon, night, 18:30) sets the time; nativeloader_sky_status prints the sky's state."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:198
-msgid "A blue dot marks a setting that differs from its default."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:199
-msgid "Each section of a tab opens and closes with a click on its name. At the very end of the developer menu is Settings Management, where its changes are saved."
+msgid "Rendering holds the panels for characters, materials and performance:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:200
-msgid "Keeping your changes"
+msgid "Base Options: your own body's shadow and reflection, map fixes, and which lights Remix uses."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:201
-msgid "Remix reads its settings from files at every start. A change you make in the menu lasts until you quit, unless you save it."
+msgid "Model outlines: outline shells, imported game PBR, painted shadows and solid hair, described in Characters."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:202
+msgid "Eye whites: steady eye whites for imported characters, their brightness and the eye-white chooser, described in Characters."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:203
-msgid "To change single settings, first set the preset to Custom: Graphics Preset on the simple menu's Graphics tab, and DLSS Preset on its General tab for the DLSS settings. Another preset is applied again at every start, over the single settings you changed. To use a whole preset instead, just choose it."
+msgid "Imported game PBR: the texture maps that imported characters bring from their games, described in Characters."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:204
-msgid "Change the settings you want."
+msgid "Player models: your own body's shadow and reflection, and the height it is drawn at."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:205
-msgid "Check what will be saved: hold the mouse over Save Settings, or open View Changes in the developer menu's Settings Management."
+msgid "Performance: draws the map faster. Mesh replacements stop working while Performance Mode is on."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:206
-msgid "Save. In the simple menu, click Save Settings. In the developer menu, User Settings (user.conf): Save keeps graphics settings such as the presets, DLSS and frame generation, and Remix Config (rtx.conf): Save keeps developer settings."
+msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:207
-msgid "Start the game again once, to check that your settings came back."
+msgid "Auto-Categorization: sorts textures into Remix's categories automatically."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:208
+msgid "Toolgun screen: keeps the toolgun's screen text sharp."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:209
-msgid "View Changes: the list of what Save would write to user.conf."
+msgid "Dynamic toolgun screen, beside Toolgun screen in Rendering, customizes the live display, its layouts and language. The same panel selects its entity-tracking tool."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:210
-msgid "User Settings (user.conf): Save keeps your graphics settings."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:211
-msgid "Migrate developer settings to rtx.conf: do not press it."
+msgid "Blood > Blood and impacts sets the blood patterns, colours and bullet spray. Turn Realistic bullet impacts off, or set Impact amount to zero, for the engine's original impact. Clear all decals removes existing stains and starts a fresh stain budget. Crunchy's add-on is optional."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:212
-msgid "Remix Config (rtx.conf): Save keeps developer settings."
+msgid "Pseudoplayer Enabled: lets you see your own shadow and reflection."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:213
-msgid "Do not press Migrate developer settings to rtx.conf. Before you save, check what will be saved: the RTX add-ons set some values for the current map through the Remix API, and saving them would apply them to every map."
+msgid "Pseudoweapon Enabled: the same for the weapon you hold."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:214
-msgid "Both files are in the Garry's Mod folder, and they win over the RTX package's defaults."
+msgid "Hardware Skinning: needed by some mesh replacements; experimental."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:215
-msgid "The graphics preset and the loader's tier"
+msgid "Fix Skybox Leaking: hides parts of the map that show through the sky."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:216
-msgid "The loader's performance tier, shown in Start here, only sets the package's starting values for your graphics card. The graphics preset and everything you save in Alt+X win over it."
+msgid "Disable Remix API Lights: ticked (the default), Remix uses the game's own lights; unticked, every map light becomes a Remix light."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:218
-msgid "Characters"
+#: nativeloader/lua/nativeloader/guide_pages.lua:217
+msgid "Map Fixes: repairs broken map geometry on this map, at some cost in frame rate."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:219
-msgid "Characters from MMD and from other games come into Garry's Mod through the Model Hotloader. The RTX package adds automatic PBR for characters from some games, and steady eye whites."
+msgid "Performance Mode: draws the map's world and props faster, and breaks mesh replacements."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:220
-msgid "Importing a character"
+msgid "Culling and 3D Sky: which props are skipped, and the map's 3D skybox. Both need Performance Mode."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:222
-msgid "Hold Q and click External Models at the top left of the spawn menu. For the same in a window of its own, type mmdhl_open in the console."
+#: nativeloader/lua/nativeloader/guide_pages.lua:221
+msgid "Advanced: Engine Patches. Leave them alone unless you are asked to change them."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:223
-msgid "Click Import Character Models and choose the model's file."
+msgid "Press your flashlight key (F by default) for a path-traced flashlight. Lights > Flashlight sets how it looks."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:224
-msgid "Wait until the import is done. The character then appears in your library."
+#: nativeloader/lua/nativeloader/guide_pages.lua:225
+msgid "Brightness and radius of the light."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:226
-msgid "Import Character Models: choose a model's file to import."
+msgid "Cone Angle and Cone Softness: the width of the beam and how soft its edge is."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:227
-msgid "Your library, in folders. Click a character to select it."
+msgid "Volumetric Scale: how much the beam lights up fog and dust."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:228
-msgid "The selected character, with a preview you can turn with the mouse."
+msgid "The light's color."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:229
-msgid "Spawn it: as a ragdoll, as a friendly or hostile NPC, or as your player model."
+msgid "Position Offset: where the light sits relative to your eyes: forward, right and up."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:230
-msgid "Spawning"
+msgid "Reset: back to the defaults."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:231
-msgid "Select a character in the library, then click Spawn Ragdoll, Spawn Friendly NPC, Spawn Hostile NPC or Use as Player Model. Characters you saved as NPCs also appear in the spawn menu's NPCs tab."
+msgid "Map: by default Remix lights the map from the game's own lights. When Disable Remix API Lights (Rendering > Base Options) is unticked, every map light becomes a Remix light, and the Map panel scales the brightness, size and glow in fog of point lights, spot lights and the sun."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:232
-msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. A dedicated server also loads its most recently used characters in advance when a map starts, as Performance and memory explains."
+msgid "Wrapper - Basic, Wrapper - Dynamic and Wrapper - Projected Texture turn the lights of other add-ons into Remix lights. Entity Light HUD shows the Remix lights near you."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:233
-msgid "Automatic PBR for game characters"
+msgid "Advanced MMD Animation Player: its flashlight becomes a Remix light when the Remix API is ready (nativeloader_status says Remix API: ready). The light's strength grows with its radius: a radius of 1 is almost invisible; start with 20 to 30."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:234
-msgid "Characters imported from Wuthering Waves, Endfield and Silver Palace bring the game's own normal and material maps. The RTX package uses them automatically, so these characters look right under path tracing. Skin and faces stay as they are, and a real Remix replacement, such as a PBR pack you installed, always comes first."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:236
-msgid "Imported game PBR: ticked, the game's texture maps are used; unticked, the original materials."
+#: nativeloader/lua/nativeloader/guide_pages.lua:235
+msgid "RTX Water makes the map's water path traced. Whatever touches it makes waves, throws up water, and comes out wet and dripping. Choose the water type and the waves at the top, or leave them on Auto (map default)."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:237
-msgid "The character: the one you look at, or choose another here."
+msgid "Enable RTX Water: turns all of it on or off."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:238
-msgid "Its materials, each with its state: automatic or cached (the game's maps are used), override (your choice), none, or waiting (not drawn yet)."
+msgid "Water effects: splashes, foam, mist, wet things and the sunlight in the water, all at once. Without them there is only the water and its waves."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:239
-msgid "Map family: a set of maps that belong together."
+msgid "Water type and Waves: Auto (map default) uses what the map sets."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:240
-msgid "Single maps: normal, packed and emission."
+msgid "The water's own waves: strength, speed, direction and size."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:241
-msgid "The buttons that apply your choice."
+msgid "Light in the water (%): how much the water glows, and how strong the shafts of light in it are."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:243
-msgid "Spawn the character and look at it."
+msgid "Waves from players, NPCs and objects: the main switch of this group. How lively the water is sets its waves and splashes together: Gentle, Natural or Wild."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:244
-msgid "Open Rendering > Imported game PBR. For a separate window, type rtx_topbr_game_editor in the console."
+msgid "Splashes: on or off, how strong, how varied and how loud."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:245
-msgid "Click List looked-at character, then click a material in the list."
+msgid "How hard bodies push the water, how far their waves travel, and waves from bullets."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:246
-msgid "Choose a Map family and click Use selected family. Or choose single maps, set Game layout to the character's game, and click Use individual maps."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:247
-msgid "No game maps for this texture turns the maps off for this material. Return to automatic undoes your choice."
+msgid "Drops that fall past your eyes, floating things that ride the waves, and walking on the water yourself."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:248
-msgid "A choice applies to every character that shows the same texture, and it is kept for your next games."
+msgid "Wet things: whether things and characters get wet, how strong, shiny and dark that looks, how soon they are dry, and wet footprints and shores."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:249
+msgid "Foam, mist and bubbles: turn each of them on or off, and most of them stronger or weaker."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:250
-msgid "Under path tracing, the whites of anime eyes can look grey or dirty. Steady eye whites for imported characters, in Rendering > Eye whites, keeps them clean and bright on imported characters without a PBR pack. It recognizes eye-white materials by their names; when it misses one, or takes a wrong one, choose them yourself."
+msgid "Sunlight in the water: the net of light on the ground, the light on walls and bridges, and the shafts of light when you dive."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:251
+msgid "Click these two to unfold them: a colour and clarity of your own, and how finely the waves are simulated."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:252
-msgid "Steady eye whites for imported characters."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:253
-msgid "Eye-white brightness, in percent: 100 is the tuned default."
+msgid "Glass settings holds what windows are made of, how easily they break and how much broken glass stays. The settings in its upper half are the server's and need an administrator; in a single-player game that is you."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:254
-msgid "Choose eye-white materials: opens the chooser."
+msgid "Map windows: Automatic makes shop fronts and doors tempered glass, roof lights wired glass and other windows window glass. Or choose one kind for all windows, or The game's own windows."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:255
+msgid "Spawned glass: the kind of a plain Glass pane."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:256
-msgid "Spawn the character."
+msgid "Glass strength, Show cracks, and Blasts break windows farther away."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:257
-msgid "Open Rendering > Eye whites and click Choose eye-white materials."
+msgid "Glass left in the frame (%), and A touch knocks loose glass out: how many shards stay when a window breaks, and whether they come down at a touch."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:258
-msgid "Choose the character at the top, if it is not chosen already."
+msgid "Shard size: small for splinters, large for daggers."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:259
-msgid "Tick Eye white on the eye-white materials, and untick it on the others."
+msgid "Player break speed: how fast you must move to break a window. At the default of 250, walking does not break windows."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:260
+msgid "Debris lifetime, Debris budget, and Glass crumbs and glitter: how long broken glass stays, and how much of it there is."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:261
-msgid "The character whose materials are listed."
+msgid "Whether bodies, bullets and blasts move the broken pieces, and what the pieces bump into."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:262
-msgid "A material's texture; its name and its state are beside it. Here the state says Automatic: eye white."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:263
-msgid "Eye white: ticked for eye whites. Use automatic detection undoes your choice for this material."
+msgid "Further down are Sounds of glass (%), how bright glass shines, and Clear broken glass. Another kind, strength or shard size takes every window that nothing has hit yet at once; a broken window stays as it is until you clean up the map. Flying through glass in noclip never breaks it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:264
-msgid "More materials, 24 to a page."
+msgid "The Remix menu (Alt+X)"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:265
-msgid "Your choice is saved for this character and applies to all its copies at once, without respawning."
+msgid "Alt+X opens and closes Remix's own menu, drawn over the game. It comes in two forms: the simple menu, User Graphics Settings, and the developer menu with every option. While the menu is open, the mouse works in the menu."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:266
-msgid "Open the eye-white chooser"
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:267
-msgid "Painted shadows and hair"
+msgid "The simple menu"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:268
-msgid "Many anime characters have shadows painted over their eyes, under their fringe and on their faces. Path tracing casts real shadows there, so Hide painted shadows, in Rendering > Model outlines, leaves the painted ones out. Bodygroups and saves do not change; untick it to see them again."
+msgid "The tabs. General: the language, DLSS and frame generation. Graphics: Graphics Preset and the quality settings. Content: Remix's replacements on or off. Permissions: what NVIDIA may collect."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:269
-msgid "Some characters from games keep a mask in the alpha of their hair texture, and the alpha test cuts see-through holes into their hair. Solid hair, in the same panel, draws such hair solid. Hair that is cut out of its texture strand by strand keeps its cutouts."
+msgid "DLSS Preset: Custom lets you choose the DLSS settings below yourself."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:270
-msgid "Motions"
+msgid "DLSS Mode: how much smaller the game is drawn before DLSS enlarges it. Performance is faster, Quality is sharper."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:271
-msgid "The Motion importer tab, next to External Models, imports MMD motions (VMD files) with their music, and plays them on characters."
+msgid "Frame Generation."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:272
+msgid "Developer Settings Menu: opens the developer menu."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:273
-msgid "Performance and memory"
+msgid "Save Settings: keeps your changes in user.conf. It is orange while something is not saved."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:274
-msgid "What your computer needs"
+msgid "Delete All User Settings: forgets everything saved in user.conf."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:275
-msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:276
-msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgid "The developer menu"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:277
-msgid "The performance tier"
+msgid "Graphics Settings Menu: back to the simple menu."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:278
-msgid "At every start the loader picks a performance tier for your NVIDIA graphics card: high, medium or low. High keeps the package's full settings. Medium and low use fewer light bounces and smaller memory budgets, so the frame rate holds up. A laptop graphics card counts one step lower."
+msgid "Default Menu: when ticked, Alt+X opens this developer menu instead of the simple one."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:279
-msgid "Start here shows the tier, your graphics card, and whether the tier was chosen automatically or set in config.json. Settings you save in Alt+X still win over it."
+msgid "The tabs: Rendering, Game Setup, Enhancements, About and Dev Settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:280
-msgid "Your loader is older than 0.11.0 and has no performance tiers. Update bin\\win64\\winmm.dll to loader 0.11.0 or later before you change tiers or GPU crash diagnostics: older loaders reject those settings and start without RTX."
+msgid "How much video memory Remix uses."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:281
-msgid "The memory profile"
+msgid "A blue dot marks a setting that differs from its default."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:282
-msgid "Loader 0.13.0 or later also picks a memory profile from your VRAM and your RAM: the smaller of the two decides. The profile sets how much the game keeps ready:"
+msgid "Each section of a tab opens and closes with a click on its name. At the very end of the developer menu is Settings Management, where its changes are saved."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:283
+msgid "Keeping your changes"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:284
-msgid "Minimum (8 GB VRAM, 16 GB RAM): no character is loaded in advance, and the game frees the system-memory copies of its textures."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:285
-msgid "Recommended (16 GB VRAM, 32 GB RAM): a dedicated server loads up to five recently used characters in advance when a map starts."
+msgid "Remix reads its settings from files at every start. A change you make in the menu lasts until you quit, unless you save it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:286
-msgid "High (24 GB VRAM and 64 GB RAM, or more): a dedicated server loads up to ten characters in advance."
+msgid "To change single settings, first set the preset to Custom: Graphics Preset on the simple menu's Graphics tab, and DLSS Preset on its General tab for the DLSS settings. Another preset is applied again at every start, over the single settings you changed. To use a whole preset instead, just choose it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:287
-msgid "In a game you host, in single-player or on a listen server, no character is loaded in advance: each loads the first time you use it on a map, so the first minute of a map stays smooth."
+msgid "Change the settings you want."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:288
-msgid "On every profile, game textures that nothing has drawn for a minute leave the graphics card once they fill a quarter of its memory, and come back when they are used again."
+msgid "Check what will be saved: hold the mouse over Save Settings, or open View Changes in the developer menu's Settings Management."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:289
-msgid "Start here shows your profile and how many characters it keeps ready on a dedicated server."
+msgid "Save. In the simple menu, click Save Settings. In the developer menu, User Settings (user.conf): Save keeps graphics settings such as the presets, DLSS and frame generation, and Remix Config (rtx.conf): Save keeps developer settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:290
-msgid "Your loader reports no memory profile, so every character loads when it is first used. Update bin\\win64\\winmm.dll to loader 0.13.0 or later to get one."
+msgid "Start the game again once, to check that your settings came back."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:291
-msgid "Choosing the tier or profile yourself"
+#: nativeloader/lua/nativeloader/guide_pages.lua:292
+msgid "View Changes: the list of what Save would write to user.conf."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:293
-#: nativeloader/lua/nativeloader/guide_pages.lua:366
-msgid "Close Garry's Mod."
+msgid "User Settings (user.conf): Save keeps your graphics settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:294
-#: nativeloader/lua/nativeloader/guide_pages.lua:367
-msgid "Open native-loader\\config.json in the Garry's Mod folder with a text editor."
+msgid "Migrate developer settings to rtx.conf: do not press it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:295
-msgid "Add the settings you want, as in this complete example. If you changed the file before, keep your own allow entries and other settings."
+msgid "Remix Config (rtx.conf): Save keeps developer settings."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:296
-msgid "Save the file and start the game. Start here shows the result."
+msgid "Do not press Migrate developer settings to rtx.conf. Before you save, check what will be saved: the RTX add-ons set some values for the current map through the Remix API, and saving them would apply them to every map."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:297
+msgid "Both files are in the Garry's Mod folder, and they win over the RTX package's defaults."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:298
-msgid "remix.performance_tier is auto, high, medium or low; auto lets the loader choose."
+msgid "The graphics preset and the loader's tier"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:299
-msgid "For the memory profile, put a comma after \"low\" and add \"memory_profile\": \"recommended\" on the next line. The value is auto, minimum, recommended or high; auto lets the loader choose."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:300
-msgid "Invalid JSON turns RTX off: keep every brace, comma and quote. Restart Garry's Mod after each change."
+msgid "The loader's performance tier, shown in Start here, only sets the package's starting values for your graphics card. The graphics preset and everything you save in Alt+X win over it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:301
-msgid "Tips for 8 GB graphics cards and 16 GB of RAM"
+msgid "Characters"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:302
+msgid "Characters from MMD and from other games come into Garry's Mod through the Model Hotloader. The RTX package adds automatic PBR for characters from some games, and steady eye whites."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:303
-msgid "Play at 1920x1080: 4K needs far more memory."
+msgid "Importing a character"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:304
-msgid "Use a system-managed Windows page file on a drive with at least 30 GB free."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:305
-msgid "Close browsers and stop OBS recording before you play."
+msgid "One character, Linlong, comes with the package and is in your library from the start. To add another:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:306
-msgid "Spawn fewer heavy characters at once, and unsubscribe from Workshop add-ons you no longer use."
+msgid "Hold Q and click External Models at the top left of the spawn menu. For the same in a window of its own, type mmdhl_open in the console."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:307
-msgid "Remove Remix mods you no longer use from rtx-remix\\mods: most load all their textures at every start."
+msgid "Click Import Character Models and choose the model's file."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:308
-msgid "Turn frame generation off in Alt+X and save it, with Save Settings or, in the developer menu, User Settings (user.conf): Save, so that it stays off."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:309
-msgid "Keep Garry's Mod's texture detail at its highest. Lower detail changes the textures Remix recognizes, and replacements stop matching."
+msgid "Wait until the import is done. The character then appears in your library."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:310
-msgid "Watch Committed in Task Manager > Performance > Memory: the memory in use, and the limit. When the two are close, close other programs."
+msgid "Import Character Models: choose a model's file to import."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:311
-msgid "Reading memory in the game"
+msgid "Your library, in folders. Click a character to select it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:312
-msgid "Console: rtx_vram_stats prints how much VRAM the game uses, by category."
+msgid "The selected character, with a preview you can turn with the mouse."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:313
-msgid "The RTX package records garrysmod\\data\\native-loader\\vram.csv and vram.previous.csv every 30 seconds. nativeloader_vram_telemetry 0 stops it, and 1 starts it again. After three failed readings it stops for the map; switch it off and on to retry. These files stay on your computer."
+msgid "Spawn it: as a ragdoll, as a friendly or hostile NPC, or as your player model."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:314
-msgid "The loader also records native-loader\\logs\\memory.csv: the game's RAM and the system's commit, every 10 seconds."
+msgid "Spawning"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:315
-msgid "When add-ons slow the game"
+msgid "Select a character in the library, then click Spawn Ragdoll, Spawn Friendly NPC, Spawn Hostile NPC or Use as Player Model. Characters you saved as NPCs also appear in the spawn menu's NPCs tab."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:316
-msgid "Console: nativeloader_lag_report measures for ten seconds and then lists which add-ons' code takes the most time of every frame, for the game and for a local server. The list is also saved as garrysmod\\data\\nativeloader\\lag_report_client.txt and lag_report_server.txt: attach both to a report about lag."
+msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. A dedicated server also loads its most recently used characters in advance when a map starts, as Performance and memory explains."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:317
-msgid "Post-processing add-ons (bloom, color grading and the like) show nothing with RTX: their effects cannot be applied to the path-traced picture. Some of them also read the screen many times a second, and each read makes the game wait for the path tracer, so those repeated reads are stopped. nativeloader_guard_readbacks 1 allows them again."
+msgid "Life and Feelings"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:318
-msgid "After a crash"
+msgid "Imported NPCs and player models breathe and blink by default. New ragdolls start Lifeless so you can pose them. Other add-ons keep control of their own models."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:320
-msgid "Before you start the game again, copy status.json, session.json and both vram CSV files from garrysmod\\data\\native-loader\\, and copy the rtx-remix\\logs\\ folder. The next start replaces the two JSON files and Remix's logs."
+#: nativeloader/lua/nativeloader/guide_pages.lua:319
+msgid "The settings are in External Models > Physics & Performance > Life and Feelings:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:321
-msgid "At the next start the loader keeps a copy of the last session's logs, crash dumps and memory history in native-loader\\logs\\sessions\\, for the last five sessions and at most 200 MB. Copy that folder before newer sessions replace it; if none was kept, copy crashes\\ and native-loader\\logs\\gpu\\ yourself."
+msgid "Bring characters to life: turns all of it on or off."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:322
-msgid "This loader keeps no copies of earlier sessions: also copy the matching dumps from crashes\\ before you restart, and update bin\\win64\\winmm.dll to loader 0.11.0 or later."
+msgid "The character in front of you: its voice, its temper, and buttons to try."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:323
-msgid "To report the crash, send those files, copies of rtx.conf, dxvk.conf and user.conf from the Garry's Mod folder, and garrysmod\\console.log if you have it."
+msgid "How they feel: how strongly feelings show, how long they last, how lively characters are at rest, and how much you see them breathe."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:324
-msgid "Say which map, characters and mods you used, what you did just before, the time and time zone, the frame rate and the Committed reading."
+msgid "Ragdolls use their muscles, and characters are afraid of a gun pointed at them: each can be turned off."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:325
-msgid "For a GPU hang, also send the Display or nvlddmkm events from Event Viewer > Windows Logs > System, and any matching dump in C:\\Windows\\LiveKernelReports\\WATCHDOG. Dumps can hold some of the game's memory: check what you share."
+msgid "A ragdoll you spawn is Lifeless by default. You can also choose Awake or Asleep."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:326
-msgid "If you are asked for a GPU crash dump: change diagnostics.gpu_crash_dumps from \"off\" to \"next_start\" in the complete example above, and restart. The value stays \"next_start\"; to ask for another diagnostic start, delete native-loader\\remix\\gpu-crash-dumps.used. Diagnostics slow the game a little."
+#: nativeloader/lua/nativeloader/guide_pages.lua:327
+msgid "After a deadly hit: how long they hold on, how long they lie unconscious, and how much their body still reacts."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:328
-msgid "Troubleshooting"
+msgid "Under water: whether ragdolls can drown, how long they hold their breath, and how long they can be brought back."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:329
-msgid "First look"
+msgid "How loud they are: voices, breath, and falls, sliding and steps."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:330
+msgid "Voice and temper belong to the character: it keeps them on every map, in saves and in copies. In a multiplayer game the host decides how characters feel, and each player how loud they are."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:331
-msgid "Open the console with the ~ key. If it does not open, turn on Options > Keyboard > Advanced > Enable developer console."
+msgid "With Face Poser, right-click an imported NPC or ragdoll to capture the expression you see. Choose Resume live expressions when you finish editing."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:332
-msgid "Type nativeloader_status and press Enter, or click the button below and then open the console."
+msgid "Falling and getting up"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:333
-msgid "nativeloader_status prints what the loader installed and started, and whether the Remix API is ready. activation: active means that RTX is on."
+msgid "An imported character has muscles and a sense of balance. Pushed, struck or pulled with the physics gun, it staggers, steps after its balance, puts out its hands, falls and gets up again. This is on by default. It works in single player and in a game that you host."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:334
+msgid "After a deadly hit, a character gradually loses focus and their breathing slows. Fingers and limbs may twitch before settling. After death, an impact can still cause a reaction. Simply picking up the body with the physics gun leaves it quiet."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:335
-msgid "Common problems"
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:336
-msgid "The RTX Remix tab is missing."
+msgid "How long that takes stands in Life and Feelings, under After a deadly hit. Balance, strength and getting up are set in External Models > Physics & Performance > Dynamic Active Ragdoll:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:337
-msgid "RTX is off in this session. Run nativeloader_status: it says why, for example \"enabled\": false under \"remix\" in config.json, or a graphics card without ray tracing."
+msgid "Use active ragdolls: untick it, and characters fall as they did before."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:338
-msgid "The game closes while it starts."
+msgid "What a living character reacts to, and how hard a hit has to be."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:339
-msgid "Look in rtx-remix\\logs for a file named last_crash, and at the end of remix-dxvk.log. Keep the game in its window, as it is by default: exclusive fullscreen crashes Remix."
+msgid "How easily it goes down, and when it stays down."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:340
-msgid "Changes made in Alt+X are lost when the game restarts."
+msgid "How soon it gets up again."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:341
-msgid "Save them in Alt+X. For single settings, first set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom. The Remix menu (Alt+X) shows the steps."
+msgid "Further down are the strength of the muscles, what a push and the physics gun do, and a button that restores the defaults."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:342
-msgid "The frame rate is low."
+msgid "A ragdoll can stand up, too: hold C, right-click it and choose Bring to life. Put down lets it go limp again."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:343
-msgid "Choose a lower graphics preset, or a faster DLSS mode such as Performance. Frame generation is off by default; on RTX 40 and 50 cards it can make motion smoother."
+msgid "Falls and bullet holes"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:344
-msgid "An add-on draws over the picture or undoes RTX settings."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:345
-msgid "The console names it, in a line that starts with [nativeloader] RTX guard. To compare, untick RTX session guard in Start here, and tick it again afterwards."
+msgid "The ragdolls of imported characters fall and come to rest like a relaxed body, and shots and explosions tear holes in their clothing. The holes stay when the character falls or dies. Both are on by default. To turn them off:"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:346
-msgid "Couldn't mount file appears for the RTX Workshop item."
+msgid "External Models > Physics & Performance > Dynamic Ragdoll Collision Joint: untick Use dynamic ragdoll joints. Ragdolls then no longer use their muscles. Limpness sets how loose they are."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:347
-msgid "That is expected: the loader installs this item itself, instead of the game."
+msgid "External Models > Physics & Performance > Bullet holes: untick Let shots tear holes in imported characters. Clear all holes mends every character's clothing."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:348
-msgid "An imported character looks grey, or its eyes look dirty."
+msgid "In a multiplayer game only the host can change these two. Show holes on this computer, on the same page as the holes, is your own choice."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:349
-msgid "Imported game PBR, in Rendering > Model outlines, and Steady eye whites for imported characters, in Rendering > Eye whites, should be ticked. Characters explains both."
+msgid "Automatic PBR for game characters"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:350
-msgid "An imported character has a dark band over its eyes, or holes in its hair."
-msgstr ""
-
-#: nativeloader/lua/nativeloader/guide_pages.lua:351
-msgid "Check Rendering > Model outlines: Hide painted shadows and Solid hair should be ticked. Characters explains both."
+msgid "Characters imported from Wuthering Waves, Endfield and Silver Palace bring the game's own normal and material maps. The RTX package uses them automatically, so these characters look right under path tracing. Skin and faces stay as they are, and a real Remix replacement, such as a PBR pack you installed, always comes first."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:352
-msgid "An imported character or prop looks too dark, blotchy or faceted."
+msgid "Imported game PBR: ticked, the game's texture maps are used; unticked, the original materials."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:353
-msgid "Tick Recalculate normals for RTX, in Rendering > Model outlines."
+msgid "The character: the one you look at, or choose another here."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:354
-msgid "The first spawn of a character takes a few seconds."
+msgid "Its materials, each with its state: automatic or cached (the game's maps are used), override (your choice), none, or waiting (not drawn yet)."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:355
-msgid "That is expected: a character is loaded the first time you use it in a game."
+msgid "Map family: a set of maps that belong together."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:356
-msgid "Files to look at"
+msgid "Single maps: normal, packed and emission."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:357
-msgid "These paths start in the Garry's Mod folder, the one that holds gmod.exe."
+msgid "The buttons that apply your choice."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:359
-msgid "native-loader\\logs\\loader.log: what the loader did at this start."
+msgid "Spawn the character and look at it."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:360
-msgid "garrysmod\\data\\native-loader\\status.json and session.json: the same, as data."
+msgid "Open Rendering > Imported game PBR. For a separate window, type rtx_topbr_game_editor in the console."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:361
-msgid "rtx-remix\\logs\\remix-dxvk.log: Remix's own log, with every setting in effect near the top."
+msgid "Click List looked-at character, then click a material in the list."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:362
-msgid "native-loader\\logs\\sessions\\: copies kept from earlier sessions."
+msgid "Choose a Map family and click Use selected family. Or choose single maps, set Game layout to the character's game, and click Use individual maps."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:363
-msgid "After a crash: what to copy and send"
+msgid "No game maps for this texture turns the maps off for this material. Return to automatic undoes your choice."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:364
-msgid "Turning RTX off for a while"
+msgid "A choice applies to every character that shows the same texture, and it is kept for your next games."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:366
+msgid "Under path tracing, the whites of anime eyes can look grey or dirty. Steady eye whites for imported characters, in Rendering > Eye whites, keeps them clean and bright on imported characters without a PBR pack. It recognizes eye-white materials by their names; when it misses one, or takes a wrong one, choose them yourself."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:368
-msgid "Add \"enabled\": false inside \"remix\", as in the example below. If the file has no \"remix\" part yet, add the one shown. Keep your other settings."
+msgid "Steady eye whites for imported characters."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:369
-msgid "Save the file and start the game: it is plain Garry's Mod, without the RTX add-ons. To turn RTX back on, change false to true."
+msgid "Eye-white brightness, in percent: 100 is the tuned default."
 msgstr ""
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:371
-msgid "The game window"
+#: nativeloader/lua/nativeloader/guide_pages.lua:370
+msgid "Choose eye-white materials: opens the chooser."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:372
+msgid "Spawn the character."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:373
+msgid "Open Rendering > Eye whites and click Choose eye-white materials."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:374
+msgid "Choose the character at the top, if it is not chosen already."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:375
+msgid "Tick Eye white on the eye-white materials, and untick it on the others."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:377
+msgid "The character whose materials are listed."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:378
+msgid "A material's texture; its name and its state are beside it. Here the state says Automatic: eye white."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:379
+msgid "Eye white: ticked for eye whites. Use automatic detection undoes your choice for this material."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:380
+msgid "More materials, 24 to a page."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:381
+msgid "Your choice is saved for this character and applies to all its copies at once, without respawning."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:382
+msgid "Open the eye-white chooser"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:383
+msgid "Painted shadows and hair"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:384
+msgid "Many anime characters have shadows painted over their eyes, under their fringe and on their faces. Path tracing casts real shadows there, so Hide painted shadows, in Rendering > Model outlines, leaves the painted ones out. Bodygroups and saves do not change; untick it to see them again."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:385
+msgid "Some characters from games keep a mask in the alpha of their hair texture, and the alpha test cuts see-through holes into their hair. Solid hair, in the same panel, draws such hair solid. Hair that is cut out of its texture strand by strand keeps its cutouts."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:386
+msgid "Motions"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:387
+msgid "The Motion importer tab, next to External Models, imports MMD motions (VMD files) with their music, and plays them on characters."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:389
+msgid "Performance and memory"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:390
+msgid "What your computer needs"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:391
+msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:392
+msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:393
+msgid "The performance tier"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:394
+msgid "At every start the loader picks a performance tier for your NVIDIA graphics card: high, medium or low. High keeps the package's full settings. Medium and low use fewer light bounces and smaller memory budgets, so the frame rate holds up. A laptop graphics card counts one step lower."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:395
+msgid "Start here shows the tier, your graphics card, and whether the tier was chosen automatically or set in config.json. Settings you save in Alt+X still win over it."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:396
+msgid "Your loader is older than 0.11.0 and has no performance tiers. Update bin\\win64\\winmm.dll to loader 0.11.0 or later before you change tiers or GPU crash diagnostics: older loaders reject those settings and start without RTX."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:397
+msgid "The memory profile"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:398
+msgid "Loader 0.13.0 or later also picks a memory profile from your VRAM and your RAM: the smaller of the two decides. The profile sets how much the game keeps ready:"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:400
+msgid "Minimum (8 GB VRAM, 16 GB RAM): no character is loaded in advance, and the game frees the system-memory copies of its textures."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:401
+msgid "Recommended (16 GB VRAM, 32 GB RAM): a dedicated server loads up to five recently used characters in advance when a map starts."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:402
+msgid "High (24 GB VRAM and 64 GB RAM, or more): a dedicated server loads up to ten characters in advance."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:403
+msgid "In a game you host, in single-player or on a listen server, no character is loaded in advance: each loads the first time you use it on a map, so the first minute of a map stays smooth."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:404
+msgid "On every profile, game textures that nothing has drawn for a minute leave the graphics card once they fill a quarter of its memory, and come back when they are used again."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:405
+msgid "Start here shows your profile and how many characters it keeps ready on a dedicated server."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:406
+msgid "Your loader reports no memory profile, so every character loads when it is first used. Update bin\\win64\\winmm.dll to loader 0.13.0 or later to get one."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:407
+msgid "Choosing the tier or profile yourself"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:409
+#: nativeloader/lua/nativeloader/guide_pages.lua:490
+msgid "Close Garry's Mod."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:410
+#: nativeloader/lua/nativeloader/guide_pages.lua:491
+msgid "Open native-loader\\config.json in the Garry's Mod folder with a text editor."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:411
+msgid "Add the settings you want, as in this complete example. If you changed the file before, keep your own allow entries and other settings."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:412
+msgid "Save the file and start the game. Start here shows the result."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:414
+msgid "remix.performance_tier is auto, high, medium or low; auto lets the loader choose."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:415
+msgid "For the memory profile, put a comma after \"low\" and add \"memory_profile\": \"recommended\" on the next line. The value is auto, minimum, recommended or high; auto lets the loader choose."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:416
+msgid "Invalid JSON turns RTX off: keep every brace, comma and quote. Restart Garry's Mod after each change."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:417
+msgid "Tips for 8 GB graphics cards and 16 GB of RAM"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:419
+msgid "Play at 1920x1080: 4K needs far more memory."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:420
+msgid "Use a system-managed Windows page file on a drive with at least 30 GB free."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:421
+msgid "Close browsers and stop OBS recording before you play."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:422
+msgid "Spawn fewer heavy characters at once, and unsubscribe from Workshop add-ons you no longer use."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:423
+msgid "Remove Remix mods you no longer use from rtx-remix\\mods: most load all their textures at every start."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:424
+msgid "Turn frame generation off in Alt+X and save it, with Save Settings or, in the developer menu, User Settings (user.conf): Save, so that it stays off."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:425
+msgid "Keep Garry's Mod's texture detail at its highest. Lower detail changes the textures Remix recognizes, and replacements stop matching."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:426
+msgid "Watch Committed in Task Manager > Performance > Memory: the memory in use, and the limit. When the two are close, close other programs."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:427
+msgid "Reading memory in the game"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:428
+msgid "Console: rtx_vram_stats prints how much VRAM the game uses, by category."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:429
+msgid "The RTX package records garrysmod\\data\\native-loader\\vram.csv and vram.previous.csv every 30 seconds. nativeloader_vram_telemetry 0 stops it, and 1 starts it again. After three failed readings it stops for the map; switch it off and on to retry. These files stay on your computer."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:430
+msgid "The loader also records native-loader\\logs\\memory.csv: the game's RAM and the system's commit, every 10 seconds."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:431
+msgid "When add-ons slow the game"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:432
+msgid "Console: nativeloader_lag_report measures for ten seconds and then lists which add-ons' code takes the most time of every frame, for the game and for a local server. The list is also saved as garrysmod\\data\\nativeloader\\lag_report_client.txt and lag_report_server.txt: attach both to a report about lag."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:433
+msgid "Post-processing add-ons (bloom, color grading and the like) show nothing with RTX: their effects cannot be applied to the path-traced picture. Some of them also read the screen many times a second, and each read makes the game wait for the path tracer, so those repeated reads are stopped. nativeloader_guard_readbacks 1 allows them again."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:434
+msgid "After a crash"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:436
+msgid "Before you start the game again, copy status.json, session.json and both vram CSV files from garrysmod\\data\\native-loader\\, and copy the rtx-remix\\logs\\ folder. The next start replaces the two JSON files and Remix's logs."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:437
+msgid "At the next start the loader keeps a copy of the last session's logs, crash dumps and memory history in native-loader\\logs\\sessions\\, for the last five sessions and at most 200 MB. Copy that folder before newer sessions replace it; if none was kept, copy crashes\\ and native-loader\\logs\\gpu\\ yourself."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:438
+msgid "This loader keeps no copies of earlier sessions: also copy the matching dumps from crashes\\ before you restart, and update bin\\win64\\winmm.dll to loader 0.11.0 or later."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:439
+msgid "To report the crash, send those files, copies of rtx.conf, dxvk.conf and user.conf from the Garry's Mod folder, and garrysmod\\console.log if you have it."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:440
+msgid "Say which map, characters and mods you used, what you did just before, the time and time zone, the frame rate and the Committed reading."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:441
+msgid "For a GPU hang, also send the Display or nvlddmkm events from Event Viewer > Windows Logs > System, and any matching dump in C:\\Windows\\LiveKernelReports\\WATCHDOG. Dumps can hold some of the game's memory: check what you share."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:442
+msgid "If you are asked for a GPU crash dump: change diagnostics.gpu_crash_dumps from \"off\" to \"next_start\" in the complete example above, and restart. The value stays \"next_start\"; to ask for another diagnostic start, delete native-loader\\remix\\gpu-crash-dumps.used. Diagnostics slow the game a little."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:444
+msgid "Troubleshooting"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:445
+msgid "First look"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:447
+msgid "Open the console with the ~ key. If it does not open, turn on Options > Keyboard > Advanced > Enable developer console."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:448
+msgid "Type nativeloader_status and press Enter, or click the button below and then open the console."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:449
+msgid "nativeloader_status prints what the loader installed and started, and whether the Remix API is ready. activation: active means that RTX is on."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:451
+msgid "Common problems"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:452
+msgid "The RTX Remix tab is missing."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:453
+msgid "RTX is off in this session. Run nativeloader_status: it says why, for example \"enabled\": false under \"remix\" in config.json, or a graphics card without ray tracing."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:454
+msgid "The game closes while it starts."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:455
+msgid "Look in rtx-remix\\logs for a file named last_crash, and at the end of remix-dxvk.log. Keep the game in its window, as it is by default: exclusive fullscreen crashes Remix."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:456
+msgid "Changes made in Alt+X are lost when the game restarts."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:457
+msgid "Save them in Alt+X. For single settings, first set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom. The Remix menu (Alt+X) shows the steps."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:458
+msgid "The frame rate is low."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:459
+msgid "Choose a lower graphics preset, or a faster DLSS mode such as Performance. Frame generation is off by default; on RTX 40 and 50 cards it can make motion smoother."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:460
+msgid "An add-on draws over the picture or undoes RTX settings."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:461
+msgid "The console names it, in a line that starts with [nativeloader] RTX guard. To compare, untick RTX session guard in Start here, and tick it again afterwards."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:462
+msgid "Couldn't mount file appears for the RTX Workshop item."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:463
+msgid "That is expected: the loader installs this item itself, instead of the game."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:464
+msgid "An imported character looks grey, or its eyes look dirty."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:465
+msgid "Imported game PBR, in Rendering > Model outlines, and Steady eye whites for imported characters, in Rendering > Eye whites, should be ticked. Characters explains both."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:466
+msgid "An imported character has a dark band over its eyes, or holes in its hair."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:467
+msgid "Check Rendering > Model outlines: Hide painted shadows and Solid hair should be ticked. Characters explains both."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:468
+msgid "An imported character or prop looks too dark, blotchy or faceted."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:469
+msgid "Tick Recalculate normals for RTX, in Rendering > Model outlines."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:470
+msgid "A character looks round, sighs or moves by itself."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:471
+msgid "That is Life and Feelings. To keep one ragdoll still, hold C, right-click it and choose Life and Feelings > Make lifeless. To turn it off for all characters, untick Bring characters to life; Characters shows where that is."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:472
+msgid "A character stumbles or falls when something touches it."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:473
+msgid "That is the Dynamic Active Ragdoll. To turn it off, untick Use active ragdolls; Characters shows where that is."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:474
+msgid "A character that was struck down still breathes or moves."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:475
+msgid "It takes a while until one lies still, as Characters explains. Life and Feelings, under After a deadly hit, sets how long, or turns it off."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:476
+msgid "A character's clothes have holes."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:477
+msgid "Shots and explosions tore them. To mend them, click Clear all holes in External Models > Physics & Performance > Bullet holes. There you can also turn the holes off."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:478
+msgid "The first spawn of a character takes a few seconds."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:479
+msgid "That is expected: a character is loaded the first time you use it in a game."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:480
+msgid "Files to look at"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:481
+msgid "These paths start in the Garry's Mod folder, the one that holds gmod.exe."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:483
+msgid "native-loader\\logs\\loader.log: what the loader did at this start."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:484
+msgid "garrysmod\\data\\native-loader\\status.json and session.json: the same, as data."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:485
+msgid "rtx-remix\\logs\\remix-dxvk.log: Remix's own log, with every setting in effect near the top."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:486
+msgid "native-loader\\logs\\sessions\\: copies kept from earlier sessions."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:487
+msgid "After a crash: what to copy and send"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:488
+msgid "Turning RTX off for a while"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:492
+msgid "Add \"enabled\": false inside \"remix\", as in the example below. If the file has no \"remix\" part yet, add the one shown. Keep your other settings."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:493
+msgid "Save the file and start the game: it is plain Garry's Mod, without the RTX add-ons. To turn RTX back on, change false to true."
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:495
+msgid "The game window"
+msgstr ""
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:496
 msgid "With RTX the game runs in a borderless window as large as your screen, because exclusive fullscreen crashes Remix. For another size, add -w and -h to the game's launch options in Steam, for example -w 1920 -h 1080."
 msgstr ""
 

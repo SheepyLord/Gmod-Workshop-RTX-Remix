@@ -29,7 +29,7 @@ local function tick() local pending=timers timers={} for _,fn in ipairs(pending)
 local disk,visible,precache,all,entries={},{},{},{},{}
 local blockedWrite,mountOK=false,true
 local function path(r) return 'mmd_hotloader/rigs/'..r.key..'/rig.json' end
-file={Read=function(p) return disk[p] end,Exists=function(p,where) return (where=='GAME' and visible[p] or disk[p])~=nil end,
+file={Read=function(p) return disk[p] end,Time=function() return 0 end,Exists=function(p,where) return (where=='GAME' and visible[p] or disk[p])~=nil end,
  Write=function(p,v) if blockedWrite=='partial' then disk[p]='partial' elseif not blockedWrite then disk[p]=v end end,
  Rename=function(a,b) assert(not disk[b]) disk[b]=disk[a] disk[a]=nil end,Delete=function(p) disk[p]=nil end,CreateDir=noop}
 util={JSONToTable=function(v) return istable(v) and table.Copy(v) or nil end,

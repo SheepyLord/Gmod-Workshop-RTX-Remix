@@ -533,14 +533,21 @@ if SCRIPT == "shelter" then
   cmd("nativeloader_weather", "rainstorm")
   tick(0.25)
   report("outside", "rtx.weather.precipitation.intensity", "rtx.weather.precipitation.occludeUnderCover")
+  print("rains " .. NATIVELOADER_SKY.rain())
   COVERED = true
   tick(0.25)
   report("fading", "rtx.weather.precipitation.intensity")
   tick(0.25)
   report("inside", "rtx.weather.precipitation.intensity", "rtx.atmosphere.cloudDensity")
+  print("rains_covered " .. NATIVELOADER_SKY.rain())
   COVERED = false
   tick(0.25) tick(0.25)
   report("again", "rtx.weather.precipitation.intensity")
+  for _, name in ipairs({ "snow", "drizzle", "" }) do
+    cmd("nativeloader_weather", name)
+    tick(0.25)
+    print("rains_" .. (name == "" and "nothing" or name) .. " " .. NATIVELOADER_SKY.rain())
+  end
   return
 end
 if SCRIPT == "night" then
@@ -2108,6 +2115,9 @@ print("resolve " .. r({ choice = "auto", single = true }) .. " " .. r({ choice =
         inside = self.settings(out['inside'])
         self.assertEqual((inside['rtx.weather.precipitation.intensity'], inside['rtx.atmosphere.cloudDensity']), ('0', '7'))
         self.assertEqual(self.settings(out['again'])['rtx.weather.precipitation.intensity'], '0.8')
+        # for others who ask (RTX Water): it rains as hard whether or not the camera stands in it; snow wets nobody
+        self.assertEqual([out[k] for k in ('rains', 'rains_covered', 'rains_snow', 'rains_nothing')], ['0.8', '0.8', '0', '0'])
+        self.assertTrue(0 < float(out['rains_drizzle']) < 0.8)
 
     def test_the_maps_skybox_gives_back_the_maps_sun(self):
         out = self.run_lua('CONF = { ["rtx.ignoreGameDirectionalLights"] = "False" }\n' + SESSION, MAP='gm_construct',

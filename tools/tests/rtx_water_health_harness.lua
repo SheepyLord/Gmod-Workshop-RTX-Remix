@@ -2,7 +2,7 @@
 -- again, and a self-check names tag textures that are not the RTX package's files. The shipped cl_data.lua and
 -- cl_core.lua run under LuaJIT with GMod stood in (LuaJIT's own bit library, as GMod's).
 -- luajit rtx_water_health_harness.lua <rtx_water lua folder> <scenario> [<folder of the unpacked tag VTFs>]
--- prints PASS <scenario>. Scenarios: crc, tags_ok, tags_copy, faces, categories, categories_error, recover, calm.
+-- prints PASS <scenario>. Scenarios: crc, tags_ok, tags_copy, faces, categories, categories_error, recover, calm, scattering.
 local dir, scenario, tagdir = arg[1], arg[2], arg[3]
 assert(dir and scenario, "usage: rtx_water_health_harness.lua <lua/rtx_water> <scenario> [<tag folder>]")
 local function eq(a, b, why) if a ~= b then error((why or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b), 2) end end
@@ -156,12 +156,18 @@ function W.Surface.Discover()
     return {faces = 4, planes = 1, tiles = 10}
 end
 W.Ripples = {Start = nothing, Stop = nothing, Update = nothing, Draw = nothing, Configure = nothing,
-             Count = function() return 0 end, stats = {}}
-W.Splash = {Configure = nothing, Draw = nothing, Count = function() return 0 end}
+             Count = function() return 0 end, stats = {}, hot = {}, tracked = {}}
+W.Splash = {Configure = nothing, Draw = nothing, Flying = function() return 0 end}
+W.Under = {Start = nothing}
+W.Lens = {Clear = nothing, Busy = function() return false end}
+W.Prints = {Clear = nothing, count = 0}
+W.White, W.Clouds = {total = 0, Clear = nothing}, {Free = nothing}
+W.Sounds = {Start = nothing, Stop = nothing, queue = {}, loops = {}}
 W.Native = {Wanted = function() return false end, Apply = nothing, Stop = nothing, Frame = nothing}
 
 local TRANSLUCENT, NO_DRAW = 2097152, 4
 local TAGS = {"hidden"}
+for _, spray in pairs(D.spray) do TAGS[#TAGS + 1] = spray.texture:match("^rtx_water/(.+)$") end
 for _, id in ipairs(D.order.types) do
     for _, wid in ipairs(D.order.waves) do TAGS[#TAGS + 1] = D.types[id].tags[wid].texture:match("^rtx_water/(.+)$") end
 end
@@ -175,6 +181,7 @@ local function loadTags()
 end
 local function crcOf(texture)
     if texture == D.hidden.texture then return D.hidden.crc end
+    for _, spray in pairs(D.spray) do if spray.texture == texture then return spray.crc end end
     for _, t in pairs(D.types) do for _, tag in pairs(t.tags) do if tag.texture == texture then return tag.crc end end end
 end
 
@@ -183,7 +190,7 @@ if scenario == "crc" then
     eq(W.crc32("123456789"), 0xCBF43926, "the CRC-32 check value")
     eq(W.crc32(""), 0, "the CRC-32 of nothing")
     loadTags()
-    eq(#TAGS, 19, "tags")
+    eq(#TAGS, 19 + table.Count(D.spray), "tags")
     for _, name in ipairs(TAGS) do
         local texture = "rtx_water/" .. name
         eq(W.crc32(gamefiles["materials/" .. texture .. ".vtf"]), crcOf(texture), texture)
@@ -274,7 +281,7 @@ elseif scenario == "categories" then
     eq(W.categoriesSet, false, "categories set after a refusal")
     eq(W.health.categories, "the runtime refused it", "what went wrong")
     eq(table.concat(W.Problems(), ","), "categories", "problems")
-    assert(logged("RTX Remix did not take 13 of RTX Water's texture categories (the runtime refused it)"),
+    assert(logged("RTX Remix did not take 15 of RTX Water's texture categories (the runtime refused it)"),
         "the console says so once")
     local calls = categoryCalls
     timers.RTXWater_Maintain()
@@ -329,6 +336,26 @@ elseif scenario == "calm" then
     RunConsoleCommand("rtx_water_waves", "ripple")
     eq(W.Resolve().waves, "ripple", "the player's choice over the profile")
     eq(GetConVar("rtx_water_waves"):GetDefault(), "auto", "the setting's default stays Auto")
+elseif scenario == "scattering" then
+    -- How much light the water itself throws back goes with its type, with a look of one's own by its clarity (ADR 0541).
+    local set, writes = {}, 0
+    RemixConfig.SetConfigVariable = function(key, value) set[key] = value if key == "rtx.gmod.water.scattering" then writes = writes + 1 end return false end
+    material("water/pool", 0, "water/normal", "water/normal") material("water/pool_beneath", 0, "water/normal", "water/normal") material("water/entity", 0, "water/normal", "water/normal")
+    W.Start()
+    eq(set["rtx.gmod.water.scattering"], "0.600", "a lake") eq(writes, 1, "once, also where the renderer does not know it")
+    RunConsoleCommand("rtx_water_type", "muddy") W.Refresh() eq(set["rtx.gmod.water.scattering"], "15.000", "mud")
+    RunConsoleCommand("rtx_water_type", "pool") W.Refresh() eq(set["rtx.gmod.water.scattering"], "0.050", "a pool")
+    W.Native.cvCustom, W.Native.cvClarity = CreateClientConVar("rtx_water_custom", "1"), CreateClientConVar("rtx_water_clarity", "700")
+    W.Refresh() eq(set["rtx.gmod.water.scattering"], "0.080", "a look of one's own")
+    -- The page's slider for the light in the water: at 100 RTX Remix's own is left alone, also at the next change of another setting.
+    local LIGHT = "rtx.gmod.water.lightInWater"
+    eq(set[LIGHT], nil, "as made: not written") eq(W.knowsLight, false, "a renderer that does not know it")
+    RemixConfig.SetConfigVariable = function(key, value) set[key] = value return true end
+    RunConsoleCommand("rtx_water_light", "150") W.Refresh() eq(set[LIGHT], "1.50", "half as much again") eq(W.knowsLight, true, "one that does")
+    set[LIGHT] = "0.70" RunConsoleCommand("rtx_water_type", "lake") W.Refresh() eq(set[LIGHT], "0.70", "what somebody sets in Remix's own menu holds")
+    RunConsoleCommand("rtx_water_light", "100") W.Refresh() eq(set[LIGHT], "1.00", "back to as made, once") set[LIGHT] = "0.70" W.Refresh() eq(set[LIGHT], "0.70", "and only once")
+    RunConsoleCommand("rtx_water_light", "0") W.Refresh() eq(set[LIGHT], "0.00", "none") W.Stop() eq(set[LIGHT], "1.00", "as made again when RTX Water stops")
+    RunConsoleCommand("rtx_water_light", "100") set[LIGHT] = "0.70" W.Start() eq(set[LIGHT], "0.70", "and at the next start the other menu's holds")
 else
     error("unknown scenario " .. tostring(scenario))
 end

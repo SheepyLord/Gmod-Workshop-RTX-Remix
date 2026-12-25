@@ -1,0 +1,5 @@
+"UnlitGeneric"
+{
+	"$basetexture" "nlglass/bronze"
+	"$nocull" "1"
+}

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:46:02 -0700
+Subject: [PATCH] The shore is wet as everything else is
+
+The wet edge of the game's water had a formula of its own for how sand and walls
+look when they are wet. It uses wetApply now, which characters and props use, so
+that a wet shoe and the wet sand under it look alike.
+---
+ .../opaque_surface_material_interaction.slangh       |  4 +++-
+ src/dxvk/shaders/rtx/pass/water/water_shore.slangh   | 12 ++----------
+ 2 files changed, 5 insertions(+), 11 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index ca32d62d6..8df6bb999 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -1137,7 +1137,9 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     const float shore = waterEvalShore(surfaceInteraction.position, surfaceInteraction.geometryNormal);
+     if (shore > 0.0f)
+     {
+-      waterWetSurface(shore, metallic, albedo, roughness);
++      // Rough things soak, and smooth ones only get the film. No water stands on them.
++      const float porous = saturate((roughness - 0.35f) / 0.4f) * (1.0f - metallic);
++      wetApply(shore, porous, 0.0f, vec3(0.0f), metallic, surfaceInteraction.geometryNormal, albedo, normal, roughness);
+     }
+   }
+ #endif
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+index d5b2e862a..fb6571559 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+@@ -4,7 +4,8 @@
+  */
+ #pragma once
+ 
+-// The wet edge of the game's water: ground and walls just above it are dark and smooth where the waves have been.
++// The wet edge of the game's water: ground and walls just above it are dark and smooth where the waves have been. How wet things look is in
++// wet_surface.slangh.
+ 
+ #ifdef WATER_SIM_SAMPLE
+ 
+@@ -55,13 +56,4 @@ float waterEvalShore(vec3 position, vec3 normal)
+   return (1.0f - smoothstep(0.55f * line, line, above)) * saturate(1.0f + above / 1.5f) * isShore;
+ }
+ 
+-// Gives a surface the look of water in its pores and in a film on top.
+-void waterWetSurface(float wet, float metallic, inout vec3 albedo, inout float perceptualRoughness)
+-{
+-  // Rough things soak, smooth ones only get the film.
+-  const float porous = saturate((perceptualRoughness - 0.35f) / 0.4f) * (1.0f - metallic);
+-  albedo *= lerp(1.0f, lerp(0.92f, 0.5f, porous), wet);
+-  perceptualRoughness = lerp(perceptualRoughness, min(perceptualRoughness, lerp(0.12f, 0.38f, porous)), wet);
+-}
+-
+ #endif
+-- 
+2.56.0.windows.1
+

@@ -8,12 +8,17 @@ local batches = include("nlglass/debris_batches.lua")
 local individual = include("nlglass/debris_draw.lua")
 local view = include("nlglass/debris_view.lua")
 local scene = include("nlglass/debris_scene.lua")
+scene.Collision = world.Collision
 local expiry = include("nlglass/debris_expiry.lua")
 local collisionFlags = include("nlglass/debris_settings.lua")
 local detail = include("nlglass/debris_detail.lua")
+local crumbs = include("nlglass/debris_crumbs.lua")
+local grains = include("nlglass/debris_grains.lua")
+crumbs.Grains = grains
 local preview = detail.Preview
-local audio = individual.Audio
-local D = {}
+local audio = NLGlass.Sounds
+local shape = NLGlass.Shape
+local D = {Crumbs = crumbs, Grains = grains, Scene = scene, FALL_AREA = 12, FALL_SPLITS = 24}
 NLGlassDebris = D
 local lifetime = CreateClientConVar("rtx_glass_debris_lifetime", "120", true, false, "Broken glass lifetime; 0 keeps it until cleanup", 0, 86400)
 local budget = CreateClientConVar("rtx_glass_debris_budget", "2000", true, false, "Maximum broken glass pieces", 0, 8192)
@@ -21,6 +26,7 @@ local interact = CreateClientConVar("rtx_glass_debris_interact", "1", true, fals
 local interactionAvailable, knownInteraction = false, false
 local rays, damageQueue, damageByID = {}, {}, {}
 local damageFirst, damageLast = 1, 0
+local fallStamp, fallCount = -1, 0
 local pieces, order, poses, changed = {}, {}, {}, {}
 local natives, pending, shrinking, removals, impulses = {}, {}, {}, {}, {}
 local stepBusy, stepElapsed, expiryCursor, knownLife = false, 0, 1, -1
@@ -28,6 +34,11 @@ local nativeMoving = 0
 local first, last, serial, count = 1, 0, 0, 0
 local represented, queuedWeight, queuedCount = 0, 0, 0
 local creation, createFirst, createLast, createFrame = {}, 1, 0, -1
+local landed = {} -- clumps of tempered glass that have met something: dice, a few a frame
+local coming = {} -- sheets of tempered glass for the native world, which takes them between two steps
+local hung = {} -- when each of the last ones was told: it hangs forty-eight at a time, for some five seconds
+local rested = false -- (see nothingLeft)
+local waiting = {} -- pieces that have not let go yet, the next one last: {at, queued}
 local demand, demandStamp = 0, 0
 local blastHistory,blastSerial={},0
 local backend, nativeCapacity, fallbackUnavailable = "none", 0, false
@@ -61,9 +72,28 @@ local function unmerge(piece)
     batches.Remove(piece, individual)
     individual.Add(piece)
 end
+-- Where settled glass lies, in columns of 32 x 32 x 64 units: only a foot asks (what crunches under it).
+local ground = {}
+local function column(x, y, z) return math.floor(x / 32) .. "/" .. math.floor(y / 32) .. "/" .. math.floor(z / 64) end
+local function lay(piece)
+    if piece.lies then return end
+    local v = piece.position
+    piece.lies = column(v.x, v.y, v.z)
+    ground[piece.lies] = (ground[piece.lies] or 0) + (piece.weight or 1)
+end
+local function pick(piece)
+    local at = piece.lies
+    if not at then return end
+    piece.lies = nil
+    local left = (ground[at] or 0) - (piece.weight or 1)
+    ground[at] = left > 0 and left or nil
+end
+local function lies(x, y, z, who)
+    return grains.Under(who) or ground[column(x, y, z + 8)] ~= nil or ground[column(x, y, z - 8)] ~= nil or crumbs.Lies(x, y, z)
+end
 local function erase(piece)
     expiry.Remove(piece)
-    unmerge(piece)
+    unmerge(piece);pick(piece)
     if piece.native then
         if not piece.nativeSleeping then nativeMoving = nativeMoving - 1 end
         natives[piece.native] = nil
@@ -71,7 +101,7 @@ local function erase(piece)
         else world.api.Remove(piece.native);poses[piece.native] = nil end
     end
     fallback.Remove(piece)
-    if piece.mesh then individual.Retire(piece.mesh) end
+    individual.RetirePiece(piece)
     individual.Remove(piece)
     pieces[piece.id], pending[piece.id], shrinking[piece.id] = nil, nil, nil
     count = count - 1
@@ -87,7 +117,7 @@ local function trim(target)
     while represented > target do local p = oldest();if not p then break end;erase(p) end
 end
 local function merge(piece)
-    if not piece.shrink then batches.Add(piece) end
+    if not piece.shrink then batches.Add(piece);lay(piece) end
 end
 local function physics(piece)
     if backend == "jolt" then
@@ -114,7 +144,7 @@ local function failed(reason)
         unmerge(p);p.sleeping, p.pending, pending[p.id] = false, false, nil
         if not fallback.Spawn(p) then erase(p) end
     end
-    nativeMoving = 0
+    nativeMoving = 0;grains.on = false;grains.Clear() -- the crumbs of before stand in
     interactionAvailable, knownInteraction = false, false;scene.Reset()
 end
 local function ensure()
@@ -130,11 +160,30 @@ local function finite(n, max) return isnumber(n) and n == n and math.abs(n) <= m
 local function validVector(v, max)
     return isvector(v) and finite(v.x, max) and finite(v.y, max) and finite(v.z, max)
 end
+local function push(q)
+    createLast=createLast+1;creation[createLast]=q
+end
+local function wait(q,at) -- kept in order, the next to let go at the end; at most the budget's number of them
+    local i=#waiting+1
+    while i>1 and waiting[i-1][1]<at do waiting[i]=waiting[i-1];i=i-1 end
+    waiting[i]={at,q}
+end
+local function release() -- those whose moment has come go into the queue of bodies
+    local now=CurTime()
+    while #waiting>0 and waiting[#waiting][1]<=now do
+        local w=waiting[#waiting];waiting[#waiting]=nil
+        push(w[2])
+    end
+end
 local function popCreation()
     local q=creation[createFirst]
     if q then
         preview.Remove(q)
         creation[createFirst],createFirst=nil,createFirst+1
+        queuedWeight,queuedCount=queuedWeight-q.weight,queuedCount-1
+    elseif #waiting>0 then
+        q=waiting[#waiting][2];waiting[#waiting]=nil
+        preview.Remove(q)
         queuedWeight,queuedCount=queuedWeight-q.weight,queuedCount-1
     end
     if createFirst>createLast then creation,createFirst,createLast={},1,0 end
@@ -143,6 +192,28 @@ local function popCreation()
         creation,createFirst,createLast=compact,1,#compact
     end
     return q
+end
+-- All of a pane of tempered glass comes down. The native world works it out, hangs it in its frame, draws it and makes dice of it
+-- (ADR 0568): none of that is done here or in this frame. r: the pane's record; impact: what struck it, in its own axes. Answers for how many seconds the pane is
+-- still to be drawn; nothing when it has to be done here.
+function D.Sheet(r, impact)
+    if stopped or backend ~= "jolt" or not grains.on or budget:GetInt() <= 0 or not world.api.Sheet or crumbs.amount:GetFloat() <= 0 then return end
+    local frame,def=r.frame,r.state.def
+    while hung[1] and hung[1]<CurTime()-5 do table.remove(hung,1) end
+    if #hung>=46 or not validVector(frame.origin,131072) then return end -- no room: its pieces are worked out here
+    hung[#hung+1]=CurTime()
+    local flat,area={},NLGlass.Fracture.Area(def.outline)
+    for i,p in ipairs(def.outline) do flat[i*2-1],flat[i*2]=p[1],p[2] end
+    local speed=impact.speed and impact.speed>0 and impact.speed or math.min(650,math.sqrt(math.max(0,impact.energy)/2))
+    local blow={impact.x,impact.y,impact.dx,impact.dy,impact.dz,math.min(speed,3000),impact.kind=="sharp" and 1 or 0}
+    for i,p in ipairs(impact.parts or {}) do if i<=16 then blow[i*3+5],blow[i*3+6],blow[i*3+7]=p.x,p.y,p.r end end
+    local tint=NLGlass.Look.Tint(frame.material)
+    coming[#coming+1]={flat,frame.origin,frame.angles,blow,{def.thickness,NLGlass.Look.Half(def.thickness)+.03,tint,
+        math.floor(math.min(20000,math.Clamp(area/crumbs.DIE,120,crumbs.MOST)*crumbs.amount:GetFloat())),impact.seed or 1,
+        math.Clamp((area/crumbs.DIE/crumbs.MOST)^(1/3),1,1.5)}} -- the glass of a large front is thick: fewer dice, and larger ones
+    rested=false
+    crumbs.Blow(frame,impact,speed,area)
+    return .034 -- until the first of it is there; what the web has not reached yet is clear glass that nobody misses for two pictures
 end
 function D.Spawn(frame, fragments, impact, traceID)
     if stopped then return end
@@ -157,19 +228,22 @@ function D.Spawn(frame, fragments, impact, traceID)
     if type(c) ~= "table" or not finite(c.r, 100000) or not finite(c.g, 100000) or
         not finite(c.b, 100000) or not finite(c.a, 100000) then return end
     local color = Color(clamp(c.r, 0, 255), clamp(c.g, 0, 255), clamp(c.b, 0, 255), clamp(c.a, 0, 255))
-    local materialName = type(frame.material) == "string" and #frame.material <= 256 and frame.material or "models/props_c17/fisheyelens"
-    local material = Material(materialName)
-    local size = GetConVar("rtx_glass_piece_size")
+    local materialName = type(frame.material) == "string" and #frame.material <= 256 and frame.material or NLGlass.Look.Clear
+    local material = NLGlass.Look.Lying(materialName, NLGlass.Look.Material(materialName))
+    local size = GetConVar("rtx_glass_shard_size")
     local minimumSize = world.api and world.api.ReadSounds and 1 or clamp(size and size:GetFloat() or 8, 4, 64)
     local valid={}
     for i = math.max(1, #fragments - max + 1), #fragments do
         local f = fragments[i]
         if type(f) == "table" and (f.velocity == nil or validVector(f.velocity, 100000)) and
-            (f.spin == nil or validVector(f.spin, 36000)) then
+            (f.spin == nil or validVector(f.spin, 36000)) and (f.delay == nil or finite(f.delay, 1e6)) and
+            (f.drawn == nil or finite(f.drawn, 64) and f.drawn >= .01) then
             valid[#valid+1]=f
         end
     end
-    local now=CurTime();demand=math.max(0,demand-math.max(0,now-demandStamp)*256)+#valid;demandStamp=now
+    local now=CurTime()
+    valid=crumbs.Break(frame,valid,impact,now) -- the finest of them are no bodies
+    demand=math.max(0,demand-math.max(0,now-demandStamp)*256)+#valid;demandStamp=now
     local eye
     if view.ready or EyePos then
         local focus=view.ready and Vector(view.x,view.y,view.z) or EyePos()
@@ -191,13 +265,18 @@ function D.Spawn(frame, fragments, impact, traceID)
         q.priority=(localHit and (x-localHit.x)^2+(y-localHit.y)^2 or 0)+(eye and ((x-eye[1])^2+(y-eye[2])^2)*.01 or 0)
         q.index=index
     end
-    table.sort(packed,function(a,b)return a.priority<b.priority or (a.priority==b.priority and a.index<b.index)end)
+    table.sort(packed,function(a,b)
+        local da,db=a.parts[1].delay or 0,b.parts[1].delay or 0
+        if math.abs(da-db)>.03 then return da<db end
+        return a.priority<b.priority or (a.priority==b.priority and a.index<b.index)
+    end)
     preview.Add(packed,context)
     for _,q in ipairs(packed) do
         q.weight,q.context=#q.parts,context
         while queuedWeight+q.weight>max do if not popCreation() then break end end
         trim(math.max(0,max-queuedWeight-q.weight))
-        createLast=createLast+1;creation[createLast]=q
+        local delay=q.parts[1].delay or 0
+        if delay>0 then wait(q,now+delay) else push(q) end
         queuedWeight,queuedCount=queuedWeight+q.weight,queuedCount+1
         metrics.creation_peak_pending=math.max(metrics.creation_peak_pending or 0,queuedCount)
         if q.weight>1 then metrics.grouped_fragments=(metrics.grouped_fragments or 0)+q.weight end
@@ -205,17 +284,19 @@ function D.Spawn(frame, fragments, impact, traceID)
     metrics.creation_pending=queuedCount
 end
 local function buildCreation()
+    release()
     if createFrame==fallbackFrame then return end
     createFrame=fallbackFrame
     local before,made,vertices=SysTime(),0,0
-    while queuedCount>0 and made<12 and vertices<8192 do
+    while createFirst<=createLast and made<24 and vertices<8192 do
         local nextQ=creation[createFirst];local estimated=0
-        for _,part in ipairs(nextQ.parts) do estimated=estimated+12*#part.poly-12 end
+        for _,part in ipairs(nextQ.parts) do estimated=estimated+(part.field and 40 or 12)*#part.poly-12 end
         if made>0 and vertices+estimated>8192 then break end
         local q=popCreation();local c,f=q.context,q.parts[1]
         local life=lifetime:GetFloat()
         if life<=0 or CurTime()-c.born<life then
-            local g=q.weight>1 and geometry.Group(q.parts,c.color) or f.previewGeometry or geometry.Geometry(f.poly,f.thickness,c.color)
+            local near=not view.ready or (c.origin.x-view.x)^2+(c.origin.y-view.y)^2+(c.origin.z-view.z)^2<1200^2
+            local g=q.weight>1 and geometry.Group(q.parts,c.color) or geometry.Geometry(f.poly,f.drawn or f.thickness,c.color,f.field,near,f.craze)
             if g then
                 local position,a=LocalToWorld(g.center,angle_zero,c.origin,c.angles)
                 local offset,agedVelocity
@@ -244,18 +325,22 @@ local function buildCreation()
                     born=CurTime(),ageBorn=c.born,color=c.color,material=c.material,materialName=c.materialName,
                     matrix=Matrix(),scale=Vector(1,1,1),poseDirty=true,sleeping=false,mass=g.mass,
                     minimumSize=c.minimum==1 and 1 or (finite(f.minimum_size,64) and f.minimum_size>=4 and f.minimum_size or c.minimum)}
-                local ok,mesh=pcall(geometry.Build,g.vertices,c.material)
+                if f.burst then p.burst=f.burst;f.burst.hold=f.burst.hold+1-q.weight end
+                local ok,mesh,rim=pcall(geometry.Build,g)
                 if ok then
-                    p.mesh=mesh;pieces[p.id],count,represented=p,count+1,represented+q.weight
+                    p.mesh,p.rim=mesh,rim;pieces[p.id],count,represented=p,count+1,represented+q.weight
                     last=last+1;order[last]=p.id;individual.Add(p);expiry.Add(p)
-                    if not physics(p) then erase(p) end
+                    if not physics(p) then erase(p)
+                    elseif grains.on and p.native and f.shed and q.weight==1 then
+                        world.api.Shed(p.native,f.shed,26+math.min(120,velocity:Length()*.3))
+                    end
                     if D.Observe then D.Observe("body",c.traceID,FrameNumber(),CurTime(),c.receivedFrame,queuedCount) end
                 end
-                vertices=vertices+#g.vertices
+                vertices=vertices+g.size
             end
         end
         made=made+1
-        if SysTime()-before>=.00075 then break end
+        if SysTime()-before>=.0009 then break end
     end
     metrics.created_last,metrics.creation_ms=made,(SysTime()-before)*1000
     metrics.creation_peak_ms=math.max(metrics.creation_peak_ms or 0,metrics.creation_ms)
@@ -263,7 +348,7 @@ end
 -- Server-supplied, Source-clipped pellet traces. Queue at most 32 and apply at most eight per frame.
 function D.Ray(from, to, damage, radius)
     radius = radius or 0
-    if stopped or not interact:GetBool() or count == 0 or backend ~= "jolt" or not interactionAvailable or
+    if stopped or not interact:GetBool() or count == 0 and not grains.Lies() or backend ~= "jolt" or not interactionAvailable or
         not validVector(from, 131072) or not validVector(to, 131072) or not finite(damage, 10000) or damage <= 0 or
         not finite(radius, 16) or radius < 0 or (to - from):LengthSqr() > (radius > 0 and 256 or 131072) ^ 2 then return end
     if #rays == 32 then table.remove(rays, 1);metrics.rays_dropped = (metrics.rays_dropped or 0) + 1 end
@@ -274,11 +359,21 @@ end
 function D.Prepare()
     if stopped or budget:GetInt() <= 0 then return end
     ensure()
+    crumbs.Prepare()
+    -- A clip's first play stops the game for a millisecond or more, and a break begins three at once: read them now.
+    if NLSounds and NLSounds.Ready then NLSounds.Ready("glass.") end
 end
 function D.Impulse(origin, radius, speed)
     if stopped or not validVector(origin, 131072) or not isnumber(radius) or not isnumber(speed) or radius ~= radius or speed ~= speed or
         radius <= 0 or radius > 131072 or speed < 0 or speed > 100000 then return end
-    preview.Impulse(origin,radius,speed)
+    if preview.Impulse(origin,radius,speed) then -- what still held in its frame goes now, before the rest
+        local hold,go={},{}
+        for _,w in ipairs(waiting) do
+            if w[2].preview and w[2].preview.loose then w[1]=CurTime();go[#go+1]=w else hold[#hold+1]=w end
+        end
+        for _,w in ipairs(go) do hold[#hold+1]=w end
+        waiting=hold
+    end
     blastSerial=blastSerial+1
     if queuedCount>0 then
         if #blastHistory==64 then table.remove(blastHistory,1) end
@@ -303,11 +398,16 @@ function D.Impulse(origin, radius, speed)
         end
     end
 end
+-- A bottle or a jar has burst: its crumbs only, the game has its pieces.
+function D.Shed(origin, velocity, radius)
+    if stopped or not validVector(origin, 131072) or not validVector(velocity, 100000) or not finite(radius, 255) or radius <= 0 then return end
+    crumbs.Burst(origin, velocity, radius, CurTime())
+end
 function D.Clear()
     -- Cleanup is the one lifecycle boundary allowed to join an in-flight physics step.
     if world.state == "ready" then world.api.Clear();stepBusy = false end
     for _, piece in pairs(pieces) do piece.native = nil;erase(piece) end
-    preview.Clear(individual.Retire);audio.Clear()
+    preview.Clear(individual.Retire);audio.Clear();crumbs.Clear();grains.Clear()
     batches.Clear()
     individual.ClearRetired()
     expiry.Clear();scene.Reset()
@@ -315,6 +415,7 @@ function D.Clear()
     natives, pending, shrinking, removals, impulses = {}, {}, {}, {}, {}
     rays, damageQueue, damageByID, damageFirst, damageLast = {}, {}, {}, 1, 0
     creation,createFirst,createLast,createFrame={},1,0,-1
+    waiting,ground,landed,coming,hung={},{},{},{},{}
     represented,queuedWeight,queuedCount,demand,demandStamp=0,0,0,0,0
     blastHistory,blastSerial={},0
     for _, key in ipairs({"splits", "splits_bullet", "splits_blast", "splits_body", "splits_fall", "splits_melee", "split_ms", "split_peak_ms", "damage_dropped", "rays_dropped",
@@ -337,11 +438,13 @@ function D.Stats()
     metrics.batches, metrics.merged = batches.Count()
     metrics.fragments,metrics.creation_pending,metrics.creation_fragments=represented,queuedCount,queuedWeight
     metrics.retired_individual,metrics.released_individual=individual.retireLast-individual.retireFirst+1,individual.released
-    metrics.pending=metrics.pending+queuedCount
+    metrics.pending=metrics.pending+queuedCount-#waiting
+    metrics.waiting,metrics.crumbs,metrics.carpets=#waiting,crumbs.flying,crumbs.carpets
+    metrics.grains,metrics.grains_why=grains.on,grains.reason
     metrics.rebuilds, metrics.rebuild_vertices = batches.rebuilds, batches.vertices
     metrics.rebuild_ms, metrics.upload_ms = batches.tick_ms or 0, batches.upload_ms or 0
     metrics.rebuild_peak_ms, metrics.upload_peak_ms = batches.tick_peak_ms or 0, batches.upload_peak_ms or 0
-    metrics.rebuild_pool_vertices, metrics.retiring_meshes = #batches.pool, batches.retireLast - batches.retireFirst + 1
+    metrics.retiring_meshes = batches.retireLast - batches.retireFirst + 1
     metrics.think_ms, metrics.draw_ms = thinkTime.sum / math.max(1, thinkTime.count), drawTime.sum / math.max(1, drawTime.count)
     metrics.think_last_ms, metrics.draw_last_ms = thinkTime.last, drawTime.last
     metrics.think_peak_ms, metrics.draw_peak_ms = thinkTime.peak, drawTime.peak
@@ -380,7 +483,7 @@ function D.Diagnostics(maximum)
     end
     return world.api.ReadMotion(ids)
 end
-function D.Shutdown() D.Clear();batches.pool = {};world.Shutdown();stopped, backend = true, "none" end
+function D.Shutdown() D.Clear();world.Shutdown();stopped, backend = true, "none" end
 local function fractures()
     local events, reason = world.api.ReadDamage()
     if events == nil then failed(reason);return end
@@ -394,15 +497,23 @@ local function fractures()
             damageLast = damageLast + 1;damageQueue[damageLast] = event;damageByID[event[1]] = true
         end
     end
-    local start, processed = SysTime(), 0
+    local start, processed, now = SysTime(), 0, CurTime()
     metrics.split_ms = 0
     -- One binary replacement per frame; no secondary burst grows with the size of a falling pile.
     while damageFirst <= damageLast and processed < 1 do
         local event = damageQueue[damageFirst];damageQueue[damageFirst], damageFirst = nil, damageFirst + 1
         damageByID[event[1]] = nil
         local parent = natives[event[1]]
-        if parent and limit() >= 2 and world.api.CanSplit(parent.native, parent.minimumSize) then
-            local maximum=math.min(world.api.ReadSounds and 6 or 2,limit())
+        -- What only falls breaks once, in four at most, when it is as large as a hand, and not more than two dozen in a
+        -- second: a window that came down whole became four times as many pieces within a second, each drawn twice.
+        -- What is struck breaks as small as one likes.
+        local falls = event[3] == 8
+        if falls and now - fallStamp > 1 then fallStamp, fallCount = now, 0 end
+        if parent and parent.burst then parent.speed, landed[#landed + 1] = parent.speed or 160, parent -- dice, not splinters
+        elseif parent and falls and (parent.fallen or parent.geometry.area < D.FALL_AREA or fallCount >= D.FALL_SPLITS) then -- it lies as it fell
+        elseif parent and limit() >= 2 and world.api.CanSplit(parent.native, parent.minimumSize) then
+            if falls then fallCount = fallCount + 1 end
+            local maximum=math.min(world.api.ReadSounds and (falls and 4 or 6) or 2,limit())
             -- The parent is being replaced. Evict the oldest *remaining* piece for the extra child.
             -- Temporarily skip a parent at the head, so a hit cannot simply erase it at budget.
             while represented+queuedWeight+maximum-1>limit() do
@@ -417,18 +528,23 @@ local function fractures()
                 if children == nil then failed(err);return end
                 if children then
                     erase(parent)
+                    local field = shape.Field(parent.id, {}, nil) -- bent like any crack, and tied to no frame
+                    field.loose = true
+                    local shed, floor = crumbs.Split(parent, now)
                     for _, f in ipairs(children) do
-                        local g = geometry.Geometry(f.poly, f.thickness, parent.color)
-                        local ok, mesh = false, nil
-                        if g then ok, mesh = pcall(geometry.Build, g.vertices, parent.material) end
+                        if shed == true then world.api.Shed(f.id, math.Clamp(math.floor(NLGlass.Fracture.Area(f.poly) * .22), 2, 12), 90) end
+                        local chip = shed and crumbs.Chip(shed, floor, f.position, f.velocity, NLGlass.Fracture.Area(f.poly))
+                        local g = not chip and geometry.Geometry(f.poly, f.thickness, parent.color, field, nil, parent.geometry.craze)
+                        local ok, mesh, rim = false, nil, nil
+                        if g then ok, mesh, rim = pcall(geometry.Build, g) end
                         if ok then
                             serial = serial + 1
-                            local p = {id = serial, native = f.id, nativeSleeping = false, geometry = g, mesh = mesh,
+                            local p = {id = serial, native = f.id, nativeSleeping = false, geometry = g, mesh = mesh, rim = rim,
                                 position = Vector(unpack(f.position)), angles = Angle(unpack(f.angles)),
                                 velocity = Vector(unpack(f.velocity)), spin = Vector(unpack(f.spin)),
                                 material = parent.material, materialName = parent.materialName, color = parent.color,
                                 matrix = Matrix(), scale = Vector(1, 1, 1), poseDirty = true, sleeping = false,
-                                born = CurTime(), ageBorn = parent.ageBorn or parent.born, minimumSize = parent.minimumSize, mass = g.mass}
+                                born = CurTime(), ageBorn = parent.ageBorn or parent.born, minimumSize = parent.minimumSize, mass = g.mass, fallen = falls or parent.fallen}
                             pieces[p.id], natives[p.native], count, nativeMoving,represented = p, p, count + 1, nativeMoving + 1,represented+1
                             poses[p.native] = {p.position.x, p.position.y, p.position.z, p.angles.p, p.angles.y, p.angles.r, false}
                             last = last + 1;order[last] = p.id;individual.Add(p);expiry.Add(p)
@@ -456,14 +572,22 @@ local function fractures()
 end
 -- Nothing is broken and nothing is on its way. One whole tick that ends so has told the native world, the server and the
 -- sounds; the ticks after it would only ask them again.
-local rested = false
+local function wantedFlags()
+    return clamp(collisionFlags:GetInt(), 0, 15) + (grains.on and grains.Share() > 0 and 16 or 0) -- 16: soles
+end
 local function nothingLeft()
-    return count == 0 and queuedCount == 0 and not stepBusy and #impulses == 0 and #rays == 0 and next(removals) == nil and
-        next(pending) == nil and damageFirst > damageLast and scene.bodies == 0 and knownFlags == clamp(collisionFlags:GetInt(), 0, 15) and
+    return not grains.Waiting() and not grains.Lies() and #coming == 0 and count == 0 and queuedCount == 0 and not stepBusy and #impulses == 0 and #rays == 0 and next(removals) == nil and
+        next(pending) == nil and damageFirst > damageLast and scene.bodies == 0 and knownFlags == wantedFlags() and
         (not interactionAvailable or knownInteraction == interact:GetBool())
 end
 local function nativeTick()
-    if rested and nothingLeft() then return end
+    local due = grains.Due()
+    if rested and not due and nothingLeft() then return end
+    -- Only dice lie there and nothing near them moves: that is looked at ten times a second, when the scene looks round, not in every frame.
+    if count == 0 and scene.quiet and CurTime() < scene.again and not due and not stepBusy and not grains.Waiting() and #coming == 0 and
+        #impulses == 0 and #rays == 0 and #landed == 0 and queuedCount == 0 and next(pending) == nil and next(removals) == nil and damageFirst > damageLast and
+        knownFlags == wantedFlags() and (not interactionAvailable or knownInteraction == interact:GetBool()) and
+        not (grains.carried > 0 and scene.Stirs()) then return end
     rested = false
     stepElapsed = math.min(.25, stepElapsed + math.min(FrameTime(), .25))
     if stepBusy then
@@ -473,10 +597,11 @@ local function nativeTick()
         stepBusy = false
     end
     for id in pairs(removals) do world.api.Remove(id);poses[id], removals[id] = nil, nil end
+    grains.Read(scene.Owner)
     local cv = GetConVar("sv_gravity")
     local ok, reason = world.api.SetGravity(cv and cv:GetFloat() or 600)
-    if ok and knownFlags ~= collisionFlags:GetInt() then
-        knownFlags = clamp(collisionFlags:GetInt(), 0, 15)
+    if ok and knownFlags ~= wantedFlags() then
+        knownFlags = wantedFlags();scene.Feet = knownFlags >= 16 and grains.Feet or nil
         if world.api.SetCollisionFlags then ok, reason = world.api.SetCollisionFlags(knownFlags) end
     end
     if not ok then failed(reason);return end
@@ -487,7 +612,11 @@ local function nativeTick()
         if not ok then failed(reason);return end
     end
     if NLGlass and NLGlass.Bullets and NLGlass.Bullets.Update then
-        NLGlass.Bullets.Update(world.api, knownInteraction and count > 0)
+        NLGlass.Bullets.Update(world.api, knownInteraction and (count > 0 or grains.Lies()))
+    end
+    for i = 1, #coming do
+        local s = coming[i];coming[i] = nil
+        world.api.Sheet(s[1], s[2], s[3], s[4], s[5]);grains.busy = true
     end
     for i = 1, #impulses do
         local event = impulses[i]
@@ -526,25 +655,46 @@ local function nativeTick()
         local p = natives[id]
         if p then
             local row = poses[id]
+            if p.burst then -- a clump of tempered glass holds together until it meets something: the fall ends at once
+                local now,at = CurTime(),p.position
+                local dt = now - (p.seen or now)
+                if dt > 0 then
+                    local fall = (at.z - row[3]) / dt
+                    if p.fall and p.fall > 45 and fall < p.fall * .55 or row[7] then
+                        p.velocity = Vector((row[1] - at.x) / dt, (row[2] - at.y) / dt, 0)
+                        p.speed, landed[#landed + 1] = p.fall or 45, p
+                    end
+                    p.fall = fall
+                end
+                p.seen = now
+            end
             if p.nativeSleeping ~= row[7] then nativeMoving = nativeMoving + (row[7] and -1 or 1) end
             p.nativeSleeping = row[7]
             p.position:SetUnpacked(row[1], row[2], row[3]);p.angles:SetUnpacked(row[4], row[5], row[6])
             p.poseDirty = true
-            if p.sleeping and not row[7] then unmerge(p) end
+            if p.sleeping and not row[7] then unmerge(p);pick(p) end
             p.sleeping = row[7]
             if p.sleeping then merge(p) end
         end
     end
+    for _ = 1, math.min(#landed, 16) do
+        local p = table.remove(landed)
+        if pieces[p.id] == p and p.burst and crumbs.Dice(p, p.speed) then p.burst = nil;erase(p) else p.burst = nil end
+    end
     local sceneMoved = 0
+    scene.quiet, scene.again = true, CurTime() + .1 -- (nobody is asked: nothing gives way)
     if knownInteraction then
         fractures()
         if backend ~= "jolt" then return end
-        if count > 0 then
+        if count > 0 or grains.Lies() and (grains.Share() > 0 or grains.busy or grains.carried > 0) then
+            scene.shards, scene.carries = count > 0, grains.bears
             sceneMoved, reason = scene.Capture(world.api, stepElapsed, knownFlags)
             if sceneMoved == nil then failed(reason);return end
         elseif scene.bodies > 0 then world.api.SyncBodies({}, .016);scene.Reset() end
     end
-    if nativeMoving == 0 and sceneMoved == 0 then stepElapsed, rested = 0, nothingLeft();return end -- settled scenes keep their fast path
+    if grains.on then grains.Hand(EyePos(), clamp(lifetime:GetFloat(), 0, 86400), crumbs.amount:GetFloat()) end
+    if nativeMoving == 0 and sceneMoved == 0 and not grains.busy and not due then stepElapsed, rested = 0, nothingLeft();return end -- settled scenes keep their fast path
+    if due and nativeMoving == 0 and sceneMoved == 0 and not grains.busy then stepElapsed = math.max(stepElapsed, due) end -- they only grow old
     ok, reason = world.api.BeginStep(stepElapsed)
     stepElapsed = 0
     if not ok then failed(reason);return end
@@ -587,6 +737,7 @@ local function think()
     if world.state == "ready" and backend ~= "jolt" then
         backend = "jolt"
         world.api.SetCollide(true)
+        grains.Open(world.api)
         interactionAvailable = type(world.api.SetInteraction) == "function" and type(world.api.SyncBodies) == "function" and
             type(world.api.ReadRegions) == "function" and type(world.api.ReadDamage) == "function" and
             type(world.api.Ray) == "function" and type(world.api.Split) == "function" and type(world.api.CanSplit) == "function"
@@ -601,12 +752,14 @@ local function think()
             if not fallback.Update(p) then erase(p)
             else
                 if not asleep or not p.sleeping then p.poseDirty = true end
-                if asleep and not p.sleeping then unmerge(p)
+                if asleep and not p.sleeping then unmerge(p);pick(p)
                 elseif p.sleeping then merge(p) end
             end
         end
     end
     age()
+    crumbs.Tick(lifetime:GetFloat())
+    if count > 0 or crumbs.carpets > 0 or grains.Lies() then audio.Walk(lies) end
     batches.Tick(individual)
     individual.Tick()
     if first > 8192 or last > 32768 then
@@ -621,14 +774,15 @@ hook.Add("PostDrawTranslucentRenderables", "NLGlass.Debris", function(depth, sky
     if stopped or depth or sky then return end
     local before = SysTime()
     advanceFrame()
-    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil then
+    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil and crumbs.flying == 0 and crumbs.carpets == 0 then
         view.CaptureOrigin() -- D.Spawn asks where the last view was
         return
     end
     view.Capture()
+    NLGlass.Look.Pass()
     local settledCalls, settledCulled = batches.Draw(view)
     local movingCalls, movingCulled = individual.Draw(view)
-    local previewCalls=preview.Draw(geometry,individual.Retire)
+    local previewCalls=preview.Draw(individual.Retire,view)+crumbs.Draw(view)
     if previewCalls>0 and D.Observe then D.Observe("preview",nil,FrameNumber(),CurTime(),previewCalls) end
     currentDrawCalls = currentDrawCalls + settledCalls + movingCalls+previewCalls
     currentDrawTime = currentDrawTime + (SysTime() - before) * 1000

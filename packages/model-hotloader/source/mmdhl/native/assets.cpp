@@ -1,6 +1,7 @@
 #include "jobs.hpp"
 #include "runtime.hpp"
 #include "rig.hpp"
+#include "life.hpp"
 #include "spring_bones.hpp"
 #include "vrm.hpp"
 #include "assets.hpp"
@@ -821,7 +822,7 @@ void layOutVertices(const Model& model,bool hardware){
 std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop,bool hardware){
     auto model=loadAsset(cache,id,stop);
     model->described=describeAsset(*model);
-    if(drawn&&!(stop&&stop->load()))layOutVertices(*model,hardware);
+    if(drawn&&!(stop&&stop->load())){layOutVertices(*model,hardware);life::faceOf(*model);}
     return model;
 }
 // The client and the server of a hosted game are two modules over this library, each with its own Lua and its own end. Here
@@ -848,7 +849,7 @@ std::shared_ptr<Model> sharedAsset(const fs::path& cache,const std::string& id,b
         try{model=loadAsset(cache,id,stop);model->described=describeAsset(*model);}catch(...){over({});throw;}
         over(model);
     }
-    if(drawn&&!closing())layOutVertices(*model,hardware);
+    if(drawn&&!closing()){layOutVertices(*model,hardware);life::faceOf(*model);}
     // A pointer of the caller's own over the model: how many hold it is then what this realm alone holds (trimModels).
     return std::shared_ptr<Model>(model.get(),[model](Model*) mutable {model.reset();});
 }

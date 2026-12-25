@@ -1,0 +1,536 @@
+diff --git a/mmdhl/native/life.cpp b/mmdhl/native/life.cpp
+index 15114c4d2..cf10979ad 100644
+--- a/mmdhl/native/life.cpp
++++ b/mmdhl/native/life.cpp
+@@ -556,7 +556,8 @@ void InstanceLife::breathe(float dt) {
+ namespace {
+ struct Heave { float lift, collar, ribs, belly, back, out; };
+ Heave heaveOf(float labour) {
+-    static constexpr Heave ease{.27f, .58f, .70f, .52f, 1.7f, 2.6f}, hard{.58f, 1.25f, 1.05f, .50f, 3.2f, 3.8f};
++    // Most of the motion is local to the ribs and abdomen. A breath must not look like a shrug or spread the arms.
++    static constexpr Heave ease{.095f, .12f, .36f, .30f, .55f, .32f}, hard{.21f, .32f, .63f, .38f, 1.25f, .68f};
+     auto at = [&](float Heave::* m) { return mix(ease.*m, hard.*m, unit(labour)); };
+     return {at(&Heave::lift), at(&Heave::collar), at(&Heave::ribs), at(&Heave::belly), at(&Heave::back), at(&Heave::out)};
+ }
+@@ -577,14 +578,16 @@ void InstanceLife::heave() {
+         if (b.clavicle[s] < 0 || b.upperArm[s] < 0) continue;
+         const btVector3 joint = animated_[size_t(b.upperArm[s])].getOrigin(); const float side = s ? -1.f : 1.f, collar = std::max((joint - animated_[size_t(b.clavicle[s])].getOrigin()).length(), 1.5f * size);
+         // As far as the shoulder is to rise, however long the collarbone is; softly up to what a shoulder does.
+-        const float rise = .36f * std::tanh(h.collar * size * up * (1 + side * lean_) / collar / .36f);
+-        addTurn(b.clavicle[s], about(f, side * rise) * about(u, -side * .25f * rise));
++        const float rise = .095f * std::tanh(h.collar * size * up * (1 + side * lean_) / collar / .095f);
++        const btQuaternion shrug = about(f, side * rise) * about(u, -side * .20f * rise);
++        addTurn(b.clavicle[s], shrug);
+         // The arm does not turn with it: it hangs, and as far as it hangs the ribs carry it outward.
+         const btVector3 arm = b.forearm[s] >= 0 ? animated_[size_t(b.forearm[s])].getOrigin() - joint : u * -1; const float hangs = arm.length2() > 1e-4f ? unit(-arm.dot(u) / arm.length()) : 0.f, out = h.out * Degree * late * hangs * hangs;
+-        addTurn(b.upperArm[s], about(f, side * (out - rise)));
++        // Cancel the whole parent rotation, including its forward sweep, before adding the small rib movement.
++        addTurn(b.upperArm[s], shrug.inverse() * about(f, side * out));
+         if (b.forearm[s] >= 0) addTurn(b.forearm[s], about(f, -side * .5f * out));
+     }
+-    addTurn(b.neck, about(l, .6f * back * late)); addTurn(b.head, about(l, (.4f * back - 1.6f * Degree * labour_) * late));
++    addTurn(b.neck, about(l, .6f * back * late)); addTurn(b.head, about(l, (.4f * back - .65f * Degree * labour_) * late));
+ }
+ float InstanceLife::breathUnits() const {
+     const Heave h = heaveOf(labour_); const float size = anatomy_->height / 65;
+@@ -629,11 +632,14 @@ unsigned InstanceLife::breathMaps(std::array<Rows, Anatomy::BreathParts>& maps)
+         if (b.clavicle[s] < 0 || b.upperArm[s] < 0 || b.forearm[s] < 0) continue;
+         const btVector3 root = partNow_[Anatomy::CollarL + s] * a.rest[size_t(b.clavicle[s])].getOrigin(), joint = partNow_[Anatomy::ArmL + s] * a.rest[size_t(b.upperArm[s])].getOrigin(), &elbow = elbowNow_[s];
+         const btVector3 high = partNow_[Anatomy::Ribs].getBasis() * a.up * (to.rise * size), low = high * .35f;
+-        // From one place to another, the way each goes in between by its share of the length.
++        // Short bones or a folded elbow must not turn a small lift into a large shear of the sleeve.
++        const float span2 = std::min((joint - root).length2(), (elbow - joint).length2());
++        if (span2 < .01f) continue;
++        const float gain = std::min(1.f, .04f * std::sqrt(span2) / std::max(.001f, high.length()));
+         auto along = [&](size_t part, const btVector3& from, const btVector3& till, const btVector3& d0, const btVector3& d1) {
+-            const btVector3 way = till - from, d = d1 - d0; const float l = way.length2(); if (l < .01f) return;
++            const btVector3 way = till - from, d = (d1 - d0) * gain; const float l = way.length2(); if (l < .01f) return;
+             btMatrix3x3 m = btMatrix3x3::getIdentity(); for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) m[i][j] += d[i] * way[j] / l;
+-            write(part, m, d0 - d * (from.dot(way) / l));
++            write(part, m, d0 * gain - d * (from.dot(way) / l));
+         };
+         along(size_t(Anatomy::CollarL + s), root, joint, low, high); along(size_t(Anatomy::ArmL + s), joint, elbow, high, btVector3(0, 0, 0));
+     }
+@@ -865,13 +871,16 @@ InstanceLife::Act& InstanceLife::begin(Event kind, float strength, float length)
+     return *best;
+ }
+ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int bone, int seed, float air, float seconds) {
+-    const bool flesh = kind == Event::Hit || kind == Event::Land || kind == Event::Lift || kind == Event::Release, nerves = kind == Event::Press || kind == Event::Nerve || kind == Event::Stiff;
++    if (lifeless() && (kind == Event::Lift || kind == Event::Release || kind == Event::Drop)) return;
++    const bool flesh = kind == Event::Hit || kind == Event::Land, nerves = kind == Event::Press || kind == Event::Nerve || kind == Event::Stiff;
+     if (failed() || (body_ == Body::Dead && kind != Event::Death && !flesh && !nerves)) return;
+     s = unit(s); quiet_ = false; settled_ = 0;
+     if (seed >= 0) rng_ = scramble(uint32_t(seed) * 7919u + seed_ + uint32_t(kind) * 131u) | 1;
+     const btVector3 way = direction ? *direction : btVector3(0, 0, 0);
+     const btVector3 none(0, 0, 0);
+     const bool living = body_ == Body::Living;
++    if (!living && (kind == Event::Hit || kind == Event::Land || kind == Event::Faint || kind == Event::Death))
++        fingersReact(kind, s, bone);
+     // Nobody is there who could feel it.
+     if (lifeless() && (flesh || kind == Event::Press)) { strike(kind, s, way, bone, unit(air), seconds); if (kind != Event::Press) return; }
+     switch (kind) {
+@@ -882,7 +891,9 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
+             const bool hand = b.hand[q] >= 0 && below(b.hand[q]);
+             if (!hand && (bone < 0 || bone != b.forearm[q])) continue;
+             // One finger or two beside each other; from the forearm all of them a little.
+-            const int first = 1 + int(chance() * 3.99f); nerve_[q] = Nerve{0, hand ? .45f + .55f * s : .25f + .25f * s, uint8_t(hand ? 1u << first | (chance() < .6f ? 1u << std::min(4, first + 1) : 0u) : 0x1fu)};
++            const int first = 1 + int(chance() * 3.99f);
++            const uint8_t mask = uint8_t(hand ? 1u << first | (chance() < .6f ? 1u << std::min(4, first + 1) : 0u) : 0x1fu);
++            nerve_[q] = Nerve{0, hand ? .45f + .55f * s : .25f + .25f * s, mask, .012f, chance(.70f, 1.2f), chance(-.035f, .035f)};
+         }
+         if (bone >= 0 && (bone == b.head || bone == b.neck)) { auto& n = chance() < .6f ? lidNerve_ : lipNerve_; if (n.age < 0) n = Nerve{0, .5f + .5f * s, uint8_t(chance() < .5f ? 1 : 2)}; }
+         break;
+@@ -969,7 +980,12 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
+     case Event::Tilt: begin(kind, s, 1.7f); break;
+     case Event::Blink: blink(1, mix(1.f, 1.6f, s)); break;
+     case Event::Wink: begin(kind, s, .6f); break;
+-    case Event::Faint: want_[Awake] = 0; begin(kind, s, 1.6f); draw({{.4f, .5f, 0, true}, {-.05f, 1.6f, 1, false}, {0, .8f, 0, false}}); break;
++    case Event::Faint:
++        // The server eases the awake channel across the handover. This cue is a catch and release of breath,
++        // not an instruction to discard that fade (especially when this event precedes a mood update).
++        begin(kind, s, 1.95f);
++        draw({{std::max(.25f, volume_), .25f, 0, true}, {.36f, .32f, 0, true}, {-.03f, 1.8f, 1, false}, {0, .55f, 0, false}});
++        break;
+     case Event::Wake: setMood(Awake, 1); begin(kind, s, 2.4f); draw({{.9f, .7f, 0, true}, {.05f, 1.2f, 1, false}}); break;
+     case Event::Death:
+         want_[Awake] = 0; dying_ = true; begin(kind, s, 3.f); shock_ = 0; dies(); dead_ = 0;
+@@ -992,7 +1008,7 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
+ // not open at all in a face whose eyes cannot lose their light: they would look at one.
+ void InstanceLife::dies() {
+     const float d = dice(seed_, 51), e = dice(seed_, 53); const bool dull = anatomy_->has(KeyDull);
+-    deadLids_ = d < .45f ? 1.f : d < .8f || !dull ? mix(dull ? .80f : .88f, .95f, e) : mix(.55f, .72f, e); deadPart_ = 1.5f + 2 * dice(seed_, 52);
++    deadLids_ = !dull || d < .55f ? 1.f : d < .88f ? mix(.87f, .98f, e) : mix(.62f, .79f, e); deadPart_ = 1.5f + 2 * dice(seed_, 52);
+ }
+ void InstanceLife::Swing::step(float hertz, float damp, float dt) {
+     const float w = 2 * SIMD_PI * hertz;
+@@ -1010,16 +1026,21 @@ void InstanceLife::strike(Event kind, float s, const btVector3& way, int bone, f
+         if (k == b.forearm[0] || k == b.forearm[1] || k == b.calf[0] || k == b.calf[1]) { power = .22f; break; }
+         if (k == b.upperArm[0] || k == b.upperArm[1] || k == b.thigh[0] || k == b.thigh[1]) { power = .36f; break; }
+     }
+-    const float m = power * (.4f + .6f * s) * (kind == Event::Release ? .55f : kind == Event::Press ? .4f : kind == Event::Lift ? .7f : 1.f) * unit(s * 12);
++    const float m = power * (.4f + .6f * s) * (kind == Event::Press ? .4f : 1.f) * unit(s * 12);
+     if (m > .01f) {
+         btVector3 d(0, 0, 0); if (way.length2() > 1e-6f) { const btVector3 v = headNow_.getBasis().transpose() * way.normalized(); d = btVector3(v.dot(anatomy_->forward), v.dot(anatomy_->left), v.dot(anatomy_->up)); }
+         const auto kick = [&](Piece p, float v, float most) { auto& f = flesh_[p]; f.speed = std::clamp(f.speed + v, -most, most); };
+         const auto stay = [&](Piece p, float by, float lo, float hi) { auto& f = flesh_[p]; f.rest = std::clamp(f.rest + by * std::min(1.f, .35f + m), lo, hi); };
+         // On her face the floor holds the jaw.
+         const float face = unit(headNow_.getBasis().transpose().getColumn(2).dot(anatomy_->forward) * -1.6f), side = std::fabs(d.y()) > .15f ? -std::copysign(1.f, d.y()) : chance() < .5f ? -1.f : 1.f;
+-        kick(Jaw, m * chance(14.f, 20.f) * (1 + .25f * std::fabs(d.z())) * (1 - .85f * face), 26); stay(Jaw, chance(-.12f, .15f), -.08f, .2f);
++        // A second, slower settling motion follows the initial recoil. No repeat loop, and a volley
++        // shares its strongest impulse. Direction affects the leading eyelid and the return of the eyes.
++        const float prior = release_.age >= 0 ? release_.tail : 0;
++        if (release_.age < 0 || release_.age > .3f || m > release_.power)
++            release_ = {0, chance(2.15f, 3.55f) + 1.1f * m, m, side, chance(.08f, .32f), prior};
++        kick(Jaw, m * chance(12.f, 17.f) * (1 + .20f * std::fabs(d.z())) * (1 - .85f * face), 22); stay(Jaw, chance(-.055f, .045f), -.06f, .06f);
+         // Shut lids part; lids that stand open part further or fall.
+-        const bool fall = lidsRest_ < .9f && chance() < .45f;
++        const bool fall = lidsRest_ < .9f && chance() < .40f;
+         for (int q = 0; q < 2; ++q) { kick(q ? LidR : LidL, m * (fall ? 1.f : -1.f) * chance(17.f, 25.f), 28); stay(q ? LidR : LidL, chance(-.16f, .13f), -.24f, .14f); }
+         // The cheek away from the blow goes out, the other in.
+         kick(CheekL, m * (side > 0 ? 1.f : -.6f) * chance(8.f, 12.f), 14); kick(CheekR, m * (side > 0 ? -.6f : 1.f) * chance(8.f, 12.f), 14); stay(CheekL, chance(-.09f, .1f), -.08f, .13f); stay(CheekR, chance(-.09f, .1f), -.08f, .13f);
+@@ -1035,23 +1056,32 @@ void InstanceLife::strike(Event kind, float s, const btVector3& way, int bone, f
+ void InstanceLife::slacken(float dt) {
+     const auto& a = *anatomy_; const float gone = 1 - smooth(mood_[Awake]);
+     if (airOut_.age >= 0 && (airOut_.age += dt) > airOut_.length + 1.4f) airOut_.age = -1;
++    if (release_.age >= 0) {
++        auto& r = release_;
++        r.age += dt;
++        const float k = unit((r.age - r.delay) / (r.length - r.delay));
++        const float target = r.power * smooth(k * 6) * (1 - smooth((k - .22f) / .78f));
++        r.tail = approach(r.tail, target, 10, dt);
++        if (r.age >= r.length + .28f) r = Release{};
++    }
+     if (fleshMoves_) {
+         //                                                  jaw   lids         cheeks       brows        eyes
+         static constexpr float hertz[PieceCount] = {2.1f, 3.f, 3.2f, 4.3f, 4.6f, 3.1f, 3.f, 1.25f, 1.1f}, damp[PieceCount] = {.34f, .48f, .5f, .27f, .26f, .5f, .5f, .42f, .46f};
+         static constexpr float most[PieceCount] = {.8f, .75f, .75f, .42f, .42f, .32f, .32f, 24, 18};      // (a whole volley moves them no further)
+         static constexpr float unseen[PieceCount] = {.004f, .004f, .004f, .004f, .004f, .004f, .004f, .1f, .1f};
+-        bool moves = airOut_.age >= 0;
++        bool moves = airOut_.age >= 0 || release_.age >= 0;
+         for (size_t p = 0; p < PieceCount; ++p) { auto& f = flesh_[p]; f.step(hertz[p], damp[p], dt); if (std::fabs(f.at) > most[p]) { f.at = std::copysign(most[p], f.at); f.speed = 0; } if (std::fabs(f.at - f.rest) > unseen[p] || std::fabs(f.speed) > unseen[p] * 12) moves = true; else { f.at = f.rest; f.speed = 0; } }
+         fleshMoves_ = moves;
+     }
+-    glanced_ = btVector3(flesh_[EyeLeft].at, flesh_[EyeDown].at, 0);
++    glanced_ = btVector3(flesh_[EyeLeft].at + 3.8f * release_.side * release_.tail, flesh_[EyeDown].at - 2.4f * release_.tail, 0);
+     // (The eyes of one who is out follow nothing, and are not quite still.)
+     if (body_ == Body::Out) glanced_ += btVector3(3.2f * wander(seed_ + 95, clock_ * .11f), 1.6f * wander(seed_ + 96, clock_ * .09f), 0);
+     // The jaw hangs from an upright head, falls open on one that lies on its back, and is shut by the floor under a face.
+     const btVector3 down = headNow_.getBasis().transpose() * btVector3(0, 0, -1);
+-    const float open = unit(.5f - .75f * down.dot(a.forward) - .35f * down.dot(a.up)), to = gone > 0 ? gone * open * (body_ == Body::Dead ? .19f : body_ == Body::Out ? .16f : .12f) : 0.f;
++    const float open = unit(.5f - .75f * down.dot(a.forward) - .35f * down.dot(a.up)), to = gone > 0 ? gone * open * (body_ == Body::Dead ? .135f : body_ == Body::Out ? .105f : .08f) : 0.f;
+     jaw_ = fresh_ ? std::max(0.f, to) : approach(jaw_, std::max(0.f, to), to > jaw_ ? 1.6f : 2.6f, dt);
+-    for (auto* n : {&nerve_[0], &nerve_[1], &lidNerve_, &lipNerve_}) if (n->age >= 0 && (n->age += dt) > .75f) n->age = -1;
++    for (auto* n : {&nerve_[0], &nerve_[1], &lidNerve_, &lipNerve_})
++        if (n->age >= 0 && (n->age += dt) > n->lead + n->span + 4 * std::fabs(n->ripple) + .05f) n->age = -1;
+     if (stiffAt_ >= 0 && (stiffAt_ += dt) > stiffFor_) stiffAt_ = -1;
+ }
+ 
+@@ -1095,23 +1125,26 @@ void InstanceLife::feel(Wants& f, float dt) {
+     // She goes: the look sinks away under heavy lids, by halves, and the face lets go before she does.
+     if (const float going = smooth((mood_[Fading] - .45f) / .5f); going > 0) for (auto* s : {&f.l, &f.r}) {
+         for (size_t w = 0; w < WantCount; ++w) if (w != WantShut) (*s)[w] *= 1 - .55f * going;
+-        (*s)[WantShut] = std::max((*s)[WantShut], going * (.5f + .16f * wander(seed_ + 92, clock_ * .45f))); (*s)[WantA] += .05f * going; (*s)[WantCornerDown] = std::max((*s)[WantCornerDown], .12f * going);
++        (*s)[WantShut] = std::max((*s)[WantShut], going * (.5f + .16f * wander(seed_ + 92, clock_ * .45f))); (*s)[WantA] += .035f * going * awake;
++        (*s)[WantCornerDown] = std::max((*s)[WantCornerDown], .045f * going * awake);
+     }
+     // Not awake: the face lets go, and jaw and lids do as gravity has them.
+     if (awake < 1) {
+         const bool dead = body_ == Body::Dead; const float gone = 1 - awake, face = unit(headNow_.getBasis().transpose().getColumn(2).dot(anatomy_->forward) * -1.6f);   // on her face: shut
+         // How far they lie shut: for good or nearly, half for one who is out, always on her face. What a blow does to them comes on top.
+-        const float lie = mix(dead ? deadLids_ : body_ == Body::Out ? outLids_ + .04f * wander(seed_ + 97, clock_ * .13f) : 1.f, 1.f, face), least = dead ? (anatomy_->has(KeyDull) ? .5f : .86f) : body_ == Body::Out ? std::max(.56f, outLids_ - .07f) : .7f, parted = dead ? .42f : .46f;     // (never as open as eyes that see)
++        const float lie = mix(dead ? deadLids_ : body_ == Body::Out ? outLids_ + .04f * wander(seed_ + 97, clock_ * .13f) : 1.f, 1.f, face), least = dead ? (anatomy_->has(KeyDull) ? .56f : .97f) : body_ == Body::Out ? std::max(.56f, outLids_ - .07f) : .7f, parted = dead ? .42f : .46f;     // (never as open as eyes that see)
+         lidsRest_ = fresh_ ? lie : approach(lidsRest_, lie, 1.8f, dt);
+         // (The corners of the mouth go down with the jaw: many a mouth smiles when it only opens.)
+-        const float jaw = std::clamp(jaw_ + flesh_[Jaw].at * gone, 0.f, .74f), air = airOut_.age < 0 ? 0.f : airOut_.much * pulse(airOut_.age, .05f, .55f * airOut_.length, .2f + .45f * airOut_.length);
++        const float tail = release_.tail * gone * (1 - face);
++        const float jaw = std::clamp(jaw_ + flesh_[Jaw].at * gone + .125f * tail, 0.f, .64f), air = airOut_.age < 0 ? 0.f : airOut_.much * pulse(airOut_.age, .05f, .55f * airOut_.length, .2f + .45f * airOut_.length);
+         const float blown = (.1f + .4f * air) * std::min(1.f, 6 * air), more = std::max(0.f, blown - .7f * jaw); gape_ = jaw + more;     // (air finds a mouth open that the blow has opened)
+         for (int q = 0; q < 2; ++q) {
+             auto& w = q ? f.r : f.l; const auto& lid = flesh_[q ? LidR : LidL]; const float cheek = flesh_[q ? CheekR : CheekL].at * gone, brow = flesh_[q ? BrowR : BrowL].at * gone;
+-            w[WantA] += jaw * .8f + more * .55f; w[WantO] += jaw * .2f + more * .45f; w[WantPuff] += .1f * air * pulse(airOut_.age, .04f, .03f, .15f);
+-            w[WantCornerDown] += .13f * gone + std::max(0.f, cheek); w[WantCornerUp] = w[WantCornerUp] * awake + std::max(0.f, -cheek) * .7f; w[WantUp] += std::max(0.f, brow); w[WantDown] += std::max(0.f, -brow);
++            w[WantA] += jaw * (anatomy_->has(KeyO) ? .6f : 1.f) + more * .55f; w[WantO] += jaw * .40f + more * .45f; w[WantPuff] += .1f * air * pulse(airOut_.age, .04f, .03f, .15f);
++            w[WantCornerDown] += .045f * gone + .38f * std::max(0.f, cheek); w[WantCornerUp] = w[WantCornerUp] * awake + .28f * std::max(0.f, -cheek); w[WantUp] += std::max(0.f, brow); w[WantDown] += std::max(0.f, -brow);
+             const float rest = std::clamp(lidsRest_ + lid.rest * (1 - face), std::min(least, lidsRest_), 1.f);
+-            w[WantShut] = mix(std::clamp(rest + lid.at - lid.rest, std::min(parted, rest), 1.f), w[WantShut], awake);
++            const float after = tail * ((q ? -1.f : 1.f) == release_.side ? .16f : .105f);
++            w[WantShut] = mix(std::clamp(rest + lid.at - lid.rest - after, std::min(parted, rest), 1.f), w[WantShut], awake);
+         }
+     }
+     if (lidNerve_.age >= 0) { const float e = pulse(lidNerve_.age, .05f, .02f, .11f) + .6f * pulse(lidNerve_.age - .24f, .05f, .02f, .12f); auto& w = lidNerve_.fingers & 1 ? f.l : f.r; w[WantShut] += (w[WantShut] > .75f ? -.3f : .3f) * e * lidNerve_.strength; }
+@@ -1277,7 +1310,11 @@ void InstanceLife::acting(Wants& f, float dt) {
+         case Event::Shake: actYaw_ += 12 * (.6f + .5f * s) * std::sin(t * Turn * 1.9f) * smooth(t / .12f) * (1 - smooth((t - .75f) / .5f)); low = std::max(low, .24f * over(.1f, .8f, .4f)); break;
+         case Event::Tilt: { const float e = over(.3f, 1.1f, .6f); actRoll_ += 11 * (.6f + .5f * s) * side * e; both(WantUp, .14f * e, side); break; }
+         case Event::Wink: { const float e = pulse(t, .08f, .22f, .2f); const int i = side > 0 ? 0 : 1; actWink_[i] = std::max(actWink_[i], e); (i ? own.r : own.l)[WantCornerUp] = .12f * e; (i ? own.l : own.r)[WantCornerUp] = .05f * e; break; }
+-        case Event::Faint: actBlink_ = std::max({actBlink_, .7f * pulse(t, .12f, .05f, .2f), .85f * pulse(t - .45f, .15f, .06f, .2f)}); break;
++        case Event::Faint: {
++            const float fade = smooth(mood_[Awake]);
++            actBlink_ = std::max(actBlink_, fade * (.40f * pulse(t, .16f, .03f, .23f) + .73f * pulse(t - .46f, .34f, .15f, .85f)));
++            one(WantA, .04f * pulse(t, .35f, .04f, .75f)); break;
++        }
+         case Event::Wake: {
+             // The lids come up in three tries.
+             const float shut = t < .7f ? 1 - .45f * pulse(t, .35f, .05f, .3f) : t < 1.5f ? 1 - .75f * pulse(t - .7f, .4f, .08f, .32f) : 1 - smooth((t - 1.5f) / .7f);
+@@ -1612,6 +1649,17 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
+     one(WantA, KeyA, lips); one(WantI, KeyI, lips); one(WantU, KeyU, lips); one(WantE, KeyE, lips); one(WantO, KeyO, lips); one(WantN, KeyN, lips);
+     one(WantPress, a.has(KeyPress) ? KeyPress : KeyCornerDown, lips); one(WantTeeth, a.has(KeyTeeth) ? KeyTeeth : KeyI, lips); one(WantPuff, KeyPuff, lips);
+     sided(WantCornerUp, KeyCornerUp, KeyCornerUpL, KeyCornerUpR, lips); sided(WantCornerDown, KeyCornerDown, KeyCornerDownL, KeyCornerDownR, lips);
++    // Vowels, teeth and corners often move the very same vertices. Respect a single mouth's range, also on small
++    // mouths whose authored corner key is a whole frown. Keep manual weights outside the automatic budget.
++    float open = 0;
++    for (Key k : {KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth}) if (a.has(k)) open += w[k];
++    const float alert = smooth(mood_[Awake]), limit = mix(.66f, 1.f, alert);
++    if (open > limit) for (Key k : {KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth}) w[k] *= limit / open;
++    const float corner = mix(.19f, .73f, alert) * (1 - .56f * unit(open));
++    for (const auto& pair : {std::pair{KeyCornerUp, KeyCornerDown}, std::pair{KeyCornerUpL, KeyCornerDownL}, std::pair{KeyCornerUpR, KeyCornerDownR}}) {
++        const float net = w[pair.first] - w[pair.second];
++        w[pair.first] = std::clamp(net, 0.f, corner); w[pair.second] = std::clamp(-net, 0.f, corner);
++    }
+     w[KeyPupil] = std::max(0.f, worn_.l[WantPupil]) * lids;
+     // The light goes out of the eyes; a look of a material at once, since every step of one would be another material.
+     if (body_ == Body::Dead) w[KeyDull] = (a.material[KeyDull] ? (dead_ > 1.5f ? 1.f : 0.f) : smooth(dead_ / 3)) * presence_;
+@@ -1650,6 +1698,8 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
+         const float on = presence_ * shared().settings.gaze * share_[2];
+         w[KeyLookL] = unit(eyeYaw_ / 22) * on; w[KeyLookR] = unit(-eyeYaw_ / 22) * on; w[KeyLookU] = unit(-eyePitch_ / 16) * on; w[KeyLookD] = unit(eyePitch_ / 16) * on;
+     }
++    // When all facial channels belong to a pose, even a held breath, the eyes and the passive jaw must leave it alone.
++    if (!(parts_ & (PartMood | PartLids | PartMouth | PartEyes))) w.fill(0);
+     // A weight is written when what it moves has gone about a third of a pixel: near by that is every frame of a blink and few
+     // others, far off only what is held.
+     bool changed = false, lidsMove = false;
+@@ -1683,6 +1733,33 @@ void InstanceLife::face(std::vector<float>& weights) const {
+ // ---------------------------------------------------------------------------------------------------------------------------
+ // Hands
+ 
++// Fallback for an unposed hand when neither the Source joint solver nor the physical finger controller
++// owns it. The same event seed determines the leading side, timing and fingers without advancing the face RNG.
++void InstanceLife::fingersReact(Event kind, float strength, int bone) {
++    if (strength <= 0 || !anatomy_ || shared().settings.hands <= 0) return;
++    const auto& b = anatomy_->bones;
++    const bool relax = kind == Event::Faint || kind == Event::Death;
++    int side = -1;
++    for (int k = bone, depth = 0; !relax && k >= 0 && size_t(k) < anatomy_->parent.size() && depth < 12; ++depth, k = anatomy_->parent[size_t(k)]) {
++        if (k == b.thigh[0] || k == b.thigh[1] || k == b.calf[0] || k == b.calf[1] || k == b.foot[0] || k == b.foot[1]) return;
++        for (int j = 0; j < 2; ++j)
++            if (k == b.hand[j] || k == b.forearm[j] || k == b.upperArm[j]) side = j;
++        if (side >= 0) break;
++    }
++    const int lead = side >= 0 ? side : dice(rng_, 511) > .5f ? 1 : 0;
++    for (int j = 0; j < 2; ++j) {
++        if (anatomy_->fingers[j].empty() || (!relax && lead != j) || handPosed_[j]) continue;
++        const uint32_t key = rng_ + uint32_t(j) * 111u;
++        const float slow = dice(key, 512);
++        const float gain = relax ? .25f + strength * .18f : strength * (side >= 0 ? .69f : .34f);
++        auto& n = nerve_[j];
++        if (!relax && n.age >= 0 && n.age < .17f && n.strength >= gain) continue;
++        const uint8_t mask = relax ? 0x1f : dice(key, 514) < .45f ? 0x1c : 0x0e;
++        n = Nerve{0, gain, mask, j == lead ? .03f : .17f, (relax ? 1.2f : .75f) + .63f * slow,
++                  dice(key, 515) > .5f ? .044f : -.038f, relax};
++    }
++}
++
+ void InstanceLife::hands(float dt, bool others) {
+     const auto& a = *anatomy_;
+     const float on = presence_ * share_[6] * shared().settings.hands, k = shared().settings.feeling;
+@@ -1753,9 +1830,14 @@ void InstanceLife::hands(float dt, bool others) {
+                 const float e = smooth(stiffAt_ / .25f) * (1 - smooth((stiffAt_ - .55f * stiffFor_) / (.45f * stiffFor_))); to = mix(to, angle(Fist) * 1.08f, e); rate = std::max(rate, 22.f);
+                 to += 3.2f * Degree * e * (1 - stiffAt_ / stiffFor_) * wander(seed_ + uint32_t(500 + s * 31 + int(n)), clock_ * 21);
+             }
+-            if (const auto& fires = nerve_[s]; fires.age >= 0 && fires.fingers >> j.finger & 1) {
+-                // Closed in a tenth of a second, open again in half of one, the tip a little behind.
+-                to += (j.finger == 0 ? 12.f : j.link == 0 ? 30.f : j.link == 1 ? 42.f : 26.f) * Degree * fires.strength * pulse(fires.age - .015f * float(j.link), .09f, .03f, .5f); rate = 60;
++            if (const auto& fires = nerve_[s]; fires.age >= 0 && (fires.fingers >> j.finger & 1)
++                && (grip_[s] == Grip::Auto || grip_[s] == Grip::Limp || grip_[s] == Grip::Rest)) {
++                const float delay = fires.lead + .016f * float(j.link) + std::fabs(fires.ripple) * float(fires.ripple < 0 ? 4 - j.finger : j.finger);
++                const float t = (fires.age - delay) / fires.span;
++                const float move = fires.opens ? .31f * pulse(t, .085f, .03f, .14f) - .65f * pulse(t - .13f, .23f, .09f, .55f)
++                                               : pulse(t, .135f, .06f, .805f);
++                to += (j.finger == 0 ? 12.f : j.link == 0 ? 30.f : j.link == 1 ? 42.f : 26.f) * Degree * fires.strength * move;
++                rate = 38;
+             }
+             // Flat on a wound, loose where it only rests.
+             if (reach_[s].share > 0) { to = mix(to, mix(angle(Rest) * .75f, angle(Press), smooth(reach_[s].strength * 1.5f)), reach_[s].share); rate = std::max(rate, Press.rate * mix(.5f, 1.f, reach_[s].strength)); }
+@@ -1795,7 +1877,7 @@ void InstanceLife::missed(float seconds) {
+     if (look_.seconds > 0) lookFor_ -= seconds;
+     for (auto& r : reach_) { r.left -= seconds; if (r.left <= 0) r = Reaching{}; }
+     if (dying_) dead_ += seconds;
+-    nerve_[0] = nerve_[1] = lidNerve_ = lipNerve_ = Nerve{}; stiffAt_ = -1; for (auto& f : flesh_) { f.at = f.rest; f.speed = 0; } fleshMoves_ = false; airOut_.age = -1; pressed_ = 0;
++    nerve_[0] = nerve_[1] = lidNerve_ = lipNerve_ = Nerve{}; stiffAt_ = -1; release_ = Release{}; for (auto& f : flesh_) { f.at = f.rest; f.speed = 0; } fleshMoves_ = false; airOut_.age = -1; pressed_ = 0;
+     living_ = body_ == Body::Living ? 1.f : 0.f; restShare_ = mayRest_ || body_ == Body::Living ? 1.f : 0.f;
+     blinkAt_ = -1; turnIn_ = smallIn_ = 0; still_ = 0;
+ }
+@@ -1888,10 +1970,13 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
+     // Of one who lies, the shoulders are seen from up close: further off than some four metres they lie still, and with them the arms, the
+     // sleeves and whatever hangs there. And from three metres on eleven pictures of her breath a second look like twenty-two.
+     const float away = resting() ? 1 - smooth((distance_ - 130) / 70) : 1.f; const double every = 1 / mix(22.f, 11.f, smooth((distance_ - 100) / 50)) - 1e-3;
+-    const Heave heavy = heaveOf(labour_); const Swell before = swellShown_, to = air > 0 ? Swell{heavy.ribs * ribs_ * air, heavy.belly * air_.at * bellyPart_ * air, body_ == Body::Dance ? 0.f : .7f * (heavy.lift + heavy.collar) * shoulders_ * air * (1 - herself()) * away} : Swell{};
++    const Heave heavy = heaveOf(labour_);
++    // Pressure is independent of the size of an ordinary breath. Keep the indentation of a real contact.
++    const float press = std::min(pressed_, std::max(0.f, -ribs_));
++    const Swell before = swellShown_, to = air > 0 ? Swell{(heavy.ribs * ribs_ - .32f * press) * air, heavy.belly * air_.at * bellyPart_ * air, body_ == Body::Dance ? 0.f : .40f * (heavy.lift + heavy.collar) * shoulders_ * air * (1 - herself()) * away} : Swell{};
+     const float gap = std::max({std::fabs(to.ribs - before.ribs), std::fabs(to.belly - before.belly), std::fabs(to.rise - before.rise)});
+     sinceShown_ += dt; drapes_ = !resting() || body_ == Body::Living || distance_ < (drapes_ ? 220.f : 180.f);
+-    if (!resting() || air <= 0 || gap > .16f || (sinceShown_ >= every && gap > std::clamp(.7f / pixels, .01f, .09f))) { swellShown_ = to; sinceShown_ = 0; grain_ = resting() && body_ != Body::Living ? std::clamp(.35f / pixels, .003f, .04f) : 0.f; }
++    if (!resting() || air <= 0 || gap > .16f || (sinceShown_ >= every && gap > std::clamp(.46f / pixels, .006f, .058f))) { swellShown_ = to; sinceShown_ = 0; grain_ = resting() && body_ != Body::Living ? std::clamp(.35f / pixels, .003f, .04f) : 0.f; }
+     const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_)), dt) || !(swellShown_ == before);
+     fresh_ = false;
+     bool idle = !changed && track_.empty() && !bent_ && !stirs(); for (const auto& one : acts_) idle = idle && one.kind == Event::Count; for (const auto& r : reach_) idle = idle && r.bone < 0;
+@@ -1907,7 +1992,7 @@ Json InstanceLife::info() const {
+     for (const auto& a : acts_) if (a.kind != Event::Count) acts.push_back({{"kind", std::string(EventNames[size_t(a.kind)])}, {"age", a.age}, {"strength", a.strength}, {"style", a.style}});
+     const float lids = std::max(0.f, shown_[KeyBlink] + std::max(shown_[KeyBlinkL], shown_[KeyBlinkR])) + shown_[KeySmile] * anatomy_->closes[KeySmile];
+     return {{"moods", moods}, {"face", face}, {"acts", acts}, {"yaw", headYaw_.at}, {"pitch", headPitch_.at}, {"roll", headRoll_.at}, {"eyeYaw", eyeYaw_}, {"eyePitch", eyePitch_}, {"lids", lids}, {"mouth", mouthOpen_},
+-        {"breath", volume_}, {"rate", breathRate_}, {"exertion", exertion_}, {"swell", ribs_ * presence_ * share_[5] * shared().settings.breath}, {"chest", swellShown_.ribs * anatomy_->height / 65}, {"belly", swellShown_.belly * anatomy_->height / 65}, {"shoulder", breathUnits()}, {"quiet", quiet_}, {"jaw", jaw_}, {"gape", gape_}, {"kind", std::string(nameOf(body_))}, {"parts", parts_}, {"target", int(look_.kind)}, {"away", away_}, {"presence", presence_},
++        {"breath", volume_}, {"rate", breathRate_}, {"exertion", exertion_}, {"swell", ribs_ * presence_ * share_[5] * shared().settings.breath}, {"chest", swellShown_.ribs * anatomy_->height / 65}, {"belly", swellShown_.belly * anatomy_->height / 65}, {"shoulder", breathUnits()}, {"quiet", quiet_}, {"jaw", jaw_}, {"gape", gape_}, {"settling", release_.tail}, {"kind", std::string(nameOf(body_))}, {"parts", parts_}, {"target", int(look_.kind)}, {"away", away_}, {"presence", presence_},
+         {"still", still_}, {"distance", distance_}, {"pixels", headPixels_}, {"ms", cost_}, {"error", error_},
+         {"hands", {{"left", {{"share", handShare_[0]}, {"posed", handPosed_[0]}, {"off", fingersOff_[0]}, {"reach", reach_[0].share}}}, {"right", {{"share", handShare_[1]}, {"posed", handPosed_[1]}, {"off", fingersOff_[1]}, {"reach", reach_[1].share}}}}}};
+ }
+diff --git a/mmdhl/native/life.hpp b/mmdhl/native/life.hpp
+index f43798c4b..041440c99 100644
+--- a/mmdhl/native/life.hpp
++++ b/mmdhl/native/life.hpp
+@@ -400,14 +400,15 @@ private:
+     float dead_ = 0, deadLids_ = 1, deadPart_ = 0;           // seconds since the last breath began to go; how the eyes stay
+     void dies();                                             // draws how
+     // Whoever is not there any more is flesh: the jaw hangs as gravity has it, and jaw, lids, cheeks and brows lie on soft springs, the eyes in
+-    // their sockets. A blow, a fall, a foot sets them going, the side it comes from first; within half a second to a second and a half
+-    // they are still again, in a rest a little other than the one before.
++    // their sockets. A brief impulse leaves a quieter, slower relaxation. One envelope per person bounds the cost
++    // and range of a burst. Moving a body with a tool does not start one.
+     bool lifeless() const { return body_ == Body::Dead || (body_ != Body::Living && want_[Awake] < .2f); }
+     float jaw_ = 0, gape_ = 0;                               // how far gravity opens her mouth, and how far it stands open in all, heights of the iris
+     struct Swing { float at = 0, speed = 0, rest = 0; void step(float hertz, float damp, float dt); };
+     enum Piece : uint8_t { Jaw, LidL, LidR, CheekL, CheekR, BrowL, BrowR, EyeLeft, EyeDown, PieceCount };
+     std::array<Swing, PieceCount> flesh_{};                  // heights of the iris; lids: shares of a shut eye; eyes: degrees
+     bool fleshMoves_ = false;
++    struct Release { float age = -1, length = 0, power = 0, side = 0, delay = 0, tail = 0; } release_;
+     struct { float age = -1, length = 0, much = 0; } airOut_;  // what a blow presses out of her: the mouth opens for it, the chest goes down
+     float lidsRest_ = 1, outLids_ = .65f;                    // how far her lids lie shut now, and how far for one who is out
+     btVector3 glanced_{0, 0, 0}, glancedWas_{0, 0, 0};       // the eyes: left and down, degrees
+@@ -415,7 +416,13 @@ private:
+     void slacken(float dt);
+     // A nerve that fires once more: some fingers of a hand, a lid, a corner of the mouth. After a shot in the head both hands
+     // are drawn in, tremble and open again.
+-    struct Nerve { float age = -1, strength = 0; uint8_t fingers = 0; } nerve_[2], lidNerve_, lipNerve_;
++    struct Nerve {
++        float age = -1, strength = 0;
++        uint8_t fingers = 0;
++        float lead = 0, span = .75f, ripple = 0;
++        bool opens = false;
++    } nerve_[2], lidNerve_, lipNerve_;
++    void fingersReact(Event, float strength, int bone);
+     float stiffAt_ = -1, stiffFor_ = 0;
+     bool stirs() const { return nerve_[0].age >= 0 || nerve_[1].age >= 0 || lidNerve_.age >= 0 || lipNerve_.age >= 0 || stiffAt_ >= 0 || fleshMoves_; }
+     Act& begin(Event, float strength, float length);
+diff --git a/mmdhl/native/life_face.cpp b/mmdhl/native/life_face.cpp
+index 9fe218f8d..9ee5b9763 100644
+--- a/mmdhl/native/life_face.cpp
++++ b/mmdhl/native/life_face.cpp
+@@ -485,6 +485,9 @@ Face measureFace(const Model& m) {
+         if (sum > 0 && under > .05f * sum) { morph = -1; continue; }
+         side.known = sum > 0; f.material[k] = shape.material && !(sum > 0);
+         const bool vowel = k >= KeyA && k <= KeyO; const float way = (vowel ? high - low : most) / f.iris;
++        // Some models move a large graphic from inside the head to display a comic sweat drop or tears.
++        // Keep these available to Face Poser. Automatic expressions use small facial motions only.
++        if ((k == KeyTears || k == KeySweat || k == KeyBlush) && most > 2.f * f.iris) { morph = -1; continue; }
+         if (vowel && !f.mouthThere && way > .02f && sum > 0) {
+             // The mouth is where a vowel opens it: the middle of what moves, as far forward as the lips.
+             btVector3 middle(0, 0, 0); std::vector<float> front;
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index 1b023f4ac..ef1936d67 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -1268,7 +1268,25 @@ wet::InstanceWet* wetOf(Instance& p){
+  const auto body=wet::bodyOf(p);if(!body)return nullptr;
+  p.wet=std::make_unique<wet::InstanceWet>(p.model);p.wet->anatomy=life::anatomyOf(p.model,p.sourceRig);p.wet->step(*body,std::numeric_limits<float>::quiet_NaN(),p.sourceTimestamp);return p.wet.get();
+ }
+-FUNCTION(LifeVersion) {LUA->PushNumber(4);return 1;} END_FUNCTION
++FUNCTION(LifeVersion) {LUA->PushNumber(5);return 1;} END_FUNCTION
++// Face Poser needs exactly what the client drew. Group morphs are still unexpanded here, or their children would
++// count twice when pasted. Copy only mapped facial channels, before pushing anything that could run a finalizer.
++FUNCTION(LifePose) {
++ std::array<int,life::KeyCount> ids{};
++ std::array<float,life::KeyCount> values{};
++ size_t count=0;
++ {
++  const auto& p=world().get(number(LUA,1));
++  if(!p.life||p.life->failed()){LUA->PushNil();return 1;}
++  const auto& weights=p.livedMorphs();
++  for(int i:p.life->anatomy().morph)if(i>=0&&size_t(i)<weights.size()&&std::isfinite(weights[size_t(i)])){
++   ids[count]=i;values[count]=weights[size_t(i)];++count;
++  }
++ }
++ LUA->CreateTable();
++ for(size_t k=0;k<count;++k){LUA->PushNumber(ids[k]+1);LUA->PushNumber(values[k]);LUA->RawSet(-3);}
++ return 1;
++} END_FUNCTION
+ FUNCTION(SetLife) {
+  auto& p=world().get(number(LUA,1));if(!LUA->IsType(2,GarrysMod::Lua::Type::Bool))throw std::runtime_error("Expected true or false");
+  if(!LUA->GetBool(2)){if(p.life){if(p.life->failed())p.life.reset();else p.life->leave();p.poseDirty=true;}LUA->PushBool(true);return 1;}
+@@ -1650,7 +1668,7 @@ GMOD_MODULE_OPEN(){
+         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
+         REGISTER(CapturePresentationBones);
+         REGISTER(HasSourceError);
+-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(LifeVersion);REGISTER(SetLife);REGISTER(LifeBody);REGISTER(LifeMood);REGISTER(LifeTemper);REGISTER(LifeGaze);REGISTER(LifeGazeSelf);REGISTER(LifeEvent);REGISTER(LifeSpeak);REGISTER(LifeHands);REGISTER(LifeReach);REGISTER(LifeBreath);REGISTER(LifeInfo);REGISTER(LifeSettings);REGISTER(LifeView);REGISTER(SetWet);REGISTER(WetSettings);REGISTER(WetTouch);REGISTER(LifeMouth);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
++        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(LifeVersion);REGISTER(SetLife);REGISTER(LifeBody);REGISTER(LifeMood);REGISTER(LifeTemper);REGISTER(LifeGaze);REGISTER(LifeGazeSelf);REGISTER(LifeEvent);REGISTER(LifeSpeak);REGISTER(LifeHands);REGISTER(LifeReach);REGISTER(LifeBreath);REGISTER(LifePose);REGISTER(LifeInfo);REGISTER(LifeSettings);REGISTER(LifeView);REGISTER(SetWet);REGISTER(WetSettings);REGISTER(WetTouch);REGISTER(LifeMouth);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
+ #endif
+ #ifndef MMDHL_SERVER
+diff --git a/mmdhl/tests/life_tests.cpp b/mmdhl/tests/life_tests.cpp
+index 2ef4e0cbb..3fb79e7ee 100644
+--- a/mmdhl/tests/life_tests.cpp
++++ b/mmdhl/tests/life_tests.cpp
+@@ -111,6 +111,26 @@ int wmain(int argc, wchar_t** argv) { try {
+                 for (size_t k = 0; k < 3; ++k) check(a.fingers[q][n + k].rest >= a.fingers[q][n + k].bind, label + "a relaxed thumb is turned back, joint " + std::to_string(k));
+             }
+         }
++        if (face) {
++            // A snapshot is taken before group expansion, then held under changing input. The jaw, blink,
++            // eye highlights and speech must not combine with a second copy of that expression on the next step.
++            Stage s(model);
++            auto& l = s.life();
++            l.setBody(How::Out, partsOf(How::Out), .2f);
++            l.setMood(Awake, 0);
++            l.setMood(Fading, .8f);
++            s.run(3);
++            const auto captured = s.p->livedMorphs();
++            check(captured != s.p->morphWeights, label + "no visible expression to copy");
++            check(l.shown()[KeyCornerDown] < .22f, label + "the resting jaw pinches into a full frown");
++            s.p->morphWeights = captured;
++            l.setBody(How::Dead, PartHands | PartBreath, .1f);
++            l.happen(Event::Hit, .8f, nullptr, l.anatomy().bones.head, 90);
++            for (int k = 0; k < 240; ++k) { s.show(1 / 60.); check(s.p->livedMorphs() == captured, label + "a live channel overwrote a pose"); }
++            std::fill(s.p->morphWeights.begin(), s.p->morphWeights.end(), 0.f);
++            l.setBody(How::Dead, partsOf(How::Dead), .1f); s.run(2);
++            check(s.p->livedMorphs() != s.p->morphWeights, label + "resuming a face did not restore its live weights");
++        }
+         // Anything at all, at any pace: a body stays a body.
+         for (uint32_t seed = 1; seed <= 6; ++seed) {
+             Stage s(model, seed * 1009); Random r; r.seed = seed * 77; const auto& a = s.life().anatomy(); const auto& b = a.bones; const std::vector<btTransform> rest = s.pose;
+@@ -214,7 +234,7 @@ int wmain(int argc, wchar_t** argv) { try {
+             }
+             // Her shoulders are drawn up with it, and the elbows stay where they lie.
+             float most = 0; for (int k = 0; k < 900; ++k) { s.show(); most = std::max(most, s.life().info().at("shoulder").get<float>()); }
+-            check(most > .2f * a.height / 65 && most < .8f * a.height / 65, label + "the shoulders of one who lies rise by " + std::to_string(most));
++            check(most > .025f * a.height / 65 && most < .12f * a.height / 65, label + "the shoulders of one who lies rise by " + std::to_string(most));
+             for (int q = 0; q < 2; ++q) if (a.bones.forearm[q] >= 0) {
+                 const btVector3 elbow = s.p->presentationBones[size_t(a.bones.forearm[q])].getOrigin(), joint = s.p->presentationBones[size_t(a.bones.upperArm[q])].getOrigin();
+                 const auto goes = [&](const InstanceLife::Rows& m, const btVector3& at) { return (btVector3(m[0] * at.x() + m[1] * at.y() + m[2] * at.z() + m[3], m[4] * at.x() + m[5] * at.y() + m[6] * at.z() + m[7], m[8] * at.x() + m[9] * at.y() + m[10] * at.z() + m[11]) - at).length(); };
+@@ -232,14 +252,20 @@ int wmain(int argc, wchar_t** argv) { try {
+             const auto held = s.p->snapshot->sequence; float cost = 0; for (int k = 0; k < 240; ++k) { s.show(); cost += float(l.cost()); } check(cost == 0, label + "a quiet body costs something"); (void)held;
+             lay(90); s.run(3); const float prone = num("jaw"), lids = num("lids"); check(prone < .03f, label + "the floor does not shut the mouth: " + std::to_string(prone)); if (face) check(lids > .93f, label + "on her face her eyes stand open");
+             lay(-90); s.run(4); const float supine = num("jaw"); check(supine > .12f && supine < .3f, label + "on her back the mouth stays shut: " + std::to_string(supine)); s.run(5); check(quiet(), label + "turned over she never rests again");
+-            // What strikes her: jaw, lids and eyes give so that one sees it, whatever way her lids lie; they swing out within two seconds, into a rest a
+-            // little other than the last, and never into a face that hurts. A leg says less than the head.
+-            for (Event kind : {Event::Hit, Event::Land, Event::Press, Event::Lift, Event::Release}) {
++            // Moving the beam is silent. It must not even wake the native worker.
++            for (Event kind : {Event::Lift, Event::Release, Event::Drop}) {
++                const auto before = l.shown(); l.happen(kind, 1, nullptr, b.spine[3], 13); s.run(.25);
++                check(quiet() && before == l.shown(), label + "a physics gun move started an impact");
++            }
++            // A pulse stays readable for longer than the initial kick but returns to a finite, quiet resting pose.
++            for (Event kind : {Event::Hit, Event::Land, Event::Press}) {
+                 const auto before = l.shown(); const btVector3 d(-1, .4f, 0); const float mouth0 = num("gape"), lids0 = num("lids"), yaw0 = num("eyeYaw"), down0 = num("eyePitch"); l.happen(kind, kind == Event::Press ? .35f : .55f, &d, b.spine[3], 40 + int(kind), .5f, .5f); check(!quiet(), label + "a blow leaves her frozen");
+                 float mouth = 0, lids = 0, eyes = 0; for (int k = 0; k < 72; ++k) { s.show(); mouth = std::max(mouth, num("gape") - mouth0); lids = std::max(lids, std::fabs(num("lids") - lids0)); eyes = std::max(eyes, std::hypot(num("eyeYaw") - yaw0, num("eyePitch") - down0)); }
+                 const bool strong = kind == Event::Hit || kind == Event::Land; if (face) check(mouth > (strong ? .25f : .1f) && mouth < 1 && lids > (strong ? .2f : .08f), label + std::string(nameOf(kind)) + ": her mouth opens by " + std::to_string(mouth) + " of an iris, her lids move by " + std::to_string(lids));
+                 if (b.eye[0] >= 0) check(eyes > (strong ? 3.f : 1.f) && eyes < 34, label + std::string(nameOf(kind)) + ": her eyes roll by " + std::to_string(eyes));
+-                s.run(1.6); const auto still = l.shown(); s.run(.4); float moves = 0, other = 0; for (size_t k = 0; k < KeyCount; ++k) { moves = std::max(moves, std::fabs(l.shown()[k] - still[k])); other = std::max(other, std::fabs(l.shown()[k] - before[k])); } if (face) { check(moves < .05f, label + std::string(nameOf(kind)) + ": two seconds later her face still moves by " + std::to_string(moves)); if (kind == Event::Hit) check(other > .01f, label + "a blow leaves the face as it was"); }
++                s.run(.4); const auto settling = l.shown(); s.run(4.6); const auto still = l.shown(); s.run(.4);
++                if (face && strong) { float tail = 0; for (size_t k = 0; k < KeyCount; ++k) tail = std::max(tail, std::fabs(settling[k]-still[k])); check(tail > .015f, label + "an impact ends before it can be seen"); }
++                float moves = 0, other = 0; for (size_t k = 0; k < KeyCount; ++k) { moves = std::max(moves, std::fabs(l.shown()[k] - still[k])); other = std::max(other, std::fabs(l.shown()[k] - before[k])); } if (face) { check(moves < .05f, label + std::string(nameOf(kind)) + ": the face never settled, it still moves by " + std::to_string(moves)); if (kind == Event::Hit) check(other > .01f, label + "a blow leaves the face as it was"); }
+                 for (Key k : {KeyWorry, KeyWorryL, KeyWorryR, KeyAngry, KeyAngryL, KeyAngryR, KeySmile, KeyTeeth}) check(l.shown()[k] < .02f, label + "the face of the dead hurts");
+                 for (int k = 0; k < 60 * 12 && !quiet(); ++k) s.show(1 / 60.); check(quiet(), label + "after a blow she never rests again");
+             }
+@@ -262,6 +288,18 @@ int wmain(int argc, wchar_t** argv) { try {
+                 s.run(6); const auto curl = [&](int q) { std::array<float, 5> out{}; for (const auto& j : a.fingers[size_t(q)]) { const int up = a.parent[size_t(j.bone)]; const auto& now = s.p->presentationBones; out[size_t(j.finger)] += degrees(now[size_t(up)].getBasis().transpose() * now[size_t(j.bone)].getBasis(), btMatrix3x3::getIdentity()); } return out; };
+                 const auto still = curl(0), other = curl(1); l.happen(Event::Nerve, 1, nullptr, b.hand[0], 9); std::array<float, 5> most{}; for (int k = 0; k < 40; ++k) { s.show(); const auto now = curl(0); for (size_t q = 0; q < 5; ++q) most[q] = std::max(most[q], std::fabs(now[q] - still[q])); }
+                 int moved = 0; float furthest = 0; for (float v : most) { moved += v > 12; furthest = std::max(furthest, v); } check(furthest > 40 && furthest < 130, label + "a nerve closes a finger by " + std::to_string(furthest) + " degrees"); check(moved >= 1 && moved <= 2, label + "a nerve of a hand moves " + std::to_string(moved) + " fingers"); check(std::fabs(curl(1)[1] - other[1]) < 1, label + "a nerve moves the other hand"); s.run(1.5); check(std::fabs(curl(0)[1] - still[1]) < 3 && std::fabs(curl(0)[2] - still[2]) < 3, label + "a finger stays closed");
++                // In the absence of a Lua finger controller a forearm impact has a staggered, local hand response.
++                l.happen(Event::Hit, .8f, nullptr, b.forearm[0], 25);
++                float leftPeak = 0, rightPeak = 0;
++                for (int k = 0; k < 120; ++k) {
++                    s.show(1 / 60.); const auto left = curl(0), right = curl(1);
++                    for (size_t q = 0; q < 5; ++q) {
++                        leftPeak = std::max(leftPeak, std::fabs(left[q] - still[q]));
++                        rightPeak = std::max(rightPeak, std::fabs(right[q] - other[q]));
++                    }
++                }
++                check(leftPeak > 12 && leftPeak < 95 && rightPeak < 2, label + "a local hit moved the wrong fingers");
++                check(std::fabs(curl(0)[2] - still[2]) < 3, label + "the affected fingers did not let go");
+                 l.happen(Event::Stiff, .8f, nullptr, -1, 2); s.run(1); const auto fist = curl(0); int drawn = 0; for (size_t q = 1; q < 5; ++q) drawn += std::fabs(fist[q] - still[q]) > 25; check(drawn == 4, label + "stiff hands are drawn in with " + std::to_string(drawn) + " fingers"); s.run(5.5); check(std::fabs(curl(0)[2] - still[2]) < 4, label + "stiff hands do not open again");
+             }
+             for (int k = 0; k < 60 * 12 && !quiet(); ++k) s.show(1 / 60.); check(quiet(), label + "after her nerves she never rests again");
+@@ -272,7 +310,7 @@ int wmain(int argc, wchar_t** argv) { try {
+             Stage s(model, 8); auto& l = s.life(); const auto& a = l.anatomy(); const auto num = [&](const char* k) { return l.info().at(k).get<float>(); }; float jump = 0, lids = 0; const auto watch = [&](double t) { for (double k = 0; k < t; k += 1 / 60.) { s.show(1 / 60.); const float now = num("lids"); if (lids > 0 && num("lids") < 1.2f) jump = std::max(jump, std::fabs(now - lids)); lids = now; } };
+             InstanceLife::Look look; look.kind = InstanceLife::Look::Point; look.point = a.eyes + a.forward * 40 + a.left * 60; look.interest = 1; look.seconds = 60; l.setLook(look); l.setBody(How::Limp, partsOf(How::Limp), 0); l.setMood(Pain, .4f); l.setMood(Fading, .7f); s.run(3); l.setMood(Awake, 1);
+             l.setBody(How::Out, partsOf(How::Out), .5f); l.setMood(Fading, .8f); lids = 0; watch(4); jump = 0; float least = 9, most = 0, deep = -9, shallow = 9, yaw = 0; for (int k = 0; k < 900; ++k) { s.show(1 / 60.); least = std::min(least, num("lids")); most = std::max(most, num("lids")); deep = std::max(deep, num("chest")); shallow = std::min(shallow, num("chest")); yaw = std::max(yaw, std::fabs(num("eyeYaw"))); }
+-            if (face) check(least > .3f && most < .92f, label + "the lids of one who is out lie between " + std::to_string(least) + " and " + std::to_string(most)); check(deep - shallow > .1f, label + "one who is out does not breathe"); if (a.bones.eye[0] >= 0) check(yaw < 6, label + "the eyes of one who is out look by " + std::to_string(yaw)); check(!l.info().at("quiet").get<bool>(), label + "one who is out is taken for dead");
++            if (face) check(least > .3f && most < .92f, label + "the lids of one who is out lie between " + std::to_string(least) + " and " + std::to_string(most)); check(deep-shallow > .055f && deep-shallow < .32f, label + "breath outside the fainted range: " + std::to_string(deep-shallow)); if (a.bones.eye[0] >= 0) check(yaw < 6, label + "the eyes of one who is out look by " + std::to_string(yaw)); check(!l.info().at("quiet").get<bool>(), label + "one who is out is taken for dead");
+             for (Key k : {KeyWorry, KeyWorryL, KeyWorryR, KeyAngry, KeyAngryL, KeyAngryR}) check(l.shown()[k] < .02f, label + "the face of one who is out hurts");
+             const float mouth0 = num("gape"); const btVector3 d(0, 1, 0); l.happen(Event::Hit, .55f, &d, a.bones.head, 4, .3f, .3f); float mouth = 0; for (int k = 0; k < 60; ++k) { s.show(1 / 60.); mouth = std::max(mouth, num("gape") - mouth0); } if (face) check(mouth > .25f, label + "a blow does nothing to the face of one who is out: " + std::to_string(mouth)); s.run(3);
+             lids = 0; jump = 0; l.happen(Event::Death, 1, nullptr, -1, 3); watch(.5); l.setBody(How::Dead, partsOf(How::Dead), .3f); watch(4); if (face) check(jump < .12f, label + "her lids jump by " + std::to_string(jump) + " when she dies"); l.setBody(How::Limp, partsOf(How::Limp), .3f); l.setMood(Awake, 1); s.run(3); if (face) check(num("lids") < .6f, label + "one who comes back keeps her eyes shut");
+@@ -291,9 +329,8 @@ int wmain(int argc, wchar_t** argv) { try {
+         {
+             Stage s(model); btVector3 at, way; check(!s.life().mouth(at, way), label + "a mouth nobody has posed is somewhere"); s.show(); const auto& a = s.life().anatomy(); check(s.life().mouth(at, way) && (at - s.life().eyes()).dot(a.up) < -.3f && (at - s.life().eyes()).dot(a.up) > -8 * a.height / 65 && way.dot(a.forward) > .9f && std::fabs(way.length() - 1) < 1e-3f, label + "the mouth is not below the eyes");
+         }
+-        // The breath of one who stands is one that can be seen from three metres: at ease the shoulders rise by about a centimetre and the
+-        // breastbone comes forward; out of breath three times that and faster. In quicker than out, a rest with the air out, never two
+-        // alike, and nothing sets off with a jerk. (Until this round a shoulder rose by three millimetres.)
++        // At ease the ribcage moves more than the shoulders. Out of breath the rhythm still changes. Check actual
++        // displacement on the rig, including amplification down a hanging arm.
+         {
+             struct Seen { float shoulder = 0, chest = 0, hand = 0, tilt = 0, jerk = 0, in = 0, out = 0, rest = 0, every = 0, varies = 0; int breaths = 0; };
+             const auto watch = [&](float labour, float percent, uint32_t seed) {
+@@ -319,10 +356,10 @@ int wmain(int argc, wchar_t** argv) { try {
+             const auto told = [](const Seen& v) { return "shoulder " + std::to_string(v.shoulder) + ", breastbone " + std::to_string(v.chest) + ", hand " + std::to_string(v.hand) + ", head turned " + std::to_string(v.tilt) + ", jerk " + std::to_string(v.jerk) + ", in " + std::to_string(v.in) + ", out " + std::to_string(v.out) + ", rest " + std::to_string(v.rest) + ", every " + std::to_string(v.every) + " s, varies " + std::to_string(v.varies) + ", breaths " + std::to_string(v.breaths); };
+             const Seen ease = watch(0, 100, 7), run = watch(1, 100, 7), off = watch(0, 0, 7), twice = watch(0, 200, 7);
+             if (f <= 1) std::cout << label << "at ease " << told(ease) << "\n" << label << "out of breath " << told(run) << "\n";
+-            check(ease.breaths >= 9 && ease.breaths <= 20 && ease.shoulder > .33f && ease.shoulder < .62f, label + "at ease " + told(ease));
+-            check(ease.chest > .3f && ease.chest < 1.1f && ease.hand > .15f && ease.tilt < 1.6f, label + "at ease " + told(ease));
++            check(ease.breaths >= 9 && ease.breaths <= 20 && ease.shoulder > .08f && ease.shoulder < .18f, label + "at ease " + told(ease));
++            check(ease.chest > .14f && ease.chest < .4f && ease.chest > ease.shoulder && ease.hand < .13f && ease.tilt < .7f, label + "at ease " + told(ease));
+             check(ease.in < ease.out && ease.rest > .06f && ease.varies > .04f && ease.jerk < 12, label + "at ease " + told(ease));
+-            check(run.shoulder > 2.1f * ease.shoulder && run.shoulder < 4.2f * ease.shoulder && run.every < .55f * ease.every && run.jerk < 80 && run.tilt < 6, label + "out of breath " + told(run) + "; at ease " + told(ease));
++            check(run.shoulder > 2.1f * ease.shoulder && run.shoulder < 4.5f * ease.shoulder && run.shoulder < .6f && run.hand < .35f && run.every < .55f * ease.every && run.jerk < 80 && run.tilt < 6, label + "out of breath " + told(run) + "; at ease " + told(ease));
+             check(off.shoulder == 0 && off.chest == 0 && off.hand == 0 && off.tilt < .1f, label + "switched off she breathes on: " + told(off));
+             check(twice.shoulder > 1.7f * ease.shoulder && twice.shoulder < 2.1f * ease.shoulder, label + "twice the size is " + told(twice));
+         }

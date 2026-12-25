@@ -202,6 +202,18 @@ if SERVER then
    end
   end
  end
+ -- Hair and clothing read one scene a picture, the newest. A game that is behind makes up many ticks in one picture (at most
+ -- half a second of them), and a capture in each made it later still: 1.5 ms a tick with twenty characters in a fight. So
+ -- only the last ticks of such a picture collect: from one before the fewest that either of the two pictures before it had.
+ -- The server's RealTime stands still while a picture makes up its ticks. A dedicated server's does not, nor has a game
+ -- that keeps up more than two ticks a picture: there every tick collects.
+ local picture,ticks,fewest,fewer=nil,0,0,0
+ local function newestLater()
+  local now=RealTime()
+  if now~=picture then picture,ticks,fewest,fewer=now,0,math.min(ticks,fewer),ticks end
+  ticks=ticks+1
+  return ticks<fewest-1
+ end
  hook.Add('Tick','MMDHL.SecondaryScene',function()
   -- A failed capture (the game's physics library refused by the binary's own checks) turned
   -- contacts off below; asking again every tick would only repeat its error and notice.
@@ -211,6 +223,7 @@ if SERVER then
    if active then clearScene() end
    mmdhl.sceneDiagnostics={active=false,captureMs=0,objects=0} return
   end
+  if newestLater() then return end
   captures=captures+1
   local wanted=false local owners={}
   for _,ent in ipairs(mmdhl.Entities()) do

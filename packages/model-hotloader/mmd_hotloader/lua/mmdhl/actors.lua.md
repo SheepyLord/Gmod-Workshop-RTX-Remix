@@ -25,3 +25,19 @@ A published entry (`mmdhl.actorRegistrations[model]`: `rig`, `arms`, `lazy`) hol
 manifests ([carrier.lua](carrier.lua.md), ADR 0515). `mmdhl.ReadyActor`, the hooks `MMDHLCanSetPlayerModel` and
 `MMDHLActorCreated` and every attachment get the manifests, decoded at the character's first real use. The entries are
 also kept by asset, so a character is compared with its own other entries, not with everyone's.
+
+The NPC tab and the player-model selector show one entry of a character for each role, voice and size
+([ADR 0560](../../../../../docs/decisions/0560-one-entry-of-a-character-in-a-size.md)): `mmdhl.NewerActor(rig)` gives the
+registration that replaces this one there, a newer rig generator's or, of one generator's, the one the native module
+prepared last (the time of `names/rigs/<key>.json`). The server keeps every one registered, for saves and dupes.
+
+A guest of somebody else's server is told of its saved characters and fetches none for that
+([ADR 0584](../../../../../docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)): `mmdhl.SendActorRegistration` sends a brief
+with each registration, and one whose files are not on the guest's computer is listed from it by name (`rig.absent`), with nothing mounted or
+asked for. A client-side model of such a one (a menu's preview) asks for it; `MMDHL.CharacterFetched` makes the entry ready. The hands of the
+player model the guest wears are asked for once a second until they are there. In single player and for the host nothing of this applies.
+
+When Face Poser has frozen a live expression, the temporary edit belongs to the selected entity.
+The shared handoff helper uses the pre-capture weights and scale for both ordinary corpses and Active Ragdoll
+stand-ins. A client-only corpse reads the same baseline from the entity. Other choices, including unrelated morph
+edits made since selection, continue to follow the source. See [Face Poser](faceposer.lua.md).

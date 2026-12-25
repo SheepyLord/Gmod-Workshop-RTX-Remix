@@ -352,6 +352,24 @@ elseif scenario=='cvar_admin' then
  M().Playbacks[npc]={ply=attacker} M().UpdateRPEBodySuppression()
  M().Playbacks[npc]=nil M().UpdateRPEBodySuppression() tick() tick()
  check(cvars[RPE].value=='2','a dance that ended in its first frame left the cvar off: '..cvars[RPE].value)
+elseif scenario=='cvar_owned' then
+ -- A dancer whose life is the Model Hotloader's own (mmdhl.life, ADR 0531) needs nothing switched off for the others.
+ cvar(RPE,'1') cvar('sv_rpe_eye_track_enable','1') cvar('skirt_vrd_auto_apply_all','1')
+ local ours,both=true,entity('npc') local before=mmdhl mmdhl={life={Owns=function(e) return ours and e==npc end}}
+ M().Playbacks[npc]={ply=attacker} M().UpdateRPEBodySuppression() tick()
+ check(cvars[RPE].value=='1','the RPE body went off for a character it leaves alone')
+ M().Playbacks[both]={ply=attacker} M().UpdateRPEBodySuppression() tick()
+ check(cvars[RPE].value=='0','another dancer beside it did not turn the RPE body off')
+ M().Playbacks[both]=nil M().UpdateRPEBodySuppression() tick() tick()
+ check(cvars[RPE].value=='1','it did not come back')
+ -- The layer is switched off in the middle of the dance.
+ ours=false for _,f in pairs(hooks.MMDHLLifeOwns or {}) do f(npc,false) end tick() tick()
+ check(cvars[RPE].value=='0','a dancer the layer let go of kept the RPE body on')
+ M().Playbacks[npc]=nil M().UpdateRPEBodySuppression() tick() tick() check(cvars[RPE].value=='1')
+ -- Its build still turns the skirts' add-on off, and nothing of the RPE's.
+ ours=true local names=M().Guard.suppressed_cvars(npc,{'sv_rpe_living_body_enable','skirt_vrd_auto_apply_all'}) check(#names==1 and names[1]=='skirt_vrd_auto_apply_all','a build switches off '..table.concat(names,' '))
+ check(#M().Guard.suppressed_cvars(both,{'sv_rpe_living_body_enable','skirt_vrd_auto_apply_all'})==2)
+ mmdhl=before
 elseif scenario=='built_budget' then
  -- Decoded built animations stay within the byte budget; ones playing are never dropped.
  local function built(ent) local path=M().BuiltPath('m',ent:GetModel())

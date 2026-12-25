@@ -429,6 +429,8 @@ choice, `nativeloader_sky` and the add-on's answer stay the same.
   the console gets the English line (`[nativeloader] sky: ...`) also with `nativeloader_sky_message 0`.
 - **`NATIVELOADER_SKY.takenOver()`** is also true once the player chose another sky for the map. It runs no owner hook
   (gm_stelliferous RTX asks it from its own answer to `NativeLoaderSkyOwner`); `fixed()` it may run.
+- **`NATIVELOADER_SKY.rain()`**: how hard it rains under the RTX sky, 0 to 1, whether or not the camera is under a roof; 0 in snow or
+  sand and under a map's own sky. RTX Water asks it for who gets wet.
 - **`NATIVELOADER_SKY.mapSky()`**: `shown` (`rtx`, `own`, `addon`, `taken`), `sky`, `reason`, `threeD`, `package` (the
   title of the map's RTX version's sky), `choice`, `own`, `own3D`, `scale`, `files` (ids).
   **`NATIVELOADER_SKY.line(translate)`**: the chat line's words now.

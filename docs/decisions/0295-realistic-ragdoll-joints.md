@@ -3,6 +3,8 @@
 - Status: Accepted 2026-12-01 as an experimental feature, off by default: the user's request of 2026-12-01 allowed
   committing it on `main` and shipping it in the Workshop package for them to test later, without Codex and without
   questions. Its `CHANGELOG.md` line, and so its Workshop change note (ADR 0222), waits for the user's validation.
+- Amended by: [ADR 0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default
+  (2026-12-24).
 - Package only: the Model Hotloader's Lua (`mmd_hotloader/lua/mmdhl/anatomy_model.lua` and `anatomy.lua`, new; the
   add-on's autorun includes them; the ragdoll editor's Feel tab shows the switch, `physics_editor_ui.lua`; three
   texts in the seven catalogs). No natives, loader (`winmm.dll`), runtime or other part changes.

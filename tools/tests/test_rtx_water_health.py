@@ -63,6 +63,9 @@ class WaterHealthTests(unittest.TestCase):
         # The user's request of 2026-12-19 (ADR 0430): Auto was Ripples, and gm_construct's built-in profile too.
         self.run_lua('calm')
 
+    def test_how_much_light_the_water_throws_back_goes_with_its_type(self):
+        self.run_lua('scattering')
+
 
 if __name__ == '__main__':
     unittest.main()

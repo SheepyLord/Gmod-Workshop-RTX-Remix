@@ -51,8 +51,11 @@ OPTIONS = {
 # classic install's own runtime ignored them too, so no effective value changed. Since then every layer's keys are
 # checked against the runtime's declarations at each runtime build (tools/remix_layer_options.py); after a layer change
 # without one, run it by hand.
+# ADR 0571 (2026-12-24): ten pictures that the game draws in the air only (smoke, dust, spray, rain) left rtx.decalTextures for
+# rtx.particleTextures (tools/remix_defaults.py, the table of what is drawn in the air); the engine's hair marks stand first since
+# ADR 0522's order was repaired. No key was added: 232 declared, 0 undeclared.
 BASELINE_HASHES = {
-    'classic_remix_defaults.conf': '952ba3d522b1b8526a9060b387467447288ff694202bed837b2fc8e04345fb5f',
+    'classic_remix_defaults.conf': '251d76e493c530052391fc439fcb7e6f6f3101c29a120cafd036ea29a9c0bd24',
     'compiler_threads.conf': 'fdb168ee65505699c13d8f8396825dc22e38666cf9f2864c5026677ce9f1ebb0',
 }
 

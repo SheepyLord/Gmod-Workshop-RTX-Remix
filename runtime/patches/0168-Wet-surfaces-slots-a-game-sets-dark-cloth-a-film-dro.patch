@@ -1,0 +1,1764 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:35:28 -0700
+Subject: [PATCH] Wet surfaces: slots a game sets, dark cloth, a film, drops
+ and threads
+
+Who comes out of the water looks wet, up to where it stood. The exports
+rtxwet_* let a game say how wet a thing is, up to which line, how much water
+still runs and how much it soaks, and which of its draws belong to it. A draw
+carries a slot number alone, in seven free bits of the surface's record, so a
+thing that dries changes 48 bytes of the frame's constants and no draw. Things
+the game draws itself get a slot by a ball around them.
+
+What soaks gets darker and deeper in color, white cloth too, and dark leather
+does. What does not soak gets a glossy film, drops that hang on it, many small
+and few large ones, and threads of water that run down. Drops are lenses: the
+light gathers on the side away from the sun. They have the same size however a
+texture is stretched, and none of them is drawn where a pixel could only show
+it as a dot. A dry surface costs one test.
+---
+ docs/fork-touchpoints.md                      |  23 ++
+ src/d3d9/d3d9.def                             |   5 +
+ src/d3d9/d3d9_rtx.cpp                         |   2 +
+ src/d3d9/d3d9_rtx_shim.cpp                    |  14 +
+ src/dxvk/meson.build                          |   1 +
+ src/dxvk/rtx_render/rtx_accel_manager.cpp     |   6 +
+ src/dxvk/rtx_render/rtx_context.cpp           |   2 +
+ src/dxvk/rtx_render/rtx_fork_wet.cpp          | 278 +++++++++++++
+ src/dxvk/rtx_render/rtx_fork_wet.h            |  69 ++++
+ src/dxvk/rtx_render/rtx_instance_manager.cpp  |   1 +
+ src/dxvk/rtx_render/rtx_materials.h           |   9 +-
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     |   8 +
+ src/dxvk/rtx_render/rtx_types.h               |   2 +
+ src/dxvk/rtx_render/rtx_wet_api.h             |  48 +++
+ src/dxvk/rtx_render/rtx_wet_exports.h         |  13 +
+ .../rtx/algorithm/nee_cache_light.slangh      |   4 +-
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh |   6 +-
+ .../shaders/rtx/algorithm/visibility.slangh   |   4 +-
+ .../shaders/rtx/concept/surface/surface.h     |  11 +-
+ ...opaque_surface_material_interaction.slangh |  28 +-
+ .../rtx/concept/surface_material/wet_args.h   |  29 ++
+ .../rtx/concept/surface_material/wet_look.h   |  99 +++++
+ .../surface_material/wet_surface.slangh       | 387 ++++++++++++++++++
+ .../particle_light/particle_light.comp.slang  |   2 +-
+ src/dxvk/shaders/rtx/pass/raytrace_args.h     |   4 +
+ tests/rtx/unit/meson.build                    |  12 +
+ tests/rtx/unit/test_wet_look.cpp              |  93 +++++
+ tests/rtx/unit/test_wet_slots.cpp             | 140 +++++++
+ 28 files changed, 1288 insertions(+), 12 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_wet.cpp
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_wet.h
+ create mode 100644 src/dxvk/rtx_render/rtx_wet_api.h
+ create mode 100644 src/dxvk/rtx_render/rtx_wet_exports.h
+ create mode 100644 src/dxvk/shaders/rtx/concept/surface_material/wet_args.h
+ create mode 100644 src/dxvk/shaders/rtx/concept/surface_material/wet_look.h
+ create mode 100644 src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+ create mode 100644 tests/rtx/unit/test_wet_look.cpp
+ create mode 100644 tests/rtx/unit/test_wet_slots.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 2a1bdeb4b..bf5d54d5f 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4909,3 +4909,26 @@ where a highlight is seen. These are the bright lines that broken glass is read
+   any case. **`geometry_resolver_state.slangh`** — `mirroredByGlass`, bit 29 of the packed PSR data. **`geometry_resolver.slangh`** — sets it
+   where a reflection starts, adds the lamps to a PSR segment's radiance, and the edges' highlights where the diffuse layer's light is added.
+ 
++## Wet surfaces
++
++A game says how wet a thing is and which of its draws belong to it (`rtxwet_*` exports beside `rtxmask_*`, `rtx_wet_api.h`). A draw carries only
++a slot number, so a thing that dries changes nothing but a few bytes of the frame's constants. The shaders darken what soaks, lay a glossy film
++on it, and let drops stand and run. Nothing is done for dry surfaces but one test.
++
++### Fork-owned files
++
++- `src/dxvk/rtx_render/rtx_fork_wet.cpp/.h` — the slots, the balls of water for things the game draws itself, the shaders' records.
++- `src/dxvk/rtx_render/rtx_wet_api.h` — the exports' C types (a byte-identical copy goes with the modules that call them);
++  `rtx_wet_exports.h` — their declarations.
++- `src/dxvk/shaders/rtx/concept/surface_material/wet_args.h`, `wet_look.h`, `wet_surface.slangh` — the look.
++- `tests/rtx/unit/test_wet_slots.cpp`, `test_wet_look.cpp`.
++
++### Upstream files touched
++
++- **`src/d3d9/d3d9.def`**, **`d3d9_rtx_shim.cpp`** — the exports. **`d3d9_rtx.cpp`** — one line after the damage mask's.
++- **`rtx_types.h`** — `DrawCallState::wetSlot`. **`rtx_materials.h`**, **`surface.h`** — `flags0` bits 9 to 15.
++  **`rtx_scene_manager.cpp`** — another slot takes the dynamic path; all slots are forgotten with the scene.
++  **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp`** — the slot of the draw, or of the ball around it.
++- **`opaque_surface_material_interaction.slangh`** — one block before the interaction's values are made, left out by callers that ask only for
++  the opacity or the glow: **`visibility.slangh`**, **`resolve.slangh`**, **`nee_cache_light.slangh`**. **`raytrace_args.h`** — `wet`.
++- **`rtx_context.cpp`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**, **`RtxOptions.md`**.
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 83eca632a..8db44bf90 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -43,3 +43,8 @@ EXPORTS
+   rtxmask_Destroy
+   rtxmask_SetForDraws
+   rtxmask_GetStats
++
++  rtxwet_GetApiVersion
++  rtxwet_Set
++  rtxwet_SetForDraws
++  rtxwet_SetBody
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 017cbfc65..453d89070 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -18,6 +18,7 @@
+ #include "d3d9_texture.h"
+ #include "../dxvk/rtx_render/rtx_terrain_baker.h"
+ #include "../dxvk/rtx_render/rtx_fork_damage_mask.h"
++#include "../dxvk/rtx_render/rtx_fork_wet.h"
+ 
+ #include <atomic>
+ #include <cassert>
+@@ -1048,6 +1049,7 @@ namespace dxvk {
+ 
+     // NV-DXVK start (GMod): the damage mask this thread set for its draws (rtx_fork_damage_mask.h)
+     fork_hooks::damageMaskAttachToDraw(m_activeDrawCallState);
++    fork_hooks::wetAttachToDraw(m_activeDrawCallState);
+     // NV-DXVK end
+ 
+     const bool preserveOriginalDraw = needVertexCapture;
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index f95569e92..63d1edc20 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -30,6 +30,8 @@
+ #include "../dxvk/rtx_render/rtx_poster_api.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_exports.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_api.h"
++#include "../dxvk/rtx_render/rtx_wet_exports.h"
++#include "../dxvk/rtx_render/rtx_wet_api.h"
+ #include <filesystem>
+ #include <mutex>
+ 
+@@ -98,6 +100,10 @@ namespace {
+     decltype(&::rtxmask_Destroy) rtxmask_Destroy = nullptr;
+     decltype(&::rtxmask_SetForDraws) rtxmask_SetForDraws = nullptr;
+     decltype(&::rtxmask_GetStats) rtxmask_GetStats = nullptr;
++    decltype(&::rtxwet_GetApiVersion) rtxwet_GetApiVersion = nullptr;
++    decltype(&::rtxwet_Set) rtxwet_Set = nullptr;
++    decltype(&::rtxwet_SetForDraws) rtxwet_SetForDraws = nullptr;
++    decltype(&::rtxwet_SetBody) rtxwet_SetBody = nullptr;
+ 
+     PFN_D3DPERF_BeginEvent                       D3DPERF_BeginEvent = nullptr;
+     PFN_D3DPERF_EndEvent                         D3DPERF_EndEvent = nullptr;
+@@ -230,6 +236,10 @@ namespace {
+     LOAD_SHIM_EXPORT(rtxmask_Destroy);
+     LOAD_SHIM_EXPORT(rtxmask_SetForDraws);
+     LOAD_SHIM_EXPORT(rtxmask_GetStats);
++    LOAD_SHIM_EXPORT(rtxwet_GetApiVersion);
++    LOAD_SHIM_EXPORT(rtxwet_Set);
++    LOAD_SHIM_EXPORT(rtxwet_SetForDraws);
++    LOAD_SHIM_EXPORT(rtxwet_SetBody);
+     g_shimExports.remixinternal_SetAovRequests = reinterpret_cast<PFN_remixinternal_SetAovRequests>(
+       GetProcAddress(g_shimModule, "remixinternal_SetAovRequests"));
+     g_shimExports.remixinternal_QueueAovCopy = reinterpret_cast<PFN_remixapi_dxvk_CopyRenderingOutput>(
+@@ -351,6 +361,10 @@ extern "C" {
+   REMIXAPI int REMIXAPI_CALL rtxmask_Destroy(uint64_t handle) { return shim().rtxmask_Destroy ? shim().rtxmask_Destroy(handle) : RTXMASK_E_NO_DEVICE; }
+   REMIXAPI int REMIXAPI_CALL rtxmask_SetForDraws(uint64_t handle) { return shim().rtxmask_SetForDraws ? shim().rtxmask_SetForDraws(handle) : RTXMASK_E_NO_DEVICE; }
+   REMIXAPI int REMIXAPI_CALL rtxmask_GetStats(rtxmask_Stats* stats) { return shim().rtxmask_GetStats ? shim().rtxmask_GetStats(stats) : RTXMASK_E_NO_DEVICE; }
++  REMIXAPI uint32_t REMIXAPI_CALL rtxwet_GetApiVersion(void) { return shim().rtxwet_GetApiVersion ? shim().rtxwet_GetApiVersion() : 0; }
++  REMIXAPI int REMIXAPI_CALL rtxwet_Set(uint32_t slot, const rtxwet_State* state) { return shim().rtxwet_Set ? shim().rtxwet_Set(slot, state) : RTXWET_E_NO_DEVICE; }
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetForDraws(uint32_t slot) { return shim().rtxwet_SetForDraws ? shim().rtxwet_SetForDraws(slot) : RTXWET_E_NO_DEVICE; }
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetBody(uint32_t slot, const float center[3], float radius) { return shim().rtxwet_SetBody ? shim().rtxwet_SetBody(slot, center, radius) : RTXWET_E_NO_DEVICE; }
+ 
+   REMIXAPI uint64_t REMIXAPI_CALL QueryFeatureVersion(version::Feature feat) {
+     return shim().QueryFeatureVersion ? shim().QueryFeatureVersion(feat) : 0ull;
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 65b7f7e05..c80446813 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -273,6 +273,7 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_rcas.h',
+   'rtx_render/rtx_fork_lens_flare.cpp',
+   'rtx_render/rtx_fork_damage_mask.cpp',
++  'rtx_render/rtx_fork_wet.cpp',
+   'rtx_render/rtx_fork_lamp_glints.cpp',
+   'rtx_render/rtx_fork_lens_flare.h',
+   'rtx_render/rtx_fork_particle_bounds.h',
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index 66362cb23..e92423929 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -32,6 +32,7 @@
+ #include "rtx_opacity_micromap_manager.h"
+ #include "rtx_scene_manager.h"
+ #include "rtx_accel_manager.h"
++#include "rtx_fork_wet.h"
+ #include "rtx_point_instancer_system.h"
+ 
+ #include "../d3d9/d3d9_state.h"
+@@ -2463,6 +2464,7 @@ namespace dxvk {
+     }
+     uploadedEyes.clear();
+     m_litParticles = LitParticleBounds {};
++    const wet::Bodies wetBodies = wet::currentBodies();
+     m_hasSolidGlass = false;
+ 
+     if (m_reorderedSurfaces.empty()) {
+@@ -2516,6 +2518,10 @@ namespace dxvk {
+       if (currentSurface.solidGlass == RtSurface::SolidGlass::Layered || currentSurface.solidGlass == RtSurface::SolidGlass::LayerOnly) {
+         m_litParticles.add(currentInstance.getBlas()->input.getGeometryData().boundingBox, currentSurface.objectToWorld);
+       }
++      // What a ball of water holds is wet, unless the game gave it a slot of its own (rtx_fork_wet.h).
++      if (!currentSurface.hasOwnWetSlot() && (wetBodies.count != 0 || currentSurface.wetSlot != 0)) {
++        currentSurface.wetSlot = wetBodies.find(currentInstance.getBlas()->input, currentSurface.objectToWorld);
++      }
+       // NV-DXVK end
+ 
+       // For PointInstancer entries beyond the first, do nothing.  The GPU culling shader will 
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index c9f251443..dd93c1a2a 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -88,6 +88,7 @@
+ 
+ #include "rtx_fork_hooks.h"
+ #include "rtx_fork_damage_mask.h"
++#include "rtx_fork_wet.h"
+ #include "rtx_fork_lamp_glints.h"
+ #include "rtx_fork_matter.h"
+ #include "rtx_weather.h"
+@@ -1860,6 +1861,7 @@ namespace dxvk {
+     m_common->metaWaterSim().fillShaderParams(constants.waterSimArgs);
+     constants.waterSimArgs.sludgeWaterMaterialIndex = getSceneManager().getSludgeWaterMaterialIndex();
+     m_common->metaParticleLight().prepare(*this, constants.particleLight);
++    wet::fillShaderParams(constants.wet, m_device->getCurrentFrameId(), GlobalTime::get().deltaTime(), getSceneManager().getSceneUp());
+     LampGlints::fillShaderParams(constants.lampGlints, getSceneManager().getLightManager().getLinearizedLights(), getSceneManager().getCamera().getPosition());
+     constants.glassLight.active = MatterOptions::glassLight() && getSceneManager().getAccelManager().hasSolidGlass() ? 1u : 0u;
+     constants.glassLight.pattern = std::max(MatterOptions::glassLightPattern(), 0.0f);
+diff --git a/src/dxvk/rtx_render/rtx_fork_wet.cpp b/src/dxvk/rtx_render/rtx_fork_wet.cpp
+new file mode 100644
+index 000000000..f926f9ba6
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_wet.cpp
+@@ -0,0 +1,278 @@
++// SPDX-License-Identifier: MIT
++// Wet surfaces, see rtx_fork_wet.h.
++
++#include "rtx_fork_wet.h"
++#include "rtx_wet_exports.h"
++
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <cstring>
++#include <mutex>
++
++namespace dxvk {
++  namespace wet {
++    namespace {
++      static_assert(RTXWET_SLOTS == WET_SLOTS, "The interface and the shaders have the same slots");
++
++      // A slot dries by itself when it was not set for this long, a ball goes: the module that owned it may be gone. In real time, for a game
++      // that is paused draws hundreds of frames a second and sets nothing.
++      using Clock = std::chrono::steady_clock;
++      constexpr std::chrono::seconds kForgetTime(60);
++      // No ball holds a building: what is wet as one thing is a crate, a body, a car.
++      constexpr float kLargestBody = 300.0f;
++      // How far running drops go in a second when all of the water runs, in units.
++      constexpr float kRunSpeed = 10.0f;
++
++      struct Slot {
++        rtxwet_State state = {};
++        float run = 0.0f;
++        Clock::time_point setTime;
++        bool isSet = false;
++      };
++
++      struct StoredBody {
++        Body body = {};
++        Clock::time_point setTime;
++      };
++
++      std::mutex g_mutex;
++      Clock::duration g_passed {};
++
++      Clock::time_point currentTime() {
++        return Clock::now() + g_passed;
++      }
++
++      std::array<Slot, WET_SLOTS> g_slots;
++      std::array<StoredBody, 32> g_bodies;
++      // The frame for which the slots were written last
++      uint32_t g_frame = 0;
++
++      thread_local uint8_t t_slot = 0;
++
++      bool isFinite(const float* values, uint32_t count) {
++        for (uint32_t i = 0; i < count; ++i) {
++          if (!std::isfinite(values[i])) {
++            return false;
++          }
++        }
++        return true;
++      }
++
++      uint32_t unorm8(float value) {
++        return uint32_t(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
++      }
++    }
++
++    int apiSet(uint32_t slot, const rtxwet_State* state) {
++      if (slot == 0 || slot >= WET_SLOTS) {
++        return RTXWET_E_ARGUMENT;
++      }
++      if (state == nullptr) {
++        std::lock_guard lock(g_mutex);
++        g_slots[slot] = Slot {};
++        return RTXWET_OK;
++      }
++      // Every field behind structSize is a float.
++      constexpr uint32_t kFloats = (sizeof(rtxwet_State) - sizeof(uint32_t)) / sizeof(float);
++      float values[kFloats];
++      if (state->structSize < sizeof(rtxwet_State)) {
++        return RTXWET_E_ARGUMENT;
++      }
++      std::memcpy(values, reinterpret_cast<const uint8_t*>(state) + sizeof(uint32_t), sizeof(values));
++      if (!isFinite(values, kFloats)) {
++        return RTXWET_E_ARGUMENT;
++      }
++      std::lock_guard lock(g_mutex);
++      Slot& stored = g_slots[slot];
++      stored.state = *state;
++      stored.setTime = currentTime();
++      stored.isSet = true;
++      return RTXWET_OK;
++    }
++
++    int apiSetForDraws(uint32_t slot) {
++      if (slot >= WET_SLOTS) {
++        t_slot = 0;
++        return RTXWET_E_ARGUMENT;
++      }
++      t_slot = uint8_t(slot);
++      return RTXWET_OK;
++    }
++
++    int apiSetBody(uint32_t slot, const float center[3], float radius) {
++      if (slot == 0 || slot >= WET_SLOTS || !std::isfinite(radius)) {
++        return RTXWET_E_ARGUMENT;
++      }
++      if (radius > 0.0f && (radius > kLargestBody || center == nullptr || !isFinite(center, 3))) {
++        return RTXWET_E_ARGUMENT;
++      }
++      std::lock_guard lock(g_mutex);
++      StoredBody* pFree = nullptr;
++      for (StoredBody& stored : g_bodies) {
++        if (stored.body.slot == slot) {
++          pFree = &stored;
++          break;
++        }
++        if (stored.body.slot == 0 && pFree == nullptr) {
++          pFree = &stored;
++        }
++      }
++      if (!(radius > 0.0f)) {
++        if (pFree != nullptr && pFree->body.slot == slot) {
++          *pFree = StoredBody {};
++        }
++        return RTXWET_OK;
++      }
++      if (pFree == nullptr) {
++        return RTXWET_E_ARGUMENT;
++      }
++      pFree->body = Body { Vector3(center[0], center[1], center[2]), radius, uint8_t(slot) };
++      pFree->setTime = currentTime();
++      return RTXWET_OK;
++    }
++
++    uint8_t threadSlot() {
++      return t_slot;
++    }
++
++    uint8_t Bodies::find(const DrawCallState& draw, const Matrix4& objectToWorld) const {
++      if (count == 0) {
++        return 0;
++      }
++      const SkinningData& skinning = draw.getSkinningState();
++      const bool isSkinned = skinning.numBones > skinning.minBoneIndex && skinning.numBones <= skinning.pBoneMatrices.size() &&
++                             draw.getGeometryData().numBonesPerVertex > 0;
++      return find(draw.getGeometryData().boundingBox, objectToWorld, isSkinned ? skinning.pBoneMatrices.data() + skinning.minBoneIndex : nullptr,
++                  isSkinned ? skinning.numBones - skinning.minBoneIndex : 0);
++    }
++
++    uint8_t Bodies::find(const AxisAlignedBoundingBox& box, const Matrix4& objectToWorld, const Matrix4* pBones, size_t boneCount) const {
++      if (count == 0 || !box.isValid()) {
++        return 0;
++      }
++      Vector3 middle = (box.minPos + box.maxPos) * 0.5f;
++      const Vector3 half = (box.maxPos - box.minPos) * 0.5f;
++      if (pBones != nullptr && boneCount != 0) {
++        Vector3 sum(0.0f);
++        for (size_t i = 0; i < boneCount; ++i) {
++          sum += (pBones[i] * Vector4(middle, 1.0f)).xyz();
++        }
++        middle = sum / float(boneCount);
++      }
++      const Vector3 center = (objectToWorld * Vector4(middle, 1.0f)).xyz();
++      // The half diagonal of the box in the world, for any turn and scale
++      const float reach = std::sqrt(lengthSqr(objectToWorld[0].xyz()) * half.x * half.x + lengthSqr(objectToWorld[1].xyz()) * half.y * half.y +
++                                    lengthSqr(objectToWorld[2].xyz()) * half.z * half.z);
++      uint8_t found = 0;
++      float smallest = 0.0f;
++      for (uint32_t i = 0; i < count; ++i) {
++        const Body& body = list[i];
++        if (reach <= body.radius * 1.05f && lengthSqr(center - body.center) <= body.radius * body.radius &&
++            (found == 0 || body.radius < smallest)) {
++          found = body.slot;
++          smallest = body.radius;
++        }
++      }
++      return found;
++    }
++
++    Bodies currentBodies() {
++      Bodies bodies;
++      std::lock_guard lock(g_mutex);
++      const Clock::time_point now = currentTime();
++      for (StoredBody& stored : g_bodies) {
++        if (stored.body.slot == 0) {
++          continue;
++        }
++        if (now - stored.setTime > kForgetTime) {
++          stored = StoredBody {};
++          continue;
++        }
++        bodies.list[bodies.count++] = stored.body;
++      }
++      return bodies;
++    }
++
++    void pack(WetEntry& entry, const rtxwet_State& state, float run, const Vector3& up) {
++      Vector3 ownUp(state.up[0], state.up[1], state.up[2]);
++      const float upLength = length(ownUp);
++      ownUp = upLength > 1e-3f ? ownUp / upLength : up;
++
++      // The heading on the ground's plane; the shaders take z as up, as wetPlaceCreate does.
++      const bool isZUp = std::abs(up.z) > 0.5f;
++      float forwardX = state.forward[0];
++      float forwardY = isZUp ? state.forward[1] : -state.forward[2];
++      const float forwardLength = std::sqrt(forwardX * forwardX + forwardY * forwardY);
++      if (forwardLength > 1e-3f) {
++        forwardX /= forwardLength;
++        forwardY /= forwardLength;
++      } else {
++        forwardX = 1.0f;
++        forwardY = 0.0f;
++      }
++
++      const float seed = std::abs(std::fmod(state.seed, 4096.0f));
++      entry.origin = vec3(state.origin[0], state.origin[1], state.origin[2]);
++      entry.line = std::clamp(state.line, -1e6f, 1e6f);
++      entry.up = vec3(ownUp.x, ownUp.y, ownUp.z);
++      entry.edgeSeed = uint32_t(std::clamp(state.edge, 0.25f, 255.0f) * 256.0f) | (uint32_t(seed * 16.0f) & 0xFFFFu) << 16;
++      entry.forward = vec2(forwardX, forwardY);
++      entry.run = run;
++      entry.amounts = unorm8(state.below) | unorm8(state.above) << 8 | unorm8(state.flow) << 16 | unorm8(state.porous) << 24;
++    }
++
++    bool fillShaderParams(WetArgs& args, uint32_t frame, float seconds, const Vector3& up) {
++      std::lock_guard lock(g_mutex);
++      // The second eye of a headset is the same moment.
++      const float step = frame != g_frame ? std::clamp(seconds, 0.0f, 0.1f) * kRunSpeed : 0.0f;
++      g_frame = frame;
++      const Clock::time_point now = currentTime();
++      bool isAnyWet = false;
++      for (uint32_t i = 0; i < WET_SLOTS; ++i) {
++        Slot& slot = g_slots[i];
++        if (slot.isSet && now - slot.setTime > kForgetTime) {
++          slot = Slot {};
++        }
++        if (!slot.isSet) {
++          args.entries[i] = WetEntry {};
++          continue;
++        }
++        const float flow = std::clamp(slot.state.flow, 0.0f, 1.0f);
++        slot.run = std::fmod(slot.run + step * (flow > 0.02f ? 0.25f + 0.75f * flow : 0.0f), WET_RUN_WRAP);
++        pack(args.entries[i], slot.state, slot.run, up);
++        isAnyWet |= slot.state.below > 0.0f || slot.state.above > 0.0f;
++      }
++      return isAnyWet;
++    }
++
++    void passTime(std::chrono::seconds time) {
++      std::lock_guard lock(g_mutex);
++      g_passed += time;
++    }
++
++    void reset() {
++      std::lock_guard lock(g_mutex);
++      g_slots.fill(Slot {});
++      g_bodies.fill(StoredBody {});
++    }
++  }
++}
++
++extern "C" {
++  REMIXAPI uint32_t REMIXAPI_CALL rtxwet_GetApiVersion(void) {
++    return RTXWET_API_VERSION;
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxwet_Set(uint32_t slot, const rtxwet_State* state) {
++    return dxvk::wet::apiSet(slot, state);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetForDraws(uint32_t slot) {
++    return dxvk::wet::apiSetForDraws(slot);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetBody(uint32_t slot, const float center[3], float radius) {
++    return dxvk::wet::apiSetBody(slot, center, radius);
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_wet.h b/src/dxvk/rtx_render/rtx_fork_wet.h
+new file mode 100644
+index 000000000..0a2bb397f
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_wet.h
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// Wet surfaces (rtx_wet_api.h). The game hands out slots, 1 to 127, each with a state: how wet a thing is, up to where, how much still runs
++// down it. A draw carries only its slot, which goes into the surface's record, so a thing that dries changes nothing but 48 bytes of the
++// frame's constants. The look is in shaders/rtx/concept/surface_material/wet_surface.slangh.
++
++#include <array>
++#include <chrono>
++#include <cstdint>
++
++#include "rtx_types.h"
++#include "rtx_wet_api.h"
++#include "rtx/concept/surface_material/wet_args.h"
++
++namespace dxvk {
++  class RtInstance;
++
++  namespace wet {
++    // The exports (rtx_wet_exports.h), any thread.
++    int apiSet(uint32_t slot, const rtxwet_State* state);
++    int apiSetForDraws(uint32_t slot);
++    int apiSetBody(uint32_t slot, const float center[3], float radius);
++
++    // The slot the calling thread set for its draws, 0 for none.
++    uint8_t threadSlot();
++
++    // A ball in the world whose models are wet (rtxwet_SetBody).
++    struct Body {
++      Vector3 center;
++      float radius;
++      uint8_t slot;
++    };
++
++    // The balls of one frame.
++    struct Bodies {
++      std::array<Body, 32> list;
++      uint32_t count = 0;
++
++      // The slot of the smallest ball that holds a model, 0 for none. The box is the draw's own, turned and moved by `objectToWorld`.
++      // A model with bones is where they move the middle of its box to on average; its box is that of its first pose.
++      uint8_t find(const AxisAlignedBoundingBox& box, const Matrix4& objectToWorld, const Matrix4* pBones = nullptr, size_t boneCount = 0) const;
++      uint8_t find(const DrawCallState& draw, const Matrix4& objectToWorld) const;
++    };
++
++    // The render thread, once a frame: the balls as they are now.
++    Bodies currentBodies();
++
++    // The render thread, once a frame: writes the slots for the shaders and moves the running water on. `up` is the world's up. Returns whether
++    // anything is wet.
++    bool fillShaderParams(WetArgs& args, uint32_t frame, float seconds, const Vector3& up);
++
++    // Puts one state into its record for the shaders (tests).
++    void pack(WetEntry& entry, const rtxwet_State& state, float run, const Vector3& up);
++
++    // Moves the clock by which slots and balls end (tests). They end when nobody has set them for a minute.
++    void passTime(std::chrono::seconds time);
++
++    // Forgets every slot and ball: the scene is gone, and with it the things that were wet.
++    void reset();
++  }
++
++  namespace fork_hooks {
++    // The D3D9 thread, a draw that goes to the ray tracer: gives it the calling thread's slot, or none.
++    inline void wetAttachToDraw(DrawCallState& drawCall) {
++      drawCall.wetSlot = wet::threadSlot();
++    }
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index 0807ff574..0546b1c62 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -1331,6 +1331,7 @@ namespace dxvk {
+         // NV-DXVK start (GMod): the draw's damage mask, read by the opaque material alone (rtx_fork_damage_mask.h)
+         currentInstance.surface.damageMaskTextureIndex = materialData->getType() == MaterialDataType::Opaque
+           ? drawCall.damageMaskTextureIndex : kDamageMaskInvalidTextureIndex;
++        currentInstance.surface.wetSlot = drawCall.wetSlot != 0 ? uint8_t(drawCall.wetSlot | RtSurface::kOwnWetSlot) : uint8_t(0);
+         currentInstance.surface.solidGlass = RtSurface::SolidGlass::No;
+         if (materialData->getType() == MaterialDataType::Translucent) {
+           const auto& glass = materialData->getTranslucentMaterialData();
+diff --git a/src/dxvk/rtx_render/rtx_materials.h b/src/dxvk/rtx_render/rtx_materials.h
+index f90c2835b..998f7e499 100644
+--- a/src/dxvk/rtx_render/rtx_materials.h
++++ b/src/dxvk/rtx_render/rtx_materials.h
+@@ -229,7 +229,8 @@ struct RtSurface {
+     // NV-DXVK start (GMod): a surface that was opaque is cut by its damage mask alone, see Surface::damageMaskReplacesAlpha
+     flags0 |= hasDamageMask() && alphaState.damageMaskReplacesAlpha ? (1 << 8) : 0;
+     // NV-DXVK end
+-    // NOTE: Spare flags bits here (9-15)
++    // NV-DXVK (GMod): the wet thing the surface belongs to (rtx_fork_wet.h)
++    flags0 |= uint16_t(getWetSlot()) << 9;
+ 
+     writeGPUHelper(data, offset, flags0);
+ 
+@@ -472,6 +473,12 @@ struct RtSurface {
+   // first this frame; kDamageMaskInvalidTextureIndex for none.
+   uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
+   bool hasDamageMask() const { return damageMaskTextureIndex != kDamageMaskInvalidTextureIndex; }
++  // NV-DXVK (GMod): the wet thing this surface belongs to, 0 for the dry ones: the draw's own slot, or that of the ball around it
++  // (rtx_fork_wet.h), which uploadSurfaceData looks up for every frame. The highest bit marks the draw's own.
++  uint8_t wetSlot = 0;
++  static constexpr uint8_t kOwnWetSlot = 0x80;
++  uint8_t getWetSlot() const { return wetSlot & uint8_t(kOwnWetSlot - 1); }
++  bool hasOwnWetSlot() const { return (wetSlot & kOwnWetSlot) != 0; }
+   // NV-DXVK (GMod): a closed body of glass, which tints the light that passes (solid_glass.h, glass_light.slangh), and one with a layer of
+   // frost or dirt, which needs light like the particles (particle_light.slangh). LayerOnly: any other glass with such a layer.
+   enum class SolidGlass : uint8_t { No, Clear, Layered, LayerOnly };
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 3d11cae74..8e4e637e4 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -31,6 +31,7 @@
+ #include "rtx_eye_whites.h"
+ #include "rtx_model_layers.h"
+ #include "rtx_fork_matter.h"
++#include "rtx_fork_wet.h"
+ #include "rtx_fork_hooks.h"
+ #include "rtx_fork_damage_mask.h"
+ #include "rtx_weather.h"
+@@ -504,6 +505,9 @@ namespace dxvk {
+       return;
+     }
+ 
++    // NV-DXVK (GMod): what was wet is gone with the scene (rtx_fork_wet.h).
++    wet::reset();
++
+     auto& textureManager = m_device->getCommon()->getTextureManager();
+ 
+     // Only clear once after the scene disappears, to avoid adding a WFI on every frame through clear().
+@@ -1327,6 +1331,10 @@ namespace dxvk {
+     if (input.damageMaskTextureIndex != kDamageMaskInvalidTextureIndex) {
+       legacyMaterialIdentityHash = XXH64(&input.damageMaskTextureIndex, sizeof(input.damageMaskTextureIndex), legacyMaterialIdentityHash);
+     }
++    // So does another wet slot. A slot that gets wetter or dries is not seen here.
++    if (input.wetSlot != 0) {
++      legacyMaterialIdentityHash = XXH64(&input.wetSlot, sizeof(input.wetSlot), legacyMaterialIdentityHash);
++    }
+     // NV-DXVK end
+     const bool legacyMaterialIdentityHashMatch =
+         replacementInstance->legacyMaterialIdentityHash == legacyMaterialIdentityHash;
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index 1c4fc6fc7..ac991f4d6 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -1033,6 +1033,8 @@ struct DrawCallState {
+   uint64_t damageMaskHandle = 0;
+   // Its slot in the texture table, given on the render thread before the draw reaches the scene.
+   uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
++  // The wet thing the draw belongs to (rtx_fork_wet.h); 0 for none.
++  uint8_t wetSlot = 0;
+   // NV-DXVK end
+ 
+   bool isDrawingToRaytracedRenderTarget = false;
+diff --git a/src/dxvk/rtx_render/rtx_wet_api.h b/src/dxvk/rtx_render/rtx_wet_api.h
+new file mode 100644
+index 000000000..dc38a674d
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_wet_api.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: MIT */
++/* Wet surfaces: d3d9.dll's rtxwet_* exports. A game says how wet a thing is (rtxwet_Set, once a frame while it changes) and which of its
++   draws belong to it (rtxwet_SetForDraws, or rtxwet_SetBody for things the game itself draws). The ray tracer darkens what soaks, puts a
++   glossy film on what does not, and lets drops and runs glint on it. The draws, materials and textures stay as they are, so a wet thing
++   costs no more on the way to the renderer than a dry one.
++   Plain C; the modules that call it keep a byte-identical copy. */
++#ifndef RTXWET_API_H
++#define RTXWET_API_H
++#include <stdint.h>
++
++#define RTXWET_API_VERSION 1u
++#define RTXWET_SLOTS 128u /* slot 0 is dry and cannot be set; 1 to 127 are yours to hand out */
++
++/* Results: RTXWET_OK, or why the call did nothing. */
++enum { RTXWET_OK = 0, RTXWET_E_ARGUMENT = 1, RTXWET_E_NO_DEVICE = 2 };
++
++typedef struct rtxwet_State {
++  uint32_t structSize;  /* sizeof(rtxwet_State) */
++  float origin[3];      /* a point of the thing, its hips or its middle, in the world, now. The water's line and the drops hang on it */
++  float forward[3];     /* where it faces now (only its heading counts); 0,0,0: the world's axes. The drops turn with it */
++  float up[3];          /* unit: the direction that was up when the water's line was made, turned with the thing since. 0,0,0: the world's up */
++  float line;           /* units along `up` from `origin`: what lies below has been under water. Large (1e6): all of it */
++  float edge;           /* units over which wet turns to dry at the line, about 2 to 6 for cloth, 1 for skin; at least 0.25 */
++  float below;          /* 0 to 1: how wet it is below the line. 1 dripping, 0.5 damp, 0 dry */
++  float above;          /* 0 to 1: how wet the rest is (splashes, rain, water that ran down over it) */
++  float flow;           /* 0 to 1: how much water still runs down it. 1 just out of the water, 0 after 10 to 20 seconds; the drops stand still then */
++  float porous;         /* 0 to 1: 0 skin, leather, metal, plastic, varnish: water lies on it. 1 cloth, hair, wood: it soaks and darkens */
++  float seed;           /* any number, the same for the thing's whole life: no two look alike */
++} rtxwet_State;
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* RTXWET_API_VERSION. Missing in older renderers: then nothing can be wet. */
++typedef uint32_t (*rtxwet_GetApiVersionFn)(void);
++/* How wet a slot is from now on. NULL dries it. Any thread, copied; it counts for the next frame that is traced. A slot that was not set for
++   600 frames dries by itself, so set a wet thing's slot at least every few seconds. Numbers that are not finite refuse the call. */
++typedef int (*rtxwet_SetFn)(uint32_t slot, const rtxwet_State* state);
++/* The slot of the draws the calling thread makes from now on, until the next call; 0 for none. As rtxmask_SetForDraws: call it on the
++   thread that draws, and set it back to 0. */
++typedef int (*rtxwet_SetForDrawsFn)(uint32_t slot);
++/* For things the game draws itself (props, its own characters): every model drawn with its middle inside this ball and no larger than the
++   ball gets the slot. Set it in each frame the thing moves; radius 0 forgets it. At most 32 at a time (the slot numbers are free). */
++typedef int (*rtxwet_SetBodyFn)(uint32_t slot, const float center[3], float radius);
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/src/dxvk/rtx_render/rtx_wet_exports.h b/src/dxvk/rtx_render/rtx_wet_exports.h
+new file mode 100644
+index 000000000..dee2bd35a
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_wet_exports.h
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: MIT
++// The exports of wet surfaces; the types are in rtx_wet_api.h.
++#pragma once
++#include <stdint.h>
++#include "../../util/util_export_macros.h"
++
++struct rtxwet_State;
++extern "C" {
++  REMIXAPI uint32_t REMIXAPI_CALL rtxwet_GetApiVersion(void);
++  REMIXAPI int REMIXAPI_CALL rtxwet_Set(uint32_t slot, const rtxwet_State* state);
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetForDraws(uint32_t slot);
++  REMIXAPI int REMIXAPI_CALL rtxwet_SetBody(uint32_t slot, const float center[3], float radius);
++}
+diff --git a/src/dxvk/shaders/rtx/algorithm/nee_cache_light.slangh b/src/dxvk/shaders/rtx/algorithm/nee_cache_light.slangh
+index 4013f1190..d2ca6405c 100644
+--- a/src/dxvk/shaders/rtx/algorithm/nee_cache_light.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/nee_cache_light.slangh
+@@ -244,7 +244,7 @@ struct NEECacheUtils
+   #endif
+ 
+       const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteracton);
++        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteracton, true, false);
+ 
+       lightSample.radiance = sanitize(opaqueSurfaceMaterialInteraction.emissiveRadiance, 0.0);
+ 
+@@ -382,7 +382,7 @@ struct NEECacheUtils
+     {
+       OpaqueSurfaceMaterial opaqueSurfaceMaterial = opaqueSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
+       const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteracton);
++        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteracton, true, false);
+ 
+       lightIntensity = opaqueSurfaceMaterialInteraction.emissiveRadiance * surfaceInteraction.triangleArea;
+     }
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index cfe2cfe6d..abf855ef9 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -73,7 +73,7 @@ bool rejectCutoutCandidate(Ray ray, RayHitInfo hit)
+     return false;
+   }
+   SurfaceInteraction point = surfaceInteractionCreate<SurfaceGenerateTangents>(surface, interaction, ray);
+-  const OpaqueSurfaceMaterialInteraction evaluated = opaqueSurfaceMaterialInteractionCreate(material, surface, point, interaction);
++  const OpaqueSurfaceMaterialInteraction evaluated = opaqueSurfaceMaterialInteractionCreate(material, surface, point, interaction, true, false);
+   return evaluated.opacity <= cb.resolveTransparencyThreshold;
+ }
+ 
+@@ -1228,7 +1228,7 @@ float resolveVertexUnorderedParticles<
+       const OpaqueSurfaceMaterial opaqueSurfaceMaterial = opaqueSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
+ 
+       const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, false);
++        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, false, false);
+ 
+       evaluateOpaqueApproximations(
+         resolveMode | resolveModeForceOpacityLightingApprox,
+@@ -1635,7 +1635,7 @@ void resolveVertexUnordered<
+ 
+       // Only decals use POM. Other hits only feed the approximations, as in resolveVertexUnorderedParticles.
+       const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, isDecal);
++        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, isDecal, false);
+ 
+       if (ENABLE_DECALS && isDecal)
+       {
+diff --git a/src/dxvk/shaders/rtx/algorithm/visibility.slangh b/src/dxvk/shaders/rtx/algorithm/visibility.slangh
+index 063a573d5..da86538f9 100644
+--- a/src/dxvk/shaders/rtx/algorithm/visibility.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/visibility.slangh
+@@ -130,7 +130,7 @@ vec3 handleVisibilityVertex<let VisibilityMode : uint>(
+       }
+ 
+       const OpaqueSurfaceMaterialInteraction opacityMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opacityMaterial, opacitySurface, opacityInteraction, rayInteraction, false);
++        opaqueSurfaceMaterialInteractionCreate(opacityMaterial, opacitySurface, opacityInteraction, rayInteraction, false, false);
+ 
+       return vec3(1.0f - opacityMaterialInteraction.opacity);
+     }
+@@ -162,7 +162,7 @@ vec3 handleVisibilityVertex<let VisibilityMode : uint>(
+ 
+     // Note: Parallax displacement of the hit surface is not needed to evaluate its opacity for visibility.
+     const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-      opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, false);
++      opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, false, false);
+ 
+     const bool isThinOpaqueSubsurface =
+       allowThinOpaqueSecondaryRays &&
+diff --git a/src/dxvk/shaders/rtx/concept/surface/surface.h b/src/dxvk/shaders/rtx/concept/surface/surface.h
+index b717b2b19..c43c7cc36 100644
+--- a/src/dxvk/shaders/rtx/concept/surface/surface.h
++++ b/src/dxvk/shaders/rtx/concept/surface/surface.h
+@@ -304,8 +304,8 @@ struct Surface
+   }
+ 
+   // flags0 (data0b.z) bits: 0 normalsEncoded, 1 isVertexColorBakedLighting, 2 hasParticleObjectPickingValues,
+-  // 3-5 alphaBlendDissolve, 6 isRaytracedRenderTargetScreenSpace, 7 isAdditiveBlend, 8 damageMaskReplacesAlpha (GMod);
+-  // 9-15 are free.
++  // 3-5 alphaBlendDissolve, 6 isRaytracedRenderTargetScreenSpace, 7 isAdditiveBlend, 8 damageMaskReplacesAlpha (GMod),
++  // 9-15 wetSlot (GMod).
+   // Bit 2 briefly held isDecalCategory (fork — 2026-06-18), a blend-independent decal flag read by the
+   // cloud-shadow zenith gate; that gate and flag were removed 2026-06-19 when the cloud shadow moved
+   // onto the sun term in the NEE (no geometry test needed any more).
+@@ -394,6 +394,13 @@ struct Surface
+   }
+ 
+   // Set on a surface that was opaque, whose material's alpha is no opacity: the mask's alpha alone is its opacity.
++  // NV-DXVK (GMod): the wet thing this surface belongs to, 0 for the dry ones (wet_args.h)
++  property uint wetSlot
++  {
++    get { return uint(data0b.z) >> 9; }
++    set { data0b.z = uint16_t((uint(data0b.z) & 0x1FFu) | (newValue << 9)); }
++  }
++
+   property bool damageMaskReplacesAlpha
+   {
+     get { return packedFlagGet(data0b.z, 1 << 8); }
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 82962879b..7664b617b 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -23,6 +23,7 @@
+ 
+ #include "opaque_surface_material_blending.slangh"
+ #include "rtx/external/simplex_noise.slangh"
++#include "rtx/concept/surface_material/wet_surface.slangh"
+ 
+ // Opaque Surface Material Interaction Constants
+ 
+@@ -624,12 +625,14 @@ bool isAlphaBlendDissolveFadeCut(float fade, vec3 position, inout RNG rng)
+ 
+ // Note: enablePom can be false for callers that do not need the parallax-displaced texture coordinates, such as visibility rays.
+ // A constant false removes the POM code once the shader is optimized.
++// NV-DXVK (GMod): and enableWater for callers that do not show the surface, for water changes no opacity (wet_surface.slangh).
+ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   OpaqueSurfaceMaterial opaqueSurfaceMaterial,
+   Surface surface,
+   inout SurfaceInteraction surfaceInteraction,
+   MinimalRayInteraction minimalRayInteraction,
+-  bool enablePom = true)
++  bool enablePom = true,
++  bool enableWater = true)
+ {
+   OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction;
+   // Note: need initialize the flags explicitely to get rid of garbage data.
+@@ -1110,6 +1113,23 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     
+   metallic = saturate(metallic * cb.opaqueMaterialArgs.metallicScale + cb.opaqueMaterialArgs.metallicBias);
+ 
++  // NV-DXVK start (GMod): water in the material and on it (wet_surface.slangh)
++  float wetMirrored = 0.0f;
++  if (enableWater && surface.wetSlot != 0)
++  {
++    // How far the texture coordinates go over one unit: the pixel's footprint is as wide as the cone in one direction, and longer by the
++    // slant in the other.
++    const float footprint = max(minimalRayInteraction.coneRadius, 1e-4f);
++    const float slant = abs(dot(surfaceInteraction.triangleNormal, minimalRayInteraction.viewDirection));
++    const vec2 perUnit = max(vec2(
++      length(vec2(surfaceInteraction.textureGradientX.x * slant, surfaceInteraction.textureGradientY.x)),
++      length(vec2(surfaceInteraction.textureGradientX.y * slant, surfaceInteraction.textureGradientY.y))) / footprint, vec2(1e-6f));
++    wetMirrored = wetSurface(surface.wetSlot, surfaceInteraction.position, surfaceInteraction.geometryNormal, surfaceInteraction.geometryTangent,
++               surfaceInteraction.geometryBitangent, surfaceInteraction.textureCoordinates, perUnit, minimalRayInteraction.coneRadius, metallic,
++               albedo, normal, roughness);
++  }
++  // NV-DXVK end
++
+   // Transform to desired Opaque Material Interaction values
+ 
+   opaqueSurfaceMaterialInteraction.shadingNormal = getBentNormal(surfaceInteraction.geometryNormal, normal, -minimalRayInteraction.viewDirection);
+@@ -1122,6 +1142,12 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+   // account for how much light is being transmitted due to the opacity (similar to how Fresnel on glass works).
+   opaqueSurfaceMaterialInteraction.albedo = surface.isMatte ? vec3(0) : albedoToAdjustedAlbedo(albedo, metallic, opacity);
+   opaqueSurfaceMaterialInteraction.baseReflectivity = surface.isMatte ? vec3(0) : calcBaseReflectivity(albedo, metallic, opacity);
++  // NV-DXVK start (GMod): and the water on it
++  if (wetMirrored > 0.0f && !surface.isMatte)
++  {
++    opaqueSurfaceMaterialInteraction.baseReflectivity = max(opaqueSurfaceMaterialInteraction.baseReflectivity, vec3(wetMirrored * opacity));
++  }
++  // NV-DXVK end
+    
+   // Note: Roughness loaded from texture is a perceptual roughness value (for optimal encoding), so this works as intended.
+   calcRoughness(roughness, opaqueSurfaceMaterial.anisotropy,
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/wet_args.h b/src/dxvk/shaders/rtx/concept/surface_material/wet_args.h
+new file mode 100644
+index 000000000..ca2d45652
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/concept/surface_material/wet_args.h
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// Wet things as the shaders see them: one entry for each slot of rtx_wet_api.h. A surface carries the number of its slot
++// (Surface::wetSlot), 0 for the dry ones. The look is in wet_surface.slangh.
++
++#ifdef __cplusplus
++#include <cstdint>
++#include "rtx/utility/shader_types.h"
++#endif
++
++#define WET_SLOTS 128
++
++struct WetEntry {
++  vec3 origin;      // a point of the thing in the world
++  float line;       // units along `up` from `origin`: below, it has been under water
++  vec3 up;
++  uint edgeSeed;    // units over which wet turns to dry at the line, times 256, and a seed in the high half
++  vec2 forward;     // where the thing faces, on the ground's plane, unit
++  float run;        // units that the running drops have gone down, wrapped at WET_RUN_WRAP
++  uint amounts;     // 8 bits each: wet below the line, wet above it, how much still runs, how much soaks in
++};
++
++struct WetArgs {
++  WetEntry entries[WET_SLOTS];
++};
++
++// The way of the running drops repeats after this many units, which holds a whole number of every column's lengths.
++#define WET_RUN_WRAP 4096.0f
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/wet_look.h b/src/dxvk/shaders/rtx/concept/surface_material/wet_look.h
+new file mode 100644
+index 000000000..db250e823
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/concept/surface_material/wet_look.h
+@@ -0,0 +1,99 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// How water changes a surface: the numbers of wet_surface.slangh. Plain floats, the same in Slang and C++: test_wet_look.cpp compiles this
++// file alone.
++//
++// Two things happen at once and look different:
++// - Water that soaks in (cloth, hair, wood) makes the way of light in the material longer: it gets darker and its color deeper. That shows
++//   as soon as it is damp.
++// - Water that lies on top (skin, leather, metal, and cloth that can hold no more) covers the roughness with a smooth film. That needs
++//   more water, and it is never the same everywhere: a film without holes and swellings looks like plastic.
++
++inline float wetClamp01(float x) {
++  return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
++}
++
++inline float wetSmooth(float from, float to, float x) {
++  const float t = wetClamp01((x - from) / (to - from));
++  return t * t * (3.0f - 2.0f * t);
++}
++
++// The share of a color (0 to 1, linear) that comes back when it is wet. Light that leaves the material is partly thrown back into it by
++// the water's surface and loses color each time (Lekner and Dorf 1988): dark and strong colors get much darker, and skin hardly. Nor would
++// white cloth, but wet it lets light through to the dark behind it. `soak` 1 is dripping cloth. `porous` 0 is skin and leather. `dark` 1 is a
++// thing that is dark as a whole, as leather and rubber: dry it is grey with scattered light, which the water takes away.
++inline float wetAlbedo(float albedo, float soak, float porous, float dark) {
++  const float solid = 0.24f + 0.25f * dark;
++  const float inner = solid + (0.72f - solid) * porous;
++  const float wet = albedo * (1.0f - inner) / (1.0f - inner * albedo) * (1.0f - porous * (0.10f + 0.50f * albedo));
++  return albedo + (wet - albedo) * soak;
++}
++
++// Whether a color belongs to a dark thing, from its strongest channel.
++inline float wetDark(float strongest) {
++  return 1.0f - wetSmooth(0.06f, 0.40f, strongest);
++}
++
++// How far a color has gone towards its wet one: damp cloth is nearly as dark as dripping cloth.
++inline float wetSoak(float wet) {
++  return wetSmooth(0.0f, 0.62f, wet);
++}
++
++// What a drop does to the light that falls on the skin below it. A drop is a lens: light that comes from one side gathers on the other, and the
++// side it comes from lies in the dark. (x, y) is the place in the drop, 1 at its edge, (lightX, lightY) the direction to the light as far as it
++// lies in the surface: 0 when the light falls straight down, which gathers in the middle. On average nothing is lost.
++inline float wetLens(float x, float y, float lightX, float lightY) {
++  const float awayX = x + 0.62f * lightX;
++  const float awayY = y + 0.62f * lightY;
++  const float squared = x * x + y * y;
++  const float gather = 0.85f * exp2(-4.3f * (awayX * awayX + awayY * awayY)) - 0.20f;
++  const float rim = 0.10f * squared * squared * squared * (1.0f + wetClamp01(x * lightX + y * lightY));
++  return 1.0f + gather - rim;
++}
++
++// The skin below a drop lies flat, but the renderer shades it by the drop's own faces. Takes that back: `flat` and `tilted` are the cosines
++// between the light and the normals of both, and a third of the light comes from all sides.
++inline float wetUnshade(float flat, float tilted) {
++  const float share = (0.35f + (flat > 0.0f ? flat : 0.0f)) / (0.35f + (tilted > 0.0f ? tilted : 0.0f));
++  return share < 0.6f ? 0.6f : (share > 1.5f ? 1.5f : share);
++}
++
++// How far a drop hangs, 0 to 1, from its radius in units on an upright face: a drop of a millimeter is round, one of three is drawn out.
++inline float wetSag(float radius) {
++  return wetSmooth(0.03f, 0.17f, radius);
++}
++
++// How much of a surface is covered by a film, from how wet it is. What soaks has to be full first.
++inline float wetFilm(float wet, float porous) {
++  return wetSmooth(0.08f + 0.32f * porous, 0.55f + 0.40f * porous, wet);
++}
++
++// The perceptual roughness under a film. `smoothness` 0 to 1 is how thick the water is here: thin films follow the threads and pores.
++inline float wetRoughness(float roughness, float film, float porous, float smoothness) {
++  const float thin = 0.24f + 0.28f * porous;
++  const float thick = 0.08f + 0.21f * porous;
++  const float covered = thin + (thick - thin) * smoothness;
++  const float target = covered < roughness ? covered : roughness;
++  return roughness + (target - roughness) * film;
++}
++
++// How much of a drop's or a thread's lens is drawn, from how many pixels it is wide. One that a pixel cannot tell from its middle would be a
++// dot, and many of them are freckles or dust.
++inline float wetSeen(float pixels) {
++  return wetClamp01(0.28f * pixels - 0.45f);
++}
++
++// A pixel that sees the water's surface turn by `turn` (radians) shows a highlight as wide as that: a point of light in a drop would
++// otherwise be smaller than the pixel and flicker.
++inline float wetWidened(float roughness, float turn) {
++  const float alpha = roughness * roughness;
++  const float wide = sqrt(sqrt(alpha * alpha + 0.36f * turn * turn));
++  return wide < 0.6f ? wide : (roughness > 0.6f ? roughness : 0.6f);
++}
++
++// What the film mirrors head on. Water alone gives 2 percent, on skin and leather some of what they mirror themselves comes on top, and a
++// film that nobody notices is no use: two to three times that.
++inline float wetMirror(float film, float porous) {
++  return film * (0.075f - 0.026f * porous);
++}
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+new file mode 100644
+index 000000000..c1ede6cf8
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+@@ -0,0 +1,387 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// The look of wet things (rtx_wet_api.h): a color that soaks darker, a film that glosses unevenly, drops that stand, and drops that run
++// down while water still leaves the thing. Nothing here runs for a dry surface.
++//
++// What clings to the thing lives in its texture, so that it stays on a limb that moves: patches, standing drops, wet threads. Running drops
++// fall along the world's down in upright columns, which cut any body into streaks and turn with the thing's heading.
++
++#include "rtx/concept/surface_material/wet_args.h"
++#include "rtx/concept/surface_material/wet_look.h"
++#include "rtx/utility/noise.slangh"
++#include "rtx/utility/packing.slangh"
++
++struct WetPlace {
++  float wet;        // 0 to 1
++  float porous;     // 0 water lies on it, 1 it soaks
++  float flow;       // 0 to 1, how much still runs
++  float run;        // units the running drops have gone
++  float patches;    // -1 to 1, broad noise that clings to the thing
++  vec3 local;       // the place in the thing's upright frame
++  vec2 forward;
++  uint seed;
++};
++
++float wetHash(uint3 cell)
++{
++  return float(uintHash(cell.x ^ uintHash(cell.y ^ uintHash(cell.z))) >> 8) * (1.0f / 16777216.0f);
++}
++
++vec3 wetHash3(uint3 cell)
++{
++  const uint a = uintHash(cell.x ^ uintHash(cell.y ^ uintHash(cell.z)));
++  const uint b = uintHash(a);
++  const uint c = uintHash(b);
++  return vec3(a >> 8, b >> 8, c >> 8) * (1.0f / 16777216.0f);
++}
++
++// Smooth noise in [-1, 1] with cells of one unit.
++float wetNoise(vec2 p, uint seed)
++{
++  const vec2 cell = floor(p);
++  vec2 f = p - cell;
++  f = f * f * (3.0f - 2.0f * f);
++  const uint2 i = uint2(int2(cell));
++
++  const vec2 x = lerp(vec2(wetHash(uint3(i, seed)), wetHash(uint3(i + uint2(0, 1), seed))),
++                      vec2(wetHash(uint3(i + uint2(1, 0), seed)), wetHash(uint3(i + uint2(1, 1), seed))), f.x);
++  return lerp(x.x, x.y, f.y) * 2.0f - 1.0f;
++}
++
++// Texture coordinates scaled so that cells of the thing's texture are about `units` wide and high, however it lies on the thing. Only factors
++// of two, for each axis of its own, so that what sits in a cell keeps its place.
++vec2 wetCellScale(vec2 perUnit, float units)
++{
++  return exp2(-round(log2(perUnit * units)));
++}
++
++vec2 wetCells(vec2 texcoord, vec2 perUnit, float units)
++{
++  return texcoord * wetCellScale(perUnit, units);
++}
++
++// How wet a place of a thing is.
++WetPlace wetPlaceCreate(uint slot, vec3 position, vec2 texcoord, vec2 perUnit)
++{
++  const WetEntry entry = cb.wet.entries[slot];
++  const vec4 amounts = unorm4x8ToFloat4x32(entry.amounts);
++  const vec3 fromOrigin = position - entry.origin;
++
++  WetPlace place;
++  place.porous = amounts.w;
++  place.flow = amounts.z;
++  place.run = entry.run;
++  place.forward = entry.forward;
++  place.seed = entry.edgeSeed >> 16;
++
++  // Upright, turned with the thing's heading: x forward, y to its left, z up
++  const vec3 upright = cb.isZUp != 0 ? fromOrigin : vec3(fromOrigin.x, -fromOrigin.z, fromOrigin.y);
++  place.local = vec3(dot(upright.xy, entry.forward), dot(upright.xy, vec2(-entry.forward.y, entry.forward.x)), upright.z);
++
++  // Patches of about 4 units and of 1.5
++  const vec2 patchCells = wetCells(texcoord, perUnit, 4.0f);
++  place.patches = 0.62f * wetNoise(patchCells, place.seed) + 0.38f * wetNoise(patchCells * 2.6f + 7.3f, place.seed);
++
++  const float edge = max(float(entry.edgeSeed & 0xffff) * (1.0f / 256.0f), 0.05f);
++  const float aboveLine = dot(fromOrigin, entry.up) - entry.line;
++  const float below = 1.0f - wetSmooth(-edge, edge, aboveLine + place.patches * edge * 1.4f);
++
++  // Splashes and rain wet a thing in patches that grow together.
++  const float splashed = amounts.y * wetSmooth(1.0f - amounts.y - 0.35f, 1.0f - amounts.y + 0.25f, place.patches * 0.5f + 0.5f);
++  place.wet = saturate(lerp(max(splashed, amounts.y * amounts.y), amounts.x, below));
++
++  return place;
++}
++
++// Gives a surface the look of water in it and on it. `standing` 0 to 1 is how thick the water is here, `ripple` a change of the normal.
++void wetApply(float wet, float porous, float standing, vec3 ripple, float metallic, vec3 smoothNormal,
++              inout vec3 albedo, inout vec3 normal, inout float roughness)
++{
++  const float soak = max(wetSoak(wet), saturate(standing));
++  const float dielectric = 1.0f - metallic;
++  const float dark = wetDark(max(albedo.r, max(albedo.g, albedo.b)));
++  albedo = lerp(albedo, vec3(wetAlbedo(albedo.r, soak, porous, dark), wetAlbedo(albedo.g, soak, porous, dark), wetAlbedo(albedo.b, soak, porous, dark)),
++                dielectric);
++
++  const float film = max(wetFilm(wet, porous), standing);
++  roughness = wetRoughness(roughness, film, porous, standing);
++
++  // The film lies over threads and pores and has a relief of its own.
++  normal = normalize(lerp(normal, smoothNormal, 0.45f * film) + ripple * film);
++}
++
++// Streaks that water draws as it goes down: broad noise, long along the world's down. Seen from two sides of the thing's upright frame and
++// blended, so that they go around a body. -1 to 1.
++float wetStreaks(WetPlace place, vec2 facing)
++{
++  const float share = facing.x * facing.x / max(dot(facing, facing), 1e-4f);
++  const float z = place.local.z + 0.35f * place.run;
++  const vec2 lean = 0.35f * vec2(sin(place.local.z * 0.23f + place.local.x), sin(place.local.z * 0.19f + place.local.y + 1.0f));
++  const float front = wetNoise(vec2((place.local.y + lean.y) * 1.3f, z * 0.085f), place.seed + 41);
++  const float side = wetNoise(vec2((place.local.x + lean.x) * 1.3f, z * 0.085f + 5.0f), place.seed + 42);
++  return lerp(side, front, share);
++}
++
++// The relief of wet cloth and hair, in cells of the thing's texture: threads lie flat and stick together, and the sheen breaks into glints.
++vec2 wetFabric(vec2 cells, uint seed)
++{
++  const vec2 cell = floor(cells);
++  const vec2 f = cells - cell;
++  const uint2 i = uint2(int2(cell));
++  const float a = wetHash(uint3(i, seed));
++  const float b = wetHash(uint3(i + uint2(1, 0), seed));
++  const float c = wetHash(uint3(i + uint2(0, 1), seed));
++  const float d = wetHash(uint3(i + uint2(1, 1), seed));
++
++  // The slope of smooth noise
++  const vec2 u = f * f * (3.0f - 2.0f * f);
++  const vec2 du = 6.0f * f * (1.0f - f);
++  return du * vec2(lerp(b - a, d - c, u.y), lerp(c - a, d - b, u.x));
++}
++
++// A drop or a thread of water at a place.
++struct WetDrop
++{
++  float thick;    // how thick the water is, 0 where there is none
++  float lens;     // how much light gathers below it, 1 as beside it
++  float turn;     // how far its surface turns within a pixel, in radians
++  vec2 slope;     // of its surface, along the two axes it was asked for
++};
++
++// Standing drops. They sit in cells of the thing's texture, one in some of them, and are shaped in units, so that a stretched texture does not
++// stretch them. `down` and `light` are the ways down and towards the light as far as they lie in the surface, along the texture's axes.
++// `amount` 0 to 1 is how many there are. Three sizes, the larger ones first: what a pixel cannot tell from a dot is left out.
++WetDrop wetDrops(vec2 texcoord, vec2 perUnit, vec2 down, vec2 light, float amount, float pixel, uint seed)
++{
++  WetDrop drop = { 0.0f, 1.0f, 0.0f, vec2(0.0f) };
++  const float steep = length(down);
++  const vec2 fall = steep > 1e-3f ? down / steep : vec2(0.0f, 1.0f);
++  const vec2 across = vec2(fall.y, -fall.x);
++
++  [unroll]
++  for (uint k = 0; k < 3; ++k)
++  {
++    const float units = k == 0 ? 1.15f : (k == 1 ? 0.42f : 0.15f);
++    const float most = k == 0 ? 0.17f : (k == 1 ? 0.072f : 0.030f);
++    const float seen = wetSeen(1.4f * most / pixel);
++    if (seen <= 0.0f)
++    {
++      break;
++    }
++
++    const vec2 scale = wetCellScale(perUnit, units);
++    const vec2 cells = texcoord * scale;
++    const vec2 cell = floor(cells);
++    const vec3 random = wetHash3(uint3(uint2(int2(cell)), seed + k));
++    const float chance = (k == 0 ? 0.42f : 0.50f) * amount;
++    if (random.z >= chance)
++    {
++      continue;
++    }
++
++    // Many are small, few are large, and those hang: round below and drawn out above.
++    const vec2 cellUnits = 1.0f / (perUnit * scale);
++    const float share = random.z / chance;
++    const float size = most * (0.36f + 0.64f * share * share);
++    const float sag = steep * wetSag(size);
++    const vec2 margin = min(size * (1.12f + 1.1f * sag) / cellUnits, vec2(0.5f));
++    const vec2 way = (cells - cell - lerp(margin, 1.0f - margin, random.xy)) * cellUnits;
++    vec2 place = vec2(dot(way, across), dot(way, fall)) / size;
++    place.x *= 1.0f + 0.55f * sag * clamp(-place.y, 0.0f, 2.0f);
++    place.y *= place.y < 0.0f ? 1.0f / (1.0f + 1.1f * sag) : 1.0f;
++    // No drop is a circle.
++    place += 0.09f * sin(place.yx * 2.6f + 6.28f * random.xy);
++    const float squared = dot(place, place);
++    if (squared >= 1.0f)
++    {
++      continue;
++    }
++
++    const vec2 tilt = place * (0.42f + 0.34f * squared);
++    drop.thick = seen * (1.0f - squared * squared);
++    drop.lens = lerp(1.0f, wetLens(place.x, place.y, dot(light, across), dot(light, fall)), seen);
++    drop.turn = 0.7f * pixel / size;
++    drop.slope = (across * tilt.x + fall * tilt.y) * seen;
++    break;
++  }
++
++  return drop;
++}
++
++// Water that runs down in threads, each with drops that go down in it and leave a trail. `across` is a place across the way down in units and
++// `z` its height, `spacing` the distance of two threads, `half` half the width of the thickest place. Returns how thick the water is; `side`
++// goes from -1 to 1 across the thread.
++float wetThread(float across, float z, float spacing, float half, float amount, float run, uint seed, out float side)
++{
++  const float x = across / spacing;
++  const float column = floor(x);
++  const vec3 random = wetHash3(uint3(uint(int(column)), 17u, seed));
++  side = 0.0f;
++  if (random.z > amount)
++  {
++    return 0.0f;
++  }
++
++  // It wanders, and no two threads are parallel.
++  const uint own = seed + uint(int(column)) * 31u;
++  const float wander = 0.30f * wetNoise(vec2(z * 0.13f, 0.5f), own) + 0.07f * wetNoise(vec2(z * 0.55f, 0.5f), own + 1u);
++  const float away = (x - column - 0.5f - (random.x - 0.5f) * 0.25f - wander) * spacing;
++
++  // Each has drops of its own pace. The length is a whole part of WET_RUN_WRAP, so that the wrap does not show.
++  const float length = random.x < 0.5f ? 16.0f : 32.0f;
++  const float pace = random.y < 0.33f ? 0.5f : (random.y < 0.66f ? 1.0f : 1.5f);
++  const float along = frac((z + run * pace) / length + random.x * 7.0f + random.y);
++
++  // The head is round and thick, the trail behind it (above it) gets thin.
++  const float head = wetSmooth(0.0f, 0.03f, along);
++  const float trail = exp2(-3.5f * along);
++  side = away / (half * lerp(0.42f, 1.0f, trail) * lerp(0.5f, 1.0f, head));
++  if (abs(side) >= 1.0f)
++  {
++    return 0.0f;
++  }
++  return head * lerp(0.35f, 1.0f, trail);
++}
++
++// The threads on a body, seen along the two level axes of the thing's upright frame. `light` is the way to the light as far as it lies in the
++// surface, in that frame. Adds the slope of the water's surface to `tilt`, in that frame too.
++WetDrop wetThreads(WetPlace place, vec2 facing, vec3 light, float spacing, float half, float amount, float pixel, uint salt, inout vec3 tilt)
++{
++  const bool front = facing.x >= facing.y;
++  // At the corner between both views the threads thin out, for those of one do not meet those of the other.
++  const float share = saturate(5.0f * abs(facing.x - facing.y) / max(facing.x + facing.y, 1e-3f));
++
++  WetDrop drop = { 0.0f, 1.0f, 0.0f, vec2(0.0f) };
++  float side;
++  const float thick = share * wetThread(front ? place.local.y : place.local.x, place.local.z, spacing, half, amount, place.run,
++                                        place.seed + salt + (front ? 0u : 500u), side);
++  if (thick <= 0.0f)
++  {
++    return drop;
++  }
++
++  const float squared = side * side;
++  const float slope = side * (0.42f + 0.34f * squared) * thick;
++  tilt += front ? vec3(0.0f, slope, 0.0f) : vec3(slope, 0.0f, 0.0f);
++  drop.thick = thick * (1.0f - squared * squared);
++  drop.lens = lerp(1.0f, wetLens(side, 0.0f, front ? light.y : light.x, 0.0f), min(1.4f * thick, 1.0f));
++  drop.turn = 0.7f * pixel / half;
++  return drop;
++}
++
++// `coneRadius` is half the width of a pixel here in units, `perUnit` how far each texture coordinate goes over one unit. Returns what the
++// water mirrors head on.
++float wetSurface(uint slot, vec3 position, vec3 geometryNormal, vec3 tangent, vec3 bitangent, vec2 texcoord, vec2 perUnit, float coneRadius,
++                 float metallic, inout vec3 albedo, inout vec3 normal, inout float roughness)
++{
++  // A slot that nobody has set is dry, as is one whose thing has dried.
++  if ((cb.wet.entries[slot].amounts & 0xffffu) == 0)
++  {
++    return 0.0f;
++  }
++
++  const WetPlace place = wetPlaceCreate(slot, position, texcoord, perUnit);
++  if (!(place.wet > 0.004f))
++  {
++    return 0.0f;
++  }
++
++  const float film = wetFilm(place.wet, place.porous);
++  const float pixel = max(2.0f * coneRadius, 1e-4f);
++  const vec3 worldUp = cb.isZUp != 0 ? vec3(0.0f, 0.0f, 1.0f) : vec3(0.0f, 1.0f, 0.0f);
++  const float solid = 1.0f - place.porous;
++  const float steep = saturate(1.6f * (1.0f - abs(dot(geometryNormal, worldUp))));
++
++  // Thick and thin places of the film
++  float standing = 0.34f + 0.42f * place.patches + 0.22f * wetNoise(wetCells(texcoord, perUnit, 0.6f), place.seed + 11);
++
++  // Drops and threads are lenses: this is where most light comes from, the sun or the moon and the sky.
++  const vec3 sun = cb.lampGlints.sunDirection;
++  const bool sunny = cb.lampGlints.sunLight.g > 0.0f && dot(sun, geometryNormal) > 0.0f;
++  const vec3 light = normalize(worldUp * 0.6f + (sunny ? sun : vec3(0.0f)));
++  const vec3 lightAlong = light - geometryNormal * dot(light, geometryNormal);
++
++  vec3 ripple = vec3(0.0f);
++  WetDrop water = { 0.0f, 1.0f, 0.0f, vec2(0.0f) };
++
++  // While water runs down, on faces that are not level
++  if (place.flow > 0.02f && film > 0.05f)
++  {
++    const float amount = place.flow * film;
++    const vec3 upright = cb.isZUp != 0 ? geometryNormal : vec3(geometryNormal.x, -geometryNormal.z, geometryNormal.y);
++    const vec2 facing = abs(vec2(dot(upright.xy, place.forward), dot(upright.xy, vec2(-place.forward.y, place.forward.x))));
++
++    // Broad streaks, seen from far away: heavier and darker cloth and hair, thicker water on what does not soak
++    const float streaks = steep * amount * wetStreaks(place, facing);
++    albedo *= 1.0f - 0.32f * place.porous * max(streaks, 0.0f);
++    standing += 0.45f * streaks;
++
++    // On what does not soak it runs in threads: broad ones seen from across a room, fine ones between them from near. In cloth and hair it
++    // runs between the fibers.
++    const float broad = wetSeen(0.44f / pixel);
++    if (steep * solid * broad > 0.05f)
++    {
++      const vec3 lightUpright = cb.isZUp != 0 ? lightAlong : vec3(lightAlong.x, -lightAlong.z, lightAlong.y);
++      const vec3 lightLocal = vec3(dot(lightUpright.xy, place.forward), dot(lightUpright.xy, vec2(-place.forward.y, place.forward.x)), lightUpright.z);
++      vec3 tilt = vec3(0.0f);
++      float shown = broad;
++      water = wetThreads(place, facing, lightLocal, 2.6f, 0.17f, 0.85f * amount, pixel, 51, tilt);
++      if (water.thick <= 0.0f)
++      {
++        shown = wetSeen(0.18f / pixel);
++        water = wetThreads(place, facing, lightLocal, 1.1f, 0.08f, 0.50f * amount * shown, pixel, 61, tilt);
++      }
++      shown *= steep * solid;
++      water.thick *= shown;
++      water.lens = lerp(1.0f, water.lens, shown);
++      tilt *= shown;
++
++      // Back into the world
++      const vec2 flat = vec2(tilt.x * place.forward.x - tilt.y * place.forward.y, tilt.x * place.forward.y + tilt.y * place.forward.x);
++      const vec3 inWorld = cb.isZUp != 0 ? vec3(flat, 0.0f) : vec3(flat.x, 0.0f, -flat.y);
++      ripple += inWorld - geometryNormal * dot(inWorld, geometryNormal);
++    }
++  }
++
++  // Standing drops on what does not soak: in groups, and more of them when most of the water has run off
++  const float drops = film * solid;
++  if (drops > 0.05f && water.thick <= 0.0f)
++  {
++    const float groups = lerp(0.12f, 1.0f, wetSmooth(-0.42f, 0.40f, place.patches)) * (1.0f - 0.3f * place.flow);
++    water = wetDrops(texcoord, perUnit, vec2(dot(-worldUp, tangent), dot(-worldUp, bitangent)),
++                     vec2(dot(lightAlong, tangent), dot(lightAlong, bitangent)), drops * groups, pixel, place.seed + 21);
++    ripple += tangent * water.slope.x + bitangent * water.slope.y;
++  }
++  standing = max(standing, water.thick);
++
++  // The film's own relief breaks up its sheen: swellings on what does not soak, and the threads of cloth for the closest looks.
++  const float swell = film * solid * saturate((0.20f - pixel) / 0.10f);
++  if (swell > 0.02f)
++  {
++    const vec2 slope = 0.10f * wetFabric(wetCells(texcoord, perUnit, 0.9f), place.seed + 33) + 0.05f * wetFabric(wetCells(texcoord, perUnit, 0.3f), place.seed + 34);
++    ripple += (tangent * slope.x + bitangent * slope.y) * swell;
++  }
++  const float weave = film * place.porous * saturate((0.05f - pixel) / 0.03f);
++  if (weave > 0.02f)
++  {
++    const vec2 cells = wetCells(texcoord, perUnit, 0.05f);
++    const vec2 slope = 0.036f * wetFabric(cells, place.seed + 31) + 0.03f * wetFabric(cells * 2.0f, place.seed + 32);
++    ripple += (tangent * slope.x + bitangent * slope.y) * weave;
++  }
++
++  // No cloth is wet through and through: where threads lie double or a fold drains it is lighter.
++  albedo *= 1.0f + 0.14f * place.porous * film * place.patches;
++
++  const vec3 before = normal;
++  wetApply(place.wet, place.porous, saturate(standing) * film, ripple, metallic, geometryNormal, albedo, normal, roughness);
++  roughness = wetWidened(roughness, water.turn * film);
++
++  // Drops are clear: what they lie on is not shaded by their shape, and lit through them.
++  if (water.thick > 0.0f && metallic < 0.5f)
++  {
++    albedo = saturate(albedo * lerp(1.0f, water.lens * wetUnshade(dot(before, light), dot(normal, light)), film));
++  }
++
++  return wetMirror(film, place.porous);
++}
+diff --git a/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang b/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
+index 25eb00452..31d5db359 100644
+--- a/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
+@@ -246,7 +246,7 @@ vec3 surfaceLight(inout Sequence sequence, vec3 origin, vec3 direction, RayHitIn
+   SurfaceInteraction surfaceInteraction = surfaceInteractionCreateWithoutMotion<SurfaceIgnoreTangents>(surface, rayInteraction, ray);
+   const OpaqueSurfaceMaterial material = opaqueSurfaceMaterialCreate(surfaceMaterials[surface.surfaceMaterialIndex]);
+   const OpaqueSurfaceMaterialInteraction interaction =
+-    opaqueSurfaceMaterialInteractionCreate(material, surface, surfaceInteraction, rayInteraction, false);
++    opaqueSurfaceMaterialInteractionCreate(material, surface, surfaceInteraction, rayInteraction, false, false);
+ 
+   vec3 radiance = interaction.emissiveRadiance;
+ 
+diff --git a/src/dxvk/shaders/rtx/pass/raytrace_args.h b/src/dxvk/shaders/rtx/pass/raytrace_args.h
+index 3c5ab0ed3..0061fa510 100644
+--- a/src/dxvk/shaders/rtx/pass/raytrace_args.h
++++ b/src/dxvk/shaders/rtx/pass/raytrace_args.h
+@@ -38,6 +38,7 @@
+ #include "rtx/pass/water_sim/water_sim_args.h"
+ #include "rtx/algorithm/lamp_glints_args.h"
+ #include "rtx/algorithm/glass_light_args.h"
++#include "rtx/concept/surface_material/wet_args.h"
+ #include "rtx/pass/particle_light/particle_light_args.h"
+ #include "rtx/pass/view_distance_args.h"
+ #include "rtx/pass/atmosphere/atmosphere_args.h"
+@@ -191,6 +192,9 @@ struct RaytraceArgs {
+   // NV-DXVK (GMod): the light of see-through particles
+   ParticleLightArgs particleLight;
+ 
++  // NV-DXVK (GMod): wet things, by slot
++  WetArgs wet;
++
+   // NV-DXVK (GMod): light through bodies of glass
+   GlassLightArgs glassLight;
+ 
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 2663b669c..b420a744a 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -477,6 +477,13 @@ exe = executable('test_lamp_glints', files('test_lamp_glints.cpp'),
+ test('test_lamp_glints', exe, env: test_env)
+ tests += exe
+ 
++# NV-DXVK (GMod): wet surfaces, the exports' checks, the shaders' records, the balls and the surface record
++exe = executable('test_wet_slots', files('test_wet_slots.cpp'),
++  include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
++  link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_wet_slots', exe, env: test_env)
++tests += exe
++
+ exe = executable('test_gmod_effects', files('test_gmod_effects.cpp'),
+   include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
+   link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+@@ -632,6 +639,11 @@ exe = executable('test_glass_glint', files('test_glass_glint.cpp'),
+ test('test_glass_glint', exe)
+ tests += exe
+ 
++exe = executable('test_wet_look', files('test_wet_look.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_wet_look', exe)
++tests += exe
++
+ exe = executable('test_particle_light', files('test_particle_light.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_particle_light', exe)
+diff --git a/tests/rtx/unit/test_wet_look.cpp b/tests/rtx/unit/test_wet_look.cpp
+new file mode 100644
+index 000000000..fd560f860
+--- /dev/null
++++ b/tests/rtx/unit/test_wet_look.cpp
+@@ -0,0 +1,93 @@
++// SPDX-License-Identifier: MIT
++// How water changes a surface (wet_look.h).
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <initializer_list>
++
++#include "../../../src/dxvk/shaders/rtx/concept/surface_material/wet_look.h"
++
++namespace {
++  int failures = 0;
++
++  void check(bool condition, const char* message) {
++    if (!condition) {
++      std::fprintf(stderr, "FAILED: %s\n", message);
++      ++failures;
++    }
++  }
++
++  bool near(float a, float b, float slack = 1e-4f) {
++    return std::abs(a - b) <= slack;
++  }
++}
++
++int main() {
++  for (int i = 0; i <= 20; ++i) {
++    const float albedo = float(i) / 20.0f;
++    check(near(wetAlbedo(albedo, 0.0f, 1.0f, 0.0f), albedo) && near(wetAlbedo(albedo, 0.0f, 0.0f, 1.0f), albedo), "Dry, a color stays as it is");
++    for (int p = 0; p < 10; ++p) {
++      const float porous = float(p % 5) / 4.0f;
++      const float dark = p < 5 ? 0.0f : 1.0f;
++      float last = albedo;
++      for (int s = 1; s <= 10; ++s) {
++        const float wet = wetAlbedo(albedo, float(s) / 10.0f, porous, dark);
++        check(wet <= last + 1e-6f && wet >= 0.0f, "The wetter, the darker, and never below black");
++        last = wet;
++      }
++    }
++  }
++  check(wetAlbedo(0.45f, 1.0f, 1.0f, 0.0f) < 0.6f * 0.45f, "Wet cloth is much darker, to be seen at first sight");
++  // As a screen shows it (gamma 2.2)
++  for (float albedo : { 0.9f, 0.75f, 0.5f, 0.25f }) {
++    const float shown = std::pow(wetAlbedo(albedo, 1.0f, 1.0f, wetDark(albedo)) / albedo, 1.0f / 2.2f);
++    std::printf("cloth of %.2f shows %.0f percent of its brightness when it drips\n", albedo, shown * 100.0f);
++    check(shown < 0.67f && shown > 0.5f, "Soaked, cloth and hair look a third to a half darker, white cloth too");
++  }
++  check(wetAlbedo(0.68f, 1.0f, 0.0f, wetDark(0.93f)) > 0.85f * 0.68f, "Wet skin is hardly darker");
++  check(wetAlbedo(0.12f, 1.0f, 0.0f, wetDark(0.12f)) < 0.68f * 0.12f, "Wet leather is a third darker");
++  check(near(wetDark(0.0f), 1.0f) && near(wetDark(0.9f), 0.0f), "Skin is no dark thing, leather is one");
++  check(wetSeen(1.5f) == 0.0f && wetSeen(6.0f) == 1.0f, "Drops smaller than a few pixels are no dots");
++  check(wetAlbedo(0.8f, 1.0f, 1.0f, 0.0f) / 0.8f > wetAlbedo(0.1f, 1.0f, 1.0f, 0.0f) / 0.1f, "Dark colors lose more than light ones, so colors get deeper");
++
++  check(near(wetFilm(0.0f, 0.0f), 0.0f) && near(wetFilm(0.0f, 1.0f), 0.0f), "No water, no film");
++  check(near(wetFilm(1.0f, 0.0f), 1.0f) && near(wetFilm(1.0f, 1.0f), 1.0f), "Dripping, everything has a film");
++  check(wetFilm(0.35f, 1.0f) < 0.02f && wetAlbedo(0.45f, 0.35f, 1.0f, 0.0f) < 0.9f * 0.45f, "Damp cloth is dark and does not gloss");
++  check(wetFilm(0.35f, 0.0f) > 0.4f, "Damp skin glosses");
++
++  check(near(wetSoak(0.0f), 0.0f) && near(wetSoak(1.0f), 1.0f) && wetSoak(0.35f) > 0.5f, "Damp cloth is already half as dark as dripping cloth");
++  check(wetLens(0.0f, 0.6f, 0.0f, 0.9f) < 0.85f && wetLens(0.0f, -0.6f, 0.0f, 0.9f) > 1.5f, "A drop is dark where the light comes from and bright on the other side");
++  check(wetLens(0.0f, 0.0f, 0.0f, 0.0f) > 1.5f && wetLens(0.9f, 0.0f, 0.0f, 0.0f) < 0.9f, "Light from above gathers in its middle");
++  for (float slant : { 0.0f, 0.5f, 0.9f }) {
++    float sum = 0.0f;
++    int places = 0;
++    for (int y = -40; y <= 40; ++y) {
++      for (int x = -40; x <= 40; ++x) {
++        if (x * x + y * y < 40 * 40) {
++          const float light = wetLens(float(x) / 40.0f, float(y) / 40.0f, slant, 0.0f);
++          check(light > 0.55f && light < 1.8f, "A lens neither blinds nor blacks out");
++          sum += light;
++          ++places;
++        }
++      }
++    }
++    check(sum / float(places) > 0.93f && sum / float(places) < 1.1f, "It moves light and makes none");
++  }
++  check(near(wetUnshade(0.7f, 0.7f), 1.0f) && wetUnshade(0.7f, 0.2f) > 1.4f && wetUnshade(0.2f, 0.9f) < 0.7f, "The skin below a drop is lit as it lies");
++  check(wetSag(0.02f) == 0.0f && wetSag(0.2f) == 1.0f, "Small drops are round, large ones hang");
++
++  check(near(wetRoughness(0.8f, 0.0f, 1.0f, 1.0f), 0.8f), "Without a film the roughness stays");
++  check(wetRoughness(0.8f, 1.0f, 1.0f, 0.3f) > 0.3f, "Wet cloth has a broad sheen, no mirror");
++  check(wetRoughness(0.5f, 1.0f, 0.0f, 1.0f) < 0.1f, "A drop on skin is a mirror");
++  check(wetRoughness(0.05f, 1.0f, 0.0f, 0.0f) <= 0.05f, "Water never makes a mirror duller");
++
++  check(near(wetWidened(0.3f, 0.0f), 0.3f) && near(wetWidened(0.9f, 0.0f), 0.9f), "A flat film keeps its roughness");
++  check(wetWidened(0.08f, 0.15f) > 0.25f && wetWidened(0.08f, 0.15f) < 0.4f, "The highlight in a small drop is as wide as a pixel sees it");
++  check(wetWidened(0.08f, 10.0f) <= 0.6f, "And never quite gone");
++  check(near(wetMirror(0.0f, 0.0f), 0.0f) && wetMirror(1.0f, 0.0f) > wetMirror(1.0f, 1.0f) && wetMirror(1.0f, 0.0f) < 0.1f, "A film mirrors a little, skin more than cloth");
++
++  if (failures == 0) {
++    std::printf("wet look: all checks passed\n");
++  }
++  return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
++}
+diff --git a/tests/rtx/unit/test_wet_slots.cpp b/tests/rtx/unit/test_wet_slots.cpp
+new file mode 100644
+index 000000000..78d8e0460
+--- /dev/null
++++ b/tests/rtx/unit/test_wet_slots.cpp
+@@ -0,0 +1,140 @@
++// SPDX-License-Identifier: MIT
++// The interface of wet surfaces without a device (rtx_wet_api.h), the records the shaders read, the balls, and the surface's own record.
++#include <array>
++#include <cmath>
++#include <cstring>
++#include <iostream>
++#include <limits>
++
++#include "../../../src/dxvk/rtx_render/rtx_fork_wet.h"
++#include "../../../src/dxvk/rtx_render/rtx_materials.h"
++#include "../../../src/dxvk/rtx_render/rtx_wet_exports.h"
++
++namespace dxvk { Logger Logger::s_instance("test_wet_slots.log"); }
++
++int main() {
++  using namespace dxvk;
++  const auto require = [](bool ok, const char* message) {
++    if (!ok) { std::cerr << "FAILED: " << message << '\n'; std::exit(1); }
++  };
++  const Vector3 up(0.0f, 0.0f, 1.0f);
++  const auto isDry = [](const WetEntry& entry) { return entry.amounts == 0; };
++
++  rtxwet_State state = {};
++  state.structSize = sizeof(state);
++  state.origin[0] = 10.0f; state.origin[2] = 40.0f;
++  state.forward[1] = 3.0f;
++  state.line = -5.0f; state.edge = 4.0f;
++  state.below = 1.0f; state.above = 0.5f; state.flow = 1.0f; state.porous = 0.0f; state.seed = 12.5f;
++
++  require(rtxwet_GetApiVersion() == RTXWET_API_VERSION, "API version");
++  require(rtxwet_Set(0, &state) == RTXWET_E_ARGUMENT, "slot 0 is dry and stays so");
++  require(rtxwet_Set(RTXWET_SLOTS, &state) == RTXWET_E_ARGUMENT, "a slot past the last");
++  rtxwet_State broken = state;
++  broken.structSize = sizeof(state) - 4;
++  require(rtxwet_Set(1, &broken) == RTXWET_E_ARGUMENT, "an older struct");
++  broken = state;
++  broken.line = std::numeric_limits<float>::quiet_NaN();
++  require(rtxwet_Set(1, &broken) == RTXWET_E_ARGUMENT, "a number that is none");
++  broken = state;
++  broken.origin[1] = std::numeric_limits<float>::infinity();
++  require(rtxwet_Set(1, &broken) == RTXWET_E_ARGUMENT, "a place without end");
++
++  static WetArgs args;
++  wet::fillShaderParams(args, 100, 0.016f, up);
++  for (const WetEntry& entry : args.entries) {
++    require(isDry(entry), "refused states leave every slot dry");
++  }
++
++  require(rtxwet_Set(7, &state) == RTXWET_OK, "a good state");
++  wet::fillShaderParams(args, 101, 0.016f, up);
++  const WetEntry& entry = args.entries[7];
++  require(entry.amounts == (255u | 128u << 8 | 255u << 16), "the amounts, 8 bits each");
++  require(entry.origin.x == 10.0f && entry.origin.z == 40.0f && entry.line == -5.0f, "the place and the line");
++  require(entry.up.z == 1.0f && std::abs(entry.forward.y - 1.0f) < 1e-6f && std::abs(entry.forward.x) < 1e-6f,
++          "without an up of its own the world's, and the heading has length one");
++  require((entry.edgeSeed & 0xFFFFu) == 4u * 256u && entry.edgeSeed >> 16 == 200u, "the edge and the seed");
++  require(entry.run > 0.0f, "water runs");
++  const float run = entry.run;
++  wet::fillShaderParams(args, 102, 0.016f, up);
++  require(args.entries[7].run > run && isDry(args.entries[6]) && isDry(args.entries[8]), "and goes on, in this slot alone");
++  const float firstEye = args.entries[7].run;
++  wet::fillShaderParams(args, 102, 0.016f, up);
++  require(args.entries[7].run == firstEye, "both eyes of a headset see the same drops");
++
++  state.flow = 0.0f;
++  rtxwet_Set(7, &state);
++  wet::fillShaderParams(args, 103, 0.016f, up);
++  const float still = args.entries[7].run;
++  wet::fillShaderParams(args, 104, 0.016f, up);
++  require(args.entries[7].run == still, "without flow the drops stand");
++
++  require(wet::fillShaderParams(args, 104 + 3000, 0.016f, up) && !isDry(args.entries[7]), "behind a pause menu, where nobody sets it, it stays wet");
++  wet::passTime(std::chrono::seconds(61));
++  require(!wet::fillShaderParams(args, 105 + 3000, 0.016f, up) && isDry(args.entries[7]), "a slot nobody has set for a minute dries, and nothing is wet");
++  rtxwet_Set(7, &state);
++  require(rtxwet_Set(7, nullptr) == RTXWET_OK, "drying by hand");
++  wet::fillShaderParams(args, 4000, 0.016f, up);
++  require(isDry(args.entries[7]), "dries at once");
++
++  // Slots of draws
++  require(rtxwet_SetForDraws(9) == RTXWET_OK && wet::threadSlot() == 9, "the thread's draws");
++  DrawCallState draw;
++  fork_hooks::wetAttachToDraw(draw);
++  require(draw.wetSlot == 9, "a draw takes its thread's slot");
++  require(rtxwet_SetForDraws(RTXWET_SLOTS) == RTXWET_E_ARGUMENT && wet::threadSlot() == 0, "a slot past the last clears it");
++  fork_hooks::wetAttachToDraw(draw);
++  require(draw.wetSlot == 0, "and the next draw is dry, also with a reused draw state");
++
++  // Balls
++  const float center[3] = { 100.0f, 0.0f, 0.0f };
++  require(rtxwet_SetBody(0, center, 10.0f) == RTXWET_E_ARGUMENT && rtxwet_SetBody(3, nullptr, 10.0f) == RTXWET_E_ARGUMENT, "a ball needs a slot and a place");
++  require(rtxwet_SetBody(3, center, 30.0f) == RTXWET_OK, "a ball");
++  AxisAlignedBoundingBox box;
++  box.minPos = Vector3(-10.0f); box.maxPos = Vector3(10.0f);
++  Matrix4 place;
++  place[3] = Vector4(105.0f, 0.0f, 0.0f, 1.0f);
++  require(wet::currentBodies().find(box, place) == 3, "a crate in the ball");
++  place[3] = Vector4(140.0f, 0.0f, 0.0f, 1.0f);
++  require(wet::currentBodies().find(box, place) == 0, "a crate beside it");
++  AxisAlignedBoundingBox floor;
++  floor.minPos = Vector3(-500.0f, -500.0f, -10.0f); floor.maxPos = Vector3(500.0f, 500.0f, 0.0f);
++  place[3] = Vector4(100.0f, 0.0f, 0.0f, 1.0f);
++  require(wet::currentBodies().find(floor, place) == 0, "the floor below it is larger than the ball");
++  require(wet::currentBodies().find(AxisAlignedBoundingBox {}, place) == 0, "a draw without a box");
++  // A model with bones: its box is that of the first pose, at the world's middle; the bones have carried it to the ball.
++  std::array<Matrix4, 3> bones;
++  for (size_t i = 0; i < bones.size(); ++i) {
++    bones[i][3] = Vector4(95.0f + 5.0f * float(i), 0.0f, 0.0f, 1.0f);
++  }
++  require(wet::currentBodies().find(box, Matrix4()) == 0 && wet::currentBodies().find(box, Matrix4(), bones.data(), bones.size()) == 3, "a body with bones");
++  require(rtxwet_SetBody(4, center, 25.0f) == RTXWET_OK && wet::currentBodies().find(box, place) == 4, "the smaller of two balls");
++  require(rtxwet_SetBody(4, nullptr, 0.0f) == RTXWET_OK && wet::currentBodies().find(box, place) == 3, "a ball that is taken away");
++  uint32_t accepted = 0;
++  for (uint32_t slot = 1; slot < RTXWET_SLOTS; ++slot) {
++    accepted += rtxwet_SetBody(slot, center, 5.0f) == RTXWET_OK ? 1 : 0;
++  }
++  require(accepted == 32 && wet::currentBodies().count == 32, "no more than 32 balls");
++  wet::passTime(std::chrono::seconds(61));
++  require(wet::currentBodies().count == 0, "a ball nobody has set for a minute goes");
++  require(rtxwet_SetBody(3, center, 301.0f) == RTXWET_E_ARGUMENT && rtxwet_SetBody(3, center, 300.0f) == RTXWET_OK, "no ball holds a building");
++  wet::reset();
++  require(wet::currentBodies().count == 0, "nothing is left");
++
++  // The surface's record: bits 9 to 15 of the word behind the seven buffer indices
++  const auto flagsOf = [](uint8_t slot) {
++    RtSurface surface;
++    surface.positionBufferIndex = 1;
++    surface.wetSlot = slot;
++    std::array<unsigned char, kSurfaceGPUSize> data {};
++    std::size_t offset = 0;
++    surface.writeGPUData(data.data(), offset, 0, 0);
++    uint16_t flags = 0;
++    std::memcpy(&flags, data.data() + 12, sizeof(flags));
++    return flags;
++  };
++  require(flagsOf(0) >> 9 == 0 && flagsOf(127) >> 9 == 127 && (flagsOf(127) & 0x1FF) == flagsOf(0), "the slot in the surface's record");
++
++  std::cout << "wet slots: all checks passed\n";
++  return 0;
++}
+-- 
+2.56.0.windows.1
+

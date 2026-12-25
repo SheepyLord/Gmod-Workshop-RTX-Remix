@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 08:42:31 -0700
+Subject: [PATCH] Moving water has motion: name the decision record
+
+---
+ docs/fork-touchpoints.md                      | 2 +-
+ src/dxvk/rtx_render/rtx_moving_mesh_exports.h | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index e341cf8aa..ced00b528 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5013,7 +5013,7 @@ Without a call of the exports nothing runs (`rtx.gmod.water.light` and the optio
+ 
+ ## Moving water has motion
+ 
+-`rtxwater_CreateMovingMesh` (a plain export of `d3d9.dll`, as `rtxmask_*` are) takes a mesh as `remixapi_CreateMeshBatched` does and,
++ADR 0549 of the GMod native loader project. `rtxwater_CreateMovingMesh` (a plain export of `d3d9.dll`, as `rtxmask_*` are) takes a mesh as `remixapi_CreateMeshBatched` does and,
+ in the spare bytes of each vertex, the place the vertex had in the frame before. A splash is another mesh in every frame, so its drops
+ had no motion vectors and Ray Reconstruction smeared them. Copies of batched meshes also go into memory that is used again.
+ 
+diff --git a/src/dxvk/rtx_render/rtx_moving_mesh_exports.h b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+index b8adc5eba..9a7011dba 100644
+--- a/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
++++ b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+-// An export for GMod's moving water, outside the Remix API's interface table. Defined in rtx_remix_api.cpp.
++// An export for GMod's moving water (ADR 0549 of the GMod native loader project), outside the Remix API's interface table. Defined
++// in rtx_remix_api.cpp.
+ #pragma once
+ #include <stdint.h>
+ #include "../../util/util_export_macros.h"
+-- 
+2.56.0.windows.1
+

@@ -38,7 +38,7 @@ if SERVER then
         silent=mode=="r9-perf"
         running=true
         local saved={}
-        for _,name in ipairs({"rtx_glass_strength","rtx_glass_map_kind"}) do saved[name]=GetConVar(name):GetString() end
+        for _,name in ipairs({"rtx_glass_strength","rtx_glass_windows"}) do saved[name]=GetConVar(name):GetString() end
         local owned={}
         local duration=mode=="r9-latency" and 26 or mode=="r9-velocity" and 20 or mode=="r9-water" and 7 or mode=="r9-perf" and 29 or 25
         local function later(t,fn)timer.Simple(t,function()if running then fn()end end)end
@@ -194,7 +194,7 @@ end)
 hook.Add("CalcView","nlglass_qa_r9",function()if camera then return {origin=camera[1],angles=camera[2],fov=70}end end)
 net.Receive(NET,function()
     local kind,at,dir=net.ReadString(),net.ReadVector(),net.ReadVector()
-    if not saved then saved={};for _,name in ipairs({"rtx_glass_debris_lifetime","rtx_glass_debris_budget","rtx_glass_debris_collide_with","rtx_glass_debris_interact","rtx_glass_debris_sounds"})do
+    if not saved then saved={};for _,name in ipairs({"rtx_glass_debris_lifetime","rtx_glass_debris_budget","rtx_glass_debris_collide_with","rtx_glass_debris_interact","rtx_glass_sounds"})do
         local c=GetConVar(name);if c then saved[name]=c:GetString()end
     end end
     if kind=="restore" then for name,value in pairs(saved)do RunConsoleCommand(name,value)end;saved=nil;camera=nil;trace=nil;benchmarking=nil;return end

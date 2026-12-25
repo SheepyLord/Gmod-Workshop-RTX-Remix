@@ -71,6 +71,8 @@ local function collision(model)
     return ok and result or nil
 end
 
+W.Collision = collision
+
 function W.Begin(budget, gravity)
     if W.state ~= "new" then return end
     W.state = "loading"

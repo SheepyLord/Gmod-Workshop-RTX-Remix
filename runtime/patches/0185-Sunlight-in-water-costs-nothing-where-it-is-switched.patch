@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:58:27 -0700
+Subject: [PATCH] Sunlight in water costs nothing where it is switched off
+
+rtx.gmod.water.lightStrength at 0 still made every light map, only to read an even light from them. Now no map is made that nothing asks for,
+and when nothing asks for any (no net, no light on walls, and no glow in the water with shadows in it) their 75 MiB come back at once, as they
+do with rtx.gmod.water.light switched off. The heights of the waves are only worked out in frames that make a map.
+---
+ src/dxvk/rtx_render/rtx_fork_water.cpp | 56 ++++++++++++++++----------
+ src/dxvk/rtx_render/rtx_fork_water.h   |  5 ++-
+ 2 files changed, 38 insertions(+), 23 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.cpp b/src/dxvk/rtx_render/rtx_fork_water.cpp
+index 0774f6657..0ad2eb0c7 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_water.cpp
+@@ -387,7 +387,7 @@ namespace dxvk {
+     return std::find(m_dueLayers.begin(), m_dueLayers.end(), layer) != m_dueLayers.end();
+   }
+ 
+-  void RtxWater::chooseDueLayers(uint32_t firstLevel, float seconds, bool isFirst) {
++  void RtxWater::chooseDueLayers(uint32_t firstLevel, bool needsLevels, float seconds, bool isFirst) {
+     // Waves that run need a quicker light than the faint wind of calm water.
+     const bool isBusy = m_hasHeights;
+     const float hurry = isBusy ? 1.6f : 1.f;
+@@ -396,7 +396,7 @@ namespace dxvk {
+     for (uint32_t layer = 0; layer < WATER_LIGHT_LAYERS; ++layer) {
+       const bool isThrown = layer >= WATER_LIGHT_LEVELS;
+       m_layerAges[layer] = isFirst ? 1.f : std::min(m_layerAges[layer] + seconds, 1.f);
+-      if (isThrown ? isFirst || !(thrownLight() > 0.f) : !m_isInView || layer < firstLevel) {
++      if (isThrown ? isFirst || !(thrownLight() > 0.f) : !needsLevels || !m_isInView || layer < firstLevel) {
+         continue;
+       }
+       // The frame that comes nearest to the time of a map makes it.
+@@ -416,7 +416,7 @@ namespace dxvk {
+     std::sort(m_dueLayers.begin(), m_dueLayers.end());
+     // A map that is still empty, or too fine for any pixel, lies nowhere. The next one is read instead.
+     for (uint32_t layer = 0; layer < WATER_LIGHT_LAYERS; ++layer) {
+-      if ((isFirst && !isLayerDue(layer)) || layer < firstLevel) {
++      if ((isFirst && !isLayerDue(layer)) || layer < firstLevel || (!needsLevels && layer < WATER_LIGHT_LEVELS)) {
+         const float width = widthOfLayer(layer);
+         m_lightMaps[layer] = Vector4(1e9f, 1e9f, 1.f / width, width / float(m_mapSize));
+         m_layerAges[layer] = 1.f;
+@@ -630,7 +630,10 @@ namespace dxvk {
+     const float pixel = viewDistance * 2.f * tanHalfHeight / float(std::max(ctx.getResourceManager().getDownscaleDimensions().height, 1u));
+     const float finestTexel = kFinestMapWidth / float(mapSize);
+     const uint32_t firstLevel = uint32_t(std::clamp(std::floor(std::log2(std::max(0.5f * pixel / finestTexel, 1.f))), 0.f, float(WATER_LIGHT_LEVELS - 1)));
+-    chooseDueLayers(m_isEyeUnderWater ? 0 : firstLevel, seconds, isFirst);
++    // Without the net the maps only tell where shadows lie in the light that the water itself throws aside.
++    const bool needsLevels = lightStrength() > 0.f || args.scatteringLoss > 0.f;
++    m_needsMaps = needsLevels || thrownLight() > 0.f;
++    chooseDueLayers(m_isEyeUnderWater ? 0 : firstLevel, needsLevels, seconds, isFirst);
+     placeLightMaps(ctx, surfaceHeight);
+ 
+     args.sunDirection = m_sunDirection;
+@@ -709,6 +712,23 @@ namespace dxvk {
+                          (foam() ? WATER_SURFACE_DETAIL_WHITE : 0);
+   }
+ 
++  void RtxWater::releaseLight() {
++    m_heights.reset();
++    m_heightCoefficients.reset();
++    m_fineHeights.reset();
++    m_fineCoefficients.reset();
++    m_fineTilesBuffer = nullptr;
++    m_fineHeightsBuffer = nullptr;
++    m_waveTilesBuffer = nullptr;
++    m_waveHeightsBuffer = nullptr;
++    m_depths.reset();
++    m_landings.reset();
++    m_counters.reset();
++    m_light.reset();
++    m_hasHeights = false;
++    m_hasFineHeights = false;
++  }
++
+   void RtxWater::releaseResources() {
+     m_wind = {};
+     m_foam[0].reset();
+@@ -722,20 +742,7 @@ namespace dxvk {
+     m_cover.reset();
+     m_coverOriginX = INT32_MAX;
+     m_tilesBuffer = nullptr;
+-    m_waveTilesBuffer = nullptr;
+-    m_waveHeightsBuffer = nullptr;
+-    m_heights.reset();
+-    m_heightCoefficients.reset();
+-    m_fineHeights.reset();
+-    m_fineCoefficients.reset();
+-    m_fineTilesBuffer = nullptr;
+-    m_fineHeightsBuffer = nullptr;
+-    m_depths.reset();
+-    m_landings.reset();
+-    m_counters.reset();
+-    m_light.reset();
+-    m_hasHeights = false;
+-    m_hasFineHeights = false;
++    releaseLight();
+   }
+ 
+   void RtxWater::createLightResources(RtxContext& ctx) {
+@@ -976,7 +983,11 @@ namespace dxvk {
+     updateDrops(ctx);
+     updateCover(ctx);
+ 
+-    if (!m_lightActive) {
++    if (!m_lightActive || !m_needsMaps) {
++      // At night the maps wait for the sun. Where nothing asks for them they give their memory back.
++      if (m_light.isValid() && (!light() || m_lightActive)) {
++        releaseLight();
++      }
+       water_surface::noteFrame(true, 0);
+       return;
+     }
+@@ -984,6 +995,10 @@ namespace dxvk {
+     if (!m_light.isValid() || m_light.image->info().extent.width != m_mapSize) {
+       createLightResources(ctx);
+     }
++    // The heights only count for the maps that this frame makes.
++    if (m_dueLayers.empty()) {
++      return;
++    }
+     m_hasHeights = updateHeights(ctx);
+     updateLight(ctx, hasWind);
+   }
+@@ -1001,9 +1016,6 @@ namespace dxvk {
+       receiverArgs.layers |= m_dueLayers[i] << (WATER_LIGHT_LAYER_BITS * i);
+     }
+     const uint32_t layers = uint32_t(m_dueLayers.size());
+-    if (layers == 0) {
+-      return;
+-    }
+     ctx.pushConstants(0, sizeof(receiverArgs), &receiverArgs);
+     ctx.dispatch(m_mapSize / WATER_LIGHT_DEPTH_RATIO / 8, m_mapSize / WATER_LIGHT_DEPTH_RATIO / 8, layers);
+ 
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.h b/src/dxvk/rtx_render/rtx_fork_water.h
+index cd2744804..58ae4dbaa 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.h
++++ b/src/dxvk/rtx_render/rtx_fork_water.h
+@@ -142,7 +142,7 @@ namespace dxvk {
+     void fillSurfaceDetail(RtxContext& ctx, WaterArgs& args, const std::vector<water_surface::Drop>& newDrops, float seconds);
+     // Whether a light map is made again in this frame.
+     bool isLayerDue(uint32_t layer) const;
+-    void chooseDueLayers(uint32_t firstLevel, float seconds, bool isFirst);
++    void chooseDueLayers(uint32_t firstLevel, bool needsLevels, float seconds, bool isFirst);
+     void placeLightMap(uint32_t layer, const Vector2& center);
+     uint32_t chooseMapSize(RtxContext& ctx) const;
+     void placeLightMaps(RtxContext& ctx, float surfaceHeight);
+@@ -154,12 +154,15 @@ namespace dxvk {
+     void updateDrops(RtxContext& ctx);
+     void updateCover(RtxContext& ctx);
+     void uploadWindow(RtxContext& ctx);
++    void releaseLight();
+     void releaseResources();
+ 
+     WaterArgs m_args = {};
+     uint32_t m_preparedFrame = UINT32_MAX;
+     uint32_t m_dispatchedFrame = UINT32_MAX;
+     bool m_lightActive = false;
++    // Something that is seen this frame is made from the light maps.
++    bool m_needsMaps = false;
+     uint32_t m_idleFrames = 0;
+ 
+     std::shared_ptr<const water_surface::Surface> m_surface;
+-- 
+2.56.0.windows.1
+

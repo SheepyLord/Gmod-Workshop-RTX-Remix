@@ -46,6 +46,32 @@ i18n.PreparePanel(panel)
 i18n.PreparePanel(panel)
 assert(panel:NumSlider("A long translated label", "example", 0, 1) == "slider")
 assert(#panel.labels == 1, "long labels are shown once without changing control values")
+-- A slider's box says a number as the slider does, and a long label belongs to its control.
+local shown
+local real = {Help = function(_, text) return {words = text} end, NumSlider = function(_, text, name, minimum, maximum, decimals) assert(maximum == 3 and minimum == 0 and name == "example") return {TextArea = {SetValue = function(_, v) shown = v end}} end}
+i18n.PreparePanel(real)
+local slider = real:NumSlider("A long translated label", "example", 0, 3, 2)
+assert(slider.NativeLoaderLabel.words == "A long translated label", "the words above a control are known to it")
+slider.TextArea:SetValue("0.500000") assert(shown == "0.50", "two decimals: " .. tostring(shown)) slider.TextArea:SetValue("12") assert(shown == "12.00") slider.TextArea:SetValue("") assert(shown == "", "what is no number stays")
+real:NumSlider("Short", "example", 0, 3, 0).TextArea:SetValue("100.000000") assert(shown == "100", "none: " .. tostring(shown))
+-- A group is a form in the page: put into it, it is prepared like the page itself; any other item is only passed on.
+local items = {}
+local outer = {AddItem = function(_, item, right) items[#items + 1] = item return right end, Help = function(_, text) return {words = text} end, NumSlider = function() return {} end}
+i18n.PreparePanel(outer)
+local inner = {Help = function(_, text) return {words = text} end, ComboBox = function() return {} end, CheckBox = function() return {} end, NumSlider = function(_, text) return {text = text} end}
+assert(outer:AddItem(inner, "kept") == "kept" and items[1] == inner, "it goes where it should")
+local groupSlider = inner:NumSlider("A long translated label", "example", 0, 1, 0) assert(groupSlider.text == "" and groupSlider.NativeLoaderLabel.words == "A long translated label", "a group's rows are the page's")
+local plain = {} outer:AddItem(plain) assert(items[2] == plain and next(plain) == nil, "nothing is done to what is no form") assert(outer:AddItem(nil) == nil, "nor to nothing")
+-- A name with a text field or a key beside it gets the row of a choice, a list with columns its own; a choice's pair is ComboBox's.
+do
+    local asked, before = {}, include
+    local rows = {Slider = function(c) return c end, Button = function(c) return c end,
+        Choice = function(control, name) asked[#asked + 1] = "pair" assert(control.field and name.ClassName == "DLabel") end, List = function() asked[#asked + 1] = "list" end}
+    include = function(path) return path == "nativeloader/panel_rows.lua" and rows or before(path) end
+    local page = {AddItem = function() end} i18n.PreparePanel(page) include = before
+    page:AddItem({ClassName = "DLabel"}, {field = true}) page:AddItem({ClassName = "DLabel"}, {Choices = {}}) page:AddItem({ClassName = "DButton"}, {field = true})
+    page:AddItem({ClassName = "DLabel"}) page:AddItem({GetDataHeight = function() return 17 end}) assert(table.concat(asked, " ") == "pair list", table.concat(asked, " "))
+end
 
 local sent, receive, displayed = {}, nil, nil
 AddCSLuaFile = function() end

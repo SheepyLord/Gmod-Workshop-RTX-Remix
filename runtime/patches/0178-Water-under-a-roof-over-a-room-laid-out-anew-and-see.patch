@@ -1,0 +1,620 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:43:52 -0700
+Subject: [PATCH] Water under a roof, over a room, laid out anew, and seen for
+ the first time
+
+Repairs after a review of the parts before:
+
+- A pool under a roof had a glowing rim by day and beams along its walls: a
+  place without water counted as sunlit. It takes the answer of the water beside
+  it now, in the light maps and in the map of the open sky.
+- A dry room under any water was full of the diver's light and lost the game's
+  fog. The medium that the application sets for the camera decides now.
+- The game stopped for the compile of the direct light's shader when water first
+  came into view. Both versions are prepared before the first picture.
+- Water that is laid out anew starts without the waves, foam and drops of the
+  old one, whose rings of light stood still on the ground.
+
+Waves and foam no longer throw their light a second time 2048 units away. Of two
+waters over each other the nearer one counts after a climb as well. Without the
+Enhanced sky and without a sun the water has no light, so it stays clear and the
+game's fog stays. Ground over hidden water is dry. Water in the air no longer
+gives the lake its color. The light in the water stays below the limit of half
+floats, and water without a ground keeps its mirror image behind glass.
+---
+ docs/Water.md                                 | 16 +++++---
+ docs/fork-touchpoints.md                      |  3 +-
+ src/dxvk/rtx_render/rtx_fork_water.cpp        | 39 +++++++++++++------
+ src/dxvk/rtx_render/rtx_fork_water.h          |  4 ++
+ .../rtx_render/rtx_fork_water_surface.cpp     | 13 +++++++
+ src/dxvk/rtx_render/rtx_fork_water_surface.h  |  2 +
+ src/dxvk/rtx_render/rtx_instance_manager.cpp  |  4 +-
+ .../rtx_pathtracer_integrate_direct.cpp       |  4 ++
+ .../rtx/algorithm/geometry_resolver.slangh    |  7 ++--
+ .../rtx/pass/gbuffer/gbuffer_bindings.slangh  |  2 +-
+ .../rtx/pass/water/water_cover.comp.slang     | 32 +++++++++++----
+ .../rtx/pass/water/water_light.comp.slang     | 12 +++++-
+ .../rtx/pass/water/water_receivers.comp.slang | 25 +++++++++---
+ .../rtx/pass/water/water_scatter.comp.slang   | 17 +++++---
+ .../shaders/rtx/pass/water/water_shore.slangh | 17 +++++++-
+ tests/rtx/unit/test_water_surface.cpp         | 21 ++++++++++
+ 16 files changed, 174 insertions(+), 44 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index 9edd1839b..b9a12f6b6 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -13,7 +13,7 @@ other; only the generator of wind waves is shared.
+ 
+ | Function | When | What |
+ |---|---|---|
+-| `rtxwater_SetSurface` | once a map | the water at rest: tiles of 64 x 64 units, each with a height and, where it is not all water, a mask of its 16 x 16 nodes |
++| `rtxwater_SetSurface` | when the water is laid out | what was on the water before goes. The water at rest: tiles of 64 x 64 units, each with a height and, where it is not all water, a mask of its 16 x 16 nodes |
+ | `rtxwater_SetWaves` | when the waves change | for each tile with waves the drawn height at every node, new foam, and how fast the water runs |
+ | `rtxwater_AddFoam` | at a splash | a disc or a ring of foam |
+ | `rtxwater_AddDrops` | when drops land | place, size and speed |
+@@ -63,8 +63,9 @@ to none.
+ 
+ While the camera is in the water it throws aside at least `rtx.gmod.water.underwaterScattering`, so that the distance dissolves, and the
+ fog that games turn on under water, one flat color by distance over the finished picture, stays out (`RtxWater::replacesFog`). The camera
+-counts as in the water by its place; the light under water trusts the medium that the application sets with
+-`remixapi_SetCameraMediumMaterial`.
++counts as in the water where it lies lower than the water and the application has set a medium for it with
++`remixapi_SetCameraMediumMaterial`: a cellar under a pool stays dry. Only the sun and the Enhanced sky light the water. Without either it
++stays clear, and the game's fog stays in the picture.
+ 
+ ## On the surface
+ 
+@@ -77,7 +78,8 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+   ground below, and from below the light shines through it.
+ - **Rings.** Every drop leaves a ring, worked out for each pixel, for a second. Rain rings everywhere under the open sky.
+ - **Wind** (`rtx.gmod.water.wind`, off) lays wind waves on the mesh. The light under water then follows the same waves.
+-- **The wet edge** (`rtx.gmod.water.shoreReach`) darkens and smooths what does not move just above the water.
++- **The wet edge** (`rtx.gmod.water.shoreReach`) darkens and smooths what does not move just above the water, within two steps of water that
++  has air over it: maps often let their water run on under the ground.
+ 
+ ## What is seen through the surface
+ 
+@@ -92,8 +94,9 @@ second and the widest 8 times over calm water, more often while waves run. Maps
+ out, and so are all that no water in the picture reads. `rtx.gmod.water.lightResolution` is the main dial: by itself 512 texels, and 1024
+ where 1920 x 1080 pixels or more are traced.
+ 
+-Half a minute without water in reach has the shaders compiled without the water's code (`WaterArgs::enableWater`; both versions are kept),
+-and ten seconds give the memory back: about 75 MiB with maps of 1024 texels and 30 MiB with 512.
++Half a minute without water in reach has the shaders compiled without the water's code (`WaterArgs::enableWater`; both versions are kept).
++That is for NVIDIA cards, which compile options in; others run the general shaders, whose first pass has 6 % more code for the water. Ten
++seconds without water in reach give the memory back: about 75 MiB with maps of 1024 texels and 30 MiB with 512.
+ 
+ ## Limits
+ 
+@@ -102,3 +105,4 @@ and ten seconds give the memory back: about 75 MiB with maps of 1024 texels and
+ - Reflections and indirect light see the ground without the net.
+ - Whether a surface lies under water is known from the way of the camera ray, not from its height: foam in the trough of a wave, or a dry
+   room beside a lake, is lit as before.
++- The game's waves reach the light within some 900 units of the camera. Farther away the ground has the wind's net only.
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 46d4d6040..9dc29de91 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4995,7 +4995,8 @@ Without a call of the exports nothing runs (`rtx.gmod.water.light` and the optio
+ ### Upstream files touched
+ 
+ - **`src/dxvk/shaders/rtx/pass/integrate/integrate_direct.slang`** — two variants with `WATER_LIGHT`; `integrate_direct_bindings.slangh`,
+-  `integrate_direct_binding_indices.h` — their inputs; **`src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp/.h`** chooses them.
++  `integrate_direct_binding_indices.h` — their inputs; **`src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp/.h`** chooses them and
++  prepares both before the first picture.
+ - **`src/dxvk/shaders/rtx/algorithm/integrator_direct.slangh`** — **inline** in `integrateDirectPath`: bends the light sample and scales the
+   result, and adds the light that the water throws up; in `sampleAndStoreIndirectRayPathSample`: indirect paths start in the medium
+   (`rtx.gmod.water.indirectLight`). **`src/dxvk/shaders/rtx/pass/integrate/integrate_direct.slangh`** — **inline**: keeps the surface's own
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.cpp b/src/dxvk/rtx_render/rtx_fork_water.cpp
+index f598f8767..0774f6657 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_water.cpp
+@@ -524,9 +524,19 @@ namespace dxvk {
+     const int32_t eyeTileX = tileOf(m_eye.x);
+     const int32_t eyeTileY = tileOf(m_eye.y);
+     constexpr int32_t half = WATER_TILE_WINDOW / 2;
++    if (surface != m_surface) {
++      // What lies on the old water goes with it.
++      m_foamLeft = 0.f;
++      m_foam[0].reset();
++      m_foam[1].reset();
++      m_drops.clear();
++    }
++    // Of waters over each other the window holds the ones that are nearest to the camera's height.
+     if (surface != m_surface || std::abs(eyeTileX - m_window.originX - half) > kWindowSlack ||
+-        std::abs(eyeTileY - m_window.originY - half) > kWindowSlack) {
++        std::abs(eyeTileY - m_window.originY - half) > kWindowSlack ||
++        (surface->hasStackedTiles && std::abs(m_eye.z - m_windowHeight) > float(WATER_TILE_SIZE))) {
+       m_surface = surface;
++      m_windowHeight = m_eye.z;
+       water_surface::buildWindow(*surface, eyeTileX - half, eyeTileY - half, m_eye.z, m_window);
+       m_windowChanged = true;
+     }
+@@ -584,7 +594,9 @@ namespace dxvk {
+     args.absorption = m_absorption;
+     // The camera sees much more water from inside than through the surface.
+     float eyeWater = 0.f;
+-    m_isEyeUnderWater = m_window.find(eyeTileX, eyeTileY, eyeWater) != water_surface::kNoWater && m_eye.z < eyeWater;
++    // A cellar under a pool lies lower than the water as well, so the medium that the application set for the camera has the last word.
++    m_isEyeUnderWater = m_window.find(eyeTileX, eyeTileY, eyeWater) != water_surface::kNoWater && m_eye.z < eyeWater &&
++      ctx.getSceneManager().getStartInMediumMaterialIndex() != SURFACE_INDEX_INVALID;
+     m_isInView |= m_isEyeUnderWater;
+     const float perMeter = m_isEyeUnderWater ? std::max(scattering(), underwaterScattering()) : scattering();
+     const float cloudiness = m_isEyeUnderWater ? std::sqrt(m_cloudiness) : m_cloudiness;
+@@ -598,7 +610,15 @@ namespace dxvk {
+     args.shoreReach = std::max(shoreReach(), 0.f);
+     fillSurfaceDetail(ctx, args, newDrops, seconds);
+ 
+-    if (!light() || !findSun(ctx)) {
++    const bool hasSun = findSun(ctx);
++    // Only the Enhanced sky lights the water beside the sun. Without either, the water would swallow what lies behind and put nothing
++    // in its place, so it stays clear, and the application's fog stays in the picture.
++    m_hasOwnLight = (light() && hasSun) || RtxOptions::skyMode() == SkyMode::Enhanced;
++    if (!m_hasOwnLight) {
++      args.scattering = Vector3(0.f);
++      args.scatteringLoss = 0.f;
++    }
++    if (!light() || !hasSun) {
+       return;
+     }
+     // Each map is made as often as it needs. At first the maps for the eye's water come at once, and the light on the walls follows.
+@@ -1175,15 +1195,9 @@ namespace dxvk {
+   }
+ 
+   void RtxWater::updateCover(RtxContext& ctx) {
+-    if (!(m_args.rain > 0.f) && !(m_args.scatteringLoss > 0.f)) {
+-      m_cover.reset();
+-      m_coverOriginX = INT32_MAX;
+-      return;
+-    }
+-
+     if (!m_cover.isValid()) {
+       Rc<DxvkContext> context(&ctx);
+-      m_cover = Resources::createImageResource(context, "Water Rain Cover", { WATER_COVER_SIZE, WATER_COVER_SIZE, 1 }, VK_FORMAT_R8G8_UNORM);
++      m_cover = Resources::createImageResource(context, "Water Cover", { WATER_COVER_SIZE, WATER_COVER_SIZE, 1 }, VK_FORMAT_R8G8B8A8_UNORM);
+     }
+ 
+     WaterCoverArgs args = {};
+@@ -1206,7 +1220,7 @@ namespace dxvk {
+   }
+ 
+   bool RtxWater::replacesFog() const {
+-    return m_isEyeUnderWater;
++    return m_isEyeUnderWater && m_hasOwnLight;
+   }
+ 
+   void RtxWater::dispatchScattering(RtxContext& ctx, const Resources::RaytracingOutput& rtOutput) {
+@@ -1250,7 +1264,8 @@ namespace dxvk {
+     ctx.bindResourceView(foamSlot, isShown && m_foam[m_latestFoam].isValid() ? m_foam[m_latestFoam].view : nullptr, nullptr);
+     ctx.bindResourceSampler(foamSlot, trilinear);
+     ctx.bindResourceBuffer(dropsSlot, isShown && m_dropsBuffer != nullptr ? DxvkBufferSlice(m_dropsBuffer) : DxvkBufferSlice());
+-    ctx.bindResourceView(coverSlot, isShown && m_cover.isValid() ? m_cover.view : nullptr, nullptr);
++    // The wet edge asks for the cover over calm water as well.
++    ctx.bindResourceView(coverSlot, m_isNear && m_cover.isValid() ? m_cover.view : nullptr, nullptr);
+     ctx.bindResourceSampler(coverSlot, trilinear);
+     ctx.bindResourceBuffer(tilesSlot, m_isNear && m_tilesBuffer != nullptr ? DxvkBufferSlice(m_tilesBuffer) : DxvkBufferSlice());
+   }
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.h b/src/dxvk/rtx_render/rtx_fork_water.h
+index 7b9061aae..cd2744804 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.h
++++ b/src/dxvk/rtx_render/rtx_fork_water.h
+@@ -205,7 +205,11 @@ namespace dxvk {
+     bool m_isNear = false;
+     bool m_isEyeUnderWater = false;
+     bool m_isInView = false;
++    // Whether the sun or the sky lights the water itself.
++    bool m_hasOwnLight = false;
+     float m_secondsAway = 0.0f;
++    // Height of the camera that the window was made for.
++    float m_windowHeight = 0.0f;
+     bool m_usesSwell = false;
+     bool m_usesWind = false;
+     Resources::Resource m_foam[2];
+diff --git a/src/dxvk/rtx_render/rtx_fork_water_surface.cpp b/src/dxvk/rtx_render/rtx_fork_water_surface.cpp
+index c9176eff0..e10e593f4 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water_surface.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_water_surface.cpp
+@@ -96,6 +96,14 @@ namespace dxvk {
+         return waves;
+       }
+ 
++      // Waves, foam and drops belong to the water they were sent for. The caller holds the lock.
++      void forgetOnSurface() {
++        g_waves = nullptr;
++        g_foam.clear();
++        g_foamIndex.clear();
++        g_landedDrops.clear();
++      }
++
+       int setSurface(const rtxwater_Surface* info) {
+         if (info == nullptr || info->structSize < sizeof(rtxwater_Surface)) {
+           return refuse(RTXWATER_E_ARGUMENT);
+@@ -107,6 +115,7 @@ namespace dxvk {
+         if (info->tileCount == 0) {
+           std::lock_guard lock(g_mutex);
+           g_surface = nullptr;
++          forgetOnSurface();
+           return RTXWATER_OK;
+         }
+         if (info->tiles == nullptr || info->planes == nullptr || (info->maskCount > 0 && info->masks == nullptr)) {
+@@ -133,9 +142,13 @@ namespace dxvk {
+         std::sort(surface->tiles.begin(), surface->tiles.end(), [](const Surface::Tile& a, const Surface::Tile& b) {
+           return a.gy != b.gy ? a.gy < b.gy : a.gx < b.gx;
+         });
++        surface->hasStackedTiles = std::adjacent_find(surface->tiles.begin(), surface->tiles.end(), [](const Surface::Tile& a, const Surface::Tile& b) {
++          return a.gy == b.gy && a.gx == b.gx;
++        }) != surface->tiles.end();
+ 
+         std::lock_guard lock(g_mutex);
+         g_surface = std::move(surface);
++        forgetOnSurface();
+         return RTXWATER_OK;
+       }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_fork_water_surface.h b/src/dxvk/rtx_render/rtx_fork_water_surface.h
+index c26b7cfd3..aa9f192de 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water_surface.h
++++ b/src/dxvk/rtx_render/rtx_fork_water_surface.h
+@@ -32,6 +32,8 @@ namespace dxvk {
+       };
+       // By gy, then by gx.
+       std::vector<Tile> tiles;
++      // Whether one tile lies over another.
++      bool hasStackedTiles = false;
+       std::vector<uint32_t> masks;
+     };
+ 
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index 6a88a9f70..af00db86d 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -1318,7 +1318,9 @@ namespace dxvk {
+         currentInstance.surface.alphaState = alphaState;
+         currentInstance.surface.isAnimatedWater = currentInstance.testCategoryFlags(InstanceCategories::AnimatedWater);
+         // NV-DXVK start: the light under water takes its color from the surface's material (rtx_fork_water.h)
+-        if (currentInstance.surface.isAnimatedWater && materialData->getType() == MaterialDataType::Translucent) {
++        // Water in the air has a material of its own, and its vertices know where they were.
++        if (currentInstance.surface.isAnimatedWater && materialData->getType() == MaterialDataType::Translucent &&
++            drawCall.getGeometryData().previousPositionOffset == 0) {
+           m_device->getCommon()->metaWater().noteMaterial(materialData->getTranslucentMaterialData());
+         }
+         // NV-DXVK end
+diff --git a/src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp b/src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp
+index 5c547843e..cd3b52e20 100644
+--- a/src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp
++++ b/src/dxvk/rtx_render/rtx_pathtracer_integrate_direct.cpp
+@@ -133,12 +133,16 @@ namespace dxvk {
+       const bool ommEnabled = RtxOptions::getEnableOpacityMicromap();
+ 
+       switch (RtxOptions::renderPassIntegrateDirectRaytraceMode()) {
++      // NV-DXVK start: water may come into view at any time (rtx_fork_water.h)
+       case RaytraceMode::RayQuery:
+         getComputeShader(false);
++        getComputeShader(true);
+         break;
+       case RaytraceMode::RayQueryRayGen:
+         pipelineManager.registerRaytracingShaders(getPipelineShaders(true, ommEnabled, false));
++        pipelineManager.registerRaytracingShaders(getPipelineShaders(true, ommEnabled, true));
+         break;
++      // NV-DXVK end
+       default:
+         assert(false && "Invalid renderPassIntegrateDirectRaytraceMode in DxvkPathtracerIntegrateDirect::prewarmShaders");
+         break;
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index e84940015..9535d383b 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -3538,17 +3538,18 @@ void geometryPSRResolverVertex(
+   const bool hasMirroredSky = cb.waterArgs.enableWater && geometryPSRResolverState.mirroredSkyAttenuation != 0;
+   if (!GBUFFER_FEATURE_LEAN && (!hasHit || hasMirroredSky))
+   {
++    // Of a path that meets nothing under the water, little is left but the mirror image, so one direction serves for both.
+     Ray skyRay = ray;
+-    if (hasHit)
++    if (hasMirroredSky)
+     {
+       skyRay.direction = snorm2x16ToSphereDirection(geometryPSRResolverState.mirroredSkyDirection);
+     }
+     skyRadiance = geometryPSRResolverSky(skyRay, geometryPSRResolverState.pixelCoordinate);
+-    if (hasHit)
++    if (hasMirroredSky)
+     {
+       geometryPSRResolverState.radiance += skyRadiance * r11g11b10ToColor(geometryPSRResolverState.mirroredSkyAttenuation);
+     }
+-    else
++    if (!hasHit)
+     {
+       // skyRadiance also feeds the SHaRC update below, which upstream's version of this branch leaves at zero.
+       emissiveRadiance += skyRadiance * radianceAttenuation;
+diff --git a/src/dxvk/shaders/rtx/pass/gbuffer/gbuffer_bindings.slangh b/src/dxvk/shaders/rtx/pass/gbuffer/gbuffer_bindings.slangh
+index a2a51fe85..b56d5c9a5 100644
+--- a/src/dxvk/shaders/rtx/pass/gbuffer/gbuffer_bindings.slangh
++++ b/src/dxvk/shaders/rtx/pass/gbuffer/gbuffer_bindings.slangh
+@@ -71,7 +71,7 @@ layout(binding = GBUFFER_BINDING_WATER_DROPS)
+ StructuredBuffer<float4> WaterDrops;
+ 
+ layout(binding = GBUFFER_BINDING_WATER_COVER)
+-Sampler2D<float2> WaterCover;
++Sampler2D<float4> WaterCover;
+ 
+ layout(binding = GBUFFER_BINDING_WATER_TILES)
+ StructuredBuffer<uint> WaterTiles;
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+index 05571f0c4..431a27fb0 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+@@ -20,22 +20,26 @@ ConstantBuffer<RaytraceArgs> cb;
+ layout(binding = WATER_LIGHT_BINDING_TILES)
+ StructuredBuffer<uint> WaterTiles;
+ 
+-// Whether the sky is open straight up (x), and the share of the sky that is seen (y).
+-layout(binding = WATER_LIGHT_BINDING_COVER_OUTPUT, rg8)
+-RWTexture2D<unorm float2> CoverOutput;
++// Whether the sky is open straight up (x), the share of the sky that is seen (y), and whether there is air over the water, for water
++// brushes often run on under the ground (z).
++layout(binding = WATER_LIGHT_BINDING_COVER_OUTPUT, rgba8)
++RWTexture2D<unorm float4> CoverOutput;
++
++// Ground closer than this over the water hides it.
++static const float kLeastAir = 10.0f;
+ 
+ layout(push_constant)
+ ConstantBuffer<WaterCoverArgs> push;
+ 
+ #include "rtx/pass/water/water_surface_tiles.slangh"
+ 
+-float traceSky(vec3 origin, vec3 direction)
++float traceSky(vec3 origin, vec3 direction, float distance = 65536.0f)
+ {
+   RayDesc ray;
+   ray.Origin = origin;
+   ray.Direction = direction;
+   ray.TMin = 0.0f;
+-  ray.TMax = 65536.0f;
++  ray.TMax = distance;
+ 
+   RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+   query.TraceRayInline(topLevelAS, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, OBJECT_MASK_OPAQUE, ray);
+@@ -49,11 +53,22 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+ {
+   const int2 offset = int2(dispatchId) + int2(0, push.firstRow);
+   const int2 square = int2(push.originX, push.originY) + offset;
+-  const vec2 position = (vec2(square) + 0.5f) * float(WATER_COVER_SQUARE);
++  const vec2 middle = (vec2(square) + 0.5f) * float(WATER_COVER_SQUARE);
+ 
+-  float2 open = float2(1.0f);
++  // The edge of the water is read between a square with water and one without. That one takes the answer of the water beside it, or
++  // the sky would shine along the walls of an indoor pool.
++  vec2 position = middle;
+   float height;
+-  if (waterLoadPlane(position, height))
++  bool hasWater = waterLoadPlane(position, height);
++  for (int i = 0; !hasWater && i < 9; ++i)
++  {
++    position = middle + vec2(i % 3 - 1, i / 3 - 1) * float(WATER_COVER_SQUARE);
++    hasWater = waterLoadPlane(position, height);
++  }
++
++  // The torus is read for places beyond it as well, so a square far from any water counts as open.
++  float4 open = float4(1.0f, 1.0f, 0.0f, 0.0f);
++  if (hasWater)
+   {
+     const vec3 origin = vec3(position, height + 1.0f);
+     open.x = traceSky(origin, vec3(0.0f, 0.0f, 1.0f));
+@@ -67,6 +82,7 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+       sum += traceSky(origin, vec3(0.75f * cos(angle), 0.75f * sin(angle), 0.6614378f));
+     }
+     open.y = 0.3f * open.x + 0.175f * sum;
++    open.z = open.x > 0.0f ? 1.0f : traceSky(origin, vec3(0.0f, 0.0f, 1.0f), kLeastAir);
+   }
+ 
+   CoverOutput[square & (WATER_COVER_SIZE - 1)] = open;
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
+index d2c1fd44a..822ece716 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_light.comp.slang
+@@ -57,12 +57,22 @@ ConstantBuffer<WaterLightPassArgs> push;
+ #include "rtx/pass/water/water_spline.slangh"
+ #include "rtx/pass/water/water_surface_tiles.slangh"
+ 
++// Returns 1 where the waves and the foam around the camera are known, and 0 where the torus that holds them repeats.
++float evalPresence(vec2 position)
++{
++  const float halfWidth = 0.5f * float(WATER_HEIGHTS_SIZE) * float(WATER_TILE_SIZE) / float(WATER_TILE_NODES);
++  const vec2 fromMiddle = abs(position - push.fineCenter);
++  return saturate((halfWidth - 1.25f * float(WATER_TILE_SIZE) - max(fromMiddle.x, fromMiddle.y)) / float(WATER_TILE_SIZE));
++}
++
+ // Returns the height of the application's waves (x) and their slopes (yz).
+ vec3 evalWaves(vec2 position)
+ {
+   const float nodesPerUnit = float(WATER_TILE_NODES) / float(WATER_TILE_SIZE);
+   vec3 waves = waterEvalSpline(Heights, position * nodesPerUnit, WATER_HEIGHTS_SIZE);
+   waves.yz *= nodesPerUnit;
++  // The maps reach farther than the torus of heights, which repeats there.
++  waves *= evalPresence(position);
+ 
+   // The fine heights only hold what they add. Their torus is smaller, so that they end before it repeats.
+   if (push.hasHeights > 1)
+@@ -148,7 +158,7 @@ void land(uint3 texel, uint slice)
+   if (cb.waterArgs.hasFoam)
+   {
+     const ivec2 node = ivec2(floor(position * (float(WATER_TILE_NODES) / float(WATER_TILE_SIZE)) + 0.5f));
+-    energy *= 1.0f - 0.5f * saturate(Foam.Load(int3(node & (WATER_FOAM_SIZE - 1), 0)).x / WATER_FOAM_MOST);
++    energy *= 1.0f - 0.5f * evalPresence(position) * saturate(Foam.Load(int3(node & (WATER_FOAM_SIZE - 1), 0)).x / WATER_FOAM_MOST);
+   }
+ 
+   Landings[uint3(texel.xy, slice)] = float4(offset, min(energy, 4.0f), 0.0f);
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_receivers.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_receivers.comp.slang
+index 6168d16a5..c2ead45d1 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_receivers.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_receivers.comp.slang
+@@ -42,16 +42,30 @@ void main(uint3 dispatchId : SV_DispatchThreadID)
+   const uint layer = (push.layers >> (WATER_LIGHT_LAYER_BITS * dispatchId.z)) & WATER_LIGHT_LAYER_MASK;
+   const uint3 texel = uint3(dispatchId.xy, layer);
+   const vec4 map = cb.waterArgs.lightMaps[layer];
+-  const vec2 position = map.xy + (vec2(dispatchId.xy) + 0.5f) * (map.w * float(WATER_LIGHT_DEPTH_RATIO));
++  const float texelSize = map.w * float(WATER_LIGHT_DEPTH_RATIO);
++  vec2 position = map.xy + (vec2(dispatchId.xy) + 0.5f) * texelSize;
++  const bool isThrown = layer >= WATER_LIGHT_LEVELS;
+ 
+   float height;
+-  if (!waterLoadPlane(position, height))
++  bool hasWater = waterLoadPlane(position, height);
++  // What lies at the edge of the water reads between the last texel with water and the first one without. That one takes the answer
++  // of the water beside it: if it counted as sunlit, every pool under a roof would have a bright rim, and beams along its walls.
++  const bool isBeside = !hasWater;
++  for (int i = 0; !hasWater && i < 9; ++i)
++  {
++    const vec2 beside = position + vec2(i % 3 - 1, i / 3 - 1) * texelSize;
++    if (waterLoadPlane(beside, height))
++    {
++      position = beside;
++      hasWater = true;
++    }
++  }
++  if (!hasWater)
+   {
+-    DepthsOutput[texel] = float2(0.0f, 1.0f);
++    DepthsOutput[texel] = float2(0.0f);
+     return;
+   }
+ 
+-  const bool isThrown = layer >= WATER_LIGHT_LEVELS;
+   const vec3 sunDirection = cb.waterArgs.sunDirection;
+   const float slant = isThrown ? sunDirection.z : cb.waterArgs.waterSunDirection.z;
+ 
+@@ -98,5 +112,6 @@ void main(uint3 dispatchId : SV_DispatchThreadID)
+     sunlit = shadowQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? 0.0f : 1.0f;
+   }
+ 
+-  DepthsOutput[texel] = float2(distance * slant, sunlit);
++  // Beside the water its light goes straight on, so that no dark rim forms along the shore.
++  DepthsOutput[texel] = float2(isBeside && !isThrown ? 0.0f : distance * slant, sunlit);
+ }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
+index 55a37a16a..a10ecdc17 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
+@@ -23,7 +23,7 @@ Sampler2DArray<float2> Depths;
+ 
+ // See water_cover.comp.slang.
+ layout(binding = WATER_LIGHT_BINDING_COVER)
+-Sampler2D<float2> WaterCover;
++Sampler2D<float4> WaterCover;
+ 
+ // Tile of the longer wind waves, their height in the first channel.
+ layout(binding = WATER_LIGHT_BINDING_WIND_WAVES0)
+@@ -84,7 +84,8 @@ bool findWaterPath(vec3 eye, vec3 direction, float distance, out WaterPath path)
+   float height;
+   if (eye.z < path.surface)
+   {
+-    if (!waterLoadPlane(eye.xy, height) || eye.z >= height)
++    // A dry room under the water is lower than its surface, too.
++    if (cb.startInMediumMaterialIndex == SURFACE_INDEX_INVALID || !waterLoadPlane(eye.xy, height) || eye.z >= height)
+     {
+       return false;
+     }
+@@ -154,9 +155,14 @@ float evalSunVisibility(vec2 lightSpacePosition, float depth)
+   return 1.0f;
+ }
+ 
+-// Returns the share of the sky that lights the water at a place.
++// Returns the share of the sky that lights the water at a place. The map ends 1024 units from the camera, and repeats there.
+ float evalSkyShare(vec2 position)
+ {
++  const vec2 fromEye = abs(position - cameraGetWorldPosition(cb.camera).xy);
++  if (max(fromEye.x, fromEye.y) > 960.0f)
++  {
++    return 1.0f;
++  }
+   return WaterCover.SampleLevel(position / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f).y;
+ }
+ 
+@@ -258,6 +264,7 @@ void main(uint2 pixelCoordinate : SV_DispatchThreadID)
+     return;
+   }
+ 
+-  SharedRadianceRG[pixelCoordinate] = SharedRadianceRG[pixelCoordinate] + radiance.rg;
+-  SharedRadianceB[pixelCoordinate] = SharedRadianceB[pixelCoordinate] + radiance.b;
++  // Half floats end at 65504.
++  SharedRadianceRG[pixelCoordinate] = min(SharedRadianceRG[pixelCoordinate] + radiance.rg, float2(65504.0f));
++  SharedRadianceB[pixelCoordinate] = min(SharedRadianceB[pixelCoordinate] + radiance.b, 65504.0f);
+ }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+index eb5b0dacc..d5b2e862a 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+@@ -8,6 +8,7 @@
+ 
+ #ifdef WATER_SIM_SAMPLE
+ 
++#include "rtx/concept/camera/camera.slangh"
+ #include "rtx/pass/water/water_foam_lace.slangh"
+ #include "rtx/pass/water/water_surface_tiles.slangh"
+ 
+@@ -32,12 +33,26 @@ float waterEvalShore(vec3 position, vec3 normal)
+     return 0.0f;
+   }
+ 
++  // Water brushes often run on under the ground, which is dry there. A shore has open water within two steps.
++  const vec2 coverUv = position.xy / float(WATER_COVER_SIZE * WATER_COVER_SQUARE);
++  const float2 aside = float2(28.0f / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f);
++  const float air = max(WaterCover.SampleLevel(coverUv, 0.0f).z, max(
++    max(WaterCover.SampleLevel(coverUv + aside.xy, 0.0f).z, WaterCover.SampleLevel(coverUv - aside.xy, 0.0f).z),
++    max(WaterCover.SampleLevel(coverUv + aside.yx, 0.0f).z, WaterCover.SampleLevel(coverUv - aside.yx, 0.0f).z)));
++  // The map ends 1024 units from the camera, and repeats there.
++  const vec2 fromEye = abs(position.xy - cameraGetWorldPosition(cb.camera).xy);
++  const float isShore = max(fromEye.x, fromEye.y) < 960.0f ? saturate(3.0f * air) : 1.0f;
++  if (isShore < 0.05f)
++  {
++    return 0.0f;
++  }
++
+   // The edge is as uneven as the waves that made it. Under water the look of the ground stays that of the map.
+   const vec2 along = abs(normal.z) > 0.6f ? position.xy : vec2(position.x + position.y, 0.35f * position.z);
+   const float uneven = 0.65f * waterFoamNoise(along / 13.0f) + 0.35f * waterFoamNoise(along / 3.7f + 7.0f);
+   const float line = reach * (0.45f + 1.1f * uneven);
+ 
+-  return (1.0f - smoothstep(0.55f * line, line, above)) * saturate(1.0f + above / 1.5f);
++  return (1.0f - smoothstep(0.55f * line, line, above)) * saturate(1.0f + above / 1.5f) * isShore;
+ }
+ 
+ // Gives a surface the look of water in its pores and in a film on top.
+diff --git a/tests/rtx/unit/test_water_surface.cpp b/tests/rtx/unit/test_water_surface.cpp
+index b1eb5a6e4..302e3bdfe 100644
+--- a/tests/rtx/unit/test_water_surface.cpp
++++ b/tests/rtx/unit/test_water_surface.cpp
+@@ -221,6 +221,27 @@ int main() {
+   }
+   check(takeDrops().size() == 4096, "waiting drops have a limit");
+ 
++  // Water that is laid out anew starts without what was on the old one.
++  const std::vector<float> still(RTXWATER_TILE_NODE_COUNT, 1.f);
++  const std::vector<rtxwater_WaveTile> oneTile = { { 1, -2, -160.f, 0, still.data(), nullptr, nullptr, nullptr } };
++  const auto splash = [&] {
++    const rtxwater_Waves oneWave = describe(oneTile);
++    const rtxwater_Foam near = { 80.f, -100.f, -160.f, 12.f, 0.f, 1.f };
++    const rtxwater_Drop drop = { 80.f, -100.f, -160.f, 0.3f, 300.f };
++    return rtxwater_SetWaves(&oneWave) == RTXWATER_OK && rtxwater_AddFoam(&near, 1) == RTXWATER_OK && rtxwater_AddDrops(&drop, 1) == RTXWATER_OK;
++  };
++  check(splash() && getWaves() != nullptr && !getWaves()->tiles.empty(), "a splash");
++  check(rtxwater_SetSurface(&good) == RTXWATER_OK && getSurface()->hasStackedTiles, "one water over another");
++  check(getWaves() == nullptr && takeFoam().empty() && takeDrops().empty(), "new water is still and clean");
++  check(splash(), "a splash on the new water");
++  rtxwater_Surface none = good;
++  none.tileCount = 0;
++  check(rtxwater_SetSurface(&none) == RTXWATER_OK && getSurface() == nullptr && getWaves() == nullptr && takeFoam().empty() && takeDrops().empty(),
++        "nothing is left of water that goes");
++  const std::vector<rtxwater_SurfaceTile> apart = { tiles[0], tiles[2] };
++  const rtxwater_Surface flat = describe(planes, apart, masks);
++  check(rtxwater_SetSurface(&flat) == RTXWATER_OK && !getSurface()->hasStackedTiles, "no water over another");
++
+   // Senders and a reader at once.
+   waves = describe({});
+   rtxwater_SetWaves(&waves);
+-- 
+2.56.0.windows.1
+

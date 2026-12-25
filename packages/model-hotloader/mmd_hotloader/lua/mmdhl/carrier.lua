@@ -37,7 +37,7 @@ end
 -- manifest behind one, right before the character's first real use, and never one of another asset or model.
 function mmdhl.BriefRig(rig)
  if not istable(rig) or rig.brief then return rig end
- return {brief=true,key=rig.key,asset=rig.asset,model=rig.model,name=rig.name,role=rig.role,version=rig.version,generator=rig.generator,
+ return {brief=true,key=rig.key,asset=rig.asset,model=rig.model,name=rig.name,role=rig.role,version=rig.version,generator=rig.generator,scale=rig.scale,
   materialGma=rig.materialGma,animation=istable(rig.animation) and {profile=rig.animation.profile} or nil}
 end
 function mmdhl.CompleteRig(rig)
@@ -49,7 +49,7 @@ end
 -- cache and nothing else: a row counts only for a rig.json of the same size and time and with the types a brief has;
 -- a missing or damaged file means that each rig.json is read, as before. Both realms of a hosted game add to it, so
 -- it is read again before it is written. Nothing is mounted or spawned from it: that takes the manifest itself.
-local RigIndex,RigIndexVersion='mmd_hotloader/rig_index.json',1
+local RigIndex,RigIndexVersion='mmd_hotloader/rig_index.json',2 -- (2: a brief has its size)
 local briefs,rigIndexRead,rigIndexChanged={},nil,false
 local function optional(v,check) return v==nil or check(v) end
 local function indexStamp() return tostring(file.Size(RigIndex,'DATA'))..':'..tostring(file.Time(RigIndex,'DATA')) end
@@ -60,10 +60,10 @@ local function readRigIndex()
  for _,row in ipairs(data.rows) do
   local b=istable(row) and row[4]
   if istable(b) and hexKey(row[1]) and isnumber(row[2]) and isnumber(row[3]) and not briefs[row[1]] then
-   local rig={brief=true,key=row[1],asset=b.asset,model=b.model,name=b.name,role=b.role,version=b.version,generator=b.generator,
+   local rig={brief=true,key=row[1],asset=b.asset,model=b.model,name=b.name,role=b.role,version=b.version,generator=b.generator,scale=b.scale,
     materialGma=b.materialGma,animation=isstring(b.profile) and {profile=b.profile} or nil}
    if namesItself(rig) and isstring(rig.role) and isnumber(rig.version) and isnumber(rig.generator) and optional(rig.name,isstring) and
-    optional(rig.materialGma,isstring) and optional(b.profile,isstring) then briefs[row[1]]={size=row[2],time=row[3],rig=rig} end
+    optional(rig.scale,isnumber) and optional(rig.materialGma,isstring) and optional(b.profile,isstring) then briefs[row[1]]={size=row[2],time=row[3],rig=rig} end
   end
  end
 end
@@ -75,7 +75,7 @@ function mmdhl.SaveRigIndex()
  for key,kept in pairs(briefs) do
   local r=kept.rig
   if r.key==key and namesItself(r) and (kept.seen or file.Exists(rigPath(key),'DATA')) then
-   rows[#rows+1]={key,kept.size,kept.time,{asset=r.asset,model=r.model,name=r.name,role=r.role,version=r.version,generator=r.generator,
+   rows[#rows+1]={key,kept.size,kept.time,{asset=r.asset,model=r.model,name=r.name,role=r.role,version=r.version,generator=r.generator,scale=r.scale,
     materialGma=r.materialGma,profile=r.animation and r.animation.profile}}
   end
  end
@@ -175,7 +175,9 @@ function mmdhl.IsMMD(ent)
  local class=ent:GetClass()
  -- Hands/viewmodels already contain native studio geometry. Attaching a full
  -- PMX instance to their viewmodel-space skeleton creates a second body.
- if class=='gmod_hands' or class=='viewmodel' or ent.MMDHLHands then return false end
+ -- A bone follower is the hidden physics of an animated model, 18 of them for a
+ -- prop_dynamic that wears a character, and bears its model's name.
+ if class=='gmod_hands' or class=='viewmodel' or class=='phys_bone_follower' or ent.MMDHLHands then return false end
  return ent.MMDHLLocalAsset~=nil or ent.MMDHLPreviewRig~=nil or networkedAsset(ent)~='' or class=='mmdhl_ragdoll'
 end
 -- Client-only entities (corpses from CreateClientsideRagdoll, editor previews)
@@ -223,6 +225,159 @@ function mmdhl.PresentationReleased(ent)
  ent.MMDHLHiddenSince=nil
  return false
 end
+-- Who is here (ADR 0529) ------------------------------------------------------------------------------------------
+-- What a character is at the moment, and three hooks that say when one comes, becomes something else and goes. They are
+-- for whatever gives characters something (the joints, the holes, a life of their own): none of it has to look through
+-- the map for them, and none of it has to run while there is none.
+--
+-- mmdhl.CharacterKind(ent), either realm: kind, of, hidden; nil for what is no character (hands and view models too).
+--  'npc'      an NPC or a next bot
+--  'player'   a player
+--  'ragdoll'  a ragdoll of its own, also one brought to life (active.lua)
+--  'body'     the ragdoll that stands in for a living NPC (active.lua); of: the NPC
+--  'corpse'   the ragdoll an NPC or a player left, the server's or this game's alone; of: who died, while it is there
+--  'dancer'   the model that dances in a player's place (the motion player); of: the player
+--  'copy'     another add-on's copy of a player's model, on this screen alone (player_copies.lua); of: the player
+--  'preview'  an editor's model, on this screen alone
+--  'prop'     any other entity that wears one
+-- hidden: nothing is shown of it: an NPC while a body stands in for it, a player while a model dances for them or while
+--  they are dead (their corpse is shown), whatever the server draws nothing of.
+-- (The networked MMDHLRole does not tell the kind: persistence.lua writes it again for every entity it binds.)
+--
+-- The hooks are called with (ent, who), the second with (ent, who, was):
+--  MMDHLCharacterAppeared, MMDHLCharacterChanged, MMDHLCharacterGone
+-- who: {ent, kind, of, hidden, asset, rig (its key), generation (counts up each time it is given a character), driven (the
+--  active ragdolls' engine moves it), dancing, and on a client instance (the native one) and from (whose native instance it
+--  took over: its hair, holes and all that lives in there came along)}. It is one table for as long as the character is
+--  here and always holds what is so now; was is a copy from before the change. Nobody else writes to it.
+-- On the server a character is here while an entity carries one; on a client while its world is here: it has appeared once
+--  it can be posed, and is gone when it is out of sight for good (instances.lua; one the server hides is not sent, so it
+--  counts as out of sight) or another entity took its world over. What tells its kind can come some frames after it: a change.
+-- When: on the server a tick after it happened, with all of a spawn, a death or a takeover done; on a client in the frame
+--  it happened in, before the picture is prepared. Whoever takes over from another appears before that one goes. An entity
+--  that is removed is told of while it is still valid, on a client's full update a frame later (then who.ent is NULL).
+--  A removal is told of inside whatever removed it, so a listener may be running inside any hook: hooks are to be added
+--  from a zero timer (the game walks the table of the event it calls), taking one away or putting it back is safe.
+-- What asks later than an appearance finds everybody in mmdhl.Characters(), {[ent]=who}.
+local people,queue,queued={},{},{}
+local tookFrom=setmetatable({},{__mode='k'})
+-- On the server: what is being removed. It stays valid until the tick ends, and values may still be set on it (the motion
+-- player does, on the model that danced).
+local removed=setmetatable({},{__mode='k'})
+local lookedAgain=setmetatable({},{__mode='k'})
+local function there(ent) return IsValid(ent) and ent or nil end
+-- Whether a player is in the middle of a life. On a client Alive() goes on saying so for some 90 ms after a death, when their
+-- corpse has come already; the health is gone at once.
+function mmdhl.PlayerLives(ply) return ply:Alive() and ply:Health()>0 end
+function mmdhl.CharacterKind(ent)
+ if not mmdhl.IsMMD(ent) then return nil end
+ if ent.MMDHLPreviewRig then return 'preview',nil,false end
+ if ent.MMDHLCopyOf then return 'copy',there(ent.MMDHLCopyOf),false end
+ local hidden=ent:GetNW2Bool('MMDHLNoDraw',false) or ent:GetNW2Bool('MMDHLActiveTaken',false)
+ if ent:IsPlayer() then return 'player',nil,hidden or not mmdhl.PlayerLives(ent) end
+ if ent:IsNPC() or ent:IsNextBot() then return 'npc',nil,hidden end
+ if ent:IsRagdoll() or ent:GetClass()=='mmdhl_ragdoll' then
+  local active=ent:GetNW2String('MMDHLActiveKind','')
+  if active=='npc' then return 'body',there(ent:GetNW2Entity('MMDHLFormerActor')),hidden end
+  if active=='dummy' then return 'ragdoll',nil,hidden end
+  if ent.MMDHLCorpse then return 'corpse',there(ent.MMDHLFormerActor),hidden end
+  if ent:GetNW2Int('MMDHLFormerGeneration',0)>0 then
+   -- A body that has given its NPC back waits, hidden, for its removal: nobody died.
+   local who=people[ent] if hidden and who and who.kind=='body' then return 'body',there(who.of),true end
+   return 'corpse',there(ent:GetNW2Entity('MMDHLFormerActor')),hidden
+  end
+  return 'ragdoll',nil,hidden
+ end
+ local dancer=ent:GetNWEntity('MMDVMDNPCSelfProxyOwner')
+ if IsValid(dancer) then return 'dancer',dancer,hidden end
+ return 'prop',nil,hidden
+end
+function mmdhl.Characters() return people end
+function mmdhl.AnyCharacter() return next(people)~=nil end
+-- What is so now of an entity, nil when it is no character that is here. (Its asset is read as it is, not as IsMMD and
+-- GetAsset remember it for a frame on a client: the value can have come after them.)
+local function facts(ent)
+ if not IsValid(ent) or removed[ent] or CLIENT and not ent.MMDHLClientInstance then return nil end
+ local kind,of,hidden=mmdhl.CharacterKind(ent) if not kind then return nil end
+ local asset=ent.MMDHLLocalAsset or ent:GetNW2String('MMDHLAsset','') if asset=='' then asset=mmdhl.GetAsset(ent) end
+ return {ent=ent,kind=kind,of=of,hidden=hidden,asset=asset,rig=ent.MMDHLLocalRigKey or ent:GetNW2String('MMDHLRig',''),
+  generation=ent:GetNW2Int('MMDHLGeneration',0),driven=ent:GetNW2Bool('MMDHLActiveDriven',false),
+  dancing=ent:GetNW2Bool('MMDVMDNPCDancing',false),instance=ent.MMDHLClientInstance}
+end
+local whoFields={'kind','hidden','asset','rig','generation','driven','dancing','instance'}
+local function copyOf(who) local was={} for k,v in pairs(who) do was[k]=v end return was end
+-- Brings who up to date with now; what it was before, or nil when nothing changed.
+local function update(who,now,from)
+ local was
+ -- (Somebody who is not there any more stays named: a listener may still know them by it.)
+ if now.of and now.of~=who.of then was=copyOf(who) who.of=now.of end
+ for _,k in ipairs(whoFields) do if now[k]~=who[k] then was=was or copyOf(who) who[k]=now[k] end end
+ -- (A new native instance has come from nobody.)
+ if was and from then who.from=from elseif was and was.instance~=who.instance then who.from=nil end
+ return was
+end
+-- A listener that fails costs neither the others their events nor the caller its work (hook.Run ends at the first that does).
+-- From a copy of the list: one may take itself or another away.
+local function tell(event,who,was)
+ local listeners=hook.GetTable()[event] if not listeners then return end
+ local list={} for id,fn in pairs(listeners) do list[#list+1]={id,fn} end
+ for _,l in ipairs(list) do
+  local id,fn=l[1],l[2]
+  if listeners[id]==fn then
+   local ok,err=true
+   if isstring(id) then ok,err=pcall(fn,who.ent,who,was) elseif IsValid(id) then ok,err=pcall(fn,id,who.ent,who,was) end
+   if not ok then ErrorNoHalt('[Model Hotloader] '..event..', '..tostring(id)..': '..tostring(err)..'\n') end
+  end
+ end
+end
+local function leave(who)
+ people[who.ent]=nil
+ if who.told then tell('MMDHLCharacterGone',who) end
+end
+-- Looks at whoever was noted since the last time. What a listener notes meanwhile waits for the next.
+function mmdhl.SettleCharacters()
+ if queue[1]==nil then return end
+ local batch,new,changed,gone={},{},{},{}
+ for i=1,#queue do local ent=queue[i] batch[i]=ent queue[i]=nil queued[ent]=nil end
+ for _,ent in ipairs(batch) do
+  local now,who,from=facts(ent),people[ent],tookFrom[ent] tookFrom[ent]=nil
+  if not now then if who then gone[#gone+1]=who end
+  elseif not who then now.from=from people[ent]=now new[#new+1]=now
+  else local was=update(who,now,from) if was then changed[#changed+1]={who,was} end end
+ end
+ -- (Whom a listener has removed meanwhile has been told of already, or never needs to be.)
+ for _,who in ipairs(new) do
+  if people[who.ent]==who then who.told=true tell('MMDHLCharacterAppeared',who) end
+  -- No networked value of ours tells a client that a player died: their corpse does.
+  if CLIENT and who.kind=='corpse' and IsValid(who.of) and people[who.of] then mmdhl.NoteCharacter(who.of) end
+ end
+ -- (Nor is a change of somebody told whose coming has not been: a listener that removes a third one settles in the middle.)
+ for _,c in ipairs(changed) do if c[1].told and people[c[1].ent]==c[1] then tell('MMDHLCharacterChanged',c[1],c[2]) end end
+ for _,who in ipairs(gone) do if people[who.ent]==who then leave(who) end end
+ -- Whom a model dances for is an old networked value: nothing says that it has come. So one that dances for nobody is looked
+ -- at again, for some seconds.
+ if CLIENT then for _,ent in ipairs(batch) do
+  local who=people[ent]
+  if who and who.kind=='prop' and who.dancing and (lookedAgain[ent] or 0)<600 then lookedAgain[ent]=(lookedAgain[ent] or 0)+1 mmdhl.NoteCharacter(ent) end
+ end end
+end
+-- Has an entity looked at: by a zero timer on the server (a listener may add hooks, which none may do to the event it is
+-- called from), by the frame on a client (instances.lua). from: whose native instance it has just been given.
+function mmdhl.NoteCharacter(ent,from)
+ -- (Handed on twice in a frame, a body's to its NPC and that one's to a corpse: from the one who is known to have had it.)
+ if from~=nil then local first=tookFrom[from] or from tookFrom[ent]=first~=ent and first or nil end
+ if queued[ent] then return end
+ if SERVER and queue[1]==nil then timer.Simple(0,mmdhl.SettleCharacters) end
+ queued[ent]=true queue[#queue+1]=ent
+end
+-- An entity is being removed. One that has just taken over from it comes first.
+function mmdhl.DropCharacter(ent,fullUpdate)
+ if SERVER then removed[ent]=true end
+ if not (people[ent] or queued[ent]) then return end
+ if fullUpdate then mmdhl.NoteCharacter(ent) return end
+ mmdhl.SettleCharacters()
+ local who=people[ent] if who then leave(who) end
+end
 local entityFrame,entityList,entityListFrame
 local rescan=false
 function mmdhl.InvalidateEntityList() entityFrame=nil entityListFrame=nil rescan=SERVER end
@@ -260,16 +415,25 @@ end
 hook.Add('OnEntityCreated','MMDHL.CarrierCandidates',function(e)
  local class=e:GetClass()
  if carrierClasses[class] or class:sub(1,4)=='npc_' then addCandidate(e) else pendingCandidates[e]=true end
- if CLIENT and class=='mmdhl_ragdoll' then legacy[e]=true end
+ if class=='mmdhl_ragdoll' then if CLIENT then legacy[e]=true else mmdhl.NoteCharacter(e) end end
 end)
 -- A client full update removes every entity and recreates it, possibly as a new
 -- object without OnEntityCreated: rescan at the next list.
-hook.Add('EntityRemoved','MMDHL.CarrierCandidates',function(e,fullUpdate) candidates[e]=nil pendingCandidates[e]=nil known[e]=nil fresh[e]=nil legacy[e]=nil if fullUpdate then fullScanAt=-math.huge end end)
+hook.Add('EntityRemoved','MMDHL.CarrierCandidates',function(e,fullUpdate)
+ candidates[e]=nil pendingCandidates[e]=nil known[e]=nil fresh[e]=nil legacy[e]=nil if fullUpdate then fullScanAt=-math.huge end
+ mmdhl.DropCharacter(e,fullUpdate)
+end)
 -- A model given to an existing entity arrives as this networked string. The hook runs on
 -- the host too, before the value changes. Another hook may read the old value before the
 -- setter returns, so keep checking the entity for half a second.
+-- The networked values that tell who somebody is, and whether anything of them is shown (mmdhl.CharacterKind).
+local telling={MMDHLAsset=true,MMDHLRig=true,MMDHLGeneration=true,MMDHLFormerGeneration=true,MMDHLFormerActor=true,MMDHLNoDraw=true,
+ MMDHLActiveKind=true,MMDHLActiveDriven=true,MMDHLActiveTaken=true,MMDVMDNPCDancing=true}
 hook.Add('EntityNetworkedVarChanged','MMDHL.CarrierCandidates',function(e,name)
- if name~='MMDHLAsset' or not IsValid(e) then return end
+ if not telling[name] or not IsValid(e) then return end
+ -- (On a client nobody is here without a native instance, and what gives one notes it.)
+ if SERVER or people[e] then mmdhl.NoteCharacter(e) end
+ if name~='MMDHLAsset' then return end
  freshen(e,.5)
  if not candidates[e] then pendingCandidates[e]=true end
  if CLIENT then entityListFrame=nil else entityFrame=nil end
@@ -284,7 +448,7 @@ end
 function mmdhl.NoteCarrier(e)
  if not IsValid(e) then return end
  addCandidate(e)
- if CLIENT then freshen(e) mmdhl.InvalidateEntityList() else known[e]=true entityFrame=nil end
+ if CLIENT then freshen(e) mmdhl.InvalidateEntityList() else known[e]=true entityFrame=nil mmdhl.NoteCharacter(e) end
 end
 -- Whether a legacy mmdhl_ragdoll entity exists (client): client.lua looks for
 -- them every frame, now only while one does.
@@ -333,9 +497,11 @@ local function selectCarriers(frame)
  end
  for i=#selected,1,-1 do selected[i]=nil end
  for e in pairs(known) do
-  if not candidates[e] or not IsValid(e) then candidates[e]=nil known[e]=nil fresh[e]=nil
-  elseif mmdhl.IsMMD(e) then selected[#selected+1]=e
-  else known[e]=nil end
+  local character=candidates[e] and IsValid(e) and mmdhl.IsMMD(e) or false
+  if character then selected[#selected+1]=e
+  else known[e]=nil if not candidates[e] or not IsValid(e) then candidates[e]=nil fresh[e]=nil end end
+  -- (What no networked value and no removal told of, the server's list still finds.)
+  if SERVER and character~=(people[e]~=nil) then mmdhl.NoteCharacter(e) end
  end
  if #selected>1 then table.sort(selected,byIndex) end
 end
@@ -618,6 +784,10 @@ if SERVER then
   local state=mmdhl.GetInstance(ent)>0 and mmdhl.Decode(native.GetState(mmdhl.GetInstance(ent))) or nil
   duplicator.StoreEntityModifier(ent,'MMDHLNative',{version=3,rig=mmdhl.GetRig(ent),asset=mmdhl.GetAsset(ent),options=ent.MMDOptions,morphs=weights,scale=ent:GetFlexScale(),manual=state and state.manual or ent.MMDHLManual,eyeTarget=ent.MMDEyeTarget,eyeDriver=ent.MMDHLEyeDriver,materials=mmdhl.CaptureMaterialState and mmdhl.CaptureMaterialState(ent)})
  end
+ -- Every life of a character has a number of its own, also when the game gives a new one the entity number of one that is gone:
+ -- a corpse names the life it comes from by it (instances.lua).
+ local generations=0
+ function mmdhl.NewGeneration() generations=generations+1 return generations end
  -- rig: the carrier a caller has prepared already for these options (a spawn). ent.MMDOptions stays without it.
  function mmdhl.AttachNative(ent,id,options,rig)
   if ent:GetNW2String('MMDHLAsset','')~=id then
@@ -631,7 +801,7 @@ if SERVER then
   if rig.materialGma and not mmdhl.MountPackage(rig.materialGma) then return nil,L'carrier.error.mount_materials' end
   rig.gma=rig.gma or ('data/mmd_hotloader/rigs/'..rig.key..'/carrier.gma')
   local mounted=mmdhl.MountPackage(rig.gma) if not mounted then return nil,L'carrier.error.mount_carrier' end
-  ent:SetNW2String('MMDHLAsset',id) ent:SetNW2String('MMDHLRig',rig.key) ent:SetNW2Int('MMDHLGeneration',(ent:GetNW2Int('MMDHLGeneration',0)+1))
+  ent:SetNW2String('MMDHLAsset',id) ent:SetNW2String('MMDHLRig',rig.key) ent:SetNW2Int('MMDHLGeneration',mmdhl.NewGeneration())
   ent:SetNW2Bool('MMDHLNoDraw',ent:GetNoDraw() or ent:IsEffectActive(EF_NODRAW))
   mmdhl.NoteCarrier(ent)
   ent:SetNW2Int('MMDHLNativeBodyCount',ent:GetPhysicsObjectCount())
@@ -716,9 +886,16 @@ if SERVER then
   end
 
  end)
+ -- (Their next life gives them the character anew, actors.lua: that is noted.)
+ hook.Add('PostPlayerDeath','MMDHL.Characters',function(p) if mmdhl.Characters()[p] then mmdhl.NoteCharacter(p) end end)
  -- Persistence uses the shared Sandbox entry points in persistence.lua.
- hook.Add('OnPhysgunPickup','MMDHL.QualityHeld',function(_,ent) if mmdhl.IsMMD(ent) then ent:SetNW2Bool('MMDHLPhysgunHeld',true) end end)
- hook.Add('PhysgunDrop','MMDHL.QualityReleased',function(_,ent) if mmdhl.IsMMD(ent) then ent:SetNW2Bool('MMDHLPhysgunHeld',false) end end)
+ -- (MMDHLGrabbed: which body of a ragdoll the beam holds; a light one bears the rest, anatomy.lua's A.Bear.)
+ hook.Add('OnPhysgunPickup','MMDHL.QualityHeld',function(ply,ent)
+  if not mmdhl.IsMMD(ent) then return end
+  ent:SetNW2Bool('MMDHLPhysgunHeld',true)
+  local tr=ent:IsRagdoll() and IsValid(ply) and ply:GetEyeTrace() ent.MMDHLGrabbed=tr and tr.Entity==ent and tr.PhysicsBone or nil
+ end)
+ hook.Add('PhysgunDrop','MMDHL.QualityReleased',function(_,ent) if mmdhl.IsMMD(ent) then ent:SetNW2Bool('MMDHLPhysgunHeld',false) ent.MMDHLGrabbed=nil end end)
  return
 end
 

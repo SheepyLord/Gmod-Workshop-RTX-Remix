@@ -1,6 +1,8 @@
 # 0079: Consolidate glass piles with shared scratch and staged resource retirement
 
 - Status: Accepted 2026-11-01 (G1-B second pass, implementation delegated by the user).
+- Amended by: [ADR 0553](0553-the-finest-glass-is-no-body.md): what is smaller than two square units is no piece and
+  in no pile (2026-12-24).
 - Amends settled batching in [0078](0078-glass-background-work-and-staged-piles.md).
 
 ## Context

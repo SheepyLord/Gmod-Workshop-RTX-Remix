@@ -5,6 +5,8 @@
   default and not announced, and what a review of the branch found is fixed first. The user's decisions of 2026-12-20
   hold: Model Hotloader characters only, clothing and accessories tear by default, off and not announced until the user
   has tried it.
+- **Amended by** [0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default and
+  announced (2026-12-24).
 - **Scope** The Model Hotloader's `mmdhl/damage.lua`, `damage_ui.lua`, `i18n.lua`, the seven catalogs and its natives
   (`damage.cpp`, `damage.hpp`, `module.cpp`). No loader change, no changelog line. It changes what
   [ADR 0444](0444-bullet-holes-painted-by-the-hotloaders-natives.md), [ADR 0448](0448-bullet-holes-from-the-games-hits.md),

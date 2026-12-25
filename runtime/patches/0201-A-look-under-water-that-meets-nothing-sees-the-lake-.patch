@@ -1,0 +1,338 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:57:05 -0700
+Subject: [PATCH] A look under water that meets nothing sees the lake, not a
+ hole in it
+
+As the water rose to the player's eyes, a deep blue hole with a hard edge opened beside them for a third of a second. A flat look through a wave
+hardly bends in water with a low refractive index, runs over the end of the lake's bed and leaves the basin where nothing was built. What came
+back was the sky through endless water: black, or a pure blue where the water's color takes no blue away.
+
+- Seen from above, such a look now tries again more steeply, up to four times, and finds the bed before the gap. A look that meets something is
+  untouched, so water with ground under it looks as before.
+- Where there is no ground at all, deep water shows in its own color, a little of the daylight that falls into it.
+- For a diver, a gap in the basin is water, too, instead of a wall of blue, and the sun shines into the water over it.
+- The mirror under the surface shows a diver the haze of the depths behind it, as bright as in the direct view. It was black over a gap and too
+  clear elsewhere.
+---
+ .../rtx/algorithm/geometry_resolver.slangh    | 64 +++++++++++++++++--
+ .../shaders/rtx/pass/water/water_haze.slangh  | 64 +++++++++++++++++++
+ .../shaders/rtx/pass/water/water_optics.h     | 11 ++++
+ .../rtx/pass/water/water_scatter.comp.slang   | 17 ++---
+ tests/rtx/unit/test_water_optics.cpp          | 21 ++++++
+ 5 files changed, 157 insertions(+), 20 deletions(-)
+ create mode 100644 src/dxvk/shaders/rtx/pass/water/water_haze.slangh
+
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 3df65b6c7..ff0f8a29e 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -109,6 +109,7 @@
+ #include "rtx/algorithm/water_refraction.slangh"
+ #include "rtx/pass/water/water_sun.slangh"
+ #include "rtx/pass/water/water_foam_light.slangh"
++#include "rtx/pass/water/water_haze.slangh"
+ 
+ #if GBUFFER_FEATURE_LEAN
+ // These statics hold what the GBuffer pass serializes between its primary, reflection PSR and transmission PSR dispatches.
+@@ -2572,6 +2573,10 @@ void geometryResolverVertex(
+     // Calculate the volume transmittance
+ 
+     vec3 volumeTransmittance;
++    // A lake whose basin has a gap shows a diver nothing but water there. Of the sky behind it only the blue came through, as a wall of paint.
++    const vec3 infiniteTransmittance = cb.waterArgs.enableWater && cb.waterArgs.scatteringLoss > 0.0f
++      ? vec3(0.0f)
++      : translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(translucentSurfaceMaterial);
+ 
+     if (rayInteractionHasHit(rayInteraction))
+     {
+@@ -2592,14 +2597,12 @@ void geometryResolverVertex(
+     {
+       // Note: Assume infinite hit distance on miss. This wouldn't be true with things that have a practical tMax
+       // value (such as NEE rays), but for the geometry resolver this is a fine assumption.
+-      volumeTransmittance = translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(
+-        translucentSurfaceMaterial);
++      volumeTransmittance = infiniteTransmittance;
+     }
+ 
+     geometryResolverState.attenuation *= volumeTransmittance;
+     // The sky is infinitely distant, also behind a surface that fades into it.
+-    geometryResolverState.skyAttenuation *= translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(
+-      translucentSurfaceMaterial);
++    geometryResolverState.skyAttenuation *= infiniteTransmittance;
+ 
+   }
+ 
+@@ -3546,11 +3549,43 @@ void geometryPSRResolverVertex(
+   // more expensive in some cases than doing it after resolving is finished, but saves payload space.
+   // Additionally this allows for proper handling of infinite attenuation when a miss happens.
+ 
++  // How far the path went through water whose own light is still missing in it, 0 for none, and what was left of the path before.
++  float hazeDistance = 0.0f;
++  const vec3 attenuationBeforeMedium = geometryPSRResolverState.attenuation;
++
+   if (geometryPSRResolverState.mediumMaterialIndex != SURFACE_INDEX_INVALID)
+   {
+     const MemoryPolymorphicSurfaceMaterial memoryPolymorphicSurfaceMaterial = surfaceMaterials[geometryPSRResolverState.mediumMaterialIndex];
+     const TranslucentSurfaceMaterial translucentSurfaceMaterial = translucentSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
+ 
++#ifdef WATER_SIM_SAMPLE
++    if (cb.waterArgs.enableWater && waterIsMedium(geometryPSRResolverState.mediumMaterialIndex, translucentSurfaceMaterial.flags))
++    {
++      const float wayToHit = rayInteractionHasHit(rayInteraction) ? rayInteraction.hitDistance : 1e5f;
++      if (cb.startInMediumMaterialIndex != SURFACE_INDEX_INVALID)
++      {
++        // A diver sees the water's light on the way to the surface (water_scatter.comp.slang), and here the one behind the mirror there.
++        hazeDistance = psrType == psrTypeReflection && cb.waterArgs.scatteringLoss > 0.0f ? wayToHit : 0.0f;
++      }
++      else if (!rayInteractionHasHit(rayInteraction))
++      {
++        // The bottom of a lake ends where its mapper thought that nobody would look. A flat look through a wave does, and saw a black hole.
++        // It looks again more steeply, so that the ground before the gap fills it.
++        const float steeper = waterCalcSteeperLook(-ray.direction.z);
++        const float along = length(ray.direction.xy);
++        if (steeper > 0.0f && along > 1e-4f)
++        {
++          geometryPSRResolverState.direction = vec3(ray.direction.xy * (sqrt(1.0f - steeper * steeper) / along), -steeper);
++          geometryPSRResolverState.continuePSRResolving = true;
++          // It is the same way through the same surface, and it ends, for each look is steeper than the one before.
++          --geometryPSRResolverState.bounceIteration;
++          return;
++        }
++        hazeDistance = wayToHit;
++      }
++    }
++#endif
++
+     // Calculate the volume transmittance
+ 
+     vec3 volumeTransmittance;
+@@ -3579,8 +3614,9 @@ void geometryPSRResolverVertex(
+     {
+       // Note: Assume infinite hit distance on miss. This wouldn't be true with things that have a practical tMax
+       // value (such as NEE rays), but for the geometry resolver this is a fine assumption.
+-      volumeTransmittance = translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(
+-        translucentSurfaceMaterial);
++      // Of what lies behind endless water nothing is left, whatever the color of the water says.
++      volumeTransmittance = hazeDistance > 0.0f ? vec3(0.0f) :
++        translucentSurfaceMaterialEvalInfiniteVolumeTransmittance(translucentSurfaceMaterial);
+     }
+ 
+     geometryPSRResolverState.attenuation *= volumeTransmittance;
+@@ -3599,7 +3635,7 @@ void geometryPSRResolverVertex(
+   // The sky feeds the radiance the lean variant does not write, so sampling it is work with nowhere to go. A miss sees it, and a
+   // hit adds the one that the surface before it mirrors. It is a lot of code, so that both share it.
+   const bool hasMirroredSky = cb.waterArgs.enableWater && geometryPSRResolverState.mirroredSkyAttenuation != 0;
+-  if (!GBUFFER_FEATURE_LEAN && (!hasHit || hasMirroredSky))
++  if (!GBUFFER_FEATURE_LEAN && (!hasHit || hasMirroredSky || hazeDistance > 0.0f))
+   {
+     // Of a path that meets nothing under the water, little is left but the mirror image, so one direction serves for both.
+     Ray skyRay = ray;
+@@ -3607,11 +3643,25 @@ void geometryPSRResolverVertex(
+     {
+       skyRay.direction = snorm2x16ToSphereDirection(geometryPSRResolverState.mirroredSkyDirection);
+     }
++    else if (hazeDistance > 0.0f)
++    {
++      // The sky that shines into the water.
++      skyRay.direction = vec3(0.0f, 0.0f, 1.0f);
++    }
+     skyRadiance = geometryPSRResolverSky(skyRay, geometryPSRResolverState.pixelCoordinate);
+     if (hasMirroredSky)
+     {
+       geometryPSRResolverState.radiance += skyRadiance * r11g11b10ToColor(geometryPSRResolverState.mirroredSkyAttenuation);
+     }
++#ifdef WATER_SIM_SAMPLE
++    if (hazeDistance > 0.0f)
++    {
++      skyRadiance = cb.startInMediumMaterialIndex != SURFACE_INDEX_INVALID
++        ? waterEvalHaze(ray.origin, ray.direction, hazeDistance, skyRadiance)
++        : waterEvalDepths(ray.origin, skyRadiance);
++      geometryPSRResolverState.radiance += attenuationBeforeMedium * skyRadiance;
++    }
++#endif
+     if (!hasHit)
+     {
+       // skyRadiance also feeds the SHaRC update below, which upstream's version of this branch leaves at zero.
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_haze.slangh b/src/dxvk/shaders/rtx/pass/water/water_haze.slangh
+new file mode 100644
+index 000000000..1b5788872
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/water/water_haze.slangh
+@@ -0,0 +1,64 @@
++/*
++ * Copyright (c) 2026 native-loader contributors.
++ * SPDX-License-Identifier: MIT
++ */
++#pragma once
++
++// The light that the water itself sends to the eye. Along the camera's own way water_scatter.comp.slang sums it up with the shafts and the shadows
++// in it. A way behind the mirror under the surface, and one that ends nowhere, get it in one piece from here.
++
++// The water throws most light onwards: its share, and how narrow it is.
++static const float kWaterForwardShare = 0.5f;
++static const float kWaterForwardness = 0.8f;
++
++// Returns how much of the sun's light goes from its direction into another one, per steradian. The cosine is 1 straight on.
++float waterEvalPhase(float cosine)
++{
++  const float g = kWaterForwardness;
++  const float forward = (1.0f - g * g) / pow(max(1.0f + g * g - 2.0f * g * cosine, 1e-3f), 1.5f);
++  return lerp(1.0f, forward, kWaterForwardShare) / (4.0f * pi);
++}
++
++#ifdef WATER_SIM_SAMPLE
++
++// Returns the light that the water throws into a way of the given length that goes down from the surface. `sky` is the sky straight above.
++vec3 waterEvalHaze(vec3 start, vec3 direction, float distance, vec3 sky)
++{
++  // Less light gets farther down, so what a steep way sees of the haze comes from its first part.
++  const float down = max(-direction.z, 0.0f);
++  const vec3 loss = max(cb.waterArgs.absorption + cb.waterArgs.scatteringLoss, vec3(1e-6f));
++  const vec3 sunLoss = loss * (1.0f + down / max(cb.waterArgs.waterSunDirection.z, 0.1f));
++  const vec3 skyLoss = loss * (1.0f + 1.2f * down);
++  vec3 sun = cb.waterArgs.sunIrradiance *
++    (cb.waterArgs.sunTransmission * waterEvalPhase(dot(cb.waterArgs.waterSunDirection, direction)));
++  if (skyProviderActive())
++  {
++    sun *= skyProviderCloudShadow(start, cb.waterArgs.sunDirection);
++    sky *= max(skyArgs.skyIndirectRadianceScale, 0.0f);
++  }
++
++  // A roof over the water takes the light of both away.
++  const float open = WaterCover.SampleLevel(start.xy / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f).y;
++  return cb.waterArgs.scattering * open *
++    (sun * (1.0f - exp(-sunLoss * distance)) / sunLoss + 0.3f * sky * (1.0f - exp(-skyLoss * distance)) / skyLoss);
++}
++
++// Returns the light of a depth without end, seen from above. Water with a light of its own has it from water_scatter.comp.slang already. Clear
++// water shows none as long as there is ground under it, but where there is none it is no black hole: like the open sea it sends a little of the
++// daylight back, in its own color.
++vec3 waterEvalDepths(vec3 start, vec3 sky)
++{
++  if (cb.waterArgs.scatteringLoss > 0.0f)
++  {
++    return vec3(0.0f);
++  }
++  static const float kShare = 0.1f;
++  const vec3 absorption = cb.waterArgs.absorption;
++  const float fastest = max(absorption.x, max(absorption.y, max(absorption.z, 1e-7f)));
++  const vec3 color = exp(absorption * (-1.2f / fastest));
++  const float open = WaterCover.SampleLevel(start.xy / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f).y;
++  return color * (kShare * open *
++    (cb.waterArgs.sunIrradiance * (cb.waterArgs.sunTransmission * cb.waterArgs.sunDirection.z / float(pi)) + sky));
++}
++
++#endif
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_optics.h b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+index 638273c58..cc69a2d1a 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_optics.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+@@ -38,6 +38,17 @@ inline float waterRefractionOffset(float eyeHeight, float depth, float distance,
+   return isEyeInDenser ? distance - offset : offset;
+ }
+ 
++// Returns how steeply to look again where a look into the water from above met nothing, as the downward part of the direction, or 0 to give up.
++// `down` is that of the look before. A few steps lead from a level look to one that goes nearly straight down. Looks beside each other stay apart,
++// or what they find would be drawn out into streaks.
++inline float waterCalcSteeperLook(float down) {
++  if (down > 0.95f) {
++    return 0.0f;
++  }
++  const float steeper = 0.45f + 0.6f * (down > 0.0f ? down : 0.0f);
++  return steeper > 0.97f ? 0.97f : steeper;
++}
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
+index a10ecdc17..ee1641483 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_scatter.comp.slang
+@@ -42,6 +42,7 @@ RWTexture2D<float> SharedRadianceB;
+ #include "rtx/concept/ray/ray.slangh"
+ #include "rtx/utility/noise.slangh"
+ #include "rtx/algorithm/sky_provider.slangh"
++#include "rtx/pass/water/water_haze.slangh"
+ #include "rtx/pass/water/water_light_maps.slangh"
+ #include "rtx/pass/water/water_surface_tiles.slangh"
+ #include "rtx/pass/water_sim/water_sim_detail.slangh"
+@@ -56,9 +57,6 @@ static const uint kLeastStepsFromAbove = 2;
+ static const uint kMostStepsFromAbove = 6;
+ // The path is not followed farther than this.
+ static const float kMaxLength = 4096.0f;
+-// How much of the scattered light goes on nearly straight, and how closely.
+-static const float kForwardShare = 0.5f;
+-static const float kForwardness = 0.8f;
+ // The swell is the wind waves at twice their size. Its light has come together at this depth.
+ static const float kSwellScale = 2.0f;
+ static const float kShaftDepth = 90.0f;
+@@ -131,14 +129,6 @@ bool findWaterPath(vec3 eye, vec3 direction, float distance, out WaterPath path)
+   return true;
+ }
+ 
+-// Returns how much of the sun's light goes from its direction into another one, per steradian. The cosine is 1 straight on.
+-float evalPhase(float cosine)
+-{
+-  const float g = kForwardness;
+-  const float forward = (1.0f - g * g) / pow(max(1.0f + g * g - 2.0f * g * cosine, 1e-3f), 1.5f);
+-  return lerp(1.0f, forward, kForwardShare) / (4.0f * pi);
+-}
+-
+ // Returns whether the sun shines on a place in the water, straight through the level surface.
+ float evalSunVisibility(vec2 lightSpacePosition, float depth)
+ {
+@@ -149,7 +139,8 @@ float evalSunVisibility(vec2 lightSpacePosition, float depth)
+     if (all(uv > 0.02f) && all(uv < 0.98f))
+     {
+       const float2 receiver = Depths.SampleLevel(vec3(uv, float(level)), 0.0f);
+-      return receiver.y * saturate(0.5f * (receiver.x + 2.0f - depth));
++      // Where nothing lies under the water the map holds a depth of 0, and the sun shines all the way down.
++      return receiver.y * (receiver.x > 0.01f ? saturate(0.5f * (receiver.x + 2.0f - depth)) : 1.0f);
+     }
+   }
+   return 1.0f;
+@@ -247,7 +238,7 @@ void main(uint2 pixelCoordinate : SV_DispatchThreadID)
+       cloudShadow = skyProviderCloudShadow(path.start, cb.waterArgs.sunDirection);
+     }
+     radiance += sunSum * scattering * cb.waterArgs.sunIrradiance *
+-      (cb.waterArgs.sunTransmission * cloudShadow * evalPhase(dot(cb.waterArgs.waterSunDirection, path.direction)));
++      (cb.waterArgs.sunTransmission * cloudShadow * waterEvalPhase(dot(cb.waterArgs.waterSunDirection, path.direction)));
+   }
+   if (skyProviderActive())
+   {
+diff --git a/tests/rtx/unit/test_water_optics.cpp b/tests/rtx/unit/test_water_optics.cpp
+index bde706210..685ed1a9f 100644
+--- a/tests/rtx/unit/test_water_optics.cpp
++++ b/tests/rtx/unit/test_water_optics.cpp
+@@ -52,5 +52,26 @@ int main() {
+   const float same = dxvk::waterRefractionOffset(50.f, 150.f, 200.f, 1.f);
+   check(std::abs(same - 50.f) < 1e-3f, "without a change of the index the path is straight");
+ 
++  // A look that met nothing under water: each one after it is clearly steeper, stays a direction, and it soon ends.
++  bool isSteeper = true, isDirection = true;
++  int mostLooks = 0;
++  bool isApart = true;
++  for (float first = -1.f; first <= 1.f; first += 0.001f) {
++    int looks = 0;
++    float down = first;
++    for (float next; looks < 100 && (next = dxvk::waterCalcSteeperLook(down)) > 0.f; down = next, ++looks) {
++      isSteeper &= next > down + 0.015f;
++      isDirection &= next >= 0.45f && next <= 0.97f;
++    }
++    mostLooks = std::max(mostLooks, looks);
++    isApart &= first < 0.f || first > 0.8f || dxvk::waterCalcSteeperLook(first + 0.01f) > dxvk::waterCalcSteeperLook(first) + 0.004f;
++  }
++  std::printf("looks again: %d at most\n", mostLooks);
++  check(isSteeper, "every look is steeper than the one before");
++  check(isDirection, "a steeper look is a direction that goes down");
++  check(mostLooks <= 4, "it gives up after a few looks");
++  check(isApart, "looks beside each other stay apart");
++  check(dxvk::waterCalcSteeperLook(1.f) == 0.f, "nothing is steeper than straight down");
++
+   return failures == 0 ? 0 : 1;
+ }
+-- 
+2.56.0.windows.1
+

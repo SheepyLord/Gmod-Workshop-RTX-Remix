@@ -77,8 +77,9 @@ BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROC
 REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/loader_update_release.py', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py',
                'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/windows_imports.py', 'tools/package_reshade.py', 'third_party/reshade',
                'tools/gmapack/gmapack.py', 'tools/workshop.json', 'tools/companion_i18n.py', 'LICENSE',
-               'third_party/gmod/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE',
-               'fs_accel/addon', 'vr/addon', 'vr/input', 'third_party/openvr/LICENSE')
+               'third_party/gmod/LICENSE', 'third_party/remix/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE',
+               'fs_accel/addon', 'vr/addon', 'vr/input', 'third_party/openvr/LICENSE',
+               'tools/package_sounds.py', 'tools/sound/clips.json')
 # What in packages/ is about the parts, not in them (ADR 0127): packages/README.md and each part folder's
 # own README.md, a name tools/inputs.py keeps for the folder itself (PART_DOCS), so no part has a file
 # there, and no packager reads them. A change to them alone leaves the package as it was, so the release
@@ -89,7 +90,8 @@ REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/loader_
 NOT_IN_PACKAGE = (':(exclude)packages/README.md', ':(exclude,glob)packages/*/README.md')
 SHIPPED_INPUTS = (*REPO_INPUTS, *NOT_IN_PACKAGE)
 BUILDERS = {'package_fixes': 'tools/package_fixes.py', 'package_runtime': 'tools/package_runtime.py',
-            'package_content': 'tools/package_content.py', 'package_reshade': 'tools/package_reshade.py'}
+            'package_content': 'tools/package_content.py', 'package_reshade': 'tools/package_reshade.py',
+            'package_sounds': 'tools/package_sounds.py'}
 # The package layouts package_workshop.py writes (tools/package_layout.py, ADR 0391): the first is the default.
 LAYOUTS = ('native', 'vanilla')
 LOCK_WAIT = 2 * 60 * 60

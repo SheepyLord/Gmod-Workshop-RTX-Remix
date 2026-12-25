@@ -571,8 +571,8 @@ function mmdhl.PrepareNativePresentation()
  if mmdhl.UpdateRemoteScene then mmdhl.UpdateRemoteScene() end
  local started=SysTime() local frame=FrameNumber() local count=0
  local mode=updateLod:GetInt() local lod=mode>0 local eye,tanHalf
- if lod then
-  smoothFrame=smoothFrame+(math.Clamp(RealFrameTime(),1/300,1/10)-smoothFrame)*.1
+ if lod then smoothFrame=smoothFrame+(math.Clamp(RealFrameTime(),1/300,1/10)-smoothFrame)*.1 end
+ if lod or native.LifeView then
   local ply=LocalPlayer() local fov=mmdhl.viewFov or (IsValid(ply) and ply:GetFOV()) or 75
   -- Source's FOV is horizontal at 4:3; the vertical half-angle tangent is 3/4 of it.
   eye=mmdhl.viewOrigin or EyePos() tanHalf=math.tan(math.rad(math.Clamp(fov,1,179)*.5))*.75
@@ -630,6 +630,12 @@ function mmdhl.PrepareNativePresentation()
   end
  end
  for k=count+1,#batch do batch[k]=nil end
+ -- Where the player looks from: who looks at the player looks there, and what is far off does less (life.hpp).
+ if count>0 and native.LifeView then
+  local ply=LocalPlayer()
+  -- The last: how many of the picture's pixels a unit covers at a distance of one.
+  native.LifeView(eye,IsValid(ply) and ply:EntIndex() or -1,ScrH()*.5/tanHalf)
+ end
  if count>0 then local ok,err=(matrices and native.SubmitPresentationMatrixBatch or native.SubmitPresentationBatch)(batch,CurTime(),frame) if not ok then mmdhl.renderError=err end end
  mmdhl.poseCaptureMs=(SysTime()-started)*1000
 end

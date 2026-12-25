@@ -35,6 +35,7 @@ function IsValid(v) return type(v) == "table" and v.valid ~= false end
 function Color(r, g, b, a) return {r = r, g = g, b = b, a = a or 255} end
 function tobool(v) return v == true or v == 1 or v == "1" end
 math.Clamp = function(v, lo, hi) return math.min(math.max(v, lo), hi) end
+EF_DIMLIGHT = 4
 MASK_OPAQUE_AND_NPCS = 33570945
 local hooks, receivers, commands = {}, {}, {}
 -- One listener per event; Run calls it and returns what it returns, as GMod's first answer.
@@ -399,6 +400,45 @@ local traces = world.traces - before
 assert(traces >= 7 * 60 + 7 * 9 and traces <= 7 * 60 + 7 * 11,
     "60 frames: 420 traces for your light and about 70 for the other one, not " .. traces)
 
+-- The renderer keeps your light from outshining the eye (ADR 0581) while automatic brightness is on and the light is.
+local told = {}
+RemixConfig = {SetConfigVariable = function(name, value)
+    assert(name == "rtx.gmod.lampBrightness" and type(value) == "string", "one option, as text: " .. tostring(name))
+    told[#told + 1] = tonumber(value)
+end}
+step(60)
+assert(#told == 1 and told[1] == 1, "said once, not in every frame")
+convars.rtx_flashlight_auto.value = "0"
+step(7)
+assert(#told == 2 and told[2] == 0, "automatic brightness off: the light is as it is set")
+convars.rtx_flashlight_auto.value = "1"
+step(7)
+assert(#told == 3 and told[3] == 1, "and on again")
+
+-- The engine's own flashlight, which the server switches on beside this one, is off while the engine looks after it
+-- (between Think and PreRender) and marked as on for whoever asks while the picture is drawn.
+local dim = true
+localPlayer.IsEffectActive = function(_, effect) return effect == EF_DIMLIGHT and dim end
+localPlayer.RemoveEffects = function(_, effect) assert(effect == EF_DIMLIGHT, "that effect alone") dim = false end
+localPlayer.AddEffects = function(_, effect) assert(effect == EF_DIMLIGHT, "that effect alone") dim = true end
+hooks.Think()
+assert(not dim, "the engine finds its flashlight off")
+hooks.Think() -- a frame that is not drawn
+step(1)
+assert(dim, "and add-ons find it on")
+-- Switched off by the server between the two: it stays off.
+hooks.Think()
+receive("rtx_flashlight_state", nil, localPlayer, false, 255, 255, 255)
+step(1)
+assert(not dim, "nothing brings it back when the light is off")
+assert(told[#told] == 0, "and the renderer is told that there is none")
+dim = true
+hooks.Think()
+assert(dim, "without a light of ours the engine's is left alone")
+receive("rtx_flashlight_state", nil, localPlayer, true, 255, 255, 255)
+id = nil
+for light in pairs(live) do if live[light] and light > (id or 0) then id = light end end
+
 -- Strength 0 changes nothing with distance; the normal distance and Max Boost are honoured.
 convars.rtx_flashlight_auto_strength.value = "0"
 step(600)
@@ -445,4 +485,5 @@ for _, c in ipairs(commandsRun) do set[c[1]] = c[2] end
 assert(set.rtx_flashlight_auto == "1" and set.rtx_flashlight_auto_strength == "0.8"
     and set.rtx_flashlight_auto_distance == "256" and set.rtx_flashlight_auto_max == "8", "Reset restores the defaults")
 io.write("PASS flashlight auto: comes on at its gain, dims fast, brightens gently up to Max Boost, holds in a solid, " ..
-    "off is the fixed brightness, other players' lights measured ten times a second, menu and Reset\n")
+    "off is the fixed brightness, other players' lights measured ten times a second, the renderer limits it, " ..
+    "the engine's flashlight left out, menu and Reset\n")

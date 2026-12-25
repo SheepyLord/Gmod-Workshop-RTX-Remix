@@ -17,10 +17,10 @@ constexpr float Degree = SIMD_PI / 180.f;
 
 // Relaxed angles without gravity, degrees (thumb CMC, MCP, IP; fingers MCP, PIP, DIP): Lee 2008's pattern
 // scaled to Su 2005's means (MCP 45, PIP 44.5, DIP 21.5), as the Dynamic Ragdoll Collision Joint uses
-// (ADR 0298); the thumb's are estimates.
-constexpr float RestDegrees[Fingers][Links] = {{10, 46, 9}, {49, 38, 21}, {58, 43, 21}, {44, 51, 19}, {30, 46, 25}};
+// (ADR 0298); the thumb's are estimates: a thumb that nobody holds lies beside the index finger, a little bent (ADR 0584).
+constexpr float RestDegrees[Fingers][Links] = {{16, 20, 16}, {49, 38, 21}, {58, 43, 21}, {44, 51, 19}, {30, 46, 25}};
 // Tenodesis, degrees of flexion per degree of wrist extension (Su 2005; the thumb's estimated).
-constexpr float Tenodesis[Fingers][Links] = {{.05f, .15f, .15f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}};
+constexpr float Tenodesis[Fingers][Links] = {{.05f, .06f, .05f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}, {.30f, .43f, .16f}};
 // Central stiffness, N m/rad, reference hand: relaxed fingers released and fitted (Tsakonas et al. 2023,
 // index MCP 0.0366, PIP 0.0144, DIP about 0.001-0.006; the other fingers alike). Thumb estimated.
 constexpr float Stiffness[Fingers][Links] = {{.08f, .04f, .015f}, {.037f, .0144f, .004f}, {.037f, .0144f, .004f}, {.037f, .0144f, .004f}, {.037f, .0144f, .004f}};
@@ -29,7 +29,7 @@ constexpr float Mass[Fingers][Links] = {{.0160f, .0079f, .0031f}, {.0158f, .0049
 // Normal (soft) and hard ranges, degrees (AAOS, Eaton; as ADR 0295's lo/hi with room past them).
 struct Range { float softLow, softHigh, hardLow, hardHigh; };
 constexpr Range FingerRanges[Links] = {{-10, 80, -30, 95}, {0, 100, -5, 110}, {-5, 75, -15, 85}};
-constexpr Range ThumbRanges[Links] = {{-15, 40, -25, 55}, {-5, 55, -15, 65}, {-10, 75, -20, 85}};
+constexpr Range ThumbRanges[Links] = {{-10, 40, -15, 55}, {-5, 55, -10, 65}, {-5, 75, -10, 85}};
 // End moments, N m at 0.1 rad past the soft end, and their rates (1/rad). MCP from Knutson et al. 2000's
 // intrinsic exponents (0.068 and 0.092 per degree); the others estimated.
 struct Ends { float low, rateLow, high, rateHigh; };
@@ -166,7 +166,6 @@ void buildHand(const Model& m, const Rig& rig, int side, const std::vector<int>&
         bool fromHand = false;
         for (int h : handSet) fromHand = fromHand || isAncestor(m, h, bones[f][0], 8);
         if (!chained || !fromHand) continue;
-        const btVector3 toward = f == 0 ? safeNormal(palm * .6f - radial * .8f, palm) : palm;
         btVector3 previousDirection = safeNormal(restPosition(m, bones[f][0]) - out.handRest, along);
         float previousLength = 0;
         int parentSegment = -1;
@@ -181,9 +180,13 @@ void buildHand(const Model& m, const Rig& rig, int side, const std::vector<int>&
             s.length = (next - s.joint0).length();
             if (s.length < 1e-4f) { s.length = previousLength * DistalShare[f]; next = s.joint0 + previousDirection * s.length; }
             s.along = safeNormal(next - s.joint0, previousDirection);
+            const btVector3 toward = safeNormal(flexesTowards(f, j, palm, radial, along), palm);
             s.flex = safeNormal(s.along.cross(toward), safeNormal(s.along.cross(radial), btVector3(0, 0, 1)));
             btVector3 c = previousDirection.cross(s.along);
             s.bindFlex = std::atan2(c.dot(s.flex), previousDirection.dot(s.along));
+            // The thumb's base counts from the bind pose (from the wrist's joint to the thumb's first is no bone, and where it
+            // points says nothing of how the thumb stands), and a thumb modelled more bent than a relaxed one stays as it is.
+            if (f == 0) s.bindFlex = j == 0 ? 0.f : std::min(s.bindFlex, RestDegrees[0][j] * Degree);
             if (j == 0) s.spread = f == 0 ? safeNormal(s.along.cross(s.flex), palm) : safeNormal(s.along.cross(radial), palm);
             s.pad = safeNormal(toward - s.along * toward.dot(s.along), palm);
             s.joint = f == 0 ? (j == 0 ? JointKind::Cmc : j == 1 ? JointKind::ThumbMcp : JointKind::ThumbIp)

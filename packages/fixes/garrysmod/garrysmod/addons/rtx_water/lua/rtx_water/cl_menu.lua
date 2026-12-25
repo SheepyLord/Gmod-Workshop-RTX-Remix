@@ -19,10 +19,50 @@ local function combo(panel, label, convar, choices)
 	return box
 end
 
+-- How lively the water is, in one choice: each sets these settings, and a player's own mix shows as such.
+W.LIVELY = {
+	{ name = NN("Gentle"), rtx_water_interaction_strength = "0.6", rtx_water_splash_strength = "0.5", rtx_water_splash_drops = "120", rtx_water_interaction_reach = "0.8" },
+	{ name = NN("Natural"), rtx_water_interaction_strength = "1", rtx_water_splash_strength = "1", rtx_water_splash_drops = "200", rtx_water_interaction_reach = "1" },
+	{ name = NN("Wild"), rtx_water_interaction_strength = "1.6", rtx_water_splash_strength = "2", rtx_water_splash_drops = "400", rtx_water_interaction_reach = "1.4" },
+}
+function W.Lively()
+	for i, choice in ipairs(W.LIVELY) do
+		local same = true
+		for name, value in pairs(choice) do
+			local c = name ~= "name" and GetConVar(name)
+			if c and math.abs(c:GetFloat() - tonumber(value)) > 0.005 then same = false end
+		end
+		if same then return i end
+	end
+end
+
+-- A row that can do something, or is grey. (The game's check box with a label disables neither its box nor its words, and none
+-- of its controls looks different.)
+local function enable(row, able)
+	row:SetEnabled(able)
+	for _, part in ipairs(row:GetChildren()) do part:SetEnabled(able) end
+	row:SetAlpha(able and 255 or 110)
+	-- (words too long for the row stand above it)
+	if IsValid(row.NativeLoaderLabel) then row.NativeLoaderLabel:SetAlpha(able and 255 or 110) end
+end
+
+-- A group of rows with a title, open or folded.
+local function group(panel, title, open)
+	local form = vgui.Create("DForm", panel)
+	form:SetName(title)
+	-- (long labels are wrapped here as on the page itself)
+	if bundle_i18n and bundle_i18n.PreparePanel then bundle_i18n.PreparePanel(form) end
+	form:SetExpanded(open)
+	panel:AddItem(form)
+	return form
+end
+
 local function build(panel)
 	panel:ClearControls()
 	panel:Help(NL("Path-traced water for RTX Remix on any map: water type, waves, and the waves players, objects and bullets make in it."))
 	panel:CheckBox(NL("Enable RTX Water"), "rtx_water_enable")
+	panel:CheckBox(NL("Water effects"), "rtx_water_effects")
+	panel:ControlHelp(NL("Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves. What you set below is kept. Away from water none of it costs anything."))
 
 	local types = { { NL("Auto (map default)"), "auto" } }
 	for _, id in ipairs(D.order.types) do types[#types + 1] = { D.types[id].label, id } end
@@ -36,25 +76,90 @@ local function build(panel)
 	panel:NumSlider(NL("Wave direction"), "rtx_water_wave_direction", 0, 360, 0)
 	panel:NumSlider(NL("Wave size"), "rtx_water_wave_scale", 0.25, 4, 2)
 
-	panel:CheckBox(NL("Waves from players, NPCs and objects"), "rtx_water_interaction")
-	panel:CheckBox(NL("Bullet impacts make waves"), "rtx_water_bullets")
-	panel:NumSlider(NL("How hard bodies push the water"), "rtx_water_interaction_strength", 0, 3, 2)
-	panel:NumSlider(NL("Wave reach (how far waves travel before they die out)"), "rtx_water_interaction_reach", 0.25, 4, 2)
-	panel:CheckBox(NL("Splashes: drops, sheets and jets thrown up by bodies and bullets"), "rtx_water_splashes")
-	panel:NumSlider(NL("Splash strength"), "rtx_water_splash_strength", 0, 3, 2)
-	panel:NumSlider(NL("Splash randomness (0 = the same every time)"), "rtx_water_splash_randomness", 0, 1, 2)
-	panel:NumSlider(NL("Maximum airborne droplets"), "rtx_water_splash_drops", 0, 1000, 0)
-	combo(panel, NL("Simulation quality"), "rtx_water_interaction_quality", {
-		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" }, { NL("Ultra"), "4" },
-	})
-	panel:ControlHelp(NL("Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."))
-	panel:NumSlider(NL("Wave mesh updates per second (0 = every frame)"), "rtx_water_interaction_rate", 0, 120, 0)
-	panel:CheckBox(NL("Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"), "rtx_water_mesh")
-	panel:CheckBox(NL("Use the native core when installed (fastest)"), "rtx_water_native")
+	-- rows that do nothing while something else is off are greyed: { row, condition }
+	local rows = {}
+	local function when(row, fn) rows[#rows + 1] = { row = row, fn = fn } return row end
+	when(panel:NumSlider(NL("Light in the water (%)"), "rtx_water_light", 0, 200, 0), function() return W.state == nil or W.knowsLight == true end)
+	local function on(name) return function() return GetConVar(name):GetBool() end end
+	local touched, effects = on("rtx_water_interaction"), on("rtx_water_effects")
+	local splashes = function() return touched() and effects() and GetConVar("rtx_water_splashes"):GetBool() end
+	local native = function() return W.Native.ok == true end
+	-- the renderer's part: an older one has none of it (not known yet: before the first water)
+	local lit = function() return effects() and (W.state == nil or W.knowsLight == true) end
+	-- An effect of cl_options.lua: a check box, and under it how strong. The box is off at 0, and brings back what was there.
+	-- (strength: when the slider can do something, if not always when the box can.)
+	local boxes = {}
+	local function effect(form, id, label, able, strength)
+		local e = W.EFFECT[id]
+		if not e.most then return when(form:CheckBox(label, e.name), able) end
+		local box = when(form:CheckBox(label), able)
+		boxes[#boxes + 1] = { box = box, convar = e.convar }
+		box.OnChange = function(self, checked)
+			local b = e.convar:GetFloat() > 0
+			if checked ~= b then RunConsoleCommand(e.name, checked and tostring(self.RTXWaterLast or 100) or "0") end
+		end
+		when(form:NumSlider(NL("Strength (%)"), e.name, 0, e.most, 0), strength or able)
+	end
+	-- clear drops, strings and drips are the native core's; white water is there without it
+	local clear = function() return splashes() and W.Splash.core == true end
 
-	panel:Help(NL("Custom water look (native core only):"))
-	panel:CheckBox(NL("Use a custom colour and clarity"), "rtx_water_custom")
-	local mixer = vgui.Create("DColorMixer", panel)
+	local bodies = group(panel, NL("Bodies in the water"), true)
+	bodies:CheckBox(NL("Waves from players, NPCs and objects"), "rtx_water_interaction")
+	local lively = when(bodies:ComboBox(NL("How lively the water is")), touched)
+	for i, choice in ipairs(W.LIVELY) do lively:AddChoice(NL(choice.name), i) end
+	lively.OnSelect = function(_, _, _, i)
+		for name, value in pairs(W.LIVELY[i]) do
+			if name ~= "name" then RunConsoleCommand(name, value) end
+		end
+	end
+	local shown
+	local function showLively()
+		local i = W.Lively() or 0
+		if i == shown or lively:IsMenuOpen() then return end
+		shown = i
+		lively:SetValue(i > 0 and NL(W.LIVELY[i].name) or NL("As set below"))
+	end
+	when(bodies:CheckBox(NL("Splashes: drops, sheets and jets thrown up by bodies and bullets"), "rtx_water_splashes"), function() return touched() and effects() end)
+	when(bodies:NumSlider(NL("Splash strength"), "rtx_water_splash_strength", 0, 3, 2), splashes)
+	when(bodies:NumSlider(NL("Splash randomness (0 = the same every time)"), "rtx_water_splash_randomness", 0, 1, 2), splashes)
+	when(bodies:NumSlider(NL("Maximum airborne droplets"), "rtx_water_splash_drops", 0, 1000, 0), clear)
+	local why = bodies:Help("")
+	when(bodies:NumSlider(NL("Loudness of splashes, strokes and drips (0 = the game's own splashes)"), "rtx_water_sounds", 0, 1, 2), function() return touched() and effects() end)
+	when(bodies:NumSlider(NL("How hard bodies push the water"), "rtx_water_interaction_strength", 0, 3, 2), touched)
+	when(bodies:NumSlider(NL("Wave reach (how far waves travel before they die out)"), "rtx_water_interaction_reach", 0.25, 4, 2), touched)
+	when(bodies:CheckBox(NL("Bullet impacts make waves"), "rtx_water_bullets"), touched)
+	when(bodies:CheckBox(NL("Drops fall past your eyes when you come up"), "rtx_water_lens"), clear)
+	when(bodies:CheckBox(NL("Floating things ride the waves (in your own game)"), "rtx_water_ride"), touched)
+
+	bodies:CheckBox(NL("Stand and walk on the water yourself (in your own game)"), "rtx_water_walk")
+	bodies:ControlHelp(NL("Characters: hold C, right-click one and choose Stand on the water. Every step makes its ring."))
+
+	local wet = group(panel, NL("Wet things"), true)
+	-- (characters get wet by themselves, also where no body makes waves; soles and bubbles come from the bodies that do)
+	effect(wet, "wet", NL("Things and characters get wet"), effects)
+	local some = function() return effects() and W.Share("wet") > 0 end
+	when(wet:NumSlider(NL("Shine (%)"), "rtx_water_wet_shine", 25, 200, 0), function() return some() and W.Knows("wetShine", "rtx.gmod.wetLight") ~= false end)
+	when(wet:NumSlider(NL("Drops (%)"), "rtx_water_wet_drops", 0, 200, 0), function() return some() and W.Knows("wetDrops", "rtx.gmod.wetDrops") ~= false end)
+	when(wet:NumSlider(NL("Darker when wet (%)"), "rtx_water_wet_dark", 0, 100, 0), function() return some() and W.Knows("wetDark", "rtx.gmod.wetDarkness") ~= false end)
+	when(wet:NumSlider(NL("Dry again after (s)"), "rtx_water_wet_seconds", 5, 600, 0), some)
+	effect(wet, "prints", NL("Wet footprints and puddles"), function() return touched() and some() end)
+	effect(wet, "shore", NL("Wet edge where the water meets the ground"), lit)
+
+	local white = group(panel, NL("Foam, mist and bubbles"), true)
+	effect(white, "foam", NL("Foam on the water"), lit, function() return lit() and W.Knows("foam", "rtx.gmod.water.foamStrength") ~= false end)
+	effect(white, "mist", NL("Mist over splashes"), splashes)
+	effect(white, "drips", NL("Water runs off in strings and drops"), splashes)
+	effect(white, "bubbles", NL("Bubbles under water"), function() return touched() and effects() and W.White ~= nil and W.White.air == true end)
+	effect(white, "rings", NL("Small rings from drops and rain"), lit)
+
+	local sun = group(panel, NL("Sunlight in the water"), true)
+	effect(sun, "caustics", NL("Net of light on the ground under water"), lit)
+	effect(sun, "thrown", NL("Light from the waves on walls and bridges"), lit)
+	effect(sun, "shafts", NL("Shafts of light while you dive"), lit)
+
+	local look = group(panel, NL("Custom water look"), GetConVar("rtx_water_custom"):GetBool())
+	when(look:CheckBox(NL("Use a custom colour and clarity"), "rtx_water_custom"), native)
+	local mixer = vgui.Create("DColorMixer", look)
 	mixer:SetPalette(false)
 	mixer:SetAlphaBar(false)
 	mixer:SetTall(140)
@@ -65,9 +170,21 @@ local function build(panel)
 			RunConsoleCommand("rtx_water_color", string.format("%.3f %.3f %.3f", col.r / 255, col.g / 255, col.b / 255))
 		end)
 	end
-	panel:AddItem(mixer)
-	panel:NumSlider(NL("Clarity (units for that colour)"), "rtx_water_clarity", 5, 2000, 0)
-	panel:NumSlider(NL("Refraction index"), "rtx_water_ior", 1, 2, 3)
+	look:AddItem(mixer)
+	local custom = function() return native() and GetConVar("rtx_water_custom"):GetBool() end
+	when(look:NumSlider(NL("Clarity (units for that colour)"), "rtx_water_clarity", 5, 2000, 0), custom)
+	when(look:NumSlider(NL("Refraction index"), "rtx_water_ior", 1, 2, 3), custom)
+
+	local detail = group(panel, NL("Simulation quality"), false)
+	when(combo(detail, NL("Simulation quality"), "rtx_water_interaction_quality", {
+		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" }, { NL("Ultra"), "4" },
+	}), touched)
+	detail:ControlHelp(NL("Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."))
+	when(detail:NumSlider(NL("Wave mesh updates per second (0 = every frame)"), "rtx_water_interaction_rate", 0, 120, 0), function()
+		return touched() and not (native() and GetConVar("rtx_water_interaction_quality"):GetInt() >= 4)
+	end)
+	detail:CheckBox(NL("Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"), "rtx_water_mesh")
+	detail:CheckBox(NL("Use the native core when installed (fastest)"), "rtx_water_native")
 
 	local status = panel:Help("")
 	-- what the self-check found (cl_core.lua, W.Problems; GitHub issue 46)
@@ -79,6 +196,22 @@ local function build(panel)
 	}
 	local function refresh()
 		if not IsValid(status) then return end
+		showLively()
+		for _, b in ipairs(boxes) do
+			local v = b.convar:GetFloat()
+			if v > 0 then b.box.RTXWaterLast = v end
+			if IsValid(b.box) and b.box:GetChecked() ~= (v > 0) then b.box:SetChecked(v > 0) end
+		end
+		if IsValid(why) then
+			why:SetText(W.state and splashes() and not clear() and NL("Without the RTX package's native water core, splashes are white water only: no clear drops, no strings running off, no drips.") or "")
+		end
+		for _, r in ipairs(rows) do
+			local able = r.fn() == true
+			if IsValid(r.row) and r.able ~= able then
+				r.able = able
+				enable(r.row, able)
+			end
+		end
 		if IsValid(warn) then
 			local lines = {}
 			for _, key in ipairs(W.state and W.Problems and W.Problems() or {}) do lines[#lines + 1] = PROBLEMS[key] end
@@ -93,11 +226,11 @@ local function build(panel)
 			status:SetText(string.format(NL("%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."),
 				NL(D.types[s.type].label), NL(D.waves[s.waves].label), core,
 				s.native and NL("Bodies in the water") or NL("Ripples"), W.Ripples.Count(),
-				st.tiles or 0, st.verts or 0, st.ms or 0, s.native and NL(" (worker thread)") or "", W.Splash.Count()))
+				st.tiles or 0, st.verts or 0, st.ms or 0, s.native and NL(" (worker thread)") or "", W.Splash.Flying()))
 		end
 	end
 	refresh()
-	timer.Create("RTXWater_MenuStatus", 1, 0, function()
+	timer.Create("RTXWater_MenuStatus", 0.5, 0, function()
 		if not IsValid(status) then timer.Remove("RTXWater_MenuStatus") return end
 		refresh()
 	end)

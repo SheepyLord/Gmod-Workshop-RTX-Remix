@@ -92,6 +92,21 @@ class IdleFramesTests(unittest.TestCase):
     def test_host_carriers_follow_attachment_and_removal(self):
         self.run_lua('server_carriers')
 
+    def test_who_is_here_and_who_is_told(self):
+        self.run_lua('server_who')
+
+    def test_who_takes_over_comes_before_who_goes(self):
+        self.run_lua('server_who_handover')
+
+    def test_listeners_that_fail_remove_or_make_others(self):
+        self.run_lua('server_who_listeners')
+
+    def test_what_is_being_removed_is_not_told_of_again(self):
+        self.run_lua('server_who_removed')
+
+    def test_a_character_nothing_told_of_is_found(self):
+        self.run_lua('server_who_unannounced')
+
 
 if __name__ == '__main__':
     unittest.main()

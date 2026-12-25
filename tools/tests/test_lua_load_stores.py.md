@@ -37,3 +37,5 @@ Limits: a run takes one path at a time, so a call that needs a certain setting o
 that is still running (a window being built, a long coroutine) and an including file's locals are not covered.
 
 Inputs: the Lua files and the harness. Outputs: temporary files under `out/tmp`, removed. Exit code 0 when all tests pass.
+
+The allowed module reference belongs to the server controller in sv_active.lua.

@@ -19,7 +19,10 @@ flashlight's automatic brightness ([ADR 0208](../../docs/decisions/0208-the-rtx-
   brightness exactly, with no traces; on again it is at its gain at once; the car the player sits in (and the seat's
   parent) is left out of the measurement; your own light is measured every frame (seven traces) and another player's
   ten times a second; strength 0, Max Boost and the normal distance are honoured; the menu has the switch and its three
-  sliders, and Reset restores their defaults. Expected gains are worked out from the shared maths
+  sliders, and Reset restores their defaults. The renderer is told once that your light may not outshine the eye
+  ([ADR 0581](../../docs/decisions/0581-the-flashlight-does-not-outshine-the-eye.md), `rtx.gmod.lampBrightness`), and 0 without automatic
+  brightness or without a light. While this light is on, the engine finds its own flashlight off between
+  `Think` and `PreRender`, add-ons find it on, and nothing brings it back once the light is off. Expected gains are worked out from the shared maths
   (`cl_remix_light_gain.lua`, which [light_gain_harness.lua](light_gain_harness.lua.md) checks) and the geometry the
   file describes: the light `rtx_flashlight_offset_forward` behind the eyes, a wall across the view.
 - `hidden <cl_remix_flashlight.lua>` ([ADR 0250](../../docs/decisions/0250-hide-yourself-during-camera-motion.md)):

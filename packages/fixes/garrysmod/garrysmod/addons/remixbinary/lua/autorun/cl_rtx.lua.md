@@ -1,9 +1,15 @@
 # cl_rtx.lua
 
-GPL-2.0 RTX fixes client entry point. Requires RTXFixesBinary and NikNaks, loads the shared/client
+GPL-2.0 RTX fixes client entry point. Requires RTXFixesBinary, loads the shared/client
 rendering scripts, restores rendering cvars and registers model-reload and shutdown cleanup hooks.
 It runs through the engine in ordinary sessions, or through the verified RTX catalog in multiplayer.
-No standalone command-line interface; failures are reported locally.
+It has no standalone command-line interface.
+
+NikNaks is optional. Both the normal and the verified multiplayer initializer check for its Lua module or its folder's
+init.lua before calling require. With neither file available, the client goes straight to the built-in map reader.
+Calling require on a missing file sent a Lua error to the host even inside pcall. An already loaded NikNaks takes
+precedence, and a broken install still has the map reader as a fallback. The [host](sv_rtx.lua.md) sends the map
+interface, the client and shared scripts and the runtime patcher alongside the client autorun.
 
 The verified late multiplayer initializer sets NATIVELOADER_VERIFIED_MULTIPLAYER only in its
 scoped script environment. In that context the initial/final model hardware-cache flushes are

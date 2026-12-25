@@ -15,6 +15,8 @@ local N = W.Native or {}
 W.Native = N
 
 local LIQUID = bit.bor(CONTENTS_WATER, CONTENTS_SLIME)
+local PATIENCE = 3         -- s for which the engine's render queue may refuse before the core is stopped
+local REFUSALS = 5         -- how often it is taken back after that
 
 local function cvar(name, default, help, lo, hi)
 	local c = CreateClientConVar(name, default, true, false, help, lo, hi)
@@ -127,7 +129,7 @@ function N.SurfaceTable()
 end
 
 function N.Apply(s, surfaceChanged)
-	N.retiring = false
+	N.retiring, N.drained, N.inWater = false, false, nil
 	local mat = N.MaterialFor(s)
 	local key = table.concat({ mat.color[1], mat.color[2], mat.color[3], mat.distance, mat.ior, mat.normal, mat.diffuse, tostring(mat.animated) }, "|")
 	if key ~= N.materialKey then
@@ -170,6 +172,12 @@ local function retryCleanup()
 		N.retiring = false
 		pending:SetBool(false)
 		hook.Remove("PreDrawTranslucentRenderables", "RTXWater_NativeStop")
+		-- (it had been stopped because the queue refused; now it takes calls again)
+		if N.refused then
+			N.refused = nil
+			N.ok, N.error = true, nil
+			if W.running then W.ScheduleRefresh() end
+		end
 	end)
 end
 
@@ -192,19 +200,42 @@ end)
 -- Once per drawn frame, from the draw hook: the core destroys meshes it no longer uses
 -- and hands its Remix calls to the render thread (Remix must not be called from here
 -- while GMod renders on its own thread). First it learns whether the view is in the
--- water (the engine's own test, at the water's rest height): the camera then starts
--- inside the water material, so seen from below the surface shows Snell's window and
--- mirrors everything past the critical angle. rtx_water_underwater_camera 0 leaves the camera in air
--- (the view before native core 5, kept for comparison: the sky seen from below is black).
+-- water: the camera then starts inside the water material, so seen from below the surface shows
+-- Snell's window and mirrors everything past the critical angle. rtx_water_underwater_camera 0 leaves the camera
+-- in air (the view before native core 5, kept for comparison: the sky seen from below is black).
+-- While RTX Water rests (cl_ripples.lua) and the core has nothing left to hand over, it is not called at all.
 function N.Frame()
 	if not N.ok then return end
 	local frame = FrameNumber()
 	if frame ~= N.frame and RTXWaterNative.SetCameraInWater then
 		N.frame = frame
-		RTXWaterNative.SetCameraInWater(N.cvUnderwater:GetBool() and bit.band(util.PointContents(EyePos()), LIQUID) ~= 0)
+		local inWater = N.cvUnderwater:GetBool() and bit.band(util.PointContents(EyePos()), LIQUID) ~= 0
+		-- (in the water it is told again every frame; in air once)
+		if inWater or N.inWater ~= false then
+			RTXWaterNative.SetCameraInWater(inWater)
+			if W.Lens and N.inWater ~= inWater then W.Lens.View(inWater) end
+			N.inWater, N.drained = inWater, false
+		end
 	end
-	if RTXWaterNative.Flush(frame) then return end
-	N.ok, N.error = false, "this GMod build's render queue is not recognised"
+	if N.drained and W.Ripples and W.Ripples.resting then return end
+	local ok, drained = RTXWaterNative.Flush(frame)
+	N.drained = drained == true
+	if ok then
+		N.failing = nil
+		return
+	end
+	-- A picture in which the engine's queue cannot be used is not the end: what waits goes with the next one. Only when it stays so
+	-- RTX Water goes on without the core, and says so; and takes the core back as soon as the queue does, a few times on a map.
+	local now = RealTime()
+	if not N.failing or now < N.failing then N.failing = now end
+	if now - N.failing < PATIENCE then return end
+	N.failing = nil
+	-- (which of its questions the queue did not answer: a core of 24 December says so)
+	local which = RTXWaterNative.Stats and RTXWaterNative.Stats().refused
+	N.ok, N.error = false, "the game's render queue could not be used" .. (which and which ~= "" and " (" .. which .. ")" or "")
+	N.refusals = (N.refusals or 0) + 1
+	N.refused = N.refusals <= REFUSALS or nil
+	MsgN("[RTXWater] the native core stops: " .. N.error .. (N.refused and "; it goes on as soon as it can" or ""))
 	N.Stop()
 	W.ScheduleRefresh()
 end

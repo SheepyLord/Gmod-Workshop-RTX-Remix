@@ -1,0 +1,274 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:35:29 -0700
+Subject: [PATCH] One switch for particles' light, glass, lamps in mirrors and
+ wet things
+
+Scenes without them run the shaders they had before. The parts of the last
+patches are in shaders that every pixel runs; the primary rays took more
+registers for them and spilled some to memory, whatever was to be seen. An
+option that is compiled in now says whether anything of them is about. It
+stays on for half a minute after the last of them, and while a version is
+compiled in the background the general shaders are used, so nothing waits.
+With the switch off NVIDIA's driver reports the registers of before for the
+primary rays, the rays behind mirrors and glass, and the direct light.
+---
+ docs/fork-touchpoints.md                      |  6 +++++
+ src/dxvk/rtx_render/rtx_accel_manager.cpp     |  2 ++
+ src/dxvk/rtx_render/rtx_accel_manager.h       |  3 +++
+ src/dxvk/rtx_render/rtx_context.cpp           |  4 +++-
+ src/dxvk/rtx_render/rtx_context.h             |  2 ++
+ src/dxvk/rtx_render/rtx_fork_matter.h         | 22 +++++++++++++++++++
+ .../rtx/algorithm/geometry_resolver.slangh    |  8 +++----
+ .../shaders/rtx/algorithm/glass_light_args.h  |  4 +++-
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh |  2 +-
+ .../shaders/rtx/algorithm/visibility.slangh   |  6 ++---
+ ...opaque_surface_material_interaction.slangh |  2 +-
+ 11 files changed, 50 insertions(+), 11 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index bf5d54d5f..f86a92e07 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4811,6 +4811,12 @@ images over. `rtx.atmosphere.starMapReadInBackground` (True) turns it off.
+ - **`src/dxvk/dxvk_device.cpp`** — **inline** in `DxvkObjects::onDestroy`: ends that thread.
+ - **`RtxOptions.md`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**.
+ 
++## One switch for particles' light, glass, lamps in mirrors and wet things
++
++The parts below are in shaders that every pixel runs. `GlassLightArgs::enableMatter` says whether anything of them is about, and because its
++name begins with `enable` it is compiled in (`rtx_fork_shader_options.h`): a scene without glass, water, see-through particles and wet things
++runs the shaders it had before. It stays on for half a minute after the last of them (`MatterWatch`, `rtx_fork_matter.h`; `rtx_context.h`).
++
+ ## What is no number does not spread
+ 
+ A pixel that holds no number (NaN or infinite) and gets into something that remembers, the denoiser's or the upscaler's history, spreads there
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index e92423929..16b96a8b1 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -2466,6 +2466,7 @@ namespace dxvk {
+     m_litParticles = LitParticleBounds {};
+     const wet::Bodies wetBodies = wet::currentBodies();
+     m_hasSolidGlass = false;
++    m_hasGlassOrWater = false;
+ 
+     if (m_reorderedSurfaces.empty()) {
+       return;
+@@ -2514,6 +2515,7 @@ namespace dxvk {
+       if (currentInstance.usesUnorderedApproximations() && !currentSurface.alphaState.isDecal && !currentSurface.alphaState.emissiveBlend) {
+         m_litParticles.add(currentInstance.getBlas()->input.getGeometryData().boundingBox, currentSurface.objectToWorld);
+       }
++      m_hasGlassOrWater |= currentInstance.getMaterialType() == MaterialDataType::Translucent;
+       m_hasSolidGlass |= currentSurface.solidGlass == RtSurface::SolidGlass::Clear || currentSurface.solidGlass == RtSurface::SolidGlass::Layered;
+       if (currentSurface.solidGlass == RtSurface::SolidGlass::Layered || currentSurface.solidGlass == RtSurface::SolidGlass::LayerOnly) {
+         m_litParticles.add(currentInstance.getBlas()->input.getGeometryData().boundingBox, currentSurface.objectToWorld);
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.h b/src/dxvk/rtx_render/rtx_accel_manager.h
+index 84579a227..e3aa22f86 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.h
++++ b/src/dxvk/rtx_render/rtx_accel_manager.h
+@@ -228,6 +228,8 @@ public:
+   const LitParticleBounds& getLitParticles() const { return m_litParticles; }
+   // Whether this frame has closed bodies of glass (solid_glass.h).
+   bool hasSolidGlass() const { return m_hasSolidGlass; }
++  // Or any glass or water, in which lamps are mirrored.
++  bool hasGlassOrWater() const { return m_hasGlassOrWater; }
+ 
+   void removeInstanceFromBucketCache(RtInstance* instance);
+   void invalidateOpacityMicromapBindings() { m_ommBindPending = true; }
+@@ -330,6 +332,7 @@ private:
+   bool m_sceneUnchangedThisFrame = false;
+   LitParticleBounds m_litParticles;
+   bool m_hasSolidGlass = false;
++  bool m_hasGlassOrWater = false;
+   // Set when newly built OMMs need to be bound to BLASes.  Forces all buckets
+   // dirty on the next incremental rebuild so tryBindOpacityMicromap runs.
+   bool m_ommBindPending = false;
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index dd93c1a2a..72a189989 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -1861,10 +1861,12 @@ namespace dxvk {
+     m_common->metaWaterSim().fillShaderParams(constants.waterSimArgs);
+     constants.waterSimArgs.sludgeWaterMaterialIndex = getSceneManager().getSludgeWaterMaterialIndex();
+     m_common->metaParticleLight().prepare(*this, constants.particleLight);
+-    wet::fillShaderParams(constants.wet, m_device->getCurrentFrameId(), GlobalTime::get().deltaTime(), getSceneManager().getSceneUp());
++    const bool isAnyWet = wet::fillShaderParams(constants.wet, m_device->getCurrentFrameId(), GlobalTime::get().deltaTime(), getSceneManager().getSceneUp());
+     LampGlints::fillShaderParams(constants.lampGlints, getSceneManager().getLightManager().getLinearizedLights(), getSceneManager().getCamera().getPosition());
+     constants.glassLight.active = MatterOptions::glassLight() && getSceneManager().getAccelManager().hasSolidGlass() ? 1u : 0u;
+     constants.glassLight.pattern = std::max(MatterOptions::glassLightPattern(), 0.0f);
++    constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || constants.glassLight.active != 0 || constants.particleLight.active != 0 ||
++      (constants.lampGlints.count != 0 && getSceneManager().getAccelManager().hasGlassOrWater())) ? 1u : 0u;
+     ViewDistanceOptions::fillShaderParams(constants.viewDistanceArgs, RtxOptions::getMeterToWorldUnitScale());
+     constants.alphaBlendSurfacePackMult = RtxOptions::getMeterToWorldUnitScale();
+ 
+diff --git a/src/dxvk/rtx_render/rtx_context.h b/src/dxvk/rtx_render/rtx_context.h
+index af10ef751..eec57c5ac 100644
+--- a/src/dxvk/rtx_render/rtx_context.h
++++ b/src/dxvk/rtx_render/rtx_context.h
+@@ -33,6 +33,7 @@
+ #include <optional>
+ #include "rtx_options.h"
+ #include "rtx_capture_termination_guard.h"
++#include "rtx_fork_matter.h"
+ #include "rtx_fork_sky_residency.h"
+ 
+ struct VolumeArgs;
+@@ -290,6 +291,7 @@ namespace dxvk {
+     // NV-DXVK end
+ 
+     uint32_t m_frameLastInjected = kInvalidFrameIndex;
++    MatterWatch m_matterWatch;    // NV-DXVK (GMod)
+     uint32_t m_firstRaytracedFrameId = kInvalidFrameIndex;
+     uint32_t m_lastMetricsFrameId = kInvalidFrameIndex;
+     float m_metricsGpuIdleTimeMs = 0.0f;
+diff --git a/src/dxvk/rtx_render/rtx_fork_matter.h b/src/dxvk/rtx_render/rtx_fork_matter.h
+index 4db977b2c..035b8c5f5 100644
+--- a/src/dxvk/rtx_render/rtx_fork_matter.h
++++ b/src/dxvk/rtx_render/rtx_fork_matter.h
+@@ -1,9 +1,31 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ 
++#include <chrono>
++
+ #include "rtx_option.h"
+ 
+ namespace dxvk {
++  // Whether closed bodies of glass, sprites to light, wet things or lamps to mirror are about. The path tracing shaders are compiled with the
++  // answer (GlassLightArgs::enableMatter), so that a scene without any of them has the shaders it had before. It stays true for half a minute
++  // after the last of them: a change takes a compile in the background, meanwhile the general shaders are used.
++  class MatterWatch {
++  public:
++    bool update(bool isAbout) {
++      const auto now = std::chrono::steady_clock::now();
++      if (isAbout) {
++        m_last = now;
++        m_wasAbout = true;
++      }
++      m_wasAbout = m_wasAbout && now - m_last < std::chrono::seconds(30);
++      return m_wasAbout;
++    }
++
++  private:
++    std::chrono::steady_clock::time_point m_last;
++    bool m_wasAbout = false;
++  };
++
+   // Options of bodies of glass (shaders: solid_glass.h, glass_light.slangh).
+   struct MatterOptions {
+     RTX_OPTION("rtx.gmod", bool, solidGlass, true,
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index b307a3426..4fa1af105 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -2118,7 +2118,7 @@ vec3 approximateDiffuseLayerRadiance(SurfaceInteraction surfaceInteraction,
+   // NV-DXVK start (GMod): the volumetrics' light stands still under the Enhanced sky, so frost and dirt on closed bodies of glass take that of
+   // the particles, which holds the sky, too (particle_light.slangh)
+   vec3 layerLight;
+-  if (cb.particleLight.active != 0 && glassHasOwnLayer(polymorphicSurfaceMaterialInteraction) &&
++  if (cb.glassLight.enableMatter != 0 && cb.particleLight.active != 0 && glassHasOwnLayer(polymorphicSurfaceMaterialInteraction) &&
+       evalLayerLight(surfaceInteraction.position, shadingNormal, randomFloat(uvec4(floatBitsToUint(surfaceInteraction.position), cb.frameIdx)), layerLight))
+   {
+     return diffuseLayerWeight * layerLight;
+@@ -2853,7 +2853,7 @@ void geometryResolverVertex(
+     geometryResolverState.radiance += diffuseLayerRadiance;
+ 
+     // NV-DXVK start (GMod): the sun and lamps on the edges of glass (glass_glint.slangh)
+-    if (rayInteraction.materialType == surfaceMaterialTypeTranslucent)
++    if (cb.glassLight.enableMatter != 0 && rayInteraction.materialType == surfaceMaterialTypeTranslucent)
+     {
+       const TranslucentSurfaceMaterialInteraction glass = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+       if (glass.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS)
+@@ -3499,7 +3499,7 @@ void geometryPSRResolverVertex(
+   }
+ 
+   // NV-DXVK start (GMod): the lamps that a mirrored ray passes (lamp_glints.slangh)
+-  if (!GBUFFER_FEATURE_LEAN && geometryPSRResolverState.mirroredByGlass && cb.lampGlints.count != 0)
++  if (!GBUFFER_FEATURE_LEAN && cb.glassLight.enableMatter != 0 && geometryPSRResolverState.mirroredByGlass && cb.lampGlints.count != 0)
+   {
+     emissiveRadiance += radianceAttenuation * lampGlints(
+       ray.origin, ray.direction, rayInteractionHasHit(rayInteraction) ? rayInteraction.hitDistance : floatMax, ray.coneRadius, ray.spreadAngle);
+@@ -3673,7 +3673,7 @@ void geometryPSRResolverVertex(
+     geometryPSRResolverState.radiance += diffuseLayerRadiance;
+ 
+     // NV-DXVK start (GMod): the sun and lamps on the edges of glass behind glass, and seen through it (glass_glint.slangh)
+-    if (rayInteraction.materialType == surfaceMaterialTypeTranslucent)
++    if (cb.glassLight.enableMatter != 0 && rayInteraction.materialType == surfaceMaterialTypeTranslucent)
+     {
+       const TranslucentSurfaceMaterialInteraction glass = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+       if (glass.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS)
+diff --git a/src/dxvk/shaders/rtx/algorithm/glass_light_args.h b/src/dxvk/shaders/rtx/algorithm/glass_light_args.h
+index 5dff0aa14..07c811e27 100644
+--- a/src/dxvk/shaders/rtx/algorithm/glass_light_args.h
++++ b/src/dxvk/shaders/rtx/algorithm/glass_light_args.h
+@@ -9,6 +9,8 @@
+ struct GlassLightArgs {
+   uint active;     // 1 in a frame that has such bodies
+   float pattern;   // how uneven windows are, 0 for perfectly flat ones
+-  uint pad1;
++  // 1 while anything of these is about or was in the last half minute: closed bodies of glass, sprites to light, wet things, lamps to
++  // mirror. Its name lets it be compiled in (rtx_fork_shader_options.h), so that a scene without them has the shaders it had before.
++  uint enableMatter;
+   uint pad0;
+ };
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index abf855ef9..17f7bf737 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -202,7 +202,7 @@ bool evaluateOpaqueApproximations(
+ 
+   // NV-DXVK start (GMod): particles have a light grid of their own (algorithm/particle_light.slangh). It holds the sky's light too. Sprites
+   // that only glow ask for no cells of it, and keep the look they had.
+-  if (opacityLightingApprox && cb.particleLight.active != 0 && !surface.isEmissiveBlend)
++  if (opacityLightingApprox && cb.glassLight.enableMatter != 0 && cb.particleLight.active != 0 && !surface.isEmissiveBlend)
+   {
+     const float noise = randomFloat(uvec4(floatBitsToUint(surfaceInteraction.position), cb.frameIdx));
+     emissiveRadiance += opaqueSurfaceMaterialInteraction.albedo * incomingRadianceAttenuation *
+diff --git a/src/dxvk/shaders/rtx/algorithm/visibility.slangh b/src/dxvk/shaders/rtx/algorithm/visibility.slangh
+index da86538f9..d60130410 100644
+--- a/src/dxvk/shaders/rtx/algorithm/visibility.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/visibility.slangh
+@@ -417,7 +417,7 @@ VisibilityResult traceVisibilityRay<let VisibilityMode : uint>(
+   // NV-DXVK start (GMod): closed bodies of glass pass and tint light (glass_light.slangh)
+   GlassLight glassLight = glassLightCreate();
+   bool onlySolidGlass = false;
+-  if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && cb.glassLight.active != 0 && (rayMask & OBJECT_MASK_TRANSLUCENT) == 0)
++  if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && cb.glassLight.enableMatter != 0 && cb.glassLight.active != 0 && (rayMask & OBJECT_MASK_TRANSLUCENT) == 0)
+   {
+     rayMask |= OBJECT_MASK_TRANSLUCENT;
+     onlySolidGlass = true;
+@@ -454,7 +454,7 @@ VisibilityResult traceVisibilityRay<let VisibilityMode : uint>(
+         RAY_HIT_INFO_CREATE_RAY_QUERY_CANDIDATE(rayHitInfo, rayQuery)
+ 
+         // NV-DXVK start (GMod): glass_light.slangh
+-        if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && cb.glassLight.active != 0 &&
++        if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && cb.glassLight.enableMatter != 0 && cb.glassLight.active != 0 &&
+             glassLightCountFace(glassLight, visibilityRay, rayHitInfo, onlySolidGlass, usePreviousTLAS))
+         {
+           continue;
+@@ -525,7 +525,7 @@ VisibilityResult traceVisibilityRay<let VisibilityMode : uint>(
+   }
+   
+   // NV-DXVK start (GMod): after the ray, for the sums need every face (glass_light.slangh)
+-  if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && glassLight.colorAndFaces != 0 && !result.hasOpaqueHit)
++  if ((VisibilityMode & visibilityModeEnableTranslucentMaterials) && cb.glassLight.enableMatter != 0 && glassLight.colorAndFaces != 0 && !result.hasOpaqueHit)
+   {
+     result.attenuation *= glassLightResult(glassLight);
+   }
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 7664b617b..bcfc27485 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -1115,7 +1115,7 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+ 
+   // NV-DXVK start (GMod): water in the material and on it (wet_surface.slangh)
+   float wetMirrored = 0.0f;
+-  if (enableWater && surface.wetSlot != 0)
++  if (enableWater && cb.glassLight.enableMatter != 0 && surface.wetSlot != 0)
+   {
+     // How far the texture coordinates go over one unit: the pixel's footprint is as wide as the cone in one direction, and longer by the
+     // slant in the other.
+-- 
+2.56.0.windows.1
+

@@ -56,9 +56,10 @@ local native = {
 }
 mmdhl = {native = native, assets = {}, L = function(text) return text end, RenderAvailable = function() return true end, MountPackage = function() return true end,
     PresentationReleased = function() return false end, PresentationSuppressed = function() return false end,
+    HostsServer = function() return true end,
     GetGlobalSettings = function() return {collisionFlags = 7, iterations = 10} end,
     Decode = function(text, err) if text == nil then return nil, err end decoded = decoded + 1 return decode(text) end,
-    GetAsset = function(ent) return ent.asset end, GetRig = function(ent) return ent.rig end}
+    GetAsset = function(ent) return ent.asset end, GetRig = function(ent) return ent.rig end, NoteCharacter = function() end, SettleCharacters = function() end}
 dofile(arg[1])
 local count = 0
 local function character(asset, rig)

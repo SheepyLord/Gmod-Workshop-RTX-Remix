@@ -4,7 +4,7 @@
 
 The driven body of the Dynamic Active Ragdoll
 ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)):
-experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and
+on by default since ADR 0578. The server's alone: [active.lua](active.lua.md) includes it past its client part and
 calls it, and nothing here runs by itself (no hook of its own, no timer). It is never sent to a client.
 
 Until the fourth round the ragdoll that shows a body the engine moves was placed where the engine had it, with its
@@ -21,6 +21,12 @@ between it and the engine:
   [active_body.lua](active_body.lua.md)'s `ShouldCollide` answers.
 - **`D.End(st)`**: everything is put back (weight, gravity, damping, the flag, the callback) and the actor leaves
   FOLLOW mode. The body moves on as it moves.
+- **`D.First(st, velocity)`** tells the 18 bodies of a ragdoll that was just made and let go how the whole of it goes, and
+  `recall` tells them once more. The first step the game's physics takes with such a body keeps only what it was told in that tick: a
+  runner's 213 units a second were gone between two ticks, and of a blow in every fourth case all of it (26 of 26 take-overs in a
+  session of the test game). What was told last and the time before (`st.first`; `D.Told`, after the engine's word and after the
+  muscles' in [active_muscles.lua](active_muscles.lua.md)) is kept for `D.FIRST` seconds; when what the bodies have is nearer to the
+  difference of the two than to the last, the one before is added again, once.
 - **`D.Before(st, now)`**, before the engine's step: `D.Read` takes the 18 bodies as the game's physics left them
   (place, angles, velocity, spin: 216 numbers) and the module's `Sync` hands them to the engine. What `Sync` returns
   is kept for reports: `st.gameFelt` (the changes of momentum the game's physics made against what was asked, N s),
@@ -39,15 +45,35 @@ between it and the engine:
   takes the held point to the gun's (`D.HOLD_RATE` of the way a second, at most `D.HOLD_MOST`, or `st.drag.most`
   when `active.lua` asks for a slower pace; along the ground only when `st.drag.free` is set, up and down keeping
   the engine's word) and `D.HOLD_SPIN` of its spin. The game's joints carry the rest of the
-  body along, as they carry any ragdoll's. `D.Held(st, on)` tells the engine: held, a character hangs as one that is
-  carried, its trunk firm and its limbs loose (the engine's `carried` without its own spring); let go, it finds its
-  feet if it stands and breaks its fall if it does not. A character that is on its feet is held by the same hold,
+  body along, as they carry any ragdoll's (`D.Hold`). `D.Held(st, on)`: held off its feet, a character is its own
+  muscles' ([active_muscles.lua](active_muscles.lua.md)) and the engine rests; let go, it gets a fresh agent as it hangs,
+  finds its feet if it stands and breaks its fall if it does not. A character that is on its feet is held by the same hold,
   at a pace it has a chance at, and is told nothing: it keeps its balance
   ([active.lua](active.lua.md)'s `gunHold`, `gunCarry`, `gunMode`).
 - **`D.Grip(st, body)`, `D.Ungrip(st)`**: while the physics gun has a body, it weighs `D.GRIP_SHARE` of the
   character (the engine's parts' weights), or its own weight when that is more, and what it weighed is kept in
   `st.grip`; one body at a time, and `D.End` lets go of it with the rest. A hand of a third of a kilogram was 1.2 m
   from the beam's end it was carried by; at a fifth of the body every body was within 0.11 m (the module's trials).
+- **`D.FloorMotion(st, on, slides)`**: a body that lies: the game's physics and the floor have the trunk, its limbs are
+  its own muscles'. `slides`: the engine has it again and goes on from how it is, so it gets a fresh agent: when it goes
+  on falling, and before a get-up, whose clip otherwise began from the pose the engine last knew.
+- **`D.FreeArms(st, on)`**: while a get-up's clip holds every part, its arms pass its own body (an arm caught under the
+  trunk stopped the whole get-up).
+- **An arm inside the body** (`D.ArmIntersects`, `D.ArmLater`, `D.RestorePendingArms`): hosted, the collarbones and upper
+  arms pass the trunk, so one can be inside it when the body is given back. Told to collide at once, the game threw that
+  arm out at 12,000 degrees a second and the body turned over (a hurt character put to rest, in the game). Such an arm
+  goes on passing the trunk and is looked at eight times a second until it is clear of it, as crossed legs are
+  (`D.LegsIntersect`), and not at all while the body sleeps. A body taken again meanwhile is first put as it was made.
+  A look is arithmetic on the hulls' plain numbers and on each body's place, read once (`D.Places`): asked of the game
+  corner by corner and plane by plane, one death cost up to 106,000 calls of the game in its tick; now some 700, and
+  4,300 at the first of a model.
+  Clear means a gap of `D.CLEAR` (0.04 inches): what is inside by any little the game throws out (in its records four of
+  five arms given back between 0 and 0.18 inches deep, none of eight with a gap).
+- **The neck** of a held or hit body goes toward who has it, who hit it, the wound or the floor (further round than a neck
+  goes: as far as it does, and there as high as whom it looks for); the head rights itself up
+  to `D.NECK_ROLL` degrees when the body hangs askew. `D.Neck(st, dt)` turns it for a body the engine leaves alone (held off
+  its feet, lying), the chest taking the opposite. For one the engine balances `D.NeckWant(st, dt)` only says the spin the
+  head is to have: it goes into the module's `Lead` as a motor, and nothing else is moved for it.
 - **`D.Collide(st, data)`**: what one of the bodies met (not the ragdoll itself) goes into `D.touches`, at most
   `D.MOST_TOUCHES` a tick, with the other thing, its weight, how fast the body itself came and where; `active.lua`'s
   `met` takes and empties the list each tick (a prop that hits hard hurts, a long fall hurts).
@@ -72,11 +98,18 @@ came to rest.
 | `D.CLOSE_V` | 30 in/s | The fastest a joint the game has let come apart is drawn together and the hips are put right |
 | `D.SETTLE_W` | 360 deg/s | The fastest a body is turned to where the engine put its pose right (an elbow onto its hinge), over the motion it had |
 | `D.TRACK_V`, `D.TRACK_W` | 260 in/s, 520 deg/s | The same for a pose that is not the engine's own physics |
+| `D.NECK_HOLDS` | 4000 deg/s, a second | What the neck of a carried body can do beside bearing its head. The head's weight at its distance from the top of the neck is borne by the chest, and a turn is paid for at that distance; with neither, the head sank into the corner of its range and stayed there |
+| `D.NECK_ROOM` | 9 deg | How far from the end of the neck's range its goal stays |
+| `D.TRACK_SOON` | 0.08 s | How soon a body is to be where a get-up's clip has it (`D.Soon`; drawn in over the first half of the blend to its standing pose). Told to be there in the next tick, it shook against all it touched: pushed back in one tick, thrown forward in the next |
 | `D.GATE_V`, `D.GATE_W` | 0.05 in/s, 0.5 deg/s | The least change by the game's physics the engine is told of |
 | `D.SAME_PLACE`, `D.SAME_TURN` | 0.02 in, 0.1 deg | How near where it was sent a body is where it was sent |
 | `D.HOLD_RATE`, `D.HOLD_MOST`, `D.HOLD_SPIN` | 14 /s, 1200 in/s, 0.5 | The physics gun's hold |
 | `D.GRIP_SHARE` | 0.2 | What the body the gun holds weighs, of the character |
+| `D.CHAIN_SHARE` | 0.05 | Of the grip's inertia, what the arm between the held part and the chest has at least: all of a body hangs from a collarbone and an upper arm with next to none of their own, which whirled in their joints |
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenarios `driven`, `lasting`, `proposals`); the loop itself, against a made-up game with joints, by the module's
 `tests/hosted.rs` ([delirium/native](../../../../../delirium/native/README.md)).
+
+`D.Pending()`: whether anything is still to be put right on a body that nobody drives any more (its speeds for half a second after it was let go, its
+legs' and arms' collisions): active.lua does not sleep before that is over.

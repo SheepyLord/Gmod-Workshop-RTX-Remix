@@ -120,6 +120,9 @@ function EFFECT:Init(data)
     local count, scale = BO.ImpactPlan(data:GetScale(), EyePos():Distance(origin), amount:GetFloat())
     stats.impacts = stats.impacts + 1
     if count == 0 or not events:Take(CurTime(), 0) then stats.culled = stats.culled + 1 return end
+    -- Under water blood does not fly. Whoever knows the water there draws it and answers true (RTX Water: a soft cloud).
+    local colour = BO.ConVars.droplets:GetBool() and BO.Colour(code, 1) or BO.StockColour(code)
+    if hook.Run("NativeLoaderBloodImpact", origin, data:GetNormal(), scale, colour) == true then return end
     local emitter = ParticleEmitter(origin)
     if not emitter then
         stats.stock = stats.stock + 1

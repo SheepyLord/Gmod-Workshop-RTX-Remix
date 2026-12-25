@@ -9,167 +9,241 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: addon/lua/nlglass/menu.lua:32
-#: addon/lua/nlglass/menu.lua:110
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
+#: addon/lua/nlglass/menu.lua:45
+msgid "Automatic"
+msgstr "Automatique"
+
+#: addon/lua/nlglass/menu.lua:45
+msgid "The game's own windows"
+msgstr "Les vitres d’origine du jeu"
+
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Annealed glass"
 msgstr "Verre recuit"
 
-#: addon/lua/nlglass/menu.lua:33
-#: addon/lua/nlglass/menu.lua:110
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Tempered glass"
 msgstr "Verre trempé"
 
-#: addon/lua/nlglass/menu.lua:58
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
+msgid "Wired glass"
+msgstr "Verre armé"
+
+#: addon/lua/nlglass/menu.lua:94
 msgid "Server settings require an administrator."
 msgstr "Les réglages du serveur nécessitent les droits administrateur."
 
-#: addon/lua/nlglass/menu.lua:59
+#: addon/lua/nlglass/menu.lua:95
 msgid "Map windows"
 msgstr "Vitres de la carte"
 
-#: addon/lua/nlglass/menu.lua:60
+#: addon/lua/nlglass/menu.lua:96
+msgid "Automatic: shop fronts and doors are tempered glass, roof lights are wired, other windows are window glass."
+msgstr "Automatique : vitrines et portes en verre trempé, verrières en verre armé, autres fenêtres en verre à vitre."
+
+#: addon/lua/nlglass/menu.lua:97
+msgid "A change takes every window that nothing has hit yet at once. Broken windows stay as they are until the map is cleaned up."
+msgstr "Un changement s’applique aussitôt à toutes les vitres que rien n'a encore touchées. Les vitres brisées restent telles quelles jusqu’au nettoyage de la carte."
+
+#: addon/lua/nlglass/menu.lua:98
 msgid "Spawned glass"
 msgstr "Vitres créées"
 
-#: addon/lua/nlglass/menu.lua:61
-msgid "Kind, strength and piece size apply to new panes; clean up the map to replace its windows."
-msgstr "Le type, la résistance et la taille des éclats concernent les nouvelles vitres. Nettoyez la carte pour remplacer ses fenêtres."
-
-#: addon/lua/nlglass/menu.lua:62
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/nlglass/menu.lua:99
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Glass strength"
 msgstr "Résistance du verre"
 
-#: addon/lua/nlglass/menu.lua:63
+#: addon/lua/nlglass/menu.lua:100
 msgid "Show cracks"
 msgstr "Afficher les fissures"
 
-#: addon/lua/nlglass/menu.lua:68
-msgid "Piece size"
+#: addon/lua/nlglass/menu.lua:101
+msgid "Blasts break windows farther away"
+msgstr "Les explosions brisent aussi les vitres éloignées"
+
+#: addon/lua/nlglass/menu.lua:102
+msgid "Glass left in the frame (%)"
+msgstr "Verre resté dans le cadre (%)"
+
+#: addon/lua/nlglass/menu.lua:103
+msgid "Shards that stay when a window breaks whole, and come out by a blow, a shot or a touch. 0: nothing stays, nothing comes down later."
+msgstr "Les éclats qui restent quand une vitre se brise entièrement ; un coup, un tir ou un contact les fait tomber. 0 : rien ne reste, rien ne tombe plus tard."
+
+#: addon/lua/nlglass/menu.lua:104
+msgid "A touch knocks loose glass out"
+msgstr "Un contact fait tomber le verre branlant"
+
+#: addon/lua/nlglass/menu.lua:105
+msgid "Shard size"
 msgstr "Taille des éclats"
 
-#: addon/lua/nlglass/menu.lua:69
+#: addon/lua/nlglass/menu.lua:106
 msgid "Velocity transfer"
 msgstr "Transfert de vitesse"
 
-#: addon/lua/nlglass/menu.lua:70
+#: addon/lua/nlglass/menu.lua:107
 msgid "Player break speed"
 msgstr "Vitesse de bris par contact"
 
-#: addon/lua/nlglass/menu.lua:71
+#: addon/lua/nlglass/menu.lua:108
 msgid "Default: 250 units/s; walking stays below this threshold."
 msgstr "Par défaut : 250 unités/s ; la marche reste sous ce seuil."
 
-#: addon/lua/nlglass/menu.lua:72
+#: addon/lua/nlglass/menu.lua:109
 msgid "Player / NPC mass (kg)"
 msgstr "Masse joueur / PNJ (kg)"
 
-#: addon/lua/nlglass/menu.lua:73
+#: addon/lua/nlglass/menu.lua:110
 msgid "Broken pieces are local to you and collide with the map and other pieces."
 msgstr "Les éclats sont simulés sur votre client et heurtent la carte et les autres éclats."
 
-#: addon/lua/nlglass/menu.lua:74
+#: addon/lua/nlglass/menu.lua:111
 msgid "Debris lifetime (s; 0 = until cleanup)"
 msgstr "Durée des éclats (s ; 0 = nettoyage)"
 
-#: addon/lua/nlglass/menu.lua:75
+#: addon/lua/nlglass/menu.lua:112
 msgid "Debris budget"
 msgstr "Nombre maximal d’éclats"
 
-#: addon/lua/nlglass/menu.lua:76
+#: addon/lua/nlglass/menu.lua:113
+msgid "Glass crumbs and glitter"
+msgstr "Miettes et éclats de verre"
+
+#: addon/lua/nlglass/menu.lua:114
 msgid "Bodies and damage affect broken pieces"
 msgstr "Les objets et les dégâts affectent les débris"
 
-#: addon/lua/nlglass/menu.lua:77
+#: addon/lua/nlglass/menu.lua:115
 msgid "Bullets, melee, blasts and falls move or break your pieces. Glass never pushes back."
 msgstr "Les balles, coups de mêlée, explosions et chutes déplacent ou brisent les morceaux. Le verre ne repousse jamais les entités."
 
-#: addon/lua/nlglass/menu.lua:78
+#: addon/lua/nlglass/menu.lua:116
 msgid "Collide with (map and other pieces always enabled)"
 msgstr "Collisions avec (carte et autres morceaux toujours actifs)"
 
-#: addon/lua/nlglass/menu.lua:79
+#: addon/lua/nlglass/menu.lua:117
 msgid "Objects (props and physics objects)"
 msgstr "Objets (accessoires et objets physiques)"
 
-#: addon/lua/nlglass/menu.lua:80
+#: addon/lua/nlglass/menu.lua:118
 msgid "Ragdolls"
 msgstr "Corps articulés"
 
-#: addon/lua/nlglass/menu.lua:81
+#: addon/lua/nlglass/menu.lua:119
 msgid "Living players"
 msgstr "Joueurs vivants"
 
-#: addon/lua/nlglass/menu.lua:82
+#: addon/lua/nlglass/menu.lua:120
 msgid "Living NPCs and NextBots"
 msgstr "PNJ et NextBots vivants"
 
-#: addon/lua/nlglass/menu.lua:83
+#: addon/lua/nlglass/menu.lua:121
 msgid "Default: objects and ragdolls; living entities pass through your pieces."
 msgstr "Par défaut : objets et ragdolls ; les entités vivantes traversent vos morceaux."
 
-#: addon/lua/nlglass/menu.lua:84
-msgid "Broken glass sounds"
-msgstr "Sons des débris de verre"
+#: addon/lua/nlglass/menu.lua:122
+msgid "Sounds of glass (%)"
+msgstr "Sons du verre (%)"
 
-#: addon/lua/nlglass/menu.lua:85
+#: addon/lua/nlglass/menu.lua:123
+msgid "How readily broken glass on the floor gives way (%)"
+msgstr "Facilité avec laquelle le verre brisé au sol s'écarte (%)"
+
+#: addon/lua/nlglass/menu.lua:124
+msgid "Feet, crates, bodies, doors, bullets and blasts push dice and splinters aside. 0: they lie still."
+msgstr "Les pieds, les caisses, les corps, les portes, les balles et les explosions écartent les grains et les éclats. 0 : ils restent immobiles."
+
+#: addon/lua/nlglass/menu.lua:125
+msgid "Rain runs down windows"
+msgstr "La pluie ruisselle sur les vitres"
+
+#: addon/lua/nlglass/menu.lua:127
 msgid "Clear broken glass"
 msgstr "Effacer les débris de verre"
 
-#: addon/lua/nlglass/menu.lua:88
+#: addon/lua/nlglass/menu.lua:130
 msgid "Clear broken glass for everyone"
 msgstr "Effacer les débris pour tous"
 
-#: addon/lua/nlglass/menu.lua:91
+#: addon/lua/nlglass/menu.lua:133
 msgid "Reset to Defaults"
 msgstr "Rétablir les valeurs par défaut"
 
-#: addon/lua/nlglass/menu.lua:102
-#: addon/lua/nlglass/menu.lua:105
-#: addon/lua/nlglass/menu.lua:107
+#: addon/lua/nlglass/menu.lua:144
+#: addon/lua/nlglass/menu.lua:147
+#: addon/lua/nlglass/menu.lua:149
 msgid "Glass settings"
 msgstr "Réglages du verre"
 
-#: addon/lua/nlglass/menu.lua:109
+#: addon/lua/nlglass/menu.lua:151
 msgid "Glass pane"
 msgstr "Vitre"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:8
+#: addon/lua/nlglass/shine.lua:30
+msgid "Bright edges and cracks (%)"
+msgstr "Éclat des bords et des fissures (%)"
+
+#: addon/lua/nlglass/shine.lua:31
+msgid "Light falls through broken glass"
+msgstr "La lumière traverse le verre brisé"
+
+#: addon/lua/nlglass/shine.lua:32
+msgid "It throws shadows with dark outlines, and the sun draws soft bands of light on the floor. Off: broken glass throws no shadow."
+msgstr "Il projette des ombres aux contours sombres et le soleil dessine de douces bandes de lumière au sol. Désactivé : le verre brisé ne projette pas d'ombre."
+
+#: addon/lua/nlglass/shine.lua:33
+msgid "Bands of light on the floor (%)"
+msgstr "Bandes de lumière au sol (%)"
+
+#: addon/lua/nlglass/shine.lua:41
+msgid "Lamps mirrored in glass and water (%)"
+msgstr "Reflets des lampes dans le verre et l'eau (%)"
+
+#: addon/lua/nlglass/shine.lua:42
+msgid "Your flashlight, too, and the glints of lamps on broken glass."
+msgstr "Votre lampe torche aussi, et les éclats des lampes sur le verre brisé."
+
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
 msgid "Glass tool"
 msgstr "Outil verre"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:9
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:11
 msgid "Convert a prop to a convex glass pane, or create a pane."
 msgstr "Convertit un objet en vitre convexe ou crée une vitre."
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:76
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:12
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:79
 msgid "Left: convert a prop or reset the kind and strength of a pane"
 msgstr "Clic gauche : convertir un objet ou redéfinir le type et la résistance"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:11
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:77
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:13
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
 msgid "Right: create a pane at the surface"
 msgstr "Clic droit : créer une vitre sur la surface"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:78
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:81
 msgid "Props become a flat convex envelope; complex shapes are simplified."
 msgstr "Les objets deviennent une enveloppe convexe plane ; les formes complexes sont simplifiées."
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:79
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
 msgid "Glass kind"
 msgstr "Type de verre"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Width"
 msgstr "Largeur"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Height"
 msgstr "Hauteur"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Thickness"
 msgstr "Épaisseur"

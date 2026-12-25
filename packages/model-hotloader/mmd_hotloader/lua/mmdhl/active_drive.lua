@@ -47,6 +47,18 @@ D.NO_SELF=32768
 -- place in the clip lay behind a frozen plate was through the plate in one tick (18 units a tick; the second PoC
 -- run).
 D.TRACK_V,D.TRACK_W=260,520
+-- How soon a body is to be where a get-up's clip has it (seconds, never under a tick). Told to be there in the very next
+-- tick, it shook against all it touched, the floor under a hand or a knee: pushed back in one tick, thrown forward in the
+-- next. Ten ticks later it goes as smoothly as the clip and trails it by as much, which nobody sees (a quarter of the
+-- shaking of three or four ticks; as many get-ups end on their feet). Once it stands the trail is drawn in over the
+-- first half of the blend to its standing pose: not in one tick, and not so late that the engine takes over a body
+-- still on its way.
+D.TRACK_SOON=.08
+function D.Soon(st,now,dt)
+ if st.phase=='rise' then return math.max(dt,D.TRACK_SOON) end
+ if st.phase=='react' and st.blendAt and (st.blendFor or 0)>0 then return math.max(dt,D.TRACK_SOON*(1-2*(now-st.blendAt)/st.blendFor)) end
+ return dt
+end
 -- The physics gun's hold (active.lua): the body it has is given, after the engine's word, the velocity that takes
 -- the held point to the gun's: D.HOLD_RATE of the way a second, no faster than D.HOLD_MOST (or than the pace
 -- active.lua asks for meanwhile, st.drag.most: a character on its feet is drawn at a pace it has a chance at), and
@@ -61,6 +73,19 @@ D.ROTATE_SPEED,D.ROTATE_ACCEL=240,720
 -- carried by, and a character drawn by its hand had it up to 0.7 m behind; at a fifth of the body both were within
 -- 0.11 m, and every other body within 0.06 (the module's trials against a made-up game with joints).
 D.GRIP_SHARE=.2
+-- Held by a hand or a forearm all of a body hangs from its upper arm and its collarbone, which have next to no inertia of their
+-- own (0.0003 kg m2 about their length): they whirled in their joints, at 66 ticks at 5,000 degrees a second and more while
+-- she was lifted. So the arm between the held part and the chest has at least this share of the grip's inertia. (A leg's
+-- bones are heavy enough.)
+D.CHAIN_SHARE=.05
+-- How far a head tips to either side to be upright while its body is not (degrees).
+D.NECK_ROLL=32
+-- What the neck of a body that is carried can do beside bearing its head's weight (degrees a second, a second), and how far
+-- from the end of its range its goal stays (degrees). With the 1,200 of a neck that only looks about, and no weight borne,
+-- the head sank onto its stop and stayed there: in the game the face of one held by its hand looked 70 degrees down, however
+-- much it meant to look at who held it.
+D.NECK_HOLDS=4000
+D.NECK_ROOM=9
 -- What the bodies met since the last tick (active.lua takes and empties it), at most D.MOST_TOUCHES.
 D.touches=D.touches or {}
 D.MOST_TOUCHES=96
@@ -148,12 +173,45 @@ function D.ReleaseLegs(st)
  end
  st.legOriginal=nil st.legMode=nil st.legEnabled=nil st.legCheckAt=nil st.legClearAt=nil st.legRefilterAt=nil
 end
+local function asleep(p) return IsValid(p) and p:IsAsleep() end
 function D.RestorePendingLegs(now)
  for ent,st in pairs(restoringLegs) do
   if not IsValid(ent) then restoringLegs[ent]=nil
-  elseif not now or (now>=st.legCheckAt and not D.LegsIntersect(st)) then
-   flagLegs(st,true,false);st.legOriginal=nil;restoringLegs[ent]=nil
-  elseif now>=st.legCheckAt then st.legCheckAt=now+.25 end
+  elseif not now then flagLegs(st,true,false);st.legOriginal=nil;restoringLegs[ent]=nil
+  elseif now>=st.legCheckAt then
+   -- (A corpse that sleeps lies as it lay: nothing to look at until something wakes it.)
+   if not asleep(st.bodies[12]) and not D.LegsIntersect(st) then flagLegs(st,true,false);st.legOriginal=nil;restoringLegs[ent]=nil
+   else st.legCheckAt=now+.25 end
+  end
+ end
+end
+
+-- Arms that were inside the body when it was given back: each meets it again once it is clear of it. (all: at once,
+-- without a look: the body is taken again, or everything is let go.)
+local restoringArms={}
+function D.ArmLater(st,i)
+ local r=restoringArms[st.ent] or {bodies=st.bodies,rig=st.rig,arms={}} restoringArms[st.ent]=r
+ r.arms[i]=true r.checkAt=CurTime()+.12
+end
+function D.RestorePendingArms(now,ent)
+ for e,st in pairs(restoringArms) do
+  if ent==nil or e==ent then
+   if not IsValid(e) then restoringArms[e]=nil
+   elseif not now or now>=st.checkAt then
+    st.checkAt=(now or 0)+.12
+    local at
+    for i in pairs(st.arms) do
+     local p=st.bodies[i]
+     if not IsValid(p) then st.arms[i]=nil
+     elseif not now then p:ClearGameFlag(D.NO_SELF) p:RecheckCollisionFilter() st.arms[i]=nil
+     elseif not asleep(p) then
+      at=at or D.Places(st)
+      if not D.ArmIntersects(st,i,at) then p:ClearGameFlag(D.NO_SELF) p:RecheckCollisionFilter() st.arms[i]=nil end
+     end
+    end
+    if next(st.arms)==nil then restoringArms[e]=nil end
+   end
+  end
  end
 end
 
@@ -209,6 +267,7 @@ end
 function D.Begin(st)
  local N=K.N
  local ent=st.ent
+ D.RestorePendingArms(nil,ent)
  local profile=st.rig.physicsOverrides
  local mode=profile and profile.collisions and profile.collisions.mode
  st.noSelf=mode=='none'
@@ -270,7 +329,7 @@ function D.End(st)
  st.host=nil st.sync=nil st.syncAt=nil st.grab=nil st.supported=nil st.observeOnce=nil st.sourceMask=nil st.selfParts=nil st.legRefilterAt=nil
  local N=K.N
  if st.id and N then N.Host(st.id,false) end
- local keep=st.keep
+ local keep,at=st.keep,nil
  for i=0,17 do
   local p,k=st.bodies[i],keep and keep[i]
   if IsValid(p) and k then
@@ -278,7 +337,11 @@ function D.End(st)
    if k.inertia then p:SetInertia(k.inertia) end
    p:EnableGravity(k.gravity) p:SetDamping(k.linear,k.angular)
    if i<12 or not st.legOriginal then
-    if k.self then p:AddGameFlag(D.NO_SELF) else p:ClearGameFlag(D.NO_SELF) end
+    -- (An arm that is inside the body meets it again when it is clear of it.)
+    local inside=not k.self and i>=4 and i<12 and p:HasGameFlag(D.NO_SELF) and IsValid(st.ent)
+    if inside then at=at or D.Places(st) inside=D.ArmIntersects(st,i,at) end
+    if inside then D.ArmLater(st,i)
+    elseif k.self then p:AddGameFlag(D.NO_SELF) else p:ClearGameFlag(D.NO_SELF) end
     p:RecheckCollisionFilter()
    end
    p:Wake()
@@ -288,7 +351,7 @@ function D.End(st)
  st.footContact=nil st.footRecoveredAt=nil st.footLiftUntil=nil st.footStandZ=nil
  st.bodyNumbers=nil st.contactsAt=nil st.legNormals=nil st.separationNormal=nil st.separationUntil=nil st.separationMotion=nil
  st.shotMotion=nil st.sourceShotAt=nil
- st.keep=nil st.noSelf=nil st.selfPairs=nil st.neckActive=nil st.neckYaw=nil st.neckUp=nil st.externalMotors=nil st.angularMotors=nil st.floorMotion=nil st.floorQuietAt=nil st.floorContact=nil st.writhePose=nil
+ st.keep=nil st.noSelf=nil st.selfPairs=nil st.neckActive=nil st.neckYaw=nil st.neckUp=nil st.neckRoll=nil st.externalMotors=nil st.angularMotors=nil st.floorMotion=nil st.floorContact=nil st.neckRest=nil st.muscle=nil st.armsFree=nil
  local ent=st.ent
  if IsValid(ent) then
   D.Unwatch(st)
@@ -362,56 +425,27 @@ function D.Support(st,on,refresh)
   local p,k=st.bodies[i],st.keep and st.keep[i]
   if IsValid(p) and k then
    p:EnableGravity(on and k.gravity or false)
-   p:SetDamping(on and k.linear or 0,on and math.max(k.angular,st.floorMotion and i<=2 and 12 or 2) or 0)
+   p:SetDamping(on and k.linear or 0,on and math.max(k.angular,st.floorMotion and i<=2 and not st.loosened and 12 or 2) or 0)
   end
  end
 end
-local floorLimbs={{6,5,-1},{10,9,-1},{13,12,1},{16,15,1}}
-function D.FloorMotion(st,on)
+-- A body that lies: the floor has the trunk, its limbs are its own muscles' (active_muscles.lua).
+-- slides: it goes on falling, so the engine is told where the body is (else a get-up, a gun's hold or an end follows).
+function D.FloorMotion(st,on,slides)
  if not st.host or (st.floorMotion==true)==on then return end
- st.floorMotion=on or nil st.floorContact=nil st.floorQuietAt=nil st.writhePose=nil
+ if on then M.Muscles.Begin(st,'lie',CurTime()) elseif st.muscle and st.muscle.kind=='lie' then M.Muscles.End(st,not slides) end
+ st.floorMotion=on or nil st.floorContact=nil
  if on then st.shotMotion=nil end
  D.Support(st,on,true)
 end
-function D.WrithePose(st)
- local pose={}
- for _,limb in ipairs(floorLimbs) do
-  local part,parent=st.bodies[limb[1]],st.bodies[limb[2]]
-  if IsValid(part) and IsValid(parent) then
-   local _,relative=WorldToLocal(vector_origin,part:GetAngles(),vector_origin,parent:GetAngles())
-   pose[limb[1]]=relative
-  end
- end
- st.writhePose=pose
-end
-function D.FloorStep(st,dt)
- local strength=K.setting('ground_writhe',55)/100
- if not st.stirUntil or strength<=0 then return end
- local now=CurTime()
- local hip,chest=st.bodies[0],st.bodies[2]
- if not IsValid(hip) or not IsValid(chest) then return end
- if hip:GetVelocity():LengthSqr()>28^2 or chest:GetVelocity():LengthSqr()>28^2
-  or hip:GetAngleVelocity():LengthSqr()>42^2 or chest:GetAngleVelocity():LengthSqr()>42^2 then
-  st.floorQuietAt=nil st.writhePose=nil return
- end
- st.floorQuietAt=st.floorQuietAt or now
- if now-st.floorQuietAt<.18 then return end
- if not st.writhePose then D.WrithePose(st) end
- local t=math.Clamp((now-st.stirAt)/M.STIR,0,1)
- for j,limb in ipairs(floorLimbs) do
-  local part,parent=st.bodies[limb[1]],st.bodies[limb[2]]
-  local rest=st.writhePose[limb[1]]
-  if rest and IsValid(part) and IsValid(parent) and part:IsMotionEnabled() then
-   local wave=math.sin(math.pi*math.Clamp((t-(j-1)*.055)/.8,0,1))^2
-   local _,goal=LocalToWorld(vector_origin,rest,vector_origin,parent:GetAngles())
-   goal:RotateAroundAxis(goal:Up(),limb[3]*(j<=2 and 16 or 6)*wave*strength)
-   local _,_,bend=M.GunSpin(part:GetAngles(),goal)
-   local spin=part:GetAngleVelocity()
-   local speed=math.Clamp(bend*6,-32*strength,32*strength)
-   spin.z=spin.z+math.Clamp(speed-spin.z,-260*dt*strength,260*dt*strength)
-   part:SetAngleVelocityInstantaneous(spin)
-  end
- end
+-- The trunk of one that lies is held still by a strong damping (it was seen rolling about on the ground, 2026-12-03). While she means
+-- to move it herself, under a foot or crawling, it has the ordinary one.
+function D.Loosen(st,on)
+ on=on==true
+ if (st.loosened==true)==on then return end
+ st.loosened=on or nil
+ if not (st.host and st.floorMotion) then return end
+ for i=0,2 do local p,k=st.bodies[i],st.keep and st.keep[i] if IsValid(p) and k then p:SetDamping(k.linear,math.max(k.angular,on and 2 or 12)) end end
 end
 -- Move the endpoint by swinging the linked bodies about their common pivot.
 -- Joint anchors, limb lengths and existing velocities stay consistent.
@@ -460,17 +494,67 @@ local function convexMesh(h)
   end
  end
 end
-local function hullEnters(p,h,q,g,margin)
- convexMesh(h) convexMesh(g)
- if #g.planes<4 then return false end
- local vertices={}
- for i,v in ipairs(h.points) do vertices[i]=q:WorldToLocal(p:LocalToWorld(v)) end
- for _,e in ipairs(h.edges) do
-  local a,b=vertices[e[1]],vertices[e[2]]
+-- A hull's corners, edges and planes as plain numbers, made once for a shape; and where a body is: its place, and its turn
+-- as a quaternion. A look at a pair is arithmetic on these alone. (Asked of the game corner by corner and plane by plane, as
+-- it was, one death cost up to 106,000 calls of the game in its tick.)
+local function plain(h)
+ local f=h.plain
+ if f then return f end
+ convexMesh(h)
+ local lo,hi,centre=h.mins,h.maxs,h.centre
+ f={points={},planes={},edges=h.edges,x=centre.x,y=centre.y,z=centre.z,reach=(hi-centre):Length(),lx=lo.x,ly=lo.y,lz=lo.z,hx=hi.x,hy=hi.y,hz=hi.z}
+ local a,b=f.points,f.planes
+ for _,v in ipairs(h.points) do local n=#a a[n+1],a[n+2],a[n+3]=v.x,v.y,v.z end
+ for _,plane in ipairs(h.planes) do local n,v=#b,plane[1] b[n+1],b[n+2],b[n+3],b[n+4]=v.x,v.y,v.z,plane[2] end
+ h.plain=f
+ return f
+end
+local function placeOf(p,to)
+ local at,a=p:GetPos(),p:GetAngles()
+ to[1],to[2],to[3]=at.x,at.y,at.z
+ to[4],to[5],to[6],to[7]=M.AngleQuat(a.p,a.y,a.r)
+ return to
+end
+-- Where the bodies of st are now (nil for one that is gone): read once for all the pairs of a look.
+local places={}
+local function placesOf(st)
+ for i=0,17 do local p=st.bodies[i] places[i]=IsValid(p) and placeOf(p,places[i] or {}) or nil end
+ return places
+end
+-- Whether two hulls are near enough to be looked at: the balls round them meet.
+local function near(P,f,Q,g,room)
+ local x,y,z=M.QRot(P[4],P[5],P[6],P[7],f.x,f.y,f.z)
+ local u,v,w=M.QRot(Q[4],Q[5],Q[6],Q[7],g.x,g.y,g.z)
+ x,y,z=x+P[1]-u-Q[1],y+P[2]-v-Q[2],z+P[3]-w-Q[3]
+ local far=f.reach+g.reach+(room or 0)
+ return x*x+y*y+z*z<far*far
+end
+local corner={}
+local function enters(P,f,Q,g,margin)
+ local points,planes=f.points,g.planes
+ if #planes<16 then return false end
+ margin=margin or -.015
+ local qx,qy,qz,qw=-Q[4],-Q[5],-Q[6],Q[7]
+ local dx,dy,dz=M.QRot(qx,qy,qz,qw,P[1]-Q[1],P[2]-Q[2],P[3]-Q[3])
+ local rx,ry,rz,rw=M.QMul(qx,qy,qz,qw,P[4],P[5],P[6],P[7])
+ local ax,ay,az,bx,by,bz=math.huge,math.huge,math.huge,-math.huge,-math.huge,-math.huge
+ for i=1,#points,3 do
+  local x,y,z=M.QRot(rx,ry,rz,rw,points[i],points[i+1],points[i+2])
+  x,y,z=x+dx,y+dy,z+dz
+  corner[i],corner[i+1],corner[i+2]=x,y,z
+  if x<ax then ax=x end if y<ay then ay=y end if z<az then az=z end
+  if x>bx then bx=x end if y>by then by=y end if z>bz then bz=z end
+ end
+ -- (All of it beside the other's box: most looks end here. Planes moved outward reach further at a corner than their own way.)
+ local room=margin>0 and margin*10 or margin
+ if bx<g.lx-room or by<g.ly-room or bz<g.lz-room or ax>g.hx+room or ay>g.hy+room or az>g.hz+room then return false end
+ for _,e in ipairs(f.edges) do
+  local i,j=e[1]*3-2,e[2]*3-2
+  local x1,y1,z1,x2,y2,z2=corner[i],corner[i+1],corner[i+2],corner[j],corner[j+1],corner[j+2]
   local enter,leave=0,1
-  for _,plane in ipairs(g.planes) do
-   local n,d=plane[1],plane[2]+(margin or -.015)
-   local x,y=n:Dot(a)-d,n:Dot(b)-d
+  for k=1,#planes,4 do
+   local nx,ny,nz,d=planes[k],planes[k+1],planes[k+2],planes[k+3]+margin
+   local x,y=nx*x1+ny*y1+nz*z1-d,nx*x2+ny*y2+nz*z2-d
    if x>0 and y>0 then leave=-1 break end
    if x>0 then enter=math.max(enter,x/(x-y)) elseif y>0 then leave=math.min(leave,x/(x-y)) end
    if enter>leave then break end
@@ -478,6 +562,11 @@ local function hullEnters(p,h,q,g,margin)
   if enter<=leave then return true end
  end
  return false
+end
+local left,right={},{}
+local function feetCross(l,ls,r,rs)
+ local P,Q,f,g=placeOf(l,left),placeOf(r,right),plain(ls),plain(rs)
+ return enters(P,f,Q,g) or enters(Q,g,P,f)
 end
 -- Enabling contacts on interpenetrating hulls can make VPhysics eject both
 -- parts. Check only during a live off-to-on transition. Adjacent joints do
@@ -491,17 +580,45 @@ function D.LegsIntersect(st)
   authored={}
   for _,pair in ipairs(profile.pairs or {}) do authored[math.min(pair[1],pair[2])*18+math.max(pair[1],pair[2])]=true end
  end
+ local at=placesOf(st)
  for i=12,17 do
-  local p,h=st.bodies[i],hulls[i]
-  if IsValid(p) and h then
-   local centre=p:LocalToWorld(h.centre)
+  local P,f=at[i],hulls[i] and plain(hulls[i])
+  if P and f then
    for j=0,i-1 do
-    local q,g=st.bodies[j],hulls[j]
+    local Q,g=at[j],hulls[j] and plain(hulls[j])
     local parent=((i==12 or i==15) and 0 or i-1)
-    if j~=parent and IsValid(q) and g and (not authored or authored[j*18+i]) and (j>=12 or not q:HasGameFlag(D.NO_SELF))
-      and centre:Distance(q:LocalToWorld(g.centre))<(h.maxs-h.centre):Length()+(g.maxs-g.centre):Length()
-      and (hullEnters(p,h,q,g,-.18) or hullEnters(q,g,p,h,-.18)) then return true end
+    if j~=parent and Q and g and (not authored or authored[j*18+i]) and near(P,f,Q,g) and (j>=12 or not st.bodies[j]:HasGameFlag(D.NO_SELF))
+      and (enters(P,f,Q,g,-.18) or enters(Q,g,P,f,-.18)) then return true end
    end
+  end
+ end
+ return false
+end
+
+-- The same for its arms. While a body is hosted its collarbones and upper arms pass its trunk (D.Begin), and in a
+-- get-up its whole arms do (D.FreeArms): given back to the game's ragdoll with an arm inside the chest, that arm was
+-- thrown out at 12,000 degrees a second and the body flipped over (a hurt character put to rest, in the game). Whether
+-- body i (4 to 11) is inside a part it would meet. at: where the bodies are (D.Places), when more than one is asked for.
+D.Places=placesOf
+-- How far apart they must be (inches). The game throws out what is inside by any little: of the arms given back between 0 and
+-- 0.18 inches deep four of five were thrown at 4,000 to 9,500 degrees a second, of those with a gap none of eight.
+D.CLEAR=.04
+function D.ArmIntersects(st,i,at)
+ local hulls=M.Bodies.Shapes(st.rig)
+ if not (hulls and hulls[i]) then return false end
+ at=at or placesOf(st)
+ local P,f=at[i],plain(hulls[i])
+ if not P then return false end
+ local collision=st.rig.physicsOverrides and st.rig.physicsOverrides.collisions
+ if collision and collision.mode=='none' then return false end
+ local parent=(i==4 or i==8) and 2 or i-1
+ for j=0,17 do
+  local Q,g=at[j],hulls[j] and plain(hulls[j])
+  if j~=i and j~=parent and not (j>i and j==i+1 and j~=8 and j~=12) and Q and g and near(P,f,Q,g)
+    and (enters(P,f,Q,g,D.CLEAR) or enters(Q,g,P,f,D.CLEAR)) then
+   local meets=not (collision and collision.mode=='custom')
+   if not meets then for _,pair in ipairs(collision.pairs or {}) do if (pair[1]==i and pair[2]==j) or (pair[1]==j and pair[2]==i) then meets=true break end end end
+   if meets then return true end
   end
  end
  return false
@@ -526,13 +643,15 @@ function D.FitSpawnArms(ent,rig)
   end
   return false
  end
+ -- (Only the arm is moved meanwhile.)
+ local trunk={}
+ for _,j in ipairs({0,1,2,12,15}) do trunk[j]=placeOf(bodies[j],{}) end
  local function crowded(first)
   for i=first+1,first+2 do
-   local p,h=bodies[i],hulls[i] local centre=p:LocalToWorld(h.centre)
+   local P,f=placeOf(bodies[i],{}),plain(hulls[i])
    for _,j in ipairs({0,1,2,12,15}) do
-    local q,g=bodies[j],hulls[j]
-    if allowed(i,j) and centre:Distance(q:LocalToWorld(g.centre))<(h.maxs-h.centre):Length()+(g.maxs-g.centre):Length()+.5
-      and (hullEnters(p,h,q,g,.2) or hullEnters(q,g,p,h,.2)) then return true end
+    local Q,g=trunk[j],plain(hulls[j])
+    if allowed(i,j) and near(P,f,Q,g,.5) and (enters(P,f,Q,g,.2) or enters(Q,g,P,f,.2)) then return true end
    end
   end
   return false
@@ -720,7 +839,7 @@ local function footContact(st,now)
     local along=hullReach(l,ls,delta)+hullReach(r,rs,-delta)-distance
     if depth>.55 and along>.55 and depth<5 and st.bodies[12]:IsMotionEnabled() and st.bodies[13]:IsMotionEnabled()
      and st.bodies[15]:IsMotionEnabled() and st.bodies[16]:IsMotionEnabled()
-     and (hullEnters(l,ls,r,rs) or hullEnters(r,rs,l,ls)) then
+     and feetCross(l,ls,r,rs) then
      -- Never teleport a live hip/knee chain through an active constraint.
      -- Let the balance task separate the crossed feet. Retain the
      -- incoming velocities briefly to reject an already queued ejection.
@@ -799,8 +918,79 @@ function D.WatchShot(st,dir,impulse)
  end
  st.shotMotion={flat=flat,lift=lift,untilAt=now+1.6}
 end
+-- An arm caught under or behind her own trunk when she gets up: the clip has it on the other side, her own body is in
+-- its way, and the whole get-up was given up for it (seven of ten after a blow from the side). While a clip holds every
+-- part, her arms pass her own body.
+function D.FreeArms(st,on)
+ if (st.armsFree~=nil)==on then return end
+ local free=on and {} or st.armsFree
+ local at=not on and D.Places(st) or nil
+ for i=4,11 do
+  local p=st.bodies[i]
+  if IsValid(p) and (on and not p:HasGameFlag(D.NO_SELF) or not on and free[i]) then
+   if on then free[i]=true p:AddGameFlag(D.NO_SELF) p:RecheckCollisionFilter()
+   -- (One that is still inside the body when the clip lets go meets it once it is out.)
+   elseif D.ArmIntersects(st,i,at) then D.ArmLater(st,i)
+   else p:ClearGameFlag(D.NO_SELF) p:RecheckCollisionFilter() end
+  end
+ end
+ st.armsFree=on and free or nil
+end
+-- The first step the game's physics takes with a body that was just made and let go forgets how it went: what stays is only what it was
+-- told in that tick (26 of 26 take-overs in the test game: a runner's 213 units a second gone between two ticks, and in every fourth
+-- one that stood all of the blow). So what the 18 bodies were told is kept until that step has been, and told once more when it is
+-- forgotten. For D.FIRST seconds; D.FORGOT: units a second, less is no matter.
+D.FIRST,D.FORGOT=.045,30
+local function told(st)
+ local f=st.first
+ f.was,f.now=f.now,f.was
+ local to=f.now
+ for i=0,17 do
+  local p=st.bodies[i] local k=i*6
+  if IsValid(p) then
+   local v,w=p:GetVelocity(),p:GetAngleVelocity()
+   to[k+1],to[k+2],to[k+3],to[k+4],to[k+5],to[k+6]=v.x,v.y,v.z,w.x,w.y,w.z
+  else for n=1,6 do to[k+n]=0 end end
+ end
+end
+D.Told=told
+-- A body that was just made and let go, told how the whole of it goes.
+function D.First(st,velocity)
+ local f={was={},now={}} st.first=f
+ for n=1,108 do f.now[n]=0 end
+ for i=0,17 do local p=st.bodies[i] if IsValid(p) then p:SetVelocityInstantaneous(velocity) end end
+ told(st)
+end
+local function recall(st,now)
+ local f=st.first
+ if now-st.born>D.FIRST or st.drag then st.first=nil return end
+ local is,was=f.now,f.was
+ local kept,lost,mass=0,0,0
+ for i=0,17 do
+  local p=st.bodies[i] local k=i*6
+  if not IsValid(p) then st.first=nil return end
+  local v,m=p:GetVelocity(),p:GetMass()
+  local x,y,z=is[k+1]-v.x,is[k+2]-v.y,is[k+3]-v.z
+  local a,b,c=x-was[k+1],y-was[k+2],z-was[k+3]
+  kept,lost,mass=kept+m*(x*x+y*y+z*z),lost+m*(a*a+b*b+c*c),mass+m
+ end
+ -- (Nearer to "the last difference alone" than to "all of it": forgotten.)
+ if kept<mass*D.FORGOT*D.FORGOT or lost>kept*.3 then return end
+ st.first=nil
+ for i=0,17 do
+  -- (To what it has now: whatever struck it in that step stays.)
+  local p=st.bodies[i] local k=i*6
+  vec:SetUnpacked(was[k+1],was[k+2],was[k+3]) vec:Add(p:GetVelocity()) p:SetVelocityInstantaneous(vec)
+  vec:SetUnpacked(was[k+4],was[k+5],was[k+6]) vec:Add(p:GetAngleVelocity()) p:SetAngleVelocityInstantaneous(vec)
+ end
+ K.say(st,'the game\'s first step had forgotten how it goes (%.0f units a second): told again',math.sqrt(kept/mass))
+end
 -- Before the engine's step: the game's bodies to the engine. Returns false when a body is gone.
 function D.Before(st,now)
+ if st.first then recall(st,now) end
+ -- (And while a gesture has them: hands over the head, on a wound, round herself would push her own body about.)
+ -- (And carried: a hand that takes hold of the arm she hangs by struck it again and again.)
+ D.FreeArms(st,st.phase=='rise' and st.clip==true or st.over~=nil or st.muscle~=nil and st.muscle.kind=='held')
  if st.legRefilterAt and now>=st.legRefilterAt then
   -- VPhysics can retain a touching pair after its self-collision flag changes.
   -- Rebuild the enabled leg colliders after the filter change has reached
@@ -816,6 +1006,8 @@ function D.Before(st,now)
   end
  end
  if st.syncAt and now>=st.syncAt then D.Sync(st,true) end
+ -- (A body moved by its own muscles meanwhile: the engine leaves it out of its steps, active_muscles.lua.)
+ if st.muscle then st.gameFelt,st.gameWhich,st.gameFar=0,-1,0 return true end
  if st.sync and not st.dead and st.kind~='corpse' then footContact(st,now) end
  if not D.Read(st,seen) then return false,'missing physics object' end
  if st.sync and (st.supported or st.observeOnce) then
@@ -848,17 +1040,18 @@ local function supportedLoad(st,p)
 end
 -- A supported or hurt neck follows the chest-relative bind frame. A target
 -- adds a bounded turn about the character's anatomical up and left axes.
-local function neckStep(st,dt,at,grounded)
+-- What the neck adds to the head's spin in this step (the head's own axes), or nothing when the head is not its own.
+local function neckTurn(st,dt,at,grounded)
  local head,chest=st.bodies[3],st.bodies[2]
  if not IsValid(head) or not IsValid(chest) or not head:IsMotionEnabled() or (st.drag and st.drag.body==3)
-  or (FVPHYSICS_PLAYER_HELD and head:HasGameFlag(FVPHYSICS_PLAYER_HELD)) then return false end
+  or (FVPHYSICS_PLAYER_HELD and head:HasGameFlag(FVPHYSICS_PLAYER_HELD)) then return end
  local bind=st.bind
  local c,h=bind.frames[2],bind.frames[3]
  local ca=chest:GetAngles()
  local cx,cy,cz,cw=M.AngleQuat(ca.p,ca.y,ca.r)
  local x,y,z,w=M.QMul(cx,cy,cz,cw,-c[4],-c[5],-c[6],c[7])
- local function axis(v) return Vector(M.QRot(x,y,z,w,v[1],v[2],v[3])) end
- local forward,left,up=axis(bind.F),axis(bind.L),axis(bind.U)
+ local F,L,U=bind.F,bind.L,bind.U
+ local forward,left,up=Vector(M.QRot(x,y,z,w,F[1],F[2],F[3])),Vector(M.QRot(x,y,z,w,L[1],L[2],L[3])),Vector(M.QRot(x,y,z,w,U[1],U[2],U[3]))
  local wantYaw,wantUp=0,0
  if at then
   local delta=at-head:GetPos()
@@ -867,6 +1060,18 @@ local function neckStep(st,dt,at,grounded)
   if math.abs(yaw)>145 and math.abs(st.neckYaw or 0)>10 then yaw=st.neckYaw>0 and 145 or -145 end
   local horizontal,vertical=K.setting('head_yaw',62),K.setting('head_pitch',30)
   if grounded then horizontal=math.min(horizontal,22) vertical=math.min(vertical,12) end
+  -- Further round than a neck goes: as far as it does, and there as high as whom she looks for. (Kept to the chest's own
+  -- frame, the look over the shoulder of one that hung forward went to the ground beside her.)
+  local flat=math.sqrt(forward.x^2+forward.y^2)
+  if not grounded and math.abs(yaw)>horizontal and flat>.3 then
+   local turn=math.rad((yaw>0)==(up.z>0) and horizontal or -horizontal)
+   local cs,sn=math.cos(turn)/flat,math.sin(turn)/flat
+   local high=math.Clamp(delta.z/math.max(delta:Length(),1),-.5,.5)
+   local wide=math.sqrt(1-high*high)
+   local dx,dy=(forward.x*cs-forward.y*sn)*wide,(forward.x*sn+forward.y*cs)*wide
+   f,l,u=dx*forward.x+dy*forward.y+high*forward.z,dx*left.x+dy*left.y+high*left.z,dx*up.x+dy*up.y+high*up.z
+   yaw=math.deg(math.atan2(l,f))
+  end
   wantYaw=math.Clamp(yaw,-horizontal,horizontal)
   wantUp=math.Clamp(math.deg(math.atan2(u,math.sqrt(f*f+l*l))),-vertical,vertical)
  end
@@ -875,22 +1080,63 @@ local function neckStep(st,dt,at,grounded)
  local yx,yy,yz,yw=up.x*sn,up.y*sn,up.z*sn,math.cos(half)
  half=math.rad(-st.neckUp)*.5 sn=math.sin(half)
  local ax,ay,az,aw=M.QMul(yx,yy,yz,yw,left.x*sn,left.y*sn,left.z*sn,math.cos(half))
+ -- And the head rights itself: turned about the way it looks until its crown is up again, as far as a neck goes (a
+ -- character that hangs askew, or was knocked aside, else had it lie on a shoulder).
+ local gx,gy,gz=M.QRot(ax,ay,az,aw,forward.x,forward.y,forward.z)
+ local ux,uy,uz=M.QRot(ax,ay,az,aw,up.x,up.y,up.z)
+ local wx,wy,wz=-gz*gx,-gz*gy,1-gz*gz
+ local wantRoll=0
+ local l=math.sqrt(wx*wx+wy*wy+wz*wz)
+ if l>.35 and not grounded then
+  wx,wy,wz=wx/l,wy/l,wz/l
+  wantRoll=math.deg(math.atan2((uy*wz-uz*wy)*gx+(uz*wx-ux*wz)*gy+(ux*wy-uy*wx)*gz,ux*wx+uy*wy+uz*wz))
+  -- (Upside down there is no crown to put up.)
+  if math.abs(wantRoll)>100 then wantRoll=0 end
+  wantRoll=math.Clamp(wantRoll*.85,-D.NECK_ROLL,D.NECK_ROLL)
+ end
+ st.neckRoll=(st.neckRoll or 0)+math.Clamp(wantRoll-(st.neckRoll or 0),-90*dt,90*dt)
+ half=math.rad(st.neckRoll)*.5 sn=math.sin(half)
+ ax,ay,az,aw=M.QMul(gx*sn,gy*sn,gz*sn,math.cos(half),ax,ay,az,aw)
  local hx,hy,hz,hw=M.QMul(x,y,z,w,h[4],h[5],h[6],h[7])
- local goal=Angle(M.QuatAngles(M.QMul(ax,ay,az,aw,hx,hy,hz,hw)))
+ hx,hy,hz,hw=M.QMul(ax,ay,az,aw,hx,hy,hz,hw)
+ -- (To the side, down and the crown up together can be more than a neck does: held at ease, short of the end of its range.)
+ local ease=M.Moves.AtEase(M.Moves.Joints(bind,st.rig)[3],D.NECK_ROOM)
+ if ease then hx,hy,hz,hw=M.Moves.Within(cx,cy,cz,cw,ease,hx,hy,hz,hw) end
+ local goal=Angle(M.QuatAngles(hx,hy,hz,hw))
  local a=head:GetAngles()
  local error=Vector(M.GunSpin(a,goal))
  local parentSpin=chest:GetAngleVelocity()
  local relative=head:GetAngleVelocity()-head:WorldToLocalVector(Vector(M.QRot(cx,cy,cz,cw,parentSpin.x,parentSpin.y,parentSpin.z)))
- local speed=grounded and 30 or 120
- local step=(grounded and 200 or 1200)*dt+math.max(0,relative:Length()-speed)*(1-math.exp(-32*dt))
+ local held=st.muscle and st.muscle.kind=='held'
+ local speed=grounded and 30 or held and 150 or 120
+ local step=(grounded and 200 or held and D.NECK_HOLDS or 1200)*dt+math.max(0,relative:Length()-speed)*(1-math.exp(-32*dt))
  local desired=error*(grounded and 4 or 9)
  local rate=desired:Length() if rate>speed then desired:Mul(speed/rate) end
  local change=desired-relative
  local length=change:Length() if length>step then change:Mul(step/length) end
+ return change,head,chest,a
+end
+-- And does it, for a body the engine leaves alone (held off its feet, lying): the head's turn, the chest the opposite.
+local function neckStep(st,dt,at,grounded)
+ local change,head,chest,a=neckTurn(st,dt,at,grounded)
+ if not change then return false end
  local inertia=head:GetInertia()
  local ix,iy,iz,iw=M.AngleQuat(a.p,a.y,a.r)
  local impulse=Vector(M.QRot(ix,iy,iz,iw,change.x*inertia.x,change.y*inertia.y,change.z*inertia.z))
  if st.supported then
+  -- (A head turns about the top of its neck, not about its own middle: its weight at that distance is two thirds of what
+  -- its turning costs. And that weight hangs from the neck: held off her feet the neck bears it, whichever way she hangs.
+  -- With neither, the head sank into the corner of its range and stayed there.)
+  if not grounded then
+   local r=head:LocalToWorldVector(head:GetMassCenter()) local m=head:GetMass()*.0254*.0254
+   local w=Vector(M.QRot(ix,iy,iz,iw,change.x,change.y,change.z))
+   local along=r:Dot(w)
+   impulse:Add(w*(r:LengthSqr()*m)-r*(along*m))
+   if head:IsGravityEnabled() then
+    local g=-physenv.GetGravity().z*m*dt*180/math.pi
+    impulse:Add(Vector(r.y*g,-r.x*g,0))
+   end
+  end
   -- Source owns the constraint solver under a beam or pin. Queue the neck
   -- impulse in that same solver, so it survives a frozen parent's next step.
   head:ApplyTorqueCenter(impulse)
@@ -906,6 +1152,29 @@ local function neckStep(st,dt,at,grounded)
  end
  head:AddAngleVelocity(change)
  return true
+end
+
+-- What the neck of a body that is held, or that was hit, looks at: who has it, who hit it, or whom it looks at.
+local function neckAt(st)
+ local holder=st.drag and st.drag.ply or st.tiedBy or st.stockHolder
+ local at=IsValid(holder) and holder:EyePos() or st.hitHeadPoint or st.gazePoint
+ local o=st.muscle
+ at=o and M.Muscles.GazeAt(st) or at
+ -- (The wound, before she looks up: active_acts.lua's Coda.)
+ if not o and not IsValid(holder) then at=M.Acts.LooksAt(st) or at end
+ return at
+end
+function D.Neck(st,dt) st.neckActive=neckStep(st,dt,neckAt(st)) end
+-- The spin the head is to have (its own axes) on a body the engine balances. The engine's own neck pulls at the head all
+-- the while and braces against the chest, so this goes with the arms' motors (active_acts.lua's Arms), where the chest gets
+-- the difference between the two. Until the round of 2026-12-24 the chest kept the engine's half of it: a character that was
+-- touched without any force walked 299 units, because it looked at who had touched it.
+function D.NeckWant(st,dt)
+ local change,head=neckTurn(st,dt,neckAt(st))
+ st.neckActive=change~=nil
+ if not change then return end
+ change:Add(head:GetAngleVelocity())
+ return change
 end
 
 -- Remove excess translation from the proposed motor velocities, equally for
@@ -1009,14 +1278,49 @@ end
 -- After it: each body is given its motion for the game's next step. target: a pose to take the bodies to instead
 -- of the engine's own (108 numbers), or nil. Returns false when the engine has no word.
 function D.After(st,dt,target)
- if st.phase=='limp' and st.supported and (st.dead or st.kind=='corpse') then return true end
+ if st.phase=='limp' and st.supported and (st.dead or st.kind=='corpse') then
+  if st.drag or not st.held then M.Muscles.Die(st,CurTime(),dt,st.woundBody==3 and 'head' or nil) end
+  if st.drag then D.Hold(st,dt) end
+  return true
+ end
  if st.floorMotion and not st.held and st.phase=='floor' then
-  D.FloorStep(st,dt)
-  local chest=st.bodies[2]
-  local settled=IsValid(chest) and chest:GetVelocity():LengthSqr()<20^2 and chest:GetAngleVelocity():LengthSqr()<30^2
-  st.neckActive=settled and st.hitHeadPoint and not st.dead and neckStep(st,dt,st.hitHeadPoint,true) or nil
-  if not st.neckActive then st.neckYaw=nil st.neckUp=nil end
+  local now=CurTime()
+  -- (Somebody stands on her, something lies on her: first of all that, active_burden.lua.)
+  local load=M.Burden.Load(st,now)
+  if load then
+   st.floorFor=math.max(st.floorFor or 0,now-st.phaseAt+1) st.loadAt=now
+   M.Burden.Press(st,now,dt,load,K.healthShare(st))
+  else
+   if st.loadAt then
+    -- Free: she is up as soon as she has her breath, and her knees and arms where she can push herself up from.
+    st.loadAt=nil M.Burden.Over(st)
+    if not (st.muscle and st.muscle.stays) then st.floorFor=now-st.phaseAt+math.Rand(1.3,2)*(.7+.3*M.Will.Haste(st)) end
+   end
+   -- (Her face under water, and what she coughs up when she comes to: active_drown.lua. A place to crawl to, a gun that is still in
+   -- her hand: active_ground.lua.)
+   local o,share=st.muscle,K.healthShare(st)
+   if (st.drowns or st.coughs) and o and (M.Drown.FaceOut(st,o,now,dt,share) or M.Drown.Cough(st,o,now,dt,share)) then
+   elseif not M.Ground.Step(st,now,dt,K.healthShare(st)) then M.Muscles.Lie(st,now,dt,st.phaseAt+(st.floorFor or 0)-now,K.healthShare(st)) end
+  end
+  local o,chest=st.muscle,st.bodies[2]
+  local settled=IsValid(chest) and (o and o.gaze=='load' or chest:GetVelocity():LengthSqr()<20^2 and chest:GetAngleVelocity():LengthSqr()<30^2)
+  -- The head comes up to see who did it, and is laid down again: not dropped.
+  local sees=o and (o.gaze=='who' and st.hitHeadPoint or o.gaze=='load' and o.sees)
+  if sees then st.neckRest=now+.9 end
+  st.neckActive=settled and not st.dead and now<(st.neckRest or 0) and neckStep(st,dt,sees or nil,true) or nil
+  if not st.neckActive then st.neckYaw=nil st.neckUp=nil st.neckRoll=nil end
   st.externalMotors=nil st.angularMotors=nil
+  return true
+ end
+ -- (Lying is the floor phase's; anything else has the engine's word again.)
+ if st.muscle and st.muscle.kind~='held' then M.Muscles.End(st) end
+ if st.muscle then
+  local now=CurTime()
+  st.externalMotors=nil st.angularMotors=nil
+  if not M.Muscles.Held(st,now,dt) then return false end
+  D.Neck(st,dt)
+  local d=st.drag
+  if d then d.lift=0 D.Hold(st,engine.TickInterval()) end
   return true
  end
  local taken=target~=nil or not st.sync
@@ -1027,10 +1331,19 @@ function D.After(st,dt,target)
  local contactGain=since and math.Clamp((since-.12)/.2,0,1) or 1
  local core=st.held and not st.dead and st.kind~='corpse'
  local neck=st.sync and st.phase~='limp' and not st.dead and st.kind~='corpse' and
-  ((core and (st.supported or (st.fatigue or 0)>0)) or (st.phase=='react' and st.hitHeadPoint))
+  ((core and (st.supported or (st.fatigue or 0)>0)) or (st.phase=='react' and (st.hitHeadPoint or st.coda and st.coda.wound)))
  st.externalMotors=0 st.angularMotors=0
  if not st.supported or resistance>0 or core then
-  if not K.N.Lead(st.id,cmd,dt,target,taken and D.TRACK_V or D.MOST_V,taken and D.TRACK_W or D.MOST_W,D.CLOSE_V,D.SETTLE_W) then return false end
+  -- (What a hit does before she does anything: active_acts.lua's Jolt.)
+  local own=not taken and not st.supported
+  local over=own and (st.jolt or st.gesture or st.over) and M.Acts.Over(st,CurTime(),dt) or nil
+  local most,turn,step=taken and D.TRACK_V or D.MOST_V,taken and D.TRACK_W or D.MOST_W,taken and D.Soon(st,CurTime(),dt) or dt
+  if not K.N.Lead(st.id,cmd,step,target,most,turn,D.CLOSE_V,D.SETTLE_W,over) then return false end
+  -- What her arms do of their own (Gesture) starts from what the engine would do with them.
+  -- And where she looks.
+  local head=own and neck and D.NeckWant(st,dt) or nil
+  over=own and (head or st.gesture or st.over) and M.Acts.Arms(st,cmd,CurTime(),dt,head)
+  if over and not K.N.Lead(st.id,cmd,step,target,most,turn,D.CLOSE_V,D.SETTLE_W,over) then return false end
   local freeDrive=st.sync and not target and not st.supported
   local adjusted=freeDrive and boundContactLift(st,cmd,CurTime()) or false
   if freeDrive and st.shotMotion then adjusted=limitShotMotion(st,cmd,CurTime()) or adjusted end
@@ -1074,9 +1387,8 @@ function D.After(st,dt,target)
    local k=i*7
    if IsValid(p) and cmd[k+7]==0 and p:IsMotionEnabled() then
     local armResistance=(not heldLimb or M.LIMB_OF_BODY[i]==heldLimb) and gripResistance or resistance
-    if neck and i==3 then
-     -- Keep the head travelling with the recoiling body. Only its turn is ours.
-     if not st.supported then p:SetVelocityInstantaneous(Vector(cmd[k+1],cmd[k+2],cmd[k+3])) end
+    if neck and i==3 and st.supported then
+     -- (Its turn is the neck's, below.)
      st.angularMotors=bit.bor(st.angularMotors,2^i)
     elseif not st.supported then
      local share=i>=12 and contactGain or 1
@@ -1108,18 +1420,24 @@ function D.After(st,dt,target)
     end
    end
   end
+  if st.first then told(st) end
  end
  if neck then
-  local holder=st.drag and st.drag.ply or st.tiedBy or st.stockHolder
-  local at=IsValid(holder) and holder:EyePos() or st.hitHeadPoint or st.gazePoint
-  st.neckActive=neckStep(st,dt,at)
-  if st.neckActive then st.angularMotors=bit.bor(st.angularMotors,2^2) end
+  if st.supported then
+   D.Neck(st,dt)
+   if st.neckActive then st.angularMotors=bit.bor(st.angularMotors,2^2) end
+  end
  else
-  st.neckActive=nil st.neckYaw=nil st.neckUp=nil
+  st.neckActive=nil st.neckYaw=nil st.neckUp=nil st.neckRoll=nil
  end
- -- The physics gun's hold: st.drag (body: which of the 18, at: the held point in that body's own frame, to: where
- -- the gun has it, most: the fastest it is taken there, when that is not the hold's own, free: along the ground
- -- only, up and down being the engine's).
+ local d=st.drag
+ if d then d.lift=d.body and cmd[d.body*7+3] or 0 D.Hold(st,dt) end
+ return true
+end
+-- The physics gun's hold: st.drag (body: which of the 18, at: the held point in that body's own frame, to: where
+-- the gun has it, most: the fastest it is taken there, when that is not the hold's own, free: along the ground
+-- only, up and down being the engine's: lift, its last word for the held body). dt: the tick.
+function D.Hold(st,dt)
  local d=st.drag
  local p=d and d.body and d.to and st.bodies[d.body]
  if p and IsValid(p) and p:IsMotionEnabled() then
@@ -1147,7 +1465,7 @@ function D.After(st,dt,target)
   local speed,most=v:Length(),d.most or (st.supported and D.CARRY_SPEED or D.HOLD_MOST)
   if speed>most then v:Mul(most/speed) end
   if freeZ then
-   v.z=cmd[d.body*7+3]
+   v.z=d.lift or 0
    -- Leave room for the rise and fall of a step. If a level beam holds an
    -- upper-body point and the gait stumbles, it still supports that point.
    if d.stand and d.body<12 and not d.view and d.footAt and CurTime()-d.footAt<.65 then
@@ -1168,7 +1486,6 @@ function D.After(st,dt,target)
   p:SetVelocityInstantaneous(v)
   p:SetAngleVelocityInstantaneous(spin)
  end
- return true
 end
 -- In flight preserve the character's momentum. On the ground an impact or a constraint
 -- can leave one limb moving much faster than the torso. A mass-weighted mean then turns
@@ -1221,11 +1538,13 @@ D.SettleCorpse=D.SettleHandoff
 -- already let go. Limit that residual motion briefly, leaving gravity and contacts live.
 local settling={}
 function D.GroundHandoff(st,now) settling[st.ent]={st=st,at=now} end
+-- Whether anything is still to be put right on a body that nobody drives any more.
+function D.Pending() return next(settling)~=nil or next(restoringLegs)~=nil or next(restoringArms)~=nil end
 function D.EndSettling(ent) settling[ent]=nil end
 function D.IsSettling(ent) return settling[ent]~=nil end
 function D.ClearSettling() for ent in pairs(settling) do settling[ent]=nil end end
 function D.SettleTick(now)
- D.RestorePendingLegs(now)
+ D.RestorePendingLegs(now) D.RestorePendingArms(now)
  for ent,record in pairs(settling) do
   local age=now-record.at
   if age>=.5 or not IsValid(ent) or ent:IsPlayerHolding() then settling[ent]=nil
@@ -1252,13 +1571,28 @@ function D.Grip(st,body)
  if math.min(inertia.x,inertia.y,inertia.z)<minInertia then
   p:SetInertia(Vector(math.max(inertia.x,minInertia),math.max(inertia.y,minInertia),math.max(inertia.z,minInertia)))
  end
+ if body>4 and body<12 then
+  local least,i=minInertia*D.CHAIN_SHARE,M.BLEND_PARENT[body]
+  st.grip.chain={}
+  while i and i>2 do
+   local q=st.bodies[i]
+   if IsValid(q) then
+    local v=q:GetInertia() st.grip.chain[i]=v
+    q:SetInertia(Vector(math.max(v.x,least),math.max(v.y,least),math.max(v.z,least)))
+   end
+   i=M.BLEND_PARENT[i]
+  end
+ end
+ M.Muscles.Weigh(st)
 end
 function D.Ungrip(st)
  local g=st.grip st.grip=nil
  local p=g and st.bodies[g.body]
+ if g and g.chain then for i,v in pairs(g.chain) do local q=st.bodies[i] if IsValid(q) then q:SetInertia(v) end end end
  if IsValid(p) then
   p:SetMass(g.mass)
   if g.inertia then p:SetInertia(g.inertia) end
+  M.Muscles.Weigh(st)
  end
 end
 -- Held by the gun off its feet, lifted, fallen or taken where it lay, a character hangs as one that is carried: its
@@ -1271,14 +1605,14 @@ function D.Held(st,on)
  local N,id=K.N,st.id
  if not id then return end
  if on then
+  -- What the engine was doing ends, and its own muscles have the body (active_muscles.lua) for as long as it hangs.
   N.StopTask(id) N.Send(id,'stopAllBehaviours')
-  N.Send(id,'carried start=true hold=false')
-  if (st.fatigue or 0)>=1 then
-   N.Send(id,'bodyRelax mask=ua relaxation=100 damping=1')
-   N.Send(id,'bodyRelax mask=lb relaxation=100 damping=1')
-  end
+  M.Muscles.Begin(st,'held',CurTime())
  else
-  N.Send(id,'carried start=false') N.Send(id,'stopAllBehaviours')
+  -- (Let go where it can stand, it gets the agent that stands it in this very tick: active.lua's after.)
+  if st.standNow then M.Muscles.End(st,true) return end
+  M.Muscles.End(st)
+  N.Send(id,'stopAllBehaviours')
   if (st.upright or 0)>=M.DOWN_UPRIGHT then N.Balance(id) else N.CatchFall(id) end
  end
 end

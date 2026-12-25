@@ -1,6 +1,8 @@
 #include "runtime.hpp"
 #include "hands/system.hpp"
 #include "damage.hpp"
+#include "wet.hpp"
+#include "life.hpp"
 #include "assets.hpp"
 #include "installation.hpp"
 #include "compatibility.hpp"
@@ -476,7 +478,7 @@ static void setMorphs(Instance& p,std::vector<float>& values){
  if(values.size()!=p.morphWeights.size())throw std::runtime_error("Morph state does not match model");
  for(float& value:values){if(!std::isfinite(value))throw std::runtime_error("Invalid morph weight");value=std::clamp(value,-2.f,2.f);}
  bool changed=false;for(size_t i=0;i<values.size();i++)if(p.morphWeights[i]!=values[i]){p.morphWeights[i]=values[i];changed=true;}
- if(changed)p.updatePose();
+ if(changed)p.updateFace();
 }
 FUNCTION(SetMorphs) {auto& p=world().get(number(LUA,1));auto weights=json(LUA,2);if(!weights.is_array())throw std::runtime_error("Morph state does not match model");std::vector<float> values;for(auto& item:weights)values.push_back(item.get<float>());setMorphs(p,values);LUA->PushBool(true);return 1;} END_FUNCTION
 // The same from the Lua table itself: a face that moves sends its weights every frame, and as text they are written and read each time.
@@ -636,7 +638,7 @@ FUNCTION(PollAddonPackageScan) {
  if(it->second.future.wait_for(std::chrono::seconds(0))!=std::future_status::ready){LUA->PushBool(false);return 1;}
  auto result=it->second.future.get();context->addonScans.erase(it);push(LUA,result);return 1;
 } END_FUNCTION
-FUNCTION(RebindSourceEntity) {auto& p=world().get(number(LUA,1));if(p.secondary)p.secondary->waitAsyncIdle();p.sceneOwner=number(LUA,2);LUA->PushBool(true);return 1;} END_FUNCTION
+FUNCTION(RebindSourceEntity) {auto& p=world().get(number(LUA,1));if(p.secondary)p.secondary->waitAsyncIdle();p.handOver(number(LUA,2));LUA->PushBool(true);return 1;} END_FUNCTION
 // Seven numbers (minimum xyz, maximum xyz, sequence) or nil: the per-frame render path decodes no JSON.
 FUNCTION(GetBoundsValues) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}for(float v:{s->minimum.x(),s->minimum.y(),s->minimum.z(),s->maximum.x(),s->maximum.y(),s->maximum.z()})LUA->PushNumber(v);LUA->PushNumber(double(s->sequence));return 7;} END_FUNCTION
 FUNCTION(GetBounds) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}auto a=s->minimum,b=s->maximum,c=(a+b)*.5f;push(LUA,{{"minimum",{a.x(),a.y(),a.z()}},{"maximum",{b.x(),b.y(),b.z()}},{"center",{c.x(),c.y(),c.z()}},{"sequence",s->sequence}});return 1;} END_FUNCTION
@@ -665,7 +667,7 @@ FUNCTION(GetDiagnostics) {if(LUA->IsType(1,GarrysMod::Lua::Type::Number))push(LU
 FUNCTION(Step) {requireServer();world().step(LUA->GetNumber(1),vector(LUA,2)*Inch,false);return 0;} END_FUNCTION
 FUNCTION(ResetPhysics) {world().get(number(LUA,1)).reset();LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(SetFrozen) {requireServer();world().get(number(LUA,1)).freeze(LUA->GetBool(2));return 0;} END_FUNCTION
-FUNCTION(SetMorph) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);float v=float(LUA->GetNumber(3));if(i>=p.morphWeights.size()||!std::isfinite(v))throw std::runtime_error("Invalid morph");v=std::clamp(v,-2.f,2.f);if(p.morphWeights[i]!=v){p.morphWeights[i]=v;p.updatePose();}return 0;} END_FUNCTION
+FUNCTION(SetMorph) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);float v=float(LUA->GetNumber(3));if(i>=p.morphWeights.size()||!std::isfinite(v))throw std::runtime_error("Invalid morph");v=std::clamp(v,-2.f,2.f);if(p.morphWeights[i]!=v){p.morphWeights[i]=v;p.updateFace();}return 0;} END_FUNCTION
 FUNCTION(SetBonePose) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);if(i>=p.manual.size())throw std::runtime_error("Invalid bone");auto j=json(LUA,3);auto v=j.value("translation",std::vector<float>{0,0,0});auto q=j.value("rotation",std::vector<float>{0,0,0,1});if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid pose translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid pose rotation");if(btQuaternion(q[0],q[1],q[2],q[3]).length2()<1e-8f)throw std::runtime_error("Zero pose quaternion");
  // The bone's scale of its part (ADR 0376): 0 to 100 on each axis, 1 when not given.
  auto s=j.value("scale",std::vector<float>{1,1,1});if(s.size()!=3)throw std::runtime_error("Invalid pose scale");for(float x:s)if(!std::isfinite(x)||x<0||x>100)throw std::runtime_error("Invalid pose scale");
@@ -1187,6 +1189,225 @@ FUNCTION(HandsStaticProps) {
  push(LUA,out);return 1;
 } END_FUNCTION
 #endif
+// ---- The life layer (life.hpp; what each call means: LIFE.md beside Source.md) ----
+#ifndef MMDHL_SERVER
+namespace {
+int lifePlayer=-1;                                           // the local player's entity index
+struct LifeTotals {unsigned characters=0,resting=0;double ms=0;} lifeTotals;
+Instance& lifeInstance(GarrysMod::Lua::ILuaBase* l,int i){auto& p=world().get(number(l,i));if(!p.life)throw std::runtime_error("The character has no life layer");return p;}
+float finiteArg(GarrysMod::Lua::ILuaBase* l,int i,const char* what){
+ const double v=l->IsType(i,GarrysMod::Lua::Type::Number)?l->GetNumber(i):std::numeric_limits<double>::quiet_NaN();if(!std::isfinite(v)||std::fabs(v)>1e9)throw std::runtime_error(std::string("Invalid ")+what);return float(v);
+}
+bool given(GarrysMod::Lua::ILuaBase* l,int i){return i<=l->Top()&&!l->IsType(i,GarrysMod::Lua::Type::Nil);}
+btVector3 vectorArg(GarrysMod::Lua::ILuaBase* l,int i,const char* what){if(!l->IsType(i,GarrysMod::Lua::Type::Vector))throw std::runtime_error(std::string("Invalid ")+what);const auto v=vector(l,i);if(v.length2()>1e14f)throw std::runtime_error(std::string("Invalid ")+what);return v;}
+int boneArg(GarrysMod::Lua::ILuaBase* l,int i){const float v=finiteArg(l,i,"bone");if(v<0||v>255||v!=std::floor(v))throw std::runtime_error("Invalid bone");return int(v);}
+// name, value, name, value ... from argument `i` on: all read before any is used.
+template<class Name,class Use> void lifePairs(GarrysMod::Lua::ILuaBase* l,int i,const char* what,Name&& named,Use&& use){
+ const int n=l->Top()-i+1;if(n<=0||n%2||n>64)throw std::runtime_error(std::string(what)+" takes names and values");
+ using Id=typename std::invoke_result_t<Name,std::string_view>::value_type;std::vector<std::pair<Id,double>> all;
+ for(;i<l->Top();i+=2){const auto name=stringArg(l,i);const auto id=named(name);if(!id)throw std::runtime_error("Unknown name "+name.substr(0,40));if(!l->IsType(i+1,GarrysMod::Lua::Type::Number)||!std::isfinite(l->GetNumber(i+1)))throw std::runtime_error("Expected a number for "+name.substr(0,40));all.emplace_back(*id,l->GetNumber(i+1));}
+ for(const auto& [id,value]:all)use(id,value);
+}
+void pushLifeHas(GarrysMod::Lua::ILuaBase* l,const life::Anatomy& a){
+ using namespace life;l->CreateTable();
+ auto flag=[&](const char* key,bool v){l->PushBool(v);l->SetField(-2,key);};auto word=[&](const char* key,const char* v){if(v)l->PushString(v);else l->PushBool(false);l->SetField(-2,key);};auto num=[&](const char* key,float v){l->PushNumber(v);l->SetField(-2,key);};
+ const bool lids=a.has(KeyBlink)||a.has(KeyBlinkL);
+ word("lids",a.has(KeyBlinkL)?"each":lids?"both":nullptr);flag("wide",lids);flag("low",lids);flag("happy",a.has(KeySmile));
+ flag("worry",a.has(KeyWorry)||a.has(KeyWorryL));flag("angry",a.has(KeyAngry)||a.has(KeyAngryL));flag("up",a.has(KeyUp)||a.has(KeyUpL));flag("down",a.has(KeyDown)||a.has(KeyDownL));
+ flag("a",a.has(KeyA));flag("i",a.has(KeyI));flag("u",a.has(KeyU));flag("e",a.has(KeyE));flag("o",a.has(KeyO));flag("grit",a.has(KeyTeeth)||a.has(KeyI));flag("smile",a.has(KeyCornerUp)||a.has(KeyCornerUpL));flag("frown",a.has(KeyCornerDown)||a.has(KeyCornerDownL));
+ word("look",a.lookMorphs?"morphs":a.bones.eye[0]>=0||a.bones.eye[1]>=0?"bones":nullptr);num("yaw",a.yaw);num("raise",a.raise);num("lower",a.lower);flag("measured",a.eye[0].measured&&a.eye[1].measured);
+ flag("fingers",!a.fingers[0].empty()||!a.fingers[1].empty());flag("chest",!a.swell.empty());
+ for(auto [name,key]:{std::pair{"tears",KeyTears},{"sweat",KeySweat},{"blush",KeyBlush}})word(name,!a.has(key)?nullptr:a.material[key]?"look":"shape");
+}
+// Before the characters' workers: where the things are that somebody looks at, and who of those that lie still may breathe.
+void prepareLives(){
+ auto& frame=life::shared();frame.places.clear();lifeTotals.characters=lifeTotals.resting=0;std::vector<std::pair<float,life::InstanceLife*>> resting;
+ for(auto& [id,p]:world().instances){
+  if(!p->life)continue;
+  if(p->life->gone()){p->life.reset();p->poseDirty=true;continue;}
+  if(p->life->failed()||!p->life->seen())continue;
+  lifeTotals.characters++;auto& own=*p->life;
+  if(own.resting()&&own.moves()){lifeTotals.resting++;resting.emplace_back((own.eyes()-frame.eye).length2(),&own);}else own.allowRest(true);
+  const auto& look=own.look();if(look.kind!=life::InstanceLife::Look::Entity||frame.place(look.index))continue;
+  life::Frame::Place place;place.entity=look.index;bool found=false;
+  if(look.index==lifePlayer&&frame.eyeKnown){place.at=frame.eye;place.eyes=found=true;}
+  // Another character: her eyes, whether she has a life of her own or not.
+  if(!found)for(auto& [other,q]:world().instances)if(q->sceneOwner==uint64_t(look.index)&&q->sourceRig&&q->presentationBones.size()>6&&q.get()!=p.get()){
+   if(q->life&&q->life->seen())place.at=q->life->eyes();else place.at=q->presentationBones[6].getOrigin()+btVector3(0,0,3);place.eyes=found=true;break;}
+  // (Another module may have changed the game's table: then this throws, and she looks at nothing.)
+  float origin[3];if(!found)try{if(sourceEntityOrigin(look.index,origin)){place.at=btVector3(origin[0],origin[1],origin[2]);found=true;}}catch(const std::exception&){}
+  if(found)frame.places.push_back(place);
+ }
+ std::sort(resting.begin(),resting.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+ for(size_t i=0;i<resting.size();i++)resting[i].second->allowRest(float(i)<frame.settings.resting);
+}
+}
+// Who stands in water gets wet, who was in it dries (wet.hpp). Nothing with a renderer that cannot show it, or when the player
+// wants none.
+void prepareWet(){
+ if(!wet::settings().shows()||!wet::api().ready())return;
+ static std::vector<std::pair<float,wet::InstanceWet*>> crowd;crowd.clear();const auto& frame=life::shared();
+ for(auto& [id,p]:world().instances){
+  if(!p->wet){
+   if(!std::isfinite(p->waterHeight)||!p->presentationDriven||p->presentationBones.empty())continue;
+   float low=1e30f;for(const auto& b:p->presentationBones)low=std::min(low,float(b.getOrigin().z()));if(!(low-4<p->waterHeight))continue;
+  }
+  const auto body=wet::bodyOf(*p,p->wet?p->wet->anatomy.get():nullptr);if(!body)continue;
+  if(!p->wet){if(!(body->lowest<p->waterHeight))continue;p->wet=std::make_unique<wet::InstanceWet>(p->model);p->wet->anatomy=life::anatomyOf(p->model,p->sourceRig);}
+  if(frame.eyeKnown)p->wet->seenFrom(frame.eye);
+  p->wet->step(*body,p->waterHeight,p->sourceTimestamp);
+  if(p->wet->dry())p->wet.reset();else crowd.emplace_back(p->wet->rank(),p->wet.get());
+ }
+ std::sort(crowd.begin(),crowd.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+ for(size_t i=0;i<crowd.size();i++)crowd[i].second->crowded(i>=wet::InstanceWet::Full);
+}
+// Her wetness, made where there is none yet; nothing while nobody has posed her, or when nothing is shown.
+wet::InstanceWet* wetOf(Instance& p){
+ if(!wet::settings().shows()||!wet::api().ready())return nullptr;
+ if(p.wet)return p.wet.get();
+ const auto body=wet::bodyOf(p);if(!body)return nullptr;
+ p.wet=std::make_unique<wet::InstanceWet>(p.model);p.wet->anatomy=life::anatomyOf(p.model,p.sourceRig);p.wet->step(*body,std::numeric_limits<float>::quiet_NaN(),p.sourceTimestamp);return p.wet.get();
+}
+FUNCTION(LifeVersion) {LUA->PushNumber(5);return 1;} END_FUNCTION
+// Face Poser needs exactly what the client drew. Group morphs are still unexpanded here, or their children would
+// count twice when pasted. Copy only mapped facial channels, before pushing anything that could run a finalizer.
+FUNCTION(LifePose) {
+ std::array<int,life::KeyCount> ids{};
+ std::array<float,life::KeyCount> values{};
+ size_t count=0;
+ {
+  const auto& p=world().get(number(LUA,1));
+  if(!p.life||p.life->failed()){LUA->PushNil();return 1;}
+  const auto& weights=p.livedMorphs();
+  for(int i:p.life->anatomy().morph)if(i>=0&&size_t(i)<weights.size()&&std::isfinite(weights[size_t(i)])){
+   ids[count]=i;values[count]=weights[size_t(i)];++count;
+  }
+ }
+ LUA->CreateTable();
+ for(size_t k=0;k<count;++k){LUA->PushNumber(ids[k]+1);LUA->PushNumber(values[k]);LUA->RawSet(-3);}
+ return 1;
+} END_FUNCTION
+FUNCTION(SetLife) {
+ auto& p=world().get(number(LUA,1));if(!LUA->IsType(2,GarrysMod::Lua::Type::Bool))throw std::runtime_error("Expected true or false");
+ if(!LUA->GetBool(2)){if(p.life){if(p.life->failed())p.life.reset();else p.life->leave();p.poseDirty=true;}LUA->PushBool(true);return 1;}
+ const double seed=LUA->IsType(3,GarrysMod::Lua::Type::Number)?LUA->GetNumber(3):-1;if(!(seed>=0&&seed<=2147483647)||seed!=std::floor(seed))throw std::runtime_error("Invalid seed");
+ if(!p.presentationDriven)throw std::runtime_error("The character is not drawn from a pose");
+ if(p.life&&p.life->failed())p.life.reset();
+ if(p.life){p.life->stay();p.life->setSeed(uint32_t(seed));}else p.life=std::make_unique<life::InstanceLife>(p,uint32_t(seed));
+ // Held while it is pushed: a push can run Lua (the collector's finalizers), which may take the character away.
+ static std::shared_ptr<const life::Anatomy> held;held=p.life->anatomyKept();pushLifeHas(LUA,*held);return 1;
+} END_FUNCTION
+FUNCTION(LifeBody) {
+ auto& p=lifeInstance(LUA,1);const auto name=stringArg(LUA,2);const auto body=life::bodyNamed(name);if(!body)throw std::runtime_error("Unknown body "+name.substr(0,40));
+ unsigned parts=life::partsOf(*body);if(given(LUA,3)){const float v=finiteArg(LUA,3,"parts");if(v<0||v>float(life::PartAll)||v!=std::floor(v))throw std::runtime_error("Invalid parts");parts=unsigned(v);}
+ float seconds=.3f;if(given(LUA,4)){seconds=finiteArg(LUA,4,"seconds");if(seconds<0)throw std::runtime_error("Invalid seconds");}
+ p.life->setBody(*body,parts,seconds);LUA->PushBool(true);return 1;
+} END_FUNCTION
+FUNCTION(LifeMood) {auto& p=lifeInstance(LUA,1);lifePairs(LUA,2,"LifeMood",life::moodNamed,[&](life::Mood m,double v){p.life->setMood(m,float(std::clamp(v,0.,1.)));});LUA->PushBool(true);return 1;} END_FUNCTION
+FUNCTION(LifeTemper) {auto& p=lifeInstance(LUA,1);lifePairs(LUA,2,"LifeTemper",life::temperNamed,[&](life::Temper t,double v){p.life->setTemper(t,float(std::clamp(v,0.,1.)));});LUA->PushBool(true);return 1;} END_FUNCTION
+FUNCTION(LifeGaze) {
+ using namespace GarrysMod::Lua;auto& p=lifeInstance(LUA,1);life::InstanceLife::Look look;
+ const bool nowhere=!given(LUA,2)||(LUA->IsType(2,Type::Bool)&&!LUA->GetBool(2));
+ if(given(LUA,3)){look.interest=finiteArg(LUA,3,"interest");if(look.interest<-1||look.interest>1)throw std::runtime_error("Invalid interest");}else if(!nowhere)throw std::runtime_error("Invalid interest");
+ if(given(LUA,4)){look.seconds=finiteArg(LUA,4,"seconds");if(look.seconds<0)throw std::runtime_error("Invalid seconds");}
+ if(LUA->IsType(2,Type::Vector)){look.kind=life::InstanceLife::Look::Point;look.point=vectorArg(LUA,2,"place");}
+ else if(LUA->IsType(2,Type::Number)){
+  const float index=finiteArg(LUA,2,"entity index");if(index<0||index>=float(SourceEntitySlots)||index!=std::floor(index))throw std::runtime_error("Invalid entity index");
+  look.kind=life::InstanceLife::Look::Entity;look.index=int(index);
+  if(given(LUA,5))look.point=vectorArg(LUA,5,"offset");
+ }else if(!nowhere)throw std::runtime_error("Expected a place or an entity index");
+ p.life->setLook(look);LUA->PushBool(true);return 1;
+} END_FUNCTION
+FUNCTION(LifeGazeSelf) {
+ auto& p=lifeInstance(LUA,1);life::InstanceLife::Look look;look.kind=life::InstanceLife::Look::Self;look.index=boneArg(LUA,2);
+ look.interest=finiteArg(LUA,3,"interest");if(look.interest<-1||look.interest>1)throw std::runtime_error("Invalid interest");if(given(LUA,4)){look.seconds=finiteArg(LUA,4,"seconds");if(look.seconds<0)throw std::runtime_error("Invalid seconds");}
+ p.life->setLook(look);LUA->PushBool(true);return 1;
+} END_FUNCTION
+FUNCTION(LifeEvent) {
+ auto& p=lifeInstance(LUA,1);const auto name=stringArg(LUA,2);const auto kind=life::eventNamed(name);if(!kind)throw std::runtime_error("Unknown event "+name.substr(0,40));
+ const float strength=finiteArg(LUA,3,"strength");btVector3 way(0,0,0);const bool directed=given(LUA,4);if(directed)way=vectorArg(LUA,4,"direction");
+ const int bone=given(LUA,5)?boneArg(LUA,5):-1;int seed=-1;if(given(LUA,6)){const float v=finiteArg(LUA,6,"seed");if(v<0||v>255)throw std::runtime_error("Invalid seed");seed=int(v);}
+ // How much air a blow presses out of one who is not there any more, and how long its sound is.
+ float air=0,seconds=0;if(given(LUA,7)){air=finiteArg(LUA,7,"air");if(given(LUA,8))seconds=std::clamp(finiteArg(LUA,8,"seconds"),0.f,30.f);}
+ p.life->happen(*kind,strength,directed?&way:nullptr,bone,seed,air,seconds);LUA->PushBool(true);return 1;
+} END_FUNCTION
+FUNCTION(LifeSpeak) {
+ auto& p=lifeInstance(LUA,1);if(!given(LUA,2)){p.life->hush();LUA->PushBool(true);return 1;}
+ auto envelope=stringArg(LUA,2);if(envelope.empty()||envelope.size()>4096)throw std::runtime_error("Invalid envelope");
+ const float rate=finiteArg(LUA,3,"rate");if(rate<5||rate>120)throw std::runtime_error("Invalid rate");
+ const float seed=given(LUA,4)?finiteArg(LUA,4,"seed"):0.f;auto voice=life::Voice::Cry;if(given(LUA,5)){const auto name=stringArg(LUA,5);const auto v=life::voiceNamed(name);if(!v)throw std::runtime_error("Unknown sound "+name.substr(0,40));voice=*v;}
+ float age=0;if(given(LUA,6)){age=finiteArg(LUA,6,"age");if(age<0||age>900)throw std::runtime_error("Invalid age");}
+ p.life->speak(std::move(envelope),rate,uint32_t(int64_t(seed)),voice,age);LUA->PushBool(true);return 1;
+} END_FUNCTION
+FUNCTION(LifeHands) {
+ auto& p=lifeInstance(LUA,1);life::Grip grips[2];
+ for(int s=0;s<2;s++){
+  if(!given(LUA,2+s)){grips[s]=life::Grip::Auto;continue;}if(LUA->IsType(2+s,GarrysMod::Lua::Type::Bool)){grips[s]=life::Grip::Leave;continue;}
+  const auto name=stringArg(LUA,2+s);const auto grip=life::gripNamed(name);if(!grip)throw std::runtime_error("Unknown hand "+name.substr(0,40));grips[s]=*grip;}
+ p.life->setHands(grips[0],grips[1]);LUA->PushBool(true);return 1;
+} END_FUNCTION
+// LifeReach(instance, hand, bone, seconds, strength[, way]): a hand goes to a wound; LifeReach(instance): it comes back.
+FUNCTION(LifeReach) {
+ auto& p=lifeInstance(LUA,1);if(!given(LUA,3)){p.life->letGo();LUA->PushBool(true);return 1;}
+ int side=-1;if(given(LUA,2)){const auto name=stringArg(LUA,2);if(name!="left"&&name!="right")throw std::runtime_error("Unknown hand "+name.substr(0,40));side=name=="right";}
+ const int bone=boneArg(LUA,3);const float seconds=given(LUA,4)?finiteArg(LUA,4,"seconds"):3.f,strength=given(LUA,5)?finiteArg(LUA,5,"strength"):.5f;if(seconds<0)throw std::runtime_error("Invalid seconds");
+ btVector3 way(0,0,0);const bool told=given(LUA,6);if(told)way=vectorArg(LUA,6,"direction");
+ LUA->PushBool(p.life->reachFor(side,bone,std::clamp(seconds,.3f,20.f),strength,told?&way:nullptr));return 1;
+} END_FUNCTION
+FUNCTION(LifeBreath) {const auto b=lifeInstance(LUA,1).life->breathing();LUA->PushNumber(b.rate);LUA->PushNumber(b.depth);LUA->PushNumber(b.inhale);LUA->PushNumber(b.exhale);return 4;} END_FUNCTION
+// LifeMouth(instance): where her mouth is in the world and which way it opens, six numbers; nil while nobody has posed her.
+FUNCTION(LifeMouth) {btVector3 at,way;if(!lifeInstance(LUA,1).life->mouth(at,way)){LUA->PushNil();return 1;}for(const auto* v:{&at,&way})for(int i=0;i<3;i++)LUA->PushNumber((*v)[i]);return 6;} END_FUNCTION
+// LifeInfo(instance): what shows of her now, as a table; LifeInfo(): how many there are and what they cost.
+FUNCTION(LifeInfo) {
+ static Json held;static std::shared_ptr<const life::Anatomy> anatomy;
+ if(!given(LUA,1)){held={{"characters",lifeTotals.characters},{"resting",lifeTotals.resting},{"ms",lifeTotals.ms}};lua_json::push(LUA,held);return 1;}
+ {auto& p=lifeInstance(LUA,1);anatomy=p.life->anatomyKept();held=p.life->info();}
+ lua_json::push(LUA,held);pushLifeHas(LUA,*anatomy);LUA->SetField(-2,"has");
+ {const auto& p=world().get(number(LUA,1));if(p.wet)held=p.wet->info();else held=false;}
+ lua_json::push(LUA,held);LUA->SetField(-2,"wet");return 1;
+} END_FUNCTION
+FUNCTION(LifeSettings) {
+ lifePairs(LUA,1,"LifeSettings",[](std::string_view s)->std::optional<std::string>{life::Settings probe;if(!probe.set(s,1))return std::nullopt;return std::string(s);},[](const std::string& name,double v){life::shared().settings.set(name,v);});
+ LUA->PushBool(true);return 1;
+} END_FUNCTION
+// WetSettings(on[, strength[, seconds]]): whether characters get wet at all, how wet they look (0 to 1) and how long they take to
+// dry (5 to 600; 90 as made). At once: switched off, everybody is dry in this frame. WetSettings(): the three.
+FUNCTION(WetSettings) {
+ auto& all=wet::settings();if(!given(LUA,1)){LUA->PushBool(all.on);LUA->PushNumber(all.strength);LUA->PushNumber(all.pace*90);return 3;}
+ if(!LUA->IsType(1,GarrysMod::Lua::Type::Bool))throw std::runtime_error("Expected true or false");
+ auto to=all;to.on=LUA->GetBool(1);
+ if(given(LUA,2)){to.strength=finiteArg(LUA,2,"strength");if(to.strength<0||to.strength>1)throw std::runtime_error("Invalid strength");}
+ if(given(LUA,3)){const float seconds=finiteArg(LUA,3,"seconds");if(seconds<5||seconds>600)throw std::runtime_error("Invalid seconds");to.pace=seconds/90;}
+ all=to;if(!all.shows())for(auto& [id,p]:world().instances)p->wet.reset();
+ LUA->PushBool(true);return 1;
+} END_FUNCTION
+// SetWet(instance, amount[, height]): rain, a splash. False while the renderer cannot show it or the player wants none. SetWet():
+// whether anybody gets wet.
+FUNCTION(SetWet) {
+ if(!given(LUA,1)){LUA->PushBool(wet::settings().shows()&&wet::api().ready());return 1;}
+ auto& p=world().get(number(LUA,1));const float amount=finiteArg(LUA,2,"amount");std::optional<float> height;if(given(LUA,3))height=finiteArg(LUA,3,"height");
+ if(!p.wet&&amount<=0){LUA->PushBool(wet::settings().shows()&&wet::api().ready());return 1;}
+ auto* w=wetOf(p);if(w)w->splash(amount,height);LUA->PushBool(w!=nullptr);return 1;
+} END_FUNCTION
+// WetTouch(instance, kind, x, y, z, reach, top, amount): water that reaches her. "splash" and "spray": it falls around (x, y, z), so
+// far across and so high over it; "drip": something drips on her there; "rain": (x, y, z) is the way it comes from. Whether any of it
+// wetted her.
+FUNCTION(WetTouch) {
+ auto& p=world().get(number(LUA,1));const auto kind=wet::touchNamed(stringArg(LUA,2));if(!kind)throw std::runtime_error("Unknown touch");
+ float v[6];for(int i=0;i<6;i++)v[i]=given(LUA,3+i)?finiteArg(LUA,3+i,"number"):0.f;
+ if(!(v[5]>0)){LUA->PushBool(false);return 1;}
+ auto* w=wetOf(p);const bool any=w&&w->touch(*kind,btVector3(v[0],v[1],v[2]),v[3],v[4],v[5]);
+ if(w&&!any&&w->dry())p.wet.reset();
+ LUA->PushBool(any);return 1;
+} END_FUNCTION
+// Where the player looks from, once a frame (native_render.lua), which entity the player is, and how many of the picture's
+// pixels a unit covers at a distance of one.
+FUNCTION(LifeView) {
+ auto& frame=life::shared();frame.eyeKnown=false;const auto eye=vectorArg(LUA,1,"view");frame.eye=eye;frame.eyeKnown=true;
+ lifePlayer=LUA->IsType(2,GarrysMod::Lua::Type::Number)?int(std::clamp(LUA->GetNumber(2),-1.,double(SourceEntitySlots))):-1;
+ const float pixels=given(LUA,3)?finiteArg(LUA,3,"scale"):0.f;frame.pixels=std::clamp(pixels,0.f,1e6f);LUA->PushBool(true);return 1;
+} END_FUNCTION
+#endif
 FUNCTION(PrepareFrame) {
  beginRenderFrame();auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
  // Physical fingers: other characters as the hands see them this frame (immutable snapshots), only when some
@@ -1196,12 +1417,21 @@ FUNCTION(PrepareFrame) {
  // Hands read other characters' vertices, so while there are any every snapshot has them.
  world().renderFrame=renderFrameNumber();world().streamedSkinning=streamsVertices();world().keepVertices=anyHands;
  if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&p->snapshot->source)p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
+ // The copy a shot was answered from goes when nobody has asked for ten seconds or so.
+ for(auto& [id,p]:world().instances)if(p->readMemory&&world().renderFrame>p->readFrame+600){p->readMemory.reset();p->readCopy.reset();}
  // A character that holds still changes over too when the way its vertices are made does (a switch, a hole that healed).
  for(auto& [id,p]:world().instances)if(p->snapshot&&bool(p->snapshot->source)!=p->streams())p->poseDirty=true;
  for(auto& [id,p]:world().instances)if(p->sourceError.empty()&&(!p->snapshot||p->poseDirty||(p->hands&&p->hands->usable())||(p->presentationDriven&&(p->pendingSourceDelta>0||p->presentationDirty))))pending.push_back(p.get());
  setSecondaryWorkload(unsigned(pending.size()));
  unsigned gpuDue=0;for(auto p:pending)if(p->secondary&&p->secondary->effectiveBackend=="gpu_opencl"&&p->secondary->accumulator+p->pendingSourceDelta+1e-8>=1./60)gpuDue++;setComputeBatchSize(gpuDue);
- parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];p->evaluateMs=p->deformMs=0;try{if(p->presentationDriven)p->stepSource();
+ // Lives: an error in one ends that layer and nothing else of the character.
+ bool lives=false;for(auto& [id,p]:world().instances)if(p->life){lives=true;break;}
+ // Whatever goes wrong in these two: the characters go on.
+ try{if(lives)prepareLives();prepareWet();}catch(const std::exception&){life::shared().places.clear();}
+ parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];p->evaluateMs=p->deformMs=0;
+  bool lived=false;
+  if(p->life&&p->presentationDriven)try{lived=p->life->step(*p,life::shared());}catch(const std::exception& e){p->life->fail(e.what());lived=true;}
+  try{if(p->presentationDriven)p->stepSource();if(lived)p->updateFace();
   // The hands step after the Source pose arrives; a changed drawn pose is evaluated again before publishing.
   if(p->hands&&p->hands->usable()){
    auto& cost=hands::frameCost();auto t0=std::chrono::steady_clock::now();
@@ -1210,6 +1440,7 @@ FUNCTION(PrepareFrame) {
    if(moved){p->evaluate(true);p->poseDirty=true;cost.evaluateNs+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-t1).count();cost.evaluations++;}
   }
   p->ensureSnapshot();}catch(const std::exception& e){p->sourceError=e.what();}}});
+ if(lives){double ms=0;for(auto p:pending)if(p->life)ms+=p->life->cost();lifeTotals.ms+=(ms-lifeTotals.ms)*.05;}else lifeTotals={};
  double physics=0,pose=0,deform=0,scene=0,lag=0;unsigned steps=0,asynchronous=0,sleeping=0,changed=0,full=0,idle=0,fullMorph=0,fullStatics=0,fullSoft=0,fullBuffer=0;
  for(auto p:pending){pose+=p->evaluateMs;deform+=p->deformMs;changed+=p->changedBones;full+=p->fullChange;fullMorph+=(p->fullChangeReasons&1)!=0;fullStatics+=(p->fullChangeReasons&2)!=0;fullSoft+=(p->fullChangeReasons&4)!=0;fullBuffer+=(p->fullChangeReasons&16)!=0;idle+=!p->poseDirty&&p->snapshot&&p->changedBones==0&&!p->fullChange;if(p->secondary){auto stats=p->secondary->frameStats();physics+=stats.physicsMs;scene+=stats.sceneMs;steps+=stats.steps;if(p->secondary->asynchronous()){asynchronous++;lag=std::max(lag,p->secondary->lagMs);sleeping+=p->secondary->sleepingBodies;}}}
  double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();LUA->PushNumber(elapsed);
@@ -1222,7 +1453,7 @@ FUNCTION(PruneRenderCache) {pruneRenderCache(LUA->GetBool(1));return 0;} END_FUN
 // whether RTX Remix's damage masks are there. DamageHit(instance, origin, direction[, options JSON]): a shot along the
 // ray, its holes painted into the parts' masks; a JSON string (hit, t, point, part and its name, where the cut started,
 // the parts painted with their texels, rectangle and damaged triangles, what was tested, ms). Options: radius, fray,
-// fringe, darkness, depth, through, length (Source units), maskSize (512 or 1024), firstPartOnly, tearable ("clothing",
+// fringe, darkness, depth, through, length (Source units), maskSize (512, 1024 or 2048), firstPartOnly, tearable ("clothing",
 // "every", "listed" with parts), seed, exhaustive. DamageRebuild(instance, shots JSON): every hole replaced by the shots,
 // each {origin, direction, options} (new masks swapped in at once, the old ones destroyed a moment later); a JSON string.
 // DamageCollect(instance): destroys retired masks whose moment has passed. DamagePrepare(instance): the model's chunk
@@ -1239,7 +1470,7 @@ static damage::Options damageOptions(const Json& j){
  damage::Options o;if(!j.is_object())return o;
  auto value=[&](const char* key,float& out,double lo,double hi){if(!j.contains(key))return;double v=j.at(key).get<double>();if(!std::isfinite(v))throw std::runtime_error(std::string("Invalid damage option ")+key);out=float(std::clamp(v,lo,hi));};
  value("radius",o.radius,.05,32);value("fray",o.fray,0,.9);value("fringe",o.fringe,0,16);value("darkness",o.darkness,0,1);value("depth",o.depth,0,64);value("through",o.through,0,64);value("length",o.length,1,65536);
- if(j.contains("maskSize"))o.maskSize=j.at("maskSize").get<double>()>=1024?1024u:512u;
+ if(j.contains("maskSize")){const double size=j.at("maskSize").get<double>();o.maskSize=size>=2048?2048u:size>=1024?1024u:512u;}
  if(j.contains("tearable")){auto t=j.at("tearable").get<std::string>();o.tearable=t=="every"?damage::Tearable::Every:t=="listed"?damage::Tearable::Listed:damage::Tearable::Clothing;}
  if(j.contains("parts"))for(auto& p:j.at("parts")){double v=p.get<double>();if(!std::isfinite(v)||v<0||v>1e6)throw std::runtime_error("Invalid damage part");o.parts.push_back(unsigned(v));}
  if(j.contains("seed"))o.seed=uint32_t(std::clamp(j.at("seed").get<double>(),0.,4294967295.));
@@ -1437,8 +1668,12 @@ GMOD_MODULE_OPEN(){
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
         REGISTER(CapturePresentationBones);
         REGISTER(HasSourceError);
-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(LifeVersion);REGISTER(SetLife);REGISTER(LifeBody);REGISTER(LifeMood);REGISTER(LifeTemper);REGISTER(LifeGaze);REGISTER(LifeGazeSelf);REGISTER(LifeEvent);REGISTER(LifeSpeak);REGISTER(LifeHands);REGISTER(LifeReach);REGISTER(LifeBreath);REGISTER(LifePose);REGISTER(LifeInfo);REGISTER(LifeSettings);REGISTER(LifeView);REGISTER(SetWet);REGISTER(WetSettings);REGISTER(WetTouch);REGISTER(LifeMouth);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
+#endif
+#ifndef MMDHL_SERVER
+        LUA->CreateTable();for(auto [name,part]:std::initializer_list<std::pair<const char*,unsigned>>{{"mood",life::PartMood},{"lids",life::PartLids},{"eyes",life::PartEyes},{"head",life::PartHead},{"chest",life::PartChest},{"breath",life::PartBreath},{"hands",life::PartHands},{"mouth",life::PartMouth},{"shiver",life::PartShiver},{"all",life::PartAll}}){LUA->PushNumber(part);LUA->SetField(-2,name);}
+        LUA->SetField(-2,"LifeParts");LUA->PushBool(true);LUA->SetField(-2,"LifeReachWay");   // LifeReach takes the way a place faces
 #endif
         registerPropFunctions(LUA,context->cache);
         // Counted only once nothing can fail any more: localServerRealm() decides whether file

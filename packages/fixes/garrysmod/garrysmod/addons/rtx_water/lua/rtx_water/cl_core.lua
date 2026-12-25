@@ -22,6 +22,8 @@
 -- * The engine's own water effects are flat sprites at the map's water height. Its ripple
 --   and wake quads are hidden while this addon draws the surface (its waves are real), and
 --   the spray of bullet and body splashes while it makes splashes of its own.
+-- * What bodies do in the water is found part by part (cl_contacts.lua) and drives waves, splashes, white
+--   water, sounds and drips. While nothing is at the water, nothing of all this runs (cl_ripples.lua).
 
 RTXWater = RTXWater or {}
 local W = RTXWater
@@ -35,7 +37,7 @@ local MATERIAL_VAR_TRANSLUCENT = 2097152
 -- The engine's water effect materials (client.dll's effects): FX_WaterRipple's quad, which
 -- bullets, splashes and explosions leave on the water, and vehicles' wakes; the spray of
 -- FX_GunshotSplash (bullets, and bodies going in). Explosions keep their columns (splash1,
--- splash3).
+-- splash3), which ours hide.
 local EFFECT_WAKES = { "effects/splashwake1", "effects/splashwake3", "effects/splashwake4" }
 local EFFECT_SPRAY = { "effects/splash2" }
 
@@ -43,6 +45,14 @@ function W.log(fmt, ...)
 	MsgC(Color(90, 200, 255), "[RTXWater] ", Color(225, 225, 225), string.format(fmt, ...), "\n")
 end
 local log = W.log
+
+-- How much of an effect the player wants: 1 as made, 0 none of it; and how many seconds a thing stays wet. (cl_options.lua,
+-- which has the settings, puts its own in the place of these.) Asked where an effect is made, so a change shows at once.
+W.Share = W.Share or function(id)
+	local c = (id == "sounds" or id == "lens") and W.cv and W.cv[id]
+	return c and c:GetFloat() or 1
+end
+W.WetSeconds = W.WetSeconds or function() return 90 end
 
 -- Game-thread time, in seconds, averaged over recent frames and scans (rtx_water_status).
 W.perf = W.perf or { draw = 0, scan = 0 }
@@ -61,37 +71,68 @@ W.cv = {
 	speed = cvar("rtx_water_wave_speed", "1", "Wave speed multiplier", 0, 5),
 	direction = cvar("rtx_water_wave_direction", "35", "Direction the waves travel, degrees", 0, 360),
 	scale = cvar("rtx_water_wave_scale", "1", "Wave size multiplier", 0.25, 4),
+	light = cvar("rtx_water_light", "100", "How much the water itself glows and how strong the shafts of light in it are, percent (100: as made)", 0, 200),
 	interaction = cvar("rtx_water_interaction", "1", "Waves from players, NPCs and objects", 0, 1),
 	interactionStrength = cvar("rtx_water_interaction_strength", "1", "How hard bodies and bullets push the water", 0, 3),
 	reach = cvar("rtx_water_interaction_reach", "1", "How far waves from bodies and bullets travel before they die out (multiplier)", 0.25, 4),
 	quality = cvar("rtx_water_interaction_quality", "3", "Water simulation quality: 1 low, 2 medium, 3 high, 4 ultra", 1, 4),
 	bullets = cvar("rtx_water_bullets", "1", "Bullet impacts make waves", 0, 1),
-	splashes = cvar("rtx_water_splashes", "1", "Splashes: drops, sheets and jets thrown up by bodies and bullets", 0, 1),
+	splashes = cvar("rtx_water_splashes", "1", "Splashes: white water, drops, sheets and jets thrown up by bodies and bullets", 0, 1),
 	splashStrength = cvar("rtx_water_splash_strength", "1", "How high and how much water splashes (multiplier)", 0, 3),
-	splashDrops = cvar("rtx_water_splash_drops", "200", "Splash drops in the air at most", 0, 1000),
+	splashDrops = cvar("rtx_water_splash_drops", "200", "How many drops may fly at once (200: normal; the native core flies ten times as many, 4096 at most)", 0, 1000),
 	splashRandom = cvar("rtx_water_splash_randomness", "0.5", "How much splashes vary (0: the same every time)", 0, 1),
 	mesh = cvar("rtx_water_mesh", "1", "Draw the water surface with RTX Water (0: the map's own faces, no waves from interaction)", 0, 1),
 }
 
--- GitHub issue 32 (ADR 0374): the defaults became High simulation quality and 60 wave updates a
--- second. A game keeps archived settings as they were, so one that still holds an old default
--- (Medium, 30) is moved to the new one once; a value the player chose otherwise stays.
+-- Defaults that changed. A game keeps archived settings as they were, so one that still holds an old
+-- default is moved to the new one once; a value the player chose otherwise stays.
+-- * Version 2 (GitHub issue 32, ADR 0374): High simulation quality and 60 wave updates a second.
+-- * Version 3 (ADR 0540): what the RTX package's first-run table had given every new player, the values of
+--   its author's old install: splashes off, waves and splashes three times as strong, 1,000 drops, and a
+--   custom look that bends light by 1.099 only and hides the map's own kind of water. Splashes are on for
+--   everybody once; whoever turns them off after that has them off. The look goes back to the map's only
+--   where all four of its values are the old ones.
 -- rtx_water_defaults records the version of the defaults the settings were moved to; it is not
 -- a setting (rtx_water_reset leaves it alone).
-W.DEFAULTS_VERSION = 2
+W.DEFAULTS_VERSION = 3
 W.OLD_DEFAULTS = {
-	{ name = "rtx_water_interaction_quality", old = "2", new = "3" },
-	{ name = "rtx_water_interaction_rate", old = "30", new = "60" },
+	{ since = 2, name = "rtx_water_interaction_quality", old = "2", new = "3" },
+	{ since = 2, name = "rtx_water_interaction_rate", old = "30", new = "60" },
+	{ since = 3, name = "rtx_water_splashes", old = "0", new = "1" },
+	{ since = 3, name = "rtx_water_splash_strength", old = "3", new = "1" },
+	{ since = 3, name = "rtx_water_splash_drops", old = "1000", new = "200" },
+	{ since = 3, name = "rtx_water_interaction_strength", old = "3", new = "1" },
+	{ since = 3, name = "rtx_water_custom", old = "1", new = "0",
+		with = { rtx_water_color = "0.62 0.89 0.97", rtx_water_clarity = "150", rtx_water_ior = "1.099" } },
+	{ since = 3, name = "rtx_water_ior", old = "1.099", new = "1.333",
+		with = { rtx_water_color = "0.62 0.89 0.97", rtx_water_clarity = "150" } },
 }
 local defaultsVersion = CreateClientConVar("rtx_water_defaults", "0", true, false,
 	"Version of RTX Water's defaults the settings were moved to (set by the game)", 0, 1000)
+
+-- The game saves "3" as "3.000000" once a slider has touched it.
+local function holds(name, value)
+	local c = GetConVar(name)
+	if not c then return false end
+	local now = c:GetString()
+	local a, b = tonumber(now), tonumber(value)
+	if a and b then return math.abs(a - b) < 1e-4 end
+	return now == value
+end
+
 function W.MoveOldDefaults()
-	if defaultsVersion:GetInt() >= W.DEFAULTS_VERSION then return false end
+	local from = defaultsVersion:GetInt()
+	if from >= W.DEFAULTS_VERSION then return false end
+	-- all of them are looked at before any is changed: some go only together
+	local move = {}
 	for _, d in ipairs(W.OLD_DEFAULTS) do
+		local same = d.since > from and holds(d.name, d.old)
+		for name, value in pairs(same and d.with or {}) do same = same and holds(name, value) end
+		if same then move[#move + 1] = d end
+	end
+	for _, d in ipairs(move) do
 		local c = GetConVar(d.name)
-		if c and c:GetString() == d.old then
-			if c.SetString then c:SetString(d.new) else RunConsoleCommand(d.name, d.new) end
-		end
+		if c.SetString then c:SetString(d.new) else RunConsoleCommand(d.name, d.new) end
 	end
 	if defaultsVersion.SetInt then defaultsVersion:SetInt(W.DEFAULTS_VERSION)
 	else RunConsoleCommand("rtx_water_defaults", tostring(W.DEFAULTS_VERSION)) end
@@ -132,7 +173,7 @@ function W.Resolve()
 		quality = math.Clamp(W.cv.quality:GetInt(), 1, 4),
 		bullets = W.cv.bullets:GetBool(),
 		-- splashes come from what the interaction tracks
-		splashes = interaction and W.cv.splashes:GetBool(),
+		splashes = interaction and W.cv.splashes:GetBool() and W.Share("splashes") > 0,
 		splashStrength = math.Clamp(W.cv.splashStrength:GetFloat(), 0, 3),
 		splashDrops = math.Clamp(W.cv.splashDrops:GetInt(), 0, 1000),
 		splashRandom = math.Clamp(W.cv.splashRandom:GetFloat(), 0, 1),
@@ -173,14 +214,17 @@ local function setOption(key, value)
 		local ok, v = pcall(RemixConfig.GetConfigVariable, key)
 		W.saved[key] = (ok and v ~= nil and v ~= "") and tostring(v) or false
 	end
-	pcall(RemixConfig.SetConfigVariable, key, value)
+	local ok, taken = pcall(RemixConfig.SetConfigVariable, key, value)
+	return ok and taken ~= false
 end
 
+local LIGHT = "rtx.gmod.water.lightInWater"
 local function restoreOptions()
+	if W.lightGiven and not W.saved[LIGHT] then W.saved[LIGHT] = "1.00" end
 	for key, v in pairs(W.saved) do
 		if v then pcall(RemixConfig.SetConfigVariable, key, v) end
 	end
-	W.saved = {}
+	W.saved, W.lightGiven = {}, nil
 end
 
 local function vec2(x, y) return string.format("%.4f, %.4f", x, y) end
@@ -191,8 +235,28 @@ local function rotate(m, deg)
 	return m[1] * c - m[2] * s, m[1] * s + m[2] * c
 end
 
+-- How much light the water itself throws back, a metre: next to none in a spring, all of it in mud (a renderer that knows
+-- rtx.gmod.water; another refuses the option). For a look of one's own the renderer goes by its clarity itself.
+local SCATTERING = { pool = 0.05, clear = 0.05, ocean = 0.2, lake = 0.6, murky = 3, muddy = 15 }
+local function scattering(s)
+	local own = W.Native and W.Native.cvCustom and W.Native.cvCustom:GetBool()
+	return not own and SCATTERING[s.type] or 0.08
+end
+
+-- The page's slider for the light in the water. RTX Remix has the same one in its own menu: at 100, as made, that one is
+-- left alone, and written only once when the page's comes back to 100.
+local function applyLight()
+	local percent = math.floor(math.Clamp(W.cv.light:GetFloat(), 0, 200) + 0.5)
+	if percent == (W.lightGiven or 100) then return end
+	setOption(LIGHT, string.format("%.2f", percent / 100))
+	W.lightGiven = percent
+end
+
 local function applyOptions(s)
 	local wave = D.waves[s.waves]
+	-- (a renderer that knows the one knows the other)
+	W.knowsLight = setOption("rtx.gmod.water.scattering", string.format("%.3f", scattering(s)))
+	applyLight()
 	setOption("rtx.translucentMaterial.animatedWaterEnable", "True")
 	setOption("rtx.translucentMaterial.normalIntensity", string.format("%.3f", s.strength))
 	if wave.motion then
@@ -226,6 +290,9 @@ local function setCategories()
 		end
 	end
 	set(D.hidden.hash, CAT_HIDDEN)
+	for _, picture in pairs(D.spray) do
+		if picture.category then set(picture.hash, bit.lshift(1, picture.category)) end
+	end
 	for _, t in pairs(D.types) do
 		for wid, tag in pairs(t.tags) do
 			if D.waves[wid].motion then set(tag.hash, CAT_ANIMATED_WATER) end
@@ -252,6 +319,9 @@ end
 local function clearCategories()
 	if not W.categoriesSet then return end
 	pcall(RemixMaterial.RemoveHashCategory, D.hidden.hash)
+	for _, picture in pairs(D.spray) do
+		if picture.category then pcall(RemixMaterial.RemoveHashCategory, picture.hash) end
+	end
 	for _, t in pairs(D.types) do
 		for _, tag in pairs(t.tags) do pcall(RemixMaterial.RemoveHashCategory, tag.hash) end
 	end
@@ -397,7 +467,7 @@ local function applyMaterials(s)
 	local n = fixMaterials(S.worldMaterials, s.mesh and D.hidden.texture or tag, s.mesh)
 	n = n + fixMaterials(S.entityMaterials, tag, false)
 	hideEffects(EFFECT_WAKES, s.mesh)
-	hideEffects(EFFECT_SPRAY, s.splashes)
+	hideEffects(EFFECT_SPRAY, s.splashes and s.splashStrength > 0)
 	return n
 end
 
@@ -469,6 +539,7 @@ end
 
 local function tags()
 	local list = { D.hidden }
+	for _, picture in pairs(D.spray) do list[#list + 1] = picture end
 	for _, id in ipairs(D.order.types) do
 		for _, wid in ipairs(D.order.waves) do list[#list + 1] = D.types[id].tags[wid] end
 	end
@@ -632,6 +703,8 @@ function W.Start()
 	W.running = true
 	W.Refresh(true)
 	W.Ripples.Start()
+	W.Sounds.Start()
+	W.Under.Start()
 	hook.Add("PreDrawTranslucentRenderables", "RTXWater_Draw", function(depth, sky)
 		if depth or sky then return end
 		local t0 = SysTime()
@@ -642,7 +715,9 @@ function W.Start()
 			W.Surface.Draw()
 			W.Ripples.Draw()
 		end
-		W.Splash.Draw()
+		if not W.Ripples.resting then W.Splash.Draw() end
+		if W.Prints.count > 0 then W.Prints.Draw() end -- (they dry while the water rests)
+		if W.Lens.Busy() then W.Lens.Draw() end
 		W.Native.Frame()
 		W.perf.draw = W.perf.draw * 0.98 + (SysTime() - t0) * 0.02
 	end)
@@ -685,6 +760,11 @@ function W.Stop(unloading)
 	timer.Remove("RTXWater_Maintain")
 	timer.Remove("RTXWater_Health")
 	W.Ripples.Stop()
+	W.Sounds.Stop()
+	W.White.Clear()
+	W.Clouds.Free()
+	W.Prints.Clear()
+	W.Lens.Clear()
 	W.Surface.Destroy()
 	if W.state and W.state.native then W.Native.Stop() end
 	if unloading then W.original = {} else restoreMaterials() end
@@ -695,6 +775,22 @@ function W.Stop(unloading)
 	hook.Run("RTXWater_StateChanged", nil, old)
 	log("stopped")
 end
+
+-- An effect was turned off or down (id, nil for all of them): what is there of it goes too, and the native core hears of its own.
+hook.Add("RTXWater_OptionsChanged", "RTXWater_Parts", function(id)
+	if not W.running or not W.state then return end
+	local function off(name) return (id == nil or id == name) and W.Share(name) <= 0 end
+	if off("mist") then W.Mist.Clear() end
+	if off("prints") or off("wet") then W.Prints.Clear() end
+	if off("bubbles") then W.Under.Quiet() elseif (id == nil or id == "bubbles") and #W.Under.list == 0 then
+		for ent, st in pairs(W.Ripples.tracked) do
+			if st.head and st.lastPlane and IsValid(ent) then W.Under.Head(ent, st, st.lastPlane, true, 0, st.x or 0, st.y or 0, CurTime()) end
+		end
+	end
+	if off("lens") then W.Lens.Clear() end
+	if off("drips") then W.Splash.Quiet() end
+	if id == nil or id == "foam" then W.Splash.Configure(W.state) end
+end)
 
 -- Public helpers for other addons
 function W.GetState() return W.state end
@@ -716,7 +812,9 @@ concommand.Add("rtx_water_status", function()
 	log("%s; game thread %.3f ms a frame drawing, %.3f ms a scan; %d tiles, %d vertices, %.2f ms per update%s",
 		s.native and "native core" or "Lua meshes", W.perf.draw * 1000, W.perf.scan * 1000, st.tiles or 0, st.verts or 0,
 		st.ms or 0, s.native and " (worker thread)" or "")
-	log("wave reach %.2f; splashes %s, %d drops in the air%s", s.reach, s.splashes and "on" or "off", W.Splash.Count(),
+	log("%d of %d bodies near water are at it%s; %d clouds of white water thrown so far, %d sounds waiting or looping", #W.Ripples.hot,
+		table.Count(W.Ripples.tracked), W.Ripples.resting and " (at rest)" or "", W.White.total, #W.Sounds.queue + #W.Sounds.loops)
+	log("wave reach %.2f; splashes %s, %d drops in the air%s", s.reach, s.splashes and "on" or "off", W.Splash.Flying(),
 		(s.native and RTXWaterNative.Stats().cameraInWater) and "; the camera is in the water" or "")
 	-- the self-check, again now (GitHub issue 46)
 	W.CheckTags(false)

@@ -1,0 +1,386 @@
+#usda 1.0
+(
+    doc = "The glass add-on's materials, one for each tag texture (tools/glass/materials.py). MIT."
+    upAxis = "Z"
+)
+
+over "RootNode"
+{
+    over "Looks"
+    {
+        # nlglass/clear: window glass: panes, shards (a closed body)
+        over "mat_275C0F1DBB7A7EEA"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.1, 0.45, 0.25)
+                float inputs:transmittance_measurement_distance = 48
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+            }
+        }
+
+        # nlglass/green: window glass, tinted green
+        over "mat_9AEC74D3457E8D58"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.04, 0.42, 0.16)
+                float inputs:transmittance_measurement_distance = 12
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+            }
+        }
+
+        # nlglass/bronze: window glass, tinted bronze
+        over "mat_F53A071DF2E4109A"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.34, 0.2, 0.11)
+                float inputs:transmittance_measurement_distance = 8
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+            }
+        }
+
+        # nlglass/grey: window glass, tinted grey
+        over "mat_FA533A0A9B8C9B8F"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.18, 0.19, 0.2)
+                float inputs:transmittance_measurement_distance = 8
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+            }
+        }
+
+        # nlglass/blue: window glass, tinted blue
+        over "mat_F0FF4C7DA385345A"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.08, 0.24, 0.42)
+                float inputs:transmittance_measurement_distance = 12
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+            }
+        }
+
+        # nlglass/frost: frosted glass
+        over "mat_CAE19EE22519FE7B"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 0
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.1, 0.45, 0.25)
+                float inputs:transmittance_measurement_distance = 48
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                bool inputs:use_diffuse_layer = 1
+                asset inputs:transmittance_texture = @./textures/frost.a.rtex.dds@
+            }
+        }
+
+        # nlglass/rain: window glass that rain runs down on
+        over "mat_22A259BD95ADFC0E"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 0
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.1, 0.45, 0.25)
+                float inputs:transmittance_measurement_distance = 48
+                asset inputs:normalmap_texture = @./textures/rain.n.rtex.dds@
+                int inputs:encoding = 0
+                int inputs:sprite_sheet_cols = 8
+                int inputs:sprite_sheet_rows = 8
+                int inputs:sprite_sheet_fps = 12
+            }
+        }
+
+        # nlglass/edge: broken faces of a shard or of a hole
+        over "mat_086040689D26AEED"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                float inputs:alpha_test_reference_value = 0.5
+                asset inputs:diffuse_texture = @./textures/edge.a.rtex.dds@
+                asset inputs:normalmap_texture = @./textures/edge.n.rtex.dds@
+                asset inputs:reflectionroughness_texture = @./textures/edge.r.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:metallic_constant = 0
+                color3f inputs:subsurface_transmittance_color = (0.36, 0.43, 0.4)
+                float inputs:subsurface_measurement_distance = 1
+                color3f inputs:subsurface_single_scattering_albedo = (1, 1, 1)
+                float inputs:subsurface_volumetric_anisotropy = 0.35
+            }
+        }
+
+        # nlglass/crack: the cracks of a pane and the stars round its impacts, laid on its faces
+        over "mat_628AB48A6D6ECEAC"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 1
+                int inputs:blend_type = 0
+                bool inputs:inverted_blend = 0
+                int inputs:alpha_test_type = 7
+                asset inputs:diffuse_texture = @./textures/crack.a.rtex.dds@
+                asset inputs:normalmap_texture = @./textures/crack.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:metallic_constant = 0.9
+                float inputs:reflection_roughness_constant = 0.08
+            }
+        }
+
+        # nlglass/crush: glass crushed to white grains: the heart of an impact
+        over "mat_44B8AC57934AFB12"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                float inputs:alpha_test_reference_value = 0.5
+                asset inputs:diffuse_texture = @./textures/crush.a.rtex.dds@
+                asset inputs:normalmap_texture = @./textures/crush.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:metallic_constant = 0
+                float inputs:reflection_roughness_constant = 0.32
+                color3f inputs:subsurface_transmittance_color = (0.36, 0.43, 0.4)
+                float inputs:subsurface_measurement_distance = 1
+                color3f inputs:subsurface_single_scattering_albedo = (1, 1, 1)
+                float inputs:subsurface_volumetric_anisotropy = 0.35
+            }
+        }
+
+        # nlglass/craze: the web of tempered glass that has let go and still stands
+        over "mat_D3E0F7D9FF4514C9"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 1
+                bool inputs:thin_walled = 0
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.1, 0.45, 0.25)
+                float inputs:transmittance_measurement_distance = 48
+                asset inputs:normalmap_texture = @./textures/craze.n.rtex.dds@
+                int inputs:encoding = 0
+                bool inputs:use_diffuse_layer = 1
+                asset inputs:transmittance_texture = @./textures/craze.a.rtex.dds@
+            }
+        }
+
+        # nlglass/pile: dice and splinters heaped on a floor
+        over "mat_CBCE0D12618CE1E6"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                float inputs:alpha_test_reference_value = 0.5
+                asset inputs:diffuse_texture = @./textures/pile.a.rtex.dds@
+                asset inputs:normalmap_texture = @./textures/pile.n.rtex.dds@
+                asset inputs:metallic_texture = @./textures/pile.m.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:reflection_roughness_constant = 0.17
+                color3f inputs:subsurface_transmittance_color = (0.36, 0.43, 0.4)
+                float inputs:subsurface_measurement_distance = 1
+                color3f inputs:subsurface_single_scattering_albedo = (1, 1, 1)
+                float inputs:subsurface_volumetric_anisotropy = 0.35
+            }
+        }
+
+        # nlglass/crumb: crumbs in flight and on the floor
+        over "mat_694E20BF48995E4F"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 1
+                asset inputs:diffuse_texture = @./textures/crumb.a.rtex.dds@
+                asset inputs:metallic_texture = @./textures/crumb.m.rtex.dds@
+                asset inputs:reflectionroughness_texture = @./textures/crumb.r.rtex.dds@
+                color3f inputs:subsurface_transmittance_color = (0.74, 0.84, 0.8)
+                float inputs:subsurface_measurement_distance = 1
+                color3f inputs:subsurface_single_scattering_albedo = (1, 1, 1)
+                float inputs:subsurface_volumetric_anisotropy = 0.35
+            }
+        }
+
+        # nlglass/wire: the wire net inside wired glass
+        over "mat_EEA58CB958E23884"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Opacity.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Opacity"
+                bool inputs:preload_textures = 0
+                bool inputs:use_legacy_alpha_state = 0
+                bool inputs:blend_enabled = 0
+                int inputs:alpha_test_type = 4
+                float inputs:alpha_test_reference_value = 0.5
+                asset inputs:diffuse_texture = @./textures/wire.a.rtex.dds@
+                float inputs:metallic_constant = 1
+                float inputs:reflection_roughness_constant = 0.38
+            }
+        }
+
+        # nlglass/lying: window glass that lies on a floor: one thin sheet a shard
+        over "mat_F2ACA0D397FDADDA"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 0
+                bool inputs:thin_walled = 1
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.965, 0.99, 0.978)
+                float inputs:transmittance_measurement_distance = 1
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:thin_wall_thickness = 0.3
+            }
+        }
+
+        # nlglass/lying_green: the same, tinted green
+        over "mat_F7BDB0F67A840A19"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 0
+                bool inputs:thin_walled = 1
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.84, 0.965, 0.91)
+                float inputs:transmittance_measurement_distance = 1
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:thin_wall_thickness = 0.3
+            }
+        }
+
+        # nlglass/lying_bronze: the same, tinted bronze
+        over "mat_3D2F90E281F0B6CE"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 0
+                bool inputs:thin_walled = 1
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.92, 0.89, 0.85)
+                float inputs:transmittance_measurement_distance = 1
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:thin_wall_thickness = 0.3
+            }
+        }
+
+        # nlglass/lying_grey: the same, tinted grey
+        over "mat_2E9AE1FD7D3BD1FA"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 0
+                bool inputs:thin_walled = 1
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.88, 0.885, 0.89)
+                float inputs:transmittance_measurement_distance = 1
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:thin_wall_thickness = 0.3
+            }
+        }
+
+        # nlglass/lying_blue: the same, tinted blue
+        over "mat_B0C771D7BC32EBA0"
+        {
+            over "Shader"
+            {
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                bool inputs:preload_textures = 1
+                bool inputs:solid_glass = 0
+                bool inputs:thin_walled = 1
+                float inputs:ior_constant = 1.517
+                color3f inputs:transmittance_color = (0.88, 0.93, 0.96)
+                float inputs:transmittance_measurement_distance = 1
+                asset inputs:normalmap_texture = @./textures/wave.n.rtex.dds@
+                int inputs:encoding = 0
+                float inputs:thin_wall_thickness = 0.3
+            }
+        }
+    }
+}

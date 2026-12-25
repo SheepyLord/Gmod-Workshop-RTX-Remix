@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:29:40 -0700
+Subject: [PATCH] A view model that is no longer drawn is gone
+
+Anti-culling keeps what the application stops drawing as long as its old place
+is outside the view, unless it is skinned. A view model that the application
+skins itself does not count as skinned. One from the time the shaders compiled,
+before anything hid the raw instance, stayed for the whole session: it shares
+its geometry with the view model in hand, so it followed the camera as a second,
+pale gun in the world's field of view.
+---
+ src/dxvk/rtx_render/rtx_draw_call_tracker.cpp | 3 +++
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     | 1 +
+ src/dxvk/rtx_render/rtx_types.h               | 1 +
+ 3 files changed, 5 insertions(+)
+
+diff --git a/src/dxvk/rtx_render/rtx_draw_call_tracker.cpp b/src/dxvk/rtx_render/rtx_draw_call_tracker.cpp
+index b94d7037e..3f13a21e9 100644
+--- a/src/dxvk/rtx_render/rtx_draw_call_tracker.cpp
++++ b/src/dxvk/rtx_render/rtx_draw_call_tracker.cpp
+@@ -593,6 +593,8 @@ namespace dxvk {
+           // Note: the old system also exempted spritesheet-animated objects, but that
+           // was likely a conservative safeguard — spritesheet state isn't broken by
+           // anti-culling the way skeletal pose is.
++          // NV-DXVK (GMod): nor is a view model kept, which the game draws in every frame it is there. Skinned by the game it does not
++          // count as skinned, and an old one shares its geometry with the one in hand: it followed the camera as a second, pale gun.
+           const CategoryFlags categories(replacementInstance->categoryFlags);
+           // So are objects whose vertices the game moves from one buffer to the next.
+           const bool wasMovingWhenLastSeen =
+@@ -601,6 +603,7 @@ namespace dxvk {
+                replacementInstance->dirtyFlags.test(ReplacementInstance::DirtyFlag::VertexPosHash));
+           const bool exemptFromAntiCulling =
+               replacementInstance->isSkinned ||
++              replacementInstance->isViewModel || // NV-DXVK (GMod)
+               categories.test(InstanceCategories::ThirdPersonPlayerModel) ||
+               categories.test(InstanceCategories::IgnoreAntiCulling) ||
+               wasMovingWhenLastSeen;
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 80491ea11..a37fe6dc4 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -1402,6 +1402,7 @@ namespace dxvk {
+     replacementInstance->frameLastSeen = currentFrameId;
+     replacementInstance->categoryFlags = input.getCategoryFlags().raw();
+     replacementInstance->isSkinned = input.getSkinningState().numBones > 0;
++    replacementInstance->isViewModel = input.cameraType == CameraType::ViewModel; // NV-DXVK (GMod)
+ 
+     // Replacement meshes carry the source drawCallID, but their object-picking
+     // metadata would otherwise describe replacement geometry. Overwrite each
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index 724332c4e..17071d996 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -296,6 +296,7 @@ struct ReplacementInstance {
+   // Stored as raw bits because CategoryFlags is defined later in this file.
+   uint32_t categoryFlags = 0;
+   bool isSkinned = false;
++  bool isViewModel = false; // NV-DXVK (GMod)
+ 
+   // When true, the aggregate object-space bounding boxes (geometryBoundingBox,
+   // lightBoundingBox) will be recomputed from the replacement mesh/light data
+-- 
+2.56.0.windows.1
+

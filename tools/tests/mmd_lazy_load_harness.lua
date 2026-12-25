@@ -519,10 +519,11 @@ elseif scenario=='server_index_damaged' then
  local function lists() local out={} for model,e in pairs(mmdhl.actorRegistrations) do out[#out+1]=model..e.rig.key..e.rig.name..e.rig.asset..tostring(e.rig.role)..tostring(e.rig.animation.profile)..tostring(e.rig.materialGma)..tostring(e.arms and e.arms.key) end table.sort(out) return table.concat(out,'\n') end
  restore() local want,good=lists(),table.Copy(disk[RigIndex])
  local function rows(change) local data=table.Copy(good) for _,r in ipairs(data.rows) do change(r) end return data end
- local cases={missing=false,text='x',empty={},version=(function() local d=table.Copy(good) d.version=2 return d end)(),rows={version=1,rows='x'},
+ local cases={missing=false,text='x',empty={},version=(function() local d=table.Copy(good) d.version=1 return d end)(),rows={version=2,rows='x'},
   sizes=rows(function(r) r[2]=r[2]+1 end),times=rows(function(r) r[3]='0' end),keys=rows(function(r) r[1]='../'..r[1]:sub(4) end),short=rows(function(r) r[4]=nil end),
   assets=rows(function(r) r[4].asset=5 end),models=rows(function(r) r[4].model='models/kleiner.mdl' end),names=rows(function(r) r[4].name={} end),
-  roles=rows(function(r) r[4].role=nil end),generators=rows(function(r) r[4].generator='31' end),archives=rows(function(r) r[4].materialGma=1 end),profiles=rows(function(r) r[4].profile=1 end)}
+  roles=rows(function(r) r[4].role=nil end),generators=rows(function(r) r[4].generator='31' end),archives=rows(function(r) r[4].materialGma=1 end),profiles=rows(function(r) r[4].profile=1 end),
+  scales=rows(function(r) r[4].scale='40' end)}
  for name,data in pairs(cases) do
   disk[RigIndex]=data or nil restart() decodes=0 restore() eq(lists(),want,name) eq(decodes,6,name..': carriers read')
   restart() decodes=0 restore() eq(decodes,0,name..': the index was not made again')
@@ -544,6 +545,33 @@ elseif scenario=='client_briefs' then
  disk[RigIndex].rows[#disk[RigIndex].rows+1]={string.rep('5',32),0,0,{asset=assets[1],model='models/mmd/5555555555555555/x.mdl',role='citizen',version=3,generator=31}} times[RigIndex]=9
  disk['mmd_hotloader/rigs/'..string.rep('5',32)..'/rig.json']={} mmdhl.SaveRigIndex()
  local found for _,row in ipairs(disk[RigIndex].rows) do if row[1]==string.rep('5',32) then found=true end end assert(found,'another realm\'s row was lost')
+elseif scenario=='server_one_of_a_size' or scenario=='client_one_of_a_size' then
+ -- A character used again after its ragdoll's physics changed (the joint ranges switched on) has a second carrier of the same
+ -- name. The menus show the one prepared last; another size, role or voice stays, and the server keeps every one.
+ local function prepared(r,at) times['mmd_hotloader/names/rigs/'..r.key:sub(1,16)..'.json']=at end
+ local function saved(keyChar,role,change) local r=rig(assets[1],keyChar,role) for k,v in pairs(change or {}) do r[k]=v disk['mmd_hotloader/rigs/'..r.key..'/rig.json'][k]=v end
+  disk['mmd_hotloader/approved.json'].rigs[r.key]={asset=r.asset,role=role} return r end
+ local first,ranged=npcs[1],saved('7','citizen') local tall,man,foe=saved('6','citizen',{scale=45}),saved('5','citizen',{animation={profile='citizen_male'}}),saved('4','combine')
+ prepared(first,100) prepared(ranged,200) prepared(tall,50) prepared(man,40) prepared(foe,30)
+ if SERVER then
+  local function newer(r) local e=mmdhl.NewerActor(entry(r).rig) return e and e.rig.key end
+  local function told() local out={} mmdhl.SendActorRegistration=function(r) out[r.key]=true end mmdhl.SendSharedCatalog({valid=true}) return out end
+  for _=1,2 do -- from the carriers, then from the index
+   restart() restore() for _,r in ipairs({first,ranged,tall,man,foe}) do assert(entry(r),'the server dropped one that a save may name') end
+   eq(newer(first),ranged.key) for _,r in ipairs({ranged,tall,man,foe}) do eq(newer(r),nil,'replaced') end
+   local sent=told() assert(not sent[first.key],'both carriers sent') for _,r in ipairs({ranged,tall,man,foe,npcs[2],player}) do assert(sent[r.key],'one is missing in the menus') end
+   -- The setting switched back: her first carrier is prepared again and shown instead.
+   prepared(first,300) eq(newer(ranged),first.key) eq(newer(first),nil) sent=told() assert(sent[first.key] and not sent[ranged.key]) prepared(first,100)
+  end
+ else
+  local function register(r) reads={r.key,''} received.mmdhl_actor_registration() end
+  local function listed(...) local want={...} for _,r in ipairs(want) do assert(npcEntry(r),'not listed') end eq(table.Count(list.GetForEdit('NPC')),#want,'entries in the NPC tab') end
+  for _,r in ipairs({first,tall,man,foe}) do register(r) end listed(first,tall,man,foe)
+  register(ranged) listed(ranged,tall,man,foe) register(first) listed(ranged,tall,man,foe) -- (an older one sent late changes nothing)
+  prepared(first,300) register(first) listed(first,tall,man,foe) mmdhl.RepublishActors() listed(first,tall,man,foe)
+  -- A guest's computer prepares none: the one the server has just sent is shown.
+  prepared(first,nil) prepared(ranged,nil) register(ranged) listed(ranged,tall,man,foe) register(first) listed(first,tall,man,foe)
+ end
 elseif scenario=='client_joining' then
  -- A player on another server: every carrier it sends is mounted at once, as before, and none stays whole for its menu.
  host=false game.SinglePlayer=function() return false end
@@ -556,24 +584,50 @@ elseif scenario=='client_joining' then
  decodes=0 clock=clock+1 eq(mmdhl.GetRig(ent),own,'the manifest of a character in use') for i=25,40 do assert(mmdhl.LoadRig(many[i].key)) end eq(decodes,0,'one of the last sixteen was read again')
  rigsHeld,models=held() eq(rigsHeld,16) eq(models,16) for key,r in pairs(mmdhl.rigs) do eq(mmdhl.rigsByModel[r.model],r,'the two tables differ') end
  eq(mmdhl.LoadRig(many[2].key).key,many[2].key) eq(decodes,1,'an older one is read when it is asked for') eq(table.Count(mmdhl.rigs),16)
+elseif scenario=='server_tells_a_guest' then
+ -- The registration as it is sent (ADR 0584): with a brief for a guest, that a guest's client takes; without one for the host's own client.
+ restore() local wrote={} net.WriteString=function(v) wrote[#wrote+1]=v end
+ local function told(p) wrote={} mmdhl.SendActorRegistration(entry(player).rig,entry(player).arms,p) return wrote[3] end
+ local function who(is) return {valid=true,IsPlayer=function() return true end,IsListenServerHost=function() return is end} end
+ eq(told(who(false)),'','single player') game.SinglePlayer=function() return false end
+ eq(told(who(true)),'','the host\'s own client') local n=told(who(false)) eq(wrote[1],player.key) eq(wrote[2],arms.key)
+ for k,v in pairs({asset=player.asset,model=player.model,name=player.name,role='player',version=3,generator=31,scale=40,profile='player_female',hands=arms.model,handsGenerator=31}) do eq(n[k],v,k) end
+ assert(istable(told(nil)),'for everybody')
 elseif scenario=='client_missing_carrier' then
- -- A player on another server meets a character whose carrier is not on this computer, or was deleted here since: it is asked
- -- for again, looked for once a frame, and there as soon as it has arrived.
+ -- A player on another server is told of characters whose files are not on this computer (ADR 0584): they stand in the menus by name, and
+ -- nothing is fetched or mounted for that, however many there are. Every guest had fetched every character the server had saved.
  host=false game.SinglePlayer=function() return false end
- local asked,waiting={}, {} mmdhl.RequestSharedRig=function(key,ready) asked[#asked+1]=key waiting[key]=ready end
+ local asked={} mmdhl.RequestSharedRig=function(key,_,ent) asked[#asked+1]=key end
+ local notes,decode={},util.JSONToTable util.JSONToTable=function(v) if notes[v]~=nil then return istable(notes[v]) and table.Copy(notes[v]) or nil end return decode(v) end
+ local function note(r,a,change) local n={asset=r.asset,model=r.model,name=r.name,role=r.role,version=r.version,generator=r.generator,scale=r.scale,profile=r.animation.profile,hands=a and a.model,handsGenerator=a and a.generator}
+  for k,v in pairs(change or {}) do if v=='nothing' then n[k]=nil else n[k]=v end end return n end
+ local function told(r,a,change) notes.said=change=='no note' and 1 or note(r,a,change) reads={r.key,a and a.key or '','said'} received.mmdhl_actor_registration() end
  local r=npcs[1] local folder='mmd_hotloader/rigs/'..r.key local rigFile,archive=disk[folder..'/rig.json'],true
  local function put(there) disk[folder..'/rig.json']=there and rigFile or nil disk[folder..'/carrier.gma']=there and archive or nil end
  local looked,read=0,file.Read file.Read=function(p,...) if p==folder..'/rig.json' then looked=looked+1 end return read(p,...) end
  local function frame() clock=clock+1/60 looked=0 end
- put(false) reads={r.key,''} received.mmdhl_actor_registration() eq(table.concat(asked,','),r.key,'the carrier asked for') eq(entry(r),nil,'listed without its files')
+ put(false) told(r) eq(#asked,0,'fetched before anybody has met it') assert(entry(r) and entry(r).lazy and entry(r).rig.absent,'not listed') eq(npcEntry(r).Model,r.model) eq(#mounts,0,'mounted')
+ local function somebody(i) local key=string.format('%016x%016x',1000+i,i) return {key=key,asset=string.format('%064x',i),model='models/mmd/'..key:sub(1,16)..'/c.mdl',name='Somebody '..i,role=i%2==0 and 'citizen' or 'combine',version=3,generator=31,scale=40,animation={profile='citizen_female'}} end
+ for i=1,100 do told(somebody(i)) end
+ eq(#asked,0,'fetched at the registration') eq(#mounts,0) eq(table.Count(list.GetForEdit('NPC')),101,'listed by name') eq(npcEntry(somebody(7)).Name:find('actors.npc',1,true)~=nil,true)
+ -- A player model with hands is one entry of its own; what is no brief of a carrier that this module loads is none.
+ for _,x in ipairs({player,arms}) do for _,f in ipairs({'rig.json','carrier.gma'}) do disk['mmd_hotloader/rigs/'..x.key..'/'..f]=nil end end
+ told(player,arms) eq(players['mmd_'..player.key:sub(1,16)],player.model) eq(hands['mmd_'..player.key:sub(1,16)],arms.model) eq(#asked,0)
+ local before=table.Count(mmdhl.actorRegistrations)
+ for _,bad in ipairs({'no note',{asset='x'},{asset=5},{model='models/mmd/'..string.rep('0',16)..'/c.mdl'},{model='models/player/kleiner.mdl'},{role='arms'},{role='nothing'},{generator=99},{generator='nothing'},{version=2}}) do told(somebody(200),nil,bad) end
+ told(somebody(201),arms,{hands='models/player/kleiner.mdl'}) told(somebody(202),nil,{name=string.rep('n',2000)}) eq(npcEntry(somebody(202))~=nil,true)
+ eq(table.Count(mmdhl.actorRegistrations),before+1,'an entry from a note that is none')
+ -- A menu that shows one asks for it.
+ ClientsideModel(r.model) eq(table.concat(asked,','),r.key,'the character a menu shows') eq(#mounts,0)
+ -- One that stands there is looked for once a frame, and ready as soon as its files have come.
  local ent=ents.Create('npc_citizen') ent.MMDHLRig=r.key
  for _=1,3 do frame() for _=1,5 do eq(mmdhl.GetRig(ent),nil) end eq(looked,1,'reads in one frame') end
- put(true) assert(waiting[r.key]()) assert(entry(r) and not entry(r).lazy) assert(mounted(r.model)) frame() eq(mmdhl.GetRig(ent).key,r.key,'the carrier that arrived')
- -- One in use needs its file no more; one nobody uses is asked for again.
+ put(true) hook.Run('MMDHL.CharacterFetched',r.key) assert(entry(r) and not entry(r).lazy and not entry(r).rig.absent,'not ready') assert(mounted(r.model)) frame() eq(mmdhl.GetRig(ent).key,r.key,'the carrier that arrived')
+ eq(table.Count(list.GetForEdit('NPC')),102,'listed twice')
+ -- One in use needs its file no more; for one nobody uses it is looked again.
  put(false) for i=0,19 do local key=string.format('%02x',i):rep(16) disk['mmd_hotloader/rigs/'..key..'/rig.json']={key=key,asset=assets[1],model='models/mmd/'..key:sub(1,16)..'/c.mdl',role='citizen',version=3,generator=31} mmdhl.LoadRig(key) end
- held() frame() eq(mmdhl.GetRig(ent).key,r.key) ent.MMDHLBoundRig=nil ent=nil created={} held() asked={}
+ held() frame() eq(mmdhl.GetRig(ent).key,r.key) ent.MMDHLBoundRig=nil ent=nil created={} held()
  local other=ents.Create('npc_citizen') other.MMDHLRig=r.key frame() eq(mmdhl.GetRig(other),nil)
- reads={r.key,''} received.mmdhl_actor_registration() eq(table.concat(asked,','),r.key,'asked for again')
 else
  error('unknown scenario '..scenario)
 end

@@ -1,13 +1,29 @@
 -- MIT. Bounded state, compact impacts and the frame shared with the debris API.
-local P={Kinds={sharp=0,blunt=1,blast=2},Names={[0]="sharp",[1]="blunt",[2]="blast"}}
+local P={Kinds={sharp=0,blunt=1,blast=2},Names={[0]="sharp",[1]="blunt",[2]="blast"},
+    Glass={annealed=0,tempered=1,wired=2},GlassNames={[0]="annealed",[1]="tempered",[2]="wired"}}
 function P.WriteImpact(h)
     net.WriteInt(math.floor(h.x*1024+0.5),24) net.WriteInt(math.floor(h.y*1024+0.5),24)
     net.WriteUInt(h.energy,31) net.WriteUInt(h.seed,31) net.WriteUInt(P.Kinds[h.kind] or 1,2)
     for _,v in ipairs({h.dx,h.dy,h.dz}) do net.WriteInt(math.floor(v*1024+0.5),12) end
+    net.WriteUInt(math.Clamp(math.floor(h.speed or 0),0,1023),10)
+    local parts=h.parts or {}
+    net.WriteUInt(math.min(#parts,8),4)
+    for i=1,math.min(#parts,8) do
+        local p=parts[i]
+        net.WriteInt(math.floor(p.x*1024+0.5),24) net.WriteInt(math.floor(p.y*1024+0.5),24) net.WriteUInt(math.floor(p.r*4+0.5),8)
+    end
+    net.WriteUInt(math.Clamp(math.floor(h.left or 0),0,100),7)
 end
 function P.ReadImpact()
     local h={x=net.ReadInt(24)/1024,y=net.ReadInt(24)/1024,energy=net.ReadUInt(31),seed=net.ReadUInt(31),kind=P.Names[net.ReadUInt(2)] or "blunt"}
     h.dx,h.dy,h.dz=net.ReadInt(12)/1024,net.ReadInt(12)/1024,net.ReadInt(12)/1024
+    h.speed=net.ReadUInt(10)
+    local count=math.min(net.ReadUInt(4),8)
+    if count>0 then
+        h.parts={}
+        for i=1,count do h.parts[i]={x=net.ReadInt(24)/1024,y=net.ReadInt(24)/1024,r=net.ReadUInt(8)/4} end
+    end
+    h.left=math.min(net.ReadUInt(7),100)
     return h
 end
 function P.WriteRecord(r)
@@ -15,14 +31,15 @@ function P.WriteRecord(r)
     net.WriteUInt(r.id,32) net.WriteUInt(r.entityIndex or 0,16) net.WriteBool(r.native or false)
     net.WriteVector(r.frame.origin) net.WriteAngle(r.frame.angles)
     net.WriteVector(r.localOrigin or Vector()) net.WriteAngle(r.localAngles or angle_zero)
-    net.WriteString(r.frame.material or "models/props_combine/health_charger_glass") net.WriteString(r.frame.sourceMaterial or "")
+    net.WriteString(r.frame.material or NLGlass.Geometry.MATERIAL) net.WriteString(r.frame.sourceMaterial or "")
     local c=r.frame.color or color_white
     net.WriteUInt(c.r,8) net.WriteUInt(c.g,8) net.WriteUInt(c.b,8) net.WriteUInt(c.a,8)
+    net.WriteFloat(r.frame.depth or d.thickness)
     net.WriteUInt(#d.outline,5)
     for _,p in ipairs(d.outline) do net.WriteInt(math.floor(p[1]*1024+0.5),24) net.WriteInt(math.floor(p[2]*1024+0.5),24) end
-    net.WriteFloat(d.thickness) net.WriteFloat(d.strength) net.WriteBool(d.kind=="tempered")
+    net.WriteFloat(d.thickness) net.WriteFloat(d.strength) net.WriteUInt(P.Glass[d.kind] or 0,3)
     net.WriteFloat(d.piece_size) net.WriteFloat(d.velocity_transfer)
-    net.WriteUInt(s.revision,32) net.WriteUInt(s.damage,31) net.WriteBool(s.all) net.WriteUInt(#s.impacts,4)
+    net.WriteUInt(s.revision,32) net.WriteUInt(s.damage,31) net.WriteBool(s.all) net.WriteBool(s.open or false) net.WriteUInt(#s.impacts,4)
     for _,h in ipairs(s.impacts) do P.WriteImpact(h) net.WriteUInt(h.rays,5) net.WriteUInt(h.hole,8) end
     net.WriteUInt(s.pending or 0,31) net.WriteUInt(s.retiredEnergy or 0,31)
     -- A bounded pane topology, not a history replay or a stream of moving debris meshes.
@@ -58,11 +75,12 @@ function P.ReadRecord()
     r.localOrigin,r.localAngles=net.ReadVector(),net.ReadAngle()
     r.frame.material,r.frame.sourceMaterial=net.ReadString(),net.ReadString()
     r.frame.color=Color(net.ReadUInt(8),net.ReadUInt(8),net.ReadUInt(8),net.ReadUInt(8))
+    r.frame.depth=math.Clamp(net.ReadFloat(),0.25,16)
     local d={outline={}}
     for i=1,net.ReadUInt(5) do d.outline[i]={net.ReadInt(24)/1024,net.ReadInt(24)/1024} end
-    d.thickness,d.strength,d.kind=net.ReadFloat(),net.ReadFloat(),net.ReadBool() and "tempered" or "annealed"
+    d.thickness,d.strength,d.kind=net.ReadFloat(),net.ReadFloat(),P.GlassNames[net.ReadUInt(3)] or "annealed"
     d.piece_size,d.velocity_transfer=net.ReadFloat(),net.ReadFloat()
-    local revision,damage,all=net.ReadUInt(32),net.ReadUInt(31),net.ReadBool()
+    local revision,damage,all,open=net.ReadUInt(32),net.ReadUInt(31),net.ReadBool(),net.ReadBool()
     local impacts={}
     for i=1,net.ReadUInt(4) do impacts[i]=P.ReadImpact() impacts[i].rays=net.ReadUInt(5) impacts[i].hole=net.ReadUInt(8) end
     local pending,retired=net.ReadUInt(31),net.ReadUInt(31)
@@ -81,7 +99,7 @@ function P.ReadRecord()
         local g=shape() groups[i]=g g.children={}
         for j=1,net.ReadUInt(10) do g.children[j]=net.ReadUInt(32) end
     end
-    r.state=NLGlass.Fracture.Restore(d,impacts,damage,revision,all,cells,pending,retired,groups,nextCellID)
+    r.state=NLGlass.Fracture.Restore(d,impacts,damage,revision,all,cells,pending,retired,groups,nextCellID,open)
     return r
 end
 return P

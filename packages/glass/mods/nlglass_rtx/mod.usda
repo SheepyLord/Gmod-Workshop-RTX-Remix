@@ -1,0 +1,16 @@
+#usda 1.0
+(
+    customLayerData = {
+        string lightspeed_game_name = "Garry's Mod (x64)"
+        string lightspeed_layer_type = "replacement"
+        string lightspeed_mod_name = "Glass for Garry's Mod RTX"
+        string lightspeed_mod_version = "1.0.0"
+    }
+    doc = "Written by tools/glass/materials.py; edits are overwritten."
+    metersPerUnit = 0.01
+    subLayers = [
+        @./materials.usda@
+    ]
+    timeCodesPerSecond = 24
+    upAxis = "Z"
+)

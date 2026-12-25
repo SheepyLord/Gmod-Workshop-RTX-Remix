@@ -337,6 +337,85 @@ local function momentAt(p,angles,child,id)
  A.Moments(p)
  local j=p.jointOf[child] return j.moment[j.byId[id].index]
 end
+-- An arm must not fold onto its own shoulder. Test the extra couple in isolation by comparing one carrier to
+-- the same rig with an explicit player limit. Rotation of the whole body must not change the answer.
+function scenarios.upper_arm()
+ local still={} for i=0,17 do still[i]=v(0,0,0) end
+ local rig=makeRig() local p=plan(rig)
+ local active=dofile(folder..'/active_model.lua')
+ for name,limits in pairs(active.SHOULDERS) do
+  for axis,r in pairs(limits) do
+   local a=A.HARD_LIMITS[name][axis]
+   check(a[1]==r[1] and a[2]==r[2],'passive and driven shoulder ranges disagree')
+  end
+ end
+ for _,i in ipairs({5,9}) do
+  local side=A.SIDE[i] local name='ValveBiped.Bip01_'..A.BODIES[i] local root='ValveBiped.Bip01_'..A.BODIES[i-1]
+  local own=makeRig()
+  own.physicsOverrides={bodies={[name]={limits={x={-85,85,0}}}}}
+  local other=plan(own)
+  check(not other.reach[i] and other.reach[14-i] and p.reach[i],'preserve a custom shoulder on one side')
+  check(A.WithoutHardLimits(own.physicsOverrides).bodies[name].limits.x[2]==85,'an isolated old axis is a custom one')
+  local old=own.physicsOverrides.bodies
+  old[name].limits.y={-75,75,0} old[name].limits.z={-135,60,0} old[name].massBias=4
+  old[root]={limits={x={-15,15,0},y={-14,14,0},z={-12,22,0}}}
+  check(plan(own).reach[i],'old generated carriers still get the spring')
+  local back=A.WithoutHardLimits(own.physicsOverrides)
+  check(back.bodies[name].massBias==4 and not back.bodies[name].limits and not back.bodies[root] and old[root].limits.x,'a saved automatic arm can be rebuilt without touching its mass')
+  check(plan({bones=rig.bones,bodies=rig.bodies,physicsOverrides=A.WithHardLimits(nil)}).reach[i],'current automatic carrier')
+  for _,dt in ipairs({1/66,1/120}) do
+   -- Release an arm from 139 degrees with a fixed chest. As in legToy, add the three segments' impulses
+   -- and turn the whole limb together. At the higher tick rate a saturated spring could whip the arm back.
+   local q=turn(bindQ(rig),i,FWD,(139-53.1301)*side)
+   local frozen,w,spin={},{},v(0,0,0)
+   for b=0,17 do frozen[b]=b<i or b>i+2 w[b]=frozen[b] and v(0,0,0) or spin end
+   local peak=0
+   for tick=1,math.floor(.5/dt+.5) do
+    local out=A.Step(p,q,w,frozen,dt,1.4,nil,{limpness=.5})
+    for k=1,3 do spin[k]=spin[k]+(out[i][k]+out[i+1][k]+out[i+2][k])/p.jointOf[i].byId.abd.ic end
+    local rate=math.sqrt(dot(spin,spin))*DEG
+    if rate>1e-9 then q=turn(q,i,spin,rate*dt) end
+    peak=math.max(peak,rate)
+   end
+   local swing=math.acos(-rotate(q[i],p.reach[i])[3])*DEG
+   check(peak<155 and swing>80 and swing<102,'smooth release from overhead: '..peak..' degrees/s, '..swing..' after half a second')
+   for _,roll in ipairs({0,90,180}) do
+    local function effect(degrees,tilt,frozen,arms)
+     local q=turn(bindQ(rig),i,FWD,(degrees-53.1301-tilt)*side)
+     q=turn(q,i-1,FWD,tilt*side)
+     q=turn(q,0,LEFT,roll)
+     local a=A.Step(p,q,still,frozen,dt,1,nil,{arms=arms or 1})
+     local b=A.Step(other,q,still,frozen,dt,1,nil,{arms=arms or 1})
+     local diff=sub(a[i],b[i]) local up=rotate(q[2],p.up)
+     local dir=unit(cross(up,rotate(q[i],p.reach[i])))
+     if not frozen then
+      local total=add(diff,sub(a[2],b[2]))
+      check(dot(total,total)<1e-16,'the arm pushes only against the chest')
+     end
+     return dot(diff,dir)
+    end
+    near(effect(90,0),0,1e-8,'level arm')
+    near(effect(94,10),0,1e-8,'elevation includes the collarbone')
+    near(effect(130,0,{[i]=true}),0,1e-8,'frozen arm')
+    near(effect(130,0,nil,0),0,1e-8,'arms turned off')
+    local first,high=effect(100,7),effect(130,10)
+    check(first>0 and high>first and high<1,'the arm comes down gently first: '..first..' then '..high)
+   end
+  end
+ end
+ -- A relative jerk is added to the pose that is already there. Neither axis alone catches a diagonal reach.
+ local B=dofile(folder..'/life_body.lua')
+ local b=B.New()
+ B.Play(b,0,'mixed',{angles={armL=20,outL=20,armR=32,outR=35},base={[B.AT.armL]=75,[B.AT.outL]=80,[B.AT.armR]=65,[B.AT.outR]=50}})
+ B.Step(b,.1)
+ for _,side in ipairs({'L','R'}) do
+  local f,o=b.want[B.AT['arm'..side]],b.want[B.AT['out'..side]]
+  near(math.sqrt(f*f+o*o),110,1e-5,'limited after blending '..side)
+ end
+ b=B.New() B.Play(b,0,'guard') B.Step(b,.5)
+ near(b.want[B.AT.armL],88,1e-6,'a normal arm request')
+end
+
 -- The hip's swing end (ADR 0369): how far the thigh has swung from hanging, whichever way, and a push back from 85
 -- degrees on; nothing while the thigh hangs or swings within its range with the pull inside the range let go; a thigh
 -- folded past vertical with the knee bent, which Riener & Edrich's terms hold with next to nothing, pushed back hard.
@@ -495,8 +574,122 @@ function scenarios.fingers_contact()
  check(A.ContactCorrection(seg,f,1,1,nx,ny,nz)==0,'no depth, no turn')
 end
 
+-- What the importer leaves in a rig (rig.cpp fitRig): every finger bone's X runs to the next joint, but the last bone of each
+-- finger keeps the reference skeleton's axes, the same numbers in every character whatever her hand looks like.
+local REFERENCE_ENDS={
+ L={[0]={-.0474,.5451,.0481,.8358},{.6661,.3578,-.4229,.4992},{-.6060,-.3613,.3663,-.6067},{-.4822,-.4582,.4130,-.6223},{-.4426,-.4087,.2609,-.7545}},
+ R={[0]={.1308,.7827,-.1853,.5798},{-.4214,.5035,.6633,.3592},{-.3656,.6102,.6017,.3627},{-.4122,.6216,.4829,.4589},{-.2616,.7524,.4455,.4087}},
+}
+-- A rig as the importer makes one, with a thumb of its own (degrees; lengths in units of the palm's): up, how far its base bone stands
+-- off the palm's plane towards the palm; out, how far it is spread from the hand's length; at, where it begins (along, towards the
+-- thumb's side, towards the palm); bend, how far its middle joint is modelled bent (negative: back).
+local function importedRig(thumb)
+ local rig=makeRig() rig.key=nil
+ for _,s in ipairs({'L','R'}) do
+  local n,r,d=A.Palm(rig,s=='L' and 1 or -1)
+  local wrist=bone(rig,s..'_Hand').position local size=2.1
+  local function hand(along,out,palm) return {d[1]*along+r[1]*out+n[1]*palm,d[2]*along+r[2]*out+n[2]*palm,d[3]*along+r[3]*out+n[3]*palm} end
+  local up,out=thumb.up*RAD,thumb.out*RAD
+  local d0=hand(math.cos(up)*math.cos(out),math.cos(up)*math.sin(out),math.sin(up))
+  -- Its pad faces across the hand: that is the way its middle joint is bent, or back.
+  local pad=unit(sub(hand(0,-1,0),mul(d0,dot(d0,hand(0,-1,0)))))
+  local d1=unit(add(mul(d0,math.cos(thumb.bend*RAD)),mul(pad,math.sin(thumb.bend*RAD))))
+  local p0=add(wrist,mul(hand(thumb.at[1],thumb.at[2],thumb.at[3]),size)) local p1=add(p0,mul(d0,.42*size)) local p2=add(p1,mul(d1,.36*size))
+  for k,q in ipairs({{'',p0,d0},{'1',p1,d1},{'2',p2,d1}}) do local b=bone(rig,s..'_Finger0'..q[1]) b.position=q[2] b.rotation=basis(q[3],n) end
+  for f=0,4 do bone(rig,s..'_Finger'..f..'2').rotation={A.QNorm(unpack(REFERENCE_ENDS[s][f]))} end
+ end
+ return rig
+end
+local THUMBS={}
+for _,up in ipairs({0,25,50}) do for _,out in ipairs({15,35,70}) do for _,bend in ipairs({-10,0,35}) do for _,at in ipairs({{.1,.25,.1},{-.1,.35,0},{.3,.12,.2}}) do
+ THUMBS[#THUMBS+1]={up=up,out=out,bend=bend,at=at}
+end end end end
+-- How far the joint before segment v is bent, by where v points against the segment before it (prev) and where that one's pad faces:
+-- degrees towards the pad (negative: back), and beside it.
+local function bent(prev,pad,v) local side=cross(prev,pad) return math.atan2(dot(v,pad),dot(v,prev))*DEG,math.asin(math.max(-1,math.min(1,dot(v,side))))*DEG end
+-- Where a finger's segments point at turns theta (degrees), and where each one's pad faces, in the hand's own frame and by nothing the
+-- code under test says of directions: each is what the bind pose shows, carried along by its bone.
+local function standing(rig,side,finger,theta)
+ local s=side>0 and 'L' or 'R' local n,r=A.Palm(rig,side)
+ local h=bone(rig,s..'_Hand') local hq=h.rotation local hp={h.position[1]*IN,h.position[2]*IN,h.position[3]*IN}
+ local b={} for k,x in ipairs({'','1','2'}) do b[k]=bone(rig,s..'_Finger'..finger.index..x) end
+ local d0,d1=unit(sub(b[2].position,b[1].position)),unit(sub(b[3].position,b[2].position)) local dirs={d0,d1,d1}
+ local seg=A.FingerPose(finger,hp,hq,theta) local out={}
+ local to=finger.index==0 and mul(r,-1) or n
+ for k=1,3 do
+  local pad=unit(sub(to,mul(dirs[k],dot(to,dirs[k])))) local q=b[k].rotation
+  local function now(v) local x,y,z=A.QRot(-q[1],-q[2],-q[3],q[4],v[1],v[2],v[3]) return {A.QRot(seg[k][4],seg[k][5],seg[k][6],seg[k][7],x,y,z)} end
+  out[k]={now(dirs[k]),now(pad),seg[k]}
+ end
+ -- The base: how far it has turned from the bind pose towards before the palm and across it.
+ local opposed=unit(sub(mul(n,.6),mul(r,.8))) local turn=cross(d0,out[1][1])
+ return out,math.atan2(dot(turn,unit(cross(d0,opposed))),dot(d0,out[1][1]))*DEG
+end
+-- The user's report of 2026-12-24: a lying character's thumb bent backwards. On whatever hand a model has, a relaxed thumb lies a little
+-- opposed and a little bent, the way its pad faces, and no state of a driven body's hand turns a joint further back than 15 degrees; and
+-- the four fingers' end joints are bent, the index least, the little finger most.
+function scenarios.thumbs()
+ dofile(folder..'/active_model.lua') local M=mmdhl.active check(M and M.HandTarget,'the driven hands\' states')
+ local function names(t) return ('up %d, out %d, bent %d, at %.1f %.2f %.1f'):format(t.up,t.out,t.bend,unpack(t.at)) end
+ for _,thumb in ipairs(THUMBS) do
+  local rig=importedRig(thumb) local what=names(thumb)
+  for _,side in ipairs({1,-1}) do
+   local h,hp,hq=handOf(rig,side) local n,r,d=A.Palm(rig,side)
+   local f=h.fingers[1] check(f.index==0,'the thumb')
+   for way,g in pairs({none={0,0,0},up=mul(n,-9.81),down=mul(n,9.81),thumb=mul(r,-9.81),hanging=mul(d,9.81)}) do
+    local theta={0,0,0} local omega,targets={0,0,0},{} A.FingerTargets(f,0,0,targets)
+    for _=1,240 do A.FingerStep(f,hp,hq,theta,omega,targets,g[1],g[2],g[3],1,1/120) end
+    local s,base=standing(rig,side,f,theta)
+    local middle,beside=bent(s[1][1],s[1][2],s[2][1]) local tip,off=bent(s[2][1],s[2][2],s[3][1])
+    check(base>5 and base<30,what..', '..way..': the base is turned by '..base)
+    check(middle>8 and middle<45,what..', '..way..': the middle joint is bent by '..middle) check(middle>=thumb.bend-5,what..', '..way..': a thumb modelled bent is straightened to '..middle)
+    check(tip>8 and tip<30,what..', '..way..': the end joint is bent by '..tip)
+    check(math.abs(beside)<12 and math.abs(off)<12,what..', '..way..': a joint bends beside the way the pad faces, by '..beside..' and '..off)
+    -- The segment gravity and surfaces are asked for runs down the last phalanx, not down the reference skeleton's axis.
+    local e=s[3][3] check(dot(unit({e[8]-e[1],e[9]-e[2],e[10]-e[3]}),s[3][1])>.999,what..': the last segment is somewhere else than the phalanx')
+   end
+   for state=0,6 do
+    local theta={} for k,c in ipairs(f.chain) do theta[k]=M.HandTarget(state,k,c.base or c.rest,c.lo,c.hi,c.bindFlex,0,0) end
+    local s,base=standing(rig,side,f,theta) local middle=bent(s[1][1],s[1][2],s[2][1]) local tip=bent(s[2][1],s[2][2],s[3][1])
+    local calm=state==M.HAND.relaxed or state==M.HAND.limp
+    check(middle-thumb.bend>-35 and middle>=(calm and 8 or -5),what..', state '..state..': the middle joint is bent by '..middle) check(tip>=(calm and 8 or 0),what..', state '..state..': the end joint is bent by '..tip)
+    check(base>=(calm and 10 or -5) and base<=25,what..', state '..state..': the base is turned by '..base)
+   end
+  end
+ end
+ -- The four fingers: a gentle cascade, their end joints bent by 10 to 25 degrees more than the model has them.
+ local rig=importedRig(THUMBS[1])
+ for _,side in ipairs({1,-1}) do
+  local h=handOf(rig,side) local before=0
+  for i=2,5 do
+   local f=h.fingers[i] local theta=A.FingerTargets(f,0,0,{}) local s=standing(rig,side,f,theta)
+   local middle=bent(s[1][1],s[1][2],s[2][1]) local tip,off=bent(s[2][1],s[2][2],s[3][1])
+   check(tip>10 and tip<=25.01 and math.abs(off)<2,'finger '..f.index..': the end joint is bent by '..tip)
+   local all=f.chain[1].rest+middle+tip check(all>before+4,'finger '..f.index..' is no more curled ('..all..') than the one before it ('..before..')') before=all
+  end
+ end
+end
+-- Whatever the picture rate, a relaxed hand comes to rest, and it rests clear of every joint's limits: a finger held by a limit shows
+-- that something in its angles is wrong, and one that swings against it trembles.
+function scenarios.fingers_settle()
+ local rig=importedRig({up=25,out=35,bend=0,at={.1,.25,.1}})
+ for _,side in ipairs({1,-1}) do
+  local h,hp,hq=handOf(rig,side) local n,r,d=A.Palm(rig,side)
+  for _,f in ipairs(h.fingers) do for _,rate in ipairs({30,60,144}) do for way,g in pairs({up=mul(n,-9.81),down=mul(n,9.81),thumb=mul(r,-9.81),little=mul(r,9.81),hanging=mul(d,9.81),raised=mul(d,-9.81)}) do for _,wrist in ipairs({-30,0,30}) do
+   local theta,omega,targets,seg={0,0,0},{0,0,0},{},{} local steps=math.ceil(120/rate) local dt=1/rate/steps
+   local lo,hi={1e9,1e9,1e9},{-1e9,-1e9,-1e9}
+   A.FingerTargets(f,wrist,wrist,targets)
+   for frame=1,rate*3 do for _=1,steps do A.FingerStep(f,hp,hq,theta,omega,targets,g[1],g[2],g[3],1,dt,seg) end
+    if frame>rate*2 then for k=1,3 do lo[k]=math.min(lo[k],theta[k]) hi[k]=math.max(hi[k],theta[k]) end end end
+   for k,c in ipairs(f.chain) do local what=('finger %d joint %d, %s, wrist %d, %d pictures a second'):format(f.index,k,way,wrist,rate)
+    check(hi[k]-lo[k]<.05 and math.abs(omega[k])<1,what..': it still moves by '..hi[k]-lo[k]) check(theta[k]>c.lo-c.bindFlex+1 and theta[k]<c.hi-c.bindFlex-1,what..': it rests against its limit at '..theta[k]) end
+  end end end end
+ end
+end
+
 -- The switch (anatomy.lua with the game's API stubbed) ---------------------------------------------------------------
--- Loads anatomy.lua in one realm with mmdhl_realistic_ragdoll at 0 and returns the stubbed world.
+-- Loads anatomy.lua in one realm and returns the stubbed world. seed: what the game has saved. Without one the switch is
+-- off, as its host left it after the defaults had been moved (ADR 0530); {} is a game that has saved nothing.
 local function game(realm,seed)
  local w={hooks={},timers={},callbacks={},sent={},torques={},manipulated={},net={}}
  SERVER,CLIENT=realm=='server',realm=='client'
@@ -505,6 +698,7 @@ local function game(realm,seed)
  function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
  function V:DistToSqr(o) return (self.x-o.x)^2+(self.y-o.y)^2+(self.z-o.z)^2 end
  function V:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+ V.__mul=function(a,k) return Vector(a.x*k,a.y*k,a.z*k) end
  local AN={} AN.__index=AN
  function Angle(p,y,r) return setmetatable({p=p or 0,y=y or 0,r=r or 0},AN) end
  function IsValid(x) return type(x)=='table' and x.valid~=false end
@@ -513,33 +707,43 @@ local function game(realm,seed)
  function math.AngleDifference(a,b) local d=(a-b)%360 if d>180 then d=d-360 end return d end
  function ErrorNoHalt(t) error(t) end
  function RealTime() return w.now or 0 end
+ function CurTime() return w.now or 0 end
  function EyePos() return Vector(0,0,0) end
  function LocalPlayer() return {valid=false} end
  engine={TickInterval=function() return 1/66 end}
- local values={mmdhl_realistic_ragdoll='0',sv_gravity='600'}
- for k,v in pairs(seed or {}) do values[k]=v end
- function RunConsoleCommand(name,value) values[name]=tostring(value) end
+ local values={sv_gravity='600'}
+ for k,v in pairs(seed or {mmdhl_realistic_ragdoll='0',mmdhl_realistic_ragdoll_defaults='3'}) do values[k]=v end
  w.values=values
+ -- A change runs its callback; a console command runs a frame later (w.frame).
+ local function change(name,value) local old=values[name] values[name]=tostring(value) if w.callbacks[name] and old~=values[name] then w.callbacks[name](name,old,values[name]) end end
+ local console={}
+ function RunConsoleCommand(name,value) console[#console+1]={name,value} end
+ function w.frame() local list=console console={} for _,c in ipairs(list) do change(c[1],c[2]) end return #list end
  local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end,GetString=function() return tostring(values[name] or '') end,
   SetString=function(_,v) values[name]=tostring(v) end} end
  function CreateConVar(name,default) values[name]=values[name] or default return convar(name) end
  function CreateClientConVar(name,default) values[name]=values[name] or default return convar(name) end
- function w.setting(name,value) values[name]=tostring(value) end
+ function w.setting(name,value) if value==nil then for _,d in ipairs(w.A.SETTINGS) do if d[1]==name then value=d[2] end end end values[name]=tostring(value) end
  function GetConVar(name) return values[name] and convar(name) or nil end
- function w.set(value) local old=values.mmdhl_realistic_ragdoll values.mmdhl_realistic_ragdoll=value for _,f in pairs(w.callbacks) do f('mmdhl_realistic_ragdoll',old,value) end end
- cvars={AddChangeCallback=function(name,f,id) w.callbacks[id]=f end}
+ -- The zero timers: they run a tick later.
+ function w.later() local list=w.simple or {} w.simple=nil for _,f in ipairs(list) do f() end return #list end
+ function w.set(value) change('mmdhl_realistic_ragdoll',value) w.later() end
+ cvars={AddChangeCallback=function(name,f,id) w.callbacks[name]=f end}
  w.commands={} concommand={Add=function(n,f) w.commands[n]=f end}
  hook={Add=function(e,id,f) w.hooks[e]=w.hooks[e] or {} w.hooks[e][id]=f end,Remove=function(e,id) if w.hooks[e] then w.hooks[e][id]=nil end end}
  timer={Create=function(id,_,_,f) w.timers[id]=f end,Remove=function(id) w.timers[id]=nil end,Simple=function(_,f) w.simple=w.simple or {} w.simple[#w.simple+1]=f end}
  util={AddNetworkString=function(n) w.pooled=n end,TraceHull=function() return {Hit=false} end,TraceLine=function() return {Hit=false} end}
  net={Start=function(n) w.message={name=n} end,WriteBool=function(b) w.message.value=b end,Broadcast=function() w.sent[#w.sent+1]=w.message end,
-  Receive=function(n,f) w.net[n]=f end,ReadBool=function() return w.incoming end}
+  Receive=function(n,f) w.net[n]=function() f() w.later() end end,ReadBool=function() return w.incoming end}
  function include(path) return dofile(folder..'/'..path:match('mmdhl/(.+)$')) end
  mmdhl={}
  mmdhl.Entities=function() return w.entities or {} end
  mmdhl.IsMMD=function(e) return e.mmd==true end
  mmdhl.GetRig=function(e) return e.rig end
  mmdhl.PresentationSuppressed=function() return false end
+ -- Who is here, and the hooks that say so (carrier.lua, ADR 0529).
+ mmdhl.Characters=function() local here={} for _,e in ipairs(w.entities or {}) do if IsValid(e) and e.mmd then here[e]={ent=e,kind=e.kind or 'ragdoll'} end end return here end
+ function w.tell(event,e) for _,f in pairs(w.hooks['MMDHLCharacter'..event] or {}) do f(e,{ent=e,kind=e.kind or 'ragdoll'}) end w.later() end
  dofile(folder..'/anatomy.lua')
  w.A=mmdhl.anatomy
  return w
@@ -561,7 +765,8 @@ local function ragdoll(w,rig,index)
    -- What the body touches: e.contacts[i], a list of {Other=<a body>} (ADR 0416).
    GetFrictionSnapshot=function() return e.contacts and e.contacts[i] or {} end,GetEntity=function() return e end,IsMoveable=function() return true end,
    IsMotionEnabled=function() return e.frozen[i]~=true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
-   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v,e} end,
+   GetVelocity=function() return e.velocity and e.velocity[i] or Vector(0,0,0) end,SetVelocityInstantaneous=function(_,v) e.velocity=e.velocity or {} e.velocity[i]=v e.pushed=(e.pushed or 0)+1 end,
+   GetAngleVelocity=function() return e.spin and e.spin[i] or Vector(0,0,0) end,SetAngleVelocityInstantaneous=function(_,v) e.spin=e.spin or {} e.spin[i]=v end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v,e} end,
    WorldToLocalVector=function(_,v) local a=e.angles[i] local qx,qy,qz,qw=A.AngleQuat(a.p,a.y,a.r) return Vector(A.QRot(-qx,-qy,-qz,qw,v.x,v.y,v.z)) end}
  end
  function e:GetNW2Bool(_,default) return default end
@@ -572,6 +777,7 @@ local function ragdoll(w,rig,index)
  function e:GetClass() return 'prop_ragdoll' end
  function e:GetModel() return 'models/mmd/synthetic/'..tostring(rig.key)..'.mdl' end
  function e:GetPos() return Vector(0,0,0) end
+ function e:GetCreationTime() return self.created or -100 end
  function e:DeleteOnRemove(x) self.deletes=self.deletes or {} self.deletes[x]=true end
  function e:DontDeleteOnRemove(x) if self.deletes then self.deletes[x]=nil end end
  local ids={} for k,b in ipairs(rig.bones) do ids[b.name]=k-1 end
@@ -593,7 +799,7 @@ function scenarios.switch_server()
  for _=1,10 do for _,t in pairs(w.hooks) do for _,f in pairs(t) do f() end end end
  check(#w.torques==0,'off: no impulse')
  w.set('1')
- check(w.A.active==true and w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy'] and w.hooks.OnEntityCreated['MMDHL.Anatomy'] and w.timers['MMDHL.AnatomySweep'],'on: the tick, the creation hook and the sweep')
+ check(w.A.active==true and w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy'] and w.hooks.MMDHLCharacterAppeared['MMDHL.Anatomy'] and w.timers['MMDHL.AnatomySweep'],'on: the tick, the word of new ragdolls and the sweep')
  check(#w.sent==1 and w.sent[1].name=='mmdhl_anatomy' and w.sent[1].value==true,'on: the clients are told')
  w.hooks.Tick['MMDHL.Anatomy']()
  check(#w.torques>0,'on: the ragdoll is pushed (Riener and Edrich leave moments at the neutral pose)')
@@ -614,6 +820,44 @@ function scenarios.switch_server()
  check(#w.sent==2 and w.sent[2].value==false,'off again: the clients are told')
  check(next(w.A.Tracked())==nil,'off again: nothing tracked')
 end
+-- The active ragdolls' Tick puts a body down and has the joints take it (active.lua). The game walks an event's table while it calls
+-- it, and a hook added then can cost another one its turn or give it two: the joints' own comes a tick later.
+function scenarios.taken_inside_a_tick()
+ local w=game('server') w.set('1')
+ local body=ragdoll(w,makeRig(),7) body.kind='body' body.MMDHLActive=true w.entities={body} w.tell('Appeared',body)
+ check(not (w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy']),'a body the engine drives has the joints\' tick run')
+ local during hook.Add('Tick','MMDHL.Active',function() if body.MMDHLActive then body.MMDHLActive=nil w.A.Track(body) during=w.hooks.Tick['MMDHL.Anatomy'] end end)
+ w.hooks.Tick['MMDHL.Active']() check(w.A.Tracked()[body],'a body put down is not taken') check(during==nil and w.hooks.Tick['MMDHL.Anatomy']==nil,'a hook was added to the event that runs')
+ check(w.later()==1 and w.hooks.Tick['MMDHL.Anatomy'] and w.later()==0,'its joints never begin') w.hooks.Tick['MMDHL.Anatomy']() check(#w.torques>0,'nothing moves it')
+ -- Off before the timer has run: nothing begins.
+ w.set('0') w.set('1') w.entities={} local other=ragdoll(w,makeRig(),8) w.entities={other} w.A.Track(other) w.A.SetActive(false) w.later()
+ check(not w.hooks.Tick['MMDHL.Anatomy'] and timerCount(w)==0,'it began although the joints had gone off')
+end
+-- A calm release: where an arm overlaps the chest the engine throws it out at 880 units a second (ADR 0530).
+function scenarios.calm_release()
+ local function frozen(e,on) for i=0,17 do e.frozen[i]=on e.asleep[i]=on end end
+ local function pushed(e) e.velocity={} for i=0,17 do e.velocity[i]=Vector(5,0,-9) end e.velocity[2]=Vector(-170,0,-9) e.velocity[9]=Vector(880,0,-9) e.velocity[10]=Vector(5,3,-9) e.spin={[9]=Vector(0,1800,0)} e.pushed=0 end
+ local function fastest(e) local m,x,z=0,0,0 for i=0,17 do m=m+e.masses[i] x=x+e.velocity[i].x*e.masses[i] z=z+e.velocity[i].z*e.masses[i] end x,z=x/m,z/m local top=0 for i=0,17 do local v=e.velocity[i] top=math.max(top,math.sqrt((v.x-x)^2+v.y^2+(v.z-z)^2)) end return top,x,z end
+ local w=game('server') w.set('1') w.setting('mmdhl_realistic_ragdoll_weights','0')
+ local e=ragdoll(w,makeRig(),7) frozen(e,true) w.entities={e} w.tell('Appeared',e) local tick=w.hooks.Tick['MMDHL.Anatomy'] for _=1,5 do tick() end check(not e.pushed,'a frozen one is touched')
+ -- Let go of: the push is brought down in the tick it is seen in, and the whole goes on as it did.
+ frozen(e,false) tick() pushed(e) local before,x,z=fastest(e) check(before>800,'the push') tick() local top,x2,z2=fastest(e)
+ check(top<90 and e.pushed>=2,'an arm is thrown out: '..top) check(math.abs(z2-z)<1 and math.abs(x2-x)<25,'the whole is held back: '..x2-x..' '..z2-z) check(e.spin[9].y<250 and e.spin[9].y>0,'it spins on: '..e.spin[9].y)
+ check(e.velocity[0].x==5 and e.velocity[12].x==5,'bodies that are no part of it are touched')
+ -- The next step pushes again: again. What is slower than that is a limb that falls: left alone.
+ pushed(e) tick() check(fastest(e)<100,'the second push') e.velocity[9]=Vector(200,0,-9) e.velocity[2]=Vector(5,0,-9) e.pushed=0 tick() check(e.pushed==0 and e.velocity[9].x==200,'a falling limb is held back')
+ -- A moment later nothing is touched: a shot, a blow.
+ for _=1,12 do tick() end pushed(e) tick() check(e.pushed==0 and e.velocity[9].x==880,'it is held back long after its release')
+ -- One that rested and is hit is no release.
+ frozen(e,false) for i=0,17 do e.asleep[i]=true end tick() for i=0,17 do e.asleep[i]=false end pushed(e) tick() tick() check(e.pushed==0,'one that was hit in its rest is held back')
+ -- One that has just been made is calm from the first moment, a copy too; one that has been here and only now becomes one is not.
+ w.now=50 local new=ragdoll(w,makeRig(),8) new.created=49.95 w.entities={new} w.tell('Appeared',new) pushed(new) tick=w.hooks.Tick['MMDHL.Anatomy'] tick() check(fastest(new)<90,'a new one\'s arm is thrown out')
+ local old=ragdoll(w,makeRig(),9) old.created=20 w.entities={old} w.tell('Appeared',old) pushed(old) tick() check(old.pushed==0,'an old one is held back')
+ -- A corpse keeps what killed it, and so does an actor's body.
+ for index,kind in ipairs({'corpse','body'}) do local c=ragdoll(w,makeRig(),20+index) c.kind=kind c.created=50 w.entities={c} w.tell('Appeared',c) pushed(c) tick() check(c.pushed==0 and c.velocity[9].x==880,'a '..kind..' is held back') end
+ -- A client's own corpses neither.
+ w=game('client') w.incoming=true w.net.mmdhl_anatomy() local mine=ragdoll(w,makeRig(),-1) mine.kind='corpse' w.now=1 mine.created=1 w.entities={mine} w.tell('Appeared',mine) pushed(mine) w.hooks.Tick['MMDHL.Anatomy']() check(mine.pushed==0,'a corpse of this screen is held back')
+end
 function scenarios.switch_client()
  local w=game('client')
  local rig=makeRig()
@@ -626,7 +870,7 @@ function scenarios.switch_client()
  w.hooks.InitPostEntity['MMDHL.Anatomy']()
  check(hookCount(w)==0 and timerCount(w)==0,'off: the start hook is gone and nothing runs')
  w.incoming=true w.net.mmdhl_anatomy()
- check(w.hooks.Think and w.hooks.Think['MMDHL.AnatomyFingers'] and w.hooks.Tick['MMDHL.Anatomy'],'on: fingers each frame, client corpses each tick')
+ check(w.hooks.Think and w.hooks.Think['MMDHL.AnatomyFingers'] and not (w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy']),'on: fingers each frame, and no tick without a corpse of this game\'s own')
  for frame=1,30 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
  local touched,posedTouched={},false
  for _,m in ipairs(w.manipulated) do touched[m[1]]=true end
@@ -655,14 +899,53 @@ function scenarios.switch_client()
  for frame=62,90 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
  check((function() for _,a in pairs(ent.manip) do if a.p~=0 or a.y~=0 or a.r~=0 then return true end end end)(),'fingers setting on again: posed')
 end
+-- ADR 0529: on, and nothing runs until there is a ragdoll to run it for; nothing again once it is gone.
+function scenarios.nobody_here()
+ local w=game('server')
+ local function running() return (w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy']~=nil or false),w.timers['MMDHL.AnatomySweep']~=nil,(w.hooks.Think and w.hooks.Think['MMDHL.AnatomyFingers']~=nil or false) end
+ local function runs(tick,sweep,fingers,why) local a,b,c=running() check(a==tick and b==sweep and c==fingers,why..': tick '..tostring(a)..', sweep '..tostring(b)..', fingers '..tostring(c)) end
+ w.set('1')
+ check(w.A.active and hookCount(w)==3 and timerCount(w)==0,'on in an empty map: '..hookCount(w)..' hooks and '..timerCount(w)..' timers')
+ for _,event in ipairs({'Appeared','Changed','Gone'}) do check(w.hooks['MMDHLCharacter'..event]['MMDHL.Anatomy'],'it does not hear of '..event) end
+ -- An NPC is nothing to it.
+ local npc=ragdoll(w,makeRig(),3) npc.kind='npc' function npc:IsRagdoll() return false end
+ w.entities={npc} w.tell('Appeared',npc) runs(false,false,false,'an NPC came')
+ -- A ragdoll is taken when it is told of, not a second later.
+ local ent=ragdoll(w,makeRig()) w.entities={npc,ent} w.tell('Appeared',ent)
+ check(w.A.Tracked()[ent],'a new ragdoll is not taken at once') runs(true,true,false,'a ragdoll came')
+ w.hooks.Tick['MMDHL.Anatomy']() check(#w.torques>0,'and moved')
+ -- It is removed: told of while it is still valid, let go by the tick.
+ w.entities={npc} w.tell('Gone',ent) runs(true,true,false,'told of a ragdoll that goes')
+ ent.valid=false w.hooks.Tick['MMDHL.Anatomy']() check(next(w.A.Tracked())==nil,'a removed ragdoll is still moved') runs(false,false,false,'the last ragdoll is gone')
+ -- One whose character is taken away stays in the map: its bodies get their own weights back.
+ local other=ragdoll(w,makeRig(),6) w.entities={other} w.tell('Appeared',other)
+ check(w.A.Tracked()[other].weights and other.masses[12]~=MASS[12],'weighed')
+ other.mmd=false w.entities={} w.tell('Gone',other)
+ check(w.A.Tracked()[other]==nil,'a ragdoll without its character is still moved') near(other.masses[12],MASS[12],1e-9,'its own weight again')
+ runs(false,false,false,'nobody is left')
+ -- A body the active ragdolls' engine has let go of is taken at once.
+ local body=ragdoll(w,makeRig(),7) body.kind='body' body.MMDHLActive=true w.entities={body} w.tell('Appeared',body)
+ check(w.A.Tracked()[body]==nil,'an active body is moved twice') runs(false,true,false,'an active body came')
+ body.MMDHLActive=nil w.tell('Changed',body) check(w.A.Tracked()[body],'a body that was let go is not taken') runs(true,true,false,'a body was let go')
+ w.set('0') check(hookCount(w)==0 and timerCount(w)==0,'off: nothing')
+ -- A client: the fingers while a ragdoll is on this screen, the tick for a corpse of its own only; the physical fingers rest too.
+ w=game('client') w.hooks.InitPostEntity['MMDHL.Anatomy']()
+ local begun,rested=0,0 mmdhl.hands={Holds=function() return false end,Refresh=function() begun=begun+1 end,Stop=function() rested=rested+1 end}
+ w.incoming=true w.net.mmdhl_anatomy() check(hookCount(w)==3 and timerCount(w)==0 and begun==0,'on in an empty map: '..hookCount(w)..' hooks and '..timerCount(w)..' timers')
+ local shown=ragdoll(w,makeRig(),7) w.entities={shown} w.tell('Appeared',shown) runs(false,true,true,'a ragdoll of the server is here') check(begun==1,'the physical fingers were not asked for')
+ w.entities={} w.tell('Gone',shown) runs(false,false,false,'it is gone') check(rested==1,'the physical fingers go on')
+ local corpse=ragdoll(w,makeRig(),-1) corpse.kind='corpse' w.entities={corpse} w.tell('Appeared',corpse) runs(true,true,true,'a corpse of this game is here')
+ w.entities={} w.tell('Gone',corpse) corpse.valid=false w.hooks.Tick['MMDHL.Anatomy']() runs(false,false,false,'the corpse is gone')
+end
 -- A ragdoll whose fingers the natives simulate (hands.lua's Holds) gets no relaxed fingers; the others still do.
 function scenarios.fingers_physical()
+ local stopped=0
  local w=game('client')
  local rig=makeRig()
  local held,other=ragdoll(w,rig,7),ragdoll(w,rig,8)
  w.entities={held,other}
  local refreshed=0
- mmdhl.hands={Holds=function(e) return e==held end,Refresh=function() refreshed=refreshed+1 end}
+ mmdhl.hands={Holds=function(e) return e==held end,Refresh=function() refreshed=refreshed+1 end,Stop=function() stopped=stopped+1 end}
  w.hooks.InitPostEntity['MMDHL.Anatomy']()
  w.incoming=true w.net.mmdhl_anatomy()
  check(refreshed>=1,'the switch tells hands.lua')
@@ -673,7 +956,7 @@ function scenarios.fingers_physical()
  w.timers['MMDHL.AnatomySweep']()
  check(refreshed==before+1,'each sweep asks hands.lua again')
  w.incoming=false w.net.mmdhl_anatomy()
- check(refreshed==before+2,'off: hands.lua told')
+ check(stopped==1,'off: hands.lua is not told')
 end
 -- ADR 0437: a server change to any of a ragdoll's bone manipulations (EEER's eyes, the Eye Poser) reaches each client
 -- as the entity's whole table and puts every finger back to the server's zero. The hand is posed again at once, also
@@ -724,8 +1007,8 @@ function scenarios.fingers_wiped()
  -- bones go back to zero, so the hand shows the tool's pose alone; the right hand is not touched.
  local rightBefore={} for b,a in pairs(ent.manip) do if rig.bones[b+1].name:find('R_Finger') then rightBefore[b]={a.p,a.y,a.r} end end
  ent.manip[index]=Angle(0,35,0)
- frames(2)
- check(ent.manip[index].y==35,'the tool\'s finger keeps its pose')
+ -- (Read some times a second in a resting hand; the finger shows the tool's pose from its first frame on.)
+ for _=1,math.ceil(w.A.POSED_READ*2*60)+1 do frames(1) check(ent.manip[index].y==35,'the tool\'s finger keeps its pose') end
  check(not leftTurned(),'the rest of the tool\'s hand goes back to zero')
  for b,a in pairs(rightBefore) do local now=ent.manip[b] check(math.abs(now.p-a[1])+math.abs(now.y-a[2])+math.abs(now.r-a[3])<.2,'the other hand keeps its pose') end
  -- The tool puts its finger back to zero: the hand is posed again.
@@ -736,6 +1019,29 @@ function scenarios.fingers_wiped()
  w.incoming=false w.net.mmdhl_anatomy()
  check(not anyTurned(ent),'off: every finger put back')
  check(w.A.HandState,'A.HandState is there')
+end
+-- What a ragdoll that lies still asks the game in every frame, for every player who has the relaxed fingers: each hand where it is and the one bone
+-- that was turned furthest, and every bone some times a second. A server's update, which puts all of them back at once, is mended in the very
+-- frame all the same (ADR 0437), whichever frame it comes in.
+function scenarios.fingers_at_rest()
+ local w=game('client',{}) local rig=makeRig() local ent,other=ragdoll(w,rig,7),ragdoll(w,rig,12) w.entities={ent,other}
+ w.hooks.InitPostEntity['MMDHL.Anatomy']() w.later() w.tell('Appeared',ent)
+ local frame=0 local function frames(n) for _=1,n do frame=frame+1 w.now=frame/120 w.hooks.Think['MMDHL.AnatomyFingers']() end end
+ frames(600)
+ local asked,one,both=0,0,0 for _,e in ipairs(w.entities) do for _,name in ipairs({'GetBoneMatrix','GetManipulateBoneAngles'}) do local ask=e[name] e[name]=function(...) asked=asked+1 return ask(...) end end end
+ local total,set=0,#w.manipulated for _=1,240 do asked=0 frames(1) total=total+asked if asked>60 then both=both+1 elseif asked>30 then one=one+1 end end
+ check(total/240/2<8,'a resting ragdoll asks '..total/240/2 ..' questions a frame') check(one>4 and both<one,'two that came to rest together read every bone together: '..both..' times, alone '..one) check(#w.manipulated==set,'a resting hand is set again and again')
+ local pose={} for b,a in pairs(ent.manip) do pose[b]={a.p,a.y,a.r} end
+ for n=1,40 do
+  serverTable(ent) frames(1)
+  for b,a in pairs(pose) do local now=ent.manip[b] check(now and math.abs(now.p-a[1])+math.abs(now.y-a[2])+math.abs(now.r-a[3])<.2,'flat fingers are seen after the server\'s update number '..n) end
+  frames(n%7)
+ end
+ -- It moves again: stepped in that frame.
+ local moves=#w.manipulated local matrix=ent.GetBoneMatrix local tilt=0 function ent:GetBoneMatrix(b) local m=matrix(self,b) local a=m:GetAngles() return {GetAngles=function() return Angle(a.p+tilt,a.y,a.r) end,GetTranslation=function() return m:GetTranslation() end} end
+ frames(20) for _=1,60 do tilt=tilt+1 frames(1) end check(#w.manipulated>moves,'a hand that moves again keeps its fingers still')
+ -- And rests again, in another pose: as little as before.
+ frames(300) total=0 for _=1,240 do asked=0 frames(1) total=total+asked end check(total/240/2<8,'at rest again it asks '..total/240/2 ..' questions a frame')
 end
 -- ADR 0436: Fingers touch surfaces is off by default; a player who ran the old default (1, kept in client.vdf) moves
 -- to 0 once, and a value set after that stays. The experimental tab shows while asked for or while one of its
@@ -1062,6 +1368,66 @@ function scenarios.rest()
  check(ent.slept==36,'let go and still for four windows: put to sleep')
 end
 
+-- What the muscles of a character that is awake want (the life layer, life_body.lua, ADR 0532) goes into the joints' step.
+function scenarios.muscles()
+ local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}
+ dofile(folder..'/life_body.lua') local B=mmdhl.life.body
+ local wish,asked=nil,0
+ mmdhl.life.Muscles=function(e) asked=asked+1 check(e==ent,'asked for this ragdoll') return wish end
+ local weight=100 mmdhl.life.Number=function(name) check(name=='weight','only the weight is read: '..name) return weight end
+ for i=0,17 do local b=ent:GetPhysicsObjectNum(i) local wakes=0 b.Wake=function() ent.asleep[i]=nil ent.woken=(ent.woken or 0)+1 end end
+ w.set('1')
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local function ticks(n) for _=1,n do tick() end end
+ local function pull(body) local t=0 for i=#w.torques,math.max(1,#w.torques-17),-1 do local x=w.torques[i] if x[1]==body then t=t+math.sqrt(x[2].x^2+x[2].y^2+x[2].z^2) end end return t end
+ ticks(1) local passive=pull(6)
+ -- An elbow that wants to bend: both its bodies are pushed, and none of it counts as rest.
+ local b=B.New() B.Play(b,0,'guard',{give=1}) B.Step(b,.6) wish=b
+ ticks(1) check(pull(6)>passive*1.5 or pull(6)>passive+.01,'the forearm is pulled: '..pull(6)..' against '..passive)
+ ticks(400) check(ent.slept==0,'who pulls is not at rest ('..ent.slept..')')
+ -- She wants nothing any more: she comes to rest as she always did, and stays there.
+ wish=nil ticks(150) check(ent.slept==18,'and at rest again: '..ent.slept) local pushed=#w.torques ticks(20) check(#w.torques==pushed,'asleep: nothing applied')
+ -- Asleep, a wish wakes all of her.
+ wish=b ent.woken=0 ticks(1) check(ent.woken==18 and #w.torques>pushed,'a wish wakes her') check(asked>500,'asked each step')
+ -- A wish that stands keeps nobody awake: she goes to sleep with it, and wakes when it changes.
+ do local now,s=0,B.New() local pose='sit' mmdhl.life.Muscles=function() now=now+.015 B.Play(s,now,pose,{give=.8}) return B.Step(s,now) and s or nil end
+  local slept=ent.slept for i=0,17 do ent.asleep[i]=nil end ticks(40) check(ent.slept==slept,'not at once') ticks(300) check(ent.slept==slept+18 and s.stands,'asleep, her back straight: '..ent.slept-slept) local pushed=#w.torques ticks(50) check(#w.torques==pushed,'and nothing is pushed')
+  ent.woken=0 pose='guard' ticks(12) check(ent.woken>=18 and #w.torques>pushed,'she lifts her arms: awake') end
+ mmdhl.life.Muscles=function(e) asked=asked+1 check(e==ent,'asked for this ragdoll') return wish end wish=nil ticks(200)
+ -- Let go of while a muscle pulls (a calm release, ADR 0530): the engine's push is brought down as ever, the muscles wait for it
+ -- and then come from nothing. One that is let go of asleep is woken by her wish, and pulls after the calm.
+ do local was=ent.kind ent.kind='ragdoll' local st=w.A.Tracked()[ent] st.own=true
+  local function let(asleep) for i=0,17 do ent.frozen[i]=true ent.asleep[i]=true end ticks(3) for i=0,17 do ent.frozen[i]=false ent.asleep[i]=asleep or nil end end
+  wish=nil let() ticks(1) local alone=pull(6) wish=b
+  let() ent.velocity={} for i=0,17 do ent.velocity[i]=Vector(5,0,-9) end ent.velocity[2]=Vector(-170,0,-9) ent.velocity[9]=Vector(880,0,-9) ent.spin={[9]=Vector(0,1800,0)} ent.pushed=0 ticks(1)
+  check(ent.pushed>=1 and ent.velocity[9].x<150,'the arm flies out while she pulls: '..ent.velocity[9].x) near(b.ease,0,1e-9,'the muscles wait') ent.velocity={} ent.spin={}
+  ticks(1) near(pull(6),alone,math.max(.02,alone*.25),'nothing on top of the push') ticks(14) check(b.ease>0 and b.ease<.4,'they come from nothing: '..b.ease) ticks(30) check(b.ease==1 and (pull(6)>alone*1.5 or pull(6)>alone+.01),'and are whole again: '..alone..' to '..pull(6))
+  ent.woken=0 let(true) ent.woken=0 ticks(1) check(ent.woken==18,'let go of asleep, her wish wakes her') ticks(60) check(b.ease==1 and st.calm==nil,'and she pulls after the calm')
+  wish=nil ent.kind=was st.own=false for i=0,17 do ent.asleep[i]=true end ent.slept=18 end
+ -- Without the life layer the joints are what they were.
+ for i=0,17 do ent.asleep[i]=nil end mmdhl.life=nil ticks(200) check(ent.slept==36,'no layer: as before')
+ -- What ragdolls weigh is a setting of the layer's.
+ mmdhl.life={Muscles=function() end,Number=function() return weight end} weight=150
+ local heavy=ragdoll(w,makeRig(),6) w.entities[2]=heavy w.A.Track(heavy) local sum,own=0,0 for i=0,17 do sum=sum+heavy.masses[i] own=own+MASS[i] end near(sum,own*1.5,1e-6,'half as heavy again')
+ mmdhl.life=nil
+end
+
+-- An elbow is a hinge: bent to the side by the game's joint it is brought back, and in its own plane nothing changes.
+function scenarios.elbow_side()
+ local rig=makeRig() local p=plan(rig) local L,F=p.frame.L,p.frame.F
+ local function neutral() local q={} for i=0,17 do local a=p.qn[i] q[i]={a[1],a[2],a[3],a[4]} end return q end
+ for _,body in ipairs({6,10}) do
+  near(angleOf(p,bindQ(rig),body,'side'),0,.01,'the bind pose is straight')
+  local bent=turn(neutral(),body,L,-90) near(angleOf(p,bent,body,'flex'),90,1,'bent as an elbow bends') near(angleOf(p,bent,body,'side'),0,1,'and not to the side')
+  for _,way in ipairs({40,-40}) do
+   local q=turn(neutral(),body,F,way) near(math.abs(angleOf(p,q,body,'side')),40,1,'to the side')
+   A.Moments(p,{limpness=.5}) local j=p.jointOf[body] local e=j.byId.side local m,a=j.moment[e.index],j.angle[e.index]
+   check(m*a<0 and math.abs(m)>50 and math.abs(m)<400,'brought back: '..m..' N m at '..a..' degrees')
+  end
+  local q=turn(neutral(),body,F,5) A.Angles(p,q) A.Moments(p,{limpness=.5}) local j=p.jointOf[body] check(math.abs(j.moment[j.byId.side.index])<8,'a few degrees are nothing')
+ end
+end
+
 -- High heels: the foot's own shape (its hull) gives the bind pose's plantarflexion, wherever the toe bone sits.
 function scenarios.heel()
  local function heelOf(pose) local r=makeRig(pose) return A.Heel(r,A.Frame(r)) end
@@ -1096,16 +1462,44 @@ end
 
 -- Body weights: de Leva's segment shares of the ragdoll's own total mass, inertias and next to no damping while on;
 -- the bodies' own values back when the setting or the switch goes off.
+-- Real body weights are on for everybody since ADR 0530: what somebody set in the ragdoll editor stays all the same, value by value.
+function scenarios.weights_edited()
+ local total=0 for i=0,17 do total=total+MASS[i] end
+ local B='ValveBiped.Bip01_'
+ -- The bodies as the carrier gives them; edit: what the editor's profile holds and what the ragdoll then has.
+ local function weighed(profile,change)
+  local w=game('server') local rig=makeRig() rig.physicsOverrides=profile local e=ragdoll(w,rig) if change then change(e) end w.entities={e}
+  local was={} for i=0,17 do local I=e:GetPhysicsObjectNum(i):GetInertia() was[i]={mass=e.masses[i],inertia=I,damping={e.damping[i][1],e.damping[i][2]}} end
+  w.set('1') check(w.A.Tracked()[e] and w.A.Tracked()[e].weights,'not weighed') return e,was,w
+ end
+ local plain,_,wA=weighed(nil) local limits=weighed({schema=1,bodies={[B..'L_Foot']={limits={z={-25,55,0}}},[B..'R_Hand']={surfaceprop='rubber'}}})
+ for i=0,17 do near(limits.masses[i],plain.masses[i],1e-9,'joint ranges and a surface change the weight of body '..i) near(limits.damping[i][2],plain.damping[i][2],1e-9,'or its damping') end
+ -- Heavy hands, a trunk that turns slowly and falls slowly, a calf that is hard to turn.
+ local e,was=weighed({schema=1,bodies={[B..'L_Hand']={massBias=6},[B..'Spine4']={damping=4,rotdamping=60},[B..'R_Calf']={inertia=40}}},function(e) e.masses[7]=6 e.damping[2]={4,60} e.inertia[16]=Vector(.4,.5,.6) end)
+ near(e.masses[7],6,1e-9,'the hand\'s own weight') local sum,left,shares=0,0,0 for i=0,17 do sum=sum+e.masses[i] if i~=7 then left=left+was[i].mass shares=shares+A.SEGMENTS[i].mass end end
+ near(sum,left+6,1e-6,'the total weight') for _,i in ipairs({0,2,12,16}) do near(e.masses[i],left*A.SEGMENTS[i].mass/shares,1e-6,'the others share what is left: body '..i) end
+ near(e.damping[2][1],4,1e-9,'the chest\'s own damping') near(e.damping[2][2],60,1e-9,'the chest\'s own rotational damping') near(e.damping[1][1],plain.damping[1][1],1e-9,'the next body\'s damping') near(e.damping[1][2],plain.damping[1][2],1e-9,'and rotational damping')
+ local f=e.masses[16]/was[16].mass near(e.inertia[16].x,.4*f,1e-9,'the calf\'s own inertia, for the weight it has now') near(e.inertia[16].z,.6*f,1e-9,'on every axis') check(math.abs(e.inertia[13].x/e.masses[13]-e.inertia[16].x/e.masses[16])>1e-4,'the other calf has it too')
+ -- A Feel preset turns every body's rotational damping: that stays, the weights are real ones.
+ local bodies={} for i=0,17 do bodies[B..A.BODIES[i]]={rotdamping=20} end e=weighed({schema=1,bodies=bodies},function(e) for i=0,17 do e.damping[i]={.8,20} end end)
+ for i=0,17 do near(e.damping[i][2],20,1e-9,'a Feel preset\'s damping on body '..i) near(e.masses[i],plain.masses[i],1e-9,'a real weight on body '..i) near(e.damping[i][1],plain.damping[i][1],1e-9,'the damping that it does not turn, on body '..i) end
+ -- Every weight set, and weights by volume: no body's weight is touched, their inertias are real ones.
+ for i=0,17 do bodies[B..A.BODIES[i]]={massBias=3} end
+ for _,profile in ipairs({{schema=1,bodies=bodies},{schema=1,massMode='volume'}}) do e,was=weighed(profile) for i=0,17 do near(e.masses[i],was[i].mass,1e-9,'the weight of body '..i..' that the editor gave') check(e.inertia[i] and e.inertia[i].x>0 and e.inertia[i].x==e.inertia[i].x,'its inertia') end end
+ -- Off: all as the carrier had it.
+ local w e,was,w=weighed({schema=1,bodies={[B..'L_Hand']={massBias=6}}},function(e) e.masses[7]=6 end) w.set('0') for i=0,17 do near(e.masses[i],was[i].mass,1e-9,'off: body '..i) near(e.damping[i][2],was[i].damping[2],1e-9,'and its damping') end
+end
 function scenarios.weights()
  local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}
  local total,shares=0,0 for i=0,17 do total=total+MASS[i] shares=shares+A.SEGMENTS[i].mass end
  local wA=w.A
- -- Off by default (ADR 0298): the joints alone leave the bodies as they are.
- w.set('1')
- check(not w.A.Tracked()[ent].weights,'off by default: not weighed')
- for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'off by default: body '..i..' keeps its mass') end
- w.setting('mmdhl_realistic_ragdoll_weights',1) w.timers['MMDHL.AnatomySweep']()
- check(w.A.Tracked()[ent] and w.A.Tracked()[ent].weights,'on: weighed')
+ -- With the setting off the joints alone leave the bodies as they are.
+ w.setting('mmdhl_realistic_ragdoll_weights',0) w.set('1')
+ check(not w.A.Tracked()[ent].weights,'off: not weighed')
+ for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'off: body '..i..' keeps its mass') end
+ -- On by default (ADR 0530).
+ w.setting('mmdhl_realistic_ragdoll_weights',nil) w.timers['MMDHL.AnatomySweep']()
+ check(w.A.Tracked()[ent] and w.A.Tracked()[ent].weights,'on by default: weighed')
  local sum=0 for i=0,17 do sum=sum+ent.masses[i] end
  near(sum,total,1e-6,'the total mass is kept')
  near(ent.masses[12]/total,A.SEGMENTS[12].mass/shares,1e-6,'a thigh gets its share')
@@ -1136,6 +1530,26 @@ function scenarios.weights()
  for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'the switch off: body '..i..' has its own mass again') end
 end
 
+-- Whoever hangs by a limb: the bodies from there to the trunk have the carrier's own mass while it bears her, and a real one's after it.
+function scenarios.bears()
+ local w=game('server') local e=ragdoll(w,makeRig()) w.entities={e} w.set('1') local st=w.A.Tracked()[e] check(st and st.weights,'weighed')
+ local real,turns={},{} for i=0,17 do real[i]=e.masses[i] turns[i]=e.inertia[i].x end check(real[7]<MASS[7]*.9 and real[6]<MASS[6],'a real hand is light: '..real[7])
+ local function step() w.hooks.Tick['MMDHL.Anatomy']() end
+ local function has(limb,what) local on={} for _,b in ipairs(limb) do on[b]=true end
+  for i=0,17 do near(e.masses[i],on[i] and math.max(MASS[i],real[i]) or real[i],1e-9,what..': body '..i) if not on[i] then near(e.inertia[i].x,turns[i],1e-9,what..': how body '..i..' turns') end end
+  near(st.plan.mass[7],e.masses[7],1e-9,what..': and the joints know') end
+ step() has({},'at large')
+ e.frozen[7]=true step() has({7,6,5,4},'hanging by a frozen hand') local plan=st.plan step() check(st.plan==plan,'once, not every tick') e.frozen[7]=nil step() has({},'let go')
+ e.MMDHLGrabbed=14 step() has({14,13,12},'a foot in the beam') e.MMDHLGrabbed=nil step() has({},'dropped') e.MMDHLGrabbed=2 step() has({},'held by the chest')
+ e.MMDHLGrabbed=nil e.frozen[7],e.frozen[0]=true,true step() has({},'frozen at the hips as well') e.frozen[0]=nil step() has({7,6,5,4},'and by the hand alone') e.frozen[7]=nil step()
+ -- Tied to something: the sweep finds out.
+ local tied=true constraint={HasConstraints=function() return tied end} e.Constraints={{}} w.timers['MMDHL.AnatomySweep']() step() for _,i in ipairs({3,7,11,14,17}) do near(e.masses[i],math.max(MASS[i],real[i]),1e-9,'tied: body '..i) end for i=0,2 do near(e.masses[i],real[i],1e-9,'tied: the trunk') end
+ tied=false w.timers['MMDHL.AnatomySweep']() step() has({},'untied') constraint=nil
+ -- Twice as heavy (the life layer's slider): so is the arm that bears her. What the editor set stays.
+ mmdhl.life={Number=function() return 200 end} w.A.Unweigh(e,st) w.A.Weigh(e,st) e.frozen[7]=true step() near(e.masses[7],2*MASS[7],1e-9,'twice as heavy') near(e.masses[0],2*real[0],1e-6,'all of her') e.frozen[7]=nil step() near(e.masses[7],2*real[7],1e-6,'and a real hand again') mmdhl.life=nil
+ -- Switched off while she hangs: everything as the carrier had it.
+ e.frozen[7]=true step() w.set('0') for i=0,17 do near(e.masses[i],MASS[i],1e-9,'off: body '..i) end
+end
 -- The report command: each ragdoll moved, its heel or why its feet read as flat, and its body weights.
 function scenarios.report()
  local w=game('server')
@@ -1157,20 +1571,39 @@ function scenarios.report()
  print=old check(ok and #out==1 and out[1]:find('no ragdoll',1,true),'off: nothing moved ('..tostring(out[1])..')')
 end
 
--- The defaults' migration: a server that ran round two's default limpness (50) moves to round three's (100) once; a
--- value set otherwise, or after the move, stays.
+-- The defaults of ADR 0530 (the joints on, limpness 50, real body weights, anatomical ranges) and their one move: what a
+-- game saved of the old ones moves once, whatever was set otherwise or is set after it stays.
 function scenarios.defaults_migration()
- local w=game('server',{mmdhl_realistic_ragdoll_limpness='50'})
- check(w.values.mmdhl_realistic_ragdoll_limpness=='100','round two\'s default moved: '..tostring(w.values.mmdhl_realistic_ragdoll_limpness))
- check(w.values.mmdhl_realistic_ragdoll_defaults==tostring(w.A.DEFAULTS_VERSION),'and the move recorded')
- w=game('server',{mmdhl_realistic_ragdoll_limpness='70'})
- check(w.values.mmdhl_realistic_ragdoll_limpness=='70','a value of the player\'s own stays')
- w=game('server',{mmdhl_realistic_ragdoll_limpness='50',mmdhl_realistic_ragdoll_defaults='2'})
- check(w.values.mmdhl_realistic_ragdoll_limpness=='50','50 chosen after the move stays')
- w=game('server')
- check(w.values.mmdhl_realistic_ragdoll_limpness=='100','a new server starts at 100')
- w=game('client',{mmdhl_realistic_ragdoll_limpness='50'})
- check(w.values.mmdhl_realistic_ragdoll_limpness=='50','a client changes no server setting')
+ local names={'mmdhl_realistic_ragdoll','mmdhl_realistic_ragdoll_limpness','mmdhl_realistic_ragdoll_weights','mmdhl_realistic_ragdoll_limits','mmdhl_realistic_ragdoll_defaults'}
+ local function saved(on,limpness,weights,limits,version) local t={} for i,v in pairs({on,limpness,weights,limits,version}) do t[names[i]]=v or nil end return t end
+ local function start(realm,seed) local w=game(realm,seed) local before=w.A.active w.frame() return w,before end
+ local function has(w,on,limpness,weights,limits,why)
+  for i,want in ipairs({on,limpness,weights,limits,'3'}) do check(tonumber(w.values[names[i]])==tonumber(want),why..': '..names[i]..' is '..tostring(w.values[names[i]])..' instead of '..want) end
+  check(w.A.active==(tonumber(on)~=0),why..': the joints are '..(w.A.active and 'on' or 'off'))
+ end
+ local w,before=start('server',{}) has(w,'1','50','1','1','a game that saved nothing') check(before,'its joints are on from the start') check(#w.sent==0,'nobody has to be told')
+ -- What version 2 saved, whether somebody had been on the page or not: moved once, and the clients are told.
+ w,before=start('server',saved('0','100','0','0','2')) has(w,'1','50','1','1','version 2 with its defaults') check(not before and #w.sent==1 and w.sent[1].value==true,'the clients are not told')
+ w=start('server',saved('0','100.000000','0.0','0','2')) has(w,'1','50','1','1','values a slider saved')
+ w=start('server',saved('1','70','0','0','2')) has(w,'1','70','1','1','a limpness of the host\'s own')
+ w=start('server',saved('0','0','1','0','2')) has(w,'1','0','1','1','limpness 0 is no old default')
+ -- Games that never ran version 2: round one's (limpness 0 was not saved then) and round two's 50.
+ w=start('server',saved('0','50','0','0',nil)) has(w,'1','50','1','1','round two\'s limpness')
+ w=start('server',saved('0','100','0',nil,'0')) has(w,'1','50','1','1','no version, and a setting the game does not know yet')
+ -- The user's own game: nothing changes but the version.
+ w=start('server',saved('1','50','1','1','2')) has(w,'1','50','1','1','a host who has them so already') check(#w.sent==0,'their clients are told of nothing')
+ -- After the move every choice stays, also the old defaults themselves.
+ w,before=start('server',saved('0','100','0','0','3')) has(w,'0','100','0','0','chosen after the move') check(not before and w.frame()==0,'something waits to change it')
+ -- A client changes no setting of the server's, whatever it has saved.
+ w=game('client',saved('0','100','0','0','2')) check(w.frame()==0 and w.values[names[1]]=='0' and w.values[names[2]]=='100' and w.values[names[5]]=='2','a client moves the server\'s settings')
+ -- What Restore Defaults gives (anatomy_ui.lua reads A.SETTINGS).
+ local given={} for _,d in ipairs(w.A.SETTINGS) do given[d[1]:sub(#'mmdhl_realistic_ragdoll_'+1)]=d[2] end
+ for name,value in pairs({limpness='50',stiffness='100',damping='100',coupling='100',legs='100',arms='100',trunk='100',weights='1',limits='1',sleep='1',physical_fingers='0'}) do check(given[name]==value,'Restore Defaults puts '..name..' to '..tostring(given[name])) end
+ -- What stays experimental stays off.
+ w=start('server',{}) check(w.values.mmdhl_realistic_ragdoll_physical_fingers=='0','the physical fingers are on') check(w.values.mmdhl_realistic_ragdoll_sleep=='1' and w.values.mmdhl_realistic_ragdoll_stiffness=='100' and w.values.mmdhl_realistic_ragdoll_damping=='100' and w.values.mmdhl_realistic_ragdoll_coupling=='100','another default moved')
+ local o=w.A.Options() check(o.limpness==.5 and o.weights==true and o.sleep==true and o.coupling==1,'the step is not given the defaults')
+ -- And a setting the game has lost altogether counts as its default.
+ for _,name in ipairs(names) do w.values[name]=nil end o=w.A.Options() check(w.A.Options().limpness==.5 and o.weights==true and w.A.SpawnPhysics({}).bodies~=nil,'a lost setting counts as an old default')
 end
 
 -- Anatomical hard joint ranges (ADR 0299): every range holds SCMI's, the layered profile is one the build accepts, the
@@ -1228,6 +1661,7 @@ function scenarios.spawn_physics()
  local w=game('server')
  local own={schema=1,bodies={['ValveBiped.Bip01_L_Foot']={limits={z={-10,10,0}}}}}
  local A2=w.A
+ check(w.values.mmdhl_realistic_ragdoll_limits=='1','the ranges are not on by default') w.setting('mmdhl_realistic_ragdoll_limits',0)
  check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'switched off: the same table')
  w.setting('mmdhl_realistic_ragdoll_limits',1)
  check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'the setting on, the joints off: the same table')
@@ -1431,13 +1865,13 @@ function scenarios.driver()
  body.GetInertia=inertia
  -- A driver removed by a cleanup: the ragdoll is let go, and the sweep takes it again with a new driver.
  local ent2=ragdoll(w,makeRig(),7) w.entities={ent2}
- w.timers['MMDHL.AnatomySweep']()
+ w.timers['MMDHL.AnatomySweep']() w.later()
  local d2=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
  check(d2 and d2.valid and d2~=d,'another ragdoll: its own driver')
  d2.valid=false
  w.hooks.Tick['MMDHL.Anatomy']()
  check(wA.Tracked()[ent2]==nil,'its driver removed: let go')
- w.timers['MMDHL.AnatomySweep']()
+ w.timers['MMDHL.AnatomySweep']() w.later()
  local d3=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
  check(d3 and d3.valid and d3~=d2,'taken again with a new driver')
  -- Taken over (active.lua lets go with A.Untrack) and the switch off: the driver goes.

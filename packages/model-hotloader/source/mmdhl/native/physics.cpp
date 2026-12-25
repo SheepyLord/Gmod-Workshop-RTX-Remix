@@ -1,6 +1,8 @@
 #include "runtime.hpp"
 #include "hands/system.hpp"
 #include "damage.hpp"
+#include "wet.hpp"
+#include "life.hpp"
 #include "secondary.hpp"
 #include "scene.hpp"
 #include "skin_stream.hpp"
@@ -372,6 +374,7 @@ void Instance::freeze(bool value){
 }
 void Instance::applyPose(){evaluate(false);for(auto& b:bodies)if(b->bone>=0){auto t=placement*convert(global[b->bone],scale)*b->offset;b->rigid->setWorldTransform(t);b->rigid->setInterpolationWorldTransform(t);b->rigid->setLinearVelocity(btVector3(0,0,0));b->rigid->setAngularVelocity(btVector3(0,0,0));owner->dynamics().updateSingleAabb(b->rigid.get());}for(auto& s:softBodies){for(size_t i=0;i<s.vertexIndices.size();i++){auto& n=s.body->m_nodes[int(i)];n.m_x=n.m_q=placement*(toSource(skinPosition(model->vertices[s.vertexIndices[i]],skin))*scale);n.m_v.setZero();}s.body->updateNormals();}publish(owner->time);}
 void Instance::updatePose(){evaluate(true);poseDirty=true;}
+void Instance::updateFace(){if(boneMorphs()!=evaluatedBoneMorphs)evaluate(true);poseDirty=true;}
 // The pins follow the manual pose (ADR 0376): a posed bone's children inherit its pose (the user, 2026-12-07), so
 // every bone a dynamic body drives below a posed bone (through the bones nothing drives) follows it; a posed bone a
 // dynamic body drives is held too, with the dynamic bones above it up to the first that is not.
@@ -441,7 +444,7 @@ void Instance::setSecondaryBackend(const std::string& backend){
     secondary->resetReason="backend_change";
 }
 Json Instance::diagnostics(bool detailed) const {
-    if(secondary){auto j=secondary->diagnostics(detailed);j["quality"]=secondary->qualityInfo();j.update({{"id",id},{"asset",model->id},{"sourceObjects",18},{"sourceTimestamp",sourceTimestamp},{"rig",sourceRig->key},{"presentationDriven",presentationDriven},{"presentationSmoothingMs",presentationDelay*1000},{"presentationUpdateIntervalMs",presentationUpdateInterval*1000},{"sourceError",sourceError},{"presentationFrame",presentationFrame},{"sourceUnitsPerPmx",sourceRig->scale},{"deformMs",deformMs}});
+    if(secondary){auto j=secondary->diagnostics(detailed);j["quality"]=secondary->qualityInfo();j.update({{"id",id},{"asset",model->id},{"sourceObjects",18},{"sourceTimestamp",sourceTimestamp},{"heldPoses",heldPoses},{"rig",sourceRig->key},{"presentationDriven",presentationDriven},{"presentationSmoothingMs",presentationDelay*1000},{"presentationUpdateIntervalMs",presentationUpdateInterval*1000},{"sourceError",sourceError},{"presentationFrame",presentationFrame},{"sourceUnitsPerPmx",sourceRig->scale},{"deformMs",deformMs}});
         // Bones with no Source-driven bone at or above them stayed at the world origin before 2.3.0.
         // floatingRoots: those that ride with the pelvis (MMD control roots such as グルーブ and what
         // hangs from them); anchoredGoals: the IK goals that ride on a Source-driven bone of their
@@ -541,9 +544,29 @@ void Instance::drivePose(std::span<const btTransform> carrier,std::vector<btTran
  }
 }
 void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){submitPresentationPose(raw,{},timestamp,frame);}
+// Whether arms and legs are as the model was made, all fourteen joints of them, however the whole is turned: nobody who stands, lies or
+// falls has that. (Fingers and the like say nothing: the physics does not have them.)
+static bool unposed(const Rig& rig,std::span<const btTransform> bones){
+ static constexpr std::array<std::string_view,7> parts{"Clavicle","UpperArm","Forearm","Hand","Thigh","Calf","Foot"};
+ int joints=0;
+ for(size_t i=0;i<bones.size();i++){
+  const auto& bone=rig.bones[i];const std::string_view name=bone.name;const auto side=name.find("_L_")!=name.npos?name.find("_L_"):name.find("_R_");
+  if(bone.parent<0||side==name.npos||std::find(parts.begin(),parts.end(),name.substr(side+3))==parts.end())continue;
+  const btMatrix3x3 now=bones[size_t(bone.parent)].getBasis().transpose()*bones[i].getBasis(),made=rig.bones[size_t(bone.parent)].rest.getBasis().transpose()*bone.rest.getBasis();
+  float same=0;for(int r=0;r<3;r++)same+=now[r].dot(made[r]);
+  if(!(same>1+2*.9986f))return false;                        // more than three degrees apart
+  joints++;
+ }
+ return joints>=8;
+}
+void Instance::handOver(uint64_t owner){if(owner!=sceneOwner)handedAt=sourceTimestamp;sceneOwner=owner;}
 void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span<const btVector3> scales,double timestamp,uint64_t frame){
  if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp)||(!scales.empty()&&scales.size()!=raw.size()))throw std::runtime_error("Invalid presentation pose");
  if(frame==presentationFrame)return;
+ if(handedAt>=0){
+  if(timestamp>=handedAt&&timestamp-handedAt<HandOver&&presentationBones.size()==raw.size()&&unposed(*sourceRig,raw)&&!unposed(*sourceRig,presentationBones)){heldPoses++;return;}
+  handedAt=-1;
+ }
  // Each bone's scale (ADR 0376), magnitudes up to 1000; kept only while one differs from 1.
  {bool scaled=false;for(const auto& s:scales){for(int k=0;k<3;k++)if(!std::isfinite(s[k]))throw std::runtime_error("Invalid presentation scale");scaled=scaled||scaledBone(s);}
   if(scaled){presentationScales.resize(scales.size());for(size_t i=0;i<scales.size();i++)for(int k=0;k<3;k++)presentationScales[i][k]=std::clamp(std::fabs(scales[i][k]),0.f,1000.f);}
@@ -560,7 +583,9 @@ void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span
  std::vector<btTransform> old;
  if(marked)old=sourcePose;
  presentationBones.assign(live.begin(),live.end());
- drivePose(live,sourcePose);
+ // Her own motion over the pose the game gave (life.hpp): everything after this sees one pose.
+ if(life&&!life->failed())try{life->see(live,timestamp);life->pose(presentationBones);}catch(const std::exception& e){life->fail(e.what());presentationBones.assign(live.begin(),live.end());}
+ drivePose(presentationBones,sourcePose);
  bool teleport=sourceTimestamp<0||timestamp<sourceTimestamp||(sourcePose[root].getOrigin()-oldOrigin).length()*sourceRig->scale>128.f;
  // Carried whatever this pose jumped by: the jump can arrive a frame or two after
  // the mark, and in pieces (the bones and the entity origin travel separately).

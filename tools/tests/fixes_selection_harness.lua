@@ -19,6 +19,10 @@ local function selection(layout, installed, failures, single, autorun)
         -- Public build 25375506 reports this same value as the x86-64 beta.
         CLIENT = true, BRANCH = "x86-64", NativeLoaderRTXStart = function() return true end,
         file = { Exists = function(name, realm)
+            if realm == "LUA" then
+                assert(name == "includes/modules/niknaks.lua" or name == "includes/modules/niknaks/init.lua")
+                return false
+            end
             assert(realm == "BASE_PATH")
             if name == "garrysmod/bin/win64/lua_shared.dll" then return layout == "classic" or layout == "both" end
             assert(name == "bin/win64/lua_shared.dll")
@@ -189,6 +193,7 @@ ctx.CreateClientConVar = function(name)
 end
 ctx.hook={Add=function(_,n,fn) hooks[n]=fn end,Remove=function(_,n) hooks[n]=nil end}
 ctx.FrameNumber=function() frame=frame+1 return frame end
+local clock=0 ctx.RealTime=function() return clock end
 ctx.RTXWater.ScheduleRefresh=function() ctx.RTXWater.Native.Stop() end
 ctx.RTXWaterNative.Shutdown=function() shutdowns=shutdowns+1 end
 ctx.RTXWaterNative.Flush=function()
@@ -196,6 +201,10 @@ ctx.RTXWaterNative.Flush=function()
     return flushes>2,flushes>=5
 end
 assert(run(water,ctx) and ctx.RTXWater.Native.Load())
+-- One refused picture is not the end; only when it stays so for some seconds.
+ctx.RTXWater.Native.Frame()
+assert(ctx.RTXWater.Native.ok and shutdowns==0 and not marker)
+flushes, clock = 0, 60
 ctx.RTXWater.Native.Frame()
 assert(not ctx.RTXWater.Native.ok and shutdowns==1 and marker)
 for i=2,5 do

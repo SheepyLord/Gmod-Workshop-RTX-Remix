@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 21:12:31 -0700
+Subject: [PATCH] Small splashes leave foam, too
+
+Somebody who dives in upright leaves a patch no wider than a stride, and the islands and holes that foam falls in could miss it. Then a blurred
+rest of two hands was left, or nothing at all. Islands and holes are smaller now and the film between the islands is thicker, so that no splash
+falls between them. The cells are a hand's breadth wide instead of its length, which makes finer lace of large splashes as well.
+---
+ docs/Water.md                                         | 2 +-
+ src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang | 8 ++++----
+ src/dxvk/shaders/rtx/pass/water/water_foam_look.h     | 4 ++--
+ 3 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index 426d11017..fc60d9439 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -76,7 +76,7 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+   how much there is of both, and how far the water has carried them (`water_foam.comp.slang`). Both wear off as fast at every frame rate,
+   and end, whatever the flow gathers (`water_foam_look.h`).
+   - What is finer than the nodes is drawn where the water was when it turned white: cells, lumps, and bubbles where the film is thin. The film
+-    breaks up into cells of a hand's width with smaller ones in them. Their middles open first and the strings between them hold longest, so
++    breaks up into cells of a hand's breadth with smaller ones in them. Their middles open first and the strings between them hold longest, so
+     a splash has light and dark in it from the first moment, also at noon, where the picture takes no more light, and at night. Lumps and
+     cells go only half the way with the water, because a splash pushes it apart and would draw them out until nothing of them is seen.
+   - The air under the film is less white than the film. Else every hole in the film would show white as well.
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
+index e85592c76..cfe9cf2dc 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
+@@ -40,10 +40,10 @@ ConstantBuffer<WaterFoamArgs> push;
+ static const int kSize = WATER_FOAM_SIZE;
+ static const float kUnitsPerNode = float(WATER_TILE_SIZE) / float(WATER_TILE_NODES);
+ // The size of the cells that hold one island each, and of those that may hold a hole, in units.
+-static const float kIslandCell = 15.0f;
+-static const float kHoleCell = 24.0f;
++static const float kIslandCell = 10.0f;
++static const float kHoleCell = 16.0f;
+ // How thick the film lies between the islands, beside them.
+-static const float kBetweenIslands = 0.5f;
++static const float kBetweenIslands = 0.8f;
+ 
+ // Returns what lay at a node in the frame before: the film (x), the air (y), and how far the water has carried them (zw, in units).
+ float4 loadPrevious(int2 node)
+@@ -136,7 +136,7 @@ float evalIslands(float2 place)
+       const float2 chance = waterFoamHash(int2(holeCell), 23);
+       const float2 holeWay = (holeCell + 0.25f + 0.5f * waterFoamHash(int2(holeCell), 24) - inHoles) * kHoleCell;
+       const float holeRadius = 6.0f + 5.0f * chance.y;
+-      hole = max(hole, chance.x < 0.25f ? saturate(1.0f - dot(holeWay, holeWay) / (holeRadius * holeRadius)) : 0.0f);
++      hole = max(hole, chance.x < 0.12f ? saturate(1.0f - dot(holeWay, holeWay) / (holeRadius * holeRadius)) : 0.0f);
+     }
+   }
+ 
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+index 2fb6a2358..a11bd3793 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+@@ -20,8 +20,8 @@
+ #define WATER_FILM_SOFT 0.34f
+ // What stands for all places of many cells together, where nobody can tell them apart: fitted to 400,000 of them, 0.03 of the light off at most.
+ #define WATER_FILM_OPEN_MEAN 0.36f
+-// How wide the cells are, in units: a hand, with others of half its size in them.
+-#define WATER_FILM_CELL 7.5f
++// How wide the cells are, in units: a hand's breadth, with others of half its size in them.
++#define WATER_FILM_CELL 4.5f
+ // The colors of the film and of the air under it. The air is less white, as in nature. Else every hole in the film would show white, too.
+ #define WATER_FILM_WHITE 0.86f
+ #define WATER_AIR_WHITE 0.62f
+-- 
+2.56.0.windows.1
+

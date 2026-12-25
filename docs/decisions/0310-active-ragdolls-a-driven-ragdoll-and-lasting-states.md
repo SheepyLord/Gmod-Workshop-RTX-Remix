@@ -19,6 +19,8 @@
   The proposals accepted are the third round's report's: shapes that keep up with a running character, the
   engine's head fitted to the model's, vehicles, a grab when falling, a flinch that does not stop a walk, a roll
   down stairs.
+- Amended by: [ADR 0533](0533-active-ragdolls-a-characters-own-muscles.md): lying and carried by the physics gun a
+  character has muscles of its own, and the engine rests (2026-12-24).
 - The instructions of 2026-12-02 from the rounds before stand: an experiment, for characters spawned while the
   switch is on, off by default, inert while off, not on the Workshop page, in the changelog or on the GitHub page
   until the user decides; and "push a passed version on your own judge".

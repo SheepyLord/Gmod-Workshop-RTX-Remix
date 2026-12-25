@@ -9,7 +9,7 @@ cd tools; python -m unittest tests.test_readme_removal_list
 ```
 
 The package's side comes from [`tools/workshop.json`](../workshop.json) (each part's packager and its arguments), the
-constants of [`package_fixes.py`](../package_fixes.py.md) and the parts' `files.json`, so nothing is built and no Git LFS
+constants of [`package_fixes.py`](../package_fixes.py.md) and [`package_sounds.py`](../package_sounds.py.md) and the parts' `files.json`, so nothing is built and no Git LFS
 content is needed.
 
 | Test | Checks |

@@ -3,6 +3,8 @@
 - Status: Accepted 2026-12-01, experimental like [ADR 0295](0295-realistic-ragdoll-joints.md), which it builds on;
   its rest rule replaces 0295's. The user's feedback of 2026-12-01 asked for it. Off by default, shipped in the
   Workshop package and committed on `main`; still left out of `CHANGELOG.md` until the user has validated it.
+- Amended by: [ADR 0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default, limpness
+  50 again (2026-12-24).
 - Package only: the Model Hotloader's Lua (`anatomy_model.lua`, `anatomy.lua`, `anatomy_ui.lua` new, `ui.lua`,
   `physics_editor_ui.lua`, the autorun) and its seven catalogs; the render guard's bundled list.
 - Report: [realistic-ragdoll-report.md](../handover/realistic-ragdoll-report.md), "Round two".

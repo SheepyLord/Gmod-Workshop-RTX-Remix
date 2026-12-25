@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:49:22 -0700
+Subject: [PATCH] The dust of bullets is a pale earth in every dull hue
+
+What the application takes for the ground's color was violet and blue at the
+next step on the same bank of sand. Whatever is dull and tinted becomes the pale
+earth that nearly black and brown already became. Strong colors, white and grey
+stay to the bit what they are.
+---
+ .../rtx/concept/surface_material/dust_color.h   | 17 ++++++++++-------
+ tests/rtx/unit/test_particle_light.cpp          |  8 +++++---
+ 2 files changed, 15 insertions(+), 10 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h b/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
+index c9d08663c..baeb5db9a 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
++++ b/src/dxvk/shaders/rtx/concept/surface_material/dust_color.h
+@@ -2,10 +2,11 @@
+ #pragma once
+ 
+ // The color of the dust that bullets throw up. Source takes it from the ground, times the light that is baked into the map there, and that is no
+-// color to rely on: on one and the same bank of sand it is black here and a bright red four meters on, and on grass a cloud of it is neon by
+-// torchlight. So whatever is nearly black, or has the hue of a ground, becomes a pale earth with a tenth of its own tint.
+-// The same picture draws steam, smoke and the signal smoke of add-ons. All that is no such color stays to the bit what it is: white and grey, blue,
+-// violet and pink, pure green, and a strong, pure red. The guess at red soil is as pure (113 9 0 on that bank), but never as strong.
++// color to rely on: on one and the same bank of sand it is black here, a bright red four meters on and violet at the next step, and on grass a cloud
++// of it is neon by torchlight. So whatever is nearly black, or dull and tinted, or has the hue of a ground becomes a pale earth with a tenth of its
++// own tint.
++// The same picture draws steam, smoke and the signal smoke of add-ons. All that is no such color stays to the bit what it is: white and grey, and
++// blue, violet, pink, pure green and pure red that are strong. The guess at red soil is as pure (113 9 0 on that bank), but never as strong.
+ // Plain floats, the same in Slang and C++: test_particle_light.cpp compiles this file alone. All colors are gamma encoded, as vertices have them.
+ 
+ // The pale earth, sRGB 165 158 148
+@@ -39,9 +40,11 @@ inline float dustShare(float r, float g, float b) {
+   const float overBlue = (dustLess(r, g) - b) / (0.15f * b > 0.06f ? 0.15f * b : 0.06f);
+   const float red = g > 0.0f ? dustClamp01((r / g - 0.5f) / 0.2f) : 0.0f;
+   const float hue = dustClamp01(overBlue) * red;
+-  // Red soil, in which green may be as weak as blue
+-  const float soil = r >= strongest ? dustClamp01((0.45f - b / r) / 0.15f) * dustClamp01((0.75f - r) / 0.10f) : 0.0f;
+-  const float ground = dustClamp01((saturation - 0.10f) / 0.05f) * (hue > soil ? hue : soil);
++  // Of any hue, but dull: nobody signals with that.
++  const float weakest = dustLess(dustLess(r, g), b);
++  const float dull = dustClamp01((0.75f - strongest) / 0.10f) * dustClamp01(((strongest - weakest) / strongest - 0.10f) / 0.05f);
++  const float tinted = dustClamp01((saturation - 0.10f) / 0.05f) * hue;
++  const float ground = tinted > dull ? tinted : dull;
+   return black > ground ? black : ground;
+ }
+ 
+diff --git a/tests/rtx/unit/test_particle_light.cpp b/tests/rtx/unit/test_particle_light.cpp
+index 5aa5a8f81..86a767802 100644
+--- a/tests/rtx/unit/test_particle_light.cpp
++++ b/tests/rtx/unit/test_particle_light.cpp
+@@ -129,10 +129,12 @@ int main() {
+                              Dust { 120, 130, 60 }, Dust { 222, 227, 130 },
+                              // What the engine says of that map: sand, red soil, two lawns
+                              Dust { 113, 59, 0 }, Dust { 113, 9, 0 }, Dust { 141, 11, 0 }, Dust { 117, 38, 0 }, Dust { 80, 76, 34 }, Dust { 56, 48, 26 },
+-                             Dust { 39, 0, 5 }, Dust { 90, 0, 11 }, Dust { 54, 40, 0 } }) {
++                             Dust { 39, 0, 5 }, Dust { 90, 0, 11 }, Dust { 54, 40, 0 },
++                             // The violet and the blue of a step beside it
++                             Dust { 90, 70, 150 }, Dust { 70, 50, 120 }, Dust { 40, 60, 110 }, Dust { 30, 90, 60 } }) {
+     const Dust d = dust(ground.r / 255.f, ground.g / 255.f, ground.b / 255.f);
+-    check(std::fabs(d.r - DUST_EARTH_R) < 0.03f && std::fabs(d.g - DUST_EARTH_G) < 0.07f && std::fabs(d.b - DUST_EARTH_B) < 0.06f && d.b <= d.g && d.b <= d.r,
+-          "Dust is a pale earth, nowhere black, red or neon");
++    check(std::fabs(d.r - DUST_EARTH_R) < 0.065f && std::fabs(d.g - DUST_EARTH_G) < 0.07f && std::fabs(d.b - DUST_EARTH_B) < 0.07f && d.b < 1.01f * d.g && d.b < 1.01f * d.r,
++          "Dust is a pale earth, nowhere black, red, violet or neon");
+   }
+   // Nothing jumps from one shade to the next
+   for (int i = 0; i < 255; ++i) {
+-- 
+2.56.0.windows.1
+

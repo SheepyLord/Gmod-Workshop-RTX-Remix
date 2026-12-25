@@ -4883,7 +4883,7 @@ compares the entire live palette and the native frame and timestamp.
 The [H1 handover](handover/perf-r2-hotloader-report.md) gives the timings to
 collect with the probe removed.
 
-## Realistic ragdoll joints, the Dynamic Ragdoll Collision Joint (ADR 0295, ADR 0296, ADR 0298; off by default)
+## Realistic ragdoll joints, the Dynamic Ragdoll Collision Joint (ADR 0295, ADR 0296, ADR 0298; on by default since ADR 0530)
 
 - **LuaJIT**: [`test_hotloader_anatomy.py`](../tools/tests/test_hotloader_anatomy.py.md) (new) runs sixteen scenarios of
   [`hotloader_anatomy_harness.lua`](../tools/tests/hotloader_anatomy_harness.lua.md) on a synthetic ValveBiped rig built in
@@ -4951,6 +4951,18 @@ collect with the probe removed.
   branch's own driver, with the freeze off and on, the knee edge with body weights off and on, the switch off with a
   ragdoll in the map; `nl_rag_nodriver`: the module's impulses before each tick for one ragdoll, five drops and two
   stacks each way in one launch, run 43).
+- **Who is here, and what rests** (ADR 0529): `test_hotloader_idle_frames.py` (the server's half),
+  `test_hotloader_absence.py` (the client's half: every event has to fit the native instances made and destroyed),
+  `nobody_here` in `test_hotloader_anatomy.py`, `off` in `test_hotloader_damage.py`. In a game: list the hooks and
+  timers whose names hold `Anatomy` or `MMDHL.Damage` in an empty map, beside an NPC, beside a ragdoll and after both
+  are gone.
+- **The defaults and their one move** (ADR 0530): `defaults_migration`; in a game three starts: nothing saved, the
+  settings a version-2 game saved (switch 0, limpness `100.000000`, weights 0, ranges 0, defaults 2), and what that
+  game saves after its host has turned both features off.
+- **Ragdolls for numbers**: several at once, each body's place and speed written down every tick; measure the time to
+  rest from the release, how far a body creeps after it, and the legs' opening **sideways** (knees against hips along
+  the pelvis). The plain angle between the thighs counts crossed legs as spread ones. Give each ragdoll its own box or
+  ground.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).
@@ -5417,6 +5429,8 @@ pipeline NVIDIA's accepted. Two checks cover it:
 
 ## Bullet holes in imported characters (the Model Hotloader's natives, ADR 0444)
 
+- On by default since [ADR 0530](decisions/0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): every scenario of the
+  Lua harness but `settings` starts in a game whose host has turned them off.
 - The natives' C++ test `mmdhl_damage_tests` (CTest `damage`, `packages/model-hotloader/source/mmdhl/tests/damage_tests.cpp`)
   runs in the Hotloader's build: made-up meshes only (a plane with stretched UVs, a sleeve over an arm, a bare arm in
   front of a shirt, two patches of one part on mirrored UVs, a cape a bone has turned and moved, a UV seam and an
@@ -5497,3 +5511,211 @@ pipeline NVIDIA's accepted. Two checks cover it:
 - **Start a dance over while its dancer dances.** The server's bones are then up to a tenth of a second old. The second
   look in the countdown has to correct them.
 - Also: a group, yourself with the wheel, a resized character (`SetModelScale`), a dance with scene cuts, one with a stage.
+
+## Characters, water and glass that are alive (2026-12-24, ADRs 0529 to 0585)
+
+The round's films and numbers come from a bench of its own (`out/lab` of its worktree, not tracked): it puts changed
+files into the published package, starts a copy of the public build on a hidden desktop, runs a client probe, films it
+with sound and writes numbers down. For every part:
+
+- **A film runs on exact game time**, so it cannot show a long frame. Look for stalls in a session without one.
+- **Judge with two sets of settings**: a new player's after the first start, and the user's own saved ones.
+- **What the natives draw is not in the flex weights.** `mmdhl.native.LifeInfo(instance)` has a character's face,
+  lids, mouth, eyes and hands as they are shown.
+- **A tape of `EntityEmitSound` hears what a later hook silences.** The engine's own mix does not:
+  `startmovie <name> wav`, `endmovie` ([RESEARCH.md](RESEARCH.md)).
+- **Read the hook and timer tables** before a character, some water or a pane is there and after the last has gone:
+  they have to be the same.
+
+### The Model Hotloader's natives (ADR 0536, ADR 0537, ADR 0566)
+
+- **Offline**, in the Hotloader's build: the CTests `life`, `wet`, `skin_stream` and `damage` on the fixtures, and
+  `mmdhl_skin_stream_tests` on any PMX files named to it (buffers written in part against whole ones, byte for byte).
+  `mmdhl_life_film` draws the life layer without the game, for whoever tunes a curve, and `--survey` measures the
+  faces of a library.
+- **Order matters.** A character that got its life beyond 3,500 units and was then walked up to read an empty list,
+  which would have ended the game (found by a reviewer's program): the tests begin 1 to 17 frames far away. Let a
+  layer fail, go and come back; let a corpse be the ninth who lies still.
+- **A model that asks for too much**: group expressions 128 wide and 6 deep have to be measured in milliseconds.
+- **In the game**: bytes uploaded a frame while a character stands, blinks by a server's flex, and has eight holes;
+  one who lies still, awake and posed; what happens when somebody looks at a thing that is no character.
+- **Never test at the map's origin.** In the first picture of every new life the chest was flung 17 to 250 units away,
+  the farther from the origin the more. The test stands at (3000, -2000, 100) and (-15500, 15000, -2000) and compares
+  every vertex of forty pictures with a twin without a life.
+- **Take each repair out again** and see that a test fails. Twelve were; two had no test and one passed all the same.
+
+### Life and feelings, the last moments, water, and a ragdoll's muscles (ADR 0531, ADR 0532, ADR 0564, ADR 0565, ADR 0576, ADR 0577)
+
+- **Offline**: [`test_hotloader_life.py`](../tools/tests/test_hotloader_life.py.md) (the mind over whole evenings, the
+  net with every bit counted, one mind through a stand-in body, death and corpse, the page, the peace with EEER,
+  nothing at all while it is off) and the muscles in
+  [`test_hotloader_anatomy.py`](../tools/tests/test_hotloader_anatomy.py.md). EEER's whole real server file on a
+  made-up server, today's and the new one, is the test that found the most beside it.
+- **In the game**, filmed from before the face: a shot in the arm, a wave, the camera, twenty seconds in which nobody
+  does anything, two who stand together, picked up from the front and by one hand, sat against a wall, asleep and
+  touched, a gun pointed and taken away, a friend hurt, a shot past the head, a soldier shot down. Most of an evening
+  has to be calm.
+- **What must be left alone**: a dance, a face or eyes posed with the game's tools, a ragdoll frozen in part or all
+  over, a statue, one welded on its feet. Put a player back to life with the imported character, with EEER installed
+  and without.
+- **Rest**: a dozen ragdolls round a player for minutes; count those whose bodies are awake.
+- The layer keeps settings in files of its own (`data/mmd_hotloader/life_*.json`): delete them after a test, or the
+  next one runs with them.
+- **Deaths and drownings** are scenes of the same harness (one death by each cause, many at once, copies and saves of
+  the dead, a second hit, a pool's edge). **In the game**: a deadly hit from near and far, one who runs, a head shot,
+  a hit into somebody who lies dead, a step on them; a face held under water, dropped into deep water, face down in
+  the shallows, taken out and brought back with the use key.
+- **Shoot at the surface of a body, not at its joints.** Every film of the round had been shot exactly at the joints,
+  where the nearest joint is always right; a critic who aimed like a player found in one session that a hit in the
+  chest was taken for an arm.
+
+### Sounds (ADR 0538, ADR 0539, ADR 0569, ADR 0574)
+
+- **Offline**: [`test_sounds.py`](../tools/tests/test_sounds.py.md) (tables, choice, limits, the handing over, the
+  encoder, the packager, and that no recording lies in the repository),
+  [`test_hotloader_body_sound.py`](../tools/tests/test_hotloader_body_sound.py.md) (both halves of the bodies' sounds,
+  joined by a wire that checks every bit).
+- **The archives are not in git**: `python tools/sound/build_sounds.py --check` compares those under
+  `out/inputs-alive/sounds` with `clips.json`.
+- **In the game**, recorded in the engine's own mix: a fall on each ground, a corpse of the player's game alone (an
+  NPC shot dead with the default settings), a soldier's pain and death (sentences, `invalid.wav`), a fall into water
+  with RTX Water on and off, a dragged body, heels and bare feet. Search the mix for the game's own clips: none may be
+  left where ours sounds.
+- **First plays** have to be timed with files that Windows does not hold in memory.
+- **How loud a breath is** cannot be told from a list: find it in the engine's own mix by its likeness, at 35 cm, 75
+  cm and 2 m, at ease and after an effort. A footstep is the measure.
+- **Beside a sound muffler**: the same fall and the same death with `nlsounds_muffler_last` 0 and 1.
+
+### Water (ADR 0540 to ADR 0543, ADR 0570, ADR 0571)
+
+- **Offline**: [`test_rtx_water_contacts.py`](../tools/tests/test_rtx_water_contacts.py.md) runs the shipped Lua with
+  bodies made of boxes (falls, throws at up to 5,000 units a second, a floor beside a raised pool, two ponds of nearly
+  one height, riding, standing, sounds, the drops on the view);
+  [`test_rtx_water_alive.py`](../tools/tests/test_rtx_water_alive.py.md) compiles the native core's copies and runs
+  `coretest` and `cardtest`; [`test_water_textures.py`](../tools/tests/test_water_textures.py.md) and
+  [`test_rtx_water_look.py`](../tools/tests/test_rtx_water_look.py.md) check pictures, tags and materials.
+- **Three states of the core**: Version 6, an older one, none (`rtx_water_native 0`). White water flies in each; clear
+  drops only in the first, and the page says why.
+- **In the game**: a body and a crate falling in, a body lifted out by the physics gun, somebody wading and dragging,
+  a grenade, bullets, one's own jump and dive, a character standing and dancing on the water, at noon, dusk and night.
+  After it all nothing of RTX Water may run (`RTXWaterNative.Rest()`). What a wave costs a frame: calm water, waves,
+  calm again, in one launch.
+- Every moving vertex says where it was in the picture before: look at fast drops with ray reconstruction and with
+  frame generation.
+- **Water at another height than 0**: gm_construct's lake lies at -160. For a day bubbles rose out of it through the
+  air.
+- **First person**: wade in slowly and running, come up again, with a weapon in the hand. Foam at 4K by day and by
+  torchlight, one film at the game's speed.
+
+### Glass (ADR 0550 to ADR 0553, ADR 0567, ADR 0568)
+
+- **Offline**: from `tools`, `python -m unittest discover -s tests -p "test_*glass*.py"`: fracture, server and wire,
+  the look on 120 real fractures ([`test_glass_look.py`](../tools/tests/test_glass_look.py.md)), crumbs and drifts,
+  bullets that go on, and that the package holds what `tools/glass` makes.
+- **A hook in a test gets exactly the fields the engine gives it.** One that was handed a `Callback` by the test's own
+  table passed, while no real weapon's callback was ever seen.
+- **In the game**: a body, a crate, a player and bullets through window, tempered and wired glass; a blast in a street
+  and one in a house whose windows belong to the engine (`func_breakable`); the same pane from both sides, in front of
+  a dark room and against the light, by day, at dusk and by flashlight; rain; the floor afterwards. Walk through the
+  hole in a wall that stands at 45 degrees to the map's axes.
+- **Cost**: five panes struck one after the other, the add-on's own clock round its tick and its draw hook, while the
+  glass falls and when it lies.
+- **The module's own test** (`glass/native/tests/test_grains.cpp`): heaps, soles, blasts, a plate that holds; both
+  orders with RTX Water, whose meshes go through the same interface.
+- **What stands in a frame**: count the shards on the server and on the client after each weapon, a crate, a body and
+  a walk through; they have to be the same.
+
+### The Dynamic Active Ragdoll (ADR 0533 to ADR 0535, ADR 0562, ADR 0563, ADR 0578)
+
+- **Offline**: [`test_hotloader_active.py`](../tools/tests/test_hotloader_active.py.md) (from this round `muscles`,
+  `carried_struggle`, `small_floor_writhe`, `dying_muscles`, `neck_bears`, `loosed`, `refused` and their neighbours)
+  and the crate's own tests. A bench of its own runs the real Lua and the real module against a made-up physics with
+  joints and contacts: compare two versions with the same dice there, at 66 and 120 ticks, and trust no absolute
+  number of it. In the tests' harness `math.Rand` answers the middle unless `options.dice` is given, and
+  `PhysObj:LocalToWorld` does not rotate.
+- **Every way out of a hold**: the gun let go, a tie loosed, a tool's freeze taken off, exhaustion, "Put down", a
+  death, the switch. Afterwards gravity is on, the engine has the body or nobody does, and the NPC stands and is seen.
+- **Touched without any force** a character has to keep its place; a look at somebody must not push.
+- **In the game**: shot in the arm and the chest, a blow, a crate on the head, held by the back and by a hand, thrown,
+  down and up again on a stair, dying; from low before the face.
+- **Offline** too: [`test_hotloader_handover.py`](../tools/tests/test_hotloader_handover.py.md) (who shows a character
+  while NPC and body change places, for a client that hears late or not at all) and
+  [`test_hotloader_seen.py`](../tools/tests/test_hotloader_seen.py.md) (the watch, the wait at a spawn, the hiding
+  add-on).
+- **Everybody alive is drawn**: a soak of hits, hand-backs, deaths and removals, a look in every picture at whoever is
+  alive; go round a corner after a hit and come back; spawn on slopes and stairs.
+- **An enemy left alone** for a minute, on open ground and behind a house; a player who stands on somebody; a thing
+  frozen on them.
+
+### The renderer (ADR 0544 to ADR 0549, ADR 0554 to ADR 0559)
+
+- **Offline**: the fork's unit tests `test_particle_light`, `test_solid_glass`, `test_glass_light`,
+  `test_glass_glint`, `test_lamp_glints`, `test_wet_slots`, `test_wet_look`, `test_lamp_eye`, `test_damage_mask`,
+  `test_water_optics`, `test_water_foam`, `test_water_surface`; a small scene without the game for each part (dust
+  beside a lamp that goes out, a pane before a dark room, a pool in a hall with closed shutters, a cellar under a
+  pool, water that is laid out anew).
+- **What the shaders cost nobody**: ask NVIDIA's driver for registers, spill and code of the large shaders with the
+  options compiled in, without any glass, water, sprite or wet thing about, and compare with the runtime before.
+- **Build the shipped `d3d9.dll` from the commits alone**: the round's test builds held private parts.
+- **Black pictures**: look first whether a shader was being compiled (`rtx_context.cpp` traces nothing then).
+- **In the game**: smoke at noon, against a low sun, beside a lamp, in the flashlight and in the shade; glass by day,
+  in rain, at night and in snow, a dozen breaks with every picture looked at; a character dry, waded, soaked and damp,
+  also behind the pause menu; a dive in clear and in murky water, by day and by night; an indoor pool; rings and foam
+  after something fell in. Slowed films need `--conf rtx.timeDeltaBetweenFrames=8.3333333`.
+
+### Every effect has a switch (ADR 0572)
+
+- **Offline**: [`test_effect_settings.py`](../tools/tests/test_effect_settings.py.md) lets the shipped pages build
+  themselves, touches every control and presses every reset button: a new setting without a control, a text in seven
+  languages, a default in its range or a way back fails, and so does a page whose 100 percent is not the renderer's
+  default. [`test_effects_rest.py`](../tools/tests/test_effects_rest.py.md) finds what hangs on every frame, tick or
+  sound and is never taken down. [`test_rtx_water_options.py`](../tools/tests/test_rtx_water_options.py.md) finds a
+  switch that nobody asks. [`test_panel_rows.py`](../tools/tests/test_panel_rows.py.md): the pages in the menu's
+  narrow column.
+- **In the game**: **RTX Remix > New effects**, untick each switch with the mouse and see the effect go at once;
+  "Everything back to how it came"; at 4K beside an add-on that enlarges the menu, in the width the menu has.
+- **Off means off**: with bodies falling into water, glass lying about and somebody shot, untick all;
+  `hook.GetTable()` and the timers of both realms have nothing left of the round's parts.
+
+### Beside other add-ons
+
+- A test copy has none. Copies of the Lua of 134 of the user's add-ons, with their settings, found a sound muffler
+  that kept every other hook from being asked, pages that could not be used in their enlarged menu, and an add-on that
+  hides ragdolls. Three Lua errors of theirs come from missing models and data.
+- **A probe can make the fault it finds.** One had put the player into the vehicles' collision group, and enemies
+  vanished; in ordinary play none did.
+
+### The guide
+
+- **Offline**: [`test_companion_guide_labels.py`](../tools/tests/test_companion_guide_labels.py.md): every page, menu,
+  switch and value the new texts name stands in the add-ons' own texts, in all six languages. After a switch is
+  renamed run `tools/companion_i18n.py update`, then this test: it names the sentence.
+- **In the game**: do what the page **Things to try** says, with a new player's settings.
+
+### Two players on one computer
+
+Two test copies with `-multirun`, one as a host that listens on the computer's own network address, the other as a
+guest that types `connect`, with a relay between them that holds every message back for 20 ms. The same moment is
+asked for and photographed on both screens, and both consoles are read for Lua errors. It holds both copies' locks, so
+no other session runs beside it.
+
+Worth its price before a release: in its first evening it found that a guest fetched every character the host had
+saved, that the host's game stood still for each, and that a guest's computer started a second, deaf copy of the
+glass, the sounds and the water ([ADR 0584](decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)). A
+harness that runs one side's Lua cannot see any of these. Play it once with `sv_allowcslua 0`, the game's default, and
+once with 1.
+
+## Repeating the Alive 5 native checks
+
+Use an extracted Model Hotloader source tree with the pinned dependencies, configured as in
+[the source guide](../packages/model-hotloader/source/Source.md). Build the tested targets in Release and keep the
+runtime DLL from that exact build. The skin stream executable lives in `build/Release` and finds this DLL via
+the process PATH. Run CTest on a hidden desktop from the configured source tree.
+
+```powershell
+$env:PATH = (Resolve-Path build/bin/Release).Path + ';' + $env:PATH
+python "<repo>/tools/lib/hidden_desktop.py" --require -- ctest --test-dir build -C Release --output-on-failure -R '^(life|wet|pinned_bones|bone_scale|flashlight_overlaps|skin_stream|native_runtime|character_loading|damage|hands_solver|hands_model|hands_map|gpu_skinning.*)$'
+```
+
+The life fixture measures motion on the rig. [Field observations and test coverage](handover/alive5-field-report.md)
+include the two-player check using real secondary fire. Calling a tool's handlers directly misses the prediction replay.

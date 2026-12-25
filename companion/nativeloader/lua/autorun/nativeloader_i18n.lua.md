@@ -10,6 +10,8 @@ got an entry without data and a failed include
 Files under `lua/autorun/client` reach clients by themselves; the module they include does not, so
 without this a client joining a server would run the tab and guide without their translations.
 R14-H: it also sends `nativeloader/guide_pages.lua`, the guide's pages, which the guide includes.
+It sends `renderer_options.lua`, too, which the page New effects includes at once and the pages of water and glass when it is there.
+
 R15: it also sends the rule modules the client controllers include: `eye_white_names.lua` and
 `eye_white_vtf.lua` (steady eye whites, which a joining client lacked until now), `painted_shadows.lua`
 and `solid_hair.lua` ([`nativeloader_imported_parts.lua`](client/nativeloader_imported_parts.lua.md)),

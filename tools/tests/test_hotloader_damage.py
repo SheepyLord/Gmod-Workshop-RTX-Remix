@@ -1,7 +1,7 @@
-"""Bullet holes in Model Hotloader characters (GitHub issue 41; ADRs 0444, 0448, 0450, 0451, 0452 and 0464): the natives'
-bindings, the renderer's split draw, the hits in the game (hotloader_damage_harness.lua under LuaJIT), the settings and
-their phrases, the standalone add-on leaving carriers alone, that nothing of it runs while its switch is off, and that
-nothing announces the feature."""
+"""Bullet holes in Model Hotloader characters (GitHub issue 41; ADRs 0444, 0448, 0450, 0451, 0452, 0464 and 0530): the
+natives' bindings, the renderer's split draw, the hits in the game (hotloader_damage_harness.lua under LuaJIT), the settings
+and their phrases, the standalone add-on leaving carriers alone, that nothing of it runs while its switch is off, and that
+it is on by default and nobody is told otherwise."""
 import os
 from pathlib import Path
 import re
@@ -47,7 +47,10 @@ class HotloaderDamageTests(unittest.TestCase):
         # The live buffers' draws and the stream path's: a pass has the mask of its own kind and it is cleared after: the
         # hole's for pass 1 only, the one that darkens for a layer beneath that is not the character's skin.
         self.assertIn('const uint64_t passMask=damagePass==1?damagedPart->mask:beneath&&!skinned?job.damage->dark:0;', renderer)
-        self.assertEqual(renderer.count('DamageMaskScope mask(passMask);'), 2)
+        self.assertEqual(renderer.count('DamageMaskScope mask(passMask);'), 3)
+        # The streamed draws of ADR 0536 are the third: a torn part's own passes, behind its intact triangles.
+        self.assertIn('const uint64_t passMask=group.pass==1?job.damage->find(key.part)->mask:beneath&&!skinned?job.damage->dark:0;', renderer)
+        self.assertIn('if(mask.set||wet.set)context->Flush();', renderer)
         self.assertIn('{Measure time{drawMs};DamageMaskScope mask(passMask);', renderer)
         self.assertIn('~DamageMaskScope(){if(set)set(0);}', renderer)
         # The cached meshes of a frozen character hold whole parts: a damage pass never uses them.
@@ -117,9 +120,10 @@ class HotloaderDamageTests(unittest.TestCase):
         guard = read(REPO / 'companion' / 'nativeloader' / 'lua' / 'autorun' / '_nativeloader_guard.lua')
         self.assertIn('lua/mmdhl/damage.lua\nlua/mmdhl/damage_ui.lua\n', guard)
 
-    def test_the_switch_is_off_and_the_test_commands_wait_for_theirs(self):
+    def test_the_switch_is_on_and_the_test_commands_wait_for_theirs(self):
+        """The user's request of 2026-12-24 (ADR 0530)."""
         lua = read(LUA / 'mmdhl' / 'damage.lua')
-        self.assertIn("{'mmdhl_damage','0',0,1,", lua)
+        self.assertIn("{'mmdhl_damage','1',0,1,", lua)
         self.assertIn("CreateClientConVar('mmdhl_damage_test','0',false,false,", lua)
         for command in ('mmdhl_damage_shoot', 'mmdhl_damage_stats'):
             self.assertRegex(lua, r"concommand\.Add\('" + command + r"',function\([^)]*\)\n  if not allowed\('" + command + r"'\)")
@@ -138,8 +142,14 @@ class HotloaderDamageTests(unittest.TestCase):
     def test_nothing_runs_while_the_switch_is_off(self):
         self.run_lua('off')
 
+    def test_off_and_on_again_brings_the_holes_back(self):
+        self.run_lua('offon')
+
+    def test_a_corpse_keeps_its_holes_when_the_player_lives_again_at_once(self):
+        self.run_lua('respawn')
+
     def test_no_setting_is_archived(self):
-        """A default nobody has tried must not be saved on anybody's computer before the feature is announced."""
+        """The game would keep every archived value, changed or not, and a later default would reach nobody (ADR 0453)."""
         for path in sorted((LUA / 'mmdhl').glob('*.lua')):
             for line in read(path).splitlines():
                 if 'mmdhl_damage' in line and re.search(r'Create(?:Client)?ConVar\(', line):
@@ -155,6 +165,9 @@ class HotloaderDamageTests(unittest.TestCase):
 
     def test_the_client_paints_limits_and_clears(self):
         self.run_lua('client')
+
+    def test_how_fine_holes_are_goes_by_the_players_graphics(self):
+        self.run_lua('resolution')
 
     def test_the_server_keeps_logs_for_later_corpses_and_copies(self):
         self.run_lua('log')
@@ -189,17 +202,23 @@ class HotloaderDamageTests(unittest.TestCase):
         self.assertIn('if mmdhl and mmdhl.IsMMD and mmdhl.IsMMD( entity ) then return nil end', kind)
         self.assertLess(kind.index('mmdhl.IsMMD( entity )'), kind.index('prop_ragdoll'))
 
-    def test_not_announced(self):
-        """The user's decision of 2026-12-20: off and not announced until they have tried it. What players read: the
-        changelog, which goes up as the Workshop item's change notes, the README, the player's README of the bundle, the
-        item's own text and every loader release's notes."""
-        notes = sorted((REPO / 'docs' / 'releases').glob('v*.md'))
-        self.assertGreaterEqual(len(notes), 3)
-        for path in (REPO / 'CHANGELOG.md', REPO / 'README.md', REPO / 'dist' / 'README-native-loader.txt', REPO / 'tools' / 'workshop.json', *notes):
-            self.assertTrue(path.is_file(), f'{path.relative_to(REPO)} is gone: say here where players read now')
-            text = read(path).lower()
-            for word in ('mmdhl_damage', 'bullet hole', 'damage mask'):
-                self.assertNotIn(word, text, f'{path.name} mentions {word}')
+    def test_nobody_is_told_that_it_is_off_or_experimental(self):
+        """Off and not announced until the user had tried it (2026-12-20); on by default and announced since their request
+        of 2026-12-24 (ADR 0530). What a player reads of it: the settings page in seven languages, the console's help and
+        the README's line. (The changelog's entry is written when the round is merged.)"""
+        said = {'en': ('experimental', 'off by default'), 'fr': ('expérimental', 'désactivée par défaut'), 'ja': ('実験', '初期設定はオフ'), 'ko': ('실험', '기본값은 꺼짐'),
+                'ru': ('эксперимент', 'по умолчанию она выключена'), 'zh-cn': ('实验', '默认关闭'), 'zh-tw': ('實驗', '預設關閉')}
+        self.assertEqual(set(said), set(LANGUAGES))
+        for language, words in said.items():
+            catalog = read(CATALOGS / language / 'mmdhl.properties').replace('\r\n', '\n')
+            lines = re.findall(r'^mmdhl\.damage\.[a-z0-9_.]+=.*$', catalog, re.M) + re.findall(r"^# en: .*bullet hole.*$|^# en: Shots tear holes.*$", catalog, re.M)
+            self.assertGreaterEqual(len(lines), 41, language)
+            for line in lines:
+                for word in (*words, 'experimental', 'off by default'):
+                    self.assertNotIn(word, line.lower(), f'{language}: {line}')
+        for help_text in re.findall(r"\{'mmdhl_damage[a-z_]*','[^']*',\d+,\d+,'((?:\\'|[^'])*)'\}", read(LUA / 'mmdhl' / 'damage.lua')):
+            self.assertNotRegex(help_text.lower(), 'experimental|off by default')
+        self.assertRegex(read(REPO / 'README.md'), r'(?im)^.*\bcharacters?\b.*\bholes?\b', 'the README does not name the holes in characters')
 
 
 if __name__ == '__main__':

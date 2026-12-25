@@ -10,6 +10,34 @@ RTXWater_Data = {
 		hash = "0x6A9952E3BD87B9EC",
 		crc = 2868071361,
 	},
+	-- White water (cl_white.lua; pictures by tools/water_textures.py): water tearing apart on the cards of a splash,
+	-- and air bubbles on those under the water.
+	spray = {
+		cloud = {
+			texture = "rtx_water/w_spray",
+			hash = "0x07B91F7EE0456801",
+			crc = 1932833323,
+		},
+		air = {
+			texture = "rtx_water/w_air",
+			hash = "0xF0644E7144AEB837",
+			crc = 878129451,
+		},
+		-- the finest part, too fine to see as drops (cl_mist.lua): a picture of its own, drawn as it is
+		mist = {
+			texture = "rtx_water/w_mist",
+			hash = "0x8F47F13CD3213256",
+			crc = 1680307397,
+			category = 10, -- a particle
+		},
+		-- wet marks on the ground (cl_prints.lua)
+		wet = {
+			texture = "rtx_water/w_wet",
+			hash = "0x26A388CF6FC8BA22",
+			crc = 1563646005,
+			category = 12, -- a decal
+		},
+	},
 	types = {
 		pool = {
 			label = NN("Swimming pool"),

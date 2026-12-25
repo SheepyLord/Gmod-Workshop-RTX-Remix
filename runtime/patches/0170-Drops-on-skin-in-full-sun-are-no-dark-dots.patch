@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:35:29 -0700
+Subject: [PATCH] Drops on skin in full sun are no dark dots
+
+On nearly white skin a drop could only show its dark side: the renderer
+shades the skin below it by the drop's own faces, and what that takes away on
+the side the light gathers on cannot be given back, for no color goes over 1.
+On a lit cheek the drops read as freckles. There they are flatter now and
+their dark side is lighter. Everything else looks as before: skin in the
+shade, darker skin, leather.
+---
+ .../shaders/rtx/concept/surface_material/wet_surface.slangh | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+index c1ede6cf8..07d4a4ba9 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+@@ -351,7 +351,11 @@ float wetSurface(uint slot, vec3 position, vec3 geometryNormal, vec3 tangent, ve
+     const float groups = lerp(0.12f, 1.0f, wetSmooth(-0.42f, 0.40f, place.patches)) * (1.0f - 0.3f * place.flow);
+     water = wetDrops(texcoord, perUnit, vec2(dot(-worldUp, tangent), dot(-worldUp, bitangent)),
+                      vec2(dot(lightAlong, tangent), dot(lightAlong, bitangent)), drops * groups, pixel, place.seed + 21);
+-    ripple += tangent * water.slope.x + bitangent * water.slope.y;
++    // The renderer shades the skin below a drop by the drop's faces. What that takes away on the side the light gathers on cannot be given back
++    // where the skin is nearly white: there the drops are flatter, or they would be dark dots in the sun.
++    const float room = saturate(2.4f * (1.0f - max(albedo.r, max(albedo.g, albedo.b))));
++    ripple += (tangent * water.slope.x + bitangent * water.slope.y) * lerp(0.35f, 1.0f, room);
++    water.lens = water.lens < 1.0f ? lerp(lerp(1.0f, water.lens, 0.55f), water.lens, room) : water.lens;
+   }
+   standing = max(standing, water.thick);
+ 
+-- 
+2.56.0.windows.1
+

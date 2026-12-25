@@ -1,6 +1,8 @@
 # 0416: Ragdolls that touch are put to sleep together
 
 - Status: Accepted 2026-12-17: built on the branch `claude/ragdoll-twitch-eda48d` and merged into `main` on 2026-12-17 at the user's word. The user's report of 2026-12-17.
+- Amended by: [ADR 0532](0532-muscles-for-ragdolls-inside-the-dynamic-joints.md): a ragdoll whose muscles hold a pose
+  that has stood for 1.2 s counts as at rest (2026-12-24).
 - Package only: the Model Hotloader's Lua (`anatomy.lua`). Changes how the rest of
   [ADR 0295](0295-realistic-ragdoll-joints.md) ("Freeze ragdolls that have stopped", `mmdhl_realistic_ragdoll_sleep`,
   on by default; its windows and limits from [ADR 0296](0296-realistic-ragdoll-settings-and-rest.md),

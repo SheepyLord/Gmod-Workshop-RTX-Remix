@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:49:22 -0700
+Subject: [PATCH] More drops run on skin that has just left the water
+
+In the open shade nothing but its drops shows that bare skin is wet. While the
+water still runs off there are up to twice as many, and more of them run.
+---
+ .../shaders/rtx/concept/surface_material/wet_surface.slangh | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+index 6a93c9551..d69da1504 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/wet_surface.slangh
+@@ -563,7 +563,9 @@ float wetSurface(uint slot, vec3 position, vec3 geometryNormal, vec3 tangent, ve
+ 
+   // Beads and drops. Where a texture is sheared it is torn and stretched as well, as along the seam of a sleeve: none there.
+   const float drinks = material == WET_MATERIAL_CLOTH ? wetSmooth(0.70f, 0.95f, here.wet) : 1.0f;
+-  const float beads = wetBeads(material) * drinks * here.free * here.sure * min(cb.wet.strength, 1.3f) * cb.wet.drops *
++  // Somebody who has just come out of the water carries more of them, and more run. In the shade of a skirt nothing else shows that skin is wet.
++  const float fresh = material == WET_MATERIAL_SKIN ? here.flow : 0.0f;
++  const float beads = wetBeads(material) * (1.0f + 0.9f * fresh) * drinks * here.free * here.sure * min(cb.wet.strength, 1.3f) * cb.wet.drops *
+                       (1.0f - wetSmooth(0.75f, 0.90f, abs(skew)));
+   if (beads <= 0.02f || wetSeen(0.26f / pixel) <= 0.0f)
+   {
+@@ -577,7 +579,7 @@ float wetSurface(uint slot, vec3 position, vec3 geometryNormal, vec3 tangent, ve
+   if (here.flow > 0.02f && material != WET_MATERIAL_HAIR && material != WET_MATERIAL_CLOTH)
+   {
+     // Few on a face, and at its sides.
+-    spot = wetRunsAt(texcoord, perUnit, skew, fall, steep, 0.85f * sqrt(here.flow) * min(beads, 1.0f) * lerp(0.15f, 1.0f, here.calm), entry.clock, pixel, own + 51u);
++    spot = wetRunsAt(texcoord, perUnit, skew, fall, steep, (0.85f + 0.75f * fresh) * sqrt(here.flow) * min(beads, 1.0f) * lerp(0.15f, 1.0f, here.calm), entry.clock, pixel, own + 51u);
+   }
+   if (spot.size <= 0.0f)
+   {
+-- 
+2.56.0.windows.1
+

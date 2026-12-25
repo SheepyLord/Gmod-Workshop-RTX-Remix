@@ -31,27 +31,81 @@ local function sameProfile(a,b)
  for k in pairs(b) do if a[k]==nil then return false end end
  return true
 end
+-- And a library character has that range from the start: the joint ranges of a spawn are asked of anatomy.lua's
+-- SpawnPhysics (server.lua), whose answer for an NPC gets its shoulders here while the switch is on. (Only its fit from
+-- Sandbox's NPC list is made below. Without this none of the library's characters ever had them.)
+do
+ local A=mmdhl.anatomy
+ if A and A.SpawnPhysics then
+  A.SpawnPhysicsOwn=A.SpawnPhysicsOwn or A.SpawnPhysics
+  function A.SpawnPhysics(options)
+   local profile=A.SpawnPhysicsOwn(options)
+   local role=istable(options) and options.role or nil
+   if M.active and (role=='citizen' or role=='combine') then return M.WithShoulders(profile,A.HARD_LIMITS) end
+   return profile
+  end
+  -- (Whether or not the switch is still on: the physics editor takes a setting's ranges off again before it shows or
+  -- saves a character's profile.)
+  if A.WithoutHardLimits then
+   A.WithoutHardLimitsOwn=A.WithoutHardLimitsOwn or A.WithoutHardLimits
+   function A.WithoutHardLimits(profile) return A.WithoutHardLimitsOwn(M.WithoutShoulders(profile)) end
+  end
+ end
+end
+-- c: the character; rig: the carrier it plays its animation on. Returns the carrier its body is made of now, and true while
+-- a better one is still being made. That is made in the background (native.RequestCarrierFit, as a spawn's is), asked for as
+-- soon as a player is near: until it is there, and when it cannot be made, its own carrier does. Its first touch or hit
+-- had built it on the game's thread, within that tick.
+B.fits=B.fits or {}
 function B.NPCPhysics(c,rig)
  local npc=c.npc local options=npc.MMDOptions
- if not (options and options.rigManifest and not options.animationReference and mmdhl.anatomy) then return rig end
  if c.physicalSource==rig then return c.physicalRig end
- local saved=mmdhl.LoadSavedFit(rig.asset) or {}
- local earlier=rig.physicsOverrides
- local physics=options.physicsOverrides or saved.physics or mmdhl.anatomy.WithoutHardLimits(earlier)
- local fit={role=rig.role,gender=options.gender,scale=options.scale,mass=saved.mass or rig.mass,
-  physicsOverrides=physics,collisionOverrides=saved.bodies,collisionOverrideScale=saved.scale,excludedMaterials=saved.excludedMaterials}
- fit.physicsOverrides=mmdhl.anatomy.SpawnPhysics(fit)
- if sameProfile(fit.physicsOverrides or {},earlier or {}) and not saved.bodies and (not saved.mass or saved.mass==rig.mass) then
-  c.physicalSource=rig c.physicalRig=rig return rig
+ if not (options and options.rigManifest and not options.animationReference and mmdhl.anatomy) then c.physicalSource=rig c.physicalRig=rig return rig end
+ local native,ask=mmdhl.native,c.physicalAsk
+ if not ask or ask.rig~=rig then
+  local saved=mmdhl.LoadSavedFit(rig.asset) or {}
+  local earlier=rig.physicsOverrides
+  local physics=options.physicsOverrides or saved.physics or mmdhl.anatomy.WithoutHardLimits(earlier)
+  local fit={role=rig.role,gender=options.gender,scale=options.scale,mass=saved.mass or rig.mass,
+   physicsOverrides=physics,collisionOverrides=saved.bodies,collisionOverrideScale=saved.scale,excludedMaterials=saved.excludedMaterials}
+  fit.physicsOverrides=mmdhl.anatomy.SpawnPhysics(fit)
+  if sameProfile(fit.physicsOverrides or {},earlier or {}) and not saved.bodies and (not saved.mass or saved.mass==rig.mass) then
+   c.physicalSource=rig c.physicalRig=rig return rig
+  end
+  fit.boneMap=mmdhl.SavedBoneMap(rig.asset)
+  local opts,why=mmdhl.ActorOptions(fit)
+  if not opts then return B.Settle(c,rig,nil,why) end
+  ask={rig=rig,json=util.TableToJSON(opts),since=SysTime()} c.physicalAsk=ask
+  -- (Another character of the same kind had it made already.)
+  local made=B.fits[rig.key]
+  if made and made.json==ask.json then return B.Settle(c,rig,made.built) end
  end
- fit.boneMap=mmdhl.SavedBoneMap(rig.asset)
- local opts,why=mmdhl.ActorOptions(fit)
- if not opts then return nil,why end
- local built,err=mmdhl.Decode(mmdhl.native.PrepareCarrier(rig.asset,util.TableToJSON(opts)))
- if not built or not mmdhl.ReadyActor(built) then return nil,err or 'could not prepare the NPC physics model' end
- if mmdhl.PublishRig then mmdhl.PublishRig(built) end
- c.physicalSource=rig c.physicalRig=built
- return built
+ if not ask.built then
+  local ready,why=true,nil
+  -- (The module fits only a model the server has at hand, and refuses any other. A spawn from the library has loaded it; a
+  -- character from the NPC tab came with a finished carrier, and nobody had.)
+  if native.RequestAsset and native.AssetReady then
+   ready,why=native.AssetReady(rig.asset)
+   if ready==false then local ok,err=native.RequestAsset(rig.asset) if not ok then ready,why=nil,err end end
+  end
+  if ready and native.RequestCarrierFit then ready,why=native.RequestCarrierFit(rig.asset,ask.json) end
+  if ready==false and SysTime()-ask.since<30 then return rig,true end
+  if not ready then return B.Settle(c,rig,nil,why or 'it took too long') end
+  local err ask.built,err=mmdhl.Decode(native.PrepareCarrier(rig.asset,ask.json))
+  if not ask.built then return B.Settle(c,rig,nil,err) end
+  -- (Its files are made known the next time it is asked for: one part a tick.)
+  return rig,true
+ end
+ if not mmdhl.ReadyActor(ask.built) then return B.Settle(c,rig,nil,'its files are not there') end
+ if mmdhl.PublishRig then mmdhl.PublishRig(ask.built) end
+ B.fits[rig.key]={json=ask.json,built=ask.built}
+ return B.Settle(c,rig,ask.built)
+end
+-- That is settled for this character, one way or the other.
+function B.Settle(c,rig,built,why)
+ c.physicalAsk=nil c.physicalSource=rig c.physicalRig=built or rig
+ if not built then M.server.say(nil,'NPC %d keeps its own physics model: %s',c.npc:EntIndex(),tostring(why)) end
+ return c.physicalRig
 end
 -- How many shapes of a set are built or rebuilt in one tick.
 B.PER_TICK=4
@@ -147,7 +201,7 @@ function B.Shapes(rig)
  shapes[key]=out
  return out
 end
-function B.Forget() for k in pairs(shapes) do shapes[k]=nil end for k in pairs(B.touches) do B.touches[k]=nil end end
+function B.Forget() for k in pairs(B.fits) do B.fits[k]=nil end for k in pairs(shapes) do shapes[k]=nil end for k in pairs(B.touches) do B.touches[k]=nil end end
 
 -- A set of 18 shapes for `owner` (the NPC, or the ragdoll brought to life: a shape never collides with its owner, and
 -- goes when it goes), each where place(i) says body i is (position, angles), weighing masses[i+1] kilograms. The
@@ -240,6 +294,17 @@ function B.Park(set,parked)
   local b=set.bodies[i]
   if b and IsValid(b.phys) then b.phys:EnableCollisions(not parked and b.mode==set.want) if not parked then b.phys:Wake() end end
  end
+end
+-- Shapes that waited out of the physics are its again, where the bones are now (they are put there: moved there, they would sweep
+-- through whatever is between).
+function B.Resume(set,npc,bones)
+ if not set.parked then return end
+ for i=0,17 do
+  local b=set.bodies[i]
+  local m=b and IsValid(b.phys) and npc:GetBoneMatrix(bones[i])
+  if m then b.phys:SetPos(m:GetTranslation(),true) b.phys:SetAngles(m:GetAngles()) end
+ end
+ B.Park(set,false)
 end
 -- Each shape's centre of mass in its own frame, 54 numbers, for the module's Centres (given again when it changed).
 function B.Centres(set)

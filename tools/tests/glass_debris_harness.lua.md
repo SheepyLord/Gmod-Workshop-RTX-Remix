@@ -8,6 +8,9 @@ new native-API doubles and execute the actual manager, including render adoption
 and on, empty Source interest and no damage. Existing `renderperf` keeps older-module compatibility.
 `interactionoffperf` supplies the new native API with the local setting off for a matched comparison.
 
+Mode `grains` (ADR 0568): the finest glass is handed to the native world and nothing of it is kept here; a sheet of tempered glass goes there as one, with what struck it, how thick, how many dice and how large;
+feet, sounds, the settings, one step every three seconds so that what lies grows old, and the crumbs of before where the module or the renderer is an older one.
+
 Runs the actual G1-B `debris*.lua` and `world.lua` through mocked engine APIs. Called by
 `test_glass_debris.py`, or `luajit tools/tests/glass_debris_harness.lua glass/addon/lua`.
 
@@ -67,7 +70,7 @@ The real-fracture load scenario also forces a native failure and verifies exact 
 
 
 R9-G adds r9_preview (120 queued fragments visible in five shared meshes in the receipt frame,
-12-body construction cap, complete handoff and cleanup) and r9_sounds (four/frame, burst 24,
+12-body construction cap, complete handoff and cleanup) and r9_sounds (four/frame, burst 10,
 per-piece cooldown, distance culling, switch and cleanup). Existing older-module interaction tests
 retain binary replacements, exercising the compatibility path.
 
@@ -80,3 +83,9 @@ twice as many meshes as their vertices fill, and one.
 
 With nothing broken the scenario counts the native calls of 50 frames: none before the first break, after the last piece,
 after a changed setting and after a blast; each of those events reaches the native world in the next tick.
+
+`crumbs` (2026-12-24): a real break sends its smallest pieces to the crumbs, at most 1,100 fly, no trace for a single one, all of
+them end as one mesh that is built once, at most forty carpets, the lifetime and cleanup take them; a tempered pane stands for
+a moment, each clump becomes dice when it lands; over a drop, switched off or far away every piece is a body as before. The
+mesh library is a double that checks every vertex; a quad here has 24 vertices of glass and 24 of edges, so where the text
+above counts one draw a piece there are two near the eye.

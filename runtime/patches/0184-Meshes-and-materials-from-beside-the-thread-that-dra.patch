@@ -1,0 +1,254 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:58:26 -0700
+Subject: [PATCH] Meshes and materials from beside the thread that draws
+
+A game that draws on a thread of its own could not drop a mesh or make a material from its main thread: remixapi_DestroyMesh and
+remixapi_CreateMaterial write into the device's commands at once, while the other thread does the same. rtxwater_DestroyMeshLater and
+rtxwater_CreateMaterialLater do their work at the next Present: materials are made first, then meshes, then persistent instances change, and
+last the meshes go. So an instance may go over to its next mesh and leave the old one in the same frame.
+
+Loose glass in GMod needs them, whose grains are another mesh in every frame.
+---
+ docs/fork-touchpoints.md                      |  7 +-
+ src/d3d9/d3d9.def                             |  2 +
+ src/d3d9/d3d9_rtx_shim.cpp                    | 10 +++
+ src/dxvk/rtx_render/rtx_moving_mesh_exports.h | 12 ++-
+ src/dxvk/rtx_render/rtx_remix_api.cpp         | 73 ++++++++++++++++++-
+ 5 files changed, 98 insertions(+), 6 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 29e8c3bec..76d7a141a 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5026,11 +5026,14 @@ had no motion vectors and Ray Reconstruction smeared them. Copies of batched mes
+ 
+ ### Fork-owned files
+ 
+-- `src/dxvk/rtx_render/rtx_moving_mesh_exports.h` — the export.
++- `src/dxvk/rtx_render/rtx_moving_mesh_exports.h` — the exports. `rtxwater_DestroyMeshLater` and `rtxwater_CreateMaterialLater` do what
++  `remixapi_DestroyMesh` and `remixapi_CreateMaterial` do, but at the next Present: those two write into the device's commands at once, which
++  races with a game that draws on a thread of its own.
+ 
+ ### Upstream files touched
+ 
+-- **`src/dxvk/rtx_render/rtx_remix_api.cpp`** — **inline**: the export; `OwnedSurface::moving`; `MeshCopyMemory`.
++- **`src/dxvk/rtx_render/rtx_remix_api.cpp`** — **inline**: the exports; `OwnedSurface::moving`; `MeshCopyMemory`; in
++  `remixapi_AutoInstancePersistentLights`: materials before the meshes, meshes that go after the persistent instances.
+ - **`src/dxvk/rtx_render/rtx_types.h`** — `RasterGeometry::previousPositionOffset`.
+ - **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `processGeometryInfo`: the first build of such a mesh takes its previous
+   positions from a slice of its own vertex buffer.
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 1daa74883..d50e67f9e 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -55,3 +55,5 @@ EXPORTS
+   rtxwater_AddDrops
+   rtxwater_GetStats
+   rtxwater_CreateMovingMesh
++  rtxwater_DestroyMeshLater
++  rtxwater_CreateMaterialLater
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index e6d05a9f2..c4f20cb6c 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -114,6 +114,8 @@ namespace {
+     decltype(&::rtxwater_AddDrops) rtxwater_AddDrops = nullptr;
+     decltype(&::rtxwater_GetStats) rtxwater_GetStats = nullptr;
+     decltype(&::rtxwater_CreateMovingMesh) rtxwater_CreateMovingMesh = nullptr;
++    decltype(&::rtxwater_DestroyMeshLater) rtxwater_DestroyMeshLater = nullptr;
++    decltype(&::rtxwater_CreateMaterialLater) rtxwater_CreateMaterialLater = nullptr;
+ 
+     PFN_D3DPERF_BeginEvent                       D3DPERF_BeginEvent = nullptr;
+     PFN_D3DPERF_EndEvent                         D3DPERF_EndEvent = nullptr;
+@@ -257,6 +259,8 @@ namespace {
+     LOAD_SHIM_EXPORT(rtxwater_AddDrops);
+     LOAD_SHIM_EXPORT(rtxwater_GetStats);
+     LOAD_SHIM_EXPORT(rtxwater_CreateMovingMesh);
++    LOAD_SHIM_EXPORT(rtxwater_DestroyMeshLater);
++    LOAD_SHIM_EXPORT(rtxwater_CreateMaterialLater);
+     g_shimExports.remixinternal_SetAovRequests = reinterpret_cast<PFN_remixinternal_SetAovRequests>(
+       GetProcAddress(g_shimModule, "remixinternal_SetAovRequests"));
+     g_shimExports.remixinternal_QueueAovCopy = reinterpret_cast<PFN_remixapi_dxvk_CopyRenderingOutput>(
+@@ -391,6 +395,12 @@ extern "C" {
+   REMIXAPI int REMIXAPI_CALL rtxwater_CreateMovingMesh(const void* meshInfo, void** mesh) {
+     return shim().rtxwater_CreateMovingMesh ? shim().rtxwater_CreateMovingMesh(meshInfo, mesh) : int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
+   }
++  REMIXAPI int REMIXAPI_CALL rtxwater_DestroyMeshLater(void* mesh) {
++    return shim().rtxwater_DestroyMeshLater ? shim().rtxwater_DestroyMeshLater(mesh) : int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
++  }
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMaterialLater(const void* materialInfo, void** material) {
++    return shim().rtxwater_CreateMaterialLater ? shim().rtxwater_CreateMaterialLater(materialInfo, material) : int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
++  }
+ 
+   REMIXAPI uint64_t REMIXAPI_CALL QueryFeatureVersion(version::Feature feat) {
+     return shim().QueryFeatureVersion ? shim().QueryFeatureVersion(feat) : 0ull;
+diff --git a/src/dxvk/rtx_render/rtx_moving_mesh_exports.h b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+index 9a7011dba..94b887b64 100644
+--- a/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
++++ b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+-// An export for GMod's moving water (ADR 0549 of the GMod native loader project), outside the Remix API's interface table. Defined
+-// in rtx_remix_api.cpp.
++// Exports for GMod's moving water (ADR 0549 of the GMod native loader project) and loose glass, outside the Remix API's interface table.
++// Defined in rtx_remix_api.cpp.
+ #pragma once
+ #include <stdint.h>
+ #include "../../util/util_export_macros.h"
+@@ -11,4 +11,12 @@ extern "C" {
+   // every version of the header, are that place, as floats. Every frame of a splash is another mesh with other triangles, so nothing else could tell how its water moves.
+   // The motion counts in the first frame the mesh is drawn; in later ones it stands still.
+   REMIXAPI int REMIXAPI_CALL rtxwater_CreateMovingMesh(const void* meshInfo, void** mesh);
++
++  // What remixapi_DestroyMesh and remixapi_CreateMaterial do (the same arguments and results), for a thread beside the one that draws. Those
++  // two write into the device's commands at once, which a game that draws on a thread of its own does at the same time. These wait for the
++  // next Present: materials are made first, then the meshes of rtxwater_CreateMovingMesh and remixapi_CreateMeshBatched, then persistent
++  // instances change, and last meshes go. So an instance may go over to its next mesh and leave the old one in the same frame. The hash of
++  // a mesh that goes must not be used again before that Present.
++  REMIXAPI int REMIXAPI_CALL rtxwater_DestroyMeshLater(void* mesh);
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMaterialLater(const void* materialInfo, void** material);
+ }
+diff --git a/src/dxvk/rtx_render/rtx_remix_api.cpp b/src/dxvk/rtx_render/rtx_remix_api.cpp
+index 4585dc749..6fbfe5375 100644
+--- a/src/dxvk/rtx_render/rtx_remix_api.cpp
++++ b/src/dxvk/rtx_render/rtx_remix_api.cpp
+@@ -1274,6 +1274,15 @@ std::unique_ptr<dxvk::ExternalDrawState> dxvk::RemixAPIPrivateAccessor::toRtDraw
+ }
+ 
+ namespace {
++  // What rtxwater_CreateMaterialLater and rtxwater_DestroyMeshLater leave for the next hand-over (rtx_moving_mesh_exports.h), under s_mutex.
++  struct PendingMaterialCreate {
++    remixapi_MaterialHandle handle;
++    dxvk::MaterialData data;
++    convert::PreloadSource textures;
++  };
++  std::vector<PendingMaterialCreate> s_pendingMaterialCreates;
++  std::vector<remixapi_MeshHandle> s_pendingMeshDestroys;
++
+   dxvk::GpuResidentScene* tryGpuResidentScene(dxvk::D3D9DeviceEx* remixDevice) {
+     return remixDevice->GetDXVKDevice()->getCommon()->getSceneManager().tryGpuResidentScene();
+   }
+@@ -3557,6 +3566,8 @@ namespace {
+       s_persistentInstances.clear();
+       s_pendingPersistentInstanceUpserts.clear();
+       s_pendingPersistentInstanceDestroys.clear();
++      s_pendingMaterialCreates.clear();
++      s_pendingMeshDestroys.clear();
+       remixDevice = s_dxvkDevice;
+       s_dxvkDevice = nullptr;
+       s_retainedLightIds.clear();
+@@ -3775,6 +3786,48 @@ extern "C"
+     return int(createMeshBatched(static_cast<const remixapi_MeshInfo*>(meshInfo), reinterpret_cast<remixapi_MeshHandle*>(mesh), true));
+   }
+ 
++  REMIXAPI int REMIXAPI_CALL rtxwater_DestroyMeshLater(void* mesh) {
++    dxvk::D3D9DeviceEx* remixDevice = tryAsDxvk();
++    if (!remixDevice) {
++      return int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
++    }
++    const auto handle = static_cast<remixapi_MeshHandle>(mesh);
++    if (!handle) {
++      return int(REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS);
++    }
++    if (tryGpuResidentScene(remixDevice)) {
++      return int(remixapi_DestroyMesh(handle));
++    }
++    std::lock_guard lock { s_mutex };
++    s_pendingMeshDestroys.push_back(handle);
++    return int(REMIXAPI_ERROR_CODE_SUCCESS);
++  }
++
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMaterialLater(const void* materialInfo, void** material) {
++    dxvk::D3D9DeviceEx* remixDevice = tryAsDxvk();
++    if (!remixDevice) {
++      return int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
++    }
++    const auto* info = static_cast<const remixapi_MaterialInfo*>(materialInfo);
++    if (!material || !info || info->sType != REMIXAPI_STRUCT_TYPE_MATERIAL_INFO) {
++      return int(REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS);
++    }
++    if (tryGpuResidentScene(remixDevice)) {
++      return int(remixapi_CreateMaterial(info, reinterpret_cast<remixapi_MaterialHandle*>(material)));
++    }
++    const auto handle = reinterpret_cast<remixapi_MaterialHandle>(info->hash);
++    if (!handle) {
++      return int(REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS);
++    }
++    PendingMaterialCreate pending { handle, convert::toRtMaterialWithoutTexturePreload(*info), convert::makePreloadSource(*info) };
++    {
++      std::lock_guard lock { s_mutex };
++      s_pendingMaterialCreates.push_back(std::move(pending));
++    }
++    *material = handle;
++    return int(REMIXAPI_ERROR_CODE_SUCCESS);
++  }
++
+   REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_GetRayPortalCapabilities(
+     uint32_t* out_maxActivePortalSurfaces,
+     uint32_t* out_maxDedicatedPortalVolumes) {
+@@ -3874,6 +3927,8 @@ extern "C"
+     std::vector<PendingMeshCreate> meshCreates;
+     std::unordered_map<remixapi_PersistentInstanceHandle, remixapi_InstanceInfo> persistentInstanceUpserts;
+     std::unordered_set<remixapi_PersistentInstanceHandle> persistentInstanceDestroys;
++    std::vector<PendingMaterialCreate> materialCreates;
++    std::vector<remixapi_MeshHandle> meshDestroys;
+     {
+       std::lock_guard lock { s_mutex };
+       s_handlesDeletedThisFrame.clear();
+@@ -3884,6 +3939,8 @@ extern "C"
+       meshCreates.swap(s_pendingMeshCreates);
+       persistentInstanceUpserts.swap(s_pendingPersistentInstanceUpserts);
+       persistentInstanceDestroys.swap(s_pendingPersistentInstanceDestroys);
++      materialCreates.swap(s_pendingMaterialCreates);
++      meshDestroys.swap(s_pendingMeshDestroys);
+     }
+     // Native-present fast path. If no C-API scene work is queued this frame and
+     // no external light has ever been registered, there is nothing to apply or
+@@ -3895,7 +3952,8 @@ extern "C"
+     const bool hasPendingApiWork =
+         !creates.empty() || !updates.empty() || !domeUpdates.empty() ||
+         !destroys.empty() || !meshCreates.empty() ||
+-        !persistentInstanceUpserts.empty() || !persistentInstanceDestroys.empty();
++        !persistentInstanceUpserts.empty() || !persistentInstanceDestroys.empty() ||
++        !materialCreates.empty() || !meshDestroys.empty();
+     if (!hasPendingApiWork && !s_externalLightApiUsed.load(std::memory_order_relaxed)) {
+       dxvk::fork_hooks::presentScreenOverlayFlush(remixDevice);
+       return REMIXAPI_ERROR_CODE_SUCCESS;
+@@ -3908,7 +3966,9 @@ extern "C"
+       destroys = std::move(destroys),
+       meshCreates = std::move(meshCreates),
+       persistentInstanceUpserts = std::move(persistentInstanceUpserts),
+-      persistentInstanceDestroys = std::move(persistentInstanceDestroys)
++      persistentInstanceDestroys = std::move(persistentInstanceDestroys),
++      materialCreates = std::move(materialCreates),
++      meshDestroys = std::move(meshDestroys)
+     ](dxvk::DxvkContext* ctx) mutable {
+       auto& sceneMgr = ctx->getCommonObjects()->getSceneManager();
+       auto& lightMgr = sceneMgr.getLightManager();
+@@ -3993,6 +4053,11 @@ extern "C"
+         lightMgr.addExternalLightInstance(du.handle);
+       }
+ 
++      for (const PendingMaterialCreate& material : materialCreates) {
++        sceneMgr.getAssetReplacer()->makeMaterialWithTexturePreload(
++          *ctx, material.handle, convert::toRtMaterialFinalized(*ctx, material.data, material.textures));
++      }
++
+       // Apply any mesh creates not already flushed by remixapi_DrawInstance
+       applyPendingMeshCreatesOnCs(ctx, meshCreates);
+ 
+@@ -4006,6 +4071,10 @@ extern "C"
+         sceneMgr.registerPersistentExternalDraw(
+           persistent.first, convert::toRtDrawState(persistent.second));
+       }
++      // An instance that went over to another mesh in this hand-over has left its old one by now, or it would be dropped with it.
++      for (remixapi_MeshHandle mesh : meshDestroys) {
++        sceneMgr.destroyExternalMesh(dxvk::Rc<dxvk::DxvkContext>(ctx), mesh);
++      }
+ 
+       // Ensure persistent auto-instancing happens every frame
+       lightMgr.queueAutoInstancePersistent();
+-- 
+2.56.0.windows.1
+

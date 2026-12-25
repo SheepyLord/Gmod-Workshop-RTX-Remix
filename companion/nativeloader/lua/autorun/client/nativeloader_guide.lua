@@ -318,15 +318,24 @@ local function build_page(view, page, caps)
     end
 end
 
+-- A page needs some frames to find its heights (three, as measured): until a label knows how wide it may be it wraps at a small width of
+-- its own, and all below it lies much too far down. So the place of the section is read once a frame until it has stayed the same for
+-- three frames. The page itself does that: after a long frame the game's timers run several times within one, before anything moved.
 local function scroll_to(view, section)
     local target = section and view.sections[section]
-    timer.Simple(0.15, function()
-        if not IsValid(view.content) then return end
-        local bar = view.content:GetVBar()
-        if not IsValid(target) then bar:SetScroll(0) return end
-        local _, y = view.content:GetCanvas():GetChildPosition(target)
-        bar:AnimateTo(math.max(0, y - px(10)), 0.25, 0, 0.5)
-    end)
+    local last, same, tries = nil, 0, 0
+    -- (a page that is opened meanwhile puts its own in this place)
+    view.content.Think = function(self)
+        local bar, y = self:GetVBar(), nil
+        if IsValid(target) then
+            y = select(2, self:GetCanvas():GetChildPosition(target))
+            same = y == last and same + 1 or 0
+            last, tries = y, tries + 1
+            if same < 3 and tries < 90 then return end
+        end
+        self.Think = nil
+        if y then bar:AnimateTo(math.max(0, y - px(10)), 0.25, 0, 0.5) else bar:SetScroll(0) end
+    end
 end
 
 -- An entry of the navigation: its text wraps (translations are often longer than the English).
@@ -447,7 +456,7 @@ local function complete(command, text)
     return out
 end
 concommand.Add("nativeloader_guide", function(_, _, args) open_guide(args and args[1], args and args[2]) end, complete,
-    "Opens the RTX Remix guide; optionally a page: welcome, tab, remix_menu, characters, memory, troubleshooting")
+    "Opens the RTX Remix guide; optionally a page: welcome, try, tab, remix_menu, characters, memory, troubleshooting")
 concommand.Add("nativeloader_stability_guide", function() open_guide("memory") end, nil,
     "Opens the RTX Remix guide's Performance and memory page")
 

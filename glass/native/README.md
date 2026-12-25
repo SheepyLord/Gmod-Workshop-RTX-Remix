@@ -9,12 +9,18 @@ Jolt 5.3.0 is statically linked from [the pinned source](../../third_party/jolt/
 | `bsp.h`, `bsp.cpp` | Selective range reads, compact VBSP construction, LZMA collision lumps, world brushes, displacement triangles and static-prop metadata |
 | `world.h`, `world.cpp` | Separate Jolt world, worker pool, pieces, fixed stepping, interpolated poses, sleep/wake and budgets |
 | `fracture.h`, `fracture.cpp` | Convex XY outlines, seeded hit-centred convex clipping, centroids and extrusion for follow-up splits |
+| `grains.h`, `grains.cpp` | Loose glass that gives way (ADR 0568): dice, splinters and powder as points with a size and a turn; falling, rolling, heaps, what pushes them, and the meshes they are drawn with. No engine, Lua or physics library |
+| `sheet.h`, `sheet.cpp` | A pane of tempered glass that lets go (ADR 0568): the plates it comes down in, their seams, a corner that crumbles, and what a plate looks like |
+| `world_sheet.inl` | Part of `world.cpp`: those plates as bodies that hang by their seams and in their frame, tear, tumble and are dice in the end |
+| `bearers.cpp` | Part of `Grains`: what lies on things that stand there or move slowly (ADR 0579), kept in each thing's own frame; riding along, sliding off, falling when the thing is gone |
+| `grain_view.h`, `grain_view.cpp` | Hands both to the path tracer through its own interface ([`third_party/remix`](../../third_party/remix/README.md)), from the thread that steps them. It names itself version 0.1000.1, as every client of the package must (the renderer keeps one version for all of them, [ADR 0445](../../docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)), and hands surfaces over at that version's size |
 | `module.cpp` | Client-only `ILuaBase` binding, raw table access, numeric/type validation and exception-to-result boundary |
 | `tests/fixture.h` | Generated synthetic room, displacement and static-prop BSP; no game files |
 | `tests/test_glass.cpp` | Parser, sparse 300 MiB pakfile, static-prop offsets and LZMA, hull, boundary, lifecycle, interpolation and 4,000-piece benchmark tests |
 | `tests/test_interaction.cpp` | One-way kinematics, contact/bullet/blast/fall damage, convex area/minimum-size/capacity tests and bounded-cost benchmarks |
 | `tests/test_r9.cpp` | Irregular one-unit fracture, multi-child budgets, bounded sounds, BSP buoyancy, reverse-velocity reproductions and environment CPU costs |
 | `tests/test_r19.cpp` | R19 review: expansion charged before inflating (collision and static-prop lumps), the static-prop total across aliased entries, the leaf walk's work budget, and import cancellation when a world is destroyed |
+| `tests/test_grains.cpp` | Grains and sheets: rest and heaps, a lane behind a foot, a crate's bow wave, bullets and blasts, edges and ponds, limits, that what lies costs nothing, stairs, two floors close together, that a die at rest looks as it did, dice on crates, tables, lifts, planks that tilt and things that go, plates that fill their pane, a pane that comes down as dice; prints what a step costs |
 | `tests/import_probe.cpp` | Read-only offline map counts/timings; run `nl_glass_import_probe <map.bsp>` explicitly, never via CTest |
 | `tests/scene_replay.cpp` | Replays actual Lua capture rows from stdin into a generated sleeping nine-piece pile; checks movement/damage, prescribed mirror trajectories and the disabled control |
 | `tests/fake_lua.h`, `tests/test_binding.cpp` | Strict stack-based `ILuaBase` double executing the actual exported callbacks, including realm refusal and reused pose tables |
@@ -74,7 +80,8 @@ unready world; the manager logs once and chooses fallback.
 
 R7-C extends the world with read-only Source snapshots under [ADR 0084](../../docs/decisions/0084-glass-one-way-interaction.md).
 Source bodies enter as at most 96 kinematic mirrors, on their own collision layer; they touch
-pieces only. Their transform is controlled exclusively by snapshots. Source never receives any
+pieces only. Their transform is controlled exclusively by snapshots, from a millimetre or half a degree on: a body at rest
+trembles by less, and every follow-up would wake the glass it lies on. Source never receives any
 response, and mirror IDs cannot alias piece IDs. Active mirror bodies are excluded from piece pose
 queues/statistics. With interaction off the contact listener is detached. With it on, the listener
 ignores piece-piece damage, rejects minimum-size pieces early and records only hard contacts in a
@@ -98,7 +105,8 @@ ignores piece-piece damage, rejects minimum-size pieces early and records only h
 | `Impulse` | `(origin, radius, speed)` -> true; radial speed falloff, independent of mass |
 | `SetCollide`, `SetGravity` | `(boolean)` / `(Source units/s²)` -> true; wake pieces when changed |
 | `SetInteraction` | `(boolean)` -> true; enables contact damage/mirrors, or removes both and clears damage |
-| `SyncBodies` | `(rows, sampleDt)` -> number moving/new; each row `{key, position, angles, halfExtents, mass, optionalConvexes, velocity}`; 96 rows, 2 new shapes/snapshot, 8 convexes/512 points per shape |
+| `SyncBodies` | `(rows, sampleDt, optionalGone)` -> number moving/new; each row `{key, position, angles, halfExtents, mass, optionalConvexes, velocity, optionalKind, optionalThing, optionalLooks}`; 96 rows, 2 new shapes/snapshot, 16 convexes/512 points per shape, flat ones left out. `thing`: a number that stays with it, given where loose glass may come to rest on it; `gone`: at most 256 such numbers of things that are no longer there, from which it falls |
+| `AddLooks` | `(number, corners)` -> boolean; what one sees of a model: nine numbers a triangle, in the model's own frame, at most 6,000 triangles and 256 models. A row of `SyncBodies` whose tenth field names it bears loose glass on these surfaces and not on its convexes, which then only push while it moves |
 | `ReadRegions` | `(optionalFocus)` -> at most 32 `{minimum, maximum}` arrays around live glass, prioritizing cells closest to the viewer; no regions when empty |
 | `Ray` | `(from, to, energy, kickSpeed)` -> nearest piece id or 0; endpoints must already be Source-clipped |
 | `ReadDamage` | `()` -> false when empty, else up to 64 `{pieceId, energy, causeBits}`; drains safely between steps |
@@ -108,6 +116,12 @@ ignores piece-piece damage, rejects minimum-size pieces early and records only h
 | `ReadPoses` | `(posesById, changedIds)` -> count; writes existing rows `{x,y,z,pitch,yaw,roll,sleeping}` and changed ids `[1..count]` |
 | `IsSleeping` | `(id)` -> boolean; stale ids return nil/reason |
 | `Stats` | `(existingTable)` -> true; fills live/awake/statics/models/workers/substeps/step_ms/dropped_seconds/ready |
+| `GrainOpen` | `()` -> true, or false and why not: finds the path tracer's interface and makes the grains' material. The pictures are the glass part's, found from the module's own place |
+| `GrainAdd` | `(flat, count)` -> true; eleven numbers a grain: place, velocity, size, 0 die or 1 splinter, look 1-4, how much longer than wide, seconds until it is gone (0: it falls to the floor). At most 2,048 |
+| `GrainView` | `(eye, life, most, give)` -> true; from where they are looked at, how long and how many lie, how readily they give way (0-4) |
+| `Shed` | `(pieceId, count, apart)` -> true; splinters from a piece's edges, with its motion |
+| `Sheet` | `(outline, origin, angles, blow, more)` -> boolean; a pane of tempered glass comes down with the next steps. `outline`: x, y of each corner (convex, 3-64). `blow`, in the pane's axes: x, y, push (three), speed, 1 for a bullet, then x, y, radius of up to 16 parts that came through. `more`: thickness, drawn half thickness, tint (0 clear, green, bronze, grey, blue), dice, seed, and 1 to 2, how much larger a die is than usual (may be left out). Its plates are no pieces: no pose, no id |
+| `ReadGrains` | `()` -> whether another step is wanted, and false or rows `{kind, place, count, mass, key}` (1 a foot kicked some, 2 something ploughs through them, 3 a bullet or a blast), how many lie, and how many of those on things |
 | `Clear`, `Shutdown` | `()` -> true; remove pieces / release the whole world and worker pool (a running import is cancelled first) |
 
 Vectors/angles accept typed GMod values or raw three-number arrays. Hulls require 4-256 finite
@@ -211,3 +225,11 @@ response or global velocity clamp. `tests/test_r9.cpp` exercises these paths wit
 
 The read-only import probe accepts `<map.bsp> --water` to print parsed water bounds/surface planes
 without initializing physics, so QA can place a fixture in real water rather than guess a pool height.
+
+Grains and sheets (2026-12-24). `SetCollisionFlags` accepts 0-31: 16 asks for feet, soles that Lua sends as bodies of that category; they push grains and
+shards and crack a shard they come down on at 50 units/s or more, by weight. At most 3,072 grains move and 24,576 lie; 48 sheets of up to 300 plates, fewer
+each when many come down at once. What lies is a still mesh for each square of 16 units (thinly strewn squares share one), four while something stirs there, and costs nothing but a step every three seconds, which is told how much time passed and by which it grows old; what
+moves is one mesh a frame that knows where each corner was in the frame before. Everything but `GrainOpen` and the setters runs on the step's thread:
+a foot through 11,000 dice took 0.17 ms to work out and 0.5 ms to draw, 1.2 MB of corners a frame; a sheet of 232 plates 3.5 ms in its first step, then well
+below one (offline, 2026-12-24, busy machine). New statistics: `grains_awake`, `grains_lying`, `plates`, `grain_ms`, `grain_draw_ms`, `grain_squares`,
+`grain_refused`.

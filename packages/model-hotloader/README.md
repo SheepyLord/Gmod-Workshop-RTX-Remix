@@ -242,6 +242,28 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   `bodygroups.lua`). A character that the server stops sending keeps its instance for ten seconds, the last four of them for
   a minute, without a pose (`carrier.lua`, `instances.lua`, `native_render.lua`). The natives read the archive of the
   textures ahead, and the thread that loads a model no longer uses the frame's workers (`source/loading-thread.patch`).
+- **2026-12-24, characters that are alive** (ADR 0536, 0537): the natives give a character breath, looks, blinks, ten feelings with
+  a face measured on each model, lips, hands and a body that starts when it is struck ([source/LIFE.md](source/LIFE.md)); a changed
+  expression uploads what it moves instead of the whole character; bullet holes no longer take a character off the fast
+  path; and with a renderer that shows it a character comes out of the water wet (`source/alive-20261224.patch`). In Lua one
+  call a frame says where the camera is (`mmdhl/native_render.lua`), and the water's height is asked for whoever can get wet
+  (`mmdhl/secondary_water.lua`).
+- **2026-12-24, life and feelings** (the user's request; ADR 0531, ADR 0532): characters breathe, look, feel and speak
+  (`mmd_hotloader/lua/mmdhl/life*.lua`, [life.lua](mmd_hotloader/lua/mmdhl/life.lua.md); the motion in
+  `source/mmdhl/native/life*.cpp`). It does for this add-on's characters what Enhanced Entity Animation and Expression
+  Response (EEER, Workshop item 3667904171) does for the game's models. That add-on is the same author's: its behaviour,
+  the meaning of its settings and numbers tuned there were taken over at the author's wish, its files were not. The code here
+  is new and MIT like the rest. Plain ragdolls have muscles in the dynamic joints (`life_body.lua`, `anatomy_model.lua`),
+  their shoulders the range of real ones, and their elbows no longer fold to the side.
+
+- **2026-12-24, the ragdoll joints and the bullet holes on by default** (the user's request; ADR 0530): the joints with
+  limpness 50, real body weights and anatomical joint ranges, as the user plays with them, and shots that tear holes. A
+  game that saved the joints' old defaults moves to the new ones once (`mmd_hotloader/lua/mmdhl/anatomy.lua`,
+  `A.OLD_DEFAULTS`); the holes needed no move (`damage.lua`, none of its settings is archived).
+- **2026-12-24, who is here** (ADR 0529): `mmdhl.CharacterKind(ent)` says what a character is at the moment, and the hooks
+  `MMDHLCharacterAppeared`, `MMDHLCharacterChanged` and `MMDHLCharacterGone` say when one comes, changes and goes
+  (`carrier.lua`, `instances.lua`). The joints' tick, sweep and fingers and the holes' look at every half second run only
+  while there is somebody to run them for.
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 
@@ -262,3 +284,9 @@ to 100, 1 when left out).
 The bones below a posed bone follow its pose and scale, up to the next bone the carrier drives: a pose holds the
 physics bones below it, and a posed physics bone the ones above it too, out of the hair and clothing physics. Poses on
 the bones the carrier drives do nothing: pose those with the carrier's own bones.
+
+### Alive 5
+
+The [native interface](source/LIFE.md) describes how Face Poser captures a visible expression. [The life layer](mmd_hotloader/lua/mmdhl/life.lua.md)
+also coordinates the hands, head and breathing with the ragdoll joints. The active controller's [server code](mmd_hotloader/lua/mmdhl/sv_active.lua.md)
+loads only on the host. See [the source history](source/Source.md) for the native patch order.

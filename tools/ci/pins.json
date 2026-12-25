@@ -143,10 +143,11 @@
       "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch",
-      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-camera-medium.patch"
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-camera-medium.patch",
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-alive.patch"
     ],
     "rtxwater_tree": {
-      "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
+      "source/rtx_water": "adb578f45cf597f9964fca5930f98d06632b6773"
     }
   },
   "rtxdebug": {
@@ -317,8 +318,8 @@
       ]
     },
     "packaged": {
-      "sha256": "b6182648f061be4b508f01976f3350fae371034053fe91482e53e4bc2a163d7e",
-      "built_from": "8b07f296f73177d2b6b786bbad14820b638a8e6f5700703ab5067889297bda9e"
+      "sha256": "fea09c5c74d2a430651d62b171ae366125779ccbb23616a3b00c9d43a0fc3393",
+      "built_from": "0a6b8f211d2f48266ebd72b867bfdf46f2dd37cb5a0c5488b2a0fcfc1e52aa72"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },
@@ -397,24 +398,26 @@
         "glass/native",
         "third_party/gmod",
         "third_party/jolt",
-        "third_party/lzma"
+        "third_party/lzma",
+        "third_party/remix"
       ],
       "not_sources": [
         "glass/native/tests"
       ],
       "packaged": {
-        "sha256": "63ce9163d57f3bd99e6deb4208e11a8d0d342992792670c70d6e330df9f9ef24",
+        "sha256": "7485b3d2a8aedf3dad2cc5868f980352ce57389671e8e1f3c711f094fe296403",
         "sources": {
           "CMakeLists.txt": "a91c5e1196826839ec2de619d99952a7e92bf93c3f713e183dc174d3a4e5f5fa",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "glass/native": "b6376f374c87f4b201c063c90b4c31ff3a553f1504c73383d72c0e7540dec423",
+          "glass/native": "2b7f3aee7dfd783a400a84d6f5d8a9970b08d0437e40dcab25c6d5d105e68ef8",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/jolt": "15e57329817888b6ded9b3b8d096550e5048e9eeef259c6c20689e9118ee861d",
-          "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
+          "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693",
+          "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "b690d399a9cdec0d06a1969659b2da79d839350d (with uncommitted changes)",
+        "commit": "54bd2afa9462ba9b004a7dd3cc61819e0ccb1586 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "kept: a build of these sources is the same image"
+        "how": "imported: built from these sources"
       }
     },
     {

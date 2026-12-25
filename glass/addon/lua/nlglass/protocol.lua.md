@@ -1,13 +1,11 @@
 # protocol.lua
 
-Snapshots now include bounded live pane cells and their complete subdivision groups, stable IDs,
-pending weak energy and the ID counter. Shared vertices are encoded once at 1/1024 precision.
-This topology is needed to resume local refinement/coarsening exactly after join/resync; restoring
-it does no fracture replay. Ordinary hit payloads remain compact. No live debris/pose stream is sent.
-The 501-cell generated probe's snapshot is 16,721 bytes, below GMod's message limit.
+What a pane and a hit look like on the wire, in both realms.
 
-The bounded glass snapshot and quantized impact wire format.
+- `WriteRecord` / `ReadRecord`: a pane's definition (outline, thickness, strength, kind, shard size), frame, damage, up to
+  eight impacts, its cells and the groups they came from, with shared corners. About 10 KiB when a pane is full of cracks.
+- `WriteImpact` / `ReadImpact`: place, direction, energy, seed, kind, speed (0 to 1,023) and up to eight discs of what came
+  through (x, y, radius). 24 bytes, up to 80.
 
-The bootstrap includes this module in both realms. WriteRecord/WriteImpact append to a started net message; ReadRecord/ReadImpact consume the matching fields. Records contain definitions and at most eight impacts, not per-piece meshes. A trusted server is the only state writer. Coordinates and directions use a 1/1024 grid.
-
-This is a runtime Lua module, not a process: it has no exit code. Engine/load errors propagate to the caller. See the glass README for the full setting and frame contract.
+Coordinates are 1/1024 of a unit, so that server and clients cut the same glass. Counts are bounded by their bits. Only the
+server writes records. No pose of a broken piece is ever sent.

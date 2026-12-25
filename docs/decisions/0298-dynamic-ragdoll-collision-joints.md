@@ -5,6 +5,8 @@
   [ADR 0296](0296-realistic-ragdoll-settings-and-rest.md) and replaces their experimental status, 0296's limpness
   default (50 %) and rest count (two windows), and 0295's relaxed finger angles. The switch stays off by default; the
   changelog now names the feature.
+- Amended by: [ADR 0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default, with
+  limpness 50 and real body weights; what the ragdoll editor set outlives the weights (2026-12-24).
 - Package only: the Model Hotloader's Lua (`anatomy_model.lua`, `anatomy.lua`, `anatomy_ui.lua`, `ui.lua`,
   `physics_editor_ui.lua`, the autorun) and its seven catalogs.
 - Report: [realistic-ragdoll-report.md](../handover/realistic-ragdoll-report.md), "Round three".

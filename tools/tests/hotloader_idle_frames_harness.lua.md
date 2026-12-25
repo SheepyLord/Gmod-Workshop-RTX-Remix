@@ -46,6 +46,12 @@ distinguish resolving two methods per pose from reading all 216 live values.
 then with one. `server_carriers` exercises server attachments, same-tick queries, a corpse taking over,
 a network change announced before the new value is set, a missed notification and explicit invalidation.
 
+`server_who`, `server_who_handover`, `server_who_listeners`, `server_who_removed` and `server_who_unannounced` run the character hooks of
+`carrier.lua` (ADR 0529) in the server realm. The stubbed
+`SetNW2...` run the change hook before the value changes, zero timers wait for the scenario, and corpses and active bodies
+are bound with the values and in the order `actors.lua` and `active.lua` set them. `beginRemoval` tells of a removal and
+leaves the entity valid, as the game does until its tick ends.
+
 `pose_diagnostics` counts the short error checks and diagnostic reports requested by the presentation
 loop. It exercises healthy, failed and unavailable probes, plus a genuine presentation error.
 

@@ -4,12 +4,14 @@ Tests the in-game RTX Remix guide ([`nativeloader_guide.lua`](../../companion/na
 and its pages, [`guide_pages.lua`](../../companion/nativeloader/lua/nativeloader/guide_pages.lua.md))
 under LuaJIT with [`companion_guide_harness.lua`](companion_guide_harness.lua.md), and its pictures.
 
-- **Pages:** the six pages in their order, each with an `icon16/` icon; known item kinds and loader
+- **Pages:** the seven pages in their order, each with an `icon16/` icon; known item kinds and loader
   conditions; section ids unique within a page; every link to an existing page and section; buttons
   that run plain console commands.
 - **Every page opens:** every page and every section, in English and the six languages, for an older
   loader (`legacy`), a 0.11.0 one (`r6`) and a 0.13.0 one (`r13`); in English everything shown is in
   the catalog template. The memory page shows more advice the newer the loader.
+- **A section opens at its place:** the page is scrolled once, to where the section lies when the page has
+  found its heights, however long that takes; only for the page opened last.
 - **Its size:**
   - A taller screen (2160 or 1440 lines) or a larger `DermaDefault` gives the guide that scale, its
     pictures by whole steps.

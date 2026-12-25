@@ -1,0 +1,6 @@
+{
+	"title": "RTX package: sounds",
+	"type": "effects",
+	"tags": ["realism"],
+	"ignore": ["*.md"]
+}

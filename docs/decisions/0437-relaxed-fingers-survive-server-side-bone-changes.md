@@ -3,6 +3,8 @@
 - **Status** Accepted 2026-12-20 (package only), the user's report of 2026-12-20: "the relaxed finger function does
   not work on ragdoll. The fingers are not moved or in a relaxed state at all. Ragdoll still just have flat palm and
   fingers."
+- **Amended by** [0529](0529-who-is-here-and-nothing-runs-without-somebody.md): the fingers of a hand at rest are all
+  read every 0.1 to 0.19 s, one of them in every frame (2026-12-24).
 - **Scope** The Model Hotloader's `anatomy.lua` (the client's relaxed fingers), a test.
 - **Related** [ADR 0295](0295-realistic-ragdoll-joints.md), [ADR 0298](0298-dynamic-ragdoll-collision-joints.md)
   (the relaxed fingers), [ADR 0436](0436-experimental-finger-settings-on-a-hidden-tab.md) (the same request).

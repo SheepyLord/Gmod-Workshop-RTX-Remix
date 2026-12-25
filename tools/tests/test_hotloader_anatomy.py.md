@@ -14,6 +14,9 @@ python tools\tests\test_hotloader_anatomy.py
 - **Skips** every test when LuaJIT is not installed.
 - **Exit codes:** unittest's (0 when every test passes).
 
+The `upper_arm` scenario also loads `active_model.lua` and `life_body.lua` to check that passive and
+active carrier limits agree and joint targets respect the shared elevation range.
+
 The tests: Source's angle convention both ways; swing and twist; the character's frame and palms; the angles of known
 poses on both sides of the body; one-joint moments that rise only at the ends of a range; Riener & Edrich's published
 moments at known postures and the hamstring and gastrocnemius couplings; internal, finite impulses; a spread leg pulled
@@ -21,7 +24,8 @@ back into its range that comes to rest; a thigh folded past its swing end pushed
 sharing a hip's reaction with the torso); no push on a hand turned about its own long axis, and the light joints'
 anatomical ranges within their soft ends (ADR 0301); no work done by the joints round closed loops of the leg, and a pelvis several joints share not corrected once by each
 (ADR 0304); the fingers' bind pose and flexion towards the palm, their rest, tenodesis and
-limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
+limits, their sag under gravity and their give against a surface; thumbs that bend the way their pad faces on any model, and
+relaxed fingers that come to rest clear of their limits (ADR 0585); the server's switch (nothing hooked or pushed while
 off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
 Finger Poser posed left alone, a ragdoll whose fingers the physical fingers' natives simulate left to them); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
 a turning or held one never put to sleep; a held one needs the full count of still windows after it is let go); round two
@@ -49,6 +53,12 @@ to rest under one that still moves is not put to sleep alone and keeps its joint
 put to sleep in the same tick; an awake prop keeps a ragdoll awake until the prop sleeps; the world, frozen bodies and
 sleeping ones do not; a ragdoll a player holds keeps the one under it awake until it is let go and still. It fails on
 the module before that decision (the lower ragdoll put to sleep alone).
+
+The defaults (ADR 0530): `defaults_migration` starts games that have saved nothing, what version 2 saved, what a slider
+saved, a choice of the host's own, values of games older than version 2 and choices made after the move, and checks each
+setting, whether the joints run, whether the clients are told and that a client moves nothing. Nothing runs without
+somebody to run it for (ADR 0529): `nobody_here`; what begins does so from a zero timer: `taken_inside_a_tick`. An arm that overlaps the chest is not thrown out when a ragdoll is let go of: `calm_release`. What the ragdoll editor set
+outlives the real body weights: `weights_edited`. What the fingers of a ragdoll at rest cost: `fingers_at_rest`.
 
 Relaxed fingers and another add-on's server-side bone changes ([ADR 0437](../../docs/decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)):
 `fingers_wiped` puts every finger back to the server's zero, as Garry's Mod does when the server changes any bone of a

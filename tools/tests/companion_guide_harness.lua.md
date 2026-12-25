@@ -18,6 +18,10 @@ from memory, and file, setting and console writes that fail the run.
   pictures that are shipped. Then `nativeloader_stability_guide` must open `memory`, a plain
   `nativeloader_guide` `welcome`, and an unknown page the first page. Prints `SHOWN <page> <texts>
   <pictures>` per page and `PASS render <language> <generation> <pages>`.
+- `scroll`: the place of a section changes over the first frames, and timers run several times within one
+  frame, as in the game after a long one. The guide must scroll once, to the place at rest; stop looking
+  when nothing comes to rest; and, when another page is opened meanwhile, move only for that one. Prints
+  `PASS scroll`.
 - `scale`: `draw.GetFontHeight` reports a `DermaDefault` 31/14 times as tall as the guide's probe,
   as a GUI scaler does. The guide must take that scale, pictures at 2 and a body font of 33. Then
   `nativeloader_guide_scale 1` must give 1 and the plain sizes, and so must a plain `DermaDefault` with

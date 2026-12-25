@@ -12,6 +12,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools'))
 import package_fixes  # noqa: E402
+import package_sounds  # noqa: E402
 
 START = '**Or remove it by hand**'
 END = 'To play one session without RTX'
@@ -89,6 +90,8 @@ def package_files() -> set[str]:
             found |= fixes_part(part['args'])
         elif build == 'package_content':
             found |= content_part(part['args'])
+        elif build == 'package_sounds':
+            found.add('garrysmod/addons/' + package_sounds.INSIDE.split('/')[0])
         elif build is None:
             found |= READY[part['name']]  # a new ready-made part needs its line in READY
         elif build not in NO_ROOT_FILES:
@@ -119,7 +122,8 @@ class RemovalList(unittest.TestCase):
 
     def test_the_package_side_is_read_right(self):
         """One known name of each kind, so an empty or half-read list cannot pass."""
-        for path in ('garrysmod/addons/nativeloader', 'garrysmod/addons/nlglass', 'garrysmod/addons/remixbinary',
+        for path in ('garrysmod/addons/nativeloader', 'garrysmod/addons/nlglass', 'garrysmod/addons/nlsounds',
+                     'garrysmod/addons/remixbinary',
                      'garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll', 'garrysmod/lua/bin/openvr_api.dll',
                      'garrysmod/data/remix_map_configs', 'rtx-remix/mods/nativeloader_ui',
                      'rtx-remix/mods/!hl2_pbr_rtx_shipped_2k'):

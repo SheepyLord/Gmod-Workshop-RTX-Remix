@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:09:37 -0700
+Subject: [PATCH] Ground that is laid as decals stays dry at a shore
+
+Some maps, as the remaster of gm_construct, lay their whole ground over an older one that way. How the wet edge looks there is not good enough yet.
+---
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index 4f23b3d30..35dfd064f 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -1705,9 +1705,9 @@ void resolveVertexUnordered<
+       const OpaqueSurfaceMaterial opaqueSurfaceMaterial = opaqueSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
+ 
+       // Only decals use POM. Other hits only feed the approximations, as in resolveVertexUnorderedParticles.
+-      // NV-DXVK (GMod): and decals get wet at a shore as what they lie on. Some maps lay their whole ground over an older one that way.
++      // NV-DXVK (GMod): and nothing here gets wet. A shore on ground that is laid as decals over an older one stays dry.
+       const OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteraction =
+-        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, isDecal, false, isDecal);
++        opaqueSurfaceMaterialInteractionCreate(opaqueSurfaceMaterial, surface, surfaceInteraction, rayInteraction, isDecal, false, false);
+ 
+       if (ENABLE_DECALS && isDecal)
+       {
+-- 
+2.56.0.windows.1
+

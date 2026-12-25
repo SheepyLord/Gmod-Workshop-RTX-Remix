@@ -78,7 +78,7 @@ struct Options {
     float through = 8.f;       // how far behind the first drawn surface the first tearable one may lie (a bare arm in
                                // front of a shirt tears the shirt; a shot into a face leaves the back of the head alone)
     float length = 4096.f;     // the shot's length
-    unsigned maskSize = 512;   // 512 or 1024
+    unsigned maskSize = 512;   // 512, 1024 or 2048 texels a side; a new mask is smaller where there is no room for it (InstanceDamage::apply)
     bool firstPartOnly = false; // only the part the cut starts in: no inner layers
     Tearable tearable = Tearable::Clothing;
     std::vector<unsigned> parts; // Tearable::Listed
@@ -142,7 +142,8 @@ private:
 struct MaskImage {
     unsigned size = 0;
     std::vector<uint8_t> pixels;
-    std::vector<uint8_t> covered;
+    std::vector<uint8_t> covered;   // in cells of coverStep texels a side, at most 512 cells: finer masks need no finer answer
+    unsigned coverStep() const { return std::max(1u, size / 512u); }
     void reset(unsigned size);
 };
 struct Rect { unsigned x0 = 0, y0 = 0, x1 = 0, y1 = 0; bool empty() const { return x1 <= x0 || y1 <= y0; } };
@@ -188,7 +189,7 @@ void paint(const Surface&, const ChunkIndex&, const BoneMap&, const Ray&, const 
 void cover(MaskImage&, const Surface&, unsigned part);
 // How many of a mask's texels to a side one of its image's may stand for, 1 to 8: a belt buckle that fills its texture, or
 // cloth that repeats it a hundred times, has far finer texels than a hole's edge needs, and a hole there would ask for
-// millions of them. A cell stays within Fine units (half of it at 1024) on all but a twentieth of the part's surface.
+// millions of them. A cell stays within Fine units (half of it at 1024, a quarter at 2048) on all but a twentieth of the part's surface.
 unsigned grainOf(const Surface&, unsigned part, unsigned size);
 constexpr float Fine = .03f;
 
@@ -343,6 +344,7 @@ struct InstanceView {
     std::vector<uint8_t> moved;          // per part: the hair and clothing physics moves most of it
     std::vector<uint8_t> clothing;       // per part: whether the default rule lets it tear
     std::shared_ptr<const Snapshot> snapshot;
+    std::shared_ptr<const std::vector<DrawVertex>> vertices;   // Instance::readVertices, what surface.vertices names
     std::shared_ptr<const Model> model;
     std::shared_ptr<const RemixCutout> cut;
     std::shared_ptr<const Posing> posing;   // null: shots only on the pose drawn now

@@ -88,8 +88,14 @@ cvars.AddChangeCallback('mmdhl_secondary_buoyancy',function(_,_,value)
 end,'MMDHL.Buoyancy')
 hook.Add('InitPostEntity','MMDHL.PhysicsSettings',changed)
 changed()
+-- How long somebody who was just spawned waits for its model to be seen (seen.lua): the server's, so it is there for the one who hosts the game.
+local function spawnWait()
+ local c=GetConVar('mmdhl_spawn_wait')
+ return c and (game.SinglePlayer() or IsValid(LocalPlayer()) and LocalPlayer():IsListenServerHost()) and c or nil
+end
 function mmdhl.RestorePhysicsDefaults()
  for name,value in pairs(mmdhl.PhysicsSettingDefaults) do local c=GetConVar(name) if c then c:SetString(value) end end
+ local wait=spawnWait() if wait then RunConsoleCommand('mmdhl_spawn_wait',wait:GetDefault()) end
  changed()
 end
 
@@ -140,16 +146,33 @@ function mmdhl.SettingsTab(parent,s,fonts,styleChoices)
  local function row(kind,height)
   local p=container:Add(kind) p:Dock(TOP) p:SetTall(s(height)) p:DockMargin(s(8),0,s(16),s(6)) return p
  end
+ -- (At any scale: Derma's own box is 15 pixels, and its row as tall as the default font, which cuts a larger one in half.)
+ local function checkbox(p,height)
+  p.Label:SetFont(fonts.Body)
+  p.PerformLayout=function(self,_,h)
+   local k=math.max(15,s(15)) self.Button:SetSize(k,k) self.Button:SetPos(0,math.floor((h-k)/2))
+   self.Label:SizeToContents() self.Label:SetPos(k+s(9),math.floor((h-self.Label:GetTall())/2))
+  end
+  p:SetTall(s(height)) return p
+ end
+ local function numbers(p)
+  p.Label:SetFont(fonts.Body) p.Label:SetWide(s(305))
+  if IsValid(p.TextArea) then p.TextArea:SetFont(fonts.Small) p.TextArea:SetWide(s(45)) end
+  return p
+ end
+ -- (A text is as tall as it needs: nothing of a longer language is cut.)
  function ui.text(value,title)
-  local p=row('DLabel',title and 34 or 42) p:SetText(value) p:SetFont(title and fonts.Title or fonts.Small) p:SetTextColor(title and ink or muted) p:SetWrap(true) return p
+  local p=row('DLabel',title and 34 or 42) p:SetText(value) p:SetFont(title and fonts.Title or fonts.Small) p:SetTextColor(title and ink or muted) p:SetWrap(true)
+  if not title then p:SetAutoStretchVertical(true) end
+  return p
  end
  function ui.status() local p=ui.text('',false) p:SetTall(s(32)) return p end
  function ui.check(cvar,value,hint)
-  local p=row('DCheckBoxLabel',28) p:SetText(value) p:SetConVar(cvar) p:SetTextColor(ink) p.Label:SetFont(fonts.Body) p:SetTooltip(hint or '') return p
+  local p=row('DCheckBoxLabel',28) p:SetText(value) p:SetConVar(cvar) p:SetTextColor(ink) p:SetTooltip(hint or '') return checkbox(p,24)
  end
  function ui.number(value,min,max,decimals,hint)
   local p=row('DNumSlider',38) p:SetText(value) p:SetMinMax(min,max) p:SetDecimals(decimals) p:SetDark(true)
-  p.Label:SetFont(fonts.Body) p.Label:SetWide(s(305)) p:SetTooltip(hint or '') return p
+  p:SetTooltip(hint or '') return numbers(p)
  end
  function ui.slider(cvar,value,min,max,decimals,hint)
   local p=ui.number(value,min,max,decimals,hint) p:SetConVar(cvar) p:SetDefaultValue(tonumber(mmdhl.PhysicsSettingDefaults[cvar])) return p
@@ -164,19 +187,19 @@ function mmdhl.SettingsTab(parent,s,fonts,styleChoices)
   ui.text(title,false):SetTall(s(26))
   local last
   for _,target in ipairs(mmdhl.CollisionTargets) do
-   local p=row('DCheckBoxLabel',24) p:SetText(target.name) p:SetTextColor(ink) p.Label:SetFont(fonts.Body) p:SetTooltip(target.tooltip) p:DockMargin(s(26),0,s(16),s(4))
+   local p=row('DCheckBoxLabel',24) p:SetText(target.name) p:SetTextColor(ink) checkbox(p,22) p:SetTooltip(target.tooltip) p:DockMargin(s(26),0,s(16),s(4))
    mmdhl.BindCollisionCheckbox(p,target.flag) last=p
   end
   last:DockMargin(s(26),0,s(16),s(14)) -- sets the group apart from "Spawn frozen"
  end
  function ui.accuracy(hint)
   local p=row('DNumSlider',38) p:SetDark(true)
-  p.Label:SetFont(fonts.Body) p.Label:SetWide(s(305))
-  p:SetTooltip(hint) mmdhl.BindAccuracySlider(p) return p
+  p:SetTooltip(hint) mmdhl.BindAccuracySlider(p) return numbers(p)
  end
  function ui.advanced(title)
   container=scroll
   local category=row('DCollapsibleCategory',28) category:SetLabel(title) category:SetExpanded(false)
+  if IsValid(category.Header) then category.Header:SetFont(fonts.Body) category:SetHeaderHeight(s(24)) end
   local content=vgui.Create('DPanel',category) content:SetPaintBackground(false)
   content.PerformLayout=function(p) p:SizeToChildren(false,true) end
   category:SetContents(content) container=content
@@ -249,6 +272,10 @@ local function physicsRows(ui)
  if ui.form then ui.text(L'ui.toolmenu.backend_help') end
  ui.collision(ui.form and L'ui.toolmenu.secondary_collision' or L'physics.collision.label')
  ui.check('mmdhl_spawn_frozen',ui.form and L'ui.toolmenu.spawn_frozen' or L'physics.spawn_frozen.label',L'physics.spawn_frozen.tooltip')
+ local wait=spawnWait()
+ if wait then
+  local p=ui.number(L'physics.spawn_wait.label',0,10,1,L'physics.spawn_wait.tooltip') p:SetConVar('mmdhl_spawn_wait') p:SetDefaultValue(tonumber(wait:GetDefault()) or 4)
+ end
  ui.accuracy(L'physics.accuracy.tooltip')
  ui.text(L'physics.accuracy.help')
  -- Gravity follows sv_gravity from the baseline that counts as 9.81 m/s2, unless fixed.

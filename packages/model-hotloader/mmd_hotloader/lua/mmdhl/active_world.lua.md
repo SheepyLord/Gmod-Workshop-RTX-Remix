@@ -4,7 +4,7 @@
 
 The world a body of the Dynamic Active Ragdoll is in
 ([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
-experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and
+on by default since ADR 0578. The server's alone: [active.lua](active.lua.md) includes it past its client part and
 calls it, and nothing here runs by itself (no hook, no timer). It is never sent to a client.
 
 The engine moves each body in a world of its own, which this file reads from the game:
@@ -22,6 +22,14 @@ The engine moves each body in a world of its own, which this file reads from the
   height of its own: with walls on it takes its neighbours' (`M.FillGround`, three cells deep), with the setting
   `mmdhl_active_ragdoll_walls` at 0 it is the wall itself, as it was in the second round. `W.GroundUnder` also
   returns the thing that is the ground there.
+  All of it at once is 625 traces in one tick (2.2 ms in the PoC). That is for a body that has no ground, is within two
+  cells of its edge or at another height (`W.NeedsNow`). Ground that only grew old, or whose edge comes near, is taken
+  `W.ROWS` (5) rows a tick into a table of its own (`W.SampleSome`, `st.sampling`) and given to the module when it is
+  whole; the two tables change places, so nothing is made anew. When what a body lay on breaks, all of it is taken again
+  at once (`patch.broke`); the old one stays until then, since a body without ground counts as fallen. A body the engine leaves out of its steps
+  (`st.muscle`: carried, lying, dying) needs none; it gets fresh ground where it is before the engine's next step
+  (`U.End` in [active_muscles.lua](active_muscles.lua.md)). On the stage 39 to 46 % fewer traces for a carried or a lying
+  body.
 - **Walls** (`W.Tiles`): 48 sweeps of a small box (`util.TraceHull`, 6 units wide, as high as its band) out from the
   upright through the hips, in 16 directions at three heights that leave no gap from over a step (19 units) to over
   the head; each surface met becomes a box of the module's `Boxes` (`M.WallTiles`). A box, not a line: a post or a

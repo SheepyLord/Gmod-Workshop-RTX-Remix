@@ -364,6 +364,18 @@ function A.Setup(rig,mass,own,com)
   local j=plan.jointOf[c] local e=j and j.byId.flex
   if e and heel>0 then e.offset=-heel end
  end
+ -- Upper-arm elevation uses the chest as a reference, independently of how much each collarbone turns.
+ -- Cache the rig directions here. The step only rotates them by the current body orientations.
+ local chest=qn[2] local U=frame.U
+ plan.up={qrot(-chest[1],-chest[2],-chest[3],chest[4],U[1],U[2],U[3])}
+ plan.reach={}
+ for _,i in ipairs({5,9}) do
+  local a,b,r=p0[i],p0[i+1],q0[i]
+  local x,y,z,len=norm(b[1]-a[1],b[2]-a[2],b[3]-a[3])
+  if len>1e-3 and not A.CustomShoulder(rig.physicsOverrides,i) then
+   plan.reach[i]={qrot(-r[1],-r[2],-r[3],r[4],x,y,z)}
+  end
+ end
  return plan
 end
 
@@ -563,6 +575,50 @@ function A.Moments(plan,opts)
  return plan
 end
 
+-- A spring between the upper arm and the chest. The ordinary shoulder moments use the clavicle as parent.
+-- A raised clavicle, flexion and abduction together can leave the elbow beside the ear even when all three
+-- joints are in range. Read the true swing from hanging, using the shoulder-to-elbow direction and chest up.
+-- This works on earlier cached carriers too. Below the onset the spring adds no torque or damping.
+A.ARM_ONSET,A.ARM_RETURN=95,2.5
+local raised=-cos(A.ARM_ONSET*RAD)
+local function lowerArm(plan,i,ux,uy,uz,q,w,frozen,dt,tone,damping,out)
+ local along=plan.reach[i]
+ if not along or frozen and frozen[i] then return end
+ local b=q[i]
+ local x,y,z=qrot(b[1],b[2],b[3],b[4],along[1],along[2],along[3])
+ local high=dot(x,y,z,ux,uy,uz)
+ if high<=raised then return end
+ -- The gradient of decreasing elevation. Exactly overhead the axis is ambiguous. Fold out to that arm's side.
+ local ax,ay,az,length=norm(cross(ux,uy,uz,x,y,z))
+ if length<1e-5 then
+  local c,r=q[2],plan.qn[2] local side=A.SIDE[i] local F=plan.frame.F
+  local cx,cy,cz,cw=qmul(c[1],c[2],c[3],c[4],-r[1],-r[2],-r[3],r[4])
+  ax,ay,az=qrot(cx,cy,cz,cw,-side*F[1],-side*F[2],-side*F[3])
+ end
+ -- Smooth at the onset, 9 Nm ten degrees beyond it, saturating at 90 Nm. Use the same implicit step and
+ -- speed cap as the joints. Apply a pure internal couple. This never sets a position or wakes a sleeping body.
+ local excess=90+atan2(high,length)*DEG-A.ARM_ONSET
+ local u=excess*excess local den=900+u
+ local moment=90*u/den*tone local slope=162000*excess/(den*den)*tone*DEG
+ local fixed=frozen and frozen[2]
+ local ic=plan.own[i] local ip=plan.own[2] local inertia=fixed and ic or ic*ip/(ic+ip)
+ local wa,wb=w[2],w[i]
+ local speed=dot(wb[1]-wa[1],wb[2]-wa[2],wb[3]-wa[3],ax,ay,az)
+ -- As the moment saturates its slope falls, so critical damping alone can throw a raised arm past the ribs.
+ -- Keep resistance proportional to the load too, with a return speed in radians per second.
+ local returnDrag=moment/A.ARM_RETURN
+ local drag=sqrt(4*A.DAMPING_RATIO*A.DAMPING_RATIO*slope*inertia+returnDrag*returnDrag)*damping
+ local after=(speed+dt*moment/inertia)/(1+dt*(drag+dt*slope)/inertia)
+ local change=min(max(after-speed,-A.MAX_SPEED_CHANGE),A.MAX_SPEED_CHANGE)
+ local impulse=inertia*change*A.RELAX
+ local o=out[i] o[1],o[2],o[3]=o[1]+ax*impulse,o[2]+ay*impulse,o[3]+az*impulse
+ if not fixed then
+  local p=out[2] p[1],p[2],p[3]=p[1]-ax*impulse,p[2]-ay*impulse,p[3]-az*impulse
+  -- The other arm reads the speed that this one leaves in the chest.
+  local d=impulse/ip wa[1],wa[2],wa[3]=wa[1]-ax*d,wa[2]-ay*d,wa[3]-az*d
+ end
+end
+
 -- One tick's angular impulses (N m s, world) on the bodies. q[i]={x,y,z,w} world orientations, w[i]={x,y,z} world
 -- angular velocities (rad/s), frozen[i] true for a body that does not move, dt seconds, scale the moment scale
 -- (size, mass and gravity). out[i]={x,y,z} receives the sums. opts (nil: as measured): limpness and coupling (see
@@ -574,8 +630,10 @@ end
 -- the lumbar spine's corrections landed on the light pelvis together, more than twice what it needed, and it shook at
 -- the speed cap (hundreds of degrees a second) and slid the ragdoll over the floor.
 local working={} for i=0,17 do working[i]={0,0,0} end
-function A.Step(plan,q,w,frozen,dt,scale,out,opts)
+-- muscles (nil: none): what a character that is awake wants of her joints (life_body.lua), added to the passive moments.
+function A.Step(plan,q,w,frozen,dt,scale,out,opts,muscles)
  A.Angles(plan,q) A.Moments(plan,opts)
+ if muscles then mmdhl.life.body.Moments(plan,muscles) end
  local stiffness=opts and opts.stiffness or 1
  local dampingScale=opts and opts.damping or 1
  out=out or {} for i=0,17 do local o=out[i] if o then o[1],o[2],o[3]=0,0,0 else out[i]={0,0,0} end end
@@ -626,6 +684,13 @@ function A.Step(plan,q,w,frozen,dt,scale,out,opts)
    end
   end
  end
+ local tone=scale*stiffness*(opts and opts.arms or 1)
+ if tone>0 then
+  local c,u=q[2],plan.up
+  local ux,uy,uz=qrot(c[1],c[2],c[3],c[4],u[1],u[2],u[3])
+  lowerArm(plan,5,ux,uy,uz,q,w,frozen,dt,tone,dampingScale,out)
+  lowerArm(plan,9,ux,uy,uz,q,w,frozen,dt,tone,dampingScale,out)
+ end
  -- No body is spun faster than A.MAX_BODY_SPIN rad/s by one tick's impulses (about its own centre): every impulse of
  -- the tick is scaled by the same factor, so each joint's pair still adds up to nothing (ADR 0304; scaling one body's
  -- sum alone gave the ragdoll a turn of its own).
@@ -660,7 +725,14 @@ end
 A.FINGER_DATA={}
 A.FINGER_DAMPING_RATIO=.7
 A.DISTAL_SHARE={.8,.75,.75,.75,.75} -- the last phalanx's length per the one before (no bone marks its tip)
-A.THUMB_TOWARDS={palm=.6,ulnar=.8} -- the thumb flexes towards the palm and across it
+-- Where a segment goes as its joint flexes, in the hand's own frame (A.Palm): {towards the palm, towards the thumb's
+-- side, along the hand}. The fingers close on the palm. The thumb's base comes before the palm and across it; its two
+-- other joints bend across the hand, towards the index finger, for that is where its pad faces: of 881 thumbs of
+-- imported characters whose last phalanx is clearly wider than thick, half faced within 9 degrees of this and nineteen
+-- of twenty within 27 (they were bent 38 degrees beside it, towards the palm). Every layer that moves fingers takes its
+-- axes from here (A.SetupHand) or has the same numbers (the natives: life_anatomy.cpp, hands/hand_model.cpp).
+A.FINGER_TOWARDS={1,0,0}
+A.THUMB_TOWARDS={{.6,-.8,0},{.05,-.98,.18},{.05,-.98,.18}}
 
 local function fingerBones(side,f)
  local s=side>0 and 'L_' or 'R_' local base='ValveBiped.Bip01_'..s..'Finger'..f
@@ -669,7 +741,8 @@ end
 A.FingerBones=fingerBones
 
 -- A hand's finger chains from the rig: for each bone its bind transform relative to its parent bone (hand for the
--- first), its flexion axis in its own frame, its bind flexion, length (m) and mass (kg). nil when a bone is missing.
+-- first), its flexion axis in its own frame, its bind flexion, its segment (reach, m, in its own frame), length (m) and
+-- mass (kg). nil when a bone is missing.
 function A.SetupHand(rig,side,stature)
  local s=side>0 and 'L_' or 'R_'
  local hk,hand=boneByName(rig,'ValveBiped.Bip01_'..s..'Hand') if not hand then return nil,'no hand' end
@@ -683,37 +756,48 @@ function A.SetupHand(rig,side,stature)
   local qs,ps={},{}
   for k=1,3 do local _,b=boneByName(rig,names[k]) if not b then ok=false break end qs[k],ps[k]=bind(b) end
   if ok then
-   -- Where each segment points at bind, and how long it is.
+   -- Where each segment points at bind, and how long it is. The last one runs on from the one before it: no bone marks
+   -- its tip, and its own bone's axes say nothing of it, for the importer keeps the reference skeleton's there. (Read as
+   -- the phalanx, they turned a relaxed thumb's tip back in every character, half of them by more than 26 degrees, and
+   -- held the fingers' end joints 20 to 40 too straight.)
    local dir,len={},{}
    for k=1,3 do
     local x,y,z,l
     if k<3 then x,y,z,l=norm(ps[k+1][1]-ps[k][1],ps[k+1][2]-ps[k][2],ps[k+1][3]-ps[k][3])
-    else local q=qs[3] x,y,z=qrot(q[1],q[2],q[3],q[4],1,0,0) l=len[2]*A.DISTAL_SHARE[f+1] end
+    else x,y,z,l=dir[2][1],dir[2][2],dir[2][3],len[2]*A.DISTAL_SHARE[f+1] end
     if l<1e-6 then ok=false break end
     dir[k]={x,y,z} len[k]=l
    end
    if ok then
-    -- Flexion moves each segment towards the palm (the thumb towards the palm and across it).
-    local tx,ty,tz=palmN[1],palmN[2],palmN[3]
-    if f==0 then tx,ty,tz=norm(palmN[1]*A.THUMB_TOWARDS.palm-radial[1]*A.THUMB_TOWARDS.ulnar,palmN[2]*A.THUMB_TOWARDS.palm-radial[2]*A.THUMB_TOWARDS.ulnar,palmN[3]*A.THUMB_TOWARDS.palm-radial[3]*A.THUMB_TOWARDS.ulnar) end
     local prev={norm(ps[1][1]-hp[1],ps[1][2]-hp[2],ps[1][3]-hp[3])}
     local data=A.FINGER_DATA[f+1] or {}
     for k=1,3 do
      local d=dir[k]
+     -- Flexion moves the segment there (A.FINGER_TOWARDS, A.THUMB_TOWARDS).
+     local t=f==0 and A.THUMB_TOWARDS[k] or A.FINGER_TOWARDS
+     local tx,ty,tz=palmN[1]*t[1]+radial[1]*t[2]+along[1]*t[3],palmN[2]*t[1]+radial[2]*t[2]+along[2]*t[3],palmN[3]*t[1]+radial[3]*t[2]+along[3]*t[3]
      local ax,ay,az,al=norm(cross(d[1],d[2],d[3],tx,ty,tz))
      if al<1e-3 then ax,ay,az=norm(cross(d[1],d[2],d[3],radial[1],radial[2],radial[3])) end
      local q=qs[k] local lx,ly,lz=qrot(-q[1],-q[2],-q[3],q[4],ax,ay,az)
-     local cx,cy,cz=cross(prev[1],prev[2],prev[3],d[1],d[2],d[3])
-     local bindFlex=atan2(dot(cx,cy,cz,ax,ay,az),dot(prev[1],prev[2],prev[3],d[1],d[2],d[3]))*DEG
+     local ex,ey,ez=qrot(-q[1],-q[2],-q[3],q[4],d[1],d[2],d[3])
+     -- How far the joint is bent at bind. The thumb's base counts from the bind pose: from the wrist's joint to the
+     -- thumb's first is no bone, and where it points says nothing of how the thumb stands (read as one, it turned some
+     -- thumbs' bases 83 degrees back). And a thumb modelled more bent than a relaxed one stays as it is.
+     local bindFlex=0
+     if k==2 or f>0 and k==1 then
+      local cx,cy,cz=cross(prev[1],prev[2],prev[3],d[1],d[2],d[3])
+      bindFlex=atan2(dot(cx,cy,cz,ax,ay,az),dot(prev[1],prev[2],prev[3],d[1],d[2],d[3]))*DEG
+      if f==0 then bindFlex=min(bindFlex,data.rest and data.rest[k] or bindFlex) end
+     end
      -- The bind transform relative to the parent bone (the hand for the first segment).
      local pq,pp=k==1 and hq or qs[k-1],k==1 and hp or ps[k-1]
      local rx,ry,rz,rw=qmul(-pq[1],-pq[2],-pq[3],pq[4],q[1],q[2],q[3],q[4])
      local ox,oy,oz=qrot(-pq[1],-pq[2],-pq[3],pq[4],ps[k][1]-pp[1],ps[k][2]-pp[2],ps[k][3]-pp[3])
      local lm=len[k]*IN
      local function value(field,default) local t=data[field] return t and t[k] or default end
-     chain[k]={bone=names[k],axis={lx,ly,lz},bindFlex=bindFlex,length=lm,mass=value('mass',.01)*size^3,
+     chain[k]={bone=names[k],axis={lx,ly,lz},bindFlex=bindFlex,length=lm,reach={ex*lm,ey*lm,ez*lm},mass=value('mass',.01)*size^3,
       rel={rx,ry,rz,rw},offset={ox*IN,oy*IN,oz*IN},
-      rest=value('rest',0),tenodesis=value('tenodesis',0),supination=value('supination',0),
+      rest=value('rest',0),base=data.base and data.base[k],tenodesis=value('tenodesis',0),supination=value('supination',0),
       stiffness=value('stiffness',.03),lo=value('lo',-20),hi=value('hi',90)}
      prev=d
     end
@@ -736,7 +820,7 @@ function A.FingerPose(finger,hp,hq,theta,seg)
   local r=c.rel qx,qy,qz,qw=qmul(qx,qy,qz,qw,r[1],r[2],r[3],r[4])
   local a=c.axis local mx,my,mz,mw=qaxis(a[1],a[2],a[3],(theta[k] or 0)*RAD)
   qx,qy,qz,qw=qmul(qx,qy,qz,qw,mx,my,mz,mw)
-  local dx,dy,dz=qrot(qx,qy,qz,qw,c.length,0,0)
+  local e=c.reach local dx,dy,dz=qrot(qx,qy,qz,qw,e[1],e[2],e[3])
   local s=seg[k] or {} seg[k]=s
   s[1],s[2],s[3],s[4],s[5],s[6],s[7],s[8],s[9],s[10]=px,py,pz,qx,qy,qz,qw,px+dx,py+dy,pz+dz
  end
@@ -821,8 +905,11 @@ A.JOINTS={
  [9]={name='shoulder',damping=.2,dofs={swing('flex','F',-55,165,10,10,.06),swing('abd','LAT',-35,165,10,10,.06),twist('rot','F','LAT',-65,85,5,5,.06)}},
  -- Elbow: Engin & Chen 1987 (2.846 N m at full extension rising 0.152 per degree, 1 N m at 132.85 degrees of
  -- flexion rising 0.1647 per degree); forearm rotation: AAOS range, central stiffness Formica 2012.
- [6]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
- [10]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
+ -- To the side an elbow does not bend: its ligaments hold it (an estimate, stiff past 10 degrees). The game's joint has to turn
+ -- 85 to 90 degrees about the forearm, and folds sideways with that: in films of 2026-12-24 every third elbow of a ragdoll was
+ -- more than 25 degrees off its hinge, a lifted arm's by 110 (ADR 0532).
+ [6]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07),swing('side','LAT',-10,10,8,8,.09)}},
+ [10]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07),swing('side','LAT',-10,10,8,8,.09)}},
  -- Wrist: AAOS range, central stiffness Formica 2012 (N m/rad: towards flexion 0.554, extension 1.021, radial 1.710,
  -- ulnar 1.245). No axial turn of its own, so none is modelled: its build's hard limit (25 degrees each way) is all
  -- there is. Until ADR 0301 a soft end at 10 degrees each way held it; a hand lying on the floor sat past it, and the
@@ -972,8 +1059,8 @@ function A.Segments(rig,stature)
  end
  return out
 end
--- Anatomical hard joint ranges (ADR 0299; off by default: the server's mmdhl_realistic_ragdoll_limits, and only while
--- the joints are on). For each carrier body, its constraint's ranges in degrees, on the constraint's own x, y and z (the
+-- Anatomical hard joint ranges (ADR 0299, on by default since ADR 0530: the server's mmdhl_realistic_ragdoll_limits, and
+-- only while the joints are on). For each carrier body, its constraint's ranges in degrees, on the constraint's own x, y and z (the
 -- child bone's axes), widened to the normal range of motion and about 5 degrees more, never narrower than SCMI's
 -- (physics_profile.lua P.DEFAULTS); an axis left out keeps SCMI's. The joints' soft ends (A.JOINTS) then come first and
 -- the hard stop stays behind them. Not past a soft end at the light joints (ADR 0301): there a hand or foot held by the
@@ -985,9 +1072,15 @@ end
 -- and supination on the right; the wrist's z+ extension, y+ ulnar deviation on the left and radial on the right; the
 -- hip's z- flexion, y+ adduction and x+ internal rotation on the left (abduction and external rotation on the right);
 -- the knee's z+ flexion; the ankle's z+ plantarflexion, x+ eversion on the left and inversion on the right. Normal
--- ranges: AAOS, 38 CFR 4.71a, Roaas & Andersson 1982, Soucie 2011 (RESEARCH.md "Round three"). The shoulders and
--- clavicles keep SCMI's: their bind pose is the A pose, whose ranges these axes do not describe simply.
+-- ranges: AAOS, 38 CFR 4.71a, Roaas & Andersson 1982, Soucie 2011 (RESEARCH.md "Round three"). The shoulders: SCMI's
+-- ranges about the A pose (x -15..20, y -40..32, z -80..25) leave out arms that hang, a hand on the belly and nearly every
+-- other place of an arm. Mirror x and y about the A pose to leave the hanging side open, while keeping shoulders clear
+-- of the old overhead extremes. The numbers match active_model.lua's M.SHOULDERS so both share a carrier.
 A.HARD_LIMITS={
+ ['ValveBiped.Bip01_L_Clavicle']={x={-11,11},y={-7,7},z={-4,16}},
+ ['ValveBiped.Bip01_R_Clavicle']={x={-11,11},y={-7,7},z={-4,16}},
+ ['ValveBiped.Bip01_L_UpperArm']={x={-34,75},y={-42,67},z={-96,42}},
+ ['ValveBiped.Bip01_R_UpperArm']={x={-75,34},y={-67,42},z={-96,42}},
  ['ValveBiped.Bip01_Spine1']={y={-25,25},z={-20,40}},            -- lumbar: flexion 40, extension 20, side 25
  ['ValveBiped.Bip01_Spine4']={x={-35,35},y={-20,20},z={-20,35}},  -- thoracic: flexion 35, side 20, turn 35
  ['ValveBiped.Bip01_Head1']={x={-80,80},y={-45,45},z={-50,50}},   -- neck: turn 80, side 45, flexion and extension 50
@@ -1002,6 +1095,38 @@ A.HARD_LIMITS={
  ['ValveBiped.Bip01_L_Foot']={x={-35,15},y={-25,25},z={-25,55}},   -- ankle: plantarflexion 55, dorsiflexion 25; inversion 35
  ['ValveBiped.Bip01_R_Foot']={x={-15,35},y={-25,25},z={-25,55}},
 }
+-- A saved carrier may have the previous automatic shoulder profile. Only a whole matching set of zero-friction
+-- axes on an arm and its collarbone identifies that build. Never strip an isolated old value from a custom profile.
+local previousArm={x={-85,85},y={-75,75},z={-135,60}}
+local previousClavicle={x={-15,15},y={-14,14},z={-12,22}}
+local function sameRange(l,r)
+ return type(l)=='table' and tonumber(l[1])==r[1] and tonumber(l[2])==r[2] and (tonumber(l[3]) or 0)==0
+end
+local function limits(bodies,i)
+ local b=bodies['ValveBiped.Bip01_'..A.BODIES[i]]
+ return type(b)=='table' and type(b.limits)=='table' and b.limits or nil
+end
+local function previous(bodies,i)
+ local arm,clav=limits(bodies,i),limits(bodies,i-1)
+ if not arm or not clav then return false end
+ for axis,r in pairs(previousArm) do
+  if not sameRange(arm[axis],r) or not sameRange(clav[axis],previousClavicle[axis]) then return false end
+ end
+ return true
+end
+function A.CustomShoulder(profile,i)
+ local bodies=type(profile)=='table' and profile.bodies
+ if type(bodies)~='table' or previous(bodies,i) then return false end
+ for b=i-1,i do
+  local given=limits(bodies,b)
+  if given then
+   for axis,r in pairs(A.HARD_LIMITS['ValveBiped.Bip01_'..A.BODIES[b]]) do
+    if given[axis] and not sameRange(given[axis],r) then return true end
+   end
+  end
+ end
+ return false
+end
 local function deepCopy(t) if type(t)~='table' then return t end local c={} for k,v in pairs(t) do c[k]=deepCopy(v) end return c end
 -- A spawn's physics profile (schema 1, the options' physicsOverrides) with the anatomical hard ranges in every axis it
 -- does not set itself, friction 0: the profile's own values win and nothing else changes. A new table.
@@ -1023,12 +1148,20 @@ function A.WithoutHardLimits(profile)
  if type(profile)~='table' then return profile end
  local out=deepCopy(profile)
  if type(out.bodies)=='table' then
+  for _,i in ipairs({5,9}) do
+   if previous(out.bodies,i) then
+    for b=i-1,i do
+     local given=limits(out.bodies,b)
+     given.x,given.y,given.z=nil,nil,nil
+    end
+   end
+  end
   for name,axes in pairs(A.HARD_LIMITS) do
    local b=out.bodies[name]
    if type(b)=='table' and type(b.limits)=='table' then
     for axis,r in pairs(axes) do
      local l=b.limits[axis]
-     if type(l)=='table' and tonumber(l[1])==r[1] and tonumber(l[2])==r[2] and (tonumber(l[3]) or 0)==0 then b.limits[axis]=nil end
+     if sameRange(l,r) then b.limits[axis]=nil end
     end
     if next(b.limits)==nil then b.limits=nil end
     if next(b)==nil then out.bodies[name]=nil end
@@ -1044,17 +1177,20 @@ end
 -- 2006's relaxed hand with gravity taken out (MCP 40, PIP 50) and the fingers of NASA's neutral body posture (about
 -- 42). Lee measured hands hanging at the side, whose fingers gravity already extends by 20 to 35 degrees a joint (Neff
 -- & Seidel); its own average (26, 31, 14) with gravity applied again left the fingers nearly straight (the user's
--- report of 2026-12-01). Tenodesis Su 2005 (MCP 0.30, PIP 0.43, DIP 0.16 degrees per degree of wrist extension);
--- supination from Lee 2008's palm up against palm down; MCP stiffness Shi 2020 (0.03-0.05 N m/rad), PIP and DIP
--- estimated; segment masses Binder-Markey & Murray 2017; limits AAOS and Eaton. The thumb's rest, tenodesis and
--- stiffness are estimates.
+-- report of 2026-12-01). The means are Su's; from finger to finger the hand is a cascade, the index straightest and the
+-- little finger most curled, as a hand is that nobody holds (ADR 0585). Lee's own pattern, kept in base, has the little
+-- finger's knuckle straightest, and with it the four fingers lay in one rank. base: what the states of a driven body's
+-- hand are shares of (active_model.lua M.HAND_CURL). Tenodesis Su 2005 (MCP 0.30, PIP 0.43, DIP 0.16 degrees per degree
+-- of wrist extension); supination from Lee 2008's palm up against palm down; MCP stiffness Shi 2020 (0.03-0.05 N m/rad),
+-- PIP and DIP estimated; segment masses Binder-Markey & Murray 2017; limits AAOS and Eaton. The thumb's rest, tenodesis,
+-- supination and stiffness are estimates: a relaxed one lies beside the index finger, a little opposed and a little bent.
 local fingerLo,fingerHi={-30,0,-10},{90,100,80}
 A.FINGER_DATA={
- {rest={10,46,9},tenodesis={.05,.15,.15},supination={0,.1,.09},stiffness={.08,.04,.015},mass={.0160,.0079,.0031},lo={-20,-10,-15},hi={50,55,80}},
- {rest={49,38,21},tenodesis={.30,.43,.16},supination={.025,.17,.05},stiffness={.04,.02,.01},mass={.0158,.0049,.0018},lo=fingerLo,hi=fingerHi},
- {rest={58,43,21},tenodesis={.30,.43,.16},supination={.03,.17,.094},stiffness={.04,.02,.01},mass={.0193,.0064,.0025},lo=fingerLo,hi=fingerHi},
- {rest={44,51,19},tenodesis={.30,.43,.16},supination={.05,.17,.08},stiffness={.04,.02,.01},mass={.0137,.0057,.0029},lo=fingerLo,hi=fingerHi},
- {rest={30,46,25},tenodesis={.30,.43,.16},supination={.15,.2,.08},stiffness={.04,.02,.01},mass={.0111,.0037,.0022},lo=fingerLo,hi=fingerHi},
+ {rest={16,20,16},tenodesis={.05,.06,.05},supination={0,.05,.04},stiffness={.08,.04,.015},mass={.0160,.0079,.0031},lo={-10,-5,-5},hi={50,55,80}},
+ {rest={40,38,17},base={49,38,21},tenodesis={.30,.43,.16},supination={.025,.17,.05},stiffness={.04,.02,.01},mass={.0158,.0049,.0018},lo=fingerLo,hi=fingerHi},
+ {rest={45,43,20},base={58,43,21},tenodesis={.30,.43,.16},supination={.03,.17,.094},stiffness={.04,.02,.01},mass={.0193,.0064,.0025},lo=fingerLo,hi=fingerHi},
+ {rest={47,47,23},base={44,51,19},tenodesis={.30,.43,.16},supination={.05,.17,.08},stiffness={.04,.02,.01},mass={.0137,.0057,.0029},lo=fingerLo,hi=fingerHi},
+ {rest={48,50,25},base={30,46,25},tenodesis={.30,.43,.16},supination={.15,.2,.08},stiffness={.04,.02,.01},mass={.0111,.0037,.0022},lo=fingerLo,hi=fingerHi},
 }
 
 return A

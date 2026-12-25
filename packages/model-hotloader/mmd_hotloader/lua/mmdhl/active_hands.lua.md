@@ -4,7 +4,7 @@ The client checks every controlled finger joint before posing a hand. If another
 
 The fingers of the Dynamic Active Ragdoll's characters
 ([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
-experimental, off by default. Each client's own: the add-on's autorun sends it (`AddCSLuaFile`),
+on by default since ADR 0578. Each client's own: the add-on's autorun sends it (`AddCSLuaFile`),
 [active.lua](active.lua.md) includes it in its client part, and it does nothing until the server's switch is on.
 
 A Model Hotloader carrier's animations do not move its fingers: a living NPC's hands stay in the bind pose, flat,
@@ -18,7 +18,7 @@ itself, and a hand is open only where it meets the ground), and this file moves 
   quarter second the Hotloader's entities are looked through for ones whose number names states, within 2500 units
   of the eye and drawn; each gets its hands set up once: the finger chains of its rig from
   [anatomy_model.lua](anatomy_model.lua.md)'s `A.SetupHand` (each joint's bone, its flexion axis, how far it is bent
-  in the bind pose, its angle in a relaxed hand and its limits), kept per rig.
+  in the bind pose, its angle in a relaxed hand and its limits), kept per rig. Which way a joint bends is said there alone (ADR 0585).
 - **Each frame** every joint eases toward its state's angle (`M.HandTarget`) at that state's speed (`M.HAND_RATE`:
   a hand that breaks a fall opens fast, one that goes limp sinks), and the angle is put on the bone with
   `ManipulateBoneAngles` when it changed by more than 0.2 degrees. A relaxed hand within 700 units of the eye is
@@ -34,3 +34,8 @@ itself, and a hand is open only where it meets the ground), and this file moves 
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenario `hands`).
+
+On a driven ragdoll, a relaxed, limp or tense hand can follow a
+[Life finger reaction](life_client.lua.md#finger-reactions). The extra bend is part of the target
+before joint limits and easing. Weapon grips, planted hands, poses from other tools and hands owned
+by another solver retain control.

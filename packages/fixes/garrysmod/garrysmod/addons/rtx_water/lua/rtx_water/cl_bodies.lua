@@ -1,12 +1,17 @@
--- Bodies: what each entity near the water is shaped like. The native core's wave
--- simulation gets every body's shape and pose every frame; splashes get the outline of the
--- part of a body that is going into (or coming out of) the water.
+-- Bodies: what each entity near the water is shaped like, and where its parts are now. The
+-- native core's wave simulation gets every body's shape and pose, and cl_contacts.lua finds out
+-- from the same matrices what each part does at the surface (slaps, comes out, drags, drips).
 --
 -- Props, vehicles and other physics objects use their collision hull (GetMeshConvexes of a
 -- client-side copy of the model, made once per model). Players, NPCs and ragdolls use their
 -- hitboxes, boxes that follow the animated bones, so wading legs and swimming arms push the
 -- water where they actually are. Anything else falls back to its bounding box. The
 -- simulation rasterises these shapes into the water every step (see source/rtx_water/wavesim.cpp).
+--
+-- Cost: only the bodies cl_ripples.lua holds "hot" (at the surface, or about to be) are read, at
+-- most SEND_RATE times a second. One that lies still is only looked at now and then, and its
+-- entry for the core is used again. Tables are filled in place: what is left to the garbage
+-- collector is what the engine's own calls return.
 
 local W = RTXWater
 local R = W.Ripples
@@ -14,15 +19,22 @@ local S = W.Surface
 local B = W.Bodies or {}
 W.Bodies = B
 
-local SEND_RATE = 60   -- body samples a second at most
-local ABOVE = 64       -- units above the water a body is still sent (fast ones arrive between scans)
-local BELOW = 64       -- and below it
-local POSE_RATE = 15   -- poses a second of the local player in first person (setting its bones up costs ~50 us)
+local SEND_RATE = 60      -- body samples a second at most
+local POSE_RATE = 30      -- poses a second of the local player in first person (setting its bones up costs ~50 us)
+local POSE_CALM = 10      -- ... while it stands still
+local REST_AFTER = 0.7    -- s without movement after which a body counts as lying still
+local REST_MOVE = 0.05    -- units a part may move between two samples of a body that lies still
+local REST_RATE = 12      -- looks a second at a body that lies still
+local MAX_CONTACT = 8     -- a hull of more convex parts than this meets the water as one box
 
-B.data = B.data or {}       -- "hull:model" / "hitbox:model" -> { parts, bones, corners } or false
+B.data = B.data or {}       -- "hull:model" / "hitbox:model" -> a shape (makeShape) or false
 B.keys = B.keys or {}       -- the same names -> the core's shape key, once sent to it
 B.pending = B.pending or {} -- entity -> shape name, to be made outside the frame
+B.names = B.names or { hull = {}, hitbox = {} } -- model -> shape name
 B.nextKey = B.nextKey or 0
+B.list = B.list or {}       -- what SetBodies gets, used again
+
+local abs, min, max = math.abs, math.min, math.max
 
 -- A box as a triangle soup.
 local function boxTris(mins, maxs)
@@ -41,6 +53,7 @@ end
 
 -- The collision hull of a model, in entity space.
 local function hull(model)
+	if string.sub(model, 1, 1) == "*" then return nil end -- a brush model has none
 	local p = ents.CreateClientProp(model)
 	if not IsValid(p) then return nil end
 	p:Spawn()
@@ -65,59 +78,87 @@ local function hull(model)
 	return parts
 end
 
+-- What a hitbox is, by its bone's name: hands and feet touch the water slower than the rest and
+-- still show; the head says when a body is under.
+B.FOOT, B.HAND, B.HEAD, B.TRUNK = 1, 2, 3, 4
+local function kindOf(ent, bone)
+	local n = string.lower(ent:GetBoneName(bone) or "")
+	if n:find("foot", 1, true) or n:find("toe", 1, true) then return B.FOOT end
+	if n:find("hand", 1, true) or n:find("finger", 1, true) then return B.HAND end
+	if n:find("head", 1, true) then return B.HEAD end
+	if n:find("spine", 1, true) or n:find("pelvis", 1, true) or n:find("hip", 1, true) or n:find("chest", 1, true) then return B.TRUNK end
+	return 0
+end
+
 -- Hitbox boxes, each in its bone's space.
 local function hitboxes(ent)
 	local set = ent:GetHitboxSet() or 0
-	local parts, bones = {}, {}
+	local parts, bones, kinds = {}, {}, {}
 	for i = 0, (ent:GetHitBoxCount(set) or 0) - 1 do
 		local bone = ent:GetHitBoxBone(i, set)
 		local mins, maxs = ent:GetHitBoxBounds(i, set)
 		if bone and mins and maxs then
 			parts[#parts + 1] = boxTris(mins, maxs)
 			bones[#bones + 1] = bone
+			kinds[#kinds + 1] = kindOf(ent, bone)
 		end
 	end
 	if #parts == 0 then return nil end
-	return parts, bones
+	return parts, bones, kinds
 end
 
 local function animated(ent)
-	return ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:GetClass() == "prop_ragdoll"
+	return ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsRagdoll()
 end
+B.Animated = animated
 
 local function shapeName(ent)
 	local model = ent:GetModel()
 	if not model or model == "" then return nil end
-	return (animated(ent) and "hitbox:" or "hull:") .. model
+	local kind = animated(ent) and "hitbox" or "hull"
+	local name = B.names[kind][model]
+	if not name then
+		name = kind .. ":" .. model
+		B.names[kind][model] = name
+	end
+	return name
 end
 
--- Each part's corners once (its triangle soup repeats them), for footprints.
-local function corners(parts)
-	local out = {}
-	for i, v in ipairs(parts) do
-		local seen, c = {}, {}
-		for k = 1, #v - 2, 3 do
-			local key = string.format("%.1f %.1f %.1f", v[k], v[k + 1], v[k + 2])
-			if not seen[key] then
-				seen[key] = true
-				c[#c + 1] = v[k]
-				c[#c + 1] = v[k + 1]
-				c[#c + 1] = v[k + 2]
-			end
-		end
-		out[i] = c
+-- The parts as boxes for the contacts: { cx, cy, cz, ex, ey, ez, ... }, middle and half size of
+-- each in the space of the matrix that places it. A hull of many parts is one box round them all.
+local function boxes(parts, one)
+	local f = {}
+	local x0, y0, z0, x1, y1, z1
+	local function start() x0, y0, z0, x1, y1, z1 = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge end
+	local function finish()
+		local n = #f
+		f[n + 1], f[n + 2], f[n + 3] = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+		f[n + 4], f[n + 5], f[n + 6] = max((x1 - x0) * 0.5, 0.25), max((y1 - y0) * 0.5, 0.25), max((z1 - z0) * 0.5, 0.25)
 	end
-	return out
+	start()
+	for _, v in ipairs(parts) do
+		if not one then start() end
+		for k = 1, #v - 2, 3 do
+			x0, x1 = min(x0, v[k]), max(x1, v[k])
+			y0, y1 = min(y0, v[k + 1]), max(y1, v[k + 1])
+			z0, z1 = min(z0, v[k + 2]), max(z1, v[k + 2])
+		end
+		if not one then finish() end
+	end
+	if one then finish() end
+	return f
 end
 
 -- The shape of an entity, made the first time its model is seen. A hull comes from a
--- client-side prop, which must not be spawned or removed while a frame is drawn, and B.Send
--- and the splashes run in the draw hook: so they only look shapes up, and the scan (a
--- timer) makes the missing ones with B.Prepare.
+-- client-side prop, which must not be spawned or removed while a frame is drawn, and B.Step
+-- runs in the draw hook: so it only looks shapes up, and the scan (a timer) makes the missing
+-- ones with B.Prepare.
+--   parts    triangle soups for the core     bones  the bone of each part, nil: one matrix for all
+--   flat, n  the boxes that meet the water   kinds  what each of them is (B.FOOT ...), nil: things
 local function makeShape(ent, name)
-	local parts, bones
+	local parts, bones, kinds
 	if animated(ent) then
-		parts, bones = hitboxes(ent)
+		parts, bones, kinds = hitboxes(ent)
 	else
 		parts = hull(ent:GetModel())
 	end
@@ -127,31 +168,16 @@ local function makeShape(ent, name)
 			B.data[name] = false
 			return
 		end
-		parts, bones = { boxTris(mins, maxs) }, nil
+		parts, bones, kinds = { boxTris(mins, maxs) }, nil, nil
 	end
-	B.data[name] = { parts = parts, bones = bones, corners = corners(parts) }
-end
-
--- The shape of an entity and its key in the core, which gets it the first time it is used.
-local function shapeOf(ent)
-	local name = shapeName(ent)
-	if not name then return nil end
-	local d = B.data[name]
-	if d == nil then B.pending[ent] = name end
-	if not d then return nil end
-	local key = B.keys[name]
-	if not key then
-		B.nextKey = B.nextKey + 1
-		key = B.nextKey
-		RTXWaterNative.SetShape(key, d.parts)
-		B.keys[name] = key
-	end
-	return d, key
+	local flat = boxes(parts, not bones and #parts > MAX_CONTACT)
+	B.data[name] = { parts = parts, bones = bones, kinds = kinds, flat = flat, n = #flat / 6 }
 end
 
 -- Asks for an entity's shape to be made (by the next B.Prepare).
-function B.Want(ent)
+function B.Want(ent, st)
 	local name = shapeName(ent)
+	if st and st.name ~= name then st.name, st.entry, st.still = name, nil, false end
 	if name and B.data[name] == nil then B.pending[ent] = name end
 end
 
@@ -172,230 +198,192 @@ local function bodyId(ent)
 	return ent.RTXWaterBodyId
 end
 
--- The local player's hitbox matrices in first person. Its model is not drawn then, so
--- nothing sets its bones up: that is done POSE_RATE times a second, and in between the
--- last pose moves with the player.
-local function firstPersonPose(lp, bones)
-	local now, pos = CurTime(), lp:GetPos()
+-- The key of a shape in the core, which gets the shape the first time it is used.
+local function keyOf(name, d)
+	local key = B.keys[name]
+	if not key then
+		B.nextKey = B.nextKey + 1
+		key = B.nextKey
+		RTXWaterNative.SetShape(key, d.parts)
+		B.keys[name] = key
+	end
+	return key
+end
+
+local AT = Vector()
+
+-- The local player's hitbox matrices in first person. Its model is not drawn then, so nothing
+-- sets its bones up: that is done POSE_RATE times a second, and in between the last pose moves
+-- with the player. Returns whether the pose is a new one.
+local function firstPersonPose(lp, bones, ms, now)
+	local pos = lp:GetPos()
 	local pose = B.pose
-	local valid = pose and pose.bones == bones and now >= pose.t
-	-- standing still, the last pose still stands
-	if valid and pos:DistToSqr(pose.origin) < 0.01 and lp:GetVelocity():LengthSqr() < 1 then return pose.m end
-	if not valid or now - pose.t >= 1 / POSE_RATE then
+	if not pose then
+		pose = { m = {} }
+		B.pose = pose
+	end
+	local valid = pose.bones == bones and now >= pose.t
+	local moving = lp:GetVelocity():LengthSqr() >= 400
+	if not valid or now - pose.t >= 1 / (moving and POSE_RATE or POSE_CALM) then
 		lp:SetupBones()
-		pose = { t = now, origin = pos, bones = bones, m = {} }
 		for i = 1, #bones do
 			local m = lp:GetBoneMatrix(bones[i])
 			if not m then return nil end
-			pose.m[i] = m
+			pose.m[i], ms[i] = m, m
 		end
-		B.pose = pose
-		return pose.m
+		for i = #bones + 1, #pose.m do pose.m[i] = nil end
+		pose.bones, pose.t, pose.x, pose.y, pose.z = bones, now, pos.x, pos.y, pos.z
+		pose.moved = false
+		return true
 	end
-	local d, out = pos - pose.origin, {}
-	for i, m in ipairs(pose.m) do
-		local c = Matrix(m)
-		c:SetTranslation(m:GetTranslation() + d)
-		out[i] = c
-	end
-	return out
-end
-
--- Where the parts of a body are now: one matrix for all of them, or one per hitbox.
-local function placement(ent, d, lp)
-	if not d.bones then return { ent:GetWorldTransformMatrix() } end
-	local bones = d.bones
-	if ent == lp and not lp:ShouldDrawLocalPlayer() then return firstPersonPose(lp, bones) end
-	local ms = {}
-	for i = 1, #bones do
-		local m = ent:GetBoneMatrix(bones[i])
-		if not m then
-			ent:SetupBones()
-			m = ent:GetBoneMatrix(bones[i])
-			if not m then return nil end
+	local dx, dy, dz = pos.x - pose.x, pos.y - pose.y, pos.z - pose.z
+	if dx * dx + dy * dy + dz * dz > 0.01 or pose.moved then
+		pose.moved = true
+		local out = pose.out
+		if not out then
+			out = {}
+			pose.out = out
 		end
-		ms[i] = m
-	end
-	return ms
-end
-
--- { id, shape, matrices... } for SetBodies.
-local function entry(ent, d, key, lp)
-	local ms = placement(ent, d, lp)
-	if not ms then return nil end
-	local e = { bodyId(ent), key }
-	for i = 1, #ms do e[i + 2] = ms[i] end
-	return e
-end
-
----------------------------------------------------------------- footprints
-
--- Convex hull of points {x1, y1, x2, y2, ...}, counter-clockwise (monotone chain), or nil.
-local function hull2d(p)
-	local n = #p / 2
-	if n < 3 then return nil end
-	local idx = {}
-	for i = 1, n do idx[i] = i end
-	table.sort(idx, function(a, b)
-		local ax, bx = p[2 * a - 1], p[2 * b - 1]
-		if ax ~= bx then return ax < bx end
-		return p[2 * a] < p[2 * b]
-	end)
-	local function turn(o, a, b)
-		local ox, oy = p[2 * o - 1], p[2 * o]
-		return (p[2 * a - 1] - ox) * (p[2 * b] - oy) - (p[2 * a] - oy) * (p[2 * b - 1] - ox)
-	end
-	local lower, upper = {}, {}
-	for k = 1, n do
-		local i = idx[k]
-		while #lower >= 2 and turn(lower[#lower - 1], lower[#lower], i) <= 1e-6 do lower[#lower] = nil end
-		lower[#lower + 1] = i
-	end
-	for k = n, 1, -1 do
-		local i = idx[k]
-		while #upper >= 2 and turn(upper[#upper - 1], upper[#upper], i) <= 1e-6 do upper[#upper] = nil end
-		upper[#upper + 1] = i
-	end
-	local out = {}
-	for k = 1, #lower - 1 do out[#out + 1], out[#out + 2] = p[2 * lower[k] - 1], p[2 * lower[k]] end
-	for k = 1, #upper - 1 do out[#out + 1], out[#out + 2] = p[2 * upper[k] - 1], p[2 * upper[k]] end
-	if #out < 6 then return nil end
-	return out
-end
-
--- An outline: its polygon, area, perimeter, centre and the radius round that centre.
-local function outline(poly)
-	local a = S.area(poly)
-	if a < 0.5 then return nil end
-	local n, cx, cy, per, r = #poly, 0, 0, 0, 0
-	for k = 1, n, 2 do cx, cy = cx + poly[k], cy + poly[k + 1] end
-	cx, cy = cx * 2 / n, cy * 2 / n
-	local px, py = poly[n - 1], poly[n]
-	for k = 1, n, 2 do
-		local x, y = poly[k], poly[k + 1]
-		per = per + math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
-		r = math.max(r, math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2))
-		px, py = x, y
-	end
-	return { poly = poly, area = a, perimeter = per, x = cx, y = cy, r = r }
-end
-
-local function boxCorners(mins, maxs)
-	local c = {}
-	for k = 0, 7 do
-		c[#c + 1] = (k % 2 == 0) and mins.x or maxs.x
-		c[#c + 1] = (math.floor(k / 2) % 2 == 0) and mins.y or maxs.y
-		c[#c + 1] = (k < 4) and mins.z or maxs.z
-	end
-	return c
-end
-
--- The plan of a body's lowest `depth` units above height z0, as seen from above: for each
--- convex part, the hull of its corners in that slice and of where the lines between them
--- cross the slice's top. Parts whose plans overlap are merged, so two legs going in make two
--- outlines and a crate one. Returns a list of outlines (see outline()), largest first.
-function B.Footprint(ent, z0, depth)
-	local name = shapeName(ent)
-	local d = name and B.data[name]
-	local parts, mats
-	if d then
-		parts, mats = d.corners, placement(ent, d, LocalPlayer())
-	end
-	if not mats then
-		-- not made yet: its bounding box
-		parts, mats = { boxCorners(ent:OBBMins(), ent:OBBMaxs()) }, { ent:GetWorldTransformMatrix() }
-	end
-	local zc = z0 + depth
-	local plans = {}
-	for i, c in ipairs(parts) do
-		local m = mats[#mats == 1 and 1 or i]
-		if m then
-			local e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12 = m:Unpack()
-			local wv, below = {}, false
-			for k = 1, #c - 2, 3 do
-				local x, y, z = c[k], c[k + 1], c[k + 2]
-				local wz = e9 * x + e10 * y + e11 * z + e12
-				wv[k], wv[k + 1], wv[k + 2] = e1 * x + e2 * y + e3 * z + e4, e5 * x + e6 * y + e7 * z + e8, wz
-				below = below or wz <= zc
+		for i, m in ipairs(pose.m) do
+			local c = out[i]
+			if c then c:Set(m) else
+				c = Matrix(m)
+				out[i] = c
 			end
-			if below then
-				local pts = {}
-				for k = 1, #wv - 2, 3 do
-					local x, y, z = wv[k], wv[k + 1], wv[k + 2]
-					if z <= zc then
-						pts[#pts + 1], pts[#pts + 2] = x, y
-						for j = 3, #wv, 3 do
-							local zj = wv[j]
-							if zj > zc then
-								local t = (zc - z) / (zj - z)
-								pts[#pts + 1], pts[#pts + 2] = x + (wv[j - 2] - x) * t, y + (wv[j - 1] - y) * t
-							end
-						end
-					end
-				end
-				local o = outline(hull2d(pts) or {})
-				if o then plans[#plans + 1] = { o = o, pts = pts } end
-			end
-		end
-	end
-	-- merge plans that overlap
-	local merged = true
-	while merged do
-		merged = false
-		for i = 1, #plans do
-			for j = i + 1, #plans do
-				local a, b = plans[i].o, plans[j].o
-				if (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 < (a.r + b.r) ^ 2 * 0.8 then
-					local pts = plans[i].pts
-					for _, v in ipairs(plans[j].pts) do pts[#pts + 1] = v end
-					local o = outline(hull2d(pts) or {})
-					if o then plans[i].o = o end
-					table.remove(plans, j)
-					merged = true
-					break
-				end
-			end
-			if merged then break end
-		end
-	end
-	local out = {}
-	for _, p in ipairs(plans) do out[#out + 1] = p.o end
-	table.sort(out, function(a, b) return a.area > b.area end)
-	return out
-end
-
-local function inReach(ent)
-	local mins, maxs = ent:WorldSpaceAABB()
-	for _, plane in ipairs(S.planes) do
-		local b = plane.bounds
-		if mins.z < plane.z + ABOVE and maxs.z > plane.z - BELOW and maxs.x > b[1] and mins.x < b[3]
-			and maxs.y > b[2] and mins.y < b[4] then
-			return true
+			local t = m:GetTranslation()
+			AT:SetUnpacked(t.x + dx, t.y + dy, t.z + dz)
+			c:SetTranslation(AT)
+			ms[i] = c
 		end
 	end
 	return false
 end
 
--- Each frame, up to SEND_RATE a second: every body within reach of the water. The core
--- interpolates between these samples, so its steps see smooth motion.
-function B.Send()
-	local now = CurTime()
-	if now - (B.last or 0) < 1 / SEND_RATE then return end
-	B.last = now
-	local list, lp = {}, LocalPlayer()
-	for ent in pairs(R.tracked) do
-		if IsValid(ent) and R.Active(ent) and inReach(ent) then
-			local d, key = shapeOf(ent)
-			local e = d and entry(ent, d, key, lp)
-			if e then list[#list + 1] = e end
-		end
+-- Where the parts of a body are now, into ms: one matrix for all of them, or one per hitbox.
+-- Returns whether there are any, and whether they are only the last pose moved along.
+local function place(ent, d, lp, ms, now)
+	local bones = d.bones
+	if not bones then
+		ms[1] = ent:GetWorldTransformMatrix()
+		return ms[1] ~= nil, false
 	end
-	if #list == 0 and not B.sentAny then return end
-	B.sentAny = #list > 0
+	if ent == lp and not lp:ShouldDrawLocalPlayer() then
+		local fresh = firstPersonPose(lp, bones, ms, now)
+		return fresh ~= nil, fresh == false
+	end
+	for i = 1, #bones do
+		local m = ent:GetBoneMatrix(bones[i])
+		if not m then
+			ent:SetupBones()
+			m = ent:GetBoneMatrix(bones[i])
+			if not m then return false end
+		end
+		ms[i] = m
+	end
+	return true, false
+end
+
+-- Has a body that lay still moved? Three of its parts are asked in turn, so that each is asked a few times a second.
+local function stirred(ent, st, d)
+	local bones, c = d.bones, st.c
+	if not c then return true end
+	local K = W.Contacts.FIELDS
+	local count = bones and #bones or 1
+	local step = max(1, math.ceil(count / 3))
+	st.ask = (st.ask or 0) % step + 1
+	for i = st.ask, count, step do
+		local m
+		if bones then m = ent:GetBoneMatrix(bones[i]) else m = ent:GetWorldTransformMatrix() end
+		if not m then return true end
+		local f, q = d.flat, (i - 1) * 6
+		local a, b, cc, x, dd, e, ff, y, g, j, k, z = m:Unpack()
+		x = a * f[q + 1] + b * f[q + 2] + cc * f[q + 3] + x
+		y = dd * f[q + 1] + e * f[q + 2] + ff * f[q + 3] + y
+		z = g * f[q + 1] + j * f[q + 2] + k * f[q + 3] + z
+		local o = (i - 1) * K
+		if not c[o + 2] or abs(x - c[o + 2]) + abs(y - c[o + 3]) + abs(z - c[o + 4]) > REST_MOVE * 2 then return true end
+		-- a thing may turn on the spot: the box's reach upwards tells
+		if not bones and abs((abs(g) * f[q + 4] + abs(j) * f[q + 5] + abs(k) * f[q + 6]) - (c[o + 8] or 0)) > REST_MOVE then return true end
+	end
+	return false
+end
+
+-- A body that lay still moves. Until the last look at which it did not, it lay where it was sampled last: from there its first
+-- sample counts, or what is torn out of the water is out before anything notices.
+function B.Stir(st, now) st.still, st.ct = false, max(st.lay or 0, now - 1.5 / REST_RATE) end
+
+-- Up to SEND_RATE times a second: where the hot bodies are now, what their parts do at the surface
+-- (cl_contacts.lua), and, for the native core, all of them. The core interpolates between these
+-- samples, so its steps see smooth motion.
+function B.Step()
+	local now = CurTime()
+	local since = now - (B.last or 0)
+	-- (a little early rather than a frame late: at 60 frames a second every frame samples)
+	if since >= 0 and since < 0.8 / SEND_RATE then return end
+	B.last = now
+	local hot, native, list, n = R.hot, R.native, B.list, 0
+	local K = W.Contacts
+	if #hot > 0 then
+		local lp = LocalPlayer()
+		K.Begin(now)
+		for i = 1, #hot do
+			local ent = hot[i]
+			local st = R.tracked[ent]
+			local d = st and st.name and B.data[st.name]
+			if d and IsValid(ent) and R.Active(ent) then
+				local ms = st.ms
+				if not ms then
+					ms = {}
+					st.ms = ms
+				end
+				local fresh = false
+				if st.still and now >= (st.lookAt or 0) then
+					st.lookAt = now + 1 / REST_RATE
+					if stirred(ent, st, d) then B.Stir(st, now) else st.lay = now end
+				end
+				if not st.still then
+					local there, along = place(ent, d, lp, ms, now)
+					if there then
+						fresh = true
+						if not along then
+							local moved = K.Step(ent, st, d, ms, now)
+							if moved > REST_MOVE then st.movedAt = now
+							elseif now - (st.movedAt or now) > REST_AFTER and not st.wake and not (st.runs and #st.runs > 0) then
+								st.still, st.lookAt, st.lay = true, now + 1 / REST_RATE, now
+							end
+							st.movedAt = st.movedAt or now
+						end
+					end
+				else
+					K.Rest(ent, st, d, ms, now) -- it may still drip
+				end
+				if native and st.reach then
+					local e = st.entry
+					if not e then
+						e = { bodyId(ent), keyOf(st.name, d) }
+						st.entry, fresh = e, #ms > 0
+					end
+					if fresh then
+						for k = 1, #ms do e[k + 2] = ms[k] end
+						for k = #ms + 3, #e do e[k] = nil end
+					end
+					if #e > 2 then
+						n = n + 1
+						list[n] = e
+					end
+				end
+			end
+		end
+		K.Finish(now)
+	end
+	for i = n + 1, #list do list[i] = nil end
+	if not native then B.sentAny = false return end -- (the core was switched off: it has forgotten them)
+	if n == 0 and not B.sentAny then return end
+	B.sentAny = n > 0
 	RTXWaterNative.SetBodies(now, list)
 end
 
 -- (the shapes themselves stay: they do not change, and the core gets them again by key)
 function B.Reset()
-	B.keys, B.pending, B.nextKey, B.sentAny, B.last, B.pose = {}, {}, 0, false, nil, nil
+	B.keys, B.pending, B.nextKey, B.sentAny, B.last, B.pose, B.list = {}, {}, 0, false, nil, nil, {}
 end

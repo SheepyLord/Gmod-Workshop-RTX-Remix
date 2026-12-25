@@ -1,6 +1,6 @@
 # nlglass.lua
 
-G1 bootstrap and six spawn-menu size/kind presets.
+The bootstrap, and nine presets for the spawn menu: three kinds in three sizes.
 
 Loaded by GMod autorun in each realm. Includes shared, server or client modules in order, serves client files and registers inherited pane presets. Serves G1-B debris*.lua and world*.lua files when present, including supporting modules for remote clients; the client includes debris.lua, which owns its own includes. Both tasks must be assembled before shipping. No direct file writes.
 

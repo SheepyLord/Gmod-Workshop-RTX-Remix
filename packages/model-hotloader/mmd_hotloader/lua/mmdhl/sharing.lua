@@ -51,6 +51,26 @@ local function offer(p,manifest,upload)
  return true
 end
 local nextFile
+-- A character's material archive holds her pictures once more as the game wants them, 150 to 850 MB. Whoever fetches her makes it from the
+-- pictures on their own computer, always the same: so the server names its size and no hash, for which it would have to read the
+-- whole archive (its game stood still for 0.3 to 1.7 s at every character somebody asked for, ADR 0584). Only somebody who could not
+-- make it gets it, and its hash with it.
+local DERIVED='source_materials_v5'
+-- (Read once for as long as the file is what it was, and for one player one new one in half a minute: whoever asks for it and takes it back,
+-- over and over, or for one character after the other, does not hold the server's game up.)
+local archives={}
+local function archiveHash(p,asset,item)
+ local size,time=mmdhl.CacheFile(item.path) time=time or 0
+ local kept=archives[item.path]
+ if kept and kept.size==size and kept.time==time and size==item.size then return kept.digest end
+ local now=RealTime()
+ if IsValid(p) then if now<(p.MMDHLArchiveAt or 0) then return nil,L'share.error.throttled' end p.MMDHLArchiveAt=now+30 end
+ local whole=mmdhl.Decode(native.GetSharedManifest(asset,'[]',false))
+ for _,other in ipairs(istable(whole) and whole.files or {}) do
+  if other.path==item.path and other.size==item.size then archives[item.path]={size=size,time=time,digest=other.sha256} return other.sha256 end
+ end
+ return nil,L'share.error.model_unavailable'
+end
 local function requestFile(p,state,index)
  state.index=index state.phase='preparing' state.offset=0 state.wireSize=nil
  message(p,'file',state.token) net.WriteUInt(index,16) send(p)
@@ -79,15 +99,20 @@ local function finish(p,state)
   mmdhl.FinishShareRequest(true)
  end
 end
+-- What is here already is read and hashed on this thread: so much of a frame, the rest in the next ones.
+local CheckBudget=.004
 nextFile=function(p,state)
+ state.checking=nil
  if state.derivedFallback then finish(p,state) return end
- local files=state.manifest.files
+ local files,began=state.manifest.files,clock()
  while state.index<=#files do
+  if clock()-began>CheckBudget then state.checking=true state.time=RealTime() return end
   local item=files[state.index]
-  local matches,err=native.SharedFileMatches(item.path,item.size,item.sha256)
+  local matches,err
+  if item.sha256 then matches,err=native.SharedFileMatches(item.path,item.size,item.sha256) else matches=mmdhl.CacheSize(item.path)==item.size end
   if err then cancel(p,err,true) return end
   if matches then state.completed=state.completed+item.size state.cachedBytes=state.cachedBytes+item.size state.index=state.index+1
-  elseif CLIENT and item.derive=='source_materials_v5' then state.derivedIndex=state.index state.index=state.index+1
+  elseif CLIENT and item.derive==DERIVED then state.derivedIndex=state.index state.index=state.index+1
   else requestFile(p,state,state.index) return end
  end
  if state.derivedIndex then
@@ -119,8 +144,8 @@ local function accept(p,token,manifest)
  elseif manifest.kind~=nil then return false,L'share.error.unknown_kind' end
  local paths,total={},0
  for _,item in ipairs(manifest.files) do
-  if not isstring(item.path) or paths[item.path] or not isnumber(item.size) or item.size<0 or item.size>4294967295 or item.size%1~=0 or not isstring(item.sha256) or #item.sha256~=64 or item.sha256:find('[^a-f0-9]') then return false,L'share.error.invalid_file_metadata' end
-  if item.derive and (SERVER or item.derive~='source_materials_v5' or item.path~='assets/'..manifest.asset..'/materials-v5.gma') then return false,L'share.error.invalid_derived_metadata' end
+  if not isstring(item.path) or paths[item.path] or not isnumber(item.size) or item.size<0 or item.size>4294967295 or item.size%1~=0 or not (item.sha256==nil and item.derive~=nil) and (not isstring(item.sha256) or #item.sha256~=64 or item.sha256:find('[^a-f0-9]')) then return false,L'share.error.invalid_file_metadata' end
+  if item.derive and (SERVER or item.derive~=DERIVED or item.path~='assets/'..manifest.asset..'/materials-v5.gma') then return false,L'share.error.invalid_derived_metadata' end
   -- Uploads are raw imported assets; the server generates all carrier binaries.
   if SERVER and not (item.path=='assets/'..manifest.asset..'/manifest.json' or item.path=='assets/'..manifest.asset..'/model.bin' or item.path:match('^textures/[a-f0-9]+%.png$')) then return false,L'share.error.upload_contents' end
   paths[item.path]=true total=total+item.size
@@ -155,23 +180,38 @@ if SERVER then
  end
  mmdhl.approved=loadApproved()
  local approved=mmdhl.approved
- -- Manifests hash every file they list on this thread. One is kept a minute; a
- -- new one waits a second per player and at most four are made each second.
+ -- Manifests hash every file they list on this thread. One is kept for as long as its files are what they were (size and
+ -- time); a new one waits a second per player and at most four are made each second.
  local manifests,computed={},{}
  function mmdhl.InvalidateSharedManifests() for id in pairs(manifests) do manifests[id]=nil end end
- local function unchanged(manifest)
-  for _,item in ipairs(manifest.files) do if mmdhl.CacheSize(item.path)~=item.size then return false end end
+ local function unchanged(memo)
+  for i,item in ipairs(memo.manifest.files) do
+   local size,time=mmdhl.CacheFile(item.path)
+   if size~=item.size or (time or 0)~=memo.times[i] then return false end
+  end
   return true
  end
  sharedManifest=function(p,id,build)
   local now,memo=RealTime(),manifests[id]
-  if memo and now<memo.expires and unchanged(memo.manifest) then return memo.manifest end
+  if memo and unchanged(memo) then return memo.manifest end
   while computed[1] and computed[1]<=now-1 do table.remove(computed,1) end
   if now<(p.MMDHLManifestAt or 0) or #computed>=4 then return nil,L'share.error.throttled' end
   p.MMDHLManifestAt=now+1 computed[#computed+1]=now
   local manifest,err=build()
-  if istable(manifest) and istable(manifest.files) then manifests[id]={manifest=manifest,expires=now+60} end
+  if istable(manifest) and istable(manifest.files) then
+   local times={} for i,item in ipairs(manifest.files) do times[i]=select(2,mmdhl.CacheFile(item.path)) or 0 end
+   manifests[id]={manifest=manifest,times=times}
+  end
   return manifest,err
+ end
+ -- The files of a character and of the carriers asked for: everything hashed but her material archive (DERIVED, above).
+ function mmdhl.CharacterManifest(asset,rigs)
+  local path='assets/'..asset..'/materials-v5.gma' local size=mmdhl.CacheSize(path)
+  if not isnumber(size) or size<=0 then return nil,L'share.error.model_unavailable' end
+  local manifest,err=mmdhl.Decode(native.GetSharedManifest(asset,util.TableToJSON(rigs),true))
+  if not istable(manifest) or not istable(manifest.files) then return nil,err end
+  manifest.files[#manifest.files+1]={path=path,size=size,derive=DERIVED}
+  return manifest
  end
  -- Clients only add catalog entries; withdrawn approvals are sent separately.
  function mmdhl.SendCatalogWithdrawal(static,ids)
@@ -232,15 +272,37 @@ if SERVER then
   end
  end
  local function retired(id) return mmdhl.workshop and mmdhl.workshop.Replacement(id) end
+ -- One name, for everybody or for one player. (Withdrawn or replaced meanwhile: not told.)
+ local function announce(id,p)
+  local entry=approved.assets[id] if not entry or retired(id) then return end
+  net.Start('mmdhl_catalog') net.WriteString(id) net.WriteString(entry.name or id) if p then net.Send(p) else net.Broadcast() end
+ end
+ -- All of it for a player who has just joined. A guest is told some 8 kB every tenth of a second: the engine drops a player for whom 256 kB of
+ -- reliable messages wait, and a host with some hundred saved characters has that much to tell (ADR 0584). The host's own client, which gets
+ -- no briefs, is told everything at once, as it was.
+ local AT_ONCE,EVERY=24,.1
  local function catalog(p)
-  for id,entry in pairs(approved.assets) do if not retired(id) then net.Start('mmdhl_catalog') net.WriteString(id) net.WriteString(entry.name or id) if p then net.Send(p) else net.Broadcast() end end end
-  for _,entry in pairs(mmdhl.actorRegistrations) do if not retired(entry.rig.asset) and not mmdhl.NewerActor(entry.rig) then mmdhl.SendActorRegistration(entry.rig,entry.arms,p) sendSelection(entry.rig,p) end end
+  local lines={}
+  for id in pairs(approved.assets) do lines[#lines+1]=function() announce(id,p) end end
+  for model,entry in pairs(mmdhl.actorRegistrations) do lines[#lines+1]=function()
+   if mmdhl.actorRegistrations[model]==entry and not retired(entry.rig.asset) and not mmdhl.NewerActor(entry.rig) then mmdhl.SendActorRegistration(entry.rig,entry.arms,p) sendSelection(entry.rig,p) end
+  end end
+  local at,run=0,(p.MMDHLCatalogRun or 0)+1 p.MMDHLCatalogRun=run
+  local portion=mmdhl.IsHost and mmdhl.IsHost(p) and #lines or AT_ONCE
+  local function some()
+   -- (Asked for again meanwhile: the later one goes on.)
+   if not IsValid(p) or p.MMDHLCatalogRun~=run then return end
+   for _=1,portion do at=at+1 if not lines[at] then return end lines[at]() end
+   if lines[at+1] then timer.Simple(EVERY,some) end
+  end
+  some()
   if mmdhl.props and mmdhl.props.Catalog then mmdhl.props.Catalog(p) end
  end
  function mmdhl.ApproveAsset(p,id,name)
   if not game.SinglePlayer() and (not IsValid(p) or not p:IsAdmin()) then return false end
   approved.assets[id]={name=name,approvedBy=IsValid(p) and p:SteamID64() or 'console',approvedAt=os.time()}
-  save() mmdhl.InvalidateSharedManifests() catalog() return true
+  -- (Its carriers are told as they are made: PublishActor, MigrateWorkshopActors. Everybody was told everything again, for each model of a pack.)
+  save() mmdhl.InvalidateSharedManifests() announce(id) return true
  end
  -- Models of a mounted Workshop package are approved by the server owner's choice of content.
  function mmdhl.ApproveWorkshopAsset(id,name,package)
@@ -248,7 +310,7 @@ if SERVER then
   if entry and entry.approvedBy~='workshop' then return end
   if entry and entry.package==package then return end
   approved.assets[id]={name=name~='' and name or nil,approvedBy='workshop',package=package,approvedAt=os.time()}
-  save() mmdhl.InvalidateSharedManifests() catalog()
+  save() mmdhl.InvalidateSharedManifests() announce(id)
  end
  function mmdhl.PublishRig(rig,arms)
   if retired(rig.asset) then return end
@@ -448,10 +510,63 @@ if SERVER then
  end)
 else
  mmdhl.sharedAssets=mmdhl.sharedAssets or {}
- local queue,requests={},{} local current
+ -- What is to be fetched, one at a time (ADR 0584). A server tells of every character it has saved, a hundred and more in some games: they are
+ -- noted (actors.lua) and nothing is fetched for that. Somebody is fetched when they stand there, and whoever stands nearest comes first.
+ local queue,requests={},{} local current local pause=0
+ -- Whoever could not be fetched is not asked for again at every look at them: after 5 s, 15 s, 45 s and so on up to five minutes. One whose
+ -- transfer the player has cancelled is left alone until he asks for them himself.
+ local refused={}
+ local stopped=false
+ local GONE,PROPS=10,1000*1000
+ local function name(request) return request.kind=='static' and 'prop:'..request.id or request.id end
  function mmdhl.FinishShareRequest(ok,err)
   local request=current current=nil
-  if request then requests[request.kind=='static' and 'prop:'..request.id or request.id]=nil for _,cb in ipairs(request.callbacks) do cb(ok,err) end end
+  if not request then return end
+  requests[name(request)]=nil
+  if request.kind~='static' then
+   if ok then refused[request.id]=nil
+   else
+    local r=refused[request.id] or {n=0} refused[request.id]=r
+    r.n=r.n+1 r.why=err r.at=RealTime() r.till=stopped and math.huge or RealTime()+math.min(5*3^(r.n-1),300)
+   end
+  end
+  for _,cb in ipairs(request.callbacks) do cb(ok,err) end
+  if ok and request.kind~='static' then hook.Run('MMDHL.CharacterFetched',request.id) end
+ end
+ -- How it goes with a carrier that is not on this computer: 'fetching' and how much of it is here, 'waiting', or 'refused' and why.
+ function mmdhl.ShareOf(id)
+  if current and current.id==id then local status=mmdhl.shareStatus return 'fetching',status and status.progress or 0 end
+  local no=refused[id] if no and RealTime()<no.till then return 'refused',no.why end
+  return 'waiting'
+ end
+ -- Whom next: what the player asked for himself, then whoever stands there, the nearest first, then the others in their order. Somebody
+ -- who has gone out of sight meanwhile is not fetched: they ask again when they are back.
+ local function choose(now)
+  local best,rank
+  for i=#queue,1,-1 do
+   local r=queue[i]
+   if r.seen and #r.callbacks==0 and not r.shown and now-r.seen>GONE then table.remove(queue,i) requests[name(r)]=nil
+   else
+    local at=r.kind=='static' and PROPS or (r.shown or #r.callbacks>0) and -1 or r.seen and r.far or math.huge
+    if not best or at<=rank then best,rank=r,at end
+   end
+  end
+  for i,r in ipairs(queue) do if r==best then table.remove(queue,i) break end end
+  return best
+ end
+ -- The server has withdrawn a character: whatever was still to be fetched of them is not any more.
+ local function withdraw(asset)
+  for i=#queue,1,-1 do
+   local r=queue[i]
+   if r.kind~='static' and (r.id==asset or r.asset==asset) then
+    table.remove(queue,i) requests[name(r)]=nil
+    for _,cb in ipairs(r.callbacks) do cb(false,L'share.error.model_not_approved') end
+   end
+  end
+  local state=incoming[peerKey]
+  if state and state.manifest.asset==asset or not state and current and current.kind~='static' and (current.id==asset or current.asset==asset) then
+   cancel(nil,L'share.error.model_not_approved',true)
+  end
  end
  function mmdhl.RequestSharedProp(id,callback)
   if not isstring(id) or #id~=64 or id:find('[^a-f0-9]') then if callback then callback(false,L'share.error.invalid_prop_id') end return end
@@ -465,19 +580,42 @@ else
   local manifest,err=mmdhl.Decode(native.PropSharedManifest(id)) if not manifest then return false,err end
   progress(L('share.progress.sharing',{name=manifest.name}),0) return offer(nil,manifest,true)
  end
- function mmdhl.RequestSharedRig(id,callback)
+ -- ent: who stands there and has nothing of this carrier to be drawn with. They ask at every look (instances.lua). callback: the player asked.
+ function mmdhl.RequestSharedRig(id,callback,ent)
   if not isstring(id) or (#id~=32 and #id~=64) or id:find('[^a-f0-9]') then if callback then callback(false,L'share.error.invalid_asset_id') end return end
   if game.SinglePlayer() then if callback then callback(true) end return end
+  local no=refused[id]
+  if no then if callback then refused[id]=nil elseif RealTime()<no.till then return end end
   local r=requests[id]
   if not r then r={id=id,callbacks={}} requests[id]=r queue[#queue+1]=r end
   if callback then r.callbacks[#r.callbacks+1]=callback end
+  local me=LocalPlayer()
+  if IsValid(ent) and IsValid(me) then
+   local now,far=RealTime(),ent==me and 0 or me:EyePos():DistToSqr(ent:GetPos())
+   -- (Several can wear one carrier: the nearest of them counts.)
+   if not r.farAt or now-r.farAt>.5 or far<r.far then r.far,r.farAt=far,now end
+   r.seen=now r.asset=ent:GetNW2String('MMDHLAsset','')
+  end
+ end
+ -- A menu shows a character that is not here (a model panel's preview): the player asks for them, also after Cancel. Whoever it showed before
+ -- and is not under way yet makes room: a selector that makes a model of everybody it lists fetches the last one, not all.
+ function mmdhl.ShowSharedRig(id)
+  for i=#queue,1,-1 do
+   local r=queue[i]
+   if r.shown and r.id~=id then
+    r.shown=nil if not r.seen and #r.callbacks==0 then table.remove(queue,i) requests[name(r)]=nil end
+   end
+  end
+  local no=refused[id] if no and (no.till==math.huge or RealTime()-no.at>5) then refused[id]=nil end
+  mmdhl.RequestSharedRig(id)
+  if requests[id] then requests[id].shown=true end
  end
  function mmdhl.PublishAsset(id)
   if not IsValid(LocalPlayer()) or not LocalPlayer():IsAdmin() then return false,L'share.error.admin_publish_models' end
   local manifest,err=mmdhl.Decode(native.GetSharedManifest(id,'[]',true)) if not manifest then return false,err end
   progress(L('share.progress.publishing',{name=manifest.name}),0) return offer(nil,manifest,true)
  end
- function mmdhl.CancelSharedTransfer() cancel(nil,L'share.cancelled',true) end
+ function mmdhl.CancelSharedTransfer() stopped=true cancel(nil,L'share.cancelled',true) stopped=false end
  -- An offer answers the current request only when it carries what was asked
  -- for; any other is the late answer to a request cancelled before it arrived.
  matchesRequest=function(manifest)
@@ -495,13 +633,17 @@ else
  retryRequest=function(reason)
   local request=current
   if not request or not transient[reason] or (request.retries or 0)>=10 then return false end
-  request.retries=(request.retries or 0)+1 request.retryAt=RealTime()+1 current=nil table.insert(queue,1,request)
+  -- (It is this player who waits a moment, whomever they ask for: nobody else is asked for meanwhile.)
+  request.retries=(request.retries or 0)+1 pause=RealTime()+1 current=nil table.insert(queue,1,request)
   return true
  end
  hook.Add('Think','MMDHL.SharedQueue',function()
   if current and RealTime()-current.time>60 and not incoming[peerKey] then cancel(nil,L'share.error.no_package',true) end
-  if current or incoming[peerKey] or outgoing[peerKey] or #queue==0 or RealTime()<(queue[1].retryAt or 0) then return end
-  current=table.remove(queue,1) current.time=RealTime()
+  if current or incoming[peerKey] or outgoing[peerKey] or #queue==0 or RealTime()<pause then return end
+  local request=choose(RealTime()) if not request then return end
+  current=request current.time=RealTime()
+  -- Said once: what the names without a body are.
+  if request.seen and not mmdhl.fetchingTold then mmdhl.fetchingTold=true notification.AddLegacy(L'share.hint',NOTIFY_HINT,12) end
   message(nil,current.kind=='static' and 'request_prop' or 'request',0) net.WriteString(current.id) send() progress(current.kind=='static' and L'share.progress.requesting_prop' or L'share.progress.requesting_model',0)
  end)
  hook.Add('InitPostEntity','MMDHL.SharedCatalog',function() message(nil,'catalog',0) send() end)
@@ -523,7 +665,7 @@ else
   local static,ids=net.ReadBool(),{}
   for i=1,net.ReadUInt(8) do ids[i]=net.ReadString() end
   if static then if mmdhl.props and mmdhl.props.library then mmdhl.props.library.Withdraw(ids) end return end
-  for _,id in ipairs(ids) do mmdhl.sharedAssets[id]=nil if mmdhl.UnregisterAsset then mmdhl.UnregisterAsset(id) end end
+  for _,id in ipairs(ids) do mmdhl.sharedAssets[id]=nil withdraw(id) if mmdhl.UnregisterAsset then mmdhl.UnregisterAsset(id) end end
   catalogChanged()
  end)
 end
@@ -542,7 +684,7 @@ net.Receive('mmdhl_share',function(_,p)
   if #id==32 then local r=mmdhl.approved.rigs[id] or mmdhl.previewRigs and mmdhl.previewRigs[id] if not r then refuse(L'share.error.rig_not_published') return end asset=r.asset rigs={id} if r.arms then rigs[#rigs+1]=r.arms end end
   if not mmdhl.CanUseAsset(p,asset) then refuse(L'share.error.model_not_approved') return end
   if outgoing[k] or incoming[k] then refuse(L'share.error.busy') return end
-  local manifest,err=sharedManifest(p,asset..':'..table.concat(rigs,','),function() return mmdhl.Decode(native.GetSharedManifest(asset,util.TableToJSON(rigs),false)) end)
+  local manifest,err=sharedManifest(p,asset..':'..table.concat(rigs,','),function() return mmdhl.CharacterManifest(asset,rigs) end)
   if not manifest then refuse(err or L'share.error.model_unavailable') return end
   local ok,e=offer(p,manifest,false) if not ok then refuse(e) end return
  end
@@ -572,14 +714,21 @@ net.Receive('mmdhl_share',function(_,p)
   if not item or state.requested[index] or (state.wireSize and state.acked~=state.wireSize) then cancel(p,L'share.error.invalid_file_request',true) return end
   state.requested[index]=true
   releaseExport(state)
-  local handle,err=native.StartSharedExport(item.path,item.size,item.sha256)
+  -- (The archive that this one could not make: now it has to be read.)
+  state.digest=nil
+  if item.sha256==nil then
+   local digest,why=archiveHash(p,state.manifest.asset,item) if not digest then cancel(p,why,true) return end
+   state.digest=digest
+  end
+  local handle,err=native.StartSharedExport(item.path,item.size,item.sha256 or state.digest or '')
   if not handle then cancel(p,err,true) return end
   state.export=handle state.index=index state.sent=0 state.acked=0 state.wireSize=nil state.phase='packing' state.time=RealTime() return
  end
  if command=='fileinfo' then
   local state=incoming[k] if not state or state.token~=token then return end
-  local index,size=net.ReadUInt(16),net.ReadUInt(32) local item=state.manifest.files[state.index]
-  if index~=state.index or state.handle or not item or size<80 or size>item.size+80+8*math.ceil(item.size/1048576) then cancel(p,L'share.error.invalid_compressed_metadata',true) return end
+  local index,size,digest=net.ReadUInt(16),net.ReadUInt(32),net.ReadString() local item=state.manifest.files[state.index]
+  if item and not item.sha256 and isstring(digest) and #digest==64 and not digest:find('[^a-f0-9]') then item.sha256=digest end
+  if index~=state.index or state.handle or not item or not item.sha256 or size<80 or size>item.size+80+8*math.ceil(item.size/1048576) then cancel(p,L'share.error.invalid_compressed_metadata',true) return end
   local handle,err=native.BeginSharedFile(item.path,item.size,item.sha256,size)
   if not handle then cancel(p,err,true) return end
   state.handle=handle state.wireSize=size state.offset=0 state.phase='receiving' state.time=RealTime() return
@@ -633,7 +782,7 @@ hook.Add('Think','MMDHL.TransferPump',function()
     if err then cancel(p,err,true)
     elseif size and size>0 then
      state.wireSize=size state.phase='sending' state.rawBytes=state.rawBytes+state.manifest.files[state.index].size
-     message(p,'fileinfo',state.token) net.WriteUInt(state.index,16) net.WriteUInt(size,32) send(p)
+     message(p,'fileinfo',state.token) net.WriteUInt(state.index,16) net.WriteUInt(size,32) net.WriteString(state.digest or '') send(p)
     end
    end
    if outgoing[k]==state and state.wireSize then
@@ -651,12 +800,16 @@ hook.Add('Think','MMDHL.TransferPump',function()
  end
  for k,state in pairs(incoming) do
   local p=SERVER and k or nil
-  if state.generating then
+  if state.checking then nextFile(p,state)
+  elseif state.generating then
+   -- (A slow computer needs minutes for an archive: nobody is late meanwhile. Given up after ten, should a build never end.)
+   state.buildFrom=state.buildFrom or RealTime() if RealTime()-state.buildFrom<600 then state.time=RealTime() end
    local size,err=native.GetSharedExportSize(state.generating)
    if err or (size and size>0) then
     native.ReleaseSharedExport(state.generating) state.generating=nil
     local item=state.manifest.files[state.derivedIndex]
-    local matches=not err and native.SharedFileMatches(item.path,item.size,item.sha256)
+    local matches
+    if err then matches=false elseif item.sha256 then matches=native.SharedFileMatches(item.path,item.size,item.sha256) else matches=mmdhl.CacheSize(item.path)==item.size end
     if matches then state.generatedBytes=item.size state.completed=state.completed+item.size finish(p,state)
     else state.derivedFallback=true requestFile(p,state,state.derivedIndex) end
    end
@@ -695,6 +848,10 @@ end
 hook.Add('Think','MMDHL.TransferTimeout',function()
  for p,state in pairs(incoming) do if RealTime()-state.time>60 then cancel(SERVER and p or nil,L'share.error.timed_out',true) end end
  -- The server may load an upload for up to a minute before it answers.
- for p,state in pairs(outgoing) do if RealTime()-state.time>(state.phase=='checking' and 180 or 60) then cancel(SERVER and p or nil,L'share.error.timed_out',true) end end
+ -- And a guest who has every file so far and asks for none makes the material archive: a little longer than he may take for it (above), or it was
+ -- made twice at once.
+ for p,state in pairs(outgoing) do
+  local idle=SERVER and (not state.export or state.wireSize~=nil and state.acked==state.wireSize)
+  if RealTime()-state.time>(idle and 620 or state.phase=='checking' and 180 or 60) then cancel(SERVER and p or nil,L'share.error.timed_out',true) end end
 end)
 if SERVER then hook.Add('PlayerDisconnected','MMDHL.TransferDisconnect',function(p) cancel(p,'Disconnected',false) end) end

@@ -193,6 +193,8 @@ struct Actor {
     /// The boxes of its world (`Engine::set_boxes`: the 13 numbers each, the kinds, the spins): a world made again
     /// for it gets them again.
     boxes: (Vec<f32>, Vec<i32>, Vec<f32>),
+    /// Left out of every step (`Engine::pause`).
+    paused: bool,
     /// Hosted (`Engine::host`): the game's physics has the body. Whether the game's bodies were handed over since
     /// the last step (`sync`), and the seconds the last hosted step took.
     hosted: bool,
@@ -256,6 +258,9 @@ struct Getup {
     t: f32,
     over: bool,
     low: f32,
+    /// How many of the clip's seconds pass in one of the game's (`Engine::get_up_pace`): under 1 a slow get-up, 0 a
+    /// pause, below 0 a body that sinks back the way it came.
+    pace: f32,
 }
 
 /// One collider as the game's physics left it: where its frame is, and how its centre of mass moves (m/s) and how
@@ -902,6 +907,7 @@ impl Engine {
                 ease: None,
                 feet: None,
                 boxes: (vec![], vec![], vec![]),
+                paused: false,
                 hosted: false,
                 leg_self_collision: true,
                 synced: false,
@@ -967,6 +973,7 @@ impl Engine {
             ease: None,
             feet: None,
             boxes: actor.boxes.clone(),
+            paused: false,
             // A fresh agent is the engine's own to move: host it again once it is to follow the game's bodies.
             hosted: false,
             leg_self_collision: actor.leg_self_collision,
@@ -1173,7 +1180,7 @@ impl Engine {
         let bodies = &self.bodies;
         let mut due: Vec<(&Body, &mut Actor)> = vec![];
         for actor in self.actors.values_mut() {
-            if actor.broken.is_some() {
+            if actor.broken.is_some() || actor.paused {
                 continue;
             }
             let Some(body) = bodies.get(&actor.body) else { continue };
@@ -1210,6 +1217,22 @@ impl Engine {
             }
             None => due.iter_mut().map(run).sum(),
         }
+    }
+
+    /// Leaves an actor out of every step until it is told otherwise: a hosted body whose muscles the host moves
+    /// itself for a while (it lies, it hangs from a gun, it is dying) has no use for the engine's word, and a step is
+    /// most of what a body costs. It keeps its tasks and its world, but what it knows of its body grows old: when the
+    /// body was moved meanwhile, a fresh agent in its pose (`renew`) or a get-up from it goes on with it, and either
+    /// ends the pause. (An old agent that was only told where its body is now fell over on the spot.)
+    /// Returns whether it was paused before.
+    pub fn pause(&mut self, id: u32, on: bool) -> Result<bool, String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        if actor.paused && !on {
+            // The time it was left out is not made up for.
+            actor.bank = 0.0;
+            actor.feet = None;
+        }
+        Ok(std::mem::replace(&mut actor.paused, on))
     }
 
     /// The parts' states as the engine has them: 13 numbers each (place, rotation, velocity, spin).
@@ -1521,8 +1544,25 @@ impl Engine {
         }
         actor.cur = Self::read(body, actor);
         actor.prev = actor.cur.clone();
-        actor.getup = Some(Getup { rise, t: 0.0, over: false, low: floor.unwrap_or(low) });
+        actor.getup = Some(Getup { rise, t: 0.0, over: false, low: floor.unwrap_or(low), pace: 1.0 });
+        actor.paused = false;
         Ok(out)
+    }
+
+    /// How fast an actor's get-up goes from now on (`pace`: the clip's seconds in one of the game's, from -1, back the
+    /// way it came, over 0, a pause, to 3; none: as it is). Returns how far into the clip it is and how long that is,
+    /// seconds, or none when it is not getting up. A clip that is over stays over.
+    pub fn get_up_pace(&mut self, id: u32, pace: Option<f32>) -> Result<Option<(f32, f32)>, String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        if pace.is_some_and(|p| !p.is_finite()) {
+            return Err("a pace that is not a number".into());
+        }
+        Ok(actor.getup.as_mut().map(|g| {
+            if let Some(p) = pace {
+                g.pace = p.clamp(-1.0, 3.0);
+            }
+            (g.t, g.rise.seconds)
+        }))
     }
 
     /// Ends an actor's get-up where it is: its parts are its physics' again. True when one was under way or over.
@@ -1547,7 +1587,7 @@ impl Engine {
         if g.over {
             return;
         }
-        g.t += tick;
+        g.t = (g.t + tick * g.pace).max(0.0);
         let frames = body.clips.get().and_then(|c| c.as_ref().ok()).and_then(|c| c.frames(&mut g.rise, g.t));
         match frames {
             Some(frames) if frames.len() == PARTS && frames.iter().all(|f| finite(&f.0) && finite(&f.1)) => {

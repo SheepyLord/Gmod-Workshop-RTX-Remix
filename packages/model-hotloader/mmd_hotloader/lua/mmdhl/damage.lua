@@ -1,20 +1,20 @@
 -- Bullet holes in imported characters (GitHub issue 41 of the RTX package): shots tear holes in a Model Hotloader
--- character's clothing. Off by default and not announced until the user has tried it. Both realms: the server sends
--- each hit on a carrier to the clients that see it, as a point and a direction on the bone it hit; each client paints
--- it with the natives (damage.hpp) into a mask per part, which RTX Remix applies to that part's damaged triangles, the
--- material and its PBR unchanged. The server keeps each character's last hits for players who see it later, for its
--- corpse and for duplicates and saves. While the switch is off none of it runs: no hook, no timer, no message
--- (D.SetActive in each realm). Settings: damage_ui.lua (the library's Physics & Performance tab).
+-- character's clothing. On by default since ADR 0530. Both realms: the server sends each hit on a carrier to the
+-- clients that see it, as a point and a direction on the bone it hit; each client paints it with the natives
+-- (damage.hpp) into a mask per part, which RTX Remix applies to that part's damaged triangles, the material and its PBR
+-- unchanged. The server keeps each character's last hits for players who see it later, for its corpse and for
+-- duplicates and saves. While the switch is off none of it runs: no hook, no timer, no message (D.SetActive in each
+-- realm). Settings: damage_ui.lua (the library's Physics & Performance tab).
 mmdhl=mmdhl or {}
 mmdhl.damage=mmdhl.damage or {}
 local D=mmdhl.damage
-D.active=nil -- (read again by a developer: its hooks are put in place anew)
+D.active,D.watching=nil,nil -- (read again by a developer: its hooks are put in place anew)
 D.NET='MMDHL.Damage'
 D.NET_CLEAR='MMDHL.DamageClear'
 D.NET_STATE='MMDHL.DamageState'
 -- The server's settings (replicated; its host changes them): {console variable, default, min, max, help}.
 D.SETTINGS={
- {'mmdhl_damage','0',0,1,'Bullet holes in imported characters (experimental, off by default): 1 lets shots tear holes in Model Hotloader characters\' clothing'},
+ {'mmdhl_damage','1',0,1,'Bullet holes in imported characters: 1 lets shots tear holes in Model Hotloader characters\' clothing, 0 leaves everybody whole'},
  {'mmdhl_damage_ragdolls','1',0,1,'Bullet holes: ragdolls take them'},
  {'mmdhl_damage_npcs','1',0,1,'Bullet holes: NPCs take them'},
  {'mmdhl_damage_players','1',0,1,'Bullet holes: players take them'},
@@ -31,14 +31,15 @@ D.CLIENT_SETTINGS={
  {'mmdhl_damage_beneath','0',0,2,'Bullet holes: what shows where a model has no body under its clothing: 0 its own skin, 1 a dark inside, 2 nothing'},
  {'mmdhl_damage_parts','0',0,2,'Bullet holes: which parts tear: 0 clothing and accessories, 1 every part, 2 each character\'s own choice'},
  {'mmdhl_damage_holes','64',8,512,'Bullet holes: holes per character; past it the oldest go'},
- {'mmdhl_damage_resolution','512',512,1024,'Bullet holes: texels across each part\'s hole texture, 512 or 1024'},
+ {'mmdhl_damage_resolution','0',0,2048,'Bullet holes: texels across each part\'s hole texture: 512, 1024 or 2048; 0 goes by the graphics preset (Low 512, Ultra 2048, else 1024)'},
 }
 for _,d in ipairs(D.SETTINGS) do CreateConVar(d[1],d[2],FCVAR_REPLICATED,d[5],d[3],d[4]) end
 if CLIENT then for _,d in ipairs(D.CLIENT_SETTINGS) do CreateClientConVar(d[1],d[2],false,false,d[5],d[3],d[4]) end end
 local function on(name) local c=GetConVar(name) return c~=nil and c:GetBool() end
 -- The game keeps every archived variable's value, changed or not, so a better default would never reach anyone who ran an
 -- earlier one. None of these is archived: what somebody changed is kept here, in a small file for each realm, until it is
--- back at its default.
+-- back at its default. (So the switch needed no move when its default went from 0 to 1, ADR 0530: no file holds a 0, a 1
+-- kept from before is what the default is now and is let go of, and an "off" from now on is kept.)
 local function keepChanges(settings,path)
  local changed=util.JSONToTable(file.Read(path,'DATA') or '') or {}
  for _,d in ipairs(settings) do
@@ -400,8 +401,9 @@ if SERVER then
  -- A corpse, a player's ragdoll, a body that stands in for a character or gives it back: the same hits (with their
  -- serials, which the games that saw them already have) beside those it took itself, the newest LOG_SIZE in order.
  function D.CopyLog(from,to)
+  if not IsValid(from) or not IsValid(to) or to==from then return end -- a body that was removed while it stood in gives nothing back
   local log=D.Log(from)
-  if not log or #log.hits==0 or not IsValid(to) or to==from then return end
+  if not log or #log.hits==0 then return end
   local hits,have={},{}
   local function add(list) for _,h in ipairs(list) do if not have[h.serial] then have[h.serial]=true hits[#hits+1]=h end end end
   add(log.hits)
@@ -646,6 +648,49 @@ if CLIENT then
   chosen[asset]=list
   return true
  end
+ -- How fine holes are when the player leaves it to us (0): what goes with their graphics preset. Remix tells Lua nothing of the
+ -- one it uses, so: the one chosen on the tab's page Remix settings on this map, or replayed from there; else the one Remix's own
+ -- files hold (its menu saves to user.conf, which wins over rtx.conf; read, never written). Low is 3 and Ultra 0. One that says
+ -- nothing of how much there is to spend (Custom, Automatic, none): the loader's performance tier.
+ -- Looked at when a hole is made, twenty seconds apart at most, and read again only when a file has changed. A part keeps the
+ -- size it began with, so nothing is painted anew.
+ local PRESETS={[0]=2048,[1]=1024,[2]=1024,[3]=512}
+ local TAB='nativeloader_remix_graphics_preset'
+ local fit={next=0}
+ local function changed(name) return file.Time(name,'BASE_PATH') or 0 end
+ local function saved(name)
+  local size=file.Size(name,'BASE_PATH') or 0
+  if size<=0 or size>1048576 then return nil end
+  local value
+  for found in ('\n'..(file.Read(name,'BASE_PATH') or '')):gmatch('\n[ \t]*rtx%.graphicsPreset[ \t]*=[ \t]*(%d+)') do value=tonumber(found) end
+  return value
+ end
+ cvars.AddChangeCallback(TAB,function(_,_,value) fit={next=0,picked=tonumber(value),since=changed('user.conf')} end,'MMDHL.DamageResolution')
+ function D.Fitting()
+  if fit.size and RealTime()<fit.next then return fit.size end
+  fit.next=RealTime()+20
+  local user,rtx=changed('user.conf'),changed('rtx.conf')
+  if fit.size and user==fit.user and rtx==fit.rtx then return fit.size end
+  if fit.picked and user~=fit.since then fit.picked=nil end
+  local again,tab=GetConVar('nativeloader_remix_reapply'),GetConVar(TAB)
+  local preset=fit.picked or again and tab and again:GetBool() and tonumber(tab:GetString()) or saved('user.conf') or saved('rtx.conf')
+  local size=PRESETS[preset]
+  if not size then
+   if fit.low==nil then
+    local status=util.JSONToTable(file.Read('native-loader/status.json','DATA') or '')
+    local tier=istable(status) and istable(status.activation) and status.activation.performance_tier
+    fit.low=istable(tier) and tier.tier=='low'
+   end
+   size=fit.low and 512 or 1024
+  end
+  fit.size,fit.user,fit.rtx=size,user,rtx
+  return size
+ end
+ function D.Resolution()
+  local wanted=int('mmdhl_damage_resolution',0)
+  if wanted<=0 then wanted=D.Fitting() end
+  return wanted>=2048 and 2048 or wanted>=1024 and 1024 or 512
+ end
  -- The natives' options for a hit, from this player's settings. A stronger hit makes a wider hole, up to MOST_DAMAGE: the
  -- time a hole takes grows with its area, and a copy from anywhere may hold hits of a thousand.
  D.MOST_DAMAGE=180
@@ -655,7 +700,7 @@ if CLIENT then
   -- The shot is traced as far behind the hit as its cut may go.
   local back,depth=D.BACK[hit.kind] or 12,int('mmdhl_damage_depth',12)
   local o={radius=radius,fray=int('mmdhl_damage_fray',25)/100,fringe=radius*.6,depth=depth,firstPartOnly=not on('mmdhl_damage_through'),
-   maskSize=int('mmdhl_damage_resolution',512)>=1024 and 1024 or 512,seed=hit.seed,length=back+math.max(back+8,depth+12)}
+   maskSize=D.Resolution(),seed=hit.seed,length=back+math.max(back+8,depth+12)}
   local mode=int('mmdhl_damage_parts',0)
   if mode==1 then o.tearable='every'
   elseif mode==2 then
@@ -862,8 +907,10 @@ if CLIENT then
    local r=made[instance]
    if r then r.list,r.live,r.log={},{},{} end
   end
-  for instance,r in pairs(made) do
-   if ent==nil or r.ent==ent or (IsValid(ent) and mmdhl.GetInstance(ent)==instance) then clear(instance) end
+  -- (By whose the instance is now, not by whose it was at the last look: a corpse has taken the player's over, and their next
+  -- life begins whole.)
+  for instance in pairs(made) do
+   if ent==nil or (IsValid(ent) and mmdhl.GetInstance(ent)==instance) then clear(instance) end
   end
   if ent==nil then
    -- Holes the test commands made have no record here.
@@ -917,6 +964,16 @@ if CLIENT then
    end
   end
  end
+ -- It looks only while a character is here (carrier.lua, ADR 0529), and once more when the last one has gone.
+ local function rest()
+  local wanted=D.active==true and mmdhl.AnyCharacter()
+  if wanted==(D.watching==true) then return end
+  D.watching=wanted
+  if wanted then timer.Create('MMDHL.Damage',.5,0,watch) return end
+  timer.Remove('MMDHL.Damage')
+  -- (Not when the switch went off: that has let go of everything, and a look would count as asked for what is asked for anew.)
+  if D.active then watch() end
+ end
  local function askAgain() for ent in pairs(synced) do synced[ent]=nil end end
  -- The switch: on, every character's log is asked for; off, every character is whole and nothing is left running.
  function D.SetActive(active)
@@ -924,14 +981,16 @@ if CLIENT then
   D.active=active
   if active then
    beneath()
-   timer.Create('MMDHL.Damage',.5,0,watch)
+   hook.Add('MMDHLCharacterAppeared','MMDHL.Damage',rest) hook.Add('MMDHLCharacterGone','MMDHL.Damage',rest)
    -- A character that comes back into sight is asked for again.
    hook.Add('NotifyShouldTransmit','MMDHL.Damage',function(ent,transmitting) if transmitting then synced[ent]=nil end end)
   else
-   timer.Remove('MMDHL.Damage') hook.Remove('NotifyShouldTransmit','MMDHL.Damage') hook.Remove('Think','MMDHL.DamageReplay')
+   hook.Remove('MMDHLCharacterAppeared','MMDHL.Damage') hook.Remove('MMDHLCharacterGone','MMDHL.Damage')
+   hook.Remove('NotifyShouldTransmit','MMDHL.Damage') hook.Remove('Think','MMDHL.DamageReplay')
    D.Clear() forget() askAgain()
    for instance in pairs(made) do made[instance]=nil end turns.live,turns.log={}, {}
   end
+  rest()
  end
  -- Holes off on this computer: every character whole. On again: every character's log asked for and painted again.
  cvars.AddChangeCallback('mmdhl_damage_show',function(_,_,value)

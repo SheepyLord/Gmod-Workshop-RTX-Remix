@@ -15,7 +15,8 @@ The slices file holds `-- slice <name>` ... `-- end <name>` blocks: `sharing` (`
 receiver).
 
 Scenarios: `remove` (loads `server.lua`, and `bone_pose.lua` in the server realm for the `bone` action since ADR 0376), `attach` (`props/server.lua`), `mesh` (the carrier slice), `scene`
-(`scene_sharing.lua` as the client); from the review of 2026-11-16 `replace_burst`, `reset` (also
+(`scene_sharing.lua` as the client), `scene_at_rest` (as the server: twenty snapshots a second
+while something moves, one while nothing does, at once for whoever comes; ADR 0584); from the review of 2026-11-16 `replace_burst`, `reset` (also
 `physics_reset.lua`), `dupe_factory`, `spawn_quantize` (`server.lua`), `separator_place` (`separator/server.lua`) and
 `rigs` (the rigs slice). `eyes` loads `native_tools.lua` beside the identity slice. `userinfo` loads the real shared settings file and checks that a remote server uses defaults,
 a listen host reads its own local values, and an older client's explicit userinfo still wins. `separator_place` also

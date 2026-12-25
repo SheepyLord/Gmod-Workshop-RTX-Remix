@@ -120,7 +120,7 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
    `third_party/gmod/LICENSE` (shipped as notices), `.gitattributes` (it sets the bytes a checkout
    gives `/LICENSE` and the guard) and `workshop.json`, and the add-on folders and licences parts read
    from this repository (`glass/addon`, `fs_accel/addon`, `vr/addon`, `vr/input`, `third_party/jolt/LICENSE`,
-   `third_party/openvr/LICENSE`). Before review R4 the four after `gmapack.py` were missing, and a change to
+   `third_party/openvr/LICENSE`, `third_party/remix/LICENSE`). Before review R4 the four after `gmapack.py` were missing, and a change to
    them alone (`.gitattributes`, 2026-10-31) was never published; before the review of 2026-11-16 (finding
    15) the load accelerator's and VR's were. Since then a part that names any other path of this repository
    outside `out/` stops the run (`uncovered_inputs`) until `REPO_INPUTS` covers it.

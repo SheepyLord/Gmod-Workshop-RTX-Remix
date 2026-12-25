@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:14:20 -0700
+Subject: [PATCH] Damage masks of 2048 texels
+
+A game may ask for masks of 512, 1024 or 2048 texels a side now, for finer
+bullet holes. The limit of a gibibyte for all masks together stands, and the
+version of the interface too: a renderer without this change answers
+RTXMASK_E_ARGUMENT, and a caller takes the next smaller size.
+---
+ docs/fork-touchpoints.md                     |  2 +-
+ src/dxvk/rtx_render/rtx_damage_mask_api.h    |  3 ++-
+ src/dxvk/rtx_render/rtx_fork_damage_mask.cpp |  6 +++---
+ tests/rtx/unit/test_damage_mask.cpp          | 14 ++++++++------
+ 4 files changed, 14 insertions(+), 11 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 45591dbb6..81240d157 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4629,7 +4629,7 @@ the surface is cut where that alpha is below one half, and the mask's colour mul
+ material stays as it is, so the replacement material its albedo's hash finds (PBR) is still drawn around a hole. For
+ the Model Hotloader's bullet damage on imported characters (GitHub issue 41; ADR 0443 of the GMod native loader
+ project). Plain exports of `d3d9.dll` outside the Remix API's interface table, as `rtxposter_*` are: `rtxmask_Create`
+-(RGBA8, 512 or 1024 texels square, from memory), `rtxmask_UpdateRect`, `rtxmask_Destroy`, `rtxmask_SetForDraws`
++(RGBA8, 512, 1024 or 2048 texels square, from memory), `rtxmask_UpdateRect`, `rtxmask_Destroy`, `rtxmask_SetForDraws`
+ (the calling thread's draws from then on) and `rtxmask_GetStats`. Masks are made on any thread (the device makes the
+ image there) and written on the render thread before the next draw that names them or at the frame's end, so the
+ exports need neither the D3D9 device's lock nor the game's D3D9 thread; only `rtxmask_SetForDraws` must come from the
+diff --git a/src/dxvk/rtx_render/rtx_damage_mask_api.h b/src/dxvk/rtx_render/rtx_damage_mask_api.h
+index b0710908a..6336c74fb 100644
+--- a/src/dxvk/rtx_render/rtx_damage_mask_api.h
++++ b/src/dxvk/rtx_render/rtx_damage_mask_api.h
+@@ -9,8 +9,9 @@
+ #include <stdint.h>
+ 
+ #define RTXMASK_API_VERSION 1u
+-#define RTXMASK_SIZE_SMALL 512u            /* a mask is square: RTXMASK_SIZE_SMALL or RTXMASK_SIZE_LARGE texels a side */
++#define RTXMASK_SIZE_SMALL 512u            /* a mask is square: RTXMASK_SIZE_SMALL, _LARGE or _HUGE texels a side */
+ #define RTXMASK_SIZE_LARGE 1024u
++#define RTXMASK_SIZE_HUGE 2048u            /* renderers before runtime patch 0197 answer RTXMASK_E_ARGUMENT to it */
+ #define RTXMASK_MAX_MASKS 512u             /* masks alive at once */
+ #define RTXMASK_MAX_BYTES (1024ull << 20)  /* video memory of all masks, their mip levels and destroyed ones not yet freed */
+ 
+diff --git a/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+index 8b8412e34..722792df2 100644
+--- a/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+@@ -180,7 +180,7 @@ namespace dxvk {
+       if (outHandle != nullptr) {
+         *outHandle = 0;
+       }
+-      if (outHandle == nullptr || (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE)) {
++      if (outHandle == nullptr || (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE && size != RTXMASK_SIZE_HUGE)) {
+         return RTXMASK_E_ARGUMENT;
+       }
+       const uint32_t pitch = rowPitch != 0 ? rowPitch : size * 4;
+@@ -259,8 +259,8 @@ namespace dxvk {
+ 
+     int apiUpdateRect(uint64_t handle, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
+                       const void* pixels, uint32_t rowPitch) {
+-      if (handle == 0 || pixels == nullptr || width == 0 || height == 0 || x >= RTXMASK_SIZE_LARGE ||
+-          y >= RTXMASK_SIZE_LARGE || width > RTXMASK_SIZE_LARGE || height > RTXMASK_SIZE_LARGE) {
++      if (handle == 0 || pixels == nullptr || width == 0 || height == 0 || x >= RTXMASK_SIZE_HUGE ||
++          y >= RTXMASK_SIZE_HUGE || width > RTXMASK_SIZE_HUGE || height > RTXMASK_SIZE_HUGE) {
+         return RTXMASK_E_ARGUMENT;
+       }
+       const uint32_t pitch = rowPitch != 0 ? rowPitch : width * 4;
+diff --git a/tests/rtx/unit/test_damage_mask.cpp b/tests/rtx/unit/test_damage_mask.cpp
+index 8c859d2e1..5f9986bde 100644
+--- a/tests/rtx/unit/test_damage_mask.cpp
++++ b/tests/rtx/unit/test_damage_mask.cpp
+@@ -27,10 +27,11 @@ int main() {
+ 
+   // The exports before the runtime's device exists: every argument is checked first.
+   require(rtxmask_GetApiVersion() == RTXMASK_API_VERSION, "API version");
+-  std::vector<uint8_t> pixels(RTXMASK_SIZE_LARGE * RTXMASK_SIZE_LARGE * 4, 0x80);
++  std::vector<uint8_t> pixels(size_t(RTXMASK_SIZE_HUGE) * RTXMASK_SIZE_HUGE * 4, 0x80);
+   uint64_t handle = 77;
+-  require(rtxmask_Create(256, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT && handle == 0, "a size other than 512 or 1024");
+-  require(rtxmask_Create(2048, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT, "2048 is too large");
++  require(rtxmask_Create(256, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT && handle == 0, "a size other than 512, 1024 and 2048");
++  require(rtxmask_Create(4096, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT && rtxmask_Create(1536, nullptr, 0, &handle) == RTXMASK_E_ARGUMENT,
++          "4096 is too large, and nothing lies between the sizes");
+   require(rtxmask_Create(RTXMASK_SIZE_SMALL, nullptr, 0, nullptr) == RTXMASK_E_ARGUMENT, "no handle to write");
+   handle = 77;
+   require(rtxmask_Create(RTXMASK_SIZE_SMALL, pixels.data(), RTXMASK_SIZE_SMALL * 4 - 1, &handle) == RTXMASK_E_ARGUMENT &&
+@@ -38,14 +39,15 @@ int main() {
+   require(rtxmask_Create(RTXMASK_SIZE_SMALL, pixels.data(), 0, &handle) == RTXMASK_E_NO_DEVICE && handle == 0,
+           "valid arguments and no device");
+   require(rtxmask_Create(RTXMASK_SIZE_LARGE, nullptr, 0, &handle) == RTXMASK_E_NO_DEVICE, "an empty mask and no device");
++  require(rtxmask_Create(RTXMASK_SIZE_HUGE, pixels.data(), 0, &handle) == RTXMASK_E_NO_DEVICE && handle == 0, "a mask of 2048 is a size like the others");
+ 
+   require(rtxmask_UpdateRect(0, 0, 0, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "handle 0");
+   require(rtxmask_UpdateRect(5, 0, 0, 1, 1, nullptr, 0) == RTXMASK_E_ARGUMENT, "no pixels");
+   require(rtxmask_UpdateRect(5, 0, 0, 0, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "an empty rectangle");
+   require(rtxmask_UpdateRect(5, 0, 0, 1, 0, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "an empty rectangle's height");
+-  require(rtxmask_UpdateRect(5, RTXMASK_SIZE_LARGE, 0, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "x past any mask");
+-  require(rtxmask_UpdateRect(5, 0, RTXMASK_SIZE_LARGE, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "y past any mask");
+-  require(rtxmask_UpdateRect(5, 0, 0, RTXMASK_SIZE_LARGE + 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "too wide");
++  require(rtxmask_UpdateRect(5, RTXMASK_SIZE_HUGE, 0, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "x past any mask");
++  require(rtxmask_UpdateRect(5, 0, RTXMASK_SIZE_HUGE, 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "y past any mask");
++  require(rtxmask_UpdateRect(5, 0, 0, RTXMASK_SIZE_HUGE + 1, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "too wide");
+   require(rtxmask_UpdateRect(5, 0, 0, 0xFFFFFFFFu, 1, pixels.data(), 0) == RTXMASK_E_ARGUMENT, "a width that overflows");
+   require(rtxmask_UpdateRect(5, 0, 0, 2, 1, pixels.data(), 7) == RTXMASK_E_ARGUMENT, "a row pitch shorter than a row");
+   require(rtxmask_UpdateRect(5, 0, 0, 2, 2, pixels.data(), 0) == RTXMASK_E_NOT_FOUND, "valid arguments, no such mask");
+-- 
+2.56.0.windows.1
+

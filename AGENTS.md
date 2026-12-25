@@ -12,15 +12,16 @@ as `rtx-remix\mods`) and loads the Remix runtime before the engine creates its D
 How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Components: [docs/COMPONENTS.md](docs/COMPONENTS.md).
 This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
-## Status (2026-12-21)
+## Status (2026-12-24)
 
 - **Ships:** loader 1.1.0 (GMod's default, prerelease, dev and x86-64 branches) and the RTX package, Workshop item
   3829070317, which follows `main`.
 - **In progress:** for the next loader, ReShade beside the game (ADR 0424). R2, field parity with the classic install,
   closed on 2026-12-21 (ADR 0447).
 - **Shipped off, not announced** (keep out of the changelog, the README and the Workshop page until the user decides):
-  the Dynamic Active Ragdoll (ADR 0303), anatomical joint ranges (ADR 0299), physical fingers (ADR 0419), bullet holes in
-  imported characters (ADR 0453).
+  physical fingers (ADR 0419). The Dynamic Active Ragdoll is on by default and announced (ADR 0578).
+- **Not in git:** the recordings of the part `sounds`, until the user decides (ADR 0538). A checkout that builds the
+  package has them under `out\inputs-alive\sounds`.
 - **VR:** V1-V4 and V6-V8 merged, V5 skipped ([V4 report](docs/handover/VR-V4-report.md)); rule 11.
 - **History and next steps:** [docs/ROADMAP.md](docs/ROADMAP.md). Handoffs, reports:
   [docs/handover/](docs/handover/README.md); read its newest entries when you pick up work. Decisions (ADR NNNN is

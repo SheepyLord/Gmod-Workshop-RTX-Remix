@@ -38,8 +38,12 @@ duplicate that names a carrier no menu lists, `PrimeRig`), `server_index_damaged
 `client_joining` (a remote client with forty carriers holds sixteen whole ones at most, and those in use),
 `server_missing_carrier` (a save, a duplicate, `SetModel` or a new NPC that names a carrier this computer does not have, or
 no longer has: refused in the words it always was, the entity made for a paste removed, nothing listed, mounted or
-written) and `client_missing_carrier` (a remote client asks the server for it, looks for it once a frame and has it as
-soon as it arrives).
+written).
+
+From ADR 0584, `server_tells_a_guest`: a registration carries a brief for a guest and none for the host's own client;
+`client_missing_carrier`: a remote client is told of a hundred characters whose files it does not have. They stand
+in its menus by name, nothing is asked for or mounted; what is no brief of a carrier this module loads is not listed; one that a
+menu shows is asked for; one that stands there is looked for once a frame and is ready as soon as its files have come.
 
 Writes the snippet to a temporary folder in `out/tmp` and removes it. No game or installed data is
 touched. Requires LuaJIT (otherwise one explicit skip). Exit 0 on pass, nonzero on an assertion, a Lua

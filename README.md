@@ -10,7 +10,7 @@ This project aims to implement RTX-Remix installation via Steam Workshop and del
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
-![A tiled pool corridor in Garry's Mod, path traced with RTX Remix](companion/nativeloader/materials/nativeloader/guide/rtx_on.jpg)
+![A character stands on a lake at a low sun in Garry's Mod, path traced with RTX Remix](companion/nativeloader/materials/nativeloader/guide/rtx_on.jpg)
 
 [Features](#features) · [Requirements](#requirements) · [Installation](#installation) ·
 [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Download](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest)
@@ -52,6 +52,20 @@ delete the loader's two files.
 - Multiplayer works natively, including on servers that set `sv_allowcslua 0`, without `-insecure`. RTX-Remix will still work.
 - ReShade in RTX sessions will work along side Remix if you had ReShade installed, with minor performance loss.
 - Upscaling and frame generation support.
+- Imported characters (Model Hotloader) fall and come to rest like real bodies, and shots tear holes in their clothing. You can turn either off.
+- Imported characters are alive: they breathe, look at you, feel what happens to them, use their hands and have a voice
+  and a temper of their own (EEER, built in). Most of the time they are simply calm.
+- Hit, pushed or lifted, an imported NPC staggers, catches itself, falls and gets up by itself (the Dynamic Active
+  Ragdoll). Ragdolls can drown when their face is under water, and you can save them.
+- Water that answers: every hand, foot and falling body throws its own splash, whoever comes out is wet up to where the
+  water stood, drips and dries, and things ride the waves.
+- Sunlight draws a moving net of light on everything under water, and a dive has shafts of sun and a distance that
+  dissolves in the colour of your own water. Splashes leave foam and rings, and shores are wet.
+- Glass that breaks: windows of maps and your own panes crack, shatter and pour like window, tempered and wired glass,
+  and what lies on the floor gives way to feet, crates and bullets.
+- Sounds of their own: imported characters breathe, laugh, cry out and fall audibly, and water and glass sound by size
+  and speed.
+- Every one of these effects can be turned down or off: spawn menu > **RTX Remix** > *Start here* > **New effects**.
 - RTX content are also distributed via Workshop items, such as the PBR materials for characters and maps. 
 
 **Additional Tools that come with the RTX package**
@@ -68,7 +82,7 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | **Graphics card** | NVIDIA GeForce RTX 3060 8 GB Laptop GPU / AMD Radeon RX 6700 XT 12 GB, or newer |
 | **Video memory** | 8 GB at least; 16 GB or more recommended. Smaller cards run on the low performance tier. |
 | **System memory** | 16 GB at least; 32 GB recommended |
-| **Disk space** | About 8 GB: the Workshop download (about 3.5 GB), the copy that the loader installs into the game folder (about 3.5 GB) and, after an update, the previous version of the files that changed (0.6 GB for the renderer) |
+| **Disk space** | About 8.5 GB: the Workshop download (about 3.8 GB), the copy that the loader installs into the game folder (about 3.8 GB) and, after an update, the previous version of the files that changed (0.7 GB for the renderer) |
 
 - The **RTX Remix** tab of the main menu's Problems window compares your computer with these requirements. Below them,
   it warns that the hardware is not supported and that RTX Remix is expected to break, and the main menu's warning
@@ -96,10 +110,10 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
    `C:\Program Files (x86)\Steam\steamapps\common\GarrysMod`. If Windows asks whether to merge the
    folders, say yes. This adds `bin\win64\winmm.dll`, `bin\win64\wsock32.dll` and `native-loader\config.json`.
 4. Subscribe to the [RTX Remix package](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
-   on the Steam Workshop (about 3.5 GB to download).
+   on the Steam Workshop (about 3.8 GB to download).
 5. Start the 64-bit game: on the default branch (**Properties → Betas**, Beta Participation **None**) that is
    `gmod_win64.exe` in your Garry's Mod folder. On the **x86-64** beta, start the game as before.
-6. The first start after a download, or after an update of the package, unpacks it (about 3.5 GB). That takes a minute
+6. The first start after a download, or after an update of the package, unpacks it (about 3.8 GB). That takes a minute
    or more, and the loader's window shows the progress until the game opens.
 
 > [!NOTE]
@@ -224,8 +238,8 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
 - **Or remove it by hand**, with Garry's Mod closed (the window lists exactly what your game has):
   - from `GarrysMod\garrysmod\addons`: `!advanced_material_editor`, `!gmod_bullet_break_simulator`,
     `advanced_bodygroup_tool`, `gm_poolrooms_rtx`, `GMod-Seamless-Portals-Remix`, `mmd_hotloader`, `mmd_vmd_npc`,
-    `mount-hl2rtx`, `nativeloader`, `niknaks`, `nlblood`, `nldynamic_toolgun_screen`, `nlglass`, `nlloadaccel`, `nlvr`,
-    `remixbinary`, `Remove_halo`, `rtx_agent`, `rtx_debug`, `rtx_water`;
+    `mount-hl2rtx`, `nativeloader`, `niknaks`, `nlblood`, `nldynamic_toolgun_screen`, `nlglass`, `nlloadaccel`,
+    `nlsounds`, `nlvr`, `remixbinary`, `Remove_halo`, `rtx_agent`, `rtx_debug`, `rtx_water`;
   - from `GarrysMod\garrysmod\lua\bin`: `gmcl_advmat_rtx_bridge_win64.dll`, `gmcl_mmdhl_win64.dll`,
     `gmcl_nlengineguard_win64.dll`, `gmcl_nlfsaccel_win64.dll`, `gmcl_nlglass_win64.dll`, `gmcl_nlvr_win64.dll`,
     `gmcl_rtxdebug_win64.dll`, `gmcl_rtxdebugMain_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`,
@@ -234,8 +248,8 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
     `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`,
     and any other file that window lists;
   - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (1 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
-    `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `rtx_water`; and
-    `GarrysMod\garrysmod\data\remix_map_configs`;
+    `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `nlglass_rtx`, `rtx_water`;
+    and `GarrysMod\garrysmod\data\remix_map_configs`;
   - last, `GarrysMod\native-loader`. Its `backup` folder holds your own files the loader had moved aside: take back
     what you need first.
   - If something still looks different after a restart (no 3D skybox, flat lighting), run `r_3dsky 1` and
@@ -305,7 +319,7 @@ the start-up sequence step by step.
 ## For developers
 
 This repository holds the loader (C++20), the in-game companion (Lua), the glass system, this
-project's patches to the RTX Remix runtime, and every input that the RTX package is built from.
+project's patches to the RTX Remix runtime, and every input that the RTX package is built from but its recordings.
 
 **Building** needs Windows with the Visual Studio 2022 Build Tools (MSVC x64, which brings CMake and
 Ninja), Python 3.10 or newer, and Git LFS for the package inputs. LuaJIT is optional; it runs the
@@ -348,6 +362,8 @@ published.
 - The RTX fixes for Garry's Mod, from Xenthio's
   [garrys-mod-rtx-remixed](https://github.com/Xenthio/garrys-mod-rtx-remixed), and
   [RTXLauncher](https://github.com/Xenthio/RTXLauncher), the setup that this project replaces
+- [Delirium Physics](https://github.com/ronokopl/delirium-physics-no-game), the engine that keeps active ragdolls on
+  their feet, under the GNU General Public License version 3
 - Crunchy's [2022 Blood Overhaul](https://steamcommunity.com/sharedfiles/filedetails/?id=2683396098),
   whose textures and the PBR made from them ship in the package with the author's permission
 - Sky and clouds: [NUMOS](https://github.com/Kim2091/numos-sky) by Kim2091 (Sparkles), the library the Enhanced
@@ -361,8 +377,10 @@ published.
 This project's own code is released under the [MIT License](LICENSE). The RTX Remix runtime,
 NVIDIA's components and every other bundled part keep their own licences, which sit beside each part
 in [`packages/`](packages/README.md) and [`third_party/`](third_party/). The RTX fixes are licensed
-under GPL-2.0. Blood Overhaul's textures and the PBR made from them remain their author's and are not
-under the MIT licence.
+under GPL-2.0, and the module that moves active ragdolls, built from Delirium Physics, under GPL-3.0-only
+([its page](packages/delirium-physics/README.md)). Blood Overhaul's textures and the PBR made from them remain their author's and are not
+under the MIT licence. Neither are the package's recordings (the part [`sounds`](packages/sounds/README.md)):
+they may be used as part of the package only.
 
 NVIDIA, RTX, RTX Remix, DLSS and Reflex are trademarks of NVIDIA Corporation. Garry's Mod is a
 trademark of Facepunch Studios, and Steam is a trademark of Valve Corporation. This is an independent

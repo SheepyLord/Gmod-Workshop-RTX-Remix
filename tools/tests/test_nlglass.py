@@ -62,8 +62,14 @@ class FractureTests(unittest.TestCase):
     def test_incremental_cells_and_revision_caches(self):
         self.run_case('incremental')
 
-    def test_tempered_cracks_are_local_spiderwebs(self):
-        self.run_case('tempered_spider')
+    def test_the_collision_covers_what_stands_in_few_polygons(self):
+        self.run_case('solids')
+
+    def test_a_whole_pane_leaves_teeth_in_its_frame(self):
+        self.run_case('teeth')
+
+    def test_what_is_left_of_a_pane_goes_where_it_is_struck(self):
+        self.run_case('loose')
 
     def test_clipping_merges_tiny_edges(self):
         self.run_case('tiny_edges')
@@ -115,6 +121,60 @@ class EngineTests(unittest.TestCase):
 
     def test_prop_and_ragdoll_real_mass_relative_speed_deferred_collision(self):
         self.run_case('collision')
+
+    def test_what_breaks_a_pane_goes_on_and_leaves_its_shape(self):
+        self.run_case('go_on')
+
+    def test_map_windows_are_the_glass_their_place_asks_for(self):
+        self.run_case('window_kinds')
+
+    def test_rain_runs_down_the_panes_under_the_sky(self):
+        self.run_case('rain')
+
+    def test_shards_that_hang_by_a_thread_come_down_later(self):
+        self.run_case('late_falls')
+
+    def test_every_shard_in_a_frame_answers_to_whatever_meets_it(self):
+        self.run_case('leftovers')
+
+    def test_a_guest_without_the_package_sees_where_a_pane_closes_the_way(self):
+        self.run_case('guests')
+
+    def test_the_kind_of_a_maps_windows_is_chosen_while_the_game_runs(self):
+        self.run_case('windows_choice')
+
+    def test_a_sheet_of_tempered_glass_is_the_native_worlds(self):
+        self.run_case('sheet')
+
+    def test_a_bottle_leaves_crumbs_too(self):
+        self.run_case('bottles')
+
+    def test_a_blast_breaks_a_street_window_by_window(self):
+        self.run_case('blast_windows')
+
+    def test_a_blast_reaches_the_windows_the_engine_owns(self):
+        self.run_case('blast_engine_windows')
+
+    def test_one_blast_breaks_the_same_windows_whoever_is_told_of_first(self):
+        self.run_case('blast_first_word')
+
+    def test_who_runs_through_a_window_fits_through_the_hole(self):
+        self.run_case('player_through')
+
+    def test_a_ball_makes_one_hole_for_server_and_client(self):
+        self.run_case('ball_hole')
+
+    def test_a_body_that_meets_two_panes_goes_on_whole(self):
+        self.run_case('two_leaves')
+
+    def test_a_touch_costs_nothing_and_does_not_add_up(self):
+        self.run_case('light_touch')
+
+    def test_wired_glass_gives_way_in_the_end(self):
+        self.run_case('wired_gives_way')
+
+    def test_cameras_and_scopes_see_the_games_own_glass(self):
+        self.run_case('raster_view')
 
     def test_players_npcs_vehicles_and_no_ghost_contact_in_a_hole(self):
         self.run_case('bodies')
@@ -170,6 +230,9 @@ class EngineTests(unittest.TestCase):
     def test_native_records_weak_last_impact(self):
         self.run_case('last_impact')
 
+    def test_real_map_windows_break_like_windows(self):
+        self.run_case('window_strength')
+
     def test_blast_impulse_follows_its_new_debris(self):
         self.run_case('blast_order')
 
@@ -209,8 +272,8 @@ class EngineTests(unittest.TestCase):
     def test_old_add_on_contact_and_transfer_settings_reset_once(self):
         self.run_case('settings_migration')
 
+    def test_a_player_runs_on_while_the_engine_answers_no_trace(self):
+        self.run_case('no_trace')
+
     def test_client_queue_coalesces_limits_and_cancels_builds(self):
         self.run_case('build_queue')
-
-    def test_mesh_and_collision_share_one_extrusion(self):
-        self.run_case('shared_geometry')

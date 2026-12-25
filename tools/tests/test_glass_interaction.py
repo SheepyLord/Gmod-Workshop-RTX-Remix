@@ -27,6 +27,9 @@ class GlassInteractionTests(unittest.TestCase):
         # The user's report of 2026-11-14: a noclipping player's weapons pushed the pieces as props.
         self.run_case('scene_ghost_carries')
 
+    def test_things_that_stand_still_are_not_asked_again_in_every_frame(self):
+        self.run_case('scene_still')
+
     def test_scene_candidate_body_shape_region_and_cleanup_bounds(self):
         self.run_case('scene_caps')
 
@@ -56,8 +59,14 @@ class GlassInteractionTests(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                         self.assertIn('frames=36', result.stdout)
 
+    def test_loose_glass_may_lie_on_what_stands_there(self):
+        self.run_case('scene_bears')
+
     def test_recent_glass_pvs_source_endpoint_and_unchanged_weapon_callback(self):
         self.run_case('bullets_filter')
+
+    def test_a_bullet_goes_on_behind_the_glass(self):
+        self.run_case('bullets_go_on')
 
     def test_per_shooter_global_and_interest_region_caps(self):
         self.run_case('bullets_rate')

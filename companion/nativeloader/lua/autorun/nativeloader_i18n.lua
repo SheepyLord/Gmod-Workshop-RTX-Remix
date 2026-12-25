@@ -14,8 +14,8 @@ if SERVER then
     end
     if file.Exists("nativeloader/guide_pages.lua", "LUA") then AddCSLuaFile("nativeloader/guide_pages.lua") end
     -- The rules the client controllers include (eye whites, painted shadows, solid hair), and the
-    -- top-right notice and the engine guard's message (R23).
-    for _, name in ipairs({"eye_white_names", "eye_white_vtf", "painted_shadows", "solid_hair", "notice", "engine_guard_words"}) do
+    -- top-right notice and the engine guard's message (R23); what the pages say to the renderer (New effects, RTX Water, glass).
+    for _, name in ipairs({"renderer_options", "panel_rows", "eye_white_names", "eye_white_vtf", "painted_shadows", "solid_hair", "notice", "engine_guard_words"}) do
         if file.Exists("nativeloader/" .. name .. ".lua", "LUA") then AddCSLuaFile("nativeloader/" .. name .. ".lua") end
     end
     util.AddNetworkString("nativeloader_localized_chat")

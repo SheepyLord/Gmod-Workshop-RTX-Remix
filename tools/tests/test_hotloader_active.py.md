@@ -40,8 +40,9 @@ python tools\tests\test_hotloader_active.py
     files are the server's alone, read past `active.lua`'s client part; the fingers' file is sent and read in the
     client part, and its frame hook is the switch's; the shapes' class is made when the switch goes on), the
     library has the sub-tab, every setting the page shows is one `active.lua` makes and every one it makes but the
-    trial one is shown (35 with the switch), the switch is off by default, and the companion's render guard lists
-    the nine Lua files (`active_eeer.lua` from the fifth round). The module has 66 functions (64 before the fifth round), and the Lua asks for the fourth round's (`Host`, `Sync`,
+    trial one is shown (64 with the switch), the switch is off by default, and the companion's render guard lists
+    the thirteen Lua files (`active_moves.lua`, `active_muscles.lua` and `active_acts.lua` from the round of 2026-12-24).
+    The module has 72 functions, and the Lua asks for the fourth round's (`Host`, `Sync`,
     `Lead`) before it switches on.
 - `copies` ([ADR 0378](../../docs/decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md)): the
   duplicator copies the game's own characters (the harness's page says what it covers).
@@ -51,5 +52,10 @@ python tools\tests\test_hotloader_active.py
   NPC's face on its body, stirs and stillness on the ground, and EEER's support waiting while the engine has a body.
 - The sixth round's scenario, `round6` (ADR 0330): where a hit makes a character look, told to the engine, and the
   body's own face and eyes over its NPC's.
+- The scenarios of the round of 2026-12-24 (a character that feels what happens to it): `muscles`, `carried_struggle`,
+  `small_floor_writhe`, `dying_muscles`, `acts`, `own_pace_model`, `life_layer`, `arms_inside`, `ground_shares`,
+  `spawn_shoulders`, `smooth_rise`, `stagger`, `arms_balance`, `struck_from_above`, `arm_poses`, `joint_order`, `neck_bears`, `lying_strength`, `rise_soft`, `ways_out`, `hostile_will`, `stood_on`, `on_the_ground`, `on_by_default`, `shapes_rest`, `default_review`, `page_status`, `past_reason`, `everyday`, `last_steps`, `reviewed`, `glide`, `under_water`, `grip_chain`, `calm_again`, `dies_in_the_beam`, `aim_mended`, `strangers`, `loosed`, `refused`, `npc_fit`; and that `anatomy.lua` loads before `active.lua`, on which the last one rests.
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.
+
+Also verifies that the server controller loads after the client returns and stays out of the client download list.

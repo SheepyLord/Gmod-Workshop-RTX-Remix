@@ -1,7 +1,8 @@
 # delirium/
 
 The engine side of the Model Hotloader's **Dynamic Active Ragdoll**
-([ADR 0303](../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)): experimental, off by default.
+([ADR 0303](../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)), on by default since 2026-12-24
+([ADR 0578](../docs/decisions/0578-the-dynamic-active-ragdoll-is-on-by-default.md)).
 
 | Path | What |
 |---|---|

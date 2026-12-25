@@ -448,6 +448,87 @@ fn a_hosted_body_that_fell_gets_up() {
     assert!((game.pos[0][2] - start[2]).abs() < 0.08 && game.energy() < 1.5 && apart < 0.06, "standing: hips {}, {} J ({energy} at most), {apart} m", game.pos[0][2] - start[2], game.energy());
 }
 
+/// A body the host moves by itself for a while (it lies, it hangs, it dies): the engine leaves it out of its steps, and
+/// has it again, with a fresh agent, from where the game has it.
+#[test]
+fn a_paused_actor_is_left_out_of_the_steps_and_taken_up_again() {
+    let mut t = Trial::new();
+    let (actor, mut game, _) = t.actor(0.0);
+    let (other, mut second, _) = t.actor(0.0);
+    run(&mut t.engine, actor, &mut game, 1.0);
+    run(&mut t.engine, other, &mut second, 0.1);
+    assert!(!t.engine.pause(actor, true).unwrap(), "it was not paused");
+    let steps = |t: &Trial, id: u32| t.engine.state(id, 2.0).unwrap()[32];
+    let (was, theirs) = (steps(&t, actor), steps(&t, other));
+    for _ in 0..200 {
+        tick(&mut t.engine, other, &mut second);
+    }
+    assert_eq!(steps(&t, actor), was, "no step of a paused body");
+    assert_eq!(steps(&t, other), theirs + 200.0, "every step of the other");
+    // One that did not move goes on as it was.
+    assert!(t.engine.pause(actor, false).unwrap(), "it was paused");
+    run(&mut t.engine, actor, &mut game, 1.0);
+    assert_eq!(t.state(actor), (true, false), "still on its feet");
+    // Moved meanwhile by the game, a metre on and turned, it stands there with a fresh agent.
+    t.engine.pause(actor, true).unwrap();
+    let turn = angles_quat(0.0, 50.0, 0.0);
+    let hips = game.pos[0];
+    for i in 0..BODIES {
+        game.pos[i] = add(add(hips, [1.0, 0.4, 0.0]), qrot(turn, sub(game.pos[i], hips)));
+        game.rot[i] = qnorm(qmul(turn, game.rot[i]));
+        (game.vel[i], game.spin[i]) = ([0.0; 3], [0.0; 3]);
+    }
+    let there: Vec<Frame> = (0..BODIES).map(|i| (game.pos[i], game.rot[i])).collect();
+    t.engine.renew(actor, 0.4, Some(&there)).unwrap();
+    assert!(!t.engine.pause(actor, false).unwrap(), "a fresh agent is not paused");
+    t.engine.host(actor, true).unwrap();
+    t.engine.balance(actor, None).unwrap();
+    let here = game.pos[0];
+    let (energy, apart) = run(&mut t.engine, actor, &mut game, 5.0);
+    assert_eq!(t.state(actor), (true, false), "on its feet where the game had put it");
+    assert!(along(game.pos[0], here) < 0.3 && energy < 40.0 && apart < 0.05, "{:?} from {here:?}, {energy} J, {apart} m", game.pos[0]);
+    // Nor does a get-up stay paused.
+    t.engine.pause(actor, true).unwrap();
+    let stand: Vec<Frame> = (0..BODIES).map(|i| (game.pos[i], game.rot[i])).collect();
+    t.engine.get_up(actor, Some(&stand)).unwrap();
+    assert!(!t.engine.pause(actor, false).unwrap(), "a get-up steps");
+    assert!(t.engine.pause(999, true).is_err());
+}
+
+/// The clip's clock is the host's: a slow get-up, a rest on hands and knees, one that sinks back.
+#[test]
+fn a_get_up_goes_at_the_pace_it_is_given() {
+    let mut t = Trial::new();
+    let (actor, mut game, _) = t.actor(0.0);
+    assert!(t.engine.get_up_pace(actor, Some(1.0)).unwrap().is_none(), "nothing to pace");
+    run(&mut t.engine, actor, &mut game, 1.0);
+    let chest = game.com(2);
+    t.engine.push(actor, chest, [420.0, 0.0, 0.0]).unwrap();
+    run(&mut t.engine, actor, &mut game, 5.0);
+    let lying: Vec<Frame> = (0..BODIES).map(|i| (game.pos[i], game.rot[i])).collect();
+    let (seconds, _) = t.engine.get_up(actor, Some(&lying)).expect("the get-up");
+    let at = |t: &mut Trial, pace: Option<f32>| t.engine.get_up_pace(actor, pace).unwrap().expect("a get-up");
+    let go = |t: &mut Trial, game: &mut Game, s: f32| for _ in 0..(s / TICK).round() as usize { follow(&mut t.engine, actor, game); };
+    assert!((at(&mut t, None).1 - seconds).abs() < 1e-3);
+    go(&mut t, &mut game, 0.5);
+    let whole = at(&mut t, Some(0.5)).0;
+    go(&mut t, &mut game, 1.0);
+    let half = at(&mut t, Some(0.0)).0;
+    assert!((whole - 0.5).abs() < 0.04 && (half - whole - 0.5).abs() < 0.04, "half as fast: {whole}, then {half}");
+    let hips = game.pos[0];
+    go(&mut t, &mut game, 1.0);
+    let was = game.pos[0];
+    go(&mut t, &mut game, 0.5);
+    assert_eq!(at(&mut t, Some(-0.8)).0, half, "a pause");
+    assert!(length(sub(game.pos[0], was)) < 0.01, "held still: {:?}, {was:?} ({hips:?} when it began)", game.pos[0]);
+    go(&mut t, &mut game, 1.0);
+    let back = at(&mut t, Some(9.0)).0;
+    assert!((half - back - 0.8).abs() < 0.05, "back the way it came: {half} to {back}");
+    go(&mut t, &mut game, (seconds - back) / 3.0 + 0.1);
+    assert_eq!(t.engine.state(actor, 2.0).unwrap()[34], 2.0, "three times as fast at most, and over");
+    assert!(t.engine.get_up_pace(actor, Some(f32::NAN)).is_err());
+}
+
 /// The pace a character on its feet is drawn at by the gun, and the hold's own (active.lua's M.GUN_STAND_MOST,
 /// active_drive.lua's D.HOLD_MOST: 200 and 1200 inches a second).
 const STAND_MOST: f32 = 200.0 * INCH;

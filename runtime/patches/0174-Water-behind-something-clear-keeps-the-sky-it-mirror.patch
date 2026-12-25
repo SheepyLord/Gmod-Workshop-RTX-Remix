@@ -1,0 +1,191 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 09:41:56 -0700
+Subject: [PATCH] Water behind something clear keeps the sky it mirrors
+
+Only the first translucent surface on a path splits its reflection off; past it
+the path follows what shines through, and the mirror image of the next surface
+was missing. A lake seen through a drop, a string of water, a glass or a window
+was dark green instead of sky blue.
+
+Where such a path enters a medium, one ray along the mirrored direction finds
+out whether anything opaque stands in its way. If not, the path keeps that
+direction and what is left of the light, and its next hit adds the sky there.
+A miss sees the sky too, so both share one evaluation: a second one made the
+pass half as large again. Only where water of the application is near.
+---
+ docs/fork-touchpoints.md                      |  3 +
+ .../rtx/algorithm/geometry_resolver.slangh    | 94 ++++++++++++++-----
+ .../algorithm/geometry_resolver_state.slangh  |  4 +
+ 3 files changed, 77 insertions(+), 24 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 04fd672c9..e341cf8aa 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -966,6 +966,9 @@ initializer list and can't be lifted into a separate TU.
+ - **Block** at `geometryPSRResolverVertex` (PSR hit — atmosphere sky radiance) — ~9 LOC, planned target `fork_hooks::geoResolverPsrAtmosphere` in `rtx_fork_atmosphere.slangh`.
+   *Adds atmosphere sky-radiance evaluation in the PSR resolver's emissive radiance accumulation path when physical atmosphere mode is active. Volumetric attenuation (2026-07-04): the three sky branches (dome light / Numos atmosphere / SkyProbe) were unified into a common `skyRadiance` that is multiplied by `calcVolumetricAttenuation` before accumulation, matching the primary-miss path — fixes reflected sky on water being brighter than the directly-visible sky under fog.*
+ 
++- **Block** at `geometryPSRResolverVertex` (PSR hit that enters a medium) — ~20 LOC, inline; the sky branch above became `geometryPSRResolverSky`, a function both use.
++  *Water seen through something clear (a drop, spray, a glass, a window) keeps the sky it mirrors: only the first translucent surface splits its reflection off, and the path that goes on through the next one dropped that surface's mirror image, so a lake behind a drop was dark. Where such a path enters a medium, one ray along the mirrored direction finds out whether anything opaque stands in its way; if not, the sky there is added with the reflection sample's attenuation. Not in the lean variant. Loader ADR 0549.*
++
+ - **Block** at `geometryPSRResolverVertex` (PSR hit — occluder comment block) — ~45 LOC (fully commented out), planned target `fork_hooks::geoResolverPsrOccluder` in `rtx_fork_atmosphere.slangh`.
+   *Same occluder design-preservation comment block for the PSR path.*
+ 
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 760c3b422..c504f3d8e 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -3323,6 +3323,39 @@ void geometryPSRResolverEvaluateContinuation(
+     (tirSampleCase || insideOutsideTransmissionCase || outsideInsideTransmissionCase);
+ }
+ 
++// The sky at the end of a path that is specular from the camera on.
++vec3 geometryPSRResolverSky(const Ray ray, const uvec2 pixelCoordinate)
++{
++  const bool enhancedSky = skyProviderActive() && !cb.skyHostOverride;
++  vec3 skyRadiance;
++  if (cb.skyHostOverride)
++  {
++    // The Remix API's sky layers (its dome light and sky meshes) replace every sky. Upstream rasterizes them into the sky probe.
++    skyRadiance = cb.skyBrightness * SkyProbe.SampleLevel(ray.direction, 0);
++  }
++  else if (enhancedSky)
++  {
++    // A PSR path is specular from the camera on, so no light sample follows it and it carries the disks.
++    skyRadiance = numosPsrSky(ray);
++  }
++#ifdef ATMOSPHERE_AVAILABLE
++  else if (cb.skyMode == 1)
++  {
++    skyRadiance = evalSkyRadiance(ray.direction, cb.atmosphereArgs,
++                                  pixelCoordinate, cb.frameIdx,
++                                  cb.isZUp != 0);
++  }
++#endif
++  else
++  {
++    // Output radiance from sky probe
++    skyRadiance = cb.skyBrightness * SkyProbe.SampleLevel(ray.direction, 0);
++  }
++  if (!enhancedSky)
++    skyRadiance *= calcVolumetricAttenuation(cb.volumeArgs, none, true, 0.0f, ray.origin, ray.direction);
++  return skyRadiance;
++}
++
+ void geometryPSRResolverVertex(
+   EmptyExtraArgs extraArgs, RayHitInfo rayHitInfo,
+   inout GeometryPSRResolverState geometryPSRResolverState)
+@@ -3484,42 +3517,33 @@ void geometryPSRResolverVertex(
+ 
+   vec3 skyRadiance = vec3(0.f);
+ 
+-  if (rayInteractionHasHit(rayInteraction))
++  const bool hasHit = rayInteractionHasHit(rayInteraction);
++  if (hasHit)
+   {
+     geometryPSRResolverState.accumulatedHitDistance += geometryPSRResolverState.segmentHitDistance;
+   }
+-  // The sky feeds the radiance the lean variant does not write, so sampling it is work with nowhere to go.
+-  else if (!GBUFFER_FEATURE_LEAN)
++  // The sky feeds the radiance the lean variant does not write, so sampling it is work with nowhere to go. A miss sees it, and a
++  // hit adds the one that the surface before it mirrors. It is a lot of code, so that both share it.
++  const bool hasMirroredSky = cb.waterArgs.enableWater && geometryPSRResolverState.mirroredSkyAttenuation != 0;
++  if (!GBUFFER_FEATURE_LEAN && (!hasHit || hasMirroredSky))
+   {
+-    const bool enhancedSky = skyProviderActive() && !cb.skyHostOverride;
+-    if (cb.skyHostOverride)
++    Ray skyRay = ray;
++    if (hasHit)
+     {
+-      // The Remix API's sky layers (its dome light and sky meshes) replace every sky. Upstream rasterizes them into the sky probe.
+-      skyRadiance = cb.skyBrightness * SkyProbe.SampleLevel(ray.direction, 0);
++      skyRay.direction = snorm2x16ToSphereDirection(geometryPSRResolverState.mirroredSkyDirection);
+     }
+-    else if (enhancedSky)
++    skyRadiance = geometryPSRResolverSky(skyRay, geometryPSRResolverState.pixelCoordinate);
++    if (hasHit)
+     {
+-      // A PSR path is specular from the camera on, so no light sample follows it and it carries the disks.
+-      skyRadiance = numosPsrSky(ray);
+-    }
+-#ifdef ATMOSPHERE_AVAILABLE
+-    else if (cb.skyMode == 1)
+-    {
+-      skyRadiance = evalSkyRadiance(ray.direction, cb.atmosphereArgs,
+-                                    geometryPSRResolverState.pixelCoordinate, cb.frameIdx,
+-                                    cb.isZUp != 0);
++      geometryPSRResolverState.radiance += skyRadiance * r11g11b10ToColor(geometryPSRResolverState.mirroredSkyAttenuation);
+     }
+-#endif
+     else
+     {
+-      // Output radiance from sky probe
+-      skyRadiance = cb.skyBrightness * SkyProbe.SampleLevel(ray.direction, 0);
++      // skyRadiance also feeds the SHaRC update below, which upstream's version of this branch leaves at zero.
++      emissiveRadiance += skyRadiance * radianceAttenuation;
+     }
+-    if (!enhancedSky)
+-      skyRadiance *= calcVolumetricAttenuation(cb.volumeArgs, none, true, 0.0f, ray.origin, ray.direction);
+-    // skyRadiance also feeds the SHaRC update below, which upstream's version of this branch leaves at zero.
+-    emissiveRadiance += skyRadiance * radianceAttenuation;
+   }
++  geometryPSRResolverState.mirroredSkyAttenuation = 0;
+ 
+   // NV-DXVK start (GMod): the lamps that a mirrored ray passes (lamp_glints.slangh)
+   if (!GBUFFER_FEATURE_LEAN && cb.glassLight.enableMatter != 0 && geometryPSRResolverState.mirroredByGlass && cb.lampGlints.count != 0)
+@@ -3783,6 +3807,27 @@ void geometryPSRResolverVertex(
+     const TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction = translucentSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+ 
+     geometryPSRResolverState.mediumMaterialIndex = translucentSurfaceMaterialInteraction.sourceSurfaceMaterialIndex;
++
++    // GMod: the sky in water behind something clear (a drop, spray, a glass, a window). Only the first translucent surface splits
++    // its reflection off; here the path follows what shines through, so the mirror image was missing and such water was dark. The
++    // sky is most of that image: one ray finds out whether anything stands in its way, and the next hit adds it.
++    if (cb.waterArgs.enableWater && !GBUFFER_FEATURE_LEAN && useTransmissionPSRSample && surfaceMaterialInteractionReflectionPSRSample.performPSR)
++    {
++      const vec3 mirrored = geometryPSRResolverState.attenuation * surfaceMaterialInteractionReflectionPSRSample.attenuation;
++      if (calcBt709Luminance(mirrored) > 0.005f)
++      {
++        const Ray mirrorRay = rayCreateDirection(
++          rayInteraction, surfaceInteraction, ray, surfaceMaterialInteractionReflectionPSRSample.inputDirection, false);
++        RayQuery<RAY_FLAG_CULL_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> mirrorQuery;
++        mirrorQuery.TraceRayInline(topLevelAS, RAY_FLAG_NONE, OBJECT_MASK_OPAQUE, rayToRayDesc(mirrorRay));
++        mirrorQuery.Proceed();
++        if (mirrorQuery.CommittedStatus() == COMMITTED_NOTHING)
++        {
++          geometryPSRResolverState.mirroredSkyDirection = sphereDirectionToSnorm2x16(mirrorRay.direction);
++          geometryPSRResolverState.mirroredSkyAttenuation = colorToR11G11B10(saturate(mirrored));
++        }
++      }
++    }
+   }
+   else if (exitedMedium)
+   {
+@@ -5136,6 +5181,7 @@ void geometryPSRResolverPass(ivec2 pixelCoordinate, bool isTransmissionPSR) {
+     geometryResolverLoadPSRData(uvec2(pixelCoordinate), isTransmissionPSR);
+ 
+   unpackPSRData(psrData, geometryPSRResolverState);
++  geometryPSRResolverState.mirroredSkyAttenuation = 0;
+   geometryPSRResolverState.mediumBoundaryHeight =
+     cb.isZUp ? geometryPSRResolverState.origin.z : geometryPSRResolverState.origin.y;
+ 
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver_state.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver_state.slangh
+index db7906c7f..abac8054f 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver_state.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver_state.slangh
+@@ -308,6 +308,10 @@ struct GeometryPSRResolverState : IBasePayloadState
+   bool mirroredByGlass;
+   // Holds the height along the up axis at which the path entered or left its last medium.
+   float mediumBoundaryHeight;
++  // The sky that the last surface mirrors and the path did not follow, for the next hit to add: its direction, and what is left of
++  // its radiance, 0 for none.
++  uint mirroredSkyDirection;
++  uint mirroredSkyAttenuation;
+   // Note: These ray properties are passed into the function with the state of the
+   // ray being cast as an input, and then set to the new state of the sampled ray
+   // (if applicable) as an output.
+-- 
+2.56.0.windows.1
+

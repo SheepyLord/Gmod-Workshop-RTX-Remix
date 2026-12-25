@@ -51,7 +51,7 @@ class UnderwaterCameraTests(unittest.TestCase):
 class UnderwaterCameraRecordTests(unittest.TestCase):
     def test_the_camera_patch_is_built_into_both_modules(self):
         patches = PINS['fixes']['rtxwater_patches']
-        self.assertEqual(patches[-1], PATCH)
+        self.assertEqual(patches.count(PATCH), 1)
         self.assertTrue((REPO / PATCH).is_file())
         builds = json.loads((RTXWATER / 'engine-lines/builds.json').read_text(encoding='utf-8'))
         index = json.loads((REPO / 'packages/fixes/files.json').read_text(encoding='utf-8'))['files']
@@ -88,8 +88,10 @@ class UnderwaterCameraRecordTests(unittest.TestCase):
     def test_lua_tells_the_core_from_the_engines_answer_and_the_switch(self):
         native = (WATER / 'cl_native.lua').read_text(encoding='utf-8')
         self.assertIn('N.cvUnderwater = cvar("rtx_water_underwater_camera", "1",', native)
-        self.assertIn('RTXWaterNative.SetCameraInWater(N.cvUnderwater:GetBool() and '
-                      'bit.band(util.PointContents(EyePos()), LIQUID) ~= 0)', native)
+        self.assertIn('local inWater = N.cvUnderwater:GetBool() and bit.band(util.PointContents(EyePos()), LIQUID) ~= 0',
+                      native)
+        # In the water every frame (Remix forgets the medium when it clears its scene), in air once.
+        self.assertIn('if inWater or N.inWater ~= false then', native)
         core = (WATER / 'cl_core.lua').read_text(encoding='utf-8')
         # The draw hook that calls N.Frame leaves out depth and sky passes: EyePos() is the main view's.
         self.assertRegex(core, r'hook\.Add\("PreDrawTranslucentRenderables", "RTXWater_Draw", function\(depth, sky\)\s*'

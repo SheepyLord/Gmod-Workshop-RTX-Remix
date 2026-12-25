@@ -1,0 +1,202 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:35:04 -0700
+Subject: [PATCH] A pixel that is no number cannot turn the picture black
+
+A pixel without a number that gets into something that remembers, the
+denoiser's or Ray Reconstruction's history or the accumulation, spreads there
+and can black out whole pictures. sanitizeRadianceHitDistance, through which
+all direct and indirect light goes, did not test for it, nor did anything on
+the way to the upscaler. Light, the finished picture, hit distances, motion
+and the guide normals are now tested on their bits before they are handed
+over, whatever made them, and light is kept within what a picture of half
+floats can hold.
+---
+ docs/fork-touchpoints.md                      | 15 ++++++++++++
+ .../rtx/algorithm/geometry_resolver.slangh    | 20 ++++++++++++----
+ .../rtx/algorithm/integrator_helpers.slangh   | 10 +++++++-
+ .../rtx/pass/composite/composite.comp.slang   |  8 ++++++-
+ src/dxvk/shaders/rtx/utility/common.slangh    | 23 +++++++++++++++++++
+ .../rtx/utility/virtual_hit_projection.slangh |  4 ++++
+ 6 files changed, 73 insertions(+), 7 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index e911f5377..4706e8cb3 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4810,3 +4810,18 @@ images over. `rtx.atmosphere.starMapReadInBackground` (True) turns it off.
+ 
+ - **`src/dxvk/dxvk_device.cpp`** — **inline** in `DxvkObjects::onDestroy`: ends that thread.
+ - **`RtxOptions.md`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**.
++
++## What is no number does not spread
++
++A pixel that holds no number (NaN or infinite) and gets into something that remembers, the denoiser's or the upscaler's history, spreads there
++and can turn whole pictures black. Such a pixel now ends where light and guides are handed over, whatever made it.
++
++### Upstream files touched
++
++- **`src/dxvk/shaders/rtx/utility/common.slangh`** — `holdsNumbers`, a test on the bits, which no compiler leaves out.
++- **`integrator_helpers.slangh`** — `sanitizeRadianceHitDistance` now does what its name says: all direct and indirect light goes through it.
++- **`composite.comp.slang`** — the picture and the hit distance that accumulation, ReSTIR GI and the upscalers get. `storableRadiance` also
++  keeps light within what a picture of half floats can hold: a larger number would be infinite in it.
++- **`virtual_hit_projection.slangh`** — motion vectors. **`geometry_resolver.slangh`** — the normals Ray Reconstruction gets, and the light the
++  first pass hands on.
++
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 01f978c9e..448b62544 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -406,6 +406,8 @@ void geometryResolverOutputSharedRadiance(uvec2 pixelCoordinate, vec3 radiance)
+     return;
+   }
+ 
++  // NV-DXVK (GMod): a lamp in a mirror or a glint may be brighter than the pictures can hold.
++  radiance = storableRadiance(radiance);
+   SharedRadianceRG[pixelCoordinate] = radiance.rg;
+   SharedRadianceB[pixelCoordinate] = radiance.b;
+ }
+@@ -3630,8 +3632,11 @@ void geometryPSRResolverVertex(
+     outputRenderTargetMotion(geometryPSRResolverState, float3(0.0f), true);
+ 
+     // The PSR state already includes the radiance accumulated before this pass.
+-    SharedRadianceRG[geometryPSRResolverState.pixelCoordinate] = geometryPSRResolverState.radiance.rg;
+-    SharedRadianceB[geometryPSRResolverState.pixelCoordinate] = geometryPSRResolverState.radiance.b;
++    // NV-DXVK start (GMod): as in geometryResolverOutputSharedRadiance
++    const vec3 storable = storableRadiance(geometryPSRResolverState.radiance);
++    SharedRadianceRG[geometryPSRResolverState.pixelCoordinate] = storable.rg;
++    SharedRadianceB[geometryPSRResolverState.pixelCoordinate] = storable.b;
++    // NV-DXVK end
+ 
+     return;
+   }
+@@ -3855,7 +3860,10 @@ void geometryPSRResolverVertex(
+             gBufferMemoryPolymorphicSurfaceMaterialInteractionCreate(polymorphicSurfaceMaterialInteraction);
+ 
+         // Write out shading normal
+-        PrimaryWorldShadingNormalDLSSRR[pixelCoordinate] = vec4(gBufferMemoryPolymorphicSurfaceMaterialInteraction.worldShadingNormal, 0);
++        // NV-DXVK start (GMod): and none that is no number
++        const vec3 guideNormal = gBufferMemoryPolymorphicSurfaceMaterialInteraction.worldShadingNormal;
++        PrimaryWorldShadingNormalDLSSRR[pixelCoordinate] = vec4(holdsNumbers(guideNormal) ? guideNormal : vec3(0.0f, 0.0f, 1.0f), 0.0f);
++        // NV-DXVK end
+       }
+     }
+ 
+@@ -4161,7 +4169,8 @@ void geometryResolverWritePrimaryMaterialInteraction(ivec2 pixelCoordinate, uvec
+ 
+   if (GBUFFER_FEATURE_DLSSRR && cb.enableDLSSRR)
+   {
+-    PrimaryWorldShadingNormalDLSSRR[pixelCoordinate] = vec4(materialMemory.worldShadingNormal, 0.0f);
++    // NV-DXVK (GMod): Ray Reconstruction gets no normal that is no number, either
++    PrimaryWorldShadingNormalDLSSRR[pixelCoordinate] = vec4(holdsNumbers(vec3(materialMemory.worldShadingNormal)) ? vec3(materialMemory.worldShadingNormal) : virtualShadingNormal, 0.0f);
+   }
+ }
+ 
+@@ -4831,7 +4840,8 @@ void geometryPSRPreparePass(ivec2 pixelCoordinate) {
+       geometryFlags.portalSpace,
+       diffuseLayerWeight) * attenuation;
+ 
+-    radiance += diffuseLayerRadiance;
++    // NV-DXVK (GMod): as in geometryResolverOutputSharedRadiance
++    radiance = storableRadiance(radiance + diffuseLayerRadiance);
+ 
+     SharedRadianceRG[pixelCoordinate] = radiance.rg;
+     SharedRadianceB[pixelCoordinate] = radiance.b;
+diff --git a/src/dxvk/shaders/rtx/algorithm/integrator_helpers.slangh b/src/dxvk/shaders/rtx/algorithm/integrator_helpers.slangh
+index 05444b437..65ed3a4ee 100644
+--- a/src/dxvk/shaders/rtx/algorithm/integrator_helpers.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/integrator_helpers.slangh
+@@ -27,7 +27,15 @@ vec4 sanitizeRadianceHitDistance(
+   vec3 radiance, float hitDistance)
+ {
+   // Pre-filter final radiance value
+-  const vec3 fireflyFilteredRadiance = fireflyFiltering(radiance, cb.fireflyFilteringLuminanceThreshold);
++  // NV-DXVK start (GMod): and light that is no number is no light. Denoisers and upscalers remember what they get: one such pixel would
++  // spread and turn the picture black.
++  const bool isNumber = holdsNumbers(radiance);
++  const vec3 fireflyFilteredRadiance = isNumber ? fireflyFiltering(radiance, cb.fireflyFilteringLuminanceThreshold) : vec3(0.0f);
++  if (!holdsNumbers(hitDistance))
++  {
++    hitDistance = isNumber && hitDistance > 0.0f ? floatMax : 0.0f;
++  }
++  // NV-DXVK end
+ 
+   // Output final radiance and hit distance
+   // Note: Demodulation for NRD and other pre-denoising calculations happens in a separate pass due to not having the required
+diff --git a/src/dxvk/shaders/rtx/pass/composite/composite.comp.slang b/src/dxvk/shaders/rtx/pass/composite/composite.comp.slang
+index 2a7558435..76de104eb 100644
+--- a/src/dxvk/shaders/rtx/pass/composite/composite.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/composite/composite.comp.slang
+@@ -1261,7 +1261,8 @@ void main(uint2 threadIndex : SV_DispatchThreadID, uint2 localIndex : SV_GroupTh
+     {
+       hitDistance = PrimaryIndirectSpecularRadianceHitDistance[compactedCoordinate].a;
+     }
+-    RayReconstructionHitDistanceOutput[pixelCoordinate] = hitDistance;
++    // NV-DXVK (GMod): see finalOutput below
++    RayReconstructionHitDistanceOutput[pixelCoordinate] = holdsNumbers(hitDistance) ? hitDistance : 0.0f;
+   }
+ 
+   float controlMaskTransmittance;
+@@ -1298,6 +1299,11 @@ void main(uint2 threadIndex : SV_DispatchThreadID, uint2 localIndex : SV_GroupTh
+   }
+ #endif
+ 
++  // NV-DXVK start (GMod): the last place where a pixel that holds no number can be stopped, whatever made it. Accumulation and the upscalers
++  // remember what they get, and one such pixel would turn the next pictures black.
++  finalOutput.rgb = storableRadiance(finalOutput.rgb);
++  // NV-DXVK end
++
+   if (cb.enableDlssNrVolumetricControlMask)
+   {
+     // Fog and alpha-blended volumetrics carry no stable surface detail for DLSS-NR to enhance.
+diff --git a/src/dxvk/shaders/rtx/utility/common.slangh b/src/dxvk/shaders/rtx/utility/common.slangh
+index 5a644864c..f92bc0146 100644
+--- a/src/dxvk/shaders/rtx/utility/common.slangh
++++ b/src/dxvk/shaders/rtx/utility/common.slangh
+@@ -63,6 +63,29 @@ GENERIC_INTERPOLATE_HIT_ATTRIBUTE(vec2)
+ GENERIC_INTERPOLATE_HIT_ATTRIBUTE(vec3)
+ GENERIC_INTERPOLATE_HIT_ATTRIBUTE(vec4)
+ 
++// NV-DXVK start (GMod): whether all of a value is a number. Tests the bits, for a compiler may leave out isnan() and isinf().
++bool holdsNumbers(float value)
++{
++  return (asuint(value) & 0x7fffffffu) < 0x7f800000u;
++}
++
++bool holdsNumbers(vec2 value)
++{
++  return all((asuint(value) & 0x7fffffffu) < 0x7f800000u);
++}
++
++bool holdsNumbers(vec3 value)
++{
++  return all((asuint(value) & 0x7fffffffu) < 0x7f800000u);
++}
++
++// Light as a picture of half floats can hold it: a larger number would be infinite in it.
++vec3 storableRadiance(vec3 radiance)
++{
++  return holdsNumbers(radiance) ? clamp(radiance, vec3(-65504.0f), vec3(65504.0f)) : vec3(0.0f);
++}
++// NV-DXVK end
++
+ #define GENERIC_SCALAR_SANITIZE(type)          \
+ bool isValidValue(type value)                  \
+ {                                              \
+diff --git a/src/dxvk/shaders/rtx/utility/virtual_hit_projection.slangh b/src/dxvk/shaders/rtx/utility/virtual_hit_projection.slangh
+index d9b97fdea..69823f305 100644
+--- a/src/dxvk/shaders/rtx/utility/virtual_hit_projection.slangh
++++ b/src/dxvk/shaders/rtx/utility/virtual_hit_projection.slangh
+@@ -56,5 +56,9 @@ VirtualHitProjection projectVirtualHit(uvec2 pixelCoordinate, float virtualHitDi
+     projection.screenSpaceMotion = cameraCalcMotionVectorPixel(cb.camera, ndc, prevNDC);
+   }
+ 
++  // NV-DXVK start (GMod): what is remembered along this motion would be lost at a place that is no number
++  projection.screenSpaceMotion = holdsNumbers(projection.screenSpaceMotion) ? projection.screenSpaceMotion : vec2(0.0f);
++  // NV-DXVK end
++
+   return projection;
+ }
+-- 
+2.56.0.windows.1
+

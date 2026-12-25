@@ -96,6 +96,8 @@ def read_usda() -> dict:
     out = {}
     for m in re.finditer(r'over "mat_([0-9A-F]{16})"\s*\{(.*?)\n        \}', text, re.S):
         body = m.group(2)
+        if 'AperturePBR_Opacity' in body:  # white water, bubbles, wet marks: read_spray
+            continue
         normal = re.search(r'normalmap_texture\s*=\s*@\./textures/([^@]+)@', body)
         out[m.group(1)] = {
             'color': tuple(numbers(re.search(r'transmittance_color\s*=\s*\(([^)]*)\)', body).group(1))),
@@ -103,6 +105,16 @@ def read_usda() -> dict:
             'ior': float(re.search(r'ior_constant\s*=\s*([\d.]+)', body).group(1)),
             'normal': normal.group(1) if normal else None,
         }
+    return out
+
+
+def read_spray() -> dict:
+    """The solid materials of the mod layer: white water, bubbles under water and wet marks, by their pictures' names."""
+    text = USDA.read_text(encoding='utf-8')
+    out = {}
+    for name, hash_ in re.findall(r'texture = "rtx_water/(\w+)",\s*hash = "0x([0-9A-F]{16})"', block(DATA.read_text(encoding='utf-8'), 'spray')[0]):
+        found = re.search(r'over "mat_%s"\s*\{(.*?)\n        \}' % hash_, text, re.S)
+        out[name] = found.group(1) if found else None
     return out
 
 
@@ -125,6 +137,39 @@ class RtxWaterLook(unittest.TestCase):
                     self.assertEqual(m['normal'], self.data['waves'][wid].get('texture'))
                     seen += 1
         self.assertEqual(seen, 18)
+
+    def test_white_water_is_white_and_cut_where_its_pictures_were_made_for(self):
+        spray = read_spray()
+        self.assertEqual(set(spray), {'w_spray', 'w_air', 'w_mist', 'w_wet'})
+        self.assertIsNone(spray.pop('w_mist'), 'the mist is drawn as it is')
+        tool = (ROOT / 'tools' / 'water_textures.py').read_text(encoding='utf-8')
+        reference = re.search(r'^REFERENCE = (\d+) / 255', tool, re.M).group(1)
+        for name, body in spray.items():
+            with self.subTest(material=name):
+                self.assertIn('AperturePBR_Opacity', body)
+                for texture in re.findall(r'@\./textures/([^@]+)@', body):
+                    self.assertIn("'%s'" % texture, tool, 'the tool makes the texture')
+                if name != 'w_wet':
+                    self.assertIn('alpha_test_reference_value = ' + reference, body)
+                    self.assertIn('bool inputs:blend_enabled = 0', body)
+                # Light goes through many layers of spray: a tint of a few percent turned a whole splash turquoise.
+                for colour in re.findall(r'color3f inputs:\w+ = \(([^)]*)\)', body):
+                    c = numbers(colour)
+                    self.assertLessEqual(max(c) - min(c), 0.02)
+
+    def test_the_sun_behind_a_splash_comes_through_it(self):
+        """The renderer's direct light through a thin film (Hanrahan and Krueger's single scattering in utility/brdf.slangh), the film across the
+        line of sight and the sun 20 degrees beside it: at least as much as through a white sheet that passes half of it. With a measurement
+        distance of 0.04 units it was a thousandth, and spray against a low sun looked like mud."""
+        body = read_spray()['w_spray']
+        value = lambda name: numbers(re.search(r'inputs:subsurface_%s = \(?([^)\n]*)' % name, body).group(1))
+        distance, anisotropy = value('measurement_distance')[0], value('volumetric_anisotropy')[0]
+        off = math.cos(math.radians(20))
+        for passed, scattered in zip(value('transmittance_color'), value('single_scattering_albedo')):
+            depth = -math.log(passed) / distance * distance ** 2
+            phase = (1 - anisotropy ** 2) / (4 * math.pi * (1 + anisotropy ** 2 - 2 * anisotropy * off) ** 1.5)
+            through = scattered * phase * (math.exp(-depth) - math.exp(-depth / off)) / (1 - off) * off
+            self.assertGreater(through, 0.5 / math.pi * off)
 
     def test_no_water_type_is_clearer_than_pure_water(self):
         for tid, t in self.data['types'].items():

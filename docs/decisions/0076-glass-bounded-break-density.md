@@ -1,6 +1,8 @@
 # 0076: Bound the fracture before a pane breaks
 
 - Status: Accepted 2026-11-01 as G1-A second-pass implementation under [0070](0070-glass-overhaul.md).
+- Amended by: [ADR 0553](0553-the-finest-glass-is-no-body.md): tempered glass lets go in 120 clumps at most
+  (2026-12-24).
 - Decided by: Codex implementing the user's second-pass brief. Supersedes the active topology
   bound of [0075](0075-incremental-glass-topology.md); its 512-cell wire ceiling remains.
 

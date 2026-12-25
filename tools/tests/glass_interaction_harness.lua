@@ -41,7 +41,7 @@ local function phys(position)
         GetPos=function(self) return self.position end,GetAngles=function(self) return self.angles end,
         GetMass=function(self) return self.mass end,GetVelocity=function(self) return self.velocity end,
         -- As in game: PhysObj:GetAABB is in the object's own frame, LocalToWorld places it.
-        GetAABB=function() return Vector(-4,-4,-4),Vector(4,4,4) end,
+        GetAABB=function() return Vector(-4,-4,-4),Vector(4,4,4) end,GetVolume=function(self) return self.volume or 512 end,
         LocalToWorld=function(self,v) return (LocalToWorld(v,angle_zero,self.position,self.angles)) end,
         GetMeshConvexes=function()
             cooks=cooks+1;local t={}
@@ -78,7 +78,7 @@ end
 local function capture(S,n,dt,flags)
     local out
     local previous=n.SyncBodies
-    n.SyncBodies=function(rows,dt)out=rows;return previous(rows,dt)end
+    n.SyncBodies=function(rows,dt,gone)out=rows;return previous(rows,dt,gone)end
     S.Capture(n,dt or .016,flags or 15);n.SyncBodies=previous;return out
 end
 if scenario=="sceneperf" then
@@ -237,6 +237,89 @@ elseif scenario:match("^scene") then
         rag.bodies[1].valid=false;rag.bodies[1]=phys(Vector(7,0,8));now=.04
         rows=capture(S,n);check(rows[3][1]~=key,"rebuilt physics object gets a new mirror identity")
         prop.valid=false;rows=capture(S,n);check(#rows==6,"removed Source entities disappear from the next snapshot")
+    elseif scenario=="scene_still" then
+        -- A room full of furniture round a heap of dice: what stands still is looked at properly twice a second, and in between only asked where it is.
+        nearby={} local asked=0
+        for i=1,40 do
+            local p=phys(Vector(i,0,0)) p.velocity=vector_origin local e=entity("prop_physics",p.position,{p}) e.velocity=vector_origin
+            e.GetPhysicsObjectNum=function(self,k) asked=asked+1 return self.bodies[k+1] end nearby[i]=e
+        end
+        S.shards=false for i=1,6 do now=i/60 capture(S,n) end check(cooks==0,"dice are pushed by boxes: no shape is asked for")
+        asked=0 local rows for i=7,16 do now=i/60 rows=capture(S,n) end
+        check(asked==0 and #rows==40,"nothing is asked again: "..asked) local key=rows[5][1]
+        local e=nearby[5] local p=e.bodies[1] p.position,e.position=Vector(5,3,0),Vector(5,3,0) now=17/60 rows=capture(S,n)
+        check(asked==1 and rows[5][1]==key and rows[5][2].y==3,"what moves is seen in the same frame, as the same thing")
+        nearby[7].valid=false rows=capture(S,n) check(#rows==39,"what is gone is gone")
+        local before=asked for i=18,80 do now=i/60 rows=capture(S,n) end check(asked-before>=39 and asked-before<=39*3,"and each is looked at again twice a second: "..asked-before)
+        S.shards=true for i=81,240 do now=i/60 capture(S,n) end check(cooks==39,"shards meet their shapes, each asked for once: "..cooks)
+        S.shards=false nearby={entity("env_sprite",Vector())} nearby[1].GetSolid=function() return 0 end now=300 check(#capture(S,n)==0 and S.candidates==0,"a light is nothing to run into")
+        -- A dead body among the dice: between two proper looks one of its bones answers for all of them.
+        local bones={} for k=1,17 do bones[k]=phys(Vector(k,0,0)) bones[k].velocity=vector_origin local f=bones[k].GetMass bones[k].GetMass=function(self) asked=asked+1 return f(self) end end
+        local doll=entity("prop_ragdoll",Vector(),bones) doll.velocity=vector_origin nearby={doll}
+        now=400 capture(S,n) now=400.05 capture(S,n) asked=0
+        for i=1,6 do now=400.05+i*.05 rows=capture(S,n) end check(#rows==17 and asked==0,"what lies still is not asked for each bone again: "..asked)
+        check(S.quiet and S.again>now-1e-9 and S.again<=now+.1,"nothing moves there: that will do until the next look round")
+        bones[17].position,bones[17].velocity=Vector(17,0,3),Vector(0,0,60) now=400.4 rows=capture(S,n) check(asked==17 and rows[17][2].z==3 and not S.quiet,"an arm that is lifted is seen in the same frame")
+        -- From far away nobody sees what pushes a die.
+        local eye=EyePos EyePos=function() return Vector(20000,0,0) end now=410 rows=capture(S,n) check(#rows==0 and S.quiet,"and nobody is asked who is out of sight") EyePos=eye
+    elseif scenario=="scene_bears" then
+        -- What loose glass may come to rest on: a crate as its box, a table by its own shape, a lift by what one sees of it from above.
+        math.NormalizeAngle=function(a) return (a+180)%360-180 end
+        local gone local sync=n.SyncBodies n.SyncBodies=function(rows,dt,list) gone=list return sync(rows,dt) end
+        local rays=0
+        util={TraceLine=function(t) rays=rays+1 local e=nearby[4] check(t.ignoreworld and t.filter(e) and not t.filter(nearby[1]),"only the lift itself is asked for")
+            local i=(rays-1)%25 local at=t.start return {Hit=true,Entity=e,HitNormal=Vector(0,0,1),HitPos=Vector(at.x,at.y,(i<3 and 4 or i==3 and -3 or 1)+e.position.z)} end}
+        local function thing(at,volume) local p=phys(at) p.velocity=vector_origin p.volume=volume local e=entity("prop_physics",at,{p}) e.velocity=vector_origin return e end
+        local crate,table1,wreck=thing(Vector(0,0,0)),thing(Vector(20,0,0),90),thing(Vector(40,0,0),90)
+        wreck.bodies[1].GetMeshConvexes=function() cooks=cooks+1 local all={} for i=1,17 do all[i]={} end return all end -- of too many parts to know it by
+        local lift=entity("func_movelinear",Vector(60,0,0)) lift.velocity=vector_origin nearby={crate,table1,wreck,lift}
+        S.shards=false local rows=capture(S,n) check(#rows==4 and not rows[1][9] and rays==0 and cooks==0,"a module that knows of none is told as before") S.Reset() nearby={crate,table1,wreck,lift}
+        S.carries=true rows=capture(S,n)
+        check(#rows==4 and rows[1][9] and rows[1][6]==nil,"a crate bears as its box, and no shape is asked for")
+        check(rows[2][6] and #rows[2][6]==1 and rows[2][9] and rows[2][9]~=rows[1][9] and cooks==1,"a table is asked for its shape, and bears")
+        check(rows[3][9]==nil and rows[4][9] and rays==25,"a wreck waits its turn; a lift is seen from above")
+        check(math.abs(rows[4][2].z+rows[4][4].z-1)<.001 and math.abs(rows[4][2].z-rows[4][4].z+4)<.001,"its floor bears, not the rail round it: "..rows[4][2].z+rows[4][4].z)
+        check(not S.quiet,"not all of it is known yet") local number=rows[1][9]
+        now=.02 rows=capture(S,n) check(rows[3][6]==nil and rows[3][9]==nil and cooks==2,"what is of too many parts only pushes")
+        now=.04 rows=capture(S,n) check(S.quiet and rows[1][9]==number and rows[2][9] and rows[2][6]==nil and rays==25 and cooks==2 and gone==nil,"and that will do: nobody is asked again")
+        -- A script moves the lift: it tells no speed, and is seen to move all the same.
+        check(not S.Stirs(),"nothing stirs") lift.position=Vector(60,0,2) check(S.Stirs(),"the lift does") now=.06 rows=capture(S,n) check(not S.quiet and math.abs(rows[4][2].z+rows[4][4].z-3)<.001,"a lift without a speed moves")
+        now=.08 rows=capture(S,n) check(S.quiet and rays==25,"and stands again")
+        -- Where it is drawn, not where its physics object is told to be by then.
+        crate.position=Vector(0,1,0) crate.bodies[1].position=Vector(0,3,0) now=.1 rows=capture(S,n) check(rows[1][2].y==1,"what lies on a crate is drawn where the crate is")
+        -- Blown up, or taken away: what lay on it is told to fall, at the next look round, also when nothing else is left.
+        check(not S.Stirs(),"all of them are where they were told to be") crate.valid=false check(S.Stirs(),"one is gone") nearby={} now=.3 rows=capture(S,n) check(#rows==0 and gone and #gone==1 and gone[1]==number and not S.quiet,"what is gone is told")
+        gone=nil now=.5 capture(S,n) check(gone==nil,"once") lift.GetSolid=function() return 0 end now=.7 capture(S,n) check(gone and #gone==1,"and so is what one goes through from now on")
+        nearby={thing(Vector(0,0,0))} now=.9 rows=capture(S,n) check(rows[1][9]>number,"another thing has another number")
+        S.Reset() check(next(S.things)==nil,"a map's end forgets them")
+        -- With shards about shapes are asked for as ever, and what was a box is told by its own shape.
+        S.shards=true now=1.1 rows=capture(S,n) check(rows[1][6] and rows[1][9],"a crate by its own shape bears too")
+        local doll=entity("prop_ragdoll",Vector(),{phys(),phys()}) nearby={doll} now=1.3 rows=capture(S,n) check(#rows==2 and rows[1][9]==nil,"nobody's body is a floor")
+        -- What the server moves has no physics object here: its model's own shape, asked of a copy, once a model; the sixteen largest parts of it.
+        local asked={} S.Collision=function(model) asked[#asked+1]=model if model=="models/hollow.mdl" then return nil end
+            local all={} for i=1,20 do local w=i==20 and 9 or 1 all[i]={Vector(-w,-w,0),Vector(w,-w,0),Vector(0,w,0),Vector(0,0,w)} end return all end
+        local function served(model,x) local e=entity("prop_physics",Vector(x,0,0)) e.velocity=vector_origin e.GetModel=function() return model end return e end
+        local desk,twin,hollow=served("models/desk.mdl",0),served("models/desk.mdl",20),served("models/hollow.mdl",40)
+        S.shards=false nearby={desk,twin,wreck,hollow} util.TraceLine=function(t) return {Hit=true,HitNormal=Vector(0,0,1),HitPos=Vector(t.start.x,t.start.y,3)} end
+        now=1.5 rows=capture(S,n) check(#rows[1][6]==16 and #asked==1 and rows[1][9] and rows[1][6][1][1].x==-9 and rows[1][2]==desk.position,"a desk of the server's bears by its model's shape")
+        now=1.52 rows=capture(S,n) check(#rows[2][6]==16 and rows[1][6]==nil and rows[1][9] and #asked==1,"another of the same model costs nothing")
+        now=1.54 capture(S,n) now=1.56 capture(S,n) now=1.58 rows=capture(S,n) check(#asked==2 and rows[4][9] and math.abs(rows[4][2].z+rows[4][4].z-3)<.001,"and what has none is taken for what one sees from above")
+        now=1.6 rows=capture(S,n) check(S.quiet and #asked==2 and #rows==4,"and then nobody is asked")
+        -- What one sees of a model is another matter than its shape: asked for once a model, a snapshot later, as plain numbers. Models too large, or a module of before, go without.
+        local seen,sizes={},{["models/desk.vvd"]=9000,["models/ship.vvd"]=900000} file={Size=function(path,realm) check(realm=="GAME","where the game looks") return sizes[path] or -1 end}
+        util.GetModelMeshes=function(model) seen[#seen+1]=model return {{triangles={{pos=Vector(0,0,3)},{pos=Vector(1,0,3)},{pos=Vector(0,1,3)}}},{triangles={{pos=Vector(4,0,2)},{pos=Vector(5,0,2)},{pos=Vector(4,1,2)},{pos=Vector(9,9,9)}}}} end
+        local flats={} n.AddLooks=function(id,flat) flats[id]=flat return true end
+        S.Reset() nearby={served("models/desk.mdl",0),served("models/desk.mdl",20),served("models/ship.mdl",40)} now=2
+        rows=capture(S,n) check(rows[1][9] and rows[1][10]==nil and #seen==0 and not S.quiet,"first its shape")
+        for i=1,12 do now=2+i*.02 rows=capture(S,n) end check(#seen==1 and seen[1]=="models/desk.mdl" and #flats[1]==18 and flats[1][3]==3 and flats[1][10]==4,"then its looks, once a model: "..#seen)
+        check(rows[1][10]==1 and rows[2][10]==1 and rows[3][9] and rows[3][10]==nil and S.quiet,"a ship keeps to its shape, and then nobody is asked")
+        -- A large one is read over many snapshots, and never more than a few hundred corners in one.
+        local reads,large=0,{} for i=1,4500 do large[i]=setmetatable({},{__index=function(_,k) if k=="pos" then reads=reads+1 return Vector(i%7,i%5,1) end end}) end
+        sizes["models/car.vvd"]=100000 util.GetModelMeshes=function() return {{triangles=large}} end nearby={served("models/car.mdl",0)} local most,took=0,0
+        for i=1,60 do now=2.5+i*.02 local before=reads rows=capture(S,n) most=math.max(most,reads-before) if rows[1][10] then break end took=i end
+        check(rows[1][10]==2 and #flats[2]==13500 and most<=700 and took>=7,"a car in "..took.." snapshots, at most "..most.." corners in one")
+        util.GetModelMeshes=function(model) seen[#seen+1]=model return {{triangles={{pos=Vector(0,0,3)},{pos=Vector(1,0,3)},{pos=Vector(0,1,3)}}}} end nearby={served("models/desk.mdl",0),served("models/desk.mdl",20),served("models/ship.mdl",40)}
+        S.told,S.looks=1.8e6,{} S.bearing=setmetatable({},{__mode="k"}) for i=1,40 do now=4+i*.02 rows=capture(S,n) end check(#seen==2 and rows[1][9] and rows[1][10]==nil and S.looked==2,"and so do all when there are too many triangles")
     elseif scenario=="scene_caps" then
         local actor=entity("player")
         player={GetAll=function()return {actor}end}
@@ -288,7 +371,7 @@ elseif scenario:match("^scene") then
 else
     SERVER,CLIENT=true,false
     local hooks,receivers={},{}
-    hook={Add=function(name,_,fn)hooks[name]=fn end}
+    hook={Add=function(name,_,fn)hooks[name]=fn end,Remove=function(name)hooks[name]=nil end}
     local message
     net={Receive=function(name,fn)receivers[name]=fn end,
         Start=function(name,unreliable)message={name=name,unreliable=unreliable,fields={}}end,
@@ -321,6 +404,52 @@ else
         check(sends[3].recipients.players[1]==shooter,"a weapon-fired trace still includes its actual player attacker")
         now=121;fire();check(#sends==3,"expired interest regions forward nothing")
         B.Clear();check(#B.regions==0 and B.sent==0,"cleanup clears recent break interest")
+    elseif scenario=="bullets_go_on" then
+        -- Behind a window one is hit: the way beyond a pane is a second bullet, a tick later.
+        local timers,tick={},5;timer={Simple=function(_,fn)timers[#timers+1]=fn end}
+        engine={TickCount=function()return tick end};vector_origin=Vector()
+        local function flush() tick=tick+1;local list=timers;timers={};for _,fn in ipairs(list)do fn()end end
+        local shots={}
+        local state={all=false,def={kind="annealed",thickness=1}}
+        local pane=entity("nlglass_pane");pane.NLGlassID=7
+        NLGlass.Server={byEntity={[pane]={state=state}}}
+        -- What the engine gives each hook (server.dll of both engine lines): the way it is fired with to the first, what became
+        -- of it to the second. Callback, Distance and HullSize are never in the second.
+        data={AmmoType="Pistol",Tracer=1,Damage=10,Force=2,Attacker=shooter,Inflictor=shooter,TracerName="",
+            Trace={StartPos=Vector(-100,0,0),HitPos=Vector(0,0,0),Entity=pane}}
+        local info={Distance=1000}
+        local function shoot() if hooks.EntityFireBullets then check(hooks.EntityFireBullets(shooter,info)==nil,"it only listens") end;hooks.PostEntityFireBullets(shooter,data) end
+        shooter.FireBullets=function(self,bullet)
+            shots[#shots+1]=bullet
+            check(self==shooter and bullet.Num==1 and bullet.Tracer==0 and bullet.IgnoreEntity==pane,"one bullet from the same hand, never at the same pane")
+        end
+        local grains=0;NLGlass.Server.Grain=function(at,position)check(at==pane and position==data.Trace.HitPos,"the pane, and where on it");grains=grains+1 end
+        shoot();check(grains==1,"the pane hears of each grain of a shot before its damage");NLGlass.Server.Grain=nil;shots={}
+        check(#shots==0,"not inside the shot itself: the hole and its damage come first");flush()
+        check(#shots==1 and math.abs(shots[1].Damage-8.5)<1e-9 and shots[1].AmmoType=="Pistol" and math.abs(shots[1].Force-1.7)<1e-9,"a little weaker")
+        check(math.abs(shots[1].Src.x-1.5)<1e-9 and math.abs(shots[1].Dir.x-1)<1e-9 and shots[1].Distance==900,"from the far side, the same way, no farther than it would have flown")
+        info.Distance=60;shoot();flush();check(#shots==1,"a knife made of a bullet ends where its reach does")
+        info.Distance=1000;info.Callback=function()end;shoot();flush();check(#shots==1,"a weapon with a callback reckons with walls itself")
+        info.Callback=function()end;hooks.EntityFireBullets(shooter,info);info.Callback=nil;shoot();flush()
+        check(#shots==1,"and so does the plain bullet it fires from inside that callback")
+        shoot();flush();check(#shots==2,"a tick later that is forgotten")
+        -- Another add-on answered the first hook, so that ours never heard of the shot: only the engine's weapons go on.
+        local weapon=entity("weapon_pistol");weapon.IsScripted=function()return false end;shooter.GetActiveWeapon=function()return weapon end
+        tick=tick+1;hooks.PostEntityFireBullets(shooter,data);flush();check(#shots==3,"a weapon of the engine has no callback")
+        weapon.IsScripted=function()return true end;hooks.PostEntityFireBullets(shooter,data);flush();check(#shots==3,"of a scripted one nobody knows");shooter.GetActiveWeapon=nil
+        state.def.kind="tempered";shoot();flush();check(#shots==3,"tempered glass that stands has stopped it")
+        state.all=true;shoot();flush();check(#shots==4,"the round that bursts it goes on");state.def.kind="annealed"
+        NLGlass.Server.byEntity[pane]=nil;shoot();flush();check(#shots==5,"also when the last of the pane went with it")
+        data.Trace.Entity=entity("prop_physics");shoot();flush();check(#shots==5,"other things stop a bullet as ever");data.Trace.Entity=pane
+        pane.kind="func_breakable";shoot();flush();check(#shots==5,"the engine lets bullets through its own glass");pane.kind="nlglass_pane"
+        data.Damage=.5;shoot();flush();check(#shots==5,"a harmless round stays outside");data.Damage=10
+        -- Pane behind pane behind pane: bounded in depth and in number.
+        local depth=0;info.Distance=nil
+        shooter.FireBullets=function(self,bullet) depth=depth+1;check(depth<20,"no endless flight");data.Damage=bullet.Damage;shoot() end
+        shoot();for _=1,30 do flush()end;check(depth==3,"three panes at most: "..depth)
+        shooter.FireBullets=function()shots[#shots+1]=1 end;data.Damage=10;shots={}
+        for _=1,60 do shoot()end;flush();check(#shots==16,"sixteen in one tick: "..#shots)
+        shoot();shooter.valid=false;flush();check(#shots==16,"nobody left to have fired it")
     elseif scenario=="bullets_rate" then
         B.Mark(Vector())
         for _=1,100 do fire()end
@@ -421,7 +550,8 @@ else
             return lastResult
         end
         util.TraceHull=util.TraceLine
-        B.Mark(Vector());local M=dofile(root.."/nlglass/debris_melee.lua")
+        NLGlass.Config={Hook=function(name,_,fn) return function(on) hooks[name]=on and fn or nil end end}
+        B.Mark(Vector());local M=dofile(root.."/nlglass/debris_melee.lua");M.Listen(true)
         if scenario=="melee_stock" then
             hooks.StartCommand(shooter,command);check(#sends==0,"ready command alone is not a swing")
             now=.02;w.nextFire=.5;hooks.StartCommand(shooter,command)

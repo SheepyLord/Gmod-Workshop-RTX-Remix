@@ -1,6 +1,8 @@
 # 0071: Bounded impacts, game-unit strength and retained fracture cuts
 
 - Status: Accepted 2026-10-31 as G1-A implementation defaults under [0070](0070-glass-overhaul.md).
+- Amended by: [ADR 0551](0551-windows-are-the-glass-their-place-asks-for.md): a window counts as one unit thick, and
+  tempered glass gives way to what is pointed (2026-12-24).
 - Decided by: Codex implementing the user's G1-A brief; numerical defaults await game tuning by Claude.
 
 ## Context

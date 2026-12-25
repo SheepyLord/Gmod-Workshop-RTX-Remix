@@ -7,6 +7,9 @@
   physics gun grabbing), an uncomfortable / painful face should be shown.
   3. In reaction, the character always point their head down, this needs more variety". The rpe add-on is the user's
   own Enhanced Entity Animation and Expression Response (EEER, Workshop 3667904171).
+- Amended by: [ADR 0534](0534-active-ragdolls-head-and-arms-go-through-the-modules-lead.md) (the look at whoever hit
+  it goes through the module's lead) and [ADR 0535](0535-active-ragdolls-tell-the-life-layer-what-happens.md) (the
+  life layer has the face), 2026-12-24.
 - The instructions of 2026-12-02 from the rounds before stand: an experiment, for characters spawned while the
   switch is on, off by default, inert while off, not on the Workshop page, in the changelog or on the GitHub page
   until the user decides; and "push a passed version on your own judge".

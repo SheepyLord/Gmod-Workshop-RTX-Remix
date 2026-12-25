@@ -323,13 +323,17 @@ struct Fake {
     std::map<uint64_t, std::vector<uint8_t>> masks;
     std::map<uint64_t, uint32_t> sizes;
     int creates = 0, updates = 0, destroys = 0, sets = 0;
-    bool failCreate = false;
+    bool failCreate = false, huge = true;   // huge: a renderer that knows masks of 2048
+    size_t room = ~size_t(0);               // for the texels of all masks, bytes
     std::vector<std::array<uint32_t, 4>> rects;
 } fake;
 int fakeCreate(uint32_t size, const void* pixels, uint32_t pitch, uint64_t* out) {
     *out = 0;
     if (fake.failCreate) return RTXMASK_E_LIMIT;
-    if (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE) return RTXMASK_E_ARGUMENT;
+    if (size != RTXMASK_SIZE_SMALL && size != RTXMASK_SIZE_LARGE && (size != RTXMASK_SIZE_HUGE || !fake.huge)) return RTXMASK_E_ARGUMENT;
+    size_t held = size_t(size) * size * 4;
+    for (const auto& [handle, pixels_] : fake.masks) held += pixels_.size();
+    if (held > fake.room) return RTXMASK_E_LIMIT;
     *out = ++fake.next;
     auto& mask = fake.masks[*out];
     mask.assign(size_t(size) * size * 4, 255);
@@ -591,6 +595,38 @@ void testRebuild() {
     overrideMaskApi(nullptr);
 }
 
+void testMaskSizes() {
+    // A hole is as fine as asked for where there is room and the renderer knows the size, and there in any case.
+    Mesh m;
+    for (int k = 0; k < 10; ++k) m.grid("cloth" + std::to_string(k), 4, 4, [=](float s, float t) { return btVector3(10, 40.f * float(k) + 30 * s, 30 * t); }, [](float s, float t) { return UV{s, t}; });
+    const ChunkIndex index = m.index();
+    const InstanceView v = viewOf(m, index);
+    auto shoot = [&](InstanceDamage& d, int part, unsigned size, float beside = 0) { Options o = roundHole(.4f); o.maskSize = size; return d.hit(v, ray({0, 40.f * float(part) + 15 + beside, 15}, {1, 0, 0}), o); };
+    auto sizes = [&](InstanceDamage& d) { std::vector<unsigned> out; if (const auto s = d.drawState()) for (const auto& p : s->parts) out.push_back(fake.sizes[p.mask]); return out; };
+    overrideMaskApi(&fakeApi);
+    struct Case { bool huge; size_t room; unsigned asked, given; };
+    for (const Case& c : {Case{true, ~size_t(0), 2048, 2048}, Case{false, ~size_t(0), 2048, 1024}, Case{true, size_t(9) << 20, 2048, 1024}, Case{true, size_t(2) << 20, 2048, 512}, Case{true, ~size_t(0), 1024, 1024}, Case{false, ~size_t(0), 512, 512}, Case{true, ~size_t(0), 700, 512}, Case{true, ~size_t(0), 5000, 2048}}) {
+        fake = Fake{}; fake.huge = c.huge; fake.room = c.room;
+        InstanceDamage d;
+        const Json r = shoot(d, 0, c.asked);
+        CHECK(r.contains("shot") && !r.contains("failure") && sizes(d) == std::vector<unsigned>{c.given});
+        CHECK(fakeAlpha(d.drawState()->parts[0].mask, .5f, .5f) == 0 && fakeAlpha(d.drawState()->parts[0].mask, .5f, .53f) == 255);
+        // A part keeps the size it began with, whatever is asked for later: a second hole is in the same mask.
+        shoot(d, 0, c.asked == 512 ? 2048 : 512, 5);
+        CHECK(sizes(d) == std::vector<unsigned>{c.given} && fakeAlpha(d.drawState()->parts[0].mask, .5f + 5 / 30.f, .5f) == 0);
+        // And another part takes the new one.
+        shoot(d, 1, 512);
+        CHECK(sizes(d).size() == 2 && sizes(d)[1] == 512u);
+    }
+    // Ten torn parts of the finest: the character has a limit of its own, and the last ones are smaller, not missing.
+    fake = Fake{};
+    InstanceDamage d;
+    for (int k = 0; k < 10; ++k) CHECK(shoot(d, k, 2048).contains("shot"));
+    const auto all = sizes(d);
+    CHECK(all.size() == 10 && all.front() == 2048 && all.back() < 2048 && d.bytes() <= MaxBytesPerInstance);
+    overrideMaskApi(nullptr);
+}
+
 void testFineTexture() {
     // A buckle of a unit and a half that fills its texture has texels ten times finer than a hole's edge needs: its holes
     // are painted in cells of eight by eight, and the mask it is drawn with is the same but for that.
@@ -612,7 +648,7 @@ void testFineTexture() {
     CHECK(grainOf(cloth.surface(), 7, 512) == 1);
     const ChunkIndex index = buckle.index();
     const InstanceView v = viewOf(buckle, index);
-    for (unsigned size : {512u, 1024u}) {
+    for (unsigned size : {512u, 1024u, 2048u}) {
         InstanceDamage d;
         Options o = roundHole(.3f);
         o.fringe = .1f;
@@ -2866,8 +2902,38 @@ void testNames() {
 }
 } // namespace
 
+// mmdhl_damage_tests --sizes <model.bin> ...: what a hole costs on a real character at 512, 1024 and 2048: milliseconds without the renderer's
+// part, the memory of the natives, and the video memory of the masks with their mip levels.
+int measureSizes(int argc, char** argv) {
+    static std::map<uint64_t, uint32_t> masks; static uint64_t next; static size_t sent;
+    static const MaskApi counting{fakeVersion, [](uint32_t size, const void*, uint32_t, uint64_t* out) -> int { masks[*out = ++next] = size; return RTXMASK_OK; }, [](uint64_t, uint32_t, uint32_t, uint32_t w, uint32_t h, const void*, uint32_t) -> int { sent += size_t(w) * h * 4; return RTXMASK_OK; }, [](uint64_t handle) -> int { masks.erase(handle); return RTXMASK_OK; }, fakeSet, nullptr};
+    overrideMaskApi(&counting);
+    for (int m = 2; m < argc; ++m) for (unsigned size : {512u, 1024u, 2048u}) {
+        World host; const auto model = parse(readFile(argv[m]));
+        auto& p = host.get(host.create(model, {{"backend", "source"}, {"presentationDriven", true}, {"secondaryBackend", "cpu_mt_v2"}, {"secondaryCollision", 0}}));
+        std::vector<btTransform> pose; for (const auto& bone : p.sourceRig->bones) pose.push_back(bone.rest);
+        for (int f = 1; f <= 5; ++f) { p.submitPresentationPose(pose, f / 60., uint64_t(f)); p.secondary->waitAsyncIdle(); p.stepSource(); p.ensureSnapshot(); }
+        masks.clear(); sent = 0; p.damage = std::make_unique<InstanceDamage>();
+        std::vector<double> first, later; size_t parts = 0;
+        for (int round = 0; round < 3; ++round) for (int k = 0; k < 24; ++k) {
+            const float turn = float(k) * 2.4f + float(round) * .11f, height = 14 + 2 * float(k); const btVector3 way(-std::cos(turn), -std::sin(turn), 0);
+            Options o = roundHole(.35f); o.fray = .35f; o.fringe = .3f; o.darkness = .55f; o.depth = 6; o.maskSize = size; o.seed = uint32_t(k + round * 100); o.length = 200;
+            const Json r = p.damage->hit(p, Ray{btVector3(0, 0, height) - way * 60, way, 200}, o); if (!r.value("hit", false)) continue;
+            const size_t now = masks.size(); (now > parts ? first : later).push_back(r.value("ms", 0.)); parts = now;
+        }
+        size_t video = 0; std::map<uint32_t, int> of; for (const auto& [handle, s] : masks) { video += size_t(s) * s * 16 / 3; of[s]++; }
+        auto line = [](std::vector<double>& v) { std::sort(v.begin(), v.end()); return v.empty() ? std::string("none") : std::to_string(v[v.size() / 2]).substr(0, 5) + " (longest " + std::to_string(v.back()).substr(0, 5) + ", " + std::to_string(v.size()) + ")"; };
+        std::printf("%u: a hole that needs a new mask %s ms, a further one %s ms; %zu torn parts (", size, line(first).c_str(), line(later).c_str(), parts);
+        for (const auto& [s, n] : of) std::printf(" %d of %u", n, s);
+        std::printf(" ), natives %.1f MB, video %.1f MB, sent %.1f MB in all\n", double(p.damage->bytes()) / 1048576, double(video) / 1048576, double(sent) / 1048576);
+    }
+    overrideMaskApi(nullptr);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     try {
+        if (argc > 2 && std::string(argv[1]) == "--sizes") return measureSizes(argc, argv);
         if (argc < 2) throw std::runtime_error("usage: mmdhl_damage_tests <native-chain.pmx>");
         testPlane();
         testSleeve();
@@ -2879,6 +2945,7 @@ int main(int argc, char** argv) {
         testRebuild();
         testStampsOverlap();
         testForgottenShots();
+        testMaskSizes();
         testFineTexture();
         testRepeatedTexture();
         testRaggedEdge();

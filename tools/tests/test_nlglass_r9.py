@@ -18,7 +18,7 @@ class R9GlassTests(unittest.TestCase):
     def test_new_catalog_entries_are_actual_translations(self):
         import glass_i18n
         for language, table in glass_i18n.check().items():
-            for key in ('Broken glass sounds', 'Clear broken glass', 'Clear broken glass for everyone'):
+            for key in ('Sounds of glass (%)', 'Clear broken glass', 'Clear broken glass for everyone'):
                 self.assertNotIn('?', table[key], language + ': ' + key)
     def run_lua(self, harness, mode, debris=False):
         args = [luajit(), str(ROOT / 'tools/tests' / harness), str(ROOT / 'glass/addon/lua')]

@@ -51,7 +51,11 @@ if SERVER then
    else
     local limit=interestLimit(p,state) local raw,err
     if limit then raw,err=native.ExportSecondaryScene(p:EyePos(),math.min(state.radius,limit),p:EntIndex(),state.kinds) end
-    if raw then
+    -- While nothing moves that hair or clothing could touch, the last snapshot says it all: told again once a second (one can be
+    -- lost), not twenty times, which was 70 to 250 kB a second for every player (ADR 0584).
+    local objects=raw and (raw:match('^(.*),"sequence":') or raw)
+    if raw and (objects~=state.objects or RealTime()>=state.again) then
+     state.objects=objects state.again=RealTime()+1
      local bytes=util.Compress(raw)
      -- Split snapshot metadata; every net message stays below the engine limit.
      state.sequence=(state.sequence or 0)+1 local count=math.ceil(#bytes/48000)
@@ -148,7 +152,7 @@ else
  function mmdhl.UpdateRemoteScene()
   if game.SinglePlayer() or not active or not latest then return end
   local out={sequence=publication+1,timestamp=CurTime(),objects={}} publication=out.sequence
-  local fraction=previous and math.Clamp((RealTime()-latest.received)/math.max(.001,latest.timestamp-previous.timestamp),0,1) or 1
+  local fraction=previous and math.Clamp((RealTime()-latest.received)/math.Clamp(latest.timestamp-previous.timestamp,.001,.1),0,1) or 1 -- (the first step after a rest is a step, not a second)
   for _,o in ipairs(latest.objects) do if known[o.shape] then
    local copy=table.Copy(o) local ent=o.owner and Entity(o.owner)
    if not o.static and IsValid(ent) then

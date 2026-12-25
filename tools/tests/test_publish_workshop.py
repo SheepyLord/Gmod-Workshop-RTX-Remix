@@ -1067,6 +1067,17 @@ class HookTests(unittest.TestCase):
                             {'name': 'd', 'build': 'package_content', 'args': ['--addon', 'out/inputs/runtime/x']}]}
         self.assertEqual(pub.input_parts(config), ['emissives', 'runtime'])
 
+    def test_every_part_of_the_package_is_unpacked_before_it_is_built(self):
+        """A packager whose folder stands only in its own defaults works for whoever has the folder already, and stops
+        the first build that starts with an empty out/inputs."""
+        root = Path(pub.__file__).resolve().parents[1]
+        config = json.loads((root / 'tools/workshop.json').read_text(encoding='utf-8'))
+        stored = {index.parent.name for index in (root / 'packages').glob('*/files.json')}
+        parts = {part['name'] for part in config['parts']}
+        self.assertGreater(len(stored & parts), 10)
+        self.assertEqual(sorted((stored & parts) - set(pub.input_parts(config))), [],
+                         'name out/inputs/<part>/... in the args of these parts (tools/workshop.json)')
+
     def test_a_source_repositorys_hook_environment_does_not_redirect_git(self):
         # Git runs hooks with the hooked repository in GIT_DIR and GIT_INDEX_FILE. The script must
         # still read this repository: its shared state (where the log goes) and its own HEAD.

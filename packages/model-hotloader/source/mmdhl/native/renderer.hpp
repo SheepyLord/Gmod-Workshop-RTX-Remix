@@ -17,6 +17,8 @@ inline int sourceEntityIndex(uint64_t value){if(value>=uint64_t(SourceEntitySlot
 namespace mmd {
 struct Instance;
 struct SourceBoneMatrix;
+// Where an entity is drawn now (its origin, Source units); false when there is none by that index.
+bool sourceEntityOrigin(int entity, float origin[3]);
 bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time);
 struct RenderTint {float r=1,g=1,b=1,a=1;};
 void setupSourceLighting(float x,float y,float z);

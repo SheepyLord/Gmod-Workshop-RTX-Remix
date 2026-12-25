@@ -463,6 +463,37 @@ function M.Blend(from,to,k,out)
  end
  return out
 end
+-- The way back to the animation, not all of her at once: the head is there first, the legs and the trunk next, the arms
+-- come after and the hands last (a pose that melts into another evenly is what gives a blend away). For each body when
+-- it sets out and when it is there, shares of the whole; left and right arms do not move as a pair (roll, 0 to 1, says
+-- which is first). joints: active_moves.lua's V.Joints; each body is put on its parent's joint, so nothing comes apart.
+M.BLEND_ORDER={[0]={0,.80},{.02,.82},{.04,.86},{0,.64},{.10,.90},{.12,.92},{.18,.97},{.24,1},{.10,.90},{.12,.92},{.18,.97},{.24,1},
+ {0,.80},{0,.80},{0,.82},{0,.80},{0,.80},{0,.82}}
+M.BLEND_PARENT={0,1,2,2,4,5,6,2,8,9,10,0,12,13,0,15,16}
+local blendTurns={} for i=0,17 do blendTurns[i]={0,0,0,1} end
+function M.BlendStaged(joints,from,to,k,out,roll)
+ out=out or {}
+ local late=(tonumber(roll) or .5)<.5 and 4 or 8
+ for i=0,17 do
+  local o=M.BLEND_ORDER[i]
+  local s,e=o[1],o[2]
+  if i>=late and i<late+4 then s,e=s*.35,e-.12 end
+  local t=min(max((k-s)/(e-s),0),1) t=t*t*(3-2*t)
+  local n=i*6
+  local ax,ay,az,aw=M.AngleQuat(from[n+4],from[n+5],from[n+6]) local bx,by,bz,bw=M.AngleQuat(to[n+4],to[n+5],to[n+6])
+  if ax*bx+ay*by+az*bz+aw*bw<0 then bx,by,bz,bw=-bx,-by,-bz,-bw end
+  local q=blendTurns[i]
+  q[1],q[2],q[3],q[4]=qnorm(ax+(bx-ax)*t,ay+(by-ay)*t,az+(bz-az)*t,aw+(bw-aw)*t)
+  if i==0 then out[1],out[2],out[3]=from[1]+(to[1]-from[1])*t,from[2]+(to[2]-from[2])*t,from[3]+(to[3]-from[3])*t
+  else
+   local p=M.BLEND_PARENT[i] local r,j=blendTurns[p],joints[i]
+   local x,y,z=qrot(r[1],r[2],r[3],r[4],j.ax,j.ay,j.az)
+   out[n+1],out[n+2],out[n+3]=out[p*6+1]+x,out[p*6+2]+y,out[p*6+3]+z
+  end
+  out[n+4],out[n+5],out[n+6]=M.QuatAngles(q[1],q[2],q[3],q[4])
+ end
+ return out
+end
 -- The yaw (degrees) a character faces, from its hips' angles now: their turn against the bind pose, applied to the
 -- bind pose's forward. nil when the hips' forward points up or down (a body on its back or its face).
 function M.Facing(bind,pitch,yaw,roll)
@@ -532,7 +563,7 @@ end
 -- The push (N s) of a player who ran into it at `speed`, or nil under `least` (0: never). A person keeps its feet
 -- through about 60: at 250 the push is 48, at 400 (a sprint) 76.
 M.SHOVE_GAIN=.19
-function M.Shove(speed,least,scale)
+function M.RunPush(speed,least,scale)
  speed,least=tonumber(speed) or 0,tonumber(least) or 0
  if least<=0 or speed<least then return nil end
  return speed*M.SHOVE_GAIN*(tonumber(scale) or 1)
@@ -592,7 +623,7 @@ function M.Decide(st,s,now,o)
  if st.phase=='rise' then
   if st.clip then
    -- Something has been in the way of it for M.RISE_BLOCKED_FOR seconds (st.blockedAt; a driven body's).
-   if st.blockedAt and now-st.blockedAt>=M.RISE_BLOCKED_FOR then return 'rise_blocked' end
+   if st.blockedAt and now-st.blockedAt>=(now-st.phaseAt<M.RISE_UNFOLDS and M.RISE_BLOCKED_FOR*2.6 or M.RISE_BLOCKED_FOR) then return 'rise_blocked' end
    -- Getting up by the engine's clip (st.riseFor seconds): the module says when it is over.
    if s[S.rising]==2 then return 'risen' end
    if s[S.rising]~=1 or now-st.phaseAt>=(st.riseFor or 0)+o.rise then return 'rise_failed' end
@@ -629,6 +660,89 @@ function M.DecideDown(st,speed,now,getup,held)
  if st.quietAt and now-st.quietAt>=getup then return 'rise' end
  return nil
 end
+-- The shoulders of a body the engine moves. A carrier's joints are ranged about its bind pose, an A pose, and its
+-- shoulders' ranges (physics_profile.lua's: x -15..20, y -40..32, z -80..25) hold little else: of fifteen everyday places
+-- of an arm (hanging, a hand on the belly, held out in front, across the chest, behind her) only the A pose and an arm
+-- straight out to the side were inside. Arms that hang, as every animation and the engine's own rest have them, were 20
+-- degrees outside at every takeover and pressed against the end of their range, and one held by the hand could not hang from
+-- its arm. But x, y and z together in the wide ranges could also take the elbow right over the head. Mirror x and y
+-- about the bind pose to keep the hanging side open while narrowing the end where the shoulder mesh folds over.
+-- Keep in step with anatomy_model.lua's HARD_LIMITS. Active reaches also check elevation against the chest.
+M.SHOULDERS={
+ ['ValveBiped.Bip01_L_Clavicle']={x={-11,11},y={-7,7},z={-4,16}},
+ ['ValveBiped.Bip01_R_Clavicle']={x={-11,11},y={-7,7},z={-4,16}},
+ ['ValveBiped.Bip01_L_UpperArm']={x={-34,75},y={-42,67},z={-96,42}},
+ ['ValveBiped.Bip01_R_UpperArm']={x={-75,34},y={-67,42},z={-96,42}},
+}
+-- Its elbows are hinges. The game's joint turns a body against its parent about x first, then about y, then about z
+-- (active_moves.lua's Turns), so a forearm that may turn 90 degrees about its length, as the anatomical ranges have it,
+-- folds its elbow to the side: in the films bodies lay a quarter of the time with an elbow 25 to 86 degrees off its hinge.
+M.ELBOWS={['ValveBiped.Bip01_L_Forearm']={x={-12,12}},['ValveBiped.Bip01_R_Forearm']={x={-12,12}}}
+-- A physics profile (the spawn options' physicsOverrides, or nil) with those ranges in every axis it does not set
+-- itself: a new table, the player's own values untouched. hard: the ranges the anatomical joints give a spawn
+-- (anatomy_model.lua's HARD_LIMITS); an elbow that has exactly those was not set by the player.
+function M.WithShoulders(profile,hard)
+ local function copy(t) if type(t)~='table' then return t end local c={} for k,v in pairs(t) do c[k]=copy(v) end return c end
+ local out=type(profile)=='table' and copy(profile) or {}
+ out.schema=out.schema or 1
+ if type(out.bodies)~='table' then out.bodies={} end
+ for name,axes in pairs(M.SHOULDERS) do
+  local b=out.bodies[name] if type(b)~='table' then b={} out.bodies[name]=b end
+  if type(b.limits)~='table' then b.limits={} end
+  for axis,r in pairs(axes) do if b.limits[axis]==nil then b.limits[axis]={r[1],r[2],0} end end
+ end
+ for name,axes in pairs(M.ELBOWS) do
+  local b=out.bodies[name] if type(b)~='table' then b={} out.bodies[name]=b end
+  if type(b.limits)~='table' then b.limits={} end
+  for axis,r in pairs(axes) do
+   local has,theirs=b.limits[axis],hard and hard[name] and hard[name][axis]
+   if has==nil or theirs and type(has)=='table' and has[1]==theirs[1] and has[2]==theirs[2] then b.limits[axis]={r[1],r[2],0} end
+  end
+ end
+ return out
+end
+-- The profile less what M.WithShoulders added (an axis exactly at its range, friction 0): these ranges are a setting's, so
+-- the physics editor neither shows them nor saves them as a model's own. A new table.
+function M.WithoutShoulders(profile)
+ if type(profile)~='table' or type(profile.bodies)~='table' then return profile end
+ local function copy(t) if type(t)~='table' then return t end local c={} for k,v in pairs(t) do c[k]=copy(v) end return c end
+ local out=copy(profile)
+ for _,set in ipairs({M.SHOULDERS,M.ELBOWS}) do
+  for name,axes in pairs(set) do
+   local b=out.bodies[name]
+   if type(b)=='table' and type(b.limits)=='table' then
+    for axis,r in pairs(axes) do
+     local l=b.limits[axis]
+     if type(l)=='table' and tonumber(l[1])==r[1] and tonumber(l[2])==r[2] and (tonumber(l[3]) or 0)==0 then b.limits[axis]=nil end
+    end
+    if next(b.limits)==nil then b.limits=nil end
+    if next(b)==nil then out.bodies[name]=nil end
+   end
+  end
+ end
+ return out
+end
+-- Whether a hit takes a character down, by the share of its health it took (part), what it has left (left), whether it is
+-- a weak one; and then when: it holds itself a moment, and its legs give (active_acts.lua's GiveWay). A pistol's shot, which
+-- takes a quarter of a citizen's health, does it to three in ten that are fresh and to every second one that is badly hurt;
+-- a hard blow to two in three. Until the round of
+-- 2026-12-24 every shot in a citizen's arm ended on the ground, sixteen of sixteen, and most of that was not the shot: the
+-- character was pushed over by its own neck (active_muscles.lua's Arms). The engine's own reason, a balance not found in its
+-- set's 2 to 6 steps, is given time: M.STEPS_ENOUGH is more than anybody needs. roll, roll2: 0 to 1.
+M.STEPS_ENOUGH=24
+M.GIVE_AFTER,M.GIVE_SPREAD=.3,.85
+function M.FallShare(part,left,weak)
+ part,left=min(max(tonumber(part) or 0,0),1),min(max(tonumber(left) or 1,0),1)
+ -- (A scratch takes nobody's legs away, a weak one's neither: what is there for every hit is there for one that counts.)
+ return min(part*(1.9-1.3*left)+(weak and .17 or .05)*min(part/.15,1),.95)
+end
+-- The seconds after the hit at which its legs give, or nil: it keeps its feet.
+function M.GivesWay(part,left,weak,roll,roll2)
+ if (tonumber(roll) or 1)>=M.FallShare(part,left,weak) then return end
+ return M.GIVE_AFTER+M.GIVE_SPREAD*(tonumber(roll2) or .5)
+end
+-- How long a leg that was hit bears it (seconds; 60: it holds), one in two gives.
+function M.LegHolds(roll,roll2) return (tonumber(roll) or 0)<.5 and .5+1.6*(tonumber(roll2) or .5) or 60 end
 -- Round three (ADR 0307) ------------------------------------------------------------------------------------------
 -- Where a living character stands. A Model Hotloader NPC plays its animation with its soles a little over the ground
 -- it stands on (an NPC carrier's bind pose stands 2.4 inches over its own origin), and the engine stands a body on the
@@ -909,6 +1023,8 @@ end
 -- or M.BLEND_TURN degrees apart, less for nearer ones and more for further, within M.BLEND_LEAST and M.BLEND_MOST
 -- times it (the user's request of 2026-12-02: a time that follows the transition, not a set one).
 M.BLEND_FAR,M.BLEND_TURN,M.BLEND_LEAST,M.BLEND_MOST=8,45,.4,2.5
+-- (Its limbs do not set out together, so the whole takes a little longer than one limb: M.BlendStaged.)
+M.BLEND_LATE=1.3
 function M.BlendTime(far,turn,base)
  return (tonumber(base) or 0)*min(max(max((tonumber(far) or 0)/M.BLEND_FAR,(tonumber(turn) or 0)/M.BLEND_TURN),M.BLEND_LEAST),M.BLEND_MOST)
 end
@@ -1051,9 +1167,8 @@ function M.FloorTime(wait,hurt,stays,roll)
  return (tonumber(wait) or 2)*(hurt and M.FLOOR_HURT or 1)
 end
 function M.RestTime(roll) return M.REST_LEAST+(M.REST_MOST-M.REST_LEAST)*(tonumber(roll) or .5) end
--- A short local writhe followed by a few seconds of rest.
-M.STIR,M.STIR_LEAST,M.STIR_MOST=.95,3,6
-function M.StirGap(roll) return M.STIR_LEAST+(M.STIR_MOST-M.STIR_LEAST)*(tonumber(roll) or .5) end
+-- How long the answer of a lying character to a hit takes, about (seconds).
+M.STIR=.95
 -- A hit's group by the body part it hit, where the model's hitboxes say nothing of that part (active.lua's hitGroup):
 -- the head, the trunk's chest and stomach, the arms, the legs. A collarbone is the chest (the hitbox groups of the
 -- game's own humans have no collarbone; the fourth round gave it the arm, and a shot in the shoulder a quarter of its
@@ -1069,8 +1184,24 @@ M.FACE_EVERY,M.FACE_CHANGE=.05,.002
 -- A get-up's clip knows nothing of what stands round the body. A driven body is taken to where the clip has it by the
 -- game's physics, which does not go through a wall: a body part kept M.RISE_BLOCKED inches or more from its place in
 -- the clip for M.RISE_BLOCKED_FOR seconds means something is in the way. The body then lies down again and tries
--- M.RISE_AGAIN seconds later for each try so far; after M.RISE_TRIES a living character is stood where it lies.
+-- M.RISE_AGAIN seconds later for each try so far, M.RISE_TRIES of them at most, and looks for room first (hasRoom, active.lua).
 M.RISE_BLOCKED,M.RISE_BLOCKED_FOR,M.RISE_AGAIN,M.RISE_TRIES=8,.25,1.5,3
+-- In a get-up's first moments that is a leg she still has under her belly: it needs somewhat longer to come out.
+M.RISE_UNFOLDS=1.1
+-- How fast a get-up takes a body upward: M.RISE_SLOW inches a second at its start, more and more over M.RISE_FREE seconds.
+-- The module lifts all of a body whose clip would put one joint under the floor beneath its hips: a hand that hangs over the
+-- edge of a stair (15 inches), a leg that folds out from under it (4 to 7), in a sixth of a second. A body the game's physics
+-- moves needs none of that, the game's own floor holds what comes down on it. pose: the clip's (18 bodies, six numbers each),
+-- lowered in place; from: how high the hips were when it began. Returns by how much.
+M.RISE_SLOW,M.RISE_FAST,M.RISE_FREE=14,90,1
+function M.RiseSoft(st,pose,from,now,dt)
+ local k=min(max((now-st.phaseAt)/M.RISE_FREE,0),1)
+ local most=(st.riseZ or from)+(M.RISE_SLOW+(M.RISE_FAST-M.RISE_SLOW)*k*k)*dt
+ local down=max(pose[3]-most,0)
+ if down>0 then for i=0,17 do local n=i*6+3 pose[n]=pose[n]-down end end
+ st.riseZ=pose[3] st.riseDown=down>0 and down or nil
+ return down
+end
 
 M.WEAPON_SMALL={weapon_pistol=true,weapon_357=true,weapon_smg1=true,weapon_alyxgun=true,weapon_stunstick=true,weapon_crowbar=true}
 M.WEAPON_BIG={weapon_ar2=true,weapon_shotgun=true,weapon_rpg=true,weapon_annabelle=true,weapon_crossbow=true}
@@ -1119,6 +1250,13 @@ function M.WeaponFate(mode,size,event,hits,arm)
  return 'keep'
 end
 
+-- Whether one that hates a player holds on to a weapon that another one would let go (roll: 0 to 1): not dead nor under a shock,
+-- mostly at a hit and half the time when it goes down.
+function M.HoldsOn(size,event,hits,arm,roll)
+ roll=tonumber(roll) or .5 hits=tonumber(hits) or 0
+ if event=='hit' then return roll<(arm and .5 or .92)-.06*hits end
+ return event=='down' and roll<(size=='big' and .5 or .72)
+end
 -- Hands -------------------------------------------------------------------------------------------------------------
 -- A character's fingers (active_hands.lua moves them on each client): each hand is in one of seven states, which the
 -- server names in one number (M.HandCode: 64, the left hand's state, eight times the right's).
@@ -1130,7 +1268,9 @@ M.HAND_DRIVEN=64
 -- hand was at 0.7 of the rest and a hit spread every hand for half a second, and the user saw the palms always open
 -- ("no gripping or so", 2026-12-03).
 M.HAND_CURL={[0]={1,1,1},{1.25,1.65,1.4},{1.45,1.85,1.9},{-.12,.05,0},{.85,.9,.8},{.12,1.5,1.75},{1.1,1.27,1.35}}
-local thumbPose={[0]={8,12,6},{18,25,15},{24,35,22},{-4,2,1},{7,12,8},{12,22,17},{13,19,12}}
+-- The thumb's three joints in each state, degrees from the bind pose. (Some thumbs are modelled with their end joint up to 19
+-- degrees back; in no state is one further back than that.)
+local thumbPose={[0]={12,16,12},{18,25,18},{24,35,24},{-4,4,5},{12,16,13},{12,22,17},{14,20,16}}
 local fingerMax={78,91,58}
 M.HAND_RATE={[0]=7,16,22,20,5,12,14}
 -- How long the hands of a character that was hit stay tense (seconds).
@@ -1169,51 +1309,6 @@ function M.HandTarget(state,joint,rest,lo,hi,bindFlex,finger,sway)
  if finger==0 then t=(thumbPose[state] or thumbPose[0])[joint]
  else hi=min(hi,fingerMax[joint]) end
  return min(max(t+(sway or 0),lo),hi)-bindFlex
-end
--- The imported carrier tracks X to the *next* finger bone. Its terminal frame comes from
--- the Source reference and need not point down the last phalanx. Use the PMX landmarks
--- and the palm instead. The thumb opposes at its base and bends across the palm at MCP/IP.
-function M.FitDigits(rig,hand,palm)
- if not palm then return end
- local bones={} for _,b in ipairs(rig.bones) do bones[b.name]=b end
- local wrist=bones[hand.handBone]
- local middle=bones['ValveBiped.Bip01_'..(hand.side>0 and 'L_' or 'R_')..'Finger2']
- if not (wrist and middle) then return end
- for _,finger in ipairs(hand.fingers) do
-  local c=finger.chain
-  local a,b,d=bones[c[1].bone],bones[c[2].bone],bones[c[3].bone]
-  if a and b and d then
-   local function direction(from,to)
-    return norm(to[1]-from[1],to[2]-from[2],to[3]-from[3])
-   end
-   local x,y,z=direction(a.position,b.position)
-   local u,v,w=direction(b.position,d.position)
-   local width=select(4,direction(wrist.position,middle.position))
-   local axisX,axisY,axisZ
-   for k,j in ipairs(c) do
-    local tx,ty,tz=unpack(palm)
-    if finger.index==0 then
-     local from=k==1 and a.position or b.position
-     local across=middle.position
-     local depth=(k==1 and .55 or .18)*width
-     tx,ty,tz=across[1]-from[1]+tx*depth,across[2]-from[2]+ty*depth,across[3]-from[3]+tz*depth
-    end
-    local dx,dy,dz=x,y,z
-    if k>1 then dx,dy,dz=u,v,w end
-    local ax,ay,az,size=norm(cross(dx,dy,dz,tx,ty,tz))
-    if k==3 then ax,ay,az=axisX,axisY,axisZ end
-    if size>1e-5 and ax then
-     local q=bones[j.bone].rotation
-     j.axis={qrot(-q[1],-q[2],-q[3],q[4],ax,ay,az)}
-     if k==2 then
-      local cx,cy,cz=cross(x,y,z,u,v,w)
-      j.bindFlex=atan2(dot(cx,cy,cz,ax,ay,az),dot(x,y,z,u,v,w))*DEG
-     elseif k==3 or finger.index==0 then j.bindFlex=0 end
-    end
-    axisX,axisY,axisZ=ax,ay,az
-   end
-  end
- end
 end
 -- An angle a step of dt nearer its target.
 function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end

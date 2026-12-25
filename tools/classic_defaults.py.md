@@ -17,6 +17,7 @@ preserved copy of a classic install (its `garrysmod\cfg`), for example a legacy 
 python tools\classic_defaults.py --reference <classic install>              # regenerate the table
 python tools\classic_defaults.py --reference <classic install> --check      # exit 1 when the table is out of date
 python tools\classic_defaults.py --reference <classic install> --version 4  # a new table version: players get the values once more
+python tools\classic_defaults.py --refilter                                 # no install: the table again from itself, without what is left out now
 ```
 
 ## Inputs
@@ -25,7 +26,15 @@ python tools\classic_defaults.py --reference <classic install> --version 4  # a 
   GMod x64 keeps the values of Lua console variables. Read only.
 - Which variables: names starting `rtx_` (the RTX fixes), `mhrtx_` (the Model Hotloader's RTX options),
   `brrtx_` (gm_br_rtx), `r_hwskin`, `r_eyes_hwskin` and `r_forcehw` (the fixes' skinning options).
-  Debug switches are left out.
+  Debug switches are left out, and so is `rtx_glass_*`: the classic install saved those names for
+  Glass-Rewrite-Remix, where they meant something else. Applied to this package's glass (until 2026-12-24)
+  they gave every new player windows that broke at a walk (80 units a second) and shards at twice the speed.
+  Left out as well is everything of RTX Water (`rtx_water_`): the classic install had its splashes off,
+  its waves and splashes three times as strong and a refraction of 1.099, and every new player got that. RTX Water starts
+  with its own defaults now, and moves players who still hold the old set to them once (`W.MoveOldDefaults` in its
+  `cl_core.lua`; ADR 0540).
+- `--refilter`: reads the table at `--out` instead of an install and writes it again with today's choice of names. The
+  header keeps the install and the date. The version is not raised for a name that goes: nobody has to get anything again.
 
 ## Output
 

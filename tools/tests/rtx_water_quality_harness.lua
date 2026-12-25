@@ -81,11 +81,10 @@ dofile(dir .. "/cl_data.lua")
 dofile(dir .. "/cl_core.lua")
 local W = RTXWater
 W.Surface = {TILE = 64, tileKey = function() end, built = true, repeatUnits = 256, LuaFits = function() return true end}
-W.Splash = {Think = function() end, Count = function() return 0 end}
-W.Bodies = {Send = function() end}
+W.Splash = {Think = function() end, Busy = function() return false end}
+W.Bodies = {Step = function() end}
 dofile(dir .. "/cl_ripples.lua")
 local R = W.Ripples
-R.Track = function() end
 
 local function configure(native_, quality)
     convars.rtx_water_interaction_quality = tostring(quality)
@@ -96,7 +95,7 @@ local function configure(native_, quality)
 end
 local function frames(count)
     native.updates = {}
-    for _ = 1, count do frame = frame + 1 real = real + 1 / 144 now = now + 1 / 144 R.Update() end
+    for _ = 1, count do frame = frame + 1 real = real + 1 / 144 now = now + 1 / 144 R.Wake() R.Update() end -- somebody is at the water all the time
     return native.updates
 end
 

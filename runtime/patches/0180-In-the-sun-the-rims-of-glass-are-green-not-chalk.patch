@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:20:10 -0700
+Subject: [PATCH] In the sun the rims of glass are green, not chalk
+
+The even glow that keeps an edge from falling apart into a row of stitches was as white as the sunlight, so in full sun each edge was a thick
+white line. The light of the sun comes to an edge through the pane: it has taken the glass's color and lost half of itself on the way. A rim in
+the sun is now 0.43 of a white wall instead of 0.59, and three times as green as red. By a lamp or a flashlight, and against the light, the
+rims stay as they were.
+---
+ src/dxvk/shaders/rtx/algorithm/glass_glint.h   |  6 ++++++
+ .../shaders/rtx/algorithm/glass_glint.slangh   | 17 ++++++++++-------
+ tests/rtx/unit/test_glass_glint.cpp            | 18 ++++++++++++------
+ 3 files changed, 28 insertions(+), 13 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/algorithm/glass_glint.h b/src/dxvk/shaders/rtx/algorithm/glass_glint.h
+index 5a8b8039b..a1eba9977 100644
+--- a/src/dxvk/shaders/rtx/algorithm/glass_glint.h
++++ b/src/dxvk/shaders/rtx/algorithm/glass_glint.h
+@@ -99,3 +99,9 @@ inline float glassRimThrough(float cosBetween) {
+ inline float glassRimGlow(float sinLight) {
+   return 0.07f * sqrt(1.0f - sinLight * sinLight);
+ }
++
++// How much of the glass's color that light has taken on its way, as the power of the transmittance color. The sun floods a whole pane, and its
++// light comes to an edge from afar: green, and half of it gone. As white as the light it came in with it would be a line of chalk. A lamp or a
++// flashlight shines on the edge itself. What an edge mirrors and lets through is hardly colored.
++static const float kGlassRimTint = 0.15f;
++static const float kGlassRimTintOfSun = 0.6f;
+diff --git a/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh b/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
+index 7bee4e27d..ffb0d1a7a 100644
+--- a/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
+@@ -47,8 +47,9 @@ vec3 glassGlintOf(vec3 light, vec3 direction, float width, vec3 normal, vec3 toE
+   return light * (lobe * (baseReflectivity + (1.0f - baseReflectivity) * c2 * c2 * c));
+ }
+ 
+-// The highlight of one light on a rim, a thread of glass along `axis` that shows its round side to `outward`.
+-vec3 glassRimOf(vec3 light, vec3 direction, vec3 axis, vec3 outward, vec3 toEye, vec3 tint)
++// The highlight of one light on a rim, a thread of glass along `axis` that shows its round side to `outward`. `tint` is the color of what
++// comes through it, `glow` of what comes to it through the pane.
++vec3 glassRimOf(vec3 light, vec3 direction, vec3 axis, vec3 outward, vec3 toEye, vec3 tint, vec3 glow)
+ {
+   const float sinLight = clamp(dot(direction, axis), -0.999f, 0.999f);
+   const float sinEye = clamp(dot(toEye, axis), -0.999f, 0.999f);
+@@ -60,7 +61,7 @@ vec3 glassRimOf(vec3 light, vec3 direction, vec3 axis, vec3 outward, vec3 toEye,
+   const vec3 between = lightAround + eyeAround;
+   const float outside = smoothstep(-0.5f, 0.1f, dot(between, outward) / max(length(between), 0.05f));
+   return light * (sqrt(1.0f - sinLight * sinLight) * glassRimAlong(sinLight, sinEye)) *
+-    (glassRimMirrored(cosBetween) * outside + tint * glassRimThrough(cosBetween)) + light * tint * glassRimGlow(sinLight);
++    (glassRimMirrored(cosBetween) * outside + tint * glassRimThrough(cosBetween)) + light * glow * glassRimGlow(sinLight);
+ }
+ 
+ // The axis of the narrow side that a triangle belongs to, and how much of a side it is. A side is low, and its corner normals lean outwards,
+@@ -108,7 +109,7 @@ vec3 glassRimAxis(Surface surface, uint primitiveIndex, vec3 triangleNormal, flo
+ // What one light shows on a face (`face` > 0) or a side (`rim` > 0) of glass. A light of a width of its own may be larger than the lamp it stands
+ // for: a face mirrors no more than `mirrored` of it.
+ vec3 glassGlintShown(vec3 light, vec3 toLight, float width, float mirrored, float face, float facet, vec3 normal, float rim, vec3 axis, vec3 outward,
+-                     vec3 toEye, TranslucentSurfaceMaterialInteraction glass, float pixelMeters)
++                     vec3 toEye, TranslucentSurfaceMaterialInteraction glass, float pixelMeters, float glowTint)
+ {
+   vec3 shown = vec3(0.0f);
+   if (face > 0.0f)
+@@ -117,7 +118,8 @@ vec3 glassGlintShown(vec3 light, vec3 toLight, float width, float mirrored, floa
+   }
+   if (rim > 0.0f)
+   {
+-    shown += rim * glassRimOf(light, toLight, axis, outward, toEye, pow(max(glass.transmittanceColor, vec3(0.01f)), 0.15f));
++    const vec3 color = max(glass.transmittanceColor, vec3(0.01f));
++    shown += rim * glassRimOf(light, toLight, axis, outward, toEye, pow(color, kGlassRimTint), pow(color, glowTint));
+   }
+   return shown;
+ }
+@@ -170,7 +172,8 @@ vec3 glassGlint(Surface surface, RayInteraction rayInteraction, SurfaceInteracti
+ 
+     if (pass == 0)
+     {
+-      glint = glassGlintShown(cb.lampGlints.sunLight, direction, 0.0047f, 1.0f, face, facet, normal, rim, axis, outward, -viewDirection, glass, pixelMeters);
++      glint = glassGlintShown(cb.lampGlints.sunLight, direction, 0.0047f, 1.0f, face, facet, normal, rim, axis, outward, -viewDirection, glass, pixelMeters,
++                              kGlassRimTintOfSun);
+       // Below this share of the light a highlight is lost in what the glass mirrors.
+       if (calcBt709Luminance(glint) <= 0.002f * calcBt709Luminance(cb.lampGlints.sunLight))
+       {
+@@ -191,7 +194,7 @@ vec3 glassGlint(Surface surface, RayInteraction rayInteraction, SurfaceInteracti
+         const float cone = lamp.cosCone <= -1.0f ? 1.0f :
+           smoothstep(lamp.cosCone, lamp.cosCone + max(abs(lamp.softness), 0.02f), dot(lamp.direction, -toLight));
+         const vec3 found = glassGlintShown(lamp.radiance * (cone * float(pi) * width * width), toLight, width, min(kLargestLampSeen / lamp.radius, 1.0f),
+-                                           face, facet, normal, rim, axis, outward, -viewDirection, glass, pixelMeters);
++                                           face, facet, normal, rim, axis, outward, -viewDirection, glass, pixelMeters, kGlassRimTint);
+         const float luminance = calcBt709Luminance(found);
+         if (luminance > brightest)
+         {
+diff --git a/tests/rtx/unit/test_glass_glint.cpp b/tests/rtx/unit/test_glass_glint.cpp
+index 9e01d5abc..0f564f114 100644
+--- a/tests/rtx/unit/test_glass_glint.cpp
++++ b/tests/rtx/unit/test_glass_glint.cpp
+@@ -118,12 +118,18 @@ int main() {
+     std::printf("a thread of glass sends out %.3f of the light that falls on it %.0f degrees off its plane\n", all, tilt * 57.29578);
+     check(all > 0.1 && all < 1.0, "A thread of glass makes no light");
+   }
+-  // A white wall in the same light sends 1 / pi of it.
+-  const float front = (glassRimAlong(0.0f, 0.0f) * glassRimMirrored(1.0f) + glassRimGlow(0.0f)) * kDefaultStrength;
+-  const float against = (glassRimAlong(0.0f, 0.0f) * glassRimThrough(-1.0f) + glassRimGlow(0.0f)) * kDefaultStrength;
+-  std::printf("a rim with the light: %.2f of a white wall, against it: %.2f\n", front * 3.14159265f, against * 3.14159265f);
+-  check(front * 3.14159265f > 0.6f && front * 3.14159265f < 0.9f, "Lit from the eye's side a rim is a third darker than the white chips on it, no row of stitches");
+-  check(against > 2.0f * front, "And it glares against the light");
++  // A white wall in the same light sends 1 / pi of it. The clear glass of the game's panes, as an eye sees its brightness:
++  const auto tinted = [](float power) { return 0.2126f * std::pow(0.05f, power) + 0.7152f * std::pow(0.35f, power) + 0.0722f * std::pow(0.22f, power); };
++  const auto rim = [&tinted](float cosBetween, float glowTint) {
++    return (glassRimAlong(0.0f, 0.0f) * (glassRimMirrored(cosBetween) + tinted(kGlassRimTint) * glassRimThrough(cosBetween)) +
++            tinted(glowTint) * glassRimGlow(0.0f)) * kDefaultStrength * 3.14159265f;
++  };
++  std::printf("a rim with the sun: %.2f of a white wall, by a lamp %.2f, against the sun %.2f; the glow of the sun is %.1f times as green as red\n",
++              rim(1.0f, kGlassRimTintOfSun), rim(1.0f, kGlassRimTint), rim(-1.0f, kGlassRimTintOfSun), std::pow(0.35f / 0.05f, kGlassRimTintOfSun));
++  check(rim(1.0f, kGlassRimTintOfSun) > 0.38f && rim(1.0f, kGlassRimTintOfSun) < 0.55f, "In the sun a rim is half as bright as the white chips on it: no chalk, and no row of stitches");
++  check(rim(1.0f, kGlassRimTint) > 0.55f, "By a flashlight it is brighter");
++  check(rim(-1.0f, kGlassRimTintOfSun) > 2.0f * rim(1.0f, kGlassRimTintOfSun), "And it glares against the light");
++  check(std::pow(0.35f / 0.05f, kGlassRimTintOfSun) > 2.0f, "In the sun it is green");
+ 
+   if (failures == 0) {
+     std::printf("glass glint: all checks passed\n");
+-- 
+2.56.0.windows.1
+

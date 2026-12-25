@@ -389,7 +389,7 @@ could run ([ADR 0454](../../../docs/decisions/0454-nothing-of-a-modules-state-he
 
 `bullet-damage.patch` applies after `lua-safety.patch`. It holds phases 2 to 4
 of the plan for GitHub issue 41 of the RTX package, bullet holes in imported characters' clothing, off and not
-announced until the user has tried it ([ADR 0444](../../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md),
+announced until 2026-12-24, on by default since (ADR 0530) ([ADR 0444](../../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md),
 [ADR 0448](../../../docs/decisions/0448-bullet-holes-from-the-games-hits.md),
 [ADR 0451](../../../docs/decisions/0451-a-hit-painted-later-is-traced-in-the-pose-it-was-made-in.md),
 [ADR 0453](../../../docs/decisions/0453-bullet-holes-before-anyone-turns-them-on.md),
@@ -512,7 +512,7 @@ origin repository:
 ## Changes made here (2026-12-22: a layer beneath holes, and where a cut ends)
 
 `layer-beneath-holes.patch` applies after `loading-thread.patch`. It holds this
-repository's third change of 2026-12-22, for the bullet holes, which stay off and unannounced
+repository's third change of 2026-12-22, for the bullet holes, which stayed off and unannounced until 2026-12-24
 ([ADR 0464](../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md),
 [report](../../../docs/handover/issue41-beneath-report.md)). Not in the origin repository:
 
@@ -607,6 +607,49 @@ describes both the native and Lua changes.
   making the vertices byte for byte, loads that run side by side, and what the decoder makes of a text.
 - The patch includes the corresponding native tests. Build and install all four native files and
   both records together. An older module expects the previous in-memory vertex layout.
+
+## Changes made here on 2026-12-24
+
+`alive-20261224.patch` applies after `performance-20261223.patch` and gives the current `mmdhl/` sources. What Lua can call
+of it stands in [LIFE.md](LIFE.md). Build and install all four native files and both records together.
+
+- **An expression uploads what it moves** (ADR 0536). `native/skin_stream.*`, `model.cpp`, `runtime.hpp`, `renderer.cpp`: the
+  blocks an expression moves carry the change in pages, a draw's runs end at page boundaries, and one range is written for each
+  draw. `Instance::updateFace` evaluates the skeleton only when a bone expression changed.
+- **A character with bullet holes stays on the fast path** (ADR 0536). `native/renderer.cpp`, `skin_stream.*`: the intact
+  triangles of a torn part stay a streamed draw, up to three small ones follow it. `Instance::readVertices` makes a copy for whoever
+  reads the vertices (`damage.*`).
+- **Life** (ADR 0537). `native/life.hpp` and `life.cpp` (new): breath, gaze, blinks, feelings, lips, hands, starts and flinches, a hand
+  on a wound, on the frame's workers; `life_face.cpp` (new) measures a face on its mesh, on the thread that loads it
+  (`assets.cpp`, `prepareAsset`); `life_anatomy.cpp` (new) finds the fingers and the part of the body that breathes. The turns go onto the
+  pose in `physics.cpp` (`submitPresentationPose`), the weights are joined in `model.cpp` (`livedMorphs`), the chest swells in the bone
+  matrices (`makePalette`). `module.cpp`: the calls, one error ends one layer. The hit lean's numbers are those of EEER, the same
+  author's add-on.
+- **A breath one can see** (ADR 0566). `life.cpp`: the first build lifted a shoulder by three millimetres at ease, and the back that
+  opened took the chest back by as much as the ribs brought it forward: nobody saw it. Now by a centimetre, measured from the
+  length of each model's collarbone; the breath travels from the belly to the head; no stroke begins with a jerk, so no hair
+  trembles. `life_anatomy.cpp`: ribs, belly, collarbones, upper arms and what hangs on them. Setting `breath` in percent.
+  Hair and ribbons that lie before the chest go along with it (`InstanceLife::drape`), or it would come through them.
+- **Nobody is a doll** (ADR 0566). The dead and who has fainted: jaw and lids by gravity, a face that a push leaves a little other
+  than it was, eyes that swing and come back, a chest that a foot presses, fingers and lids that a nerve moves once more; then
+  rest, at no cost. A breath that fades, one that is held, the last gulp; `LifeMouth`. When something else takes her body, how she
+  stood and carried herself goes in a quarter of a second, not in one picture.
+- **Wet characters.** `native/wet.*` (new) with `rtx_wet_api.h`, the renderer's interface (MIT): a state of the renderer's for each kind of part of a
+  character that has been in water, given with its draws. Nothing without that renderer. `WetSettings`: off, strength, seconds.
+  With the second version of that interface wet is where water was (ADR 0566): twelve places on her bones, each with an amount for
+  skin, cloth and hair, a stretch and a side; `WetTouch` for splashes, drips and rain; fewer places for whoever is far off.
+- `tests/life_tests.cpp`, `wet_tests.cpp`, `face_fixture.hpp` (new): a face of known measures made in memory, thousands of random facts at any
+  pace, a renderer that only writes down. `tests/life_film.cpp` (new) draws the layer without the game, for whoever tunes it, and surveys
+  a library. `tests/skin_stream_tests.cpp`: a ring of three buffers written in parts equals whole ones.
+
+## Changes made here on 2026-12-25
+
+Apply `alive-20261225.patch` after `alive-20261224.patch`. It changes the life layer, its measurements and tests.
+The client module adds `LifePose` to read final facial weights before PMX group expansion. The body keeps more of
+its motion in the ribs, checks the combined mouth shape and limits the rotation that a shoulder passes down the arm.
+An impact has time to settle and a hand with no other controller can flex selected fingers. Rebuild both modules,
+the runtime and the worker together, then regenerate their two hash records. See [LIFE.md](LIFE.md) and
+[ADR 0586](../../../docs/decisions/0586-live-face-snapshots.md).
 
 ## Build
 

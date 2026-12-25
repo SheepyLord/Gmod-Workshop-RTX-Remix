@@ -229,7 +229,8 @@ local function afterSpawn(ent,state)
  binding[ent]=state==nil or nil
  timer.Simple(0,function()
   binding[ent]=nil
-  if not IsValid(ent) or not carrierPath(ent:GetModel()) then return end
+  -- (The hidden physics of a model that wears a character, 18 entities with its name, are no characters: mmdhl.IsMMD.)
+  if not IsValid(ent) or ent:GetClass()=='phys_bone_follower' or not carrierPath(ent:GetModel()) then return end
   local ok,err=mmdhl.BindEntity(ent,state) if not ok then report(ent,err) end
  end)
 end

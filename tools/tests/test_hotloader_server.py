@@ -59,6 +59,9 @@ class HotloaderServerTests(unittest.TestCase):
     def test_remote_shapes_the_module_dropped_are_asked_for_again(self):
         self.run_lua('scene')
 
+    def test_the_scene_rests_while_nothing_moves(self):
+        self.run_lua('scene_at_rest')
+
     def test_a_spawn_leaves_no_carrier_behind(self):
         self.run_lua('spawn_memory')
 

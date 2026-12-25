@@ -11,10 +11,54 @@ this includes GetBaseVelocity (the QA SetVelocity push), just as the engine's mo
 R14 (the user's item 41): `S.Ghost` is true for a player in noclip (`MOVETYPE_NOCLIP`, flying through
 walls) or spectating (`MOVETYPE_OBSERVER`). Touch, physics contact and the SetupMove sweep all go through
 `S.Body`, which ignores such a player, so passing through a pane never cracks or breaks it.
-On load it resets, once, the two settings Glass-Rewrite-Remix archived under the same names with
-other meanings (`rtx_glass_player_break_speed` 100, `rtx_glass_velocity_transfer` 2): GMod restores
-archived values, so with them a 200-unit/s walk broke glass (G1 QA run 08, an 80 left in the PoC's
-`server.vdf`). The archived `rtx_glass_settings_version` 1 records it; later choices are kept.
+On load `MigrateSettings` repairs saved settings, each step once (`rtx_glass_settings_version`). 1: the two settings
+Glass-Rewrite-Remix archived under the same names with other meanings (`rtx_glass_player_break_speed` 100,
+`rtx_glass_velocity_transfer` 2; with them a walk broke glass). 2: exactly 80, 80 kg and 2 together, which the companion's
+first-run defaults wrote until 2026-12-24, go back to 250, 85 and 1. 3: a chosen `rtx_glass_map_kind` tempered moves to
+`rtx_glass_windows`. Later choices are kept.
+
+**Kinds of windows** (ADR 0551): `WindowKind(frame, outline)`: what `rtx_glass_windows` says, or with `auto` wired where the
+material's name says so and over people's heads, tempered where the pane is 84 units or taller and 28 or wider, annealed
+otherwise.
+
+**What broke a pane goes on** (ADR 0552): `Motion` keeps how each part of a thing moved before the physics engine threw it back, `GoOn`
+gives it back one tick later, less what the glass cost; not to what a hand or the physics gun holds. A player's sweep opens
+the pane at once, so they never feel it.
+
+**`BlastWindows(origin, radius)`** (ADR 0552): the nearest forty panes within two and a half times a blast's radius (1,500 units at
+most) break or crack as the wave reaches them (13,500 units a second), one a tick. A window the engine owns behaves like ours: it
+cracks, and is told to `Break` where one of ours would break, unless its health is more than the wave's strength; one that no
+damage breaks, or only a trigger, is left alone, and so is every pane with `OnBreak` outputs or a name. Off with
+`rtx_glass_blast_windows` 0. What somebody suffers in a blast only lets one guess its radius; what the engine or Lua says of it replaces the
+guess, up or down, also for windows that still wait. Where a player, an NPC or a weapon is named as the cause, the blast is where the
+damage says, and nowhere if it does not say.
+
+**Late falls**: after a break that leaves window glass standing, one to three shards that hang by a thread (`F.Weak`) come
+down within some ten seconds, one message each (`nlglass_fall`: pane, revision, cell, seed). At most three wait for a pane;
+another hit or the pane's end makes them ask again or not at all. Of what a whole break left in the frame six in ten, within 25 seconds.
+
+**What stays in a frame** (ADR 0567): the shards a whole break leaves are cells of the pane, solid, the same for everybody and in every later
+snapshot. A window the engine owned goes with its entity; `take` gives its record an `nlglass_pane` of its own a tenth of a second later
+(`nlglass_take`: pane, entity; none where the window hung in something that moves). `S.open` lists the panes with a hole: only
+for these a player's movement (`SetupMove`) and a character's touch are looked at more closely, `S.Touch`: what their hull meets
+goes at any pace from 20 units a second, with the weight of an arm, or with all of theirs when they run; who only leans has it out within a
+second, and never what still holds. It costs them 4 % of their speed. `S.Grain` collects the pellets of a shot, which the engine tells as one
+damage. The collision is rebuilt at once for a body on its way through and otherwise 0.04 s later, once for all hits (`S.Rebuild`): until
+then nothing but bullets meets it, and those go on. Off: `rtx_glass_leftovers` 0, `rtx_glass_touch` 0.
+
+**`S.Stir`** switches what is asked in every movement, swing and explosion on with the first pane and off with the last ([`config.lua`](config.lua.md), `Hook`).
+
+**A pane is glass to the engine** (`S.MODEL`): a trace answers with what the *model* of a scripted entity is made of, whatever its physics object says. The stand-in was
+a tile until 2026-12-24. What the engine would add at a hit is left out by the entity itself (`ENT:ImpactTrace`, `nlglass_pane/shared.lua`).
+
+**Tempered glass that comes down** is not worked out here: nobody needs its pieces on the server (`F.Apply`, last argument).
+
+**`S.Retake`**: a change of `rtx_glass_windows`, strength, shard size or velocity transfer takes every map window that nothing has hit yet at
+once; `game` gives each without a hole back to the engine.
+
+**`PropBreak`**: bottles and jars of a glass material tell the clients around them where they broke, at most sixteen a second.
+
+**`NLGlassBreak`** runs once for each pane and tick, a moment after the break ([glass/README.md](../../../README.md#hook)).
 A physics collision whose hitter is a player or NPC (their physics shadow) goes through the same
 body rule and its speed gate, never the prop energy rule: 85 kg at a 200-unit/s walk is several
 times the breaking energy, so in game a walk broke out part of a pane before this (G1 QA run 07).

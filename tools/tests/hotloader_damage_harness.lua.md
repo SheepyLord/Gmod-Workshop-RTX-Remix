@@ -11,12 +11,17 @@ luajit hotloader_damage_harness.lua <scenario> <lua/mmdhl folder>
 
 Scenarios:
 
-- `settings`: the switch is 0, who takes holes and explosions on, the players' own defaults, no console variable archived;
-  nothing written at a start; what somebody changes kept in its realm's file, there at the next start, gone when it is back
-  at its default; a kept file's values checked; the two right-click entries.
+- `offon`: with characters here that have holes on the server, off asks for nothing and leaves nothing running; on again asks
+  for each one's log once more.
+- `respawn`: a player with holes dies and lives again at once: the corpse has their native instance and keeps the holes.
+- `settings`: the switch is 1 and the server watches the game from the start (ADR 0530), who takes holes and explosions on,
+  the players' own defaults, no console variable archived; nothing written at a start; what somebody changes, an "off" too,
+  kept in its realm's file, there at the next start, gone when it is back at its default; a kept file's values checked; a
+  file from before with the switch at 1; the two right-click entries. The other scenarios begin with the switch turned off.
 - `off`: while the switch is 0 no hook, timer, message, bone read or networked flag on the server, whatever happens to a
   character and whatever clients ask a thousand times, but the answer to a guest's own **Clear all holes**, to that guest
-  alone and five times; the client's one-off read of the switch and nothing after it; every
+  alone and five times; the client's one-off read of the switch and nothing after it; the client's look every half second
+  only while a character is here (ADR 0529), and nothing it knew of one that is gone; every
   hook there when it is on, and the clients told, once; nothing left on either side when it is off again; the logs kept but
   the players'; a client that joins with the switch on reads it.
 - `server`: which entities take holes and with which settings, each kind alone off, a kept corpse told from a ragdoll; a
@@ -37,6 +42,9 @@ Scenarios:
   kept of an instance that is gone; the server's clear, a clear of everything, which asks the server, and the right-click
   entry's, which clears a corpse only this game has here; nothing without RTX Remix's masks; a server message painted; a hit
   whose mask the runtime refused not taken for had.
+- `resolution`: how fine holes are when the player leaves it to the package: by the graphics preset in Remix's own files (read
+  again only when they changed, looked at twenty seconds apart), chosen on the RTX Remix tab or replayed from there, else by the
+  loader's performance tier; the player's own choice over all of it.
 - `log` (phase 4): the server keeps each entity's last 64 hits in order, with the seed and the serial the message
   carries; a player who asks gets the log alone, all of it or what came since the serial they have it up to, nothing when
   nothing did, for an entity without hits or with the switch off; many logs go out a window of bytes at a time, more as each

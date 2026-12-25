@@ -31,3 +31,5 @@ cd tools; python -m unittest discover -s tests -p test_lua_safety.py -v
 The Model Hotloader's C++ test, `draw_scope`, is in its own source and runs with that build's CTest.
 
 Reads only this repository; the C++ checks write and remove scratch folders under `out\tmp`. Exit codes: unittest's.
+
+The native source check removes both rounds of the Alive changes before verifying the earlier Lua binding patch.

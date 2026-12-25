@@ -13,23 +13,32 @@ merge changed,
 [ADR 0464](../../../../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md) for what a hole shows where a
 model has no body and how deep a cut goes). Shots tear
 holes in a character's clothing; RTX Remix draws the holes (runtime patch 0152) while the material and the PBR its albedo
-finds stay as they are. **Off by default and not announced** until the user has tried it. Both realms: the add-on's
+finds stay as they are. **On by default** since ADR 0530 (off and not announced before). Both realms: the add-on's
 autorun sends it to clients and includes it after [hands.lua](hands.lua.md); [damage_ui.lua](damage_ui.lua.md) holds
 its settings tab and the parts window.
 
-- **Settings:** `D.SETTINGS`, the server's (replicated; the host changes them): `mmdhl_damage` (the switch, 0), who takes
+- **Settings:** `D.SETTINGS`, the server's (replicated; the host changes them): `mmdhl_damage` (the switch, 1), who takes
   holes (`_ragdolls`, `_npcs`, `_players`, `_corpses`, each 1) and `_blasts` (1). `D.CLIENT_SETTINGS`, each player's own:
   `mmdhl_damage_show` (1), `_size` (100 %), `_fray` (25 %), `_through` (1: inner layers cut too), `_depth` (12, 1-40: how far
   behind the first layer, in units of a person of 70; the natives end a cut at the body), `_beneath` (what shows where a
   model has no body: 0 its own skin, 1 a dark inside, 2 nothing; told to the natives, `DamageBeneath`, when the switch turns
   on and at every change, for all holes at once), `_parts`
   (0 clothing and accessories, 1 every part, 2 each character's own choice), `_holes` (64 per character),
-  `_resolution` (512 or 1024). **None is archived**: the game would keep every value in `cfg/client.vdf` and
+  `_resolution` (512, 1024 or 2048; 0, the default, goes by the player's graphics, below). **None is archived**: the game would keep every value in `cfg/client.vdf` and
   `cfg/server.vdf`, changed or not, and a later default would never reach whoever ran an earlier one. What somebody changes
   is kept in `data/mmd_hotloader/damage_server.json` (the server's) and `damage_client.json`, read and checked at the next
-  start, until it is back at its default; the file goes with the last of them.
+  start, until it is back at its default; the file goes with the last of them. So the switch needed no move when its
+  default became 1: whoever had turned it on is at the default now, and whoever turns it off from now on stays off.
+- **How fine holes are** (`D.Resolution`, `D.Fitting`; ADR 0583): left alone, 512 texels with the graphics preset Low, 2048 with
+  Ultra, else 1024. Remix tells Lua nothing of the preset it uses, so it is the one chosen on the RTX Remix tab on this map, or
+  replayed from there at each start, else the one in Remix's own files (`user.conf`, where its menu saves, then `rtx.conf`; read,
+  never written). A preset that says nothing of the card (Custom, Automatic, none): 512 on the loader's low performance tier, else
+  1024. It looks when a hole is made, twenty seconds apart at most, and reads a file only when it changed. A preset chosen in
+  Remix's menu and not saved is not seen. A torn part keeps the size it began with.
 - **The switch:** while it is 0 nothing of the feature runs. `D.SetActive(on)` in each realm adds and removes everything:
-  the server's hooks, the client's timer and hook. The server tells its clients when it turns (`MMDHL.DamageState`; a
+  the server's hooks, the client's hooks. The client's look at its characters every half second runs only while one is here
+  (`MMDHLCharacterAppeared`, `MMDHLCharacterGone`, [carrier.lua](carrier.lua.md#who-is-here-adr-0529)), and once more when
+  the last one has gone. The server tells its clients when it turns (`MMDHL.DamageState`; a
   replicated value runs no change callback on a client), and a client reads it once when it has joined (`InitPostEntity`).
   Turned off, every character is whole on every screen; the logs stay, so turned on again it brings the holes back, but for
   players', whose lives nobody counted meanwhile.
@@ -89,7 +98,7 @@ its settings tab and the parts window.
   hole: it neither counts against the limit nor offers a clear); past the limit `DamageRebuild` puts the newest three
   quarters, as they were painted, into new masks at once, and the old masks are collected 0.75 s later. A hit for a
   character still loading is left to its log, and one the runtime had no mask for (`result.error`) to the next log. Every
-  half second, while the switch is on: what is known of instances that are gone is dropped, and for characters
+  half second, while the switch is on and a character is here: what is known of instances that are gone is dropped, and for characters
   that appeared their log is asked for and their chunk index (`DamagePrepare`, on a worker thread).
   Hook `MMDHL.DamageHit(ent, result)` after each painted hit.
 - **Players who see a character later (phase 4):** every half second the client asks for the log of each character it
@@ -108,7 +117,8 @@ its settings tab and the parts window.
   player's own screen is cleared, and the server says up to which serial its logs' hits stay away. The right-click entry
   **Clear bullet holes** clears one character for everyone (`D.ClearFor`, `MMDHL.DamageClear`; one that has hits, checked with
   `CanProperty` and the game's own reach, for a player's character too, which the game's menu never targets; two a second for
-  each player, five at once); a corpse only this game has is cleared here. `D.Clear(ent)` is this screen alone.
+  each player, five at once); a corpse only this game has is cleared here. `D.Clear(ent)` is this screen alone, by the native
+  instance `ent` has now: a player's next life does not clear the corpse, which has the one they died with.
 - **Right-click entries:** Clear bullet holes (a character with holes) and **Bullet holes: parts that tear...** (with
   the switch on and holes shown), which opens [damage_ui.lua](damage_ui.lua.md)'s window; in the language the player chose
   for the add-on (`i18n.lua`, `addGamePhrases`).

@@ -58,6 +58,9 @@ class MotionServerTests(unittest.TestCase):
     def test_an_admins_cvar_change_is_kept(self):
         self.run_lua('cvar_admin')
 
+    def test_a_dancer_of_the_life_layer_switches_nothing_off(self):
+        self.run_lua('cvar_owned')
+
     def test_a_playback_reads_no_tracks_and_whole_motions_go(self):
         # The bundled motion is 13 MB of JSON and some 90 MB of tables; a dance needs its music, camera and range.
         packed = ADDON.parents[1] / 'data_static/mmd_vmd_npc/motions/motion_8f38d4be83_98de5fe977.json.xz'

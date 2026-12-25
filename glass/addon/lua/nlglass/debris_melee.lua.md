@@ -17,7 +17,7 @@ trace tables. `sent` and `observed` are diagnostic counters. `Stop()` disables o
 restores them only if still owned; reload does not stack active observers. Cleanup drops actor state.
 No files, client hit claims or networked shards. Client-only weapons, functional filters and unusual
 weapons without a recognizable melee type need an adapter; saturated cosmetic events can be dropped.
-No exit code. Every add-on's traces pass through the wrappers, so an observation runs under `pcall`:
+No exit code. `Listen(wanted)` adds and removes the two hooks: they are there only while there is glass ([`server.lua`](server.lua.md), `S.Stir`). Every add-on's traces pass through the wrappers, so an observation runs under `pcall`:
 a failure is counted (`errors`, `lastError`) and never reaches the caller, whose result is returned.
 
 R9: a trace filter may be a function, as in a bullet penetration add-on's callback, or a table holding

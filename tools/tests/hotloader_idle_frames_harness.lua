@@ -26,6 +26,11 @@ function isstring(v) return type(v)=='string' end
 function isnumber(v) return type(v)=='number' end
 function isfunction(v) return type(v)=='function' end
 function IsValid(v) return type(v)=='table' and v.valid~=false end
+NULL={valid=false}
+-- Zero timers wait for passTime().
+local waiting={}
+timer={Simple=function(_,fn) waiting[#waiting+1]=fn end,Create=noop,Remove=noop}
+local function passTime() local list=waiting waiting={} for _,fn in ipairs(list) do fn() end return #list end
 -- Vectors and angles, as much of them as the files use while these frames run.
 local V={} V.__index=V
 function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
@@ -56,6 +61,7 @@ file={Exists=function() return false end,Read=function() return nil end,CreateDi
 local hooks={}
 hook={Add=function(event,id,fn) hooks[event]=hooks[event] or {} hooks[event][id]=fn end,
  Remove=function(event,id) if hooks[event] then hooks[event][id]=nil end end,
+ GetTable=function() return hooks end,
  Run=function(event,...) for _,fn in pairs(hooks[event] or {}) do fn(...) end end}
 local function callHook(event,id,...) local fn=hooks[event] and hooks[event][id] check(fn,'no '..event..' hook '..id) return fn(...) end
 
@@ -75,6 +81,17 @@ function E:GetModel() return self.model or 'models/props_c17/oildrum001.mdl' end
 function E:GetNW2String(k,d) if k=='MMDHLAsset' then reads=reads+1 end local v=self.nw2[k] if v==nil then return d end return v end
 function E:GetNW2Bool(k,d) local v=self.nw2[k] if v==nil then return d end return v end
 function E:GetNW2Int(k,d) local v=self.nw2[k] if v==nil then return d end return v end
+function E:GetNW2Entity(k) return self.nw2[k] or NULL end
+function E:GetNWEntity(k) return self.nw and self.nw[k] or NULL end
+function E:IsPlayer() return self.class=='player' end
+function E:Alive() return self.dead~=true end
+function E:Health() return self.dead and 0 or 100 end
+function E:IsNPC() return self.class:sub(1,4)=='npc_' end
+function E:IsNextBot() return self.nextbot==true end
+function E:IsRagdoll() return self.class=='prop_ragdoll' or self.class=='class C_ClientRagdoll' end
+-- A networked value as the game sets it: every listener hears of it before it changes.
+local function networked(e,k,v) hook.Run('EntityNetworkedVarChanged',e,k,e.nw2[k],v) e.nw2[k]=v end
+E.SetNW2String,E.SetNW2Bool,E.SetNW2Int,E.SetNW2Float,E.SetNW2Entity=networked,networked,networked,networked,networked
 function E:GetNoDraw() return false end
 function E:IsEffectActive() return false end
 function E:IsDormant() return false end
@@ -87,8 +104,10 @@ function E:GetFlexWeight(i) return self.flex and self.flex[i] or 0 end
 function E:GetNW2Float(k,d) local v=self.nw2[k] if v==nil then return d end return v end
 -- In the game: OnEntityCreated runs as each entity is made; EntityRemoved as it goes.
 local function spawn(fields) local e=entity(fields) all[#all+1]=e callHook('OnEntityCreated','MMDHL.CarrierCandidates',e) return e end
+-- (A removal is told of at once; the entity itself stays valid until the tick is over.)
+local function beginRemoval(e) callHook('EntityRemoved','MMDHL.CarrierCandidates',e,false) end
 local function remove(e)
- callHook('EntityRemoved','MMDHL.CarrierCandidates',e,false) e.valid=false
+ beginRemoval(e) e.valid=false
  for i,o in ipairs(all) do if o==e then table.remove(all,i) break end end
 end
 -- The server gives an entity a model; with announce, the change hook runs as the game's does (before the value).
@@ -713,6 +732,145 @@ elseif scenario=='native_idle' then
  check(mmdhl.NativeIdle(),'the natives did not go idle again')
  local legacy=spawn({class='mmdhl_ragdoll'}) check(not mmdhl.NativeIdle(),'a legacy entity did not keep the natives working')
  remove(legacy)
+elseif scenario=='server_who' then
+ -- ADR 0529: what a character is, and who is told that one came, changed and went.
+ local told={}
+ for _,event in ipairs({'Appeared','Changed','Gone'}) do
+  hook.Add('MMDHLCharacter'..event,'test',function(ent,who,was) check(IsValid(ent) and who.ent==ent,event..' of nobody') told[#told+1]={event=event,ent=ent,who=who,was=was,kind=who.kind} end)
+ end
+ local function heard(n,why) check(#told==n,why..': '..#told..' events instead of '..n) local list=told told={} return unpack(list) end
+ busyMap() for _=1,40 do step(1/120) mmdhl.Entities() end
+ check(passTime()==0 and not mmdhl.AnyCharacter() and next(mmdhl.Characters())==nil,'something waits or is here on a map without characters')
+ for i=1,60 do local e=all[i] e:SetNW2Bool('SomethingElse',true) e:SetNW2Float('MMDHLMorph3',i) end
+ check(passTime()==0,'a value that says nothing of who it is has somebody looked at')
+ -- A spawn sets its values one after the other: one event, a tick later, with all of them.
+ local function give(e,asset,rig) e:SetNW2String('MMDHLAsset',asset) e:SetNW2String('MMDHLRig',rig or 'rig of '..asset) e:SetNW2Int('MMDHLGeneration',e:GetNW2Int('MMDHLGeneration',0)+1) mmdhl.NoteCarrier(e) end
+ local one=spawn({class='prop_ragdoll'}) give(one,'a')
+ check(#told==0 and passTime()==1,'told in the middle of a spawn, or looked at more than once')
+ local e=heard(1,'a spawn')
+ check(e.event=='Appeared' and e.ent==one and e.kind=='ragdoll' and e.who.asset=='a' and e.who.rig=='rig of a' and e.who.generation==1 and e.who.hidden==false and e.who.driven==false and e.who.instance==nil,'a ragdoll appeared as something else')
+ local who=e.who check(mmdhl.Characters()[one]==who and mmdhl.AnyCharacter(),'it is not among those that are here')
+ -- Everything a character can be. The role that is networked says nothing here.
+ local function kind(e) return mmdhl.CharacterKind(e) end
+ local function wears(fields) fields.nw2=fields.nw2 or {} fields.nw2.MMDHLAsset='b' fields.nw2.MMDHLRole='ragdoll' return entity(fields) end
+ local ply=wears({class='player'})
+ for class,want in pairs({npc_citizen='npc',npc_combine_s='npc',player='player',prop_ragdoll='ragdoll',mmdhl_ragdoll='ragdoll',prop_dynamic='prop',prop_physics='prop'}) do check(kind(wears({class=class}))==want,class..' is a '..tostring(kind(wears({class=class})))) end
+ check(kind(wears({class='some_bot',nextbot=true}))=='npc','a next bot is a '..tostring(kind(wears({class='some_bot',nextbot=true}))))
+ local k,of=kind(wears({class='prop_dynamic',nw={MMDVMDNPCSelfProxyOwner=ply}})) check(k=='dancer' and of==ply,'the model that dances for a player is a '..tostring(k))
+ for _,class in ipairs({'gmod_hands','viewmodel','phys_bone_follower'}) do check(kind(wears({class=class}))==nil,class..' is a character') end
+ check(kind(entity({class='npc_citizen'}))==nil and kind(NULL)==nil and kind(nil)==nil,'somebody without a character is one')
+ k,of=kind(entity({class='class C_BaseFlex',index=-1,MMDHLLocalAsset='b',MMDHLCopyOf=ply})) check(k=='copy' and of==ply,'a copy of a player is a '..tostring(k))
+ check(kind(entity({class='class C_BaseFlex',index=-1,MMDHLPreviewRig={asset='b'}}))=='preview','a preview is something else')
+ k,of=kind(entity({class='class C_ClientRagdoll',index=-1,MMDHLLocalAsset='b',MMDHLCorpse=true,MMDHLFormerActor=ply})) check(k=='corpse' and of==ply,"a corpse of this game's own is a "..tostring(k))
+ -- Another character on the same entity, all of it at once; what stays as it is tells nobody.
+ give(one,'c') check(#told==0,'told in the middle of a change') passTime() e=heard(1,'another character')
+ check(e.event=='Changed' and e.who==who and who.asset=='c' and who.rig=='rig of c' and who.generation==2 and e.was~=who and e.was.asset=='a' and e.was.rig=='rig of a' and e.was.generation==1,'a change does not say what was and what is')
+ one:SetNW2Bool('MMDHLNoDraw',false) one:SetNW2String('MMDHLAsset','c') passTime() heard(0,'the same values again')
+ one:SetNW2Bool('MMDHLNoDraw',true) passTime() e=heard(1,'hidden by the server') check(who.hidden and e.was.hidden==false and select(3,mmdhl.CharacterKind(one))==true,'it does not say that it is hidden')
+ one:SetNW2Bool('MMDHLNoDraw',false) one:SetNW2Bool('MMDHLActiveTaken',false) passTime() heard(1,'shown again') check(not who.hidden,'it is still hidden')
+ one:SetNW2Bool('MMDVMDNPCDancing',true) passTime() e=heard(1,'a dance') check(who.dancing and e.was.dancing==false,'a dance is not told')
+ -- Taken away, given back, removed: told at once, while the entity is still there.
+ one:SetNW2String('MMDHLAsset','') passTime() e=heard(1,'taken away') check(e.event=='Gone' and e.who==who and not mmdhl.AnyCharacter(),'taken away, but still here')
+ give(one,'a') passTime() heard(1,'given back')
+ remove(one) e=heard(1,'removed') check(e.event=='Gone' and not mmdhl.AnyCharacter(),'removed, but still here')
+ check(passTime()==0,'something still waits')
+ -- One that is gone before anybody was told of it is nobody's business; neither is an ordinary entity's end.
+ local brief=spawn({class='prop_ragdoll'}) give(brief,'a') brief:SetNW2String('MMDHLAsset','') remove(brief) passTime() heard(0,'there and gone in one tick')
+ remove(all[1]) heard(0,"a prop's end")
+ -- The hidden physics parts of a model that wears a character bear its name and are nobody, however often the list is asked for.
+ local part=spawn({class='phys_bone_follower'}) give(part,'a') for _=1,40 do step(1/120) check(#mmdhl.Entities()==0,'a bone follower is listed') passTime() end heard(0,'a bone follower')
+ -- A player who dies is hidden behind the corpse until the next life, which gives them the character anew.
+ local dying=spawn({class='player'}) give(dying,'a') passTime() heard(1,'a player')
+ dying.dead=true hook.Run('PostPlayerDeath',dying) hook.Run('PostPlayerDeath',ply) passTime() e=heard(1,'a death') check(e.event=='Changed' and e.who.hidden and e.was.hidden==false and e.kind=='player','a dead player is still shown')
+ dying.dead=false give(dying,'a') passTime() e=heard(1,'a next life') check(not e.who.hidden and e.who.generation==2 and e.was.generation==1,'a player who lives again is still hidden, or it is not told that this is a new life')
+elseif scenario=='server_who_handover' then
+ -- Whoever takes over from another appears before that one goes, and a body that gives its NPC back is nobody's corpse.
+ local told={}
+ for _,event in ipairs({'Appeared','Changed','Gone'}) do hook.Add('MMDHLCharacter'..event,'test',function(ent,who,was) told[#told+1]=event..' '..ent.name..' '..who.kind..(who.hidden and ' hidden' or '')..(who.driven and ' driven' or '')..(IsValid(who.of) and ' of '..who.of.name or '') end) end
+ local function heard(...) local want={...} check(table.concat(told,', ')==table.concat(want,', '),'told "'..table.concat(told,', ')..'" instead of "'..table.concat(want,', ')..'"') told={} end
+ local function character(name,class) local e=spawn({class=class}) e.name=name e:SetNW2String('MMDHLAsset','a') e:SetNW2String('MMDHLRig','r') e:SetNW2Int('MMDHLGeneration',1) mmdhl.NoteCarrier(e) return e end
+ -- As actors.lua's inherit binds a corpse and a body.
+ local function takesOver(name,from) local e=character(name,'prop_ragdoll') e:SetNW2String('MMDHLRole','corpse') e:SetNW2Entity('MMDHLFormerActor',from) e:SetNW2Int('MMDHLFormerGeneration',from:GetNW2Int('MMDHLGeneration',0)) return e end
+ local npc=character('npc','npc_citizen') passTime() heard('Appeared npc npc')
+ -- It dies: its corpse is made and it is removed before a tick is over; persistence.lua then writes another role.
+ local corpse=takesOver('corpse',npc) remove(npc) heard('Appeared corpse corpse of npc','Gone npc npc')
+ corpse:SetNW2String('MMDHLRole','ragdoll') passTime() heard() check(mmdhl.CharacterKind(corpse)=='corpse','a corpse whose NPC is gone is a '..tostring(mmdhl.CharacterKind(corpse)))
+ check(mmdhl.Characters()[corpse].of==npc and select(2,mmdhl.CharacterKind(corpse))==nil,'who died is not named any more, or named as if there')
+ remove(corpse) heard('Gone corpse corpse')
+ -- An active body (active.lua): it takes the NPC over, which waits hidden, and gives it back.
+ npc=character('npc','npc_citizen') passTime() told={}
+ local body=takesOver('body',npc) body:SetNW2Bool('MMDHLActiveDriven',true) body:SetNW2String('MMDHLActiveKind','npc') npc:SetNW2Bool('MMDHLActiveTaken',true)
+ passTime() heard('Appeared body body driven of npc','Changed npc npc hidden')
+ npc:SetNW2Bool('MMDHLNoDraw',true) passTime() heard()
+ npc:SetNW2Bool('MMDHLNoDraw',false) npc:SetNW2Bool('MMDHLActiveTaken',false) body:SetNW2Entity('MMDHLFormerActor',NULL) body:SetNW2Bool('MMDHLNoDraw',true) npc:SetNW2Entity('MMDHLFormerActor',body) npc:SetNW2Int('MMDHLFormerGeneration',1)
+ body:SetNW2Bool('MMDHLActiveDriven',false) body:SetNW2String('MMDHLActiveKind','')
+ passTime() table.sort(told) heard('Changed body body hidden of npc','Changed npc npc')
+ remove(body) heard('Gone body body hidden of npc') check(mmdhl.CharacterKind(npc)=='npc','an NPC that came back is a '..tostring(mmdhl.CharacterKind(npc)))
+ -- One that dies in its body: that is its corpse now, still the engine's for a moment.
+ body=takesOver('body',npc) body:SetNW2Bool('MMDHLActiveDriven',true) body:SetNW2String('MMDHLActiveKind','npc') npc:SetNW2Bool('MMDHLActiveTaken',true) passTime() told={}
+ body:SetNW2String('MMDHLActiveKind','corpse') passTime() heard('Changed body corpse driven of npc')
+ remove(npc) heard('Gone npc npc hidden') body:SetNW2Bool('MMDHLActiveDriven',false) body:SetNW2String('MMDHLActiveKind','') passTime() heard('Changed body corpse')
+ -- Brought to life from the menu, a corpse is a ragdoll of its own; put down, a corpse again.
+ body:SetNW2Bool('MMDHLActiveDriven',true) body:SetNW2String('MMDHLActiveKind','dummy') passTime() heard('Changed body ragdoll driven')
+ body:SetNW2Bool('MMDHLActiveDriven',false) body:SetNW2String('MMDHLActiveKind','') passTime() heard('Changed body corpse')
+elseif scenario=='server_who_listeners' then
+ local told,errors,also={},{},nil
+ function ErrorNoHalt(text) errors[#errors+1]=text end
+ hook.Add('MMDHLCharacterAppeared','test',function(ent,who) told[#told+1]=ent if also then also(ent,who) end end)
+ local gone=0 hook.Add('MMDHLCharacterGone','test',function() gone=gone+1 end)
+ local function character(class) local e=spawn({class=class or 'prop_ragdoll'}) e:SetNW2String('MMDHLAsset','a') return e end
+ local function count() local n=0 for _ in pairs(mmdhl.Characters()) do n=n+1 end return n end
+ -- One that fails costs nobody else their event.
+ also=function(ent) if ent==told[1] then error('broken listener') end end
+ local a,b,c=character(),character(),character() passTime()
+ check(#told==3 and count()==3 and #errors==1 and errors[1]:find('MMDHLCharacterAppeared',1,true) and errors[1]:find('broken listener',1,true),'a failing listener cost others their event, or nobody was told of it: '..#told..', '..#errors)
+ check(told[1]==a and told[2]==b and told[3]==c,'told in another order than they came')
+ -- One that takes away whoever comes with somebody: that one is never told of, neither as come nor as gone.
+ told={} local d,f=character(),character() also=function(ent) if ent==d then remove(f) end end passTime()
+ check(#told==1 and told[1]==d and gone==0 and count()==4,'told of one that was removed before anybody knew it')
+ -- One that makes another: told of the next time, not in the middle.
+ told={} local made also=function(ent) if not made then made=character() end end local g=character() passTime()
+ check(#told==1 and told[1]==g and made,'told of a second one while the first was told of') passTime() check(#told==2 and told[2]==made,'the second one was never told of')
+ -- Whichever of many fails, all the others hear of it (the game's hook.Run ends at the first that fails), one that is bound to an
+ -- entity too, and one that takes itself away is asked once.
+ also=nil local heard,bound={},spawn({class='prop_physics'})
+ for i=1,9 do hook.Add('MMDHLCharacterAppeared','l'..i,function(ent) heard[i]=(heard[i] or 0)+1 if heard.fails==i then error('broken '..i) end end) end
+ hook.Add('MMDHLCharacterAppeared',bound,function(self,ent) check(self==bound and ent:IsRagdoll(),'a hook bound to an entity gets something else') heard.bound=(heard.bound or 0)+1 end)
+ hook.Add('MMDHLCharacterAppeared','once',function() hook.Remove('MMDHLCharacterAppeared','once') heard.once=(heard.once or 0)+1 end)
+ for i=1,9 do heard.fails=i errors={} character() passTime() check(#errors==1 and errors[1]:find('l'..i..':',1,true) and errors[1]:find('broken '..i,1,true),'it is not said which listener failed: '..tostring(errors[1])) end
+ for i=1,9 do check(heard[i]==9,'listener '..i..' heard of '..tostring(heard[i])..' of 9 because another failed') end check(heard.bound==9 and heard.once==1,'the bound one heard '..tostring(heard.bound)..', the one that left '..tostring(heard.once))
+ bound.valid=false character() passTime() check(heard.bound==9,'a hook of an entity that is gone was called')
+ -- One that changes another of the same moment and removes a third: that one's coming is still told before any change of it.
+ for i=1,9 do hook.Remove('MMDHLCharacterAppeared','l'..i) end
+ local order={} for _,event in ipairs({'Appeared','Changed','Gone'}) do hook.Add('MMDHLCharacter'..event,'order',function(ent,who) order[#order+1]=event..' '..tostring(ent.name)..(who.hidden and ' hidden' or '') end) end
+ local first,second,old old=character() old.name='old' passTime() order={}
+ also=function(ent) if ent==first then second:SetNW2Bool('MMDHLNoDraw',true) remove(old) end end
+ first=character() first.name='first' second=character() second.name='second' passTime() table.sort(order)
+ check(table.concat(order,', ')=='Appeared first, Appeared second hidden, Gone old','told: '..table.concat(order,', '))
+elseif scenario=='server_who_removed' then
+ -- What is being removed stays valid until the tick is over. The motion player sets a value on the model that danced after its removal.
+ local told={} for _,event in ipairs({'Appeared','Changed','Gone'}) do hook.Add('MMDHLCharacter'..event,'test',function(ent) told[#told+1]=event..' '..ent.name end) end
+ local function character(name,class) local e=spawn({class=class or 'prop_dynamic'}) e.name=name e:SetNW2String('MMDHLAsset','a') return e end
+ local function heard(want,why) check(table.concat(told,', ')==want,why..': told "'..table.concat(told,', ')..'" instead of "'..want..'"') told={} end
+ local dancer=character('dancer') dancer:SetNW2Bool('MMDVMDNPCDancing',true) passTime() heard('Appeared dancer','a dancer')
+ beginRemoval(dancer) heard('Gone dancer','its removal') dancer:SetNW2Bool('MMDVMDNPCDancing',false) dancer:SetNW2Bool('MMDHLNoDraw',true) mmdhl.NoteCarrier(dancer)
+ for _=1,30 do step(1/120) mmdhl.Entities() passTime() end heard('','values set on what is being removed') check(not mmdhl.AnyCharacter(),'it is still here')
+ dancer.valid=false for _=1,30 do step(1/120) mmdhl.Entities() passTime() end heard('','after the tick') check(not mmdhl.AnyCharacter(),'it is here for good')
+ -- Another character's removal in the same tick looks at everybody noted: not at that one.
+ local a,b=character('a'),character('b') passTime() told={} beginRemoval(a) a:SetNW2Bool('MMDVMDNPCDancing',false) beginRemoval(b) heard('Gone a, Gone b','two in one tick') check(not mmdhl.AnyCharacter(),'one of them is here again')
+ -- Made and removed within a tick (a tool reads a ragdoll's shapes from one): nobody hears of it.
+ local instant=character('instant','prop_ragdoll') beginRemoval(instant) passTime() heard('','a ragdoll of an instant')
+ -- Its place in the entity list goes to somebody else, who is somebody.
+ a.valid=false local next_=character('next') next_.index=a.index passTime() heard('Appeared next','who came after it')
+elseif scenario=='server_who_unannounced' then
+ -- A value set past the hooks, and an entity lost without a removal: the server's own list finds them.
+ local come,gone=0,0
+ hook.Add('MMDHLCharacterAppeared','test',function() come=come+1 end) hook.Add('MMDHLCharacterGone','test',function() gone=gone+1 end)
+ busyMap() for _=1,100 do step(1/120) mmdhl.Entities() passTime() end
+ local npc=all[650] npc.nw2.MMDHLAsset='a'
+ for _=1,80 do step(1/120) mmdhl.Entities() passTime() end check(come==1 and mmdhl.Characters()[npc],'nobody was told of a character set past the hooks')
+ for _=1,80 do step(1/120) mmdhl.Entities() check(passTime()==0,'it is looked at again and again') end
+ npc.valid=false for _=1,3 do step(1/120) mmdhl.Entities() passTime() end check(gone==1 and not mmdhl.AnyCharacter(),'a lost entity is still here')
 elseif scenario=='server_measure' then
  -- The host's secondary scene asks for characters on every tick while one is present.
  busyMap()

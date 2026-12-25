@@ -4,6 +4,8 @@
   material on model) has no mesh [...] to display when body texture is broken, causing a transparent body issue. A solution
   to this issue is needed" and "Cut through inner layers by default it too low and the distance is not adjustable". The
   feature stays off by default and unannounced.
+- **Amended by** [0530](0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md): on by default and
+  announced (2026-12-24).
 - **Scope** The Model Hotloader's natives (`damage_body.cpp`, `damage_skin.cpp`, both new, `damage.cpp`, `renderer.cpp`,
   `module.cpp`), `mmdhl/damage.lua`, `damage_ui.lua` and the seven catalogs. No loader change, no runtime change, no
   changelog line. It changes the depth [ADR 0444](0444-bullet-holes-painted-by-the-hotloaders-natives.md) gave a cut, and adds

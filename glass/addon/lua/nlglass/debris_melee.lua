@@ -42,8 +42,12 @@ local function stockSwing(ply,w)
 end
 -- Stock C++ melee does not call Lua's util.Trace*. A successful cooldown advance after a ready
 -- attack command is the server-side observation; animation supplies an earlier observation too.
-hook.Add("StartCommand", "NLGlass.DebrisMelee", function(ply,cmd)
-    if not M.active or not B.HasInterest() then return end
+local commands = NLGlass.Config.Hook("StartCommand", "NLGlass.DebrisMelee", function(ply,cmd)
+    if not M.active then return end
+    if not B.HasInterest() then
+        if NLGlass.Server and next(NLGlass.Server.records) == nil then timer.Simple(0, NLGlass.Server.Stir) end -- nobody has glass any more
+        return
+    end
     local w = weapon(ply);if not w then states[ply]=nil;return end
     local now,nextFire = CurTime(),w:GetNextPrimaryFire()
     local attacking=cmd:KeyDown(IN_ATTACK) or (ply.KeyDown and ply:KeyDown(IN_ATTACK))
@@ -55,7 +59,7 @@ hook.Add("StartCommand", "NLGlass.DebrisMelee", function(ply,cmd)
     state.untilTime = (attacking or cmd:KeyDown(IN_ATTACK2)) and now+.6 or state.untilTime or 0
     state.nextFire,state.seen = nextFire,now
 end)
-hook.Add("DoAnimationEvent", "NLGlass.DebrisMelee", function(ply,event)
+local animations = NLGlass.Config.Hook("DoAnimationEvent", "NLGlass.DebrisMelee", function(ply,event)
     if not M.active or not B.HasInterest() or (event ~= PLAYERANIMEVENT_ATTACK_PRIMARY and event ~= PLAYERANIMEVENT_ATTACK_SECONDARY) then return end
     local w = weapon(ply);if not w then return end
     local s=states[ply]
@@ -113,8 +117,9 @@ if traceHull then
     wrappedHull=function(data,...) local result=traceHull(data,...);watch(data,result);return result end
     util.TraceHull=wrappedHull
 end
+function M.Listen(wanted) commands(wanted) animations(wanted) end -- there only while there is glass (server.lua, S.Stir)
 function M.Stop()
-    M.active=false
+    M.active=false M.Listen(false)
     if util.TraceLine==wrappedLine then util.TraceLine=traceLine end
     if util.TraceHull==wrappedHull then util.TraceHull=traceHull end
     states=setmetatable({}, {__mode="k"})

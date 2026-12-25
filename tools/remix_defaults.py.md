@@ -65,6 +65,11 @@ that install has at start-up (apart from the pinned options below).
   - path bounces (`PATH_BOUNCES`): `rtx.pathMinBounces = 1`, `rtx.pathMaxBounces = 12`
     ([ADR 0051](../docs/decisions/0051-path-bounce-defaults.md));
   - Source eyes (`EYES`): `rtx.eye.enable = True` (ADR 0220).
+- **Sprites are no decals** (`SPRITES`, ADR 0571): ten pictures that the
+  game draws only in the air (the smoke of explosions, muzzles and hits, spray, blood mist, spit, rain) leave every decal list and
+  stand in `rtx.particleTextures`, whatever the files say. Remix paints a decal on whatever lies behind it, however far away.
+  Each has its Remix hash and its name among the game's materials. A player's own `rtx.conf` or `user.conf` that names one of
+  them as a decal still wins.
 - **Inert options** (`INERT`) are left out whatever the files say: the 15 options no runtime of this package declares
   ([ADR 0447](../docs/decisions/0447-classic-options-no-runtime-reads.md), R2). The classic install's own runtime
   ignored them too when R2 measured it on 2026-10-29, so they did not shape that picture:

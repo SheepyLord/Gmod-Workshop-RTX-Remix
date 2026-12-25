@@ -7,7 +7,7 @@ package is, what it does and when to change it, with labeled pictures of each pl
 ## Opening it
 
 - `nativeloader_guide` opens the first page; `nativeloader_guide <page> [section]` opens a page, and
-  scrolls to a section (the console completes the page names: `welcome`, `tab`, `remix_menu`,
+  scrolls to a section (the console completes the page names: `welcome`, `try`, `tab`, `remix_menu`,
   `characters`, `memory`, `troubleshooting`).
 - `nativeloader_stability_guide` opens **Performance and memory** (RTX Remix tab > Start here >
   Performance and memory guide).
@@ -44,7 +44,10 @@ A `DFrame` (at most 1240 x 940 at scale 1, resizable) with two parts:
 
 - **Left, the contents:** every page with its icon, and under each page its sections (each heading
   with an `id`). A click opens the page, or the page scrolled to the section. Entries wrap, so long
-  translated titles stay readable.
+  translated titles stay readable. A page finds its heights over some frames (three, as measured) and is
+  much too high until its texts know their width. So the page reads the place of the section once a frame,
+  in its own `Think`, until it has stayed the same for three frames (at most 90), then it scrolls there.
+  Timers do not count frames: after a long one they run several times within one.
 - **Right, the page:** its title, then its items, and at the end buttons to the previous and the next
   page.
 
@@ -106,6 +109,8 @@ by the guide (the first-session marker aside).
   ([`tools/guide_annotate.py`](../../../../../tools/guide_annotate.py.md) from
   [`tools/qa/guide_shots.lua`](../../../../../tools/qa/guide_shots.lua.md) captures). The Memory and
   stability page became Performance and memory.
+- 2026-12-24: seven pages. **Things to try** (`try`), behind Welcome, says what to do with water, glass and imported characters;
+  the pages of water, glass and characters follow the settings of that day.
 
 Tests: [`tools/tests/test_companion_guide.py`](../../../../../tools/tests/test_companion_guide.py.md)
 (every page and section in every language and for every loader, the pictures against their specs and

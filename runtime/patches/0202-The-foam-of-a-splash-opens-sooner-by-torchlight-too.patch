@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:57:06 -0700
+Subject: [PATCH] The foam of a splash opens sooner, by torchlight, too
+
+The middle of a person's splash stayed closed white for a third of a second in the light of a torch. The cells of the film open from more foam on,
+and the cloud of air under them is thinner.
+---
+ src/dxvk/shaders/rtx/pass/water/water_foam_look.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+index a11bd3793..83f97eb92 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+@@ -16,7 +16,7 @@
+ // The film breaks up into cells. On the strings between them it shows from the first amount on, and in their middles only from so much more. The
+ // way from there to its full thickness makes its edges soft, and lets a thin rest disappear instead of leaving a veil.
+ #define WATER_FILM_FIRST 0.06f
+-#define WATER_FILM_OPEN 0.50f
++#define WATER_FILM_OPEN 0.60f
+ #define WATER_FILM_SOFT 0.34f
+ // What stands for all places of many cells together, where nobody can tell them apart: fitted to 400,000 of them, 0.03 of the light off at most.
+ #define WATER_FILM_OPEN_MEAN 0.36f
+@@ -43,7 +43,7 @@
+ #define WATER_AIR_REACH 44.0f
+ // How many times over light is thrown about on its way straight down through the most air. Much more, and the cloud is as white as the film
+ // above it: white on white, in which no opening and no lump can be seen. It looked like the white of an egg.
+-#define WATER_AIR_THICKNESS 7.5f
++#define WATER_AIR_THICKNESS 5.0f
+ // How far light goes through the water of the film, and of a thick cloud, while it is thrown about between the bubbles, in units. It gives
+ // white water the color of the water it is made of: none in a clear lake, a cool white in a turquoise pool.
+ #define WATER_FILM_PATH 40.0f
+-- 
+2.56.0.windows.1
+

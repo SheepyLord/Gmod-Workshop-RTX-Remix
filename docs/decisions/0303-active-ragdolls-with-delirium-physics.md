@@ -6,6 +6,8 @@
   https://github.com/ronokopl/delirium-physics-no-game [...] make it works with the living NPC and the ragdoll in
   gmod. Also needs to be compatible to existing bundled addons. [...] We are still in the experiment round, don't
   update the read-me yet. Still ship it to the workshop after you test it so I perform the in-game test."
+- Amended by: [ADR 0578](0578-the-dynamic-active-ragdoll-is-on-by-default.md): on by default and announced
+  (2026-12-24).
 - The user's choices (asked on 2026-12-01): the engine as a part of the main Workshop item; a living NPC handed to
   it on every hit; an NPC's body plays out its dying fall and returns to Source's physics, a spawned ragdoll stays
   limp until Bring to life is picked from its right-click menu; one system at a time per body (while the engine

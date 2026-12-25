@@ -6,6 +6,184 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Character reactions and posing (2026-12-25)
+
+- **Right-click with Face Poser to capture the expression you see.** Edit the sliders, copy the face or save it
+  as a preset. **Resume live expressions** returns control to the character.
+- **New ragdolls start lifeless.** Hold C, right-click one and use **Life and Feelings** to bring it to life.
+  NPCs and players keep their behavior. Copies remember the original choice.
+- **Breathing is quieter.** The ribs and abdomen move more than the shoulders. Arms stay lower and ease back
+  after a pull. Automatic expressions keep strong mouth shapes from folding into one another.
+- **A faint takes time.** Watch the fingers release as the eyes lose focus. Press Use nearby to help a
+  temporarily fainted character wake. A downed character who can still respond may look back.
+- **A hit, a fall and a physics gun grab feel different.** A hand responds to the side that was struck.
+  Small movements come in varied clusters and fade into longer pauses. A pickup or gentle set-down is silent.
+  The cleanup timer protects bodies being moved or edited.
+- **Joining a host** downloads a much smaller active ragdoll script. RTX hosts send the map and patcher
+  scripts their clients need. The built-in map reader works when the optional library is absent.
+
+### Water, glass and characters come alive (2026-12-24)
+
+- **What this update is about.** Imported characters breathe, look at you and feel what happens to them; water and
+  glass look, sound and behave like water and glass. All of it is on from the first start. Where there is no
+  character, no water and no broken glass near you, it costs nothing.
+- **You can turn each of it down or off.** The RTX Remix tab has a new page at its top, **New effects**: a large
+  switch for every effect, the dearest first, a button to the page with the rest, and one button that puts everything
+  back to how it came. It works at once, in seven languages.
+  ([ADR 0572](docs/decisions/0572-every-effect-has-a-switch-a-player-finds.md).)
+- **What it costs.** On our computer (RTX 5090, 3840x2160) a map, the lake of gm_construct and breaking glass take as
+  long as before. Two characters take some 6 % more of a frame, a large splash 9 to 13 % more while it lasts. A fight
+  of twenty characters is slow, above all in its first seconds.
+- **The guide shows what to try.** Its new page **Things to try** says how to play with the water, the glass and the
+  characters and where each switch is. Open it with **Open the RTX Remix guide** in the RTX Remix tab.
+- **If you have played with these settings before:** what you had changed stays, and what was still at its old default
+  moves to the new one, once. If you had turned off the ragdoll joints, active ragdolls or RTX Water's splashes, turn
+  them off once more and they stay off.
+
+### Imported characters feel what happens to them (2026-12-24)
+
+- **They are alive.** They breathe, blink, look at you when you come near and away again, smile at a wave or a camera,
+  start at a bang, hold the place that hurts, are wary of a gun, gasp in cold water. Two who stand together glance at
+  each other, and the others turn round when one of them is hurt. Most of the time they are simply calm.
+  ([ADR 0531](docs/decisions/0531-life-and-feelings-of-imported-characters.md).)
+- **Everybody has a voice and a temper of their own** and keeps both on every map, in saves and in copies. Change them
+  with a right click or on the page **Life and Feelings** in the character library, under Physics & Performance. It is
+  EEER, built in for imported characters and written anew for them; models of other add-ons are left alone.
+- **They sound like people.** Forty voices gasp, laugh, sigh, hum, cough and cry out, and you hear somebody breathe
+  when you lean in. You hear which part of a body strikes, on seventeen kinds of ground, clothed or bare, and heels
+  and bare feet sound like heels and bare feet. ([ADR 0539](docs/decisions/0539-imported-characters-are-heard.md).)
+- **Active ragdolls: NPCs that keep their balance.** Hit, pushed or lifted with the physics gun, an imported NPC
+  staggers, catches itself, falls, and gets up at its own pace. It struggles in the beam, puts its hands out before a
+  wall, and throws you off when you stand on it. Fights between NPCs last longer for it. On by default; the switch and
+  its sliders are on the page **Dynamic Active Ragdoll**, under Physics & Performance.
+  ([ADR 0578](docs/decisions/0578-the-dynamic-active-ragdoll-is-on-by-default.md).)
+- **Enemies stay enemies.** A hostile character goes for the nearest player until one of the two is dead: it keeps its
+  gun on you while it staggers, fires from the floor and crawls to a gun it dropped. A switch on the same page takes
+  that back. ([ADR 0563](docs/decisions/0563-hostile-means-hostile-and-whoever-is-stood-on-gets-free.md).)
+- **From a deadly hit to a still body there are stages now.** Somebody who is struck down lives on for a while, some
+  45 seconds by the wound: breathes, looks for you or a friend, holds the place that hurts, tries to raise themselves.
+  Then nothing comes of their own will any more, only breath with longer and longer gaps. Then they are dead. A shot
+  in the head takes their will at once, and a second one ends it. Both times have sliders under **After a deadly hit**
+  on the page Life and Feelings. ([ADR 0576](docs/decisions/0576-four-stages-from-life-to-death.md).)
+- **What strikes a body shows.** For as long as it lies there a hit moves the struck limb and the face, and what
+  presses the chest pushes the breath out. A slider, 0 to 200 %.
+  ([ADR 0577](docs/decisions/0577-what-strikes-the-dead-shows.md).)
+- **Ragdolls from the library can be killed**, by as much damage as a player can take (a slider; 0: never), and
+  brought back to life from their menu. Falls and throws only knock them out.
+  ([ADR 0564](docs/decisions/0564-the-last-moments-and-what-is-left-of-a-body.md).)
+- **Ragdolls can drown, and you can save them.** With their face under water they hold their breath, get themselves
+  out when nothing holds them, swim and crawl ashore. Pulled out in time they cough and come to; the use key on their
+  chest three times does it at once. A switch and two sliders.
+  ([ADR 0565](docs/decisions/0565-ragdolls-can-drown.md).)
+- **Their ragdolls move like a relaxed body.** Every part weighs what it weighs on a person, joints end where a
+  person's do, and a body that has come to rest lies still. While they are awake they reach for the ground, hold their
+  head up, sit, and sleep again when nothing is asked of them. One you pose is not disturbed.
+  ([ADR 0532](docs/decisions/0532-muscles-for-ragdolls-inside-the-dynamic-joints.md).)
+- **Shots and explosions tear holes in their clothing.** A hole shows the character's own skin or the layer beneath.
+  All players see the holes, and they stay when the character falls, and in copies and saves. How fine they are goes
+  by your graphics preset, or you choose it on the page **Bullet holes**.
+  ([ADR 0530](docs/decisions/0530-the-ragdoll-joints-and-the-bullet-holes-are-on-by-default.md).)
+- **One entry for each character.** The NPC tab and the player model list no longer show the same character twice
+  after a setting of its ragdoll was changed. ([ADR 0560](docs/decisions/0560-one-entry-of-a-character-in-a-size.md).)
+
+### Water that answers (2026-12-24)
+
+- **Every part of a body makes its own splash.** A hand, a foot, somebody who falls flat, a crate: white, torn spray
+  that rises and falls, clear strands and drops, a sound by size and speed. With a low sun behind it, a splash glows.
+  ([ADR 0541](docs/decisions/0541-what-a-body-does-in-the-water-is-found-part-by-part.md).)
+- **Foam that breaks up like foam.** Where something falls in, white bursts up, breaks into cells and strings and is
+  gone after about two seconds. ([ADR 0570](docs/decisions/0570-white-water-is-a-film-and-a-cloud.md).)
+- **Sunlight dances under water.** The waves gather it into a net of light that runs over sand, tiles and bodies;
+  throw something in, and its rings run over the ground. It plays on walls and under bridges, and the ground under
+  water stays sharp while you move. ([ADR 0554](docs/decisions/0554-sunlight-under-water-follows-the-waves.md),
+  [ADR 0555](docs/decisions/0555-what-is-seen-through-water-keeps-its-place.md).)
+- **Diving is no longer one flat colour.** Light comes from above and fades with the depth, sunlight stands in the
+  water in shafts, and the distance dissolves in the colour of your own water. Where a map's lake has no bed you see
+  deep water instead of a hole. ([ADR 0556](docs/decisions/0556-the-waters-own-light-replaces-the-engines-fog.md),
+  [ADR 0580](docs/decisions/0580-a-look-under-water-that-meets-nothing-sees-water.md).)
+- **Wet is where the water was.** Whoever waded has wet legs and a dry jacket, a splash wets the side it came from,
+  rain the shoulders. You see it by a sheen on skin and cloth and by small drops that sit, slide and dry; colours stay
+  as they are. Strength, shine, drops and the time to dry have sliders.
+  ([ADR 0573](docs/decisions/0573-wet-is-light-and-lies-where-the-water-was.md).)
+- **What comes out drips.** Water runs from fingertips and hair and leaves wet footprints, and when you come up from a
+  dive a few drops fall past your eyes.
+- **Things ride the waves, and you can dance on the mirror.** In your own game floating crates and bodies rise and
+  drift with the waves, and a grenade throws up a white column. Hold C, right-click a character and choose *Stand on
+  the water*. You can carry it there with the physics gun.
+  ([ADR 0542](docs/decisions/0542-riding-the-waves-standing-on-the-water.md).)
+- **New players start with RTX Water's own settings.** They had started with splashes off, waves three times as strong
+  and water that hardly bends light. Whoever still has those settings gets the right ones once; a colour, clarity or
+  refraction of your own stays. ([ADR 0540](docs/decisions/0540-rtx-water-starts-with-its-own-defaults.md).)
+- **The waves cost less.** They are the same waves, worked out in a third of the time, and moving water no longer
+  takes up to a millisecond of every frame from the game itself.
+  ([ADR 0543](docs/decisions/0543-rtx-waters-core-the-same-waves-for-less.md).)
+
+### Glass that breaks like glass (2026-12-24)
+
+- **Windows break the way their glass does.** An ordinary pane breaks into long daggers with bright edges and leaves a
+  hole of the shape that went through. Shop windows and glass doors are tempered: a web of cracks runs out, the sheet
+  hangs, tears and comes down as a curtain of little dice. Roof lights are wired glass: they crack and hold. You can
+  choose one kind for all windows. ([ADR 0550](docs/decisions/0550-broken-glass-has-a-look-of-its-own.md),
+  [ADR 0551](docs/decisions/0551-windows-are-the-glass-their-place-asks-for.md).)
+- **Broken glass gives way.** Dice and splinters lie where they came to rest; feet, crates and bodies push them aside,
+  bullets throw them up, a grenade sweeps the floor. They lie on tables, crates, cars and stairs, too, and ride along
+  with a lift. ([ADR 0568](docs/decisions/0568-loose-glass-gives-way.md),
+  [ADR 0579](docs/decisions/0579-loose-glass-lies-on-what-stands-there.md).)
+- **What is left in the frame comes off** when you shoot it, strike it, throw something at it or brush it, and
+  everybody on a server sees the same. ([ADR 0567](docs/decisions/0567-what-is-left-in-a-frame-is-loose-glass.md).)
+- **What breaks a window goes on.** A body, a crate or a player keeps most of its speed, and a bullet hits who stands
+  behind the pane. Windows of maps break after a few pistol rounds instead of up to 32. A blast breaks the windows
+  near it and cracks those farther off; windows that a map's logic uses are left alone.
+  ([ADR 0552](docs/decisions/0552-what-breaks-glass-goes-on.md).)
+- **Broken glass shines, and light goes through it.** Rims and splinters are clear and green instead of black, pieces
+  throw shadows, and the sun through a window draws soft bands of light on the floor. Lamps and your flashlight are
+  mirrored in glass and water. ([ADR 0545](docs/decisions/0545-closed-bodies-of-glass.md) to
+  [ADR 0547](docs/decisions/0547-lamps-in-the-mirror-of-glass-and-water.md).)
+- **When it rains** in the package's weather, drops run down the windows.
+
+### Smoke, dust and sound (2026-12-24)
+
+- **Smoke, dust, spray, mist and breath are lit.** Under the default sky the game's see-through sprites were black,
+  and the smoke of explosions was painted onto whatever lay behind it. Now they are soft clouds in the air, lit by the
+  sun, lamps, the flashlight and the sky, and they glow against the light. Dust is a pale earth on every ground.
+  ([ADR 0544](docs/decisions/0544-see-through-particles-are-lit-from-a-grid-of-their-own.md),
+  [ADR 0571](docs/decisions/0571-smoke-and-spray-are-sprites.md).)
+- **Your flashlight no longer burns people white.** At night somebody in front of you keeps their colours in your
+  light, from arm's length on, and the place behind them stays as bright as before. **Automatic Brightness** on the
+  flashlight's page is its switch. ([ADR 0581](docs/decisions/0581-the-flashlight-does-not-outshine-the-eye.md).)
+- **No second, pale weapon in your hand** after the first start of a new version. It could appear while the renderer
+  was still preparing its shaders, and it stayed until you left the map.
+- **Recordings of our own** for bodies, voices, water and glass: 107 MB. They belong to the package and are not free
+  samples. ([ADR 0538](docs/decisions/0538-the-packages-sounds-are-a-part-of-their-own.md).)
+- **Beside Sound Muffler Extended** every sound is heard once. That add-on answered for all sounds before others were
+  asked. ([ADR 0574](docs/decisions/0574-a-sound-muffler-is-asked-last.md).)
+
+### Fixed on the way (2026-12-24)
+
+- **A blink no longer costs a whole character.** Only what an expression moves is sent to the graphics card, 0.16 MB
+  instead of 2.5 MB for a blink of a typical character, and characters with bullet holes are as light as those
+  without. ([ADR 0536](docs/decisions/0536-a-changed-expression-uploads-what-it-moves.md).)
+- **Nobody jumps when a ragdoll and an NPC change places**, and whoever is alive is seen. An enemy could be there,
+  armed and never drawn; a character spawned on a slope could fall through the ground. A new character now waits until
+  you see it. ([ADR 0562](docs/decisions/0562-what-one-sees-of-a-character-never-jumps.md).)
+- **An arm no longer flies out when you let go of a ragdoll.** On about one model in ten an upper arm overlaps the
+  chest, and the game's physics threw it out.
+- **Thumbs no longer bend backwards.** A limp character's thumb rests beside the index finger, a little bent, and the
+  four fingers relax one a little more than the other.
+  ([ADR 0585](docs/decisions/0585-which-way-a-finger-bends-is-said-once.md).)
+- **Playing with others.** Joining a game no longer downloads every character the host has saved: your game fetches
+  the ones you meet, the nearest first, and shows their names until then. The host's game no longer stops for it.
+  Guests see and hear glass fall on servers with the game's default settings, and whoever has no RTX sees a pane
+  instead of running into something invisible.
+  ([ADR 0584](docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md).)
+- A player with an imported character was seen twice after dying; a lake seen through a window or a glass was dark
+  green; a dark square flashed on calm water when it began to move; bullets into sand left dark squares by torchlight;
+  a long coat could change its colour while its wearer stood still; labels of checkboxes were cut in half at 4K.
+- Guests without RTX get Sandbox's own lamp and light on a host that plays with RTX.
+  ([ADR 0561](docs/decisions/0561-guests-without-rtx-get-sandboxs-lamp-and-light.md).)
+- The package is about 0.3 GB larger now. The first start prepares new shaders, and the first time a character appears
+  as a ragdoll it is built once more, which takes a fraction of a second.
+
 ### More frames, shorter stops and less memory, above all with imported characters (2026-12-23)
 
 - **What this update is about.** Playing with RTX got slower and heavier with every imported character, and on a computer

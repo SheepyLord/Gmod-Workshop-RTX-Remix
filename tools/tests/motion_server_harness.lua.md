@@ -10,7 +10,7 @@ luajit tools\tests\motion_server_harness.lua <scenario> packages\character-motio
 ```
 
 Scenarios: `select`, `play`, `reset`, `stop_all`, `disconnect`, `debug_rate`, `cvar_shutdown`, `cvar_crash`,
-`cvar_lua`, `cvar_admin`, `built_budget`, `build_limits`, `keep_flexes`, `ragdoll_collision`, `built_flags`,
+`cvar_lua`, `cvar_admin`, `cvar_owned`, `built_budget`, `build_limits`, `keep_flexes`, `ragdoll_collision`, `built_flags`,
 `details_walk`, `build_model`, `play_from_frame`, `audio_messages`, `debug_apply_dancing`, `playback_motion`, `build_in_slices`, `built_in_slices` (what each checks: the table in [test_motion_server.py.md](test_motion_server.py.md)). The cvar
 scenarios load the file a second time, with the same `data/` and cvars, for the next map's Lua state. The budget
 scenarios lower the limits through `MMDVMDNPC.Guard`.

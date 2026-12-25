@@ -1,8 +1,13 @@
 #include "world.h"
 #include <GarrysMod/Lua/Interface.h>
+#include <array>
 #include <functional>
 #include <cstring>
 #include <limits>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 
 namespace {
 using GarrysMod::Lua::ILuaBase;
@@ -198,7 +203,7 @@ LUA_FUNCTION_STATIC(ReadMotion) { return guarded(LUA,[&] {
   return 1;
 }); }
 LUA_FUNCTION_STATIC(SetCollisionFlags) { return guarded(LUA,[&] {
-  active(LUA).set_collision_flags(integer(LUA,1,0,15));return success(LUA);
+  active(LUA).set_collision_flags(integer(LUA,1,0,31));return success(LUA);
 }); }
 LUA_FUNCTION_STATIC(SyncBodies) { return guarded(LUA,[&] {
   auto& w=active(LUA);need(LUA->IsType(1,Type::Table),"expected scene snapshot");
@@ -214,16 +219,23 @@ LUA_FUNCTION_STATIC(SyncBodies) { return guarded(LUA,[&] {
     get(LUA,row,6);
     if(!LUA->IsType(-1,Type::Nil)) {
       need(LUA->IsType(-1,Type::Table) && ++cooks<=2,"scene cooking budget exceeded");
-      const auto n=LUA->ObjLen(-1);need(n>0 && n<=8,"scene convex count limit");const int convexes=LUA->Top();
+      const auto n=LUA->ObjLen(-1);need(n>0 && n<=16,"scene convex count limit");const int convexes=LUA->Top();
       unsigned points=0;
       for(int j=1;j<=n;++j) {
         get(LUA,convexes,j);auto h=hull(LUA,-1);LUA->Pop();points+=static_cast<unsigned>(h.size());need(points<=512,"scene point limit");
-        s.convexes.push_back(std::move(h));
+        if(valid_hull(h))s.convexes.push_back(std::move(h)); // (a flat one is left out, the others stand for the thing)
       }
     }
     LUA->Pop();get(LUA,row,7);s.velocity=vector(LUA,-1,100000);LUA->Pop();
-    get(LUA,row,8);if(!LUA->IsType(-1,Type::Nil))s.kind=integer(LUA,-1,1,8);
+    get(LUA,row,8);if(!LUA->IsType(-1,Type::Nil))s.kind=integer(LUA,-1,1,16);
+    LUA->Pop();get(LUA,row,9);if(!LUA->IsType(-1,Type::Nil))s.thing=integer(LUA,-1,0,0xffffffffu); // loose glass may lie on it
+    LUA->Pop();get(LUA,row,10);if(!LUA->IsType(-1,Type::Nil))s.looks=integer(LUA,-1,0,0xffffffffu); // and what one sees of it
     LUA->Pop(2);bodies.push_back(std::move(s));
+  }
+  if(LUA->Top()>=3 && LUA->IsType(3,Type::Table)) { // what is no longer there
+    const int n=std::min(LUA->ObjLen(3),256);std::vector<std::uint32_t> gone;gone.reserve(std::max(0,n));
+    for(int i=1;i<=n;++i) { get(LUA,3,i);gone.push_back(integer(LUA,-1,1,0xffffffffu));LUA->Pop(); }
+    w.grains_lost(gone);
   }
   LUA->PushNumber(w.sync_bodies(bodies,dt));return 1;
 }); }
@@ -293,6 +305,74 @@ LUA_FUNCTION_STATIC(ReadPoses) { return guarded(LUA,[&] {
   }
   LUA->PushNumber(count);return 1;
 }); }
+// Loose glass. The pictures are looked for beside this module, never where a caller says: <game>/garrysmod/lua/bin/<module>.
+std::wstring pictures() {
+  HMODULE self=nullptr;std::array<wchar_t,1024> path{};
+  if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&pictures),&self))return {};
+  const auto n=GetModuleFileNameW(self,path.data(),static_cast<DWORD>(path.size()));if(!n || n==path.size())return {};
+  std::wstring root(path.data(),n);
+  for(int i=0;i<4;++i) { const auto cut=root.find_last_of(L"\\/");if(cut==std::wstring::npos)return {};root.resize(cut); }
+  return root+L"\\rtx-remix\\mods\\nlglass_rtx\\textures";
+}
+LUA_FUNCTION_STATIC(OpenGrains) { return guarded(LUA,[&] {
+  std::string why;if(!active(LUA).grains_open(pictures(),why))throw Error(why.empty()?"the loose glass cannot be drawn":why);
+  return success(LUA);
+}); }
+// One flat table, eleven numbers a grain: place, velocity, size, 0 for a die or 1 for a flake, look, how much longer than wide, and
+// the seconds until it is gone (0: it stays).
+LUA_FUNCTION_STATIC(AddGrains) { return guarded(LUA,[&] {
+  auto& w=active(LUA);need(LUA->IsType(1,Type::Table),"expected grains");const auto n=integer(LUA,2,0,2048);
+  std::vector<Grain> grains(n);
+  for(unsigned i=0;i<n;++i) {
+    float v[11];for(unsigned k=0;k<11;++k) { get(LUA,1,i*11+k+1);v[k]=static_cast<float>(number(LUA,-1,-131072,131072));LUA->Pop(); }
+    auto& g=grains[i];g.position={v[0],v[1],v[2]};g.velocity={v[3],v[4],v[5]};g.size=v[6];g.shape=v[7]>0?GrainShape::Flake:GrainShape::Die;
+    g.look=static_cast<std::uint8_t>(std::clamp(v[8],1.0f,4.0f));g.longer=std::max(1.0f,v[9]);g.gone=std::max(0.0f,v[10]);
+  }
+  w.grains_add(grains);return success(LUA);
+}); }
+LUA_FUNCTION_STATIC(ViewGrains) { return guarded(LUA,[&] {
+  active(LUA).grains_view(vector(LUA,1,kCoordinateLimit),static_cast<float>(number(LUA,2,0,86400)),integer(LUA,3,0,kMostLying),static_cast<float>(number(LUA,4,0,4)));return success(LUA);
+}); }
+// What one sees of a model (its triangles, nine numbers each, in its own frame), under a number that SyncBodies may then give for a thing.
+LUA_FUNCTION_STATIC(AddLooks) { return guarded(LUA,[&] {
+  auto& w=active(LUA);const auto number_of=integer(LUA,1,1,0xffffffffu);need(LUA->IsType(2,Type::Table),"expected the corners of triangles");
+  const int count=LUA->ObjLen(2);need(count>=9 && count%9==0 && count<=static_cast<int>(kMostLooks*9),"invalid count of corners");
+  std::vector<V3> corners(static_cast<std::size_t>(count/3));
+  for(int i=0;i<count;++i) { get(LUA,2,i+1);const auto v=static_cast<float>(number(LUA,-1,-4096,4096));LUA->Pop();auto& p=corners[static_cast<std::size_t>(i/3)];(i%3==0?p.x:i%3==1?p.y:p.z)=v; }
+  LUA->PushBool(w.add_looks(number_of,std::move(corners)));return 1;
+}); }
+LUA_FUNCTION_STATIC(Shed) { return guarded(LUA,[&] {
+  active(LUA).shed(id(LUA),integer(LUA,2,0,256),static_cast<float>(number(LUA,3,0,2000)));return success(LUA);
+}); }
+// A pane of tempered glass comes down (sheet.h). Its outline as flat numbers x, y; its place and angles; the blow in its own axes: x, y, the push (three),
+// speed, 1 for a bullet, then x, y, radius of each part that came through; then thickness, how thick it is drawn, tint, dice, seed. False: do it the old way.
+LUA_FUNCTION_STATIC(Sheet) { return guarded(LUA,[&] {
+  auto& w=active(LUA);need(LUA->IsType(1,Type::Table) && LUA->IsType(4,Type::Table) && LUA->IsType(5,Type::Table),"expected a sheet");
+  auto read=[&](int table,int i,double low,double high) { get(LUA,table,i);const auto v=number(LUA,-1,low,high);LUA->Pop();return static_cast<float>(v); };
+  SheetInfo info;const int corners=LUA->ObjLen(1),blows=LUA->ObjLen(4);
+  need(corners>=6 && corners<=128 && corners%2==0 && blows>=7 && (blows-7)%3==0 && blows<=7+16*3,"invalid sheet");
+  for(int i=0;i<corners;i+=2)info.outline.push_back({read(1,i+1,-2048,2048),read(1,i+2,-2048,2048)});
+  info.origin=vector(LUA,2,kCoordinateLimit);info.angles=vector(LUA,3,36000,true);
+  auto& b=info.blow;b.at={read(4,1,-4096,4096),read(4,2,-4096,4096)};b.push={read(4,3,-1.01,1.01),read(4,4,-1.01,1.01),read(4,5,-1.01,1.01)};
+  b.speed=read(4,6,0,100000);b.sharp=read(4,7,0,1)>0;
+  for(int i=8;i<=blows;i+=3)b.parts[b.count++]={read(4,i,-4096,4096),read(4,i+1,-4096,4096),read(4,i+2,0,4096)};
+  info.thickness=read(5,1,.05,16);info.drawn=read(5,2,.02,8);info.tint=static_cast<unsigned>(read(5,3,0,7));info.dice=static_cast<unsigned>(read(5,4,0,20000));
+  get(LUA,5,5);info.seed=static_cast<std::uint32_t>(number(LUA,-1,0,4294967295.0));LUA->Pop();
+  if(LUA->ObjLen(5)>=6)info.swell=read(5,6,1,2);
+  LUA->PushBool(w.sheet(std::move(info)));return 1;
+}); }
+// Whether another step is wanted for them; what happened since the last time: rows of kind, place, how many, how heavy, whose; how many lie; how many of those lie on things.
+LUA_FUNCTION_STATIC(ReadGrains) { return guarded(LUA,[&] {
+  auto& w=active(LUA);LUA->PushBool(w.grains_busy());
+  const auto events=w.take_grain_events();const auto s=w.stats();
+  if(events.empty()) { LUA->PushBool(false);LUA->PushNumber(s.grains_lying);LUA->PushNumber(s.grains_carried);return 4; }
+  LUA->CreateTable();unsigned i=0;
+  for(const auto& e:events) {
+    LUA->CreateTable();LUA->PushNumber(e.kind);set(LUA,-2,1);push_vector(LUA,e.position);set(LUA,-2,2);
+    LUA->PushNumber(e.count);set(LUA,-2,3);LUA->PushNumber(e.mass);set(LUA,-2,4);LUA->PushNumber(e.key);set(LUA,-2,5);set(LUA,-2,++i);
+  }
+  LUA->PushNumber(s.grains_lying);LUA->PushNumber(s.grains_carried);return 4;
+}); }
 LUA_FUNCTION_STATIC(IsSleeping) { return guarded(LUA,[&] { LUA->PushBool(active(LUA).sleeping(id(LUA)));return 1; }); }
 LUA_FUNCTION_STATIC(ReadStats) { return guarded(LUA,[&] {
   need(LUA->IsType(1,Type::Table),"expected reusable statistics table");const auto s=active(LUA).stats();
@@ -314,6 +394,8 @@ LUA_FUNCTION_STATIC(ReadStats) { return guarded(LUA,[&] {
   add("sound_events",s.sound_events);add("sound_dropped",s.sound_dropped);
   add("water_volumes",s.water_volumes);add("water_tests",s.water_tests);add("water_applied",s.water_applied);
   add("water_entries",s.water_entries);add("water_ms",s.water_ms);add("overlap_suppressed",s.overlap_suppressed);
+  add("grains_awake",s.grains_awake);add("grains_lying",s.grains_lying);add("grains_carried",s.grains_carried);add("plates",s.plates);add("grain_ms",s.grain_ms);add("grain_draw_ms",s.grain_draw_ms);
+  add("grain_squares",s.grain_squares);add("grain_refused",s.grain_refused);
   LUA->PushBool(s.interaction);set(LUA,1,"interaction");
   LUA->PushBool(s.ready);set(LUA,1,"ready");LUA->PushBool(s.busy);set(LUA,1,"busy");return success(LUA);
 }); }
@@ -332,8 +414,9 @@ GMOD_MODULE_OPEN() {
       {"Init",Init},{"LoadMap",LoadMap},{"AddModel",AddModel},{"AddProp",AddProp},{"FinishWorld",FinishWorld},
       {"BeginLoadMap",BeginLoadMap},{"BeginLoadMapFile",BeginLoadMapFile},{"PollLoadMap",PollLoadMap},{"BeginFinishWorld",BeginFinishWorld},{"PollFinishWorld",PollFinishWorld},
       {"BeginStep",BeginStep},{"PollStep",PollStep},
-      {"SetInteraction",SetInteraction},{"SetCollisionFlags",SetCollisionFlags},{"SyncBodies",SyncBodies},{"ReadRegions",ReadRegions},
+      {"SetInteraction",SetInteraction},{"SetCollisionFlags",SetCollisionFlags},{"SyncBodies",SyncBodies},{"AddLooks",AddLooks},{"ReadRegions",ReadRegions},
       {"ReadDamage",ReadDamage},{"Ray",Ray},{"Melee",MeleeCast},{"Split",Split},{"CanSplit",CanSplit},
+      {"GrainOpen",OpenGrains},{"GrainAdd",AddGrains},{"GrainView",ViewGrains},{"Sheet",Sheet},{"Shed",Shed},{"ReadGrains",ReadGrains},
       {"SetSounds",SetSounds},{"ReadSounds",ReadSounds},{"ReadMotion",ReadMotion},
       {"Spawn",Spawn},{"SpawnGroup",SpawnGroup},{"Remove",Remove},{"Impulse",Impulse},{"SetCollide",SetCollide},{"SetGravity",SetGravity},
       {"Step",Step},{"ReadPoses",ReadPoses},{"IsSleeping",IsSleeping},{"Stats",ReadStats},{"Clear",Clear},{"Shutdown",Shutdown}};

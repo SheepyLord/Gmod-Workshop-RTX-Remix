@@ -9,167 +9,241 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: addon/lua/nlglass/menu.lua:32
-#: addon/lua/nlglass/menu.lua:110
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
+#: addon/lua/nlglass/menu.lua:45
+msgid "Automatic"
+msgstr "自動"
+
+#: addon/lua/nlglass/menu.lua:45
+msgid "The game's own windows"
+msgstr "遊戲自帶的窗戶"
+
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Annealed glass"
 msgstr "退火玻璃"
 
-#: addon/lua/nlglass/menu.lua:33
-#: addon/lua/nlglass/menu.lua:110
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Tempered glass"
 msgstr "強化玻璃"
 
-#: addon/lua/nlglass/menu.lua:58
+#: addon/lua/nlglass/menu.lua:45
+#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
+msgid "Wired glass"
+msgstr "鐵絲網玻璃"
+
+#: addon/lua/nlglass/menu.lua:94
 msgid "Server settings require an administrator."
 msgstr "伺服器設定需要管理員權限。"
 
-#: addon/lua/nlglass/menu.lua:59
+#: addon/lua/nlglass/menu.lua:95
 msgid "Map windows"
 msgstr "地圖窗戶"
 
-#: addon/lua/nlglass/menu.lua:60
+#: addon/lua/nlglass/menu.lua:96
+msgid "Automatic: shop fronts and doors are tempered glass, roof lights are wired, other windows are window glass."
+msgstr "自動：櫥窗和門為強化玻璃，天窗為鐵絲網玻璃，其他窗戶為一般窗玻璃。"
+
+#: addon/lua/nlglass/menu.lua:97
+msgid "A change takes every window that nothing has hit yet at once. Broken windows stay as they are until the map is cleaned up."
+msgstr "更改會立即套用到所有尚未被擊中的窗戶。已破碎的窗戶會保持原樣，直到清理地圖。"
+
+#: addon/lua/nlglass/menu.lua:98
 msgid "Spawned glass"
 msgstr "生成的玻璃"
 
-#: addon/lua/nlglass/menu.lua:61
-msgid "Kind, strength and piece size apply to new panes; clean up the map to replace its windows."
-msgstr "類型、強度與碎片大小僅套用於新玻璃；清理地圖即可重建窗戶。"
-
-#: addon/lua/nlglass/menu.lua:62
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/nlglass/menu.lua:99
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Glass strength"
 msgstr "玻璃強度"
 
-#: addon/lua/nlglass/menu.lua:63
+#: addon/lua/nlglass/menu.lua:100
 msgid "Show cracks"
 msgstr "顯示裂紋"
 
-#: addon/lua/nlglass/menu.lua:68
-msgid "Piece size"
+#: addon/lua/nlglass/menu.lua:101
+msgid "Blasts break windows farther away"
+msgstr "爆炸會震碎較遠的窗戶"
+
+#: addon/lua/nlglass/menu.lua:102
+msgid "Glass left in the frame (%)"
+msgstr "窗框中殘留的玻璃（%）"
+
+#: addon/lua/nlglass/menu.lua:103
+msgid "Shards that stay when a window breaks whole, and come out by a blow, a shot or a touch. 0: nothing stays, nothing comes down later."
+msgstr "整扇窗戶破碎後留在窗框裡的碎片，受到擊打、射擊或觸碰就會脫落。0：什麼也不留下，之後也不會再有碎片掉落。"
+
+#: addon/lua/nlglass/menu.lua:104
+msgid "A touch knocks loose glass out"
+msgstr "觸碰會碰落鬆動的玻璃"
+
+#: addon/lua/nlglass/menu.lua:105
+msgid "Shard size"
 msgstr "碎片大小"
 
-#: addon/lua/nlglass/menu.lua:69
+#: addon/lua/nlglass/menu.lua:106
 msgid "Velocity transfer"
 msgstr "速度傳遞"
 
-#: addon/lua/nlglass/menu.lua:70
+#: addon/lua/nlglass/menu.lua:107
 msgid "Player break speed"
 msgstr "玩家撞碎速度"
 
-#: addon/lua/nlglass/menu.lua:71
+#: addon/lua/nlglass/menu.lua:108
 msgid "Default: 250 units/s; walking stays below this threshold."
 msgstr "預設值：250 單位/秒；步行速度低於此門檻。"
 
-#: addon/lua/nlglass/menu.lua:72
+#: addon/lua/nlglass/menu.lua:109
 msgid "Player / NPC mass (kg)"
 msgstr "玩家／NPC 質量（kg）"
 
-#: addon/lua/nlglass/menu.lua:73
+#: addon/lua/nlglass/menu.lua:110
 msgid "Broken pieces are local to you and collide with the map and other pieces."
 msgstr "碎片僅在你的用戶端模擬，與地圖和其他碎片碰撞。"
 
-#: addon/lua/nlglass/menu.lua:74
+#: addon/lua/nlglass/menu.lua:111
 msgid "Debris lifetime (s; 0 = until cleanup)"
 msgstr "碎片壽命（秒；0 = 保留到清理）"
 
-#: addon/lua/nlglass/menu.lua:75
+#: addon/lua/nlglass/menu.lua:112
 msgid "Debris budget"
 msgstr "碎片數量上限"
 
-#: addon/lua/nlglass/menu.lua:76
+#: addon/lua/nlglass/menu.lua:113
+msgid "Glass crumbs and glitter"
+msgstr "玻璃碎屑與閃光"
+
+#: addon/lua/nlglass/menu.lua:114
 msgid "Bodies and damage affect broken pieces"
 msgstr "物體和傷害影響碎玻璃"
 
-#: addon/lua/nlglass/menu.lua:77
+#: addon/lua/nlglass/menu.lua:115
 msgid "Bullets, melee, blasts and falls move or break your pieces. Glass never pushes back."
 msgstr "子彈、近戰、爆炸和墜落會推動或擊碎碎片。玻璃不會反向施力。"
 
-#: addon/lua/nlglass/menu.lua:78
+#: addon/lua/nlglass/menu.lua:116
 msgid "Collide with (map and other pieces always enabled)"
 msgstr "碰撞對象（始終與地圖和其他碎片碰撞）"
 
-#: addon/lua/nlglass/menu.lua:79
+#: addon/lua/nlglass/menu.lua:117
 msgid "Objects (props and physics objects)"
 msgstr "物體（道具和物理物件）"
 
-#: addon/lua/nlglass/menu.lua:80
+#: addon/lua/nlglass/menu.lua:118
 msgid "Ragdolls"
 msgstr "布娃娃"
 
-#: addon/lua/nlglass/menu.lua:81
+#: addon/lua/nlglass/menu.lua:119
 msgid "Living players"
 msgstr "活著的玩家"
 
-#: addon/lua/nlglass/menu.lua:82
+#: addon/lua/nlglass/menu.lua:120
 msgid "Living NPCs and NextBots"
 msgstr "活著的 NPC 和 NextBot"
 
-#: addon/lua/nlglass/menu.lua:83
+#: addon/lua/nlglass/menu.lua:121
 msgid "Default: objects and ragdolls; living entities pass through your pieces."
 msgstr "預設：物體和布娃娃；活著的實體會穿過你的碎片。"
 
-#: addon/lua/nlglass/menu.lua:84
-msgid "Broken glass sounds"
-msgstr "碎玻璃音效"
+#: addon/lua/nlglass/menu.lua:122
+msgid "Sounds of glass (%)"
+msgstr "玻璃聲音（%）"
 
-#: addon/lua/nlglass/menu.lua:85
+#: addon/lua/nlglass/menu.lua:123
+msgid "How readily broken glass on the floor gives way (%)"
+msgstr "地上的碎玻璃讓開的難易程度（%）"
+
+#: addon/lua/nlglass/menu.lua:124
+msgid "Feet, crates, bodies, doors, bullets and blasts push dice and splinters aside. 0: they lie still."
+msgstr "腳、木箱、身體、門、子彈和爆炸會把玻璃顆粒和碎屑推到一邊。0：它們靜止不動。"
+
+#: addon/lua/nlglass/menu.lua:125
+msgid "Rain runs down windows"
+msgstr "雨水沿窗戶流下"
+
+#: addon/lua/nlglass/menu.lua:127
 msgid "Clear broken glass"
 msgstr "清除碎玻璃"
 
-#: addon/lua/nlglass/menu.lua:88
+#: addon/lua/nlglass/menu.lua:130
 msgid "Clear broken glass for everyone"
 msgstr "為所有人清除碎玻璃"
 
-#: addon/lua/nlglass/menu.lua:91
+#: addon/lua/nlglass/menu.lua:133
 msgid "Reset to Defaults"
 msgstr "還原預設值"
 
-#: addon/lua/nlglass/menu.lua:102
-#: addon/lua/nlglass/menu.lua:105
-#: addon/lua/nlglass/menu.lua:107
+#: addon/lua/nlglass/menu.lua:144
+#: addon/lua/nlglass/menu.lua:147
+#: addon/lua/nlglass/menu.lua:149
 msgid "Glass settings"
 msgstr "玻璃設定"
 
-#: addon/lua/nlglass/menu.lua:109
+#: addon/lua/nlglass/menu.lua:151
 msgid "Glass pane"
 msgstr "玻璃板"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:8
+#: addon/lua/nlglass/shine.lua:30
+msgid "Bright edges and cracks (%)"
+msgstr "邊緣和裂紋的亮度(%)"
+
+#: addon/lua/nlglass/shine.lua:31
+msgid "Light falls through broken glass"
+msgstr "光線穿過碎玻璃"
+
+#: addon/lua/nlglass/shine.lua:32
+msgid "It throws shadows with dark outlines, and the sun draws soft bands of light on the floor. Off: broken glass throws no shadow."
+msgstr "碎玻璃會投下邊緣較深的影子，陽光會在地面畫出柔和的光帶。關閉後，碎玻璃沒有影子。"
+
+#: addon/lua/nlglass/shine.lua:33
+msgid "Bands of light on the floor (%)"
+msgstr "地面光帶的強度(%)"
+
+#: addon/lua/nlglass/shine.lua:41
+msgid "Lamps mirrored in glass and water (%)"
+msgstr "燈光在玻璃和水中的倒影(%)"
+
+#: addon/lua/nlglass/shine.lua:42
+msgid "Your flashlight, too, and the glints of lamps on broken glass."
+msgstr "也包括你的手電筒，以及燈光在碎玻璃上的閃光。"
+
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
 msgid "Glass tool"
 msgstr "玻璃工具"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:9
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:11
 msgid "Convert a prop to a convex glass pane, or create a pane."
 msgstr "將物件轉換為凸形玻璃板，或建立玻璃板。"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:76
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:12
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:79
 msgid "Left: convert a prop or reset the kind and strength of a pane"
 msgstr "左鍵：轉換物件，或重設玻璃板的類型與強度"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:11
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:77
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:13
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:80
 msgid "Right: create a pane at the surface"
 msgstr "右鍵：在表面建立玻璃板"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:78
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:81
 msgid "Props become a flat convex envelope; complex shapes are simplified."
 msgstr "物件將轉換為平面的凸包；複雜形狀會簡化。"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:79
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
 msgid "Glass kind"
 msgstr "玻璃類型"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Width"
 msgstr "寬度"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Height"
 msgstr "高度"
 
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Thickness"
 msgstr "厚度"

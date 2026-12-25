@@ -53,7 +53,7 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
     (25; 40 until the fifth round). A 30 kg crate tossed at 300 units a second against 47 kg: 20; a 10 kg melon at
     600: 36; a crate pushed at 100: nothing; a car at 600: a kill;
   - `M.Meets(...)`: whether a player and a character touch (their boxes, their feet) and how fast the player
-    closes on it; `M.Shove(speed, least, scale)`: the push of a player who ran into it (48 N s at 250 units a
+    closes on it; `M.RunPush(speed, least, scale)`: the push of a player who ran into it (48 N s at 250 units a
     second, 76 at a sprint), nil under the least speed;
   - `M.NearestBody(pose, x, y, z)`: the body nearest a point, for where a hit landed.
   - `M.GunRise(rise, band)`: how far the point the physics gun holds goes up or down for a beam's end raised or
@@ -107,7 +107,7 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
     loose fist), `M.HandCode(left, right)` and `M.HandOf(code, side)` (both in one number),
     `M.HandStates(o)` (the two hands' states for a character's phase, what it holds and what happens to it),
     `M.HAND_CURL` and `M.HandTarget(state, joint, rest, lo, hi, bindFlex)` (a joint's angle for a state: its angle
-    in a relaxed hand scaled, within its limits), `M.HAND_RATE` and `M.HandEase`. A relaxed hand is the resting curl
+    in a relaxed hand scaled, within its limits; the thumb's in degrees from the bind pose, a table of its own), `M.HAND_RATE` and `M.HandEase`. A relaxed hand is the resting curl
     itself and a limp one a little more (0.7 and 0.8 until the fifth round); a character's hands are tense for
     `M.HAND_TENSE` seconds after a hit, while it is carried by the physics gun and while it lies hurt, open only
     where a hand meets the ground.
@@ -148,8 +148,27 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
 - `M.HitGroup(body)` with `M.HITGROUP_OF_BODY`: a hit's group by the body part it hit where the model's hitboxes say
   nothing of that part (head, chest, stomach, arms, legs; a collarbone is the chest); `M.HIT_TRACE` (8 inches): how
   far along a shot's line its place on a body is looked for.
-- `M.STIR` (0.95 s), `M.STIR_LEAST`, `M.STIR_MOST` (3, 6 s), `M.StirGap(roll)` and `M.LIE_RELAX` (70 %): a hurt
-  character's stirs on the ground, which end before the engine's first roll, and the stillness between them.
+- `M.STIR` (0.95 s): about how long a lying character's answer to a hit takes.
 - `M.FACE_EVERY`, `M.FACE_CHANGE` (0.05 s, 0.002): a waiting NPC's face going to its body.
 - `M.REACTION_CHANCE`: the arms windmilling and the arms out to a push now for three characters in four and seven in
   ten (a half and a third until then).
+
+The round of 2026-12-24 ([active.lua](active.lua.md), "Alive"):
+
+- `M.SHOULDERS`, `M.ELBOWS`, `M.WithShoulders(profile, hard)`: the joint ranges of a moved NPC's collarbones and upper
+  arms, put into a physics profile in every axis the player did not set. A carrier's own hold two of fifteen everyday
+  places of an arm. Its elbows are hinges (12 degrees about the forearm's length): the anatomical ranges (`hard`) allow
+  90, and since the game's joint turns a body about x first, that folds an elbow to the side.
+- The same profile now leaves more room toward the side where each arm hangs and less where the elbow folds
+  above the head. Only new builds get these hard limits. The joint code also limits elevation on cached carriers
+  ([anatomy_model.lua](anatomy_model.lua.md)).
+- `M.WithoutShoulders(profile)`: the profile less those ranges, for the physics editor, which neither shows nor saves what
+  a setting gave.
+- `M.RiseSoft(st, pose, from, now, dt)`, `M.RISE_SLOW`, `M.RISE_FAST`, `M.RISE_FREE`: how fast a get-up takes a body upward.
+  The module lifts all of a body whose clip would put one joint under the floor beneath its hips (a hand over the edge of a
+  stair, a leg that folds out from under it): 4 to 15 inches in a sixth of a second. A body the game's physics moves is
+  taken up at 14 inches a second at first; the game's own floor holds what comes down on it.
+- `M.FallShare(part, left, weak)`, `M.ShotSteps(...)`, `M.LegHolds(...)`: whether a shot takes a standing character down
+  (by the share of its health it took and what is left), after how many steps, and when a shot leg gives way.
+- `M.BLEND_ORDER`, `M.BlendStaged(joints, from, to, k, out, roll)`, `M.BLEND_LATE`: the way back to the animation, the head
+  first, the legs and the trunk next, the arms and hands last, every body on its parent's joint.

@@ -27,7 +27,6 @@ KNOWN = {
     'mmd_vmd_npc/cl_music.lua:chosen': WINDOW,
     'mmd_vmd_npc/cl_music.lua:signature': WINDOW,
     'entities/seamless_portal/cl_init.lua:mirrored': 'a yes or no',
-    'mmdhl/active.lua:N': "the engine's module, which the game's global table holds",
     'mmdhl/carrier.lua:pos': 'a number',
     'mmdhl/first_person.lua:pending': 'a number',
     'mmdhl/separator/editor.lua:rows': WINDOW,

@@ -1,6 +1,8 @@
 # active_body.lua
 
-`B.NPCPhysics` resolves the physical carrier used for an NPC takeover from the character’s saved fit. Sandbox NPC entries created with an older rig can therefore use the same joint limits and collision profile as Bring to life. `B.Shapes` retains the convex faces used to check clearance before enabling a pair.
+`B.NPCPhysics(c, rig)` resolves the physical carrier used for an NPC takeover from the character’s saved fit. It is made in the background (`native.RequestAsset`, since the module fits only a model the server has at hand and nobody loads one for the NPC tab; then `native.RequestCarrierFit`), asked for as soon as a player is near the character, a part each time (its manifest, then its files) and once for all characters of a kind (`B.fits`); until it is there, and when it cannot be made, the body gets the character's own carrier. The second value is true while it is being made: shapes wait for it. Sandbox NPC entries created with an older rig can therefore use the same joint limits and collision profile as Bring to life. `B.Shapes` retains the convex faces used to check clearance before enabling a pair.
+
+The joints of a character from the library are built at its spawn, for which [server.lua](server.lua.md) asks [anatomy.lua](anatomy.lua.md)'s `SpawnPhysics`. This file, loaded after it, adds the wide shoulders to that answer (`M.WithShoulders`, [active_model.lua](active_model.lua.md)) for the roles `citizen` and `combine` while the switch is on; a range the player set stays, and every other spawn gets exactly the answer it got before. `anatomy.WithoutHardLimits`, which the physics editor asks before it shows or saves a profile, takes these ranges off as well. A character spawned while the switch was off keeps its shoulders until it is spawned again.
 
 The Dynamic Active Ragdoll's body shapes
 ([ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)): the server's, and only
@@ -49,7 +51,8 @@ an NPC collides as one box, and the ragdoll that shows an engine-driven body is 
     Measured in the PoC: with nothing in the way such a body ends every tick exactly where it was sent, at exactly
     the velocity it was given.
 - **`B.Park(set, parked)`:** out of the physics for a while, and back: a body that lies as the game's own ragdoll
-  collides by itself. **`B.Centres(set)`:** each shape's centre of mass in its own frame (54 numbers), for the
+  collides by itself, and a living character with nothing near that moves needs none. **`B.Resume(set, npc, bones)`:** back again, each shape put
+  where its bone is now. **`B.Centres(set)`:** each shape's centre of mass in its own frame (54 numbers), for the
   module; given once, and again after a rebuild.
 
 From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)): `B.Follow` takes a `lead`, how far the NPC has moved since its

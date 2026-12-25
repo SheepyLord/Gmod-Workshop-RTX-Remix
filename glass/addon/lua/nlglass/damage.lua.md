@@ -1,15 +1,23 @@
 # damage.lua
 
-Body contact uses a 250-unit/s normal-speed default/fallback, so default walking at 200 does
-not damage a pane while running at 400 passes the gate. Energy/approach/proximity still apply.
+Every cause of damage as one impact in the pane's own frame; a client uses `Touching` alone. `FromDamage`, `FromCollision`,
+`FromBody`, `FromTouch` and `Fallback` return a quantized point, direction, energy, kind (`sharp`, `blunt`, `blast`), speed, seed, and for things that
+come through their shape.
 
-Body contacts require inward normal velocity, a projected centre in remaining glass and plane
-distance within half thickness plus the body's oriented half width (1/32-unit contact tolerance).
-The player mover can supply its incoming velocity and swept contact centre before collision stops it.
-Movement hulls for players/NPCs stay axis aligned; vehicles use their actual oriented bounds.
+- **Energies.** Things and people: half of mass times speed squared; damage times 12,000 (bullets, buckshot, crush), 16,000
+  (blows), 20,000 (blasts). A bullet that does a point of damage or more counts 150,000 at least: it is steel at 300 m/s,
+  however little it hurts. On tempered glass bullets count six times and blows with a tool four times: whatever goes through
+  its skin lets all of it go.
+- **`Parts`**: up to eight discs where the limbs of a ragdoll, a player's hull or a prop will cross the pane's plane, so the
+  hole has their shape. Two that lie together are merged until the message holds them.
+- **`BodyMass`**: behind the part that hits stands the rest of the body, each part by how much of the blow's speed it has.
+- **People** break glass only when they come towards it at `rtx_glass_player_break_speed` or faster, with their middle over
+  glass that is still there and within reach of the pane; hulls stay axis aligned.
 
-Every damage cause normalized to a pane-local impact.
+- **What is left in a frame** (ADR 0567): `Touching` answers what a moving hull meets within two ticks, with 6 kg, or with all of a
+  person from the break speed on, and whether something gives way; `FromTouch` adds up what somebody leans with (100,000 at
+  most). A club, a fist or the gravity gun reaches the nearest shard within 14 units of its point, a bullet within 2 (`Onto`).
+  Damage without a place falls where the attacker looks. The gravity gun's one point of damage counts 200,000, over 7 units.
+  Buckshot brings each pellet that met the pane (`r.grains`).
 
-Server-only include after Geometry/Config. FromDamage, FromCollision, FromBody and Fallback take records and engine objects. Normalize returns point/direction/energy/kind/seed plus attacker/inflictor and advances only the record seed. The real HitObject PhysObj supplies collision mass. No physics, network or file mutations occur here.
-
-This is a runtime Lua module, not a process: it has no exit code. Engine/load errors propagate to the caller. See the glass README for the full setting and frame contract.
+Points outside a pane are moved to its edge. Changes nothing but the record's seed.

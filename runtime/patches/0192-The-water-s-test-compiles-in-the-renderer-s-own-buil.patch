@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:31:12 -0700
+Subject: [PATCH] The water's test compiles in the renderer's own build, too
+
+A lambda in it used a constant that it had not taken in, which only a newer language level allows.
+---
+ tests/rtx/unit/test_water_surface.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/rtx/unit/test_water_surface.cpp b/tests/rtx/unit/test_water_surface.cpp
+index daa2d3ffb..9a143ff9c 100644
+--- a/tests/rtx/unit/test_water_surface.cpp
++++ b/tests/rtx/unit/test_water_surface.cpp
+@@ -94,7 +94,7 @@ int main() {
+   refuses([](auto&, auto& t, auto&) { t[0].mask = 2; }, RTXWATER_E_ARGUMENT, "a mask that is not there");
+   refuses([](auto&, auto& t, auto&) { t[0].gx = 2048; }, RTXWATER_E_ARGUMENT, "a tile beyond every map");
+   refuses([](auto&, auto& t, auto&) { t[0].gy = std::numeric_limits<int32_t>::min(); }, RTXWATER_E_ARGUMENT, "a tile at the lowest number");
+-  refuses([](auto&, auto&, auto& p) { p[1] = nan; }, RTXWATER_E_ARGUMENT, "a plane that is not a number");
++  refuses([=](auto&, auto&, auto& p) { p[1] = nan; }, RTXWATER_E_ARGUMENT, "a plane that is not a number");
+   refuses([](auto&, auto&, auto& p) { p[1] = 1e9f; }, RTXWATER_E_ARGUMENT, "a plane beyond every map");
+   check(refusedCalls() == refusedBefore + 13, "refused calls are counted");
+   check(getSurface() && getSurface()->tiles.size() == 3, "a refused call changes nothing");
+-- 
+2.56.0.windows.1
+

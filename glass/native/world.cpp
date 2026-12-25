@@ -15,6 +15,8 @@
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <atomic>
 #include <array>
@@ -30,6 +32,9 @@
 namespace nl::glass {
 namespace {
 constexpr float kRadians=3.14159265358979323846f/180;
+// A mirror follows its Source body from a millimetre or half a degree on. A body at rest trembles by less, and every
+// follow-up wakes the glass it lies on.
+constexpr float kStillness=.001f,kSteadiness=.9999905f;
 void need(bool c,const char* message) { if(!c)throw Error(message); }
 JPH::Vec3 jvec(V3 v,float scale=kMetres) { return {v.x*scale,v.y*scale,v.z*scale}; }
 V3 vec(JPH::Vec3Arg v,float scale=1/kMetres) { return {v.GetX()*scale,v.GetY()*scale,v.GetZ()*scale}; }
@@ -88,6 +93,19 @@ JPH::RefConst<JPH::Shape> hull_shape(const Hull& hull,bool glass) {
   settings.mHullTolerance=.00005f;settings.mDensity=2500; // ordinary soda-lime glass, kg/m^3
   const auto result=settings.Create();return result.HasError()?nullptr:result.Get();
 }
+// The planes of each convex part of a mirror, in its own frame and Source units. One part alone is no compound.
+std::vector<std::vector<Plane>> sides(const JPH::Shape* shape) {
+  std::vector<std::vector<Plane>> out;
+  auto take=[&](const JPH::Shape* part,JPH::Vec3Arg middle) {
+    if(part->GetSubType()!=JPH::EShapeSubType::ConvexHull)return;
+    auto& planes=out.emplace_back();
+    for(const auto& p:static_cast<const JPH::ConvexHullShape*>(part)->GetPlanes())
+      planes.push_back({vec(p.GetNormal(),1),(p.GetNormal().Dot(middle)-p.GetConstant())/kMetres});
+  };
+  if(shape->GetSubType()!=JPH::EShapeSubType::StaticCompound)take(shape,shape->GetCenterOfMass());
+  else for(const auto& sub:static_cast<const JPH::StaticCompoundShape*>(shape)->GetSubShapes())take(sub.mShape,shape->GetCenterOfMass()+sub.GetPositionCOM());
+  return out;
+}
 class Scratch final:public JPH::TempAllocator {
 public:
   explicit Scratch(unsigned bytes):allocator(bytes),reserved(bytes) {}
@@ -101,6 +119,7 @@ public:
 }
 struct World::Impl {
   static constexpr unsigned no_queue=std::numeric_limits<unsigned>::max();
+  struct Front; // world_sheet.inl
   struct Piece {
     std::uint32_t id=0;
     JPH::BodyID body;
@@ -118,12 +137,17 @@ struct World::Impl {
     std::atomic<unsigned> sound_tick{0};
     std::bitset<kMaxSceneBodies> overlaps;
     bool wet=false;
+    Front* front=nullptr;unsigned plate=0; // a plate of a sheet of tempered glass
+    std::atomic<bool> burst{false}; // it has met something hard
+    std::atomic<bool> touched{false}; // it leans on something: it holds a moment longer, buckles, and is dice then
   };
   struct Mirror {
     std::uint32_t key=0;JPH::BodyID body;
-    V3 half;float mass=85,remaining=0;
+    V3 half;float mass=85,remaining=0;unsigned kind=Objects;
     JPH::RVec3 target=JPH::RVec3::sZero();JPH::Quat rotation=JPH::Quat::sIdentity();
     bool custom=false,seen=false;
+    std::uint32_t thing=0,looks=0;V3 pace,turning; // what grains may lie on, and how it goes, without the unrest of single frames
+    std::vector<std::vector<Plane>> sides; // of each of its convex parts, for the grains
   };
   struct SweepBudget { unsigned casts=0,count=0;std::array<JPH::uint32,64> kicked; };
   struct Contacts final:JPH::ContactListener {
@@ -148,6 +172,10 @@ struct World::Impl {
       if(slot>=world.pieces.size())return;
       const auto point=m.GetWorldSpaceContactPointOn1(0);
       const float speed=std::max(0.0f,(a.GetPointVelocity(point)-b.GetPointVelocity(point)).Dot(m.mWorldSpaceNormal))/kMetres;
+      if(world.pieces[slot].front && (la==0 || la==3 || lb==0 || lb==3)) { // heard as one with the rest of its sheet
+        (speed>170?world.pieces[slot].burst:world.pieces[slot].touched).store(true,std::memory_order_relaxed);
+        return;
+      }
       // Only one side emits a piece-piece impact. Tiny resting contacts never reach the buffer.
       if((la==0 || la==3 || lb==0 || lb==3) || a.GetUserData()<b.GetUserData())
         world.sound(slot,vec(point),speed,1);
@@ -155,7 +183,8 @@ struct World::Impl {
       if((la!=0 && la!=3) && (lb!=0 && lb!=3))return;
       if(!world.interaction || !world.pieces[slot].splittable)return;
       const bool source=obstacle.GetObjectLayer()==3;
-      if(speed<(source?160.0f:220.0f))return;
+      // Somebody's sole cracks a shard it comes down on, by weight and pace (the threshold below); what only pushes it does not.
+      if(speed<(!source?220.0f:world.mirrors[obstacle.GetUserData()-1].kind==Feet?50.0f:160.0f))return;
       const auto& p=world.pieces[slot];
       const float mass=source?std::min(world.mirrors[obstacle.GetUserData()-1].mass,p.mass*8):p.mass;
       world.damage(slot,.5f*mass*speed*speed,source?SourceBody:Fall,vec(point));
@@ -189,6 +218,15 @@ struct World::Impl {
   bool interaction=false;
   std::vector<unsigned> free;
   std::unordered_map<std::uint32_t,unsigned> ids;
+  Grains grains;GrainView view;bool grains_on=false,grains_drawn=false;
+  struct Joint { JPH::Ref<JPH::HingeConstraint> hinge;std::uint32_t a,b;float left,force;V3 from,to; };
+  std::vector<Joint> joints;
+  std::vector<SheetInfo> coming;              // struck since the last step
+  std::vector<std::unique_ptr<Front>> fronts; // sheets on their way down
+  std::vector<PlateShown> shown;              // what the last steps changed of them
+  std::uint64_t next_plate=1;
+  std::vector<Solid> solids;
+  double grain_ms=0;
   std::vector<JPH::BodyID> statics;
   std::unordered_map<std::string,JPH::RefConst<JPH::Shape>> models;
   std::vector<Pose> output;
@@ -226,8 +264,8 @@ struct World::Impl {
   void destroy(JPH::BodyID body) {
     auto& bi=physics->GetBodyInterfaceNoLock();bi.RemoveBody(body);bi.DestroyBody(body);
   }
-  void queue(unsigned slot) {
-    auto& p=pieces[slot];if(p.queued!=no_queue)return;
+  void queue(unsigned slot) { // nobody is told of a plate of a sheet, whatever struck it
+    auto& p=pieces[slot];if(p.front || p.queued!=no_queue)return;
     p.queued=static_cast<unsigned>(pose_slots.size());pose_slots.push_back(slot);
   }
   void unqueue(unsigned slot) {
@@ -236,14 +274,101 @@ struct World::Impl {
     pose_slots.pop_back();p.queued=no_queue;
   }
   void clear_pieces() {
-    for(auto& p:pieces)if(p.id) { destroy(p.body);p.id=0;p.queued=no_queue;p.damage_queued=false;p.damage=0;p.kinds=0; }
+    while(!joints.empty())unhinge(joints.size()-1);
+    for(auto& p:pieces)if(p.id) { destroy(p.body);p.id=0;p.queued=no_queue;p.damage_queued=false;p.damage=0;p.kinds=0;p.front=nullptr; }
     ids.clear();free.clear();for(unsigned i=static_cast<unsigned>(pieces.size());i>0;--i)free.push_back(i-1);
     accumulator=0;output.clear();pose_slots.clear();damage_count=0;sound_count=0;
+    fronts.clear();coming.clear();shown.clear();grains.clear();view.hide();
     clear_scene();
   }
-  void clear_scene() { for(auto& m:mirrors)if(m.key) { destroy(m.body);m=Mirror{}; }for(auto& p:pieces)p.overlaps.reset(); }
+  void unhinge(std::size_t i) { physics->RemoveConstraint(joints[i].hinge);joints[i]=std::move(joints.back());joints.pop_back(); }
+  void unhinge(std::uint32_t id) { for(std::size_t i=joints.size();i-->0;)if(joints[i].a==id || joints[i].b==id)unhinge(i); }
+  static float share(std::uint64_t key,unsigned salt) { // 0 to 1, the same for one plate whenever it is asked
+    auto h=static_cast<std::uint32_t>(key)*2654435761u+salt*2246822519u;h^=h>>15;h*=3266489917u;h^=h>>13;h*=668265263u;h^=h>>16;
+    return static_cast<float>(h&0xffffff)/16777216;
+  }
+#include "world_sheet.inl"
+  void drop(unsigned slot) {
+    auto& p=pieces[slot];unhinge(p.id);destroy(p.body);ids.erase(p.id);unqueue(slot);p.id=0;p.damage_queued=false;p.damage=0;p.kinds=0;p.front=nullptr;free.push_back(slot);
+  }
+  Hull outline(const Piece& p) const { // counterclockwise, in its own plane
+    const auto* shape=static_cast<const JPH::ConvexHullShape*>(physics->GetBodyLockInterfaceNoLock().TryGetBody(p.body)->GetShape());
+    Hull points;points.reserve(shape->GetNumPoints());
+    for(unsigned i=0;i<shape->GetNumPoints();++i)points.push_back(vec(shape->GetPoint(i)+shape->GetCenterOfMass()));
+    return outline_xy(points);
+  }
+  struct Around final:Surroundings {
+    Impl& w;explicit Around(Impl& world):w(world) {}
+    struct Map final:JPH::ObjectLayerFilter { bool ShouldCollide(JPH::ObjectLayer l) const override { return l==0; } } map;
+    bool cast(V3 from,V3 way,JPH::RayCastResult& hit,bool solid=false) {
+      JPH::RayCastSettings settings;settings.mTreatConvexAsSolid=solid; // a grain that begins inside a wall leaves it
+      JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> closest;
+      w.physics->GetNarrowPhaseQueryNoLock().CastRay(JPH::RRayCast(jvec(from),jvec(way)),settings,closest,{},map);
+      if(!closest.HadHit())return false;
+      hit=closest.mHit;return true;
+    }
+    V3 normal(const JPH::RayCastResult& hit,V3 at) {
+      return vec(w.physics->GetBodyLockInterfaceNoLock().TryGetBody(hit.mBodyID)->GetWorldSpaceSurfaceNormal(hit.mSubShapeID2,jvec(at)),1);
+    }
+    bool floor(V3 from,float depth,Floor& out) override {
+      JPH::RayCastResult hit;if(!cast(from,{0,0,-depth},hit,true))return false;
+      if(hit.mFraction<=0) { out={from.z,{0,0,1},true};return true; }
+      out.z=from.z-depth*hit.mFraction;out.normal=normal(hit,{from.x,from.y,out.z});if(out.normal.z<0)out.normal=out.normal*-1;return true;
+    }
+    Wall wall(V3 from,V3 way) override {
+      JPH::RayCastResult hit;if(!cast(from,way,hit))return {};
+      V3 n=normal(hit,from+way*hit.mFraction);if(n.dot(way)>0)n=n*-1;return {hit.mFraction,n};
+    }
+    bool seen(const Solid& s,V3 from,float depth,Floor& out) override {
+      const auto met=side(s,from,{0,0,-depth});if(met.share>=1)return false;
+      out.z=from.z-depth*met.share;out.normal=met.normal;return true;
+    }
+    Wall side(const Solid& s,V3 from,V3 way) override {
+      const auto it=w.looks.find(s.looks);if(it==w.looks.end() || !it->second.shape)return {};
+      const Turn back=s.turn.conjugated();const JPH::RayCast ray{jvec(back(from-s.position)),jvec(back(way))};
+      JPH::RayCastResult hit;if(!it->second.shape->CastRay(ray,JPH::SubShapeIDCreator(),hit))return {};
+      V3 n=s.turn(vec(it->second.shape->GetSurfaceNormal(hit.mSubShapeID2,ray.GetPointOnRay(hit.mFraction)),1));if(n.dot(way)>0)n=n*-1;return {hit.mFraction,n};
+    }
+    bool water(V3 at) override { return !w.water_tree.empty() && w.water_at(0,at,0)!=nullptr; }
+  };
+  struct Look { std::vector<V3> corners;JPH::RefConst<JPH::Shape> shape; }; // of a model: built on the thread that asks for it
+  std::unordered_map<std::uint32_t,Look> looks;
+  void build_looks() {
+    for(auto& [id,l]:looks)if(!l.corners.empty()) {
+      JPH::TriangleList list;list.reserve(l.corners.size()/3);
+      for(std::size_t i=0;i+2<l.corners.size();i+=3) {
+        const V3 a=l.corners[i],b=l.corners[i+1],c=l.corners[i+2];if((b-a).cross(c-a).length()<1e-4f)continue;
+        list.push_back(JPH::Triangle(JPH::Float3(a.x*kMetres,a.y*kMetres,a.z*kMetres),JPH::Float3(b.x*kMetres,b.y*kMetres,b.z*kMetres),JPH::Float3(c.x*kMetres,c.y*kMetres,c.z*kMetres)));
+      }
+      l.corners={};if(list.empty())continue;
+      const auto made=JPH::MeshShapeSettings(list).Create();if(!made.HasError())l.shape=made.Get();
+    }
+  }
+  void step_grains(float dt,float passed) { // passed: the whole time, of which only the last bit is worked out
+    if(!grains_on)return;
+    const auto start=std::chrono::steady_clock::now();
+    solids.clear();build_looks();
+    if(interaction)for(const auto& m:mirrors)if(m.key && (grains.awake() || grains.lying())) {
+      const auto* b=physics->GetBodyLockInterfaceNoLock().TryGetBody(m.body);
+      // What bears some is where it was last told to be, not on its way there: they would be drawn beside it.
+      const auto at=m.thing?m.target:b->GetPosition();const auto q=m.thing?m.rotation:b->GetRotation();
+      const auto bounds=m.thing?b->GetShape()->GetWorldSpaceBounds(JPH::RMat44::sRotationTranslation(q,at).PreTranslated(b->GetShape()->GetCenterOfMass()),JPH::Vec3::sReplicate(1)):b->GetWorldSpaceBounds();
+      const V3 lo=vec(bounds.mMin),hi=vec(bounds.mMax);
+      if(!grains.awake() && !grains.near(lo-V3{1,1,2},hi+V3{1,1,1}))continue;
+      for(const auto& part:m.sides)solids.push_back({m.key,vec(at),m.thing?m.pace:vec(b->GetLinearVelocity()),m.thing?m.turning:vec(b->GetAngularVelocity(),1),
+        {q.GetX(),q.GetY(),q.GetZ(),q.GetW()},part,lo,hi,m.mass,m.kind==Feet,m.thing,m.custom?1u:0u,m.thing && looks.contains(m.looks) && looks.at(m.looks).shape?m.looks:0});
+    }
+    // Nothing stirs: a step every few seconds, by which they grow old, also beside furniture that only stands there.
+    if(!grains.busy() && grains.lying() && (solids.empty() || passed>.25f))grains.rest(passed);
+    if(grains.busy() || !solids.empty()) {
+      Around around(*this);grains.set_gravity(gravity);grains.step(dt,around,solids);
+      if(grains_drawn)view.show(grains);
+    }
+    grain_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+  }
+  void clear_scene() { grains.lose_all();for(auto& m:mirrors)if(m.key) { destroy(m.body);m=Mirror{}; }for(auto& p:pieces)p.overlaps.reset(); }
   void clear_all() {
-    clear_pieces();for(auto id:statics)destroy(id);statics.clear();models.clear();water.clear();water_tree.clear();model_points=0;loaded=ready=false;
+    clear_pieces();looks.clear();for(auto id:statics)destroy(id);statics.clear();models.clear();water.clear();water_tree.clear();model_points=0;loaded=ready=false;
   }
   void add_static(JPH::RefConst<JPH::Shape> shape,V3 p={},V3 a={}) {
     need(statics.size()<kMaxStaticBodies,"static-world body limit");
@@ -265,7 +390,8 @@ struct World::Impl {
     else ++sound_dropped;
   }
   void damage(unsigned slot,float energy,unsigned kind,V3 hit) {
-    auto& p=pieces[slot];if(!interaction || !p.splittable || energy<p.threshold)return;
+    auto& p=pieces[slot];if(p.front) { if(energy>0)p.burst.store(true,std::memory_order_relaxed);return; }
+    if(!interaction || !p.splittable || energy<p.threshold)return;
     auto previous=p.damage.load(std::memory_order_relaxed);
     while(previous<energy && !p.damage.compare_exchange_weak(previous,energy,std::memory_order_relaxed)) {}
     if(previous<energy) { p.hit_x=hit.x;p.hit_y=hit.y;p.hit_z=hit.z; }
@@ -428,7 +554,7 @@ struct World::Impl {
     try { ids.emplace(token,index); }catch(...) { destroy(id);throw; }
     free.pop_back();auto& p=pieces[index];p.id=token;p.body=id;p.previous=p.current=jvec(position);p.grouped=false;
     p.before=p.after=rotation(a);p.asleep=false;p.dirty=true;p.damage=0;p.kinds=0;p.damage_queued=false;
-    p.hit_x=position.x;p.hit_y=position.y;p.hit_z=position.z;p.sound_tick=simulation_tick-8;p.overlaps.reset();p.wet=false;
+    p.hit_x=position.x;p.hit_y=position.y;p.hit_z=position.z;p.sound_tick=simulation_tick-8;p.overlaps.reset();p.wet=false;p.front=nullptr;p.burst=p.touched=false;
     const auto size=shape->GetLocalBounds().GetSize()/kMetres;
     p.thickness=size.GetZ();p.mass=shape->GetMassProperties().mMass;
     const float area=shape->GetVolume()/(kMetres*kMetres*kMetres*p.thickness);
@@ -560,6 +686,19 @@ std::uint32_t World::spawn(const Hull& hull,V3 position,V3 a,V3 velocity,V3 spin
   need(shape!=nullptr,"Jolt refused piece hull");
   return w.create(shape,position,a,velocity,spin,minimum_size);
 }
+bool World::sheet(SheetInfo info) {
+  auto& w=idle();need(w.ready,"world is not ready");
+  need(info.origin.valid() && info.angles.valid(36000) && info.outline.size()>=3 && info.outline.size()<=64,"invalid sheet");
+  for(const auto p:info.outline)need(std::isfinite(p.x) && std::isfinite(p.y) && std::abs(p.x)<=2048 && std::abs(p.y)<=2048,"invalid outline of a sheet");
+  const auto& b=info.blow;
+  need(std::isfinite(b.at.x) && std::isfinite(b.at.y) && b.push.valid(2) && std::isfinite(b.speed) && b.speed>=0 && b.speed<=100000 && b.count<=b.parts.size() &&
+    std::isfinite(info.thickness) && info.thickness>=.05f && info.thickness<=16 && std::isfinite(info.drawn) && info.drawn>=.02f && info.drawn<=8 && info.dice<=20000,"invalid blow to a sheet");
+  for(unsigned i=0;i<b.count;++i)for(const float v:b.parts[i])need(std::isfinite(v) && std::abs(v)<=4096,"invalid part of a blow");
+  if(!w.grains_on || w.fronts.size()+w.coming.size()>=kMaxSheets)return false;
+  w.coming.push_back(std::move(info));return true;
+}
+unsigned World::plates() const { const auto& w=idle();unsigned n=0;for(const auto& f:w.fronts)n+=f->alive;return n; }
+std::vector<PlateShown> World::take_plates() { std::vector<PlateShown> out;out.swap(idle().shown);return out; }
 std::uint32_t World::spawn_group(const std::vector<Hull>& hulls,V3 position,V3 a,V3 velocity,V3 spin) {
   auto& w=idle();need(w.ready,"world is not ready");
   need(hulls.size()>=2 && hulls.size()<=8,"group hull count limit");
@@ -583,7 +722,7 @@ std::uint32_t World::spawn_group(const std::vector<Hull>& hulls,V3 position,V3 a
 }
 bool World::remove(std::uint32_t id) {
   auto& w=idle();auto* p=w.find(id);if(!p)return false;
-  const auto index=w.ids.at(id);w.unqueue(index);w.destroy(p->body);p->id=0;p->damage_queued=false;p->damage=0;p->kinds=0;
+  const auto index=w.ids.at(id);w.unhinge(id);w.unqueue(index);w.destroy(p->body);p->id=0;p->damage_queued=false;p->damage=0;p->kinds=0;
   w.ids.erase(id);w.free.push_back(index);return true;
 }
 void World::clear() {
@@ -593,7 +732,7 @@ void World::clear() {
 void World::impulse(V3 origin,float radius,float speed) {
   need(origin.valid() && std::isfinite(radius) && radius>0 && radius<=131072 &&
     std::isfinite(speed) && speed>=0 && speed<=100000,"invalid impulse");
-  auto& w=idle();auto& bi=w.physics->GetBodyInterfaceNoLock();
+  auto& w=idle();auto& bi=w.physics->GetBodyInterfaceNoLock();w.grains.blast(origin,radius,speed);
   for(auto& p:w.pieces)if(p.id) {
     const auto delta=vec(bi.GetPosition(p.body))-origin;const auto distance=delta.length();
     if(distance>=radius)continue;
@@ -627,7 +766,7 @@ void World::set_interaction(bool enabled) {
   if(!enabled) { w.clear_scene();(void)take_damage(); }
 }
 void World::set_collision_flags(unsigned flags) {
-  need(flags<=15,"invalid collision flags");auto& w=idle();
+  need(flags<=31,"invalid collision flags");auto& w=idle();
   if(w.collision_flags!=flags) { w.collision_flags=flags;w.clear_scene(); }
 }
 unsigned World::sync_bodies(const std::vector<SceneBody>& bodies,double sample_dt) {
@@ -636,12 +775,12 @@ unsigned World::sync_bodies(const std::vector<SceneBody>& bodies,double sample_d
   unsigned cooks=0;
   for(std::size_t i=0;i<bodies.size();++i) {
     const auto& s=bodies[i];
-    need(s.kind==Objects || s.kind==Ragdolls || s.kind==Players || s.kind==NPCs,"invalid scene kind");
+    need(s.kind==Objects || s.kind==Ragdolls || s.kind==Players || s.kind==NPCs || s.kind==Feet,"invalid scene kind");
     need(s.key && s.position.valid() && s.angles.valid(36000) && s.velocity.valid(100000) && s.half.valid(1024) &&
       s.half.x>=.05f && s.half.y>=.05f && s.half.z>=.05f && std::isfinite(s.mass) && s.mass>=.01f && s.mass<=50000,"invalid scene body");
     for(std::size_t j=0;j<i;++j)need(bodies[j].key!=s.key,"duplicate scene key");
     if(!s.convexes.empty()) {
-      need(++cooks<=2 && s.convexes.size()<=8,"scene cooking budget exceeded");
+      need(++cooks<=2 && s.convexes.size()<=16,"scene cooking budget exceeded");
       std::size_t points=0;for(const auto& h:s.convexes) {
         need(valid_hull(h),"invalid scene convex");points+=h.size();
         for(auto p:h)need(p.valid(1024),"scene hull exceeds local bounds");
@@ -668,9 +807,12 @@ unsigned World::sync_bodies(const std::vector<SceneBody>& bodies,double sample_d
       JPH::StaticCompoundShapeSettings settings;
       for(const auto& h:s.convexes) { const auto sub=hull_shape(h,false);if(sub)settings.AddShape(JPH::Vec3::sZero(),JPH::Quat::sIdentity(),sub); }
       if(!settings.mSubShapes.empty()) { const auto result=settings.Create();if(!result.HasError())shape=result.Get(); }
-      if(shape) { m.custom=true;++w.scene_cooks; }
+      if(shape) { m.custom=true;++w.scene_cooks;m.sides=sides(shape); }
     }
-    if(!shape && (fresh || box_changed))shape=new JPH::BoxShape(jvec(s.half),.0005f);
+    if(!shape && (fresh || box_changed)) {
+      shape=new JPH::BoxShape(jvec(s.half),.0005f);
+      m.sides={{{{1,0,0},s.half.x},{{-1,0,0},s.half.x},{{0,1,0},s.half.y},{{0,-1,0},s.half.y},{{0,0,1},s.half.z},{{0,0,-1},s.half.z}}};
+    }
     const auto target=jvec(s.position);const auto q=rotation(s.angles);
     if(fresh) {
       // One sample of incoming motion lets a newly discovered fast body actually sweep into glass.
@@ -680,13 +822,22 @@ unsigned World::sync_bodies(const std::vector<SceneBody>& bodies,double sample_d
       settings.mFriction=.65f;settings.mRestitution=.025f;
       m.body=bi.CreateAndAddBody(settings,JPH::EActivation::Activate);need(!m.body.IsInvalid(),"scene body allocation failed");m.key=s.key;
     } else if(shape)bi.SetShape(m.body,shape,false,JPH::EActivation::Activate);
-    m.half=s.half;m.mass=s.mass;m.target=target;m.rotation=q;m.seen=true;
+    if(fresh || !s.thing || s.thing!=m.thing || shape)m.pace=m.turning=V3{};
+    else {
+      const float passed=static_cast<float>(sample_dt),part=std::min(1.0f,passed*20);
+      const V3 way=vec(target-m.target)*(1/passed);auto turned=(q*m.rotation.Conjugated()).EnsureWPositive();JPH::Vec3 axis;float angle=0;turned.GetAxisAngle(axis,angle);
+      const V3 spin=vec(axis,1)*(angle/passed);
+      m.pace=way.length()<2000?m.pace+(way-m.pace)*part:V3{};m.turning=spin.length()<40?m.turning+(spin-m.turning)*part:V3{};
+      if(way.length()<.5f && m.pace.length()<4)m.pace=V3{};
+      if(spin.length()<.01f && m.turning.length()<.05f)m.turning=V3{};
+    }
+    m.thing=s.thing;m.looks=s.looks;m.half=s.half;m.mass=s.mass;m.kind=s.kind;m.target=target;m.rotation=q;m.seen=true;
     const auto delta=target-bi.GetPosition(m.body);
     if(delta.Length()>128*kMetres) { // Teleports are pose corrections, never a giant impact.
       bi.SetPositionAndRotation(m.body,target,q,JPH::EActivation::DontActivate);
       bi.SetLinearAndAngularVelocity(m.body,JPH::Vec3::sZero(),JPH::Vec3::sZero());m.remaining=0;
       w.mark_overlap(static_cast<unsigned>(it-w.mirrors.begin()),true);
-    } else if(fresh || delta.LengthSq()>1e-10f || std::abs(bi.GetRotation(m.body).Dot(q))<.999999f) {
+    } else if(fresh || delta.LengthSq()>kStillness*kStillness || std::abs(bi.GetRotation(m.body).Dot(q))<kSteadiness) {
       m.remaining=static_cast<float>(std::clamp(sample_dt,1.0/60,4.0/60));++w.scene_moves;
       w.sweep_mirror(m,delta,m.remaining,sweep_budget);
     }
@@ -705,25 +856,29 @@ std::vector<Region> World::regions(V3 focus) const {
   const auto& w=idle();std::vector<Region> out;out.reserve(kMaxRegions);
   std::array<std::array<int,3>,kMaxRegions> cells{};
   std::array<float,kMaxRegions> scores{};
-  for(const auto& p:w.pieces)if(p.id) {
-    const auto* b=w.physics->GetBodyLockInterfaceNoLock().TryGetBody(p.body);
-    const auto c=vec(b->GetPosition());const std::array<int,3> key{int(std::floor(c.x/512)),int(std::floor(c.y/512)),int(std::floor(c.z/512))};
+  auto take=[&](V3 c,V3 low,V3 high) {
+    const std::array<int,3> key{int(std::floor(c.x/512)),int(std::floor(c.y/512)),int(std::floor(c.z/512))};
     std::size_t index=0;while(index<out.size() && cells[index]!=key)++index;
     const V3 delta{(key[0]+.5f)*512-focus.x,(key[1]+.5f)*512-focus.y,(key[2]+.5f)*512-focus.z};
     const auto score=delta.dot(delta);bool replace=false;
     if(index==kMaxRegions) {
       const auto furthest=std::max_element(scores.begin(),scores.end());
-      if(score>=*furthest)continue;
+      if(score>=*furthest)return;
       index=static_cast<std::size_t>(furthest-scores.begin());replace=true;
     }
-    const auto bounds=b->GetWorldSpaceBounds();const auto lo=vec(bounds.mMin)-V3{96,96,96},hi=vec(bounds.mMax)+V3{96,96,96};
+    const auto lo=low-V3{96,96,96},hi=high+V3{96,96,96};
     if(replace) { cells[index]=key;scores[index]=score;out[index]={lo,hi}; }
     else if(index==out.size()) { cells[index]=key;scores[index]=score;out.push_back({lo,hi}); }
     else {
       auto& r=out[index];r.minimum={std::min(r.minimum.x,lo.x),std::min(r.minimum.y,lo.y),std::min(r.minimum.z,lo.z)};
       r.maximum={std::max(r.maximum.x,hi.x),std::max(r.maximum.y,hi.y),std::max(r.maximum.z,hi.z)};
     }
+  };
+  for(const auto& p:w.pieces)if(p.id) {
+    const auto* b=w.physics->GetBodyLockInterfaceNoLock().TryGetBody(p.body);const auto bounds=b->GetWorldSpaceBounds();
+    take(vec(b->GetPosition()),vec(bounds.mMin),vec(bounds.mMax));
   }
+  w.grains.each([&](V3 lo,V3 hi) { take((lo+hi)*.5f,lo,hi); });
   std::sort(out.begin(),out.end(),[focus](const Region& a,const Region& b) {
     const auto da=(a.minimum+a.maximum)*.5f-focus,db=(b.minimum+b.maximum)*.5f-focus;
     return da.dot(da)<db.dot(db);
@@ -756,7 +911,9 @@ std::uint32_t World::ray(V3 from,V3 to,float energy,float speed) {
   auto& w=idle();if(!w.interaction || (to-from).length()<.001f)return 0;
   class Pieces final:public JPH::ObjectLayerFilter { bool ShouldCollide(JPH::ObjectLayer l) const override { return l==1 || l==2; } } filter;
   JPH::RayCastResult hit;
-  if(!w.physics->GetNarrowPhaseQueryNoLock().CastRay(JPH::RRayCast(jvec(from),jvec(to-from)),hit,{},filter))return 0;
+  const bool met=w.physics->GetNarrowPhaseQueryNoLock().CastRay(JPH::RRayCast(jvec(from),jvec(to-from)),hit,{},filter);
+  w.grains.strike(from,met?from+(to-from)*hit.mFraction:to,4.5f,120+speed*.8f);
+  if(!met)return 0;
   const auto* body=w.physics->GetBodyLockInterfaceNoLock().TryGetBody(hit.mBodyID);
   const auto slot=static_cast<unsigned>(body->GetUserData()-1);auto& p=w.pieces[slot];
   auto& bi=w.physics->GetBodyInterfaceNoLock();const auto kick=jvec((to-from)*(speed/(to-from).length()));
@@ -790,6 +947,7 @@ unsigned World::melee(V3 from,V3 to,float energy,float speed,float radius) {
     bi.ActivateBody(id);bi.SetLinearVelocity(id,bi.GetLinearVelocity(id)+kick);p.asleep=false;p.dirty=true;w.queue(slot);
     w.damage(slot,energy,Melee,vec(body->GetPosition()));
   }
+  w.grains.strike(from,to,radius*1.2f,std::min(700.0f,speed));
   w.melee_hits+=collector.count;if(collector.limited)++w.melee_limited;
   return collector.count;
 }
@@ -861,7 +1019,7 @@ void World::step_impl(double dt) {
     // Always permit one fixed update; additional catch-up steps must fit a measured 4 ms budget
     // (C++ tests pin it, so their results never depend on how fast the machine steps).
     if(w.substeps && elapsed+w.last_fixed_ms>=w.catch_up_ms)break;
-    ++w.simulation_tick;w.prune_overlaps();w.buoyancy(static_cast<float>(fixed));
+    ++w.simulation_tick;w.prune_overlaps();w.buoyancy(static_cast<float>(fixed));w.hang(static_cast<float>(fixed));
     if(w.interaction) {
       auto& bi=w.physics->GetBodyInterfaceNoLock();
       for(auto& m:w.mirrors)if(m.key) {
@@ -902,7 +1060,7 @@ void World::step_impl(double dt) {
         const auto* b=body(id);if(b->GetObjectLayer()==3)return;
         const auto slot=static_cast<unsigned>(b->GetUserData()-1);auto& p=w.pieces[slot];
         if(p.seen==w.epoch)return;
-        p.seen=w.epoch;p.current=b->GetPosition();p.after=b->GetRotation();p.asleep=!b->IsActive();p.dirty=true;w.queue(slot);
+        p.seen=w.epoch;p.current=b->GetPosition();p.after=b->GetRotation();p.asleep=!b->IsActive();p.dirty=true;if(!p.front)w.queue(slot);
       };
       // The old active set includes bodies that just fell asleep. The new one includes pile wakes.
       for(auto id:w.active_before)capture(id);
@@ -919,7 +1077,35 @@ void World::step_impl(double dt) {
     w.accumulator=std::max(0.0,w.accumulator-discard);w.dropped+=discard;w.skip_mirrors(static_cast<float>(discard));
   }
   w.step_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+  if(w.grains_on) { w.show_plates();w.step_grains(static_cast<float>(std::min(dt,.05)),static_cast<float>(dt)); }
 }
+bool World::grains_open(const std::wstring& pictures,std::string& why) {
+  auto& w=idle();if(!w.view.open(pictures,why))return false;
+  w.grains_on=w.grains_drawn=true;return true;
+}
+void World::grains_offline() { idle().grains_on=true; }
+std::vector<V3> World::grain_places(bool moving) const { return idle().grains.places(moving); }
+void World::grains_shown(std::vector<Grains::Square>& squares,GrainMesh& moving) { idle().grains.draw(squares,moving); }
+void World::grains_add(std::span<const Grain> grains) { auto& w=idle();if(w.grains_on)for(const auto& g:grains)w.grains.add(g); }
+void World::grains_view(V3 eye,float life,unsigned most,float give) {
+  need(eye.valid() && std::isfinite(life) && life>=0 && life<=86400 && std::isfinite(give) && give>=0 && give<=4,"invalid view of the grains");
+  auto& w=idle();w.grains.look_from(eye);w.grains.set_life(life);w.grains.set_most(most);w.grains.set_give(give);
+}
+void World::shed(std::uint32_t id,unsigned count,float apart) {
+  auto& w=idle();need(count<=256 && std::isfinite(apart) && apart>=0 && apart<=2000,"too many splinters");
+  const auto* p=w.find(id);if(!p || !w.grains_on || p->grouped)return;
+  const auto* b=w.physics->GetBodyLockInterfaceNoLock().TryGetBody(p->body);const auto q=b->GetRotation();
+  w.grains.shed(w.outline(*p),vec(b->GetPosition()),{q.GetX(),q.GetY(),q.GetZ(),q.GetW()},vec(b->GetLinearVelocity()),vec(b->GetAngularVelocity(),1),count,apart);
+}
+bool World::add_looks(std::uint32_t id,std::vector<V3> corners) {
+  auto& w=idle();need(id && corners.size()>=3 && corners.size()%3==0 && corners.size()<=kMostLooks*3,"invalid looks of a model");
+  for(const auto p:corners)need(p.valid(4096),"looks of a model beyond their bounds");
+  if(w.looks.size()>=256 || w.looks.contains(id))return false;
+  w.looks[id].corners=std::move(corners);return true;
+}
+void World::grains_lost(std::span<const std::uint32_t> things) { auto& w=idle();for(const auto t:things)w.grains.lost(t); }
+std::vector<GrainEvent> World::take_grain_events() { return idle().grains.take_events(); }
+bool World::grains_busy() const { const auto& w=idle();return w.grains.busy() || !w.fronts.empty() || !w.coming.empty(); }
 std::span<const Pose> World::poses() {
   auto& w=idle();w.output.clear();const auto alpha=static_cast<float>(w.accumulator*60);
   w.pose_visits=static_cast<unsigned>(w.pose_slots.size());
@@ -953,6 +1139,9 @@ Stats World::stats() const {
   s.refused_brushes=w.refused_brushes;s.refused_convexes=w.refused_convexes;s.refused_meshes=w.refused_meshes;s.skipped_props=w.skipped_props;
   s.contact_overflows=w.contact_overflows;s.manifold_overflows=w.manifold_overflows;
   s.pair_overflows=w.pair_overflows;s.constraint_overflows=w.constraint_overflows;s.pose_visits=w.pose_visits;
+  for(const auto& f:w.fronts)s.plates+=f->alive;
+  s.grains_awake=w.grains.awake();s.grains_lying=w.grains.lying();s.grains_carried=w.grains.carried();s.grain_ms=w.grain_ms;
+  const auto shown=w.view.stats();s.grain_draw_ms=shown.ms;s.grain_squares=shown.squares;s.grain_refused=static_cast<unsigned>(shown.refused);
   if(w.temp) { s.temp_reserved_bytes=w.temp->reserved;s.temp_peak_bytes=w.temp->peak; }
   return s;
 }

@@ -106,6 +106,7 @@ struct SpringSetup;
 struct AlphaPassMask;
 struct RemixCutout;
 struct StreamLayout;   // skin_stream.hpp
+namespace life { struct Face; }   // life.hpp
 struct SkinSource;
 struct Streaming;
 struct OverlapTriangle {unsigned primitive;std::array<unsigned,3> vertices;unsigned material;};
@@ -141,6 +142,9 @@ struct Model {
     // after deformation before additive lighting. No authored faces are deleted.
     std::vector<std::vector<OverlapTriangle>> lightOverlaps;
     std::vector<unsigned> lightLayerRanks;
+    // The same for a ray tracer, which has no order of drawing: a lining and a two-sided cloth on one place, wound opposite ways, stand off
+    // from each other too (buildLightOverlaps).
+    std::vector<unsigned> tracedLayerRanks;
     // Back-face copies (backface_twins.hpp): each copy vertex and the vertex of the layer facing outside
     // whose skinning it took at load (follower, lead), ascending; per morph (by index), the offsets that
     // move each copy vertex with its lead; and what the load found (stacked: point sets of more triangles
@@ -214,6 +218,9 @@ struct Model {
     mutable std::mutex streamMutex;
     mutable std::shared_ptr<const StreamLayout> stream;
     // The parts something has changed on any character of this model so far (Instance::apart): the next one starts with them.
+    // Its expressions and eyes, measured once (life.hpp, faceOf).
+    mutable std::mutex faceMutex;
+    mutable std::shared_ptr<const life::Face> face;
     mutable std::mutex apartMutex;
     mutable std::shared_ptr<const std::vector<uint8_t>> apart;
     std::shared_ptr<const SkinLayout> skinLayout() const;
@@ -370,6 +377,9 @@ struct Snapshot {
     // Change tracking for partial uploads: the publish sequence at which each
     // palette bone last moved, and at which every vertex last changed.
     std::vector<uint64_t> boneChanged;uint64_t allChanged=0;
+    // The same for streamed vertices (skin_stream.hpp): when an expression or a texture morph last moved a page of them, the
+    // latest of these, and when one last moved an SDEF or QDEF vertex.
+    std::vector<uint64_t> pageChanged;uint64_t pagesChanged=0,scalarsChanged=0;
     // The publish sequence at which vertex data last changed. Snapshot buffers are
     // reused, so equal addresses do not mean equal geometry; equal revisions do.
     uint64_t geometry=0;
@@ -399,6 +409,8 @@ struct Rig;
 class Secondary;
 namespace hands { class InstanceHands; }
 namespace damage { class InstanceDamage; }
+namespace life { class InstanceLife; }
+namespace wet { class InstanceWet; }
 // Hardware-skinning rest data (morphed rest positions, 3 floats per vertex, and
 // the rest version at which each vertex last changed). Shared with native draws
 // that run on Source's render thread in queued mode: writers and the renderer's
@@ -444,6 +456,11 @@ struct Instance {
     // Bullet damage (damage.hpp, GitHub issue 41 of the RTX package): the holes shot into this character's parts, their
     // masks in RTX Remix's runtime (freed with it) and the triangles drawn with them.
     std::unique_ptr<damage::InstanceDamage> damage;
+    // Breath, gaze, face and hands (life.hpp): set while Lua has given this character a life. The game's thread lays its turns
+    // over each presented pose; the frame works out the next ones.
+    std::unique_ptr<life::InstanceLife> life;
+    // How wet it is (wet.hpp): set while it is, for a renderer that shows it.
+    std::unique_ptr<wet::InstanceWet> wet;
     std::string secondaryBroadphase;
     std::string secondaryBackend="reference";
     std::vector<int> sourceControl;
@@ -512,6 +529,13 @@ struct Instance {
     // character starts with what earlier ones of its model have shown (Model::apart); those already there are left alone.
     std::shared_ptr<const std::vector<uint8_t>> apart;
     uint64_t sceneOwner=0;
+    // Somebody else has her from now on: the body a server makes of one who is hit, a corpse, the NPC again. Such a body can be in the
+    // client before its own pose is, and stands in its model's rest till then. Her last pose stays for that long, but never longer than
+    // HandOver seconds after it was given; a real pose is never kept back, and nothing of this runs while nobody changes hands.
+    static constexpr double HandOver=.15;
+    void handOver(uint64_t owner);
+    double handedAt=-1;                                      // when the last pose before that was given; -1: nobody took her
+    uint64_t heldPoses=0;                                    // how many pictures of a rest were left out
     std::vector<bool> materialForceOpaque;
     // renderView marks the first-person colour view; its triangle mask is built
     // once and shared with queued draws.
@@ -523,6 +547,9 @@ struct Instance {
     void setMaterialState(std::vector<bool> visible,std::vector<bool> forceOpaque);
     std::vector<float> morphWeights,lastImpulseWeights;
     const std::vector<float>& expandedMorphs() const;
+    // morphWeights with what the life layer adds to them.
+    const std::vector<float>& livedMorphs() const;
+    mutable std::vector<float> livedBase,livedWeights;mutable uint64_t livedVersion=0;
     std::vector<int> drivers;
     std::vector<std::unique_ptr<Body>> bodies;
     std::vector<std::unique_ptr<btTypedConstraint>> joints;
@@ -547,6 +574,11 @@ struct Instance {
     // The present pose with all its vertices in the snapshot, for whoever reads them (a shot, a tool). Without this the next
     // snapshot, also the first of all, may be one that streams and has none.
     void requireCpuVertices(){if(!snapshot||poseDirty||snapshot->gpu||snapshot->source){cpuRequest=true;poseDirty=true;}ensureSnapshot();}
+    // Every vertex of the present pose for one who only reads them, a shot. A snapshot that streams stays what it is, and so do
+    // the character's draws: this is a copy beside it, with positions, normals and UVs, kept for the next reader of the pose.
+    std::shared_ptr<const std::vector<DrawVertex>> readVertices();
+    std::shared_ptr<const std::vector<DrawVertex>> readCopy;
+    std::shared_ptr<std::vector<DrawVertex>> readMemory;uint64_t readFrame=0;   // what the copies are made in, and the frame that last asked
     // Every vertex of the parts the renderer draws, where the published snapshot draws it (Source
     // units): under hardware skinning from the rest data and the palette, as the vertex shader does.
     void drawnVertices(const std::function<void(size_t,const btVector3&)>& visit) const;
@@ -567,6 +599,9 @@ struct Instance {
     void setSecondaryBackend(const std::string&);
     void applyPose();
     void updatePose();
+    // After a change of the expressions alone: most turn no bone, and then the skeleton is what it was.
+    void updateFace();
+    std::vector<std::pair<unsigned,float>> boneMorphs() const,evaluatedBoneMorphs;
     void setBonePose(size_t,const btTransform&);
     // With the bone's scale (the pose of the bone and of its part, ADR 0376).
     void setBonePose(size_t,const btTransform&,const btVector3& scale);

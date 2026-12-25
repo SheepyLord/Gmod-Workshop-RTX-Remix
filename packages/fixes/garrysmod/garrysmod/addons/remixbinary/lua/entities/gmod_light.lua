@@ -8,6 +8,9 @@ local NP = bundle_i18n and bundle_i18n.P or function(text) return text end
 local function NN(text) return text end
 
 AddCSLuaFile()
+-- A guest who plays without RTX runs Sandbox's own file from this one's first line. Here that file never runs, so it
+-- never sends itself (ADR 0561).
+AddCSLuaFile("sandbox/entities/entities/gmod_light.lua")
 DEFINE_BASECLASS( "base_gmodentity" )
 
 ENT.PrintName = NP("Light")

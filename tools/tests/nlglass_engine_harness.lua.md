@@ -5,14 +5,20 @@ R7-C expects the additional per-player interaction control and verifies its six 
 `debris_interest` exercises the real server/fracture path and checks that only released pieces
 register a bounded recent-break region.
 
-Second-pass `lit_cracks` captures material shader/parameters and checks non-emissive lit strips,
-matching outward normals, thin widths and both faces. `walk_run` checks 200/249/250/400-unit/s
+`lit_cracks` checks the materials (the package's tags, and the game's own white without them), that cracks and hearts lie just
+outside both faces, corners clockwise seen from outside, and that the glass is drawn 7 mm thick. `walk_run` checks 200/249/250/400-unit/s
 normal contacts, pre-movement sweeps, menu display and admin reset to the shared default 250;
 since G1 integration also a player's physics-shadow collision at each speed (it took the prop
 energy rule before, so a walk broke glass). `settings_migration` pre-creates the values
 Glass-Rewrite-Remix archived under shared names (contact speed 80, velocity transfer 2, player mass
 80), then checks the first start resets only the first two, records the migration and keeps a later
 choice; it fails on 8536d87.
+
+`guests` (ADR 0579): whoever joins without the package gets plates of the game's own glass over whole panes near them, hidden from everybody who has it; gone with the pane, the distance or the guest.
+`leftovers` (ADR 0567): what a whole break leaves in a frame answers to shots, blows, crates, ragdolls, climbers and passers-by, for panes of ours and windows of the engine's, the same to the last
+corner on the server, a client and a late joiner; late falls; clean-up. And from the review of round two: with the touch switched off who runs still gets through, a window that is only
+removed leaves nothing, none come down later at 0 %, a dozen windows broken in one tick are taken over a few a tick, nobody's body is held on to. `sheet` (ADR 0568): a pane of tempered
+glass that comes down is handed to the native world once, and is worked out here without one. `client_settings`: an open settings page follows what is changed elsewhere and sends nothing.
 
 Fix-pass scenarios: `body_contact`, `player_move`, `client_settings`, `map_outputs`, `last_impact`,
 `blast_order`, `budget`. Each fails against the 3096b2e add-on. They cover departing/distant/rotated
@@ -48,11 +54,9 @@ controlled in memory. It asserts no server Think/Tick hooks are installed.
 message size and compares the next break's polygons. `client_build` counts one physics build and
 one mesh pair per break, no weak-hit rebuild and no repeated-packet debris. `draw_cull` counts
 zero stationary Matrix/LocalToWorld/class calls, verifies distance/eye-plane culling and a moving
-pose update. `draw_state` (performance round 1) runs the draw hook twice on five drawn panes of different colour,
-alpha and material, one of them cracked, once with `NLGlass.DrawLegacy` and once without: every mesh must be drawn
-with the same matrix, colour, alpha and material in both, both must leave white, opaque and no matrix, and the new
-loop must make fewer state calls; after a pane's removal the draw list must hold exactly the records, each at its
-slot, and both loops must still agree. `initial_sync`/`target_sync` check one readiness push and independent per-pane repair.
+pose update. `draw_state` draws five panes of different colour, alpha and material, one of them hit: every mesh must be drawn
+with its own pane's matrix, colour, alpha and material, the state left white, opaque and without a matrix, with few state
+calls; after a pane's removal the draw list must hold exactly the records, each at its slot. `initial_sync`/`target_sync` check one readiness push and independent per-pane repair.
 The contact probe includes the QA SetVelocity base impulse and player yaw; blast ordering also
 covers an engine-native removal deferred after damage.
 
@@ -71,6 +75,11 @@ milliseconds; these numbers do not predict GMod/Remix frame times. Second-pass o
 the receiving handler from the next frame's queued build and reports their per-sample sum, so
 deferring work cannot hide it. The same workload prepares 502 cells before and 164 after the
 new density cap. A mock frame advance drains work between the hit and break measurements.
+
+2026-12-24: `window_kinds` (what a map's window is made of by name, place, size and setting; wired glass stays; a shop front
+bursts after a few pistol rounds), `blast_windows` (a street: near windows break one a tick, farther ones crack, those of a
+map's logic stay), `late_falls` (the same shards come down later for server and client, at most three), `bottles`. Timers of
+half a second or more run only when a scenario lets the time pass (`pass`).
 
 Output: assertion diagnostics and `engine <scenario> OK`. Side effects exist only in mocked tables
 (network outboxes, collision meshes, sounds, UI controls, debris calls). No filesystem writes,

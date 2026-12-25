@@ -70,3 +70,17 @@ frame) and clears it when the view leaves the water and before the material is d
 `RTXWaterNative.Version` 5. Built 2026-12-20 with `build_modules.ps1 -Only rtxwater,rtxwater-classic`:
 `gmcl_rtxwater_win64.dll` 314,368 bytes, SHA-256 `c20c38ab4042b2d0a8ea426b2ae6968c98712b471c25bfff3fe46287d87b54b7`; `gmcl_rtxwaterMain_win64.dll` 314,368
 bytes, SHA-256 `f7ffe618923ba01a248d37a4082165a300202e9fc410b7bd5f81015ee55e2daa`.
+
+**Alive water** (the loader's ADR 0543): [rtxwater-alive.patch](rtxwater-alive.patch) applies after the camera-medium patch and is the sixth entry of
+`fixes.rtxwater_patches` (`source/rtx_water` `adb578f45cf597f9964fca5930f98d06632b6773`). Module Version 6: the same
+wave model stepped in one pass over the tiles that move (AVX2 and FMA code chosen when the module loads, the plain loops
+kept), bodies and tiles at rest that are not stepped, detail shared out so that no tile with waves is left out, waves of
+2-unit cells near the eye, water thrown by every limb, white water and strings that run off bodies, water levels for
+floating things, what the renderer is told of the water and of wet things, and a render queue that is walked whole only
+until it is proven. What each file does: [alive/source/rtx_water/README.md](alive/source/rtx_water/README.md); whole
+copies of the files the patch makes or changes lie beside it. `rtx_water_api.h` and `rtx_wet_api.h` are the renderer's
+headers (MIT). Built 2026-12-24 with `build_modules.ps1 -Only rtxwater,rtxwater-classic`:
+`gmcl_rtxwater_win64.dll` 663,552 bytes, SHA-256 `350c915c62758c0d10bc409d873fdf6ea636b9703e0684ff3ca4b243373f8d18`;
+`gmcl_rtxwaterMain_win64.dll` 663,552 bytes, SHA-256
+`a4294c60b136b620c724a415a6937088e7df04447b0d380e1aa676b208422cc1`. `test/coretest.cpp` and `test/cardtest.cpp` check the core without the
+game (`tools/tests/test_rtx_water_alive.py` runs them).

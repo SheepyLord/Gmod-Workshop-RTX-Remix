@@ -23,11 +23,14 @@ CTest `damage`, in the part's source) runs in their build; this file reads the s
   test's target; a rebuild publishes the new masks before it retires the old ones.
 - `test_the_add_on_loads_it_in_both_realms`: the autorun sends both files and includes `damage.lua` in both realms and
   `damage_ui.lua` on clients; `ui.lua`'s sub-tab and Utilities section; the render guard's list names both files.
-- `test_the_switch_is_off_and_the_test_commands_wait_for_theirs`: `mmdhl_damage` is 0; the test commands refuse until
-  `mmdhl_damage_test` is 1.
+- `test_the_switch_is_on_and_the_test_commands_wait_for_theirs`: `mmdhl_damage` is 1 (ADR 0530); the test commands refuse
+  until `mmdhl_damage_test` is 1.
 - `test_the_settings_defaults_and_what_is_kept_of_them`, `test_nothing_runs_while_the_switch_is_off`,
   `test_the_server_sends_carriers_hits_on_their_bones`, `test_the_client_paints_limits_and_clears`: the harness's
   `settings`, `off`, `server` and `client` scenarios.
+- `test_how_fine_holes_are_goes_by_the_players_graphics`: its `resolution` scenario (ADR 0583).
+- `test_off_and_on_again_brings_the_holes_back`, `test_a_corpse_keeps_its_holes_when_the_player_lives_again_at_once`: its
+  `offon` and `respawn` scenarios.
 - `test_no_setting_is_archived`: no `mmdhl_damage` console variable in any of the add-on's files carries the archive flag.
 - `test_the_server_keeps_logs_for_later_corpses_and_copies`, `test_the_client_replays_logs_and_keeps_corpses_holes`:
   its `log` and `replay` scenarios (phase 4,
@@ -37,8 +40,8 @@ CTest `damage`, in the part's source) runs in their build; this file reads the s
   the seven `mmdhl.properties` catalogs, and `i18n.lua` names the two right-click entries in the player's choice of language.
 - `test_the_standalone_add_on_leaves_carriers_alone`: the Procedural Bodygroup Destruction add-on's
   `BBS.GetDamageTargetKind` returns nothing for a Model Hotloader carrier before it looks at the class.
-- `test_not_announced`: the user's decision of 2026-12-20 (off and not announced until they have tried it): neither
-  `CHANGELOG.md`, `README.md`, the bundle's `dist/README-native-loader.txt`, the Workshop text in `tools/workshop.json` nor
-  any release's notes (`docs/releases/v*.md`) names it. A file of these that is gone fails the test.
+- `test_nobody_is_told_that_it_is_off_or_experimental`: off and not announced from 2026-12-20 on, on by default and
+  announced since the user's request of 2026-12-24 (ADR 0530): no phrase of the settings page in the seven catalogs, no
+  English line above a translation and no console help calls it experimental or off by default, and the README has its line.
 
 Usage: `python -m unittest tests.test_hotloader_damage` from `tools`. No side effects. Exit code 0 when every check passes.

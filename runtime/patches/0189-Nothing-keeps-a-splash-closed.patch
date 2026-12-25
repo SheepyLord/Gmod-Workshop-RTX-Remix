@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:08:39 -0700
+Subject: [PATCH] Nothing keeps a splash closed
+
+In the game a splash could stay one closed white body for a second, fed by the wake of what sank in it and gathered by the water that closed
+over it. The most film there can be sinks with the time since the last white water was made, so its lumps open it whatever the water does.
+---
+ docs/Water.md                                               | 2 +-
+ src/dxvk/rtx_render/rtx_fork_water.cpp                      | 1 +
+ src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang       | 2 +-
+ .../shaders/rtx/pass/water/water_foam_binding_indices.h     | 5 +++--
+ src/dxvk/shaders/rtx/pass/water/water_foam_look.h           | 6 ++++++
+ tests/rtx/unit/test_water_foam.cpp                          | 2 ++
+ 6 files changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index a67f20946..f132f7428 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -74,7 +74,7 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+ - **White water** (`rtx.gmod.water.foam`, `foamStrength`, `foamSeconds`) is of two kinds. A film of bubbles lies on the surface, and air that
+   something took down stands in the water as a cloud, until it has risen. A torus of 512 x 512 nodes around the camera, 4 units apart, keeps
+   how much there is of both, and how far the water has carried them (`water_foam.comp.slang`). Both wear off as fast at every frame rate,
+-  and end (`water_foam_look.h`).
++  and end, whatever the flow gathers (`water_foam_look.h`).
+   - What is finer than the nodes is drawn where the water was when it turned white: lumps, and bubbles where the film is thin. So it moves
+     with the water, and nothing slides over it or tears. From more than two or three metres the bubbles even out into a smooth film that is
+     just as white.
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.cpp b/src/dxvk/rtx_render/rtx_fork_water.cpp
+index f7bac8fc3..a9e097810 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_water.cpp
+@@ -1192,6 +1192,7 @@ namespace dxvk {
+     args.spread = Vector2(std::min(kFilmSpread * seconds, 0.25f), std::min(kAirSpread * seconds, 0.5f));
+     args.seed = m_foamSeed;
+     args.settle = std::exp(-seconds / kFoamSettles);
++    args.ceiling = waterFilmCeiling(m_foamRest, lifetime);
+     m_foamOriginX = args.originX;
+     m_foamOriginY = args.originY;
+ 
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
+index be6de66d0..e85592c76 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam.comp.slang
+@@ -103,7 +103,7 @@ void advance(int2 texel)
+   const float4 carried = loadBetween(float2(node) - flow * push.nodesPerFlow, around);
+   float2 foam = lerp(carried.xy, around.xy, push.spread) * push.keep - push.lose;
+   const float seconds = push.nodesPerFlow * kUnitsPerNode;
+-  foam.x *= 1.0f - saturate(WATER_FILM_OPENING * seconds * foam.y);
++  foam.x = min(foam.x * (1.0f - saturate(WATER_FILM_OPENING * seconds * foam.y)), push.ceiling);
+   // What is finer than the nodes is drawn where the water was when it turned white, so that it moves with the water. These ways are let go
+   // slowly, or eddies would wind it up into threads.
+   const float2 way = (carried.zw + flow * (push.nodesPerFlow * kUnitsPerNode)) * push.settle;
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_binding_indices.h b/src/dxvk/shaders/rtx/pass/water/water_foam_binding_indices.h
+index 0e45aeef1..965203328 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_binding_indices.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_binding_indices.h
+@@ -40,6 +40,7 @@ struct WaterFoamArgs {
+   uint seed;
+   // What this frame leaves of the ways that the water has carried its white water.
+   float settle;
+-  uint pad1;
+-  uint pad2;
++  // The most film there can be in this frame.
++  float ceiling;
++  uint pad;
+ };
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+index 493a5c26d..c8e7e8c1a 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_foam_look.h
+@@ -84,6 +84,12 @@ inline float waterFoamLife(float seconds) {
+   return seconds * log(1.0f + kWaterFoamRate / kWaterFoamLoss) / kWaterFoamRate;
+ }
+ 
++// The most film that there can be `rest` seconds after the last white water was made. Water that runs together would gather it into a closed
++// white body again; under this ceiling its lumps open it.
++inline float waterFilmCeiling(float rest, float seconds) {
++  return exp(-5.25f * rest / seconds);
++}
++
+ // Where something plunges in, `distance` from its middle in shares of its radius: the film it leaves, a little less of it in the middle, and
+ // the air it takes down, the most in the middle and ever less outwards.
+ #define WATER_PLUNGE_REACH 1.3f
+diff --git a/tests/rtx/unit/test_water_foam.cpp b/tests/rtx/unit/test_water_foam.cpp
+index 441e8a9cb..c35c125df 100644
+--- a/tests/rtx/unit/test_water_foam.cpp
++++ b/tests/rtx/unit/test_water_foam.cpp
+@@ -64,6 +64,8 @@ int main() {
+   check(after(1.0f, waterFoamLife(seconds) + 0.02f, seconds, 60) == 0.0f, "after its life nothing is left, not even of a blast");
+   check(after(1.0f, waterFoamLife(seconds) - 0.1f, seconds, 60) > 0.0f, "and that is not too early");
+   check(waterFilmCover(after(1.0f, 4.0f, seconds, 60), 1.0f) == 0.0f, "four seconds after a blast the water is clear");
++  check(waterFilmCeiling(0.0f, seconds) == 1.0f && waterFilmCeiling(0.2f, seconds) > 0.65f, "nothing holds a splash down while it is made");
++  check(waterFilmCeiling(0.7f, seconds) < 0.32f && waterFilmCover(waterFilmCeiling(1.6f, seconds), 1.0f) == 0.0f, "but nothing keeps it closed, whatever the water gathers");
+   for (const int rate : { 24, 30, 144, 360 }) {
+     check(std::abs(after(fall, 1.0f, seconds, rate) - after(fall, 1.0f, seconds, 60)) < 1e-3f, "it wears off as fast at every frame rate");
+   }
+-- 
+2.56.0.windows.1
+

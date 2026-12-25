@@ -27,6 +27,11 @@ One unreliable payload is 28 bytes plus five bits before headers. Region tests u
 the R7 engine-vector cost fix. `HasInterest()` prunes leases at 4 Hz; no world entity scan. `Clear()`
 resets leases, recent breaks, buckets and counters on map cleanup. `sent`/`limited` report saturation.
 
+**`GoOn`** (ADR 0552): a bullet that met a pane of ours flies on behind it, as a second bullet a tick later from the far
+side, with 85 % of its damage and force, no farther than it would have flown. Not for a shot with a callback (such weapons
+reckon with walls themselves), nor through tempered glass that still stands, nor for `func_breakable`, which the engine lets
+bullets through. At most three panes in a row and sixteen bullets a tick.
+
 Never modifies bullets, callbacks or other hooks' return values. No Source force/damage or file access.
 Lost/late leases, >32 separated regions or saturated buckets may miss cosmetic hits. Runtime module:
 no exit code; errors appear in the console.

@@ -47,6 +47,8 @@ local function statusText()
  local c=GetConVar('mmdhl_active_ragdoll') local wanted=c and c:GetBool() or false
  local said=GetGlobal2String('MMDHLActiveStatus','')
  if not wanted then return L'active.status.off',false end
+ -- (On, and nobody there yet: nothing is loaded.)
+ if said=='on' and not GetGlobal2Bool('MMDHLActiveAwake',false) then return L'active.status.starting',false end
  if said=='on' then return L'active.status.on',true end
  if said=='no_module' then return L'active.status.no_module',false end
  if said=='' or said=='off' then return L'active.status.starting',false end
@@ -172,6 +174,8 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_force',L'active.force',0,300,0,L'active.force.tooltip'))
  serverRow(ui.check('mmdhl_active_ragdoll_headshots',L'active.headshots',L'active.headshots.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_max',L'active.max',1,16,0,L'active.max.tooltip'))
+ -- (Each player's own, for every character: seen.lua.)
+ if GetConVar('mmdhl_keep_drawn') then ui.check('mmdhl_keep_drawn',L'active.keep_drawn',L'active.keep_drawn.tooltip') end
  -- What touches a character: its body shapes, a player's run into it, the physics gun (ADR 0305).
  ui.text(L'active.contact',true)
  -- The game's own physics moves the body, and what it does in deep water (ADR 0310).
@@ -185,6 +189,10 @@ local function rows(ui)
  choice(ui,'mmdhl_active_ragdoll_leg_self_collision',faceText('leg_self_collision'),faceText('leg_self_collision',true),{
   {faceText('leg_internal'),M.LEG_INTERNAL},{faceText('leg_source'),M.LEG_SOURCE},{faceText('leg_off'),M.LEG_OFF}})
  serverRow(ui.check('mmdhl_active_ragdoll_physgun',L'active.physgun',L'active.physgun.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_struggle',L'active.struggle',0,100,0,L'active.struggle.tooltip'))
+ -- Somebody who stands on one of them, and those that hate the player (ADR 0563).
+ serverRow(slider(ui,'mmdhl_active_ragdoll_push',L'active.push',0,100,0,L'active.push.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_hostile',L'active.hostile',L'active.hostile.tooltip'))
  ui.text(faceText('gun_controls'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_fatigue_delay',faceText('fatigue_delay'),0,60,1,faceText('fatigue_delay',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_fatigue_time',faceText('fatigue_time'),0,60,1,faceText('fatigue_time',true)))
@@ -197,6 +205,7 @@ local function rows(ui)
  serverRow(ui.check('mmdhl_active_ragdoll_debug',L'active.debug',L'active.debug.tooltip'))
  ui.main()
  ui.action(L'active.restore',function()
+  local drawn=GetConVar('mmdhl_keep_drawn') if drawn then RunConsoleCommand('mmdhl_keep_drawn',drawn:GetDefault()) end
   if not host() then return end
   for _,d in ipairs(M.SETTINGS) do RunConsoleCommand(d[1],d[2]) end
  end)

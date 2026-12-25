@@ -80,7 +80,7 @@ class CompanionGuideTests(unittest.TestCase):
     def test_pages_sections_links_and_items_are_well_formed(self):
         pages = self.rows('PAGE')
         ids = [page[0] for page in pages]
-        self.assertEqual(ids, ['welcome', 'tab', 'remix_menu', 'characters', 'memory', 'troubleshooting'])
+        self.assertEqual(ids, ['welcome', 'try', 'tab', 'remix_menu', 'characters', 'memory', 'troubleshooting'])
         self.assertTrue(all(page[2].startswith('icon16/') for page in pages), pages)
         sections = {}
         for page, section in self.rows('SECTION'):
@@ -130,11 +130,15 @@ class CompanionGuideTests(unittest.TestCase):
             for caps in ('legacy', 'r6', 'r13'):
                 with self.subTest(language=language, caps=caps):
                     rows = self.run_harness('render', language, caps)
-                    self.assertIn(['PASS render ' + language + ' ' + caps + ' 6'], rows)
+                    self.assertIn(['PASS render ' + language + ' ' + caps + ' 7'], rows)
 
     def test_the_guide_follows_the_games_interface_scale(self):
         # A GUI scaler makes the game's text larger: the guide follows, its pictures by whole steps.
         self.assertIn(['PASS scale'], self.run_harness('scale', 'en', 'r13'))
+
+    def test_a_section_opens_at_its_place(self):
+        # The page is much too high until its texts have found their width: the guide waits for that, however slow the frames are.
+        self.assertIn(['PASS scroll'], self.run_harness('scroll', 'en', 'r13'))
 
     def test_loader_conditions_choose_the_advice(self):
         # The same page text for each loader: older loaders never get keys they would reject.

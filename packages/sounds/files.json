@@ -1,0 +1,152 @@
+{
+ "schema": 1,
+ "part": "sounds",
+ "origins": {
+  "nlsounds/addon.json": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\addon.json",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4366392261061235e292f527a90d8838928d6028",
+    "dirty": true
+   },
+   "imported": "2026-12-24T14:56:29+00:00"
+  },
+  "nlsounds/lua/autorun/nlsounds.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\autorun\\nlsounds.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:42+00:00"
+  },
+  "nlsounds/lua/nlsounds/bank.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\bank.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:39+00:00"
+  },
+  "nlsounds/lua/nlsounds/pick.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\pick.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:41+00:00"
+  },
+  "nlsounds/lua/nlsounds/play.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:42+00:00"
+  },
+  "nlsounds/lua/nlsounds/voices.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:39+00:00"
+  },
+  "nlsounds/lua/nlsounds/voices_1.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices_1.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:40+00:00"
+  },
+  "nlsounds/lua/nlsounds/voices_2.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices_2.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:40+00:00"
+  },
+  "nlsounds/lua/nlsounds/voices_3.lua": {
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices_3.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "dirty": false
+   },
+   "imported": "2026-12-25T07:08:41+00:00"
+  }
+ },
+ "files": {
+  "nlsounds/addon.json": {
+   "size": 99,
+   "sha256": "bcfd3148f100342f4e1671b8af6e486a5b17671d95373e1f51f14ace4bb97a0b",
+   "mtime_ns": 1798123519416603400,
+   "stored": "plain"
+  },
+  "nlsounds/lua/autorun/nlsounds.lua": {
+   "size": 4093,
+   "sha256": "77db1be3f5584e43137034e9acc20738b70f66058f5445dfaa9bb4cb1a1b8cdd",
+   "mtime_ns": 1798182135606627800,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/bank.lua": {
+   "size": 19772,
+   "sha256": "75b00e5f947b3f82be68b941094d1bdacb32ba9811bd1b49cbe1b1900648ac08",
+   "mtime_ns": 1798173567329442400,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/pick.lua": {
+   "size": 8807,
+   "sha256": "b6c552144b40145df455cfb4a015a8179a063cbb14b51b1fd3aeb6c87a07efcf",
+   "mtime_ns": 1798180456110305400,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/play.lua": {
+   "size": 12752,
+   "sha256": "d16c174b9e679aff9c2e68536e434859646cd43f2e256eaed329df90ab1efe0f",
+   "mtime_ns": 1798173441561547600,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/voices.lua": {
+   "size": 9182,
+   "sha256": "4fb0173c785b4761d59d02742edb2ce88d865949b4c4c35bf3dc6aa610d0b9cf",
+   "mtime_ns": 1798182472437632500,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/voices_1.lua": {
+   "size": 58139,
+   "sha256": "899862c31fad8eca96613cf55e1a23ef6a6b67849522e514bffaeee85fed1edb",
+   "mtime_ns": 1798127360738143800,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/voices_2.lua": {
+   "size": 58736,
+   "sha256": "9350f96b9e8f14ce45a879313baafb24e0d838da1dc72acf5e4644669c1d4d9c",
+   "mtime_ns": 1798127360739142900,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/voices_3.lua": {
+   "size": 50284,
+   "sha256": "c44805990093511f1be3fadda1cd5b1d4fefb34d6adafe83898d9508c53c7425",
+   "mtime_ns": 1798182466434097700,
+   "stored": "plain"
+  }
+ }
+}

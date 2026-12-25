@@ -5,7 +5,9 @@ if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoad
 if (SERVER) then
 	-- Initialize NikNaks (the clients read the map with it). The server's own Lua does not use it, so one that does
 	-- not load must not stop the rest of this file (ADR 0388).
-	pcall(function() require("niknaks") end)
+	if file.Exists("includes/modules/niknaks.lua", "LUA") or file.Exists("includes/modules/niknaks/init.lua", "LUA") then
+		pcall(function() require("niknaks") end)
+	end
 
 	-- Create debug ConVar for server-side debugging
 	local cv_debug = CreateConVar("rtx_rt_debug_sv", "0", FCVAR_ARCHIVE, "Enable debug messages for RT States on server")
@@ -18,40 +20,65 @@ if (SERVER) then
 	end
 
 	local function LoadServerSubAddons()
-		-- First, send ALL necessary files to clients (shared AND client files)
-		local allowCSLua = GetConVar("sv_allowcslua")
-		if allowCSLua and allowCSLua:GetBool() then
-			DebugPrint("sv_allowcslua is enabled, sending shared and client files to clients")
-			
-			-- Send shared files to clients (CRITICAL for multiplayer)
-			local sharedFiles, _ = file.Find("remixlua/sh/*.lua", "LUA")
-			if sharedFiles then
-				DebugPrint("Sending " .. #sharedFiles .. " shared files to clients")
-				for _, fileName in ipairs(sharedFiles) do
-					local filePath = "remixlua/sh/" .. fileName
-					AddCSLuaFile(filePath)
-					DebugPrint("Sent shared file: " .. filePath)
-				end
-			end
-			
-			-- Send client files to clients
-			local clientFolders = {"remixlua/cl/", "remixlua/cl/remixapi/", "remixlua/cl/remixapi/wrappers/", "remixlua/cl/customrender/"}
-			for _, folder in ipairs(clientFolders) do
-				local files, _ = file.Find(folder .. "*.lua", "LUA")
-				if files then
-					DebugPrint("Sending " .. #files .. " client files from " .. folder)
-					for _, fileName in ipairs(files) do
-						local filePath = folder .. fileName
-						AddCSLuaFile(filePath)
-						DebugPrint("Sent client file: " .. filePath)
-					end
-				end
-			end
-			-- The fixes' map interface, which cl_rtx.lua includes (ADR 0390).
-			AddCSLuaFile("remixlua/rtx_map.lua")
-		else
-			DebugPrint("sv_allowcslua is disabled, not sending files to clients")
-		end
+		-- sv_allowcslua controls a guest's own scripts. The host must still send the dependencies
+		-- of its autorun. Name only this package's files, since other add-ons can share a Lua folder.
+		AddCSLuaFile("remixlua/rtx_map.lua")
+
+		AddCSLuaFile("remixlua/sh/sh_flashlight_override.lua")
+
+		AddCSLuaFile("remixlua/cl/cl_fix_bft_materials.lua")
+		AddCSLuaFile("remixlua/cl/cl_fix_pbr_materials.lua")
+		AddCSLuaFile("remixlua/cl/cl_fix_refract_materials.lua")
+		AddCSLuaFile("remixlua/cl/cl_fix_solid_color_materials.lua")
+		AddCSLuaFile("remixlua/cl/cl_map_fixes.lua")
+		AddCSLuaFile("remixlua/cl/cl_map_markers.lua")
+		AddCSLuaFile("remixlua/cl/cl_material_inspector.lua")
+		AddCSLuaFile("remixlua/cl/cl_material_pipeline.lua")
+		AddCSLuaFile("remixlua/cl/cl_nonapi_flashlight.lua")
+		AddCSLuaFile("remixlua/cl/cl_remove_detail_textures.lua")
+		AddCSLuaFile("remixlua/cl/cl_rtx_light_updater.lua")
+		AddCSLuaFile("remixlua/cl/cl_rtx_material_fixer.lua")
+		AddCSLuaFile("remixlua/cl/cl_rtx_misc.lua")
+		AddCSLuaFile("remixlua/cl/cl_rtx_settings.lua")
+		AddCSLuaFile("remixlua/cl/cl_rtx_topbr_conversion.lua")
+		AddCSLuaFile("remixlua/cl/cl_viewmodel_materials.lua")
+
+		AddCSLuaFile("remixlua/cl/customrender/cl_2d_skybox_renderer.lua")
+		AddCSLuaFile("remixlua/cl/customrender/cl_build_progress.lua")
+		AddCSLuaFile("remixlua/cl/customrender/cl_displacement_renderer.lua")
+		AddCSLuaFile("remixlua/cl/customrender/cl_rtx_meshed_world_renderer.lua")
+		AddCSLuaFile("remixlua/cl/customrender/cl_rtx_skybox_boundary_renderer.lua")
+		AddCSLuaFile("remixlua/cl/customrender/cl_static_prop_renderer.lua")
+		AddCSLuaFile("remixlua/cl/customrender/render_core.lua")
+
+		AddCSLuaFile("remixlua/cl/remixapi/cl_physgun_color_sync.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_category_0_manager.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_category_1_pseudoplayer.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_category_debug.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_flashlight.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_light_cmd.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_light_gain.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/cl_remix_map_configs.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/debug_hash_hud.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/rtx_hash_lookup.lua")
+
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_dynamiclight_wrapper.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_dynamiclight_wrapper_menu.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_light_wrapper.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_light_wrapper_menu.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_maplight_animator.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper.lua")
+		AddCSLuaFile("remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper_menu.lua")
+
+		AddCSLuaFile("patcher/cl_init.lua")
+		AddCSLuaFile("patcher/cl_intercepts.lua")
+		AddCSLuaFile("patcher/sh_core.lua")
+
+		AddCSLuaFile("patcher/addons/cl_arc9.lua")
+		AddCSLuaFile("patcher/addons/cl_arc9_camos.lua")
+		AddCSLuaFile("patcher/addons/cl_mwbase.lua")
 
 		-- Load server-side files on the server
 		local foldersToLoad = {}

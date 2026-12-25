@@ -54,3 +54,8 @@ part alone. The same bytes reach the renderer either way: the variables are ther
 session. A character with a colour one sees through is drawn as with 0 and 0, whatever they say, and
 `nativeloader_imported_model_normals` draws each part alone while it is on.
 Older native modules lack `SetStreamedSkinning` and `SetMergedParts`, and the variables are then absent.
+
+Once a frame, while a character is posed, `native.LifeView(eye, player, pixels)` tells the natives' life layer
+(`source/LIFE.md`) where the camera is, which entity the local player is and how many pixels a unit covers at a
+distance of one: whoever looks at the player looks into the camera, and expressions change only as finely as one can
+see from there. Older native modules lack it; it is then not called.

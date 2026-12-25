@@ -1,0 +1,335 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 08:26:42 -0700
+Subject: [PATCH] Moving water has motion: rtxwater_CreateMovingMesh takes each
+ vertex's place in the frame before
+
+A splash is another mesh in every frame, so its drops had no motion vectors and Ray Reconstruction smeared
+them. Batched meshes are copied into memory that is used again.
+---
+ docs/fork-touchpoints.md                      | 19 ++++
+ src/d3d9/d3d9.def                             |  1 +
+ src/d3d9/d3d9_rtx_shim.cpp                    |  6 ++
+ src/dxvk/rtx_render/rtx_instance_manager.cpp  |  4 +-
+ src/dxvk/rtx_render/rtx_moving_mesh_exports.h | 13 +++
+ src/dxvk/rtx_render/rtx_remix_api.cpp         | 90 ++++++++++++++++---
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     |  9 ++
+ src/dxvk/rtx_render/rtx_types.h               |  3 +
+ src/dxvk/rtx_render/rtx_water_api.h           |  7 ++
+ 9 files changed, 139 insertions(+), 13 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index d5efbec2c..04fd672c9 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5007,3 +5007,22 @@ Without a call of the exports nothing runs (`rtx.gmod.water.light` and the optio
+   hands the material of animated water over.
+ - **`src/d3d9/d3d9.def`**, **`src/d3d9/d3d9_rtx_shim.cpp`** — the exports; **`src/dxvk/imgui/dxvk_imgui.cpp`** — the menu's "Water".
+ - **`RtxOptions.md`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**.
++
++## Moving water has motion
++
++`rtxwater_CreateMovingMesh` (a plain export of `d3d9.dll`, as `rtxmask_*` are) takes a mesh as `remixapi_CreateMeshBatched` does and,
++in the spare bytes of each vertex, the place the vertex had in the frame before. A splash is another mesh in every frame, so its drops
++had no motion vectors and Ray Reconstruction smeared them. Copies of batched meshes also go into memory that is used again.
++
++### Fork-owned files
++
++- `src/dxvk/rtx_render/rtx_moving_mesh_exports.h` — the export.
++
++### Upstream files touched
++
++- **`src/dxvk/rtx_render/rtx_remix_api.cpp`** — **inline**: the export; `OwnedSurface::moving`; `MeshCopyMemory`.
++- **`src/dxvk/rtx_render/rtx_types.h`** — `RasterGeometry::previousPositionOffset`.
++- **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `processGeometryInfo`: the first build of such a mesh takes its previous
++  positions from a slice of its own vertex buffer.
++- **`src/dxvk/rtx_render/rtx_instance_manager.cpp`** — **inline**: the rule that translucent surfaces have no motion leaves these meshes out.
++- **`src/d3d9/d3d9.def`**, **`src/d3d9/d3d9_rtx_shim.cpp`**.
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 90e67f2cc..1daa74883 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -54,3 +54,4 @@ EXPORTS
+   rtxwater_AddFoam
+   rtxwater_AddDrops
+   rtxwater_GetStats
++  rtxwater_CreateMovingMesh
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index e4c3f886a..e6d05a9f2 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -29,6 +29,7 @@
+ #include "../dxvk/rtx_render/rtx_poster_exports.h"
+ #include "../dxvk/rtx_render/rtx_poster_api.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_exports.h"
++#include "../dxvk/rtx_render/rtx_moving_mesh_exports.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_api.h"
+ #include "../dxvk/rtx_render/rtx_wet_exports.h"
+ #include "../dxvk/rtx_render/rtx_wet_api.h"
+@@ -112,6 +113,7 @@ namespace {
+     decltype(&::rtxwater_AddFoam) rtxwater_AddFoam = nullptr;
+     decltype(&::rtxwater_AddDrops) rtxwater_AddDrops = nullptr;
+     decltype(&::rtxwater_GetStats) rtxwater_GetStats = nullptr;
++    decltype(&::rtxwater_CreateMovingMesh) rtxwater_CreateMovingMesh = nullptr;
+ 
+     PFN_D3DPERF_BeginEvent                       D3DPERF_BeginEvent = nullptr;
+     PFN_D3DPERF_EndEvent                         D3DPERF_EndEvent = nullptr;
+@@ -254,6 +256,7 @@ namespace {
+     LOAD_SHIM_EXPORT(rtxwater_AddFoam);
+     LOAD_SHIM_EXPORT(rtxwater_AddDrops);
+     LOAD_SHIM_EXPORT(rtxwater_GetStats);
++    LOAD_SHIM_EXPORT(rtxwater_CreateMovingMesh);
+     g_shimExports.remixinternal_SetAovRequests = reinterpret_cast<PFN_remixinternal_SetAovRequests>(
+       GetProcAddress(g_shimModule, "remixinternal_SetAovRequests"));
+     g_shimExports.remixinternal_QueueAovCopy = reinterpret_cast<PFN_remixapi_dxvk_CopyRenderingOutput>(
+@@ -385,6 +388,9 @@ extern "C" {
+   REMIXAPI int REMIXAPI_CALL rtxwater_AddFoam(const rtxwater_Foam* foam, uint32_t count) { return shim().rtxwater_AddFoam ? shim().rtxwater_AddFoam(foam, count) : RTXWATER_E_NOT_THERE; }
+   REMIXAPI int REMIXAPI_CALL rtxwater_AddDrops(const rtxwater_Drop* drops, uint32_t count) { return shim().rtxwater_AddDrops ? shim().rtxwater_AddDrops(drops, count) : RTXWATER_E_NOT_THERE; }
+   REMIXAPI int REMIXAPI_CALL rtxwater_GetStats(rtxwater_Stats* stats) { return shim().rtxwater_GetStats ? shim().rtxwater_GetStats(stats) : RTXWATER_E_NOT_THERE; }
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMovingMesh(const void* meshInfo, void** mesh) {
++    return shim().rtxwater_CreateMovingMesh ? shim().rtxwater_CreateMovingMesh(meshInfo, mesh) : int(REMIXAPI_ERROR_CODE_REMIX_DEVICE_WAS_NOT_REGISTERED);
++  }
+ 
+   REMIXAPI uint64_t REMIXAPI_CALL QueryFeatureVersion(version::Feature feat) {
+     return shim().QueryFeatureVersion ? shim().QueryFeatureVersion(feat) : 0ull;
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index db19c959a..6a88a9f70 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -1604,7 +1604,9 @@ namespace dxvk {
+       // Update transform
+       {
+         // Heuristic for MS5 - motion vectors on translucent surfaces cannot be trusted.  This will help with IQ, but need a longer term solution [TREX-634]
+-        const bool isMotionUnstable = currentInstance.m_materialType == MaterialDataType::Translucent
++        // GMod moving water knows where each vertex was, so its motion can be trusted.
++        const bool isMotionUnstable = (currentInstance.m_materialType == MaterialDataType::Translucent
++                                    && drawCall.getGeometryData().previousPositionOffset == 0)
+                                    || currentInstance.testCategoryFlags(InstanceCategories::Particle)
+                                    || currentInstance.testCategoryFlags(InstanceCategories::WorldUI);
+ 
+diff --git a/src/dxvk/rtx_render/rtx_moving_mesh_exports.h b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+new file mode 100644
+index 000000000..b8adc5eba
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_moving_mesh_exports.h
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: MIT
++// An export for GMod's moving water, outside the Remix API's interface table. Defined in rtx_remix_api.cpp.
++#pragma once
++#include <stdint.h>
++#include "../../util/util_export_macros.h"
++
++extern "C" {
++  // What remixapi_CreateMeshBatched does (meshInfo: a remixapi_MeshInfo, mesh: a remixapi_MeshHandle, the result: a
++  // remixapi_ErrorCode), for a mesh whose vertices know where they were in the frame before: bytes 48 to 59 of a vertex, spare in
++  // every version of the header, are that place, as floats. Every frame of a splash is another mesh with other triangles, so nothing else could tell how its water moves.
++  // The motion counts in the first frame the mesh is drawn; in later ones it stands still.
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMovingMesh(const void* meshInfo, void** mesh);
++}
+diff --git a/src/dxvk/rtx_render/rtx_remix_api.cpp b/src/dxvk/rtx_render/rtx_remix_api.cpp
+index cdfeb679d..4585dc749 100644
+--- a/src/dxvk/rtx_render/rtx_remix_api.cpp
++++ b/src/dxvk/rtx_render/rtx_remix_api.cpp
+@@ -72,6 +72,7 @@
+ 
+ #include "rtx_fork_hooks.h"
+ #include "rtx_fork_api_material_versions.h"
++#include "rtx_moving_mesh_exports.h"
+ 
+ #include <windows.h>
+ 
+@@ -182,7 +183,67 @@ namespace {
+     std::vector<float> blendWeights;
+     std::vector<uint32_t> blendIndices;
+     remixapi_MaterialHandle material;
++    bool moving = false; // rtxwater_CreateMovingMesh: the vertices hold where they were in the frame before
+   };
++  // Where in a vertex that place is: bytes that are spare in every version of the header (_pad1 to _pad3 of this one).
++  constexpr uint32_t kPreviousPlaceOffset = 48;
++  static_assert(offsetof(remixapi_HardcodedVertex, _pad1) == kPreviousPlaceOffset && sizeof(remixapi_HardcodedVertex) == 64);
++  // Memory of the copies above that the render thread is done with. A client that sends its meshes anew every frame (moving water)
++  // would otherwise take megabytes from the system and give them back each time.
++  class MeshCopyMemory {
++    static constexpr size_t kMostBytes = size_t(48) << 20;
++    static constexpr size_t kMostKept = 16;
++    dxvk::mutex m_mutex;
++    std::vector<std::vector<remixapi_HardcodedVertex>> m_vertices;
++    std::vector<std::vector<uint32_t>> m_indices;
++    size_t m_bytes = 0;
++
++    template<typename T>
++    std::vector<T> take(std::vector<std::vector<T>>& kept, const T* values, size_t count) {
++      std::vector<T> copy;
++      if (count == 0) {
++        return copy;
++      }
++      {
++        std::lock_guard lock { m_mutex };
++        auto best = kept.end();
++        for (auto it = kept.begin(); it != kept.end(); ++it) {
++          if (it->capacity() >= count && (best == kept.end() || it->capacity() < best->capacity())) {
++            best = it;
++          }
++        }
++        if (best != kept.end()) {
++          copy.swap(*best);
++          m_bytes -= copy.capacity() * sizeof(T);
++          kept.erase(best);
++        }
++      }
++      copy.assign(values, values + count);
++      return copy;
++    }
++    template<typename T>
++    void give(std::vector<std::vector<T>>& kept, std::vector<T>& copy) {
++      const size_t bytes = copy.capacity() * sizeof(T);
++      if (bytes == 0 || kept.size() >= kMostKept || m_bytes + bytes > kMostBytes) {
++        return;
++      }
++      copy.clear();
++      kept.push_back(std::move(copy));
++      m_bytes += bytes;
++    }
++
++  public:
++    std::vector<remixapi_HardcodedVertex> copyOf(const remixapi_HardcodedVertex* values, size_t count) { return take(m_vertices, values, count); }
++    std::vector<uint32_t> copyOf(const uint32_t* values, size_t count) { return take(m_indices, values, count); }
++    void done(std::vector<OwnedSurface>& surfaces) {
++      std::lock_guard lock { m_mutex };
++      for (OwnedSurface& surface : surfaces) {
++        give(m_vertices, surface.vertices);
++        give(m_indices, surface.indices);
++      }
++    }
++  };
++  MeshCopyMemory s_meshCopyMemory;
+   struct PendingMeshCreate {
+     remixapi_MeshHandle handle;
+     uint64_t hash;
+@@ -2071,6 +2132,7 @@ namespace {
+       dst.hashes[dxvk::HashComponents::GeometryDescriptor] = hack_getNextGeomHash();
+       dst.hashes[dxvk::HashComponents::VertexLayout] = hack_getNextGeomHash();
+       dst.hashes.precombine();
++      dst.previousPositionOffset = src.moving ? kPreviousPlaceOffset : 0;
+ 
+       allocatedSurfaces.push_back(std::move(dst));
+     }
+@@ -2087,6 +2149,7 @@ namespace {
+     for (auto& mesh : meshCreates) {
+       auto allocatedSurfaces = buildExternalMeshSurfacesFromOwned(mesh.surfaces);
+       assets->registerExternalMesh(mesh.handle, std::move(allocatedSurfaces));
++      s_meshCopyMemory.done(mesh.surfaces);
+     }
+   }
+ 
+@@ -2115,9 +2178,7 @@ namespace {
+   // lets a later flush (DrawInstance / Present / AutoInstancePersistentLights)
+   // materialize the mesh on the render thread. This lets API consumers submit
+   // meshes outside a frame boundary without taking the device lock per mesh.
+-  remixapi_ErrorCode REMIXAPI_CALL remixapi_CreateMeshBatched(
+-    const remixapi_MeshInfo* info,
+-    remixapi_MeshHandle* out_handle) {
++  remixapi_ErrorCode createMeshBatched(const remixapi_MeshInfo* info, remixapi_MeshHandle* out_handle, bool moving) {
+     if (!out_handle || !info || info->sType != REMIXAPI_STRUCT_TYPE_MESH_INFO) {
+       return REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS;
+     }
+@@ -2143,15 +2204,9 @@ namespace {
+       OwnedSurface dst;
+       dst.material = src.material;
+ 
+-      dst.vertices.resize(src.vertices_count);
+-      if (src.vertices_count > 0) {
+-        memcpy(dst.vertices.data(), src.vertices_values, src.vertices_count * sizeof(remixapi_HardcodedVertex));
+-      }
+-
+-      dst.indices.resize(src.indices_count);
+-      if (src.indices_count > 0) {
+-        memcpy(dst.indices.data(), src.indices_values, src.indices_count * sizeof(uint32_t));
+-      }
++      dst.vertices = s_meshCopyMemory.copyOf(src.vertices_values, src.vertices_count);
++      dst.indices = s_meshCopyMemory.copyOf(src.indices_values, src.indices_count);
++      dst.moving = moving && !src.skinning_hasvalue;
+ 
+       dst.hasSkinning = src.skinning_hasvalue;
+       if (src.skinning_hasvalue) {
+@@ -2180,6 +2235,12 @@ namespace {
+     return REMIXAPI_ERROR_CODE_SUCCESS;
+   }
+ 
++  remixapi_ErrorCode REMIXAPI_CALL remixapi_CreateMeshBatched(
++    const remixapi_MeshInfo* info,
++    remixapi_MeshHandle* out_handle) {
++    return createMeshBatched(info, out_handle, false);
++  }
++
+   remixapi_ErrorCode REMIXAPI_CALL remixapi_DestroyMesh(
+     remixapi_MeshHandle handle) {
+     dxvk::D3D9DeviceEx* remixDevice = tryAsDxvk();
+@@ -3709,6 +3770,11 @@ namespace {
+ 
+ extern "C"
+ {
++  // GMod's moving water: remixapi_CreateMeshBatched, with each vertex's place in the frame before in its bytes 48 to 59.
++  REMIXAPI int REMIXAPI_CALL rtxwater_CreateMovingMesh(const void* meshInfo, void** mesh) {
++    return int(createMeshBatched(static_cast<const remixapi_MeshInfo*>(meshInfo), reinterpret_cast<remixapi_MeshHandle*>(mesh), true));
++  }
++
+   REMIXAPI remixapi_ErrorCode REMIXAPI_CALL remixapi_GetRayPortalCapabilities(
+     uint32_t* out_maxActivePortalSurfaces,
+     uint32_t* out_maxDedicatedPortalVolumes) {
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 8e4e637e4..e13b0502f 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -831,6 +831,15 @@ namespace dxvk {
+           RtxGeometryUtils::cacheVertexDataOnGPU(ctx, vertexSource, output, forceNormals);
+           output.vertexMemoryUnused = false;
+         }
++
++        // GMod moving water: every frame's mesh is new, so its vertices bring the places they had in the frame before. The shaders
++        // read those with the stride and offset of the positions, from a slice of the same buffer that starts later.
++        if (input.previousPositionOffset != 0 && layout.verticesReadableInPlace && !isSkinned &&
++            input.previousPositionOffset % m_device->adapter()->deviceProperties().limits.minStorageBufferOffsetAlignment == 0) {
++          output.previousPositionBuffer = RaytraceBuffer(
++            DxvkBufferSlice(output.historyBuffer[0], input.previousPositionOffset, output.positionBuffer.length() - input.previousPositionOffset),
++            output.positionBuffer.offsetFromSlice(), output.positionBuffer.stride(), output.positionBuffer.vertexFormat());
++        }
+         break;
+       }
+       case ObjectCacheState::kUpdateBVH: {
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index ac991f4d6..724332c4e 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -551,6 +551,9 @@ struct RasterGeometry {
+ 
+   void markMappingReaders(DxvkBuffer::MappingReader reader) const;
+ 
++  // GMod moving water (rtxwater_CreateMovingMesh): bytes from a vertex to the place it had in the frame before, 0 without one.
++  uint32_t previousPositionOffset = 0;
++
+   // Address of DXVK buffer object mapped to source D3D9 VB (L2 match key) that is captured from drawCallState.Used in instance matching.
+   const void* sourceVertexBufferAddress = nullptr;
+ 
+diff --git a/src/dxvk/rtx_render/rtx_water_api.h b/src/dxvk/rtx_render/rtx_water_api.h
+index 65ac939af..85581fc0b 100644
+--- a/src/dxvk/rtx_render/rtx_water_api.h
++++ b/src/dxvk/rtx_render/rtx_water_api.h
+@@ -110,6 +110,13 @@ typedef int (*rtxwater_SetWavesFn)(const rtxwater_Waves* waves);
+ typedef int (*rtxwater_AddFoamFn)(const rtxwater_Foam* foam, uint32_t count);
+ typedef int (*rtxwater_AddDropsFn)(const rtxwater_Drop* drops, uint32_t count);
+ typedef int (*rtxwater_GetStatsFn)(rtxwater_Stats* stats);
++/* A mesh of flying water that knows where it was: takes what remixapi_CreateMeshBatched takes (meshInfo is a
++   remixapi_MeshInfo, mesh a remixapi_MeshHandle) and does the same, but bytes 48 to 59 of each vertex, spare in
++   every version of remix_c.h, are the place, as three floats, where that vertex was in the frame before. Each picture
++   of a splash is a new mesh with other triangles, so nothing else could tell the renderer how its drops move. Clear
++   and white meshes alike get true motion in the first frame they are drawn, none in later ones. Also there without
++   rtxwater_GetApiVersion. */
++typedef int (*rtxwater_CreateMovingMeshFn)(const void* meshInfo, void** mesh);
+ #ifdef __cplusplus
+ }
+ #endif
+-- 
+2.56.0.windows.1
+

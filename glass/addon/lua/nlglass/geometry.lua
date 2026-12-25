@@ -1,5 +1,5 @@
 -- MIT. GMod frame conversion, convex outline extraction, collision and render triangles.
-local G = {}
+local G = {WINDOW_THICKNESS=1,MATERIAL="nlglass/clear"}
 local F=NLGlass.Fracture
 function G.ValidDefinition(def)
     if type(def)~="table" or type(def.outline)~="table" or #def.outline<3 or #def.outline>16 then return end
@@ -15,7 +15,7 @@ function G.ValidDefinition(def)
     local hull=F.Hull(points)
     if #hull<3 or #hull>16 or F.Area(hull)<4 then return end
     return {outline=hull,thickness=F.Snap(def.thickness),strength=math.max(103/1024,F.Snap(def.strength)),
-        kind=def.kind=="tempered" and "tempered" or "annealed",piece_size=F.Snap(def.piece_size),velocity_transfer=F.Snap(def.velocity_transfer)}
+        kind=NLGlass.Config.Kinds[def.kind] and def.kind or "annealed",piece_size=F.Snap(def.piece_size),velocity_transfer=F.Snap(def.velocity_transfer)}
 end
 function G.LocalPoint(frame,p)
     return WorldToLocal(p,angle_zero,frame.origin,frame.angles)
@@ -29,8 +29,9 @@ end
 function G.LocalVector(frame,p)
     return G.LocalPoint(frame,frame.origin+p)
 end
+-- The engine refuses a shape under a third of a unit thick; a pane as thin as that came down in the moment it was made.
 function G.Convexes(polys,thickness)
-    local out={}
+    local out={} thickness=math.max(thickness,.5)
     for _,poly in ipairs(polys) do
         local points={}
         for _,p in ipairs(poly) do
@@ -42,42 +43,15 @@ function G.Convexes(polys,thickness)
     return out
 end
 
-function G.Triangles(polys,thickness,convexes)
-    local out={}
-    local front,back=Vector(0,0,1),Vector(0,0,-1)
-    local function vertex(p,n) return {pos=p,normal=n,u=p.x/64,v=p.y/64} end
-    local function tri(a,b,c)
-        out[#out+1],out[#out+2],out[#out+3]=a,b,c
-    end
-    for _,poly in ipairs(polys) do
-        local upper,lower={},{}
-        local points=convexes and {}
-        for i,p in ipairs(poly) do
-            local lo,hi=Vector(p[1],p[2],-thickness/2),Vector(p[1],p[2],thickness/2)
-            lower[i],upper[i]=vertex(lo,back),vertex(hi,front)
-            if points then points[#points+1],points[#points+2]=lo,hi end
-        end
-        if points then convexes[#convexes+1]=points end
-        for i=2,#poly-1 do
-            tri(upper[1],upper[i],upper[i+1])
-            tri(lower[1],lower[i+1],lower[i])
-        end
-        for i,a in ipairs(poly) do
-            local j=i%#poly+1 local b=poly[j]
-            local n=Vector(b[2]-a[2],a[1]-b[1],0):GetNormalized()
-            local p,q,r,s=vertex(lower[i].pos,n),vertex(lower[j].pos,n),vertex(upper[j].pos,n),vertex(upper[i].pos,n)
-            tri(p,q,r) tri(p,r,s)
-        end
-    end
-    return out
+-- Which of our glasses comes nearest to a map's window, by what its material is called.
+local tints={{"nlglass/green","green"},{"nlglass/bronze","bronze","brown","amber"},{"nlglass/grey","grey","gray","smok","dark","tint","black"},
+    {"nlglass/blue","blue","teal"},{"nlglass/frost","frost","milk","opaque","bathroom","shower","blur"}}
+function G.Glass(source)
+    local name=string.lower(source or "")
+    name=name:match("([^/\\]+)$") or name -- the folder says nothing
+    for _,tint in ipairs(tints) do for i=2,#tint do if name:find(tint[i],1,true) then return tint[1] end end end
+    return G.MATERIAL
 end
-function G.PaneGeometry(polys,thickness)
-    -- One extrusion supplies render positions and collision hulls. Never rebuild a polygon
-    -- for each consumer; shared positions/triangle entries are read-only after construction.
-    local convexes={}
-    return G.Triangles(polys,thickness,convexes),convexes
-end
-
 -- Surface vertices are brush-model local, including world-positioned (origin zero) map brushes.
 -- Select the largest face, preserving a triangular/irregular outline rather than an OBB rectangle.
 function G.FromEntity(ent,physicsOnly)
@@ -126,7 +100,7 @@ function G.FromEntity(ent,physicsOnly)
     local u=(ent:LocalToWorld(localOrigin+best.u)-worldOrigin):GetNormalized()
     local n=(ent:LocalToWorld(localOrigin+best.n)-worldOrigin):GetNormalized()
     local angles=u:AngleEx(n)
-    local frame={origin=worldOrigin,angles=angles,material="models/props_combine/health_charger_glass",color=ent:GetColor(),
+    local frame={origin=worldOrigin,angles=angles,material=G.Glass(best.face.material),color=ent:GetColor(),
         sourceMaterial=best.face.material}
     local outline={}
     local projection=physicsOnly and samples or best.face.points
@@ -136,10 +110,14 @@ function G.FromEntity(ent,physicsOnly)
     end
     outline=F.Hull(outline)
     if #outline<3 or #outline>16 then return end
+    -- A mapper's window brush is 0.5 to 48 units deep, half of them 2 or more, and strength grows with the square of the
+    -- thickness: half of the real windows took 32 pistol rounds, and their shards were slabs. A window is a pane of at most
+    -- one unit whatever holds it; what the brush measures only says where its faces lie (the engine's own glass shows them).
+    frame.depth=math.Clamp(hi-lo,0.5,16)
     -- Centre the 2D coordinates to fit the compact signed coordinate fields.
     local center=F.Center(outline)
     frame.origin=G.WorldPoint(frame,Vector(center[1],center[2],0))
     for _,p in ipairs(outline) do p[1],p[2]=p[1]-center[1],p[2]-center[2] end
-    return frame,outline,math.Clamp(hi-lo,0.5,16)
+    return frame,outline,math.Clamp(hi-lo,0.5,physicsOnly and 16 or G.WINDOW_THICKNESS)
 end
 return G

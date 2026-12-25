@@ -134,7 +134,7 @@ class TagTextureTests(unittest.TestCase):
         for name, tag in tags.items():
             with self.subTest(tag=name):
                 self.assertEqual(top_hash(tag), listed[name])
-                if name != 'hidden':  # the hide tag has a category, no material
+                if name not in ('hidden', 'w_mist'):  # a category, no material: hidden, and drawn as it is
                     self.assertIn(listed[name], materials)
 
     def test_rtx_water_tags_carry_their_files_crc(self):

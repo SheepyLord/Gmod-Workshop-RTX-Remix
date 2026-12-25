@@ -155,6 +155,25 @@ elseif scenario=='scene' then
  publish.accept=false chunk() publish.accept=nil
  deliver(3) check(#requested==2,'a refused shape was asked for again at once')
  clock=clock+11 deliver(4) check(#requested==3,'a refused shape was never asked for again')
+elseif scenario=='scene_at_rest' then
+ -- The server (ADR 0584): twenty snapshots a second while something moves, one a second while nothing does; whoever comes has the scene at once.
+ SERVER,CLIENT=true,false game={SinglePlayer=function() return false end}
+ math.Clamp=function(v,a,b) return math.max(a,math.min(b,v)) end
+ local step,moving,exports=0,false,0
+ mmdhl.native={ExportSecondaryScene=function() step=step+1 exports=exports+1 return '{"objects":[{"id":1,"position":['..(moving and step or 0)..',0,0],"velocity":[0,0,0]}],"sequence":'..step..',"timestamp":'..step*.05 ..'}' end,ReadSceneChunk=noop}
+ util.Compress=function(s) return s end
+ function V:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+ local character=entity('mmdhl_ragdoll') character.pos=Vector() function character:BoundingRadius() return 10 end
+ mmdhl.Entities=function() return {character} end mmdhl.CollideScene=31
+ dofile(folder..'/scene_sharing.lua')
+ local function second(who) local before=count('mmdhl_scene')
+  for _,p in ipairs(who) do receive('mmdhl_scene',p,0,true,4000,31) end
+  for _=1,20 do clock=clock+.05001 hooks.Tick['MMDHL.SharedScene']() end return count('mmdhl_scene')-before end
+ local first=second({owner}) check(first>=1 and first<=2,'at rest: '..first..' in the first second') local rest=second({owner}) check(rest>=1 and rest<=2,'at rest: '..rest..' messages a second')
+ moving=true local busy=second({owner}) check(busy>=19,'moving: '..busy..' messages a second') moving=false second({owner}) rest=second({owner}) check(rest>=1 and rest<=2,'at rest again: '..rest)
+ -- A second player comes while nothing moves: he has the scene with the next snapshot, and both one a second after that.
+ receive('mmdhl_scene',owner,0,true,4000,31) receive('mmdhl_scene',other,0,true,4000,31) local before=count('mmdhl_scene') clock=clock+.06 hooks.Tick['MMDHL.SharedScene']() check(count('mmdhl_scene')-before>=1,'who comes waits for the next second')
+ local two=second({owner,other}) check(two>=2 and two<=4,'two at rest: '..two)
 elseif scenario=='replace_burst' then
  -- Review finding 3: one replacement at a time per player and per character, under the gamemode's rules; a replacement
  -- whose original went meanwhile goes too.

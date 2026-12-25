@@ -490,7 +490,7 @@ unsigned grainOf(const Surface& s, unsigned part, unsigned size) {
 }
 
 void cover(MaskImage& image, const Surface& s, unsigned part) {
-    const unsigned size = image.size;
+    const unsigned size = image.size / image.coverStep();
     image.covered.assign(size_t(size) * size, 0);
     if (!size || part >= s.parts.size()) return;
     // A part that repeats its texture hundreds of times has long covered it all when this ends.
@@ -636,7 +636,8 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
         const unsigned size = image.size;
         // Texels no triangle of the part covers (the gutters between UV islands) within a texel of this triangle take
         // its nearest point: bilinear filtering reads them at the island's edge, and a hole across a UV seam stays open.
-        const bool dilate = !image.covered.empty() && image.covered.size() == size_t(size) * size;
+        const unsigned coverStep = image.coverStep(), cells = size / coverStep;
+        const bool dilate = !image.covered.empty() && image.covered.size() == size_t(cells) * cells;
         const float margin = dilate ? 1.f : 0.f;
         if (size > 0 && budget > 0) {
             const OnTexture at(va, vb, vc, float(size), margin);
@@ -666,7 +667,7 @@ void paint(const Surface& s, PosedChunks& posed, const Ray& ray, const Options& 
                     if (w0 >= -1e-4f && w1 >= -1e-4f && w2 >= -1e-4f) ask.sheet.own[texel] = 1;
                     else {
                         if (!dilate || ask.sheet.own[texel]) continue;
-                        others = image.covered[texel] != 0;
+                        others = image.covered[size_t(line / coverStep) * cells + (texel - row) / coverStep] != 0;
                         float c0, c1, c2;
                         if (closestInTriangle(at.x0 + float(n) + .5f, float(y) + .5f, at.ua, at.va, at.ub, at.vb, at.uc, at.vc, c0, c1, c2) > margin * margin) continue;
                         w0 = c0; w1 = c1; w2 = c2;
@@ -866,16 +867,16 @@ void scaledBy(const std::vector<float>& scales, int bone, btMatrix3x3& rotation,
 }
 
 InstanceView view(Instance& instance, const Options* options) {
-    instance.requireCpuVertices();
     InstanceView out;
+    out.vertices = instance.readVertices();
     out.snapshot = instance.snapshot;
-    if (!out.snapshot || out.snapshot->vertices.size() != instance.model->vertices.size()) throw std::runtime_error("The character has no drawn vertices yet");
+    if (!out.snapshot || !out.vertices || out.vertices->size() != instance.model->vertices.size()) throw std::runtime_error("The character has no drawn vertices yet");
     const Model& m = *instance.model;
     auto data = modelData(instance.model);
     out.index = std::shared_ptr<const ChunkIndex>(data, &data->index);
     out.model = instance.model;
     auto& s = out.surface;
-    s.vertices = out.snapshot->vertices;
+    s.vertices = *out.vertices;
     s.indices = m.indices;
     for (const auto& material : m.materials) { s.parts.push_back({material.first, material.count}); out.partNames.push_back(material.name); }
     // The triangles RTX Remix draws: the alpha test's cut, at the instance's current UVs where a UV morph moves them.
@@ -1742,7 +1743,7 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
         if (const Cut cut = cutOf(ray, options, h); cut.s1 >= cut.s0) posed->reach(cut.segment, cut.reach, options.exhaustive);
     Json out = {{"hit", h.hit}};
     if (h.hit) {
-        const unsigned wanted = options.maskSize >= 1024 ? 1024u : 512u;
+        const unsigned finest = options.maskSize >= 2048 ? 2048u : options.maskSize >= 1024 ? 1024u : 512u;
         std::string failure;
         std::vector<unsigned> made;   // masks this shot made: those it leaves untouched are released below
         paint(mesh, chunks, ray, options, h, [&](unsigned part) -> MaskImage& {
@@ -1750,12 +1751,20 @@ Json InstanceDamage::apply(const InstanceView& v, const Ray& ray, const Options&
             static MaskImage none;
             if (!failure.empty()) return none;
             if (parts.size() >= MaxPartsPerInstance) { failure = "too many damaged parts on this character"; return none; }
-            if (bytes() + size_t(wanted) * wanted * 5 > MaxBytesPerInstance) { failure = "too much damage memory on this character"; return none; }
             Part p;
             p.part = part;
             // References to a part's image are kept while it is painted: the list never moves.
             if (parts.capacity() < MaxPartsPerInstance) parts.reserve(MaxPartsPerInstance);
-            if (int r = api.create(wanted, nullptr, 0, &p.mask); r != RTXMASK_OK || !p.mask) { failure = "the runtime refused a mask (" + std::to_string(r) + ")"; return none; }
+            // As fine as asked for while there is room. A character with many torn parts, a renderer that is out of memory for masks or that does
+            // not know a size gets the next smaller one, so that a hole is never missing for it.
+            unsigned wanted = finest;
+            for (;; wanted /= 2) {
+                const bool least = wanted <= 512;
+                if (bytes() + size_t(wanted) * wanted * 5 > MaxBytesPerInstance) { if (!least) continue; failure = "too much damage memory on this character"; return none; }
+                const int r = api.create(wanted, nullptr, 0, &p.mask);
+                if (r == RTXMASK_OK && p.mask) break;
+                if (least || (r != RTXMASK_E_ARGUMENT && r != RTXMASK_E_LIMIT)) { failure = "the runtime refused a mask (" + std::to_string(r) + ")"; return none; }
+            }
             p.first = partFirst(part);
             p.grain = grainOf(v.surface, part, wanted);
             p.image.reset(wanted / p.grain);

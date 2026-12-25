@@ -1,3 +1,4 @@
+#include "jobs.hpp"
 #include "skin_stream.hpp"
 #include "skin_packet.hpp"
 #include <algorithm>
@@ -155,10 +156,10 @@ MMDHL_AVX2_TARGET void skinBounds(const SkinSource& s,btVector3& minimum,btVecto
     reduce();
     minimum=btVector3(lo[0],lo[1],lo[2]);maximum=btVector3(hi[0],hi[1],hi[2]);
 }
-MMDHL_AVX2_TARGET void skinEverything(const SkinSource& s,const Model& model,std::vector<DrawVertex>& out){
-    const auto& l=*s.stream;out.assign(model.vertices.size(),DrawVertex{});const auto fallback=broadcast(s.fallbackNormal);
-    for(const auto& g:l.groups){
-        const GroupSkin skin(s,g);const float* at=l.data+g.data;
+MMDHL_AVX2_TARGET static void skinGroups(const SkinSource& s,size_t first,size_t last,std::vector<DrawVertex>& out){
+    const auto& l=*s.stream;const auto fallback=broadcast(s.fallbackNormal);
+    for(size_t i=first;i<last;i++){
+        const auto& g=l.groups[i];const GroupSkin skin(s,g);const float* at=l.data+g.data;
         for(size_t block=g.first;block<size_t(g.first)+g.count;block++,at+=skin.stride){
             const float* moved=s.positions?s.positions->find(block):nullptr;
             const auto p=skin.template operator()<true>(at,loadPacket(moved?moved:at));const auto n=unitNormal(skin.template operator()<false>(at,loadPacket(at+24)),fallback);
@@ -168,7 +169,29 @@ MMDHL_AVX2_TARGET void skinEverything(const SkinSource& s,const Model& model,std
                 d.x=v[0][lane];d.y=v[1][lane];d.z=v[2][lane];d.nx=v[3][lane];d.ny=v[4][lane];d.nz=v[5][lane];d.u=uv[lane];d.v=uv[8+lane];}
         }
     }
+}
+void skinEverything(const SkinSource& s,const Model& model,std::vector<DrawVertex>& out){
+    // No two groups have a vertex in common. (A buffer that has served before keeps what nobody writes: its defaults.)
+    const auto& l=*s.stream;if(out.size()!=model.vertices.size())out.assign(model.vertices.size(),DrawVertex{});
+    parallelFor(l.groups.size(),256,[&](size_t begin,size_t end){skinGroups(s,begin,end,out);});
     for(size_t k=0;k<l.scalar.size()&&k<s.scalar.size();k++)out[l.scalar[k]]=s.scalar[k];
+}
+MMDHL_AVX2_TARGET void skinSome(const SkinSource& s,std::span<const unsigned> vertices,DrawVertex* out){
+    const auto& l=*s.stream;const auto fallback=broadcast(s.fallbackNormal);
+    // Neighbours in the list mostly share a block.
+    size_t made=~size_t(0);alignas(32) float v[6][8];const float* uv=nullptr;
+    for(size_t k=0;k<vertices.size();k++){
+        const int place=l.sorted[vertices[k]];auto& d=out[k];
+        if(place<0){d=s.scalar[size_t(std::lower_bound(l.scalar.begin(),l.scalar.end(),vertices[k])-l.scalar.begin())];continue;}
+        const size_t block=size_t(place)/SkinLanes,lane=size_t(place)%SkinLanes;
+        if(block!=made){
+            const auto& g=l.groups[l.blockGroup[block]];const GroupSkin skin(s,g);const float* at=l.block(block);const float* moved=s.positions?s.positions->find(block):nullptr;
+            const auto p=skin.template operator()<true>(at,loadPacket(moved?moved:at));const auto n=unitNormal(skin.template operator()<false>(at,loadPacket(at+24)),fallback);
+            _mm256_store_ps(v[0],p.x);_mm256_store_ps(v[1],p.y);_mm256_store_ps(v[2],p.z);_mm256_store_ps(v[3],n.x);_mm256_store_ps(v[4],n.y);_mm256_store_ps(v[5],n.z);
+            const float* slid=s.uvs?s.uvs->find(block):nullptr;uv=slid?slid:at+skin.stride-16;made=block;
+        }
+        d=DrawVertex{};d.x=v[0][lane];d.y=v[1][lane];d.z=v[2][lane];d.nx=v[3][lane];d.ny=v[4][lane];d.nz=v[5][lane];d.u=uv[lane];d.v=uv[8+lane];
+    }
 }
 std::array<float,2> skinnedUv(const SkinSource& s,unsigned i){
     const auto& l=*s.stream;const int place=l.sorted[i];
@@ -197,7 +220,7 @@ std::vector<StreamChunk> streamTopology(const Model& m,const StreamLayout& l,std
     };
     for(const auto& segment:segments){
         if(segment.first%3||segment.count%3||segment.first>m.indices.size()||segment.count>m.indices.size()-segment.first||
-           (segment.holes!=StreamSegment::Any&&m.solidTriangles.size()*3!=m.indices.size()))throw std::runtime_error("Invalid character mesh range");
+           (segment.holes!=StreamSegment::Any&&m.solidTriangles.size()*3!=m.indices.size())||(!segment.own.empty()&&segment.own.size()*3!=segment.count))throw std::runtime_error("Invalid character mesh range");
         const unsigned end=segment.first+segment.count;
         for(unsigned at=segment.first;at<end;){
             if(++scratch.generation==0){std::fill(scratch.stamp.begin(),scratch.stamp.end(),0u);scratch.generation=1;}
@@ -205,6 +228,7 @@ std::vector<StreamChunk> streamTopology(const Model& m,const StreamLayout& l,std
             for(;at<end;at+=3){
                 const size_t t=at/3;bool drawn=segment.holes==StreamSegment::Any||(m.solidTriangles[t]!=0)==(segment.holes==StreamSegment::Never);
                 for(auto* mask:segment.masks)drawn&=!mask||mask[t]!=0;
+                if(!segment.own.empty())drawn&=segment.own[t-segment.first/3]==segment.wanted;
                 if(!drawn)continue;
                 if(held==triangles)break;
                 unsigned corner[3];size_t fresh=0;
@@ -225,7 +249,7 @@ std::vector<StreamChunk> streamTopology(const Model& m,const StreamLayout& l,std
             bool open=false;
             for(auto block:scratch.blocks){
                 const unsigned group=l.blockGroup[block];
-                if(!open||chunk.runs.back().group!=group||chunk.runs.back().first+chunk.runs.back().count!=block){chunk.runs.push_back({group,block,0,unsigned(chunk.masks.size()),chunk.vertices,segment.offset});open=true;}
+                if(!open||chunk.runs.back().group!=group||chunk.runs.back().first+chunk.runs.back().count!=block||block%PageBlocks==0){chunk.runs.push_back({group,block,0,unsigned(chunk.masks.size()),chunk.vertices,segment.offset});open=true;}
                 chunk.runs.back().count++;auto& lanes=scratch.lanes[block];chunk.masks.push_back(lanes);
                 for(unsigned rest=lanes;rest;rest&=rest-1)scratch.local[size_t(l.order[size_t(block)*SkinLanes+std::countr_zero(rest)])]=static_cast<unsigned short>(chunk.vertices++);
                 lanes=0;
@@ -274,6 +298,44 @@ MMDHL_AVX2_TARGET void streamVertices(const SkinSource& s,const StreamChunk& chu
                 _mm_storeu_ps(at,front.row[lane]);_mm_storeu_ps(at+4,back.row[lane]);at[8]=uv[8+lane];
             }
         }
+    }
+}
+StreamChange changedRuns(const Snapshot& s,const StreamLayout& l,const StreamChunk& chunk,uint64_t uploaded){
+    const StreamChange all{0,chunk.runs.size(),0,chunk.vertices};
+    if(uploaded<s.allChanged)return all;
+    auto moved=[&](int bone){return bone<0||size_t(bone)>=s.boneChanged.size()||s.boneChanged[size_t(bone)]>uploaded;};
+    size_t bones=0;for(auto b:chunk.bones)bones+=moved(int(b));
+    if(bones&&bones==chunk.bones.size())return all;
+    if(!bones&&s.pagesChanged<=uploaded&&s.scalarsChanged<=uploaded)return {};
+    auto changed=[&](const StreamRun& run){
+        if(run.group==StreamRun::Scalars)return bones||s.scalarsChanged>uploaded;   // few, and on several bones each
+        const size_t page=run.first/PageBlocks;if(page>=s.pageChanged.size()||s.pageChanged[page]>uploaded)return true;
+        const auto& g=l.groups[run.group];for(int i=0;i<g.influences;i++)if(moved(g.bones[size_t(i)]))return true;
+        return false;
+    };
+    size_t first=0,last=chunk.runs.size();
+    while(first<last&&!changed(chunk.runs[first]))first++;
+    if(first==last)return {};
+    while(!changed(chunk.runs[last-1]))last--;
+    const unsigned from=chunk.runs[first].vertex,to=last<chunk.runs.size()?chunk.runs[last].vertex:chunk.vertices;
+    // Nearly all of a buffer is written whole: the renderer then takes it over without a look at what it held.
+    return (to-from)>chunk.vertices-chunk.vertices/4?all:StreamChange{first,last,from,to-from};
+}
+void streamBeneath(const SkinSource& s,const StreamChunk& chunk,float depth,const std::function<std::span<const uint32_t>(unsigned)>& fellows,
+                   const std::function<std::array<float,2>(unsigned)>& uv,float* out){
+    const auto ids=streamedVertices(*s.stream,chunk);
+    std::vector<unsigned> asked=ids;std::vector<std::pair<size_t,size_t>> shared(ids.size());
+    for(size_t k=0;k<ids.size();k++){
+        const auto all=fellows?fellows(ids[k]):std::span<const uint32_t>{};shared[k]={asked.size(),0};
+        for(auto i:all)if(size_t(i)<s.stream->sorted.size()){asked.push_back(i);shared[k].second++;}
+    }
+    std::vector<DrawVertex> made(asked.size());skinSome(s,asked,made.data());
+    for(size_t k=0;k<ids.size();k++,out+=9){
+        DrawVertex v=made[k];btVector3 way(v.nx,v.ny,v.nz);
+        if(shared[k].second){btVector3 sum(0,0,0);for(size_t i=0;i<shared[k].second;i++){const auto& f=made[shared[k].first+i];sum+=btVector3(f.nx,f.ny,f.nz);}if(sum.length2()>.09f)way=sum.normalized();}
+        v.x+=way.x()*-depth;v.y+=way.y()*-depth;v.z+=way.z()*-depth;
+        if(uv){const auto at=uv(ids[k]);v.u=at[0];v.v=at[1];}
+        std::memcpy(out,&v,StreamStride);
     }
 }
 std::vector<unsigned> streamedVertices(const StreamLayout& l,const StreamChunk& chunk){

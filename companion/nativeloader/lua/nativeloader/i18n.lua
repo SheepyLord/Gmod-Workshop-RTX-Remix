@@ -66,20 +66,67 @@ local function P(text)
     return "#" .. key
 end
 
-local function PreparePanel(panel)
+-- A slider's box shows the setting as the game has saved it, "0.500000", which is cut off: here it is written with the slider's
+-- own decimals.
+local function plainNumbers(control, decimals)
+    local box = type(control) ~= "string" and control and control.TextArea
+    if not box or not box.SetValue or not decimals then return end
+    local set, form = box.SetValue, "%." .. math.floor(decimals) .. "f"
+    box.SetValue = function(self, value)
+        local number = tonumber(value)
+        return set(self, number and number == number and string.format(form, number) or value)
+    end
+end
+
+local PreparePanel
+PreparePanel = function(panel)
     if panel.NativeLoaderFullLabels then return end
     panel.NativeLoaderFullLabels = true
+    -- (rows that can be used in the narrow column of the spawn menu)
+    local rows = file.Exists("nativeloader/panel_rows.lua", "LUA") and include("nativeloader/panel_rows.lua") or nil
+    if not istable(rows) or not rows.Slider then rows = nil end
     for _, name in ipairs({"NumSlider", "ComboBox"}) do
         local original = panel[name]
         if original then
             panel[name] = function(self, label, ...)
                 surface.SetFont("DermaDefault")
+                local control, beside
                 if isstring(label) and surface.GetTextSize(label) > 100 then
-                    self:Help(label)
-                    return original(self, "", ...)
+                    local above = self:Help(label)
+                    control, beside = original(self, "", ...)
+                    -- (whoever greys the control greys its words, too)
+                    if type(control) ~= "string" and control then control.NativeLoaderLabel = above end
+                else
+                    control, beside = original(self, label, ...)
                 end
-                return original(self, label, ...)
+                if name == "NumSlider" then plainNumbers(control, (select(4, ...))) end
+                if rows and istable(control) or rows and ispanel and ispanel(control) then
+                    if name == "NumSlider" then rows.Slider(control) else rows.Choice(control, beside) end
+                end
+                return control, beside
             end
+        end
+    end
+    -- A group inside the page is a form of its own; whoever builds it puts it into the page before its rows (the toolgun screen's
+    -- page does, and so do ours).
+    local add = panel.AddItem
+    if add then
+        panel.AddItem = function(self, item, right, ...)
+            if item and item.NumSlider and item.ComboBox and item.CheckBox then PreparePanel(item) end
+            if rows and item and item.GetDataHeight then rows.List(item) end
+            local made = add(self, item, right, ...)
+            -- (a name with a text field or a key beside it; a list of choices gets its row from ComboBox, above)
+            local pair = item and item.ClassName == "DLabel" and (istable(right) or ispanel and ispanel(right)) and not right.Choices
+            if rows and pair then rows.Choice(right, item) end
+            return made
+        end
+    end
+    local button = panel.Button
+    if button and rows then
+        panel.Button = function(self, ...)
+            local control = button(self, ...)
+            if istable(control) or ispanel and ispanel(control) then rows.Button(control) end
+            return control
         end
     end
     local checkbox = panel.CheckBox

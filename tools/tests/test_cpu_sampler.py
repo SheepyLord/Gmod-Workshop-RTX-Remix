@@ -31,10 +31,14 @@ def child(parse_hex=False):
     counters = [0] * 4
     retire = threading.Event()
     ready = [threading.Event() for _ in range(3)]
-    library_work = partial(hashlib.pbkdf2_hmac, "sha256", b"password", b"salt", 200_000)
     if parse_hex:
         parse = cpu.bind(ct.pythonapi, "PyLong_FromUnicodeObject", ct.py_object, ct.py_object, ct.c_int)
         library_work = partial(parse, "f" * 1024**2, 16)
+    else:
+        # Reuse one context and buffer. PBKDF2's heap calls can put ntdll first in the leaf
+        # table even when OpenSSL leads the owner table. Long native calls also keep the
+        # interpreter lock free for the Python worker across multiple scheduling intervals.
+        library_work = partial(hashlib.sha3_512().update, bytes(64 * 1024**2))
 
     def run(i, name):
         name_thread(ct.c_void_p(-2), "P1 " + name)

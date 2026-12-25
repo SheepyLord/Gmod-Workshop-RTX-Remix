@@ -10,7 +10,7 @@ This project aims to implement RTX-Remix installation via Steam Workshop and del
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078d4)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
-![A tiled pool corridor in Garry's Mod, path traced with RTX Remix](companion/nativeloader/materials/nativeloader/guide/rtx_on.jpg)
+![A tiled pool corridor in Garry's Mod, path traced with RTX Remix](https://raw.githubusercontent.com/SheepyLord/Gmod-Workshop-RTX-Remix/fc50983093affd89ac33b30546706c2a176419fe/companion/nativeloader/materials/nativeloader/guide/rtx_on.jpg)
 
 [Features](#features) · [Requirements](#requirements) · [Installation](#installation) ·
 [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Download](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest)

@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · README and Welcome image** on `codex/alive5`. The player asked for the original
+  tiled pool corridor in both places. Restored the exact `rtx_on.jpg` from `fc5098309` and the original
+  [README](../../README.md) image text. The guide loads the same file. Guide tests cover that path.
+  This image-only update supersedes the previous [field build](alive5-field-report.md) for staging.
+  The updated archive and hashes are in `out/workshop/ready/Alive-5` in the main checkout.
+  The Workshop hold remains active.
+
 - **2026-12-25 · Codex · Alive 5 field follow-up** on `codex/alive5-field`. The player tried Alive 4 and
   requested quieter breathing, visible Face Poser capture, lower arms, lifeless spawns and more natural reactions.
   The [field report](alive5-field-report.md) covers the changes, checks, package hash and outstanding review.

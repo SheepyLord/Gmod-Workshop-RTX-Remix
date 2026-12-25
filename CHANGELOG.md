@@ -34,7 +34,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - **What it costs.** On our computer (RTX 5090, 3840x2160) a map, the lake of gm_construct and breaking glass take as
   long as before. Two characters take some 6 % more of a frame, a large splash 9 to 13 % more while it lasts. A fight
   of twenty characters is slow, above all in its first seconds.
-- **The guide shows what to try.** Its new page **Things to try** says how to play with the water, the glass and the
+- **The guide shows what to try.** Welcome keeps the original tiled pool corridor. Its new page **Things to try** says how to play with the water, the glass and the
   characters and where each switch is. Open it with **Open the RTX Remix guide** in the RTX Remix tab.
 - **If you have played with these settings before:** what you had changed stays, and what was still at its old default
   moves to the new one, once. If you had turned off the ragdoll joints, active ragdolls or RTX Water's splashes, turn

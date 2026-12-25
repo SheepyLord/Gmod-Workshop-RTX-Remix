@@ -17,6 +17,9 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from busy_computer import PATIENCE, keep_normal_priority  # noqa: E402
 
+RESHADE_ENV = ('VK_LAYER_PATH', 'VK_ADD_LAYER_PATH', 'VK_INSTANCE_LAYERS', 'RESHADE_BASE_PATH_OVERRIDE',
+               'DISABLE_VK_LAYER_reshade_1')
+
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,6 +139,24 @@ def main():
     write_json(tier_manifest, manifest)
     subprocess.run([sys.executable, str(gmapack), 'create', '--folder', str(tier_folder), '--out', str(tier_package),
                     '--preserve-case', '--quiet'], check=True, capture_output=True)
+    # Issue 57. The fake runtime's delay dependency doubles as a layer DLL. The static dependency
+    # supplies an override entry so the same session watcher as in the real package is installed.
+    shade_package = scratch / 'reshade.gma'
+    shade_folder = scratch / 'reshade-package'
+    shutil.copytree(tier_folder, shade_folder)
+    layer_name = 'VK_LAYER_fixture_reshade'
+    layer_manifest = 'runtime/VkLayer_fixture.json'
+    layer_file = 'native/payload/' + layer_manifest
+    data = json.dumps({'layer': {'name': layer_name, 'library_path': r'.\nl_m4_delay.dll'}}).encode()
+    (shade_folder / layer_file).write_bytes(data)
+    manifest['files'][layer_file] = {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    manifest['kinds'] += ['reshade', 'module-override']
+    manifest['reshade'] = {'layer': layer_manifest}
+    manifest['module_overrides'] = [{'module': 'nl_m4_static.dll', 'file': 'native/payload/runtime/nl_m4_static.dll'}]
+    write_json(shade_folder / 'native/manifest.json', manifest)
+    subprocess.run([sys.executable, str(gmapack), 'create', '--folder', str(shade_folder), '--out', str(shade_package),
+                    '--preserve-case', '--quiet'], check=True, capture_output=True)
+
     incomplete = scratch / 'incomplete-runtime'
     incomplete.mkdir()
     shutil.copy2(args.runtime / 'd3d9.dll', incomplete / 'd3d9.dll')
@@ -178,8 +199,9 @@ def main():
             self.run_number += 1
             env = dict(os.environ)
             for name in ('NATIVE_LOADER_DISABLE', 'DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE', 'RTX_TEST', 'DXVK_LOG_LEVEL',
-                         'NL_M4_BAD_CMDLINE', 'NL_M4_FAIL_ATTACH', 'NL_M4_SEH_ATTACH', 'DXVK_AFTERMATH_DUMP_PATH'):
-                env.pop(name, None)
+                         'NL_M4_BAD_CMDLINE', 'NL_M4_FAIL_ATTACH', 'NL_M4_SEH_ATTACH', 'DXVK_AFTERMATH_DUMP_PATH',
+                         'NL_M4_AWAIT_LAYER', *RESHADE_ENV):
+                env.pop(name.upper(), None)  # os.environ uppercases Windows names, including ReShade's mixed-case switch.
             env.update(env_extra or {})
             argv = [str(self.exe), '--m4-probe', str(self.probe), *extra]
             original_command = subprocess.list2cmdline(argv)
@@ -275,6 +297,102 @@ def main():
         results.append(name)
         print('ok  ' + name, flush=True)
 
+    def check_reshade():
+        # Separate the startup request from proof that the layer DLL was actually seen after startup.
+        game = Game('reshade', shade_package)
+        source = game.exe.parent
+        ini = source / 'ReShade.ini'
+        preset = source / 'MyPreset.ini'
+        original = (b'[GENERAL]\r\nEffectSearchPaths=.\\Effects\\**\r\nTextureSearchPaths=.\\Textures\r\n'
+                    b'PresetPath=.\\MyPreset.ini\r\n[INPUT]\r\nKeyOverlay=36,0,0,0\r\n')
+        original_preset = b'Techniques=One@Example.fx\r\n'
+        ini.write_bytes(original)
+        preset.write_bytes(original_preset)
+        own = game.root / 'native-loader/reshade'
+        inherited = {'VK_LAYER_PATH': 'first folder;用户;last', 'VK_ADD_LAYER_PATH': 'extra;paths',
+                     'VK_INSTANCE_LAYERS': 'VK_LAYER_A;VK_LAYER_B', 'RESHADE_BASE_PATH_OVERRIDE': 'original'}
+        game.config['remix'] = {'reshade': 'off'}
+        game.save()
+        result = game.run(env_extra=inherited)
+        shade = active(game, result)['activation']['reshade']
+        check(shade['outcome'] == 'off' and not (own / 'ReShade.ini').exists(), 'disabled ReShade created settings')
+        check(all(result[0]['environment'][k] == inherited.get(k) for k in RESHADE_ENV), 'disabled ReShade changed the environment')
+
+        game.config['remix']['reshade'] = 'auto'
+        game.save()
+        preview = game.cli('activation')['reshade']
+        check(preview['enable'] and preview['settings'] == 'migrate' and not (own / 'ReShade.ini').exists(),
+              f'ReShade preview must plan migration without creating settings: {preview}')
+        result = game.run(env_extra={**inherited, 'NL_M4_AWAIT_LAYER': '1'})
+        shade = active(game, result)['activation']['reshade']
+        check(shade['outcome'] == 'requested' and shade['settings'] == 'migrated', f'first ReShade start: {shade}')
+        env = result[0]['environment']
+        folder = str(Path(result[0]['delay_dependency']).parent)
+        check(env['VK_LAYER_PATH'] == folder + ';' + inherited['VK_LAYER_PATH'] and
+              env['VK_ADD_LAYER_PATH'] == inherited['VK_ADD_LAYER_PATH'], 'the override must include our layer and retain the old paths')
+        recorded = {e['name']: e['value'] for e in shade['environment']}
+        check(recorded['VK_LAYER_PATH'] == folder and recorded['VK_INSTANCE_LAYERS'] == layer_name and
+              'VK_ADD_LAYER_PATH' not in recorded and 'first folder' not in json.dumps(shade),
+              'startup diagnostics must record only loader-provided values')
+        check(env['VK_INSTANCE_LAYERS'] == layer_name + ';' + inherited['VK_INSTANCE_LAYERS'] and
+              env['RESHADE_BASE_PATH_OVERRIDE'] == str(own) and env['DISABLE_VK_LAYER_reshade_1'] == '1', 'wrong ReShade environment')
+        session = json.loads(game.status.with_name('session.json').read_text(encoding='utf-8'))
+        write_json(evidence / f'{game.name}-{game.run_number}.session.json', session)
+        observed = session.get('reshade', {})
+        check(session.get('session_token') and session['session_token'] == result[1].get('session_token'),
+              'the late layer observation must identify the same startup')
+        check(session['process_id'] == result[0]['process_id'] and observed.get('layer_dll_seen') is True and
+              observed.get('layer_dll_mapped') is True, f'no current layer observation: {session}')
+        settings = (own / 'ReShade.ini').read_text(encoding='utf-8').splitlines()
+        check('EffectSearchPaths=' + str(source / 'Effects/**') in settings and
+              'TextureSearchPaths=' + str(source / 'Textures') in settings and 'KeyOverlay=36,0,0,0' in settings and
+              (own / 'MyPreset.ini').read_bytes() == original_preset, f'wrong migration base or missing preset: {settings}')
+
+        edited = b'[INPUT]\r\nKeyOverlay=125,0,0,0\r\n'
+        (own / 'ReShade.ini').write_bytes(edited)
+        additive = {'VK_ADD_LAYER_PATH': inherited['VK_ADD_LAYER_PATH']}
+        result = game.run(env_extra=additive)
+        shade = active(game, result)['activation']['reshade']
+        env = result[0]['environment']
+        check(shade['outcome'] == 'requested' and shade['settings'] == 'kept' and (own / 'ReShade.ini').read_bytes() == edited,
+              'a later ReShade start overwrote the RTX binding')
+        check(env['VK_LAYER_PATH'] is None and env['VK_ADD_LAYER_PATH'] == folder + ';' + additive['VK_ADD_LAYER_PATH'],
+              'a start without a Vulkan override must preserve normal layer discovery')
+        # An explicitly empty variable and a missing variable differ on Windows. An empty
+        # path component can also refer to the working directory, so never add a trailing ';'.
+        empty = {'VK_LAYER_PATH': '', 'VK_ADD_LAYER_PATH': 'also-present'}
+        result = game.run(env_extra=empty)
+        active(game, result)
+        env = result[0]['environment']
+        check(env['VK_LAYER_PATH'] == folder and env['VK_ADD_LAYER_PATH'] == 'also-present',
+              'empty Vulkan override introduced a path component or lost the additive setting')
+        for prior in (inherited, additive, empty):
+            result = game.run(env_extra={**prior, 'NL_M4_FAIL_ATTACH': '1'})
+            vanilla(result, prior)
+            activation = result[1]['activation']
+            check(activation['rolled_back'] and activation['reshade']['outcome'] == 'failed' and
+                  not activation['reshade']['environment'], 'rollback left a ReShade request in status')
+        check(ini.read_bytes() == original and preset.read_bytes() == original_preset, 'game ReShade settings were altered')
+        passed('first-start ReShade settings, Vulkan override and additive paths, layer observation, off and rollback')
+
+        if args.layout == 'game_root':
+            fallback = Game('reshade-bin', shade_package)
+            folder = fallback.root / 'bin/win64'
+            (folder / 'ReShade.ini').write_bytes(original)
+            (folder / 'MyPreset.ini').write_bytes(original_preset)
+            shade = active(fallback, fallback.run())['activation']['reshade']
+            settings = (fallback.root / 'native-loader/reshade/ReShade.ini').read_text(encoding='utf-8').splitlines()
+            check(shade['settings'] == 'migrated' and 'TextureSearchPaths=' + str(folder / 'Textures') in settings,
+                  'game-root launch ignored the existing bin/win64 installation')
+            passed('game-root launch still imports a ReShade installation in bin/win64')
+
+        protected = Game('reshade-base', shade_package)
+        (protected.exe.parent / 'ReShade.ini').write_bytes(b'[INSTALL]\r\nBasePath=Shared\r\n')
+        shade = active(protected, protected.run())['activation']['reshade']
+        check(shade['outcome'] == 'off' and 'BasePath' in shade['reason'] and
+              not (protected.root / 'native-loader/reshade/ReShade.ini').exists(), 'game ReShade BasePath not respected')
+        passed('an explicit game ReShade BasePath leaves ReShade off and RTX running')
+
     try:
         # A tiny GMAD with a real manifest and an indexed payload just as large as the volume.
         # The space check must refuse before extraction ever reaches the one-byte payload.
@@ -318,6 +436,8 @@ def main():
               f'window size malformed: {added}')
         check(game.cli('activation')['launch_args'] == added, 'CLI and startup window differ')
         passed('an RTX session is a borderless window the size of the display; CLI agrees')
+
+        check_reshade()
 
         if has_system_vulkan:
             vk_package = scratch / 'vulkan.gma'

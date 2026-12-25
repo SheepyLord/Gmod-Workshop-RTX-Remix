@@ -41,12 +41,17 @@ steamworks = { FileInfo = function(id, callback) callback(WORKSHOP[id]) end }
 notification = { AddLegacy = function(text) notices[#notices + 1] = text end }
 NOTIFY_HINT = 3
 timer = { Create = function() end, Simple = function() end }
-concommand = { Add = function() end }
+local status_command
+concommand = { Add = function(name, callback) if name == "nativeloader_status" then status_command = callback end end }
 hook = { Add = function() end }
 istable = function(value) return type(value) == "table" end
 isfunction = function(value) return type(value) == "function" end
 if API then RemixLight = { CreateSphere = function() end }; RemixConfig = {} end
 dofile(COMPANION)
+if LATER then
+    files["native-loader/session.json"] = LATER
+    status_command()
+end
 for _, line in ipairs(out) do print("OUT " .. line) end
 for _, line in ipairs(notices) do print("NOTICE " .. line) end
 '''
@@ -54,17 +59,20 @@ for _, line in ipairs(notices) do print("NOTICE " .. line) end
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class CompanionTests(unittest.TestCase):
-    def run_companion(self, status, workshop, api=False, session=None):
+    def run_companion(self, status, workshop, api=False, session=None, later=None):
         text = json.dumps(status)
         files, tables = {'native-loader/status.json': text}, {text: status}
         if session is not None:
             files['native-loader/session.json'] = json.dumps(session)
             tables[files['native-loader/session.json']] = session
+        if later is not None:
+            tables[json.dumps(later)] = later
         with tempfile.TemporaryDirectory(dir=REPO / 'out' / 'tmp') as scratch:
             script = Path(scratch) / 'harness.lua'
             script.write_text('FILES = ' + lua_value(files) + '\n'
                               'TABLES = ' + lua_value(tables) + '\n'
                               'WORKSHOP = ' + lua_value(workshop) + '\n'
+                              'LATER = ' + lua_value(json.dumps(later) if later is not None else None) + '\n'
                               'API = ' + lua_value(api) + '\n'
                               'COMPANION = ' + lua_value(str(COMPANION)) + '\n' + HARNESS, encoding='utf-8')
             done = subprocess.run([LUAJIT, str(script)], capture_output=True, text=True, timeout=30)
@@ -141,6 +149,62 @@ class CompanionTests(unittest.TestCase):
         status['activation']['reshade'] = {'outcome': 'off', 'reason': 'remix.reshade is "off"', 'package': 'gmod-rtx-remix',
                                            'settings': ''}
         self.assertIn('OUT [nativeloader] reshade: off (remix.reshade is "off")', self.run_companion(status, {}))
+
+    def test_reshade_reports_the_observed_dll_separately_from_the_request(self):
+        status = self.status([])
+        status['activation']['reshade'] = {'outcome': 'requested', 'package': 'gmod-rtx-remix', 'reason': 'Vulkan'}
+        session = {'schema': 1, 'utc': status['utc'], 'process_id': 1}
+        for seen, mapped, detail in [(False, False, 'not observed yet'), (True, False, 'seen earlier, now unloaded'),
+                                     (True, True, 'mapped (overlay status unknown)')]:
+            session['reshade'] = {'layer_dll_seen': seen, 'layer_dll_mapped': mapped}
+            for token in (None, '1-42'):
+                with self.subTest(detail=detail, token=token):
+                    lines = self.run_companion(dict(status, session_token=token), {},
+                                               session=dict(session, session_token=token))
+                    self.assertIn('OUT [nativeloader] reshade: requested (Vulkan)', lines)
+                    self.assertEqual([s for s in lines if 'reshade layer:' in s],
+                                     ['OUT [nativeloader] reshade layer: packaged DLL ' + detail])
+
+    def test_status_command_reads_a_later_layer_mapping(self):
+        status = self.status([])
+        status['activation']['reshade'] = {'outcome': 'requested', 'package': 'gmod-rtx-remix'}
+        first = {'schema': 1, 'utc': status['utc'], 'process_id': 1,
+                 'reshade': {'layer_dll_seen': False, 'layer_dll_mapped': False}}
+        later = dict(first, utc='2099-01-01T00:00:05.000Z', reshade={'layer_dll_seen': True, 'layer_dll_mapped': True})
+        lines = self.run_companion(status, {}, session=first, later=later)
+        self.assertEqual([s for s in lines if 'reshade layer:' in s], [
+            'OUT [nativeloader] reshade layer: packaged DLL not observed yet',
+            'OUT [nativeloader] reshade layer: packaged DLL mapped (overlay status unknown)'])
+
+    def test_reshade_skips_unrelated_stale_or_inconsistent_observations(self):
+        status = self.status([])
+        status['session_token'] = '1-42'
+        status['activation']['reshade'] = {'outcome': 'requested', 'package': 'gmod-rtx-remix'}
+        observation = {'layer_dll_seen': True, 'layer_dll_mapped': True}
+        session = {'schema': 1, 'utc': status['utc'], 'process_id': 1, 'session_token': '1-42', 'reshade': observation}
+        stale = '2001-02-03T04:05:06.000Z'
+        cases = [
+            (status, None), (status, dict(session, process_id=2)),
+            (status, dict(session, utc=stale)), (dict(status, utc=stale), session),
+            (status, dict(session, utc=None)), (dict(status, utc='invalid'), session),
+            (status, dict(session, utc='2098-12-31T23:59:59.999Z')),
+            (status, dict(session, session_token='1-41')), (status, dict(session, session_token=None)),
+            (dict(status, session_token=None), session),
+            (dict(status, activation=dict(status['activation'], outcome='failed')), session),
+        ]
+        for key in ('', 42):
+            cases.append((dict(status, session_token=key), dict(session, session_token=key)))
+        for pid in (None, 0, '1', 1.5):
+            cases.append((dict(status, process_id=pid), dict(session, process_id=pid)))
+        for outcome in ('active', 'off', 'failed'):
+            cases.append((dict(status, activation={'outcome': 'active', 'reshade': {'outcome': outcome}}), session))
+        for layer in (None, 'active', {}, {'layer_dll_seen': True}, dict(observation, layer_dll_seen=False),
+                      dict(observation, layer_dll_seen=1), dict(observation, layer_dll_mapped='false')):
+            cases.append((status, dict(session, reshade=layer)))
+        for start, snapshot in cases:
+            with self.subTest(start=start, snapshot=snapshot):
+                lines = self.run_companion(start, {}, session=snapshot)
+                self.assertFalse([s for s in lines if 'reshade layer:' in s or 'could not print' in s], lines)
 
     def test_every_companion_lua_file_compiles(self):
         files = sorted((REPO / 'companion' / 'nativeloader' / 'lua').rglob('*.lua'))

@@ -142,10 +142,30 @@ local function report_status()
     local errors = list(status.errors)
     for i = 1, math.min(#errors, 5) do say("error: " .. text(errors[i])) end
     if #errors > 5 then say("... and " .. (#errors - 5) .. " more errors in status.json") end
-    return status
+    return status, stale
 end
 
-local function report_session(status)
+-- The loader requests the layer before Vulkan starts. A later module snapshot can confirm only
+-- the packaged DLL mapping. Both files can survive an earlier launch or belong to another game.
+local function report_reshade_layer(status, session)
+    if field(status, "activation", "outcome") ~= "active" or
+       field(status, "activation", "reshade", "outcome") ~= "requested" then return end
+    local pid, token = status.process_id, status.session_token
+    if type(pid) ~= "number" or pid < 1 or pid > 4294967295 or pid % 1 ~= 0 then return end
+    if token ~= session.session_token or (token ~= nil and (type(token) ~= "string" or token == "")) then return end
+    local seen = field(session, "reshade", "layer_dll_seen")
+    local mapped = field(session, "reshade", "layer_dll_mapped")
+    if type(seen) ~= "boolean" or type(mapped) ~= "boolean" or (mapped and not seen) then return end
+    if mapped then
+        say("reshade layer: packaged DLL mapped (overlay status unknown)")
+    elseif seen then
+        say("reshade layer: packaged DLL seen earlier, now unloaded")
+    else
+        say("reshade layer: packaged DLL not observed yet")
+    end
+end
+
+local function report_session(status, status_stale)
     local session, why = read_json(SESSION_FILE)
     if not session then
         say("session: no session.json (" .. why .. "): no patch sets, overrides or session variables reported")
@@ -155,9 +175,12 @@ local function report_session(status)
         say("session.json has schema " .. text(session.schema) .. "; this companion reads schema 1")
         return
     end
-    local when = freshness(session)
+    local when, stale = freshness(session)
     local other = status and session.process_id ~= status.process_id
     say("session: " .. when .. (other and ", from another process than status.json" or ""))
+    if status and not other and not status_stale and not stale and session.utc >= status.utc then
+        report_reshade_layer(status, session)
+    end
 
     -- One row per prepared patch with its latest result and how often its module was mapped
     -- ("observations"); a loader before the signed recipes wrote one row per application and no count.
@@ -251,9 +274,9 @@ end
 
 local function report()
     local ok, err = pcall(function()
-        local status = report_status()
+        local status, stale = report_status()
         report_variables(status)
-        report_session(status)
+        report_session(status, stale)
         check_updates(status)
     end)
     if not ok then say("could not print the status: " .. tostring(err)) end

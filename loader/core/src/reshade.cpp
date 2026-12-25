@@ -240,11 +240,15 @@ GameIni game_ini(const Path& game_folder) {
   return g;
 }
 
-Probe probe(const Path& root, const journal::Generation& generation) {
+Probe probe(const Path& root, const journal::Generation& generation, GameFolder executable) {
   Probe p;
-  const GameIni game = game_ini(fs::join(root, kGameFolder));
-  p.game_ini = game.exists;
-  p.game_base_path = game.base_path;
+  const auto bin = game_ini(fs::join(root, kGameFolder));
+  const auto beside = executable == GameFolder::root ? game_ini(root) : GameIni{};
+  // Keep the existing bin/win64 installation first when both are present. A BasePath
+  // beside the executable overrides even an existing RTX profile inside ReShade.
+  if (beside.base_path || (!bin.exists && executable == GameFolder::root)) p.source = GameFolder::root;
+  p.game_ini = beside.exists || bin.exists;
+  p.game_base_path = beside.base_path || bin.base_path;
   fs::refuse_links(root, kFolder);
   try {
     const fs::Stat own = fs::stat(fs::join(root, std::string(kFolder) + "/" + std::string(kIni)));
@@ -281,6 +285,7 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
     return p;
   }
   p.package = package->id;
+  p.source = probe.source;
   p.layer_manifest = package->payload + "/" + package->reshade->layer;
   p.layer_dir = parent(p.layer_manifest);
   if (config.reshade == config::Reshade::off) {
@@ -288,13 +293,14 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
     return p;
   }
   if (config.reshade == config::Reshade::automatic && !probe.game_ini && !probe.own_ini) {
-    p.reason = "remix.reshade is \"auto\", and neither the game has a ReShade (bin/win64/ReShade.ini) nor RTX sessions have "
-               "ReShade settings (native-loader/reshade/ReShade.ini); \"on\" enables it";
+    p.reason = "remix.reshade is \"auto\" and no ReShade.ini was found in ";
+    if (probe.source == GameFolder::root) p.reason += "the game root, ";
+    p.reason += "bin/win64 or native-loader/reshade";
     return p;
   }
+  const std::string ini = p.source == GameFolder::root ? "ReShade.ini in the game root" : "bin/win64/ReShade.ini";
   if (probe.game_base_path) {
-    p.reason = "bin/win64/ReShade.ini sets [INSTALL] BasePath, which ReShade prefers to native-loader/reshade: it would use "
-               "and change the game's own ReShade settings";
+    p.reason = ini + " sets [INSTALL] BasePath, which would let ReShade change the game's own settings";
     return p;
   }
   if (!probe.layer_problem.empty() || probe.layer_name.empty()) {
@@ -308,7 +314,7 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
   p.enable = true;
   p.reason = "ReShade from " + package->id + " " + package->version + ", " +
              (p.settings == Plan::Settings::keep      ? "with its settings in native-loader/reshade"
-              : p.settings == Plan::Settings::migrate ? "with settings taken from bin/win64/ReShade.ini"
+              : p.settings == Plan::Settings::migrate ? "with settings taken from " + ini
                                                       : "with new settings");
   return p;
 }
@@ -398,8 +404,8 @@ bool is_preset(std::string_view text) {
   return false;
 }
 
-Prepared prepare(const Path& root, Plan::Settings settings) {
-  Path game_folder = std::filesystem::absolute(fs::join(root, kGameFolder)).lexically_normal();
+Prepared prepare(const Path& root, Plan::Settings settings, GameFolder source) {
+  Path game_folder = std::filesystem::absolute(source == GameFolder::root ? root : fs::join(root, kGameFolder)).lexically_normal();
   game_folder.make_preferred();
   return prepare(root, settings, game_folder);
 }

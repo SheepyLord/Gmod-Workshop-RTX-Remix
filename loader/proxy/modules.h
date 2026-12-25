@@ -35,6 +35,8 @@ struct Setup {
   // get inert display GMAs; the addon menu gets the native-package styling overlay (ADR 0039).
   std::vector<std::pair<std::filesystem::path, std::filesystem::path>> read_redirects;
   std::string session_json_base;                  // fields written ahead of the results in session.json
+  // Absolute path of the verified package layer DLL when requested. For diagnostics only.
+  std::filesystem::path reshade_library;
 };
 
 // Registers the watcher and hooks the modules already loaded. False (with `error`) if it cannot;

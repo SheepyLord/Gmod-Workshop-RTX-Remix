@@ -13,6 +13,25 @@ as the root's `gmod_win64.exe`, `--proxy wsock32.dll` and the required `--launch
 and `proxy=winmm.dll` or `phase=launcher_main` and `proxy=wsock32.dll`. On the launcher route it
 also checks that `LauncherMain` receives the current command line arguments, including each one the loader adds.
 
+## ReShade at startup (issue 57)
+
+Both layouts test the first automatic launch with settings and a preset beside the running executable,
+the CLI preview, a later edit to the RTX copy, explicit off and protection of an installation with
+an explicit base folder. The root layout also tests an installation in `bin\win64`. The host reports the
+Vulkan and ReShade environment it actually inherited. The tests exercise both an existing layer path
+override (including an empty one) and an additive path alone, including restoration after the
+runtime refuses to load. The report must omit inherited search paths and its session token must
+match the DLL observer's token.
+
+The synthetic manifest names the fake runtime's delay dependency as its layer library. A module
+override enables the ordinary session writer. With `NL_M4_AWAIT_LAYER=1` the test host gives that
+writer up to ten seconds to record the library it just loaded. The test compares the startup request
+in `status.json` with the same process's DLL observation in `session.json` and saves both as evidence.
+This needs no installed Vulkan layer, GPU or real ReShade. Rendering and keyboard input are tested
+separately in the game.
+
+## Other startup checks
+
 Exercises startup deploy/no-op, static and delay dependencies, the borderless window at the display's
 size and a window mode the user chose (ADR 0018), all off switches, RTX off, preserved
 user config lists and arguments, source removal versus outage, Workshop disable, a Workshop update in

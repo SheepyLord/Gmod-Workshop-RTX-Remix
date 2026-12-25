@@ -32,6 +32,23 @@ DWORD probe_call(FARPROC address, int* value) noexcept {
   __except (EXCEPTION_EXECUTE_HANDLER) { return GetExceptionCode(); }
 }
 
+// The synthetic layer is the delay dependency that probe_call just loaded. Keep this short-lived
+// host alive until its own asynchronous session writer has observed it, as in session_probe.cpp.
+void await_layer(const std::filesystem::path& root) {
+  if (!GetEnvironmentVariableW(L"NL_M4_AWAIT_LAYER", nullptr, 0)) return;
+  const auto deadline = GetTickCount64() + 10000;
+  while (GetTickCount64() < deadline) {
+    try {
+      const auto report = nl::json::parse(nl::fs::read_file(root / "garrysmod/data/native-loader/session.json", 1 << 20));
+      const auto* pid = report.find("process_id");
+      const auto* layer = report.find("reshade");
+      const auto* mapped = layer ? layer->find("layer_dll_mapped") : nullptr;
+      if (pid && pid->as_int() == GetCurrentProcessId() && mapped && mapped->as_bool()) return;
+    } catch (...) {}  // Not published yet. The Python test checks the final report.
+    Sleep(10);
+  }
+}
+
 // Test-only EXE TLS callback: runs after DLL attach but before the patched EXE entry point.
 // It makes a descriptor invalid so the bootstrap must report fallback options and undo environment.
 void NTAPI invalid_command_line(PVOID, DWORD reason, PVOID) {
@@ -94,7 +111,9 @@ int activation_probe(const wchar_t* output, const FILETIME& entered_main) {
           ? "true" : "false") +
       ",\"ansi_matches_wide\":" + (command_a == expected_a ? "true" : "false") + ",\"environment\":{";
   bool first = true;
-  for (const char* name : {"DXVK_RTX_CONFIG_FILE", "DXVK_CONFIG_FILE", "RTX_TEST", "DXVK_LOG_LEVEL", "DXVK_AFTERMATH_DUMP_PATH"}) {
+  for (const char* name : {"DXVK_RTX_CONFIG_FILE", "DXVK_CONFIG_FILE", "RTX_TEST", "DXVK_LOG_LEVEL", "DXVK_AFTERMATH_DUMP_PATH",
+                           "VK_LAYER_PATH", "VK_ADD_LAYER_PATH", "VK_INSTANCE_LAYERS", "RESHADE_BASE_PATH_OVERRIDE",
+                           "DISABLE_VK_LAYER_reshade_1"}) {
     if (!first) text += ',';
     first = false;
     const auto environment = nl::activate::environment_value(name);
@@ -104,6 +123,7 @@ int activation_probe(const wchar_t* output, const FILETIME& entered_main) {
   std::ofstream file(std::filesystem::path(output), std::ios::binary);
   file << text;
   file.close();
+  await_layer(game_root);
   if (runtime) FreeLibrary(runtime);
   return file ? 0 : 12;
 }

@@ -5,6 +5,8 @@
 #include "modules.h"
 #include "presentation.h"
 #include "nl/fs.h"
+#include "nl/json.h"
+#include "nl/memory.h"
 #include "nl/paths.h"
 #include <algorithm>
 #include <stdexcept>
@@ -180,11 +182,7 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
     report.environment_set.clear();
     report.arguments_added.clear();
     report.vulkan_path.clear();
-    report.reshade.environment.clear();
-    if (report.reshade.outcome == "active") {
-      report.reshade.outcome = "failed";
-      report.reshade.reason = "the activation was rolled back";
-    }
+    report.reshade.rolled_back();
     report.elapsed_ms = elapsed_ms();
     return false;
   };
@@ -403,26 +401,38 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       const auto layers = std::filesystem::absolute(fs::join(root, shade.plan.layer_dir)).lexically_normal();
       if (folder.native().find(L';') != std::wstring::npos || layers.native().find(L';') != std::wstring::npos)
         throw std::runtime_error("the game's path holds a ';', which the Vulkan loader takes for a list separator");
-      const auto prepared = reshade::prepare(root, shade.plan.settings);
+      const auto prepared = reshade::prepare(root, shade.plan.settings, shade.plan.source);
       shade.folder = fs::utf8(folder);
       shade.settings = prepared.settings;
       shade.presets = prepared.presets;
       shade.notes = prepared.notes;
-      // Ours first; a list the user set stays after it.
-      const auto listed_first = [](const std::wstring& ours, const char* name) {
-        const auto previous = activate::environment_value(name);
-        return previous && !previous->empty() ? ours + L";" + wide(*previous) : ours;
+      // Vulkan ignores VK_ADD_LAYER_PATH whenever VK_LAYER_PATH exists. Preserve the user's
+      // override (including the otherwise significant empty value) and never create one by default.
+      const auto listed_first = [](const std::wstring& ours, const std::optional<std::string>& previous) {
+        if (!previous || previous->empty()) return ours;
+        auto list = ours + L";" + wide(*previous);
+        if (list.size() >= 32767) throw std::runtime_error("the combined Vulkan layer list is too long");
+        return list;
       };
-      values.emplace_back("VK_ADD_LAYER_PATH", listed_first(layers.native(), "VK_ADD_LAYER_PATH"));
-      values.emplace_back("VK_INSTANCE_LAYERS", listed_first(wide(shade.plan.layer_name), "VK_INSTANCE_LAYERS"));
-      if (const auto user = activate::environment_value("RESHADE_BASE_PATH_OVERRIDE"))
-        shade.notes.push_back("RESHADE_BASE_PATH_OVERRIDE was \"" + *user + "\"; this session uses native-loader/reshade");
+      if (const auto paths = activate::environment_value("VK_LAYER_PATH")) {
+        values.emplace_back("VK_LAYER_PATH", listed_first(layers.native(), paths));
+      } else {
+        values.emplace_back("VK_ADD_LAYER_PATH", listed_first(layers.native(), activate::environment_value("VK_ADD_LAYER_PATH")));
+      }
+      values.emplace_back("VK_INSTANCE_LAYERS", listed_first(wide(shade.plan.layer_name), activate::environment_value("VK_INSTANCE_LAYERS")));
+      if (activate::environment_value("RESHADE_BASE_PATH_OVERRIDE"))
+        shade.notes.push_back("RESHADE_BASE_PATH_OVERRIDE already set, using native-loader/reshade for this process");
       values.emplace_back("RESHADE_BASE_PATH_OVERRIDE", folder.native());
       if (!activate::environment_value(std::string(reshade::kGlobalLayerOff))) values.emplace_back(reshade::kGlobalLayerOff, L"1");
     } catch (const std::exception& error) {
       shade.outcome = "failed";
       shade.reason = std::string("ReShade not enabled: ") + error.what();
       values.clear();
+    }
+    if (!values.empty()) {
+      // The renderer creates Vulkan later. session.json records mapping of the actual layer DLL.
+      shade.outcome = "requested";
+      shade.reason = shade.plan.reason;
     }
     for (const auto& [name, value] : values) {
       const auto previous = activate::environment_value(name);
@@ -432,16 +442,21 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
         const auto error = GetLastError();
         return fail("SetEnvironmentVariableW failed for " + name, error);
       }
-      shade.environment.emplace_back(name, fs::utf8(std::filesystem::path(value)));
-    }
-    if (!values.empty()) {
-      shade.outcome = "active";
-      shade.reason = shade.plan.reason;
+      // Report the portion we supplied. Inherited search paths stay private.
+      shade.environment.emplace_back(name, fs::utf8(std::filesystem::path(value.substr(0, value.find(L';')))));
     }
   }
 
   // Patch sets and module overrides (M5) for the engine DLLs that load after this point, and what
   // binary modules need loaded before them (ADR 0024).
+  const auto describe_session = [&](modules::Setup& setup) {
+    setup.root = std::filesystem::absolute(root);
+    setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
+    if (shade.outcome == "requested") {
+      setup.reshade_library = fs::join(setup.root, shade.plan.library).lexically_normal();
+      setup.session_json_base += "  \"session_token\": " + json::quote(memory::process_token()) + ",\n";
+    }
+  };
   auto redirects = read_redirects;
   // Tier copies/fallbacks have now been prepared. The menu must describe this effective plan,
   // including a failed tier write, rather than a second hardware/config preview.
@@ -450,7 +465,7 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   for (const auto& note : menu.notes) session.notes.push_back(note);
   if (!plan.patch_sets.empty() || !plan.module_overrides.empty() || !plan.module_dependencies.empty() || !redirects.empty()) {
     modules::Setup setup;
-    setup.root = std::filesystem::absolute(root);
+    describe_session(setup);
     setup.read_redirects = std::move(redirects);
     const bool general_patches = !plan.patch_sets_need_insecure || cmdline::has_arg(GetCommandLineW(), L"-insecure");
     std::size_t skipped_patches = 0;
@@ -476,7 +491,6 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       setup.dependencies.emplace_back(std::filesystem::absolute(fs::join(root, item.module)).lexically_normal(), std::move(files));
       session.module_dependencies.push_back(item.module);
     }
-    setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
     std::string error;
     if (!setup.patch_sets.empty() || !setup.overrides.empty() || !setup.dependencies.empty() || !setup.read_redirects.empty()) {
       // Owned before the call: install() can fail after publishing hooks, and rollback must undo them
@@ -541,8 +555,7 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       auto verified = render_recipes::load(root, generation, *runtime);
       if (!hooks_installed_) {
         modules::Setup setup;
-        setup.root = std::filesystem::absolute(root);
-        setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
+        describe_session(setup);
         std::string error;
         hooks_installed_ = true;  // include an interrupted install in activation rollback
         if (!modules::install(std::move(setup), error)) {

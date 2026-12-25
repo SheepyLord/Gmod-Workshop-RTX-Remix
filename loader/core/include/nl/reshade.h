@@ -4,7 +4,7 @@
 // through the Vulkan loader's environment variables. A ReShade installed for Direct3D 9
 // (bin\win64\d3d9.dll) never loads into an RTX session: the game binds the runtime's d3d9.dll,
 // preloaded at the entry point. The layer gets its own settings folder, native-loader\reshade,
-// seeded once from the game's bin\win64\ReShade.ini (paths made absolute, presets copied), so the
+// seeded once from the game's ReShade.ini (paths made absolute, presets copied), so the
 // Direct3D 9 ReShade's files are never written and are as they were whenever RTX is off.
 
 #include "nl/config.h"
@@ -25,9 +25,14 @@ inline constexpr std::string_view kIni = "ReShade.ini";
 // an RTX session, so a ReShade installed that way does not run beside the package's.
 inline constexpr std::string_view kGlobalLayerOff = "DISABLE_VK_LAYER_reshade_1";
 
+// Only these two game directories can supply settings. The bootstrap knows the running
+// executable's directory even if a future update changes its filename.
+enum class GameFolder { win64, root };
+
 // What start-up reads from disk to decide.
 struct Probe {
-  bool game_ini = false;        // bin/win64/ReShade.ini: a ReShade set up for this game (any API)
+  GameFolder source = GameFolder::win64;
+  bool game_ini = false;        // a ReShade set up for this game (any API)
   bool game_base_path = false;  // ...that sets [INSTALL] BasePath, which ReShade prefers to the loader's folder
   bool own_ini = false;         // native-loader/reshade/ReShade.ini, kept from an earlier RTX session
   std::string layer_name;       // from the package's layer manifest
@@ -40,11 +45,11 @@ const journal::Package* carrier(const journal::Generation& generation);
 
 // Reads the facts above. A file it cannot read counts as absent; an unusable layer manifest is
 // reported in layer_problem. Throws only for a link on the way to native-loader/reshade.
-Probe probe(const std::filesystem::path& root, const journal::Generation& generation);
+Probe probe(const std::filesystem::path& root, const journal::Generation& generation,
+            GameFolder executable = GameFolder::win64);
 
-// A folder's own ReShade: a ReShade.ini there, and whether it sets [INSTALL] BasePath. probe() reads kGameFolder; the
-// engine guard also reads the folder of <root>\gmod_win64.exe, where ReShade's setup puts it on the default,
-// prerelease and dev branches (ADR 0424).
+// A folder's own ReShade.ini and [INSTALL] BasePath. Also used by the package's
+// first-start fallback for older loaders (ADR 0424).
 struct GameIni {
   bool exists = false;
   bool base_path = false;
@@ -71,6 +76,7 @@ struct Plan {
   std::string layer_name;
   std::string library;         // relative to the game root
   Settings settings = Settings::keep;
+  GameFolder source = GameFolder::win64;  // the migration base, or the screenshot folder for fresh settings
 };
 const char* settings_name(Plan::Settings settings);
 
@@ -108,7 +114,7 @@ struct Prepared {
   std::vector<std::string> presets;  // copied, as named in the folder
   std::vector<std::string> notes;
 };
-Prepared prepare(const std::filesystem::path& root, Plan::Settings settings);
+Prepared prepare(const std::filesystem::path& root, Plan::Settings settings, GameFolder source = GameFolder::win64);
 // The same with the game's own ReShade in `game_folder` (absolute) instead of kGameFolder (ADR 0424).
 Prepared prepare(const std::filesystem::path& root, Plan::Settings settings, const std::filesystem::path& game_folder);
 

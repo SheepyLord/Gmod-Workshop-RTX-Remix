@@ -35,7 +35,7 @@ Both files are read from the `DATA` path (`garrysmod/data/`) with `file.Read` an
 | `loader_version`, `process_id`, `utc` | first line; `utc` (`YYYY-MM-DDThh:mm:ss.fffZ`) gives the age |
 | `deployment.outcome`, `.generation`, `.reason`, `.blocked_by`, `.skipped[]` (`package`, `reason`) | deployment line, skipped packages |
 | `activation.outcome`, `.reason`, `.runtime.id`, `.runtime.version` | activation and runtime lines |
-| `activation.reshade.outcome`, `.reason`, `.settings` (loader 0.5.0, [ADR 0028](../../../../../docs/decisions/0028-reshade-in-rtx-sessions.md)) | `reshade: active (ReShade from ...), settings migrated in native-loader\reshade`; no line when no package carries ReShade or the status is older |
+| `activation.reshade.outcome`, `.reason`, `.settings` (loader 0.5.0, [ADR 0028](../../../../../docs/decisions/0028-reshade-in-rtx-sessions.md)) | Older loaders may say `reshade: active`. A `requested` outcome means the bootstrap set up the layer request before Vulkan started. The command omits this line if there is no ReShade package or the field is absent. |
 | `session.cvars`, `.cvars_exec`, `.recorded`, `.restore_values`, `.restore_exec`, `.notes[]` | the session-variable and restore lines, and every note |
 | `packages[]`: `id`, `label`, `source`, `time_updated` | the update notice for Workshop packages (below) |
 | `errors[]` | the first five |
@@ -47,8 +47,14 @@ session.json":
 | Field | Printed |
 |---|---|
 | `schema`, `process_id`, `utc` | age; a `process_id` other than status.json's is pointed out |
+| `reshade.layer_dll_seen`, `reshade.layer_dll_mapped` | After a request, the `reshade layer` line reports whether the watcher has seen the packaged DLL and whether it was still mapped in that snapshot. A mapping alone cannot prove that the overlay drew. |
 | `patches[]`: `module`, `name`, `result` (`applied`, `skipped`, `absent`, `not-recognised` and the others in [ON_DISK_LAYOUT](../../../../../docs/ON_DISK_LAYOUT.md#m5-session-files)), `reason`, `observations`, `missed_before_activation` | applied count, with the number of module loads when a patch was seen more than once (one row per prepared patch since ADR 0311; a missing `observations`, as loader 0.16.0 wrote one row per application, counts as 1); every patch not applied with its reason and how often it was seen; an applied patch whose first load was missed before activation |
 | `overrides[]`: `module`, `requested`, `loaded`, `result` (`redirected`/`failed`) | one line each, with the file loaded |
+
+The observation line requires an active RTX session, `activation.reshade.outcome` equal to
+`requested`, two consistent Boolean flags, and matching positive process IDs. Both reports must
+be fresh and the session snapshot at least as recent as startup. If either file contains
+`session_token`, both tokens must match. Older loaders keep their original `reshade:` summary.
 
 **Stale reports.** The loader writes status.json once per start, and an off switch or a start without
 the loader leaves the previous one. A report whose `utc` is more than 15 minutes before the client

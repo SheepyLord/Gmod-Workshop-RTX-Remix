@@ -22,13 +22,21 @@ inline constexpr std::string_view kSessionMarker = "garrysmod/data/native-loader
 // ReShade in this RTX session (ADR 0028).
 struct Reshade {
   reshade::Plan plan;
-  std::string outcome = "off";  // active, off (not enabled: plan.reason), failed (the session runs without it)
+  std::string outcome = "off";  // requested before Vulkan starts, off, or failed
   std::string reason;
   std::string folder;           // absolute native-loader\reshade
   std::string settings;         // kept, migrated or fresh
   std::vector<std::string> presets;  // copied into the folder this start
   std::vector<std::pair<std::string, std::string>> environment;  // set for the layer
   std::vector<std::string> notes;
+
+  void rolled_back() {
+    environment.clear();
+    if (outcome == "requested") {
+      outcome = "failed";
+      reason = "the activation was rolled back";
+    }
+  }
 };
 struct Activation {
   activate::Plan plan;

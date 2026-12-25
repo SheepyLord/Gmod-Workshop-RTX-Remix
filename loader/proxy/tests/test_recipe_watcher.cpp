@@ -160,3 +160,96 @@ TEST_CASE("watcher: a signed target under another spelling is recognised, one it
   CHECK(rows[0].find("observations")->as_int() == loads);
   CHECK(rows[0].find("reason")->as_string().find("not patched") != std::string::npos);
 }
+
+TEST_CASE("watcher: the requested ReShade DLL, a late unload and rollback during a pending report") {
+  const auto root = nl::test::scratch_dir("watcher_reshade");
+  const auto report = root / "garrysmod/data/native-loader/session.json";
+  const auto dll = (root / "native-loader/packages/test/reshade/ReShade64.dll").make_preferred();
+  const auto other = (root / "bin/win64/ReShade64.dll").make_preferred();
+  std::filesystem::create_directories(report.parent_path());
+  for (const auto& file : {dll, other}) {
+    std::filesystem::create_directories(file.parent_path());
+    std::filesystem::copy_file(NL_ENGINE_FIXTURE_PATH, file);
+  }
+  struct Cleanup {
+    HMODULE module = nullptr;
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE resume = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    void load(const std::filesystem::path& image) {
+      REQUIRE(!module);
+      module = LoadLibraryW(image.c_str());
+      REQUIRE(module);
+    }
+    void unload() {
+      REQUIRE(FreeLibrary(module));
+      module = nullptr;
+    }
+    ~Cleanup() {
+      SetEvent(resume);
+      m::uninstall();
+      if (module) FreeLibrary(module);
+      CloseHandle(ready);
+      CloseHandle(resume);
+    }
+  } fixture;
+  REQUIRE(fixture.ready && fixture.resume);
+  const auto check = [](const std::string& text, bool seen, bool mapped) {
+    const auto json = nl::json::parse(text);
+    const auto* layer = json.find("reshade");
+    REQUIRE(layer && layer->find("layer_dll_seen") && layer->find("layer_dll_mapped"));
+    CHECK(layer->find("layer_dll_seen")->as_bool() == seen);
+    CHECK(layer->find("layer_dll_mapped")->as_bool() == mapped);
+  };
+  m::Setup setup;
+  setup.root = root;
+  setup.reshade_library = dll;
+  std::string error;
+  const auto allocations = callback_allocations.load();
+  // Neither an existing DLL nor a later notification for a namesake may count.
+  fixture.load(other);
+  REQUIRE(m::install(setup, error));
+  check(m::results_json(), false, false);
+  fixture.unload();
+  fixture.load(other);
+  fixture.unload();
+  check(m::results_json(), false, false);
+
+  fixture.load(dll);
+  REQUIRE(m::flush_session_json(5000));
+  check(nl::fs::read_file(report, 65536), true, true);
+  fixture.unload();
+  check(m::results_json(), true, false);
+  fixture.load(L"\\\\?\\" + dll.wstring());
+  check(m::results_json(), true, true);
+  m::uninstall();
+
+  // A DLL already mapped at install must also count. An unload must wake the writer on its own.
+  REQUIRE(m::install(setup, error));
+  REQUIRE(m::flush_session_json(5000));
+  m::writer_barrier_for_test(fixture.ready, fixture.resume);
+  fixture.unload();
+  REQUIRE(WaitForSingleObject(fixture.ready, 5000) == WAIT_OBJECT_0);
+  // Take the byte baseline only while disk_writer is held. Earlier wakes for the same mapped
+  // state can legitimately refresh the timestamp between a flush and arming the barrier.
+  const auto last = nl::fs::read_file(report, 65536);
+  check(last, true, true);
+  check(m::results_json(), true, false);
+  m::uninstall();
+  fixture.load(dll);
+  check(m::results_json(), true, false);
+  fixture.unload();
+  CHECK(!m::flush_session_json(0));
+  CHECK(callback_allocations == allocations);
+  SetEvent(fixture.resume);
+
+  // A successful flush in a different root means the retired writer has released disk_writer.
+  m::Setup replacement;
+  replacement.root = root / "other";
+  std::filesystem::create_directories(replacement.root / "garrysmod/data/native-loader");
+  REQUIRE(m::install(std::move(replacement), error));
+  REQUIRE(m::flush_session_json(5000));
+  CHECK(nl::json::parse(m::results_json()).find("reshade") == nullptr);
+  CHECK(nl::fs::read_file(report, 65536) == last);
+  m::uninstall();
+  nl::test::remove_scratch(root);
+}

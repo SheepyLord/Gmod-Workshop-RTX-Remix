@@ -292,15 +292,23 @@ TEST_CASE("reshade: prepare takes the game's ReShade from another folder, beside
   write(root / "d3d9.dll", "the Direct3D 9 ReShade");
   sfs::create_directories(root / "native-loader");
 
-  // The loader's probe reads bin/win64 only; game_ini reads any folder.
-  CHECK(!nl::reshade::probe(root, generation()).game_ini);
+  // The legacy executable does not use an INI in its parent game's root.
+  using nl::reshade::GameFolder;
+  CHECK(!nl::reshade::probe(root, generation(), GameFolder::win64).game_ini);
+  const auto g = generation();
+  write(root / sfs::path(g.packages[0].payload) / "reshade" / "VkLayer_nativeloader_reshade.json", kLayer);
+  const auto root_probe = nl::reshade::probe(root, g, GameFolder::root);
+  const auto first = nl::reshade::plan(g, mode(nl::config::Reshade::automatic), root_probe);
+  CHECK(first.enable && first.settings == nl::reshade::Plan::Settings::migrate);
+  CHECK(first.source == GameFolder::root && first.reason.find("game root") != std::string::npos);
+  CHECK(!sfs::exists(root / "native-loader" / "reshade"));  // a preview is read-only
   const auto beside = nl::reshade::game_ini(root);
   CHECK(beside.exists);
   CHECK(!beside.base_path);
   CHECK(!nl::reshade::game_ini(root / "bin" / "win64").exists);
 
   const auto game = sfs::absolute(root).lexically_normal().make_preferred();
-  const auto done = nl::reshade::prepare(root, nl::reshade::Plan::Settings::migrate, game);
+  const auto done = nl::reshade::prepare(root, first.settings, first.source);
   CHECK(done.settings == "migrated");
   const auto folder = root / "native-loader" / "reshade";
   const std::string made = read(folder / "ReShade.ini");
@@ -311,12 +319,69 @@ TEST_CASE("reshade: prepare takes the game's ReShade from another folder, beside
   CHECK(done.presets.size() == 1);
   CHECK(read(root / "ReShade.ini") == ini);  // the game's own files are as they were
   CHECK(read(root / "d3d9.dll") == "the Direct3D 9 ReShade");
-  // Then the loader's probe finds RTX sessions' own settings, which every released loader enables and keeps.
+  // Once copied, the profile is independent of later changes to the source.
+  write(folder / "ReShade.ini", "[INPUT]\r\nKeyOverlay=125,0,0,0\r\n");
+  const auto next = nl::reshade::plan(g, mode(nl::config::Reshade::automatic), nl::reshade::probe(root, g, GameFolder::root));
+  CHECK(next.enable && next.settings == nl::reshade::Plan::Settings::keep);
+  CHECK(nl::reshade::prepare(root, next.settings, next.source).settings == "kept");
+  CHECK(has_line(read(folder / "ReShade.ini"), "KeyOverlay=125,0,0,0"));
   CHECK(nl::reshade::probe(root, generation()).own_ini);
   CHECK(nl::reshade::prepare(root, nl::reshade::Plan::Settings::migrate, game).settings == "kept");
 
   write(root / "ReShade.ini", ini + "\r\n[INSTALL]\r\nBasePath=.\\reshade\r\n");
   CHECK(nl::reshade::game_ini(root).base_path);
+  nl::test::remove_scratch(root);
+}
+
+TEST_CASE("reshade: dual installs keep the established source but never override BasePath") {
+  using nl::config::Reshade;
+  using nl::reshade::GameFolder;
+  using Settings = nl::reshade::Plan::Settings;
+  const auto root = nl::test::scratch_dir("reshade_both");
+  const auto bin = root / "bin" / "win64";
+  const auto g = generation();
+  write(root / sfs::path(g.packages[0].payload) / "reshade" / "VkLayer_nativeloader_reshade.json", kLayer);
+  const auto preview = [&](GameFolder exe, Reshade setting) {
+    return nl::reshade::plan(g, mode(setting), nl::reshade::probe(root, g, exe));
+  };
+  write(root / "ReShade.ini", "[INPUT]\r\nKeyOverlay=125,0,0,0\r\n");
+  write(bin / "ReShade.ini", "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n");
+  const auto chosen = preview(GameFolder::root, Reshade::automatic);
+  CHECK(chosen.enable && chosen.settings == Settings::migrate && chosen.source == GameFolder::win64);
+  CHECK(nl::reshade::prepare(root, chosen.settings, chosen.source).settings == "migrated");
+  const auto own = root / "native-loader" / "reshade" / "ReShade.ini";
+  CHECK(has_line(read(own), "KeyOverlay=36,0,0,0"));
+
+  // The DLL checks for BasePath beside the actual executable even when it has an override.
+  const std::string custom = "[INSTALL]\r\nBasePath=shared\r\n";
+  write(root / "ReShade.ini", custom);
+  for (const auto setting : {Reshade::automatic, Reshade::on}) {
+    const auto blocked = preview(GameFolder::root, setting);
+    CHECK(!blocked.enable && blocked.reason.find("BasePath") != std::string::npos);
+    CHECK(blocked.reason.find("game root") != std::string::npos);
+    CHECK(preview(GameFolder::win64, setting).enable);
+  }
+  write(bin / "ReShade.ini", custom);
+  CHECK(!preview(GameFolder::win64, Reshade::on).enable);
+  CHECK(has_line(read(own), "KeyOverlay=36,0,0,0"));
+  nl::test::remove_scratch(root);
+}
+
+TEST_CASE("reshade: a forced fresh profile uses the running game's screenshot folder") {
+  using nl::config::Reshade;
+  using nl::reshade::GameFolder;
+  const auto root = nl::test::scratch_dir("reshade_force_root");
+  const auto g = generation();
+  write(root / sfs::path(g.packages[0].payload) / "reshade" / "VkLayer_nativeloader_reshade.json", kLayer);
+  const auto probe = nl::reshade::probe(root, g, GameFolder::root);
+  CHECK(!nl::reshade::plan(g, mode(Reshade::automatic), probe).enable);
+  const auto plan = nl::reshade::plan(g, mode(Reshade::on), probe);
+  CHECK(plan.enable && plan.settings == nl::reshade::Plan::Settings::fresh && plan.source == GameFolder::root);
+  CHECK(nl::reshade::prepare(root, plan.settings, plan.source).settings == "fresh");
+  const auto ini = read(root / "native-loader" / "reshade" / "ReShade.ini");
+  CHECK(has_line(ini, "SavePath=" + nl::fs::utf8(sfs::absolute(root).lexically_normal().make_preferred()) + "\\"));
+  CHECK(!sfs::exists(root / "ReShade.ini"));
+  CHECK(!sfs::exists(root / "bin"));
   nl::test::remove_scratch(root);
 }
 

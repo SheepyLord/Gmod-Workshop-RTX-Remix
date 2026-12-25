@@ -78,8 +78,14 @@ struct Selection {
   std::vector<PreparedGroup> groups;
   std::string receipt = "null", skipped = "[]";
 };
+// One atomic snapshot keeps the two reported facts consistent during rapid unload/reload.
+enum class LayerMapping { unseen, mapped, unmapped };
+static_assert(std::atomic<LayerMapping>::is_always_lock_free);
+
 struct State {
   Setup setup;
+  std::vector<std::wstring> reshade_paths;
+  std::atomic<LayerMapping> reshade{LayerMapping::unseen};
   Selection manifest, selected;
   SRWLOCK phase = SRWLOCK_INIT;  // only mapping and publication, never reporting or file I/O
   bool tracking = false;
@@ -797,6 +803,12 @@ bool unrecognised(const PreparedGroup& group, std::wstring_view name) noexcept {
 }
 
 void handle(State& s, ULONG kind, void* base, std::size_t size, std::wstring_view path, std::wstring_view name) noexcept {
+  // The layer lives under native-loader, outside game_module. A mapping is evidence of the DLL
+  // only. Windows delivers this before its entry point, well before any overlay could be drawn.
+  if (!s.reshade_paths.empty() && any_spelling(path, s.reshade_paths, true)) {
+    s.reshade.store(kind == kLoaded ? LayerMapping::mapped : LayerMapping::unmapped, std::memory_order_release);
+    request_write(s);
+  }
   if (!game_module(s, path)) {
     if (kind != kLoaded) return;
     bool changed = false;
@@ -941,6 +953,8 @@ bool install(Setup setup, std::string& error) {
     fresh->root_prefixes.insert(fresh->root_prefixes.begin(), fresh->root_prefix);
   fresh->loader_prefix = fresh->root_prefix + L"native-loader\\";
   fresh->bin_folder = fresh->root_prefix + L"bin\\win64";
+  if (setup.reshade_library.is_absolute())
+    fresh->reshade_paths = spellings_of(full_path(setup.reshade_library.native()));
   for (const auto& [module, file] : setup.overrides) {
     std::wstring wide(module.begin(), module.end());  // validated: [a-z0-9_]+.dll
     fresh->overrides.emplace_back(lower(wide), full_path(file.native()));
@@ -1012,6 +1026,13 @@ bool install(Setup setup, std::string& error) {
       error = "LdrRegisterDllNotification failed (NTSTATUS " + std::to_string(static_cast<unsigned long>(status)) + ")";
       deactivate(s);
       return false;
+    }
+    // Check pre-existing mappings after registration. A load or unload seen during the lookup wins.
+    for (const auto& path : s.reshade_paths) {
+      if (!GetModuleHandleW(path.c_str())) continue;
+      auto expected = LayerMapping::unseen;
+      s.reshade.compare_exchange_strong(expected, LayerMapping::mapped, std::memory_order_release);
+      break;
     }
   } catch (const std::exception& e) {
     error = std::string("module hooks could not be installed: ") + e.what();
@@ -1102,6 +1123,13 @@ std::string snapshot(State* s) {
   out += selected ? std::string_view(s->selected.receipt) : std::string_view("null");
   out += ",\n  \"render_recipe_not_applicable\": ";
   out += selected ? std::string_view(s->selected.skipped) : std::string_view("[]");
+  if (!s->reshade_paths.empty()) {
+    const auto mapping = s->reshade.load(std::memory_order_acquire);
+    out += ",\n  \"reshade\": {\"layer_dll_seen\": ";
+    out += mapping == LayerMapping::unseen ? "false" : "true";
+    out += ", \"layer_dll_mapped\": ";
+    out += mapping == LayerMapping::mapped ? "true}" : "false}";
+  }
   out += ",\n  \"patches\": [";
   bool first = true;
   const auto append = [&](const Selection& selection) {
@@ -1182,6 +1210,12 @@ void write_report(State& s) noexcept {
     auto stream = disk.create_file(path);
     stream->write(json.data(), json.size());
     stream->close();
+    // A rollback can retire this watcher during I/O. The next writer uses the same PID and
+    // temporary file, so discard our own stale data while still holding disk_writer.
+    if (&s != state() || !s.active.load()) {
+      disk.remove_file(path);
+      return;
+    }
     disk.move(path, fs::join(s.setup.root, file), true);
   } catch (...) {
     if (!s.writer_error.exchange(true)) {

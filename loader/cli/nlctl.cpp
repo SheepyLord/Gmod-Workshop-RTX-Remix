@@ -504,7 +504,10 @@ int cmd_activation(const fs::path& game_root, bool json) {
   nl::reshade::Plan shade;
   if (plan.activate) {
     try {
-      shade = nl::reshade::plan(*journal->current, config, nl::reshade::probe(game_root, *journal->current));
+      // Preview the installed game layout. The bootstrap uses the actual process path.
+      const auto exe = nl::fs::stat(game_root / "gmod_win64.exe");
+      const auto folder = exe.exists && !exe.directory ? nl::reshade::GameFolder::root : nl::reshade::GameFolder::win64;
+      shade = nl::reshade::plan(*journal->current, config, nl::reshade::probe(game_root, *journal->current, folder));
     } catch (const std::exception& error) {
       shade.reason = std::string("ReShade not checked: ") + error.what();
     }

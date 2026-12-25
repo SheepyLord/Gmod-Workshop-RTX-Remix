@@ -1,5 +1,27 @@
 # Research notes
 
+## ReShade and the Home key (2026-12-25)
+
+- [Issue 57](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/57) follows
+  [issue 42](handover/issue42-reshade-report.md). In a verified public build 27128702,
+  `gmod_win64.exe` loaded the system Direct3D 9 DLL with the standalone DLL only in the game root.
+  A log beside the executable was insufficient to establish that the renderer used it.
+  With the DLL in `bin/win64` the game loaded ReShade 6.9.1.2253, and its own screenshot captured
+  the Home panel and the test shader. The same game with the reported package used the bundled
+  Vulkan layer 6.8.0.2158 and showed both in the menu and on the map.
+- Loader 1.1.0 on [the tag](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/blob/v1.1.0/loader/core/src/reshade.cpp#L226-L299)
+  checks `bin/win64/ReShade.ini` and its own settings. [The menu guard](../engine_guard/reshade_settings.cpp#L42-L63)
+  copies a root INI after startup. On both packages the first root-only start reported off, made the
+  settings, then enabled the layer on the next start. Existing RTX settings took precedence.
+- In [runtime.cpp](../loader/proxy/runtime.cpp#L416-L441), the loader specifies the project folder
+  through `VK_ADD_LAYER_PATH` and reports active once it has set environment variables.
+  It [loads the renderer later](../loader/proxy/runtime.cpp#L495).
+  [Khronos documents the precedence of VK_LAYER_PATH](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderLayerInterface.md#L218-L236).
+  With a process-specific override pointing to an empty folder, both tested packages reported active
+  but lacked the layer in the Vulkan log, the DLL in the game, a fresh ReShade log, the effect and the panel.
+  Prepending the verified manifest folder to that same override restored all five on the reported build.
+  Removing the override restored them on the current build. [Evidence and limits](handover/issue57-reshade-report.md).
+
 ## Character reactions on the ground (2026-12-25)
 
 - In two of nine repeated Face Poser selections on a guest, the client received both new mouth controls

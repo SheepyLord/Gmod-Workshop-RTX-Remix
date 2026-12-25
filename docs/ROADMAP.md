@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-25 · ReShade investigation, issue 57.** [Tests on the default branch](handover/issue57-reshade-report.md)
+confirmed a first-launch delay with root settings and a Vulkan path conflict that can leave the status
+saying active without a loaded layer. The reporter’s second-launch logs are still needed.
+
 **2026-12-25 · Alive 6, field trial.** The [character response](decisions/0590-expression-through-a-fall.md)
 keeps the last look, breath and release together. [Passive motion](decisions/0591-impact-and-rest.md)
 follows the contact and decays. GitHub and the player's game only. The Workshop is on hold.

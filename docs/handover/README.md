@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · ReShade Home key, issue 57**, local `codex/issue57-reshade` from `e2dabe5b5`.
+  The [investigation](issue57-reshade-report.md) reproduced the root-only first-start gap and a false
+  active status with a Vulkan path override. The working Direct3D 9 install and both RTX packages
+  opened the overlay on the default branch. There were 18 completed launches. Ask for the reporter’s
+  second-launch diagnostics before attributing their failure. No product change or issue reply.
+
 - **2026-12-25 · Codex · Alive 6 on the Workshop** from `f8b78f502` on `codex/alive6`, merged to `main`.
   The player approved the update and the hold is over. The [publication check](alive6-field-report.md#publication-status)
   matched the Steam subscription download to the archive that passed the field trial. All three changes

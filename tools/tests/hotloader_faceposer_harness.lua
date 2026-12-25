@@ -461,11 +461,13 @@ end
 -- Part of the initial stock slider batch can arrive last within one frame. A subsequent
 -- drag or a different selection is never permission to replay the captured pose.
 function cases.lateSliders()
- for _,mode in ipairs({'raced','ordinary','drag','later','another','resume','rig','reset','expired','next'}) do
+ for _,mode in ipairs({'raced','delayed','ordinary','drag','later','mouse','typing','another','resume','rig','reset','expired','next'}) do
   local w,e=world(true),character('prop_ragdoll')
   local c=w.client
-  local listeners,frame={},7
-  c.FrameNumber=function() return frame end
+  local listeners={}
+  c.MOUSE_LEFT=107
+  c.input={IsMouseDown=function(key) return mode=='mouse' and key==107 end}
+  c.vgui.GetKeyboardFocus=function() if mode=='typing' then return w.panel end end
   c.cvars={
    AddChangeCallback=function(key,fn,id) assert(id=='MMDHL.LiveSlider' and not listeners[key]) listeners[key]=fn end,
    RemoveChangeCallback=function(key,id) assert(id=='MMDHL.LiveSlider') listeners[key]=nil end
@@ -480,8 +482,9 @@ function cases.lateSliders()
   c.RunConsoleCommand=function(key,v)
    writes=writes+1 set(key,tonumber(v))
    if mode~='ordinary' and writes==1 then
-    if mode=='later' then frame=frame+1 end
-    set(key,-.62)
+    if mode=='later' or mode=='delayed' then
+     c.timer.Simple(mode=='later' and .34 or .075,function() set(key,-.62) end)
+    else set(key,-.62) end
    end
   end
   local panel=w:build(e)
@@ -492,14 +495,18 @@ function cases.lateSliders()
   elseif mode=='reset' then panel.buttons['faceposer.reset']()
   elseif mode=='rig' then e.data.MMDHLGeneration=12
   elseif mode=='next' then c.tool:LeftClick({Entity=character()}) end
+  w:time(.11)
   local initial=w.convars.faceposer_flex0
-  w:time(mode=='expired' and 1.15 or .17)
+  w:time(mode=='expired' and 1.15 or .18)
   assert(next(listeners)==nil,'no listeners left behind')
-  if mode=='raced' then
+  if mode=='raced' or mode=='delayed' then
    close(w.convars.faceposer_flex0,-.2,'the slider must retain its captured value')
    w:time(1) w.server.tool:Think()
    close(e.values[2],.4,'the stock tool must retain the same expression')
    assert(writes==2,'bounded one-shot repair')
+  elseif mode=='later' then
+   w:time(.1)
+   close(w.convars.faceposer_flex0,-.62,'later user change')
   else
    close(w.convars.faceposer_flex0,initial,mode..' is not a late write')
   end

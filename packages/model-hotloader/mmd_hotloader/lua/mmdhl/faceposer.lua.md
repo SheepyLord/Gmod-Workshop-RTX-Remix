@@ -33,7 +33,8 @@ and release only. The count and character generation prevent late or incomplete 
 selection during a temporary takeover. The clipboard survives both handoff and release. Resume restores the original
 scale and facial weights, and tells the life layer that the player just interacted with the body.
 
-A confirmed snapshot watches only changed stock sliders for 120 milliseconds. If the captured value is immediately
-replaced by its previous stored value in the same frame, the client can repair that channel once before the
-stock tool reads the sliders. A later edit, changing targets, a replaced model, Reset or Resume cancels recovery.
-The lateSliders case checks these paths, the server's next read and removal of the temporary callbacks.
+A confirmed snapshot watches only changed stock sliders for 250 milliseconds. The initial commands can
+finish several frames apart. If a captured value reverts to the stored pose during that batch, the client can
+repair the channel once before the stock tool reads it. Mouse and keyboard edits, other values, changing
+targets, a replaced model, Reset and Resume cancel recovery. The lateSliders test also checks that the
+temporary callbacks are removed.

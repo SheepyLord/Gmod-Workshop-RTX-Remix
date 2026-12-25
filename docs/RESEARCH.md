@@ -5,8 +5,9 @@
 - In two of nine repeated Face Poser selections on a guest, the client received both new mouth controls
   and then zeros in the same frame. The clipboard and server snapshot were correct until the stock
   tool read the sliders again. The trace in `out/alive6/multi/runs/pose6sweep-1225-062712` shows
-  the incoming values on controls 48 and 49. The client now repairs only a return to the saved value
-  in the exact frame that applied the captured value. The test simulates a subsequent edit as well.
+  the incoming values on controls 48 and 49. A longer two-player run also caught resets 16 and 47 ms
+  after the correct values arrived. The client watches the opening batch for 250 ms, then restores
+  only controls that returned to their stored values. The test covers later edits and a new selection.
 
 - In the previous version of `life.cpp`, `InstanceLife::strike` left a delay before the slow movement.
   `slacken` then needed another sixth of its duration to build up. In a fixed-camera 490 × 480 native

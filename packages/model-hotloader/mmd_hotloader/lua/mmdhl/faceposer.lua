@@ -206,8 +206,8 @@ else
   end
  end)
  -- Sandbox can finish a batch of stored flex values after applying the live sliders.
- -- Only repair an observed live -> previous reversal in the *same frame*. A drag, a
- -- later change, a new selection or a replaced model always wins. No per-frame poll.
+ -- Repair only an observed live -> previous reversal during the initial command batch.
+ -- The batch can span several frames. A drag, a typed edit or a new selection wins.
  local function watchSliders(sample)
   if stopWatching then stopWatching() end
   local ent=sample.ent
@@ -217,9 +217,16 @@ else
   local function changed(name,_,text)
    local row=watched[name] local v=tonumber(text)
    if not row or not v then return end
-   local frame=FrameNumber()
-   if math.abs(row.target-v)<.000001 then row.applied,row.reset=frame,false
-   else row.reset=row.applied==frame and math.abs(row.original-v)<.000001 row.applied=nil end
+   if row.edited then return end
+   if math.abs(row.target-v)<.000001 then
+    row.applied,row.reset=true,false
+   elseif row.applied then
+    -- A slider or text edit can deliberately set the old value. Never replay over it.
+    local manual=(input and input.IsMouseDown and input.IsMouseDown(MOUSE_LEFT)) or
+        (vgui.GetKeyboardFocus and IsValid(vgui.GetKeyboardFocus()))
+    row.reset=not manual and math.abs(row.original-v)<.000001
+    row.edited=not row.reset
+   end
   end
   for i,value in pairs(sample.face) do
    local m,old=rig[i],saved.values[i]
@@ -235,7 +242,7 @@ else
    stopWatching=nil
   end
   stopWatching=stop
-  timer.Simple(.12,function()
+  timer.Simple(.25,function()
    if stopWatching~=stop then return end
    stop()
    if not current(ent,sample) or mmdhl.faceClipboard~=sample.pose or not ent:GetNW2Bool(HELD,false)

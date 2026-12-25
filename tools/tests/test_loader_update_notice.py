@@ -1,5 +1,5 @@
 """ADR 0394: the companion's loader update notice in the menu realm (LuaJIT harness), its six translations, and the
-digest of the loader's update code that the RTX client module carries for loaders 1.0.4, 1.0.5 and 1.1.0."""
+digest of the update code reviewed for loaders 1.0.4, 1.0.5, 1.1.0 and 1.1.1."""
 import hashlib
 import os
 from pathlib import Path
@@ -16,15 +16,15 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 ] if p.is_file()), None)
 
 # The loader's update code the RTX client module compiles (loader/client/update_consent.cpp) to record a consent the
-# installed loader's own helper honours. Loaders 1.0.4, 1.0.5 and 1.1.0 carry exactly this code (it did not change from
-# v1.0.4 on; loader/proxy/update.cpp only gained the consent-only guards of ADR 0394, which change no byte of the
-# loader). A change here may change what a consent is: check it against the loaders named in kKnownLoaders
-# (loader/client/update_consent.h), close or extend that list, and only then record the new digest below.
+# installed loader's own helper honours. Version 1.1.1 changes the helper's retry loop outside the consent-only
+# build and reads the staged version via an extended path. Both still use the same signed record, approval
+# and journal as 1.0.4, 1.0.5 and 1.1.0. Check compatibility with each version in kKnownLoaders before
+# changing the list or recording a new digest.
 UPDATE_CODE = ('loader/proxy/update.cpp', 'loader/proxy/update_package.cpp', 'loader/proxy/update_package.h',
                'loader/proxy/update_image.cpp', 'loader/proxy/update.h', 'loader/core/src/update_files.cpp',
                'loader/core/src/loader_update.cpp', 'loader/core/include/nl/update_files.h',
                'loader/core/include/nl/loader_update.h')
-UPDATE_CODE_DIGEST = '3153da4d29bbb117d07899afc72ae3700d85b0d8672caa637c6d93cd32a2e282'
+UPDATE_CODE_DIGEST = '6b16f22020ae0c4be6d9d8c70dfc0d0223b6ee908f0c3a6ecf83ffb8cb8ff5b4'
 
 
 def lua_unescape(text):
@@ -132,9 +132,9 @@ class UpdateCodeDigestTests(unittest.TestCase):
                          'the loaders in kKnownLoaders (loader/client/update_consent.h) honour: check it, close or '
                          'extend that list, then record the new digest in this test (ADR 0394).')
 
-    def test_the_known_loaders_are_the_ones_whose_code_did_not_change(self):
+    def test_only_loaders_with_reviewed_consent_compatibility_are_known(self):
         header = (REPO / 'loader' / 'client' / 'update_consent.h').read_text(encoding='utf-8')
-        self.assertIn('kKnownLoaders[] = {"1.0.4", "1.0.5", "1.1.0"}', header)
+        self.assertIn('kKnownLoaders[] = {"1.0.4", "1.0.5", "1.1.0", "1.1.1"}', header)
 
 
 if __name__ == '__main__':

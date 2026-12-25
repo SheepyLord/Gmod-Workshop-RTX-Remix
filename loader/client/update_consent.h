@@ -12,10 +12,10 @@
 #include <vector>
 
 namespace nl::client::auto_update {
-// The loaders whose update code this module carries: what their own Install records is exactly what the module records.
-// A change to the update code that changes a consent's files must end this list (tools/tests/test_update_consent.py
-// keeps the code's digest and fails until it is looked at again).
-inline constexpr std::string_view kKnownLoaders[] = {"1.0.4", "1.0.5", "1.1.0"};
+// Each of these loaders understands the same approval files. Version 1.1.1 changes how the updater
+// checks long paths and retries a busy file. The signed record and saved approval stay the same.
+// Recheck compatibility whenever the digest in tools/tests/test_loader_update_notice.py changes.
+inline constexpr std::string_view kKnownLoaders[] = {"1.0.4", "1.0.5", "1.1.0", "1.1.1"};
 bool known_loader(std::string_view version) noexcept;
 
 // The player's choices: install delivered loader updates without asking (the default) and the versions declined.

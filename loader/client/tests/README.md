@@ -100,7 +100,10 @@ counted, and a second install keeps one hook and only replaces the runner; `call
 only in a client realm of a verified start, only the catalog's prelude scripts, with the marker raw-set while they run,
 and that the hook goes in from the engine's own menu state after verification and the pin, never from `Poll`.
 
-`test_update_consent.cpp` checks the automatic consent's rules (ADR 0394): the player's choices file read back as written and anything else as the defaults, kept only beside a loader's own folder; only this start's active, self-updating loader of a known version takes part; without the start's offer nothing is installed but an approval can be withdrawn; only the update the RTX package delivered is installed by itself.
+`test_update_consent.cpp` checks automatic update consent (ADR 0394). It covers saved choices,
+unreadable files, withdrawal and the requirement for a package offer in this game's own report.
+Loader 1.1.1 can participate when it reports an eligible update. An unknown running version stays
+ineligible, and a report without an offer authorizes no installation.
 
 `test_update_request.cpp` loads a synthetic bootstrap from its expected folder. It checks the current-session capability, exact export and refusal of missing, inactive and stale reports. An unloaded bootstrap stays unloaded.
 

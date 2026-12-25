@@ -139,11 +139,16 @@ TEST_CASE("loader auto-update: without the start's offer there is nothing to ins
                      L"winmm.dll").can_install());
 }
 
-TEST_CASE("loader auto-update: the known loaders are the released ones whose update code is this module's") {
+TEST_CASE("loader auto-update: only reviewed versions can use the current approval format") {
   REQUIRE(au::known_loader("1.0.4"));
   REQUIRE(au::known_loader("1.0.5"));
   REQUIRE(au::known_loader("1.1.0"));
+  REQUIRE(au::known_loader("1.1.1"));
   REQUIRE(!au::known_loader("0.16.0"));
-  REQUIRE(!au::known_loader("1.1.1"));
+  REQUIRE(!au::known_loader("1.1.2"));
   REQUIRE(!au::known_loader(""));
+  constexpr auto next = R"({"version":"1.1.2","source":"package"})";
+  REQUIRE(au::judge(report("T", "active", kCaps, "1.1.1", next), "T", L"winmm.dll").can_install());
+  REQUIRE(!au::judge(report("T", "active", kCaps, "1.1.2", next), "T", L"winmm.dll").why_not.empty());
+  REQUIRE(!au::judge(report("T", "active", kCaps, "1.1.1", "null"), "T", L"winmm.dll").can_install());
 }

@@ -150,6 +150,11 @@ end
 local STRIDE,MOST=6,16
 local struck,strucks={},0
 local flush,tread,tap
+local function indexOf(st,phys)
+ local index=phys.GetIndex and phys:GetIndex() or -1
+ if index<0 then for i=0,17 do if st.phys[i]==phys then return i end end end
+ return index
+end
 local function contact(ent,data)
  local v=data.Speed
  if v<B.THUD then                 -- nearly all of them end here
@@ -178,8 +183,7 @@ local function contact(ent,data)
  local speed=other==ent and v or into+.25*sqrt(max(0,own:LengthSqr()-into*into))
  if speed<B.HEARD then return end
  local n=st.n if n>=MOST then return end
- local index=ours.GetIndex and ours:GetIndex() or -1
- if index<0 then for i=0,17 do if st.phys[i]==ours then index=i break end end end
+ local index=indexOf(st,ours)
  if index<0 or index>17 then return end
  local q,l=n*STRIDE,st.list
  l[q+1],l[q+2],l[q+3],l[q+4],l[q+5],l[q+6]=index,speed,data.HitPos,other,data.TheirSurfaceProps,other==ent
@@ -199,7 +203,7 @@ tap=function(st,data,v)
  st.tapAt=now+.2
  local other=data.HitEntity
  if other==st.ent then return end
- local index=data.PhysObject.GetIndex and data.PhysObject:GetIndex() or -1
+ local index=indexOf(st,data.PhysObject)
  local part=B.PART[index] if part~=3 and part~=4 and part~=6 then return end
  local pos=data.HitPos
  if not B.EarWithin(pos,B.TAP_NEAR) or st.n>=MOST then return end
@@ -381,7 +385,7 @@ end
 -- where one of its feet is set down, that is told.
 B.TREAD,B.TREADS=22,.28   -- units a second; seconds between two steps of a foot
 function tread(st,data)
- local ours=data.PhysObject local index=ours.GetIndex and ours:GetIndex() or -1
+ local index=indexOf(st,data.PhysObject)
  if index~=14 and index~=17 or data.HitEntity==st.ent then return end
  local now=CurTime()
  if now<(st.nextTread[index] or 0) or abs(data.HitNormal.z)<.6 then return end
@@ -614,6 +618,9 @@ if CLIENT then
  function B.Hit(ent,index,material,speed,own,under,pos,first,entity)
   local S=sounds() if not S then return end
   local part=B.PART[index] local ground=B.MATERIALS[material] if not part or not ground then return end
+  -- A small movement was audible to someone here. Check this particular listener, too.
+  local tap=speed<B.THUD
+  if tap and EyePos():DistToSqr(pos)>B.TAP_NEAR*B.TAP_NEAR then return end
   if ground=='water' and waterSpeaks() then return end
   local tier=speed>=B.HARD and 3 or speed>=B.MEDIUM and 2 or 1
   local key=(material*8+part)*4+tier
@@ -635,6 +642,11 @@ if CLIENT then
   if own then volume=volume*.5 end
   if under then volume=volume*.7 end
   local level,pitch=B.LEVEL[part]+(speed>600 and 4 or 0),(under and 84 or 100)+math.random(-4,4)
+  if tap then
+   -- A hand settling is light, a heel a little lower. Neither gets the weight under a fall.
+   volume=volume*(.6+.4*clamp((speed-B.TAP)/(B.THUD-B.TAP),0,1))
+   level,pitch=level-4,pitch+(part==4 and 4 or part==6 and -3 or 0)
+  end
   local heard=S.Emit(path,pos,level,volume,pitch,CHAN_AUTO,under and S.DULL or 0)
   if heard and not known[path] then known[path]=true fresh=fresh+1 end
   if first and heard and not own and not under then push(S,entity or 0,ground,speed,B.WEIGHTY[part],pos) end
@@ -875,37 +887,48 @@ do
   -- How loud a breath is, 0 to 1, d units from the mouth, before the engine takes its own for the distance.
   function A.Loud(wind,hurt,d) return max(part(A.EASE,A.EASE_REACH,d),part(A.WIND*wind,A.WIND_REACH,d),part(A.HURT*hurt,A.HURT_REACH,d)) end
   -- One stroke of a chest: way 'in' or 'out'; wind 0 (at ease) to 1 (has just run); hurt 0 to 1, 2 for somebody unconscious; depth 0 to 1; seconds the stroke lasts; at: her
-  -- mouth, if the caller knows it. True when it sounds. One person is heard at a time, and not oneself.
-  function mmdhl.lifeVoices.Breathe(ent,voice,way,wind,hurt,depth,seconds,at)
+  -- mouth, if the caller knows it. Gain follows the stage. True when it sounds.
+  function mmdhl.lifeVoices.Breathe(ent,voice,way,wind,hurt,depth,seconds,at,gain)
    local v=voices() local slider=setting('breath_sound',A.DELIVERED)
    if not v or not v.Takes or slider<=0 or not IsValid(ent) then return false end
    local now=RealTime()
-   if A.who~=ent and now<(A.till or 0)+A.REST then return false end
+   -- The carrier can change from NPC to ragdoll in the middle of one breath. Only a different
+   -- character waits the extra silence between speakers.
+   local r=mmdhl.life and mmdhl.life.here and mmdhl.life.here[ent]
+   local owner=r and r.instance or ent
+   if A.who and now<A.till+(A.who==owner and -.05 or A.REST) then return false end
    local me=LocalPlayer()
    if ent==me and not me:ShouldDrawLocalPlayer() then return false end
    at=at or A.Mouth(ent)
    if bit.band(util.PointContents(at),CONTENTS_WATER)~=0 then return false end   -- nobody breathes there
    local gone=(hurt or 0)>1.5
    wind,hurt=clamp(wind or 0,0,1),gone and .8 or clamp(hurt or 0,0,1)
-   local loud=A.Loud(wind,hurt,EyePos():Distance(at))*(.6+.4*clamp(depth or .5,0,1))*slider/A.DELIVERED
+   local loud=A.Loud(wind,hurt,EyePos():Distance(at))*(.6+.4*clamp(depth or .5,0,1))*slider/A.DELIVERED*clamp(gain or 1,0,1)
    if loud<=.004 then return false end
-   local moment=way..(gone and '4' or hurt>.5 and '3' or wind>.12 and '2' or '1')
-   local list=v.Takes(voice,moment) if not list then return false end
+   seconds=max(.2,seconds or 1)
+   -- Account for the actual playback speed. A caught breath has room only for a short intake;
+   -- a long pause after a stroke is silent. The shallow takes are reserved for a slack mouth.
+   local pitch=clamp(floor((v.Throat and v.Throat(voice) or 1)*math.random(97,103)+.5),50,200)
+   local short=seconds*pitch/100<.59
+   local moment=way..(gone and '4' or short and '2' or hurt>.5 and '3' or wind>.12 and '2' or '1')
+   local list=v.Takes(voice,moment) if not list or #list==0 then return false end
    -- A take as long as the stroke, not the one before, nor rather the one before that; the first times rather one that the engine has been handed.
    local n,known=#list,NLSounds.Known
    local from,best,which=math.random(n),1e9,1
-   seconds=max(.2,seconds or 1)
    for i=1,n do
     local k=(from+i)%n+1 local c=list[k]
-    local off=abs(c.seconds-seconds*.85)/seconds+(last[moment]==k and 9 or before[moment]==k and .3 or 0)+(known and not known(c.path) and .15 or 0)
+    local fraction=c.seconds*100/(seconds*pitch)
+    local off=abs(fraction-.85)+4*max(0,fraction-1)+(last[moment]==k and 9 or before[moment]==k and .3 or 0)+(known and not known(c.path) and .15 or 0)
     if off<best-.12 then best,which=off,k end
    end
-   before[moment],last[moment]=last[moment],which
    local clip=list[which]
-   -- (Whoever speaks higher has a smaller throat: her breath is a little brighter.)
-   local pitch=clamp(floor((v.Throat and v.Throat(voice) or 1)*math.random(97,103)+.5),50,200)
+   -- Fit a near miss at a small pitch cost. Leave a tiny catch silent if even that would ring
+   -- across the following stroke. Do not consume the take on a miss.
+   if clip.seconds*100>pitch*seconds then pitch=min(200,floor(pitch*1.10),math.ceil(clip.seconds*100/seconds)) end
+   if clip.seconds*100/pitch>seconds+.045 then return false end
+   before[moment],last[moment]=last[moment],which
    EmitSound(clip.path,at,0,CHAN_AUTO,min(1,loud*(.86+.28*math.random())),A.LEVEL,0,pitch,0)
-   A.who,A.till=ent,now+clip.seconds*100/pitch
+   A.who,A.till=owner,now+clip.seconds*100/pitch
    return true
   end
  end

@@ -20,3 +20,5 @@ Usage: `luajit tools/tests/hotloader_body_sound_harness.lua <scenario> <lua/mmdh
 | `voices` | the voices' table without and with the sounds; an earlier choice is found by the character's file name, the latest first |
 
 Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no file.
+
+The client and breath scenarios cover quiet nearby limb contacts, voice continuity when a character changes bodies, and breath samples that fit a short stroke. Nothing is played through an audio device.

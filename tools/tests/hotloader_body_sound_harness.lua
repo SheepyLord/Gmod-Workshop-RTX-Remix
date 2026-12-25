@@ -303,6 +303,19 @@ elseif scenario=='client' then
  local ahead={} CL.NLSounds.Ready=function(what) ahead[#ahead+1]=what return true end load(CL) files.ground=2 function e:IsRagdoll() return true end CL.run('MMDHLCharacterAppeared',e,{ent=e,kind='ragdoll'}) same(#ahead,2) same(#ahead[1],6) same(ahead[2],'body.weight_hollow') local k=CL.mmdhl.bodySound.SkinOf(e)=='bare' and 'b' or 'c'
  for i,want in ipairs({'soft','soft','medium','medium','hard','hard'}) do check(ahead[1][i]:find('nlsounds/b/'..k..'/wood/foot_'..want..'_0%d%.wav'),ahead[1][i]) check(ahead[1][i]~=ahead[1][i-1],'two takes') end CL.run('MMDHLCharacterChanged',e,{ent=e,kind='ragdoll'}) same(#ahead,2,'once')
  CL.NLSounds.Known=function(path) for _,p in ipairs(ahead[1]) do if p==path then return true end end return false end clock=clock+1 n=#played hit(e,14,400,{surface=2}) hit(e,17,390,{surface=2}) SV.settle() deliver() same(#played,n+2) check(played[n+1][1]~=played[n+2][1] and CL.NLSounds.Known(played[n+1][1]) and CL.NLSounds.Known(played[n+2][1]),'both feet are ready: '..played[n+1][1]..' '..played[n+2][1]) same(#ahead,2,'nothing more is asked for') CL.NLSounds.Known=nil files.ground=nil
+ -- When the host hears a soft contact, a distant guest still hears nothing. The same contact
+ -- on the viewer's floor has the right limb sample and never gets the weight under a fall.
+ local oldEar=files.ear local n,weights=#played,#named
+ files.ear=vec(1000,0,0)
+ C.Hit(e,7,1,52,false,false,vec(),true,7)
+ same(#played,n,'no distant touch')
+ files.ear=vec(50,0,0)
+ C.Hit(e,7,1,52,false,false,vec(),true,7)
+ same(#played,n+1,'hand on the floor')
+ local tap=played[#played]
+ check(tap[1]:find('hand_soft',1,true) and tap[4]<C.Loud(52) and tap[3]<C.LEVEL[4],'soft contact')
+ same(#named,weights,'no heavy landing')
+ files.ear=oldEar CL.nextFrame()
  -- without the sounds, and for an entity this game does not have
  entities[7]={valid=false} clock=clock+1 hit(e,0,400) SV.settle() n=#played deliver() same(#played,n+1,'the place is enough') CL.NLSounds=nil clock=clock+1 hit(e,0,400) SV.settle() deliver() same(#played,n+1)
 elseif scenario=='corpse' then
@@ -376,6 +389,19 @@ elseif scenario=='breath' then
  clock=clock+9 check(L.Breathe(her,'mio','in',1,0,.5,.7)) clock=clock+.6 check(not L.Breathe(other,'mio','in',1,0,.5,.7),'no chorus') check(L.Breathe(her,'mio','out',1,0,.5,.7),'she goes on') clock=clock+2.5 check(L.Breathe(other,'mio','in',1,0,.5,.7),'then the other')
  -- One's own breath is not heard from one's own eyes.
  clock=clock+9 files.ear=vec(0,0,0) check(not L.Breathe(me,'mio','in',1,0,.5,.7),'my own') third=true check(L.Breathe(me,'mio','in',1,0,.5,.7),'seen from outside')
+ -- One character can change carrier between inhaling and exhaling. A second speaker still waits.
+ clock=clock+9 files.ear=vec(520,0,63)
+ CL.mmdhl.life.here={[her]={instance=7},[other]={instance=7}}
+ check(L.Breathe(her,'mio','in',1,0,.7,.6))
+ clock=clock+.12 check(not L.Breathe(other,'mio','out',1,0,.7,.6),'no overlap on a handoff')
+ clock=clock+.55 check(L.Breathe(other,'mio','out',1,0,.7,.6),'same character keeps the exhale')
+ CL.mmdhl.life.here[her].instance=8
+ clock=clock+.7 check(not L.Breathe(her,'mio','in',1,0,.7,.6),'other character still waits')
+ clock=clock+2 check(not L.Breathe(her,'mio','in',1,0,.7,.6,nil,0),'a fully faded stroke is silent')
+ check(L.Breathe(her,'mio','in',0,1,.9,.42),'choose a short take for the catch')
+ local chosen=played[#played]
+ check(chosen.path:find('^in2') and takes.in2[tonumber(chosen.path:sub(-1))].seconds*100/chosen.pitch<=.465,'fits before the next stroke')
+ clock=clock+2 check(not L.Breathe(her,'mio','in',0,2,.7,.2),'too brief even at a higher pitch')
  -- The slider: a hundred is seven decibels more, nothing is nothing; a voice nobody has, a body that is gone.
  set('mmdhl_life_breath_sound',100) local loud=most(37,'in',1,0,.7) check(loud>arm+5.5 and loud<arm+8,'100 %: '..loud) set('mmdhl_life_breath_sound',0) same(hear(20,'in',1,0,.7),nil) set('mmdhl_life_breath_sound',45)
  clock=clock+9 files.ear=vec(520,0,63) files.water=100 check(not L.Breathe(her,'mio','in',1,0,.5,.7),'under water nobody breathes') files.water=40 check(L.Breathe(her,'mio','in',1,0,.5,.7),'up to the neck she does') files.water=nil clock=clock+9

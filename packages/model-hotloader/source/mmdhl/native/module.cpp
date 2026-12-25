@@ -1354,7 +1354,7 @@ FUNCTION(LifeReach) {
  btVector3 way(0,0,0);const bool told=given(LUA,6);if(told)way=vectorArg(LUA,6,"direction");
  LUA->PushBool(p.life->reachFor(side,bone,std::clamp(seconds,.3f,20.f),strength,told?&way:nullptr));return 1;
 } END_FUNCTION
-FUNCTION(LifeBreath) {const auto b=lifeInstance(LUA,1).life->breathing();LUA->PushNumber(b.rate);LUA->PushNumber(b.depth);LUA->PushNumber(b.inhale);LUA->PushNumber(b.exhale);return 4;} END_FUNCTION
+FUNCTION(LifeBreath) {const auto b=lifeInstance(LUA,1).life->breathing();LUA->PushNumber(b.rate);LUA->PushNumber(b.depth);LUA->PushNumber(b.inhale);LUA->PushNumber(b.exhale);LUA->PushNumber(b.inSeconds);LUA->PushNumber(b.outSeconds);return 6;} END_FUNCTION
 // LifeMouth(instance): where her mouth is in the world and which way it opens, six numbers; nil while nobody has posed her.
 FUNCTION(LifeMouth) {btVector3 at,way;if(!lifeInstance(LUA,1).life->mouth(at,way)){LUA->PushNil();return 1;}for(const auto* v:{&at,&way})for(int i=0;i<3;i++)LUA->PushNumber((*v)[i]);return 6;} END_FUNCTION
 // LifeInfo(instance): what shows of her now, as a table; LifeInfo(): how many there are and what they cost.

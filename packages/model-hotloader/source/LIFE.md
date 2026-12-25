@@ -84,8 +84,8 @@ head both hands are drawn in for `strength` times five seconds; `gulp`: the last
 `direction`: where the push goes; `bone`: the carrier bone that was struck; `seed` 0 to 255: the variation, so that
 everybody sees the same. Moods do not change by an event: the lasting part is `LifeMood`'s.
 
-A body at rest follows gravity. A hit, a landing or pressure produces a quick recoil followed by a smaller movement
-that fades over roughly two to five seconds. A volley shares one settling motion. Tool pickup and release leave a
+A body at rest follows gravity. A hit, a landing or pressure produces a quick recoil followed by a held pose
+that relaxes over several seconds. A volley shares one settling motion. Tool pickup and release leave a
 passive face alone. The `nerve` and `stiff` events can move fingers. Once the body is still, `LifeInfo(instance).quiet`
 returns true. `LifeInfo(instance).settling` reports the remaining movement after an impact.
 `LifeMouth(instance)`: where her mouth is in the world and which way it opens, six numbers.
@@ -130,7 +130,14 @@ sliders. The older `GetMorphWeights` continues to return the underlying pose.
 
 ### Reading
 
-`LifeBreath(instance)`: breaths a minute, depth, seconds until the next breath in and out. `LifeInfo(instance)`: a table for
+`LifeBreath(instance)` returns six numbers. The first four give breaths per minute, depth and seconds to
+the next intake and release. The last two give the corresponding stroke durations, excluding pauses.
+They can be estimates for a breath that has yet to begin. Zero means unknown. A held breath or a dead
+character returns 30 for each wait and zero durations. Code for earlier builds can keep using four values.
+
+`LifeInfo(instance)` includes `depth`, `hurt` and `wince` for following the breath and the visible response.
+When a rig passes both mouth checks, `face.ache` and `face.acheOpen` give the displayed custom weights.
+`LifeInfo(instance)` is a table for
 tests and pages; in it `shoulder`, `chest`, `belly`: how far these stand higher or further forward by the breath now (units), and
 `quiet`: she has come to rest and is not worked out any more. `LifeInfo()`: `{characters, resting, ms}`, ms the workers' time a frame for all of them.
 

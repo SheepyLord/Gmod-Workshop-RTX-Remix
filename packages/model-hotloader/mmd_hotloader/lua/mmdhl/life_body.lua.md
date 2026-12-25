@@ -31,3 +31,15 @@ can pull a limb and never push the body about. Arithmetic only; it needs the dyn
   sleep with it: a body that sleeps keeps the pose the muscles gave it. A new pose or a turned head ends that at once.
 
 A ragdoll whose muscles want nothing costs nothing here and rests as before.
+
+## Recoil and fading pulses
+
+`B.Play` accepts two optional factors from [the movement plan](life_last.lua.md). A `recoil`
+layer gives up its strength during the return so it cannot hold a falling body at the starting pose.
+A positive value adds a smaller bend before the limb settles. For a repeated twitch, `echo`
+is the next pulse's size relative to the previous pulse. The layer reuses the first pose and
+starts at the current displacement in that smaller range.
+
+The movement measurement ends when the layer expires. The next act can use it to avoid a limb
+pinned beneath the body. Mirrored poses use weak keys so the cache can release per-hit offsets
+while retaining shared pose templates.

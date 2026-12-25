@@ -23,6 +23,10 @@ again. Sliding is looked at eight times a second for bodies that move within 1,5
 How loud a slide is depends most on how much of her slides (`B.SlideLoud`: from two fifths of her weight on it is a body that is dragged; both arms are some 9 dB under it, a heel 20), less on how fast. A body that
 falls into water is told when the game says that the water rose on it.
 
+Each listener also checks the 260-unit range for a light touch. Within that range a hand settling on the floor
+sounds slightly higher than a heel. Both use the soft recording for that surface at a lower level, without the
+low thud of a fall. A touch still requires real contact and never starts a landing reaction by itself.
+
 The server also silences the game's voice lines of NPCs that wear a character with a voice of its own and hands each to
 `mmdhl.life.Line(ent, name)`: a citizen's files (`vo/npc/`), and the sentences a soldier or a metrocop speaks, hurts and dies with (the hook gets
 those as `invalid.wav` with a `SentenceIndex`; `Line` is told `'sentence'`). Whose voice is switched off (`none`) keeps the game's.
@@ -52,11 +56,18 @@ At the ear, with the slider where it is delivered (45 %) and one's own running s
 |---|---|---|---|---|---|
 | at ease | -55 (up to 35 cm) | - | - | - | 60 cm |
 | getting her breath back, the first strokes (`wind` 1) | -39 | -46 | -49 | under -60 | 2.5 m |
-| hurt or dying | -45 | -52 | -55 | - | 1.6 m |
+| hurt, with no extra effort | -45 | -52 | -55 | - | 1.6 m |
 | unconscious (`hurt` 2), other strokes: shallow, through a slack mouth | -47 | -54 | -57 | - | 1.5 m |
 
 With her mouth under water nothing sounds. `wind` is let go within ten seconds. 100 % is seven decibels more. One person is heard at a time; one's own character is not heard from its own eyes. The take is as long as the stroke, never the same twice running.
 The first version played a breath after an effort at -35 LUFS within a metre, louder than one's own steps, for half a minute, and one's own character's at rest without end: the user found it way too loud.
+
+The table gives reference levels. During injury the [voice controller](life_voice.lua.md) blends the effort
+with the hurt breath and fades the level as the chest settles. The character's native instance keeps its turn
+when an NPC falls into a ragdoll. Another character must wait for the extra 1.5 seconds of silence.
+The picker compares each recording at its actual pitch to the time the chest moves. A short intake can use
+one of the quicker takes. If speeding the closest fit up by at most 10 % still leaves it over 45 ms too long,
+the stroke stays quiet. No samples are mixed into the pause that follows a long exhale.
 
 **Air that is pushed out of her.** Somebody unconscious or dead has no voice; what strikes her chest, stands on her or lets her fall pushes out the air she holds. `mmdhl.lifeVoices.Puff` says which sound that is and how loud, for `life_server.lua`,
 which keeps the filling of the lungs (a blow takes a part of it, the ribs draw some in again within seconds) and sends the moment. At the ear, three metres away, full lungs, the voices' slider as delivered (80 %):
@@ -91,7 +102,7 @@ of the sounds is left on either side, and on again takes whoever is here along. 
 | `mmdhl.bodySound.Before(model)` | both | the voice and the skin the player gave this character in the author's earlier add-ons (read only) |
 | `mmdhl.bodySound.Splash(speed, place)` | client | a body falls into water; silent while RTX Water is on (`RTXWater.Sounds.On()`), which hears every limb |
 | `mmdhl.bodySound.count` | server | contacts, sent, muted, slides, steps |
-| `mmdhl.lifeVoices.Breathe(ent, voice, way, wind, hurt, depth, seconds[, at])` | client | one stroke of a chest: `way` `'in'` or `'out'`, `wind` 0 (at ease) to 1 (has just run), `hurt` 0 to 1, 2 for somebody unconscious, `depth` 0 to 1, the stroke's `seconds`, her mouth if the caller knows it; true when it sounds |
+| `mmdhl.lifeVoices.Breathe(ent, voice, way, wind, hurt, depth, seconds[, at, gain])` | client | Plays one `'in'` or `'out'` stroke. Wind, hurt, depth and optional gain range from 0 to 1. Hurt 2 selects shallow breaths. The duration excludes pauses. The optional position is the mouth. Returns true when audible. |
 | `mmdhl.lifeVoices.Puff(how, s, left)` | both | air that is pushed out of somebody unconscious or dead: `how` `'hit'`, `'foot'` or `'drop'`, `s` the blow 0 to 1 (a pistol's bullet .45), `left` what her lungs hold, 0 to 1; gives a moment of the voices and its loudness for the message (0 to 1), nil when there is nothing to hear |
 | `mmdhl.lifeVoices.List()`, `.Clip(voice, moment, n)`, `.Dice(voice, moment)`, `.Before(model)`, `.Ready(voice)` | both | the voices; empty without the sounds |
 

@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-25 · Alive 6, field trial.** The [character response](decisions/0590-expression-through-a-fall.md)
+keeps the last look, breath and release together. [Passive motion](decisions/0591-impact-and-rest.md)
+follows the contact and decays. GitHub and the player's game only. The Workshop is on hold.
+
 **2026-12-25 · Alive 5 published.** After the field trial the player approved the
 [Workshop update](handover/alive5-field-report.md#publication-status). This supersedes the staging hold below.
 The original pool corridor opens the README and guide again. Start here comes before New effects.

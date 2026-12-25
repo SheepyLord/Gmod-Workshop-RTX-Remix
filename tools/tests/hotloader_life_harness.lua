@@ -417,8 +417,8 @@ function S.last()
    if a.chain then check(a.deg>.5 and a.deg<=48 and a.rise<=.2 and a.rise>=.06 and a.rise+a.hold+a.fall<.9,'as nerves make it: '..a.deg) if not was or a.t-was>.4 then bursts[#bursts+1]=a else check(a.deg<wasDeg and a.chain==bursts[#bursts].chain,'a burst fades, in one place') end was,wasDeg=a.t,a.deg end
    if a.near and #bursts<=3 then close=true end
   end end
-  check(close,'one of the first three where one sees it') check(#bursts>=6 and #bursts<=18,'some twitches: '..#bursts) for _,b in ipairs(bursts) do if b.t-death.t<10 then soon=soon+1 end end
-  local early,late=bursts[3].t-bursts[1].t,bursts[#bursts].t-bursts[#bursts-2].t grows=grows+(late>early*.9 and 1 or 0) longest=math.max(longest,p.stillAt-p.diedAt) check(p.stillAt-p.diedAt>5 and p.stillAt-p.diedAt<60,'and it ends: '..p.stillAt-p.diedAt)
+  check(close,'one of the first three where one sees it') check(#bursts>=6 and #bursts<=21,'some twitches: '..#bursts) for _,b in ipairs(bursts) do if b.t-death.t<10 then soon=soon+1 end end
+  local early,late=bursts[3].t-bursts[1].t,bursts[#bursts].t-bursts[#bursts-2].t grows=grows+(late>early*.9 and 1 or 0) longest=math.max(longest,p.stillAt-p.diedAt) check(p.stillAt-p.diedAt>5 and p.stillAt-p.diedAt<85,'and it ends: '..p.stillAt-p.diedAt)
   local acts=of(list,function(a) return a.tag=='dying' and a.t<p.t3 and a.t>p.t2 and (a.pose or a.look or a.finds) end) local q=p.quiet and 1 or 2 doing[q]=doing[q]+acts times[q]=times[q]+p.t3-p.t2 if p.quiet then quiet=quiet+1 end
   local key='' for _,a in ipairs(list) do key=key..(a.pose or a.ev or a.finds or '-')..(a.chain or '') end if seen[key] then alike=alike+1 end seen[key]=true
  end
@@ -939,7 +939,7 @@ function S.client()
  local rag=ragdoll({rig=rig}) rag.nw={MMDHLLifeWho=her.nw.MMDHLLifeWho,MMDHLLifeA=her.nw.MMDHLLifeA,MMDHLLifeB=her.nw.MMDHLLifeB} comes(rag,'body',{instance=7,from=her,of=her}) goes(her) check(native.lifeStates[7]~=nil,'the layer stays') for _,c in ipairs(native.lifeCalls) do check(not (c[1]=='SetLife' and c[3]==false),'and is never taken off') end
  -- A corpse only this game has lives its last seconds by itself.
  local corpse=E.new('class C_ClientRagdoll',{rig=rig,index=-1}) local hit=her:LookupBone('ValveBiped.Bip01_L_Thigh') tell({{ent=rag,ev='hit',s=.4,bone=hit}}) comes(corpse,'corpse',{instance=7,from=rag,of=rag}) goes(rag)
- local moved=0 for i=1,60 do pass(.05) local b=Life.Muscles(corpse) if b then for c,ch in ipairs(Life.body.CHANNELS) do if ch[1]=='hipL' then moved=math.max(moved,b.share[c]) end end end end check(moved>.05,'a hand to the wound, a knee drawn up: '..moved) pass(140) check(Life.Muscles(corpse)==nil,'and then nothing') changes(corpse,{instance=17}) pass(1) check(native.lifeStates[17].kind=='dead' and native.lifeStates[17].moods.awake==0,'another instance: still dead, not dying again') changes(corpse,{instance=7}) pass(7) check(native.lifeStates[7].kind=='dead','it comes to its end') n=#native.lifeCalls pass(20) check(#native.lifeCalls==n,'and is still') goes(corpse) check(not created['MMDHL.LifeWatch'] and not created['MMDHL.LifeBreaths'],'nobody here: nothing runs')
+ local moved=0 for i=1,60 do pass(.05) local b=Life.Muscles(corpse) if b then for c,ch in ipairs(Life.body.CHANNELS) do if ch[1]=='hipL' then moved=math.max(moved,b.share[c]) end end end end check(moved>.05,'a hand to the wound, a knee drawn up: '..moved) pass(225) check(Life.Muscles(corpse)==nil,'and then nothing') changes(corpse,{instance=17}) pass(1) check(native.lifeStates[17].kind=='dead' and native.lifeStates[17].moods.awake==0,'another instance: still dead, not dying again') changes(corpse,{instance=7}) pass(7) check(native.lifeStates[7].kind=='dead','it comes to its end') n=#native.lifeCalls pass(20) check(#native.lifeCalls==n,'and is still') goes(corpse) check(not created['MMDHL.LifeWatch'] and not created['MMDHL.LifeBreaths'],'nobody here: nothing runs')
  -- Settings go to the natives; not shown on this screen is off.
  comes(her,'npc',{instance=8}) pass(.2) check(native.lifeStates[8]) convars.mmdhl_life_feeling:SetString('40') pass(1) check(native.lifeSettings.feeling==40,'the host\'s strength') convars.mmdhl_life_show:SetString('0') check(native.lifeStates[8]==nil and not created['MMDHL.LifeWatch'],'not on this screen') convars.mmdhl_life_show:SetString('1') pass(.2) check(native.lifeStates[8],'and again')
  deliver({name=Life.NET_STATE,data={{'Bool',false}},bits=1}) check(native.lifeStates[8]==nil and not hooks.MMDHLCharacterAppeared,'the host switched it off')
@@ -1108,7 +1108,7 @@ function S.second()
  -- Shot dead while she holds her breath, and taken out: dead, a ragdoll and an NPC's body.
  do local d,p=lying() WATER=90 pass(4) check(p.m.state=='under') shoot(d,200) check(p.m.state=='dying' and p.m.water==nil) pass(2) WATER=nil pass(60) check(p.m.state=='dead','she wakes when she is taken out: '..p.m.state) goes(d)
   local npc=E.new('npc_citizen',{rig=rig}) comes(npc,'npc') pass(.5) local b=ragdoll({rig=rig}) b.bodies[3].GetPos=function() return Vector(0,0,62) end comes(b,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(1) WATER=90 pass(4)
-  shoot(npc,200) npc.health=0 hook.Run('OnNPCKilled',npc) changes(b,{kind='corpse',driven=false}) goes(npc) settle() pass(2) WATER=nil pass(60) check(Life.cast[b].m.state=='dead' and Life.Still(b)>0,'and so is an NPC: '..Life.cast[b].m.state) goes(b) end
+  shoot(npc,200) npc.health=0 hook.Run('OnNPCKilled',npc) changes(b,{kind='corpse',driven=false}) goes(npc) settle() pass(2) WATER=nil pass(120) check(Life.cast[b].m.state=='dead' and Life.Still(b)>0,'and so is an NPC: '..Life.cast[b].m.state) goes(b) end
  -- Copies and saves, and copies of copies: the dead are dead, the lifeless lifeless, the sleeping asleep, whoever was brought to life lives.
  do local d,p=lying() shoot(d,200) local t,q=twin(d) check(q.m.state=='dead','a copy of somebody dying: '..q.m.state) goes(t) pass(90) t,q=twin(d) check(q.m.state=='dead') local again,r=twin(t) check(r.m.state=='dead','a copy of the copy') goes(again) goes(t) Life.Asked(ply,d,'awake') pass(1) t,q=twin(d) check(p.m.state=='awake' and q.m.state=='awake','brought to life: '..q.m.state) goes(t) goes(d)
   d,p=lying() WATER=90 pass(80) check(p.m.state=='dead') WATER=nil t,q=twin(d) check(q.m.state=='dead','a copy of somebody drowned: '..q.m.state) goes(t) goes(d)
@@ -1359,12 +1359,12 @@ function S.faint()
    end
    previous=m.awake
   end
-  check(letgo and out and out-letgo>1.8 and out-letgo<3.6 and out>=begins and out<begins+.11,'lead-in without delaying stage 3')
+  check(letgo and out and out-letgo>2.4 and out-letgo<5.15 and out>=begins and out<begins+.11,'lead-in without delaying stage 3')
   check(rest==1 and t>=ends and t<ends+.11,'no delay to the last breath')
   untouched(m,t)
   while p.stage~='still' and t<270 do t=t+.1 L.Nerves(m,t) actions(m,t,record) end
   check(p.stage=='still' and not p.next and #m.queue==0 and L.Nerves(m,t+1000)==nil,'a finite ending')
-  check(final-p.diedAt>28 and final-p.diedAt<57 and t-final>=1,'a quiet late pulse')
+  check(final-p.diedAt>57 and final-p.diedAt<83 and t-final>=1,'a quiet late pulse')
   tails[seed]=t-p.diedAt firsts=firsts+out-letgo
  end
  table.sort(tails)
@@ -1574,6 +1574,269 @@ function S.third()
   local c=killed() until_(c,4) pass(8) sent={} for i=1,60 do Life.Impact(c,c.bodies[2],90+(i*37)%150,NULL) settle() pass(.33) end local n=0 for _,m_ in ipairs(messages(Life.NET)) do sent.reading=m_.data at=1 for _=1,net.ReadUInt(5) do local e=Life.ReadEvent() if e.v and e.v:find('^slump') then n=n+1 end end end check(n>=2 and n<=7,'dragged for twenty seconds: '..n) Life.Happen(c,'hit','a word',{}) goes(c) end
  -- On her front she gets away a little, and rests: two bouts, and at most some reaches between.
  do local most,sum=0,0 for seed=1,40 do local m=K.New(seed*43,1+seed%7,0) K.Step(m,.1,{near=100,who='you'}) K.Die(m,.1,.08,45,{part='chest',up=true,by='you',out=35}) local t,n=.1,0 while m.state~='dead' and t<200 do t=t+.05 K.Step(m,t,{near=100,who='you',prone=true}) while true do local a=K.Due(m,t) if not a then break end if a.pose=='reachout' or a.pose=='drag' then n=n+1 end end end most=math.max(most,n) sum=sum+n end check(most<=26 and sum/40<16,'pulls over the ground: '..sum/40 ..', most '..most) end
+end
+
+-- The ear over a downed character. The last two native values exclude a held chest
+-- and the long rest after exhaling. A slower frame may straddle the start of a stroke.
+function S.hurt_breath()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native) native.lifeClock=CurTime
+ local heard,mouth,stroke={},Vector(0,0,0),{38,.91,.02,.68,.62,.85}
+ function native.LifeBreath() return unpack(stroke) end
+ function native.LifeMouth() return mouth:Unpack() end
+ mmdhl.lifeVoices={List=function() return {{id='one'}} end,Clip=function(id,moment) return {path=moment,seconds=.6,gain=1} end,
+  Breathe=function(ent,voice,way,wind,hurt,depth,seconds,at,gain)
+   heard[#heard+1]={way=way,wind=wind,hurt=hurt,seconds=seconds,gain=gain} return true end}
+ you() eye=Vector(0,0,65)
+ dofile(folder..'/life.lua') local Life=mmdhl.life local V,K=Life.voice,Life.model
+ local body=ragdoll({rig=rig}) local m=K.New(9,2,0)
+ m.state='dying'
+ local moods={pain=.88,breath=.95,awake=1,fading=.12}
+ body.nw={MMDHLLifeWho=K.PackWho(9,2,1)}
+ body.nw.MMDHLLifeA,body.nw.MMDHLLifeB=K.Pack(m,moods,'limp',false,false)
+ comes(body,'corpse',{instance=7}) local r=Life.here[body]
+ local function hear(dt,...) clock=clock+dt stroke={...} V.Breaths() end
+ V.Breaths()
+ check(#heard==1 and heard[1].wind>.55 and heard[1].hurt>.8 and near(heard[1].seconds,.62),'audible below a standing player')
+ hear(.61,1.6,.88,4.2,.07,.61,.84)
+ hear(.1,1.6,.87,4.1,4.71,.61,.91)
+ check(#heard==2 and heard[2].way=='out' and near(heard[2].seconds,.84),'the exhale just crossed, leave out the rest')
+ hear(.05,1.6,.87,4.05,4.66,.61,.91)
+ check(#heard==2,'one sound across two frames')
+ r.moods.breath,r.moods.pain,r.awake=.25,.2,.4
+ hear(.4,15,.43,.01,.97,.91,1.6)
+ check(#heard==2,'the sound withdraws with the breath')
+ eye=Vector(0,0,16)
+ r.kind,r.state,r.moods.fading,r.awake='out','going',.73,0
+ hear(.4,9,.35,.01,.97,.91,1.6)
+ hear(.4,9,.35,30,30,0,0)
+ check(#heard==3 and heard[3].hurt==2,'shallow one, then held silence')
+ r.moods.fading=.99
+ hear(2,7,.2,5.1,.01,.91,1.2)
+ check(#heard==4 and heard[4].gain<heard[3].gain*.5 and near(heard[4].seconds,1.2),'one faint exhale before a long rest')
+ r.moods.fading=1
+ hear(.36,7,.2,.01,.82,.61,.8)
+ check(#heard==4,'the final wire step reserves the last exhale')
+ r.state,r.kind='dead','dead'
+ hear(.05,7,.2,.01,.82,.61,.8)
+ check(#heard==4 and not V.Play(r,'hurt1',.8,5) and not body.sounds,'even before reselection, no breath or stale cry after death')
+ check(V.Play(r,'puff2',.5,4) and #body.sounds==1,'a real impact may still displace air')
+ r.state,r.kind='awake','limp'
+ r.shaky,r.moods.pain,r.moods.breath,r.effort=0,0,0,0
+ V.Play(r,'in3',.8,4)
+ check(#heard==4,'the second-pain cue waits for the chest')
+ hear(.8,32,.9,.01,1,.54,1.05)
+ check(#heard==5 and heard[5].way=='in' and heard[5].hurt==1,'one accented intake')
+ goes(body)
+end
+
+-- Test what reaches the client, including the quantisation and the reused joy field.
+function S.hurt_face()
+ mind_()
+ local function sent(m)
+  local before,n=m.rng,#m.queue
+  local a,b=K.Pack(m,K.Moods(m),m.state=='dead' and 'dead' or m.state=='going' and 'out' or 'limp',false,false)
+  check(before==m.rng and n==#m.queue and a>=0 and b>=0 and a<2^31 and b<2^31,'a sample is side-effect free and fits the wire')
+  return K.Unpack(a,b)
+ end
+ for i=1,42 do
+  local m=K.New(211*i,1+i%7,0)
+  local f={ragdoll=true,resting=true,hostile=i%2==0,near=70,who='you'}
+  K.Step(m,.1,f)
+  local idle=sent(m)
+  check(idle.pain==0 and idle.sad==0 and idle.breath==0,'lying still is not an injury')
+  K.Happen(m,.1,'hit',.65,{by='foe',bone=2})
+  for j=1,20 do K.Step(m,.1+j*.1,f) end
+  local hit=sent(m)
+  check(hit.pain>.5 and hit.sad>.2 and hit.breath>.5 and hit.anger<.16,'visible two seconds after a hit')
+  K.Spoke(m,2.98,'last',2)
+  K.Revive(m,3)
+  check(K.MaySpeak(m,3,'sigh'),'the last exhale does not reserve a revived voice')
+  check(sent(m).pain==0 and sent(m).breath==0,'no leftover grimace on revival')
+  -- The controller can hand over a killed character before the damage event gets delivered.
+  K.Die(m,3,.32,45,{part='chest',driven=true,out=35,by='foe'})
+  K.Step(m,4,f) L.Down(m,5,true)
+  local p=m.plan local endOfHold,endOfBreath=p.t3,p.t4
+  local function at(k)
+   local t=p.t2+k*(p.t3-p.t2)
+   K.Step(m,t,f) while K.Due(m,t) do end
+   return sent(m)
+  end
+  local early,mid,late=at(.05),at(.5),at(.86)
+  check(early.pain>.55 and mid.sad>.25 and mid.pain>.34 and late.tired>early.tired,'pain, concern, then heavy eyelids')
+  check(early.breath>mid.breath and mid.breath>late.breath and late.breath>.12,'breaths slow as strength leaves')
+  check(mid.anger==0 and mid.joy==0 and mid.curious==0,'no smiles or fighting scowl on the ground')
+  K.LookAt(m,m.at-.55,1.6,{kind='visitor',interest=.75,key='you'})
+  local visitor=sent(m)
+  K.LookAt(m,m.at-.55,1.6,{kind='wound',interest=.75,bone=2})
+  local wound=sent(m)
+  check(visitor.sad>wound.sad and visitor.pain<wound.pain,'a softer glance at a helper than at the injury')
+  K.Step(m,endOfHold+2.2,f)
+  local out=sent(m)
+  check(m.state=='going' and out.fading>.6 and out.awake==0 and out.breath==0 and out.pain==0,'no deliberate effort after release')
+  K.Step(m,endOfBreath+.2,f)
+  check(m.state=='dead' and p.t3==endOfHold and p.t4==endOfBreath,'the expression never moves a deadline')
+  local passive=K.Happen(m,m.at,'hit',.8,{bone=2})
+  check(passive.ev=='hit' and not passive.v and sent(m).awake==0 and sent(m).pain==0,'a passive impact never revives the character')
+ end
+ local m=K.New(10,1,0)
+ K.Do(m,0,{autoPulse=true}) K.Do(m,.9,{autoPulse=true}) m.last.hit=.7
+ local explicit=K.Do(m,.93,{ev='hit'})
+ check(K.Due(m,1)==explicit and not K.Due(m,1),'late pulses or fresh hits do not replay missed gestures')
+end
+
+-- Loss of awareness, the quieter tail and the separation between handling and fresh damage.
+function S.cadence()
+ waterWorld() local Life=serverSide() local L=Life.last
+ local early={0,0} local late={0,0}
+ local function sample(a,k,stage)
+  if a.chain and a.burst==a.at then
+   local band=k<.33 and early or k>.67 and late
+   if band then
+    band[stage]=band[stage]+1
+    band[stage+2]=(band[stage+2] or 0)+a.s
+   end
+  end
+ end
+ local catches,releaseOnWound=0,0
+ for seed=1,64 do
+  local m=K.New(seed*401,1+seed%7,0)
+  local f={near=60,ragdoll=true,lying=true}
+  K.Step(m,.1,f) K.Die(m,.1,.1,45,{part=seed%2==1 and 'armL' or 'legR',lies=true,out=35})
+  local p,t=m.plan,.1
+  while p.stage~='still' and t<230 do
+   t=t+.1
+   if m.state=='dead' then L.Nerves(m,t) else K.Step(m,t,f) end
+   while true do
+    local a=K.Due(m,t) if not a then break end
+    if a.pose=='releasepose' and a.left==(seed%2==1) then releaseOnWound=releaseOnWound+1 end
+    if a.autoPulse then
+     check(not a.look and not a.v and not a.hands,'a pulse makes no deliberate gesture')
+     if m.state=='dying' then
+      check(p.release and a.left==p.release.left and m.awake<.6,'one last catch in the releasing limb')
+      catches=catches+1
+     elseif m.state=='going' then sample(a,(t-p.t3)/(p.t4-p.t3),1)
+     else sample(a,(t-p.diedAt)/(p.ends-p.diedAt),2) end
+    end
+   end
+  end
+  check(p.stage=='still' and #m.queue==0 and not p.next,'a bounded ending')
+ end
+ check(catches>25 and catches<64 and releaseOnWound>44,'a varied release biased toward the injury')
+ for i=1,2 do
+  check(late[i]>0 and early[i]>1.3*late[i],'longer rests in phase '..i)
+  check(early[i+2]/early[i]>1.45*late[i+2]/late[i],'smaller groups in phase '..i)
+ end
+ -- The recoil lasts long enough to read. A volley cannot keep adding to the elbow angle.
+ local b,base=B.New(),{} for i=1,B.COUNT do base[i]=20 end
+ local act={ev='hit',pose='jerk',part='armL',s=.75}
+ L.Pose(b,0,act,function() return base end)
+ local elbow=B.AT.elbowL
+ B.Step(b,.2) local peak=b.want[elbow]
+ B.Step(b,.73) check(b.want[elbow]>24 and b.want[elbow]<peak,'visible recovery after a hit')
+ check(not B.Step(b,2),'a real hit also settles')
+ for i=1,7 do
+  local snapshot={} for c=1,B.COUNT do snapshot[c]=c==elbow and (i>1 and peak or 20) or 20 end
+  local at=2+i*.09 L.Pose(b,at,act,function() return snapshot end) B.Step(b,at+.08)
+  check(b.want[elbow]<=peak+.01 and #b.layers==1,'one recoil through a volley')
+ end
+ -- A conscious character resting face-down tries a small turn once, never while carried or under water.
+ for _,mode in ipairs({'free','held','wet','up'}) do
+  local m=K.New(82,2,0) local f={ragdoll=true,near=65,lying=true,held=mode=='held',
+   water=mode=='wet' and 2 or 0,prone=mode~='up',faceDown=mode~='up'}
+  K.Step(m,.1,f) K.Die(m,.1,.18,24,{part='belly',lies=true,out=20})
+  local cheek=0
+  for j=1,150 do
+   local at=.1+j*.1 K.Step(m,at,f)
+   while true do
+    local a=K.Due(m,at) if not a then break end
+    if a.pose=='cheek' then
+     cheek=cheek+1
+     local angles={} for c=1,B.COUNT do angles[c]=0 end
+     angles[B.AT.neckTurn]=-17
+     local layer=L.Pose(B.New(),at,a,function() return angles end,m)
+     check(layer and layer.angles.neckTurn<0 and layer.angles.neckTurn>=-54,'no reversal or excessive turn')
+    end
+   end
+  end
+  check(cheek==(mode=='free' and 1 or 0),'one unimpeded turn on the ground')
+ end
+ -- A missed turn skips stale pulses. A hit gets priority over the next automatic one.
+ local stale=K.New(11,1,0)
+ K.Do(stale,1,{autoPulse=true})
+ check(not K.Due(stale,1.7),'no delayed pulses after a stall')
+ K.Do(stale,2,{autoPulse=true}) K.Do(stale,2,{ev='hit'})
+ stale.last.hit=1.9
+ check(K.Due(stale,2).ev=='hit' and not K.Due(stale,2),'only a fresh impact remains')
+ for _,mode in ipairs({'held','frozen','disabled'}) do
+  local ply=players[1] or you()
+  local c=ragdoll({rig=rig}) comes(c,'ragdoll') pass(.5)
+  local p=Life.cast[c] Life.Kill(p) pass(21)
+  check(p.m.plan.stage=='nerves','the timer began')
+  if mode=='held' then hook.Run('OnPhysgunPickup',ply,c)
+  elseif mode=='frozen' then for i=0,17 do c.bodies[i].moves=false end
+  else RunConsoleCommand('mmdhl_life_twitch','0') end
+  pass(4) sent={}
+  K.Do(p.m,CurTime()+.1,{ev='nerve',s=.8,tag='nerve',autoPulse=true}) p.nextAt=0
+  pass(100)
+  check(p.m.plan.stage=='still' and #p.m.queue==0,'the timer ended while '..mode)
+  if mode=='held' then hook.Run('PhysgunDrop',ply,c)
+  elseif mode=='frozen' then for i=0,17 do c.bodies[i].moves=true end
+  else RunConsoleCommand('mmdhl_life_twitch','100') end
+  pass(8)
+  check(not told(Life,function(e) return e.ev=='nerve' end),'no banked pulse from '..mode)
+  check(Life.Still(c)>0,'cleanup can count again')
+  goes(c)
+ end
+end
+
+-- A sudden loss of consciousness can cut short a voice already in progress.
+function S.cut_voice()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native) native.lifeClock=CurTime
+ function native.LifeMouth() return 0,0,10 end
+ mmdhl.lifeVoices={List=function() return {{id='one'}} end,
+  Clip=function(id,moment) return {path=moment,seconds=1,gain=1,env=string.rep(string.char(87),30),rate=30} end}
+ you()
+ dofile(folder..'/life.lua') local Life=mmdhl.life local V,K=Life.voice,Life.model
+ local function set(e,state)
+  local m=K.New(8,1,clock) m.state=state
+  e.nw.MMDHLLifeWho=K.PackWho(8,1,1)
+  e.nw.MMDHLLifeA,e.nw.MMDHLLifeB=K.Pack(m,{awake=1},state=='going' and 'out' or state=='dead' and 'dead' or 'limp',false,false)
+ end
+ local function make(i)
+  local e=ragdoll({rig=rig}) set(e,'awake') comes(e,'body',{instance=i}) return e,Life.here[e]
+ end
+ local a,r=make(7) local b,s=make(8)
+ V.Play(r,'hurt2',.9,6) V.Play(s,'hurt2',.9,6)
+ set(a,'dying') pass(.15)
+ check(not a.stopped and not b.stopped,'let the opening cry finish while still conscious')
+ set(a,'going') pass(.15)
+ check(a.stopped==1 and not r.clip and not b.stopped,'a sudden end cuts only the right voice')
+ V.Play(r,'last',.6,1) set(a,'dead') pass(.15)
+ check(r.clip=='last' and a.stopped==1,'an early final exhale stays audible')
+ V.Play(s,'puff2',.75,7)
+ local n=b.stopped set(b,'dead') pass(.15)
+ check(s.clip=='puff2' and b.stopped==n,'no second cut for displaced air')
+ WATER=25
+ check(not V.Play(r,'puff1',.5,3),'the mouth submerged before the delayed puff')
+ WATER=nil
+ set(a,'awake') pass(.15)
+ check(not r.clip and not native.lifeStates[7].speaks,'revival stops the last breath and its mouth track')
+ convars.mmdhl_life_voice:SetString('0')
+ V.Play(r,'hurt3',.8,5)
+ check(not r.clip and native.lifeStates[7].speaks,'muted lips still have independent timing')
+ set(a,'out') pass(.15)
+ check(not native.lifeStates[7].speaks,'the temporary faint also stops a muted cry')
+ convars.mmdhl_life_voice:SetString('80')
+ local orig,x=make(9)
+ V.Play(x,'fear',.6,1)
+ local f=ragdoll({rig=rig}) set(f,'going') comes(f,'body',{instance=9,from=orig,of=orig})
+ check(orig.stopped==1 and not f.stopped and not Life.here[f].clip,'stop the carrier that played it')
+ goes(orig) goes(f) goes(a) goes(b)
+ check(not hooks.MMDHLLifeStage or not hooks.MMDHLLifeStage['MMDHL.LifeVoice'],'no leftover listener')
 end
 
 STUB=arg[3]

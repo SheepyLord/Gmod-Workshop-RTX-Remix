@@ -123,7 +123,12 @@ function K.Drop(m,tag)
 end
 function K.Due(m,now)
  local a=m.queue[1]
- if a and a.at<=now then return table.remove(m.queue,1) end
+ while a and a.at<=now do
+  table.remove(m.queue,1)
+  -- Leave a real hit room to read. A missed automatic pulse must not play on top of it or catch up after a stall.
+  if not a.autoPulse or now-a.at<=.5 and (not m.last.hit or now-m.last.hit>=1.05) then return a end
+  a=m.queue[1]
+ end
 end
 function K.NextAct(m) local a=m.queue[1] return a and a.at or nil end
 
@@ -133,7 +138,7 @@ function K.NextAct(m) local a=m.queue[1] return a and a.at or nil end
 local PERSON={player=true,friend=true,speaks=true,lens=true,dance=true}
 function K.LookAt(m,now,seconds,look)
  look.since=now look.untill=now+seconds
- if PERSON[look.kind or ''] and (look.interest or 0)>.3 and m.distress<.25 and K.Trust(m,look.key)>0 then
+ if m.state=='awake' and PERSON[look.kind or ''] and (look.interest or 0)>.3 and m.distress<.25 and K.Trust(m,look.key)>0 then
   look.glow=chance(m,.35+.55*m.warm) and 1 or .5
   if look.glow==1 and m.joyUp<.3 then m.joyUp=m.joyUp+.06+.16*m.warm end
  end
@@ -223,7 +228,8 @@ K.MOODS={'pain','fear','strain','anger','sad','joy','curious','shy','tired','cal
 -- One step: how things are now. f: held (somebody carries her), lifted (off the ground), speed (units a second), threat
 -- 0..1 (a gun at her, a fall ahead), fire, water 0..3, under (her head), health 0..1 (nil: she has none), running 0..1,
 -- near (units to the nearest person who can see her, nil: nobody), lying (a ragdoll that rests), gazed (seconds that person has looked at her), friend
--- (that person is somebody she trusts), sleeps (she may fall asleep), feel (what another system says, by name), scale (how
+-- (that person is somebody she trusts), ragdoll (including an active body), resting (its controller has let it lie),
+-- sleeps (she may fall asleep), feel (what another system says, by name), scale (how
 -- long feelings last, 1: as made), bed (somebody put her to sleep), who (the nearest person), twitch (0 to 1.5).
 function K.Step(m,now,f)
  local dt=now-m.at
@@ -236,6 +242,7 @@ function K.Step(m,now,f)
  -- Pain: the first is gone in seconds, the second comes a second later and stays.
  m.acute=fade(m.acute,(1.35-.55*m.tough)*lasts^.5,dt)
  m.wound=fade(m.wound,m.woundFor*lasts,dt)
+ if m.hurtAt and m.acute==0 and m.wound==0 then m.hurtAt,m.hurtPeak=nil,nil end
  m.felt=toward(m.felt,m.wound,.95,1.6,dt)
  m.sore=fade(m.sore,75*lasts,dt)
  m.floor=f.health and .24*(1-clamp(f.health,0,1))^1.3*(1.2-.5*m.tough) or 0
@@ -279,7 +286,7 @@ function K.Step(m,now,f)
  local near=f.near
  m.stared=near and near<170 and f.gazed and f.gazed>0 and f.gazed or 0
  -- Eyes meet: a warm one answers with a smile, once until they part for a while.
- if m.stared>.8 and awake then
+ if m.stared>.8 and m.state=='awake' then
   if now-(m.eyesMet or -100)>11 and distress<.25 then
    m.joyUp=min(1,m.joyUp+(.08+.3*m.warm)*ease) m.curious=min(1,m.curious+.12)
    if m.state=='awake' and chance(m,.15+.4*m.warm) then K.Do(m,now+rand(m,.35,.9),{ev=chance(m,.6) and 'tilt' or 'nod',s=.35,tag='idle'}) end
@@ -320,7 +327,7 @@ function K.Step(m,now,f)
  m.vigour=m.vigour<full and min(full,m.vigour+dt/70) or max(full,m.vigour-dt/25)
  -- Relief: it is over. One deep breath, and the shoulders sink.
  if distress>=m.peak then m.peak=distress m.worstAt=now else m.peak=fade(m.peak,60,dt) end
- if awake and m.peak>.3 and distress<.56*m.peak and distress<.34 and now-(m.worstAt or 0)>3 and threat<.05 and not f.held and not f.under and now>=m.reliefAt then K.Relief(m,now) end
+ if m.state=='awake' and m.peak>.3 and distress<.56*m.peak and distress<.34 and now-(m.worstAt or 0)>3 and threat<.05 and not f.held and not f.under and now>=m.reliefAt then K.Relief(m,now) end
  m.prone,m.upper=f.prone==true,f.upper
  -- Her mouth is under water, or was (life_drown.lua).
  if f.mouth or m.water or (m.air or 1)<1 then mmdhl.life.drown.Step(m,now,dt,f) end
@@ -360,16 +367,93 @@ function K.Relief(m,now)
  m.joyUp=min(1,m.joyUp+.1+.12*m.warm)
 end
 
+-- The impact itself travels as an event. A second, slower expression belongs to the mind, so it also reaches a
+-- body that did not exist at the impact. Sampling it draws no dice and costs no act or new network field.
+local function ease(x) x=clamp(x,0,1) return x*x*(3-2*x) end
+local function hurtFace(m,now)
+ if not m.hurtAt or m.acute==0 and m.wound==0 then return 0 end
+ local peak=m.hurtPeak
+ local t=((now or m.at)-m.hurtAt)/sqrt(clamp(m.f and m.f.scale or 1,.25,3))
+ local hold=1.6+.85*peak+.55*(1-m.tempo)
+ return peak*(1-ease((t-hold)/(2.8+3.1*peak)))
+end
+local function hurtAt(m,now)
+ -- A softer follow-up during the hold cannot undo the stronger reaction.
+ m.hurtPeak,m.hurtAt=max(m.acute,hurtFace(m,now)),now
+end
+local function tender(m) return .36*(1-m.tough)+.32*m.timid+.32*m.warm end
+
+-- On the ground the first grimace, the following ache and the effort of moving are different. Keep one
+-- feeling strongest at a time. The native face divides its travel between the feelings by their squares.
+local function down(m,out,p,hit)
+ local k=clamp((out.fading-.12)/.56,0,1)
+ local tired=ease((k-.32)/.68)
+ local soft=tender(m)
+ local trunk=(p.part=='chest' or p.part=='belly') and 1 or 0
+ local startled=(p.kind=='blast' or p.kind=='fire') and .18 or 0
+ local first=p.stage=='falls' and 1 or 1-ease((m.at-p.t2)/clamp(.25*(p.t3-p.t2),1.2,6))
+ local work=0
+ if p.workAt and not (m.f and m.f.held) then
+  local t=m.at-p.workAt
+  work=p.work*ease(t/.3)*(1-ease((t-.48)/1.5))
+ end
+ -- Looking down at the injury tightens the face. A visitor gets a softer, worried look and a brief pause.
+ local l=m.look
+ local sees=l and m.at<l.untill and ease((m.at-l.since)/.32)*ease((l.untill-m.at)/.45) or 0
+ local visitor=sees>0 and (l.kind=='visitor' and sees or l.kind=='friend' and .7*sees or l.kind=='player' and l.ent~=p.by and .45*sees) or 0
+ if sees>0 and (l.kind=='wound' or l.bone) then work=max(work,.67*sees) end
+ local letgo=p.release and ease(1-(p.t3-m.at)/p.release.span) or 0
+ local reserve=1-.44*letgo
+ local ache=.47+.19*soft+.06*trunk+.16*first-.19*k
+ out.pain=clamp(max(m.pain,hit,ache+.14*hit)+.22*work-.12*visitor,0,1)*reserve
+ out.sad=clamp(max(m.sad,.29+.42*soft+.12*k-.13*first)+.19*visitor-.11*work-.06*hit,0,.92)*reserve
+ out.fear=min(.54,max(m.fear*.56,(.14+.25*m.timid+startled)*first))*(1-.74*k)*(1-.6*visitor)
+ out.strain=min(.46,max(m.strain,.09*m.tough+.27*work+.09*trunk*first))*(1-.67*k)
+ out.tired=(.07+.12*k+.31*tired+.14*letgo)*(1-.5*visitor)
+ out.anger,out.calm,out.joy,out.curious,out.shy,out.blush=0,0,0,0,0,0
+ -- Air catches in the first few breaths, then each effort costs a little more. Fade on this stage's
+ -- actual clock, including an early end or a long handover from the active ragdoll.
+ local drive=.77+.08*trunk+.09*soft+.07*first-(p.quiet and .07 or 0)
+ out.breath=clamp(drive*(1-.76*k)+.13*work+.22*hit-.07*visitor,0,1)*(1-.58*letgo)
+end
+
+-- One who can still get back up. Lying down, strain in the physics gun and fear alone do not count as injuries.
+local function hurt(m,out,hit)
+ local f=m.f
+ if not f or not (f.ragdoll or f.resting or f.lying) then
+  if not m.hostile then out.pain=max(out.pain,.9*hit) out.breath=max(out.breath,.72*hit) end
+  return
+ end
+ local low=f.resting or f.lying
+ local ache=max(hit,clamp((m.pain-.11)*1.38,0,1))
+ local weight=ease(ache/.35)
+ out.pain=max(out.pain,hit,clamp(m.pain,0,1)*weight)
+ out.sad=max(out.sad,ache*((low and .38 or .24)+.46*tender(m)))
+ out.breath=max(out.breath,.54*hit+.42*ache)
+ out.tired=max(out.tired,clamp(f.feel and f.feel.tired or 0,0,1)*.42*weight)
+ out.anger=out.anger*(1-.94*weight)
+ local free=1-weight
+ out.joy,out.curious,out.shy,out.blush,out.calm=out.joy*free,out.curious*free,out.shy*free,out.blush*free,out.calm*free
+end
+
 -- The numbers for the natives, each 0..1, by K.MOODS. They leave out what would fight on one face: nobody smiles
 -- through a wound, and curiosity needs a free mind.
 function K.Moods(m,out)
  out=out or {}
+ -- Even a hit just before a handoff cannot give a passive body fear, anger or a fresh voluntary breath.
+ -- The native impact, jaw, eyelids and finger springs continue on their own clocks.
+ if m.state=='dead' or m.state=='going' then
+  for i=1,#K.MOODS do out[K.MOODS[i]]=0 end
+  if m.state=='going' then
+   out.fading,out.awake=clamp(m.fading or .7,0,1),clamp(m.awake,0,1)
+   out.pain,out.sad,out.breath=.4*out.awake,.5*out.awake,.32*out.awake
+  end
+  return out
+ end
  local free=max(0,1-1.6*m.distress)
- -- (Somebody who is going: the face empties with her.)
- local goes=m.state=='dying' or m.state=='going' local gone=goes and m.fading or 0
- local face=1-.8*clamp((gone-.55)/.45,0,1)
+ local gone=m.state=='dying' and m.fading or 0
  out.fading=clamp(gone,0,1) out.held=clamp(m.held or 0,0,1)
- out.pain=clamp(m.pain*face,0,1) out.fear=clamp(m.fear*(1-.35*m.acute)*face,0,1) out.strain=clamp(m.strain,0,1)
+ out.pain=clamp(m.pain,0,1) out.fear=clamp(m.fear*(1-.35*m.acute),0,1) out.strain=clamp(m.strain,0,1)
  local toils=m.toils or 0 if toils>.02 and gone==0 then out.strain=max(out.strain,.5*toils) out.fear=max(out.fear,(.22+.32*m.timid)*toils) end
  if m.hostile then out.pain,out.fear=out.pain*.55,out.fear*.4 end
  out.anger=clamp(m.hostile and max(m.anger,.4+.55*m.pain) or m.anger*(1-.7*m.fear),0,1) out.sad=m.hostile and 0 or clamp(m.sad*(1-.5*m.acute),0,1)
@@ -377,9 +461,22 @@ function K.Moods(m,out)
  out.tired=clamp(max(m.tired,m.drowsy*.9,m.state=='awake' and m.vigour<.4 and (.4-m.vigour)*1.6 or 0),0,1)
  out.calm=clamp(m.calm,0,1)
  out.awake=clamp(m.awake,0,1)
- out.breath=goes and 0 or clamp(m.effort,0,1)
- out.shiver=clamp(m.wet and m.cold*.3 or m.cold*1.05-.08,0,1)*(m.state=='dead' and 0 or 1)
+ out.breath=clamp(m.effort,0,1)
+ out.shiver=clamp(m.wet and m.cold*.3 or m.cold*1.05-.08,0,1)
  out.tears=clamp((m.tearful-.35)*1.5,0,1) out.sweat=clamp(m.tired*.7+m.fear*.25-.35,0,1) out.blush=clamp(m.shy*1.1,0,1)*free
+ if m.state=='dying' and m.plan then
+  down(m,out,m.plan,hurtFace(m))
+ elseif m.state=='out' and m.faint and not m.water then
+  -- A temporary faint keeps its own recovery clock. An uninjured faint is weary, not painful.
+  local awake=out.awake
+  out.pain=clamp(max(m.pain,hurtFace(m)),0,1)*awake
+  out.sad=max(out.sad,.19+.49*out.pain)*awake
+  out.fear,out.strain,out.tired=out.fear*awake,out.strain*awake,max(out.tired,.18+.44*(1-awake))
+  out.breath=max(out.breath,.32+.55*out.pain)*(.18+.82*awake)
+  out.anger,out.calm,out.joy,out.curious,out.shy,out.blush=0,0,0,0,0,0
+ elseif m.state=='awake' and m.hurtAt and not (m.f and (m.f.under or (m.f.swims or 0)>0)) then
+  hurt(m,out,hurtFace(m))
+ end
  return out
 end
 
@@ -410,7 +507,7 @@ K.HAPPEN=HAPPEN
 function K.Happen(m,now,kind,s,o)
  local f=HAPPEN[kind]
  if not f or (m.state=='dead' or m.state=='going') and not K.TOUCHES[kind] then return nil end
- if absent(m) and (kind=='lift' or kind=='release' or kind=='drop') then return nil end
+ if (absent(m) or m.plan and m.plan.release) and (kind=='lift' or kind=='release' or kind=='drop') then return nil end
  s=clamp(tonumber(s) or .5,0,1) o=o or K.NOTHING
  local act=f(m,now,s,o)
  m.last[kind]=now
@@ -458,19 +555,21 @@ function HAPPEN.hit(m,now,s,o)
  local burst=m.last.hit and now-m.last.hit<.5
  local feels=clamp(s*(1.2-.42*m.tough),0,1)
  m.acute=min(1,max(m.acute,.24+.76*feels)+.1*m.acute)
+ hurtAt(m,now)
  m.wound=min(1,m.wound+(.3+.55*feels)*(1-m.wound))
  m.woundFor=max(m.woundFor*.8,8+17*feels)
  m.sore=min(1,m.sore+.2+.4*feels)
  m.fear=min(1,m.fear+(.12+.34*s)*(.35+m.timid))
  m.effort=min(1,m.effort+.14+.3*s)
  m.anger=min(1,m.anger+s*max(0,m.tough-.45)*1.3)
- m.joyUp,m.curious,m.shy,m.calm=0,0,0,0
+ m.joyUp,m.joy,m.curious,m.shy,m.calm=0,0,0,0,0
  m.vigour=max(0,m.vigour-(.05+.2*s))
  if o.bone then m.hitBone=o.bone end
  if o.by~=nil then K.AddTrust(m,o.by,-(.22+.3*s)) m.by=o.by m.byAt=now end
  -- What one sees is both: how hard the body is struck (o.blow: a pistol's shot .4, a shotgun's 1) and how much it hurts.
  local hurts=.25+.75*feels
  local act={ev='hit',s=clamp(o.blow and .55*o.blow+.45*hurts or hurts,0,1),dir=o.dir,bone=o.bone,pose='flinch'}
+ if m.plan and m.plan.release then return act end
  -- (Whoever burns cries out three times, and then only now and then, with less in it.)
  local word=hurtWord(m,s,now)
  if o.kind=='fire' then
@@ -482,7 +581,7 @@ function HAPPEN.hit(m,now,s,o)
  if m.state=='dying' and word then if now<(m.criedAt or 0) then word=nil else m.criedAt=now+rand(m,3.5,6) if m.plan then m.plan.sayAt=max(m.plan.sayAt or 0,now+rand(m,3,5)) end end end
  if word and (not burst or s>.6) then K.Drop(m,'cry') cry(m,now,word,s) end
  if not burst then
-  K.Drop(m,'hit') K.Drop(m,'idle') K.Drop(m,'relief')
+  K.Drop(m,'hit') K.Drop(m,'idle') K.Drop(m,'relief') K.Drop(m,'photo')
   -- Where does it hurt, who was that: the timid look at the wound first, the brave at who did it.
   local wound=o.bone and {bone=o.bone,kind='wound',interest=.75,key='wound'} or nil
   local who=o.by~=nil and {ent=o.by,kind='threat',interest=m.timid>.72 and chance(m,.5) and -.45 or .9,key=o.by} or nil
@@ -589,11 +688,12 @@ function HAPPEN.land(m,now,s,o)
  local feels=clamp((s-.1)*(1.15-.4*m.tough),0,1)
  if feels>.05 then
   m.acute=min(1,max(m.acute,.12+.7*feels)) m.wound=min(1,m.wound+.5*feels*feels*(1-m.wound)) m.sore=min(1,m.sore+.3*feels)
+  if s>.3 then hurtAt(m,now) K.Drop(m,'idle') K.Drop(m,'photo') end
   m.woundFor=max(m.woundFor*.8,5+12*feels) m.effort=min(1,m.effort+.16*s) m.vigour=max(0,m.vigour-.3*feels*feels)
  end
  K.Drop(m,'start')
  -- A hard one: a moment to get the breath back, and a hand goes to what struck the ground.
- if s>.3 then K.Drop(m,'land') K.Do(m,now+rand(m,.8,1.5),{v=chance(m,.6) and 'in3' or 'tired',vs=.3+.3*s,pose='wound',bone=o.bone,s=s,tag='land'}) end
+ if s>.3 and not (m.plan and m.plan.release) then K.Drop(m,'land') K.Do(m,now+rand(m,.8,1.5),{v=chance(m,.6) and 'in3' or 'tired',vs=.3+.3*s,pose='wound',bone=o.bone,s=s,tag='land'}) end
  if m.vigour<=.04 and m.state=='awake' and not (m.f and m.f.health) then K.Happen(m,now,'faint',s) end
  return {ev='land',s=s,dir=o.dir,bone=o.bone,v=s>.16 and (s>.72 and 'hurt2' or 'land') or nil,vs=s}
 end
@@ -745,6 +845,7 @@ end
 -- Somebody helped her: health given back.
 function HAPPEN.heal(m,now,s,o)
  if m.state=='dead' then return nil end
+ if m.hurtAt then m.hurtPeak=m.hurtPeak*(1-.8*s) end
  m.acute=m.acute*.2 m.wound=m.wound*(1-.7*s) m.sore=m.sore*(1-.5*s) m.fear=m.fear*.6 m.vigour=min(1,m.vigour+.5*s) m.peak=0
  m.joyUp=min(1,m.joyUp+.2+.3*m.warm)
  if o.by~=nil then K.AddTrust(m,o.by,.3) K.Do(m,now+rand(m,.4,.8),{look={ent=o.by,kind='player',interest=.9,key=o.by},seconds=span(m,2.6),tag='idle'}) end
@@ -786,7 +887,8 @@ function K.Die(m,now,s,seconds,o)
  s=clamp(s or 0,0,1)
  K.SetState(m,now,'dying') K.Drop(m)
  m.water,m.held,m.underFor=nil,0,0
- m.joyUp,m.curious,m.shy,m.drowsy=0,0,0,0
+ m.joyUp,m.joy,m.curious,m.shy,m.drowsy,m.calm=0,0,0,0,0,0
+ m.fading=.1
  m.acute=max(m.acute,.6*(1-s)) m.wound=max(m.wound,.7*(1-s)) m.woundFor=30
  m.sad=max(m.sad,.12+.2*m.warm*(1-s))
  mmdhl.life.last.Begin(m,now,s,seconds,o)
@@ -795,6 +897,12 @@ end
 function K.Revive(m,now,vigour)
  m.plan,m.water,m.at=nil,nil,now m.fading,m.held,m.harm,m.air,m.underFor=0,0,0,1,0
  K.Drop(m) K.SetState(m,now,'awake')
+ m.hurtAt,m.hurtPeak,m.puff,m.lungs=nil,nil,nil,nil
+ m.last.hit,m.last.land,m.fell=nil,nil,nil
+ m.spokeAt,m.spokeTill,m.spokeRank=-100,-100,-1
+ m.ongoingAt,m.ongoing,m.ongoingN,m.last['v:sigh']=nil,nil,nil,nil
+ if m.look then K.LookAway(m,now,.4) end
+ m.sore,m.pain,m.peak,m.distress,m.sad,m.anger,m.fear,m.strain,m.tearful,m.effort=0,0,0,0,0,0,0,0,0,0
  m.acute,m.wound,m.felt=0,0,0 m.vigour=max(vigour or .5,m.vigour) m.awake=1 m.drowsy,m.alone,m.lies=0,0,0 m.nextIdle=now+span(m,4) m.lookAgain=now+.4
 end
 

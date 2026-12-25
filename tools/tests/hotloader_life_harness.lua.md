@@ -49,3 +49,7 @@ first seen under its control. Picking up, carrying over the ground and setting d
 reaction. A shot while held and a subsequent real drop still register.
 
 The check_on scenario exercises Use with a temporary faint, a downed character and both passive stages. It covers a repeated press, held bodies, denied access and Face Poser.
+
+The hurt_face and hurt_breath cases exercise the packed injury, visitor and release moods, the quieter late stages, stroke timing and sound cutoffs. The time limits in the long simulations include the final, widely separated twitches.
+The cadence scenario compares early and late pulse strength and frequency across 64 seeds. It checks held and frozen bodies, interrupted schedules and bursts of real damage separately.
+The cut_voice case covers the voice that was active during a sudden change of stage, the last exhale and displaced air under water.

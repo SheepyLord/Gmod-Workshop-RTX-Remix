@@ -93,6 +93,127 @@ int wmain(int argc, wchar_t** argv) { try {
         check(left(*m, *f) && left(*w, *g) && m->morphNames[size_t(f->morph[KeyBlinkL])] != w->morphNames[size_t(g->morph[KeyBlinkL])], "a lid is taken for the other side's");
         FaceFixture whole; whole.whiteApart = false; const auto o = parse(whole.bytes()); const auto h = faceOf(*o); check(h->eye[0].measured && std::fabs(h->eye[0].limit[Eye::Out] - f->eye[0].limit[Eye::Out]) < .11f, "a white of the face's own part is not seen");
     }
+    // Real rigs have optional custom expressions. Only a verified lip pair may replace the
+    // ordinary mouth. Eye/whole-face shapes with the same name would break the lid budget.
+    using Mouth = FaceFixture::PainMouth;
+    for (const auto mode : {Mouth::None, Mouth::Lips, Mouth::Single, Mouth::WrongPanel, Mouth::Outside, Mouth::TooLarge}) {
+        FaceFixture fixture;
+        fixture.painMouth = mode;
+        const auto model = parse(fixture.bytes());
+        const auto face = faceOf(*model);
+        check(face->has(KeyAche) == (mode == Mouth::Lips || mode == Mouth::Single) && face->has(KeyAcheOpen) == (mode == Mouth::Lips),
+              "only a mouth-local pain shape may be used");
+        if (mode != Mouth::None && mode != Mouth::Lips && mode != Mouth::Single) continue;
+        Stage scene(model, 23);
+        auto& life = scene.life();
+        life.setBody(How::Limp, partsOf(How::Limp), .1f);
+        life.setMood(Pain, .8f); life.setMood(Sad, .56f); life.setMood(Breath, .92f); life.setMood(Fading, .19f);
+        scene.run(2, 1 / 60.);
+        float least = 1, most = 0, minDepth = 1, maxRate = 0, brow = 1, lids = 0;
+        int audible = 0;
+        for (int k = 0; k < 7 * 60; ++k) {
+            scene.show(1 / 60.);
+            const auto& w = life.shown(); const auto b = life.breathing();
+            const float mouth = mode == Mouth::Lips ? w[KeyAcheOpen] : w[KeyA] + w[KeyO];
+            least = std::min(least, mouth); most = std::max(most, mouth);
+            minDepth = std::min(minDepth, b.depth); maxRate = std::max(maxRate, b.rate);
+            brow = std::min(brow, w[KeyWorry]); lids = std::max(lids, w[KeyBlink] + w[KeySmile]);
+            const float open = w[KeyA] + w[KeyI] + w[KeyO] + w[KeyAche] + w[KeyAcheOpen];
+            check(open <= 1.00001f && w[KeyCornerUp] < .015f && w[KeyGlad] == 0, "a wounded mouth is doubled or smiling");
+            if (b.inhale < .07f || b.exhale < .07f) {
+                ++audible;
+                check(b.inSeconds > 0 && b.inSeconds < 1.6f && b.outSeconds > 0 && b.outSeconds <= 2.f,
+                      "reported a rest instead of an audible breath");
+            }
+        }
+        check(most - least > .15f && brow > .45f && lids > .38f, "no sustained, breathing expression on the ground");
+        check(audible > 12 && minDepth > .79f && maxRate > 31 && maxRate <= 47, "early breath cues " + std::to_string(audible) + ", depth " + std::to_string(minDepth) + ", rate " + std::to_string(maxRate));
+        if (mode == Mouth::Lips) {
+            const auto total = [&]() {
+                const auto& w = life.shown();
+                return w[KeyA] + w[KeyI] + w[KeyO] + w[KeyPress] + w[KeyTeeth] + w[KeyAche] + w[KeyAcheOpen];
+            };
+            const auto pair = [&]() { return life.shown()[KeyAche] + life.shown()[KeyAcheOpen]; };
+            const float before = pair();
+            life.setBody(How::Living, partsOf(How::Living), .3f);
+            scene.run(.1, 1 / 60.);
+            check(pair() > .60f * before, "the face snapped to a different expression while getting up");
+            scene.run(2.6);
+            check(pair() < .02f, "the upright NPC kept the entire downed expression");
+            life.setBody(How::Limp, partsOf(How::Limp), .3f);
+            shared().settings.breath = 0; shared().settings.idle = 0;
+            scene.run(2.5);
+            float still = life.shown()[KeyAcheOpen];
+            for (int j = 0; j < 180; ++j) {
+                scene.show(1. / 60.);
+                check(std::fabs(life.shown()[KeyAcheOpen] - still) < .015f, "a hidden breath animated the lips");
+            }
+            shared().settings.breath = 1;
+            shared().eyeKnown = true; shared().pixels = 420;
+            shared().eye = life.anatomy().eyes + life.anatomy().forward * 620;
+            for (int j = 0; j < 240; ++j) {
+                if (j % 17 == 0) life.speak(std::string(12, char(238)), 37, uint32_t(j), j % 2 ? Voice::Grit : Voice::Cry, 0);
+                scene.show(1. / 60.);
+                check(total() <= 1.00001f, "independent pixel thresholds doubled the mouth");
+            }
+            shared() = Frame{};
+        }
+        life.setMood(Fading, .55f); life.setMood(Breath, .30f); life.setMood(Awake, .74f);
+        scene.run(8, 1 / 60.);
+        const auto waning = life.breathing();
+        check(waning.rate < maxRate - 5 && waning.depth < minDepth, "deep breaths did not diminish");
+        life.setBody(How::Out, partsOf(How::Out), .3f); life.setMood(Fading, .88f);
+        scene.run(6, 1 / 60.);
+        check(life.shown()[KeyAche] < .01f && life.shown()[KeyAcheOpen] < .01f && life.shown()[KeyWorry] < .02f,
+              "a conscious expression survives the release");
+        if (mode == Mouth::Lips) {
+            // While a previous grimace is still fading, the passive pose must keep both lip keys.
+            life.setBody(How::Limp, partsOf(How::Limp), 0);
+            life.setMood(Awake, 1.f); life.setMood(Pain, .8f); life.setMood(Fading, .54f);
+            scene.run(2);
+            life.setBody(How::Out, partsOf(How::Out), .2f); life.setMood(Fading, .72f);
+            life.happen(Event::Hit, .77f, nullptr, life.anatomy().bones.spine[3], 106);
+            scene.run(1.1);
+            const auto& mouth = life.shown();
+            check(mouth[KeyAche] + mouth[KeyAcheOpen] > .32f, "a fading awake gesture erased a fresh passive impact");
+        }
+        life.happen(Event::Hit, .8f, nullptr, life.anatomy().bones.head, 14, .65f, .5f);
+        scene.run(.44);
+        life.happen(Event::Wake, .7f, nullptr, -1, 72);
+        life.setBody(How::Limp, partsOf(How::Limp), .25f);
+        scene.run(.63);
+        check(life.info().at("settling").get<float>() == 0 && life.info().at("breath").get<float>() > .7f,
+              "the revived body carried an impact or lost its waking breath");
+        life.setBody(How::Dead, partsOf(How::Dead), .1f); scene.run(3, 1 / 60.);
+        check(life.breathing().inhale > 20 && life.breathing().inSeconds == 0, "a dead body cues a breath");
+    }
+
+    // A shot must still read after the spring rebounds. Measure the displayed keys rather than
+    // the requested jaw, and exercise the same timing at several frame rates.
+    for (int fps : {24, 60, 144}) {
+        Stage scene(parse(FaceFixture{}.bytes()), 29);
+        auto& life = scene.life();
+        life.setBody(How::Dead, partsOf(How::Dead), 0); scene.run(10, 1. / fps);
+        const auto rest = life.shown();
+        const btVector3 d(-1, .1f, 0);
+        life.happen(Event::Press, .32f, &d, life.anatomy().bones.spine[3], 8);
+        scene.run(.14, 1. / fps);
+        life.happen(Event::Hit, .61f, &d, life.anatomy().bones.spine[3], 92);
+        float minMouth = 1, minLid = 1;
+        for (int j = 0; j < 3 * fps; ++j) {
+            scene.show(1. / fps);
+            if (j < fps / 4 || j > 2 * fps) continue;
+            const auto& w = life.shown();
+            minMouth = std::min(minMouth, w[KeyA] + w[KeyO] - rest[KeyA] - rest[KeyO]);
+            minLid = std::min(minLid, std::fabs(w[KeyBlink] - rest[KeyBlink]));
+        }
+        check(minMouth > .10f && minLid > .065f, "post-hit pose dropped during the hold at " + std::to_string(fps) + " Hz");
+        scene.run(12, 1. / fps);
+        check(life.info().at("quiet").get<bool>() && life.info().at("settling").get<float>() == 0, "a passive hit never stops");
+        life.happen(Event::Hit, 1.f, &d, life.anatomy().bones.head, 106); scene.run(.32);
+        life.setBody(How::Limp, partsOf(How::Limp), .15f); life.setMood(Awake, 1); scene.run(.7);
+        check(life.info().at("settling").get<float>() == 0, "revival left the old impact active");
+    }
     for (int f = 0; f < argc; ++f) {
         const bool face = f == 0; const std::string label = face ? std::string("a face: ") : utf8(fs::path(argv[f]).filename().wstring()) + ": ";
         auto model = parse(face ? FaceFixture{}.bytes() : readFile(argv[f]));
@@ -241,7 +362,7 @@ int wmain(int argc, wchar_t** argv) { try {
                 s.life().swell([&](int bone, const InstanceLife::Rows& m) { for (const auto& w : a.swell) if (w.bone == bone && w.part == Anatomy::ArmL + q) check(goes(m, elbow) < .01f && goes(m, joint) > 0, label + "an elbow moves with a breath"); });
             }
         }
-        // Whoever is dead is not a doll that froze: the jaw hangs as gravity has it, a push moves the face and the eyes and is over in two
+        // Whoever is dead is not a doll that froze: the jaw hangs as gravity has it, a push moves the face and the eyes for several
         // seconds, somebody's foot presses air out of the chest, a nerve closes a finger. And after each of them nothing of her is
         // worked out any more, until she is touched or turned over.
         {
@@ -251,6 +372,15 @@ int wmain(int argc, wchar_t** argv) { try {
             l.happen(Event::Death, 1, nullptr, -1, 3); s.run(4); l.setBody(How::Dead, partsOf(How::Dead), .3f); s.run(17); check(quiet(), label + "the dead are worked out for ever"); const float hangs = num("jaw"); check(hangs > .08f && hangs < .3f, label + "the jaw of one who hangs upright does not hang: " + std::to_string(hangs));
             const auto held = s.p->snapshot->sequence; float cost = 0; for (int k = 0; k < 240; ++k) { s.show(); cost += float(l.cost()); } check(cost == 0, label + "a quiet body costs something"); (void)held;
             lay(90); s.run(3); const float prone = num("jaw"), lids = num("lids"); check(prone < .03f, label + "the floor does not shut the mouth: " + std::to_string(prone)); if (face) check(lids > .93f, label + "on her face her eyes stand open");
+            if (face) {
+                // A floor supports the jaw. It does not support the eyebrows or the free eyelid.
+                l.happen(Event::Hit, .65f, nullptr, b.spine[3], 12);
+                s.run(1.8);
+                check(num("gape") > .035f && num("gape") < .14f && num("lids") < .95f,
+                      "a face-down impact either vanished or moved the jaw through the floor");
+                s.run(11);
+                check(quiet(), "the prone impact did not settle");
+            }
             lay(-90); s.run(4); const float supine = num("jaw"); check(supine > .12f && supine < .3f, label + "on her back the mouth stays shut: " + std::to_string(supine)); s.run(5); check(quiet(), label + "turned over she never rests again");
             // Moving the beam is silent. It must not even wake the native worker.
             for (Event kind : {Event::Lift, Event::Release, Event::Drop}) {

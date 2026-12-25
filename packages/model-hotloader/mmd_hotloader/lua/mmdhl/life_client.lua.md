@@ -36,3 +36,8 @@ a change in degrees, relative to the current target. The gesture ends by itself.
 restores the usual hand state and releases any remaining motion through the controller. The hands, twitch
 and reaction settings still apply. The client ignores a sleeping body's sudden change in speed if it is
 being held by the physics gun, and waits for a new rest before looking for another impact.
+
+The client refreshes the awake target when entering the unconscious pose. Local corpses use the same breath
+drive as networked ones. Automatic pulses skip a held body and expire on their original clock.
+When one model replaces another carrier, the mouth and the sound keep separate deadlines. A state change
+can stop the voice track even if its sound is muted. A close face held by a tool keeps its original channels.

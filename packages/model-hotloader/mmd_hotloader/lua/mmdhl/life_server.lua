@@ -326,7 +326,16 @@ function Life.SetRest(p,rest,quiet)
  local now=CurTime()
  -- (Killed before it was saved or copied: still so. Brought to life: whatever was, is over.)
  if rest=='dead' then p.m.plan=nil K.SetState(p.m,now,'dead') p.m.awake=0 K.Drop(p.m) K.LookAway(p.m,now,1e6)
- elseif p.m.state=='dead' or p.m.state=='dying' or p.m.state=='going' then K.Revive(p.m,now,.6) if rest=='awake' and not quiet then Life.Happen(p.ent,'sigh',.4) end end
+ elseif p.m.state=='dead' or p.m.state=='dying' or p.m.state=='going' then
+  -- Restart with empty targets. The last jerk and delayed sounds belonged to the previous body.
+  p.b,p.neckOn,p.lifts=B.New(),nil,nil
+  K.Revive(p.m,now,.6)
+  if rest=='awake' and not quiet then
+   -- Let the restored state reach the client before playing its first breath.
+   local act=K.Happen(p.m,now,'sigh',.4)
+   if act then act.tag='relief' K.Do(p.m,now+.18,act) end
+  end
+ end
  if rest=='asleep' and p.m.state=='awake' then K.SetState(p.m,now,'asleep') p.m.drowsy=1 K.Drop(p.m) K.LookAway(p.m,now,0) if quiet then p.m.awake=0 end
  elseif rest=='awake' and (p.m.state=='asleep' or p.m.state=='out') then Life.Happen(p.ent,'wake',p.m.state=='out' and .6 or .5) end
  p.nextAt=0 p.sentWho=nil
@@ -415,7 +424,11 @@ local function eyesFree(p,now)
  if l and now<l.untill and (l.strong or (l.interest or 0)>=.5) then return false end
  return not (ent:IsNPC() and ent.GetEnemy and IsValid(ent:GetEnemy()))
 end
+local function carried(p) return IsValid(p.heldBy) or IsValid(p.movedBy) end
 local function show(p,act,now)
+ -- A hand can pick the body up between two beats. Discard the pending one without replaying it on release.
+ if act.autoPulse and (carried(p) or number('twitch')<=0) then return end
+ if (act.pose=='roll' or act.pose=='releasepose' or act.pose=='cheek') and carried(p) then return end
  local m,e=p.m,nil
  -- (It waits for its moment some seconds, then it is forgotten.)
  if act.mild and not eyesFree(p,now) then act.tries=(act.tries or 0)+1 if act.tries<=5 and m.state=='awake' then K.Do(m,now+1.1,act) end return end
@@ -546,7 +559,7 @@ Life.Flush=flush
 local function moves(p)
  if p.dancing or p.kind=='dancer' then return 'dance' end
  if p.m.state=='dead' then return 'dead' end
- if p.m.state=='going' then return p.driven and 'driven' or 'out' end
+ if p.m.state=='going' or p.m.state=='out' and p.m.faint and p.m.faint.settled then return p.driven and 'driven' or 'out' end
  if p.said and p.said.kind then return p.said.kind end
  if p.driven then return 'driven' end
  if p.kind=='npc' or p.kind=='player' then return p.posed and 'posed' or 'living' end
@@ -559,7 +572,7 @@ local function publish(p,now)
  local alive=p.rest~='lifeless' and (not p.still or p.m.state=='dead' or p.m.state=='going')
  local who=alive and p.who or 0
  if who~=p.sentWho then ent:SetNW2Int(Life.WHO,who) p.sentWho=who end
- if not alive then if p.sentA~=0 then ent:SetNW2Int(Life.A,0) ent:SetNW2Int(Life.B,0) ent:SetNW2Int(Life.LOOK,0) p.sentA,p.sentB,p.sentLook=0,0,0 end return end
+ if not alive then if p.sentA~=0 or p.sentB~=0 or p.sentLook~=0 then ent:SetNW2Int(Life.A,0) ent:SetNW2Int(Life.B,0) ent:SetNW2Int(Life.LOOK,0) p.sentA,p.sentB,p.sentLook=0,0,0 end return end
  local a,b=K.Pack(m,K.Moods(m,p.moods),moves(p),p.posedFace,p.posedEyes)
  if a~=p.sentA then ent:SetNW2Int(Life.A,a) p.sentA=a end
  if b~=p.sentB then ent:SetNW2Int(Life.B,b) p.sentB=b end
@@ -663,13 +676,13 @@ local down={mask=MASK_SOLID_BRUSHONLY}
 local function heightOver(pos) down.start,down.endpos=pos,pos-Vector(0,0,420) local t=util.TraceLine(down) return t.Hit and pos.z-t.HitPos.z or 420 end
 -- Whether a tool, a saved pose or another add-on holds her face (any weight of it on the server: the layer never writes
 -- one), her eyes, or her bones. Looked at once a second.
-local FACE={'困る','怒り','上','下','真面目','にこり','まばたき','笑い','ウィンク','ウィンク右','ウィンク２','ｳｨﾝｸ２右','ウィンク２右','なごみ','はぅ','びっくり','じと目','ｷﾘｯ','キリッ','あ','い','う','え','お','ん','ワ','ω','∧','▲','口角上げ','口角下げ','口横広げ','にやり','にやり２','ぺろっ','てへぺろ'}
+local FACE={'困る','怒り','上','下','真面目','にこり','まばたき','笑い','ウィンク','ウィンク右','ウィンク２','ｳｨﾝｸ２右','ウィンク２右','なごみ','はぅ','びっくり','じと目','ｷﾘｯ','キリッ','あ','い','う','え','お','ん','ワ','ω','∧','▲','口角上げ','口角下げ','口横広げ','にやり','にやり２','ぺろっ','てへぺろ','痛み','痛み1','痛み2','痛み１','痛み２','mouth_pain','mouth_pain_open','fcl_mth_sorrow'}
 for i=1,#FACE do FACE[FACE[i]]=true end
 local faceOf=setmetatable({},{__mode='k'})
 local function faceSlots(ent)
  local rig=mmdhl.GetRig(ent) if not rig then return {} end
  local list=faceOf[rig]
- if not list then list={} for i,m in ipairs(rig.morphs or {}) do if FACE[m.original or ''] then list[#list+1]=i-1 end end faceOf[rig]=list end
+ if not list then list={} for i,m in ipairs(rig.morphs or {}) do if FACE[string.lower(m.original or '')] then list[#list+1]=i-1 end end faceOf[rig]=list end
  return list
 end
 -- Whether somebody has turned or moved an eye. (MMDHLEyeDriver says 'bones' for good once anybody wrote one, with nothing too:
@@ -740,6 +753,8 @@ local function gather(p,now,dt)
  p.head,p.front=head,front
  local own=ent:IsPlayer() and ent or nil
  local ragdoll=ent:IsRagdoll()
+ f.ragdoll=ragdoll
+ f.resting=ragdoll and p.said and p.said.kind=='limp' or false
  -- What another system says of her.
  if next(p.feel) then local felt=p.felt or {} p.felt=felt for k in pairs(felt) do felt[k]=nil end for _,said in pairs(p.feel) do for k,v in pairs(said) do if v>(felt[k] or 0) then felt[k]=v end end end f.feel=felt end
  -- Water and fire.
@@ -777,9 +792,10 @@ local function gather(p,now,dt)
  if own then f.running=own:OnGround() and own:IsSprinting() and speed>120 and 1 or speed>150 and .3 or 0 elseif p.kind=='npc' then f.running=clamp((speed-90)/140,0,1)*.7 end
  local held=p.heldBy
  if held and (not IsValid(held) or p.frozen) then p.heldBy=nil held=nil end
- f.lying=ragdoll and not p.driven and not held and (p.pins or 0)==0 and not inWater and speed<25
+ local onBeam=carried(p)
+ f.lying=ragdoll and not p.driven and not onBeam and (p.pins or 0)==0 and not inWater and speed<25
  -- (Which way up somebody lies who is dying: life_last.lua.)
- if ragdoll and (m.state=='dying' or m.state=='going') and not p.driven then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[ent] local fz,lz if st then fz,lz=B.Lies(A,st) end f.prone,f.upper=fz~=nil and fz<-.35,lz end
+ if ragdoll and (m.state=='dying' or m.state=='going' or m.faint) and not p.driven then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[ent] local fz,lz if st then fz,lz=B.Lies(A,st) end f.prone,f.upper=fz~=nil and fz<-.35,lz end
  if ragdoll and not p.driven then
   -- (A ragdoll that sleeps lies where it lay.)
   local moving=root and not root:IsAsleep()
@@ -795,7 +811,9 @@ local function gather(p,now,dt)
  end
  -- (One who stands is taken off her feet as well.)
  if held and not ragdoll then local h=heightOver(mid)-36 f.height=h f.lifted=h>12 end
- f.held=held~=nil or p.hangs or p.said and p.said.held or false
+ f.held=onBeam or p.hangs or p.said and p.said.held or false
+ -- Only a free character resting against the ground tries to turn onto a cheek.
+ f.faceDown=f.lying and f.prone and front and front.z<-.54 and not p.posedFace and not p.posedEyes
  if p.hangs then f.lifted=f.lifted or heightOver(mid)>24 end
  if held then note(p,held,'holder',100,0,held) end
  -- People.
@@ -957,13 +975,24 @@ local function serve(p,now)
  if ent:IsPlayer() and not ent:Alive() then p.nextAt=now+.5 return false end
  local worked=false
  if p.rest=='lifeless' then publish(p,now) p.nextAt=now+3 return false end
- if p.still then tools(p,now) if p.still then if m.plan and (m.state=='dying' or m.state=='going') then L.Step(m,now) K.Drop(m) end publish(p,now) p.nextAt=now+1 return false end end
+ -- A physics pose stops the motion, not the clock. Finish the plan quietly, even if the freeze began after death.
+ if p.still or m.state=='dead' and m.plan and m.plan.stage=='nerves' then
+  tools(p,now)
+  if p.still then
+   if m.plan then
+    if m.state=='dead' then L.Nerves(m,now,true)
+    elseif m.state=='dying' or m.state=='going' then L.Step(m,now) end
+    K.Drop(m)
+   end
+   publish(p,now) p.nextAt=now+1 return false
+  end
+ end
  if m.state=='dead' then
   -- (Nothing is worked out for her any more: only when a nerve is due, and what was done to her.)
   if p.rest~='dead' and ent:IsRagdoll() then p.rest='dead' store(p) end
   if p.was~='dead' then p.was='dead' p.neckOn,p.lifts=nil,nil if p.b.head then p.b.head[4]=0 end end
   if m.plan and now>=(m.plan.next or 0) then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[p.ent] if st then local _,lz=B.Lies(A,st) m.upper=lz end end
-  local due=L.Nerves(m,now)
+  local due=L.Nerves(m,now,carried(p) or number('twitch')<=0)
   while true do local act=K.Due(m,now) if not act then break end show(p,act,now) end
   publish(p,now)
   local act=K.NextAct(m)
@@ -973,7 +1002,7 @@ local function serve(p,now)
    local wet=wetAt(ent:WorldSpaceCenter())
    if wet and not p.wetSince then p.wetSince=now Life.Float(ent) elseif not wet and p.wetSince then p.wetSince=nil Life.Float(ent,false) end
   end
-  p.nextAt=min(act or math.huge,due or now+5,moves and now+.6 or math.huge)
+  p.nextAt=min(act or math.huge,due or math.huge,moves and now+.6 or now+5)
   return false
  end
  if now>=p.nextStep then
@@ -993,7 +1022,7 @@ local function serve(p,now)
   -- (Whom somebody looks at who is dying, her last moments say.)
   if m.state=='awake' then if not p.dancing then K.ChooseLook(m,now,p.list) end
   elseif m.state=='under' then if not (m.look and now<m.look.untill) and p.head then K.LookAt(m,now,1.4,{pos=p.head+Vector(math.Rand(-20,20),math.Rand(-20,20),90),kind='place',interest=.7,key='surface'}) end
-  elseif m.look and m.state~='dying' then K.LookAway(m,now,0) end
+  elseif m.look and m.state~='dying' and not m.faint then K.LookAway(m,now,0) end
   -- She has gone under, or fallen asleep: what her muscles wanted ends with her will.
   if p.was~=m.state then p.was=m.state if m.state=='out' or m.state=='asleep' then B.Let(p.b,now,nil,.35) p.neckOn=nil if p.b.head then p.b.head[4]=0 end end end
   if (m.state=='dying' or m.state=='going') and p.b.on and Life.Crowded(p) then B.Let(p.b,now,nil,.3) if p.b.head then p.b.head[4]=0 end end

@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A character on the ground (2026-12-25)
+
+- **Watch the eyes and hands after a fall.** A hurt NPC can wince, glance at the injury or look back when
+  you press Use. Fingers can tighten with the effort and let go as the eyes lose focus. A character lying
+  face down can make a small turn onto one cheek while still conscious.
+- **The face changes with each breath.** Quick, deep breaths gradually slow. You can hear them from a
+  standing position at first. The brows, mouth and eyelids work together, including on models with their
+  own pain expressions. Face Poser still captures what you see.
+- **A hit leaves time to see the reaction.** The jaw and eyelids hold briefly after the recoil and relax
+  over several seconds. Small movements come in uneven groups, weaken and leave longer stretches of stillness.
+  A body held by the physics gun skips the movements that would have happened during the hold.
+
 ### Character reactions and posing (2026-12-25)
 
 - **Right-click with Face Poser to capture the expression you see.** Edit the sliders, copy the face or save it

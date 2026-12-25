@@ -114,7 +114,8 @@ B.JERK={
 -- The same pose with left and right exchanged.
 local SIDEWAYS={lumbarSide=true,chestSide=true,chestTurn=true,neckSide=true,neckTurn=true}
 function B.Mirror(angles)
- B.mirrored=B.mirrored or {}
+ -- Templates live as long as this module. Relative offsets sampled from one body live for one act.
+ B.mirrored=B.mirrored or setmetatable({},{__mode='k'})
  local m=B.mirrored[angles]
  if not m then
   m={} B.mirrored[angles]=m
@@ -151,7 +152,11 @@ function B.Play(b,now,name,o)
  local layer
  for i=1,#layers do if layers[i].name==name then layer=layers[i] break end end
  local from=0
- if layer then from=B.Envelope(layer,now)
+ if layer then
+  from=B.Envelope(layer,now)
+  -- A smaller echo uses the same base and direction. Start at the previous excursion
+  -- in the new scale, so the angle is continuous where the two pulses meet.
+  if o and o.echo and o.echo>0 then from=min(1,from/o.echo) end
  else
   if #layers>=B.MOST_LAYERS then table.remove(layers,1) end
   layer={name=name} layers[#layers+1]=layer b.stands=false
@@ -162,7 +167,7 @@ function B.Play(b,now,name,o)
  -- (A pose taken up again goes on from where it stood.)
  layer.at=now-layer.rise*unsmooth(from)
  layer.angles=angles layer.lead=o and o.lead and o.base~=nil or nil layer.base=(name=='flinch' or o and (o.angles or o.lead)) and o and o.base or nil
- layer.went,layer.wants=0,o and o.wants or nil
+ layer.went,layer.wants,layer.recoil=0,o and o.wants or nil,o and o.recoil or nil
  layer.shake=o and o.shake or nil layer.back=o and o.back or nil layer.stiff=o and o.stiff or nil layer.over=o and o.over or nil
  b.on=true
  return layer
@@ -174,7 +179,15 @@ function B.Envelope(layer,now)
  if t<layer.rise then return smooth(t/max(.01,layer.rise)) end
  t=t-layer.rise
  if t<layer.hold then return 1 end
- return 1-smooth((t-layer.hold)/max(.01,layer.fall))
+ local u=(t-layer.hold)/max(.01,layer.fall)
+ -- On a fresh impact a bent limb can catch briefly on the way down. Join each segment at
+ -- zero speed so the second motion reads as a weaker release, with no second kick.
+ if layer.recoil and layer.recoil>0 then
+  if u<.36 then return 1-.62*smooth(u/.36) end
+  if u<.56 then return .38+layer.recoil*smooth((u-.36)/.20) end
+  return (.38+layer.recoil)*(1-smooth((u-.56)/.44))
+ end
+ return 1-smooth(u)
 end
 -- Lets go: of one pose, or of all, in `seconds`.
 function B.Let(b,now,name,seconds)
@@ -314,10 +327,17 @@ function B.Step(b,now)
   local e=B.Envelope(l,now)
   local far=l.back and e or 1
   -- (Led there and back, the muscle holds on until the end; then it lets go within a tenth of a second.)
-  if l.back then e=clamp((l.at+l.rise+l.hold+l.fall+.1-now)/.1,0,1) end
+  if l.back then
+   e=clamp((l.at+l.rise+l.hold+l.fall+.1-now)/.1,0,1)
+   -- A longer recoil must not pull a settling body back to the exact pose it had before the blow.
+   if l.recoil and now>l.at+l.rise+l.hold then e=e*(.14+.86*far) end
+  end
   if l.lead and now-l.at<l.rise+l.hold then far=smooth((now-l.at)/max(.01,l.rise)) e=min(1,(now-l.at)/.1+.2) end
   e=e*l.give
-  if e<=.004 and now-l.at>l.rise then table.remove(layers,i) if l.wants then b.nerved=l end
+  if e<=.004 and now-l.at>l.rise then
+   table.remove(layers,i)
+   if l.wants then b.nerved=l end
+   if b.twitch==l then b.twitch=nil end
   else
    any=true
    local shake,hard=l.shake,l.stiff

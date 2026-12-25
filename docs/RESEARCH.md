@@ -1,5 +1,28 @@
 # Research notes
 
+## Character reactions on the ground (2026-12-25)
+
+- In the previous version of `life.cpp`, `InstanceLife::strike` left a delay before the slow movement.
+  `slacken` then needed another sixth of its duration to build up. In a fixed-camera 490 × 480 native
+  test, both versions of the test character had an 8-pixel lip outline at rest. After the same hit the
+  vertical span at 0.10, 0.33, 0.87, 2.20 and 3.53 seconds went from 24, 4, 10, 9 and 7 pixels to
+  19, 16, 16, 16 and 15. The span includes the outline and measures only this view. The offline
+  measurements are in `out/alive6/pixels-release.log` in the integration worktree.
+- The native face survey read 535 local rigs. In `life_face.cpp`, `measureFace` accepted both custom
+  pain keys on 45. Their names alone are insufficient. Check the lip category, vertex displacement,
+  size relative to the iris and overlap with vowels. Rigs without a verified pair use measured vowels.
+  A preliminary game run also caught old and new mouth weights showing together. Updating constrained
+  keys together in `InstanceLife::draw` keeps the displayed sum within its limit after pixel rounding.
+- In `life_model.lua`, `K.Moods` used to send zero breath during the conscious stage. In 98 matched
+  timelines the middle of that stage averaged 0.27 pain, 0.05 sadness and zero breath before the change,
+  then 0.55, 0.53 and 0.60 after. These are transmitted inputs on a scale from zero to one. Early and
+  late breath averaged 0.88 and 0.37. They describe animation, not a medical measurement.
+- At the default timing settings, 600 simulated falls with six injury locations gave a mean release of
+  3.85 seconds and a mean tail of 72 seconds after death. The first two intervals between groups averaged
+  1.50 seconds and the last two 7.32 seconds. The mean final-to-initial strength ratio was 0.37.
+  `life_last.lua` schedules the movements. Ground contact can prevent the requested joint travel.
+  See `out/alive6/cadence/stable1.log` and [ADR 0591](decisions/0591-impact-and-rest.md).
+
 ## Workshop change notes (2026-12-25)
 
 - In [the publisher](../tools/publish_workshop.py), `post_further_notes` sends the same file for

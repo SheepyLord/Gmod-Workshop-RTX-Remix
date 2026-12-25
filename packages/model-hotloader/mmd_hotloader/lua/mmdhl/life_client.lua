@@ -200,6 +200,8 @@ end
 local STAGE={dying=2,going=3,dead=4}
 function Life.KnowsOut() return native.LifeVersion~=nil and native.LifeVersion()>=4 end
 local function staged(r,first)
+ -- A temporary faint changes state but stays at public stage 1.
+ if Voice and Voice.State and r.voiceState~=r.state then Voice.State(r) end
  local stage=STAGE[r.state or ''] or 1
  if stage==r.stage then return end
  local before=r.stage r.stage=stage
@@ -241,6 +243,8 @@ local function follow(r)
   -- (Natives of before this know no body without a will.)
   if kind=='out' and not Life.KnowsOut() then kind='limp' end
   if kind~=r.kind or face~=r.face or eyes~=r.eyes or r.locked~=locked then
+   -- LifeBody can reset the native awake target. Reapply the packed value even if the last two samples matched.
+   if kind=='out' and kind~=r.kind then fresh=true end
    r.locked=locked
    r.kind,r.face,r.eyes=kind,face,eyes
    -- (Of the dead everything may still move, by a push or a nerve; the natives let nothing of them move by itself.)
@@ -321,11 +325,11 @@ local function play(r,act,now)
  if act.pose then pose(r,act,now) end
 end
 -- Something struck her: the server does not know this body, but its parts have been jolted out of their rest. Which part, how hard.
-local function jolted(r)
+local function jolted(r,held)
  local ent=r.ent
  -- Picking up a sleeping client-only corpse also creates a large velocity. Re-arm this
  -- heuristic only after another true rest, so releasing the tool does not count as a blow.
- if (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) then r.slept=nil return end
+ if held then r.slept=nil return end
  local root=ent:GetPhysicsObject()
  if not IsValid(root) then return end
  if root:IsAsleep() then r.slept=true return end
@@ -339,26 +343,44 @@ end
 function Life.Alone(r)
  local m,now=r.mind,CurTime()
  r.bones=r.bones or Life.BonesOf(r.ent)
+ local held=(r.ent.IsPlayerHolding and r.ent:IsPlayerHolding()) or r.ent:GetNW2Bool('MMDHLPhysgunHeld',false)
  if K.Absent(m) and number('reactions')~=0 then
-  local part,s=jolted(r)
+  local part,s=jolted(r,held)
   if part then
    local act=K.Happen(m,now,'hit',s,{bone=r.bones[part]})
    if act then local stage,left=Life.Struck(m,act,'hit',B.PART[part],now,r.ent:WaterLevel()>2) Life.Told('MMDHLLifeBlow',r.ent,stage,'hit',B.PART[part],act.s,act.dir,act.air or 0,left) play(r,act,now) end
   end
  end
- if m.state=='dead' then L.Nerves(m,now) else
+ if m.state=='dead' then L.Nerves(m,now,held or number('twitch')<=0) else
   local f=r.facts or {} r.facts=f
-  f.speed=0 f.under=false f.water=r.ent:WaterLevel()
-  if m.state=='dying' or m.state=='going' then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[r.ent] local fz,lz if st then fz,lz=B.Lies(A,st) end f.prone,f.upper=fz~=nil and fz<-.35,lz end
+  f.speed=0 f.under=false f.water=r.ent:WaterLevel() f.ragdoll=true f.held=held
+  if m.state=='dying' or m.state=='going' then
+   local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[r.ent]
+   local fz,lz if st then fz,lz=B.Lies(A,st) end
+   f.prone,f.upper=fz~=nil and fz<-.35,lz
+   f.faceDown=false
+   if m.state=='dying' and f.prone and not held and f.water==0 and native.LifeMouth then
+    local root=r.ent:GetPhysicsObject()
+    if IsValid(root) and root:GetVelocity():Length()<25 then
+     local _,_,_,_,_,z=native.LifeMouth(r.instance)
+     f.faceDown=z and z<-.54
+    end
+   end
+  end
   K.Step(m,now,f)
  end
- while true do local act=K.Due(m,now) if not act then break end play(r,act,now) end
+ while true do
+  local act=K.Due(m,now) if not act then break end
+  local skip=held and (act.pose=='roll' or act.pose=='releasepose' or act.pose=='cheek')
+  if not skip and (not act.autoPulse or not held and number('twitch')>0) then play(r,act,now) end
+ end
  if m.state=='dead' and r.kind=='dead' then return end
  K.Moods(m,moods)
- r.state,r.effort,r.shaky,r.awake=m.state,0,max(moods.fear,moods.pain*.8),moods.awake staged(r)
+ r.state,r.effort,r.shaky,r.awake=m.state,moods.breath,max(moods.fear,moods.shiver,moods.pain*.8),moods.awake staged(r)
  local kind=m.state=='dead' and 'dead' or m.state=='going' and Life.KnowsOut() and 'out' or 'limp'
- if kind~=r.kind then r.kind=kind native.LifeBody(r.instance,kind) end
- feel(r,false)
+ local changed=kind~=r.kind
+ if changed then r.kind=kind native.LifeBody(r.instance,kind) end
+ feel(r,changed and kind=='out')
 end
 local function lonely(r,old)
  local seed,temper=r.seed or math.random(1,65535),r.temper or 1
@@ -401,9 +423,12 @@ local function come(ent,who)
  local r=here[ent] or {ent=ent}
  local same=old and old.instance==who.instance
  if same and old~=r then
-  for _,k in ipairs({'on','seed','temper','voiceAt','voice','moods','has','hit','clip','clipTill','grips','left','right'}) do r[k]=old[k] end
+  for _,k in ipairs({'on','seed','temper','voiceAt','voice','moods','has','hit','clip','clipTill','lipMoment','lipTill','voiceState','grips','left','right'}) do r[k]=old[k] end
   r.cues,old.cues=old.cues,nil
- elseif not same and r.instance~=who.instance then r.on,r.moods,r.grips=nil,nil,nil end
+ elseif not same and r.instance~=who.instance then
+  r.on,r.moods,r.grips=nil,nil,nil
+  r.lipTill,r.lipMoment,r.voiceState=nil,nil,nil
+ end
  -- (Wet clothes, drips and breath go from one body of hers to the next.)
  if same and old~=r and IsValid(old.ent) and istable(RTXWater) and RTXWater.SameBody then RTXWater.SameBody(old.ent,ent) r.breathes=old.breathes end
  r.instance=who.instance r.who,r.a,r.b,r.look,r.kind=nil,nil,nil,nil,nil r.failed=nil

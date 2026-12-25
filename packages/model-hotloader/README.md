@@ -290,3 +290,10 @@ the bones the carrier drives do nothing: pose those with the carrier's own bones
 The [native interface](source/LIFE.md) describes how Face Poser captures a visible expression. [The life layer](mmd_hotloader/lua/mmdhl/life.lua.md)
 also coordinates the hands, head and breathing with the ragdoll joints. The active controller's [server code](mmd_hotloader/lua/mmdhl/sv_active.lua.md)
 loads only on the host. See [the source history](source/Source.md) for the native patch order.
+
+### Alive 6
+
+[Injury and breathing](../../docs/decisions/0590-expression-through-a-fall.md) and
+[passive movement](../../docs/decisions/0591-impact-and-rest.md) share the existing settings and two
+networked mood values. For a first check, follow a hurt NPC through a fall, use Face Poser during
+a breath, then resume live expressions. An impact and an ordinary physics gun pickup should look different.

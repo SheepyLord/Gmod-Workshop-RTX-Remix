@@ -19,3 +19,7 @@ The faint scenario exercises both temporary and staged loss of consciousness, in
 reactions, recovery, fast interruptions, tools and the final return to rest.
 
 The Use interaction test distinguishes a reversible faint from the last two stages and checks that a visit cannot extend either deadline.
+
+The hurt_face and hurt_breath cases exercise the packed injury, visitor and release moods, the quieter late stages, stroke timing and sound cutoffs. The time limits in the long simulations include the final, widely separated twitches.
+The cadence scenario compares early and late pulse strength and frequency across 64 seeds. It checks held and frozen bodies, interrupted schedules and bursts of real damage separately.
+The cut_voice case covers the voice that was active during a sudden change of stage, the last exhale and displaced air under water.

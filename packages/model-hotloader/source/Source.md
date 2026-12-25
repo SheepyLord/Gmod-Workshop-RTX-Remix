@@ -651,6 +651,14 @@ An impact has time to settle and a hand with no other controller can flex select
 the runtime and the worker together, then regenerate their two hash records. See [LIFE.md](LIFE.md) and
 [ADR 0586](../../../docs/decisions/0586-live-face-snapshots.md).
 
+## Alive 6 on 25 December 2026
+
+Apply `alive6-20261225.patch` after `alive-20261225.patch`. The new client uses measured lip pairs when
+present and sends stroke durations to the sound layer. The body holds a single passive impact and the
+face follows the chest through loss of awareness and recovery. The same patch adds tests for restricted
+morphs, breathing, distance, release timing and a floor supporting the jaw. Rebuild the same four files
+and regenerate both policy records. The first four returns of `LifeBreath` and the snapshot API are unchanged.
+
 ## Build
 
 ```powershell

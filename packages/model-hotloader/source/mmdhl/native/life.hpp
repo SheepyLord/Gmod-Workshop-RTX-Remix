@@ -61,6 +61,7 @@ enum Key : uint8_t {
     KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth, KeyCornerUp, KeyCornerUpL, KeyCornerUpR, KeyCornerDown, KeyCornerDownL, KeyCornerDownR, KeyPuff,   // mouth, full cheeks
     KeyTears, KeySweat, KeyBlush,
     KeyLookL, KeyLookR, KeyLookU, KeyLookD,              // a set of four that turns the eyes, for a model without eye bones
+    KeyAche, KeyAcheOpen,                               // authored lip-only shapes, verified against the model's vowels
     KeyCount
 };
 // An eye, measured. How far its iris may go each way before too little of it shows, before the white cuts into it or it comes
@@ -94,7 +95,7 @@ std::shared_ptr<const Face> faceOf(const Model&);
 
 // What a face is asked to show, for its left and its right side. Brows and mouth in heights of the iris, lids as shares of a
 // closed eye, the rest as weights.
-enum Want : uint8_t { WantWorry, WantAngry, WantUp, WantDown, WantGlad, WantShut, WantSmile, WantPupil, WantA, WantI, WantU, WantE, WantO, WantN, WantPress, WantTeeth, WantCornerUp, WantCornerDown, WantPuff, WantCount };
+enum Want : uint8_t { WantWorry, WantAngry, WantUp, WantDown, WantGlad, WantShut, WantSmile, WantPupil, WantA, WantI, WantU, WantE, WantO, WantN, WantPress, WantTeeth, WantCornerUp, WantCornerDown, WantPuff, WantAche, WantAcheOpen, WantCount };
 struct Wants { std::array<float, WantCount> l{}, r{}; };
 
 // What a player set for all characters (LifeSettings).
@@ -248,7 +249,8 @@ public:
     bool seen() const { return !animated_.empty(); }
 
     // ---- Reading ----
-    struct Breathing { float rate = 0, depth = 0, inhale = 0, exhale = 0; };
+    // Onsets are seconds from now. Durations exclude the rest after each stroke. Zero means unknown.
+    struct Breathing { float rate = 0, depth = 0, inhale = 0, exhale = 0, inSeconds = 0, outSeconds = 0; };
     Breathing breathing() const;
     Json info() const;
     const std::array<float, KeyCount>& shown() const { return shown_; }
@@ -319,6 +321,8 @@ private:
     uint8_t strokeAt_ = 0, strokeCount_ = 0;
     float strokeTime_ = 0, volumeFrom_ = 0, volume_ = 0, exertion_ = 0, breathRate_ = 14, breathDepth_ = .5f, sighIn_ = 60, swallowIn_ = 40;
     void draw(std::initializer_list<Stroke>);                // instead of whatever was going on
+    float visibleBreath() const;
+    float hurtBreath() const;
     float arousal() const;
     void nextBreath();
     void breathe(float dt);
@@ -408,12 +412,20 @@ private:
     enum Piece : uint8_t { Jaw, LidL, LidR, CheekL, CheekR, BrowL, BrowR, EyeLeft, EyeDown, PieceCount };
     std::array<Swing, PieceCount> flesh_{};                  // heights of the iris; lids: shares of a shut eye; eyes: degrees
     bool fleshMoves_ = false;
-    struct Release { float age = -1, length = 0, power = 0, side = 0, delay = 0, tail = 0; } release_;
+    struct Release {
+        float age = -1, hold = 0, fade = 0, power = 0, side = 0, tail = 0;
+        float mouth = 0, lid = 0, brow = 0, round = 0;
+        Event cause = Event::Count;
+    } release_;
     struct { float age = -1, length = 0, much = 0; } airOut_;  // what a blow presses out of her: the mouth opens for it, the chest goes down
     float lidsRest_ = 1, outLids_ = .65f;                    // how far her lids lie shut now, and how far for one who is out
     btVector3 glanced_{0, 0, 0}, glancedWas_{0, 0, 0};       // the eyes: left and down, degrees
     void strike(Event kind, float strength, const btVector3& way, int bone, float air, float seconds);
+    float floorPressure() const;
     void slacken(float dt);
+    // How much of the face comes from bracing and breathing on the ground, before hits and speech.
+    float hurt_ = 0, wince_ = 0, breathOpen_ = 0;
+    void hurtFace(Wants&, float dt);
     // A nerve that fires once more: some fingers of a hand, a lid, a corner of the mouth. After a shot in the head both hands
     // are drawn in, tremble and open again.
     struct Nerve {
@@ -424,7 +436,7 @@ private:
     } nerve_[2], lidNerve_, lipNerve_;
     void fingersReact(Event, float strength, int bone);
     float stiffAt_ = -1, stiffFor_ = 0;
-    bool stirs() const { return nerve_[0].age >= 0 || nerve_[1].age >= 0 || lidNerve_.age >= 0 || lipNerve_.age >= 0 || stiffAt_ >= 0 || fleshMoves_; }
+    bool stirs() const { return nerve_[0].age >= 0 || nerve_[1].age >= 0 || lidNerve_.age >= 0 || lipNerve_.age >= 0 || stiffAt_ >= 0 || airOut_.age >= 0 || fleshMoves_; }
     Act& begin(Event, float strength, float length);
     void feel(Wants&, float dt);
     void acting(Wants&, float dt);

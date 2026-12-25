@@ -104,6 +104,8 @@ const std::vector<Row>& table() {
         {KeyLookR, .3f, {"look_r", "look_right", "lookright", "eyes_look_right", "fcl_eye_look_r"}},
         {KeyLookU, .2f, {"look_u", "look_up", "lookup", "eyes_look_up"}},
         {KeyLookD, .2f, {"look_d", "look_down", "lookdown", "eyes_look_down"}},
+        {KeyAche, .25f, {"痛み", "痛み1", "mouth_pain", "fcl_mth_sorrow"}},
+        {KeyAcheOpen, .32f, {"痛み2", "mouth_pain_open"}},
     };
     return t;
 }
@@ -471,6 +473,10 @@ Face measureFace(const Model& m) {
     // What moves something below the neck as well is no expression of a face (a height, a dress).
     const int neck = boneNamed(m, {"首", "neck", "Neck"}); const float below = neck >= 0 ? m.bones[size_t(neck)].position.y() - .1f : -Far;
     struct Side { float left = 0, right = 0; bool known = false; }; std::array<Side, KeyCount> sides{};
+    // A key named for a whole emotion may also move the eyes or hide geometry. Only accept a lip key
+    // whose motion falls on this face's own vowel vertices. The extra mask is temporary and built once.
+    std::vector<uint8_t> lips;
+    if (f.has(KeyAche) || f.has(KeyAcheOpen)) lips.resize(n);
     for (const auto& row : table()) {
         const Key k = row.key; int& morph = f.morph[k];
         if (morph < 0) continue;
@@ -488,6 +494,17 @@ Face measureFace(const Model& m) {
         // Some models move a large graphic from inside the head to display a comic sweat drop or tears.
         // Keep these available to Face Poser. Automatic expressions use small facial motions only.
         if ((k == KeyTears || k == KeySweat || k == KeyBlush) && most > 2.f * f.iris) { morph = -1; continue; }
+        if (vowel && !lips.empty() && way > .02f && way < 1.6f) {
+            for (unsigned v : shape.moved) if (shape.by[v].length2() > 1e-10f) lips[v] = 1;
+        }
+        if (k == KeyAche || k == KeyAcheOpen) {
+            const auto* source = m.morphs[size_t(morph)];
+            float onLips = 0;
+            for (unsigned v : shape.moved) if (lips[v]) onLips += shape.by[v].length();
+            if (nanoemModelMorphGetType(source) != NANOEM_MODEL_MORPH_TYPE_VERTEX ||
+                nanoemModelMorphGetCategory(source) != NANOEM_MODEL_MORPH_CATEGORY_LIP ||
+                !(sum > 0 && onLips >= .90f * sum && way > .04f && way < .95f)) { morph = -1; continue; }
+        }
         if (vowel && !f.mouthThere && way > .02f && sum > 0) {
             // The mouth is where a vowel opens it: the middle of what moves, as far forward as the lips.
             btVector3 middle(0, 0, 0); std::vector<float> front;

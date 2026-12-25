@@ -4,7 +4,7 @@
 -- No two alike: the wound, the blow, what she was doing, her temper and her dice decide every step. Quiet faces, few sounds.
 --
 --  falls   who ran makes two or three steps more, who stood sinks through her knees; a hand to the wound, one for the ground
---  holds   she lies and breathes, quick and shallow, then uneven; a hand presses, slides off, comes back; a heel pushes; a look
+--  holds   she lies and breathes, quick and deep, then uneven; a hand presses, slides off, comes back; a heel pushes; a look
 --  lets    breaths far apart, the hand slides away, the head rolls aside, the look loses its goal; one long breath out
 --  nerves  twitches as nerves make them: rare, small, in one chain of joints at a time, with gaps that grow
 --  still   nothing any more, but for what happens to her
@@ -54,8 +54,6 @@ L.POSES={
  roll={rise=1.9,hold=.7,fall=1.6,give=.3,{neckTurn=42,neckSide=7,neck=-4}},
  -- Limp in the water: the head sinks forward, the trunk after it, the arms drift before her.
  sinks={rise=1.7,hold=1.6,fall=4,give=.5,{neck=38,neckSide=6,chest=16,lumbar=10,armL=44,outL=26,elbowL=30,armR=36,outR=22,elbowR=36,hipL=16,kneeL=22,hipR=8,kneeR=14}},
- -- One slow stretch of a leg that lets go again.
- stretch={rise=1.7,hold=.8,fall=1.6,give=.34,{hipL=-4,kneeL=2,footL=-30}},
  -- After a shot in the head: the arms come up stiff, the legs straight; both bent over the chest, or one straight and one bent.
  stiff={rise=.7,hold=2,fall=1.8,give=.55,{armL=34,outL=10,rotL=-36,elbowL=108,wristL=46,armR=30,outR=10,rotR=-36,elbowR=100,wristR=42,hipL=2,hipR=2,kneeL=2,kneeR=4,footL=-26,footR=-24,neck=-10}},
  fence={rise=.6,hold=2,fall=1.8,give=.7,{armL=82,outL=16,rotL=0,elbowL=24,wristL=34,armR=48,outR=20,rotR=-26,elbowR=102,wristR=44,hipL=2,hipR=4,kneeL=2,kneeR=6,footL=-26,footR=-22,neck=-8,neckTurn=22}},
@@ -80,7 +78,23 @@ L.HEAVY={huddle=2.8,raise=2,heel=1.8,push=1.8,drag=2,turns=1.8,reachout=1.6}
 -- are; an arm and above all a leg that lies on the ground hardly showed it, with bodies as heavy as some players have them.
 L.JERKS={head={1.1,5,2},chest={1.25,6,2},belly={1.25,6,2},armL={1.3,8,2.6},legL={1.6,8,3}} L.JERKS.armR,L.JERKS.legR=L.JERKS.armL,L.JERKS.legL
 -- Where a joint has room for it: a nerve pulls the other way when the limb lies near that end already (degrees: below, above).
-L.ROOM={wristL={-40,25},footL={-12,8},elbowL={-1e9,95},kneeL={-1e9,95},armL={-1e9,120},neckTurn={-30,30}}
+L.ROOM={wristL={-40,25},footL={-12,8},elbowL={16,95},kneeL={16,95},armL={-32,90},neckTurn={-30,30}}
+-- A relative impulse has only the room left from this particular pose. If a tool took a joint
+-- outside this range it is still free to come back, without snapping to the edge of the range.
+local RANGE={wristL={-58,66},footL={-39,16},elbowL={3,128},kneeL={3,124},hipL={-14,113},
+ armL={-46,104},outL={-30,104},rotL={-60,78},neck={-36,36},neckSide={-32,32},neckTurn={-59,59},
+ lumbar={-12,26},chest={-9,22},chestTurn={-24,24}}
+for _,name in ipairs({'wrist','foot','elbow','knee','hip','arm','out','rot'}) do RANGE[name..'R']=RANGE[name..'L'] end
+local function fit(angles,from)
+ for n,d in pairs(angles) do
+  local r=RANGE[n]
+  if r then
+   local a=from[B.AT[n]] or 0
+   angles[n]=clamp(d,min(0,r[1]-a),max(0,r[2]-a))
+  end
+ end
+ return angles
+end
 L.CHAIN={} for _,c in ipairs(L.CHAINS) do L.CHAIN[c.id]=c end
 -- A hand to the wound while the other one is wanted elsewhere: B.WOUND's pose without that other arm.
 local ARM={'arm','out','rot','elbow','wrist'}
@@ -150,38 +164,75 @@ function L.Pose(b,now,act,base,m,lifts)
   return B.Play(b,now,'tone',{angles=L.tone,base=from,rise=.01,hold=.12,fall=act.fall or .8,give=s,stiff=4})
  elseif name=='nerve' then
   local c=L.CHAIN[act.chain or 'hand'] if not (c and c.angles) then return false end
-  local from=base() if not from then return false end
+  -- A quick echo comes from the first pulse's base. Re-sampling its peak made each echo bend farther.
+  local prev=b.twitch
+  local echo=prev and act.burst and prev.burst==act.burst and prev.chain==c.id and prev.left==act.left
+   and prev.deg>0 and act.deg/prev.deg
+  local from=echo and prev.base or base() if not from then return false end
   local want={}
-  for n,v in pairs(c.angles) do
-   local own=act.left==false and n:sub(-1)=='L' and n:sub(1,-2)..'R' or n
-   local room,now_=L.ROOM[n],from[B.AT[own]] or 0
-   -- (Up rather than into the ground, where one sees it.)
-   local up=lifts and n~='neckTurn' and n~='neckSide' and lifts(own) if up and math.abs(up)>.25 then v=up>0 and math.abs(v) or -math.abs(v) end
-   if room and (now_<room[1] and v<0 or now_>room[2] and v>0) then v=-v end
-   want[n]=v*act.deg
+  if echo then
+   for n,v in pairs(prev.angles) do want[n]=v*echo end
+  else
+   for n,v in pairs(c.angles) do
+    local own=act.left==false and n:sub(-1)=='L' and n:sub(1,-2)..'R' or n
+    local room,now_=L.ROOM[n],from[B.AT[own]] or 0
+    -- Choose a direction with available travel, favoring movement away from the ground.
+    local up=lifts and n~='neckTurn' and n~='neckSide' and lifts(own)
+    if up and math.abs(up)>.25 then v=up>0 and math.abs(v) or -math.abs(v) end
+    if room and (now_<room[1] and v<0 or now_>room[2] and v>0) then v=-v end
+    want[n]=v*act.deg
+   end
+   if act.left==false then want=B.Mirror(want) end
   end
-  if act.left==false then want=B.Mirror(want) end
   -- What became of the last one: a limb that hardly moved lies under her.
   local was,p=b.nerved,m and (m.plan or m.faint)
-  if was and p then b.nerved=nil if was.went<.3*was.deg then p.stuck=p.stuck or {} p.stuck[was.limb]=true end end
+  if was and p then
+   b.nerved=nil
+   if was.went<.3*was.deg then
+    -- A subsequent roll or a player's movement can uncover this limb.
+    p.stuck=p.stuck or {} p.stuck[was.limb]=now+8
+   end
+  end
   local main=c.id=='hand' and 'wrist' or c.id=='fore' and 'elbow' or c.id=='arm' and 'arm' or c.id=='foot' and 'foot' or c.id=='calf' and 'knee' or nil
-  local layer=B.Play(b,now,'nerve',{angles=want,base=from,rise=act.rise,hold=act.hold,fall=act.fall,give=c.give,back=true,stiff=L.HARD,over=1.5,wants=main and B.AT[main..(act.left==false and 'R' or 'L')] or nil})
-  if layer then layer.deg,layer.limb=act.deg,(c.id=='hand' or c.id=='fore' or c.id=='arm') and (act.left==false and 'armR' or 'armL') or act.left==false and 'legR' or 'legL' b.twitch=layer end
+  local layer=B.Play(b,now,'nerve',{angles=fit(want,from),base=from,echo=echo,rise=act.rise,hold=act.hold,fall=act.fall,give=c.give,back=true,stiff=L.HARD,over=1.5,wants=main and B.AT[main..(act.left==false and 'R' or 'L')] or nil})
+  if layer then
+   layer.deg,layer.burst,layer.chain,layer.left=act.deg,act.burst,c.id,act.left
+   layer.limb=(c.id=='hand' or c.id=='fore' or c.id=='arm') and (act.left==false and 'armR' or 'armL') or act.left==false and 'legR' or 'legL'
+   b.twitch=layer
+  end
   return layer
  elseif name=='jerk' then
   local from=base() if not from then return false end
   local how=L.JERKS[act.part or 'chest'] or L.JERKS.chest
+  local hit=act.ev=='hit'
+  local energy=clamp(s,0,1)
+  -- The incoming hit takes priority over an unrelated automatic twitch on the same frame.
+  if hit and b.twitch then B.Let(b,now,'nerve',.08) end
   -- (A volley: each bullet counts from where she lay before the first. From where the last one had thrown her, the head went right over.)
-  for _,l in ipairs(b.layers) do if l.name=='jerk' and l.part==act.part and now-l.at<.5 and l.base then from=l.base end end
+  local turn=act.left==false
+  for _,l in ipairs(b.layers) do
+   if l.name=='jerk' and l.part==act.part and now-(l.struck or l.at)<.5 and l.base then
+    from,turn=l.base,l.turn
+   end
+  end
   local want={} for n,v in pairs(B.JERK[act.part or 'chest'] or B.JERK.chest) do want[n]=v*s*how[1] end
   -- (The head turns to where there is room for it.)
-  if act.part=='head' then local turned=from[B.AT.neckTurn] or 0 if turned>8 or turned>-8 and act.left==false then want=B.Mirror(want) end end
-  local layer=B.Play(b,now,'jerk',{angles=want,base=from,rise=.07,hold=.07,fall=.42,give=1,back=true,stiff=how[2],over=how[3]}) if layer then layer.part=act.part end return layer
+  if act.part=='head' then local turned=from[B.AT.neckTurn] or 0 if turned>8 or turned>-8 and turn then want=B.Mirror(want) end end
+  -- A fast recoil, enough time to read the contraction, then a yielding return. On a fresh
+  -- limb hit the elbow or knee can catch part way down. A volley still gets one layer.
+  local limb=act.part and (act.part:sub(1,3)=='arm' or act.part:sub(1,3)=='leg')
+  local recoil=0
+  if hit and limb and energy>.42 and m and chance(m,.65) then recoil=rand(m,.09,.19)*energy end
+  local layer=B.Play(b,now,'jerk',{angles=fit(want,from),base=from,rise=hit and .09 or .07,
+   hold=hit and .16+.14*energy or .09,fall=hit and .78+.46*energy or .55,
+   give=1,back=true,recoil=recoil,stiff=how[2],over=how[3]})
+  if layer then layer.part,layer.struck,layer.turn=act.part,now,turn end
+  return layer
  elseif name=='pressed' then
   -- Weight on her chest: the head rolls, the arms open a little, and they stay so.
   local from=base() if not from then return false end
   local left=act.left~=false and 1 or -1
-  return B.Play(b,now,'pressed',{angles={neckTurn=22*left,neck=-6,chest=4,lumbar=-4,outL=7,outR=7},base=from,rise=.16,hold=.12,fall=.6,give=.55+.35*s,stiff=2.5})
+  return B.Play(b,now,'pressed',{angles=fit({neckTurn=22*left,neck=-6,chest=4,lumbar=-4,outL=7,outR=7},from),base=from,rise=.16,hold=.18+.16*s,fall=.82,give=.55+.35*s,stiff=2.5})
  elseif name=='press' then
   -- A hand to the wound: how strongly and how long is the act's.
   local from=base()
@@ -198,8 +249,27 @@ function L.Pose(b,now,act,base,m,lifts)
   local want={} for n,v in pairs(x.angles) do want[n]=v*s end if act.left==false then want=B.Mirror(want) end
   local slow=act.slow or 1
   return B.Play(b,now,'small',{angles=want,base=from,back=true,rise=x.rise*slow,hold=.1,fall=x.fall*slow,give=1,stiff=L.LED,over=1.3})
+ elseif name=='cheek' and act.prone then
+  local from=base() if not from then return false end
+  -- A single effort to rest on the nearer cheek. No pivot through a neck already turned
+  -- the other way. The shoulder follows by a few degrees, then both targets fade out.
+  local turned=from[B.AT.neckTurn] or 0
+  if math.abs(turned)>=51 then return false end
+  local sign=math.abs(turned)>4 and (turned>0 and 1 or -1) or (act.left and 1 or -1)
+  local neck,chest=from[B.AT.neck] or 0,from[B.AT.chestTurn] or 0
+  local angles={neckTurn=sign*min(54,math.abs(turned)+40),neck=neck+clamp(-9-neck,-11,7),
+   chestTurn=chest+clamp(10*sign-chest,-8,8)}
+  return B.Play(b,now,'cheek',{base=from,lead=true,angles=angles,rise=.97,hold=1.15,
+   fall=1.45,give=.74,stiff=L.LED,over=1.25})
  elseif name=='releasepose' then return releasePose(b,now,act,base())
  elseif name=='slack' then relax(b,now,base(),act.fall or 1.3) return false
+ elseif name=='stretch' then
+  -- Loosen one bent leg without trying to straighten the entire body on the ground.
+  local from=base() if not from then return false end
+  local side=act.left==false and 'R' or 'L'
+  local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
+  local want={[hip]=-min(12,max(0,(from[B.AT[hip]] or 0)-3)),[knee]=-min(24,max(0,(from[B.AT[knee]] or 0)-6)),[foot]=-14}
+  return B.Play(b,now,name,{angles=fit(want,from),base=from,back=true,stiff=3,give=.4+.45*s,rise=act.rise,hold=act.hold,fall=act.fall})
  elseif name=='roll' then
   -- (The way it is turned already, as gravity would.)
   local from=base() local turned,left=from and from[B.AT.neckTurn] or 0,act.left~=false
@@ -483,14 +553,27 @@ function L.Stage(m)
  local s=m.state
  return s=='dead' and 4 or (s=='going' or s=='out' and m.water~=nil and m.water.gone~=nil) and 3 or s=='dying' and 2 or 1
 end
+-- A motion begins close to the injury when that side is free. Pressure on the lower side takes precedence.
+local function sideFor(m,p)
+ local top=L.Upper(m)
+ if top then return top=='L' end
+ if p.part and chance(m,.74) then
+  if p.part=='legL' or p.part=='armL' then return true end
+  if p.part=='legR' or p.part=='armR' then return false end
+ end
+ return chance(m,.5)
+end
 -- The last voluntary movement and the first motion without intent share a clock. The clock changes
 -- the motion only. It never extends a stage, even if another hit shortens that stage while we watch.
 local function smooth(k) k=clamp(k,0,1) return k*k*(3-2*k) end
 local function letGo(m,now,duration,held,tag)
- local top=L.Upper(m)
- local left=top=='L' or not top and chance(m,.5)
+ local p=m.plan or L.NONE
+ local left=sideFor(m,p)
  local style=rand(m)
- style=style<.34 and 'heel' or style<.63 and 'wrist' or 'elbow'
+ local leg=p.part=='legL' or p.part=='legR'
+ local arm=p.part=='armL' or p.part=='armR'
+ local heel=leg and .75 or arm and .08 or .34
+ style=style<heel and 'heel' or style<heel+(1-heel)*.45 and 'wrist' or 'elbow'
  local phase={at=now,span=duration,awake=m.awake,look=m.look,interest=m.look and m.look.interest or 0,
   left=left,style=style,held=held}
  local first=duration*rand(m,.07,.15)
@@ -499,6 +582,13 @@ local function letGo(m,now,duration,held,tag)
  K.Do(m,now+first,{ev='blink',s=rand(m,.45,.9),pose=held and 'slack' or 'releasepose',style=style,
   hands=left and {hand,'auto'} or {'auto',hand},left=left,prone=m.prone,rise=duration*.42,fall=duration*.53,tag=tag})
  K.Do(m,now+duration*rand(m,.46,.58),{hands=left and {'limp','rest'} or {'rest','limp'},tag=tag})
+ -- As the gaze slips away, the same releasing limb can catch once. No new reach, grip or voice.
+ if not held and duration>2 and (p.twitch or 0)>0 and chance(m,p.quiet and .54 or .88) then
+  local c=L.CHAIN[style=='heel' and 'foot' or style=='elbow' and 'fore' or 'hand']
+  local size=rand(m,4.5,8)*p.size
+  K.Do(m,now+duration*rand(m,.63,.78),{pose='nerve',ev=c.shows and 'nerve' or nil,shows=c.shows,
+   chain=c.id,left=left,s=size/18,deg=size*c.size,rise=.13,hold=.08,fall=.36,tag=tag,autoPulse=true})
+ end
  return phase
 end
 local function fade(m,phase,k,final)
@@ -527,16 +617,17 @@ function L.FaintStep(m,now,f)
   p.settled=true
   if now<m.outTill then
    settle(m,now,p,min(2.2,m.outTill-now),'faint')
-   p.nerve=now+rand(m,2,3.4)
+   p.nerve=max(now+rand(m,.9,1.65),p.at+p.span+.12)
   end
  end
  if p.nerve and now>=p.nerve and m.outTill-now>1.6 then
   local amount=clamp(f.twitch or 1,0,1.5)
+  local age=clamp((now-p.at-p.span)/max(1,m.outTill-p.at-p.span),0,1)
+  local finish=now
   if amount>0 and not f.held then
-   local age=clamp((now-p.at)/max(1,m.outTill-p.at),0,1)
-   L.Nerve(m,p,now,rand(m,5.5,10)*(1-.31*age)*amount^.5,'faint')
+   finish=L.Nerve(m,p,now,rand(m,7,10)*(1-.53*age)*amount^.5,'faint',age,m.outTill)
   end
-  p.nerve=now+rand(m,2.8,5.6)/max(.5,amount)^.5
+  p.nerve=max(finish+.8,now+rand(m,1.75,3.25)*(1+1.2*age)/max(.5,amount)^.5)
  end
 end
 
@@ -549,12 +640,19 @@ end
 function L.Step(m,now)
  local p=m.plan if not p then return end
  -- (After a shot in the head her arms come up stiff, once she is down.)
- if p.stiffAt then if p.driven and now<p.at+4 then p.stiffAt=max(p.stiffAt,now+.4) elseif now>=p.stiffAt then p.stiffAt=nil stiffens(m,p,now) end end
+ if p.stiffAt then
+  if p.driven and now<p.at+4 then p.stiffAt=max(p.stiffAt,now+.4)
+  elseif now>=p.stiffAt then
+   if now-p.stiffAt<=.65 and not (m.f and (m.f.held or m.f.twitch==0)) then stiffens(m,p,now) end
+   p.stiffAt=nil
+  end
+ end
  if p.stage=='falls' then
   m.awake,m.fading=1,.1
   if p.driven and now<p.at+4 then return end
   if now>=p.t2 then
    p.stage='holds' p.act=now+(p.handed and 0 or rand(m,.1,.5)) p.look=now+rand(m,1.6,3) p.smallAt=now+rand(m,.8,1.4) p.sayAt=now+rand(m,2.6,3.6)
+   p.releaseFor=rand(m,3.55,4.35)+.8*(1-m.tempo)
    -- Her eyes find whoever did it, most times.
    if p.by~=nil and p.t3-p.t2>1 and chance(m,.7) then K.Do(m,now+rand(m,.1,.5),{look={ent=p.by,kind='player',interest=.7,key=p.by},seconds=rand(m,1.4,2.6),tag='dying'}) p.looked[1]='who' end
   end
@@ -563,15 +661,28 @@ function L.Step(m,now)
   local k,t=clamp((now-p.t2)/max(.1,p.t3-p.t2),0,1),now-p.t2
   m.fading=.12+.56*k
   local left=p.t3-now
-  if not p.release and left>.7 and left<=min((p.t3-p.t2)*.23,3.55-m.tempo) then
+  if not p.release and left>.7 and left<=min((p.t3-p.t2)*.23,p.releaseFor or 4) then
    -- A reach scheduled several seconds ahead must not come back after the fingers have let go.
-   K.Drop(m,'dying')
+   K.Drop(m,'dying') K.Drop(m,'hit') K.Drop(m,'land') K.Drop(m,'cry')
    p.release=letGo(m,now,left,m.f and m.f.held,'lets')
   end
   if p.release then
-   fade(m,p.release,1-left/p.release.span,.24)
+   fade(m,p.release,1-left/p.release.span,.2)
   else
    m.awake=1-.2*k
+   -- Once the fall is over, a conscious character with a face pressed to the floor
+   -- can make one effort to breathe to the side. No seeking the camera, no retry loop.
+   local f=m.f
+   if not p.turned and f and f.faceDown and not f.held and (f.water or 0)==0 and t>1 and left>5 then
+    if not p.cheekAt then p.cheekAt=now+.48+.38*(1-m.tempo)
+    elseif now>=p.cheekAt then
+     p.turned=true
+     local upper=L.Upper(m)
+     K.Do(m,now,{pose='cheek',prone=true,left=upper=='L' or not upper and p.left,tag='dying'})
+     p.workAt,p.work=now,.66
+     p.act=max(p.act or 0,now+1.45)
+    end
+   else p.cheekAt=nil end
    if p.smallAt and now>=p.smallAt and left>.6 then small(m,p,now,k) end
    if p.sayAt and now>=p.sayAt and left>1.5 then L.Says(m,p,now+rand(m,.05,.4)) if now>=p.sayAt then p.sayAt=now+2 end end
   end
@@ -581,7 +692,7 @@ function L.Step(m,now)
    K.Drop(m) K.SetState(m,now,'going') K.LookAway(m,now,1e6)
    p.awake=m.awake
    if p.t4-now>.45 then settle(m,now,p.release,min(2.7,p.t4-now),'lets') end
-   p.release=nil p.nerve=now+rand(m,3,5)
+   p.release=nil p.nerve=now+rand(m,1.45,2.25)
   elseif p.release then
    -- No new voluntary acts once this transition has started.
    return
@@ -595,8 +706,13 @@ function L.Step(m,now)
    local a=not p.first and p.handed and (p.hand and p.kind~='fire' and L.BAG[1] or L.BAG[2]) or not p.first and p.part and p.part~='head' and p.kind~='fire' and not m.prone and chance(m,.8) and L.BAG[1] or pick(m,p,k,now,L.BAG,p.recent) p.first=true
    if not a.again then table.insert(p.recent,1,a.id) p.recent[4]=nil end
    p[a.id]=true
-   if L.BIG[a.id] then p.bigAt=now end
-   local takes=a.play(m,p,now,k,(1-.35*k)*(.6+.4*p.hard)*(p.quiet and .75 or 1))
+   local effort=(1-.35*k)*(.6+.4*p.hard)*(p.quiet and .75 or 1)
+   if L.BIG[a.id] then
+    -- Tie the next breath and brow movement to the effort of this particular gesture.
+    p.bigAt,p.workAt=now,now
+    p.work=effort*((a.id=='raise' or a.id=='crawl') and 1 or a.id=='looks' and .5 or .74)
+   end
+   local takes=a.play(m,p,now,k,effort)
    p.act=now+max(takes*.6,rand(m,.35,1.1)*(1+1.1*k)*(p.quiet and 1.8 or 1)*L.Pace(t))
   end
  end
@@ -605,8 +721,14 @@ function L.Step(m,now)
   m.awake,m.fading=(p.awake or 0)*(1-smooth((now-p.t3)/min(1.45,max(.1,p.t4-p.t3)))),.7+.3*k
   if m.look then K.LookAway(m,now,1e6) end
   if p.twitch>0 and p.nerve and now>=p.nerve and p.t4-now>1.6 then
-   if not (m.f and m.f.held) then L.Nerve(m,p,now,rand(m,6.5,11)*(1-.39*k)*p.size,'nerve') end
-   p.nerve=now+rand(m,2.8,5.7)*(1+.62*k)/max(.5,p.twitch)^.5
+   local finish=now
+   if not (m.f and (m.f.held or m.f.twitch==0)) then
+    local deg=rand(m,10,14)*p.size*(1-.59*k)*(p.quiet and .82 or 1)
+    finish=L.Nerve(m,p,now,deg,'lets',k,p.t4)
+   end
+   -- A short train before long pauses, with more time between them as breathing slows.
+   local gap=rand(m,1.42,2.55)*(1+2.35*k)*(1.2-.4*m.tempo)/max(.5,p.twitch)^.5
+   p.nerve=max(finish+.82,now+gap)
   end
  end
  if now>=p.t4 and (p.head and p.t4-p.t3<1 or not (p.driven and now<p.at+4)) then L.Die(m,now) end
@@ -620,25 +742,32 @@ function L.Die(m,now)
  local last=p.head and p.t4-p.t3<1 and {ev='death',s=.25} or {ev='death',s=p.head and .3 or .35+.4*m.pain,v='last',vs=p.head and .35 or .5}
  -- An interruption can end an earlier reach before the scheduled hand release.
  last.hands={'limp','limp'} K.Do(m,now,last)
- p.size=min(1.3,p.twitch^.5) p.nerve=nil p.count=floor(rand(m,p.head and 5 or 10,p.head and 10 or 17)*p.twitch+.5) p.done=0
- -- A few near the last breath, then progressively more space between them. Vary the tempo and the weight of the
- -- last pulses independently. A quiet character still has pauses, even with the slider at its highest setting.
- p.firstAt=now+rand(m,.65,1.65) p.next=p.firstAt p.seen=1+floor(rand(m,0,2.999))
- p.ends=now+rand(m,p.head and 20 or 34,p.head and 38 or 54)*(.62+.38*p.twitch)
- p.rhythm=rand(m,2.1,2.85) p.tail=rand(m,.24,.39)
- if p.count==0 then p.next=now end
- if p.count>0 and chance(m,.34) then p.stretch=2+floor(rand(m,0,max(1,p.count-2))) end
+ p.size=min(1.3,p.twitch^.5) p.nerve=nil p.done=0
+ p.count=floor(rand(m,p.head and 8 or 14,p.head and 13 or 21)*p.twitch+.5)
+ -- The time of the last movement is decided once. The strength of a pulse and the
+ -- pause before the next both depend on the remaining share of that same train.
+ -- Someone who has already spent a long time unconscious gets a quieter, less
+ -- front-loaded ending. Avoid starting a second vigorous train at the final breath.
+ p.spent=clamp((now-p.t3-5)/19,0,1)
+ p.firstAt=now+rand(m,.78,1.65)+.3*p.spent p.next=p.count==0 and now or p.firstAt
+ p.ends=now+rand(m,p.head and 36 or 58,p.head and 56 or 82)*min(1.2,.25+.75*p.twitch)
+ p.seen=min(p.count,1+floor(rand(m,3)))
+ p.rhythm=rand(m,2.22,2.72)-.86*p.spent p.tail=rand(m,.21,.33)+.08*p.spent
+ if p.count>8 and chance(m,.34) then p.stretch=floor(p.count*rand(m,.38,.59)) end
  -- (Without a third stage they come up now.)
- if p.head and p.t4-p.t3<1 and p.twitch>0 and chance(m,.75) then p.stiff=true p.next=now+rand(m,.8,1.5) end
+ if p.head and p.t4-p.t3<1 and p.count>0 and chance(m,.75) then p.stiff=true p.next=now+rand(m,.8,1.5) end
 end
--- Pulses while unconscious. Sometimes one joint only, sometimes fingers after a wrist, a foot after a calf,
--- or a slow forearm movement after a small one. Each successive pulse is weaker.
+
+-- Sometimes one joint alone, sometimes a pulse down the arm into the fingers or
+-- from a calf to a foot. Keep the second movement weaker than the first even
+-- when a later joint would usually travel farther.
 local SEQUENCES={
  {'fingers'},{'hand','fingers'},{'fore','hand'},{'lid'},{'foot','foot'},
  {'calf','foot'},{'fingers','fore','fingers'},{'foot'},{'hand'},{'lid','fingers'},
 }
-local function freeSide(c,stuck,left)
+local function freeSide(c,stuck,left,now)
  if not stuck then return c,left end
+ for limb,ends in pairs(stuck) do if ends~=true and now>=ends then stuck[limb]=nil end end
  local limb=(c.id=='hand' or c.id=='fore' or c.id=='arm' or c.id=='fingers') and 'arm' or (c.id=='foot' or c.id=='calf') and 'leg'
  if not limb then return c,left end
  if stuck[limb..(left and 'L' or 'R')] then left=not left end
@@ -648,83 +777,126 @@ local function freeSide(c,stuck,left)
  if stuck[other..(left and 'L' or 'R')] then return L.CHAIN.lid,left end
  return L.CHAIN[other=='arm' and 'hand' or 'foot'],left
 end
-function L.Nerve(m,p,now,deg,tag)
+local function pulse(m,c,left,at,start,deg,tag,near,slow,again)
+ slow=slow*(c.slow or 1)
+ local rise=min(.19,rand(m,.08,.12)*slow)
+ local fall=min(.55,rand(m,.24,.36)*slow)
+ local hold=rand(m,.04,.09)
+ -- Let this joint relax part way before a quick echo. The last pulse has a longer release.
+ if again then rise=min(.11,rise) hold=min(.05,hold) fall=min(.22,fall) end
+ K.Do(m,at,{pose=c.angles and 'nerve' or nil,chain=c.id,left=left,near=near,deg=deg,
+  rise=rise,hold=hold,fall=fall,burst=start,autoPulse=true,tag=tag,
+  ev=c.shows and 'nerve' or nil,shows=c.shows,s=clamp(deg/((c.size or 1)*18),.055,1)})
+ return rise+fall+.09
+end
+-- Return the start of the last pulse so a second group cannot trample the first.
+function L.Nerve(m,p,now,deg,tag,age,deadline)
+ if m.last.hit and now-m.last.hit<1.05 then return now end
+ age=age or 0
  local pick_=1+floor(rand(m,#SEQUENCES))
+ if age<.6 and chance(m,.62) then
+  if p.part=='armL' or p.part=='armR' then pick_=chance(m,.5) and 2 or 3
+  elseif p.part=='legL' or p.part=='legR' then pick_=chance(m,.5) and 5 or 6 end
+ elseif age>.7 and chance(m,.72) then pick_=chance(m,.55) and 1 or 8 end
  if pick_==p.pattern then pick_=pick_%#SEQUENCES+1 end
  p.pattern=pick_
  local seq=SEQUENCES[pick_]
- local left,up=chance(m,.5),L.Upper(m) if up then left=up=='L' end
- local t=now
+ local left=sideFor(m,p)
+ local t,finish,previous=now,now
  for i,id in ipairs(seq) do
-  local c,side=freeSide(L.CHAIN[id],p.stuck,left)
-  local slow=rand(m,.85,1.25)*(c.slow or 1)
-  local rise,fall=rand(m,.08,.16)*slow,rand(m,.28,.47)*slow
-  K.Do(m,t,{pose=c.angles and 'nerve' or nil,chain=c.id,left=side,deg=deg*(c.size or 1),rise=rise,hold=.06,fall=fall,
-   ev=c.shows and 'nerve' or nil,shows=c.shows,s=clamp(deg/18,.08,1),tag=tag or 'nerve'})
-  p.last=c
+  if deadline and t>deadline-.96 then break end
+  local c,side=freeSide(L.CHAIN[id],p.stuck,left,now)
+  local travel=deg*(c.size or 1)
+  if previous then travel=min(travel,.85*previous) end
+  local lasts=pulse(m,c,side,t,now,travel,tag or 'nerve',nil,rand(m,.94,1.12)*(1+.15*age))
+  p.last,previous,finish=c,travel,t
   if i<#seq then
-   t=t+(seq[i+1]=='fingers' and rand(m,.24,.43) or rise+fall+rand(m,.10,.25))
-   deg=deg*rand(m,.53,.76)
+   t=t+(seq[i+1]=='fingers' and rand(m,.27,.47) or lasts+rand(m,.10,.22))
+   deg=deg*rand(m,.55,.79)
   end
  end
+ return finish
 end
--- One twitch: the acts of a burst, and when the next one comes.
-local function twitch(m,p,now)
- local n=p.done+1 p.done=n
+
+-- One short cluster after the last exhale. Early ones can run through a limb with
+-- a second or third, smaller echo. The last ones involve only a hand, foot or lid.
+local function twitch(m,p,now,n)
+ local progress=(n-1)/max(1,p.count-1)
  local seen=n==p.seen
  local c
  if seen then c=L.CHAIN[chance(m,.6) and 'hand' or 'foot']
- elseif n==p.count then
-  -- A small finish where it is still visible, with no second whole-body movement.
-  c=L.CHAIN[chance(m,.62) and 'fingers' or 'foot']
+ elseif n==p.count then c=L.CHAIN[chance(m,.62) and 'fingers' or 'foot']
+ elseif progress>.72 then
+  local x=rand(m)
+  c=L.CHAIN[x<.34 and 'hand' or x<.67 and 'foot' or x<.87 and 'fingers' or 'lid']
+ elseif progress<.5 and chance(m,.55) and (p.part=='armL' or p.part=='armR' or p.part=='legL' or p.part=='legR') then
+  local arm=p.part=='armL' or p.part=='armR'
+  c=L.CHAIN[arm and (chance(m,.5) and 'fore' or 'hand') or (chance(m,.5) and 'calf' or 'foot')]
  else
   local at=rand(m,100)
   for _,x in ipairs(L.CHAINS) do if at<x.share then c=x break end at=at-x.share end
-  c=c or L.CHAINS[1]
-  if c==p.last then c=L.CHAIN[c.id=='foot' and 'hand' or 'foot'] end
+  c=c or L.CHAIN.hand
  end
- local left,up=chance(m,.5),L.Upper(m)
- if up and chance(m,.8) then left=up=='L' end
- c,left=freeSide(c,p.stuck,left) p.last=c
- local progress=(n-1)/max(1,p.count-1)
- local deg=rand(m,9,17)*p.size*(p.tail+(1-p.tail)*(1-progress)^1.8)*(c.size or 1)
- local u=rand(m)
- local times=progress>.72 and 1 or u<.53 and 1 or u<.89 and 2 or 3
+ if not seen and n<p.count and c==p.last then c=L.CHAIN[c.id=='foot' and 'hand' or 'foot'] end
+ local left
+ c,left=freeSide(c,p.stuck,sideFor(m,p),now) p.last=c
+ local energy=(p.tail+(1-p.tail)*(1-progress)^1.58)*(1-.31*p.spent)
+ local deg=rand(m,9,13.25)*p.size*energy*(c.size or 1)*(p.quiet and .85 or 1)
+ local u=rand(m)-.23*p.spent
+ local times=progress>.7 and 1 or u<.35+.58*progress and 1 or u<.82+.25*progress and 2 or 3
  local t=now
  local near=seen and (c.id=='hand' or c.id=='foot') and c.id or nil
  for i=1,times do
-  local slow=(c.slow or 1)*(1+.18*progress)
-  K.Do(m,t,{pose=c.angles and 'nerve' or nil,chain=c.id,left=left,near=near,deg=deg,rise=rand(m,.07,.12)*slow,hold=rand(m,.03,.09),fall=rand(m,.17,.35)*slow,
-   ev=c.shows and 'nerve' or nil,shows=c.shows,s=clamp(deg/18,.1,1),tag='nerve'})
-  if i<times then t=t+rand(m,.15,.32) deg=deg*rand(m,.61,.76) end
+  pulse(m,c,left,t,now,deg,'nerve',near,1+.15*progress,i<times)
+  if i<times then t=t+rand(m,.30,.35) deg=deg*rand(m,.59,.75) end
  end
- -- Use the selected end time, rather than stopping as soon as the forecast of the next gap crosses it.
- -- A pause in the game skips missed beats instead of bunching them up on the following tick.
- if n>=p.count then p.next=t+1.45 return end
- local phase=clamp((n+rand(m,-.23,.23))/(p.count-1),0,1)
- local span=p.ends-p.firstAt
- local offset=span*(.09*phase+.91*phase^p.rhythm)
- p.next=max(t+.65,p.firstAt+offset)
+ return t
 end
--- For the dead, when p.next has come: what her nerves do now. Returns when to ask again, or nil: she lies still from now on.
-function L.Nerves(m,now)
+
+-- Absolute deadlines keep the original envelope if the simulation misses a turn.
+local function beat(p,n,jitter)
+ if n<=1 then return p.firstAt end
+ if n>=p.count then return p.ends end
+ local phase=(n-1+jitter)/(p.count-1)
+ -- Reserve a little extra silence before the last isolated finger or foot motion.
+ local gap=1-.035*smooth((phase-.6)/.24)
+ return p.firstAt+(p.ends-p.firstAt)*(.09*phase+.91*phase^p.rhythm)*gap
+end
+-- When a body is held or frozen the clock still passes. Discard missed movements
+-- so setting it down never starts another burst. A real impact has its own layer.
+function L.Nerves(m,now,held)
  local p=m.plan if not p or p.stage~='nerves' then return nil end
- if p.driven and now<p.at+4 then p.next=now+.3 return p.next end
  if now<p.next then return p.next end
- if p.done>=p.count or now>p.ends+1.5 then p.stage='still' p.stillAt=now p.next=nil return nil end
+ if p.done>=p.count or now>p.ends+.5 then
+  K.Drop(m,'nerve')
+  p.stage='still' p.stillAt=now p.next=nil
+  return nil
+ end
+ if p.driven and now<p.at+4 then p.next=now+.3 return p.next end
  if p.stiff then
   p.stiff=nil
-  local lasts=stiffens(m,p,now)
-  p.next=now+lasts+rand(m,.8,2)
-  return p.next
+  if not held and now<p.next+.6 then
+   p.next=now+stiffens(m,p,now)+rand(m,.8,2)
+   return p.next
+  end
  end
- if p.stretch==p.done and p.done>0 and p.ends-now>7 then
-  p.stretch=nil
-  K.Do(m,now,{pose='stretch',left=chance(m,.5),s=rand(m,.4,.8)*min(1,p.size),rise=rand(m,1.3,2.2),hold=rand(m,.4,1.2),fall=rand(m,1.2,2),tag='nerve'})
-  p.next=now+rand(m,3.6,5.0)
-  return p.next
+ local n=p.done+1
+ if now-p.next>1 then
+  while n<p.count and beat(p,n+1,0)<=now do n=n+1 end
  end
- twitch(m,p,now)
+ p.done=n
+ local finish=now
+ if not held and not (m.last.hit and now-m.last.hit<1.05) then
+  local chain,left
+  if n==p.stretch and p.ends-now>7 then chain,left=freeSide(L.CHAIN.calf,p.stuck,sideFor(m,p),now) end
+  if chain==L.CHAIN.calf then
+   local rise,hold,fall=rand(m,.9,1.4),rand(m,.18,.44),rand(m,.82,1.3)
+   K.Do(m,now,{pose='stretch',left=left,s=rand(m,.32,.59)*min(1,p.size),rise=rise,hold=hold,fall=fall,tag='nerve',autoPulse=true})
+   finish=now+rise+hold+fall
+  else finish=twitch(m,p,now,n) end
+ end
+ if n>=p.count then p.next=finish+1.45
+ else p.next=max(finish+.69,beat(p,n+1,rand(m,-.2,.2))) end
  return p.next
 end
 -- What a blow still does to somebody who does not feel it any more, 0..1: whole for half a minute after the last breath, gone after a

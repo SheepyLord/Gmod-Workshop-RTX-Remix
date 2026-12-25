@@ -131,3 +131,10 @@ A new library ragdoll without a stored choice uses the spawn setting, which defa
 Picking up a passive character is separate from striking one. A held body ignores floor contact from the beam. Releasing a hold has a 120 ms allowance for low-speed contact. A real fall or a new shot still works, and the active engine can wake a lifeless spawn.
 
 Press Use within 96 units to help a temporarily fainted ragdoll regain consciousness. A downed character who can still respond briefly looks back. A held or posed character is left alone. These interactions neither change the countdown after a fatal hit nor interfere with water rescue.
+
+The active controller reports whether a hurt body is lying down. A temporary faint keeps the last look through
+the beginning of the release, then lets the eyelids and jaw rest. A pickup suppresses pending automatic pulses
+without suppressing an independent hit. A fully frozen body still reaches the end of the passive stage.
+The server checks the head and torso before a character tries to turn onto a cheek. Manual pain shapes
+count as a posed face. Bringing a character back clears prior muscle targets and defers the first sigh
+until the new state has had a chance to reach the client.

@@ -57,7 +57,7 @@ constexpr std::string_view VoiceNames[] = {"cry", "grit", "breath", "voice", "li
 static_assert(std::size(BodyNames) == size_t(Body::Count) && std::size(MoodNames) == MoodCount && std::size(TemperNames) == TemperCount &&
               std::size(EventNames) == size_t(Event::Count) && std::size(GripNames) == size_t(Grip::Count) && std::size(VoiceNames) == size_t(Voice::Count));
 constexpr std::string_view KeyNames[] = {"blink", "blinkL", "blinkR", "smile", "smileL", "smileR", "pupil", "dull", "worry", "worryL", "worryR", "angry", "angryL", "angryR", "up", "upL", "upR", "down", "downL", "downR", "glad",
-    "a", "i", "u", "e", "o", "n", "press", "teeth", "cornerUp", "cornerUpL", "cornerUpR", "cornerDown", "cornerDownL", "cornerDownR", "puff", "tears", "sweat", "blush", "lookL", "lookR", "lookU", "lookD"};
+    "a", "i", "u", "e", "o", "n", "press", "teeth", "cornerUp", "cornerUpL", "cornerUpR", "cornerDown", "cornerDownL", "cornerDownR", "puff", "tears", "sweat", "blush", "lookL", "lookR", "lookU", "lookD", "ache", "acheOpen"};
 static_assert(std::size(KeyNames) == KeyCount);
 
 // The feelings and their faces at full strength, chosen from sheets of many characters: brows and mouth in heights of the iris,
@@ -163,7 +163,18 @@ float InstanceLife::bell() { return (chance() + chance() + chance() - 1.5f) * 2;
 float InstanceLife::span(float middle, float spread, float lo, float hi) { return std::clamp(middle * std::exp(spread * bell()), lo, hi); }
 
 void InstanceLife::setBody(Body body, unsigned parts, float seconds) {
-    if (body == Body::Living || body == Body::Limp || body == Body::Driven || body == Body::Out) { if (body_ == Body::Dead) dying_ = false; }
+    if (body == Body::Living || body == Body::Limp || body == Body::Driven || body == Body::Out) {
+        if (body_ == Body::Dead || (body_ == Body::Out && body != Body::Out)) {
+            // A recovery can arrive one packet after the wake gesture. Keep that new inhale
+            // while clearing the previous body's pressure, nerve and impact targets.
+            const bool waking = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Wake; });
+            if (!waking) strokeCount_ = 0;
+            dying_ = false; dead_ = 0; release_ = Release{}; airOut_.age = -1; pressed_ = 0;
+            for (auto& a : acts_) if (a.kind == Event::Death || a.kind == Event::Faint || a.kind == Event::Press) a.kind = Event::Count;
+            flesh_ = {}; fleshMoves_ = false; glanced_ = glancedWas_ = {0, 0, 0};
+            nerve_[0] = nerve_[1] = lidNerve_ = lipNerve_ = Nerve{}; stiffAt_ = -1;
+        }
+    }
     if (body == Body::Out && body_ != Body::Out) { want_[Awake] = 0; outLids_ = .62f + .20f * dice(seed_, 54); deadPart_ = 1.5f + 2 * dice(seed_, 52); }
     body_ = body; parts_ = parts; shareRate_ = 1 / std::max(.02f, seconds); quiet_ = false;
 }
@@ -467,8 +478,21 @@ btMatrix3x3 InstanceLife::frame() const {
 // ---------------------------------------------------------------------------------------------------------------------------
 // Breath
 
+// The breath slider and the nearby-body budget apply to the face as well as the chest.
+float InstanceLife::visibleBreath() const {
+    return unit(shared().settings.breath * share_[5] * smooth(restShare_)) * (distance_ <= shared().settings.distant ? 1.f : 0.f);
+}
+// A wounded character still taking deliberate breaths. Let the server's recovery curve through until
+// the handoff, even though fading has already begun. The held breath under water always wins.
+float InstanceLife::hurtBreath() const {
+    if ((body_ != Body::Limp && body_ != Body::Driven) || dying_ || mood(Held) > .02f) return 0;
+    const float hurt = smooth((mood(Pain) + .36f * mood(Sad) - .04f) / .35f);
+    const float able = smooth((mood(Awake) - .15f) / .58f) * (1 - smooth((mood(Fading) - .46f) / .24f));
+    return hurt * able * mood(Breath);
+}
 float InstanceLife::arousal() const {
-    return (1 - .8f * unit(mood(Fading) * 1.6f)) * unit(std::max({mood(Breath), exertion_, .72f * mood(Fear), .45f * mood(Pain), .35f * mood(Strain), .6f * mood(Effort), .3f * mood(Surprise), .3f * mood(Anger), .4f * mood(Shiver), .35f * mood(Sad)}));
+    const float usual = (1 - .8f * unit(mood(Fading) * 1.6f)) * unit(std::max({mood(Breath), exertion_, .72f * mood(Fear), .45f * mood(Pain), .35f * mood(Strain), .6f * mood(Effort), .3f * mood(Surprise), .3f * mood(Anger), .4f * mood(Shiver), .35f * mood(Sad)}));
+    return std::max(usual, hurtBreath());
 }
 void InstanceLife::draw(std::initializer_list<Stroke> list) {
     strokeAt_ = 0; strokeCount_ = 0; strokeTime_ = 0; volumeFrom_ = volume_;
@@ -494,8 +518,31 @@ void InstanceLife::nextBreath() {
         else draw({{chance(.93f, .98f), chance(.6f, 1.4f), 0, false}});
         return;
     }
+    if (const float drive = hurtBreath(); drive > .08f) {
+        // Quicker intake, a short catch and a longer release. Vary the crest and the pause independently.
+        // A weak stroke merges back into the uneven shallow breaths below. Ordinary idle amplitude is untouched.
+        const float effort = smooth((drive - .08f) / .85f);
+        const float bpm = mix(mood(Fading) > .02f ? 21.f : 16.f, 37.f + 4.f * tempo, effort);
+        const float period = 60 / std::clamp(bpm * (1 + .07f * bell()), 12.f, 47.f);
+        const float pause = period * chance(.07f, .18f) * (1 - .58f * effort);
+        const float catchFor = chance(.045f, .14f) * (.7f + .5f * effort);
+        const float take = period * chance(.30f, .39f);
+        const float let = period - take - pause - catchFor;
+        breathRate_ = 60 / period;
+        breathDepth_ = unit(mix(mood(Fading) > .02f ? .44f : .60f, 1.f, effort) * (1 + .065f * bell()));
+        if (effort > .32f && chance() < .13f + .13f * mood(Sad)) {
+            const float first = breathDepth_ * chance(.53f, .72f);
+            draw({{first, take * .51f, 0, true}, {first - .025f, take * .18f, 0, false},
+                  {breathDepth_, take * .31f, 0, true}, {breathDepth_ - .02f, catchFor, 0, false},
+                  {.02f, let, 0, false}, {0, pause, 0, false}});
+        } else {
+            draw({{breathDepth_, take, 0, true}, {breathDepth_ - .02f, catchFor, 0, false},
+                  {.02f, let, 0, false}, {0, pause, 0, false}});
+        }
+        return;
+    }
     if (const float f = mood(Fading); f > .02f) {
-        // She goes: quick and shallow, then uneven with pauses, at last one small breath now and then.
+        // Uneven with pauses, at last one small breath now and then.
         const float quick = unit(f / .3f), uneven = unit((f - .3f) / .3f), last = unit((f - .6f) / .4f);
         rate = mix(mix(rate, 27.f, quick), 17.f, uneven); depth = mix(mix(depth, .46f, quick), .38f, uneven) * mix(1.f, .62f, last) * std::clamp(1 + .22f * uneven * bell(), .5f, 1.5f);
         const float one = 60 / rate, rest = mix(uneven * chance(1.1f, 4.f), chance(4.6f, 7.6f), last);
@@ -598,15 +645,15 @@ InstanceLife::Breathing InstanceLife::breathing() const {
     float t = -strokeTime_, from = volumeFrom_;
     for (uint8_t i = strokeAt_; i < strokeCount_; ++i) {
         const auto& s = strokes_[i];
-        if (i > strokeAt_ && s.in && out.inhale < 0) out.inhale = t;
-        if (i > strokeAt_ && !s.in && s.to < from - .12f && out.exhale < 0) out.exhale = t;
+        if (i > strokeAt_ && s.in && out.inhale < 0) { out.inhale = t; out.inSeconds = s.seconds; }
+        if (i > strokeAt_ && !s.in && s.to < from - .12f && out.exhale < 0) { out.exhale = t; out.outSeconds = s.seconds; }
         t += s.seconds; from = s.to;
     }
-    if (holding_) { out.inhale = out.exhale = 30; return out; }     // nothing to be heard
+    if (holding_ || dying_ || body_ == Body::Dead) { out.inhale = out.exhale = 30; out.inSeconds = out.outSeconds = 0; return out; }     // nothing to be heard
     // Beyond what is drawn up already: the next breath like this one.
     const float period = 60 / std::max(4.f, breathRate_);
-    if (out.inhale < 0) out.inhale = std::max(0.f, t);
-    if (out.exhale < 0) out.exhale = out.inhale + period * .43f;
+    if (out.inhale < 0) { out.inhale = std::max(0.f, t); out.inSeconds = std::min(1.55f, period * .36f); }
+    if (out.exhale < 0) { out.exhale = out.inhale + period * .43f; out.outSeconds = std::min(2.f, period * .48f); }
     return out;
 }
 // What swells does so from a place at the back of the body: forward most, to the sides less, and the front of the ribs also comes
@@ -893,9 +940,9 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
             // One finger or two beside each other; from the forearm all of them a little.
             const int first = 1 + int(chance() * 3.99f);
             const uint8_t mask = uint8_t(hand ? 1u << first | (chance() < .6f ? 1u << std::min(4, first + 1) : 0u) : 0x1fu);
-            nerve_[q] = Nerve{0, hand ? .45f + .55f * s : .25f + .25f * s, mask, .012f, chance(.70f, 1.2f), chance(-.035f, .035f)};
+            nerve_[q] = Nerve{0, hand ? .14f + .86f * s : .10f + .40f * s, mask, .012f, chance(.70f, 1.2f), chance(-.035f, .035f)};
         }
-        if (bone >= 0 && (bone == b.head || bone == b.neck)) { auto& n = chance() < .6f ? lidNerve_ : lipNerve_; if (n.age < 0) n = Nerve{0, .5f + .5f * s, uint8_t(chance() < .5f ? 1 : 2)}; }
+        if (bone >= 0 && (bone == b.head || bone == b.neck)) { auto& n = chance() < .6f ? lidNerve_ : lipNerve_; if (n.age < 0) n = Nerve{0, .14f + .86f * s, uint8_t(chance() < .5f ? 1 : 2)}; }
         break;
     }
     case Event::Stiff: stiffAt_ = 0; stiffFor_ = std::max(.6f, 5 * s); break;
@@ -913,7 +960,8 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
         uint8_t style = 0;
         while (style < 3 && pick >= w[style]) pick -= w[style++];
         lastFace_ = style;
-        auto& a = begin(kind, s, .95f + 1.1f * s + (style == 3 ? .25f : 0.f)); a.style = style;
+        const float length = living ? .95f + 1.1f * s : 1.9f + 1.5f * s + chance(.12f, .58f);
+        auto& a = begin(kind, s, length + (style == 3 ? .25f : 0.f)); a.style = style;
         blinkAt_ = -1; shock_ = unit(shock_ + .3f + .5f * s); exertion_ = unit(exertion_ + .16f + .2f * s);
         // The breath stops, then comes in.
         draw({{std::max(.25f, volume_), .06f, 0, false}, {std::max(.2f, volume_), .22f + .35f * s, 0, false}, {.75f + .35f * s, .3f, 0, true}, {.05f, .7f, 1, false}});
@@ -939,7 +987,7 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
         break;
     }
     case Event::Land:
-        begin(kind, s, .7f + .7f * s);
+        begin(kind, s, living ? .7f + .7f * s : 1.2f + 1.4f * s);
         blinkAt_ = -1; shock_ = unit(shock_ + .35f * s); exertion_ = unit(exertion_ + .15f * s);
         draw({{-.12f, .1f, 1, false}, {-.12f, .25f + .6f * s, 0, false}, {.5f, .22f, 0, true}, {.35f, .12f, 0, false}, {.95f, .35f, 0, true}, {0, .8f, 1, false}});
         if (living) { sink(btVector3(0, 0, -2.6f * s), btVector3(0, 0, -3.f * s)); push(LimbSpine1, btVector3(0, 7 * s, 0), btVector3(0, 8 * s, 0)); push(LimbHead, btVector3(0, 3 * s, 0), btVector3(0, 8 * s, 0)); }
@@ -1014,6 +1062,12 @@ void InstanceLife::Swing::step(float hertz, float damp, float dt) {
     const float w = 2 * SIMD_PI * hertz;
     for (float left = dt; left > 1e-6f;) { const float h = std::min(left, 1 / 240.f); speed += (w * w * (rest - at) - 2 * damp * w * speed) * h; at += speed * h; left -= h; }
 }
+// Use how far the face points into the floor, not a binary "face down" test. A head
+// resting on one cheek still has room to turn and its other lid and brow are free.
+float InstanceLife::floorPressure() const {
+    const float down = -headNow_.getBasis()[2].dot(anatomy_->forward);
+    return smooth((down - .26f) / .74f);
+}
 // A blow to whoever is not there any more. How much of it comes to the face goes by where it lands; the soft parts stay behind the
 // bone, so they set off against it: the jaw drops, the lids part or fall, the cheek away from the blow swings out, the eyes roll.
 void InstanceLife::strike(Event kind, float s, const btVector3& way, int bone, float air, float seconds) {
@@ -1026,25 +1080,35 @@ void InstanceLife::strike(Event kind, float s, const btVector3& way, int bone, f
         if (k == b.forearm[0] || k == b.forearm[1] || k == b.calf[0] || k == b.calf[1]) { power = .22f; break; }
         if (k == b.upperArm[0] || k == b.upperArm[1] || k == b.thigh[0] || k == b.thigh[1]) { power = .36f; break; }
     }
-    const float m = power * (.4f + .6f * s) * (kind == Event::Press ? .4f : 1.f) * unit(s * 12);
+    const float m = power * (.4f + .6f * s) * (kind == Event::Press ? .55f : 1.f) * unit(s * 12);
     if (m > .01f) {
         btVector3 d(0, 0, 0); if (way.length2() > 1e-6f) { const btVector3 v = headNow_.getBasis().transpose() * way.normalized(); d = btVector3(v.dot(anatomy_->forward), v.dot(anatomy_->left), v.dot(anatomy_->up)); }
         const auto kick = [&](Piece p, float v, float most) { auto& f = flesh_[p]; f.speed = std::clamp(f.speed + v, -most, most); };
         const auto stay = [&](Piece p, float by, float lo, float hi) { auto& f = flesh_[p]; f.rest = std::clamp(f.rest + by * std::min(1.f, .35f + m), lo, hi); };
         // On her face the floor holds the jaw.
-        const float face = unit(headNow_.getBasis().transpose().getColumn(2).dot(anatomy_->forward) * -1.6f), side = std::fabs(d.y()) > .15f ? -std::copysign(1.f, d.y()) : chance() < .5f ? -1.f : 1.f;
-        // A second, slower settling motion follows the initial recoil. No repeat loop, and a volley
-        // shares its strongest impulse. Direction affects the leading eyelid and the return of the eyes.
-        const float prior = release_.age >= 0 ? release_.tail : 0;
-        if (release_.age < 0 || release_.age > .3f || m > release_.power)
-            release_ = {0, chance(2.15f, 3.55f) + 1.1f * m, m, side, chance(.08f, .32f), prior};
+        const float face = floorPressure(), side = std::fabs(d.y()) > .15f ? -std::copysign(1.f, d.y()) : chance() < .5f ? -1.f : 1.f;
+        // Overlap a retained pose with the first recoil. Previously the spring had closed the jaw
+        // again before the slower movement had even begun. A glancing contact cannot cancel a
+        // stronger hit, and a volley keeps one directional pose instead of adding new ones.
+        auto& r = release_;
+        const bool upgrade = m > r.power && (kind == Event::Hit || (kind == Event::Land && r.cause == Event::Press));
+        if (r.age < 0 || (upgrade && kind != r.cause) || (r.age > .34f && m >= .64f * r.tail)) {
+            const float scale = kind == Event::Hit ? 1.f : kind == Event::Land ? .77f : .53f;
+            const float hold = scale * (chance(1.45f, 2.25f) + 1.45f * m);
+            const float fade = scale * (chance(2.15f, 3.05f) + .95f * m);
+            const float bias = chance(-1.f, 1.f);
+            r = {0, hold, fade, m, side, r.tail, .34f + .045f * bias, .315f - .035f * bias,
+                 chance(.085f, .135f), chance(.18f, .49f), kind};
+        } else if (m > r.power) {
+            r.power = m;
+        }
         kick(Jaw, m * chance(12.f, 17.f) * (1 + .20f * std::fabs(d.z())) * (1 - .85f * face), 22); stay(Jaw, chance(-.055f, .045f), -.06f, .06f);
         // Shut lids part; lids that stand open part further or fall.
         const bool fall = lidsRest_ < .9f && chance() < .40f;
         for (int q = 0; q < 2; ++q) { kick(q ? LidR : LidL, m * (fall ? 1.f : -1.f) * chance(17.f, 25.f), 28); stay(q ? LidR : LidL, chance(-.16f, .13f), -.24f, .14f); }
         // The cheek away from the blow goes out, the other in.
         kick(CheekL, m * (side > 0 ? 1.f : -.6f) * chance(8.f, 12.f), 14); kick(CheekR, m * (side > 0 ? -.6f : 1.f) * chance(8.f, 12.f), 14); stay(CheekL, chance(-.09f, .1f), -.08f, .13f); stay(CheekR, chance(-.09f, .1f), -.08f, .13f);
-        const float lift = chance() < .6f ? 1.f : -.7f; kick(BrowL, m * lift * chance(5.f, 9.f), 9); kick(BrowR, m * lift * chance(5.f, 9.f), 9); stay(BrowL, chance(-.07f, .08f), -.07f, .12f); stay(BrowR, chance(-.07f, .08f), -.07f, .12f);
+        const float lift = chance() < .6f ? 1.f : -.7f; kick(BrowL, m * lift * chance(5.f, 9.f), 9); kick(BrowR, m * lift * chance(5.f, 9.f), 9); stay(BrowL, chance(-.018f, .015f), -.026f, .022f); stay(BrowR, chance(-.018f, .015f), -.026f, .022f);
         // The eyes stay behind too, and rather up than down.
         const float roll = (chance() < .5f ? -1.f : 1.f) * chance(45.f, 95.f), up = chance(60.f, 120.f);
         kick(EyeLeft, m * (-d.y() * 170 + roll), 260); kick(EyeDown, m * (d.z() * 90 - up), 190); stay(EyeLeft, chance(-4.5f, 4.5f), -7, 7); stay(EyeDown, chance(-3.f, 2.5f), -5, 4);
@@ -1059,17 +1123,20 @@ void InstanceLife::slacken(float dt) {
     if (release_.age >= 0) {
         auto& r = release_;
         r.age += dt;
-        const float k = unit((r.age - r.delay) / (r.length - r.delay));
-        const float target = r.power * smooth(k * 6) * (1 - smooth((k - .22f) / .78f));
-        r.tail = approach(r.tail, target, 10, dt);
-        if (r.age >= r.length + .28f) r = Release{};
+        const float hold = 1 - .11f * smooth((r.age - .22f) / r.hold);
+        const float release = 1 - smooth((r.age - r.hold) / r.fade);
+        const float target = r.power * hold * release;
+        r.tail = approach(r.tail, target, target > r.tail ? 19.f : 9.f, dt);
+        if (r.age >= r.hold + r.fade + .3f) r = Release{};
     }
     if (fleshMoves_) {
         //                                                  jaw   lids         cheeks       brows        eyes
         static constexpr float hertz[PieceCount] = {2.1f, 3.f, 3.2f, 4.3f, 4.6f, 3.1f, 3.f, 1.25f, 1.1f}, damp[PieceCount] = {.34f, .48f, .5f, .27f, .26f, .5f, .5f, .42f, .46f};
         static constexpr float most[PieceCount] = {.8f, .75f, .75f, .42f, .42f, .32f, .32f, 24, 18};      // (a whole volley moves them no further)
         static constexpr float unseen[PieceCount] = {.004f, .004f, .004f, .004f, .004f, .004f, .004f, .1f, .1f};
-        bool moves = airOut_.age >= 0 || release_.age >= 0;
+        // The held pose has its own clock. Retire the nine springs as soon as the fast
+        // recoil is over so the slow release can use the existing resting update rate.
+        bool moves = false;
         for (size_t p = 0; p < PieceCount; ++p) { auto& f = flesh_[p]; f.step(hertz[p], damp[p], dt); if (std::fabs(f.at) > most[p]) { f.at = std::copysign(most[p], f.at); f.speed = 0; } if (std::fabs(f.at - f.rest) > unseen[p] || std::fabs(f.speed) > unseen[p] * 12) moves = true; else { f.at = f.rest; f.speed = 0; } }
         fleshMoves_ = moves;
     }
@@ -1130,25 +1197,125 @@ void InstanceLife::feel(Wants& f, float dt) {
     }
     // Not awake: the face lets go, and jaw and lids do as gravity has them.
     if (awake < 1) {
-        const bool dead = body_ == Body::Dead; const float gone = 1 - awake, face = unit(headNow_.getBasis().transpose().getColumn(2).dot(anatomy_->forward) * -1.6f);   // on her face: shut
+        const bool dead = body_ == Body::Dead; const float gone = 1 - awake, face = floorPressure();
         // How far they lie shut: for good or nearly, half for one who is out, always on her face. What a blow does to them comes on top.
         const float lie = mix(dead ? deadLids_ : body_ == Body::Out ? outLids_ + .04f * wander(seed_ + 97, clock_ * .13f) : 1.f, 1.f, face), least = dead ? (anatomy_->has(KeyDull) ? .56f : .97f) : body_ == Body::Out ? std::max(.56f, outLids_ - .07f) : .7f, parted = dead ? .42f : .46f;     // (never as open as eyes that see)
         lidsRest_ = fresh_ ? lie : approach(lidsRest_, lie, 1.8f, dt);
         // (The corners of the mouth go down with the jaw: many a mouth smiles when it only opens.)
-        const float tail = release_.tail * gone * (1 - face);
-        const float jaw = std::clamp(jaw_ + flesh_[Jaw].at * gone + .125f * tail, 0.f, .64f), air = airOut_.age < 0 ? 0.f : airOut_.much * pulse(airOut_.age, .05f, .55f * airOut_.length, .2f + .45f * airOut_.length);
+        const float tail = release_.tail * gone;
+        // Let air part the lips even when there is no intention to speak. Breath from a quiet
+        // sleeper, a held breath and a fully settled body do not move the mouth this way.
+        const float sigh = body_ == Body::Out && !dying_ && !holding_ ?
+            unit(ribs_ * 2.3f) * visibleBreath() * gone * (1 - .72f * face) * (1 - .65f * smooth((mood(Fading) - .76f) / .24f)) : 0.f;
+        const float carry = release_.mouth * tail * (1 - .62f * face);
+        const float loose = (flesh_[Jaw].at - flesh_[Jaw].rest) * gone;
+        const float jaw = std::clamp(jaw_ + flesh_[Jaw].rest * gone + std::max(loose, carry) + .083f * sigh, 0.f, .62f);
+        const float air = airOut_.age < 0 ? 0.f : airOut_.much * pulse(airOut_.age, .05f, .55f * airOut_.length, .2f + .45f * airOut_.length);
         const float blown = (.1f + .4f * air) * std::min(1.f, 6 * air), more = std::max(0.f, blown - .7f * jaw); gape_ = jaw + more;     // (air finds a mouth open that the blow has opened)
         for (int q = 0; q < 2; ++q) {
             auto& w = q ? f.r : f.l; const auto& lid = flesh_[q ? LidR : LidL]; const float cheek = flesh_[q ? CheekR : CheekL].at * gone, brow = flesh_[q ? BrowR : BrowL].at * gone;
-            w[WantA] += jaw * (anatomy_->has(KeyO) ? .6f : 1.f) + more * .55f; w[WantO] += jaw * .40f + more * .45f; w[WantPuff] += .1f * air * pulse(airOut_.age, .04f, .03f, .15f);
+            const bool lead = (q ? -1.f : 1.f) == release_.side;
+            const float round = anatomy_->has(KeyO) ? mix(.36f, release_.round, unit(1.5f * tail)) : 0.f;
+            w[WantA] += jaw * (1 - round) + more * .55f; w[WantO] += jaw * round + more * .45f;
+            w[WantPuff] += .1f * air * pulse(airOut_.age, .04f, .03f, .15f);
             w[WantCornerDown] += .045f * gone + .38f * std::max(0.f, cheek); w[WantCornerUp] = w[WantCornerUp] * awake + .28f * std::max(0.f, -cheek); w[WantUp] += std::max(0.f, brow); w[WantDown] += std::max(0.f, -brow);
             const float rest = std::clamp(lidsRest_ + lid.rest * (1 - face), std::min(least, lidsRest_), 1.f);
-            const float after = tail * ((q ? -1.f : 1.f) == release_.side ? .16f : .105f);
-            w[WantShut] = mix(std::clamp(rest + lid.at - lid.rest - after, std::min(parted, rest), 1.f), w[WantShut], awake);
+            const float after = tail * release_.lid * (lead ? 1.f : .72f) * (1 - .32f * face);
+            // Let lids and brows settle at slightly different times. No tracking, crying or
+            // repeated breathing is introduced by a hit on a passive body.
+            const float kick = lid.at - lid.rest;
+            const float rebound = smooth((release_.age - .075f) / .18f);
+            const float shift = kick > 0 ? mix(kick, -after, rebound) : std::min(kick, -after) + .28f * std::max(kick, -after);
+            w[WantShut] = mix(std::clamp(rest + shift, std::min(parted, rest), 1.f), w[WantShut], awake);
+            w[WantDown] += tail * release_.brow * (lead ? 1.f : .68f) + .026f * sigh;
+            w[WantCornerDown] += (.052f + .055f * face) * tail + .024f * sigh;
+            w[WantPress] += .076f * face * tail;
+            // The authored jaw has its own lip corners. Replace part of the open vowel as
+            // the recoil settles so a flat drawn mouth cannot turn into a smile on release.
+            if (tail > 0 && anatomy_->has(KeyAche) && anatomy_->has(KeyAcheOpen)) {
+                const float part = .64f * smooth(tail / .52f);
+                const float open = unit(.19f + 1.5f * jaw - .18f * face);
+                w[WantA] *= 1 - part; w[WantO] *= 1 - part; w[WantPress] *= 1 - part;
+                w[WantCornerDown] *= 1 - part;
+                w[WantAche] += .23f * part * (1 - open);
+                w[WantAcheOpen] += .285f * part * open;
+            }
+            w[WantShut] += .054f * sigh;
         }
     }
-    if (lidNerve_.age >= 0) { const float e = pulse(lidNerve_.age, .05f, .02f, .11f) + .6f * pulse(lidNerve_.age - .24f, .05f, .02f, .12f); auto& w = lidNerve_.fingers & 1 ? f.l : f.r; w[WantShut] += (w[WantShut] > .75f ? -.3f : .3f) * e * lidNerve_.strength; }
-    if (lipNerve_.age >= 0) { const float e = pulse(lipNerve_.age, .07f, .05f, .2f); auto& w = lipNerve_.fingers & 1 ? f.l : f.r; w[WantCornerDown] += .12f * e * lipNerve_.strength; w[WantCornerUp] += .03f * e; }
+    if (lidNerve_.age >= 0) {
+        const float e = pulse(lidNerve_.age, .08f, .065f, .22f) + .42f * pulse(lidNerve_.age - .36f, .07f, .04f, .21f);
+        auto& w = lidNerve_.fingers & 1 ? f.l : f.r;
+        w[WantShut] += (w[WantShut] > .75f ? -.22f : .23f) * e * lidNerve_.strength;
+    }
+    if (lipNerve_.age >= 0) {
+        const float e = pulse(lipNerve_.age, .10f, .095f, .36f) * lipNerve_.strength;
+        auto& w = lipNerve_.fingers & 1 ? f.l : f.r; w[WantCornerDown] += .095f * e; w[WantA] += .04f * e;
+    }
+}
+// A character who has fallen draws in air through parted lips and braces on the way out. On a
+// drawn face the brows can be hidden by hair. The eyelids, pupils and changing mouth must each
+// carry the timing. Use the actual stroke rather than a sine wave or another random timer.
+void InstanceLife::hurtFace(Wants& f, float dt) {
+    const bool responsive = (body_ == Body::Limp || body_ == Body::Driven || body_ == Body::Out) && !dying_;
+    const float awake = smooth(mood(Awake)), fading = mood(Fading);
+    const float pain = mood(Pain), sad = mood(Sad), tired = mood(Tired);
+    const float hurt = unit(std::max(pain + .38f * sad, .78f * sad + .34f * pain));
+    const bool recovering = body_ == Body::Living && !dying_ && !fresh_ && hurt_ > 0;
+    const float gain = (responsive || recovering) && mood(Held) <= .02f ? unit(shared().settings.feeling) : 0.f;
+    const float on = responsive ? gain * smooth((hurt - .055f) / .40f) : 0.f;
+    // Delay the release of the brows just beyond the look. There is still some tension in the
+    // first involuntary breaths, never a look at the person holding a body that is no longer awake.
+    const float trace = body_ == Body::Out ? .32f * smooth(22.f * mood(Awake)) * (1 - smooth((fading - .70f) / .24f)) : 0.f;
+    const float strength = on * (.46f + .54f * hurt) * mix(trace, 1.f, awake);
+    // On a nonfatal handoff the returning NPC keeps the last breath and eases out of the pose.
+    hurt_ = fresh_ ? strength : approach(hurt_, strength, strength > hurt_ ? 6.f : 2.8f, dt);
+    if (hurt_ < .002f || gain <= 0) { hurt_ = wince_ = breathOpen_ = 0; return; }
+    const float show = visibleBreath();
+    const float air = mix(.26f, unit(volume_), show), taking = strokes_[strokeAt_].in ? show : 0.f;
+    const float braced = unit(.75f * pain + .55f * mood(Strain) - .20f * sad);
+    const float peak = smooth((air - .42f) / .46f);
+    // A sharper intake, an uneven catch, a different eye leading the next squint. The quieter
+    // expression between breaths stays recognisably worried, even on rigs with only a common brow.
+    const float open = unit(.18f + .60f * air + .24f * taking + .13f * mood(Fear));
+    const float effort = unit(braced * (.28f + .72f * peak) + .23f * (1 - taking) * air);
+    breathOpen_ = approach(breathOpen_, open, open > breathOpen_ ? 9.f : 4.5f, dt);
+    wince_ = approach(wince_, effort, effort > wince_ ? 11.f : 4.5f, dt);
+    const float turn = wander(seed_ + 191, clock_ * .43f);
+    const float attention = !away_ && look_.interest > .45f ? awake * unit(look_.interest) : 0.f;
+    const float fade = smooth((fading - .41f) / .29f);
+    const float squeeze = unit(.12f + .35f * wince_ + .14f * braced - .12f * attention);
+    const float shut = unit(.17f + .13f * tired + .26f * wince_ + .17f * fade - .16f * attention);
+    const float amount = hurt_ * awake, mouth = amount * (.65f + .35f * pain);
+    const bool authored = anatomy_->has(KeyAche) && anatomy_->has(KeyAcheOpen);
+    for (int side = 0; side < 2; ++side) {
+        auto& w = side ? f.r : f.l;
+        const float tilt = (side ? -1.f : 1.f) * turn;
+        w[WantWorry] = std::max(w[WantWorry], hurt_ * (.32f + .07f * sad + .045f * wince_ + .035f * tilt));
+        w[WantDown] = std::max(w[WantDown], hurt_ * (.021f + .035f * wince_));
+        w[WantAngry] *= 1 - .78f * hurt_;
+        w[WantUp] *= 1 - .55f * hurt_;
+        w[WantShut] = mix(w[WantShut], shut + tilt * (.038f + .06f * wince_), amount);
+        w[WantSmile] = mix(w[WantSmile], squeeze, amount);
+        w[WantPupil] = std::max(w[WantPupil], .16f * amount * peak);
+        // Most "i" keys show a smile. The lip-only pain pair has its own corners, so crossfade
+        // the complete mouth. Otherwise approximate it with measured, mostly open vowels.
+        w[WantI] *= 1 - .95f * amount;
+        w[WantCornerUp] *= 1 - hurt_;
+        w[WantPress] *= 1 - .80f * amount;
+        if (authored) {
+            w[WantAche] += .24f * mouth * (1 - breathOpen_);
+            w[WantAcheOpen] += .285f * mouth * breathOpen_;
+            w[WantCornerDown] *= 1 - .90f * amount;
+            w[WantA] *= 1 - amount; w[WantO] *= 1 - amount;
+        } else {
+            const float part = (.062f + .245f * breathOpen_) * mouth;
+            const float round = anatomy_->has(KeyO) ? .21f + .17f * breathOpen_ : 0.f;
+            w[WantA] = std::max(w[WantA], part * (1 - round));
+            w[WantO] = std::max(w[WantO], part * round);
+            w[WantCornerDown] = std::max(w[WantCornerDown], (.122f - .046f * breathOpen_) * hurt_);
+        }
+    }
 }
 // What is never quite still in a face that is held: all of it far below what one would call a movement.
 void InstanceLife::subtle(Wants& f, float dt) {
@@ -1164,7 +1331,7 @@ void InstanceLife::subtle(Wants& f, float dt) {
     }
     // Short of breath: the lips part on each one.
     const float a = arousal();
-    if (a > .35f && awake > .5f) { const float v = (.03f + .055f * unit((a - .35f) / .6f)) * unit(.35f + volume_) * (strokes_[strokeAt_].in ? .8f : 1.f); f.l[WantA] += v; f.r[WantA] += v; }
+    if (a > .35f && awake > .5f) { const float v = visibleBreath() * (1 - hurt_) * (.03f + .055f * unit((a - .35f) / .6f)) * unit(.35f + volume_) * (strokes_[strokeAt_].in ? .8f : 1.f); f.l[WantA] += v; f.r[WantA] += v; }
     heldPitch_.to(8 * smooth((mood_[Held] - .3f) / .6f) * awake, 4.5f, dt); actPitch_ -= heldPitch_.at;
     if (headPixels_ < 90 || awake <= 0) return;
     const float idle = std::min(1.2f, shared().settings.idle);
@@ -1197,22 +1364,26 @@ void InstanceLife::acting(Wants& f, float dt) {
         switch (a.kind) {
         case Event::Hit: {
             // Lids and brows lead by 40 to 80 ms; a clear pose, held, and left softly. The eyes open again first, and look.
-            const float out = .55f, from = a.length - out, lid = over(.05f, from * .75f, out), brow = over(.06f, from, out), mouth = t < .035f ? 0.f : smooth((t - .035f) / .09f) * (1 - smooth((t - from) / out));
+            const float out = std::clamp(.38f * a.length, .55f, 1.5f), from = a.length - out;
+            const float lid = over(.055f, from * .70f, out), brow = over(.07f, from, out);
+            const float mouth = smooth((t - .04f) / .10f) * (1 - smooth((t - from) / out));
+            const float down = body_ == Body::Living ? 0.f : 1.f;
+            const float linger = down * (.24f + .32f * s);
             const float m = (.72f + .28f * s) * k, shut = std::min(1.f, m + .2f);
             held = std::max(held, brow);
             if (a.style == 0) {          // a wince: everything drawn together, the teeth just seen
                 both(WantWorry, .42f * m * brow, side); one(WantI, .20f * m * mouth); both(WantCornerDown, .16f * m * mouth, side); one(WantSmile, .24f * m * lid);
-                actBlink_ = std::max(actBlink_, pulse(t, .05f, .12f + .26f * s, .3f) * shut); low = std::max(low, .16f * m * lid);
+                actBlink_ = std::max(actBlink_, pulse(t, .05f, .12f + .26f * s + linger, .3f + .24f * down) * shut); low = std::max(low, .16f * m * lid);
             } else if (a.style == 1) {   // teeth: braced against it
                 both(WantAngry, .28f * m * brow, side); both(WantWorry, .16f * m * brow, -side); one(WantTeeth, .22f * m * mouth); both(WantCornerDown, .15f * m * mouth, side); one(WantSmile, .20f * m * lid);
-                actBlink_ = std::max(actBlink_, .85f * pulse(t, .05f, .08f + .12f * s, .26f) * shut); low = std::max(low, .24f * m * lid);
+                actBlink_ = std::max(actBlink_, .85f * pulse(t, .05f, .08f + .12f * s + .8f * linger, .26f + .22f * down) * shut); low = std::max(low, .24f * m * lid);
             } else if (a.style == 2) {   // a gasp: the eyes open before the lips round
                 both(WantWorry, .22f * m * brow, side); both(WantUp, .24f * m * brow, side); one(WantO, .26f * m * mouth); both(WantCornerDown, .07f * m * mouth, side);
                 actBlink_ = std::max(actBlink_, pulse(t, .045f, .02f, .11f)); wide = std::max(wide, .15f * m * (t < .15f ? 0.f : smooth((t - .15f) / .1f)) * (1 - smooth((t - from * .7f) / out))); pupil = std::max(pupil, .3f * m * brow);
             } else {                     // a cry
                 const float open = mouth * (1 - .55f * smooth((t - from * .55f) / (from * .5f + .05f)));
                 both(WantWorry, .42f * m * brow, side); one(WantA, .42f * m * open); both(WantCornerDown, .10f * m * mouth, side); one(WantSmile, .22f * m * lid);
-                actBlink_ = std::max(actBlink_, pulse(t, .05f, .1f + .22f * s, .42f) * shut); low = std::max(low, .26f * m * lid);
+                actBlink_ = std::max(actBlink_, pulse(t, .05f, .1f + .22f * s + linger, .42f + .22f * down) * shut); low = std::max(low, .26f * m * lid);
             }
             break;
         }
@@ -1502,6 +1673,14 @@ void InstanceLife::eyes(float dt) {
     if (std::fabs(wy) > 100) wy = std::copysign(a.yaw, wy);
     // As far as they go and a little: placeEye is soft at its limits.
     wy = std::clamp(wy, -1.5f * a.yaw, 1.5f * a.yaw); wp = std::clamp(wp, -1.5f * a.raise, 1.3f * a.lower);
+    if (hurt_ > 0 && awake > 0) {
+        // A glance at someone who comes close wins over the downward drift. The eyes lead a
+        // squeeze by a fraction of a breath, then find their previous fixation again.
+        const float guard = away_ ? 1.f : .22f;
+        const float cast = hurt_ * guard * (.18f + .36f * wince_);
+        wy *= 1 - .50f * cast;
+        wp = mix(wp, .75f * a.lower, cast);
+    }
     if (awake < 1) { wy *= awake; wp = mix(body_ == Body::Dead ? 0.f : body_ == Body::Out ? -a.raise * 1.4f : -a.raise * .5f, wp, awake); in *= awake; }
     // Whoever goes looks at nothing any more: the eyes drift. A blow rolls those of one who is not there.
     const float there = awake * (1 - smooth((mood_[Fading] - .62f) / .2f));
@@ -1608,8 +1787,12 @@ void InstanceLife::lips(Wants& f, float dt) {
         }
     }
     // The mouth is the sound's while there is one; what she feels keeps a third of it.
-    const float keep = mix(1.f, .35f, unit(mouthOpen_ * 3) * on);
-    for (auto* s : {&f.l, &f.r}) for (size_t k = WantA; k < WantCount; ++k) (*s)[k] = (*s)[k] * (voice_ == Voice::Lips ? mix(1.f, .35f, on) : keep) + v[k] * on;
+    const float keep = mix(1.f, voice_ == Voice::Breath ? .88f : .35f, unit(mouthOpen_ * 3) * on);
+    for (auto* side : {&f.l, &f.r}) for (size_t key = WantA; key < WantCount; ++key) {
+        // Quiet breathing must not erase the held expression. Explicit spoken shapes still take priority.
+        const float weight = voice_ == Voice::Lips ? mix(1.f, key >= WantAche ? 0.f : .35f, on) : keep;
+        (*side)[key] = (*side)[key] * weight + v[key] * on;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1622,7 +1805,7 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     // when that has been still for a while.
     static constexpr std::array<Key, 6> lidKeys{KeyBlink, KeyBlinkL, KeyBlinkR, KeySmile, KeySmileL, KeySmileR};
     static constexpr std::array<Key, 13> browKeys{KeyWorry, KeyWorryL, KeyWorryR, KeyAngry, KeyAngryL, KeyAngryR, KeyUp, KeyUpL, KeyUpR, KeyDown, KeyDownL, KeyDownR, KeyGlad};
-    static constexpr std::array<Key, 15> mouthKeys{KeyPuff, KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth, KeyCornerUp, KeyCornerUpL, KeyCornerUpR, KeyCornerDown, KeyCornerDownL, KeyCornerDownR};
+    static constexpr std::array<Key, 17> mouthKeys{KeyAche, KeyAcheOpen, KeyPuff, KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth, KeyCornerUp, KeyCornerUpL, KeyCornerUpR, KeyCornerDown, KeyCornerDownL, KeyCornerDownR};
     auto region = [&](size_t r, const auto& keys) {
         float v = 0; for (Key k : keys) v = std::max(v, std::fabs(given(k)));
         busy_[r] = v > .02f ? 1.5f : std::max(0.f, busy_[r] - dt); taken_[r] = fresh_ ? (busy_[r] > 0 ? 1.f : 0.f) : approach(taken_[r], busy_[r] > 0 ? 1.f : 0.f, busy_[r] > 0 ? 14.f : 5.f, dt);
@@ -1651,14 +1834,17 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     sided(WantCornerUp, KeyCornerUp, KeyCornerUpL, KeyCornerUpR, lips); sided(WantCornerDown, KeyCornerDown, KeyCornerDownL, KeyCornerDownR, lips);
     // Vowels, teeth and corners often move the very same vertices. Respect a single mouth's range, also on small
     // mouths whose authored corner key is a whole frown. Keep manual weights outside the automatic budget.
+    one(WantAche, KeyAche, lips); one(WantAcheOpen, KeyAcheOpen, lips);
+    static constexpr Key opening[]{KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth, KeyAche, KeyAcheOpen};
     float open = 0;
-    for (Key k : {KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth}) if (a.has(k)) open += w[k];
+    for (Key k : opening) if (a.has(k)) open += w[k];
     const float alert = smooth(mood_[Awake]), limit = mix(.66f, 1.f, alert);
-    if (open > limit) for (Key k : {KeyA, KeyI, KeyU, KeyE, KeyO, KeyN, KeyPress, KeyTeeth}) w[k] *= limit / open;
+    if (open > limit) for (Key k : opening) w[k] *= limit / open;
     const float corner = mix(.19f, .73f, alert) * (1 - .56f * unit(open));
     for (const auto& pair : {std::pair{KeyCornerUp, KeyCornerDown}, std::pair{KeyCornerUpL, KeyCornerDownL}, std::pair{KeyCornerUpR, KeyCornerDownR}}) {
         const float net = w[pair.first] - w[pair.second];
-        w[pair.first] = std::clamp(net, 0.f, corner); w[pair.second] = std::clamp(-net, 0.f, corner);
+        const float left = pair.first == KeyCornerUp ? corner : std::max(0.f, corner - w[KeyCornerUp] - w[KeyCornerDown]);
+        w[pair.first] = std::clamp(net, 0.f, left); w[pair.second] = std::clamp(-net, 0.f, left);
     }
     w[KeyPupil] = std::max(0.f, worn_.l[WantPupil]) * lids;
     // The light goes out of the eyes; a look of a material at once, since every step of one would be another material.
@@ -1703,20 +1889,29 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     // A weight is written when what it moves has gone about a third of a pixel: near by that is every frame of a blink and few
     // others, far off only what is held.
     bool changed = false, lidsMove = false;
-    for (int pass = 0; pass < 2; ++pass) for (size_t i = 0; i < KeyCount; ++i) {
+    float previousOpen = 0;
+    for (Key k : opening) previousOpen += shown_[k];
+    bool mouthMoves = previousOpen > limit + .00001f;
+    for (size_t i = 0; i < KeyCount; ++i) {
         const auto k = Key(i);
-        const bool lidKey = k <= KeySmileR;
-        if (!a.has(k) || (pass == 0 && !lidKey)) continue;
-        float to = lidKey ? std::clamp(w[i], -.2f, 1.f) : unit(w[i]);
-        if (std::fabs(to) < .004f) to = 0; else if (to > .996f) to = 1;
+        if (!a.has(k)) continue;
+        const bool lidKey = k <= KeySmileR, mouthKey = (k >= KeyA && k <= KeyPuff) || k == KeyAche || k == KeyAcheOpen;
+        float& to = w[i];
+        to = lidKey ? std::clamp(to, -.2f, 1.f) : unit(to);
+        if (std::fabs(to) < .004f) to = 0; else if (!mouthKey && to > .996f) to = 1;
         const float d = std::fabs(to - shown_[i]);
         if (d == 0) continue;
         const float least = std::min(.34f, std::max(lidKey ? .008f : a.material[i] ? .06f : .01f, .33f / (std::max(a.travel[i], .1f) * irisPixels_)));
-        const bool moves = d >= least || to == 0 || to == 1;
-        // The lids share one budget, so they are written together: one that lags behind the other would shut past shut.
-        if (pass == 0) { lidsMove = lidsMove || moves; continue; }
-        if (lidKey ? lidsMove : moves) { shown_[i] = to; changed = true; }
+        if (d < least && to != 0 && to != 1) continue;
+        if (lidKey) lidsMove = true;
+        else if (mouthKey) mouthMoves = true;
+        else { shown_[i] = to; changed = true; }
     }
+    // Write each constrained region as a unit. Otherwise a released vowel can remain for
+    // several frames alongside its replacement, especially at a distance or on a held pose.
+    if (lidsMove) for (Key k : lidKeys) if (a.has(k)) shown_[k] = w[k];
+    if (mouthMoves) for (Key k : mouthKeys) if (a.has(k)) shown_[k] = w[k];
+    changed = changed || lidsMove || mouthMoves;
     if (changed) faceVersion_ = nextFace();
     return changed;
 }
@@ -1859,7 +2054,13 @@ void InstanceLife::hands(float dt, bool others) {
 
 void InstanceLife::ease(float dt) {
     const auto& set = shared().settings;
-    for (size_t i = 0; i < MoodCount; ++i) mood_[i] = fresh_ ? want_[i] : approach(mood_[i], want_[i], want_[i] > mood_[i] ? MoodPace[i].up : MoodPace[i].down, dt);
+    for (size_t i = 0; i < MoodCount; ++i) {
+        // Running normally leaves a long after-breath. A hurt body's own clock already includes that decay.
+        const bool down = i == Breath && (body_ == Body::Out || ((body_ == Body::Limp || body_ == Body::Driven) &&
+            (mood_[Pain] > .04f || mood_[Fading] > .02f)));
+        const float rate = want_[i] > mood_[i] ? MoodPace[i].up : down ? .72f : MoodPace[i].down;
+        mood_[i] = fresh_ ? want_[i] : approach(mood_[i], want_[i], rate, dt);
+    }
     for (size_t i = 0; i < share_.size(); ++i) {
         const float to = parts_ >> i & 1 ? 1.f : 0.f, step = shareRate_ * dt;
         share_[i] = fresh_ ? to : share_[i] + std::clamp(to - share_[i], -step, step);
@@ -1919,8 +2120,10 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     stepped_ = time_; clock_ += dt; if (clock_ > 7200) clock_ -= 7200;      // small enough for a float to count tremblings by
     if (body_ == Body::Dead) { want_[Awake] = 0; if (!dying_) { dying_ = true; dead_ = 9; dies(); } }
     if (dying_) dead_ += dt;
-    if (fresh_) { blinkIn_ = chance(.4f, 4.f); sighIn_ = chance(25.f, 160.f); swallowIn_ = chance(8.f, 90.f); turnIn_ = 0; if (!strokeCount_) { volume_ = dying_ ? -.05f : chance(0.f, .4f); nextBreath(); } }   // (what happened to her before she was seen has drawn its own)
+    // The new body may already be hurt. Its first breath needs the inherited mood, even if
+    // it missed the impact event during the handoff from the NPC.
     ease(dt);
+    if (fresh_) { blinkIn_ = chance(.4f, 4.f); sighIn_ = chance(25.f, 160.f); swallowIn_ = chance(8.f, 90.f); turnIn_ = 0; if (!strokeCount_) { volume_ = dying_ ? -.05f : chance(0.f, .4f); nextBreath(); } }   // (what happened to her before she was seen has drawn its own)
     if (rests && !holds) { turnBefore_ = turn_; turnedBefore_ = turned_; shiftBefore_ = shift_; liftBefore_ = lift_; anyBefore_ = anyTurn_; plantBefore_ = plant_; }
     if (!holds) {
         std::fill(turn_.begin(), turn_.end(), btQuaternion::getIdentity()); std::fill(turned_.begin(), turned_.end(), uint8_t(0));
@@ -1945,7 +2148,7 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     const btMatrix3x3 body = frame();
     breathe(dt); slacken(dt);
     Wants f;
-    feel(f, dt); acting(f, dt); subtle(f, dt);
+    feel(f, dt); hurtFace(f, dt); acting(f, dt); subtle(f, dt);
     for (auto* s : {&f.l, &f.r}) for (auto& v : *s) v *= share_[0];
     if (close && !holds) {
         bends(dt, body);
@@ -1979,7 +2182,7 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     if (!resting() || air <= 0 || gap > .16f || (sinceShown_ >= every && gap > std::clamp(.46f / pixels, .006f, .058f))) { swellShown_ = to; sinceShown_ = 0; grain_ = resting() && body_ != Body::Living ? std::clamp(.35f / pixels, .003f, .04f) : 0.f; }
     const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_)), dt) || !(swellShown_ == before);
     fresh_ = false;
-    bool idle = !changed && track_.empty() && !bent_ && !stirs(); for (const auto& one : acts_) idle = idle && one.kind == Event::Count; for (const auto& r : reach_) idle = idle && r.bone < 0;
+    bool idle = !changed && track_.empty() && !bent_ && !stirs() && release_.age < 0; for (const auto& one : acts_) idle = idle && one.kind == Event::Count; for (const auto& r : reach_) idle = idle && r.bone < 0;
     if (!idle) settled_ = 0;
     quiet_ = idle && (presence_ <= 0 || (settled_ > 3 && (body_ == Body::Dead ? dead_ > 14 : parts_ == 0 && std::all_of(share_.begin(), share_.end(), [](float v) { return v <= 0; }))));
     cost_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
@@ -1992,7 +2195,7 @@ Json InstanceLife::info() const {
     for (const auto& a : acts_) if (a.kind != Event::Count) acts.push_back({{"kind", std::string(EventNames[size_t(a.kind)])}, {"age", a.age}, {"strength", a.strength}, {"style", a.style}});
     const float lids = std::max(0.f, shown_[KeyBlink] + std::max(shown_[KeyBlinkL], shown_[KeyBlinkR])) + shown_[KeySmile] * anatomy_->closes[KeySmile];
     return {{"moods", moods}, {"face", face}, {"acts", acts}, {"yaw", headYaw_.at}, {"pitch", headPitch_.at}, {"roll", headRoll_.at}, {"eyeYaw", eyeYaw_}, {"eyePitch", eyePitch_}, {"lids", lids}, {"mouth", mouthOpen_},
-        {"breath", volume_}, {"rate", breathRate_}, {"exertion", exertion_}, {"swell", ribs_ * presence_ * share_[5] * shared().settings.breath}, {"chest", swellShown_.ribs * anatomy_->height / 65}, {"belly", swellShown_.belly * anatomy_->height / 65}, {"shoulder", breathUnits()}, {"quiet", quiet_}, {"jaw", jaw_}, {"gape", gape_}, {"settling", release_.tail}, {"kind", std::string(nameOf(body_))}, {"parts", parts_}, {"target", int(look_.kind)}, {"away", away_}, {"presence", presence_},
+        {"breath", volume_}, {"rate", breathRate_}, {"depth", breathDepth_}, {"hurt", hurt_}, {"wince", wince_}, {"exertion", exertion_}, {"swell", ribs_ * presence_ * share_[5] * shared().settings.breath}, {"chest", swellShown_.ribs * anatomy_->height / 65}, {"belly", swellShown_.belly * anatomy_->height / 65}, {"shoulder", breathUnits()}, {"quiet", quiet_}, {"jaw", jaw_}, {"gape", gape_}, {"settling", release_.tail}, {"kind", std::string(nameOf(body_))}, {"parts", parts_}, {"target", int(look_.kind)}, {"away", away_}, {"presence", presence_},
         {"still", still_}, {"distance", distance_}, {"pixels", headPixels_}, {"ms", cost_}, {"error", error_},
         {"hands", {{"left", {{"share", handShare_[0]}, {"posed", handPosed_[0]}, {"off", fingersOff_[0]}, {"reach", reach_[0].share}}}, {"right", {{"share", handShare_[1]}, {"posed", handPosed_[1]}, {"off", fingersOff_[1]}, {"reach", reach_[1].share}}}}}};
 }

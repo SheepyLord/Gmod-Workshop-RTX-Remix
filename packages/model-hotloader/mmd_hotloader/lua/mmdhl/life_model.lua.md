@@ -33,6 +33,19 @@ server keeps the minds, a client only those of corpses no server knows. [life.lu
 - **A smile** belongs to a look (`K.LookAt`): it comes when the looks meet, not each time, and with the look away her face is plain
   again.
 - **A blow and its pain** are two things: `blow` (how hard the body is struck) and the strength of the hit (how much it hurts).
+- **An injury stays visible through a change of body.** A hit or hard landing records its time and peak on the mind.
+  `K.Moods` holds the expression for roughly two to three seconds at the default setting, then eases it into the
+  underlying ache. The lasting setting scales the timing. Healing reduces the hold. `f.ragdoll` includes active
+  bodies, `f.resting` identifies one the controller has let lie, and `f.lying` covers a resting physics body.
+  These facts change how an injury looks. Handling a prop or laying a healthy character down cannot create one.
+- **After a fatal hit**, `K.Moods` reads the existing plan from [life_last.lua](life_last.lua.md). Pain and fast,
+  deep breaths lead, then worry and fatigue come forward. The mix varies with temper, the injury and the clock.
+  A reach (`workAt`, `work`) or looking at the injury tightens the face. Looking up at a visitor softens it.
+  Neither changes the remaining time. The final hand release eases these signals away with awareness, as does
+  a temporary faint on its own clock. The passive body sends no voluntary expression or breath. A blow still
+  drives the physical response in the natives, including after the last spontaneous movement.
+- **Delayed pulses** marked `autoPulse` expire in `K.Due` after half a second. A fresh hit takes priority for
+  1.05 seconds. Both rules apply only to automatic pulses. An explicit hit, wake or hand release keeps its place.
 - **Her voice:** `K.MaySpeak`, `K.Spoke`, `K.Ongoing`: one sound at a time, a stronger one cuts a weaker one off. A small
   sound nobody asked for (an act with `own`: she hums, sighs, yawns) comes once in 40 to 90 seconds at most; the answer to a
   greeting gets rarer when the same is done again and again.
@@ -45,9 +58,11 @@ server keeps the minds, a client only those of corpses no server knows. [life.lu
 - **The lungs** of such a one (`K.Lungs`, `K.Pressed`): a blow in the trunk, a foot or a fall pushes a share of what is there out; the ribs draw some in again
   within seconds; the dead have less, after three minutes little.
 - **On the wire:** `K.Pack`/`K.Unpack` (all feelings in two whole numbers of at most 31 bits, with a dead band so that nothing flickers
-  over the net), `K.PackLook`, `K.PackWho` and their opposites.
+  over the net), `K.PackLook`, `K.PackWho` and their opposites. The existing breath field carries the effort of
+  breathing while fading. Sampling the face consumes no random numbers and schedules no new events.
 
 Every pause and choice is drawn from the character's own dice (`K.Rand`), so nothing loops and a test can repeat an evening. Every list
 is bounded: 28 acts, 32 remembered people, 4 recent small acts.
 
 A temporary faint records who helped. A normal wake after that interaction can direct a short look toward the helper.
+An explicit revival releases the old speech reservation so the last exhale cannot suppress the first new breath.

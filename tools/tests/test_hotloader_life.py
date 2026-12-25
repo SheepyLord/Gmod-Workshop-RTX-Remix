@@ -46,6 +46,9 @@ class HotloaderLifeTests(unittest.TestCase):
     def test_what_goes_over_the_net_fits_and_comes_back(self):
         self.run_harness('wire')
 
+    def test_downed_moods_and_breath_reach_the_client_and_give_way_smoothly(self):
+        self.run_harness('hurt_face')
+
     def test_muscles_pull_joints_and_push_nobody_about(self):
         self.run_harness('body')
 
@@ -68,6 +71,9 @@ class HotloaderLifeTests(unittest.TestCase):
 
     def test_faints_release_the_current_pose_and_pulses_settle(self):
         self.run_harness('faint')
+
+    def test_automatic_pulses_decay_and_skip_held_or_frozen_bodies(self):
+        self.run_harness('cadence')
 
     def test_four_stages_and_what_strikes_those_who_do_not_feel_it(self):
         self.run_harness('stages')
@@ -99,6 +105,8 @@ class HotloaderLifeTests(unittest.TestCase):
 
     def test_a_breath_is_heard_close_by_and_for_a_moment_after_an_effort(self):
         self.run_harness('breath')
+        self.run_harness('hurt_breath')
+        self.run_harness('cut_voice')
 
     def test_the_client_tells_the_natives_only_what_changed(self):
         self.run_harness('client')

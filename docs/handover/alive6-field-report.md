@@ -4,9 +4,9 @@
 
 The player asked for expressions that a spectator can read well after an impact, a character on
 the ground who shows pain and fatigue, and a gradual change from conscious movement to quieter
-involuntary motion. They approved deployment to their game and GitHub only. **The shared Workshop
-hold stays in place.** The [previous release](alive5-field-report.md#publication-status) remains
-on the Workshop. No separate add-on, release tag or package workflow is involved.
+involuntary motion. They asked to try the package in their game before distribution. After the
+field trial they approved the [Workshop update](#publication-status) from
+[Alive 5](alive5-field-report.md#publication-status) to Alive 6.
 
 ## What changes for the player
 
@@ -106,9 +106,21 @@ The local selection takes precedence over the Workshop. With the game closed, `G
 `out/alive/Alive-6` restores the previous selection and `Workshop only.cmd` returns control to
 subscriptions.
 
+## Publication status
+
+The player released the hold on 25 December 2026. Steam accepted the tested archive for
+[Workshop item 3829070317](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
+at 20:21:43 UTC. The public manifest is 8818786275431657233. The [change note](https://steamcommunity.com/sharedfiles/filedetails/changelog/3829070317)
+contains all three entries in order. The title, description, preview and visibility stayed the same.
+
+The existing subscription downloaded the 3,779,576,607-byte archive. Its SHA-256 matched the
+[field build](#candidate). The archive, change note and Steam receipt are in
+`out/workshop/ready/Alive-6` in the main checkout. The local selection is unchanged. The separate
+EEER item and the loader are unchanged too.
+
 ## Next step
 
 The player can compare the two builds in `out/alive/Alive-6/Character study.html`. It uses in-game
 screenshots and matched offline frames. A fall can put the face under hair or a hand. The player can
 also hold a limb still or freeze a pose. Leave the local package in place until the player chooses to
-switch builds. Await explicit permission before any Workshop upload.
+switch builds.

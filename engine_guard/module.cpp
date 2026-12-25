@@ -56,6 +56,7 @@
 #include "load_overlay.h"
 #include "matrix_guard.h"
 #include "poster.h"
+#include "packed_reader.h"
 #include "queue_check.h"
 #include "render_recipes.h"
 #include "reshade_settings.h"
@@ -82,6 +83,74 @@ GarrysMod::Lua::ILuaShared* find_lua_shared() {
   const auto factory = library ? reinterpret_cast<Factory>(GetProcAddress(library, "CreateInterface")) : nullptr;
   return factory ? static_cast<GarrysMod::Lua::ILuaShared*>(factory(GMOD_LUASHARED_INTERFACE, nullptr)) : nullptr;
 }
+
+namespace packed = nl::engine_guard::packed_reader;
+packed::Reader packet_reader() noexcept {
+  static const auto reader = []() -> packed::Reader {
+    try {
+      return packed::find(std::filesystem::path(nl::engine_guard::garrysmod_folder()).parent_path());
+    } catch (...) {
+      return nullptr;
+    }
+  }();
+  return reader;
+}
+
+// Packed .dat only. Lua never supplies a path, archive index, OS handle or output pointer.
+LUA_FUNCTION_STATIC(ReadPackedV1) {
+  using namespace GarrysMod::Lua;
+  if (LUA->Top() != 4 || !LUA->IsType(1, Type::String) || !LUA->IsType(2, Type::Number) ||
+      !LUA->IsType(3, Type::Number) || !LUA->IsType(4, Type::Number)) {
+    LUA->PushNil();
+    return 1;
+  }
+  unsigned length = 0;
+  const char* name = LUA->GetString(1, &length);
+  const double count = LUA->GetNumber(4);
+  packed::Chunk bytes{};
+  const auto got = name ? packed::read(packet_reader(), {name, length}, LUA->GetNumber(2), LUA->GetNumber(3), count, bytes) : 0;
+  // No stream, native lock or heap object remains live across the Lua push.
+  if (!got) LUA->PushNil();
+  else if (count == 0) LUA->PushBool(true);
+  else LUA->PushString(bytes.data(), got);
+  return 1;
+}
+
+#if !NL_ENGINE_GUARD_MENU
+packed::DdsReader dds_reader() noexcept {
+  static const auto reader = []() -> packed::DdsReader {
+    try {
+      return packed::find_dds(std::filesystem::path(nl::engine_guard::garrysmod_folder()).parent_path());
+    } catch (...) {
+      return nullptr;
+    }
+  }();
+  return reader;
+}
+
+// ReadDdsV1(path, 0, 0) -> size, sha256. A nonzero count returns a single binary chunk.
+LUA_FUNCTION_STATIC(ReadDdsV1) {
+  using namespace GarrysMod::Lua;
+  if (LUA->Top() != 3 || !LUA->IsType(1, Type::String) || !LUA->IsType(2, Type::Number) ||
+      !LUA->IsType(3, Type::Number)) {
+    LUA->PushNil();
+    return 1;
+  }
+  unsigned length = 0;
+  const char* name = LUA->GetString(1, &length);
+  const double count = LUA->GetNumber(3);
+  packed::Chunk bytes{};
+  packed::DdsInfo info;
+  const auto got = name ? packed::read_dds(dds_reader(), {name, length}, LUA->GetNumber(2), count, bytes, info) : 0;
+  if (!got) LUA->PushNil();
+  else if (count == 0) {
+    LUA->PushNumber(static_cast<double>(info.size));
+    LUA->PushString(info.digest.data(), 64);
+    return 2;
+  } else LUA->PushString(bytes.data(), got);
+  return 1;
+}
+#endif
 
 // The matrix stack guard's Lua states (ADR 0292): the client's and the menu's as lua_shared has them now. Main thread.
 std::size_t lua_states(void* states[], std::size_t room) {
@@ -516,6 +585,10 @@ GMOD_MODULE_OPEN() {
     LUA->SetField(-2, "reshade_prepared");
 #endif
   } else {
+    if (packet_reader()) {
+      LUA->PushCFunction(ReadPackedV1);
+      LUA->SetField(-2, "ReadPackedV1");
+    }
     LUA->PushCFunction(StartupDone);
     LUA->SetField(-2, "StartupDone");
     LUA->PushCFunction(SetMessage);
@@ -523,6 +596,10 @@ GMOD_MODULE_OPEN() {
     LUA->PushCFunction(RunQueuedRenderCalls);
     LUA->SetField(-2, "RunQueuedRenderCalls");
 #if !NL_ENGINE_GUARD_MENU
+    if (dds_reader()) {
+      LUA->PushCFunction(ReadDdsV1);
+      LUA->SetField(-2, "ReadDdsV1");
+    }
     // The client realm (ADR 0226): GMod's poster command, when this start's runtime renders posters.
     poster = nl::engine_guard::poster::take_command();
     LUA->PushString(poster.reason.c_str());

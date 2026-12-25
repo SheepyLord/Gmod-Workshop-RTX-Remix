@@ -1,6 +1,7 @@
 #pragma once
 #include "nl/cmdline.h"
 #include "nl/journal.h"
+#include "nl/enhancements.h"
 #include "nl/session.h"
 #include "nl/status.h"
 #include <windows.h>
@@ -22,9 +23,10 @@ class RuntimeActivation {
   bool apply(const std::filesystem::path& root, const journal::Generation& generation, status::Activation& report,
              status::Session& session,
              const config::Config& config = {},
-             const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects = {});
+             const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects = {},
+             std::shared_ptr<const enhancements::Registry> mounts = {});
   bool rollback() noexcept;
-  void commit() noexcept;
+  void commit(status::Activation& report) noexcept;
   bool touched() const noexcept { return touched_; }
   bool committed() const noexcept { return committed_; }
   double elapsed_ms() const noexcept;
@@ -35,6 +37,8 @@ class RuntimeActivation {
     std::optional<std::wstring> previous;
     bool attempted = false;
   };
+  // Prepare this reference before committing. A running process owns it until exit.
+  std::unique_ptr<std::shared_ptr<const enhancements::Registry>> mounts_;
   std::vector<Environment> environment_;
   cmdline::SwapResult command_line_;
   std::array<HANDLE, 3> vram_pins_{};

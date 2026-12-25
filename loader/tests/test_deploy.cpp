@@ -4,6 +4,7 @@
 #include "nl/core.h"
 #include "nl/deploy.h"
 #include "nl/discovery.h"
+#include "nl/enhancements.h"
 #include "nl/fs.h"
 #include "nl/journal.h"
 #include "nl/json.h"
@@ -2201,6 +2202,225 @@ class TightDisk final : public FastDisk {
 };
 }  // namespace
 
+
+// A Workshop subscription in an isolated library. The carrier is an allowlisted local archive,
+// while the enhancement is discovered solely through Steam's shared subscription record.
+namespace {
+struct EnhancementGame : Game {
+  explicit EnhancementGame(const char* name) : Game(name) {
+    root = dir / "steamapps/common/g";
+    write_file(root / "bin/win64/gmod.exe", "");
+    sfs::create_directories(root / "garrysmod/cfg");
+    write_file(root / "native-loader/config.json",
+               R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"]},"workshop":{"account":"off"}})");
+    record(true);
+  }
+  sfs::path archive() const { return dir / "steamapps/workshop/content/4000/738/enhancement.gma"; }
+  void record(bool subscribed) const {
+    write_file(dir / "steamapps/workshop/appworkshop_4000.acf",
+               std::string(R"("AppWorkshop" { "WorkshopItemsInstalled" { "738" { "size" "1" } } "WorkshopItemDetails" { "738" { "subscribedby" ")") +
+               (subscribed ? "12345678" : "0") + "\" } } }");
+  }
+  void carrier(bool direct, const std::string& version = {}) const {
+    Pkg p = runtime(direct ? "1.1.1" : "1.1.0", direct ? "MZ-reader" : "MZ-older");
+    if (!version.empty()) p.version = version;
+    p.id = "gmod-rtx-remix";
+    p.kinds = R"(["remix-runtime","root-files"])";
+    if (direct) {
+      p.extra.pop_back();
+      p.extra += R"(,"env":{"RTX_NL_GMA_MOUNTS":"1"}})";
+    }
+    p.extra += R"(,"root_files":[{"path":"rtx-remix/mods/core"}])";
+    p.files["native/root/rtx-remix/mods/core/base.dds"] = "core";
+    add("carrier.gma", p);
+  }
+};
+}  // namespace
+
+TEST_CASE("deploy: enhancements mount data only, including on a full drive and an unchanged start") {
+  EnhancementGame g("g53_data");
+  g.carrier(true);
+  const std::string packet = "garrysmod/addons/pack/data_static/mmdhl/files/" + std::string(64, 'a') + ".dat";
+  const std::string big(1u << 20, 'X');
+  auto enhancement = mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "nested/a.dds", big},
+                                     {kMod + "textures-1.usdz", "archive"}, {kMod + "stage.usdz", "other"},
+                                     {"native/root/" + packet, "packet"},
+                                     {"native/root/garrysmod/addons/pack/lua/test.lua", "script"}});
+  enhancement.kinds = R"(["root-files","lua-addon"])";
+  enhancement.extra = R"(,"root_files":[{"path":"rtx-remix/mods/test_mod"},{"path":"garrysmod/addons/pack"}])";
+  write_gma(g.archive(), enhancement);
+  const auto archive_hash = nl::fs::hash_file(g.archive()).sha256;
+  const auto before = snapshot(g.root);
+  const auto dry = apply_at(g.root, &g_fast, true);
+  REQUIRE(dry.outcome == "planned" && dry.mounts);
+  CHECK(dry.mounts->count() == 3);
+  CHECK(!has_change(dry, "add", kModDir + "nested/a.dds"));
+  CHECK(has_change(dry, "add", kModDir + "mod.usda"));
+  CHECK(snapshot(g.root) == before);
+  TightDisk tight({(64ull << 20) + 4096, 1ull << 40});
+  {
+    const auto first = apply_at(g.root, &tight);
+    REQUIRE(first.outcome == "deployed" && first.mounts);
+    CHECK(first.mounts->count() == 3 && first.mounts->bytes() == big.size() + 13);
+    CHECK(first.mounts->archives() == 1 && first.mounts->textures().size() == 2);
+    std::uint64_t size = 0;
+    char stamp[65]{};
+    char chunk[17]{};
+    const auto& mounts = *first.mounts;
+    CHECK(mounts.read_dds("RTX-REMIX/MODS/TEST_MOD/NESTED/A.DDS", 0, nullptr, 0, &size, stamp) == 1);
+    CHECK(size == big.size() && std::string(stamp) == nl::sha256::of(big));
+    CHECK(mounts.read_dds(kModDir + "nested/a.dds", big.size() - 17, chunk, 17, nullptr, nullptr) == 17);
+    CHECK(std::string(chunk, 17) == std::string(17, 'X'));
+    CHECK(!mounts.read_dds(kModDir + "nested/a.dds", big.size() - 16, chunk, 17, nullptr, nullptr));
+    CHECK(!mounts.read_dds(kModDir + "nested/a.dds", UINT64_MAX, chunk, 1, nullptr, nullptr));
+    CHECK(!mounts.read_dds(kModDir + "textures-1.usdz", 0, nullptr, 0, nullptr, nullptr));
+    CHECK(!mounts.read_dds(kModDir + "nested/../nested/a.dds", 0, nullptr, 0, nullptr, nullptr));
+    CHECK(!mounts.read_dds("rtx-remix/mods/core/base.dds", 0, nullptr, 0, nullptr, nullptr));
+    CHECK(!mounts.read_dds("C:/other.dds", 0, nullptr, 0, nullptr, nullptr));
+    const std::string packed_name(64, 'a');
+    CHECK(mounts.read_packed(packed_name, 6, 0, nullptr, 0) == 1);
+    CHECK(mounts.read_packed(packed_name, 6, 2, chunk, 4) == 4);
+    CHECK(std::string(chunk, 4) == "cket");
+    CHECK(!mounts.read_packed(packed_name, 6, 3, chunk, 4));
+    CHECK(!mounts.read_packed(packed_name, 6, UINT64_MAX, chunk, 4));
+    CHECK(!mounts.read_packed(packed_name, 4, 1, chunk, 2));
+    CHECK(!mounts.read_packed(std::string(64, 'b'), 6, 0, nullptr, 0));
+    CHECK(!mounts.read_packed(packed_name, 6, 0, nullptr, 2));
+    CHECK(!mounts.read_packed(packed_name, 6, 0, chunk, 49153));
+    CHECK(first.unpacked_bytes < 4096 && !first.space_failure);
+    CHECK(mentions(first.notes, "directly from 1 Workshop"));
+    CHECK(!g.has(kModDir + "nested/a.dds") && !g.has(kModDir + "textures-1.usdz") && !g.has(packet));
+    CHECK(g.read(kModDir + "mod.usda") == "stage" && g.read(kModDir + "stage.usdz") == "other");
+    CHECK(g.read("garrysmod/addons/pack/lua/test.lua") == "script");
+    CHECK(g.read("rtx-remix/mods/core/base.dds") == "core");
+    CHECK(nl::deploy::status(g.root, true).drift.empty());
+    const auto again = apply_at(g.root, &tight);
+    REQUIRE(again.outcome == "unchanged" && again.mounts);
+    CHECK(again.mounts->count() == 3 && again.unpacked_bytes == 0 && again.operations == 0);
+    CHECK(again.generation == first.generation && again.changes.empty());
+    CHECK(again.mounts->cache_hits() == 1);
+    // A Steam rename must not redirect a live stream onto the replacement archive.
+    const auto renamed = g.archive().parent_path() / "previous.gma";
+    sfs::rename(g.archive(), renamed);
+    write_file(g.archive(), "Not the original bytes");
+    CHECK(mounts.read_packed(packed_name, 6, 0, chunk, 6) == 6);
+    CHECK(std::string(chunk, 6) == "packet");
+    CHECK(mounts.read_dds(kModDir + "nested/a.dds", 0, chunk, 17, nullptr, nullptr) == 17);
+    CHECK(std::string(chunk, 17) == std::string(17, 'X'));
+    sfs::remove(g.archive());
+    sfs::rename(renamed, g.archive());
+  }
+  g.record(false);
+  const auto gone = apply_at(g.root);
+  REQUIRE(gone.outcome == "deployed" && !gone.mounts);
+  CHECK(!g.has(kModDir + "mod.usda") && !g.has("garrysmod/addons/pack/lua/test.lua"));
+  CHECK(nl::fs::hash_file(g.archive()).sha256 == archive_hash);
+}
+
+TEST_CASE("deploy: enhancement migration frees the duplicate and rollback restores the older runtime's loose bytes") {
+  EnhancementGame g("g53_roll");
+  g.carrier(false);
+  const std::string path = kModDir + "a.dds";
+  const std::string data(65536, 'A');
+  const auto pkg = mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "a.dds", data}});
+  write_gma(g.archive(), pkg);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  CHECK(g.read(path) == data);
+  g.carrier(true);
+  {
+    const auto up = apply_at(g.root);
+    REQUIRE(up.outcome == "deployed" && up.mounts);
+    CHECK(up.mounts->count() == 1 && !g.has(path));
+    // A migration checks the existing loose bytes once. On a volume with file
+    // identity the cleanup can use that same handle through the committed move.
+    if (!nl::fs::StableFile(g.archive()).identity().empty()) {
+      CHECK(up.verified_bytes >= data.size() && up.verified_bytes < 2 * data.size());
+    }
+    CHECK(!g.has("native-loader/backup/" + std::to_string(up.generation) + "/" + path));
+    const auto journal = g.journal();
+    REQUIRE(journal.previous && journal.current && journal.retired.empty());
+    for (const auto* generation : {&*journal.current, &*journal.previous}) {
+      CHECK(std::none_of(generation->files.begin(), generation->files.end(), [&](const auto& file) { return file.path == path; }));
+    }
+  }
+  const auto dry = nl::deploy::rollback(g.root, with(&g_fast, true));
+  REQUIRE(dry.outcome == "planned" && has_change(dry, "restore", path));
+  CHECK(!g.has(path));
+  TightDisk tight({(64ull << 20) + 16, 1ull << 40});
+  const auto full = nl::deploy::rollback(g.root, with(&tight));
+  REQUIRE(full.outcome == "failed" && full.space_failure);
+  CHECK(full.space_failure->staging == data.size());
+  CHECK(!g.has(path) && g.journal().current->number == 2);
+  auto wrong = mods("2.0.0", {{kMod + "mod.usda", "different"}, {kMod + "a.dds", "new"}});
+  write_gma(g.archive(), wrong);
+  CHECK(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "refused");
+  CHECK(!g.has(path) && g.journal().current->number == 2);
+  write_gma(g.archive(), pkg);
+  // Its manifest still matches even after the tail of the archive is lost.
+  sfs::resize_file(g.archive(), sfs::file_size(g.archive()) - 100);
+  CHECK(!nl::deploy::rollback(g.root, with(&g_fast)).ok());
+  CHECK(!g.has(path) && g.journal().current->number == 2);
+  REQUIRE(nl::deploy::recover(g.root, with(&g_fast)).ok());
+  write_gma(g.archive(), pkg);
+  const auto restored = nl::deploy::rollback(g.root, with(&g_fast));
+  REQUIRE(restored.outcome == "rolled-back");
+  CHECK(restored.unpacked_bytes == data.size() && g.read(path) == data);
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  CHECK(apply_at(g.root).outcome == "held");
+  sfs::resize_file(g.archive(), sfs::file_size(g.archive()) - 100);
+  CHECK(!nl::deploy::rollback(g.root, with(&g_fast)).ok());
+  CHECK(g.read(path) == data);
+  write_gma(g.archive(), pkg);
+  const auto forward = nl::deploy::rollback(g.root, with(&g_fast));
+  REQUIRE(forward.outcome == "rolled-back");
+  CHECK(!g.has(path) && !g.has("native-loader/backup/" + std::to_string(forward.generation) + "/" + path));
+  CHECK(g.journal().retired.empty());
+  REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+  CHECK(g.read(path) == data);
+}
+
+TEST_CASE("deploy: enhancement migration protects original, adopted and edited files") {
+  EnhancementGame g("g53_own");
+  g.carrier(false);
+  write_file(g.root / (kModDir + "original.dds"), "player");
+  write_file(g.root / (kModDir + "adopted.dds"), "adopted");
+  auto p = mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "original.dds", "pack"},
+                          {kMod + "adopted.dds", "adopted"}, {kMod + "edited.dds", "stock"},
+                          {kMod + "unchanged.dds", "owned"}, {kMod + "create.dds", "create"}});
+  p.extra = R"(,"root_files":[{"path":"rtx-remix/mods/test_mod/mod.usda"},{"path":"rtx-remix/mods/test_mod/original.dds"},{"path":"rtx-remix/mods/test_mod/adopted.dds"},{"path":"rtx-remix/mods/test_mod/edited.dds"},{"path":"rtx-remix/mods/test_mod/unchanged.dds"},{"path":"rtx-remix/mods/test_mod/create.dds","policy":"create-only"}])";
+  write_gma(g.archive(), p);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  write_file(g.root / (kModDir + "edited.dds"), "player edition");
+  g.carrier(true);
+  const auto up = apply_at(g.root);
+  REQUIRE(up.outcome == "deployed" && up.mounts);
+  CHECK(up.mounts->count() == 1 && !g.has(kModDir + "unchanged.dds"));
+  CHECK(g.read(kModDir + "adopted.dds") == "adopted");
+  CHECK(g.read(kModDir + "original.dds") == "pack");
+  CHECK(g.read(kModDir + "create.dds") == "create");
+  CHECK(g.read("native-loader/backup/edits/2/" + kModDir + "edited.dds") == "player edition");
+  CHECK(g.read("native-loader/backup/originals/" + kModDir + "original.dds") == "player");
+  const auto removed = nl::deploy::uninstall(g.root, with(&g_fast));
+  REQUIRE(removed.outcome == "removed");
+  CHECK(g.read(kModDir + "original.dds") == "player");
+  CHECK(g.read(kModDir + "adopted.dds") == "adopted");
+}
+
+TEST_CASE("deploy: enhancement hash failure replans without leaking a stale mount") {
+  EnhancementGame g("g53_sha");
+  g.carrier(true);
+  const auto p = mods("1.0.0", {{kMod + "a.dds", "test"}, {kMod + "mod.usda", "stage"}});
+  nl::test::FixtureArchive archive;
+  archive.files = {{"native/manifest.json", manifest_of(p)}, {kMod + "a.dds", "oops"}, {kMod + "mod.usda", "stage"}};
+  write_file(g.archive(), nl::test::build_gma(archive));  // good CRC, bad manifest hash
+  const auto bad = apply_at(g.root);
+  REQUIRE(bad.outcome == "deployed" && bad.packages.size() == 1);
+  CHECK(!bad.mounts && skipped_because(bad, "SHA-256"));
+  CHECK(!g.has(kModDir + "mod.usda") && !g.has(kModDir + "a.dds"));
+  write_gma(g.archive(), p);
+  CHECK(apply_at(g.root).mounts != nullptr);
+}
+
 TEST_CASE("deploy: a refused link is charged to the same space check, with the same figures and refusal") {
   Game g("deploy_link_space");
   Files one = kPayload;
@@ -3520,4 +3740,457 @@ TEST_CASE("deploy: a package whose archive moved keeps its deployment and its re
   const auto again = apply_at(g.root, &counting);
   CHECK(again.outcome == "unchanged");
   CHECK(counting.operations() == 0);
+}
+
+TEST_CASE("deploy: enhancement source failure during conversion keeps the working copy intact") {
+  EnhancementGame g("g53_bad");
+  g.carrier(false);
+  const auto pkg = mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "a.dds", "good"}});
+  write_gma(g.archive(), pkg);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  g.carrier(true);
+  nl::test::FixtureArchive damaged;
+  damaged.files = {{"native/manifest.json", manifest_of(pkg)}, {kMod + "mod.usda", "stage"}, {kMod + "a.dds", "bad!"}};
+  write_file(g.archive(), nl::test::build_gma(damaged));
+  const auto kept = nl::startup::prepare(g.root, GetCurrentProcessId());
+  CHECK(kept.deployment.outcome == "kept");
+  CHECK(!kept.deployment.mounts);
+  CHECK(g.read(kModDir + "a.dds") == "good");
+  CHECK(g.journal().current->number == 1);
+  CHECK(!g.has("native-loader/backup"));
+}
+
+TEST_CASE("deploy: enhancement conversion keeps different rollback bytes and a fallback carrier expands again") {
+  EnhancementGame g("g53_chg");
+  g.carrier(false);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "yesterday"}}));
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  g.carrier(true);
+  write_gma(g.archive(), mods("1.1.0", {{kMod + "a.dds", "today"}}));
+  {
+    const auto changed = apply_at(g.root);
+    REQUIRE(changed.mounts && changed.outcome == "deployed");
+    CHECK(!g.has(kModDir + "a.dds"));
+    CHECK(g.read("native-loader/backup/2/" + kModDir + "a.dds") == "yesterday");
+  }
+  REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+  CHECK(g.read(kModDir + "a.dds") == "yesterday");
+  g.carrier(false);
+  const auto expanded = apply_at(g.root);
+  CHECK(expanded.outcome == "deployed" && !expanded.mounts);
+  CHECK(g.read(kModDir + "a.dds") == "today");
+}
+
+TEST_CASE("deploy: enhancement selection is rebuilt if a late staging failure removes the capable runtime") {
+  EnhancementGame g("g53_plan");
+  g.carrier(true);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "trusted"}}));
+  // Damage the carrier's last payload character, leaving its manifest readable. The first
+  // pass can prepare a registry, but that registry must disappear along with this runtime.
+  const auto file = g.root / "garrysmod/addons/carrier.gma";
+  auto bytes = nl::fs::read_file(file, 1 << 20);
+  const auto offset = bytes.find("MZ-reader");
+  REQUIRE(offset != std::string::npos);
+  bytes[offset] = 'Z';
+  write_file(file, bytes);
+  const auto result = apply_at(g.root, &g_fast);
+  REQUIRE(result.outcome == "deployed" && result.packages.size() == 1);
+  CHECK(!result.mounts && result.unpacked_bytes >= 7);
+  CHECK(g.read(kModDir + "a.dds") == "trusted");
+}
+
+TEST_CASE("deploy faults: updates that keep or link files can retire a redundant enhancement atomically") {
+  EnhancementGame g("g53_fault");
+  g.carrier(false);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "textures/a.dds", "good"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  g.carrier(true);
+  // The archive stays outside the tree copied at each interruption. Warm its independent
+  // verification receipt once so the fault tests compare only the deployment transaction.
+  {
+    const auto config = nl::config::load(g.root);
+    const auto env = nl::discovery::environment_in_library(g.root);
+    const auto plan = nl::planner::make_plan(nl::planner::consider(nl::discovery::discover(config, env)),
+                                              config, *nl::manifest::parse_version(nl::version()));
+    const auto item = std::find_if(plan.decisions.begin(), plan.decisions.end(), [](const auto& d) {
+      return d.active && d.item.candidate.label == "738";
+    });
+    REQUIRE(item != plan.decisions.end());
+    nl::enhancements::Registry warm;
+    warm.add(*item, {kModDir + "textures/a.dds"}, g.root, false);
+  }
+  Workshop fixture(g);
+  fixture.content = g.archive().parent_path().parent_path();
+  fixture.acf = g.dir / "steamapps/workshop/appworkshop_4000.acf";
+  const Command convert = [&](const sfs::path& root, nl::fs::FileSystem* disk) {
+    return start_apply(root, fixture, {}, disk);
+  };
+  CHECK(interrupt_everywhere(g.dir / "interrupted", g.root, convert, 1) > 5);
+  CHECK(fail_everywhere(g.dir / "fail", g.root, convert) > 5);
+  CHECK(cut_everywhere(g.dir / "cut", g.root, convert) > 1);
+}
+
+TEST_CASE("deploy: enhancement rollback of ordinary Workshop add-ons needs no previous archive") {
+  for (const auto& kind : {std::string("lua"), std::string("explicit"), std::string("loose"), std::string("legacy"), std::string("wrapped")}) {
+    EnhancementGame g("g53_phys");
+    const bool listed = kind == "explicit" || kind == "wrapped";
+    if (listed) {
+      write_file(g.root / "native-loader/config.json",
+                 R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":["738"]},"workshop":{"account":"off"}})");
+    }
+    g.carrier(kind != "legacy");
+    const std::string path = kind == "lua" ? "garrysmod/addons/pack/lua/autorun/test.lua" :
+                             kModDir + (kind == "loose" ? "scene.usdz" : "a.dds");
+    const auto version = [&](const std::string& number, const std::string& data) {
+      auto p = mods(number, {{"native/root/" + path, data}});
+      if (kind == "lua") {
+        p.kinds = R"(["lua-addon"])";
+        p.extra = R"(,"root_files":[{"path":"garrysmod/addons/pack"}])";
+      }
+      if (kind == "wrapped" && number == "1.0.0") {
+        // A two-file GMAD (manifest_of(p), a.dds = "first"), Python lzma.FORMAT_ALONE
+        // with the declared 64-bit unpacked size, then GMod's 8-byte footer.
+        static constexpr char wrapped[] =
+            "\x5d\x00\x00\x80\x00\xab\x01\x00\x00\x00\x00\x00\x00\x00\x23\x93\x44\x25\xc8\xa5\xba\xe3"
+            "\xc0\x3b\x67\xf3\x71\x8e\x3e\x37\xb2\xdc\xec\x18\xce\x5e\x1a\xbf\x28\x98\x90\x3a\x30\xf9"
+            "\x52\xd5\x5d\x0d\x51\x74\x74\xc6\x5a\x12\xb7\x24\x86\xbc\x03\xf0\xa5\x04\xce\xe0\x42\xab"
+            "\xb3\x6c\xde\x58\x1b\x8d\x0c\x60\x58\x96\x30\xf0\x6a\x89\x11\xf7\xa9\xf2\x07\x96\xf8\x8d"
+            "\xa2\x1f\xf5\x7e\x48\x60\xfd\xb7\x81\x27\x88\x5a\xc5\x7d\x28\x5d\xfe\xed\x95\x70\xa2\x7c"
+            "\x3f\x83\xae\x44\x19\x1e\x0c\x9f\x7c\x8c\xa5\x10\xa3\xde\x8d\x21\xf9\x83\x68\x2c\xfb\x47"
+            "\x2d\x2b\x93\x63\x33\x9c\x52\x16\x0f\xd1\xeb\x2a\xa6\x06\xda\x2b\x4e\x8b\x25\x55\xf4\x5b"
+            "\x1c\xd9\x6f\xb5\x43\x89\x4b\x06\x30\x1a\x4b\x98\xec\x1b\xb6\x22\x2d\xd9\x28\xbd\x63\xc7"
+            "\x3b\xa3\x06\xe2\x92\x31\x02\xf9\xcd\x40\xd3\x51\x23\xfe\x25\x2e\x9b\xde\x72\x6b\x5c\x71"
+            "\x91\x96\xed\x6d\xc8\x3e\xc4\xa1\x80\x70\xe4\x3b\x64\x36\xb3\xfd\xa8\x9a\x63\xfe\x4d\x58"
+            "\x20\x25\xd6\xbd\xab\xa2\x23\x30\x0c\x90\xfc\x62\xfd\x42\x15\x43\x12\x39\x94\x89\xbb\x22"
+            "\x8a\xf5\xa8\xe2\x7a\x29\x46\xc4\x78\xf2\xc7\xb3\x18\x25\x93\x11\xd9\xe5\x80\x33\xb6\x21"
+            "\x0d\xf5\x8a\x97\x4f\x6a\xd3\x1e\xe3\x8e\x7d\xad\x9c\x71\xee\x28\xef\xd7\xac\x03\x4b\x79"
+            "\x21\x80\xb7\xdb\xcd\x03\xeb\xfe\xf8\x12\x19\xc8\xab\x01\x00\x00\xce\xca\xef\xbe";
+        write_file(g.archive(), std::string(wrapped, sizeof(wrapped) - 1));
+        CHECK(nl::package::load(nl::package::open_archive(g.archive())).manifest_sha256 == nl::sha256::of(manifest_of(p)));
+      } else {
+        write_gma(g.archive(), p);
+      }
+      const auto started = apply_at(g.root, &g_fast);
+      REQUIRE(started.outcome == "deployed" && !started.mounts);
+      CHECK(g.read(path) == data);
+    };
+    version("1.0.0", "first");
+    version("1.1.0", "second");
+    REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+    CHECK(g.read(path) == "first");
+    CHECK(nl::deploy::status(g.root, true).drift.empty());
+  }
+}
+
+TEST_CASE("deploy: enhancement storage conversion alone preserves the previous rollback generation") {
+  EnhancementGame g("g53_prev");
+  g.carrier(true);
+  const auto allow_explicit = [&](bool enabled) {
+    write_file(g.root / "native-loader/config.json",
+               std::string(R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":[)") +
+               (enabled ? "\"738\"" : "") + R"(]},"workshop":{"account":"off"}})");
+  };
+  allow_explicit(true);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "mod.usda", "old"}, {kMod + "a.dds", "old bytes"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  write_gma(g.archive(), mods("1.1.0", {{kMod + "mod.usda", "new"}, {kMod + "a.dds", "new bytes"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  const auto before = g.journal();
+  REQUIRE(before.previous && before.previous->number == 1);
+  allow_explicit(false);
+  {
+    const auto converted = apply_at(g.root, &g_fast);
+    REQUIRE(converted.outcome == "deployed" && converted.mounts);
+    CHECK(!g.has(kModDir + "a.dds"));
+    const auto after = g.journal();
+    REQUIRE(after.previous && after.previous->number == before.previous->number);
+    CHECK(after.previous_backup == before.previous_backup);
+    CHECK(g.read(after.previous_backup + "/" + kModDir + "a.dds") == "old bytes");
+  }
+  REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+  CHECK(g.read(kModDir + "a.dds") == "old bytes");
+  CHECK(g.read(kModDir + "mod.usda") == "old");
+}
+
+TEST_CASE("deploy: enhancement data with a same-size, same-time edit follows normal edit preservation") {
+  EnhancementGame g("g53_edit");
+  g.carrier(false);
+  const auto changed = kModDir + "changed.dds";
+  const auto same = kModDir + "same.dds";
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "changed.dds", "old"}, {kMod + "same.dds", "old"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  for (const auto& file : {changed, same}) {
+    const auto path = g.root / file;
+    const auto timestamp = sfs::last_write_time(path);
+    write_file(path, "mod");
+    sfs::last_write_time(path, timestamp);
+  }
+  g.carrier(true);
+  write_gma(g.archive(), mods("1.1.0", {{kMod + "changed.dds", "new"}, {kMod + "same.dds", "old"}}));
+  const auto up = apply_at(g.root, &g_fast);
+  REQUIRE(up.outcome == "deployed" && !up.mounts);
+  for (const auto& file : {changed, same}) {
+    CHECK(has_change(up, "put-back", file));
+    CHECK(g.read("native-loader/backup/edits/2/" + file) == "mod");
+  }
+  CHECK(g.read(changed) == "new" && g.read(same) == "old");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: enhancement migration prunes an already missing shared name without losing the previous target") {
+  EnhancementGame g("g53_miss");
+  const auto config = g.root / "native-loader/config.json";
+  const auto automatic = g.read("native-loader/config.json");
+  write_file(config, R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":["738"]},"workshop":{"account":"off"}})");
+  g.carrier(true);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "gone"}, {kMod + "b.dds", "also mounted"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  g.carrier(true, "1.1.2");
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  REQUIRE(g.journal().previous && g.journal().previous->number == 1);
+  sfs::remove(g.root / (kModDir + "a.dds"));
+  write_file(config, automatic);
+  const auto converted = apply_at(g.root, &g_fast);
+  REQUIRE(converted.outcome == "deployed" && converted.mounts && converted.mounts->count() == 2);
+  const auto state = g.journal();
+  REQUIRE(state.previous && state.previous->number == 1);
+  CHECK(std::none_of(state.previous->files.begin(), state.previous->files.end(),
+                     [](const auto& f) { return f.package == "test-mods"; }));
+  CHECK(!g.has(kModDir + "a.dds") && !g.has(kModDir + "b.dds"));
+  CHECK(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+}
+
+TEST_CASE("deploy: enhancement rollback refuses a missing archive even after both records are lost") {
+  for (bool legacy : {false, true}) {
+    EnhancementGame g("g53_lost");
+    const auto old = mods("1.0.0", {{kMod + "mod.usda", "old"}, {kMod + "a.dds", "archived"}});
+    const auto base = "native-loader/enhancements/" + nl::sha256::of(manifest_of(old));
+    g.carrier(!legacy);
+    write_gma(g.archive(), old);
+    REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+    g.carrier(true, "1.1.2");
+    if (!legacy) write_gma(g.archive(), mods("1.1.0", {{kMod + "mod.usda", "new"}, {kMod + "a.dds", "updated"}}));
+    const auto current = apply_at(g.root, &g_fast);
+    REQUIRE(current.outcome == "deployed" && current.mounts);
+    REQUIRE(sfs::remove(g.root / (base + ".manifest")));
+    sfs::remove(g.root / (base + ".verified"));
+    sfs::remove(g.archive());
+    CHECK(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "refused");
+    CHECK(g.journal().current->number == current.generation);
+    CHECK(g.read(kModDir + "mod.usda") == (legacy ? "old" : "new"));
+    write_gma(g.archive(), old);
+    REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+    CHECK(g.read(kModDir + "mod.usda") == "old");
+    CHECK(g.has(kModDir + "a.dds") == legacy);
+  }
+}
+
+TEST_CASE("deploy: enhancement interrupted metadata writes preserve foreign files and permit cache hits") {
+  EnhancementGame g("g53_temp");
+  g.carrier(true);
+  const auto pkg = mods("1.0.0", {{kMod + "a.dds", "data"}});
+  const auto base = "native-loader/enhancements/" + nl::sha256::of(manifest_of(pkg));
+  write_file(g.root / (base + ".manifest.tmp"), "partial");
+  write_file(g.root / (base + ".verified.tmp"), "unknown");
+  write_gma(g.archive(), pkg);
+  const auto installed = apply_at(g.root, &g_fast);
+  REQUIRE(installed.outcome == "deployed" && installed.mounts);
+  const auto warm = apply_at(g.root, &g_fast);
+  REQUIRE(warm.outcome == "unchanged" && warm.mounts);
+  if (nl::gma::FileSource(g.archive()).identity()) CHECK(warm.mounts->cache_hits() == 1);
+  CHECK(g.read(base + ".manifest") == manifest_of(pkg));
+  CHECK(g.read(base + ".manifest.tmp") == "partial");
+  CHECK(g.read(base + ".verified.tmp") == "unknown");
+}
+
+TEST_CASE("deploy: enhancement metadata is retired only when unreferenced and intact") {
+  for (const bool changed : {false, true}) {
+    EnhancementGame g("g53_record");
+    g.carrier(true);
+    const auto one = mods("1.0.0", {{kMod + "a.dds", "a"}});
+    const auto two = mods("1.1.0", {{kMod + "a.dds", "b"}});
+    const auto three = mods("1.2.0", {{kMod + "a.dds", "c"}});
+    const auto prefix = [](const Pkg& p) { return "native-loader/enhancements/" + nl::sha256::of(manifest_of(p)); };
+    const auto before = prefix(one);
+    const auto install = [&](const Pkg& p) {
+      write_gma(g.archive(), p);
+      REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+    };
+    install(one);
+    install(two);
+    REQUIRE(g.read(before + ".manifest") == manifest_of(one));
+    if (changed) {
+      write_file(g.root / (before + ".manifest"), "edited");
+      // Even an edit which still looks like a valid receipt must survive.
+      auto stamp = g.has(before + ".verified") ? g.read(before + ".verified") : std::string(64, 'a');
+      stamp[20] = stamp[20] == 'a' ? 'b' : 'a';
+      write_file(g.root / (before + ".verified"), stamp);
+    }
+    install(three);
+    CHECK(g.has(before + ".manifest") == changed);
+    CHECK(g.has(before + ".verified") == changed);
+    REQUIRE(g.has(prefix(two) + ".manifest"));
+    REQUIRE(g.has(prefix(three) + ".manifest"));
+    REQUIRE(nl::deploy::uninstall(g.root, with(&g_fast)).ok());
+    for (const auto* pkg : {&two, &three}) {
+      CHECK(!g.has(prefix(*pkg) + ".manifest"));
+      CHECK(!g.has(prefix(*pkg) + ".verified"));
+    }
+    CHECK(g.has(before + ".manifest") == changed);
+    CHECK(g.has(before + ".verified") == changed);
+  }
+}
+
+TEST_CASE("deploy: enhancement rollback ignores a stale receipt after complete physical redeployment") {
+  EnhancementGame g("g53_stale");
+  g.carrier(true);
+  const auto path = kModDir + "a.dds";
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "archived"}}));
+  REQUIRE(apply_at(g.root, &g_fast).mounts != nullptr);
+  write_file(g.root / "native-loader/config.json",
+             R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":["738"]},"workshop":{"account":"off"}})");
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  REQUIRE(g.read(path) == "archived");
+  write_gma(g.archive(), mods("1.1.0", {{kMod + "a.dds", "updated"}}));
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  REQUIRE(g.read(path) == "updated");
+  // The old archive no longer exists. Its remaining marker must not block physical rollback.
+  REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+  CHECK(g.read(path) == "archived");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: enhancement held after a rollback needs the subscription even if later allowlisted") {
+  EnhancementGame g("g53_held");
+  g.carrier(true);
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "texture"}}));
+  REQUIRE(apply_at(g.root, &g_fast).mounts != nullptr);
+  g.carrier(true, "1.1.2");
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  REQUIRE(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "rolled-back");
+  write_file(g.root / "native-loader/config.json",
+             R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":["738"]},"workshop":{"account":"off"}})");
+  const auto held = nl::startup::prepare(g.root, GetCurrentProcessId());
+  REQUIRE(held.deployment.outcome == "held");
+  REQUIRE(held.deployment.mounts && held.deployment.mounts->count() == 1);
+  CHECK(!g.has(kModDir + "a.dds"));
+  g.record(false);
+  const auto unsubscribed = nl::startup::prepare(g.root, GetCurrentProcessId());
+  CHECK(!unsubscribed.deployment.mounts);
+}
+
+TEST_CASE("deploy: enhancement rollback rechecks a reclassified item and keeps authorized materialized bytes") {
+  EnhancementGame g("g53_auth");
+  g.carrier(true);
+  const auto path = kModDir + "a.dds";
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "a.dds", "texture"}}));
+  REQUIRE(apply_at(g.root, &g_fast).mounts != nullptr);
+  REQUIRE(!g.has(path));
+  g.carrier(true, "1.1.2");
+  write_file(g.root / "native-loader/config.json",
+             R"({"schema":1,"allow":{"local":["garrysmod/addons/carrier.gma"],"workshop":["738"]},"workshop":{"account":"off"}})");
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  REQUIRE(g.read(path) == "texture");
+  const auto timestamp = sfs::last_write_time(g.root / path);
+  g.record(false);
+  CHECK(nl::deploy::rollback(g.root, with(&g_fast)).outcome == "refused");
+  CHECK(g.journal().current->number == 2);
+  g.record(true);
+  TightDisk tight({0, 1ull << 40});
+  const auto rolled = nl::deploy::rollback(g.root, with(&tight));
+  REQUIRE(rolled.outcome == "rolled-back");
+  CHECK(rolled.unpacked_bytes == 0 && !rolled.mounts);
+  CHECK(g.read(path) == "texture" && sfs::last_write_time(g.root / path) == timestamp);
+  CHECK(!has_change(rolled, "remove", path));
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: enhancement DDS reader mounts ordinary textures and leaves complex surfaces loose") {
+  EnhancementGame g("g53_shapes");
+  g.carrier(true);
+  // The shape discriminator only needs the DDS header and its DX10 extension.
+  std::string planar(148, '\0');
+  planar.replace(0, 4, "DDS ");
+  planar[4] = 124;
+  planar[12] = planar[16] = 1;
+  planar[76] = 32;
+  planar[80] = 4;
+  planar.replace(84, 4, "DX10");
+  planar[128] = 28;
+  planar[132] = 3;
+  planar[140] = 1;
+  auto cube = planar, volume = planar, array = planar, legacy_cube = planar;
+  cube[136] = 4;
+  volume[132] = 4;
+  volume[24] = 2;
+  array[140] = 3;
+  legacy_cube.replace(84, 4, "DXT1");
+  legacy_cube[113] = 2;
+  write_gma(g.archive(), mods("1.0.0", {{kMod + "mod.usda", "stage"}, {kMod + "surface.DDS", planar},
+                                       {kMod + "cube.dds", cube}, {kMod + "volume.dds", volume},
+                                       {kMod + "array.dds", array}, {kMod + "legacy.dds", legacy_cube}}));
+  for (int pass = 0; pass < 2; ++pass) {
+    const auto report = apply_at(g.root, &g_fast);
+    REQUIRE(report.outcome == (pass ? "unchanged" : "deployed") && report.mounts);
+    CHECK(report.mounts->count() == 1 && report.mounts->bytes() == planar.size());
+    CHECK(!g.has(kModDir + "surface.DDS"));
+    CHECK(g.read(kModDir + "cube.dds") == cube);
+    CHECK(g.read(kModDir + "volume.dds") == volume);
+    CHECK(g.read(kModDir + "array.dds") == array);
+    CHECK(g.read(kModDir + "legacy.dds") == legacy_cube);
+    if (pass) CHECK(report.unpacked_bytes == 0 && report.operations == 0);
+  }
+}
+
+TEST_CASE("deploy: enhancement migration keeps an older item's physical rollback with an identical manifest") {
+  EnhancementGame g("g53_alias");
+  const auto pkg = mods("1.0.0", {{kMod + "a.dds", "shared"}});
+  const auto path = kModDir + "a.dds";
+  g.carrier(false);
+  write_gma(g.archive(), pkg);
+  REQUIRE(apply_at(g.root, &g_fast).outcome == "deployed");
+  // The user switches between two subscriptions publishing exactly the same package.
+  const auto other = g.archive().parent_path().parent_path() / "739" / "enhancement.gma";
+  write_gma(other, pkg);
+  write_file(g.dir / "steamapps/workshop/appworkshop_4000.acf",
+             R"("AppWorkshop" { "WorkshopItemsInstalled" { "739" { "size" "1" } } "WorkshopItemDetails" { "739" { "subscribedby" "12345678" } } })");
+  g.carrier(true);
+  const auto moved = apply_at(g.root, &g_fast);
+  REQUIRE(moved.outcome == "deployed" && !moved.mounts);
+  CHECK(g.read(path) == "shared");
+  const auto again = apply_at(g.root, &g_fast);
+  REQUIRE(again.outcome == "unchanged" && !again.mounts);
+  CHECK(g.read(path) == "shared");
+  // Once that rollback target ages out, the new item can supply its own data.
+  g.carrier(true, "1.1.2");
+  const auto converted = apply_at(g.root, &g_fast);
+  REQUIRE(converted.outcome == "deployed" && converted.mounts);
+  CHECK(!g.has(path));
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: enhancement inventory beyond MAX_PATH survives an interrupted first deployment") {
+  EnhancementGame g("g53_long");
+  g.carrier(true);
+  const auto pkg = mods("1.0.0", {{kMod + "a.dds", "shared"}});
+  write_gma(g.archive(), pkg);
+  // Keep the game folder itself ordinary. Only the loader's private names need long paths.
+  const auto parent = sfs::absolute(g.root).parent_path();
+  const auto deep = parent / std::string(parent.native().size() < 180 ? 180 - parent.native().size() : 5, 'g');
+  sfs::rename(g.root, deep);
+  g.root = deep;
+  g.dir = nl::fs::long_path(g.dir);  // let std::filesystem clean up the deepest children too
+  const auto inventory = "native-loader/enhancements/" + nl::sha256::of(manifest_of(pkg)) + ".manifest";
+  REQUIRE((deep / inventory).native().size() > MAX_PATH);
+  nl::fs::Counting disk(g_fast, [](std::uint64_t, std::string_view op) {
+    if (op == "write") throw Killed{};
+  });
+  bool killed = false;
+  try { apply_at(g.root, &disk); } catch (const Killed&) { killed = true; }
+  REQUIRE(killed);
+  CHECK(g.read(inventory) == manifest_of(pkg));
+  const auto retry = apply_at(g.root, &g_fast);
+  REQUIRE(retry.outcome == "deployed" && retry.mounts && retry.mounts->count() == 1);
+  CHECK(!g.has(kModDir + "a.dds"));
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
 }

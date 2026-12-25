@@ -65,3 +65,15 @@ by eight models. They change its size or timestamp between frames and require a 
 unchanged record, a journal update, a failed write, cleanup and a missing state file.
 
 Prints `PASS <scenario>` and exits 0. A failed assertion or Lua error exits nonzero. Writes nothing.
+
+## Archived packet reads
+
+- `packet_stream` keeps a manifest and one texture loose and takes only the missing model
+  packet through the loader. It checks the digest, packed size, offsets, binary data including
+  NUL, short reads, transfer bounds, final asset verification, and a repeat scan without another read.
+- `packet_server` installs a changed binary of the same size into a dedicated host's cache.
+- `packet_missing`, `packet_old_loader` and `packet_bad_loose` cover an absent member, a loader
+  without the reader and a loose packet whose size is wrong. None may begin a transfer of that file.
+- `packet_empty`, `packet_error`, `packet_oversize` and `packet_bad_type` fail the second chunk.
+  `packet_commit` fails after receiving all bytes. Each case checks that no incomplete model
+  enters the library and no live transfer, check or commit remains.

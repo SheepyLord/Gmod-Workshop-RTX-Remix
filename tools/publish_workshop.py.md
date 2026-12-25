@@ -41,6 +41,10 @@ commit, merge or push of `main` then publishes as before (or run this script onc
 
 ## `workshop.json`
 
+The runtime part advertises the versioned Workshop reader. The builder's
+[PE export reader](ci/classic_exports.py.md) is part of the input fingerprint so a change to
+the package check counts when deciding whether to rebuild.
+
 | Key | What |
 |---|---|
 | `item` | The Workshop item id that is updated |

@@ -216,7 +216,93 @@ local function sameSums(a,b)
  return true
 end
 local function noticed(text) for _,n in ipairs(notices) do if n==text then return true end end return false end
-if scenario=='parallel' then
+if scenario:match('^packet_') then
+ -- Keep the manifest and a texture loose. Only the model itself needs the loader.
+ local a=addModel(1,{1},1)
+ local path=modelFiles[a][2]
+ local f=package.files[path]
+ local packet='data_static/mmdhl/files/'..f.sha256..'.dat'
+ packed[packet]=nil
+ if scenario=='packet_server' then
+  -- Dedicated hosts record changed files before replacing a previously installed model.
+  installedEarlier(a,{[path]='old-model'},{package=hex(2,32)})
+  text[StatePath].assets['character:'..a].installed=nil
+  SERVER,CLIENT=true,false
+  game={SinglePlayer=function() return false end,IsDedicated=function() return true end}
+ end
+ if scenario=='packet_commit' then failPaths[path]=true end
+ if scenario=='packet_bad_loose' then packed[packet]=f.packed-1 end
+ local requests,probes,offset=0,0,0
+ local targetBytes=nil
+ local append=native.AppendSharedChunk
+ function native.AppendSharedChunk(id,at,bytes)
+  if transfers[id].path==path then
+   eq(bytes,targetBytes,'binary packet bytes')
+   targetBytes=nil
+  end
+  return append(id,at,bytes)
+ end
+ if scenario~='packet_old_loader' then
+  nlengineguard={}
+  function nlengineguard.ReadPackedV1(digest,size,at,count)
+   requests=requests+1
+   eq(digest,f.sha256,'a loose file used the loader') eq(size,f.packed,'packed size')
+   eq(at,offset,'nonsequential packet read')
+   if count==0 then
+    probes=probes+1 eq(at,0,'late probe')
+    return scenario~='packet_missing'
+   end
+   assert(count<=48*1024 and count>0 and at+count<=size,'unbounded packet read')
+   if at>0 then
+    if scenario=='packet_empty' then return '' end
+    if scenario=='packet_error' then error('lost packet') end
+    if scenario=='packet_oversize' then return string.rep('X',count+1) end
+    if scenario=='packet_bad_type' then return 123 end
+   end
+   -- The first read returns only part of the request and carries a NUL byte.
+   local n=at==0 and 507 or count
+   targetBytes=string.rep(string.char(at%256),n)
+   offset=offset+n
+   return targetBytes
+  end
+ end
+ load() provide()
+ mmdhl.workshop.Reconcile(true)
+ run(20000)
+ assert(not mmdhl.workshop.Busy(),'stuck packet transfer')
+ eq(table.Count(transfers),0,'transfer handle leaked')
+ eq(live.checks,0,'asset check left running')
+ eq(live.commits,0,'commit left running')
+ local direct=scenario~='packet_bad_loose' and scenario~='packet_old_loader'
+ eq(probes,direct and 1 or 0,'wrong number of presence probes')
+ if not direct then eq(requests,0,'attempted to bypass a loose file or absent reader') end
+ if scenario=='packet_stream' or scenario=='packet_server' then
+  assert(requests>20 and offset==f.packed,'not all bytes streamed')
+  eq(#errors,0,'errors: '..table.concat(errors,' | ')) eq(stats.checkStarts,1,'model not checked')
+  for _,name in ipairs(modelFiles[a]) do
+   local expected=(scenario=='packet_server' and name~=path) and 0 or 1
+   eq(stats.begins[name] or 0,expected,'transfers of '..name)
+  end
+  eq(disk['mmd_hotloader/'..path].sha,f.sha256,'wrong model installed')
+  local before=requests
+  mmdhl.workshop.Reconcile(true)
+  run(20000)
+  eq(requests,before,'unchanged model read again')
+ else
+  eq(#errors,1,'wrong error count: '..table.concat(errors,' | '))
+  eq(stats.checkStarts,0,'incomplete model checked')
+  eq(#installedNames,0,'incomplete model listed')
+  assert(not disk['mmd_hotloader/'..path],'bad packet was installed')
+  if not direct or scenario=='packet_missing' then
+   assert(not stats.begins[path],'transfer opened for a missing or bad file')
+  elseif scenario=='packet_commit' then
+   eq(offset,f.packed,'commit attempted without complete data')
+  else
+   eq(offset,507,'failed packet did not reach second read')
+   eq(requests,3,'failed packet was tried again')
+  end
+ end
+elseif scenario=='parallel' then
  -- Eight models, three textures shared among them, checks of different lengths.
  for n=1,8 do addModel(n,{n%3+1,(n+1)%3+1,100+n,200+n},n%4+1) checkPolls[models[n]]=20+n*15 end
  load() provide()

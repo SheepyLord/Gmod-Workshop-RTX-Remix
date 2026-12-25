@@ -322,6 +322,15 @@ fails if a folder under `loader/` or `tools/` is missing here).
 Status: **done** (usable), **skeleton** (builds, little function), **planned** (milestone in
 [ROADMAP.md](ROADMAP.md)).
 
+## Reading a Workshop enhancement
+
+[The core](../loader/core/README.md) selects and verifies members. The
+[bootstrap](../loader/proxy/README.md) registers the texture ranges with
+[Remix](../runtime/README.md) and publishes the other readers when activation commits.
+The [engine guard](../engine_guard/README.md) exposes bounded reads to the Hotloader
+and material editor. The [editor bridge](../packages/advanced-material-editor/source/rtx_bridge/README.md)
+can copy a particular checked DDS into an authored mod. The main package still deploys normally.
+
 ## Runs inside the game
 
 The player-body fix adds a private local-shadow proxy and RTX-tab shadow/height controls, with

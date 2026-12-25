@@ -34,3 +34,7 @@ harness written to a scratch folder under `out\tmp`.
 Run with the other tool tests: `python -m unittest discover -s tests` from `tools\` (as
 `tools\test.ps1` does). Skipped when LuaJIT is not installed (on `PATH` or in
 `%LOCALAPPDATA%\Programs\LuaJIT\bin`). Exit 0 when the tests pass or are skipped.
+
+The suite checks that ReShade discovery hints require a matching, fresh session and
+boolean flags. Enhancement totals require active readers and consistent, bounded counts.
+The harness also runs the older report shapes without the new fields.

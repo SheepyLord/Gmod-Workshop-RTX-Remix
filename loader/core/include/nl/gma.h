@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -43,6 +44,13 @@ class MemorySource final : public Source {
   std::size_t position_ = 0;
 };
 
+// Metadata of an open archive, sampled on the same handle as its bytes. Times are Windows
+// FILETIME ticks. Paths can be replaced while the archive remains open.
+struct Identity {
+  std::uint64_t volume{}, file_id{}, size{}, created{}, mtime{}, changed{};
+  bool operator==(const Identity&) const = default;
+};
+
 // A cursor over one checked disk file. Copies share its handle and have independent positions.
 enum class Links { refuse, follow_workshop };
 class LinkedFile : public FormatError {
@@ -56,6 +64,11 @@ class FileSource final : public Source {
   bool skip(std::uint64_t count) override;
   std::uint64_t size() const noexcept;
   void rewind() noexcept { position_ = 0; }
+  // Borrowed Win32 HANDLE for metadata and read-only mapping. Never close it or move its
+  // file pointer. Retain a FileSource copy for as long as the handle is needed.
+  void* native_handle() const noexcept;
+  // No usable stable metadata means a caller must not reuse a cached verification.
+  std::optional<Identity> identity() const noexcept;
 
  private:
   struct File;

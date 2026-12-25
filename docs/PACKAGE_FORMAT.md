@@ -276,6 +276,16 @@ The loader finds such a package by reading the index of every installed `.gma` f
 `native/manifest.json`, or, from ADR 0391, layout 2's manifest. A package that holds anything else is skipped, with a
 reason that says to list its item in `allow.workshop`, which then deploys all of it.
 
+### Optional reader for the combined runtime
+
+Loader 1.1.1 understands `"RTX_NL_GMA_MOUNTS": "1"` in the selected `gmod-rtx-remix`
+runtime's `remix.env`. The companion runtime must implement the matching Win64 entry point.
+This declaration gives a content-only pack no new permissions. Existing enhancements
+need no manifest change. Uncompressed GMADs can supply ordinary 2D DDS files, top-level
+`textures-<digits>.usdz` archives and `data_static/mmdhl/files/<sha256>.dat` packets
+directly. Scripts, mod stages and package discovery files still deploy normally.
+See [the reader and fallback rules](decisions/0595-read-workshop-enhancements-in-place.md).
+
 ## Path rules
 
 Every path in a manifest, and every package path that is deployed, must pass `nl::paths::problem`:

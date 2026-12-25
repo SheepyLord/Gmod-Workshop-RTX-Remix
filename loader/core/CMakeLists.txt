@@ -12,6 +12,7 @@ add_library(nl_core STATIC
   src/content.cpp
   src/crc32.cpp
   src/deploy.cpp
+  src/enhancements.cpp
   src/discovery.cpp
   src/evidence.cpp
   src/fs.cpp

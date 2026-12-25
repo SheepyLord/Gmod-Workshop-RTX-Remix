@@ -55,7 +55,10 @@ def exports(data):
 
     def string(rva):
         begin = offset(rva)
-        return data[begin:data.index(b"\0", begin)].decode("ascii")
+        end = data.find(b"\0", begin)  # bytes or a read-only mapping of the runtime
+        if end < 0:
+            raise ValueError("unterminated export name")
+        return data[begin:end].decode("ascii")
 
     table, table_size = unpack("II", optional + 112)
     if not table or not table_size:

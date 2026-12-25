@@ -179,6 +179,14 @@ has the right content, else kept in `backup\originals` and put back when the pac
 `rollback` is a transaction back to the previous generation, and `uninstall` retires everything. A run with nothing to do
 writes nothing; [RESEARCH.md](RESEARCH.md) section 9 has the timings.
 
+### Workshop enhancements
+
+With a matching runtime, the [direct readers](decisions/0595-read-workshop-enhancements-in-place.md)
+keep approved data members in the subscribed GMAD. Ordinary root ownership, subscription
+and manifest checks still run first. A conversion retires identical owned copies only
+after commit. Active ranges come from the checked open archive on this launch.
+Rollback checks that the selected generation can be served or restored before moving files.
+
 ## Startup activation (M4)
 
 The bootstrap calls `nl::startup::prepare` after the initial M1 log. Missing/disabled/invalid config

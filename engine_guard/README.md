@@ -292,8 +292,28 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   are never written. `nlengineguard.reshade_settings` says what it did (`prepared: ...`, `not needed: ...`,
   `off: ...`, `failed: ...`), `nlengineguard.reshade_prepared` whether it made them in this start.
 
+- **Model Hotloader packets in an enhancement GMA (issue 53).** The client and server bindings
+  expose `nlengineguard.ReadPackedV1(sha256, packedSize, offset, count)` only if the installed
+  bootstrap already exports `NativeLoaderReadPackedV1`. Resolution uses the game root derived
+  from this module, the full path of `bin/win64/winmm.dll` and a check of the export's owner.
+  The menu has no binding. The first two arguments identify the packet by the lowercase digest
+  of its unpacked bytes and by its exact packed size. A zero offset and count probe for presence
+  and return true on success. A read returns up to 48 KiB of binary data. Failure returns nil.
+  The loader chooses the validated archive and member from its current generation. Lua cannot
+  select a path or handle. Neither the guard nor Lua writes another copy of the `.dat` file.
+- **Mounted enhancement DDS previews (issue 53).** The client exposes
+  `nlengineguard.ReadDdsV1(path, offset, count)` only when that same bootstrap offers
+  `NativeLoaderReadDdsV1`. The key must be a lowercase game-relative ASCII DDS path below
+  `rtx-remix/mods/<mod>/`. The editor's output and `~gmod_topbr` are excluded. At offset and
+  count zero the result is the verified member size and SHA-256. A read returns the exact
+  requested range up to 48 KiB, or nil. It cannot select an OS path or an archive by name.
+  The [editor](../packages/advanced-material-editor/source/rtx_bridge/README.md) validates
+  textures independently before importing them.
+
 | File | Purpose |
 |---|---|
+| `packed_reader.h`, `packed_reader.cpp` | Resolve the already loaded game bootstrap, validate the packet digest, DDS key and numeric ranges, and bound each result before `module.cpp` passes it to Lua. |
+| `tests/test_packed_reader.cpp`, `tests/fake_packed_reader.cpp` | A test library with the packet ABI in an isolated game layout. Check the full path, presence, missing or wrong reader, fractional and nonfinite inputs, short packets, large offsets, prohibited mod folders and rejected overlong replies. |
 | `game_root.h`, `game_root.cpp` | Resolve the guard's own module handle and validate its deployed path. The parser handles drive and UNC roots, extended paths, and either separator. |
 | `render_recipes.h`, `render_recipes.cpp` | Define the four classic render recipes, ask the engine which line it is (`vstdlib.dll`'s factory), count the original and patched patterns within mapped PE sections, serialize opens across realms and report each outcome. |
 | `render_recipe_write.h`, `render_recipe_write.cpp` | A worker collects thread handles, suspends peers, checks their instruction pointers and rechecks the thread list in preallocated memory. It verifies the matched bytes again, writes and flushes the code, restores page protection and resumes every peer before retrying a busy site. |

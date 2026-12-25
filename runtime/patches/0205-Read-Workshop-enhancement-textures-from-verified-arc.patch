@@ -1,0 +1,1628 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:47:22 -0700
+Subject: [PATCH] Read Workshop enhancement textures from verified archive
+ ranges
+
+Keep regular USD stage and loose file precedence. Map raw DDS and nested texture USDZ members from pinned read-only handles without reopening a replaceable Workshop filename. Preserve 64-bit offsets and bounds through CPU uploads.
+
+Co-authored-by: Codex <noreply@openai.com>
+---
+ src/d3d9/d3d9.def                             |   1 +
+ src/d3d9/d3d9_rtx_shim.cpp                    |   9 +
+ src/dxvk/meson.build                          |   2 +
+ src/dxvk/rtx_render/rtx_asset_data.h          |   4 +-
+ .../rtx_render/rtx_asset_data_manager.cpp     | 233 ++++++++++---
+ src/dxvk/rtx_render/rtx_asset_data_manager.h  |  13 +-
+ src/dxvk/rtx_render/rtx_dds_file_parser.h     |  51 ++-
+ src/dxvk/rtx_render/rtx_enhancement_exports.h |  11 +
+ src/dxvk/rtx_render/rtx_enhancement_mount.h   | 320 ++++++++++++++++++
+ src/dxvk/rtx_render/rtx_texture.cpp           |   3 +
+ src/dxvk/rtx_render/rtx_texture_manager.cpp   |  27 +-
+ src/dxvk/rtx_render/rtx_texture_manager.h     |   1 +
+ src/dxvk/rtx_render/rtx_usdz_archive.h        | 119 ++++---
+ tests/rtx/unit/meson.build                    |   6 +
+ tests/rtx/unit/test_dds_reader.cpp            |  23 ++
+ tests/rtx/unit/test_enhancement_mount.cpp     | 171 ++++++++++
+ tests/rtx/unit/test_usdz_archive.cpp          |  70 ++++
+ 17 files changed, 958 insertions(+), 106 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_enhancement_exports.h
+ create mode 100644 src/dxvk/rtx_render/rtx_enhancement_mount.h
+ create mode 100644 tests/rtx/unit/test_enhancement_mount.cpp
+
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 93610d9ba..9203dcd6e 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -49,6 +49,7 @@ EXPORTS
+   rtxwet_SetZones
+   rtxwet_SetForDraws
+   rtxwet_SetBody
++  NativeLoaderMountEnhancementsV1
+   rtxwater_GetApiVersion
+   rtxwater_SetSurface
+   rtxwater_SetWaves
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index e4a0dd7ac..78803822b 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -24,6 +24,7 @@
+ // DLL from the same directory as itself and forwards every export to it via GetProcAddress.
+ // This lets arm systems to use arm64ec implementation without client app changes.
+ 
++#include "../dxvk/rtx_render/rtx_enhancement_exports.h"
+ #include "../dxvk/rtx_render/rtx_vr_exports.h"
+ #include "../dxvk/rtx_render/rtx_vr_api.h"
+ #include "../dxvk/rtx_render/rtx_poster_exports.h"
+@@ -83,6 +84,7 @@ namespace {
+   using PFN_remixinternal_SetAovRequests = remixapi_ErrorCode(REMIXAPI_CALL*)(uint32_t, uint32_t);
+ 
+   struct ShimExports {
++    decltype(&::NativeLoaderMountEnhancementsV1) NativeLoaderMountEnhancementsV1 = nullptr;
+     decltype(&::rtxvr_GetApiVersion) rtxvr_GetApiVersion = nullptr;
+     decltype(&::rtxvr_Start) rtxvr_Start = nullptr;
+     decltype(&::rtxvr_Stop) rtxvr_Stop = nullptr;
+@@ -229,6 +231,7 @@ namespace {
+     LOAD_SHIM_EXPORT(writeMarkdownDocumentation);
+     LOAD_SHIM_EXPORT(writeRemixCategoriesSchemaUsda);
+     LOAD_SHIM_EXPORT(remixinternal_GetDlssNeuralRenderingStatus);
++    LOAD_SHIM_EXPORT(NativeLoaderMountEnhancementsV1);
+     LOAD_SHIM_EXPORT(rtxvr_GetApiVersion);
+     LOAD_SHIM_EXPORT(rtxvr_Start);
+     LOAD_SHIM_EXPORT(rtxvr_Stop);
+@@ -359,6 +362,12 @@ extern "C" {
+ 
+ extern "C" {
+ 
++  REMIXAPI int REMIXAPI_CALL NativeLoaderMountEnhancementsV1(
++    const wchar_t* root, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize) {
++    const auto mount = shim().NativeLoaderMountEnhancementsV1;
++    return mount ? mount(root, entries, count, entrySize) : 0;
++  }
++
+   REMIXAPI uint32_t REMIXAPI_CALL rtxvr_GetApiVersion(void) { return shim().rtxvr_GetApiVersion ? shim().rtxvr_GetApiVersion() : 0; }
+   REMIXAPI int REMIXAPI_CALL rtxvr_Start(const rtxvr_StartInfo* info) { return shim().rtxvr_Start ? shim().rtxvr_Start(info) : RTXVR_E_INTERFACE; }
+   REMIXAPI void REMIXAPI_CALL rtxvr_Stop(void) { if (shim().rtxvr_Stop) { shim().rtxvr_Stop(); } }
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 68ab9f39b..6de70be43 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -252,6 +252,8 @@ dxvk_src = files([
+   'rtx_render/rtx_replacement_owner_cache.h',
+   'rtx_render/rtx_dust_particles.cpp',
+   'rtx_render/rtx_dust_particles.h',
++  'rtx_render/rtx_enhancement_exports.h',
++  'rtx_render/rtx_enhancement_mount.h',
+   'rtx_render/rtx_env.cpp',
+   'rtx_render/rtx_env.h',
+ 'rtx_render/rtx_file_watch.cpp',
+diff --git a/src/dxvk/rtx_render/rtx_asset_data.h b/src/dxvk/rtx_render/rtx_asset_data.h
+index 41f37e221..57e28f893 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data.h
++++ b/src/dxvk/rtx_render/rtx_asset_data.h
+@@ -62,9 +62,11 @@ namespace dxvk {
+     std::filesystem::file_time_type lastWriteTime = {};
+ 
+     const char* filename = nullptr;
++    bool mounted = false;  // Logical identifier only. data() reads a verified Workshop slice.
+ 
+     bool matches(const AssetInfo& other) const {
+-      return other.type == type &&
++      return other.mounted == mounted &&
++             other.type == type &&
+              other.compression == compression &&
+              other.format == format &&
+              other.extent.width == extent.width &&
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+index 476b6b207..b6b77fbd0 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+@@ -20,6 +20,8 @@
+ * DEALINGS IN THE SOFTWARE.
+ */
+ #include "rtx_asset_data_manager.h"
++#include "rtx_enhancement_exports.h"
++#include "rtx_enhancement_mount.h"
+ #include "rtx_utils.h"
+ #include <unordered_set>
+ #include "rtx_options.h"
+@@ -148,6 +150,8 @@ namespace dxvk {
+   // NV-DXVK: DdsFileParser moved to rtx_dds_file_parser.h (R19).
+ 
+   class DdsTextureData : public DdsFileParser, public AssetData {
++    EnhancementSlice m_source;
++    EnhancementFile::View m_sourceView;
+     HANDLE m_hFile{};
+     HANDLE m_hMapping{};
+     const uint8_t* m_lpBaseAddress{};
+@@ -187,6 +191,12 @@ namespace dxvk {
+         return nullptr;
+       }
+       // NV-DXVK end
++      if (m_source.file) {
++        if (!m_sourceView.data()) {
++          m_sourceView = m_source.file->map(m_source.offset, m_source.size);
++        }
++        return m_sourceView.data() ? m_sourceView.data() + dataOffset : nullptr;
++      }
+       if (!m_hFile) {
+         // NOTE: relaxing the share mode from 0 (no sharing) to FILE_SHARE_READ,
+         //       so that other CreateFile calls in this process and other processes can still open it for reading;
+@@ -251,7 +261,7 @@ namespace dxvk {
+ 
+     bool findStoredLevels(uint32_t first, uint32_t end, StoredRange& range) const override {
+       uint64_t offset;
+-      if (m_layers != 1 || m_faces != 1 || m_depth != 1 || first >= end || end > uint32_t(m_levels) ||
++      if (m_source.file || m_layers != 1 || m_faces != 1 || m_depth != 1 || first >= end || end > uint32_t(m_levels) ||
+           !getLevelRun(0, 0, int(first), int(end), offset, range.size)) {
+         return false;
+       }
+@@ -303,6 +313,7 @@ namespace dxvk {
+     }
+ 
+     void releaseSource() override {
++      m_sourceView = {};
+       if (m_hFile) {
+         // NV-DXVK start: the view, which starts before the DDS in an archive (ADR 0340)
+         UnmapViewOfFile(m_lpView);
+@@ -325,6 +336,11 @@ namespace dxvk {
+       uint64_t& offset64,
+       size_t&   size) const override {
+       // NV-DXVK start: 64-bit offsets; nothing placed for a subresource the file does not have (R19)
++      if (m_source.file) {
++        offset64 = 0;
++        size = 0;
++        return;
++      }
+       if (getDataPlacement(layer, face, level, offset64, size)) {
+         // ADR 0340: in the file, where a reader such as RTX IO opens it (info().filename)
+         offset64 += m_baseOffset;
+@@ -337,30 +353,49 @@ namespace dxvk {
+     // own name.
+     bool load(const std::string& filename, uint64_t base = 0, uint64_t length = UINT64_MAX,
+               const std::string* identity = nullptr) {
+-      if (parse(filename, base, length)) {
+-    // NV-DXVK end
+-        m_info.type = type();
+-        m_info.compression = AssetCompression::None;
+-        m_info.format = static_cast<VkFormat>(m_format);
+-        m_info.extent = { m_width, m_height, m_depth };
+-        m_info.mipLevels = m_levels;
+-        m_info.mininumLevelsToUpload = std::min(int(kMipLevelsToCache), m_levels);
+-        m_info.numLayers = m_layers;
+-        // The error_code overload makes a file that is deleted or renamed after parsing fail the load instead of throwing.
+-        std::error_code ec;
+-        m_info.lastWriteTime = std::filesystem::last_write_time(m_filename, ec);
+-        if (ec) {
+-          return false;
+-        }
+-        m_info.filename = m_filename.c_str();
+-
+-        // NV-DXVK start: an archive's DDS by the path it is referenced by (ADR 0340)
+-        m_hash = XXH64_std_hash<std::string> {}(identity != nullptr ? *identity : m_filename);
+-        // NV-DXVK end
++      if (!parse(filename, base, length)) {
++        return false;
++      }
++      std::error_code ec;
++      m_info.lastWriteTime = std::filesystem::last_write_time(m_filename, ec);
++      if (ec) {
++        return false;
++      }
++      setInfo(identity);
++      return true;
++    }
+ 
+-        return true;
++    bool loadMounted(const std::string& filename, const EnhancementSlice& source) {
++      if (!source.file) {
++        return false;
+       }
+-      return false;
++      // A memory-mapped view faults in the header only. Release it until upload asks for mips.
++      const auto view = source.file->map(source.offset, source.size);
++      if (!parseMemory(filename, view.data(), source.size)) {
++        return false;
++      }
++      m_source = source;
++      m_info.mounted = true;
++      using FileTime = std::filesystem::file_time_type;
++      m_info.lastWriteTime = FileTime(FileTime::duration(int64_t(source.mtime)));
++      setInfo(nullptr);
++      return true;
++    }
++
++    void setInfo(const std::string* identity) {
++    // NV-DXVK end
++      m_info.type = type();
++      m_info.compression = AssetCompression::None;
++      m_info.format = static_cast<VkFormat>(m_format);
++      m_info.extent = { m_width, m_height, m_depth };
++      m_info.mipLevels = m_levels;
++      m_info.mininumLevelsToUpload = std::min(int(kMipLevelsToCache), m_levels);
++      m_info.numLayers = m_layers;
++      m_info.filename = m_filename.c_str();
++
++      // NV-DXVK start: an archive's DDS by the path it is referenced by (ADR 0340)
++      m_hash = XXH64_std_hash<std::string> {}(identity != nullptr ? *identity : m_filename);
++      // NV-DXVK end
+     }
+ 
+     // NV-DXVK start: the mod texture cache (ADR 0195)
+@@ -777,12 +812,33 @@ namespace dxvk {
+   };
+ 
+   AssetDataManager::AssetDataManager() {
++    // The loader may construct us before the first texture manager. Our destructor
++    // still uses the file watcher, which must outlive this instance.
++    FileWatch::get();
+   }
+ 
+   AssetDataManager::~AssetDataManager() {
+     FileWatch::get().removeAllWatchDirs();
+   }
+ 
++  bool AssetDataManager::mountEnhancements(const wchar_t* root, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize) {
++    std::lock_guard<std::mutex> lock(m_searchPathMutex);
++    if (m_enhancements || !m_searchPaths.empty()) {
++      return false;
++    }
++    auto mount = std::make_unique<EnhancementMount>();
++    if (!mount->build(root, entries, count, entrySize)) {
++      return false;
++    }
++    m_enhancements = std::move(mount);
++    return true;
++  }
++
++  bool AssetDataManager::hasEnhancements() {
++    std::lock_guard<std::mutex> lock(m_searchPathMutex);
++    return bool(m_enhancements);
++  }
++
+   void AssetDataManager::setSearchPaths(const std::vector<std::filesystem::path>& paths) {
+     // Normalise paths (standardize case and trailing separator)
+     auto normalise = [](const std::filesystem::path& p) {
+@@ -842,7 +898,7 @@ namespace dxvk {
+       std::error_code ec;
+       std::vector<std::filesystem::directory_entry> packages;
+       // NV-DXVK start: textures kept in .usdz archives (ADR 0340)
+-      std::vector<std::filesystem::directory_entry> archives;
++      std::vector<std::pair<std::filesystem::path, std::shared_ptr<const TextureArchive>>> archives;
+       // NV-DXVK end
+       for (const auto& entry : std::filesystem::directory_iterator(searchPath, ec)) {
+         if (entry.path().extension() == ".pkg" || entry.path().extension() == ".rtxio") {
+@@ -850,7 +906,7 @@ namespace dxvk {
+         }
+         // NV-DXVK start: textures kept in .usdz archives (ADR 0340)
+         else if (_wcsicmp(entry.path().extension().c_str(), L".usdz") == 0) {
+-          archives.push_back(entry);
++          archives.emplace_back(entry.path(), nullptr);
+         }
+         // NV-DXVK end
+       }
+@@ -880,17 +936,32 @@ namespace dxvk {
+ 
+       // NV-DXVK start: textures kept in .usdz archives (ADR 0340), in natural order like the packages. An
+       // archive with no stored file (a USD layer packed with compression) serves nothing and is not kept.
++      if (m_enhancements) {
++        if (const auto* mounted = m_enhancements->archives(searchPath)) {
++          for (const auto& [name, source] : *mounted) {
++            const auto path = std::filesystem::path(searchPath) / name;
++            std::error_code error;
++            if (!std::filesystem::exists(path, error) && !error) {
++              archives.emplace_back(path, source);
++            }
++          }
++        }
++      }
+       std::sort(archives.begin(), archives.end(), [](const auto& a, const auto& b) {
+-        return ::StrCmpLogicalW(a.path().filename().wstring().c_str(),
+-                                b.path().filename().wstring().c_str()) < 0;
++        return ::StrCmpLogicalW(a.first.filename().c_str(), b.first.filename().c_str()) < 0;
+       });
+-      for (const auto& fsEntry : archives) {
+-        auto archive = std::make_shared<UsdzArchive>();
+-        if (!archive->open(fsEntry.path().string())) {
+-          Logger::warn(str::format("Not a texture archive: ", fsEntry.path(), " (", archive->error(), ")"));
+-        } else if (archive->size() != 0) {
+-          Logger::info(str::format("Mounted a texture archive at: ", fsEntry.path(), " (", archive->size(),
+-                                   " stored files, ", archive->skipped(), " left out)"));
++      for (auto& [path, archive] : archives) {
++        if (!archive) {
++          auto disk = std::make_shared<TextureArchive>();
++          if (!disk->open(path.string(), {})) {
++            Logger::warn(str::format("Not a texture archive: ", path, " (", disk->archive.error(), ")"));
++            continue;
++          }
++          archive = std::move(disk);
++        }
++        if (archive->archive.size()) {
++          Logger::info(str::format("Mounted a texture archive at: ", path, " (", archive->archive.size(),
++                                   " stored files, ", archive->archive.skipped(), " left out)"));
+           entry.archives.emplace_back(std::move(archive));
+         }
+       }
+@@ -989,33 +1060,59 @@ namespace dxvk {
+     }
+ 
+     // NV-DXVK start: a texture found in a .usdz archive is read after the walk, outside the lock (ADR 0340)
+-    std::shared_ptr<const UsdzArchive> archive;
++    std::shared_ptr<const TextureArchive> archive;
+     UsdzArchive::Member member;
++    EnhancementSlice mounted;
++    std::string logicalName;
+     {
+     // NV-DXVK end
+     // Held across the whole walk: a USD mod rebuild finishing on the render thread
+     // mutates m_searchPaths, and this runs on another mod's rebuild worker. The
+     // empty() early-out folded into the loop rather than read outside the lock.
+     std::lock_guard<std::mutex> lock(m_searchPathMutex);
++    if (isDDS && m_enhancements) {
++      mounted = m_enhancements->find(filename);
++      if (mounted.file) {
++        logicalName = filename;
++      }
++    }
+     // Highest precedence last, so walk the list backwards
+-    for (auto itBase = m_searchPaths.rbegin(); itBase != m_searchPaths.rend(); ++itBase) {
++    for (auto itBase = m_searchPaths.rbegin(); !mounted.file && itBase != m_searchPaths.rend(); ++itBase) {
+       const auto& basePath = itBase->path;
+ 
+       std::string relativePath = filename;
+ 
+       // An absolute path is packaged only relative to a search path it lies under. A plain length
+       // check would hand every other mod's packages a garbage relative path.
++      bool mountedOnly = false;
+       if (isAbsolutePath) {
+-        if (filenameLower.size() <= basePath.size() || filenameLower.rfind(basePath, 0) != 0) {
+-          continue;
++        if (filenameLower.size() > basePath.size() && filenameLower.rfind(basePath, 0) == 0) {
++          relativePath = filename.substr(basePath.length());
++        } else {
++          // The search path and the USD spec can name the same game through different roots.
++          if (!isDDS || !m_enhancements || itBase->archives.empty()) {
++            continue;
++          }
++          relativePath = m_enhancements->memberPath(basePath, filename);
++          if (relativePath.empty()) {
++            continue;
++          }
++          mountedOnly = true;
+         }
+-        relativePath = filename.substr(basePath.length());
+       }
+ 
++      if (isDDS && m_enhancements && !isAbsolutePath) {
++        const auto path = std::filesystem::path(basePath) / relativePath;
++        mounted = m_enhancements->find(path);
++        if (mounted.file) {
++          logicalName = path.lexically_normal().make_preferred().string();
++          break;
++        }
++      }
+       auto& packages = itBase->packages;
+ 
+       // Iterate package set in reverse alphabetical order
+-      for (auto it = packages.rbegin(); it != packages.rend(); ++it) {
++      for (auto it = packages.rbegin(); !mountedOnly && it != packages.rend(); ++it) {
+         uint32_t assetIdx = (*it)->findAsset(relativePath);
+         if (AssetPackage::kNoAssetIdx != assetIdx) {
+           const AssetPackage::AssetDesc* desc = (*it)->getAssetDesc(assetIdx);
+@@ -1033,9 +1130,15 @@ namespace dxvk {
+       // (ADR 0340). Only DDS: the partial loader reads a member where it lies.
+       if (isDDS) {
+         for (auto it = itBase->archives.rbegin(); it != itBase->archives.rend() && archive == nullptr; ++it) {
+-          if (const UsdzArchive::Member* found = (*it)->find(relativePath)) {
++          if (mountedOnly && !(*it)->source.file) {
++            continue;
++          }
++          if (const UsdzArchive::Member* found = (*it)->archive.find(relativePath)) {
+             archive = *it;
+             member = *found;
++            if (archive->source.file) {
++              logicalName = (std::filesystem::path(basePath) / relativePath).lexically_normal().make_preferred().string();
++            }
+           }
+         }
+         if (archive != nullptr) {
+@@ -1047,13 +1150,46 @@ namespace dxvk {
+     // NV-DXVK start: ADR 0340
+     }
+ 
+-    if (archive != nullptr) {
++    if (archive) {
+       uint64_t offset = 0;
++      if (!archive->archive.dataOffset(member, offset)) {
++        Logger::warn(str::format("Invalid texture archive member: ", filename));
++        return nullptr;
++      }
++      if (!archive->source.file) {
++        Rc<DdsTextureData> dds = new DdsTextureData;
++        if (dds->load(archive->archive.filename(), offset, member.size, &filename)) {
++          return dds;
++        }
++        Logger::warn(str::format("A texture in ", archive->archive.filename(), " cannot be read: ", filename));
++        return nullptr;
++      }
++      mounted = archive->source.subrange(offset, member.size);
++    }
++    if (mounted.file) {
+       Rc<DdsTextureData> dds = new DdsTextureData;
+-      if (archive->dataOffset(member, offset) && dds->load(archive->filename(), offset, member.size, &filename)) {
++      // A local override takes priority even if the partial loader was disabled.
++      std::error_code ec;
++      const bool loose = std::filesystem::exists(logicalName, ec);
++      if (loose) {
++        if (RtxOptions::usePartialDdsLoader() && dds->load(logicalName)) {
++          return dds;
++        }
++        if (!allowOnlyPartialDdsLoader) {
++          Rc<GliTextureData> gli = new GliTextureData;
++          if (gli->load(logicalName)) {
++            return gli;
++          }
++        }
++      } else if (!ec && dds->loadMounted(logicalName, mounted)) {
++        if (archive) {
++          ONCE(Logger::info(str::format("[RTX Enhancement] GMA USDZ texture: ", logicalName, " at ", mounted.offset)));
++        } else {
++          ONCE(Logger::info(str::format("[RTX Enhancement] GMA DDS texture: ", logicalName, " at ", mounted.offset)));
++        }
+         return dds;
+       }
+-      Logger::warn(str::format("A texture in ", archive->filename(), " cannot be read: ", filename));
++      Logger::warn(str::format("Unable to load enhancement texture: ", logicalName));
+       return nullptr;
+     }
+     // NV-DXVK end
+@@ -1078,3 +1214,12 @@ namespace dxvk {
+   }
+ 
+ } // namespace dxvk
++
++extern "C" REMIXAPI int REMIXAPI_CALL NativeLoaderMountEnhancementsV1(
++    const wchar_t* gameRoot, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize) {
++  try {
++    return dxvk::AssetDataManager::get().mountEnhancements(gameRoot, entries, count, entrySize);
++  } catch (...) {
++    return 0;
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.h b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+index db20ab646..3aa587d8f 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.h
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+@@ -30,11 +30,13 @@
+ #include "../util/util_singleton.h"
+ #include "rtx_asset_data.h"
+ #include "rtx_asset_package.h"
+-// NV-DXVK start: textures kept in .usdz archives (ADR 0340)
+-#include "rtx_usdz_archive.h"
+-// NV-DXVK end
++
++struct NativeLoaderEnhancementV1;
+ 
+ namespace dxvk {
++  class EnhancementMount;
++  struct TextureArchive;
++
+   enum class SearchPathPlacement {
+     Top,
+     Bottom
+@@ -55,7 +57,7 @@ namespace dxvk {
+       PackageSet packages;
+       // NV-DXVK start: the .usdz archives in this directory whose stored DDS members are textures a mod
+       // references as loose files beside them, searched after its packages (ADR 0340)
+-      std::vector<std::shared_ptr<const UsdzArchive>> archives;
++      std::vector<std::shared_ptr<const TextureArchive>> archives;
+       // NV-DXVK end
+     };
+ 
+@@ -66,10 +68,13 @@ namespace dxvk {
+     // while another mod's finished rebuild is installed on the render thread, so a
+     // write can land mid-iteration without this.
+     std::mutex m_searchPathMutex;
++    std::unique_ptr<const EnhancementMount> m_enhancements;
+ 
+   public:
+     AssetDataManager();
+     ~AssetDataManager();
++    bool mountEnhancements(const wchar_t* root, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize);
++    bool hasEnhancements();
+ 
+     /**
+      * \brief Replace the entire search path list
+diff --git a/src/dxvk/rtx_render/rtx_dds_file_parser.h b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+index b72592724..2fdcafabc 100644
+--- a/src/dxvk/rtx_render/rtx_dds_file_parser.h
++++ b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+@@ -54,8 +54,6 @@ namespace dxvk {
+     // whole file is the DDS when base is 0 and length is left out.
+     bool parse(const std::string& filename, uint64_t base = 0, uint64_t length = UINT64_MAX) {
+     // NV-DXVK end
+-      using namespace gli::detail;
+-
+       m_filename = filename;
+ 
+       if (openHandle() == nullptr)
+@@ -76,27 +74,63 @@ namespace dxvk {
+       if (_fseeki64(m_file, int64_t(base), SEEK_SET) != 0)
+         return false;
+ 
+-      dds_header header;
+-      dds_header10 header10;
++      const bool result = parseHeaders<false>(fileSize, base, [this](void* dst, size_t bytes) {
++        return std::fread(dst, bytes, 1, m_file) == 1;
++      });
++      closeHandle();
++      return result;
++    }
++
++    // Headers may start at any byte of a GMA. Copy into aligned locals and use the
++    // DDS length, never the length of its container, for the complete layout check.
++    bool parseMemory(const std::string& identity, const uint8_t* data, uint64_t fileSize) {
++      if (!data) {
++        return false;
++      }
++      m_filename = identity;
++      return parseHeaders<true>(fileSize, 0, [data](void* dst, size_t bytes) mutable {
++        std::memcpy(dst, data, bytes);
++        data += bytes;
++        return true;
++      });
++    }
++
++  private:
++    template<bool Mounted, typename Read>
++    bool parseHeaders(uint64_t fileSize, uint64_t base, Read read) {
++      using namespace gli::detail;
++      dds_header header {};
++      dds_header10 header10 {};
+       uint64_t dataOffset = sizeof(FOURCC_DDS) + sizeof(header);
+ 
+       if (uint64_t(fileSize) < dataOffset)
+         return false;
+ 
+       char fourcc[sizeof(FOURCC_DDS)];
+-      if (std::fread(fourcc, sizeof(fourcc), 1, m_file) != 1 || std::memcmp(fourcc, FOURCC_DDS, 4) != 0)
++      if (!read(fourcc, sizeof(fourcc)) || std::memcmp(fourcc, FOURCC_DDS, 4) != 0)
+         return false;
+ 
+-      if (std::fread(&header, sizeof(header), 1, m_file) != 1)
++      if (!read(&header, sizeof(header)))
+         return false;
+ 
+       if ((header.Format.flags & gli::dx::DDPF_FOURCC) &&
+           (header.Format.fourCC == gli::dx::D3DFMT_DX10 || header.Format.fourCC == gli::dx::D3DFMT_GLI1)) {
+-        if (uint64_t(fileSize) < dataOffset + sizeof(header10) || std::fread(&header10, sizeof(header10), 1, m_file) != 1)
++        if (uint64_t(fileSize) < dataOffset + sizeof(header10) || !read(&header10, sizeof(header10)))
+           return false;
+         dataOffset += sizeof(header10);
+       }
+ 
++      // The replacement shader binds a 2D view. Its staging loop expects one
++      // contiguous level, whereas arrays and cube maps store complete chains per layer.
++      if constexpr (Mounted) {
++        constexpr uint32_t special = uint32_t(DDSCAPS2_CUBEMAP) | uint32_t(DDSCAPS2_CUBEMAP_ALLFACES) | uint32_t(DDSCAPS2_VOLUME);
++        if ((header.CubemapFlags & special) || (header.Flags & DDSD_DEPTH) || header.Depth > 1 ||
++            header10.ArraySize > 1 || (header10.MiscFlag & D3D10_RESOURCE_MISC_TEXTURECUBE) ||
++            (header10.ResourceDimension != D3D10_RESOURCE_DIMENSION_UNKNOWN && header10.ResourceDimension != D3D10_RESOURCE_DIMENSION_TEXTURE2D)) {
++          return false;
++        }
++      }
++
+       const gli::format format = get_dds_format(header, header10);
+       dds_layout layout;
+       if (!dds_check_layout(header, header10, format, uint64_t(fileSize) - dataOffset, layout))
+@@ -121,11 +155,10 @@ namespace dxvk {
+       m_dataSize = layout.Size;
+       // NV-DXVK end
+ 
+-      closeHandle();
+-
+       return true;
+     }
+ 
++  public:
+     FILE* openHandle() {
+       assert(!m_filename.empty() && "DDS filename cannot be empty");
+       if (m_file == nullptr) {
+diff --git a/src/dxvk/rtx_render/rtx_enhancement_exports.h b/src/dxvk/rtx_render/rtx_enhancement_exports.h
+new file mode 100644
+index 000000000..54de876c5
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_enhancement_exports.h
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++#include "../../util/util_export_macros.h"
++
++struct NativeLoaderEnhancementV1;
++
++extern "C" REMIXAPI int REMIXAPI_CALL NativeLoaderMountEnhancementsV1(
++  const wchar_t* gameRoot, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize);
+diff --git a/src/dxvk/rtx_render/rtx_enhancement_mount.h b/src/dxvk/rtx_render/rtx_enhancement_mount.h
+new file mode 100644
+index 000000000..4aa7c7c18
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_enhancement_mount.h
+@@ -0,0 +1,320 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <memory>
++#include <string>
++#include <string_view>
++#include <unordered_map>
++#include <vector>
++
++#include <windows.h>
++
++#include "rtx_usdz_archive.h"
++
++// Native loader to Remix, once before device creation. Strings and the array belong
++// to the caller. Each file is a borrowed read-only Win64 HANDLE, never a pathname.
++struct NativeLoaderEnhancementV1 {
++  const char* path;
++  void* file;
++  uint64_t offset;
++  uint64_t size;
++  uint64_t mtime;
++};
++static_assert(sizeof(NativeLoaderEnhancementV1) == 40);
++
++namespace dxvk {
++
++  // A section retains the file object, including when Steam replaces its directory entry.
++  // Never duplicate a shared seek position or open the Workshop path again.
++  class EnhancementFile {
++  public:
++    explicit EnhancementFile(HANDLE file) {
++      LARGE_INTEGER size {};
++      if (file && file != INVALID_HANDLE_VALUE && GetFileType(file) == FILE_TYPE_DISK &&
++          GetFileSizeEx(file, &size) && size.QuadPart > 0) {
++        m_mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
++        if (m_mapping) {
++          m_size = uint64_t(size.QuadPart);
++        }
++      }
++    }
++    EnhancementFile(const EnhancementFile&) = delete;
++    EnhancementFile& operator=(const EnhancementFile&) = delete;
++    ~EnhancementFile() {
++      if (m_mapping) {
++        CloseHandle(m_mapping);
++      }
++    }
++    bool contains(uint64_t offset, uint64_t size) const {
++      return size && offset < m_size && size <= m_size - offset;
++    }
++
++    struct Unmap {
++      void operator()(const uint8_t* view) const { UnmapViewOfFile(view); }
++    };
++    struct View {
++      std::unique_ptr<const uint8_t, Unmap> base;
++      size_t prefix = 0;
++      const uint8_t* data() const { return base ? base.get() + prefix : nullptr; }
++    };
++
++    View map(uint64_t offset, uint64_t length) const {
++      if (!contains(offset, length)) {
++        return {};
++      }
++      static const DWORD granularity = [] {
++        SYSTEM_INFO info {};
++        GetSystemInfo(&info);
++        return info.dwAllocationGranularity;
++      }();
++      const size_t prefix = size_t(offset % granularity);
++      const uint64_t start = offset - prefix;
++      View result;
++      result.base.reset(static_cast<const uint8_t*>(MapViewOfFile(m_mapping, FILE_MAP_READ,
++        DWORD(start >> 32), DWORD(start), SIZE_T(length + prefix))));
++      result.prefix = prefix;
++      return result;
++    }
++
++  private:
++    HANDLE m_mapping = nullptr;
++    uint64_t m_size = 0;
++  };
++
++  struct EnhancementSlice {
++    std::shared_ptr<const EnhancementFile> file;
++    uint64_t offset = 0;
++    uint64_t size = 0;
++    uint64_t mtime = 0;
++
++    EnhancementSlice subrange(uint64_t relative, uint64_t bytes) const {
++      if (!file || !bytes || relative >= size || bytes > size - relative) {
++        return {};
++      }
++      return { file, offset + relative, bytes, mtime };
++    }
++  };
++
++  struct TextureArchive {
++    EnhancementSlice source;
++    EnhancementFile::View view;
++    UsdzArchive archive;
++
++    bool open(const std::string& path, const EnhancementSlice& slice) {
++      if (!slice.file) {
++        return archive.open(path);
++      }
++      source = slice;
++      view = slice.file->map(slice.offset, slice.size);
++      return view.data() && archive.openMemory(view.data(), slice.size);
++    }
++  };
++
++  class EnhancementMount {
++  public:
++    using Archives = std::vector<std::pair<std::string, std::shared_ptr<const TextureArchive>>>;
++    static constexpr uint32_t kMaxEntries = 1u << 20;
++    static constexpr size_t kMaxPath = 1024; // nl::paths::kMaxPathBytes
++    static constexpr std::string_view kPrefix = "rtx-remix/mods/";
++
++    // The caller publishes a fully built table, never a partial set of validated entries.
++    bool build(const wchar_t* root, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize) {
++      if (!root || !*root || !entries || !count || count > kMaxEntries || entrySize != sizeof(*entries) ||
++          !std::filesystem::path(root).is_absolute()) {
++        return false;
++      }
++      // RtxFileSys and USD can spell the same installation through a junction or a
++      // mapped drive. Resolve only the trusted game root, once, never a mod's filename.
++      m_root = rootPrefix(root);
++      if (m_root.empty()) {
++        return false;
++      }
++      std::error_code ec;
++      const auto canonical = std::filesystem::weakly_canonical(root, ec);
++      if (!ec && canonical.is_absolute()) {
++        m_canonical = rootPrefix(canonical);
++        if (m_canonical == m_root) {
++          m_canonical.clear();
++        } else if (m_canonical.size() > m_root.size()) {
++          std::swap(m_root, m_canonical); // A junction may point into a child of its lexical root.
++        }
++      }
++      std::unordered_map<HANDLE, std::shared_ptr<const EnhancementFile>> sections;
++      for (uint32_t i = 0; i < count; ++i) {
++        const NativeLoaderEnhancementV1& entry = entries[i];
++        if (!entry.path) {
++          return false;
++        }
++        const size_t length = strnlen(entry.path, kMaxPath + 1);
++        if (length > kMaxPath) {
++          return false;
++        }
++        std::string name(entry.path, length);
++        if (!validate(name)) {
++          return false;
++        }
++        auto& file = sections[entry.file];
++        if (!file) {
++          file = std::make_shared<EnhancementFile>(entry.file);
++        }
++        if (!file->contains(entry.offset, entry.size)) {
++          return false;
++        }
++        EnhancementSlice slice { file, entry.offset, entry.size, entry.mtime };
++        const auto [record, inserted] = m_files.emplace(name, slice);
++        if (!inserted) {
++          return false;
++        }
++        if (name.compare(name.size() - 5, 5, ".usdz") == 0) {
++          const size_t cut = name.rfind('\\') + 1;
++          // Keep the name reserved for duplicate checks. Like a bad disk ZIP, an
++          // unreadable texture archive must never disable its siblings or RTX.
++          record->second = {};
++          auto archive = std::make_shared<TextureArchive>();
++          if (!archive->open({}, slice) || !archive->archive.size()) {
++            ++m_skippedArchives;
++            continue;
++          }
++          m_archives[name.substr(0, cut)].emplace_back(name.substr(cut), std::move(archive));
++        }
++      }
++      return true;
++    }
++
++    size_t getSkippedArchives() const { return m_skippedArchives; }
++
++    EnhancementSlice find(const std::filesystem::path& path) const {
++      const auto it = m_files.find(key(path));
++      return it == m_files.end() ? EnhancementSlice{} : it->second;
++    }
++
++    std::string memberPath(const std::filesystem::path& folder, const std::filesystem::path& file) const {
++      std::string directory = key(folder);
++      if (directory.empty()) {
++        return {};
++      }
++      if (directory.back() != '\\') {
++        directory += '\\';
++      }
++      const auto name = key(file);
++      return name.compare(0, directory.size(), directory) == 0 ? name.substr(directory.size()) : std::string{};
++    }
++
++    const Archives* archives(const std::filesystem::path& folder) const {
++      std::string directory = key(folder);
++      if (directory.empty()) {
++        return nullptr;
++      }
++      if (directory.back() != '\\') {
++        directory += '\\';
++      }
++      const auto it = m_archives.find(directory);
++      return it == m_archives.end() ? nullptr : &it->second;
++    }
++
++  private:
++    std::wstring m_root;
++    std::wstring m_canonical;
++    std::unordered_map<std::string, EnhancementSlice> m_files;
++    std::unordered_map<std::string, Archives> m_archives;
++    size_t m_skippedArchives = 0;
++
++    static std::wstring absoluteName(const std::filesystem::path& path) {
++      std::wstring name = path.lexically_normal().make_preferred().native();
++      if (name.size() >= 8 && CompareStringOrdinal(name.data(), 8, L"\\\\?\\UNC\\", 8, TRUE) == CSTR_EQUAL) {
++        return L"\\\\" + name.substr(8);
++      }
++      return name.compare(0, 4, L"\\\\?\\") == 0 ? name.substr(4) : name;
++    }
++
++    static std::wstring rootPrefix(const std::filesystem::path& path) {
++      auto name = absoluteName(path);
++      if (!name.empty() && name.back() != L'\\') {
++        name += L'\\';
++      }
++      return name;
++    }
++
++    static bool stripRoot(std::wstring_view& path, const std::wstring& root) {
++      if (root.empty() || path.size() < root.size() ||
++          CompareStringOrdinal(path.data(), int(root.size()), root.data(), int(root.size()), TRUE) != CSTR_EQUAL) {
++        return false;
++      }
++      path.remove_prefix(root.size());
++      return true;
++    }
++
++    static char lower(char c) {
++      return c >= 'A' && c <= 'Z' ? char(c + ('a' - 'A')) : c;
++    }
++
++    static bool validate(std::string& name) {
++      size_t start = 0;
++      for (size_t i = 0; i <= name.size(); ++i) {
++        if (i == name.size() || name[i] == '/') {
++          if (i == start || i - start > 255 || name[start] == ' ' || name[i - 1] == '.' || name[i - 1] == ' ') {
++            return false;
++          }
++          const auto part = std::string_view(name).substr(start, i - start);
++          const auto stem = part.substr(0, part.find('.'));
++          if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" || stem == "conin$" || stem == "conout$" ||
++              (stem.size() == 4 && (stem.substr(0, 3) == "com" || stem.substr(0, 3) == "lpt") &&
++               stem.back() >= '0' && stem.back() <= '9')) {
++            return false;
++          }
++          start = i + 1;
++        } else {
++          if (name[i] < 32 || name[i] > 126 || std::string_view("\\:<>\"|?*").find(name[i]) != std::string_view::npos) {
++            return false;
++          }
++          if (name[i] == '~' && i + 1 < name.size() && name[i + 1] >= '0' && name[i + 1] <= '9') {
++            return false;
++          }
++          name[i] = lower(name[i]);
++        }
++      }
++      if (name.compare(0, kPrefix.size(), kPrefix) != 0) {
++        return false;
++      }
++      const size_t modEnd = name.find('/', kPrefix.size());
++      if (modEnd == std::string::npos) {
++        return false;
++      }
++      const std::string_view filename = std::string_view(name).substr(name.rfind('/') + 1);
++      if (name.size() - modEnd - 1 <= 4 || name.compare(name.size() - 4, 4, ".dds") != 0) {
++        constexpr std::string_view prefix = "textures-";
++        if (name.rfind('/') != modEnd || filename.size() <= prefix.size() + 5 ||
++            filename.substr(0, prefix.size()) != prefix || filename.substr(filename.size() - 5) != ".usdz" ||
++            filename.substr(prefix.size(), filename.size() - prefix.size() - 5).find_first_not_of("0123456789") != std::string_view::npos) {
++          return false;
++        }
++      }
++      std::replace(name.begin(), name.end(), '/', '\\');
++      return true;
++    }
++
++    std::string key(const std::filesystem::path& path) const {
++      const std::wstring normalized = absoluteName(path);
++      std::wstring_view name(normalized);
++      if (path.is_absolute() && !stripRoot(name, m_root) && !stripRoot(name, m_canonical)) {
++        return {};
++      }
++      if (name.size() > kMaxPath) {
++        return {};
++      }
++      std::string result;
++      result.reserve(name.size());
++      for (const auto c : name) {
++        if (c > 126) {
++          return {};
++        }
++        result += lower(char(c));
++      }
++      return result;
++    }
++  };
++}
+diff --git a/src/dxvk/rtx_render/rtx_texture.cpp b/src/dxvk/rtx_render/rtx_texture.cpp
+index 1774bebf3..36da1ed11 100644
+--- a/src/dxvk/rtx_render/rtx_texture.cpp
++++ b/src/dxvk/rtx_render/rtx_texture.cpp
+@@ -115,6 +115,9 @@ namespace dxvk {
+                         uint64_t& pendingSyncpt) {
+     pendingSyncpt = 0;
+ #ifdef WITH_RTXIO
++    if (texture->m_assetData->info().mounted) {
++      return false;
++    }
+     auto& rtxio = RtxIo::get();
+     
+     RtxIo::Handle file;
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+index e648a9545..dbdcb08ff 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+@@ -1485,11 +1485,17 @@ namespace dxvk {
+   void RtxTextureManager::startAsync() {
+     if (RtxIo::enabled()) {
+       m_asyncThread_rtxio = new AsyncRunner_RTXIO{ m_device };
+-    } else {
++    }
++    // RTX IO opens by filename. Mounted textures have only a verified GMA slice.
++    if (!m_asyncThread_rtxio || AssetDataManager::get().hasEnhancements()) {
+       m_asyncThread = new AsyncRunner{ m_device };
+     }
+   }
+ 
++  bool RtxTextureManager::useStaging(const AssetData& asset) const {
++    return m_asyncThread && (!m_asyncThread_rtxio || asset.info().mounted);
++  }
++
+   void RtxTextureManager::onDestroy() {
+     FileWatch::get().clearTextureManager(this);
+     // NV-DXVK start: R13 the listed textures go with this manager
+@@ -1547,7 +1553,7 @@ namespace dxvk {
+ 
+     texture->m_state = ManagedTexture::State::kQueuedForUpload;
+     const uint64_t generation = m_uploadGeneration.current();
+-    if (m_asyncThread) {
++    if (useStaging(*texture->m_assetData)) {
+       m_asyncThread->queueAdd(texture, async, generation);
+     } else if (m_asyncThread_rtxio) {
+       m_asyncThread_rtxio->queueAdd(texture, async, generation);
+@@ -1619,7 +1625,8 @@ namespace dxvk {
+       erase_ifv(m_firstDraws, [](const Rc<ManagedTexture>& tex) {
+         return tex->m_state == ManagedTexture::State::kFailed || tex->hasUploadedMips(MAX_MIPS, false);
+       });
+-    } else if (m_asyncThread_rtxio) {
++    }
++    if (m_asyncThread_rtxio) {
+       m_asyncThread_rtxio->syncPoint(RtxOptions::alwaysWaitForAsyncTextures());
+       m_asyncThread_rtxio->finalizeReadyRtxioTextures(ctx, m_uploadGeneration.current());
+     }
+@@ -1749,7 +1756,7 @@ namespace dxvk {
+ 
+   void RtxTextureManager::prefetchPreload(const Rc<ManagedTexture>& tex, const std::shared_ptr<TexturePrefetchNote>& note) {
+     // Without a worker for files, or with loads that wait, the first draw does it.
+-    if (!tex->m_preloadOnFirstDraw || !m_asyncThread || !RtxOptions::TextureManager::prefetchReplacements() ||
++    if (!tex->m_preloadOnFirstDraw || !useStaging(*tex->m_assetData) || !RtxOptions::TextureManager::prefetchReplacements() ||
+         RtxOptions::alwaysWaitForAsyncTextures() || RtxOptions::TextureManager::neverDowngradeTextures()) {
+       return;
+     }
+@@ -1798,7 +1805,7 @@ namespace dxvk {
+     tex->m_needsReloadAfterPurge.store(false);
+     tex->m_canDemote = false;
+     tex->requestMips(MAX_MIPS);
+-    if (m_asyncThread) {
++    if (useStaging(*tex->m_assetData)) {
+       m_firstDraws.push_back(tex);
+     } else if (tex->m_state.load() != ManagedTexture::State::kQueuedForUpload) {
+       const auto start = std::chrono::steady_clock::now();
+@@ -2032,7 +2039,7 @@ namespace dxvk {
+     if (!RtxOptions::TextureManager::hotReload()) {
+       return;
+     }
+-    if (!m_asyncThread) {
++    if (!m_asyncThread || m_asyncThread_rtxio) {
+       ONCE(Logger::err("filewatch: hot reload is not available with RTX IO. Only raw native filesystem is supported."));
+       return;
+     }
+@@ -2073,7 +2080,7 @@ namespace dxvk {
+     if (!RtxOptions::TextureManager::hotReload()) {
+       return;
+     }
+-    if (!m_asyncThread) {
++    if (!m_asyncThread || m_asyncThread_rtxio) {
+       return;
+     }
+     auto lockRequestsList = std::unique_lock{ m_hotreloadMutex };
+@@ -2562,7 +2569,7 @@ namespace dxvk {
+ 
+     warnIfTextureSuboptimal(*assetData);
+     // NV-DXVK start: R13 a texture too large for the streaming staging buffer must stay whole
+-    const bool mustLoadWhole = m_asyncThread && !WAR_doesAssetFitIntoFixedAllocator(*assetData);
++    const bool mustLoadWhole = useStaging(*assetData) && !WAR_doesAssetFitIntoFixedAllocator(*assetData);
+     if (mustLoadWhole) {
+       forceLoad = true;
+     }
+@@ -2613,7 +2620,9 @@ namespace dxvk {
+     }
+ 
+     {
+-      FileWatch::get().watchTexture(this, texture);
++      if (!assetData->info().mounted) {
++        FileWatch::get().watchTexture(this, texture);
++      }
+ 
+       auto l = std::unique_lock{ m_assetHashToTextures_mutex };
+       const Rc<ManagedTexture>& stored = m_assetHashToTextures.emplace(hash, texture).first->second;
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.h b/src/dxvk/rtx_render/rtx_texture_manager.h
+index 880319f0c..49787d3e8 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.h
++++ b/src/dxvk/rtx_render/rtx_texture_manager.h
+@@ -192,6 +192,7 @@ namespace dxvk {
+     void processAllHotReloadRequests();
+ 
+   private:
++    bool useStaging(const AssetData& asset) const;
+     void scheduleTextureLoad(const Rc<ManagedTexture>& texture, bool async, bool forceUnload = false);
+     void updateSamplerFeedback(const Rc<ManagedTexture>& tex, uint16_t associatedFeedbackStamp);
+     // Ends what is held for a first draw no longer: drawn, given up under pressure, idle for long or over the limit.
+diff --git a/src/dxvk/rtx_render/rtx_usdz_archive.h b/src/dxvk/rtx_render/rtx_usdz_archive.h
+index 284b15b02..41efa525a 100644
+--- a/src/dxvk/rtx_render/rtx_usdz_archive.h
++++ b/src/dxvk/rtx_render/rtx_usdz_archive.h
+@@ -35,7 +35,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
+-#include <cstdio>
++#include <fstream>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -84,17 +84,29 @@ namespace dxvk {
+     // Reads the archive's central directory. False, with the reason in error() and no member kept, for
+     // a file that is not a plain zip archive.
+     bool open(const std::string& filename) {
++      reset();
+       m_filename = filename;
+-      m_members.clear();
+-      m_skipped = 0;
+-      m_error.clear();
+-      std::FILE* file = nullptr;
+-      if (fopen_s(&file, filename.c_str(), "rb") != 0 || file == nullptr) {
++      std::ifstream file(filename, std::ios::binary | std::ios::ate);
++      if (!file) {
+         return fail("it cannot be opened");
+       }
+-      const bool read = readDirectory(file);
+-      std::fclose(file);
+-      return read;
++      const std::streamoff end = file.tellg();
++      if (end < 0) {
++        return fail("its size cannot be read");
++      }
++      return readDirectory(&file, static_cast<uint64_t>(end));
++    }
++
++    // A pinned GMA member. The caller owns the read-only bytes until the last lookup;
++    // ZIP offsets here and the result of dataOffset() stay relative to this slice.
++    bool openMemory(const uint8_t* pBytes, uint64_t length) {
++      reset();
++      m_filename.clear();
++      if (!pBytes || length > uint64_t(PTRDIFF_MAX) || length > UINTPTR_MAX - reinterpret_cast<uintptr_t>(pBytes)) {
++        return fail("invalid archive slice");
++      }
++      m_pBytes = pBytes;
++      return readDirectory(nullptr, length);
+     }
+ 
+     // The stored member with this path, relative to the folder the archive lies in; nullptr when the
+@@ -108,18 +120,29 @@ namespace dxvk {
+     // a usdz writer pads so the data starts on 64 bytes). False for a local header that is not a stored
+     // member's, or bytes that would run past the directory.
+     bool dataOffset(const Member& member, uint64_t& offset) const {
+-      std::FILE* file = nullptr;
+-      if (fopen_s(&file, m_filename.c_str(), "rb") != 0 || file == nullptr) {
++      if (member.headerOffset > m_dataEnd || kLocalHeader > m_dataEnd - member.headerOffset) {
++        return false;
++      }
++
++      uint8_t local[kLocalHeader];
++      const uint8_t* pHeader = local;
++      if (m_pBytes) {
++        pHeader = m_pBytes + member.headerOffset;
++      } else {
++        std::ifstream file(m_filename, std::ios::binary);
++        if (!readAt(file, member.headerOffset, local, sizeof(local))) {
++          return false;
++        }
++      }
++      if (u32(pHeader) != kLocalSignature || (u16(pHeader + 6) & 1u) || u16(pHeader + 8)) {
+         return false;
+       }
+-      uint8_t header[kLocalHeader];
+-      const bool read = readAt(file, member.headerOffset, header, sizeof(header));
+-      std::fclose(file);
+-      if (!read || u32(header) != kLocalSignature || u16(header + 8) != 0) {
++      const uint64_t data = member.headerOffset + kLocalHeader + u16(pHeader + 26) + u16(pHeader + 28);
++      if (data > m_dataEnd || member.size > m_dataEnd - data) {
+         return false;
+       }
+-      offset = member.headerOffset + kLocalHeader + u16(header + 26) + u16(header + 28);
+-      return offset <= m_dataEnd && member.size <= m_dataEnd - offset;
++      offset = data;
++      return true;
+     }
+ 
+     const std::string& filename() const { return m_filename; }
+@@ -147,35 +170,52 @@ namespace dxvk {
+       return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+     }
+ 
+-    static bool readAt(std::FILE* file, uint64_t offset, void* out, size_t bytes) {
+-      return _fseeki64(file, static_cast<int64_t>(offset), SEEK_SET) == 0 && std::fread(out, 1, bytes, file) == bytes;
++    static bool readAt(std::ifstream& file, uint64_t offset, uint8_t* pOut, size_t bytes) {
++      return file.seekg(static_cast<std::streamoff>(offset)) &&
++             file.read(reinterpret_cast<char*>(pOut), static_cast<std::streamsize>(bytes));
++    }
++
++    void reset() {
++      m_members.clear();
++      m_skipped = 0;
++      m_dataEnd = 0;
++      m_pBytes = nullptr;
++      m_error.clear();
+     }
+ 
+     bool fail(const char* reason) {
++      reset();
+       m_error = reason;
+-      m_members.clear();
+       return false;
+     }
+ 
+-    bool readDirectory(std::FILE* file) {
+-      if (_fseeki64(file, 0, SEEK_END) != 0) {
+-        return fail("its size cannot be read");
+-      }
+-      const int64_t end = _ftelli64(file);
+-      if (end < static_cast<int64_t>(kEndRecord)) {
++    bool readDirectory(std::ifstream* pFile, uint64_t fileSize) {
++      if (fileSize < kEndRecord) {
+         return fail("it is too short for a zip archive");
+       }
+-      const uint64_t fileSize = static_cast<uint64_t>(end);
+-      const uint64_t tailSize = std::min<uint64_t>(fileSize, kEndRecord + 0xFFFF);
+-      std::vector<uint8_t> tail(static_cast<size_t>(tailSize));
+-      if (!readAt(file, fileSize - tailSize, tail.data(), tail.size())) {
++
++      // Reuse the buffer for the two disk reads. Borrowed slices need no directory copy.
++      std::vector<uint8_t> storage;
++      const auto readRange = [&](uint64_t start, size_t count) -> const uint8_t* {
++        if (start > fileSize || count > fileSize - start) {
++          return nullptr;
++        }
++        if (m_pBytes) {
++          return m_pBytes + start;
++        }
++        storage.resize(count);
++        return readAt(*pFile, start, storage.data(), count) ? storage.data() : nullptr;
++      };
++      const auto tailSize = static_cast<size_t>(std::min<uint64_t>(fileSize, kEndRecord + 0xFFFF));
++      const auto* pTail = readRange(fileSize - tailSize, tailSize);
++      if (!pTail) {
+         return fail("its end cannot be read");
+       }
+ 
+       // The end of central directory record: the last one whose comment ends the file.
+       size_t record = SIZE_MAX;
+-      for (size_t at = tail.size() - kEndRecord + 1; at-- > 0;) {
+-        if (u32(&tail[at]) == kEndSignature && at + kEndRecord + u16(&tail[at + 20]) == tail.size()) {
++      for (size_t at = tailSize - kEndRecord + 1; at-- > 0;) {
++        if (u32(&pTail[at]) == kEndSignature && at + kEndRecord + u16(&pTail[at + 20]) == tailSize) {
+           record = at;
+           break;
+         }
+@@ -183,7 +223,7 @@ namespace dxvk {
+       if (record == SIZE_MAX) {
+         return fail("it has no zip directory");
+       }
+-      const uint8_t* end_ = &tail[record];
++      const uint8_t* end_ = &pTail[record];
+       const uint64_t recordOffset = fileSize - tailSize + record;
+       const uint16_t entries = u16(end_ + 10);
+       const uint32_t directorySize = u32(end_ + 12);
+@@ -192,7 +232,7 @@ namespace dxvk {
+         return fail("it spans several disks");
+       }
+       if (entries == 0xFFFF || directorySize == 0xFFFFFFFFu || directoryOffset == 0xFFFFFFFFu ||
+-          (record >= kZip64Locator && u32(&tail[record - kZip64Locator]) == kZip64LocatorSignature)) {
++          (record >= kZip64Locator && u32(&pTail[record - kZip64Locator]) == kZip64LocatorSignature)) {
+         return fail("it is a ZIP64 archive");
+       }
+       if (uint64_t(directoryOffset) + directorySize > recordOffset) {
+@@ -201,18 +241,18 @@ namespace dxvk {
+       if (directorySize > kMaxDirectoryBytes) {
+         return fail("its directory is larger than 64 MiB");
+       }
+-      std::vector<uint8_t> directory(directorySize);
+-      if (directorySize != 0 && !readAt(file, directoryOffset, directory.data(), directory.size())) {
++      const auto* pDirectory = directorySize ? readRange(directoryOffset, directorySize) : nullptr;
++      if (directorySize && !pDirectory) {
+         return fail("its directory cannot be read");
+       }
+       m_dataEnd = directoryOffset;
+ 
+       size_t at = 0;
+       for (uint32_t index = 0; index < entries; ++index) {
+-        if (directory.size() - at < kDirectoryEntry || u32(&directory[at]) != kDirectorySignature) {
++        if (directorySize - at < kDirectoryEntry || u32(&pDirectory[at]) != kDirectorySignature) {
+           return fail("its directory is damaged");
+         }
+-        const uint8_t* entry = &directory[at];
++        const uint8_t* entry = &pDirectory[at];
+         const uint16_t flags = u16(entry + 8);
+         const uint16_t method = u16(entry + 10);
+         const uint32_t packed = u32(entry + 20);
+@@ -222,7 +262,7 @@ namespace dxvk {
+         const size_t commentLength = u16(entry + 32);
+         const uint32_t headerOffset = u32(entry + 42);
+         const size_t entryBytes = kDirectoryEntry + nameLength + extraLength + commentLength;
+-        if (directory.size() - at < entryBytes) {
++        if (directorySize - at < entryBytes) {
+           return fail("its directory is damaged");
+         }
+         const std::string name(reinterpret_cast<const char*>(entry + kDirectoryEntry), nameLength);
+@@ -249,6 +289,7 @@ namespace dxvk {
+     std::string m_error;
+     // Where the directory starts: no member's bytes go past it.
+     uint64_t m_dataEnd = 0;
++    const uint8_t* m_pBytes = nullptr;
+   };
+ 
+ } // namespace dxvk
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 9a9d8176f..4532f423c 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -558,6 +558,12 @@ exe = executable('test_texture_streaming_tails',
+ test('test_texture_streaming_tails', exe)
+ tests += exe
+ 
++exe = executable('test_enhancement_mount', files('test_enhancement_mount.cpp'),
++  include_directories: test_include_path,
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_enhancement_mount', exe)
++tests += exe
++
+ exe = executable('test_dds_reader', files('test_dds_reader.cpp'),
+   include_directories: test_include_path,
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_dds_reader.cpp b/tests/rtx/unit/test_dds_reader.cpp
+index c015155d9..98d0d1edc 100644
+--- a/tests/rtx/unit/test_dds_reader.cpp
++++ b/tests/rtx/unit/test_dds_reader.cpp
+@@ -201,6 +201,11 @@ namespace {
+   // itself, GLI (from memory and from the file) without a texture.
+   void expectRejected(Fixture& fixture, const std::vector<char>& bytes, const std::string& what) {
+     const std::string path = fixture.write(bytes);
++    {
++      Guarded memory;
++      check(!memory.probe.parseMemory("asset.dds", reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()), what + ": accepted bad GMA data");
++      check(memory.intact() && memory.untouched(), what + ": bad GMA data changed the layout");
++    }
+     {
+       auto guarded = std::make_unique<Guarded>();
+       check(!guarded->probe.parse(path), what + ": the partial loader accepted it");
+@@ -222,6 +227,24 @@ namespace {
+     auto guarded = std::make_unique<Guarded>();
+     Probe& probe = guarded->probe;
+     check(probe.parse(path), what + ": the partial loader refused it");
++    if (layers > 1 || faces > 1 || probe.depth() > 1) {
++      Guarded memory;
++      check(!memory.probe.parseMemory("asset.dds", reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()),
++            what + ": a non-2D slice reached staging");
++      check(memory.intact() && memory.untouched(), what + ": refused slice changed layout");
++    } else {
++      std::vector<uint8_t> unaligned(1, 0);
++      unaligned.insert(unaligned.end(), bytes.begin(), bytes.end());
++      Guarded memory;
++      check(memory.probe.parseMemory("asset.dds", unaligned.data() + 1, bytes.size()), what + ": valid GMA data refused");
++      check(memory.intact() && memory.probe.dataOffset() == probe.dataOffset() &&
++            memory.probe.dataSize() == dataSize && memory.probe.ddsSize() == bytes.size() &&
++            memory.probe.baseOffset() == 0, what + ": GMA layout differs");
++      expectRuns(memory.probe, what);
++      Probe tooShort;
++      check(!tooShort.parseMemory("asset.dds", unaligned.data() + 1, probe.dataOffset() + dataSize - 1),
++            what + ": borrowed a byte from the next GMA member");
++    }
+     check(guarded->intact(), what + ": the partial loader wrote outside its object");
+     check(probe.levels() == levels && probe.layers() == layers && probe.faces() == faces,
+           what + ": the partial loader read another shape");
+diff --git a/tests/rtx/unit/test_enhancement_mount.cpp b/tests/rtx/unit/test_enhancement_mount.cpp
+new file mode 100644
+index 000000000..c9a7330cc
+--- /dev/null
++++ b/tests/rtx/unit/test_enhancement_mount.cpp
+@@ -0,0 +1,171 @@
++// SPDX-License-Identifier: MIT
++#include <array>
++#include <cstdint>
++#include <cstdlib>
++#include <filesystem>
++#include <iostream>
++#include <string>
++#include <vector>
++
++#include "../../../src/dxvk/rtx_render/rtx_enhancement_mount.h"
++#include <winioctl.h>
++
++namespace {
++  // A plain ZIP with one stored texture. The offsets in its directory are local to the ZIP.
++  std::vector<uint8_t> textureArchive() {
++    const std::string name = "textures/member.dds";
++    std::vector<uint8_t> zip(30);
++    auto word = [&](size_t at, uint32_t value) {
++      std::memcpy(zip.data() + at, &value, sizeof(value));
++    };
++    word(0, 0x04034b50);
++    word(18, 4);
++    word(22, 4);
++    word(26, uint32_t(name.size()));
++    zip.insert(zip.end(), name.begin(), name.end());
++    zip.insert(zip.end(), { 'D', 'D', 'S', ' ' });
++    const uint32_t directory = uint32_t(zip.size());
++    zip.resize(directory + 46);
++    word(directory, 0x02014b50);
++    word(directory + 20, 4);
++    word(directory + 24, 4);
++    word(directory + 28, uint32_t(name.size()));
++    zip.insert(zip.end(), name.begin(), name.end());
++    const uint32_t end = uint32_t(zip.size());
++    zip.resize(end + 22);
++    word(end, 0x06054b50);
++    word(end + 8, 0x00010001);
++    word(end + 12, end - directory);
++    word(end + 16, directory);
++    return zip;
++  }
++
++  unsigned checks = 0;
++  void check(bool passed, const char* reason) {
++    ++checks;
++    if (!passed) {
++      std::cerr << "FAIL: " << reason << '\n';
++      std::exit(1);
++    }
++  }
++}
++
++int main() {
++  using namespace dxvk;
++  using Entry = NativeLoaderEnhancementV1;
++  constexpr uint32_t stride = sizeof(Entry);
++  const auto root = std::filesystem::current_path();
++  const auto file = root / "mount-fixture.gma";
++  const auto moved = root / "mount-fixture-old.gma";
++  const HANDLE writer = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
++  check(writer != INVALID_HANDLE_VALUE, "new scratch file");
++  DWORD done = 0;
++  check(DeviceIoControl(writer, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &done, nullptr) != FALSE, "sparse fixture");
++  LARGE_INTEGER base {};
++  base.QuadPart = (1ll << 32) + 19;
++  check(SetFilePointerEx(writer, base, nullptr, FILE_BEGIN) != FALSE, "64-bit seek");
++  const char bytes[] = "ABCDEFGHIJKLMNOPQRST";
++  check(WriteFile(writer, bytes, 20, &done, nullptr) && done == 20, "fixture data");
++  const auto zip = textureArchive();
++  check(WriteFile(writer, zip.data(), DWORD(zip.size()), &done, nullptr) && done == zip.size(), "nested archive");
++  check(WriteFile(writer, bytes, 8, &done, nullptr) && done == 8, "unrelated trailing bytes");
++  CloseHandle(writer);
++
++  HANDLE handle = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
++                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++  check(handle != INVALID_HANDLE_VALUE, "read-only source");
++  std::string first = "rtx-remix/mods/one/textures/xx.rtex.dds";
++  const auto offset = uint64_t(base.QuadPart);
++  Entry entries[] = { { first.c_str(), handle, offset, 8, 112 },
++                      { "rtx-remix/mods/two/textures/xx.rtex.dds", handle, offset + 8, 8, 113 },
++                      { "rtx-remix/mods/one/textures-6.usdz", handle, offset + 20, zip.size(), 114 },
++                      { "rtx-remix/mods/one/textures-7.usdz", handle, offset + 20, zip.size() - 1, 114 },
++                      { "rtx-remix/mods/two/textures-1.usdz", handle, offset + 1, 4, 115 } };
++  {
++    EnhancementMount mount;
++    check(mount.build(root.c_str(), entries, 5, stride), "mount with invalid texture archives");
++    check(mount.getSkippedArchives() == 2, "only bad ZIP payloads were skipped");
++    const auto leaf = std::filesystem::path(first);
++    const auto sibling = std::filesystem::path(root.wstring() + L"-other");
++    check(!mount.find(sibling / leaf).file, "game root must match at a directory boundary");
++    const auto extended = root.wstring().compare(0, 2, L"\\\\") == 0
++      ? L"\\\\?\\UNC\\" + root.wstring().substr(2)
++      : L"\\\\?\\" + root.wstring();
++    check(mount.find(std::filesystem::path(extended) / leaf).offset == offset, "extended game path");
++    check(mount.archives(std::filesystem::path(extended) / "rtx-remix/mods/one") != nullptr, "extended archive directory");
++
++    // Use a real alternate spelling where the volume has short names enabled.
++    const DWORD capacity = GetShortPathNameW(root.c_str(), nullptr, 0);
++    if (capacity) {
++      std::vector<wchar_t> buffer(capacity);
++      check(GetShortPathNameW(root.c_str(), buffer.data(), capacity) == capacity - 1, "short game root");
++      const auto alias = std::filesystem::path(buffer.data());
++      EnhancementMount fromAlias;
++      check(fromAlias.build(alias.c_str(), entries, 3, stride), "mount from alias");
++      const auto canonical = std::filesystem::weakly_canonical(alias);
++      check(fromAlias.find(alias / leaf).offset == offset, "lexical mount path");
++      check(fromAlias.find(canonical / leaf).offset == offset, "canonical mount path");
++      check(fromAlias.archives(canonical / "rtx-remix/mods/one") != nullptr, "canonical archive directory");
++      check(!fromAlias.find(sibling / leaf).file, "unknown directory remains unknown with aliases");
++      check(fromAlias.memberPath(canonical / "rtx-remix/mods/one", alias / leaf) == "textures\\xx.rtex.dds",
++            "resolve a member across the two root spellings");
++      check(fromAlias.memberPath(alias / "rtx-remix/mods/one", canonical / "rtx-remix/mods/one-more/test.dds").empty(),
++            "reject an archive member belonging to another mod");
++      std::cout << "distinct lexical and canonical roots: " << (canonical != alias) << '\n';
++    }
++    check(MoveFileW(file.c_str(), moved.c_str()) != FALSE, "Steam replaces the old name");
++    first.clear();
++    const auto a = mount.find(root / "RTX-Remix/Mods/One/models/../Textures/Xx.rtex.DDS");
++    const auto b = mount.find("rtx-remix/mods/two/textures/xx.rtex.dds");
++    check(a.file && a.file == b.file && a.mtime == 112 && b.mtime == 113, "copied keys and shared section");
++    check(!mount.find(root.parent_path() / "rtx-remix/mods/one/textures/xx.rtex.dds").file, "different game root");
++    check(!mount.find("textures/xx.rtex.dds").file, "no basename fallback");
++    check(!a.subrange(1, 8).file && !b.subrange(UINT64_MAX, 1).file, "subrange bounds");
++    const auto x = a.file->map(a.offset, a.size);
++    const auto y = b.file->map(b.offset, b.size);
++    check(x.data() && y.data() && !std::memcmp(x.data(), "ABCDEFGH", 8) && !std::memcmp(y.data(), "IJKLMNOP", 8),
++          "independent unaligned views above 4 GiB");
++    const auto* sources = mount.archives(root / "RTX-Remix/mods/one/");
++    check(sources && sources->size() == 1 && sources->front().first == "textures-6.usdz", "right mod's USDZ archive");
++    check(!mount.archives(root / "rtx-remix/mods/two"), "different mod has no archive");
++    const auto& container = *sources->front().second;
++    const auto* member = container.archive.find("./TEXTURES/member.dds");
++    uint64_t position = 0;
++    check(member && container.archive.dataOffset(*member, position), "member at nested offset");
++    const auto nested = container.source.subrange(position, member->size);
++    check(nested.file == a.file && nested.mtime == 114 && nested.offset > offset + 20, "nested slice identity");
++    const auto pixels = nested.file->map(nested.offset, nested.size);
++    check(pixels.data() && !std::memcmp(pixels.data(), "DDS ", 4), "nested member bytes");
++    check(!a.file->map(offset, 20 + zip.size() + 9).data() && !b.file->map(UINT64_MAX, 4).data(), "file view limits");
++    LARGE_INTEGER current = {};
++    check(SetFilePointerEx(handle, {}, &current, FILE_CURRENT) && current.QuadPart == 0, "source position did not change");
++  }
++  const auto refused = [&](Entry entry) { return !EnhancementMount().build(root.c_str(), &entry, 1, stride); };
++  for (const char* bad : { "a.dds", "../other.dds", "C:/rtx-remix/mods/x/a.dds", "rtx-remix/mods/one/../a.dds",
++        "rtx-remix/mods/one//f.dds", "rtx-remix/mods/one/a:stream.dds", "rtx-remix/mods/one/a.dll",
++        "rtx-remix/mods/one/aux.dds", "rtx-remix/mods/one/mod.usdz", "rtx-remix/mods/one/nested/textures-1.usdz" }) {
++    check(refused({ bad, handle, offset, 5, 0 }), "invalid key or malformed archive");
++  }
++  const auto good = entries[1];
++  check(refused({ entries[2].path, handle, entries[2].offset, UINT64_MAX, 114 }), "invalid ZIP extent still fails");
++  const Entry badArchives[] = { entries[3], entries[4] };
++  EnhancementMount invalidOnly;
++  check(invalidOnly.build(root.c_str(), badArchives, 2, stride) && invalidOnly.getSkippedArchives() == 2,
++        "malformed archives alone must not fail the registration");
++  const Entry duplicateArchive[] = { entries[3], entries[3] };
++  check(!EnhancementMount().build(root.c_str(), duplicateArchive, 2, stride), "malformed archive name remains reserved");
++  check(refused({good.path, handle, UINT64_MAX, 1, 0}), "invalid offset");
++  check(refused({good.path, handle, offset, UINT64_MAX, 0}), "invalid size");
++  check(refused({good.path, handle, offset, 0, 0}), "empty range");
++  check(refused({good.path, INVALID_HANDLE_VALUE, offset, 7, 0}), "invalid file");
++  check(refused({nullptr, handle, offset, 7, 0}), "null key");
++  check(!EnhancementMount().build(root.c_str(), &good, 1, stride - 1), "ABI size");
++  check(!EnhancementMount().build(root.c_str(), &good, EnhancementMount::kMaxEntries + 1, stride), "entry count");
++  check(!EnhancementMount().build(L"relative", &good, 1, stride), "relative game root");
++  const Entry duplicates[] = {good,good};
++  check(!EnhancementMount().build(root.c_str(), duplicates, 2, stride), "duplicate");
++  check(CloseHandle(handle) != FALSE, "source is still owned by caller");
++  check(DeleteFileW(moved.c_str()) != FALSE, "mapping released");
++  std::cout << "enhancement mounts: " << checks << " checks passed\n";
++  return 0;
++}
+diff --git a/tests/rtx/unit/test_usdz_archive.cpp b/tests/rtx/unit/test_usdz_archive.cpp
+index 0c4f606ba..c304b696b 100644
+--- a/tests/rtx/unit/test_usdz_archive.cpp
++++ b/tests/rtx/unit/test_usdz_archive.cpp
+@@ -220,6 +220,76 @@ int main(int argc, char** argv) {
+     check(zip.find("missing.dds") == nullptr && zip.find("wall_a.dds") == nullptr, "a usdz: a missing file was found");
+   }
+ 
++  // Simulate a mapped GMA window above 4 GiB. The USDZ is unaligned and followed by a
++  // different, valid archive; neither its offsets nor its end record belong to our slice.
++  {
++    const auto texture = pattern(4099, 21);
++    const Built first = archive({ { "root.usda", pattern(17, 22) }, { "Textures/Wall.dds", texture } });
++    const Built sibling = archive({ { "neighbor.dds", pattern(18, 23) } });
++    constexpr uint64_t kViewBase = uint64_t(1) << 32;
++    constexpr size_t kPrefix = 37;
++    std::vector<uint8_t> view(kPrefix, 0xA5);
++    view.insert(view.end(), first.bytes.begin(), first.bytes.end());
++    view.insert(view.end(), sibling.bytes.begin(), sibling.bytes.end());
++    const uint8_t* pStart = view.data() + kPrefix;
++    UsdzArchive zip;
++    const std::string disk = fixture.write(sibling.bytes);
++    check(zip.open(disk), "disk before memory");
++    check(zip.openMemory(pStart, first.bytes.size()), "GMA slice: refused");
++    check(zip.filename().empty() && zip.size() == 2 && zip.skipped() == 0, "GMA slice: stale disk state");
++    check(zip.find("neighbor.dds") == nullptr, "GMA slice: read next archive");
++    const auto* pMember = zip.find("./textures\\WALL.DDS");
++    uint64_t offset = 0;
++    check(pMember && zip.dataOffset(*pMember, offset), "GMA slice: missing texture");
++    check(offset == first.data[1] && pMember->size == texture.size(), "GMA slice: wrong offset or length");
++    const uint64_t absolute = kViewBase + kPrefix + offset;
++    check(absolute > UINT32_MAX && !std::memcmp(view.data() + (absolute - kViewBase), texture.data(), texture.size()),
++          "GMA slice: incorrect bytes at a 64-bit offset");
++    const auto saved = *pMember;
++    check(!zip.dataOffset({ UINT64_MAX - 5, 1 }, offset), "GMA slice: wrapped local header");
++    check(!zip.dataOffset({ first.directory[0] - 1, 0 }, offset), "GMA slice: header crosses directory");
++    check(!zip.dataOffset({ saved.headerOffset, UINT64_MAX }, offset), "GMA slice: wrapped member size");
++
++    check(!zip.openMemory(pStart, first.bytes.size() - 1), "GMA slice: read a missing final byte");
++    check(zip.size() == 0 && !zip.dataOffset(saved, offset), "GMA slice: a rejected view survived");
++    check(!zip.openMemory(pStart, first.bytes.size() + 1), "GMA slice: ignored trailing data");
++    check(!zip.openMemory(nullptr, first.bytes.size()), "GMA slice: accepted null pointer");
++    check(!zip.openMemory(pStart, UINT64_MAX), "GMA slice: accepted overflowing range");
++    check(!zip.openMemory(pStart, 0), "GMA slice: accepted zero bytes");
++    check(zip.openMemory(pStart, first.bytes.size()) && zip.error().empty(), "GMA slice: reopen failed");
++    check(zip.open(disk) && zip.filename() == disk && zip.find("Textures/Wall.dds") == nullptr,
++          "disk after memory: retained stale archive");
++    const auto* pSibling = zip.find("neighbor.dds");
++    check(pSibling && readMember(zip, *pSibling, offset) == pattern(18, 23), "disk after memory: wrong bytes");
++  }
++
++  {
++    const auto openSlice = [](UsdzArchive& zip, const Built& built) {
++      return zip.openMemory(reinterpret_cast<const uint8_t*>(built.bytes.data()), built.bytes.size());
++    };
++    UsdzArchive zip;
++    const auto empty = archive({});
++    check(openSlice(zip, empty) && zip.size() == 0, "GMA slice: empty directory");
++    const auto good = archive({ { "wall.dds", pattern(64, 24) } }, std::string(UINT16_MAX, 'c'));
++    uint64_t offset = 0;
++    check(openSlice(zip, good) && zip.find("wall.dds") && zip.dataOffset(*zip.find("wall.dds"), offset),
++          "GMA slice: maximal ZIP comment");
++    auto damaged = good;
++    set32(damaged.bytes, damaged.end + 16, 0xFFFFFFF0u);
++    check(!openSlice(zip, damaged) && zip.size() == 0, "GMA slice: out-of-bounds central directory");
++    damaged = good;
++    set32(damaged.bytes, damaged.directory[0] + 42, uint32_t(damaged.end + 22));
++    check(openSlice(zip, damaged) && zip.size() == 0 && zip.skipped() == 1, "GMA slice: header in ZIP comment");
++    damaged = good;
++    damaged.bytes[damaged.headers[0] + 28] = '\xFF';
++    check(openSlice(zip, damaged) && zip.find("wall.dds") && !zip.dataOffset(*zip.find("wall.dds"), offset),
++          "GMA slice: local padding crosses the directory");
++    damaged = good;
++    damaged.bytes[damaged.headers[0] + 6] = 1;
++    check(openSlice(zip, damaged) && zip.find("wall.dds") && !zip.dataOffset(*zip.find("wall.dds"), offset),
++          "GMA slice: encrypted local header");
++  }
++
+   // An archive with a comment after its end record, and an empty one.
+   {
+     UsdzArchive zip;

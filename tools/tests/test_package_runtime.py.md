@@ -38,3 +38,7 @@ inventory's files. When `nlctl.exe` is built (`out\build\win64-debug` or
 case is skipped.
 
 Side effects: only the temporary folder, removed afterwards. Exit code: unittest's (0 when all pass).
+
+The direct-read tests reject a malformed runtime in the ordinary and isolated Python entry points.
+An injected export table checks that the declared symbol has to be executable code in the
+runtime itself. Rejected images leave the output directory untouched.

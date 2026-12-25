@@ -8,9 +8,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Loader 1.1.1 (2026-12-25)
 
+- **Keep large Workshop enhancements in one place.** With the matching RTX package, the loader
+  reads supported textures and character packs directly from Steam's archives. It checks existing
+  copies before freeing space. Your edits, small discovery files and the main RTX package stay on disk.
+  The first check can take time. Later starts reuse the result for unchanged archives.
 - **Open ReShade on the first RTX launch.** The loader can read settings beside the game executable
   and in `bin\win64`. It keeps your existing RTX settings and preserves your Vulkan layer search paths.
-  The loader records whether the game loaded the requested ReShade DLL.
+  The loader records whether the game loaded the requested ReShade DLL. If the layer is missing,
+  `nativeloader_status` can flag an elevated launch or a Vulkan filter.
 - **Start and exit more reliably on a busy computer.** A scanner reading the deployment lock can
   share it with the loader. On supported file systems, cleanup can finish even while a scanner reads
   an old file. Startup and shutdown work runs at normal priority.

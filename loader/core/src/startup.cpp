@@ -2,10 +2,13 @@
 #include "nl/core.h"
 #include "nl/content.h"
 #include "nl/discovery.h"
+#include "nl/enhancements.h"
 #include "nl/fs.h"
+#include "nl/paths.h"
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <unordered_set>
 
 namespace nl::startup {
 namespace {
@@ -229,6 +232,54 @@ AfterDeployment after_deployment(const deploy::Report& deployment, bool pending)
                     "); using the current committed generation"};
 }
 
+namespace {
+// A held, deferred or concurrent deployment can use a generation other than the one
+// just planned. Rebuild the in-memory view only from this launch's authorized
+// candidates, never from a path or an offset in a previous session's files.
+void bind_committed(Prepared& prepared, const std::filesystem::path& root, const journal::Generation& current,
+                    const planner::Plan& proposed) {
+  auto& report = prepared.deployment;
+  report.mounts.reset();
+  if (!enhancements::supported(current)) return;
+  std::unordered_set<std::string> physical;
+  for (const auto& file : current.files) physical.insert(paths::fold(file.path));
+  for (const auto& file : prepared.journal->originals) physical.insert(paths::fold(file.path));
+  auto mounts = std::make_shared<enhancements::Registry>(false);
+  for (const auto& saved : current.packages) {
+    if (saved.source != "workshop" || native(saved)) continue;
+    const auto found = std::find_if(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& d) {
+      return d.active && d.item.package && same_source(saved, d.item.candidate) &&
+             saved.id == d.item.package->manifest.id && saved.manifest_sha256 == d.item.package->manifest_sha256;
+    });
+    if (found == proposed.decisions.end()) {
+      report.notes.push_back(saved.id + ": no matching authorized archive for this enhancement generation");
+      continue;
+    }
+    const auto& manifest = found->item.package->manifest;
+    try {
+      std::vector<std::string> members;
+      for (const auto& [file, info] : manifest.files) {
+        if (!info.size || !paths::within(file, "native/root")) continue;
+        const auto path = file.substr(sizeof("native/root/") - 1);
+        if (physical.contains(paths::fold(path)) || !enhancements::mount_path(path)) continue;
+        if (std::none_of(manifest.root_files.begin(), manifest.root_files.end(), [&](const auto& rf) {
+              return rf.policy == manifest::Policy::replace_owned && paths::within(path, rf.path);
+            })) continue;
+        fs::refuse_links(root, path);
+        if (fs::stat(fs::join(root, path)).exists) continue;
+        if (!enhancements::eligible(*found, path) || !enhancements::direct_shape(*found, path))
+          throw package::Error("the current archive cannot provide a verified member");
+        members.push_back(path);
+      }
+      if (!members.empty()) mounts->add(*found, members, root, false);
+    } catch (const std::exception& error) {
+      report.notes.push_back(saved.id + ": enhancement archive unavailable: " + error.what());
+    }
+  }
+  if (mounts->count()) report.mounts = std::move(mounts);
+}
+}  // namespace
+
 Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, deploy::Progress* progress,
                  const std::function<void()>& on_enabled) {
   Prepared result;
@@ -270,7 +321,7 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       options.progress = progress;
       const auto loader = manifest::parse_version(nl::version());
       if (!loader) throw std::runtime_error("loader version is invalid");
-      result.deployment = deploy::apply(root, std::move(considered), result.config,
+      result.deployment = deploy::apply(root, considered, result.config,
                                        *loader, options);
       const auto& subscriptions = environment.account;
       const bool off = result.config.workshop_account == config::WorkshopAccount::off;
@@ -345,6 +396,22 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
           if (!result.deployment.error.empty()) result.reason += " (" + result.deployment.error + ")";
         } else if (std::any_of(current.packages.begin(), current.packages.end(), [](const auto& p) { return p.remix.has_value(); })) {
           result.rtx_account_notice.reset();  // an eligible runtime is present; account filtering did not turn it off
+        }
+        if (!result.may_activate || result.workshop_withheld || !enhancements::supported(current)) {
+          result.deployment.mounts.reset();
+        } else if (fallback || result.deployment.carried) {
+          // The held version may have been direct before its pack was explicitly
+          // allowed. Re-run the narrower subscription and content checks for such
+          // packs. The allowlist alone never grants access to archive ranges.
+          auto content = result.config;
+          for (const auto& p : current.packages)
+            if (enhancements::rollback_candidate(p)) std::erase(content.workshop, workshop_id(p));
+          if (content.workshop.size() != result.config.workshop.size()) {
+            const auto checked = planner::consider(discovery::discover(content, environment));
+            bind_committed(result, root, current, planner::make_plan(checked, content, *loader));
+          } else {
+            bind_committed(result, root, current, planner::make_plan(considered, result.config, *loader));
+          }
         }
       }
     }

@@ -259,7 +259,7 @@ void paint(Window& w) {
     RECT bar{w.pad, y, width - w.pad, y + w.bar_height};
     w.api.FillRect(mem, &bar, w.track);
     const int span = bar.right - bar.left;
-    if (phase == deploy::Progress::unpacking && total) {
+    if ((phase == deploy::Progress::unpacking || phase == deploy::Progress::verifying) && total) {
       RECT filled = bar;
       filled.right = bar.left + static_cast<int>(static_cast<long long>(span) * percent(done, total) / 100);
       if (filled.right > filled.left) w.api.FillRect(mem, &filled, w.fill);
@@ -501,7 +501,11 @@ Ended run() noexcept {
   try {
     for (;;) {
       if (WaitForSingleObject(g_shared.finished, 0) == WAIT_OBJECT_0) return Ended::not_shown;
-      const std::uint64_t unpack = g_shared.progress ? g_shared.progress->total.load(std::memory_order_relaxed) : 0;
+      // Verification can be satisfied by a cheap receipt check. Only a real
+      // unpack should open the window before the normal elapsed-time threshold.
+      const auto* progress = g_shared.progress;
+      const std::uint64_t unpack = progress && progress->phase.load(std::memory_order_relaxed) == deploy::Progress::unpacking
+                                     ? progress->total.load(std::memory_order_relaxed) : 0;
       if (should_show(g_shared.mode, elapsed_ms(), unpack)) return run_window();
       if (WaitForSingleObject(g_shared.finished, 50) == WAIT_OBJECT_0) return Ended::not_shown;
     }

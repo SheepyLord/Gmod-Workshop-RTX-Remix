@@ -32,10 +32,12 @@ std::string printable(std::string_view path) {
   return out;
 }
 
-// Buffered reader that tracks the stream position and a CRC-32 of every byte consumed.
+// Only a full verify consumes every member and compares the optional archive
+// trailer. Extraction checks each selected member and can seek over every other one.
 class Reader {
  public:
-  explicit Reader(Source& source) : source_(source), buffer_(64 * 1024) {}
+  explicit Reader(Source& source, bool archive_crc = false)
+      : source_(source), buffer_(64 * 1024), archive_crc_(archive_crc) {}
 
   std::uint64_t position() const noexcept { return position_; }
   std::uint32_t crc() const noexcept { return crc_; }
@@ -144,7 +146,7 @@ class Reader {
   }
 
   void consume(std::size_t n) {
-    crc_ = crc32_update(crc_, buffer_.data() + begin_, n);
+    if (archive_crc_) crc_ = crc32_update(crc_, buffer_.data() + begin_, n);
     begin_ += n;
     position_ += n;
   }
@@ -159,6 +161,7 @@ class Reader {
   std::size_t end_ = 0;
   std::uint64_t position_ = 0;
   std::uint32_t crc_ = 0;
+  const bool archive_crc_;
 };
 
 Index parse(Reader& r, const Limits& limits) {
@@ -263,6 +266,27 @@ FileSource::FileSource(const std::filesystem::path& path, Links links) : file_(s
 
 std::uint64_t FileSource::size() const noexcept { return file_->size; }
 
+void* FileSource::native_handle() const noexcept { return file_ ? file_->handle : nullptr; }
+
+std::optional<Identity> FileSource::identity() const noexcept {
+  const HANDLE handle = native_handle();
+  BY_HANDLE_FILE_INFORMATION info{};
+  FILE_BASIC_INFO basic{};
+  if (!handle || !GetFileInformationByHandle(handle, &info) ||
+      !GetFileInformationByHandleEx(handle, FileBasicInfo, &basic, sizeof(basic))) return std::nullopt;
+  const auto index = (std::uint64_t{info.nFileIndexHigh} << 32) | info.nFileIndexLow;
+  const auto bytes = (std::uint64_t{info.nFileSizeHigh} << 32) | info.nFileSizeLow;
+  // Some file systems do not supply an index or change time. Keep the file readable,
+  // but never let missing values identify two different files as the same one.
+  if (!index || !info.dwVolumeSerialNumber || bytes != size() ||
+      basic.CreationTime.QuadPart <= 0 || basic.LastWriteTime.QuadPart <= 0 || basic.ChangeTime.QuadPart <= 0)
+    return std::nullopt;
+  return Identity{info.dwVolumeSerialNumber, index, bytes,
+                  static_cast<std::uint64_t>(basic.CreationTime.QuadPart),
+                  static_cast<std::uint64_t>(basic.LastWriteTime.QuadPart),
+                  static_cast<std::uint64_t>(basic.ChangeTime.QuadPart)};
+}
+
 std::size_t FileSource::read(void* buffer, std::size_t size) {
   std::lock_guard lock(file_->mutex);
   if (file_->position != position_) {
@@ -301,7 +325,7 @@ Index read_index(Source& source, const Limits& limits) {
 }
 
 VerifyReport verify(Source& source, const Limits& limits) {
-  Reader reader(source);
+  Reader reader(source, true);
   VerifyReport report;
   report.index = parse(reader, limits);
   for (std::size_t i = 0; i < report.index.entries.size(); ++i) {

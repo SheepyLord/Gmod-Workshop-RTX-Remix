@@ -36,6 +36,9 @@ TEST_CASE("status: schema includes generation activation user layers fallback an
   CHECK(parsed.find("deployment")->find("generation")->as_int() == 7);
   const auto& activation = *parsed.find("activation");
   CHECK(activation.find("rolled_back")->as_bool());
+  REQUIRE(activation.find("enhancements_active"));
+  CHECK(!activation.find("enhancements_active")->as_bool());
+  CHECK(parsed.find("deployment")->find("enhancements")->find("files")->as_int() == 0);
   CHECK(activation.find("runtime")->find("id")->as_string() == "runtime");
   CHECK(activation.find("environment")->find("set")->as_array().empty());
   CHECK(activation.find("environment")->find("user_values_kept")->as_array()[0].find("value")->as_string() == "用户.conf,top.conf");

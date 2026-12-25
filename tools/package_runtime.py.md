@@ -112,3 +112,11 @@ review.
 0 success; 1 refused or failed (the reason on stderr); 2 bad command line (argparse).
 
 Tests: [tests/test_package_runtime.py](tests/test_package_runtime.py.md).
+
+## Workshop texture reader
+
+`--env RTX_NL_GMA_MOUNTS=1` declares the v1 reader for a combined package.
+The builder maps the staged `runtime/d3d9.dll` read-only and checks its x64 export directory
+with [classic_exports.py](ci/classic_exports.py.md). A missing, data or forwarded
+`NativeLoaderMountEnhancementsV1` export fails the build before the package replaces a previous
+output. The check never loads the DLL. A package without this flag keeps the ordinary file layout.

@@ -281,6 +281,26 @@
     "dirty": false
    },
    "imported": "2026-12-24T04:05:18+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua": {
+   "source": "<repo>\\out\\worktrees\\issue53\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/issue53",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "adcebb02c513e9db98f77ef52842dfd1901045b3",
+    "dirty": true
+   },
+   "imported": "2026-12-25T23:09:13+00:00"
+  },
+  "bin/gmcl_advmat_rtx_bridge_win64.dll": {
+   "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\advmat53\\Release\\gmcl_advmat_rtx_bridge_win64.dll",
+   "git": {
+    "repository": "<repo>/out/worktrees/issue53",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "adcebb02c513e9db98f77ef52842dfd1901045b3",
+    "dirty": false
+   },
+   "imported": "2026-12-25T23:09:13+00:00"
   }
  },
  "files": {
@@ -327,9 +347,9 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua": {
-   "size": 86413,
-   "sha256": "258c322eaa35d75b61b86b9aed80e2b09bb8098028680c6a5cefc4fd6e31f3f4",
-   "mtime_ns": 1793058788413535700,
+   "size": 88638,
+   "sha256": "ff920c764b007874d38e4805c6224a30b52b2f2fc9b50d45ed9cae655c685aec",
+   "mtime_ns": 1798238534345634400,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_29_rtx_normals.lua": {
@@ -695,12 +715,12 @@
    "stored_sha256": "867690980294c9e121e91af761ba0c46137631be377a22b48ea4b09c4e7e33e8"
   },
   "bin/gmcl_advmat_rtx_bridge_win64.dll": {
-   "size": 325120,
-   "sha256": "a22bdf4aee6f0a173d5edde263973f8d8585ab872dc1ca29af341364ece7ba67",
-   "mtime_ns": 1793919738652517300,
+   "size": 333312,
+   "sha256": "8a416a5622aa284521f866916068bfa9717742adb399ce9eb148d7bf9821edfe",
+   "mtime_ns": 1798238786730722500,
    "stored": "xz",
-   "stored_size": 118128,
-   "stored_sha256": "aacae26bcd7ad192253c5861c56b507f76f17ad2e30d757d0c72eb6adbad501b"
+   "stored_size": 121724,
+   "stored_sha256": "683cb3f232320186710ac9dfb02af59bfc4e4a6ed8363709a5494f4869ef1740"
   },
   "source/provenance.json": {
    "size": 5275,

@@ -28,7 +28,9 @@
         "low",
         "out/inputs/runtime/layers/low.conf",
         "--env",
-        "DXVK_FORCE_WINDOWED=1"
+        "DXVK_FORCE_WINDOWED=1",
+        "--env",
+        "RTX_NL_GMA_MOUNTS=1"
       ]
     },
     {

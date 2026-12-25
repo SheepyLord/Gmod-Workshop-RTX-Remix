@@ -165,6 +165,39 @@ class CompanionTests(unittest.TestCase):
                     self.assertEqual([s for s in lines if 'reshade layer:' in s],
                                      ['OUT [nativeloader] reshade layer: packaged DLL ' + detail])
 
+    def test_only_unseen_layers_get_verified_launch_hints(self):
+        status = self.status([])
+        status['activation']['reshade'] = {'outcome': 'requested', 'package': 'gmod-rtx-remix',
+                                           'high_integrity': True, 'disable_filter': True, 'layer_path_override': True}
+        session = {'schema': 1, 'utc': status['utc'], 'process_id': 1,
+                   'reshade': {'layer_dll_seen': False, 'layer_dll_mapped': False}}
+        hints = ('game is elevated', 'VK_LOADER_LAYERS_DISABLE', 'inherited VK_LAYER_PATH')
+        for s, expected in [(session, True), (dict(session, process_id=2), False),
+                            (dict(session, reshade={'layer_dll_seen': True, 'layer_dll_mapped': False}), False)]:
+            lines = self.run_companion(status, {}, session=s)
+            for hint in hints:
+                self.assertEqual(any(hint in line for line in lines), expected, lines)
+        for key in ('high_integrity', 'disable_filter', 'layer_path_override'):
+            status['activation']['reshade'][key] = 'true'
+        self.assertFalse(any(hint in line for line in self.run_companion(status, {}, session=session) for hint in hints))
+
+    def test_enhancements_require_active_readers_and_consistent_counts(self):
+        status = self.status([])
+        counts = {'archives': 48, 'files': 40003, 'bytes': 137721552484}
+        status['activation']['enhancements_active'] = True
+        for value, active, expected in [(counts, True, '128.26 GiB'), (counts, False, None),
+                                        (dict(counts, files=2, archives=1, bytes=1048576), True, '1.00 MiB'),
+                                        (dict(counts, files=1), True, None), (dict(counts, bytes='bad'), True, None),
+                                        (dict(counts, files=1.5), True, None), (None, True, None)]:
+            status['deployment']['enhancements'] = value
+            status['activation']['enhancements_active'] = active
+            lines = [s for s in self.run_companion(status, {}) if 'Workshop enhancements' in s]
+            if expected:
+                self.assertEqual(len(lines), 1, lines)
+                self.assertIn(expected, lines[0])
+            else:
+                self.assertEqual(lines, [])
+
     def test_status_command_reads_a_later_layer_mapping(self):
         status = self.status([])
         status['activation']['reshade'] = {'outcome': 'requested', 'package': 'gmod-rtx-remix'}

@@ -15,6 +15,8 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
 SCENARIOS = ('parallel', 'failures', 'replace', 'library_add',
+             'packet_stream', 'packet_server', 'packet_missing', 'packet_old_loader', 'packet_empty',
+             'packet_error', 'packet_oversize', 'packet_bad_type', 'packet_bad_loose', 'packet_commit',
              # ADR 0278: updates that keep every file's size, older records, an interrupted update, a server.
              'update_same_size', 'update_in_use', 'unchanged', 'legacy_same_package', 'legacy_other_package',
              'legacy_other_stale', 'resume', 'server_update', 'pack_owners',

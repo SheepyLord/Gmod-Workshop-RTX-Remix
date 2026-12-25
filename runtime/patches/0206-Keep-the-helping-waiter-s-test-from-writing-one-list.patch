@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:07:26 -0700
+Subject: [PATCH] Keep the helping waiter's test from writing one list from two
+ threads
+
+Once the stuck task is released, its worker and the waiting thread take the last two tasks at the same time, and both wrote to the
+test's list: 8 of 8 runs of 20,000 rounds ended in a damaged heap within a second. The pool itself was right: 160,000 rounds pass.
+---
+ tests/rtx/unit/test_util_threadpool.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/tests/rtx/unit/test_util_threadpool.cpp b/tests/rtx/unit/test_util_threadpool.cpp
+index 76998901c..15c8ae5bf 100644
+--- a/tests/rtx/unit/test_util_threadpool.cpp
++++ b/tests/rtx/unit/test_util_threadpool.cpp
+@@ -240,8 +240,11 @@ private:
+     vector<Future<uint32_t>> queued;
+     for (uint32_t i = 0; i < 8; i++) {
+       queued.push_back(threadPool.Schedule([&, i]() -> uint32_t {
+-        elsewhere |= std::this_thread::get_id() != waiter;
+-        order.push_back(i);
++        // Once the stuck task is released, its worker and the waiting thread take the last two tasks at the same time.
++        if (!release) {
++          elsewhere |= std::this_thread::get_id() != waiter;
++          order.push_back(i);
++        }
+         return i;
+       }));
+     }

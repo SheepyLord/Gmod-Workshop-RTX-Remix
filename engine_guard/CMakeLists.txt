@@ -1,7 +1,7 @@
 # The engine guard (R23, ADR 0130): a client and a server binary module from one source.
 add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_activity.cpp load_eta.cpp crash_report.cpp
   colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
-  game_root.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp)
+  game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -26,11 +26,16 @@ add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_gu
   tests/test_load_activity.cpp tests/test_load_eta.cpp tests/test_crash_report.cpp tests/test_colour_cap.cpp
   tests/test_poster.cpp tests/test_queue_check.cpp tests/test_run_check.cpp tests/test_target_check.cpp
   tests/test_matrix_guard.cpp tests/test_game_root.cpp tests/test_render_recipes.cpp tests/test_render_recipe_write.cpp
-  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp)
+  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp tests/test_packed_reader.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
 # The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
 target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)
+# A fixture with the loader's read ABI, copied by the test into an isolated game layout.
+add_library(nl_engine_guard_fake_reader SHARED tests/fake_packed_reader.cpp)
+target_link_libraries(nl_engine_guard_fake_reader PRIVATE nl_build_options)
+add_dependencies(nl_engine_guard_tests nl_engine_guard_fake_reader)
 target_compile_definitions(nl_engine_guard_tests PRIVATE
+  NL_PACKED_READER_FIXTURE=L"$<TARGET_FILE:nl_engine_guard_fake_reader>"
   NL_ENGINE_GUARD_MODULE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
 add_test(NAME nl_engine_guard_tests COMMAND nl_engine_guard_tests)
 set_tests_properties(nl_engine_guard_tests PROPERTIES TIMEOUT 60)

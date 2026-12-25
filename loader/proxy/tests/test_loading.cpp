@@ -137,6 +137,8 @@ TEST_CASE("loading window: the status line follows the deployer's phase") {
   const auto en = l::catalog("en");
   CHECK(l::status_text(en, P::idle, 0, 0) == en.checking);
   CHECK(l::status_text(en, P::checking, 0, 0) == en.checking);
+  CHECK(l::status_text(en, P::verifying, 0, 0) == en.checking);
+  CHECK(l::status_text(en, P::verifying, 64 * kGiB, 128 * kGiB) == en.checking + "  64.0 GB / 128.0 GB (50%)");
   CHECK(l::status_text(en, P::unpacking, 0, 0) == en.checking);  // nothing known to unpack yet
   CHECK(l::status_text(en, P::unpacking, 512 * kMiB, 2 * kGiB) == "Unpacking files: 512 MB of 2.0 GB (25%)");
   CHECK(l::status_text(en, P::unpacking, 3 * kGiB, 2 * kGiB) == "Unpacking files: 2.0 GB of 2.0 GB (100%)");

@@ -46,3 +46,8 @@ The inventory cases exercise the delayed Workshop listing on a slow disk, includ
 change to a placement setting. The staged result must never replace the newer choice.
 The shared-file cases test the lifetime of each lookup and detection of changed or missing files.
 The state test distinguishes a clean scan from updates, missing files and failed writes.
+
+The `packet_*` cases use a synthetic restricted packet reader. They check the direct
+archive path on the client and a dedicated host, preserve loose-file precedence, and require
+cleanup after rejected, short, malformed and interrupted transfers. See
+[the packet scenarios](hotloader_workshop_install_harness.lua.md#archived-packet-reads).

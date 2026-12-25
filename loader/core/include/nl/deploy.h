@@ -15,9 +15,14 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace nl::enhancements {
+class Registry;
+}
 
 namespace nl::legacy {
 struct Catalog;
@@ -29,10 +34,10 @@ namespace nl::deploy {
 // ADR 0128). The deployer only stores to it and another thread reads it: relaxed atomics are enough
 // for a display. The bootstrap owns the phases before and after the deployer's own.
 struct Progress {
-  enum Phase : std::uint32_t { idle = 0, checking = 1, unpacking = 2, placing = 3, starting = 4 };
+  enum Phase : std::uint32_t { idle = 0, checking = 1, unpacking = 2, placing = 3, starting = 4, verifying = 5 };
   std::atomic<std::uint32_t> phase{idle};
-  std::atomic<std::uint64_t> total{0};  // bytes this run unpacks from its packages; 0 while none
-  std::atomic<std::uint64_t> done{0};   // bytes unpacked so far
+  std::atomic<std::uint64_t> total{0};  // bytes to check or unpack in the current phase
+  std::atomic<std::uint64_t> done{0};   // bytes checked or unpacked in this phase
 };
 
 struct Options {
@@ -92,6 +97,8 @@ struct Report {
   // carried forward, or a rollback hold stayed and only the withdrawn packages were removed. A
   // failure of such a run leaves the generation start-up would otherwise have kept.
   bool carried = false;
+  // The current plan's validated archive views. Process-local only, absent on failed or held starts.
+  std::shared_ptr<enhancements::Registry> mounts;
   bool ok() const { return outcome != "failed" && outcome != "refused"; }
 };
 

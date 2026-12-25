@@ -21,3 +21,16 @@ Inputs include the mounted package manifests in `data_static/mmdhl/packages`, th
 files and the local cache. This module writes verified files, settings and the installation
 records under `data/mmd_hotloader`, reports errors to the game and coordinates client and host
 through the add-on's network messages. It has no standalone command or exit status.
+
+## Packets stored in Workshop enhancement archives
+
+After the add-on's own lookup and the `GAME` lookup both miss a packet, the installer
+can use `nlengineguard.ReadPackedV1`. It probes by the expected digest and packed size
+before opening a native transfer. Each returned string advances the offset by the number
+of bytes actually read, up to 48 KiB. A missing or malformed response ends the job and
+cancels its outstanding transfers. A loose packet with the wrong size still fails.
+
+The small `data_static/mmdhl/packages` manifests and pack ownership records continue through
+the ordinary discovery path. The native installer still verifies and decodes each file,
+checks the model as a whole, and keeps the working cache needed for play. Older loaders and
+ordinary mounted add-ons continue to use the original loose-file path.

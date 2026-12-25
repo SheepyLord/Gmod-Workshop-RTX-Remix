@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · Loader 1.1.1 and Workshop storage** on `codex/issue57-reshade`,
+  integrated from the local `codex/issue53-enhancements` worktree based on `adcebb02c`.
+  [ADR 0595](../decisions/0595-read-workshop-enhancements-in-place.md) covers direct reads and
+  rollback. [ADR 0596](../decisions/0596-explain-unseen-vulkan-layers.md) covers the new evidence
+  on issue 57. The [candidate report](loader-111-report.md) records the tests and next steps.
+  The release, signed offer and Workshop upload remain separate decisions.
+
 - **2026-12-25 · Codex · Loader 1.1.1 candidate** on `codex/issue57-reshade`, from `e2dabe5b5`.
   The player approved the two ReShade fixes plus all five reviewed startup and update fixes,
   conditional on testing. The [release report](loader-111-report.md) records checks and remaining

@@ -3,6 +3,7 @@
 #include "nl/core.h"
 #include "nl/game_claim.h"
 #include "nl/discovery.h"
+#include "nl/enhancements.h"
 #include "nl/gma.h"
 #include "nl/legacy_migrate.h"
 #include "nl/package.h"
@@ -192,6 +193,9 @@ struct Run {
   // reading it again. Kept by the move's source until it moves, then by its target until the commit,
   // so that an undo in this run moves the same file back.
   std::map<std::string, std::unique_ptr<fs::StableFile>> held_moves, moved_held;
+  // Only files hashed under a held handle for this conversion. Never persisted or
+  // inferred from size and time. Recovery always rehashes an outstanding retirement.
+  std::map<std::string, std::string> verified_retirements;
   std::uint64_t taken_back_files = 0, taken_back_bytes = 0;  // moved back from the rollback copy (ADR 0392)
   using PackageHash = std::pair<std::string, std::string>;
   std::map<PackageHash, std::set<std::string>> private_names;
@@ -472,7 +476,17 @@ bool collect(Run& run) {
       fs::Parents parents(run.root);
       parents.pin(file);
       fs::StableFile held(file, fs::StableFile::Access::mutate);
-      if (held.hash().sha256 != f.sha256) {
+      // The same verified file can still be held closed to writers from before
+      // the rename. Match the freshly opened name by volume and full file ID
+      // before reusing that hash. A replacement or an unavailable ID needs a read.
+      bool verified = false;
+      if (auto moved = run.moved_held.extract(f.path); !moved.empty()) {
+        const auto hash = run.verified_retirements.find(f.path);
+        const auto id = held.identity();
+        verified = hash != run.verified_retirements.end() && hash->second == f.sha256 &&
+                   !id.empty() && id == moved.mapped()->identity();
+      }
+      if (!verified && held.hash().sha256 != f.sha256) {
         run.note(f.path + ": not deleted, because it changed after the loader placed it");
       } else if (held.info().readonly) {
         run.note(f.path + ": not deleted, because it is read-only; clear the flag and the next run deletes it");
@@ -534,12 +548,13 @@ void finish(Run& run) {
   run.staged_links.clear();
   run.payload_handles.clear();
   run.held_moves.clear();
-  run.moved_held.clear();
   try {
     collect(run);
   } catch (const std::exception& e) {
     run.note(std::string("clean-up stopped (") + e.what() + "); the next run finishes it");
   }
+  run.moved_held.clear();
+  run.verified_retirements.clear();
 }
 
 // The start of every command: game check, lock, journal, recovery, clean-up. False when there is
@@ -721,7 +736,8 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
   }
   run.payload_handles.clear();  // a retired generation may name a file we held via another link
   run.held_moves.clear();
-  run.moved_held.clear();
+  std::erase_if(run.moved_held, [&](const auto& entry) { return !run.verified_retirements.contains(entry.first); });
+  enhancements::retire_metadata(run.root, run.journal, next);
   run.journal = std::move(next);
   return true;
 }
@@ -1182,6 +1198,7 @@ Planned work_out(Run& run, const planner::Decision& decision, std::size_t index,
 }
 
 enum class Act {
+  mount,        // served directly from the selected Workshop archive, no physical file to place
   keep,         // in place as recorded
   keep_edited,  // a create-only file the user changed: theirs, left alone
   adopt,        // already there with the right content, not placed by the loader
@@ -1201,6 +1218,7 @@ struct RootPlan {
   manifest::FileInfo info;        // the version wanted
   const File* current = nullptr;  // the current generation's record
   Act act = Act::install;
+  bool create_only = false;
   std::uint64_t mtime = 0;  // adopt, put_back, take_over: the file's time
   // keep: the time found, when only the time changed and the bytes are the ones recorded; the record
   // takes it, so later starts check the file by size and time again instead of reading it (ADR 0392)
@@ -1263,6 +1281,7 @@ RootPlan decide(Run& run, const Planned::Root& r, const File* current, std::uint
   // A replace-owned path holds the package's file (ADR 0035): whatever else is found there is kept
   // aside and the package's copy goes in. Create-only files belong to the user once they exist.
   const bool create_only = r.policy == manifest::Policy::create_only;
+  rp.create_only = create_only;
   if (!s.exists) {
     rp.act = Act::install;
   } else if (current) {
@@ -1357,6 +1376,181 @@ std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned,
     }
   }
   return out;
+}
+
+std::string workshop_item(const journal::Package& p) {
+  return fs::utf8(fs::join({}, p.location).lexically_normal().parent_path().filename());
+}
+
+std::uint64_t add_size(std::uint64_t a, std::uint64_t b) {
+  return a > std::numeric_limits<std::uint64_t>::max() - b ? std::numeric_limits<std::uint64_t>::max() : a + b;
+}
+
+// An enhancement still participates in ordinary package selection, path overlap and collision checks.
+// Only its verified direct members leave the staging plan. Never trust a journal as an archive index.
+struct Mounts {
+  std::shared_ptr<enhancements::Registry> registry;
+  // Names that can go after commit instead of becoming another copy in previous_backup.
+  // A changed previous version, unlike identical bytes of the same package, still needs its copy.
+  std::map<std::string, std::string> redundant;  // folded path -> hash
+  std::size_t moving = 0;  // already missing names need pruning but never create a move
+  std::map<std::string, std::unique_ptr<fs::StableFile>> pinned;
+
+  void publish(Run& run) {
+    if (!registry || !registry->count()) return;
+    run.note(std::string(run.dry_run ? "Would mount " : "Mounted ") + std::to_string(registry->count()) +
+             " enhancement files (" + std::to_string(registry->bytes()) + " bytes) directly from " +
+             std::to_string(registry->archives()) + " Workshop archives");
+    run.report.mounts = std::move(registry);
+  }
+};
+
+Mounts prepare_mounts(Run& run, const planner::Plan& plan, const std::vector<Planned>& planned,
+                      std::vector<RootPlan>& roots, const legacy::Migration& migration, bool same_set, std::uint64_t tx) {
+  Mounts result;
+  if (planned.empty() || !enhancements::supported(plan)) return result;
+  std::set<std::string> protected_paths;
+  // The loader puts a preserved original back when its physical record goes. Do not make an
+  // invisible file compete with that original, a legacy restoration or a player's edit.
+  for (const File& f : run.journal.originals) protected_paths.insert(fold(f.path));
+  for (const auto& f : migration.files) protected_paths.insert(fold(f.path));
+  // Different Workshop items can publish the same manifest. Only the same item's
+  // current subscription is evidence that its rollback bytes are reproducible.
+  struct Source { std::string item, manifest; };
+  const auto sources = [](const std::optional<Generation>& generation) {
+    std::map<std::string, Source> by_id;
+    if (generation) {
+      for (const auto& p : generation->packages)
+        if (p.source == "workshop") by_id.emplace(p.id, Source{workshop_item(p), p.manifest_sha256});
+    }
+    return by_id;
+  };
+  const auto installed = sources(run.journal.current);
+  const auto previous = sources(run.journal.previous);
+  // A storage-only repair must preserve the existing rollback target. If another manifest
+  // still uses the same physical entry, leave it there until that rollback target changes.
+  std::map<std::string, const File*> shared;
+  if (same_set && run.journal.previous) {
+    for (const auto& f : run.journal.previous->files) if (!is_payload(f.path)) shared.emplace(fold(f.path), &f);
+  }
+  const bool was_capable = run.journal.current && enhancements::supported(*run.journal.current);
+  // Include the installed copies in the initial estimate. Reading 100 GiB of
+  // existing files can take as long as checking the incoming Workshop archives.
+  std::uint64_t estimate = 0;
+  if (run.progress && !run.dry_run) {
+    for (const auto& r : roots) {
+      if (r.planned == kNoPackage || r.create_only || (r.act != Act::install && r.act != Act::keep && r.act != Act::replace)) continue;
+      const auto& candidate = plan.decisions[planned[r.planned].index].item.candidate;
+      if (!candidate.content_only || !enhancements::mount_path(r.path)) continue;
+      estimate = add_size(estimate, r.info.size);
+      if (r.current && r.act != Act::install) estimate = add_size(estimate, r.current->size);
+    }
+  }
+  // A first mount can verify many GiB, even with nothing to unpack. Keep that
+  // progress separate from staging, including when the planner retries a package.
+  struct VerifyProgress {
+    Progress* sink;
+    std::uint64_t previous_done = 0, previous_total = 0;
+    std::uint32_t previous_phase = 0;
+    VerifyProgress(Progress* p, std::uint64_t total) : sink(p) {
+      if (!sink) return;
+      previous_done = sink->done.exchange(0);
+      previous_total = sink->total.exchange(total);
+      previous_phase = sink->phase.exchange(Progress::verifying);
+    }
+    ~VerifyProgress() {
+      if (!sink) return;
+      sink->done.store(previous_done);
+      sink->total.store(previous_total);
+      sink->phase.store(previous_phase);
+    }
+  } verification(estimate ? run.progress : nullptr, estimate);
+  std::uint64_t verify_total = 0;
+  std::vector<std::vector<std::string>> members(planned.size());
+  for (RootPlan& r : roots) {
+    if (r.planned == kNoPackage || r.create_only || (r.act != Act::install && r.act != Act::keep && r.act != Act::replace)) continue;
+    const Planned& p = planned[r.planned];
+    const auto& decision = plan.decisions[p.index];
+    if (!enhancements::eligible(decision, r.path)) continue;
+    const std::string key = fold(r.path);
+    if (protected_paths.count(key)) continue;
+    const auto owner = installed.find(p.record.id);
+    const bool from_workshop = owner != installed.end() && owner->second.item == decision.item.candidate.label;
+    if (r.current && (r.current->adopted || r.current->package != p.record.id || !from_workshop)) continue;
+    // An unchanged mounted entry already passed the reader's format checks. The registry
+    // still verifies the current archive's identity and contents on every planning pass.
+    const bool warm = !r.current && was_capable && from_workshop && owner->second.manifest == p.record.manifest_sha256;
+    if (!warm && !enhancements::direct_shape(decision, r.path)) continue;
+    if (r.current) {
+      const auto other = shared.find(key);
+      if (other != shared.end() && other->second->sha256 == r.current->sha256) {
+        auto old = previous.find(other->second->package);
+        if (old == previous.end() || old->first != p.record.id || old->second.item != decision.item.candidate.label ||
+            old->second.manifest != p.record.manifest_sha256) continue;
+      }
+      const bool identical = r.info.sha256 == r.current->sha256 && owner->second.manifest == p.record.manifest_sha256;
+      if (r.act == Act::install) {
+        // Already missing. No physical copy to retire and no rollback copy to claim.
+        if (identical) result.redundant.emplace(key, r.current->sha256);
+        r.act = Act::drop;
+        r.missing = true;
+      } else {
+        // This is a one-time conversion of a real file. Verify its bytes even when size
+        // and time match, and keep this very file closed to writers until the rename.
+        const auto held = run.held_moves.find(r.path);
+        auto opened = held == run.held_moves.end() ? hold_unchanged(run, r.path, *r.current) : nullptr;
+        auto* file = held == run.held_moves.end() ? opened.get() : held->second.get();
+        if (!file || file->info().readonly) continue;
+        const auto checked = file->hash();
+        if (verification.sink) verification.sink->done.fetch_add(r.current->size, std::memory_order_relaxed);
+        if (checked.sha256 != r.current->sha256) {
+          // Size and time survived an edit. Never move this file under the old journal
+          // hash. Re-enter the ordinary edit preservation path with the actual bytes.
+          if (opened) opened.reset();
+          else run.held_moves.erase(held);
+          r.act = Act::put_back;
+          displace(run, r, run.at(r.path), tx);
+          continue;
+        }
+        if (opened) result.pinned.emplace(r.path, std::move(opened));
+        if (identical) {
+          result.redundant.emplace(key, r.current->sha256);
+          ++result.moving;
+        }
+        r.act = Act::remove;  // the existing transaction moves it aside, undo can put it back
+      }
+    } else {
+      r.act = Act::mount;
+    }
+    members[r.planned].push_back(r.path);
+    verify_total = add_size(verify_total, r.info.size);
+  }
+  if (verification.sink) {
+    verification.sink->total.store(add_size(verification.sink->done.load(), verify_total));
+  }
+  for (std::size_t i = 0; i < members.size(); ++i) {
+    if (members[i].empty()) {
+      // Positive evidence that even a Lua-only, wrapped or explicitly allowed
+      // Workshop package has a complete physical rollback after Steam updates it.
+      if (!run.dry_run && enhancements::rollback_candidate(planned[i].record)) {
+        try {
+          enhancements::preserve_inventory(run.root, *planned[i].package);
+        } catch (const std::runtime_error& e) {
+          run.note(planned[i].record.id + ": rollback may require its original Workshop archive (" + e.what() + ")");
+        }
+      }
+      continue;
+    }
+    if (!result.registry) result.registry = std::make_shared<enhancements::Registry>();
+    const auto index = planned[i].index;
+    try {
+      result.registry->add(plan.decisions[index], members[i], run.root, run.dry_run,
+                           verification.sink ? &verification.sink->done : nullptr);
+    } catch (const std::runtime_error& e) {
+      throw Broken{index, e.what()};
+    }
+  }
+  return result;
 }
 
 std::vector<std::string> notes_for(const std::vector<RootPlan>& roots) {
@@ -1461,10 +1655,6 @@ void link_unchanged(Run& run, const Planned& p, std::uint64_t tx, StagedFiles& d
 
 // Declared sizes are untrusted: a manifest and an archive index may each say up to 2^63 - 1 bytes per
 // file, so sums saturate instead of wrapping around to a size that passes the space check (NLCORE-05).
-std::uint64_t add_size(std::uint64_t a, std::uint64_t b) {
-  return a > std::numeric_limits<std::uint64_t>::max() - b ? std::numeric_limits<std::uint64_t>::max() : a + b;
-}
-
 using Space = fs::Space;
 
 void remember_space_failure(Run& run, const SpaceFailure& failure) noexcept {
@@ -1735,6 +1925,9 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   std::vector<journal::Package> records;
   for (const Planned& p : planned) records.push_back(p.record);
   add_carried(records);
+  const auto wanted = package_set(records);
+  const bool same_set = wanted == package_set(cur.packages);
+  auto mounts = prepare_mounts(run, plan, planned, roots, migration, same_set, tx);
   std::vector<std::string> notes = notes_for(roots);
   append(notes, migration.notes);
   for (const journal::Package& p : cur.packages) {
@@ -1755,7 +1948,6 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     }
   }
 
-  const std::vector<std::string> wanted = package_set(records);
   bool work = !migration.files.empty() || std::any_of(roots.begin(), roots.end(), [](const RootPlan& r) {
     return places(r.act) || r.act == Act::remove || r.act == Act::adopt || r.act == Act::drop;
   });
@@ -1763,7 +1955,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     const auto same = std::find_if(cur.packages.begin(), cur.packages.end(), [&](const journal::Package& c) { return c.id == p.record.id; });
     if (p.stage_payload || same == cur.packages.end() || same->payload != p.record.payload) work = true;
   }
-  if (!work && wanted == package_set(cur.packages)) {
+  if (!work && same_set) {
     const std::size_t relocated = run.dry_run ? 0 : refresh_locations(run.journal, planned);
     if (relocated) run.note(std::to_string(relocated) + " packages are deployed as they are from an archive in another place; their records follow it");
     run.report.outcome = "unchanged";
@@ -1787,11 +1979,13 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       }
       if (run.dry_run) {
         run.report.outcome = "planned";
+        mounts.publish(run);
         return;
       }
       if (!transact(run, std::move(next), {}, tx, "apply")) return;
       if (release_hold) run.note("the hold after the rollback has ended: the planned packages are no longer the ones it rolled back from");
       finish(run);
+      mounts.publish(run);
       return;
     }
     if (release_hold && !run.dry_run) {
@@ -1804,6 +1998,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     // An earlier pass of this run staged a package that then failed its checks and was planned
     // without it, which left nothing to do: its bytes go now, not at the next run (NLCORE-02).
     if (!staged.empty() && !run.dry_run) finish(run);
+    mounts.publish(run);
     return;
   }
 
@@ -1844,6 +2039,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     list_packages(run.report, records);
     append(run.report.changes, changes);
     append(run.report.notes, notes);
+    mounts.publish(run);
     return;
   }
 
@@ -1856,7 +2052,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.try_links = false;
     run.note("volume space information unavailable; staging by extraction with the filesystem's write checks");
   }
-  if (wanted != package_set(cur.packages)) take_back(run, planned, roots, staged);
+  if (!same_set) take_back(run, planned, roots, staged);
   for (std::size_t i = 0; i < planned.size(); ++i) {
     targets.push_back(staging_targets(planned[i], i, roots, tx));
     link_unchanged(run, planned[i], tx, staged[planned[i].index]);
@@ -2056,6 +2252,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       case Act::drop:
         if (!r.current->adopted) left.insert(fold(r.path));
         break;
+      case Act::mount:
       case Act::skip:
       case Act::remove:
         break;
@@ -2066,14 +2263,16 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   next.loader = std::string(nl::version());
   next.next = tx + 1;
   next.current = std::move(next_gen);
-  // The same packages again (files put back): a repair, which keeps the rollback target.
-  const bool repair = wanted == package_set(cur.packages) && aside.empty();
+  // A repair, including a storage-only change, keeps the existing rollback target.
+  const bool repair = same_set && aside.size() == mounts.moving;
   if (!repair) {
     if (run.journal.current) {
       // Without the unsubscribed packages, whose files (moved aside or in payload folders) are then
       // retired like the rest of what no generation refers to.
       Generation prev = *run.journal.current;
-      std::erase_if(prev.files, [&](const File& f) { return left.count(fold(f.path)) > 0 || unsubscribed.count(f.package) > 0; });
+      std::erase_if(prev.files, [&](const File& f) {
+        return left.count(fold(f.path)) || unsubscribed.count(f.package) || mounts.redundant.count(fold(f.path));
+      });
       const std::size_t had = prev.packages.size();
       std::erase_if(prev.packages, [&](const journal::Package& p) { return unsubscribed.count(p.id) > 0; });
       if (prev.packages.empty() && had > 0) {
@@ -2086,7 +2285,13 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     }
     next.previous_backup = aside.empty() || !next.previous ? std::string() : backup;
   } else {
-    prune_previous(next, pruned);  // a repair keeps the previous generation: without those packages
+    prune_previous(next, pruned);
+    if (next.previous && !mounts.redundant.empty()) {
+      std::erase_if(next.previous->files, [&](const File& f) {
+        const auto it = mounts.redundant.find(fold(f.path));
+        return it != mounts.redundant.end() && it->second == f.sha256;
+      });
+    }
   }
   if (!withdraw_only) next.hold.reset();  // withdrawing only keeps the rollback's hold
   next.pending.reset();
@@ -2104,6 +2309,11 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   sort_dirs(next.dirs);
   append(next.retired, retired_after(run.journal, steps, next, left));
 
+  run.held_moves.merge(mounts.pinned);
+  for (const auto& step : aside) {
+    if (mounts.redundant.contains(fold(step.from)) && run.held_moves.contains(step.from))
+      run.verified_retirements.emplace(step.to, step.sha256);
+  }
   if (!transact(run, std::move(next), steps, tx, "apply")) return;
   run.report.outcome = "deployed";
   run.report.generation = tx;
@@ -2115,6 +2325,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
                                " bytes) moved back from the rollback copy instead of unpacked again");
   }
   finish(run);
+  mounts.publish(run);
 }
 
 std::uint64_t next_transaction(Run& run) {
@@ -2129,6 +2340,144 @@ std::uint64_t next_transaction(Run& run) {
 }
 
 // --- rollback, uninstall, recover -----------------------------------------------------------------
+
+struct RollbackRoots {
+  const std::map<std::string, const File*>& target;
+  const std::map<std::string, const File*>& current;
+  const std::set<std::string>& freed;  // current-owned bytes rollback already verified before moving them aside
+  std::set<std::string> keep;           // an exact physical match can stay where it is
+  std::set<std::string> redundant;      // a restored direct reader can supply those bytes again
+};
+
+// Only the files we actually deploy are in the schema-1 journal. A rollback can therefore
+// need bytes from a Workshop archive. Rediscover it subject to the current subscription policy,
+// require the exact old manifest, and never open an arbitrary path from the journal.
+bool restore_enhancements(Run& run, const Generation& cur, Generation& target, RollbackRoots& roots,
+                          std::vector<Step>& restore, std::vector<Change>& changes) {
+  const bool capable = enhancements::supported(target);
+  if (!capable && !enhancements::supported(cur)) return true;
+
+  std::vector<const journal::Package*> check;
+  for (const auto& p : target.packages) {
+    if (!enhancements::rollback_candidate(p)) continue;
+    // A generation without the capability can have lost only files that the next generation
+    // could still read from the very same package. All other physical rollback copies were kept.
+    if (!capable && std::none_of(cur.packages.begin(), cur.packages.end(), [&](const auto& current) {
+          return current.id == p.id && current.manifest_sha256 == p.manifest_sha256 && current.source == "workshop";
+        })) continue;
+    check.push_back(&p);
+  }
+  if (check.empty()) return true;
+  fs::refuse_links(run.root, config::kConfigPath);
+  auto config = config::load(run.root);
+  auto env = config.workshop.empty() ? discovery::environment_in_library(run.root) : discovery::environment_for(run.root);
+  env.deployed_workshop = startup::workshop_items(run.journal.previous);
+  discovery::read_account(config, env, env.deployed_workshop);
+  // A player may have since allowlisted a pack. Recheck its narrower, content-only
+  // authorization before restoring any formerly mounted bytes. An allowlist entry
+  // alone never gives a missing archive a trusted source, and its files stay loose.
+  std::set<std::string> explicit_items;
+  for (const auto* p : check) {
+    const auto id = workshop_item(*p);
+    if (std::erase(config.workshop, id)) explicit_items.insert(id);
+  }
+  const auto loader = manifest::parse_version(nl::version());
+  if (!loader) return refuse(run, "invalid loader version during rollback");
+  const auto plan = planner::make_plan(planner::consider(discovery::discover(config, env)), config, *loader);
+
+  struct Restore {
+    const package::Package* package;
+    std::vector<std::string> files;
+  };
+  enhancements::Registry verified(false);
+  std::vector<Restore> needed;
+  std::uint64_t bytes = 0;
+  for (const auto* prior : check) {
+    const auto id = workshop_item(*prior);
+    const bool direct = capable && !explicit_items.contains(id);
+    const auto found = std::find_if(plan.decisions.begin(), plan.decisions.end(), [&](const auto& d) {
+      const auto& c = d.item.candidate;
+      return d.active && c.source == discovery::Source::workshop && c.content_only && c.label == id &&
+             c.shared_subscription == true && d.item.package && d.item.package->manifest.id == prior->id &&
+             d.item.package->manifest_sha256 == prior->manifest_sha256;
+    });
+    if (found == plan.decisions.end()) {
+      // A Lua-only, explicitly allowlisted or compressed pack can roll back from
+      // physical files alone. A receipt never grants permission to read an archive.
+      if (!enhancements::needs_archive(run.root, *prior, target)) continue;
+      return refuse(run, "Cannot verify the rollback archive for " + prior->id +
+                         ". Restore its exact subscribed Workshop version or run apply to use the installed version.");
+    }
+    const auto& pkg = *found->item.package;
+    const bool same_archive = std::any_of(cur.packages.begin(), cur.packages.end(), [&](const auto& p) {
+      return p.id == prior->id && p.manifest_sha256 == prior->manifest_sha256 && p.source == "workshop" && workshop_item(p) == id;
+    });
+    Restore job{&pkg, {}};
+    for (const auto& [file, info] : pkg.manifest.files) {
+      if (!info.size || !paths::within(file, "native/root")) continue;
+      const std::string path = file.substr(kRootPrefix.size());
+      const auto key = fold(path);
+      if (roots.target.contains(key) || !enhancements::mount_path(path)) continue;
+      if (std::none_of(pkg.manifest.root_files.begin(), pkg.manifest.root_files.end(), [&](const auto& declaration) {
+            return declaration.policy == manifest::Policy::replace_owned && paths::within(path, declaration.path);
+          })) continue;
+      // A matching manifest alone says nothing about the current archive's byte
+      // ranges. A legacy target checks the complete stream while rehydrating below.
+      if (direct && (!enhancements::eligible(*found, path) || !enhancements::direct_shape(*found, path)))
+        return refuse(run, "The rollback archive cannot supply " + path + " directly; restore the complete Workshop archive first.");
+      run.refuse_links(path);
+      if (!roots.freed.contains(key) && run.stat(path).exists)
+        return refuse(run, path + " blocks restoration of a Workshop enhancement; keep the file safe before rolling back");
+      if (same_archive && roots.freed.contains(key)) {
+        const auto* current = roots.current.at(key);
+        if (current->package == prior->id && current->sha256 == info.sha256) {
+          if (!direct) {
+            roots.keep.insert(key);
+            target.files.push_back(*current);
+            continue;
+          }
+          // Returning to direct mode after a legacy rollback must free the rehydrated copy.
+          roots.redundant.insert(key);
+        }
+      }
+      job.files.push_back(path);
+      if (!direct) {
+        bytes = add_size(bytes, info.size);
+        changes.push_back({"restore", path});
+      }
+    }
+    if (job.files.empty()) continue;
+    if (direct) {
+      verified.add(*found, job.files, run.root, run.dry_run);
+    } else {
+      needed.push_back(std::move(job));
+    }
+  }
+  if (needed.empty()) return true;
+  run.note("Rollback needs " + std::to_string(bytes) + " bytes from Workshop enhancements as loose files");
+  if (run.dry_run) return true;
+  ensure_space(run, run.disk.space(run.root), bytes);
+  for (std::size_t i = 0; i < needed.size(); ++i) {
+    const auto& job = needed[i];
+    std::map<std::string, std::string> targets;
+    std::set<std::string> wanted;
+    for (const auto& path : job.files) {
+      const auto key = fold(std::string(kRootPrefix) + path);
+      targets.emplace(key, staging_base(target.number, i) + "/root/" + path);
+      wanted.insert(key);
+    }
+    StagedFiles staged;
+    StagingSink sink(run, job.package->manifest, targets, staged);
+    job.package->contents->extract(wanted, sink);
+    for (const auto& path : job.files) {
+      const auto& f = staged.at(fold(std::string(kRootPrefix) + path));
+      target.files.push_back({path, job.package->manifest.id, f.sha256, f.size, f.mtime, false});
+      restore.push_back({Step::Op::move, f.from, path, f.sha256});
+      run.report.unpacked_bytes += f.size;
+    }
+  }
+  return true;
+}
 
 void roll_back(Run& run) {
   Lock lock;
@@ -2214,7 +2563,6 @@ void roll_back(Run& run) {
       continue;
     }
     const std::string to = backup + "/" + mine->path;
-    parents_of(to);
     aside.push_back({Step::Op::move, mine->path, to, mine->sha256});
     freed.insert(key);
     if (theirs == prev_roots.end()) changes.push_back({"remove", mine->path});
@@ -2270,6 +2618,15 @@ void roll_back(Run& run) {
     run.note(f.path + ": no longer there as it was; the restored generation does without it");
     return true;
   });
+  const auto restored = restore.size();
+  RollbackRoots roots{prev_roots, cur_roots, freed, {}, {}};
+  if (!restore_enhancements(run, cur, target, roots, restore, changes)) return;
+  if (!roots.keep.empty()) {
+    std::erase_if(aside, [&](const Step& step) { return roots.keep.contains(fold(step.from)); });
+    std::erase_if(changes, [&](const Change& change) { return change.action == "remove" && roots.keep.contains(fold(change.path)); });
+  }
+  for (const auto& step : aside) parents_of(step.to);
+  for (std::size_t i = restored; i < restore.size(); ++i) parents_of(restore[i].to);
   std::vector<Step> steps;
   for (const auto& dir : make) steps.push_back({Step::Op::make_dir, "", dir.second, ""});
   append(steps, aside);
@@ -2289,7 +2646,10 @@ void roll_back(Run& run) {
   next.current = std::move(target);
   if (j.current) {
     Generation kept = cur;
-    std::erase_if(kept.files, [&](const File& f) { return left.count(fold(f.path)) > 0; });
+    std::erase_if(kept.files, [&](const File& f) {
+      const auto key = fold(f.path);
+      return left.contains(key) || roots.redundant.contains(key);
+    });
     next.previous = std::move(kept);
   } else {
     next.previous.reset();
@@ -2339,6 +2699,7 @@ void remove_all(Run& run) {
   }
   if (had_journal) {
     journal::save(run.disk, run.root, next);  // the commit: from here on, everything waits to be deleted
+    enhancements::retire_metadata(run.root, run.journal, next);
     run.journal = std::move(next);
   }
   try {

@@ -4,9 +4,13 @@
 #include "nl/package.h"
 #include "nl_test.h"
 
+#include <windows.h>
+#include <winioctl.h>
+
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -81,11 +85,143 @@ TEST_CASE("package: a .gma package loads and its files can be read") {
   nl::test::remove_scratch(dir);
 }
 
+TEST_CASE("package: raw ranges use presented names and pinned zero-based cursors in both layouts") {
+  const auto dir = nl::test::scratch_dir("package_ranges");
+  const std::string requested = "native/root/rtx-remix/mods/base_mod/texture.dds";
+  const std::string data("A\0BCD", 5);
+  auto payload = kPayload;
+  payload.emplace_back(requested, data);
+  for (const bool vanilla : {false, true}) {
+    Files stored;
+    const std::string prefix = "data_static/native-loader-package/test-runtime/";
+    for (const auto& [key, bytes] : with_manifest(payload, manifest_for(payload))) {
+      if (!vanilla || !key.starts_with("native/")) {
+        stored.emplace_back(key, bytes);
+      } else {
+        const auto path = key == "native/manifest.json" ? "manifest.json" : key.substr(7) + ".dat";
+        stored.emplace_back(prefix + path, bytes);
+      }
+    }
+    // A layout-2 notice between the manifest and the last file shifts its stored index.
+    const auto file = write_gma(dir, vanilla ? "second.gma" : "first.gma", stored);
+    nl::gma::FileSource opened(file);
+    REQUIRE(opened.skip(3));
+    auto pack = nl::package::load(nl::package::open_archive(file, opened));
+    auto range = pack.contents->member("NATIVE/ROOT/RTX-REMIX/MODS/BASE_MOD/Texture.DDS");
+    REQUIRE(range);
+    CHECK(range->offset > 0 && range->size == data.size());
+    CHECK(range->crc32 == nl::crc32(data.data(), data.size()));
+    CHECK(range->archive.native_handle() == opened.native_handle());
+    CHECK(!pack.contents->member(requested + ".dat"));
+    CHECK(!pack.contents->member("native/root/absent.dds"));
+    if (vanilla) {
+      CHECK(!pack.contents->member("lua/autorun/rtx_status.lua"));
+      CHECK(!pack.contents->member(prefix + requested.substr(7) + ".dat"));
+    }
+    REQUIRE(range->archive.skip(range->offset));
+    auto second = pack.contents->member(requested);
+    REQUIRE(second && second->offset == range->offset);
+    pack.contents.reset();
+    std::string received(data.size(), '\0');
+    REQUIRE(range->archive.read(received.data(), received.size()) == data.size());
+    CHECK(received == data);
+    REQUIRE(second->archive.read(received.data(), 4) == 4);
+    CHECK(received.substr(0, 4) == "GMAD");
+    REQUIRE(opened.read(received.data(), 1) == 1);
+    CHECK(received[0] == 'D');
+  }
+  nl::test::remove_scratch(dir);
+}
+
+TEST_CASE("package: only complete and unambiguous raw ranges are addressable") {
+  const auto dir = nl::test::scratch_dir("package_bad_ranges");
+  const auto file = dir / "short.gma";
+  nl::test::FixtureArchive archive;
+  archive.crc_trailer = false;
+  archive.files = {{"one", "x"}, {"last", "abc", 0u}};
+  std::ofstream(file, std::ios::binary) << nl::test::build_gma(archive);
+  {
+    auto range = nl::package::open_archive(file)->member("last");
+    REQUIRE(range);
+    CHECK(range->crc32 == 0 && range->offset + range->size == range->archive.size());
+  }
+  for (const auto size : {std::int64_t{4}, std::int64_t{1} << 32, std::numeric_limits<std::int64_t>::max()}) {
+    archive.files.back().size = size;
+    std::ofstream(file, std::ios::binary) << nl::test::build_gma(archive);
+    const auto incomplete = nl::package::open_archive(file);
+    CHECK(!incomplete->member("one"));
+    CHECK(!incomplete->member("last"));
+  }
+  archive.files.front().size = std::numeric_limits<std::int64_t>::max();
+  std::ofstream(file, std::ios::binary) << nl::test::build_gma(archive);
+  CHECK_THROWS_AS(nl::package::open_archive(file), nl::gma::FormatError);
+  {
+    const auto mixed = nl::package::open_archive(write_gma(dir, "both.gma",
+        {{"native/manifest.json", "{}"}, {"data_static/native-loader-package/test/manifest.json", "{}"}}));
+    CHECK(!mixed->layout().problem.empty());
+    CHECK(!mixed->member("native/manifest.json"));
+  }
+  nl::test::remove_scratch(dir);
+}
+
+TEST_CASE("package: wrapped archives remain readable without exposing decoded offsets as file offsets") {
+  const auto dir = nl::test::scratch_dir("package_wrapped_ranges");
+  const auto file = dir / "wrapper.bin";
+  // Minimal GMAD v3 with a single seven-byte member, encoded by Python's lzma.FORMAT_ALONE.
+  const char wrapped[] =
+      "\x5d\x00\x00\x80\x00\xff\xff\xff\xff\xff\xff\xff\xff\x00\x23\x93\x44\x25\xc8\xa5\xba\xe9\x50\x31"
+      "\x33\x25\x1a\xce\xd5\x19\x2e\xdd\x84\x29\x88\x68\xee\xc5\x4d\x04\xe1\xcb\x56\x2a\x03\xb3\xf4\xec"
+      "\xa0\x93\x0f\xbc\xd0\x15\x99\xbb\x4f\xd8\xa3\xbe\xbf\x0d\x26\xb4\x26\x57\x80\x86\x37\xf3\x3f\x33"
+      "\x6d\x06\x76\xf2\xea\x1c\xff\xff\x66\xcc\xc0\x00";
+  std::ofstream(file, std::ios::binary).write(wrapped, sizeof(wrapped) - 1);
+  {
+    const auto packed = nl::package::open_archive(file);
+    const char* path = "native/root/rtx-remix/mods/m/t.dds";
+    CHECK(packed->read(path, 7) == "payload");
+    CHECK(!packed->member(path));
+  }
+  nl::test::remove_scratch(dir);
+}
+
+TEST_CASE("package: a raw entry can start beyond four GiB without allocating the gap") {
+  const auto dir = nl::test::scratch_dir("package_large_range");
+  const auto file = dir / "large.gma";
+  const std::int64_t gap = (std::int64_t{1} << 32) + 101;
+  nl::test::FixtureArchive archive;
+  archive.crc_trailer = false;
+  archive.files = {{"gap", "", 0u, gap}, {"end", "end"}};
+  std::uint64_t start = 0;
+  const auto data = nl::test::build_gma(archive, &start);
+  std::ofstream(file, std::ios::binary).write(data.data(), static_cast<std::streamsize>(start));
+  HANDLE h = CreateFileW(nl::fs::long_path(file).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(h != INVALID_HANDLE_VALUE);
+  DWORD returned{};
+  const bool sparse = DeviceIoControl(h, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &returned, nullptr) != FALSE;
+  CloseHandle(h);
+  if (sparse) {
+    std::fstream out(file, std::ios::binary | std::ios::in | std::ios::out);
+    out.seekp(static_cast<std::streamoff>(start) + gap);
+    out.write("end", 3);
+    out.close();
+    REQUIRE(out);
+    auto range = nl::package::open_archive(file)->member("end");
+    REQUIRE(range && range->offset == start + gap && range->size == 3);
+    REQUIRE(range->archive.skip(range->offset));
+    char bytes[3]{};
+    REQUIRE(range->archive.read(bytes, 3) == 3);
+    CHECK(std::string_view(bytes, 3) == "end");
+  } else {
+    std::printf("  (large-range fixture needs a sparse file system)\n");
+  }
+  nl::test::remove_scratch(dir);
+}
+
 TEST_CASE("package: a development folder with the same layout loads") {
   const auto dir = nl::test::scratch_dir("package_folder");
   const auto folder = write_folder(dir / "runtime", with_manifest(kPayload, manifest_for(kPayload)));
   auto package = nl::package::load(nl::package::open_folder(folder));
   CHECK(package.manifest.id == "test-runtime");
+  CHECK(!package.contents->member("native/payload/runtime/d3d9.dll"));
   CHECK(package.contents->read("native/payload/runtime/d3d9.dll", 1024) == "MZ-not-a-dll");
   CHECK_THROWS_AS(package.contents->read("native/payload/runtime/d3d9.dll", 2), nl::package::Error);
   package.contents.reset();

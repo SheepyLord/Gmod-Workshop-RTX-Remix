@@ -267,7 +267,7 @@ TEST_CASE("the forwarding wsock32.dll holds none of the loader") {
   Module loader{fs::path(NL_PROXY_DLL_PATH)};
   REQUIRE(forwarder.handle && loader.handle && forwarder.handle != loader.handle);
   for (const char* name : {"NativeLoaderLauncherRoute", "NativeLoaderReviewUpdate", "NativeLoaderCheckForUpdate",
-                           "NativeLoaderObserveW", "NativeLoaderUpdateW", "NativeLoaderRepairW"}) {
+                           "NativeLoaderObserveW", "NativeLoaderUpdateW", "NativeLoaderRepairW", "NativeLoaderReadPackedV1", "NativeLoaderReadDdsV1"}) {
     CHECK(GetProcAddress(forwarder.handle, name) == nullptr);
     CHECK(GetProcAddress(loader.handle, name) != nullptr);
   }

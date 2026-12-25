@@ -155,3 +155,11 @@ The separate runtime activation limit still applies in a game.
 parent using ordinary directories and NTFS junctions, and directory symlinks when available.
 
 `nlctl plan` reports the current Workshop account check and individual item states. `nlctl status` displays the last start's account decisions. `nlctl rollback` checks the previous Workshop generation before a dry run or a restore, and checks again under the deployment lock before the first write; with `workshop.account` "off", an unreadable config or an invalid journal it is 0.16.0's rollback unchanged. The optional `--steam-dir` argument to plan and apply selects the shared archive library only. [ADR 0313](../../docs/decisions/0313-workshop-packages-follow-the-signed-in-account.md)
+
+## Enhancement storage
+
+In a deployment report, `enhancements` describes what the selected combined package can read in
+place. `files` and `bytes` count the selected GMAD members, `archives` counts the participating
+subscriptions and `cache_hits` counts archives whose identity and checked ranges matched a prior
+receipt. A dry run is an estimate. It never writes receipts or serves files to the game.
+The running game's `activation.enhancements_active` confirms whether it enabled the readers.

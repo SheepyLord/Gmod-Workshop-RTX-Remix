@@ -106,3 +106,9 @@ Title/body/buttons use the six catalogs, with fonts, frame, title bar and contro
 bounded to the viewport. Errors are contained by pcall. Harness: `tools/tests/loader_update_harness.lua`.
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+For a fresh status the command gives the direct file count, size and archive count only
+when activation committed the Workshop readers. For a requested ReShade layer still unseen
+in the matching session, the command reports high process integrity, an existing Vulkan
+disable filter or a search path override when the corresponding flag is true. It never
+prints inherited paths or filter values.

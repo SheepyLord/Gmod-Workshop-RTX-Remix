@@ -535,6 +535,29 @@ local function inPlace(f)
  if mmdhl.CacheSize(f.path)~=f.size then return false end
  return native.SharedFileMatches(f.path,f.size,f.sha256)
 end
+-- A subscribed enhancement can leave its MMDPACK2 packets in the original archive.
+-- Only the loader knows their locations. Keep the same bounded stream interface so
+-- installation, cancellation and the native size/hash checks follow the ordinary path.
+local function packedStream(f)
+ local guard=rawget(_G,'nlengineguard')
+ local reader=istable(guard) and rawget(guard,'ReadPackedV1')
+ if not isfunction(reader) then return end
+ local digest,size=f.sha256,f.packed
+ local ok,present=pcall(reader,digest,size,0,0)
+ if not ok or present~=true then return end
+ local offset=0
+ return {
+  Size=function() return size end,
+  Read=function(_,count)
+   if count<1 or count>Chunk or count>size-offset then return end
+   local read,bytes=pcall(reader,digest,size,offset,count)
+   if not read or not isstring(bytes) or #bytes==0 or #bytes>count then return end
+   offset=offset+#bytes
+   return bytes
+  end,
+  Close=function() offset=size end
+ }
+end
 -- One piece of main-thread work: a chunk of the file streaming now, or the next file a model needs. False when
 -- there is nothing more to do this frame.
 local function advance()
@@ -571,7 +594,7 @@ local function advance()
  end
  local source=FileDir..f.sha256..'.dat'
  local stream=job.origin.pathId and job.origin.pathId~='GAME' and file.Open(source,'rb',job.origin.pathId) or nil
- stream=stream or file.Open(source,'rb','GAME')
+ stream=stream or file.Open(source,'rb','GAME') or packedStream(f)
  if not stream then finish(job,L'workshop.error.file_missing') return true end
  if stream:Size()~=f.packed then stream:Close() finish(job,L'workshop.error.file_size') return true end
  local handle,err=native.BeginSharedFile(f.path,f.size,f.sha256,f.packed)

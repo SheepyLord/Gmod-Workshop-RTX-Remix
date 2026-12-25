@@ -10,6 +10,7 @@
 #include <limits>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 
 #ifdef _WIN32
@@ -32,6 +33,98 @@ std::string Lowercase(std::string value) {
         return static_cast<char>(std::tolower(character));
     });
     return value;
+}
+
+// A mounted DDS is immutable for the lifetime of the loader's read-only registry.
+// Resolve only a validated member under the game root. Do not open the archive
+// from a user-supplied path or expose its filename to the editor.
+struct MountedDds {
+    std::uint64_t size = 0;
+    std::string digest;
+#ifdef _WIN32
+    using Reader = std::uint32_t (WINAPI*)(const char*, std::uint32_t, std::uint64_t, void*,
+                                          std::uint32_t, std::uint64_t*, char*);
+    Reader reader = nullptr;
+    std::string key;
+#endif
+
+    bool Read(std::vector<std::uint8_t>& bytes) const {
+#ifdef _WIN32
+        if (!reader || !size || size > std::numeric_limits<std::size_t>::max()) return false;
+        bytes.resize(static_cast<std::size_t>(size));
+        for (std::size_t offset = 0; offset < bytes.size();) {
+            const auto count = static_cast<std::uint32_t>(std::min<std::size_t>(48 * 1024, bytes.size() - offset));
+            if (reader(key.data(), static_cast<std::uint32_t>(key.size()), offset,
+                       bytes.data() + offset, count, nullptr, nullptr) != count) return false;
+            offset += count;
+        }
+        return true;
+#else
+        (void)bytes;
+        return false;
+#endif
+    }
+};
+
+bool FindMountedDds(const TextureImportConfig& config, const std::filesystem::path& requested,
+                    const std::filesystem::path& source, MountedDds& result) {
+#ifdef _WIN32
+    const auto& text = requested.native();
+    if (requested.has_root_path() || text.empty() || text.size() > 2048 ||
+        source != config.gameRoot / requested || !config.gameRoot.is_absolute()) return false;
+    std::string key;
+    key.reserve(text.size());
+    for (const auto c : text) {
+        if (c < 32 || c > 126) return false;
+        key.push_back(c == L'\\' ? '/' : static_cast<char>(c >= L'A' && c <= L'Z' ? c + 32 : c));
+    }
+    constexpr std::string_view prefix = "rtx-remix/mods/";
+    if (key.compare(0, prefix.size(), prefix) != 0 ||
+        key.compare(key.size() - 4, 4, ".dds") != 0 ||
+        key.find_first_of(":*?\"<>|") != std::string::npos || key.find("//") != std::string::npos) return false;
+    const auto end = key.find('/', prefix.size());
+    if (end == std::string::npos || key.size() - key.rfind('/') <= 5 ||
+        key.compare(prefix.size(), end - prefix.size(), "!advanced_material_editor") == 0 ||
+        IsDescendantOrSame(source, config.modDirectory) ||
+        IsDescendantOrSame(source, config.gameRoot / "rtx-remix/mods/~gmod_topbr") ||
+        std::none_of(config.allowedRoots.begin(), config.allowedRoots.end(),
+                     [&](const auto& root) { return IsDescendantOrSame(source, root); })) return false;
+
+    // A missing texture directory is normal for a mounted pack. Refuse a
+    // protected component, a link or an unreadable loose leaf instead of
+    // quietly falling through to the archive.
+    auto current = config.gameRoot;
+    std::string error;
+    for (const auto& piece : requested) {
+        const auto& name = piece.native();
+        if (name.empty() || name.back() == L'.' || name.back() == L' ') return false;
+        current /= piece;
+        bool present = false;
+        if (!InspectPlainPath(current, current != source, present, error)) return false;
+        if (current == source && present) return false;
+    }
+    const auto bootstrap = config.gameRoot / L"bin" / L"win64" / L"winmm.dll";
+    HMODULE library{}, owner{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            bootstrap.c_str(), &library)) return false;
+    const auto proc = GetProcAddress(library, "NativeLoaderReadDdsV1");
+    if (!proc || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                     reinterpret_cast<LPCWSTR>(proc), &owner) || owner != library) return false;
+    const auto reader = reinterpret_cast<MountedDds::Reader>(proc);
+    std::uint64_t size = 0;
+    std::array<char, 65> hash{};
+    if (reader(key.data(), static_cast<std::uint32_t>(key.size()), 0, nullptr, 0, &size, hash.data()) != 1 ||
+        !size || size > config.maxDdsBytes || hash[64] != 0 ||
+        std::string_view(hash.data(), 64).find_first_not_of("0123456789abcdef") != std::string_view::npos) return false;
+    result.reader = reader;
+    result.key = std::move(key);
+    result.size = size;
+    result.digest.assign(hash.data(), 64);
+    return true;
+#else
+    (void)config; (void)requested; (void)source; (void)result;
+    return false;
+#endif
 }
 
 bool ReadFile(const std::filesystem::path& path, std::uintmax_t maximum,
@@ -837,9 +930,13 @@ Result ImportTexture(const TextureImportConfig& config,
             "texture source resolves outside the configured import roots");
     }
 
-    const auto canonicalSource = std::filesystem::canonical(source, ec);
+    auto canonicalSource = std::filesystem::canonical(source, ec);
+    MountedDds mounted;
     if (ec || !std::filesystem::is_regular_file(canonicalSource, ec)) {
-        return Result::Failure("invalid_texture_path", "texture source is not a readable regular file");
+        if (!FindMountedDds(config, input.source, source, mounted)) {
+            return Result::Failure("invalid_texture_path", "texture source is not a readable regular file");
+        }
+        canonicalSource = source.lexically_normal();
     }
 
     bool allowed = false;
@@ -893,13 +990,18 @@ Result ImportTexture(const TextureImportConfig& config,
     // enhancement map would otherwise cost a full read on every call.
     std::error_code stampEc;
     SourceDigest stamp;
-    stamp.size = std::filesystem::file_size(canonicalSource, stampEc);
-    if (!stampEc) stamp.writeTime = std::filesystem::last_write_time(canonicalSource, stampEc);
+    if (mounted.size) {
+        stamp.size = mounted.size;
+        stamp.mountedDigest = mounted.digest;
+    } else {
+        stamp.size = std::filesystem::file_size(canonicalSource, stampEc);
+        if (!stampEc) stamp.writeTime = std::filesystem::last_write_time(canonicalSource, stampEc);
+    }
     const bool stamped = !stampEc && config.digests != nullptr;
     if (stamped) {
         const auto known = config.digests->find(canonicalSource);
         if (known != config.digests->end() && known->second.size == stamp.size &&
-            known->second.writeTime == stamp.writeTime &&
+            known->second.writeTime == stamp.writeTime && known->second.mountedDigest == stamp.mountedDigest &&
             FindUnchangedImport(config, profileId, input, known->second.contentHash,
                                 maxBytes, maxDimension, output)) {
             return Result::Success(profileId);
@@ -908,7 +1010,11 @@ Result ImportTexture(const TextureImportConfig& config,
 
     std::vector<std::uint8_t> sourceBytes;
     std::string error;
-    if (!ReadFile(canonicalSource, maxBytes, sourceBytes, error)) {
+    if (mounted.size) {
+        if (!mounted.Read(sourceBytes)) {
+            return Result::Failure("texture_read_failed", "could not read the mounted DDS");
+        }
+    } else if (!ReadFile(canonicalSource, maxBytes, sourceBytes, error)) {
         return Result::Failure("texture_read_failed", error);
     }
     if (isDds && !ValidateDds(sourceBytes, maxDimension, error)) {

@@ -7,6 +7,7 @@
 
 #include <windows.h>
 
+#include <mutex>
 #include <numeric>
 #include <unordered_map>
 #include <unordered_set>
@@ -131,7 +132,8 @@ View present(const std::vector<Entry>& stored) {
 class ArchiveContents final : public Contents {
  public:
   ArchiveContents(fs::path file, const gma::FileSource& archive) : file_(std::move(file)), archive_(archive) {
-    const auto source = gma::open_archive(archive_);
+    archive_.rewind();
+    const auto source = gma::open_archive(archive_, &container_);
     index_ = gma::read_index(*source);
     std::vector<Entry> stored;
     stored.reserve(index_.entries.size());
@@ -141,6 +143,23 @@ class ArchiveContents final : public Contents {
 
   const std::vector<Entry>& entries() const override { return view_.entries; }
   LayoutInfo layout() const override { return view_.layout; }
+
+  std::optional<ArchiveMember> member(std::string_view path) const override {
+    if (container_ != gma::Container::gmad || !view_.layout.problem.empty() || index_.data_end > archive_.size())
+      return std::nullopt;
+    // One index for many texture lookups. Ordinary extraction never pays for it.
+    std::call_once(member_index_once_, [this] {
+      member_index_.reserve(view_.entries.size());
+      for (std::size_t i = 0; i < view_.entries.size(); ++i)
+        member_index_.emplace(paths::fold(view_.entries[i].path), view_.stored[i]);
+    });
+    const auto found = member_index_.find(paths::fold(path));
+    if (found == member_index_.end()) return std::nullopt;
+    const auto& e = index_.entries[found->second];
+    if (e.offset < index_.data_offset || e.offset > index_.data_end || e.size > index_.data_end - e.offset)
+      return std::nullopt;
+    return ArchiveMember{archive_, e.offset, e.size, e.crc32};
+  }
 
   std::string read(std::string_view path, std::size_t max_bytes) const override {
     const std::string key = paths::fold(path);
@@ -186,8 +205,11 @@ class ArchiveContents final : public Contents {
  private:
   fs::path file_;
   gma::FileSource archive_;
+  gma::Container container_ = gma::Container::unknown;
   gma::Index index_;
   View view_;
+  mutable std::once_flag member_index_once_;
+  mutable std::unordered_map<std::string, std::size_t> member_index_;
 };
 
 class FolderContents final : public Contents {

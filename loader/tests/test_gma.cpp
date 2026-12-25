@@ -2,6 +2,8 @@
 #include "nl/gma.h"
 #include "nl_test.h"
 
+#include <windows.h>
+
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -184,6 +186,61 @@ TEST_CASE("gma: detects the container from the first bytes") {
 TEST_CASE("gma: path keys fold ASCII case and backslashes only") {
   CHECK(nl::gma::path_key("Lua\\AutoRun\\A.LUA") == "lua/autorun/a.lua");
   CHECK(nl::gma::path_key("materials/\xC3\x84.vmt") == "materials/\xC3\x84.vmt");
+}
+
+TEST_CASE("gma: independent cursors and the checked file identity survive a replacement at the same path") {
+  const auto dir = nl::test::scratch_dir("gma_identity");
+  const auto path = dir / "workshop.gma";
+  const auto first = build_gma(sample());
+  std::ofstream(path, std::ios::binary) << first;
+  {
+    nl::gma::FileSource a(path);
+    auto b = a;
+    REQUIRE(a.native_handle() && b.native_handle() == a.native_handle());
+    const auto id = a.identity();
+    REQUIRE(id);
+    CHECK(id == b.identity());
+    CHECK(id->size == first.size());
+    BY_HANDLE_FILE_INFORMATION info{};
+    FILE_BASIC_INFO basic{};
+    REQUIRE(GetFileInformationByHandle(a.native_handle(), &info));
+    REQUIRE(GetFileInformationByHandleEx(a.native_handle(), FileBasicInfo, &basic, sizeof(basic)));
+    CHECK(id->volume == info.dwVolumeSerialNumber);
+    CHECK(id->file_id == ((std::uint64_t{info.nFileIndexHigh} << 32) | info.nFileIndexLow));
+    CHECK(id->created == static_cast<std::uint64_t>(basic.CreationTime.QuadPart));
+    CHECK(id->mtime == static_cast<std::uint64_t>(basic.LastWriteTime.QuadPart));
+    CHECK(id->changed == static_cast<std::uint64_t>(basic.ChangeTime.QuadPart));
+
+    char bytes[4]{};
+    REQUIRE(a.skip(1));
+    REQUIRE(b.read(bytes, sizeof(bytes)) == sizeof(bytes));
+    CHECK(std::string_view(bytes, 4) == "GMAD");
+    REQUIRE(a.read(bytes, 3) == 3);
+    CHECK(std::string_view(bytes, 3) == "MAD");
+    CHECK(!a.skip(std::numeric_limits<std::uint64_t>::max()));
+    CHECK(a.read(bytes, 1) == 0);
+    REQUIRE(b.read(bytes, 1) == 1);
+    CHECK(bytes[0] == 3);
+
+    // Give the new file the old length and last-write time. A path stat could not distinguish these.
+    auto later = sample();
+    later.files[0].data = "print('b')";
+    const auto other = dir / "new.gma";
+    std::ofstream(other, std::ios::binary) << build_gma(later);
+    std::filesystem::last_write_time(other, std::filesystem::last_write_time(path));
+    std::filesystem::rename(path, dir / "old.gma");
+    std::filesystem::rename(other, path);
+    nl::gma::FileSource replacement(path);
+    const auto current = replacement.identity();
+    const auto pinned = a.identity();  // renaming can update ChangeTime, but never the file index
+    REQUIRE(current && pinned);
+    CHECK(pinned->file_id == id->file_id && pinned->volume == id->volume);
+    CHECK(current->size == id->size && current->mtime == id->mtime);
+    CHECK(current->file_id != pinned->file_id && current != pinned);
+    CHECK(nl::gma::read_entry(a, index_of(first).entries.front(), 64) == sample().files[0].data);
+    CHECK(nl::gma::read_entry(replacement, index_of(build_gma(later)).entries.front(), 64) == later.files[0].data);
+  }
+  nl::test::remove_scratch(dir);
 }
 
 TEST_CASE("gma: open_archive reads plain files and LZMA wrappers") {

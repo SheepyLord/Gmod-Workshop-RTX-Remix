@@ -9,8 +9,8 @@ RTX package's workflow (R16, ADR 0106), so the package does not carry a binary m
   `native/rtx_bridge` at `8ece14155d771f0465dfac32ff6dd6a0e1f8aa96` ("Skip re-reading unchanged texture
   sources on every apply"). The folder is unchanged up to the origin's `main` of 2026-11-04 (`05435bd`),
   the commit the packaged add-on comes from.
-- `rtx_bridge/` holds the folder's 12 files with this repository's R19 changes, and one new test file;
-  `provenance.json` lists each file's size and SHA-256 and, under `r19_changes`, what changed. A workflow
+- `rtx_bridge/` holds the original 12 files with the R19 and issue 53 changes and two additional test files.
+  `provenance.json` lists each file's size and SHA-256 and the changes by round. A workflow
   in this repository cannot read the private origin without a token, so the source is copied here.
 - **R19-E changes** (the pre-release review's BR-02 and BR-03; the origin does not have them):
   - `src/lua_bindings.cpp`, `src/standalone_module.cpp`: a request string is refused by its length
@@ -35,7 +35,11 @@ RTX package's workflow (R16, ADR 0106), so the package does not carry a binary m
   - `tests/writer_tests.cpp`, the new `tests/lua_binding_tests.cpp` and `CMakeLists.txt`: tests of all
     four.
 - The binary that shipped before R16 (316,416 bytes, SHA-256 `aeb5de42...`) is byte-identical to a local
-  build of that commit. `provenance.json` `shipped_binary` records the R19 build that replaced it.
+  build of that commit. The R19 build that replaced it is recorded in `provenance.json` under `issue53_changes`.
+- **Issue 53.** `src/texture_ingest.cpp` supports direct reads of verified enhancement DDS members through the
+  loaded bootstrap. `src/internal.h` distinguishes their content digests from ordinary file timestamps.
+  The [writer notes](rtx_bridge/README.md#workshop-enhancements-in-mounted-archives) cover scope and tests.
+  `shipped_binary` records the build with the direct reader.
 - The origin has no licence file; this copy asserts or grants none. It is the same author's code as the
   add-on this part already ships.
 

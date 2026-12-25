@@ -99,18 +99,60 @@ local CACHE_DAYS = 30
 ---------------------------------------------------------------------------
 -- File access
 ---------------------------------------------------------------------------
+-- The guard can read individual DDS members from a mounted enhancement. Keep
+-- loose files first, including a player's newly created replacement. Never hand
+-- the loader an arbitrary file selector or a path to the editor's own output.
+local function MountedDDS( path )
+	if not E.IsModTexture( path ) or #path > 2048 then return nil end
+	local guard = rawget( _G, "nlengineguard" )
+	local read = istable( guard ) and rawget( guard, "ReadDdsV1" )
+	if not isfunction( read ) then return nil end
+	local key = string.lower( gsub( path, "\\", "/" ) )
+	if find( key, '[^ -~]' ) or find( key, '[:*?"<>|]' ) or find( key, "//", 1, true ) or find( key, "[%. ]/" ) then return nil end
+	local ok, size, digest = pcall( read, key, 0, 0 )
+	if not ok or not isnumber( size ) or size < 1 or size > 512 * 1024 * 1024 or size % 1 ~= 0
+		or not isstring( digest ) or #digest ~= 64 or find( digest, "[^0-9a-f]" ) then return nil end
+	return size, digest, read, key
+end
+
+local function ReadMountedRange( path, offset, length, budget )
+	if file.Exists( path, "BASE_PATH" ) then return nil end
+	local size, _, read, key = MountedDDS( path )
+	if not size or offset < 0 or offset >= size or length <= 0 then return nil end
+	-- A valid legacy DDS can be shorter than the 148-byte DX10 header probe.
+	local left = min( length, size - offset )
+	local parts = {}
+	while left > 0 do
+		local count = min( left, 48 * 1024 )
+		local ok, bytes = pcall( read, key, offset, count )
+		if not ok or not isstring( bytes ) or #bytes ~= count then return nil end
+		parts[ #parts + 1 ] = bytes
+		offset, left = offset + count, left - count
+		if left > 0 and budget then
+			local thread, main = coroutine.running()
+			if thread and not main and ( SysTime or os.clock )() > budget.until_ then coroutine.yield() end
+		end
+	end
+	return concat( parts )
+end
+
 -- Everything goes through this table so the tests can hand it real files.
 
 E.FS = E.FS or {
 	Read   = function( path ) return file.Read( path, "BASE_PATH" ) end,
-	Exists = function( path ) return file.Exists( path, "BASE_PATH" ) end,
+	Exists = function( path ) return file.Exists( path, "BASE_PATH" ) or MountedDDS( path ) ~= nil end,
 	Time   = function( path ) return file.Time( path, "BASE_PATH" ) end,
-	Size   = function( path ) return file.Size( path, "BASE_PATH" ) end,
+	Size   = function( path )
+		local size = file.Size( path, "BASE_PATH" )
+		if size and size >= 0 or file.Exists( path, "BASE_PATH" ) then return size end
+		local length, digest = MountedDDS( path )
+		return length, digest
+	end,
 	Find   = function( pattern ) return file.Find( pattern, "BASE_PATH" ) end,
 	-- Bytes [offset, offset + length) of a file, or nil.
-	ReadRange = function( path, offset, length )
+	ReadRange = function( path, offset, length, budget )
 		local handle = file.Open( path, "rb", "BASE_PATH" )
-		if not handle then return nil end
+		if not handle then return ReadMountedRange( path, offset, length, budget ) end
 		handle:Seek( offset )
 		local data = handle:Read( length )
 		handle:Close()
@@ -123,9 +165,11 @@ local FS = E.FS
 local function Clock() return ( SysTime or os.clock )() end
 
 local function Stamp( path )
-	local size = tonumber( FS.Size( path ) ) or -1
+	local measured, digest = FS.Size( path )
+	local size = tonumber( measured ) or -1
 	if size < 0 then return nil end
-	return size .. ":" .. tostring( FS.Time( path ) or 0 ), size
+	-- Same-size pack updates must invalidate the decoded PNG and thumbnail.
+	return size .. ":" .. tostring( digest or FS.Time( path ) or 0 ), size
 end
 
 ---------------------------------------------------------------------------
@@ -1996,7 +2040,7 @@ function E.DecodeToPNG( path, info, levelIndex, halvings, role, purpose, budget 
 	local level = info.levels[ levelIndex ]
 	if not level then return nil, "missing mip level" end
 
-	local data = FS.ReadRange( path, level.offset, level.size )
+	local data = FS.ReadRange( path, level.offset, level.size, budget )
 	if not isstring( data ) or #data < level.size then return nil, "could not read the mip level" end
 
 	local spec = FORMATS[ info.format ]

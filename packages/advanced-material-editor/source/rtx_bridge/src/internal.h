@@ -23,9 +23,11 @@ struct SourceDigest {
     std::uintmax_t size = 0;
     std::filesystem::file_time_type writeTime{};
     std::uint64_t contentHash = 0;
+    // A mounted DDS uses its verified member hash instead of a file timestamp.
+    std::string mountedDigest;
 };
 
-// Keyed by canonical source path.
+// Keyed by canonical source path, or the normalized game path of a mounted DDS.
 using SourceDigests = std::map<std::filesystem::path, SourceDigest>;
 
 struct TextureImportConfig {

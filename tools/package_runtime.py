@@ -9,10 +9,12 @@ import argparse
 import datetime
 import hashlib
 import json
+import mmap
 import os
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -128,6 +130,18 @@ def default_version(d3d9):
     """0.0.0-dev.<UTC build time of d3d9.dll>+<its SHA-256, 8 digits>: two builds never collide."""
     built = datetime.datetime.fromtimestamp(os.stat(d3d9).st_mtime, datetime.timezone.utc)
     return '0.0.0-dev.%s+%s' % (built.strftime('%Y%m%d%H%M'), sha256_of(d3d9)[:8])
+
+
+def verify_enhancement_reader(dll):
+    """A package advertising direct texture reads has to carry the matching runtime ABI."""
+    from ci.classic_exports import exports
+    try:
+        with open(dll, 'rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            if any(e.name == 'NativeLoaderMountEnhancementsV1' and e.kind == 'code' for e in exports(image)):
+                return
+    except (OSError, ValueError, struct.error) as error:
+        raise PackageError(f'cannot inspect enhancement reader in d3d9.dll: {error}') from error
+    raise PackageError('d3d9.dll does not export NativeLoaderMountEnhancementsV1 as code')
 
 
 def parse_env(entries):
@@ -333,6 +347,8 @@ def build(args):
         for rel in sorted(files, key=str.lower):
             size, digest = copy_hashed(files[rel], os.path.join(work, 'native', 'payload', *rel.split('/')))
             listed['native/payload/' + rel] = {'size': size, 'sha256': digest}
+        if env.get('RTX_NL_GMA_MOUNTS') == '1':
+            verify_enhancement_reader(os.path.join(work, 'native', 'payload', 'runtime', 'd3d9.dll'))
         remix = {
             'entry': entry,
             'rtx_conf_layers': [rel for rel, _ in rtx_layers],
@@ -476,4 +492,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    # Isolated Python omits the script folder, including the local PE reader.
+    sys.path.insert(0, HERE)
     sys.exit(main())

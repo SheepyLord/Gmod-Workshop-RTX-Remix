@@ -109,6 +109,10 @@ the loader off (`ERROR_MOD_NOT_FOUND`).
 ## R6 T1 synthetic checks
 
 `activation_probe.cpp` also captures DXVK_AFTERMATH_DUMP_PATH at host entry.
+The [issue 53 fixture](activation_integration.py.md#workshop-enhancement-ranges-issue-53) in
+`fixture_runtime.cpp` maps the verified Workshop DDS range it receives from the bootstrap.
+`activation_probe.cpp` reads both data exports from the exact loaded proxy after the
+synthetic archive is replaced. Both layouts check successful and refused handoffs.
 `activation_integration.py` covers first-match loader layer order, diagnostic layer/folder/env,
 next_start once, preview/re-arm/config preservation, always/off, built-in low fallback, invalid
 tier notes, CLI equality and generated medium/low payload copies. `test_presentation.cpp` checks

@@ -5,6 +5,19 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Workshop enhancement readers (0205–0208)
+
+Patch 0205 adds `NativeLoaderMountEnhancementsV1`, read-only sections for checked Workshop
+ranges, bounded nested USDZ lookup and DDS upload from those ranges. The loader keeps the
+verified handle open and the runtime owns its mapping. Loose files still take priority.
+The [reader tests](../tools/tests/test_runtime_enhancement_mount.py.md) reconstruct the
+actual fixture from these patches. See [ADR 0595](../docs/decisions/0595-read-workshop-enhancements-in-place.md).
+
+0206 records the existing isolated thread-pool test change from the fork. 0207 supplies
+the finite-value helper to the projection fixture. 0208 updates the material test for
+the water argument and checks the flag. These three changes cover tests only.
+The full build and the six focused Meson tests passed with 730 checked shader declarations.
+
 ## The round "alive" (0163-0204)
 
 The user's request of 2026-12-24: better water and glass, characters that feel what happens to them, and all of it

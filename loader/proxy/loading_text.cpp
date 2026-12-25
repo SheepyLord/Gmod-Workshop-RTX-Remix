@@ -85,6 +85,10 @@ std::string size_text(const Catalog& text, std::uint64_t bytes) {
 
 std::string status_text(const Catalog& text, std::uint32_t phase, std::uint64_t done, std::uint64_t total) {
   switch (phase) {
+    case deploy::Progress::verifying:
+      if (!total) return text.checking;
+      return text.checking + "  " + size_text(text, (std::min)(done, total)) + " / " + size_text(text, total) +
+             " (" + std::to_string(percent(done, total)) + "%)";
     case deploy::Progress::unpacking: {
       if (!total) return text.checking;
       auto line = text.unpacking;

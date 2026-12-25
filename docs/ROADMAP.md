@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-25 · Loader 1.1.1, enhancement storage.** [Direct Workshop reads](decisions/0595-read-workshop-enhancements-in-place.md)
+pair the loader with an updated runtime and editor. The [latest ReShade report](decisions/0596-explain-unseen-vulkan-layers.md)
+adds targeted diagnostics for a missing layer. The [candidate report](handover/loader-111-report.md)
+tracks testing before a release decision.
+
 **2026-12-25 · Loader 1.1.1 candidate.** The [first launch and Vulkan search path](decisions/0592-reshade-startup-and-layer-observation.md)
 and [five approved stability changes](decisions/0593-loader-stability-under-load.md) are in the
 [release candidate](handover/loader-111-report.md). The signed update remains at 1.1.0 pending release.

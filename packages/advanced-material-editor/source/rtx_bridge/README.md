@@ -107,3 +107,23 @@ The standalone module discovers the game root from the absolute executable
 path. It validates a bounded ancestor chain for both `garrysmod/` and
 `rtx-remix/`, which handles the RTX client's `bin/win64/gmod.exe` layout. It
 does not use the process current directory as a fallback.
+
+### Workshop enhancements in mounted archives
+
+If the game has no loose copy of a DDS, the Windows writer can read that member from the
+already loaded game bootstrap. It checks the original relative path, allowed roots and
+existing directory components first, refusing reparse points, the writer's own output and
+`~gmod_topbr`. The loader can supply only validated textures in the committed generation.
+A query returns a byte count and member SHA-256. Each read must fill exactly the requested
+range, up to 48 KiB. The existing DDS format, size, dimension and operation checks and
+content-addressed atomic output still apply. An equal-size revision invalidates the cache
+by member digest. A loose file always takes priority.
+
+The Lua editor's `cl_28_rtx_enhance.lua` asks the client engine guard for those same ranges
+to read a header, seed a profile or preview a mip. It never needs the whole archive.
+The writer keeps DDS bytes and mip levels intact on a normal save. A texture that needs a
+bake or exceeds the writer's limits still uses the editor's existing image conversion.
+
+The Windows writer test copies the stand-in `tests/fake_mounted_dds.cpp` library to a
+scratch `bin/win64`. It checks exact output, multi-chunk reads, cached previews, equal-size
+revisions, missing and corrupt packets, size limits, root restrictions and loose-file precedence.

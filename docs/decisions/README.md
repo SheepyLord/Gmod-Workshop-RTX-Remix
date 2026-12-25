@@ -6,6 +6,8 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0596](0596-explain-unseen-vulkan-layers.md) | Explain a requested ReShade layer missing from the session | Accepted 2026-12-25 |
+| [0595](0595-read-workshop-enhancements-in-place.md) | Read subscribed enhancement data from the original Workshop archives | Accepted 2026-12-25 |
 | [0594](0594-loader-test-texture-inputs.md) | Fetch only the VTF tags required by the loader tests in Actions | Accepted 2026-12-25 |
 | [0593](0593-loader-stability-under-load.md) | Handle concurrent readers, long update paths and busy machines | Accepted 2026-12-25 |
 | [0592](0592-reshade-startup-and-layer-observation.md) | Use ReShade at first launch and report which layer was loaded | Accepted 2026-12-25 |

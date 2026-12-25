@@ -12,8 +12,10 @@
 #include "nl/gma.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -55,6 +57,16 @@ class Sink {
   virtual void end() = 0;  // every byte delivered; the archive's CRC for it (if any) matched
 };
 
+// A byte range in the original, uncompressed GMAD file. The independent cursor starts
+// at byte zero of the archive. Its owner must bound reads to [offset, offset + size)
+// and verify the member against the package manifest before serving its bytes.
+struct ArchiveMember {
+  gma::FileSource archive;
+  std::uint64_t offset{};
+  std::uint64_t size{};
+  std::uint32_t crc32{};  // zero if the archive omitted this CRC
+};
+
 class Contents {
  public:
   virtual ~Contents() = default;
@@ -72,6 +84,9 @@ class Contents {
   virtual std::filesystem::path location() const = 0;
   // The layout, decided once from the stored names (ADR 0391). Layout 1 unless a container says otherwise.
   virtual LayoutInfo layout() const { return {}; }
+  // Lookup by presented name, as in read(). Folders, wrapped archives, missing files and
+  // containers without addressable ranges use the ordinary extraction path.
+  virtual std::optional<ArchiveMember> member(std::string_view) const { return std::nullopt; }
   const Entry* find(std::string_view path) const;
 };
 

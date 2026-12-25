@@ -128,6 +128,36 @@ class PackageRuntimeTests(unittest.TestCase):
         self.assertIn('native/payload/runtime/d3d9.pdb', m['files'])
         self.assertTrue(m['version'].endswith('+' + hashlib.sha256(b'MZ newer runtime').hexdigest()[:8]))
 
+    def test_direct_enhancements_require_the_actual_runtime_export(self):
+        flag = 'RTX_NL_GMA_MOUNTS=1'
+        out = self.root / 'enhanced'
+        code, _, error = self.run_tool('--out', out, '--env', flag)
+        self.assertNotEqual(code, 0)
+        self.assertIn('enhancement reader', error)
+        self.assertFalse(out.exists())
+        from ci.classic_exports import Export
+        for kind in ('forwarder', 'data', 'code'):
+            with self.subTest(kind=kind), mock.patch('ci.classic_exports.exports', return_value=[
+                    Export('NativeLoaderMountEnhancementsV1', kind)]):
+                code, _, error = self.run_tool('--out', out, '--env', flag)
+                if kind == 'code':
+                    self.assertEqual(code, 0, error)
+                    self.assertEqual(self.manifest(out)['remix']['env']['RTX_NL_GMA_MOUNTS'], '1')
+                else:
+                    self.assertNotEqual(code, 0)
+                    self.assertIn('NativeLoaderMountEnhancementsV1', error)
+                    self.assertFalse(out.exists())
+
+    def test_isolated_builder_checks_the_staged_image(self):
+        out = self.root / 'isolated'
+        command = [sys.executable, '-I', '-B', str(REPO / 'tools/package_runtime.py'), '--runtime',
+                   str(self.runtime), '--out', str(out), '--env', 'RTX_NL_GMA_MOUNTS=1']
+        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('enhancement reader', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertFalse(out.exists())
+
     def test_layers_env_and_switches(self):
         a = self.write(self.root / 'confs' / 'base.conf', b'rtx.a = 1\n')
         b = self.write(self.root / 'confs' / 'rtx.conf', b'rtx.b = 2\n')

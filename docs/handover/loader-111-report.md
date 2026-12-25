@@ -23,7 +23,28 @@ was posted once. The issue stays open for feedback.
   version bump requires all seven package source records to be refreshed even for unchanged
   code. The refresh imported four native images and retained three after image comparison.
 
-## Verification
+## Enhancement storage and follow-up
+
+[Issue 53](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/53) adds a paired
+runtime and loader change after the first green
+[ReShade and stability build](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/51856930275).
+The integration worktree is `out/worktrees/issue53` from `adcebb02c`. Its
+[storage decision](../decisions/0595-read-workshop-enhancements-in-place.md) covers the original
+archive, old-reader behavior, ownership, activation and rollback.
+[The new diagnosis](../decisions/0596-explain-unseen-vulkan-layers.md) concerns the reporter's
+later test. No additional issue reply was posted.
+
+- `out/issue53/build` records verification of 203 runtime patches, 730 shader declarations
+  with zero mismatches and six focused Meson tests. The imported image matched the independent
+  no-import build at 713,438,720 bytes. Its SHA-256 is
+  `1260009699b505bf426ac61cd3b4e9a1149d08db42aefe483bf0514a5e2fe3ac`.
+- The engine guard exposes only registered packets and DDS ranges. The editor preview and the
+  native bridge still prefer physical edits. Tests cover the registered range boundaries,
+  cache identity, refused keys and unchanged activation on both game layouts.
+- The earlier results below belong to the first candidate. Use the combined candidate results
+  before deciding whether to release. Do not change the signed offer as part of a candidate build.
+
+## ReShade and stability checkpoint
 
 Evidence paths are relative to `out/issue57-next` in the primary checkout. Raw game logs stay local.
 

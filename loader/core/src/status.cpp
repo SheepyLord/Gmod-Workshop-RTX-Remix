@@ -1,6 +1,7 @@
 #include "nl/status.h"
 #include "nl/capabilities.h"
 #include "nl/fs.h"
+#include "nl/enhancements.h"
 #include "nl/json.h"
 #include <windows.h>
 #include <algorithm>
@@ -62,6 +63,9 @@ std::string reshade_json(const Reshade& s) {
   return "{\"outcome\":" + json::quote(s.outcome) + ",\"reason\":" + json::quote(s.reason) + ",\"package\":" +
          json::quote(s.plan.package) + ",\"layer\":" + json::quote(s.plan.layer_name) + ",\"layer_manifest\":" +
          json::quote(s.plan.layer_manifest) + ",\"folder\":" + json::quote(s.folder) + ",\"settings\":" + json::quote(s.settings) +
+         ",\"high_integrity\":" + (s.high_integrity ? (*s.high_integrity ? "true" : "false") : "null") +
+         ",\"layer_path_override\":" + (s.layer_path_override ? "true" : "false") +
+         ",\"disable_filter\":" + (s.disable_filter ? "true" : "false") +
          ",\"presets\":" + strings(s.presets) + ",\"environment\":" + pairs(s.environment) + ",\"notes\":" + strings(s.notes) + "}";
 }
 std::string packages_json(const std::vector<PackageSource>& packages) {
@@ -98,6 +102,7 @@ std::string serialize(const Report& r) {
       ",\"generation\":" + std::to_string(d.generation) + ",\"recovered\":" + (d.recovered ? "true" : "false") +
       ",\"change_count\":" + std::to_string(d.changes.size()) + ",\"operations\":" + std::to_string(d.operations) +
       ",\"verified_bytes\":" + std::to_string(d.verified_bytes) + ",\"unpacked_bytes\":" + std::to_string(d.unpacked_bytes) +
+      ",\"enhancements\":" + enhancements::summary(d.mounts) +
       ",\"elapsed_ms\":" + std::to_string(r.deployment_ms) + ",\"packages\":" + strings(d.packages) +
       ",\"notes\":" + strings(d.notes) + ",\"skipped\":[";
   for (std::size_t i = 0; i < d.skipped.size(); ++i) {
@@ -106,7 +111,8 @@ std::string serialize(const Report& r) {
   }
   result += "]},\n\"activation\":{\"outcome\":" + json::quote(a.outcome) + ",\"reason\":" + json::quote(a.reason) +
       ",\"elapsed_ms\":" + std::to_string(a.elapsed_ms) + ",\"windows_error\":" + std::to_string(a.windows_error) +
-      ",\"rolled_back\":" + (a.rolled_back ? "true" : "false") + ",\"runtime\":{" +
+      ",\"rolled_back\":" + (a.rolled_back ? "true" : "false") +
+      ",\"enhancements_active\":" + (a.enhancements_active ? "true" : "false") + ",\"runtime\":{" +
       "\"id\":" + json::quote(p.runtime_id) + ",\"version\":" + json::quote(p.runtime_version) +
       ",\"folder\":" + json::quote(a.runtime_folder) + ",\"dll\":" + json::quote(a.runtime_dll) +
       "},\"system_vulkan_path\":" + json::quote(a.vulkan_path) + ",\"gpu_vendors\":" + numbers(p.gpu_vendors) +
@@ -129,6 +135,7 @@ std::string log_fields(const Report& r) {
   out << "previous_session=" << evidence::serialize(r.previous_session) << '\n';
   out << "deployment.outcome=" << r.deployment.outcome << "\ndeployment.generation=" << r.deployment.generation
       << "\ndeployment.change_count=" << r.deployment.changes.size() << "\ndeployment.operations=" << r.deployment.operations
+      << "\ndeployment.enhancements=" << enhancements::summary(r.deployment.mounts)
       << "\ndeployment.verified_bytes=" << r.deployment.verified_bytes << "\ndeployment.unpacked_bytes=" << r.deployment.unpacked_bytes
       << "\ndeployment.elapsed_ms=" << r.deployment_ms << "\ndeployment.recovered=" << r.deployment.recovered
       << "\ndeployment.blocked_by=" << blocked_by(r.deployment.blocked_by)
@@ -138,6 +145,7 @@ std::string log_fields(const Report& r) {
   for (const auto& note : r.deployment.notes) out << "deployment.note=" << json::quote(note) << '\n';
   const auto& a = r.activation;
   out << "activation.outcome=" << a.outcome << "\nactivation.reason=" << json::quote(a.reason)
+      << "\nactivation.enhancements_active=" << a.enhancements_active
       << "\nactivation.runtime.id=" << a.plan.runtime_id << "\nactivation.runtime.version=" << a.plan.runtime_version
       << "\nactivation.runtime.folder=" << json::quote(a.runtime_folder) << "\nactivation.runtime.dll=" << json::quote(a.runtime_dll)
       << "\nactivation.system_vulkan_path=" << json::quote(a.vulkan_path)

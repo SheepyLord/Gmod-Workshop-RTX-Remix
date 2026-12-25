@@ -28,6 +28,10 @@ struct Reshade {
   std::string settings;         // kept, migrated or fresh
   std::vector<std::string> presets;  // copied into the folder this start
   std::vector<std::pair<std::string, std::string>> environment;  // set for the layer
+  // Presence only, never the inherited values. Unknown integrity is distinct from a normal start.
+  std::optional<bool> high_integrity;
+  bool layer_path_override = false;
+  bool disable_filter = false;
   std::vector<std::string> notes;
 
   void rolled_back() {
@@ -52,6 +56,7 @@ struct Activation {
   std::vector<std::string> preloaded;  // absolute paths of the plan's late runtime DLLs that loaded (ADR 0030)
   std::uint32_t windows_error = 0;
   bool rolled_back = false;
+  bool enhancements_active = false;  // only after commit publishes the session readers
   double elapsed_ms = 0;
   Reshade reshade;
 };

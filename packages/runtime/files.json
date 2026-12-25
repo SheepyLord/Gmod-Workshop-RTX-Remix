@@ -23,14 +23,14 @@
    "imported": "2026-10-30T00:42:29+00:00"
   },
   "files/d3d9.dll": {
-   "source": "<repo>\\out\\worktrees\\alive\\out\\lab\\dll\\joint11\\d3d9.dll",
+   "source": "<repo>\\out\\r53\\_CompRelease_x64\\src\\d3d9\\d3d9.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/alive",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "08ba45e71739f9cfec5c583613227621abb8a017",
+    "repository": "<repo>/out/r53",
+    "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
+    "commit": "0a77c1a8934ed29717812801d526b98e74d7f2e7",
     "dirty": false
    },
-   "imported": "2026-12-25T09:31:15+00:00"
+   "imported": "2026-12-25T23:28:59+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<local>\\classic_remix_defaults.conf",
@@ -1098,12 +1098,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 713401344,
-   "sha256": "bce3b2c59e36e35e7e2e4c24ebf2affdc5689b337c20c1cfa574898100e935ae",
-   "mtime_ns": 1798184863491693900,
+   "size": 713438720,
+   "sha256": "1260009699b505bf426ac61cd3b4e9a1149d08db42aefe483bf0514a5e2fe3ac",
+   "mtime_ns": 1798240477927340100,
    "stored": "xz",
-   "stored_size": 120316064,
-   "stored_sha256": "a1775241497f8545a7a9d2a6f2ddaa1d47994c048a2d7688132e65672baaad8e"
+   "stored_size": 120275044,
+   "stored_sha256": "8fa64b56b2c120ef34b60044fd622512d5b201f2ccae783bc7f28dc29bd0e6e6"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,

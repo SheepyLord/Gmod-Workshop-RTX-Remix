@@ -9,10 +9,42 @@
 #include "nl/memory.h"
 #include "nl/paths.h"
 #include <algorithm>
+#include <atomic>
 #include <stdexcept>
 
 namespace nl::proxy {
 namespace {
+// The bootstrap commits once. Never make a late engine/renderer callback depend on
+// StartupContext or on C++ destruction order while other modules are shutting down.
+std::atomic<const enhancements::Registry*> current_enhancements{nullptr};
+
+// Shared Win64 data-only ABI with the bundled renderer. The callee snapshots the
+// strings and creates its own read-only sections of the already verified handles.
+struct NativeLoaderEnhancementV1 {
+  const char* path;
+  void* file;
+  std::uint64_t offset;
+  std::uint64_t size;
+  std::uint64_t mtime;
+};
+static_assert(sizeof(NativeLoaderEnhancementV1) == 40);
+
+bool install_textures(HMODULE runtime, const std::filesystem::path& root, const enhancements::Registry& mounts) {
+  using Install = int(WINAPI*)(const wchar_t*, const NativeLoaderEnhancementV1*, std::uint32_t, std::uint32_t);
+  if (mounts.textures().empty()) return true;
+  const auto address = GetProcAddress(runtime, "NativeLoaderMountEnhancementsV1");
+  HMODULE owner{};
+  if (!address || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                      reinterpret_cast<LPCWSTR>(address), &owner) || owner != runtime) return false;
+  std::vector<NativeLoaderEnhancementV1> entries;
+  entries.reserve(mounts.textures().size());
+  for (const auto& item : mounts.textures()) {
+    entries.push_back({item.path.c_str(), item.member.archive.native_handle(), item.member.offset, item.member.size, item.mtime});
+  }
+  const auto folder = std::filesystem::absolute(root).lexically_normal();
+  return reinterpret_cast<Install>(address)(folder.c_str(), entries.data(), static_cast<std::uint32_t>(entries.size()),
+                                            sizeof(NativeLoaderEnhancementV1)) == 1;
+}
 std::wstring wide(std::string_view value) {
   if (value.empty()) return {};
   const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
@@ -28,6 +60,31 @@ std::filesystem::path system_directory() {
   if (!size || size >= 32768) throw std::runtime_error("cannot locate System32");
   return std::filesystem::path(buffer);
 }
+// The Windows Vulkan loader can ignore both search variables at high integrity.
+// Query only our own integrity level, for a hint. Do not change any token or
+// registry setting, or treat a failed diagnostic as a reason to stop activation.
+std::optional<bool> high_integrity() noexcept {
+  const HMODULE api = LoadLibraryExW(L"advapi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!api) return std::nullopt;
+  const auto open = reinterpret_cast<decltype(&OpenProcessToken)>(GetProcAddress(api, "OpenProcessToken"));
+  const auto query = reinterpret_cast<decltype(&GetTokenInformation)>(GetProcAddress(api, "GetTokenInformation"));
+  const auto count = reinterpret_cast<decltype(&GetSidSubAuthorityCount)>(GetProcAddress(api, "GetSidSubAuthorityCount"));
+  const auto rid = reinterpret_cast<decltype(&GetSidSubAuthority)>(GetProcAddress(api, "GetSidSubAuthority"));
+  std::optional<bool> elevated;
+  HANDLE token{};
+  if (open && query && count && rid && open(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+    alignas(TOKEN_MANDATORY_LABEL) unsigned char buffer[sizeof(TOKEN_MANDATORY_LABEL) + SECURITY_MAX_SID_SIZE]{};
+    DWORD used{};
+    if (query(token, TokenIntegrityLevel, buffer, sizeof(buffer), &used)) {
+      const auto sid = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
+      if (sid && *count(sid)) elevated = *rid(sid, *count(sid) - 1) >= SECURITY_MANDATORY_HIGH_RID;
+    }
+    CloseHandle(token);
+  }
+  FreeLibrary(api);
+  return elevated;
+}
+
 bool same_path(const std::filesystem::path& a, const std::filesystem::path& b) {
   const auto left = a.lexically_normal().make_preferred();
   const auto right = b.lexically_normal().make_preferred();
@@ -95,6 +152,7 @@ bool RuntimeActivation::rollback() noexcept {
     preloaded_.pop_back();
   }
   if (runtime_) { if (FreeLibrary(runtime_)) runtime_ = nullptr; else ok = false; }
+  mounts_.reset();
   release_vram_pins(vram_pins_);
   if (directory_changed_) { if (SetDllDirectoryW(nullptr)) directory_changed_ = false; else ok = false; }
   if (dll_directory_) { if (RemoveDllDirectory(dll_directory_)) dll_directory_ = nullptr; else ok = false; }
@@ -111,9 +169,14 @@ bool rollback_guarded(RuntimeActivation& activation) noexcept {
   __try { return activation.rollback(); }
   __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-void RuntimeActivation::commit() noexcept {
+void RuntimeActivation::commit(status::Activation& report) noexcept {
   command_line_.commit();
   committed_ = true;  // no later reporting failure can roll back a signed write
+  if (mounts_) {
+    const auto* owner = mounts_.release();  // the process keeps the checked archive handles
+    current_enhancements.store(owner->get(), std::memory_order_release);
+    report.enhancements_active = true;
+  }
   if (signed_prepared_) modules::publish_signed();
 }
 
@@ -157,7 +220,8 @@ void mark_restore_issued(const std::filesystem::path& root) {
 
 bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::Generation& generation,
                               status::Activation& report, status::Session& session, const config::Config& config,
-                              const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects) {
+                              const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects,
+                              std::shared_ptr<const enhancements::Registry> mounts) {
   began_ = std::chrono::steady_clock::now();
   started_ = true;
   const auto& plan = report.plan;
@@ -414,7 +478,10 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
         if (list.size() >= 32767) throw std::runtime_error("the combined Vulkan layer list is too long");
         return list;
       };
+      shade.high_integrity = high_integrity();
+      shade.disable_filter = GetEnvironmentVariableW(L"VK_LOADER_LAYERS_DISABLE", nullptr, 0) > 1;
       if (const auto paths = activate::environment_value("VK_LAYER_PATH")) {
+        shade.layer_path_override = true;
         values.emplace_back("VK_LAYER_PATH", listed_first(layers.native(), paths));
       } else {
         values.emplace_back("VK_ADD_LAYER_PATH", listed_first(layers.native(), activate::environment_value("VK_ADD_LAYER_PATH")));
@@ -524,6 +591,14 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   // d3d9.dll loaded before the entry point (from elsewhere) would win the binding instead.
   if (GetModuleHandleW(L"d3d9.dll") != runtime_)
     return fail("another d3d9.dll was already loaded; the engine would bind to it, not the runtime");
+  if (mounts && mounts->count() && enhancements::supported(generation) && plan.runtime_id == client::kPackage) {
+    if (!install_textures(runtime_, root, *mounts))
+      return fail("the selected runtime could not register the checked Workshop enhancement archives");
+    session.notes.push_back("Registered " + std::to_string(mounts->count()) + " files in " +
+        std::to_string(mounts->archives()) + " Workshop enhancement archives (" + std::to_string(mounts->bytes()) +
+        " bytes served directly, " + std::to_string(mounts->cache_hits()) + " archive verification receipts reused)");
+    mounts_ = std::make_unique<std::shared_ptr<const enhancements::Registry>>(std::move(mounts));
+  }
   // The runtime's late bare-name loads (ADR 0030): the fork probes its FSR DLL by name when it creates
   // the device, and NRC loads CUDA's runtime and compiler by name seconds later. By then no search finds
   // the runtime folder: the game's loads use the standard search, which never reads an AddDllDirectory
@@ -579,5 +654,22 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
     }
   }
   return true;
+}
+
+// Only content-addressed Hotloader packets from this game session can be read.
+// No Lua-controlled file path, offset in an archive or user-supplied handle.
+extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadPackedV1(
+    const char* name, std::uint32_t length, std::uint64_t packed, std::uint64_t offset,
+    void* output, std::uint32_t count) noexcept {
+  if (!name || length != 64) return 0;
+  const auto* registry = current_enhancements.load(std::memory_order_acquire);
+  return registry ? registry->read_packed({name, length}, packed, offset, output, count) : 0;
+}
+extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadDdsV1(
+    const char* path, std::uint32_t length, std::uint64_t offset, void* output, std::uint32_t count,
+    std::uint64_t* size, char* digest_out) noexcept {
+  if (!path || !length || length > paths::kMaxPathBytes) return 0;
+  const auto* registry = current_enhancements.load(std::memory_order_acquire);
+  return registry ? registry->read_dds({path, length}, offset, output, count, size, digest_out) : 0;
 }
 }  // namespace nl::proxy

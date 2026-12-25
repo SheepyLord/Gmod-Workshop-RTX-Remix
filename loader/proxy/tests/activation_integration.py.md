@@ -30,6 +30,28 @@ in `status.json` with the same process's DLL observation in `session.json` and s
 This needs no installed Vulkan layer, GPU or real ReShade. Rendering and keyboard input are tested
 separately in the game.
 
+## Workshop enhancement ranges (issue 53)
+
+Both game layouts build a tiny content-only GMAD beside a synthetic subscription record. Only the
+test runtime's item is on the allowlist. The test first uses an older carrier with no capability in
+its manifest, then updates to a carrier that declares `RTX_NL_GMA_MOUNTS=1`. A process variable
+alone cannot enable the reader. A one-pixel DDS and a six-byte DAT move out of the loose install.
+The USD stage and Lua file stay loose.
+
+The test `d3d9.dll` checks the `NativeLoaderMountEnhancementsV1` record size, game root, path, handle,
+range and optional timestamp and maps the archive read-only to check the DDS bytes. The host
+resolves `NativeLoaderReadPackedV1` and `NativeLoaderReadDdsV1` in the already loaded bootstrap by its
+full path and verifies both exports belong to that image. With `NL_M4_MOUNTS=2`, the host writes
+`mount-ready` after startup, then waits up to 60 seconds for `mount-replaced`. The Python harness
+renames only the generated archive under scratch, writes a replacement, signals the host and
+restores the original after the process exits. The host must still read the original ranges.
+With `NL_M4_MOUNTS=1` the same probe runs without the swap.
+
+The probe records the registration count, range results, DDS size and digest, and rejection of
+invalid reads. A repeat start needs no deployment changes. A forced registration refusal
+(`NL_M4_REFUSE_MOUNTS=1`), RTX off, rollback to the older carrier and a download without a
+subscriber all leave the readers empty. No Steam installation or real renderer participates.
+
 ## Other startup checks
 
 Exercises startup deploy/no-op, static and delay dependencies, the borderless window at the display's
@@ -101,3 +123,7 @@ assertion and a communications timeout both kill and reap the child, close its p
 error. The harness checks both paths on harmless child processes.
 
 The shared Workshop fixture sets `workshop.account` to `off`. The account paths have their own two-route host test in [account_subscriptions.py](account_subscriptions.py.md).
+
+The two layouts also check the filter and search override flags without exposing their
+inherited values. Each Workshop case compares `activation.enhancements_active` against the
+actual packet and texture readers, including a refused handoff and an RTX-off start.

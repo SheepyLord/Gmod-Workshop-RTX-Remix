@@ -16,7 +16,7 @@ This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 - **Ships:** loader 1.1.0 (GMod's default, prerelease, dev and x86-64 branches) and the RTX package, Workshop item
   3829070317, which follows `main`.
-- **In progress:** loader 1.1.1, ReShade and five stability fixes (ADRs 0592–0594). Release pending.
+- **In progress:** loader 1.1.1, ReShade, five stability fixes and Workshop enhancement storage (ADRs 0592–0596). Release pending.
 - **Shipped off, not announced** (keep out of the changelog, the README and the Workshop page until the user decides):
   physical fingers (ADR 0419). The Dynamic Active Ragdoll is on by default and announced (ADR 0578).
 - **Not in git:** the recordings of the part `sounds`, until the user decides (ADR 0538). A checkout that builds the

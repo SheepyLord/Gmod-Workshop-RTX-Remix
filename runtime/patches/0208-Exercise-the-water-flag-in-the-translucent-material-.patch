@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 16:10:49 -0700
+Subject: [PATCH] Exercise the water flag in the translucent material test
+
+Supply the water argument added to the surface constructor and check that the GPU flag tracks it. This only changes the CPU fixture.
+
+Co-authored-by: Codex <noreply@openai.com>
+---
+ tests/rtx/unit/test_translucent_material.cpp | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/tests/rtx/unit/test_translucent_material.cpp b/tests/rtx/unit/test_translucent_material.cpp
+index 0e3cfd38b..1ff04f26e 100644
+--- a/tests/rtx/unit/test_translucent_material.cpp
++++ b/tests/rtx/unit/test_translucent_material.cpp
+@@ -89,7 +89,7 @@ namespace {
+   }
+ 
+   bool testGpuFlag() {
+-    const auto makeMaterial = [](bool enableTransmissionMask, bool isSolidGlass = false, bool isThinWalled = false) {
++    const auto makeMaterial = [](bool enableTransmissionMask, bool isSolidGlass = false, bool isThinWalled = false, bool isWater = false) {
+       return dxvk::RtTranslucentSurfaceMaterial {
+         dxvk::kSurfaceMaterialInvalidTextureIndex,
+         dxvk::kSurfaceMaterialInvalidTextureIndex,
+@@ -105,6 +105,7 @@ namespace {
+         true,
+         enableTransmissionMask,
+         isSolidGlass,
++        isWater,
+         dxvk::kSurfaceMaterialInvalidTextureIndex
+       };
+     };
+@@ -129,6 +130,11 @@ namespace {
+       std::cerr << "Enabled transmission mask did not set the GPU flag\n";
+       return false;
+     }
++    if ((enabledFlags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER) ||
++        !(readFlags(makeMaterial(false, false, false, true)) & TRANSLUCENT_SURFACE_MATERIAL_FLAG_WATER)) {
++      std::cerr << "The water flag must follow the material\n";
++      return false;
++    }
+     if ((enabledFlags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) ||
+         !(readFlags(makeMaterial(false, true)) & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) ||
+         (readFlags(makeMaterial(false, true, true)) & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS)) {

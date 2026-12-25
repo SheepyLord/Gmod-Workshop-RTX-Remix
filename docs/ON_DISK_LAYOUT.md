@@ -280,6 +280,16 @@ A file record: `path` (relative to the game root, `/`-separated), `package`, `sh
 before the loader with the right content; the loader never deletes it, and takes it over as an
 original once it changes or a new version differs, ADR 0035).
 
+## Enhancement inventory and cache
+
+`native-loader/enhancements/<manifest SHA-256>.manifest` keeps the original manifest.
+Rollback can compare it with the physical files in `state.json`. The adjacent `.verified`
+record contains a checksum and a digest of the selected ranges, manifest and source file
+identity. A changed source requires fresh verification. Neither file authorizes an archive
+or supplies its path. After commit, the loader can remove intact records no longer referenced
+by either generation. Edited, linked or locked files and unknown temporary files are left alone.
+The subscription itself stays under Steam's control. See [ADR 0595](decisions/0595-read-workshop-enhancements-in-place.md).
+
 ## Off switches (any one)
 
 | Switch | Effect |
@@ -290,6 +300,12 @@ original once it changes or a new version differs, ADR 0035).
 | Delete `bin\win64\winmm.dll` and `bin\win64\wsock32.dll` (the released 0.16.0 has only the first) | Loader gone; deployed files stay inert until `uninstall-loader.ps1` removes them |
 
 ## status.json (schema 1, M4)
+
+`deployment.enhancements` contains `archives`, `files`, `bytes` and `cache_hits` for the
+verified selections. `activation.enhancements_active` is true only after the game commits
+the readers. Counts can be nonzero even if RTX was disabled or activation rolled back.
+`activation.reshade` also records `layer_path_override`, `disable_filter` and `high_integrity`
+when preparing a layer. See [the diagnostic fields](decisions/0596-explain-unseen-vulkan-layers.md).
 
 `status.json` lists the capability `account-subscriptions` only for a start that read and used the account's list. Each start records the account check and its reason in `deployment.notes` under `Workshop subscriptions:` (`known`, `not used` for an `"auto"` start that fell back to 0.16.0's policy, `unknown` for a `"required"` start that left the Workshop packages as they were, `off` or `not checked`). Each Workshop candidate gets a `Workshop item <id>:` line with the item's state and reason, including packages withdrawn this start. These lines carry the public item ID only. `nlctl status` shows the last start's lines and `nlctl plan` checks the current account. [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)
 

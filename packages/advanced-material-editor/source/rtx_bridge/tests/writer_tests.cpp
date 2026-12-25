@@ -1889,6 +1889,89 @@ int main() {
     }
 
 #ifdef _WIN32
+    // A verified DDS in the subscribed archive can be handed to the native
+    // writer without materializing the source or decoding it to a PNG.
+    {
+        const auto game = root / "mounted";
+        const auto mods = game / "rtx-remix" / "mods";
+        std::filesystem::create_directories(mods / "pack");
+        std::filesystem::create_directories(game / "garrysmod" / "data");
+        const auto dll = game / "bin" / "win64" / "winmm.dll";
+        std::filesystem::create_directories(dll.parent_path());
+        std::filesystem::copy_file(ADVMAT_MOUNTED_FIXTURE, dll);
+        const auto map = mods / "pack" / "maps" / "a.dds";
+        const auto reference = game / "original.dds";
+        WriteMinimalDds(reference, 256, 128);
+        auto bytes = ReadText(reference);
+        Config cfg;
+        cfg.gameRoot = game;
+        Bridge writer(cfg);
+        ApplyRequest edit;
+        edit.profileId = "mounted";
+        edit.hashes = {"00000000D16E5702"};
+        edit.material.textures.push_back({TextureRole::Albedo, "rtx-remix/mods/pack/maps/a.dds", {}});
+        assert(!writer.ApplyLegacyMaterial(edit).ok);
+        assert(!GetModuleHandleW(dll.c_str()));
+        const HMODULE loader = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        assert(loader);
+        using SetFixture = void (WINAPI*)(const char*, std::uint64_t, char, bool, unsigned*, unsigned*);
+        const auto set = reinterpret_cast<SetFixture>(GetProcAddress(loader, "SetFixtureDds"));
+        assert(set);
+        unsigned probes = 0, chunks = 0;
+        set(bytes.data(), bytes.size(), 'a', false, &probes, &chunks);
+        const auto first = writer.ApplyLegacyMaterial(edit);
+        assert(first.ok && first.importedTextures.size() == 1 && probes == 1 && chunks == 3);
+        assert(ReadText(first.importedTextures.front()) == bytes && !std::filesystem::exists(map));
+        const auto repeat = writer.ApplyLegacyMaterial(edit);
+        assert(repeat.ok && repeat.importedTextures == first.importedTextures && chunks == 3);
+
+        // Equal size, new member digest. The prior cache entry is stale.
+        bytes.back() ^= 1;
+        set(bytes.data(), bytes.size(), 'b', false, &probes, &chunks);
+        const auto updated = writer.ApplyLegacyMaterial(edit);
+        assert(updated.ok && updated.importedTextures != first.importedTextures && chunks == 6);
+        assert(ReadText(updated.importedTextures.front()) == bytes);
+        set(bytes.data(), bytes.size(), 'c', true, &probes, &chunks);
+        assert(writer.ApplyLegacyMaterial(edit).code == "texture_read_failed");
+        bytes.front() = '!';
+        set(bytes.data(), bytes.size(), 'd', false, &probes, &chunks);
+        assert(writer.ApplyLegacyMaterial(edit).code == "invalid_dds");
+        bytes.front() = 'D';
+        set(bytes.data(), bytes.size(), 'e', false, &probes, &chunks);
+
+        auto limited = cfg;
+        limited.maxDdsTextureBytes = 1024;
+        const auto before = chunks;
+        assert(!Bridge(limited).ApplyLegacyMaterial(edit).ok && chunks == before);
+        limited = cfg;
+        limited.maxDdsTextureDimension = 32;
+        assert(Bridge(limited).ApplyLegacyMaterial(edit).code == "invalid_dds");
+
+        const auto permitted = probes;
+        limited = cfg;
+        limited.allowedTextureRoots = {game / "garrysmod" / "data"};
+        assert(!Bridge(limited).ApplyLegacyMaterial(edit).ok);
+        for (const auto& bad : {map, game / "unknown.dds", std::filesystem::path("textures/a.dds"),
+             std::filesystem::path("rtx-remix/mods/pack/../pack/maps/a.dds"),
+             std::filesystem::path("rtx-remix/mods/~gmod_topbr/a.dds"),
+             std::filesystem::path("rtx-remix/mods/!advanced_material_editor/a.dds"),
+             std::filesystem::path("rtx-remix/mods/pack/maps/a.png")}) {
+            auto denied = edit;
+            denied.material.textures.front().source = bad;
+            assert(!writer.ApplyLegacyMaterial(denied).ok);
+        }
+        const auto foreign = root / "outside";
+        std::filesystem::create_directories(foreign);
+        assert(CreateDirectoryLink(foreign, map.parent_path()));
+        assert(!writer.ApplyLegacyMaterial(edit).ok);
+        std::filesystem::remove(map.parent_path());
+        WriteMinimalDds(map, 8, 8);
+        const auto loose = writer.ApplyLegacyMaterial(edit);
+        assert(loose.ok && ReadText(loose.importedTextures.front()) == ReadText(map));
+        assert(probes == permitted);
+        assert(FreeLibrary(loader));
+    }
+
     // Every preview re-sends each map, and an unchanged one is not read again:
     // the content hash read last time still names its copy. Holding the file
     // open without sharing makes any read fail, so each apply below shows

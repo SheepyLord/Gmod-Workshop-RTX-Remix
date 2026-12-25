@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 16:00:05 -0700
+Subject: [PATCH] Include the finite-value helper in the CPU projection test
+
+Build the CPU test from the same utility header that defines holdsNumbers for the production projection and track it as a dependency.
+
+Co-authored-by: Codex <noreply@openai.com>
+---
+ tests/rtx/unit/meson.build                                 | 1 +
+ tests/rtx/unit/test_render_target_motion_integration.slang | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 4532f423c..e3773dd28 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -65,6 +65,7 @@ render_target_motion_integration_cpu = custom_target('render_target_motion_integ
+   output : 'render_target_motion_integration_cpu.cpp',
+   depend_files : files(
+     '../../../src/dxvk/shaders/rtx/utility/render_target_motion.slangh',
++    '../../../src/dxvk/shaders/rtx/utility/common.slangh',
+     '../../../src/dxvk/shaders/rtx/utility/virtual_hit_projection.slangh',
+     '../../../src/dxvk/shaders/rtx/utility/packing.slangh',
+     '../../../src/dxvk/shaders/rtx/utility/packing_helpers.h',
+diff --git a/tests/rtx/unit/test_render_target_motion_integration.slang b/tests/rtx/unit/test_render_target_motion_integration.slang
+index 24410c899..6dde9fd2d 100644
+--- a/tests/rtx/unit/test_render_target_motion_integration.slang
++++ b/tests/rtx/unit/test_render_target_motion_integration.slang
+@@ -21,6 +21,7 @@
+ */
+ // Execute production guide output and temporal gating with CPU resource adapters.
+ #include "render_target_motion_test_bindings.slangh"
++#include "rtx/utility/common.slangh"
+ #include "rtx/utility/virtual_hit_projection.slangh"
+ #include "rtx/algorithm/render_target_motion_output.slangh"
+ #include "rtx/algorithm/rtxdi/rtxdi_temporal_history.slangh"

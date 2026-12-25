@@ -112,10 +112,12 @@ def main():
     layer.write_text('rtx.test = True\n', encoding='ascii')
     package_id = 'm4-runtime'
 
-    def build_package(output, version, runtime, system_vulkan=False):
+    def build_package(output, version, runtime, system_vulkan=False, runtime_id=package_id, mounts=False):
         command = [sys.executable, str(repo / 'tools/package_runtime.py'), '--runtime', str(runtime), '--gma', str(output),
-                   '--id', package_id, '--version', version, '--rtx-conf', str(layer), '--dxvk-conf', str(layer),
+                   '--id', runtime_id, '--version', version, '--rtx-conf', str(layer), '--dxvk-conf', str(layer),
                    '--env', 'RTX_TEST=package', '--env', 'DXVK_LOG_LEVEL=info', '--json']
+        if mounts:
+            command += ['--env', 'RTX_NL_GMA_MOUNTS=1']
         if not system_vulkan:
             command.append('--no-system-vulkan')
         subprocess.run(command, cwd=repo, check=True, capture_output=True, text=True)
@@ -164,7 +166,7 @@ def main():
     build_package(broken, '3.0.0', incomplete, system_vulkan=has_system_vulkan)
 
     class Game:
-        def __init__(self, name, package=package_a, workshop=False):
+        def __init__(self, name, package=package_a, workshop=False, workshop_id='123'):
             self.name = name
             self.case = scratch / name
             self.root = self.case / 'steamapps/common/game' if workshop else self.case / 'game'
@@ -180,10 +182,10 @@ def main():
                 self.exe = bin_folder / 'gmod.exe'
                 shutil.copy2(args.proxy, bin_folder / 'winmm.dll')
             shutil.copy2(args.host, self.exe)
-            self.source = self.case / 'steamapps/workshop/content/4000/123/runtime.gma' if workshop else self.case / 'runtime.gma'
+            self.source = self.case / f'steamapps/workshop/content/4000/{workshop_id}/runtime.gma' if workshop else self.case / 'runtime.gma'
             self.source.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(package, self.source)
-            self.config = {'schema': 1, 'allow': {'workshop': ['123']} if workshop else {'local': [str(self.source)]}}
+            self.config = {'schema': 1, 'allow': {'workshop': [workshop_id]} if workshop else {'local': [str(self.source)]}}
             if workshop:
                 self.config["workshop"] = {"account": "off"}  # shared-record fixture
             self.save()
@@ -195,12 +197,13 @@ def main():
         def save(self):
             write_json(self.root / 'native-loader/config.json', self.config)
 
-        def run(self, extra=(), env_extra=None, cwd=None, report_expected=True, acknowledge_space=False):
+        def run(self, extra=(), env_extra=None, cwd=None, report_expected=True, acknowledge_space=False, after_start=None):
             self.run_number += 1
             env = dict(os.environ)
             for name in ('NATIVE_LOADER_DISABLE', 'DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE', 'RTX_TEST', 'DXVK_LOG_LEVEL',
                          'NL_M4_BAD_CMDLINE', 'NL_M4_FAIL_ATTACH', 'NL_M4_SEH_ATTACH', 'DXVK_AFTERMATH_DUMP_PATH',
-                         'NL_M4_AWAIT_LAYER', *RESHADE_ENV):
+                         'NL_M4_AWAIT_LAYER', 'NL_M4_MOUNTS', 'NL_M4_REFUSE_MOUNTS', 'RTX_NL_GMA_MOUNTS',
+                         'VK_LOADER_LAYERS_DISABLE', *RESHADE_ENV):
                 env.pop(name.upper(), None)  # os.environ uppercases Windows names, including ReShade's mixed-case switch.
             env.update(env_extra or {})
             argv = [str(self.exe), '--m4-probe', str(self.probe), *extra]
@@ -208,6 +211,8 @@ def main():
             self.probe.unlink(missing_ok=True)
             with fixture_process(argv, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                if after_start:
+                    after_start(child)
                 if acknowledge_space:
                     user = ctypes.WinDLL('user32', use_last_error=True)
                     user.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
@@ -323,13 +328,17 @@ def main():
         preview = game.cli('activation')['reshade']
         check(preview['enable'] and preview['settings'] == 'migrate' and not (own / 'ReShade.ini').exists(),
               f'ReShade preview must plan migration without creating settings: {preview}')
-        result = game.run(env_extra={**inherited, 'NL_M4_AWAIT_LAYER': '1'})
+        result = game.run(env_extra={**inherited, 'NL_M4_AWAIT_LAYER': '1',
+                                     'VK_LOADER_LAYERS_DISABLE': 'VK_LAYER_private_test_value'})
         shade = active(game, result)['activation']['reshade']
         check(shade['outcome'] == 'requested' and shade['settings'] == 'migrated', f'first ReShade start: {shade}')
         env = result[0]['environment']
         folder = str(Path(result[0]['delay_dependency']).parent)
         check(env['VK_LAYER_PATH'] == folder + ';' + inherited['VK_LAYER_PATH'] and
               env['VK_ADD_LAYER_PATH'] == inherited['VK_ADD_LAYER_PATH'], 'the override must include our layer and retain the old paths')
+        check(shade['layer_path_override'] and shade['disable_filter'] and
+              'VK_LAYER_private_test_value' not in json.dumps(shade), 'layer filters must be recorded by presence only')
+        check(isinstance(shade['high_integrity'], bool), 'Windows process integrity diagnostic unavailable')
         recorded = {e['name']: e['value'] for e in shade['environment']}
         check(recorded['VK_LAYER_PATH'] == folder and recorded['VK_INSTANCE_LAYERS'] == layer_name and
               'VK_ADD_LAYER_PATH' not in recorded and 'first folder' not in json.dumps(shade),
@@ -356,6 +365,7 @@ def main():
         env = result[0]['environment']
         check(shade['outcome'] == 'requested' and shade['settings'] == 'kept' and (own / 'ReShade.ini').read_bytes() == edited,
               'a later ReShade start overwrote the RTX binding')
+        check(not shade['layer_path_override'] and not shade['disable_filter'], 'inherited search flags were invented')
         check(env['VK_LAYER_PATH'] is None and env['VK_ADD_LAYER_PATH'] == folder + ';' + additive['VK_ADD_LAYER_PATH'],
               'a start without a Vulkan override must preserve normal layer discovery')
         # An explicitly empty variable and a missing variable differ on Windows. An empty
@@ -392,6 +402,132 @@ def main():
         check(shade['outcome'] == 'off' and 'BasePath' in shade['reason'] and
               not (protected.root / 'native-loader/reshade/ReShade.ini').exists(), 'game ReShade BasePath not respected')
         passed('an explicit game ReShade BasePath leaves ReShade off and RTX running')
+
+    def check_enhancements():
+        # A trusted, allowlisted carrier and an independent, subscribed content-only GMAD.
+        # The only renderer here is the same M4 fixture as in the ordinary activation cases.
+        project = '3829070317'
+        old, new = scratch / 'carrier-a.gma', scratch / 'carrier-b.gma'
+        build_package(old, '1.0.0', args.runtime, runtime_id='gmod-rtx-remix')
+        build_package(new, '2.0.0', args.runtime, runtime_id='gmod-rtx-remix', mounts=True)
+        game = Game('mounts', old, workshop=True, workshop_id=project)
+        workshop = game.case / 'steamapps/workshop'
+        item = workshop / 'content/4000/456/content.gma'
+        item.parent.mkdir(parents=True)
+        mod = 'rtx-remix/mods/m4_test'
+        addon = 'garrysmod/addons/m4_pack'
+        key = hashlib.sha256(b'packet').hexdigest()
+        packet = f'{addon}/data_static/mmdhl/files/{key}.dat'
+        texture = f'{mod}/sample.dds'
+        # A 1x1 RGBA8 texture with a recognizable single pixel.
+        dds = struct.pack('<4s31I', b'DDS ', 124, 0x100f, 1, 1, 4, 0, 0, *([0] * 11), 32, 0x41, 0, 32,
+                          0xff, 0xff00, 0xff0000, 0xff000000, 0x1000, 0, 0, 0, 0) + b'RGBA'
+        source = scratch / 'mount-content'
+        files = {}
+        stage = f'{mod}/mod.usda'
+        for rel, data in ((texture, dds), (packet, b'packet'), (stage, b'#usda 1.0\n'), (f'{addon}/lua/demo.lua', b'-- fixture\n')):
+            member = 'native/root/' + rel
+            (source / member).parent.mkdir(parents=True, exist_ok=True)
+            (source / member).write_bytes(data)
+            files[member] = {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        write_json(source / 'native/manifest.json', {
+            'schema': 1, 'id': 'm4-content', 'version': '1.0.0', 'kinds': ['root-files', 'lua-addon'],
+            'root_files': [{'path': mod}, {'path': addon}], 'files': files})
+        write_json(source / 'addon.json', {'title': 'M4', 'type': 'servercontent', 'tags': []})
+        subprocess.run([sys.executable, str(gmapack), 'create', '--folder', str(source), '--out', str(item), '--quiet'],
+                       check=True, capture_output=True)
+        original = item.read_bytes()
+        def subscriptions(library, subscriber):
+            record = library / 'appworkshop_4000.acf'
+            record.write_text(f'"AppWorkshop" {{ "appid" "4000" "WorkshopItemsInstalled" {{ "{project}" {{ "size" "1" }} '
+                              '"456" { "size" "1" } } "WorkshopItemDetails" { '
+                              f'"{project}" {{ "subscribedby" "12345678" }} "456" {{ "subscribedby" "{subscriber}" }} }} }}',
+                              encoding='ascii')
+
+        def readers(result, mounted, install=game):
+            check(result[1]['activation']['enhancements_active'] is mounted,
+                  'enhancement activation disagrees with the session readers')
+            probe = result[0]['enhancements']
+            check(probe and Path(probe['proxy']) == install.root / 'bin/win64/winmm.dll', 'missing private bootstrap readers')
+            check(probe['refused'], f'out-of-range or wrong-key read accepted: {probe}')
+            expected = {'registered': 1, 'packet_probe': 1, 'packet_read': 4, 'part': 'acke', 'dds_probe': 1, 'dds_read': 4,
+                        'pixel': 'RGBA', 'size': len(dds), 'digest': hashlib.sha256(dds).hexdigest()}
+            for name, value in expected.items():
+                check(probe[name] == (value if mounted else type(value)()), f'unexpected enhancement {name}: {probe}')
+
+        # A process environment variable alone must never opt a carrier in.
+        subscriptions(workshop, '12345678')
+        result = game.run(env_extra={'NL_M4_MOUNTS': '1', 'RTX_NL_GMA_MOUNTS': '1'})
+        active(game, result)
+        readers(result, False)
+        check((game.root / texture).read_bytes() == dds and (game.root / packet).read_bytes() == b'packet',
+              'older carrier did not get the loose data')
+        shutil.copy2(new, game.source)
+
+        # Replace the synthetic Workshop file only after the renderer has checked its mapped
+        # range and the loader has returned to the host. Both exports must still read the old bytes.
+        aside = item.with_suffix('.old')
+
+        def replace_archive(child):
+            ready = game.root / 'mount-ready'
+            until = time.monotonic() + PATIENCE
+            while not ready.exists() and child.poll() is None and time.monotonic() < until:
+                time.sleep(.01)
+            check(ready.exists(), 'host did not reach the post-startup archive swap')
+            item.rename(aside)
+            item.write_bytes(b'replacement archive')
+            (game.root / 'mount-replaced').touch()
+
+        try:
+            result = game.run(env_extra={'NL_M4_MOUNTS': '2'}, after_start=replace_archive)
+        finally:
+            if aside.exists():
+                aside.replace(item)
+        status = active(game, result, '2.0.0')
+        readers(result, True)
+        mounts = status['deployment']['enhancements']
+        check(mounts['archives'] == 1 and mounts['files'] == 2 and mounts['bytes'] == len(dds) + 6, f'wrong mounts: {mounts}')
+        check(not (game.root / texture).exists() and not (game.root / packet).exists(), 'mounted data was also copied')
+        check((game.root / stage).read_bytes() == b'#usda 1.0\n' and (game.root / addon / 'lua/demo.lua').is_file(),
+              'ordinary content no longer deployed')
+        result = game.run(env_extra={'NL_M4_MOUNTS': '1'})
+        check(active(game, result, '2.0.0')['deployment']['outcome'] == 'unchanged', 'unchanged archive redeployed')
+        readers(result, True)
+        passed('renderer accepts the verified DDS range and both bootstrap readers keep the checked archive after replacement')
+
+        refused = game.run(env_extra={'NL_M4_MOUNTS': '1', 'NL_M4_REFUSE_MOUNTS': '1'})
+        vanilla(refused)
+        failed = refused[1]['activation']
+        check(failed['rolled_back'] and 'enhancement' in failed['reason'], f'refused registration did not roll back: {failed}')
+        readers(refused, False)
+        game.config['remix'] = {'enabled': False}
+        game.save()
+        off = game.run(env_extra={'NL_M4_MOUNTS': '1'})
+        vanilla(off)
+        readers(off, False)
+        game.config['remix']['enabled'] = True
+        game.save()
+        game.cli('rollback')
+        restored = game.run(env_extra={'NL_M4_MOUNTS': '1'})
+        active(game, restored)
+        readers(restored, False)
+        check((game.root / texture).read_bytes() == dds and (game.root / packet).read_bytes() == b'packet' and
+              item.read_bytes() == original, 'carrier rollback missed loose files or damaged the archive')
+        passed('renderer refusal, RTX off and rollback to a loose carrier expose no archive bytes')
+
+        # The same GMAD on disk without a subscriber grants no reads to a marker-bearing carrier.
+        downloaded = Game('unsub', new, workshop=True, workshop_id=project)
+        library = downloaded.case / 'steamapps/workshop'
+        copy = library / item.relative_to(workshop)
+        copy.parent.mkdir(parents=True)
+        shutil.copy2(item, copy)
+        subscriptions(library, '0')
+        result = downloaded.run(env_extra={'NL_M4_MOUNTS': '1'})
+        status = active(downloaded, result, '2.0.0')
+        readers(result, False, downloaded)
+        check(not status['deployment']['enhancements']['files'] and not (downloaded.root / stage).exists() and
+              copy.read_bytes() == original, 'an unsubscribed download was used or modified')
+        passed('an installed enhancement archive without a subscriber supplies no mounts or loose files')
 
     try:
         # A tiny GMAD with a real manifest and an indexed payload just as large as the volume.
@@ -438,6 +574,7 @@ def main():
         passed('an RTX session is a borderless window the size of the display; CLI agrees')
 
         check_reshade()
+        check_enhancements()
 
         if has_system_vulkan:
             vk_package = scratch / 'vulkan.gma'

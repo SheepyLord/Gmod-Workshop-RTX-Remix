@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "bce3b2c59e36e35e7e2e4c24ebf2affdc5689b337c20c1cfa574898100e935ae",
-  "built_from": "HEAD -> claude/alive-joint11 34185b9df (with what the rest of this record names)",
+  "d3d9.dll": "1260009699b505bf426ac61cd3b4e9a1149d08db42aefe483bf0514a5e2fe3ac",
+  "built_from": "HEAD -> codex/issue53-reader 0a77c1a89 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -263,6 +263,10 @@
    "patches/0202-The-foam-of-a-splash-opens-sooner-by-torchlight-too.patch": "fa3f90c396ca559799d3d2661b197e796ebb2acba914a603b684d59ca13e405c",
    "patches/0203-The-mirror-under-the-surface-is-as-bright-as-the-wat.patch": "0e88edf93f45f67e43777ab61f74821d7ac599189acffdbd16d4b8626f722e71",
    "patches/0204-A-view-model-that-is-no-longer-drawn-is-gone.patch": "4070332e5abf613980f56877d1f3968ff6dca8b683df6ced374c6248d525469a",
+   "patches/0205-Read-Workshop-enhancement-textures-from-verified-arc.patch": "9298663111320307abfa9df9126664e8cb54d58243fd1e1e25275ed79752acbc",
+   "patches/0206-Keep-the-helping-waiter-s-test-from-writing-one-list.patch": "3bf0891a9a11fcc972c4f93f309c22a9a9a6b19b15eabf55fc75766dcf2d745a",
+   "patches/0207-Include-the-finite-value-helper-in-the-CPU-projectio.patch": "4f746f59a51eaa58e4327e9d88bd231e371e4902084572a0b0cf7f4c1177f859",
+   "patches/0208-Exercise-the-water-flag-in-the-translucent-material-.patch": "2fe327072ae8283701a1ef2312ebe0b8ef509fc21862992da968ffd73f6116a9",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

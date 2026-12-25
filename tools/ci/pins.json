@@ -168,7 +168,7 @@
     "source": "packages/advanced-material-editor/source/rtx_bridge",
     "repository": "https://github.com/SheepyLord/-advanced_material_editor.git",
     "commit": "8ece14155d771f0465dfac32ff6dd6a0e1f8aa96",
-    "changes": "The copy is that commit with R19-E's changes made in this repository (the pre-release review's BR-02 and BR-03, with tests); packages/advanced-material-editor/source/provenance.json lists them under r19_changes"
+    "changes": "The copy includes R19-E (BR-02 and BR-03) and the Workshop DDS reader for issue 53. See r19_changes and issue53_changes in packages/advanced-material-editor/source/provenance.json."
   },
   "hotloader": {
     "repository": "https://github.com/SheepyLord/Gmod-Model-Hotloader-with-Vulkan",

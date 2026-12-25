@@ -139,6 +139,20 @@ local function report_status()
             (settings ~= "" and ", settings " .. settings .. " in native-loader\\reshade" or ""))
     end
 
+    local mounts = field(deployment, "enhancements")
+    if not stale and field(activation, "outcome") == "active" and field(activation, "enhancements_active") == true then
+        local files, bytes, archives = field(mounts, "files"), field(mounts, "bytes"), field(mounts, "archives")
+        local function count(n)
+            return type(n) == "number" and n > 0 and n <= 9007199254740991 and n % 1 == 0
+        end
+        if count(files) and count(bytes) and count(archives) and archives <= files and files <= 1048576 then
+            local size = bytes >= 1073741824 and string.format("%.2f GiB", bytes / 1073741824)
+                or string.format("%.2f MiB", bytes / 1048576)
+            say(string.format("Workshop enhancements read %d files (%s) directly from %d archive%s.",
+                files, size, archives, archives == 1 and "" or "s"))
+        end
+    end
+
     local errors = list(status.errors)
     for i = 1, math.min(#errors, 5) do say("error: " .. text(errors[i])) end
     if #errors > 5 then say("... and " .. (#errors - 5) .. " more errors in status.json") end
@@ -162,6 +176,17 @@ local function report_reshade_layer(status, session)
         say("reshade layer: packaged DLL seen earlier, now unloaded")
     else
         say("reshade layer: packaged DLL not observed yet")
+        -- Show only presence flags from the same launch. Filters can target other layers.
+        local shade = field(status, "activation", "reshade")
+        if field(shade, "high_integrity") == true then
+            say("The game is elevated. Vulkan may ignore ReShade's folder. Start Steam and the game normally.")
+        end
+        if field(shade, "disable_filter") == true then
+            say("VK_LOADER_LAYERS_DISABLE is set. Check whether the filter excludes the ReShade layer.")
+        end
+        if field(shade, "layer_path_override") == true then
+            say("The loader added ReShade to this game's inherited VK_LAYER_PATH.")
+        end
     end
 end
 

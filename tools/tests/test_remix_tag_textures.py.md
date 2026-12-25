@@ -36,6 +36,10 @@ python -I -m unittest discover -s tools\tests -p test_remix_tag_textures.py
 
 `tools\test.ps1` runs it with the other Python tests.
 
+The loader workflow fetches the two tag folders from Git LFS. A remaining pointer is an error on GitHub Actions.
+In a pointer-only developer checkout, `tag_bytes` checks a pointer's object ID and stored size against the package
+index before skipping a test that needs the bytes. The XXH64 reference test still runs.
+
 ## Inputs, outputs, exit codes
 
 Reads the files above; writes nothing. Exit code 0 when every check passes, 1 otherwise (unittest).

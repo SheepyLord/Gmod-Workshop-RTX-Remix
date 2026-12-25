@@ -1,8 +1,8 @@
 # test_build_workflow.py
 
-Runs the script steps of `.github/workflows/build.yml` that only a release tag reaches, with stand-ins for `python`
-and `gh`. GitHub runs these lines for the first time when a `v*` tag is pushed, and a failure there leaves a public
-tag without a release; no manual run of the workflow reaches them.
+Checks the test inputs and release steps of `.github/workflows/build.yml` with stand-ins for `git`, `python`
+and `gh`. Some of those steps first run when someone pushes a `v*` tag. A failure there leaves a public
+tag without a release.
 
 ```powershell
 cd tools; python -m unittest discover -s tests -p test_build_workflow.py
@@ -15,6 +15,7 @@ of angle brackets, so an argument that arrives in pieces shows as pieces.
 
 | Test | What it holds |
 |---|---|
+| `test_loader_tests_fetch_only_the_two_tag_folders` | Both manual and tag builds pull just the tag textures for RTX Water and the Poolrooms remaster before running the tests. The test checks their combined stored size against a 128 KiB budget, the arguments and the failure status from Git LFS. |
 | `test_the_bundle_of_a_tag_requires_a_release_build_and_a_manual_run_does_not` | The bundle step: for a pushed `v*` tag `package_loader.py` gets `--require-release` as one argument; started by hand (on a branch or on a tag) or for a pushed branch it gets none |
 | `test_the_update_record_continues_the_published_one_or_is_the_first` | The signing step: the latest release's list of files decides. No record there (or no file at all): `make --first`, nothing downloaded. A record there: it is downloaded and `make --previous out/previous` follows. A latest release that cannot be read, or a record that cannot be downloaded: the step fails with "Nothing was released" and nothing is signed |
 | `test_without_a_published_record_the_delivered_one_is_continued_and_older_releases_stay_known` | ADR 0398: a latest release listing no record, with the RTX package's `packages/fixes/loader/loader-update.json` and `.sig` in the checkout: both copied to `out/previous` and `make --previous out/previous`, nothing downloaded; the delivered record without its signature is not used (`--first`); a published record is still downloaded first; every folder under `tools/ci/loader-releases/` follows the history as `--known <folder>`, in name order |
@@ -28,6 +29,7 @@ array out of an `if` as a plain string, and a splatted string is passed characte
 `- - r e q u i r e ...` and refused. A manual run takes the other branch, where the value is empty, so every
 rehearsal on GitHub had passed, and the local rehearsal called the bundler directly instead of through that line.
 
-Inputs: `.github/workflows/build.yml` (and every other workflow for the last test). Outputs: scratch under `out\tmp`,
+Inputs: `.github/workflows/build.yml`, the two tag folders in `packages/fixes` and their `files.json` index
+(also every other workflow for the last test). Outputs: scratch under `out\tmp`,
 removed afterwards. No network, no real `gh`, nothing signed: the stand-ins do nothing. Skipped where PowerShell is
 missing; the bash test is skipped where Git for Windows' bash is missing. Exit status: unittest's.

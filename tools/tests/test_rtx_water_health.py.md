@@ -19,5 +19,9 @@ again, categories tried again after a refusal and after an error, an earlier map
 off, and Calm as the default waves. The scenarios `faces`, `categories`, `recover` and `calm` fail on the RTX Water
 published before these changes.
 
+Only `crc`, `tags_ok` and `tags_copy` need the texture bytes. They share the
+[tag reader](test_remix_tag_textures.py.md) and skip on a local checkout with only Git LFS pointers.
+GitHub Actions must have the bytes. The six remaining scenarios run in either checkout.
+
 **Inputs:** RTX Water's Lua and tag textures in `packages/fixes`. **Writes:** a temporary folder, removed afterwards.
 **Exit:** unittest's.

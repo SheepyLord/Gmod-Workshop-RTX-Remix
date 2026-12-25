@@ -9,7 +9,9 @@ hides it, and the water turns into the tag's grey noise (gm_poolrooms, 2026-12-1
 """
 from __future__ import annotations
 
+import json
 import lzma
+import os
 import re
 import struct
 import unittest
@@ -71,9 +73,23 @@ def xxh64(data: bytes, seed: int = 0) -> int:
     return h ^ (h >> 32)
 
 
+def tag_bytes(path: Path) -> bytes:
+    """Allow a pointer-only developer checkout. Actions must have pulled the actual test inputs."""
+    data = path.read_bytes()
+    if data.startswith(b'version https://git-lfs.github.com/spec/v1'):
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            raise AssertionError(f'CI did not fetch {path.name} from Git LFS')
+        index = json.loads((FIXES.parent / 'files.json').read_bytes())['files']
+        entry = index[path.with_suffix('').relative_to(FIXES.parent).as_posix()]
+        if data.decode('ascii').splitlines()[1:] != ['oid sha256:' + entry['stored_sha256'], 'size ' + str(entry['stored_size'])]:
+            raise AssertionError(f'{path.name} does not match the package index')
+        raise unittest.SkipTest('tag textures are Git LFS pointers in this checkout')
+    return lzma.decompress(data)
+
+
 def read_tag(path: Path) -> dict:
     """A stored tag VTF: its header fields and its mips, largest first (7.2 layout, one frame, no low-res image)."""
-    data = lzma.decompress(path.read_bytes())
+    data = tag_bytes(path)
     if data[:4] != b'VTF\0':
         raise AssertionError(f'{path.name}: not a VTF')
     major, minor, header = struct.unpack_from('<III', data, 4)
@@ -142,7 +158,7 @@ class TagTextureTests(unittest.TestCase):
         the one cl_data.lua records: a tag regenerated or flagged again needs its CRC written too."""
         listed = {name: int(crc) for name, crc in re.findall(
             r'texture = "rtx_water/(\w+)",\s*hash = "0x[0-9A-F]{16}",\s*crc = (\d+),', WATER_DATA.read_text(encoding='utf-8'))}
-        stored = {p.name[:-len('.vtf.xz')]: zlib.crc32(lzma.decompress(p.read_bytes()))
+        stored = {p.name[:-len('.vtf.xz')]: zlib.crc32(tag_bytes(p))
                   for p in sorted(WATER_TAGS.glob('*.vtf.xz'))}
         self.assertEqual(listed, stored)
 

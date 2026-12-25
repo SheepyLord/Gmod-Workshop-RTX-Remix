@@ -1,11 +1,12 @@
 """GitHub issue 46: RTX Water's map faces not drawn, categories tried again, the self-check; calm by default. See the .md."""
-import lzma
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+
+from test_remix_tag_textures import tag_bytes
 
 REPO = Path(__file__).resolve().parents[2]
 SCRATCH = REPO / 'out' / 'tmp'  # AGENTS.md rule 9, whatever TEMP says
@@ -18,22 +19,17 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class WaterHealthTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # the tag VTFs as the game reads them, unpacked from the stored .xz
-        cls.tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
-        cls.tags = Path(cls.tmp.name)
-        for p in (WATER / 'materials/rtx_water').glob('*.vtf.xz'):
-            (cls.tags / p.name[:-len('.xz')]).write_bytes(lzma.decompress(p.read_bytes()))
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
-
     def run_lua(self, scenario):
-        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('rtx_water_health_harness.lua')),
-                                 str(WATER / 'lua/rtx_water'), scenario, str(self.tags)],
-                                cwd=REPO, capture_output=True, encoding='utf8', errors='replace', timeout=60)
+        args = [LUAJIT, str(Path(__file__).with_name('rtx_water_health_harness.lua')), str(WATER / 'lua/rtx_water'), scenario]
+        if scenario in ('crc', 'tags_ok', 'tags_copy'):
+            # Only these scenarios read the stored VTFs. All the others also run in a pointer-only checkout.
+            temp = tempfile.TemporaryDirectory(dir=SCRATCH)
+            self.addCleanup(temp.cleanup)
+            tags = Path(temp.name)
+            for p in (WATER / 'materials/rtx_water').glob('*.vtf.xz'):
+                (tags / p.stem).write_bytes(tag_bytes(p))
+            args.append(str(tags))
+        result = subprocess.run(args, cwd=REPO, capture_output=True, encoding='utf8', errors='replace', timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS ' + scenario, result.stdout)
 

@@ -1,9 +1,9 @@
-"""Run the PowerShell steps of build.yml that only a release tag reaches, with stand-ins for python and gh.
+"""Check build.yml's test inputs and release steps with stand-ins for git, python and gh.
 
-GitHub runs these lines for the first time when a tag is pushed, and a failure there leaves a public tag without a
-release. The tests take each step's script out of the workflow file as it is, run it in PowerShell with `python` and
-`gh` replaced by functions that record how they were called, and check the calls.
+Failures in steps that run only on a tag leave a public tag without a release. The tests take scripts out of
+the workflow file as written, run them with functions that record how they were called, and check the calls.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'build.yml'
 SCRATCH = ROOT / 'out' / 'tmp'
+TEXTURES_STEP = 'Fetch tag textures for the loader tests'
 BUNDLE_STEP = r'End-user bundle (tools\package_loader.py)'
 SIGN_STEP = 'Sign the loader update for this tag'
 
@@ -24,6 +25,10 @@ param([string] $Step)
 $ErrorActionPreference = 'Stop'   # as GitHub runs a pwsh step
 function Write-Call([string] $Name, $Arguments) {
     [IO.File]::AppendAllText($env:NL_STUB_LOG, $Name + ' ' + (($Arguments | ForEach-Object { "<$_>" }) -join ' ') + "`n")
+}
+function git {
+    Write-Call 'GIT' $args
+    $global:LASTEXITCODE = [int]$env:NL_STUB_GIT_EXIT
 }
 function python {
     Write-Call 'PYTHON' $args
@@ -100,7 +105,7 @@ source "$1"
 
 
 @unittest.skipUnless(os.name == 'nt' and shells(), 'needs PowerShell on Windows')
-class TagOnlySteps(unittest.TestCase):
+class BuildSteps(unittest.TestCase):
     def setUp(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)
         tmp = tempfile.TemporaryDirectory(dir=SCRATCH)
@@ -136,6 +141,29 @@ class TagOnlySteps(unittest.TestCase):
                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         calls = [line for line in log.read_text(encoding='utf-8').split('\n') if line]
         return done.returncode, calls, done.stdout + done.stderr
+
+    def test_loader_tests_fetch_only_the_two_tag_folders(self):
+        build, release = WORKFLOW.read_text(encoding='utf-8').split('\n  release:\n', 1)
+        self.assertLess(build.index(TEXTURES_STEP), build.index('./tools/test.ps1'))
+        self.assertNotIn(TEXTURES_STEP, release)
+        self.assertNotIn('lfs: true', build)
+        fixes = ROOT / 'packages/fixes'
+        index = json.loads((fixes / 'files.json').read_bytes())['files']
+        patterns = []
+        total = 0
+        for part in ('rtx_water/materials/rtx_water', 'gm_poolrooms_rtx/materials/poolrooms_rtx'):
+            folder = fixes / 'garrysmod/garrysmod/addons' / part
+            patterns.append(folder.relative_to(ROOT).as_posix() + '/*.vtf.xz')
+            tags = list(folder.glob('*.vtf.xz'))
+            self.assertTrue(tags, part)
+            total += sum(index[path.with_suffix('').relative_to(fixes).as_posix()]['stored_size'] for path in tags)
+        self.assertLess(total, 128 * 1024, 'review the Git LFS download budget for loader builds')
+        expected = "GIT <lfs> <pull> <--include=" + ','.join(patterns) + "> <--exclude=>"
+        for shell in shells():
+            for result in (0, 7):
+                with self.subTest(shell=Path(shell).name, result=result):
+                    code, calls, out = self.run_step(shell, TEXTURES_STEP, {'NL_STUB_GIT_EXIT': str(result)})
+                    self.assertEqual((code, calls), (result, [expected]), out)
 
     def test_the_bundle_of_a_tag_requires_a_release_build_and_a_manual_run_does_not(self):
         bundle = 'PYTHON <tools/package_loader.py> <--config> <Release> <--out> <out/dist> <--json>'

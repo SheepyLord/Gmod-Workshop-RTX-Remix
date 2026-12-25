@@ -27,7 +27,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - **What this update is about.** Imported characters breathe, look at you and feel what happens to them; water and
   glass look, sound and behave like water and glass. All of it is on from the first start. Where there is no
   character, no water and no broken glass near you, it costs nothing.
-- **You can turn each of it down or off.** The RTX Remix tab has a new page at its top, **New effects**: a large
+- **You can turn each of it down or off.** The RTX Remix tab lists **Start here** first, followed by **New effects** with a large
   switch for every effect, the dearest first, a button to the page with the rest, and one button that puts everything
   back to how it came. It works at once, in seven languages.
   ([ADR 0572](docs/decisions/0572-every-effect-has-a-switch-a-player-finds.md).)

@@ -20,3 +20,6 @@ setting `nativeloader_eye_white_brightness`) and the chooser's button (`nativelo
 Eye whites, registered right after Model outlines, which keeps only its four other settings; opening either page
 writes nothing to Remix and changes no setting. No disk or game changes. Prints PASS and exits 0, or
 LuaJIT exits nonzero on an assertion.
+
+The start_order case checks the rendered Start here and New effects buttons after a menu rebuild,
+including reversed and translated labels. A missing panel or an unrelated category stays untouched.

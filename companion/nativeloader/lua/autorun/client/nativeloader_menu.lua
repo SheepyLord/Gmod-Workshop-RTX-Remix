@@ -205,6 +205,39 @@ hook.Add("AddToolMenuCategories", "nativeloader_menu", function()
     end
 end)
 
+-- Sandbox sorts the translated labels again when it builds each category. Order the actual docked
+-- buttons once per menu, by stable tool IDs. Leave the labels, selection and quick filter untouched.
+local function order_start_pages(menu)
+    if not (IsValid(menu) and menu.GetToolMenu and spawnmenu.GetTools) then return end
+    local tools = menu:GetToolMenu()
+    if not (IsValid(tools) and tools.GetToolPanel) then return end
+    for index, tab in pairs(spawnmenu.GetTools()) do
+        if tab.Name == TAB then
+            local panel = tools:GetToolPanel(index)
+            local canvas = IsValid(panel) and IsValid(panel.List) and panel.List.pnlCanvas
+            if not IsValid(canvas) then return end
+            for _, category in ipairs(canvas:GetChildren()) do
+                local start, effects
+                for _, button in ipairs(category:GetChildren()) do
+                    if button.Name == "nativeloader_start" then start = button end
+                    if button.Name == "nativeloader_effects" then effects = button end
+                end
+                if start and effects and IsValid(category.Header) then
+                    category.Header:SetZPos(-3)
+                    start:SetZPos(-2)
+                    effects:SetZPos(-1)
+                    if category.UpdateAltLines then category:UpdateAltLines() end
+                    category:InvalidateLayout(true)
+                    return
+                end
+            end
+            return
+        end
+    end
+end
+hook.Add("SpawnMenuCreated", "nativeloader_menu", order_start_pages)
+if g_SpawnMenu then order_start_pages(g_SpawnMenu) end
+
 local function loader_status()
     local ok, status = pcall(function()
         local body = file.Read("native-loader/status.json", "DATA")

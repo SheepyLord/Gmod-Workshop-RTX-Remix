@@ -12,3 +12,6 @@ turning the body on (or the opt-in startup replay) writes it. A second test chec
 does not create `rtx_pseudoplayer` itself (that default would be dead and misleading). Included in
 tools/test.ps1's unittest discovery. Skips if LuaJIT is unavailable. No game, GPU, disk writes or
 network access. Exit 0 on success; nonzero on test failure.
+
+The start_order case checks the rendered Start here and New effects buttons after a menu rebuild,
+including reversed and translated labels. A missing panel or an unrelated category stays untouched.

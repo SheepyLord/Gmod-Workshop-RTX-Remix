@@ -219,6 +219,42 @@ elseif scenario == "rendering_pages" then
     -- Opening the pages changes nothing.
     assert(#writes == before, "opening Model outlines or Eye whites wrote Remix")
     for name, value in pairs(archive) do assert(archived[name] == value, "opening a page changed " .. name) end
+elseif scenario == "start_order" then
+    IsValid = function(v) return type(v) == "table" and not v.invalid end
+    local function button(id, caption)
+        return {Name = id, Text = caption, z = 0, SetZPos = function(self, value) self.z = value end}
+    end
+    local function group(children)
+        local header = button(nil, "category")
+        table.insert(children, 1, header)
+        return {Header=header, GetChildren=function() return children end,
+            UpdateAltLines=function(self) self.striped=true end,
+            InvalidateLayout=function(self) self.laidOut=true end}
+    end
+    local first = button("nativeloader_start", "Start here")
+    local other = button("nativeloader_effects", "New effects")
+    local unrelated = button("third_party", "Another tool")
+    local group1 = group({unrelated, other, first})
+    local group2 = group({button("nativeloader_effects", "New effects")})
+    local outside = group({button(first.Name,first.Text),button(other.Name,other.Text)})
+    local rows = {group2,group1}
+    local function panel(list)
+        return {List={pnlCanvas={GetChildren=function() return list end}}}
+    end
+    local panels = {panel({outside}),panel(rows)}
+    local menu = {GetToolMenu=function() return {GetToolPanel=function(_, index) return panels[index] end} end}
+    spawnmenu.GetTools=function() return {{Name="Utilities"},{Name="RTX Remix"}} end
+    local create = hooks.SpawnMenuCreated.nativeloader_menu
+    create(nil) create({}) create(menu) create(menu)
+    assert(group1.Header.z < first.z and first.z < other.z and other.z < unrelated.z)
+    assert(group1.laidOut and group1.striped and not group2.laidOut and not outside.laidOut)
+    assert(first.Text == "Start here" and other.Text == "New effects" and unrelated.z == 0)
+    local a,b = button(first.Name,"最初に"),button(other.Name,"新機能")
+    rows[2]=group({a,b})
+    create(menu)
+    assert(rows[2].Header.z < a.z and a.z < b.z and a.Text == "最初に" and b.Text == "新機能")
+    panels[2].List.pnlCanvas.invalid=true
+    create(menu)
 elseif scenario == "reset" then
     command("colour_purity_enabled", "1") command("colour_purity", "0") command("reapply", "1")
     before = #writes

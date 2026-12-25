@@ -1,5 +1,9 @@
 # nativeloader_menu.lua
 
+**Start here** is first in its category, immediately followed by **New effects**. Sandbox sorts the labels
+while building the buttons, so the menu sets their docking order in `SpawnMenuCreated` and on a late load.
+The IDs work in every language. Filtering and selecting a page still use its original button and label.
+
 **Eye whites**, a page of its own in Rendering (the user's request of 2026-12-14, "please give its own tab"), registered
 right after Model outlines as `nativeloader_eye_white_settings`: **Steady eye whites for imported characters**
 (`nativeloader_eye_whites`), **Eye-white brightness** (`nativeloader_eye_white_brightness`, 0-200) and **Choose

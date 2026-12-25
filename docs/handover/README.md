@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · Start here first** on `codex/alive5`. Sandbox sorts translated labels as it
+  creates the buttons. The [menu](../../companion/nativeloader/lua/autorun/client/nativeloader_menu.lua.md)
+  now orders the rendered rows by ID. The player authorized publishing the finished RTX package including
+  the restored welcome picture. This supersedes the previous hold request. The separate EEER item is unchanged.
+
 - **2026-12-25 · Codex · README and Welcome image** on `codex/alive5`. The player asked for the original
   tiled pool corridor in both places. Restored the exact `rtx_on.jpg` from `fc5098309` and the original
   [README](../../README.md) image text. Its URL pins the old JPEG so browsers use a fresh cache key.

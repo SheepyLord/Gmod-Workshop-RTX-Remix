@@ -29,7 +29,7 @@ class RemixSettingsTests(unittest.TestCase):
         default = body_default()
         self.assertEqual(default, '1')  # the case that overwrote saved shadows at every map start
         for scenario in ('fresh', 'legacy', 'replay', 'edit', 'restart', 'invalid', 'reset', 'bounce_defaults',
-                         'player_shadow', 'rendering_pages'):
+                         'player_shadow', 'rendering_pages', 'start_order'):
             with self.subTest(scenario=scenario):
                 done = subprocess.run([LUAJIT, str(Path(__file__).with_name('remix_settings_harness.lua')),
                                        str(menu), scenario, default], capture_output=True, text=True, timeout=20)

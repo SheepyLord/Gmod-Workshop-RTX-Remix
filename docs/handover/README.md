@@ -10,9 +10,11 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-25 · Codex · Alive 6 field trial** on `codex/alive6` from `cf61475e3`. The player requested
   longer passive reactions, expressions that follow the injury and breath, and a gradual, varied release.
   See [the expression](../decisions/0590-expression-through-a-fall.md), [the motion](../decisions/0591-impact-and-rest.md)
-  and [measurements](../RESEARCH.md#character-reactions-on-the-ground-2026-12-25). The 16 Hotloader
-  checks and 242 focused tests passed. The integration evidence is under `out/alive6` in that worktree.
-  The player asked for GitHub and the field game only. **Workshop publication is on hold.** Leave the
+  and [measurements](../RESEARCH.md#character-reactions-on-the-ground-2026-12-25). The [field report](alive6-field-report.md)
+  records the final package built from `f8b78f502`. All 19 field observations, 17 multiplayer captures,
+  three game branches, the release command and both Defender scans passed. The local comparison sits
+  alongside the active package. The player approved GitHub and the field game only.
+  **Workshop publication is on hold.** Leave the
   shared hold in place until the player authorizes publication. Keep the private sound archives out of Git.
 
 - **2026-12-25 · Codex · Alive 5 on the Workshop** from `f2911f65f` on `codex/alive5`, merged to `main`.

@@ -32,6 +32,7 @@ enum class GameFolder { win64, root };
 // What start-up reads from disk to decide.
 struct Probe {
   GameFolder source = GameFolder::win64;
+  bool unreadable_ini = false;  // a profile or a possible [INSTALL] override could not be checked safely
   bool game_ini = false;        // a ReShade set up for this game (any API)
   bool game_base_path = false;  // ...that sets [INSTALL] BasePath, which ReShade prefers to the loader's folder
   bool own_ini = false;         // native-loader/reshade/ReShade.ini, kept from an earlier RTX session
@@ -43,13 +44,13 @@ struct Probe {
 // The deployed package that carries ReShade: the first with a reshade section and a payload.
 const journal::Package* carrier(const journal::Generation& generation);
 
-// Reads the facts above. A file it cannot read counts as absent; an unusable layer manifest is
-// reported in layer_problem. Throws only for a link on the way to native-loader/reshade.
+// An unreadable INI leaves the layer off. An unusable layer manifest is reported in layer_problem.
+// Throws for a link on the way to native-loader/reshade.
 Probe probe(const std::filesystem::path& root, const journal::Generation& generation,
             GameFolder executable = GameFolder::win64);
 
 // A folder's own ReShade.ini and [INSTALL] BasePath. Also used by the package's
-// first-start fallback for older loaders (ADR 0424).
+// first-start fallback for older loaders (ADR 0424). Throws if the INI cannot be inspected.
 struct GameIni {
   bool exists = false;
   bool base_path = false;

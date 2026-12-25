@@ -226,34 +226,33 @@ Layer parse_layer(std::string_view json_text) {
 GameIni game_ini(const Path& game_folder) {
   GameIni g;
   const Path file = fs::join(game_folder, kIni);
-  try {
-    const fs::Stat info = fs::stat(file);
-    g.exists = info.exists && !info.directory;
-    if (g.exists) {
-      for (const Line& line : parse_ini(fs::read_file(file, kMaxIni))) {
-        if (same(line.section, "INSTALL") && same(line.key, "BasePath") && !line.value.empty()) g.base_path = true;
-      }
-    }
-  } catch (const fs::Error&) {
-    // Present but unreadable: a migration would fail later and say so.
+  const fs::Stat info = fs::stat(file);
+  if (!info.exists) return g;
+  g.exists = true;
+  for (const Line& line : parse_ini(fs::read_file(file, kMaxIni))) {
+    if (same(line.section, "INSTALL") && same(line.key, "BasePath") && !line.value.empty()) g.base_path = true;
   }
   return g;
 }
 
 Probe probe(const Path& root, const journal::Generation& generation, GameFolder executable) {
   Probe p;
-  const auto bin = game_ini(fs::join(root, kGameFolder));
-  const auto beside = executable == GameFolder::root ? game_ini(root) : GameIni{};
-  // Keep the existing bin/win64 installation first when both are present. A BasePath
-  // beside the executable overrides even an existing RTX profile inside ReShade.
-  if (beside.base_path || (!bin.exists && executable == GameFolder::root)) p.source = GameFolder::root;
-  p.game_ini = beside.exists || bin.exists;
-  p.game_base_path = beside.base_path || bin.base_path;
   fs::refuse_links(root, kFolder);
   try {
+    const auto bin = game_ini(fs::join(root, kGameFolder));
+    const auto beside = executable == GameFolder::root ? game_ini(root) : GameIni{};
+    // Keep the established bin/win64 profile first. BasePath beside the executable
+    // overrides even an existing RTX profile inside ReShade.
+    if (beside.base_path || (!bin.exists && executable == GameFolder::root)) p.source = GameFolder::root;
+    p.game_ini = beside.exists || bin.exists;
+    p.game_base_path = beside.base_path || bin.base_path;
     const fs::Stat own = fs::stat(fs::join(root, std::string(kFolder) + "/" + std::string(kIni)));
-    p.own_ini = own.exists && !own.directory;
+    p.own_ini = own.exists && !own.directory && !own.link;
+    p.unreadable_ini = own.exists && !p.own_ini;
   } catch (const fs::Error&) {
+    // In particular, a large or linked INI may hide a BasePath. A kept profile
+    // skips migration and would never try to inspect that file again.
+    p.unreadable_ini = true;
   }
   if (const journal::Package* package = carrier(generation)) {
     const std::string manifest = package->payload + "/" + package->reshade->layer;
@@ -290,6 +289,10 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
   p.layer_dir = parent(p.layer_manifest);
   if (config.reshade == config::Reshade::off) {
     p.reason = "remix.reshade is \"off\" in native-loader/config.json";
+    return p;
+  }
+  if (probe.unreadable_ini) {
+    p.reason = "could not safely check ReShade.ini or rule out an [INSTALL] BasePath";
     return p;
   }
   if (config.reshade == config::Reshade::automatic && !probe.game_ini && !probe.own_ini) {

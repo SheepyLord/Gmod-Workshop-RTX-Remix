@@ -361,6 +361,16 @@ TEST_CASE("reshade: dual installs keep the established source but never override
     CHECK(blocked.reason.find("game root") != std::string::npos);
     CHECK(preview(GameFolder::win64, setting).enable);
   }
+  const auto oversized = custom + std::string(1 << 20, 'x');
+  write(root / "ReShade.ini", oversized);
+  for (const auto setting : {Reshade::automatic, Reshade::on}) {
+    const auto blocked = preview(GameFolder::root, setting);
+    CHECK(!blocked.enable && blocked.reason.find("safely check") != std::string::npos);
+    CHECK(preview(GameFolder::win64, setting).enable);
+  }
+  write(bin / "ReShade.ini", oversized);
+  CHECK(!preview(GameFolder::win64, Reshade::on).enable);
+  CHECK(preview(GameFolder::win64, Reshade::off).reason.find("off") != std::string::npos);
   write(bin / "ReShade.ini", custom);
   CHECK(!preview(GameFolder::win64, Reshade::on).enable);
   CHECK(has_line(read(own), "KeyOverlay=36,0,0,0"));

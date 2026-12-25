@@ -6,7 +6,8 @@ This delivery follows the [Alive 4 handoff](alive-report.md). The player found t
 shoulder pose unconvincing on imported meshes and some expressions distorted. They asked for a usable Face
 Poser snapshot, lifeless spawns, a smoother loss of consciousness, varied reactions and finger movement.
 After the field deployment they authorized merging into GitHub main and preparing the tested archive
-for a later Workshop update. They explicitly withheld authorization to upload it.
+for a later Workshop update. They then approved [publication](#publication-status) after the menu and
+welcome picture changes.
 
 ## Changes
 
@@ -124,16 +125,24 @@ the previous selection when the game is closed.
 
 ## Publication status
 
-Keep the Workshop hold in place until the user explicitly authorizes an upload. The local staging directory
-`out/workshop/ready/Alive-5` in the main checkout contains an independent copy of the field-tested GMA, its
-checksum, the matching change notes and the build record. No tag, GitHub package workflow, Steam upload or
-Workshop edit is part of this handoff. The public Git history uses one commit over the existing public tree
-so that intermediate renderer and native builds stay out of Git LFS. The full local development history
-remains on `codex/alive5-field`.
+The player released the hold on 25 December 2026. [Workshop item 3829070317](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
+now carries `0.0.0-dev.20261225111655+7f75bc8e`, built from `f2911f65f`. The staged and field copies match
+the 3,779,535,541-byte archive. Its SHA-256 is
+`17511e91dda5fd3d178604483c788c5a87cfdc4f805f6bd52d903afb636e295e`.
+The archive and receipts are in `out/workshop/ready/Alive-5` in the main checkout.
+
+Only the menu script and the guide's original pool corridor JPEG changed in the package after the field trial.
+The README pins that same picture from `fc5098309`. On the public and dev game copies, Start here appeared
+at Y=20 and New effects at Y=37. Quick Filter worked and both copies loaded the original JPEG without Lua
+errors. Defender cleared the archive and 2,698 unpacked files. The release suite passed again with 64 native
+tests and 3,863 Python tests passing and 19 skipped. The evidence is in `out/readme-poster` in the integration
+worktree, including `release/20261225-111827Z-17511e91dda5/results.json` and `release-tests.log`.
+See the [two-part change notes](../RESEARCH.md#workshop-change-notes-2026-12-25) for the delivery check.
+The separate EEER item did not change. The full development history remains on `codex/alive5-field`.
 
 ## Limits
 
-Voice assets still require separate publication clearance. An existing engine collision notice occurred in
+The sound archives remain outside the public Git repository. An existing engine collision notice occurred in
 the local multiplayer test without interrupting the guest. The controls capture morphs. Eye-bone rotations are outside those controls.
 Model-specific skin weights, explicit manual limits and strong physical pulls can still affect the shoulder.
 The player's aesthetic verdict is open. This round does not change the earlier renderer limits, the intentional

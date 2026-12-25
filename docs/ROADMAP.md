@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-25 · Alive 5 published.** After the field trial the player approved the
+[Workshop update](handover/alive5-field-report.md#publication-status). This supersedes the staging hold below.
+The original pool corridor opens the README and guide again. Start here comes before New effects.
+
 **2026-12-25 · Alive 5 field build.** Follow-up to the fourth local build. The work covers
 [expression capture](decisions/0586-live-face-snapshots.md), [arm range and breathing](decisions/0587-arms-and-breath.md),
 [fainting, help and passive reactions](decisions/0588-faint-and-settle.md) and

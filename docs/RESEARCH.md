@@ -1,5 +1,16 @@
 # Research notes
 
+## Workshop change notes (2026-12-25)
+
+- In [the publisher](../tools/publish_workshop.py), `post_further_notes` sends the same file for
+  each part. On item 3829070317 the second submission returned `Success!`, but the Steam Workshop log
+  reported `No content change detected`. Only the first note appeared and the manifest stayed at
+  `2675293381309611910`. The publisher's success count alone cannot verify a multi-part changelog.
+- Giving the same bytes a distinct filename for the second note produced manifest `7790186590586401517`.
+  [Discovery](../loader/core/src/discovery.cpp) selects the archive in the item's folder by extension.
+  The size stayed at 3,779,535,541 bytes. Compare each note on the
+  [public page](https://steamcommunity.com/sharedfiles/filedetails/changelog/3829070317) before retrying.
+
 ## Imported characters in a local field build (2026-12-25)
 
 - The installed Sandbox Face Poser reads the entity flexes in RightClick and starts writing them again in Think

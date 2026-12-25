@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-25 · Codex · Alive 5 on the Workshop** from `f2911f65f` on `codex/alive5`, merged to `main`.
+  The player approved publication. [Item 3829070317](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
+  and the field game have the same archive. The original pool corridor is back in the README and guide.
+  Start here precedes New effects on both public and dev. The [release checks](alive5-field-report.md#publication-status)
+  passed. The previous hold is over. For the next long changelog, check that [each part appears](../RESEARCH.md#workshop-change-notes-2026-12-25).
+  The separate EEER item is unchanged.
+
 - **2026-12-25 · Codex · Start here first** on `codex/alive5`. Sandbox sorts translated labels as it
   creates the buttons. The [menu](../../companion/nativeloader/lua/autorun/client/nativeloader_menu.lua.md)
   now orders the rendered rows by ID. The player authorized publishing the finished RTX package including

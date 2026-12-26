@@ -11,6 +11,13 @@
   files. Its 137,721,552,484 selected bytes are logical bytes. An existing installation can
   reclaim less because of adopted files, edits and rollback copies. See
   [ADR 0595](decisions/0595-read-workshop-enhancements-in-place.md).
+- On a live public build 27128702, `file.Size(path, "BASE_PATH")` returned 0 and
+  `file.Exists` returned false for both the 4,244-byte test DDS and a 4K texture which
+  existed only in the Workshop archive. The editor could read a range but reported
+  a truncated header when it trusted that size. Check existence first. This also keeps
+  an empty physical edit in control. The [Lua regression](../tools/tests/ame_mounted_dds_harness.lua.md)
+  also covers the [documented -1](https://wiki.facepunch.com/gmod/file.Size), unsigned -1
+  and nil. See `NL53_TYPES` in the first cold game test.
 - [The GMAD reader](../loader/core/src/gma.cpp) used to accumulate a second CRC for the
   entire stream during selective extraction. That accumulator was never compared and could
   not describe a stream after seeking over unselected members. It now runs for `verify`,

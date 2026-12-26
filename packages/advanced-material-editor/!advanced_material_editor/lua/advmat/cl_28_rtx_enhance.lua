@@ -143,8 +143,9 @@ E.FS = E.FS or {
 	Exists = function( path ) return file.Exists( path, "BASE_PATH" ) or MountedDDS( path ) ~= nil end,
 	Time   = function( path ) return file.Time( path, "BASE_PATH" ) end,
 	Size   = function( path )
-		local size = file.Size( path, "BASE_PATH" )
-		if size and size >= 0 or file.Exists( path, "BASE_PATH" ) then return size end
+		-- BASE_PATH can report zero for a missing file. Only a real loose
+		-- name (including a zero-byte edit) takes priority over the archive.
+		if file.Exists( path, "BASE_PATH" ) then return file.Size( path, "BASE_PATH" ) end
 		local length, digest = MountedDDS( path )
 		return length, digest
 	end,

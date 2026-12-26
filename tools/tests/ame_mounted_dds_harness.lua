@@ -17,9 +17,11 @@ end
 local path='rtx-remix/mods/Pack/Textures/a.DDS'
 local key=string.lower(path)
 local loose,reads={},{}
+-- BASE_PATH returned zero on the public game even though Exists was false.
+local missing=tonumber(arg[2] or '0')
 file={
  Exists=function(p) return loose[p]~=nil end,
- Size=function(p) return loose[p] and #loose[p] or -1 end,
+ Size=function(p) return loose[p] and #loose[p] or missing end,
  Time=function() return 4 end,
  Open=function(p)
   local data=loose[p]
@@ -31,7 +33,8 @@ file={
 AdvMat={RTXSchema={SanitizeMap=function(p) return p end}}
 dofile(arg[1])
 local E=AdvMat.RTX.Enhance
-assert(not E.Exists(path) and not E.DDSInfo(path))
+local missingInfo,missingReason=E.DDSInfo(path)
+assert(not E.Exists(path) and not missingInfo and missingReason=='the file does not exist')
 local bytes,digest=dds(1,15),string.rep('a',64)
 local fault
 nlengineguard={}
@@ -44,6 +47,8 @@ function nlengineguard.ReadDdsV1(request,at,count)
  return bytes:sub(at+1,at+count)
 end
 assert(E.Exists(path))
+local size,stamp=E.FS.Size(path)
+assert(size==#bytes and stamp==digest)
 local info=assert(E.DDSInfo(path))
 assert(info.width==1 and info.height==1 and info.fileSize==132 and info.format=='bgra8')
 local mat={inputs={['inputs:diffuse_texture']={asset='Textures/a.DDS',resolved=path}}}
@@ -84,6 +89,9 @@ assert(#reads==calls,'unsafe request reached the loader')
 loose[path]=dds(2,64)
 assert(E.Exists(path) and E.DDSInfo(path).width==2 and E.FS.ReadRange(path,128,3)==string.char(0,0,64))
 assert(#reads==calls,'mounted bytes took priority over a loose map')
+loose[path]=''
+assert(E.Exists(path) and E.FS.Size(path)==0 and not E.DDSInfo(path) and #reads==calls,
+       'an empty player file must shadow a mounted texture')
 loose[path]='broken'
 assert(not E.DDSInfo(path) and #reads==calls,'bad loose map silently fell back')
 loose[path]=nil

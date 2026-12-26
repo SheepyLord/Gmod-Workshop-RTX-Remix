@@ -46,7 +46,7 @@ later test. No additional issue reply was posted.
 
 ### Combined testing, 25 December 2026
 
-The local package at `045d1b5b8` had 2,696 listed payloads. All matched their declared
+The first local package at `045d1b5b8` had 2,696 listed payloads. All matched their declared
 digests. The development build check covered the development ZIP, both DLLs, the four
 unpacked members and the combined GMA with 2,698 extracted files. Windows Defender
 reported no detections. Local records under `out/issue53` include `integrated-checks.json`,
@@ -92,6 +92,19 @@ It checked 260 sampled headers, a Unicode root, extended and short spellings, mi
 and repeated file names. Three invalid registration cases were refused. The startup file
 handles and source identities remained unchanged. See `reader-replay/checked.json`.
 This is a path and range test. The live sessions separately test visible rendering.
+
+### First public game trial and editor correction
+
+The first unmodified control passed 66 checks, including a root-only profile with a
+process-local Vulkan 6.9.1 install and a custom `VK_LAYER_PATH`. Home controlled the
+packaged overlay in the menu and in `gm_construct`. Both archive-backed materials rendered
+on the next launch and the NPC appeared. All 276 packet slices matched. The editor's
+metadata checks failed because `file.Size` returned zero on both absent loose paths.
+The editor now checks existence first. This keeps empty loose edits intact. The extended
+test reproduced the failure before the correction and passed all four missing-size cases
+afterward. See `out/issue53/ed-before-fix02.log`, `ed-after-fix02.log` and the rerun
+under `game-qa`. The correction affects the editor Lua only. No loader or runtime DLL
+needs replacement between these trials.
 
 ## ReShade and stability checkpoint
 

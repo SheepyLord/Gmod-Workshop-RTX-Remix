@@ -283,14 +283,14 @@
    "imported": "2026-12-24T04:05:18+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua": {
-   "source": "<repo>\\out\\worktrees\\issue53\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua",
+   "source": "<repo>\\out\\worktrees\\issue57\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/issue53",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "adcebb02c513e9db98f77ef52842dfd1901045b3",
+    "commit": "bb87a5c30d9fa971d0d1f5bdae2f712b61a5980e",
     "dirty": true
    },
-   "imported": "2026-12-25T23:09:13+00:00"
+   "imported": "2026-12-26T00:27:51+00:00"
   },
   "bin/gmcl_advmat_rtx_bridge_win64.dll": {
    "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\advmat53\\Release\\gmcl_advmat_rtx_bridge_win64.dll",
@@ -303,14 +303,14 @@
    "imported": "2026-12-25T23:09:13+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua.md": {
-   "source": "<repo>\\out\\worktrees\\issue53\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua.md",
+   "source": "<repo>\\out\\worktrees\\issue57\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/issue53",
+    "repository": "<repo>/out/worktrees/issue57",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7f6f84eea3061371d2fb12c7028c7c200a2d9a4b",
-    "dirty": false
+    "commit": "bb87a5c30d9fa971d0d1f5bdae2f712b61a5980e",
+    "dirty": true
    },
-   "imported": "2026-12-25T23:39:43+00:00"
+   "imported": "2026-12-26T00:27:51+00:00"
   }
  },
  "files": {
@@ -357,15 +357,15 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua": {
-   "size": 88638,
-   "sha256": "ff920c764b007874d38e4805c6224a30b52b2f2fc9b50d45ed9cae655c685aec",
-   "mtime_ns": 1798238534345634400,
+   "size": 88738,
+   "sha256": "216fa9b8130cd353068f0a55afb685cb3d042cda7e699f6390fe6c9615f78bb4",
+   "mtime_ns": 1798244871050828800,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua.md": {
-   "size": 776,
-   "sha256": "889c7a808233204bf82698a74ce4860880dabd6e99a3ec23ee346b73f6d7c263",
-   "mtime_ns": 1798241539354051500,
+   "size": 921,
+   "sha256": "46c9fda10c2e8c4fd2a2d3201d526957d1475a54e10ba08efcf6f7957e7609b5",
+   "mtime_ns": 1798244871058327200,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_29_rtx_normals.lua": {

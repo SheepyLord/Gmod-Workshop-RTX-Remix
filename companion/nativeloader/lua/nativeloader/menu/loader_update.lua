@@ -31,6 +31,12 @@ local WHATS_NEW = {
         N"Runs on Linux with Proton.",
         N"Accepts larger content packs, such as maps with thousands of textures.",
     },
+    ["1.1.1"] = {
+        N"Supported textures and character data now load directly from Workshop downloads to save space.",
+        N"The first check can take several minutes. Later starts reuse the checks for unchanged packs.",
+        N"ReShade can find your settings on the first launch and keeps your Vulkan search paths.",
+        N"Startup and updates work more reliably on busy PCs and with long game folder paths.",
+    },
 }
 
 local TEXT = {
@@ -476,7 +482,7 @@ if concommand and concommand.Add then
         local offered = istable(state0) and isstring(state0.offered) and state0.offered ~= "" and state0.offered or nil
         local wanted = istable(args) and args[2] or nil
         previewing, hidden = true, false
-        version = named or offered or "1.1.0"
+        version = named or offered or "1.1.1"
         mode = (wanted == "preparing" or wanted == "offered" or wanted == "failed") and wanted or "approved"
         told.message = mode == "failed" and "The release asset is missing." or nil
         told.script = nil

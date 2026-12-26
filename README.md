@@ -84,6 +84,11 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | **System memory** | 16 GB at least; 32 GB recommended |
 | **Disk space** | About 8.5 GB: the Workshop download (about 3.8 GB), the copy that the loader installs into the game folder (about 3.8 GB) and, after an update, the previous version of the files that changed (0.7 GB for the renderer) |
 
+- **Extra Workshop enhancements.** With loader 1.1.1 and the matching RTX package, supported
+  textures and packed character data are read directly from Steam's downloads. Keep those files
+  in place. The first check of a large collection can take several minutes. In a map,
+  `nativeloader_status` shows the number and size of files the game reads directly.
+  The main RTX package still needs the space listed above.
 - The **RTX Remix** tab of the main menu's Problems window compares your computer with these requirements. Below them,
   it warns that the hardware is not supported and that RTX Remix is expected to break, and the main menu's warning
   sign counts that warning until you dismiss it.

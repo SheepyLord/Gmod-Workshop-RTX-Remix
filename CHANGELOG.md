@@ -8,6 +8,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Loader 1.1.1 (2026-12-25)
 
+- **The RTX Workshop package now delivers loader 1.1.1.** With automatic updates enabled,
+  loader 1.0.4 and newer install the update when you quit Garry's Mod. Restart to use it.
+  Choose **Don't install** to keep your version. For a manual update, copy both DLLs from
+  the release ZIP into `bin\win64` and keep your existing settings.
 - **Keep large Workshop enhancements in one place.** With the matching RTX package, the loader
   reads supported textures and character packs directly from Steam's archives. It checks existing
   copies before freeing space. Your edits, small discovery files and the main RTX package stay on disk.

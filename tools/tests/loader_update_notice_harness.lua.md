@@ -19,3 +19,7 @@ lines), `preview` (the screenshot command: the box whatever the start decided, n
 
 Prints `PASS <scenario>` and exits 0, or raises with what differed (exit 1). Reads the script; writes nothing. Run by
 [test_loader_update_notice.py](test_loader_update_notice.py.md).
+
+`offer111` checks all four news lines, the new title and the install choice for a
+player on 1.1.0 with automatic installs off. A previous decline stays specific to
+that version. Declining 1.1.1 prevents its notice and approval.

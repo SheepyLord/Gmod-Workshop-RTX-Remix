@@ -1,4 +1,4 @@
-# Loader 1.1.1 release candidate
+# Loader 1.1.1
 
 25 December 2026 · Codex · `codex/issue57-reshade` from `e2dabe5b5`
 
@@ -6,6 +6,41 @@ The player requested both [issue 57](https://github.com/SheepyLord/Gmod-Workshop
 fixes and approved the five previously held loader changes subject to review and testing.
 The [approved reply](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/57#issuecomment-8076433115)
 was posted once. The issue stays open for feedback.
+
+## Release verification
+
+The player approved release on 26 December 2026 UTC and required Windows Defender on
+all release content. The [tagged run](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/51878563049)
+built [v1.1.1](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1)
+from `7a8941c96`. The tagged job passed 64 native and 3,774 Python checks with 124 skips.
+The published ZIP and symbols match the tagged build artifacts. The manual ZIP contains
+the exact two standalone DLLs and the expected settings and README.
+
+| Release file | SHA-256 |
+|---|---|
+| `gmod-native-loader-1.1.1+7a8941c9-symbols.zip` | `c180dd16637c6f08826b3b44a9acb7fec7a1895278566bf9b2246e474e54603f` |
+| `gmod-native-loader-1.1.1+7a8941c9.zip` | `6cc7125f30bde98a9dcbb7dfaf8899d33adfb525a345ec63082541db37eb9f89` |
+| `gmod-native-loader-1.1.1-winmm.dll` | `166b10f203fb204f1e4a6abf23d900775e809241c75a78e5e2a92bb28a401384` |
+| `gmod-native-loader-1.1.1-wsock32.dll` | `5bc3cfa615a540d38f5ff5f4ae95fbb8442669e245bf5af692fe212dfa0b45de` |
+| `loader-update.json` | `a189afddfa325296ca1240c9effb5e2ac9c7cc6ca52d9c7ca4f04d1912c5cdc0` |
+| `loader-update.json.sig` | `58c1f7d84075a498c4155f4529779d56226dafb3cb3b15d65638249548f8cdc3` |
+
+The release-tier reader validated the signature from `project-release-update-1`, sequence
+`1798250019`, valid until 24 June 2027 at 01:53:39 UTC. The record retains 1.0.4, 1.0.5
+and 1.1.0. The previous GitHub release listed the bundle alone, so the workflow continued
+the signed 1.1.0 record from the RTX package.
+
+The private `out/release111` receipts include `verified-release.json`, `av-published.json`,
+`av-sources.json` and `av-ci-outputs.json`. Defender passed the six published assets, both
+extracted ZIPs, release notes, source archives, their common 7,363 files, and the tagged
+workflow artifacts. The post-download pass included a ten-minute wait with each downloaded
+file marked with its own address. Public, dev and pinned x86-64 game tests used the verified
+release DLLs. Only after these checks did the release become latest.
+
+The update import uses these four published files unchanged. The package supplies the next
+menu notice in English and six translations. The install choice stays with the player.
+`out/release111` holds the package checks and per-launch evidence. The notes below describe
+the earlier candidate checkpoints.
 
 ## Scope
 
@@ -18,8 +53,8 @@ was posted once. The issue stays open for feedback.
   delta from `loader-steady-start`. The busy-computer tests leave loader thread priorities alone.
 - [ADR 0594](../decisions/0594-loader-test-texture-inputs.md) limits the GitHub loader job's LFS
   request to the tags its tests inspect. Signing and publication conditions are unchanged.
-- [Release notes](../releases/v1.1.1.md) cover both installation and manual upgrades. The current
-  Workshop update offer and live release link still refer to the previous signed release. The
+- [Release notes](../releases/v1.1.1.md) cover both installation and manual upgrades. During candidate tests the
+  Workshop offer and live release link still referred to the previous signed release. The
   version bump requires all seven package source records to be refreshed even for unchanged
   code. The refresh imported four native images and retained three after image comparison.
 
@@ -145,7 +180,7 @@ Evidence paths are relative to `out/issue57-next` in the primary checkout. Raw g
   See [the candidate checks](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/workflows/build.yml?query=branch%3Acodex%2Fissue57-reshade)
   for the latest result.
 
-## Release boundary
+## Release procedure
 
 The [release checklist](../releases/README.md) applies. A rehearsal must never be bundled.
 A release tag creates the signed release through the repository workflow. The published archive and

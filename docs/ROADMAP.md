@@ -1,13 +1,12 @@
 # Roadmap
 
-**2026-12-25 · Loader 1.1.1, enhancement storage.** [Direct Workshop reads](decisions/0595-read-workshop-enhancements-in-place.md)
-pair the loader with an updated runtime and editor. The [latest ReShade report](decisions/0596-explain-unseen-vulkan-layers.md)
-adds targeted diagnostics for a missing layer. The [candidate report](handover/loader-111-report.md)
-tracks testing before a release decision.
-
-**2026-12-25 · Loader 1.1.1 candidate.** The [first launch and Vulkan search path](decisions/0592-reshade-startup-and-layer-observation.md)
-and [five approved stability changes](decisions/0593-loader-stability-under-load.md) are in the
-[release candidate](handover/loader-111-report.md). The signed update remains at 1.1.0 pending release.
+**2026-12-26 UTC · [Loader 1.1.1](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1).**
+The release includes [first-launch ReShade](decisions/0592-reshade-startup-and-layer-observation.md),
+[missing-layer diagnostics](decisions/0596-explain-unseen-vulkan-layers.md),
+[five startup and updater changes](decisions/0593-loader-stability-under-load.md) and
+[direct Workshop enhancement reads](decisions/0595-read-workshop-enhancements-in-place.md).
+The RTX package delivers the signed pair and the translated menu notice.
+[Verification and rollout](handover/loader-111-report.md#release-verification).
 
 **2026-12-25 · Alive 6 published.** The player subsequently approved the
 [Workshop release](handover/alive6-field-report.md#publication-status), ending the earlier field-trial hold.

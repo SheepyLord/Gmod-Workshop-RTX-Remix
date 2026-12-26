@@ -74,6 +74,9 @@ class LoaderUpdateNoticeMenuTests(unittest.TestCase):
     def test_a_delivered_update_installs_by_itself_and_says_so(self):
         self.run_case('automatic')
 
+    def test_offer_111_respects_choices_and_shows_the_current_summary(self):
+        self.run_case('offer111')
+
     def test_a_declined_version_neither_installs_nor_shows(self):
         self.run_case('declined')
 

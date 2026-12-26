@@ -102,6 +102,35 @@ end
 
 local S = {}
 
+-- Skipping a previous version is not a permanent opt-out. A player who
+-- turned automatic installs off must still be asked for the new version.
+function S.offer111()
+    reset()
+    state.report.loader, state.report.offered = "1.1.0", "1.1.1"
+    state.cookies[COOKIE] = "1.1.0"
+    state.choices.declined = { "1.1.0" }
+    state.choices.automatic = false
+    run()
+    local c = last()
+    eq(c.title, "RTX Remix loader update: 1.1.1", "current title")
+    eq(state.installs, 0, "no automatic approval")
+    eq(ids(c), "install,ok,skip", "offer choices")
+    eq(#c.news, 4, "current summary")
+    check(c.news[1]:find("Workshop", 1, true), "where the data stays")
+    check(c.news[2]:find("first check", 1, true), "the first check")
+    check(c.news[3]:find("ReShade", 1, true), "layer fix")
+    check(c.news[4]:find("updates", 1, true), "reliability")
+    NativeLoaderUpdateNotice.Open("install")
+    eq(state.installs, 1, "single approval")
+    eq(state.work.version, "1.1.1", "chosen version")
+    reset()
+    state.report.loader, state.report.offered = "1.1.0", "1.1.1"
+    state.choices.declined = { "1.1.1" }
+    run()
+    eq(state.installs, 0, "current decline honored")
+    eq(#state.configs, 0, "current decline keeps notice closed")
+end
+
 -- The default: a newer delivered loader installs by itself, the box says so with what is new, the loader's own
 -- reminder stays away for this start.
 function S.automatic()

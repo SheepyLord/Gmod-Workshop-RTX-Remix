@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-26 UTC · Codex · [Loader 1.1.1](loader-111-report.md#release-verification)**.
+  The accepted [tag](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1)
+  is `7a8941c96`. The release worktree is `out/worktrees/issue53`, local
+  `codex/local-release111`, with private verification records in `out/release111`.
+  The package now carries the signed loader and notice in seven languages.
+  Keep issue 57 open for the reporter. Check `out/release111/steam-receipt.json` before
+  considering another upload of these inputs.
+
 - **2026-12-25 · Codex · Loader 1.1.1 and Workshop storage** on `codex/issue57-reshade`,
   integrated from the local `codex/issue53-enhancements` worktree based on `adcebb02c`.
   [ADR 0595](../decisions/0595-read-workshop-enhancements-in-place.md) covers direct reads and

@@ -1,27 +1,27 @@
 {
   "schema": 1,
-  "sequence": 1797216790,
-  "issued": "2026-12-14T02:53:10Z",
-  "expires": "2027-06-12T02:53:10Z",
+  "sequence": 1798250019,
+  "issued": "2026-12-26T01:53:39Z",
+  "expires": "2027-06-24T01:53:39Z",
   "disabled": false,
   "release": {
-    "version": "1.1.0",
-    "url": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.0",
+    "version": "1.1.1",
+    "url": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1",
     "zip": {
-      "asset": "gmod-native-loader-1.1.0+34df3f42.zip",
-      "size": 1162941,
-      "sha256": "a397a99ba9a1689222627296cd4816ed3a8bf5bac574b1931a0b8d98c607426e"
+      "asset": "gmod-native-loader-1.1.1+7a8941c9.zip",
+      "size": 1206643,
+      "sha256": "6cc7125f30bde98a9dcbb7dfaf8899d33adfb525a345ec63082541db37eb9f89"
     },
     "files": {
       "bin/win64/winmm.dll": {
-        "asset": "gmod-native-loader-1.1.0-winmm.dll",
-        "size": 2749952,
-        "sha256": "428270224a52132eaeeb3dc7c1a10e185404166db74814962a71b03413f4075d"
+        "asset": "gmod-native-loader-1.1.1-winmm.dll",
+        "size": 2833920,
+        "sha256": "166b10f203fb204f1e4a6abf23d900775e809241c75a78e5e2a92bb28a401384"
       },
       "bin/win64/wsock32.dll": {
-        "asset": "gmod-native-loader-1.1.0-wsock32.dll",
+        "asset": "gmod-native-loader-1.1.1-wsock32.dll",
         "size": 125952,
-        "sha256": "fbbb19ba6fec56a3987ef625f7f1d01764d5b1e5b3bfc53f2bea929716d47c83"
+        "sha256": "5bc3cfa615a540d38f5ff5f4ae95fbb8442669e245bf5af692fe212dfa0b45de"
       }
     }
   },
@@ -36,6 +36,11 @@
       "version": "1.0.5",
       "winmm": "34a74cf391955ee643156fbde5f60d37a046ad11865db3c6b04b6e0107e2538e",
       "wsock32": "fb5a547e6d228e90ca6b15a20f49f362ce3c7c740646550795e4ee49c8c2002b"
+    },
+    {
+      "version": "1.1.0",
+      "winmm": "428270224a52132eaeeb3dc7c1a10e185404166db74814962a71b03413f4075d",
+      "wsock32": "fbbb19ba6fec56a3987ef625f7f1d01764d5b1e5b3bfc53f2bea929716d47c83"
     }
   ]
 }

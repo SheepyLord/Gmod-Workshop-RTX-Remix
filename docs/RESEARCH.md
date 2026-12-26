@@ -1,5 +1,14 @@
 # Research notes
 
+## Loader 1.1.1 release checks (26 December 2026 UTC)
+
+The two source downloads for [the tag](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1)
+each contain 7,363 files. The Git archive attributes expand the Windows line endings of
+24 scripts. Use the repository's filters for those files when comparing a source archive with
+Git blobs. Vendored and packaged scripts preserve their original bytes. The files matched
+in both archive formats. The [release report](handover/loader-111-report.md#release-verification)
+identifies the binary, signature, Defender and game evidence.
+
 ## Workshop storage and the follow-up to issue 57 (2026-12-25)
 
 - The read-only inventory in `out/issue53/assessment/field-summary.json` counted 48 subscribed

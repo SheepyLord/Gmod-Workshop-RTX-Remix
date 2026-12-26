@@ -23,3 +23,7 @@ cd tools; python -m unittest tests.test_loader_update_notice
 ```
 
 Exit 0 when all pass. Reads files only.
+
+`offer111` checks all four news lines, the new title and the install choice for a
+player on 1.1.0 with automatic installs off. A previous decline stays specific to
+that version. Declining 1.1.1 prevents its notice and approval.

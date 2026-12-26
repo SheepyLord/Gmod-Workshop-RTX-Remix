@@ -8,11 +8,15 @@ automatic installs off and decline a version.
 
 ## What the player sees
 
+The 1.1.1 notice explains the space saved by reading Workshop downloads in place,
+the first verification, ReShade discovery and reliability on busy PCs. A player who
+declined 1.1.0 can still decide on 1.1.1. Existing automatic update preferences apply.
+
 On the main menu (the home page, not over a game), in the menu's right-hand column, placed as the x86-64 notice
 ([branch_notice.lua](branch_notice.lua.md)) places its box and above it when both show: a pale green box with a green
 frame.
 
-- **RTX Remix loader update: 1.1.0**, the version.
+- **RTX Remix loader update: 1.1.1**, the version.
 - A status line: *Getting the update ready...* while the RTX client module records the consent, then *It will be
   installed when you close Garry's Mod.*; with automatic installs off, *A new loader is ready to install. It is installed
   when you close Garry's Mod.*; when the consent could not be made, *The update could not be prepared:* and the loader's
@@ -77,7 +81,7 @@ lines of at most 160 characters).
 
 `nativeloader_loader_update_status` prints what the notice does in this start and why, the module's state, the journal,
 the loader and offered versions and the player's choices. `nativeloader_loader_update_preview [version] [approved|preparing|offered|failed]`
-shows the box in this start for a screenshot, whatever the start decided (the delivered version, else 1.1.0, approved by
+shows the box in this start for a screenshot, whatever the start decided (the delivered version, else 1.1.1, approved by
 default); a preview installs, withdraws and stores nothing, and each of its buttons only hides it.
 
 Tests: [test_loader_update_notice.py](../../../../../tools/tests/test_loader_update_notice.py.md) (a LuaJIT harness of

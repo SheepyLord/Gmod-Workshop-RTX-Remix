@@ -172,7 +172,7 @@ msgstr "Ночь"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1711
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:279
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:312
 msgid "The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."
 msgstr "Remix API недоступен в этой сессии, поэтому эти настройки нельзя применить. Выполните nativeloader_status, чтобы узнать подробности."
 
@@ -255,8 +255,8 @@ msgstr "Автоматически"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:247
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:280
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:366
 msgid "High"
@@ -264,13 +264,13 @@ msgstr "Высокий"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
 msgid "Medium"
 msgstr "Средний"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:224
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:367
 msgid "Low"
@@ -389,8 +389,8 @@ msgid "Weather"
 msgstr "Погода"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1689
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:288
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:321
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:325
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:186
 msgid "(leave to Remix)"
 msgstr "(на усмотрение Remix)"
@@ -560,33 +560,33 @@ msgstr "Редактор ночного неба"
 msgid "Enhanced sky editor"
 msgstr "Редактор улучшенного неба"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:234
+#: nativeloader/lua/autorun/client/nativeloader.lua:282
 #, c-format
 msgid "RTX package %s was updated: restart Garry's Mod to use it"
 msgstr "Пакет RTX %s обновлён: перезапустите Garry's Mod, чтобы использовать его"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:375
+#: nativeloader/lua/autorun/client/nativeloader.lua:423
 msgid "A loader update is available"
 msgstr "Доступно обновление загрузчика"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:393
+#: nativeloader/lua/autorun/client/nativeloader.lua:441
 #, c-format
 msgid "You are running loader %s. The latest release is %s."
 msgstr "Вы используете загрузчик %s. Последний выпуск: %s."
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:394
+#: nativeloader/lua/autorun/client/nativeloader.lua:442
 msgid "Download winmm.dll from the release page, replace bin\\win64\\winmm.dll in your game folder, then restart Garry's Mod. The Workshop package updates automatically; only this file needs a manual update."
 msgstr "Скачайте winmm.dll со страницы выпуска, замените bin\\win64\\winmm.dll в папке игры и перезапустите Garry's Mod. Пакет Мастерской обновляется автоматически; вручную нужно обновить только этот файл."
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:412
+#: nativeloader/lua/autorun/client/nativeloader.lua:460
 msgid "Open the download page"
 msgstr "Открыть страницу загрузки"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:413
+#: nativeloader/lua/autorun/client/nativeloader.lua:461
 msgid "Later"
 msgstr "Позже"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:414
+#: nativeloader/lua/autorun/client/nativeloader.lua:462
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "Больше не напоминать о версии %s"
@@ -734,10 +734,10 @@ msgstr "Динамический экран тулгана"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:20
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:189
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:411
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:412
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:413
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:414
 #: nativeloader/lua/nativeloader/guide_pages.lua:197
 msgid "Rendering"
 msgstr "Рендеринг"
@@ -820,14 +820,14 @@ msgstr "Новые эффекты"
 
 #: nativeloader/lua/autorun/client/nativeloader_effects.lua:207
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:409
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:409
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "С чего начать"
 
 #: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:506
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:363
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:396
 msgid "Choose eye-white materials"
 msgstr "Выбрать материалы белков глаз"
 
@@ -1023,7 +1023,7 @@ msgid "Water and glass"
 msgstr "Вода и стекло"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:410
 #: nativeloader/lua/nativeloader/guide_pages.lua:168
 msgid "Remix settings"
 msgstr "Настройки Remix"
@@ -1096,7 +1096,7 @@ msgid "Frame generation"
 msgstr "Генерация кадров"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:89
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:294
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:327
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:326
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:46
 msgid "Off"
@@ -1188,234 +1188,234 @@ msgstr "Паразитные блики и лучи от солнца, пока 
 msgid "Tone map colour purity"
 msgstr "Чистота цвета"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:228
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:261
 msgid "No tier layer is available."
 msgstr "Слой уровня недоступен."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:229
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:262
 #, c-format
 msgid "Performance tier %s is not applied: %s. See Performance and memory in the guide."
 msgstr "Уровень производительности %s не применён: %s. См. раздел «Производительность и память» в руководстве."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:232
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:265
 msgid "Automatic selection"
 msgstr "Автоматический выбор"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:232
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:265
 msgid "Configuration override"
 msgstr "Выбор в конфигурации"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:233
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:266
 msgid "Compatibility fallback"
 msgstr "Совместимый запасной вариант"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:238
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:271
 #, c-format
 msgid "Performance tier: %s (%s; %s, %s MiB VRAM). To change it, set remix.performance_tier in native-loader\\config.json to auto, high, medium or low, then restart Garry's Mod."
 msgstr "Уровень производительности: %s (%s; %s, %s МиБ видеопамяти). Чтобы изменить его, задайте remix.performance_tier значение auto, high, medium или low в native-loader\\config.json и перезапустите Garry's Mod."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:239
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:272
 msgid "Unknown source"
 msgstr "Неизвестный источник выбора"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:246
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:279
 #: nativeloader/lua/nativeloader/menu/requirements.lua:54
 msgid "Below the minimum"
 msgstr "Ниже минимального"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:246
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:279
 msgid "Minimum"
 msgstr "Минимальный"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:247
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:280
 msgid "Recommended"
 msgstr "Рекомендуемый"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:252
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:285
 #, c-format
 msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
 msgstr "Профиль памяти: %s (%s МиБ видеопамяти, %s МиБ ОЗУ). Персонажей, которых выделенный сервер держит готовыми к мгновенному появлению: %s; в игре, которую вы размещаете сами, каждый персонаж загружается при первом использовании. Чтобы изменить его, задайте remix.memory_profile значение auto, minimum, recommended или high в native-loader\\config.json и перезапустите Garry's Mod."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:290
 msgid "RTX Remix is running in this session. Every setting of the RTX package is in this tab, in the groups on the left."
 msgstr "В этом сеансе RTX Remix работает. Все настройки пакета RTX находятся на этой вкладке, в группах слева."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:263
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:296
 msgid "Open the RTX Remix guide"
 msgstr "Открыть руководство по RTX Remix"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:264
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:297
 msgid "Performance and memory guide"
 msgstr "Руководство по производительности и памяти"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:265
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:298
 #: nativeloader/lua/nativeloader/guide_pages.lua:450
 msgid "Print the loader's status to the console"
 msgstr "Вывести состояние загрузчика в консоль"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:266
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:299
 msgid "When RTX first ran, the RTX add-ons took the settings of the original RTX install, except for settings you had already changed. This button applies all of them again, also over your own changes."
 msgstr "При первом запуске RTX дополнения RTX взяли настройки оригинальной установки RTX, кроме тех, которые вы уже изменили. Эта кнопка снова применяет их все, в том числе поверх ваших изменений."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:267
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:300
 msgid "Use the classic RTX settings"
 msgstr "Применить классические настройки RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:268
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:301
 msgid "RTX session guard"
 msgstr "Защита сеанса RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:269
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:302
 msgid "Stops other add-ons from undoing RTX settings or drawing post-processing over the picture. Turn it off only to test an add-on that misbehaves."
 msgstr "Не даёт другим дополнениям отменять настройки RTX или накладывать постобработку на изображение. Отключайте только для проверки некорректно работающего дополнения."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:270
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:303
 msgid "Remix's own menu: press Alt+X, and save your changes there to keep them. Before you change single settings, set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom; the guide shows how."
 msgstr "Собственное меню Remix: нажмите Alt+X и сохраните там изменения, чтобы они остались. Перед изменением отдельных настроек выберите «Пользовательский» в поле «Пресет графики» или, для настроек DLSS, в поле «Пресет DLSS»; в руководстве показано, как это сделать."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:271
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:304
 msgid "Language"
 msgstr "Язык"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:272
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:305
 msgid "Same as Garry's Mod"
 msgstr "Как в Garry's Mod"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:274
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:307
 msgid "Language of this tab and the guide"
 msgstr "Язык вкладки и руководства"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:281
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:314
 msgid "Changes here apply at once, for this session. To keep them, press Alt+X and save them there. The values shown are this panel's own choices, not a live reading of Remix."
 msgstr "Изменения здесь применяются сразу и действуют в текущем сеансе. Чтобы сохранить их, нажмите Alt+X и сохраните их там. Показаны выбранные на этой панели значения, а не текущие значения Remix."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:282
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:315
 msgid "Reapply these overrides at every launch"
 msgstr "Применять эти переопределения при каждом запуске"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:283
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:316
 msgid "Off (the default), Remix starts with its own saved settings. On, this panel applies its choices at every start, over those settings."
 msgstr "Если отключено (по умолчанию), Remix запускается со своими сохранёнными настройками. Если включено, эта панель при каждом запуске применяет выбранные на ней значения поверх этих настроек."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:293
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:326
 msgid "On"
 msgstr "Вкл."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:297
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:330
 #, c-format
 msgid "Set %s here"
 msgstr "Задать «%s» здесь"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:323
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:356
 #: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:10
 msgid "Show upscaling and frame generation hint at startup"
 msgstr "Подсказка о масштабировании и генерации кадров при запуске"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:326
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:359
 msgid "A number is used only while the box above it, Set ... here, is ticked. Zero is a valid value for sky brightness and colour purity."
 msgstr "Число используется, только когда отмечено поле «Задать ... здесь» над ним. Ноль допустим для яркости неба и чистоты цвета."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:327
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
 msgid "Clear this panel's overrides"
 msgstr "Очистить переопределения этой панели"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:331
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:364
 msgid "Local player shadow"
 msgstr "Тень своего персонажа"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:332
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:365
 msgid "Shows the shadow and reflection of your own body while you play in first person. Other players and ragdolls are not affected."
 msgstr "Показывает тень и отражение вашего тела при игре от первого лица. Другие игроки и рэгдоллы не затрагиваются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:333
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:366
 msgid "Body height offset (units)"
 msgstr "Смещение тела по высоте (ед.)"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:334
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:367
 msgid "Raises (positive) or lowers (negative) only that body. Your view and your collisions stay where they are."
 msgstr "Поднимает (положительное значение) или опускает (отрицательное) только это тело. Камера и коллизия остаются на месте."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:338
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:371
 msgid "Keep toolgun text sharp"
 msgstr "Чёткий текст на экране тулгана"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:339
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:372
 msgid "Draws the toolgun's screen at full resolution after DLSS or another upscaler, so its text stays readable. Animated and custom screens keep working."
 msgstr "Отрисовывает экран тулгана в полном разрешении после DLSS или другого апскейлера, чтобы текст оставался читаемым. Анимированные и пользовательские экраны продолжают работать."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:343
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
 msgid "Hide outline meshes"
 msgstr "Скрыть меши обводки"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:344
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
 msgid "Hides the outline shells that many anime models have: path tracing draws them as a dark layer over the model. The model's other materials are not changed."
 msgstr "Скрывает оболочки обводки, которые есть у многих аниме-моделей: трассировка пути рисует их тёмным слоем поверх модели. Остальные материалы модели не меняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:345
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
 msgid "Imported game PBR"
 msgstr "PBR импортированных моделей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:346
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
 msgid "Uses the game's own maps for characters imported from Wuthering Waves, Endfield and Silver Palace. Skin and faces stay as they are. Off restores the original materials."
 msgstr "Использует собственные карты игры для персонажей, импортированных из Wuthering Waves, Endfield и Silver Palace. Кожа и лица не меняются. При отключении возвращаются исходные материалы."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:347
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
 msgid "Hide painted shadows"
 msgstr "Скрыть нарисованные тени"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:348
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
 msgid "Leaves out the shadows that imported characters have painted over their eyes, under their fringe and on their faces: path tracing casts real shadows there. Their bodygroups and saves do not change."
 msgstr "Скрывает тени, нарисованные поверх глаз, под чёлкой и на лицах импортированных персонажей: трассировка пути создаёт там настоящие тени. Бодигруппы и сохранения не меняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:349
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:382
 msgid "Solid hair"
 msgstr "Непрозрачные волосы"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:350
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:383
 msgid "Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."
 msgstr "Отрисовывает волосы импортированного персонажа непрозрачными, если их текстура в основном непрозрачна, но альфа-тест вырезал бы в них дыры, как у волос из Endfield. Если волосы вырезаны из текстуры по прядям, их вырезы сохраняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:352
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:385
 msgid "Recalculate normals for RTX"
 msgstr "Пересчитывать нормали для RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:386
 msgid "Only turn this on if an imported character or prop looks too dark, blotchy or faceted in RTX Remix. Imported models then use normals calculated from their mesh instead of their own. The imported files do not change."
 msgstr "Включайте, только если импортированный персонаж или предмет выглядит в RTX Remix слишком тёмным, пятнистым или гранёным. Тогда импортированные модели используют нормали, рассчитанные по их сетке, вместо собственных. Импортированные файлы не изменяются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:359
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:392
 msgid "Steady eye whites for imported characters"
 msgstr "Стабильная яркость белков глаз импортированных персонажей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:393
 msgid "Keeps the whites of imported characters' eyes clean and bright. It finds them by their material names; if it misses one, choose them yourself below. Characters with a PBR pack keep its materials."
 msgstr "Сохраняет белки глаз импортированных персонажей чистыми и яркими. Находит их по названиям материалов; если что-то пропущено, выберите их сами ниже. Персонажи с PBR-пакетом сохраняют его материалы."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:361
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:394
 msgid "Eye-white brightness"
 msgstr "Яркость белков глаз"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:362
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:395
 msgid "In percent; 100 is the tuned default. A change applies at once, to steady eye whites and to the eye glow of PBR packs that follows the scene's light; 0 removes that glow."
 msgstr "В процентах; 100 — настроенное значение по умолчанию. Изменение применяется сразу к стабильной яркости белков глаз и к свечению глаз в PBR-пакетах, которое следует за освещением сцены; 0 убирает это свечение."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:410
 msgid "Common Remix settings"
 msgstr "Основные опции Remix"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:411
 msgid "Player models"
 msgstr "Модели игроков"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:412
 msgid "Toolgun screen"
 msgstr "Экран тулгана"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:413
 msgid "Model outlines"
 msgstr "Контуры моделей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:414
 #: nativeloader/lua/nativeloader/guide_pages.lua:365
 msgid "Eye whites"
 msgstr "Белки глаз"
@@ -2093,7 +2093,7 @@ msgstr "Чтобы снова использовать RTX Remix, верните
 
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:35
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:45
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:51
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
 msgstr "ОК"
@@ -4558,57 +4558,73 @@ msgstr "Работает в Linux через Proton."
 msgid "Accepts larger content packs, such as maps with thousands of textures."
 msgstr "Принимает более крупные пакеты контента, например карты с тысячами текстур."
 
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:35
+msgid "Supported textures and character data now load directly from Workshop downloads to save space."
+msgstr "Поддерживаемые текстуры и данные персонажей загружаются прямо из архивов Мастерской, экономя место на диске."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:36
+msgid "The first check can take several minutes. Later starts reuse the checks for unchanged packs."
+msgstr "Первая проверка может занять несколько минут. При следующих запусках её результаты сохраняются для неизменённых пакетов."
+
 #: nativeloader/lua/nativeloader/menu/loader_update.lua:37
+msgid "ReShade can find your settings on the first launch and keeps your Vulkan search paths."
+msgstr "ReShade находит настройки при первом запуске и сохраняет заданные пути поиска Vulkan."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:38
+msgid "Startup and updates work more reliably on busy PCs and with long game folder paths."
+msgstr "Запуск и обновление стали надёжнее при высокой нагрузке на ПК и длинном пути к папке игры."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:43
 #, c-format
 msgid "RTX Remix loader update: %s"
 msgstr "Обновление загрузчика RTX Remix: %s"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:38
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:44
 msgid "Getting the update ready..."
 msgstr "Обновление готовится..."
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:39
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 msgid "It will be installed when you close Garry's Mod."
 msgstr "Оно будет установлено, когда вы закроете Garry's Mod."
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:40
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:46
 msgid "A new loader is ready to install. It is installed when you close Garry's Mod."
 msgstr "Новый загрузчик готов к установке. Он установится, когда вы закроете Garry's Mod."
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:41
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:47
 #, c-format
 msgid "The update could not be prepared: %s"
 msgstr "Не удалось подготовить обновление: %s"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:42
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:48
 msgid "Not installed. You can install it later with Check for a loader update in the RTX Remix diagnostics."
 msgstr "Не установлено. Позже его можно установить кнопкой «Проверить обновления загрузчика» в диагностике RTX Remix."
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:43
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:49
 msgid "What's new"
 msgstr "Что нового"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:44
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:50
 msgid "Don't install"
 msgstr "Не устанавливать"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:46
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:52
 msgid "Install"
 msgstr "Установить"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:47
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:53
 msgid "Not now"
 msgstr "Не сейчас"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:48
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:54
 msgid "Skip this version"
 msgstr "Пропустить эту версию"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:49
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:55
 msgid "Review update"
 msgstr "Просмотреть обновление"
 
-#: nativeloader/lua/nativeloader/menu/loader_update.lua:50
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:56
 msgid "Install loader updates automatically"
 msgstr "Устанавливать обновления загрузчика автоматически"
 

@@ -44,6 +44,55 @@ later test. No additional issue reply was posted.
 - The earlier results below belong to the first candidate. Use the combined candidate results
   before deciding whether to release. Do not change the signed offer as part of a candidate build.
 
+### Combined testing, 25 December 2026
+
+The local package at `045d1b5b8` had 2,696 listed payloads. All matched their declared
+digests. The development build check covered the development ZIP, both DLLs, the four
+unpacked members and the combined GMA with 2,698 extracted files. Windows Defender
+reported no detections. Local records under `out/issue53` include `integrated-checks.json`,
+`av-loader01.json` and `av-gma01.json`. The signed 1.1.0 update and its record stayed
+byte-identical.
+
+**Full subscription set.** A blank game folder used an inert capability-bearing fixture
+to isolate the deployment cost of the 48 real subscriptions. No field game was modified.
+`assessment/full-comparison.json` and `assessment/full48-fast/receipts/live06-result.json`
+record 40,003 direct members and 899 loose files. All 48 verification records were
+recomputed independently. 1,294 member offsets were beyond 4 GiB. No selected member
+appeared as a duplicate, a retired file or a backup. The direct layout took 216,892,649 bytes
+including manifests and receipts instead of the previous 137,929,374,868 bytes.
+The first check took 479.625 seconds. Repeats took 1.750 and 1.703 seconds with zero
+changes and 48 verification hits. These are CLI measurements, independent of map loading.
+The installed library has 178 large adopted files, so the fresh result is an upper bound.
+
+**Upgrade trial.** A second isolated folder used the actual published core, Pool Day and
+Robin. The previous runtime kept its loose layout. The new package retired all 139 large
+duplicates. Allocation for those enhancements fell from 800,029,168 to 194,720 bytes
+including records. The previous runtime and other changed files still need 717,787,136 bytes
+for rollback. Counting that backup and the journal, the whole test installation used
+81,244,272 fewer allocated bytes immediately. See `assessment/pair06/before.json` and
+`assessment/pair06/after.json`. Results vary with previous versions and edits.
+
+**Local checks.** The ordinary Release build passed all 64 native tests and 3,879
+Python tests with 19 skips. See `standard-gate01.log`. The [candidate job](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/workflows/build.yml?query=branch%3Acodex%2Fissue57-reshade)
+must match the branch commit. The release-trust rehearsal, live game captures and the
+direct-reader replay go under `out/issue53` in the primary checkout. Use the local
+report and `game-qa/receipts` to distinguish a complete live run from a standalone probe.
+
+**Safety.** The new reader checks a trailer only in the full verify operation.
+Selective extraction retains all member CRC and manifest checks. The CRC suite covers
+4,416 short alignments and tails and 40 split points around the GMAD input buffer size.
+The migration fixture exercised 74 simulated interruptions and 92 recoveries. The
+activation fixtures passed in both game layouts, including replacing a source after
+startup, refusal, explicit off, legacy rollback and an unsubscribed item.
+
+**Renderer lookup.** A standalone replay used the exact runtime header and the original
+read-only file handles. All 34,571 texture ranges across 49 mod directories registered.
+The replay resolved every DDS path and all 11,525 nested entries from the six USDZ archives.
+It checked 260 sampled headers, a Unicode root, extended and short spellings, mixed case
+and repeated file names. Three invalid registration cases were refused. The startup file
+handles and source identities remained unchanged. See `reader-replay/checked.json`.
+This is a path and range test. The live sessions separately test visible rendering.
+
 ## ReShade and stability checkpoint
 
 Evidence paths are relative to `out/issue57-next` in the primary checkout. Raw game logs stay local.

@@ -11,7 +11,8 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   integrated from the local `codex/issue53-enhancements` worktree based on `adcebb02c`.
   [ADR 0595](../decisions/0595-read-workshop-enhancements-in-place.md) covers direct reads and
   rollback. [ADR 0596](../decisions/0596-explain-unseen-vulkan-layers.md) covers the new evidence
-  on issue 57. The [candidate report](loader-111-report.md) records the tests and next steps.
+  on issue 57. [The candidate checks](loader-111-report.md#combined-testing-25-december-2026)
+  include the 48-pack measurement and a complete two-pack upgrade with rollback preserved.
   The release, signed offer and Workshop upload remain separate decisions.
 
 - **2026-12-25 · Codex · Loader 1.1.1 candidate** on `codex/issue57-reshade`, from `e2dabe5b5`.

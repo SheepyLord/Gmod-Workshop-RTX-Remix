@@ -42,6 +42,32 @@ menu notice in English and six translations. The install choice stays with the p
 `out/release111` holds the package checks and per-launch evidence. The notes below describe
 the earlier candidate checkpoints.
 
+## Workshop delivery
+
+[The Workshop item](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317) received
+`0.0.0-dev.20261226020741+71f9ee86` from `84fdbdb06` on 2026-12-26 UTC.
+The [change notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3829070317) contained all five entries. The title, description, preview
+and visibility stayed the same. Steam published manifest `722292526221481205`.
+The subscription download matched the archive used in the final games and Defender scan
+(3,779,754,471 bytes, SHA-256 `b476e5350ae94bb12b57db2f71d2691b4f385cad1ec6a4d1401eb5db66786b01`).
+
+- The final package gate passed 64 native and 3,880 Python tests with
+  19 skipped. All 2,696 payloads matched their declared bytes. Defender checked
+  the GMA, all 2,698 extracted files and the Workshop change note.
+- The signed DLLs and package produced 578 passing checks over six launches on private
+  copies. The public and dev builds were 27128702 and 27327625. The pinned x86-64 reference was
+  27102206. Home opened the overlay, both the direct and nested textures rendered, the editor
+  read archive-only textures and the character appeared in the public game.
+- The public 1.1.0 installation kept its running DLLs until quit, then replaced both with the
+  release's exact hashes. The next launch completed the startup trial. The final public and dev
+  games ran on 1.1.1 with no further offer. All six sessions closed normally without Lua errors.
+  Five uninstall checks verified 14,405 depot files with no mismatches.
+
+Private evidence is under `out/release111` in the main checkout. See `game-qa/receipts/final-summary.json`,
+`verified-package.json`, `av-workshop.json` and `steam-receipt.json`. The public release assets were
+also downloaded anonymously and matched against the signed release. Keep issue 57 open for the
+reporter's results.
+
 ## Scope
 
 - [ADR 0592](../decisions/0592-reshade-startup-and-layer-observation.md) explains how the first

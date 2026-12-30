@@ -7,18 +7,18 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
-- **2026-12-30 UTC · Claude · [A second surface network](../decisions/0674-a-second-network-that-knows-weapons-and-props.md)** on
-  `claude/surface-network-2` after `claude/topbr-materials`. One data file, `rtx_surface_net.dat`, brings the network and its own
-  twenty-one numbers; no module changes. `tools/surface_net/` has every step from the scans to the finished file, `CREDITS.tsv` the
-  works it learned from. Measured on materials no network saw; numbers in the record. **Next:** an 8 GB card, and what players say
-  about metal on their weapon packs (`metalFrom` and `metalBright` can be changed with `weighing.py` alone).
-
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
   and vehicles from its names and, by a small network ([0673](../decisions/0673-a-small-network-judges-pictures.md)), its picture;
   page **Surface materials (PBR)**, on by default, in place of "Map and prop PBR". Five starts on the public build, numbers in the record.
   Runtime patch 0255 comes with the water foam's renderer. Next: a second network that knows weapons and props (trained on
   atlases of 3D models); an 8 GB card; the translations need a reader.
+
+- **2026-12-30 UTC · Claude · [A second surface network](../decisions/0674-a-second-network-that-knows-weapons-and-props.md)** on
+  `claude/surface-network-2` after `claude/topbr-materials`. One data file, `rtx_surface_net.dat`, brings the network and its own
+  twenty-one numbers; no module changes. `tools/surface_net/` has every step from the scans to the finished file, `CREDITS.tsv` the
+  works it learned from. Measured on materials no network saw; numbers in the record. **Next:** an 8 GB card, and what players say
+  about metal on their weapon packs (`metalFrom` and `metalBright` can be changed with `weighing.py` alone).
 
 - **2026-12-30 UTC · Claude · [Foam on the water](../decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md)**
   ([0711](../decisions/0711-the-renderer-makes-foam-where-water-breaks.md), [0712](../decisions/0712-foam-is-set-by-one-choice-or-in-detail.md)) on

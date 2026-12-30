@@ -1,7 +1,7 @@
 # judge.py
 
-Exports the network with [`export.py`](export.py.md) and writes what the exported one, with its 8-bit weights,
-says of every reviewed texture.
+Exports the network (either layout) with [`export.py`](export.py.md) and writes what the exported
+one, with its 8-bit weights, says of every reviewed texture.
 
 ```text
 python judge.py <student.pt> [--net-file FILE] [--reviewed ZIP] [--out FILE]

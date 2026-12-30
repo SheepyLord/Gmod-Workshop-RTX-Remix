@@ -11,6 +11,7 @@ from collections import Counter
 
 import numpy as np
 
+import weighing
 from common import FAM
 
 ID = {f: i for i, f in enumerate(FAM)}
@@ -20,10 +21,10 @@ ALIKE = [('concrete', 'plaster'), ('concrete', 'asphalt'), ('concrete', 'stone')
 SHINY = {ID[f] for f in ('metal', 'tile', 'marble')}
 NOTHING = {ID['skin'], ID['other']}
 WEAK = {'Object', 'SurfaceProp', 'ModelProp'}
-# the numbers as they are in surface_net.cpp, and the ranges they are sought in
-START = {'Place': .71, 'Substance': .94, 'Folder': .94, 'Object': .88, 'SurfaceProp': .81, 'ModelProp': .82,
-         'Weight': 1.2, 'Chance': .205, 'Enough': .59, 'Contradicted': .123, 'Dull': .90, 'Shiny': .88, 'Silences': .83,
-         'AloneDull': .59, 'AloneShiny': .85}
+# the first network's numbers (weighing.py), and the ranges they are sought in
+OWN = ('place', 'substance', 'folder', 'object', 'surfaceProp', 'modelProp', 'weight', 'chance', 'enough', 'contradicted',
+       'dull', 'shiny', 'silences', 'aloneDull', 'aloneShiny')
+START = {k[0].upper() + k[1:]: weighing.FIRST[k] for k in OWN}
 SOURCES = ('Place', 'Substance', 'Folder', 'Object', 'SurfaceProp', 'ModelProp')
 RANGE = {'Weight': (.2, 1.2), 'Chance': (.1, .45), 'Enough': (.4, .75), 'Contradicted': (.01, .15), 'Dull': (.6, .97),
          'Shiny': (.85, .99), 'Silences': (.5, 1.01), 'AloneDull': (.5, .97), 'AloneShiny': (.85, .99)}
@@ -114,6 +115,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Fit how names and picture are weighed.')
     parser.add_argument('samples', help='.npz with held, true, told, source and P')
     parser.add_argument('--tries', type=int, default=1500)
+    parser.add_argument('--net', nargs=2, metavar=('IN', 'OUT'), help='write the fitted numbers into a network file')
     args = parser.parse_args()
     held, learned = load(args.samples)
     names = dict(START, Weight=0, Contradicted=0, AloneDull=2, AloneShiny=2)
@@ -122,3 +124,10 @@ if __name__ == '__main__':
         for part, samples in (('held out', held), ('learned from', learned)):
             print('%-10s %-12s %.3f  %s' % ((name, part) + judge(q, samples)))
     print({k: round(float(v), 3) for k, v in fitted.items()})
+    if args.net:
+        with open(args.net[0], 'rb') as f:
+            weights, own = weighing.read(f.read())
+        own = dict(own or {}, **{k: float(fitted[k[0].upper() + k[1:]]) for k in OWN})
+        with open(args.net[1], 'wb') as f:
+            f.write(weighing.write(weights, own))
+        print('written', args.net[1])

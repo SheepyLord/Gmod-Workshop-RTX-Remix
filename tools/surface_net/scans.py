@@ -1,4 +1,7 @@
-"""Fetches the CC0 material scans of ambientCG and Poly Haven (1K) and keeps each as 512x512x7 uint8.
+"""Fetches material scans with measured roughness and keeps each as 512x512x7 uint8.
+
+cc0: the CC0 scans of ambientCG and Poly Haven (1K). matsynth: of the MatSynth dataset (Vecchio and Deschaintre 2024)
+the materials under CC0 or CC-BY that did not come from those two sites.
 
 Channels: colour (3), slopes of the DirectX normal map (2, 127.5 = 0, 42.5 a unit), roughness, metal.
 """
@@ -16,7 +19,11 @@ import requests
 from PIL import Image
 
 S = 512
+# the licences of MatSynth that material may be trained from, as in common.py
+LICENCES = ('CC0', 'CC-BY')
 UA = {'User-Agent': 'pbr-map-research/1.0'}
+MATSYNTH = 'https://huggingface.co/datasets/gvecchio/MatSynth/resolve/main/data/'
+MATSYNTH_LIST = 'https://huggingface.co/api/datasets/gvecchio/MatSynth/tree/main/data?limit=1000'
 
 
 def get(u, js=False, tries=4):
@@ -133,7 +140,7 @@ def save(M, path):
         json.dump(M, f)
 
 
-def main(out, list_path):
+def cc0(out, list_path, jobs_at_once):
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
     M = []
@@ -152,7 +159,7 @@ def main(out, list_path):
     P = [(k, v, 'tex') for k, v in textures.items()] + [(k, v, 'model') for k, v in models.items()]
     log('ambientCG', len(A), 'Poly Haven', len(P), round(time.time() - t0))
     jobs = [(acg, a) for a in A] + [(ph, p) for p in P]
-    with cf.ThreadPoolExecutor(40) as ex:
+    with cf.ThreadPoolExecutor(jobs_at_once) as ex:
         F = [ex.submit(f, out, a) for f, a in jobs]
         for k, r in enumerate(cf.as_completed(F)):
             r = r.result()
@@ -169,9 +176,111 @@ def main(out, list_path):
     log('DONE', len(M), '%.0f s' % (time.time() - t0))
 
 
+def matsynth_img(c, mode):
+    """A picture of a dataset row at 512x512; 16 bit grey is brought to 8 bits first."""
+    Image.MAX_IMAGE_PIXELS = None
+    i = Image.open(io.BytesIO(c['bytes']))
+    if i.mode in ('I;16', 'I'):
+        i = Image.fromarray((np.asarray(i).astype(np.float32) / 257).clip(0, 255).astype(np.uint8))
+    i = i.convert(mode)
+    i = i.reduce(max(1, i.width // 1024))
+    return np.asarray(i.resize((S, S), Image.BOX), np.float32)
+
+
+def wanted(metadata):
+    """Whether a material of MatSynth is taken: its licence allows it, and cc0() has not got it already."""
+    return ((metadata.get('license') or '') in LICENCES
+            and not re.search('ambient ?cg|poly ?haven', (metadata.get('source') or '').lower()))
+
+
+def read_shard(k, out):
+    """One try at one file of the dataset: an entry for every material kept, and errors as text."""
+    import fsspec
+    import pyarrow.parquet as pq
+
+    found = []
+    try:
+        f = fsspec.open(MATSYNTH + k, 'rb', block_size=2**25).open()
+        p = pq.ParquetFile(f)
+        for g in range(p.num_row_groups):
+            t = p.read_row_group(g, columns=['name', 'category', 'metadata']).to_pylist()
+            keep = [i for i, r in enumerate(t) if wanted(r['metadata'])]
+            if not keep:
+                continue
+            m = p.read_row_group(g, columns=['basecolor', 'metallic', 'normal', 'roughness'])
+            for i in keep:
+                try:
+                    r = t[i]
+                    q = m.slice(i, 1).to_pylist()[0]
+                    o = np.zeros((S, S, 7), np.uint8)
+                    o[..., :3] = matsynth_img(q['basecolor'], 'RGB')
+                    n = matsynth_img(q['normal'], 'RGB') / 127.5 - 1
+                    z = np.maximum(n[..., 2], .1)
+                    o[..., 3] = np.clip(n[..., 0] / z * 42.5 + 127.5, 0, 255)
+                    o[..., 4] = np.clip(-n[..., 1] / z * 42.5 + 127.5, 0, 255)
+                    o[..., 5] = matsynth_img(q['roughness'], 'L')
+                    o[..., 6] = matsynth_img(q['metallic'], 'L')
+                    name = 'ms_' + re.sub(r'\W', '_', r['name'])[:80]
+                    np.save('%s/%s.npy' % (out, name), o)
+                    d = r['metadata']
+                    cat = str(d.get('category') or r['category']) + '|' + '|'.join((d.get('tags') or [])[:12])
+                    found.append(dict(name=name, cat=cat, kind='tex', rough=True, nor=True, metal=True,
+                                      licence=d.get('license'), authors=d.get('authors'), source=d.get('source'),
+                                      link=d.get('link')))
+                except Exception as e:
+                    found.append('row %r' % e)
+    except Exception as e:
+        found.append('%s %r' % (k, e))
+    return found
+
+
+def shard(k, out):
+    """One file of the dataset, tried again up to eight times when it could not be read."""
+    for t in range(8):
+        r = read_shard(k, out)
+        if not any(isinstance(x, str) and x.startswith(k) for x in r):
+            return r
+        time.sleep(10 + 15 * t)
+    return r
+
+
+def matsynth(out, jobs_at_once):
+    os.makedirs(out, exist_ok=True)
+    names = [x['path'].split('/')[-1]
+             for x in requests.get(MATSYNTH_LIST, timeout=60).json() if x['path'].endswith('.parquet')]
+    names = [n for n in names if n.startswith(('train', 'test'))]
+    log(len(names), 'shards')
+    M = []
+    bad = 0
+    t0 = time.time()
+    with cf.ProcessPoolExecutor(jobs_at_once) as ex:
+        for k, r in enumerate(cf.as_completed([ex.submit(shard, n, out) for n in names])):
+            for x in r.result():
+                if isinstance(x, dict):
+                    M.append(x)
+                else:
+                    bad += 1
+                    if bad < 10:
+                        log(x[:200])
+            if k % 20 == 0:
+                log(k, 'of', len(names), 'kept', len(M), 'bad', bad, '%.0f s' % (time.time() - t0))
+                save(M, out + '/ms.json')
+    save(M, out + '/ms.json')
+    log('DONE', len(M), '%.0f s' % (time.time() - t0))
+
+
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Fetch the CC0 material scans.')
-    parser.add_argument('--scans', default='/content/cc0', help='folder for the scans')
-    parser.add_argument('--scan-list', default='/content/cc0.json', help='list of the scans kept')
+    parser = argparse.ArgumentParser(description='Fetch material scans.')
+    sets = parser.add_subparsers(dest='set', required=True)
+    one = sets.add_parser('cc0', help='the CC0 scans of ambientCG and Poly Haven')
+    one.add_argument('--scans', default='/content/cc0', help='folder for the scans')
+    one.add_argument('--scan-list', default='/content/cc0.json', help='list of the scans kept')
+    one.add_argument('--jobs', type=int, default=max(40, 8 * (os.cpu_count() or 4)), help='downloads at once')
+    two = sets.add_parser('matsynth', help='the MatSynth dataset')
+    two.add_argument('--out', default='/dev/shm/pbr', help='folder for the materials and ms.json')
+    two.add_argument('--jobs', type=int, default=40, help='processes at once')
     args = parser.parse_args()
-    main(args.scans, args.scan_list)
+    if args.set == 'cc0':
+        cc0(args.scans, args.scan_list, args.jobs)
+    else:
+        matsynth(args.out, args.jobs)

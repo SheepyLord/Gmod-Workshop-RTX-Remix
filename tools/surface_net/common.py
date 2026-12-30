@@ -1,9 +1,11 @@
-"""What teach.py and student.py share: the families, the small network, its input and the training pictures."""
+"""What the steps share: the families and the rules that name them, the network's input and the training pictures.
+
+The half precision of the graphics card is chosen here too. Importing this needs PyTorch, no graphics card.
+"""
 import math
 import re
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
 FAM = ['metal', 'painted', 'wood', 'concrete', 'asphalt', 'brick', 'stone', 'ground', 'plaster', 'tile', 'marble',
@@ -61,76 +63,31 @@ GAME = {
     'gun': 'metal', 'machine': 'painted',
 }
 
-# 0: scans, 1: game textures. Each has its own statistics; the exported network uses the game's (AdaBN).
+# the class of a stock or add-on texture whose name is plain -> its family
+RULE = {
+    'Concrete': 'concrete', 'Asphalt': 'asphalt', 'Brick': 'brick', 'Rock': 'stone', 'Bark': 'stone',
+    'Ground': 'ground', 'Snow': 'ground', 'Plaster': 'plaster', 'CeilingTile': 'plaster', 'Wallpaper': 'paper',
+    'Paper': 'paper', 'Sign': 'paper', 'Carpet': 'fabric', 'Fabric': 'fabric', 'Leather': 'leather', 'Wood': 'wood',
+    'WoodFloor': 'wood', 'Tile': 'tile', 'Ceramic': 'tile', 'Marble': 'marble', 'Metal': 'metal', 'Chrome': 'metal',
+    'PaintedMetal': 'painted', 'Vehicle': 'painted', 'Plastic': 'plastic', 'Rubber': 'plastic', 'Foliage': 'foliage',
+    'Skin': 'skin', 'Hair': 'skin',
+}
+
+# the licences of MatSynth and of Objaverse that material may be trained from, spelt as each dataset spells them
+MATSYNTH_LICENCES = ('CC0', 'CC-BY')
+OBJAVERSE_LICENCES = ('cc0', 'by')
+
+# which of each network layer's two statistics is used. 0: materials with measured maps, 1: game textures.
+# The exported network uses the game's (AdaBN).
 DOM = [0]
 
-
-class C(nn.Module):
-    """A 3x3 convolution, normalisation, scale, bias and ReLU; adds its input when the shape stays."""
-
-    def __init__(s, i, o, st=1):
-        super().__init__()
-        s.c = nn.Conv2d(i, o, 3, st, 1, padding_mode='replicate', bias=False)
-        s.n = nn.ModuleList([nn.BatchNorm2d(o, affine=False, momentum=.05) for _ in range(2)])
-        s.g = nn.Parameter(torch.ones(o))
-        s.b = nn.Parameter(torch.zeros(o))
-        s.r = (i == o and st == 1)
-
-    def forward(s, x):
-        y = F.relu(s.n[DOM[0]](s.c(x)) * s.g[None, :, None, None] + s.b[None, :, None, None])
-        return y + x if s.r else y
+dev = 'cuda'
 
 
-class Net(nn.Module):
-    """256x256 in, 128x128 out. Plain 3x3 convolutions, ReLU, sums; halving by stride, doubling by repetition.
-
-    deep: how many convolutions with a sum follow at each size.
-    """
-
-    def __init__(s, w=(24, 32, 64, 112, 160), deep=(1, 2, 3, 4)):
-        super().__init__()
-        a, b, c, d, e = w
-        s.w = w
-        s.deep = deep
-
-        def many(n, k):
-            return nn.Sequential(*[C(n, n) for _ in range(k)])
-
-        s.a = C(5, a, 2)
-        s.b1 = C(a, b)
-        s.b2 = many(b, deep[0])
-        s.c1 = C(b, c, 2)
-        s.c2 = many(c, deep[1])
-        s.d1 = C(c, d, 2)
-        s.d2 = many(d, deep[2])
-        s.e1 = C(d, e, 2)
-        s.e2 = many(e, deep[3])
-        s.g = nn.Linear(e * 2, e)
-        s.ud = C(e, d)
-        s.d3 = C(d, d)
-        s.uc = C(d, c)
-        s.c3 = C(c, c)
-        s.ub = C(c, b)
-        s.b3 = C(b, b)
-        s.out = nn.Conv2d(b, K + 3, 1)
-        s.cls = nn.Linear(e, K)
-
-    def forward(s, x):
-        """Returns families, metal, roughness and log variance per spot, and the families of the whole picture."""
-        def up(t):
-            return F.interpolate(t, scale_factor=2, mode='nearest')
-
-        b = s.b2(s.b1(s.a(x)))
-        c = s.c2(s.c1(b))
-        d = s.d2(s.d1(c))
-        e = s.e2(s.e1(d))
-        g = F.relu(s.g(torch.cat([e.mean((2, 3)), e.amax((2, 3))], 1)))
-        e = e + g[:, :, None, None]
-        y = s.d3(up(s.ud(e)) + d)
-        y = s.c3(up(s.uc(y)) + c)
-        y = s.b3(up(s.ub(y)) + b)
-        o = s.out(y)
-        return o[:, :K], o[:, K], o[:, K + 1], o[:, K + 2], s.cls(g)
+def half_precision():
+    """The card's 16 bit type and the gradient scaler that goes with it."""
+    dtype = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+    return dtype, torch.amp.GradScaler('cuda', enabled=dtype == torch.float16)
 
 
 def feat(rgb):
@@ -140,11 +97,6 @@ def feat(rgb):
     sd = l.std((2, 3), keepdim=True).clamp_min(.04)
     spread = rgb.amax(1, keepdim=True) - rgb.amin(1, keepdim=True)
     return torch.cat([(rgb - .45) * 2, (l - m) / sd * .5, spread * 3 - .5], 1)
-
-
-dev = 'cuda'
-DT = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
-SC = torch.amp.GradScaler('cuda', enabled=DT == torch.float16)
 
 
 def dxt(x):
@@ -229,3 +181,15 @@ def rects(n, g, k):
                     r = ((xx - x)**2 / (w * w / 4) + (yy - y)**2 / (h * h / 4)) < 1
                 m[i][r] = j
     return m
+
+
+def tone(y, a=.75, b=1.35, c=.88, d=1.12):
+    """Another gamma (a to b) and tint (c to d) for every picture of the batch."""
+    n = len(y)
+    return (y.clamp_min(1e-4)**torch.empty(n, 1, 1, 1, device=dev).uniform_(a, b)
+            * torch.empty(n, 3, 1, 1, device=dev).uniform_(c, d)).clamp(0, 1)
+
+
+def filled(rgb, ro):
+    """1 where a material holds something. An atlas is empty between its parts: black there, and roughness 0."""
+    return (~((rgb.amax(1) < .03) & (ro < .03))).float()

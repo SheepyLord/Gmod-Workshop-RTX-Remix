@@ -5,7 +5,7 @@ import torch
 
 
 def merge(a, b):
-    """The mean of two files teach.py wrote. Where the two differ about roughness, its uncertainty grows by that much."""
+    """The mean of two files teach.py wrote. Where they differ about roughness, its uncertainty grows by that much."""
     out = dict(a)
     out['P'] = (a['P'].float() + b['P'].float()) / 2
     logs = [torch.log_softmax(s['f'].float(), 1) for s in (a, b)]

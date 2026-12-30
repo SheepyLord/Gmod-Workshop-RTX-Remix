@@ -1,89 +1,22 @@
-"""A strong teacher for the small network of the surface converter.
+"""Teaches a strong teacher for the small network of the surface converter further.
 
-DINOv2 (ViT-L/14, Apache-2.0, Meta; from torch.hub) sees the texture at 448x448; its last blocks and small heads learn
-the family, metal and roughness from CC0 scans (measured) and from the reviewed game textures (family), a little from
-stock textures whose names are plain. Then it judges every texture we have.
+The teacher is DINOv2 (ViT-L/14, Apache-2.0, Meta; from torch.hub) with small heads. It sees the texture at 448x448
+and says family, metal and roughness. This goes on from a saved teacher: its last blocks and the heads learn from the
+materials of lessons.py (measured) and from the game pictures with a family. Then it judges every game picture, as it
+is and mirrored.
 """
 import argparse
-import io
-import json
 import random
-import re
 import time
-import zipfile
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from PIL import Image
 
-from common import DT, GAME, ID, K, SC, crop, degrade, dev, fam_scan, rects
-
-# the class of a stock texture -> its family
-RULE = {
-    'Concrete': 'concrete', 'Asphalt': 'asphalt', 'Brick': 'brick', 'Rock': 'stone', 'Bark': 'stone',
-    'Ground': 'ground', 'Snow': 'ground', 'Plaster': 'plaster', 'CeilingTile': 'plaster', 'Wallpaper': 'paper',
-    'Paper': 'paper', 'Sign': 'paper', 'Carpet': 'fabric', 'Fabric': 'fabric', 'Leather': 'leather', 'Wood': 'wood',
-    'WoodFloor': 'wood', 'Tile': 'tile', 'Ceramic': 'tile', 'Marble': 'marble', 'Metal': 'metal', 'Chrome': 'metal',
-    'PaintedMetal': 'painted', 'Vehicle': 'painted', 'Plastic': 'plastic', 'Rubber': 'plastic', 'Foliage': 'foliage',
-    'Skin': 'skin', 'Hair': 'skin',
-}
-
-
-def pictures(path, keep):
-    """The pictures of an archive whose index entry passes keep(), and those entries."""
-    z = zipfile.ZipFile(path)
-    index = json.loads(z.read('index.json'))
-    G = [(k, v) for k, v in index.items() if keep(v)]
-    stack = np.stack([np.asarray(Image.open(io.BytesIO(z.read(k + '.jpg'))).convert('RGB')) for k, _ in G])
-    return torch.from_numpy(stack), [v for _, v in G]
-
-
-class Scans:
-    """The scans, read from the disk as they are asked for: all of them are 5 GB."""
-
-    def __init__(s, folder, names):
-        s.folder = folder
-        s.n = names
-        s.ex = ThreadPoolExecutor(16)
-
-    def __len__(s):
-        return len(s.n)
-
-    def __call__(s, ids):
-        loaded = s.ex.map(lambda i: np.load('%s/%s.npy' % (s.folder, s.n[i])), ids.tolist())
-        return torch.from_numpy(np.stack(list(loaded))).to(dev, non_blocking=True)
-
-
-def data(scan_dir, scan_list, reviewed, stock):
-    """Returns the scans, their families, whether their metal is known and whether held out; then the game
-    pictures (reviewed first), their families (-1: none), weights and held-out flags, and the reviewed count.
-    """
-    with open(scan_list) as fh:
-        J = json.load(fh)
-    keep = []
-    for m in J:
-        f = None if m['kind'] == 'model' else fam_scan(re.sub(r'^(acg|ph)_', '', m['name']), m['cat'])
-        if f or m['kind'] == 'model':
-            keep.append((m, f))
-    X = Scans(scan_dir, [m['name'] for m, _ in keep])
-    fam = torch.tensor([ID[f] if f else -1 for _, f in keep], device=dev)
-    hasM = torch.tensor([bool(m['metal'] or (f not in (None, 'metal', 'painted'))) for m, f in keep], device=dev)
-    hold = torch.tensor([sum(map(ord, m['name'])) % 10 == 0 for m, _ in keep], device=dev)
-
-    Y, V = pictures(reviewed, lambda v: min(v['w'], v['h']) >= 64)
-    y1 = [ID.get(GAME.get(v['cls']), -1) for v in V]
-    w1 = [1. if v['world'] else .6 for v in V]
-    te = [v['held'] for v in V]
-    S, U = pictures(stock, lambda v: min(v['w'], v['h']) >= 32)
-    y2 = [ID.get(RULE.get(v['cls']), -1)
-          if v['frm'] in ('Places', 'Substances', 'Folders') or (v['frm'] == 'prop' and v['world']) else -1
-          for v in U]
-    w2 = [.35 if v['frm'] == 'prop' else .7 for v in U]
-    return (X, fam, hasM, hold, torch.cat([Y, S]), torch.tensor(y1 + y2, device=dev),
-            torch.tensor(w1 + w2, device=dev), torch.tensor(te + [False] * len(U), device=dev), len(V))
+import common
+import lessons
+from common import K, crop, degrade, filled, rects, tone
 
 
 class Teacher(nn.Module):
@@ -99,6 +32,7 @@ class Teacher(nn.Module):
         s.register_buffer('sd', torch.tensor([.229, .224, .225])[None, :, None, None])
 
     def forward(s, x):
+        """Returns families, metal, roughness and log variance at 32x32, and the families of the whole picture."""
         x = F.interpolate(x, size=(448, 448), mode='bicubic', align_corners=False).clamp(0, 1)
         o = s.v.forward_features((x - s.mu) / s.sd)
         t = o['x_norm_patchtokens']
@@ -109,30 +43,66 @@ class Teacher(nn.Module):
         return p[:, :K], p[:, K], p[:, K + 1], p[:, K + 2], s.c(torch.cat([g, t.mean(1)], 1))
 
 
-def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
-    """N scans and NG game pictures a step; the last `tuned` blocks of the model learn too."""
-    X, fam, hasM, hold, Y, yf, wt, te, nrev = data(*paths)
-    print('scans', len(X), 'game pictures', len(Y), 'with a label', int((yf >= 0).sum()),
-          'held out', int(te.sum()), flush=True)
-    net = Teacher(model).to(dev)
+def draw(X, pool, weights, n, g):
+    """n materials of a pool: their numbers, pictures, slopes, roughness and metal."""
+    ids = pool[torch.multinomial(weights, n, True)]
+    rgb, s, ro, me = crop(X, ids, g)
+    return ids, rgb, s, ro, me
+
+
+class Call:
+    """Lets crop() index the materials, which are read when called."""
+
+    def __init__(s, X):
+        s.X = X
+
+    def __getitem__(s, ids):
+        return s.X(ids.cpu())
+
+
+def main(minutes, src, out, soft_path, paths, tuned, N, NO, NW, NG, seed):
+    """Of a step: N materials with a family, NO atlases of models, NW add-on textures, NG game pictures. The last
+    `tuned` blocks of the model learn too.
+    """
+    dev = common.dev
+    DT, SC = common.half_precision()
+    X, fam, hasM, hold, grp = lessons.materials(paths)
+    Y, yf, wt, te, kind, nrev = lessons.games(paths)
+    Q = Call(X)
+    print('materials', len(X), torch.bincount(grp).tolist(), 'pictures', len(Y), torch.bincount(kind).tolist(),
+          'with a family', int((yf >= 0).sum()), flush=True)
+    ck = torch.load(src, map_location='cpu')
+    net = Teacher(ck['name'])
+    net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ck['sd'].items()})
+    net = net.to(dev)
     blocks = len(net.v.blocks)
     for p in net.v.parameters():
         p.requires_grad = False
     slow = [p for b in net.v.blocks[blocks - tuned:] for p in b.parameters()] + list(net.v.norm.parameters())
     for p in slow:
         p.requires_grad = True
-    opt = torch.optim.AdamW([dict(params=slow, lr=2.5e-5, base=2.5e-5),
-                             dict(params=[*net.q.parameters(), *net.c.parameters()], lr=6e-4, base=6e-4)],
+    opt = torch.optim.AdamW([dict(params=slow, lr=0, base=2e-5),
+                             dict(params=[*net.q.parameters(), *net.c.parameters()], lr=0, base=4e-4)],
                             weight_decay=.05)
-    # rare families are drawn more often
-    tr = torch.nonzero(~hold)[:, 0]
-    cnt = torch.bincount(fam[tr].clamp_min(0), minlength=K).float().clamp_min(8)
-    pw = torch.where(fam[tr] >= 0,
-                     cnt[fam[tr].clamp_min(0)]**-.6,
-                     torch.full((len(tr),), float(cnt.mean()**-.6) * .6, device=dev))
+
+    def pool(group):
+        return torch.nonzero(~hold & (grp == group))[:, 0]
+
+    def even(ids):
+        return torch.ones(len(ids), device=dev)
+
+    # materials with a family: rare families are drawn more often
+    ps = torch.nonzero(~hold & (grp == 0) & (fam >= 0))[:, 0]
+    cnt = torch.bincount(fam[ps], minlength=K).float().clamp_min(8)
+    ws = cnt[fam[ps]]**-.6
+    props = pool(1)
+    weapons = pool(2)
+    addons = pool(3)
+    # game pictures: rare families more often, weapons twice
     gt = torch.nonzero(~te & (yf >= 0))[:, 0]
     gc = torch.bincount(yf[gt], minlength=K).float().clamp_min(8)
-    gw = gc[yf[gt]]**-.5 * wt[gt]
+    kc = torch.tensor([1., 1., 2.], device=dev)
+    gw = gc[yf[gt]]**-.5 * wt[gt] * kc[kind[gt]]
     torch.manual_seed(seed)
     g = random.Random(seed)
     t0 = time.time()
@@ -142,13 +112,13 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
     def judge(ids):
         r = []
         with torch.no_grad(), torch.autocast('cuda', dtype=DT):
-            for i in range(0, len(ids), 48):
-                batch = Y[ids[i:i + 48].cpu()].to(dev).float().permute(0, 3, 1, 2) / 255
+            for i in range(0, len(ids), 64):
+                batch = Y[ids[i:i + 64].cpu()].to(dev).float().permute(0, 3, 1, 2) / 255
                 r.append([t.float() for t in net(batch)])
         return [torch.cat(t) for t in zip(*r)]
 
     def test():
-        """One line of measurements on the held-out game pictures and scans."""
+        """One line of measurements on the held-out game pictures and materials."""
         net.eval()
         ti = torch.nonzero(te & (yf >= 0))[:, 0]
         f_, m_, r_, v_, c_ = judge(ti)
@@ -160,55 +130,83 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
             for t in (.5, .7, .85, .95))
         mt = (k == 0) & (p > .85)
         a += ' | metal claims %d right %.2f' % (int(mt.sum()), float(ok[mt].float().mean()) if mt.any() else 0)
-        hi = torch.nonzero(hold)[:, 0]
-        E = []
-        B = []
-        Q = torch.zeros(3, device=dev)
-        # the same crops every time, without disturbing training's random numbers
-        st = torch.get_rng_state()
-        torch.manual_seed(1)
-        with torch.no_grad(), torch.autocast('cuda', dtype=DT):
-            for i in range(0, len(hi), 16):
-                j = hi[i:i + 16]
-                rgb, s, ro, me = crop(X(j), torch.arange(len(j), device=dev), g)
-                f2, m2, r2, v2, c2 = net(degrade(rgb, s, random.Random(9)))
-                t = F.avg_pool2d(ro[:, None], 8)[:, 0]
-                E.append((torch.sigmoid(r2.float()) - t).abs().mean((1, 2)))
-                B.append((t - .62).abs().mean((1, 2)))
-                q = hasM[j]
-                A = (torch.sigmoid(m2.float()) > .5)[q]
-                b = (F.avg_pool2d(me[:, None], 8)[:, 0] > .5)[q]
-                Q += torch.stack([(A & b).sum(), (A & ~b).sum(), (~A & b).sum()]).float()
+        # The same crops every time; training goes on with its own random numbers afterwards.
+        st, on_card = torch.get_rng_state(), torch.cuda.get_rng_state()
+        for name, group in (('scans', 0), ('props', 1), ('weapons', 2), ('add-ons', 3)):
+            torch.manual_seed(1)
+            hi = torch.nonzero(hold & (grp == group))[:320, 0]
+            E = []
+            B = []
+            Z = torch.zeros(3, device=dev)
+            with torch.no_grad(), torch.autocast('cuda', dtype=DT):
+                for i in range(0, len(hi), 16):
+                    j = hi[i:i + 16]
+                    rgb, s, ro, me = crop(Q, j, g)
+                    # the add-ons' textures are game pictures already
+                    x = rgb if name == 'add-ons' else degrade(rgb, s, random.Random(9))
+                    f2, m2, r2, v2, c2 = net(x)
+                    t = F.avg_pool2d(ro[:, None], 8)[:, 0]
+                    u = F.avg_pool2d(filled(rgb, ro)[:, None], 8)[:, 0] > .9
+                    un = u.sum((1, 2)).clamp_min(1)
+                    E.append(((torch.sigmoid(r2.float()) - t).abs() * u).sum((1, 2)) / un)
+                    own = ((t * u).sum((1, 2)) / un).view(-1, 1, 1)
+                    B.append(((t - own).abs() * u).sum((1, 2)) / un)
+                    b = F.avg_pool2d(me[:, None], 8)[:, 0] > .5
+                    A = torch.sigmoid(m2.float()) > .5
+                    h = hasM[j].view(-1, 1, 1) & u
+                    Z += torch.stack([(A & b & h).sum(), (A & ~b & h).sum(), (~A & b & h).sum()]).float()
+            a += ' | %s rough %.3f (own mean %.3f) metal P %.2f R %.2f' % (
+                name, torch.cat(E).mean(), torch.cat(B).mean(), Z[0] / (Z[0] + Z[1] + 1), Z[0] / (Z[0] + Z[2] + 1))
         torch.set_rng_state(st)
+        torch.cuda.set_rng_state(on_card)
         net.train()
-        return a + ' | rough error %.3f (flat %.3f) | metal px precision %.3f recall %.3f' % (
-            torch.cat(E).mean(), torch.cat(B).mean(), Q[0] / (Q[0] + Q[1] + 1), Q[0] / (Q[0] + Q[2] + 1))
+        return a
 
+    print('before', test(), flush=True)
     net.train()
+
+    def pool8(t):
+        return F.avg_pool2d(t[:, None].float(), 8)[:, 0]
+
+    def near(t):
+        return t[:, 4::8, 4::8]
+
+    yy, xx = torch.meshgrid(torch.arange(256, device=dev), torch.arange(256, device=dev), indexing='ij')
     while True:
         q = (time.time() - t0) / 60 / minutes
         if q >= 1:
             break
         for pg in opt.param_groups:
             pg['lr'] = pg['base'] * min(1, it / 150) * (.5 + .5 * np.cos(np.pi * q)) + 1e-7
-        ids = tr[torch.multinomial(pw, N, True)]
-        rgb, s, ro, me = crop(X(ids), torch.arange(N, device=dev), g)
+        ids, rgb, s, ro, me = draw(Q, ps, ws, N, g)
         fa = fam[ids]
         hm = hasM[ids]
         if g.random() < .5:  # sheets of two or three substances
             m = rects(N, g, g.randint(2, 3))
-            src = (torch.arange(N, device=dev).view(-1, 1, 1) + m * g.randint(1, 4)) % N
-            yy, xx = torch.meshgrid(torch.arange(256, device=dev), torch.arange(256, device=dev), indexing='ij')
-            rgb = torch.stack([rgb[:, c][src, yy, xx] for c in range(3)], 1)
-            s = torch.stack([s[:, c][src, yy, xx] for c in range(2)], 1)
-            ro, me = ro[src, yy, xx], me[src, yy, xx]
-            FA = fa[src]
-            HM = hm[src]
+            src_ = (torch.arange(N, device=dev).view(-1, 1, 1) + m * g.randint(1, 4)) % N
+            rgb = torch.stack([rgb[:, c][src_, yy, xx] for c in range(3)], 1)
+            s = torch.stack([s[:, c][src_, yy, xx] for c in range(2)], 1)
+            ro, me = ro[src_, yy, xx], me[src_, yy, xx]
+            FA = fa[src_]
+            HM = hm[src_]
             mixed = True
         else:
             FA = fa.view(-1, 1, 1).expand(-1, 256, 256)
             HM = hm.view(-1, 1, 1).expand(-1, 256, 256)
             mixed = False
+        h = NO // 2
+        ia, ra, sa, roa, mea = draw(Q, props, even(props), NO - h, g)
+        ib, rb, sb, rob, meb = draw(Q, weapons, even(weapons), h, g)
+        iw, rw, sw, row, mew = draw(Q, addons, even(addons), NW, g)
+        x1 = degrade(torch.cat([rgb, ra, rb]), torch.cat([s, sa, sb]), g)
+        RO = pool8(torch.cat([ro, roa, rob, row]))
+        ME = pool8(torch.cat([me, mea, meb, mew]))
+        # V: where a material holds something. H: and its metal is known.
+        V = torch.cat([torch.ones(N, 32, 32, device=dev),
+                       pool8(filled(torch.cat([ra, rb, rw]), torch.cat([roa, rob, row])))])
+        H = torch.cat([near(HM).float(),
+                       hasM[torch.cat([ia, ib, iw])].float().view(-1, 1, 1).expand(-1, 32, 32)]) * V
+        nm_ = N + NO + NW
         gi = gt[torch.multinomial(gw, NG, True)]
         y = Y[gi.cpu()].to(dev).float().permute(0, 3, 1, 2) / 255
         y = y.flip(3) if g.random() < .5 else y
@@ -216,39 +214,31 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
             a = g.randint(140, 256)
             t, l = g.randint(0, 256 - a), g.randint(0, 256 - a)
             y = y[:, :, t:t + a, l:l + a]
-        y = F.interpolate(y, size=(256, 256), mode='bilinear', align_corners=False)
-        y = (y.clamp_min(1e-4)**torch.empty(NG, 1, 1, 1, device=dev).uniform_(.75, 1.35)
-             * torch.empty(NG, 3, 1, 1, device=dev).uniform_(.88, 1.12)).clamp(0, 1)
+        y = tone(F.interpolate(y, size=(256, 256), mode='bilinear', align_corners=False))
 
         with torch.autocast('cuda', dtype=DT):
-            o = net(torch.cat([degrade(rgb, s, g), y]))
+            o = net(torch.cat([x1, tone(rw, .85, 1.2, .94, 1.06), y]))
         f_, m_, r_, v_, c_ = [t.float() for t in o]
-
-        def pool(t):
-            return F.avg_pool2d(t[:, None].float(), 8)[:, 0]
-
-        def near(t):
-            return t[:, 4::8, 4::8]
-
-        # the first N of the batch are scans, the rest game pictures
-        t = pool(ro)
-        mt = pool(me)
-        hmp = near(HM).float()
-        l = F.cross_entropy(f_[:N], near(FA), ignore_index=-1, label_smoothing=.05) * .6
-        l = l + ((F.binary_cross_entropy_with_logits(m_[:N], mt, reduction='none') * hmp).sum()
-                 / hmp.sum().clamp_min(1)) * .8
+        # of the batch: N materials with a family, NO atlases, NW add-on textures, then the game pictures
+        W = torch.cat([torch.ones(N), torch.ones(NO), torch.ones(NW) * 1.5]).to(dev).view(-1, 1, 1)
+        metal = F.binary_cross_entropy_with_logits(m_[:nm_], ME, reduction='none')
+        l = (F.cross_entropy(f_[:N], near(FA), ignore_index=-1, label_smoothing=.05) * .6
+             + ((metal * H * W).sum() / (H * W).sum()) * 1.1)
         if not mixed:
-            l = l + F.cross_entropy(c_[:N], fa, ignore_index=-1, label_smoothing=.05) * .25
-        e = torch.sigmoid(r_[:N]) - t
-        v = v_[:N].clamp(-7, 1)
-        l = l + ((e * e * torch.exp(-v) + v) * torch.exp(v.detach() * .5)).mean() * .6 + e.abs().mean()
-        nm = ((yf[gi] != 0) & (yf[gi] != 1)).float()
-        im = (yf[gi] == 0).float()
-        family = F.cross_entropy(c_[N:] + f_[N:].mean((2, 3)), yf[gi], reduction='none', label_smoothing=.08)
+            l = l + F.cross_entropy(c_[:N], fa, label_smoothing=.05) * .25
+        e = torch.sigmoid(r_[:nm_]) - RO
+        v = v_[:nm_].clamp(-7, 1)
+        l = (l
+             + (((e * e * torch.exp(-v) + v) * torch.exp(v.detach() * .5)) * W * V).mean() * .6
+             + (e.abs() * W * V).mean())
+        yl = yf[gi]
+        nm = ((yl != 0) & (yl != 1) & (kind[gi] == 0)).float()
+        im = (yl == 0).float()
+        family = F.cross_entropy(c_[nm_:] + f_[nm_:].mean((2, 3)), yl, reduction='none', label_smoothing=.08)
         l = (l
              + (family * wt[gi]).mean()
-             + (F.softplus(m_[N:]).mean((1, 2)) * nm * wt[gi]).mean() * .6
-             + (F.softplus(-m_[N:].mean((1, 2))) * im * wt[gi]).mean() * .4)
+             + (F.softplus(m_[nm_:]).mean((1, 2)) * nm * wt[gi]).mean() * .6
+             + (F.softplus(-m_[nm_:].mean((1, 2))) * im * wt[gi]).mean() * .3)
         opt.zero_grad(set_to_none=True)
         SC.scale(l).backward()
         SC.unscale_(opt)
@@ -256,14 +246,28 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
         SC.step(opt)
         SC.update()
         it += 1
-        if time.time() - last > 150:
+        if time.time() - last > 240:
             last = time.time()
             print(it, '%.0f s' % (last - t0), 'loss %.3f' % float(l.detach()), test(), flush=True)
 
     print('END', it, test(), flush=True)
     net.eval()
     f_, m_, r_, v_, c_ = judge(torch.arange(len(Y), device=dev))
-    torch.save(dict(P=torch.softmax(c_ + f_.mean((2, 3)), 1).half().cpu(),
+    # what it says of the mirrored picture counts as much
+    Y = Y.flip(2)
+    b = [t.flip(-1) if t.ndim > 2 else t for t in judge(torch.arange(len(Y), device=dev))]
+    Y = Y.flip(2)
+
+    def both(a, b):
+        """The mean of two answers given as logits."""
+        return torch.logit(((torch.sigmoid(a) + torch.sigmoid(b)) / 2).clamp(1e-4, 1 - 1e-4))
+
+    P2 = (torch.softmax(c_ + f_.mean((2, 3)), 1) + torch.softmax(b[4] + b[0].mean((2, 3)), 1)) / 2
+    f_ = torch.logsumexp(torch.stack([torch.log_softmax(f_, 1), torch.log_softmax(b[0], 1)]), 0)
+    m_ = both(m_, b[1])
+    r_ = both(r_, b[2])
+    v_ = torch.maximum(v_, b[3])
+    torch.save(dict(P=P2.half().cpu(),
                     f=f_.half().cpu(),
                     m=torch.sigmoid(m_).half().cpu(),
                     r=torch.sigmoid(r_).half().cpu(),
@@ -271,6 +275,7 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
                     y=yf.cpu(),
                     w=wt.cpu(),
                     te=te.cpu(),
+                    kind=kind.cpu(),
                     nrev=nrev),
                soft_path)
     half = {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()}
@@ -279,19 +284,18 @@ def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Train the teacher and let it judge the game pictures.')
+    parser = argparse.ArgumentParser(description='Teach a teacher further and let it judge the game pictures.')
     parser.add_argument('minutes', type=float)
+    parser.add_argument('start', help='the teacher to go on from, .pt')
     parser.add_argument('out', help='the teacher, .pt')
-    parser.add_argument('--scans', default='/content/cc0', help='folder of the scans')
-    parser.add_argument('--scan-list', default='/content/cc0.json')
-    parser.add_argument('--reviewed', default='/content/corpus256.zip', help='archive of reviewed textures')
-    parser.add_argument('--stock', default='/content/stock256.zip', help='archive of stock textures')
+    lessons.add_paths(parser)
     parser.add_argument('--soft', default='/content/soft.pt', help="the teacher's judgement, written")
-    parser.add_argument('--model', default='dinov2_vitl14', help="dinov2_vitl14, dinov2_vitl14_reg or a smaller one of torch.hub's")
-    parser.add_argument('--batch-scans', type=int, default=24)
-    parser.add_argument('--batch-pictures', type=int, default=56)
     parser.add_argument('--blocks', type=int, default=8, help='how many of the last blocks learn')
+    parser.add_argument('--batch-scans', type=int, default=16, help='materials with a family a step')
+    parser.add_argument('--batch-objects', type=int, default=14, help='atlases of models a step')
+    parser.add_argument('--batch-addons', type=int, default=10, help="add-ons' own textures a step")
+    parser.add_argument('--batch-pictures', type=int, default=44, help='game pictures a step')
     parser.add_argument('--seed', type=int, default=5)
     args = parser.parse_args()
-    main(args.minutes, args.out, args.soft, (args.scans, args.scan_list, args.reviewed, args.stock), args.model,
-         args.batch_scans, args.batch_pictures, args.blocks, args.seed)
+    main(args.minutes, args.start, args.out, args.soft, args, args.blocks, args.batch_scans, args.batch_objects,
+         args.batch_addons, args.batch_pictures, args.seed)

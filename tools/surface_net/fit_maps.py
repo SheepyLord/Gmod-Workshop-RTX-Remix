@@ -26,7 +26,7 @@ from common import FAM, degrade
 MOST = (260, 260, 260, 400)
 GROUPS = ('scans', 'props', 'weapons', 'add-ons')
 # family -> the converter's class; a family that is not here gets "gear"
-CLS = dict(metal='metal', painted='painted', wood='wood', concrete='concrete', asphalt='asphalt', brick='brick',
+CLS = dict(metal='metal', painted='painted metal', wood='wood', concrete='concrete', asphalt='asphalt', brick='brick',
            stone='rock', ground='ground', plaster='plaster', tile='tile', marble='marble', fabric='fabric',
            leather='leather', paper='paper', plastic='plastic', foliage='foliage')
 FIRST_RULE = (.08, .22, .3, .5)  # spreadSure, spreadUnsure, down, up of the first network
@@ -79,12 +79,16 @@ def classes(header, index):
     with open(header, encoding='utf-8') as f:
         text = f.read()
     records = [(m[1], float(m[2]), float(m[3]))
-               for m in re.finditer(r'\{"(\w+)",\s*([.\d]+)f,\s*([.\d]+)f,', text)]
+               for m in re.finditer(r'\{"([\w ]+)",\s*([.\d]+)f,\s*([.\d]+)f,', text)]
     names = [r[0] for r in records]
+    # The numbers are the order of the enumeration: a name that is read over would shift all that follow.
+    body = re.search(r'enum class Class[^{]*\{(.*?)\}', text, re.S)[1]
+    known = [n.strip() for n in re.sub(r'//.*', '', body).split(',') if n.strip()]
+    if known[-1] != 'Count' or len(known) - 1 != len(names) or known[names.index('gear')] != 'Gear':
+        raise SystemExit('%s: %d classes, %d recipes read' % (header, len(known) - 1, len(names)))
 
     def number(f):
-        name = CLS.get(FAM[f], '') if f >= 0 else ''
-        return names.index(name if name in names else 'gear')
+        return names.index(CLS.get(FAM[f], 'gear') if f >= 0 else 'gear')
 
     cls = np.array([number(i['fam']) for i in index])
     return cls, np.array([records[c][1] for c in cls])
@@ -141,7 +145,10 @@ def fit(net, out, calib, header, tool, work, threads):
     spread = .001 + 1.989 * (.5 - np.sin(np.arcsin(1 - 2 * y) / 3))
 
     def rough(q, s=slice(None)):
-        """The roughness the converter would give with q = (spreadSure, spreadUnsure, down, up)."""
+        """The roughness the converter would give with q = (spreadSure, spreadUnsure, down, up).
+
+        It moves the level around a texel and leaves the fine pattern; a cell here is 16 texels wide, so its mean is the level.
+        """
         sure = 1 - smoothstep(spread[s], q[0], q[1])
         saw = np.maximum(O[s, 3], low[s][:, None, None])
         d = saw - O[s, 0]

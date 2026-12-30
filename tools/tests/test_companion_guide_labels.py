@@ -13,7 +13,8 @@ from test_companion import LUAJIT, REPO  # noqa: E402
 
 PAGES = REPO / 'companion' / 'nativeloader' / 'lua' / 'nativeloader' / 'guide_pages.lua'
 HOTLOADER = REPO / 'packages' / 'model-hotloader' / 'mmd_hotloader' / 'resource' / 'localization'
-CATALOGS = {'companion': REPO / 'companion' / 'i18n', 'addons': REPO / 'companion' / 'i18n' / 'addons', 'glass': REPO / 'glass' / 'i18n'}
+CATALOGS = {'companion': REPO / 'companion' / 'i18n', 'addons': REPO / 'companion' / 'i18n' / 'addons', 'glass': REPO / 'glass' / 'i18n',
+            'fluid': REPO / 'fluid' / 'i18n'}
 LANGUAGES = tuple(companion_i18n.LANGUAGES)
 
 # Which parts of the guide are looked at: a page and its sections (None: all of them). A question of Troubleshooting is found by a label in it.
@@ -27,7 +28,9 @@ COMPANION = ('Start here', 'New effects', 'Everything back to how it came', 'Sky
 ADDONS = ('RTX Water', 'Enable RTX Water', 'Water effects', 'Wet things', 'Foam, mist and bubbles', 'Sunlight in the water', 'Water type', 'Waves', 'Waves from players, NPCs and objects', 'Auto (map default)', 'Light in the water (%)', 'How lively the water is', 'Gentle',
           'Natural', 'Wild', 'Stand on the water', 'Stand and walk on the water yourself')
 GLASS = ('Glass settings', 'Glass left in the frame (%)', 'A touch knocks loose glass out', 'Map windows', 'Automatic', 'Spawned glass', 'Glass pane', 'Glass strength', 'Show cracks', 'Blasts break windows farther away',
-         'Shard size', 'Player break speed', 'Debris lifetime', 'Debris budget', 'Glass crumbs and glitter', 'Sounds of glass (%)', "The game's own windows", 'Clear broken glass')
+         'Shard size', 'Player break speed', 'Debris lifetime', 'Debris budget', 'Glass crumbs and glitter', 'Sounds of glass (%)', "The game's own windows", 'Clear broken glass',
+         'Glass & Optics', 'Magnifying glass')
+FLUID = ('Fire, smoke and blood',)
 PHRASES = {
     'External Models': 'common.external_models', 'Import Character Models': 'ui.import_characters', 'Physics & Performance': 'ui.tab.physics',
     'Spawn Ragdoll': 'ui.spawn.ragdoll', 'Spawn Friendly NPC': 'ui.spawn.friendly_npc', 'Spawn Hostile NPC': 'ui.spawn.hostile_npc',
@@ -104,7 +107,7 @@ class CompanionGuideLabelTests(unittest.TestCase):
         for at, language in enumerate(LANGUAGES):
             own = phrases(language.lower())
             tables = {kind: catalog(kind, language) for kind in CATALOGS}
-            for kind, labels in (('companion', COMPANION), ('addons', ADDONS), ('glass', GLASS)):
+            for kind, labels in (('companion', COMPANION), ('addons', ADDONS), ('glass', GLASS), ('fluid', FLUID)):
                 for label in labels:
                     found = tables[kind].get(label)
                     if found is None:  # the page says more than the guide: "Debris lifetime (s; 0 = until cleanup)"
@@ -153,8 +156,10 @@ class CompanionGuideLabelTests(unittest.TestCase):
 
     def test_every_path_is_made_of_labels(self):
         for page, section, kind, text in self.looked_at():
+            # A comma ends a path, but not one within a label ("Fire, smoke and blood").
+            text = self.pattern.sub(lambda label: label.group().replace(',', '\0'), text)
             for path in re.findall(r"[^.:,;()]*(?: > [^.:,;()]*)+", text):
-                steps = [step.strip() for step in path.split(' > ')]
+                steps = [step.strip().replace('\0', ',') for step in path.split(' > ')]
                 for number, step in enumerate(steps):
                     # The first step may end a sentence's words, the last begin them: "choose NPCs > Weapon Override > None and ...".
                     known = step in self.labels or step in PATH_WORDS or step in NAMES

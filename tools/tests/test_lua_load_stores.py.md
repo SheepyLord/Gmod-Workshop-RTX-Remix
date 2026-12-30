@@ -1,7 +1,7 @@
 # test_lua_load_stores.py
 
 A function that also runs while its file loads never puts a new table, string or function into a local of that file. The
-rule holds for all Lua of the RTX package: the companion, the glass, the load accelerator, VR and every part in `packages/`.
+rule holds for all Lua of the RTX package: the companion, the glass, fire and smoke, the load accelerator, VR and every part in `packages/`.
 
 Why: Garry's Mod's LuaJIT (2.1.0-beta3) compiles such a store without telling the collector while the file still runs, and
 keeps using what it compiled ([LuaJIT issue 1085](https://github.com/LuaJIT/LuaJIT/issues/1085)). It counts hot code in 64

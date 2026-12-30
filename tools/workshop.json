@@ -257,6 +257,9 @@
         "nlglass/materials/nlglass/lying_grey.vtf",
         "out/inputs/glass/materials/nlglass/lying_grey.vtf",
         "--add-to-addon",
+        "nlglass/materials/nlglass/optic",
+        "out/inputs/glass/materials/nlglass/optic",
+        "--add-to-addon",
         "nlglass/materials/nlglass/pile.vtf",
         "out/inputs/glass/materials/nlglass/pile.vtf",
         "--add-to-addon",
@@ -293,6 +296,25 @@
         "out/inputs/glass/mods/nlglass_rtx",
         "--lua-bin",
         "out/inputs/glass/bin/gmcl_nlglass_win64.dll"
+      ]
+    },
+    {
+      "name": "fluid",
+      "build": "package_content",
+      "args": [
+        "--id",
+        "rtx-fluid",
+        "--name",
+        "RTX Fire and Smoke",
+        "--requires-remix",
+        "--addon-as",
+        "nlfluid",
+        "fluid/addon",
+        "--add-to-addon",
+        "nlfluid/LICENSE",
+        "fluid/addon/LICENSE",
+        "--lua-bin",
+        "out/inputs/fluid/bin/gmcl_nlfluid_win64.dll"
       ]
     },
     {

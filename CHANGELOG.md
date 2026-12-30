@@ -6,6 +6,22 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A shorter switch on large maps (2026-12-30)
+
+- **Switching between RTX and Vanilla (Source) stops the game for much less time on large maps.** On gm_frutiger_aero it was 14
+  seconds to Vanilla and 9 back. Now it is about 3 and 2. The files of such a map are packed, and the game unpacked the
+  same ones again at every switch, one after the other. Now several processors do it together, only while you switch, and
+  nothing of it stays in memory.
+- Maps with many props switch faster too, packed or not. The game worked out the light on every prop up to four times in a
+  switch, and now does it once. The picture stays the same.
+
+### Warm light in the shade (2026-12-30)
+
+- **The shade keeps the light that bounces into it.** With RTX on an NVIDIA card, walls, doorways and faces in the shade could turn
+  dark and blue when you were close to a character with see-through parts, such as fine hair, and stay so after a look around the map. The light that sunlit
+  ground and walls throw into the shade was lost. Now it stays
+  ([ADR 0730](docs/decisions/0730-the-radiance-cache-learns-the-light-itself.md)).
+
 ### Quicker work on the project (2026-12-30)
 
 - Repaired: a build without a given number of jobs took every processor, because the script that answers for the person at the computer
@@ -71,6 +87,37 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Water at rest costs nothing more. ([ADR 0710](docs/decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md),
   [0711](docs/decisions/0711-the-renderer-makes-foam-where-water-breaks.md),
   [0712](docs/decisions/0712-foam-is-set-by-one-choice-or-in-detail.md))
+
+### Light through glass, lenses and mirrors (2026-12-30)
+
+- **Glass bends light, and you see where it goes.** A lens gathers the sun into a bright spot with coloured rims, a prism throws a
+  rainbow on the wall, a cut diamond scatters flashes, red glass colours the floor, and a mirror draws the sun as a warm patch that
+  lights the room. It works with the sun, the moon, lamps and flashlights, and you see it through glass and in mirrors too.
+- **New tool Glass & Optics** (tool gun, Glass Rewrite). Left click turns a prop into clear glass, crystal, diamond, ice, water,
+  coloured or frosted glass, a mirror, gold or copper, reload turns it back. Right click puts down prisms, lenses, a ball, a cut gem
+  or a magnifying glass at any size.
+- The glass settings have a group **Light through glass**: quality or off, how bright, how much rainbow, and whether lamps do it as
+  well. It costs nothing where there is no such glass; on a fast card a few pieces cost well under a millisecond a frame.
+  ([ADR 0680](docs/decisions/0680-light-through-glass-is-followed-from-the-lamps.md),
+  [0681](docs/decisions/0681-optical-things-are-made-with-one-tool.md))
+- **Steadier speed at the water.** A lake at 4K no longer costs an extra 0.7 ms a frame in some versions of the renderer
+  ([ADR 0682](docs/decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)).
+
+### Fire, smoke and blood under RTX (2026-12-30)
+
+- **Explosions, fire, smoke and steam are simulated under RTX.** Grenades, barrels, rockets, fires on the map, burning things and people,
+  chimneys, steam pipes, smoke grenades and rocket trails become matter that burns, rolls up, goes round walls and out through doors, is
+  pushed by people and by other blasts, and drifts away. Fire lights the room and makes shadows move, embers fly, smoke throws its own
+  shadow, and mirrors show all of it.
+- **Blood is a liquid under RTX.** A hit throws threads that stretch and tear into drops. Drops splash, run down walls, slow, stop and drip
+  from edges. The amount is the one you had.
+- New page **Fire, smoke and blood** in the RTX Remix tab, under **Water and glass**: a switch for explosions, fire, smoke and blood each,
+  how fine it is (by your graphics card, or low to ultra), how much, how long smoke stays, how bright flames are and how much light they
+  throw, and embers. The large switch is on **New effects** as well.
+- Switched off, or with Vanilla (Source), the game's own effects are back at once. It works on every server, because your computer simulates
+  it for you alone. Smoke hides things from your eyes only.
+- On a fast card (RTX 5090) at 4K a fire makes a frame 0.4 milliseconds longer than the game's own flat one does, and six fires with explosions all the
+  time make it 1.1 longer. When the simulation takes more than 2 milliseconds it does less by itself. It uses no memory while nothing burns.
 
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 

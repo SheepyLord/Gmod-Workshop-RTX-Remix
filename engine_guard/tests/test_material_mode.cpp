@@ -1,10 +1,12 @@
 // The material switch end to end (material_mode.h) in a process of its own, against stand-ins of the game's modules
 // (fake_source.cpp): what each refusal leaves behind, what the hardware configuration answers to whom in each family,
 // which shader a name gets, when the game's materials are made again, and which copy of the engine guard hooks.
+#include "fake_file_system.h"
 #include "fake_source.h"
 #include "material_mode.h"
 #include "nl_test.h"
 #include "raster_mode.h"
+#include "read_ahead.h"
 #include "source_marker.h"
 
 #include <windows.h>
@@ -16,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -705,6 +708,99 @@ TEST_CASE("material switch: only a live family change holds model decals, and an
   }
 }
 
+TEST_CASE("material switch: its own reloads compute no light of props in advance, and the game's do") {
+  for (const bool known : {true, false}) {
+    Game game;
+    const auto computed = function<fake::Draw>(game.engine, "nl_light_computed");
+    void* const model = object(game.engine, "VEngineModel016");
+    std::optional<Change> other;
+    if (!known) other.emplace(&slots(model)[16], reinterpret_cast<void*>(&other_question));
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    for (const auto family : {Family::source, Family::fixed, Family::source}) {
+      const int before = computed();
+      mode::request(family);
+      game.frame();
+      // The model renderer's function, where it is another one, computes nothing here.
+      CHECK(mode::request() == family && computed() == before + (known ? 0 : 1));
+    }
+    const int before = computed();
+    reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69])(game.system, nullptr);
+    CHECK(computed() == before + (known ? 2 : 1));
+  }
+}
+
+namespace {
+// The values of the two console variables that the engine's reload finds.
+using Value = int (*)(const char*);
+Value g_value = nullptr;
+int g_radiosity = 0, g_lights = 0;
+void note_variables() {
+  g_radiosity = g_value("r_radiosity");
+  g_lights = g_value("r_worldlights");
+}
+}  // namespace
+TEST_CASE("material switch: Source's values of the props' light come with the reload, and go with the next") {
+  for (const bool extended : {false, true}) {
+    Game game(extended);
+    g_value = function<Value>(game.cvars, "nl_fake_value");
+    const auto choose = function<void (*)(const char*, const char*)>(game.cvars, "nl_fake_choose");
+    const auto wrong = function<int (*)()>(game.cvars, "nl_fake_wrong_calls");
+    game.state->reading = &note_variables;
+    const auto visit = [&](Family family, int radiosity, int lights) {
+      mode::request(family);
+      game.frame();
+      CHECK(mode::request() == family && g_radiosity == radiosity && g_lights == lights);
+      CHECK(g_value("r_radiosity") == radiosity && g_value("r_worldlights") == lights);
+    };
+    choose("r_radiosity", "0");
+    choose("r_worldlights", "2");
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    CHECK(g_value("r_radiosity") == 0 && g_value("r_worldlights") == 2);
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    // Values that are high enough stay, and so does what somebody chooses meanwhile.
+    choose("r_worldlights", "6");
+    visit(Family::source, 4, 6);
+    choose("r_radiosity", "3");
+    visit(Family::fixed, 3, 6);
+    choose("r_worldlights", "2");
+    visit(Family::source, 4, 4);
+    choose("r_radiosity", "0");
+    choose("r_worldlights", "2");
+    visit(Family::fixed, 0, 2);
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    // A value that Source found is not the guard's to change.
+    choose("r_radiosity", "4");
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 4, 2);
+    choose("r_radiosity", "0");
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    CHECK(wrong() == 0);
+  }
+  // Without one of them, or with another one in its place, neither is touched, and the switch works.
+  for (const char* const name : {"r_radiosity", "r_worldlights", "*", "+"}) {
+    Game game;
+    g_value = function<Value>(game.cvars, "nl_fake_value");
+    for (const char* const each : {"r_radiosity", "r_worldlights", "another"})
+      function<void (*)(const char*, const char*)>(game.cvars, "nl_fake_choose")(each, "1");
+    function<void (*)(const char*)>(game.cvars, "nl_fake_missing")(name);
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    mode::request(Family::source);
+    game.frame();
+    function<void (*)(const char*)>(game.cvars, "nl_fake_missing")("");
+    CHECK(mode::request() == Family::source && g_value("r_radiosity") == 1 && g_value("r_worldlights") == 1);
+    CHECK(g_value("another") == 1);
+  }
+}
+
 TEST_CASE("material switch: the switch waits for the runtime, for a frame and for its own thread") {
   Game game;
   CHECK(mode::install(Realm::menu));
@@ -757,6 +853,58 @@ TEST_CASE("material switch: textures stay where they are through a reload") {
     reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69 + game.more])(game.system, nullptr);
     CHECK(game.state->released == (again ? 3 : 1) && game.state->dropped == 3);
   }
+}
+
+// The file system's stand-in has tests of its own (test_read_ahead.cpp). Here a packed map belongs to the game.
+namespace {
+int g_wrong = 0, g_replaced = 0;
+void read_models() {
+  const auto files = GetModuleHandleW(L"filesystem_stdio.dll");
+  void* const archive = function<fake_files::Archive>(files, "nl_archive")();
+  void* const read = slots(archive)[7];
+  g_replaced += read != static_cast<void*>(function<fake_files::Code>(files, "nl_code")());
+  unsigned char bytes[5000];
+  for (int file = 0; file < 30; ++file) {
+    const std::int64_t at = fake_files::kBegin + 30 + file * (5000 + 40);
+    g_wrong += reinterpret_cast<fake_files::Read>(read)(archive, file, bytes, 5000, 5000, at) != 5000 ||
+               bytes[4999] != fake_files::byte_of(file, 4999);
+  }
+}
+}  // namespace
+TEST_CASE("material switch: the files of a packed map are read ahead, in its own reloads only") {
+  const auto files = LoadLibraryW(NL_FILE_SYSTEM_FIXTURE);
+  if (!files) throw std::runtime_error("the stand-in file system is missing");
+  {
+    Game game;
+    const auto idle = [] {
+      for (int i = 0; i < 400 && !nl::engine_guard::read_ahead::idle(); ++i) Sleep(10);
+      return nl::engine_guard::read_ahead::idle();
+    };
+    nl::engine_guard::read_ahead::limits_for_test(1 << 20, 20);
+    function<fake_files::Clear>(files, "nl_clear")();
+    for (int i = 0; i < 30; ++i) {
+      char name[40];
+      std::snprintf(name, sizeof(name), "models/m%02d.vvd", i);
+      function<fake_files::Add>(files, "nl_add")(name, 5000, fake_files::kLzma);
+    }
+    game.state->reading = &read_models;
+    CHECK(mode::install(Realm::menu));
+    game.raster(kSource);
+    for (const auto family : {Family::source, Family::fixed}) {
+      g_wrong = g_replaced = 0;
+      mode::request(family);
+      game.frame();
+      CHECK(mode::request() == family && g_wrong == 0 && g_replaced == 1);
+      const auto counts = nl::engine_guard::read_ahead::counts();
+      CHECK(counts.ahead + counts.asked == 30);
+      CHECK(idle());
+    }
+    // The game's own reload reads as ever.
+    g_wrong = g_replaced = 0;
+    reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69])(game.system, nullptr);
+    CHECK(g_wrong == 0 && g_replaced == 0);
+  }
+  FreeLibrary(files);
 }
 
 TEST_CASE("material switch: a texture manager of another build costs only time") {

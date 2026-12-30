@@ -46,6 +46,7 @@ tools\workflow.ps1 -Package                    # the same after the Release chec
 | `advanced-bodygroup-tool` | `!advanced_bodygroup_tool\` | `ipg\!advanced_bodygroup_tool` | - |
 | `procedural-bodygroup-destruction` | `!gmod_bullet_break_simulator\` | `SheepyLord/-gmod_bullet_break_simulator` | - |
 | `character-motion-importer` | `mmd_vmd_npc\` | `SheepyLord/Gmod-Mmd-Motion-Importer` | MIT (`LICENSE`) |
+| `fluid` | `bin\gmcl_nlfluid_win64.dll`, which tells the renderer of fire, smoke, steam and explosions; the add-on itself is read from `fluid/addon` ([README](fluid/README.md)) | `out\build\win64-release\fluid\native` (this repository) | MIT |
 | `glass` | `bin\gmcl_nlglass_win64.dll`, the broken-glass Jolt module; `materials\nlglass\`, the add-on's tag textures, and `mods\nlglass_rtx\`, its Remix mod ([ADR 0550](../docs/decisions/0550-broken-glass-has-a-look-of-its-own.md)); the add-on itself is read from `glass/addon` ([README](glass/README.md)) | `out\build\win64-release\glass\native` and `tools/glass` (this repository) | MIT; Jolt Physics MIT (`third_party/jolt`) |
 | `toolgun-screen` | Dynamic Toolgun Screen 1.3.1, thirteen languages; the companion moves its one settings/tool panel beside Toolgun screen | the user's field add-on, read only ([provenance](toolgun-screen/README.md)) | MIT code; screen artwork credit Valve/Facepunch |
 | `blood-overhaul-rtx` | Blood Overhaul resources and derived PBR, eight original and eighteen AI-generated mixer patterns, twelve colour schemes, bounded client impacts | the user's Blood Overhaul RTX project, selected by `prepare_blood.py` ([selection/permission report](blood-overhaul-rtx/README.md)); shipped permission/credit notices indexed as text under `notices/` | MIT owned code/assets; Crunchy resources/derivatives remain the author's, outside MIT; SheepyLord reported permission and requested packaging/publication on 2026-11-06; terms not supplied; AI disclosure |
@@ -104,6 +105,7 @@ round R4, rejecting R6's configuration, in every local package since R6. Each on
 SHA-256 of the stored copy and of each source when it was built (`packaged`), and
 [`tools/check_repo.py`](../tools/check_repo.py.md) fails while a source differs or `files.json` lists
 another copy ([ADR 0126](../docs/decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)).
+`fluid\bin\gmcl_nlfluid_win64.dll` (`fluid/native`) is one of them, too.
 Refresh them with [`tools/ci/repo_builds.py`](../tools/ci/repo_builds.py.md), never `inputs.py import`
 alone:
 

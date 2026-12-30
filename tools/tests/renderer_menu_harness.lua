@@ -194,18 +194,32 @@ elseif scenario == "lights" then
         rtx, status = true, 0
         tick(30) assert(#sent == 2 * visit and convars.r_worldlights == 2, "the session's own number")
     end
+    -- The engine guard changes the number together with the materials. The picture is Source's before and after that.
+    local source = false
+    nlengineguard.SourceShadersV1 = function() return source end
+    for _ = 1, 2 do
+        status = ACTIVE + REQUESTED + SM3 tick(3)
+        source, convars.r_worldlights = true, 4 tick(5)
+        source, convars.r_worldlights = false, 2 tick(5)
+        status = 0 tick(5)
+    end
+    assert(#sent == 4 and convars.r_worldlights == 2, "changed what the guard had set")
+    -- One that could not change it.
+    status, source = ACTIVE + REQUESTED, true tick(5) assert(#sent == 5 and convars.r_worldlights == 4)
+    source = false tick(5) assert(#sent == 6 and convars.r_worldlights == 2)
+    nlengineguard.SourceShadersV1 = nil
     -- What the player types during a visit stays.
     status = ACTIVE + REQUESTED tick() convars.r_worldlights = 3 tick(5)
     status = 0 tick(5)
-    assert(#sent == 5 and convars.r_worldlights == 3)
+    assert(#sent == 7 and convars.r_worldlights == 3)
     -- A game that refuses it is asked once a visit, and not told to go back to what it never left.
     convars.r_worldlights, console = 2, "refused"
     status = ACTIVE + REQUESTED tick(30)
     status = 0 tick(30)
-    assert(#sent == 6 and convars.r_worldlights == 2)
+    assert(#sent == 8 and convars.r_worldlights == 2)
     -- An engine guard that cannot say what is on the screen.
     nlengineguard.RasterReadV1 = nil
-    tick(5) assert(#sent == 6)
+    tick(5) assert(#sent == 8)
 elseif scenario == "refused" or scenario == "lost" then
     console = scenario
     msaa(4)

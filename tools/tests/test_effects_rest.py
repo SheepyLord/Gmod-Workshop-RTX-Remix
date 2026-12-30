@@ -9,6 +9,7 @@ HOTLOADER = REPO / 'packages/model-hotloader/mmd_hotloader/lua'
 PARTS = {
     'water': (REPO / 'packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua', r'.'),
     'glass': (REPO / 'glass/addon/lua', r'.'),
+    'fluid': (REPO / 'fluid/addon/lua', r'.'),
     'sounds': (REPO / 'packages/sounds', r'.'),
     'companion': (REPO / 'companion/nativeloader/lua', r'(nativeloader_effects|renderer_options|remix_defaults)'),
     'characters': (HOTLOADER, r'(life|anatomy|damage|secondary_water|active|hands|actors)'),

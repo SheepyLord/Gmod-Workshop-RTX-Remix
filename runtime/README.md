@@ -5,6 +5,47 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Fire, smoke, steam, dust and explosions (0261, 0262), 30 December 2026
+
+[Patch 0261](patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch)
+moves the rays by which see-through particles ask for light into a header of their own (`scene_light_rays.slangh`), so that the next patch can ask
+the same way. No picture changes.
+
+[Patch 0262](patches/0262-Simulate-fire-smoke-steam-dust-and-explosions.patch)
+simulates matter that burns, rises and goes round walls in up to eight boxes, on the graphics card, wherever an application tells of a fire, a
+smoke or an explosion: `rtxfluid_SetSource`, `rtxfluid_Explode`, `rtxfluid_SetBodies` and six more exports (`rtx_fluid_api.h`;
+[`fluid/native`](../fluid/native/README.md) has a copy, and a test compares the two). Rays to the sun, the sky and lamps light it, its flames are
+lamps, shadow rays and mirrors meet it, and it is laid over the picture before that is scaled up
+([ADR 0700](../docs/decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md)). Sprites that the application names by their texture are left out beside
+an effect that is simulated. New options `rtx.gmod.fluid.enable`, `quality` (2), `amount`, `smokeTime`, `fireBrightness`, `fireLight`, `embers`, `budget`, `maxDistance`
+and `shadows`. It takes common binding 419 and none of the G-buffer. The levels of `GlassLightArgs::enableMatter` become bits, so that rough glass and smoke do not bring each other into the ray tracing shaders. Without matter nothing runs, and 8 seconds later no memory is held; none is
+held either while Source draws. Both patches change shaders. `test_fluid_plan` covers boxes, memory, rates, lights, numbers that come back late and what is left out; the fork's
+`docs/fork-touchpoints.md` lists the places it touches.
+
+## The G-buffer passes end before the clouds begin (0260), 30 December 2026
+
+[Patch 0260](patches/0260-End-the-G-buffer-passes-before-the-clouds-begin.patch)
+is one memory barrier, of all stages and all accesses, behind the G-buffer passes. Without it some builds took 11.0 ms for a frame that others drew in
+10.2, by a few instructions in shaders that did not run ([ADR 0682](../docs/decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)). Bit 8 of
+`rtx.overlapPasses` leaves it out for tests. No shader changes.
+
+## Light through glass and off mirrors (0258, 0259), 30 December 2026
+
+[Patch 0258](patches/0258-Throw-the-light-of-the-sun-and-of-lamps-through-glas.patch)
+follows the light of the sun, the moon, lamps and flashlights through glass bodies and off mirrors, once a frame, and stores where it lands in the
+world: behind lenses and prisms, beside mirrors, with the colors of the spectrum, also seen through glass and in mirrors. Shadow rays to these
+lamps end at the bodies, so nothing is lit twice ([ADR 0680](../docs/decisions/0680-light-through-glass-is-followed-from-the-lamps.md)). `d3d9.dll` exports
+`rtxoptics_SetMaterials`, by which an application says what the things with a texture are made of (`rtx_optics_api.h`;
+[`glass/native`](../glass/native/README.md) has a copy); a mod's translucent material takes the inputs `optic_body`, `optic_dispersion` and
+`optic_roughness` for the same. New options `rtx.gmod.caustics.quality` (2), `strength`, `dispersion`, `lamps` and `range`; quality 0 brings back what
+was. Nothing runs and no memory is held without such a body near a lamp. The fork's `docs/Caustics.md` describes it, `test_caustics_optics`
+checks it against textbook cases.
+
+[Patch 0259](patches/0259-Let-rough-glass-blur-what-is-behind-it.patch)
+lets rough glass blur what is behind it, a solid body as well as a thin wall. The shaders contain that only while there is such glass: `enableMatter` of
+`GlassLightArgs` has the level `GLASS_LIGHT_ROUGH` then. It also spares optical bodies the bright rims of broken panes. Both change shaders. No binding of the G-buffer is taken; 105 to 107 of the direct and 66 to 68 of the
+indirect integration are.
+
 ## Pools lie still beside a lake (0257), 30 December 2026
 
 [Patch 0257](patches/0257-Let-pools-lie-still-beside-a-lake.patch)
@@ -502,7 +543,7 @@ The user's request of 2026-12-23: more frames, fewer stops, less memory, the sam
 `rtx.trackRotatingVertexBuffers`, `rtx.opacityMicromap.building.perTriangleLevels`, `rtx.bakeShaderOptions`,
 `rtx.atmosphere.starMapReadInBackground` and the four of `rtx.texturemanager` (`useTransferQueue`, `hashBeforeFirstDraw`,
 `prefetchReplacements`, `uploadBeforeFirstDraw`), all True; `rtx.opacityMicromap.building.texelsPerMicroTriangle` (1),
-`rtx.opacityMicromap.bindToChangingGeometry` (False), and for tests `rtx.overlapPasses` (all bits) and
+`rtx.opacityMicromap.bindToChangingGeometry` (False), and for tests `rtx.overlapPasses` (all bits but 8) and
 `rtx.profiler.gpu.window` (0). `dxvk.memoryByLifetime` (True) and the chunk sizes are DXVK's own launch options, which
 that list does not hold.
 

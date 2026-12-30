@@ -1,0 +1,147 @@
+# MIT; translations written for this project.
+# Translations of the GMod native loader fluid (the RTX Remix tab, the guide).
+# Edit msgstr only; see fluid/i18n/README.md. An empty msgstr shows the English.
+msgid ""
+msgstr ""
+"Project-Id-Version: GMod native loader fluid\n"
+"Language: zh-TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: addon/lua/nlfluid/menu.lua:16
+msgid "Switched off: you see the game's own effects."
+msgstr "已關閉：你看到的是遊戲內建的效果。"
+
+#: addon/lua/nlfluid/menu.lua:17
+msgid "Vanilla (Source) draws the map now, with the game's own effects."
+msgstr "目前由原版（Source）繪製地圖，使用遊戲內建的效果。"
+
+#: addon/lua/nlfluid/menu.lua:18
+msgid "A part of the RTX package is missing, so you see the game's own effects. Install the package again."
+msgstr "RTX 套件缺少一個部件，因此你看到的是遊戲內建的效果。請重新安裝 RTX 套件。"
+
+#: addon/lua/nlfluid/menu.lua:19
+msgid "This renderer cannot do it yet, so you see the game's own effects. Update the RTX package."
+msgstr "目前的算繪器還不支援這項功能，因此你看到的是遊戲內建的效果。請更新 RTX 套件。"
+
+#: addon/lua/nlfluid/menu.lua:20
+msgid "Nothing burns or smokes near you now."
+msgstr "你附近目前沒有東西在燃燒或冒煙。"
+
+#: addon/lua/nlfluid/menu.lua:25
+#, c-format
+msgid "Simulated now: %d sources in %d volumes. Graphics card: %.1f ms a frame, %d MB."
+msgstr "正在模擬：%d 個來源，%d 個體積。顯示卡：每幀 %.1f 毫秒，%d MB。"
+
+#: addon/lua/nlfluid/menu.lua:26
+msgid "Made coarser for a moment, to keep the frame rate."
+msgstr "為了維持幀率，暫時降低了精細度。"
+
+#: addon/lua/nlfluid/menu.lua:31
+msgid "Explosions, fire, smoke and steam burn, drift and throw light. Off: the game's own flat pictures."
+msgstr "爆炸、火焰、煙霧和蒸氣會燃燒、飄動並發出光。關閉後，使用遊戲內建的平面貼圖。"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "By your graphics card"
+msgstr "依你的顯示卡"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Low"
+msgstr "低"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Medium"
+msgstr "中"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "High"
+msgstr "高"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Ultra"
+msgstr "極高"
+
+#: addon/lua/nlfluid/menu.lua:35
+msgid "Quality"
+msgstr "品質"
+
+#: addon/lua/nlfluid/menu.lua:55
+msgid "Explosions, fire, smoke and steam are simulated: they burn, rise, drift round things and people, and throw light and shadow. While RTX draws they take the place of the game's flat pictures."
+msgstr "爆炸、火焰、煙霧和蒸氣由模擬產生：它們會燃燒、上升、繞著物體和人飄動，並投下光與影。使用 RTX 繪製時，它們取代遊戲原本的平面貼圖。"
+
+#: addon/lua/nlfluid/menu.lua:56
+msgid "Simulated fire and smoke"
+msgstr "模擬火焰和煙霧"
+
+#: addon/lua/nlfluid/menu.lua:57
+msgid "Off: the game's own effects, at once. What you set below is kept."
+msgstr "關閉後立即恢復遊戲內建的效果，下方的設定會保留。"
+
+#: addon/lua/nlfluid/menu.lua:60
+msgid "Explosions"
+msgstr "爆炸"
+
+#: addon/lua/nlfluid/menu.lua:61
+msgid "A fireball that burns out into smoke, dust from the ground, embers, and a wave that pushes the smoke near by. Grenades, barrels, rockets and most add-ons' bombs."
+msgstr "火球燒盡後化為煙霧，地面揚起塵土，火星四濺，衝擊波會推開附近的煙霧。適用於手榴彈、油桶、火箭彈和大多數附加元件的炸彈。"
+
+#: addon/lua/nlfluid/menu.lua:62
+msgid "Fire"
+msgstr "火焰"
+
+#: addon/lua/nlfluid/menu.lua:63
+msgid "Burning things and people, and the fires of maps."
+msgstr "燃燒的物體和人，以及地圖上的火。"
+
+#: addon/lua/nlfluid/menu.lua:64
+msgid "Smoke and steam"
+msgstr "煙霧和蒸氣"
+
+#: addon/lua/nlfluid/menu.lua:65
+msgid "Chimneys, steam pipes, smoke grenades, and the trails of rockets and wrecks."
+msgstr "煙囪、蒸氣管線、煙霧彈，以及火箭和殘骸的尾煙。"
+
+#: addon/lua/nlfluid/menu.lua:69
+msgid "How fine flames and smoke are. The finer, the more time and memory of the graphics card they take: at most 64 MB at low, 128 at medium, 256 at high and ultra while something burns, nothing otherwise."
+msgstr "火焰和煙霧的精細程度。越精細，占用的顯示卡時間和顯示記憶體就越多：有東西燃燒時，「低」最多 64 MB，「中」最多 128 MB，「高」和「極高」最多 256 MB，其餘時間不占用。"
+
+#: addon/lua/nlfluid/menu.lua:70
+msgid "Amount of smoke (%)"
+msgstr "煙霧量（%）"
+
+#: addon/lua/nlfluid/menu.lua:71
+msgid "How long smoke stays (%)"
+msgstr "煙霧停留時間（%）"
+
+#: addon/lua/nlfluid/menu.lua:72
+msgid "Brightness of fire (%)"
+msgstr "火焰亮度（%）"
+
+#: addon/lua/nlfluid/menu.lua:73
+msgid "Light of fire around it (%)"
+msgstr "火光照亮周圍的強度（%）"
+
+#: addon/lua/nlfluid/menu.lua:74
+msgid "Embers (%)"
+msgstr "火星（%）"
+
+#: addon/lua/nlfluid/menu.lua:76
+msgid "Liquid blood"
+msgstr "液態血液"
+
+#: addon/lua/nlfluid/menu.lua:77
+msgid "Blood flies in threads and drops, splashes, runs down walls and drips. Off: single drops, as before."
+msgstr "血液以血絲和血滴的形式飛濺，會濺開、沿牆流下並滴落。關閉後，和以前一樣只有單獨的血滴。"
+
+#: addon/lua/nlfluid/menu.lua:79
+msgid "Amount, colours and patterns of blood"
+msgstr "血液的數量、顏色和圖案"
+
+#: addon/lua/nlfluid/menu.lua:83
+msgid "Reset to Defaults"
+msgstr "還原預設值"
+
+#: addon/lua/nlfluid/menu.lua:108
+msgid "Fire, smoke and blood"
+msgstr "火焰、煙霧和血液"

@@ -85,6 +85,12 @@ PATH_BOUNCES = {'rtx.pathMinBounces': '1', 'rtx.pathMaxBounces': '12'}
 # (GitHub issue 1, ADR 0220).
 EYES = {'rtx.eye.enable': 'True'}
 
+# NVIDIA's radiance cache learns the light itself, as NVIDIA's own library has it. The renderer lets it learn the light divided by what
+# a surface reflects, which it takes times the opacity: a see-through texel, as at the tips of a character's hair, reflects next to
+# nothing and shows all that lies behind it. Up to 250 times the light there upset the whole cache, and the shade around lost the
+# warm light that bounces into it, more with every look round the map (ADR 0730).
+RADIANCE_CACHE = {'rtx.neuralRadianceCache.learnIrradiance': 'False'}
+
 # Pictures that the game draws only in the air: smoke, dust, spray, spit, rain. The classic install had marked them as decals, because the
 # renderer drew every see-through sprite black; since it lights them they are sprites. Remix paints a decal on whatever lies behind it, however far
 # away (resolveDecalAtSurface in geometry_resolver.slangh asks no distance), so the smoke of an explosion over a lake stood on the water as a
@@ -119,7 +125,7 @@ def file_sprites(values: dict) -> None:
     values['rtx.particleTextures'] = ', '.join(adds + [h for low, h in sprites.items() if low not in there] + [t for t in tokens if t.startswith('-')])
 
 
-PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PLAYER_DETECTION | PATH_BOUNCES | EYES
+PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PLAYER_DETECTION | PATH_BOUNCES | EYES | RADIANCE_CACHE
 
 # Options no runtime this package has shipped declares, left out of the layer (R2, ADR 0447). The classic install's
 # own runtime ignored them as well when R2 measured it (2026-10-29), so they did not shape that picture: fourteen came
@@ -163,6 +169,7 @@ def main(argv=None) -> int:
               "# Source eyes use Remix's eye shading, so their irises show (ADR 0220).",
               "# Options no runtime of this package declares are left out; the classic install's ignored them too (ADR 0447).",
               '# Smoke, dust, spray and rain are sprites, not decals (ADR 0571).',
+              '# The radiance cache learns the light itself, not the light divided by a surface\'s colour (ADR 0730).',
               '# The player\'s own rtx.conf and user.conf in the game folder override every value here.']
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text('\n'.join(header + [f'{k} = {v}'.rstrip() for k, v in merged.items()]) + '\n', encoding='utf-8', newline='\n')

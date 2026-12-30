@@ -9,6 +9,62 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Off"
+msgstr "Désactivé"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Low"
+msgstr "Basse"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Medium"
+msgstr "Moyenne"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "High"
+msgstr "Haute"
+
+#: addon/lua/nlglass/caustics.lua:34
+msgid "Light through glass"
+msgstr "La lumière à travers le verre"
+
+#: addon/lua/nlglass/caustics.lua:38
+msgid "Glass, lenses and mirrors bend light, gather it into bright lines and spots, and fan it out into rainbows: caustics. Make such things with the tool Glass & Optics."
+msgstr "Le verre, les lentilles et les miroirs dévient la lumière, la rassemblent en lignes et en taches vives et l’étalent en arcs-en-ciel : ce sont les caustiques. L’outil « Verre et optique » fabrique de tels objets."
+
+#: addon/lua/nlglass/caustics.lua:39
+msgid "Quality"
+msgstr "Qualité"
+
+#: addon/lua/nlglass/caustics.lua:45
+msgid "Low is for slow graphics cards, High has the finest edges. It costs nothing while no such thing is near."
+msgstr "« Basse » convient aux cartes graphiques lentes, « Haute » donne les bords les plus fins. Sans tel objet à proximité, cela ne coûte rien."
+
+#: addon/lua/nlglass/caustics.lua:48
+msgid "How bright this light is (%)"
+msgstr "Intensité de cette lumière (%)"
+
+#: addon/lua/nlglass/caustics.lua:49
+msgid "Colours of the rainbow in it (%)"
+msgstr "Couleurs de l’arc-en-ciel dans cette lumière (%)"
+
+#: addon/lua/nlglass/caustics.lua:50
+msgid "100: as in nature."
+msgstr "100 : comme dans la nature."
+
+#: addon/lua/nlglass/caustics.lua:51
+msgid "Lamps and flashlights do it, too"
+msgstr "Les lampes et la lampe torche aussi"
+
+#: addon/lua/nlglass/caustics.lua:53
+msgid "Net of sunlight under water (%)"
+msgstr "Réseau de lumière du soleil sous l’eau (%)"
+
+#: addon/lua/nlglass/caustics.lua:54
+msgid "The same setting as on the page RTX Water."
+msgstr "Le même réglage que sur la page RTX Water."
+
 #: addon/lua/nlglass/menu.lua:45
 msgid "Automatic"
 msgstr "Automatique"
@@ -18,19 +74,19 @@ msgid "The game's own windows"
 msgstr "Les vitres d’origine du jeu"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Annealed glass"
 msgstr "Verre recuit"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Tempered glass"
 msgstr "Verre trempé"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Wired glass"
 msgstr "Verre armé"
@@ -164,27 +220,428 @@ msgstr "Les pieds, les caisses, les corps, les portes, les balles et les explosi
 msgid "Rain runs down windows"
 msgstr "La pluie ruisselle sur les vitres"
 
-#: addon/lua/nlglass/menu.lua:127
+#: addon/lua/nlglass/menu.lua:128
 msgid "Clear broken glass"
 msgstr "Effacer les débris de verre"
 
-#: addon/lua/nlglass/menu.lua:130
+#: addon/lua/nlglass/menu.lua:131
 msgid "Clear broken glass for everyone"
 msgstr "Effacer les débris pour tous"
 
-#: addon/lua/nlglass/menu.lua:133
+#: addon/lua/nlglass/menu.lua:134
 msgid "Reset to Defaults"
 msgstr "Rétablir les valeurs par défaut"
 
-#: addon/lua/nlglass/menu.lua:144
-#: addon/lua/nlglass/menu.lua:147
-#: addon/lua/nlglass/menu.lua:149
+#: addon/lua/nlglass/menu.lua:145
+#: addon/lua/nlglass/menu.lua:148
+#: addon/lua/nlglass/menu.lua:150
 msgid "Glass settings"
 msgstr "Réglages du verre"
 
-#: addon/lua/nlglass/menu.lua:151
+#: addon/lua/nlglass/menu.lua:154
 msgid "Glass pane"
 msgstr "Vitre"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Clear glass"
+msgstr "Verre transparent"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Window glass through and through. Light bends, gathers behind it, and has a little colour at its rims."
+msgstr "Du verre à vitre dans toute la masse. La lumière est déviée, se rassemble derrière et se teinte un peu sur les bords."
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "Lead crystal"
+msgstr "Cristal"
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "As in fine drinking glasses: it bends light more, and sparkles in colours."
+msgstr "Comme les beaux verres à vin : il dévie davantage la lumière et scintille de couleurs."
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "Heavy flint glass"
+msgstr "Flint lourd"
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "The strongest rainbow of any real glass. Good for prisms."
+msgstr "L’arc-en-ciel le plus fort de tous les verres réels. Idéal pour les prismes."
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Diamond"
+msgstr "Diamant"
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Nothing clear bends light more. A cut stone throws flashes of every colour round itself."
+msgstr "Rien de transparent ne dévie plus la lumière. Une pierre taillée lance autour d’elle des éclats de toutes les couleurs."
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Acrylic"
+msgstr "Acrylique"
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Clear plastic. It looks like glass and weighs half as much."
+msgstr "Du plastique transparent. On dirait du verre, en deux fois plus léger."
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "Ice"
+msgstr "Glace"
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "A little dull, a little blue, and slippery."
+msgstr "Un peu terne, un peu bleue et glissante."
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Water"
+msgstr "Eau"
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Bends light gently and is blue-green where it is thick."
+msgstr "Dévie doucement la lumière ; bleu-vert là où elle est épaisse."
+
+#: addon/lua/nlglass/optics.lua:31
+msgid "Red glass"
+msgstr "Verre rouge"
+
+#: addon/lua/nlglass/optics.lua:32
+msgid "Amber glass"
+msgstr "Verre ambré"
+
+#: addon/lua/nlglass/optics.lua:33
+msgid "Green glass"
+msgstr "Verre vert"
+
+#: addon/lua/nlglass/optics.lua:34
+msgid "Blue glass"
+msgstr "Verre bleu"
+
+#: addon/lua/nlglass/optics.lua:35
+msgid "Violet glass"
+msgstr "Verre violet"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Frosted glass"
+msgstr "Verre dépoli"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Light comes through, but of what is behind it one sees only blurred colours."
+msgstr "La lumière passe, mais on ne voit derrière que des couleurs floues."
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Mirror (silver)"
+msgstr "Miroir (argent)"
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Throws light back: the sun draws its shape on the wall as a bright patch."
+msgstr "Renvoie la lumière : le soleil dessine sa forme sur le mur en une tache claire."
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "Polished gold"
+msgstr "Or poli"
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "A mirror with warm, golden light."
+msgstr "Un miroir à la lumière chaude et dorée."
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "Polished copper"
+msgstr "Cuivre poli"
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "A mirror with reddish light."
+msgstr "Un miroir à la lumière rougeâtre."
+
+#: addon/lua/nlglass/optics.lua:46
+msgid "Light takes on its colour on the way through."
+msgstr "La lumière prend sa couleur en le traversant."
+
+#: addon/lua/nlglass/optics_panel.lua:28
+msgid "A mirror lets no light through: it throws the sun's light back."
+msgstr "Un miroir ne laisse rien passer : il renvoie la lumière du soleil."
+
+#: addon/lua/nlglass/optics_panel.lua:29
+msgid "Hollow: light goes on almost straight, tinted by the walls."
+msgstr "Creux : la lumière continue presque tout droit, teintée par les parois."
+
+#: addon/lua/nlglass/optics_panel.lua:32
+msgid "At this angle light does not get out on the other side: it is thrown back inside."
+msgstr "À cet angle, la lumière ne ressort pas de l’autre côté : elle est renvoyée à l’intérieur."
+
+#: addon/lua/nlglass/optics_panel.lua:33
+#, c-format
+msgid "Sunlight turns by %d degrees in it, violet a little more than red."
+msgstr "La lumière du soleil y tourne de %d degrés, le violet un peu plus que le rouge."
+
+#: addon/lua/nlglass/optics_panel.lua:36
+msgid "Every edge and face of it sends light another way."
+msgstr "Chacune de ses arêtes et de ses faces envoie la lumière ailleurs."
+
+#: addon/lua/nlglass/optics_panel.lua:37
+msgid "Light goes through it almost straight."
+msgstr "La lumière la traverse presque tout droit."
+
+#: addon/lua/nlglass/optics_panel.lua:39
+#, c-format
+msgid "Light spreads, as if it came from a point %d units (%s m) before it."
+msgstr "La lumière s’étale, comme si elle venait d’un point situé %d unités (%s m) devant."
+
+#: addon/lua/nlglass/optics_panel.lua:40
+msgid "Light meets inside it already."
+msgstr "La lumière se rassemble déjà à l’intérieur."
+
+#: addon/lua/nlglass/optics_panel.lua:41
+#, c-format
+msgid "Sunlight meets in a line %d units (%s m) behind it."
+msgstr "La lumière du soleil se rassemble en une ligne %d unités (%s m) derrière."
+
+#: addon/lua/nlglass/optics_panel.lua:42
+#, c-format
+msgid "Sunlight meets %d units (%s m) behind it."
+msgstr "La lumière du soleil se rassemble %d unités (%s m) derrière."
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "Refraction"
+msgstr "Réfraction"
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "How strongly light bends in it. Water 1.33, window glass 1.52, diamond 2.42."
+msgstr "À quel point la lumière y est déviée. Eau 1,33, verre à vitre 1,52, diamant 2,42."
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "Colours of the rainbow (%)"
+msgstr "Couleurs de l’arc-en-ciel (%)"
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "How far white light fans out into colours. 100: as in nature. 0: no colours."
+msgstr "À quel point la lumière blanche s’étale en couleurs. 100 : comme dans la nature. 0 : aucune couleur."
+
+#: addon/lua/nlglass/optics_panel.lua:126
+msgid "Tint"
+msgstr "Teinte"
+
+#: addon/lua/nlglass/optics_panel.lua:135
+msgid "The colour that light takes on in it, or that a metal mirrors."
+msgstr "La couleur que la lumière y prend, ou que reflète un métal."
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "Depth of the colour (%)"
+msgstr "Profondeur de la couleur (%)"
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "How soon the tint shows. Thin things need more of it."
+msgstr "À quelle vitesse la teinte apparaît. Les objets minces en demandent davantage."
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "Roughness (%)"
+msgstr "Rugosité (%)"
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "0: polished. More: frosted, what is behind it blurs, and its light on the wall grows soft."
+msgstr "0 : poli. Au-delà : dépoli, ce qui est derrière devient flou et la lumière sur le mur s’adoucit."
+
+#: addon/lua/nlglass/optics_panel.lua:144
+msgid "Hollow, as a bulb or a bottle"
+msgstr "Creux, comme une ampoule ou une bouteille"
+
+#: addon/lua/nlglass/optics_panel.lua:150
+msgid "Light goes on almost straight through thin walls. Off: glass all the way through, and light bends."
+msgstr "La lumière traverse presque tout droit les parois minces. Désactivé : du verre dans toute la masse, et la lumière est déviée."
+
+#: addon/lua/nlglass/optics_panel.lua:151
+msgid "Thickness of the walls"
+msgstr "Épaisseur des parois"
+
+#: addon/lua/nlglass/optics_panel.lua:152
+msgid "As in nature"
+msgstr "Comme dans la nature"
+
+#: addon/lua/nlglass/optics_panel.lua:174
+msgid "How it stands"
+msgstr "Comment il est posé"
+
+#: addon/lua/nlglass/optics_panel.lua:181
+msgid "It stays where it is put"
+msgstr "Il reste là où on le pose"
+
+#: addon/lua/nlglass/optics_panel.lua:182
+msgid "Take it with the physics gun to move it. Off: it falls and rolls as a thing of its weight does."
+msgstr "Prenez-le au pistolet physique pour le déplacer. Désactivé : il tombe et roule comme un objet de son poids."
+
+#: addon/lua/nlglass/optics_panel.lua:183
+msgid "Usual size"
+msgstr "Taille habituelle"
+
+#: addon/lua/nlglass/optics_panel.lua:188
+msgid "Left: turn a thing into the chosen material. Right: put the chosen shape there. Reload: make it what it was before."
+msgstr "Clic gauche : changer un objet en la matière choisie. Clic droit : poser la forme choisie. Recharger : lui rendre son aspect d’avant."
+
+#: addon/lua/nlglass/optics_panel.lua:189
+msgid "Stand a prism or a lens in the sun and look at the wall or the floor behind it."
+msgstr "Placez un prisme ou une lentille au soleil et regardez le mur ou le sol derrière."
+
+#: addon/lua/nlglass/optics_panel.lua:193
+msgid "What it is made of"
+msgstr "De quoi c’est fait"
+
+#: addon/lua/nlglass/optics_panel.lua:194
+msgid "What shape"
+msgstr "Quelle forme"
+
+#: addon/lua/nlglass/optics_panel.lua:201
+msgid "How such light is drawn, and how strongly: Glass settings, Light through glass."
+msgstr "Le rendu et l’intensité de cette lumière : Réglages du verre, La lumière à travers le verre."
+
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:13
+msgid "Glass & Optics"
+msgstr "Verre et optique"
+
+#: addon/lua/nlglass/optics_shapes.lua:14
+msgid "5: nearly flat. 100: half a ball. The rounder it is, the nearer the light meets."
+msgstr "5 : presque plat. 100 : une demi-boule. Plus c’est rond, plus la lumière se rassemble près."
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+msgid "Triangular prism"
+msgstr "Prisme triangulaire"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Length"
+msgstr "Longueur"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Side"
+msgstr "Côté"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "Angle at its edge (degrees)"
+msgstr "Angle au sommet (degrés)"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "60 fans the colours out best. Wider: more and more light is thrown back inside."
+msgstr "60 étale le mieux les couleurs. Plus large : de plus en plus de lumière est renvoyée à l’intérieur."
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+msgid "Magnifying lens (bulges on both sides)"
+msgstr "Lentille grossissante (bombée des deux côtés)"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:20
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:24
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/nlglass/optics_shapes.lua:28
+#: addon/lua/nlglass/optics_shapes.lua:29
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Diameter"
+msgstr "Diamètre"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:21
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Curvature (%)"
+msgstr "Courbure (%)"
+
+#: addon/lua/nlglass/optics_shapes.lua:19
+#: addon/lua/nlglass/optics_shapes.lua:23
+msgid "Thickness at the rim"
+msgstr "Épaisseur au bord"
+
+#: addon/lua/nlglass/optics_shapes.lua:20
+msgid "Spreading lens (curves inwards on both sides)"
+msgstr "Lentille divergente (creusée des deux côtés)"
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "The rounder it is, the wider it spreads the light."
+msgstr "Plus elle est ronde, plus elle étale la lumière."
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "Thickness in the middle"
+msgstr "Épaisseur au milieu"
+
+#: addon/lua/nlglass/optics_shapes.lua:22
+msgid "Lens with a flat side"
+msgstr "Lentille à face plate"
+
+#: addon/lua/nlglass/optics_shapes.lua:24
+msgid "Ball"
+msgstr "Boule"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+msgid "Cube or block"
+msgstr "Cube ou bloc"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Width"
+msgstr "Largeur"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:26
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Height"
+msgstr "Hauteur"
+
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Pyramid"
+msgstr "Pyramide"
+
+#: addon/lua/nlglass/optics_shapes.lua:27
+msgid "Cone"
+msgstr "Cône"
+
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Cylinder"
+msgstr "Cylindre"
+
+#: addon/lua/nlglass/optics_shapes.lua:29
+msgid "Cut gem"
+msgstr "Pierre taillée"
+
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Magnifying glass"
+msgstr "Loupe"
+
+#: addon/lua/nlglass/optics_shapes.lua:31
+msgid "Length of the handle"
+msgstr "Longueur du manche"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Lying on a side"
+msgstr "Couché sur un côté"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Standing on its end"
+msgstr "Debout"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+msgid "Standing on its rim"
+msgstr "Debout sur la tranche"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Lying flat"
+msgstr "Posé à plat"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point up"
+msgstr "Pointe en haut"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point down"
+msgstr "Pointe en bas"
+
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Held up by its handle"
+msgstr "Dressée sur son manche"
 
 #: addon/lua/nlglass/shine.lua:30
 msgid "Bright edges and cracks (%)"
@@ -209,6 +666,22 @@ msgstr "Reflets des lampes dans le verre et l'eau (%)"
 #: addon/lua/nlglass/shine.lua:42
 msgid "Your flashlight, too, and the glints of lamps on broken glass."
 msgstr "Votre lampe torche aussi, et les éclats des lampes sur le verre brisé."
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:14
+msgid "Turn things into glass, crystal, ice or metal, and put down prisms and lenses."
+msgstr "Changez des objets en verre, en cristal, en glace ou en métal, et posez des prismes et des lentilles."
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:15
+msgid "Turn what you aim at into the chosen material"
+msgstr "Changer l’objet visé en la matière choisie"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:16
+msgid "Put the chosen shape there"
+msgstr "Poser là la forme choisie"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:17
+msgid "Make it what it was before"
+msgstr "Lui rendre son aspect d’avant"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
 msgid "Glass tool"
@@ -235,14 +708,6 @@ msgstr "Les objets deviennent une enveloppe convexe plane ; les formes complexes
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
 msgid "Glass kind"
 msgstr "Type de verre"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Width"
-msgstr "Largeur"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Height"
-msgstr "Hauteur"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Thickness"

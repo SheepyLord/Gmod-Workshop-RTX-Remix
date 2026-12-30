@@ -7,7 +7,7 @@ import re
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
-SHIPPED = ('packages', 'companion', 'glass/addon', 'vr/addon', 'fs_accel/addon')
+SHIPPED = ('packages', 'companion', 'glass/addon', 'fluid/addon', 'vr/addon', 'fs_accel/addon')
 SKIPPED = ('/src/', '/source/', '/tests/', '/licenses/')
 AVOID = {
     'file.AsyncRead': "an answer under way when a map ends reaches the next map's Lua, where it gives back the reference that "

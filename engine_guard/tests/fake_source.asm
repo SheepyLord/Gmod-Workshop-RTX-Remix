@@ -2,11 +2,15 @@
 ; materialsystem.dll: BeginFrame up to its question to IsInFrame, ReloadTextures, and ReloadMaterials up to its call that
 ; ends threaded rendering, as the game has them; the rest is the stand-in's own. NL_FAKE_EXTENDED: the x86-64 branch's
 ; forms, with four more slots before each.
-; engine.dll (NL_FAKE_ENGINE): the choice of HDR for a map, with the game's three questions in the game's form.
+; engine.dll (NL_FAKE_ENGINE): the choice of HDR for a map, with the game's three questions in the game's form, and the
+; two functions that compute the light of static props again.
 ; shaderapidx9.dll (NL_FAKE_API): the comparison of shader constants, patched by the loader to say that none changed,
 ; and the place that reads how the fog's colour is meant.
 ; client.dll (NL_FAKE_CLIENT): the count of the screen effects' materials, for one material.
 IFDEF NL_FAKE_ENGINE
+EXTERN nl_first_prop:QWORD
+EXTERN nl_world:QWORD
+EXTERN nl_compute_light:PROC
 .code
 ALIGN 16
 nl_choose_hdr PROC FRAME               ; bool (void* config, bool the map has HDR light)
@@ -44,6 +48,52 @@ done:
     pop rbx
     ret
 nl_choose_hdr ENDP
+
+ALIGN 16
+nl_invalidate_light PROC               ; every prop of the list: forget its light, and compute it
+    db 40h
+    push rbx
+    sub rsp, 20h
+    mov rbx, qword ptr [nl_first_prop]
+    test rbx, rbx
+    je finished
+    mov qword ptr [rsp+30h], rdi
+    db 33h, 0FFh                       ; xor edi, edi, as the game's compiler writes it
+    db 0Fh, 1Fh, 80h, 0, 0, 0, 0
+another:
+    and dword ptr [rbx+1E8h], 0FFFFFFFBh
+    db 33h, 0D2h                       ; xor edx, edx
+    db 48h, 8Bh, 0CBh                  ; mov rcx, rbx
+    mov dword ptr [rbx+220h], edi
+    lea r8d, [rdx+1]
+    call nl_compute_light
+    mov rbx, qword ptr [rbx+218h]
+    test rbx, rbx
+    jne another
+    mov rdi, qword ptr [rsp+30h]
+finished:
+    add rsp, 20h
+    pop rbx
+    ret
+nl_invalidate_light ENDP
+
+ALIGN 16
+nl_restore_prop_colours PROC           ; the model renderer's function up to its first call
+    db 40h
+    push rsi
+    sub rsp, 20h
+    cmp qword ptr [nl_world], 0
+    db 48h, 8Bh, 0F1h                  ; mov rsi, rcx
+    db 74h, 6Fh                        ; je the end
+    mov qword ptr [rsp+30h], rbx
+    mov qword ptr [rsp+38h], rbp
+    call nl_invalidate_light
+    mov rbx, qword ptr [rsp+30h]
+    mov rbp, qword ptr [rsp+38h]
+    add rsp, 20h
+    pop rsi
+    ret
+nl_restore_prop_colours ENDP
 
 ELSEIFDEF NL_FAKE_API
 .code

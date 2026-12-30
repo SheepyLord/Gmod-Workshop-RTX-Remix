@@ -10,7 +10,7 @@ button is pressed.
 `luajit effect_settings_harness.lua <repository root>` prints lines of fields between tabs and `done`:
 
 - `setting <part> <name> <default> <least> <most>`
-- `control <page> <kind> <setting> <text> <least> <most>`; a text says which catalog it is from (`water:`, `glass:`, `companion:`,
+- `control <page> <kind> <setting> <text> <least> <most>`; a text says which catalog it is from (`water:`, `glass:`, `fluid:`, `companion:`,
   `characters:` with its key)
 - `reset <page> <button>` and, for what that button did not put back, `kept <page> <setting> <value>`
 

@@ -26,10 +26,16 @@ and pieces. Broken pieces live on each player's computer only and never push any
 | `nlglass/look.lua` | materials and a pane's meshes |
 | `nlglass/sounds.lua` | every sound of glass |
 | `nlglass/shine.lua` | how glass shines: the renderer's four settings that a player has on the settings page |
+| `nlglass/optics_shapes.lua` | the bodies of "Glass & Optics" as numbers: prisms, lenses, a gem and others. Pure Lua, deterministic |
+| `nlglass/optics.lua` | its materials with nature's numbers, the text that keeps them, the slots that the renderer is told of |
+| `nlglass/optics_server.lua`, `optics_client.lua`, `optics_panel.lua` | who is what and telling everybody; drawing; the tool's page |
+| `nlglass/caustics.lua` | "Light through glass" on the settings page: the light that such things throw |
+| `entities/nlglass_optic/` | a prism, a lens or another body: one class for all shapes |
 | `nlglass/debris.lua`, `debris_*.lua` | broken pieces: queue, bodies, piles, crumbs, bullets and blows that meet them |
 | `nlglass/world.lua` | reads a map's collision for the client's physics |
 | `nlglass/menu.lua`, `i18n.lua`, `i18n_data.lua` | the settings page in seven languages ([i18n/](i18n/README.md)) |
 | `weapons/gmod_tool/stools/procedural_glass_tool.lua` | the tool: a pane, or a prop turned into one |
+| `weapons/gmod_tool/stools/nlglass_optics.lua` | the tool "Glass & Optics" |
 
 Each has a page beside it. The materials come from [`tools/glass`](../tools/glass/materials.py.md) and ship with the module in
 [`packages/glass`](../packages/glass/README.md).
@@ -93,6 +99,21 @@ pane is glass (`MAT_GLASS`), as its stand-in model is (`S.MODEL`); until 2026-12
 Panes and pieces are drawn with textures of ours whose hash the package's Remix mod `nlglass_rtx` knows. A client without
 those files sees the game's own glass and thin white cracks.
 
+## Glass & Optics
+
+A second tool, for glass that does not break but bends light. **Left click** turns a thing into clear glass, lead crystal, heavy flint, diamond, acrylic, ice, water, coloured or frosted glass, a
+mirror, gold or copper; **right click** puts down a prism, a lens (bulging, hollow, one side flat), a ball, a block, a pyramid, a cone, a cylinder, a cut gem or a magnifying glass; **reload** makes a
+thing what it was. Sliders begin at the real thing's numbers: refraction, rainbow, tint, its depth, roughness, hollow or solid. The page says where the light of a lens meets, and while the tool is in
+the hand the shape stands where it would be put, with its light.
+
+- The renderer gathers the light that these things bend or mirror and throws it on what is near (caustics, `rtx.gmod.caustics.*`). It is told what each look is made of by the texture that a thing is
+  drawn with: 96 tag textures are slots that the client gives to the looks in sight. No Remix mod file is behind them.
+- **Everything is made in code**: closed meshes with the normals of the true surface, collision from convex parts, weight from volume and density (a glass ball a metre wide weighs 1.3 tons; metal
+  counts as a shell).
+- Whoever plays without the package's files gets the add-on's Lua from the server and sees the same shapes in the game's own glass; a prop has one of the game's glass or metal materials for everybody.
+- Saved, duplicated, undone and cleaned up as props are. In Source the same things have the game's reflections and the look's colour, and no caustics.
+- A prop whose model is not closed, as most are not, has only faces of glass: its light may be wrong. The shapes of the tool are closed.
+
 ## State, network and maps
 
 - A pane goes out once as a record; then one message a hit (about 30 bytes, up to 90 with the shape of a body). A hit that
@@ -138,6 +159,10 @@ the rest each player's own.
 | `rtx_glass_light` | 1 | light falls through broken glass (`rtx.gmod.glassLight`); 0: it throws no shadow |
 | `rtx_glass_light_bands` | 100 | the bands of light the sun draws through glass, percent (`rtx.gmod.glassLightPattern`) |
 | `rtx_glass_lamps` | 100 | lamps in the mirror of glass and water, and as glints on shards, percent (`rtx.gmod.lampGlints`) |
+| `rtx_glass_caustics` | 2 | the light that glass, lenses and mirrors gather: 0 off, 1 low, 2 medium, 3 high (`rtx.gmod.caustics.quality`) |
+| `rtx_glass_caustics_strength` | 100 | how bright it is, percent (`rtx.gmod.caustics.strength`) |
+| `rtx_glass_caustics_colours` | 150 | how far it fans out into the rainbow, percent, up to 300 (100: as real glass does; the default is a little more, which looks better) (`rtx.gmod.caustics.dispersion`) |
+| `rtx_glass_caustics_lamps` | 1 | lamps and flashlights do it, too (`rtx.gmod.caustics.lamps`) |
 
 `rtx_glass_settings_version` counts one-time repairs of saved settings (`S.MigrateSettings`): the numbers of the earlier
 add-on go back to ours, and a chosen kind of map windows moves to its new name.
@@ -155,7 +180,7 @@ fall with the game's own physics.
 From `tools/`: `python -m unittest discover -s tests -p "test_*glass*.py"`. They run the add-on's own files under LuaJIT:
 [fracture](../tools/tests/nlglass_fracture_harness.lua.md), [server, wire and client](../tools/tests/nlglass_engine_harness.lua.md),
 [broken pieces](../tools/tests/glass_debris_harness.lua.md), [bodies and bullets that meet them](../tools/tests/glass_interaction_harness.lua.md),
-[the look](../tools/tests/glass_look_harness.lua.md) and [the reading of maps](../tools/tests/glass_map_harness.lua.md). The
+[the look](../tools/tests/glass_look_harness.lua.md), [Glass & Optics](../tools/tests/nlglass_optics_harness.lua.md) and [the reading of maps](../tools/tests/glass_map_harness.lua.md). The
 module has its own ([native/](native/README.md)). How it got here: ADRs
 [0070](../docs/decisions/0070-glass-overhaul.md), [0075](../docs/decisions/0075-incremental-glass-topology.md),
 [0077](../docs/decisions/0077-glass-client-build-queue.md), [0084](../docs/decisions/0084-glass-one-way-interaction.md),

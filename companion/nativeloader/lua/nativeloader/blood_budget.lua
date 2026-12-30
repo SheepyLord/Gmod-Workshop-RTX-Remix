@@ -18,6 +18,18 @@ function Budget.New(rate, maximum)
         self.total = self.total + 1
         return true
     end
+    -- Many at once, for whoever draws them together: how many of so many there is room for, and those taken.
+    function b:Room(now, wanted)
+        self:Prune(now)
+        return math.max(0, math.min(wanted, self.rate - #self.recent, self.maximum - #self.live))
+    end
+    function b:TakeMany(now, lifetime, count)
+        for _ = 1, count do
+            self.recent[#self.recent + 1] = now
+            self.live[#self.live + 1] = now + lifetime
+        end
+        self.total = self.total + count
+    end
     function b:Reset()
         self.recent, self.live, self.total = {}, {}, 0
     end

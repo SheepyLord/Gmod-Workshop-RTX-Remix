@@ -137,15 +137,15 @@ class MaterialTests(unittest.TestCase):
         mod = 'mods/nlglass_rtx/'
         self.assertEqual(files[mod + 'materials.usda']['sha256'], sha(materials.layer().encode()), 'run materials.py and import it')
         self.assertEqual(files[mod + 'mod.usda']['sha256'], sha(materials.MOD.encode()))
-        wanted = {f'materials/nlglass/{name}.vtf' for name in [*tags.TAGS, 'dust']}
-        for path in wanted:
-            self.assertEqual(files[path]['sha256'], sha(tags.vtf(Path(path).stem)), 'run tags.py and import it: ' + path)
+        wanted = {f'materials/nlglass/{name}.vtf': name for name in [*tags.TAGS, *tags.SLOTS, 'dust']}
+        for path, name in wanted.items():
+            self.assertEqual(files[path]['sha256'], sha(tags.vtf(name)), 'run tags.py and import it: ' + path)
         pictures = {mod + f'textures/{value}.rtex.dds' for inputs in materials.MATERIALS.values()
                     for key, value in inputs.items() if key.endswith('_texture')}
         self.assertEqual(pictures, {p for p in files if p.startswith(mod + 'textures/')}, 'every picture a material names, and no other')
         source = {f'materials/nlglass/source/{name}.vtf' for name in
                   ('crack', 'craze', 'crumb', 'crush', 'edge', 'frost', 'pile', 'wire')}
-        self.assertEqual(wanted | source, {p for p in files if p.startswith('materials/')})
+        self.assertEqual(set(wanted) | source, {p for p in files if p.startswith('materials/')})
         plan = (ROOT / 'tools/workshop.json').read_text(encoding='utf-8')
         for path in source:
             self.assertIn('nlglass/' + path, plan)

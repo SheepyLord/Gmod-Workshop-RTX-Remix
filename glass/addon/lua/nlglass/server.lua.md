@@ -66,7 +66,7 @@ Idle panes have no polling. All hits record the native pane's last impact before
 Deduplicated blast messages are deferred until after synchronous pane break messages.
 
 The blast deferral also waits for one-turn native-removal/physics breaks, then sends the impulse.
-Client readiness is the only initial push. nlglass_sync reads a uint32 pane ID (0 = initial list).
+Client readiness is the only initial push. nlglass_sync reads a uint32 pane ID (0 = initial list, and with it all props of "Glass & Optics", `optics_server.lua`).
 There is no PlayerInitialSpawn timer.
 
 R19 (glass F-02): nothing is written inside the request handler. A player gets **one full initial

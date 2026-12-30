@@ -6,6 +6,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0741](0741-a-switch-computes-no-light-of-props-in-advance.md) | A switch computes no light of props in advance: the engine finds none during the reload, and the two console variables change right before it | Proposed 2026-12-30 |
+| [0740](0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md) | The files of a packed map are unpacked ahead of a switch, by a few threads that end with it; at most 192 MB lie ready | Proposed 2026-12-30 |
+| [0730](0730-the-radiance-cache-learns-the-light-itself.md) | NVIDIA's radiance cache learns the light itself, not the light divided by a surface's colour times its opacity, so characters with see-through hair no longer cost the shade around them its warm light | Proposed 2026-12-30 |
 | [0723](0723-a-packages-bytes-are-worked-on-once.md) | A package's bytes are worked on once: large inputs compressed in blocks side by side, stored content taken over, a finished package never built again from the same inputs | Proposed 2026-12-30 |
 | [0722](0722-changed-files-are-tried-over-the-deployed-package.md) | Changed files are tried over the deployed package of a test copy, with the hold a rollback leaves; no package build, no change to the loader | Proposed 2026-12-30 |
 | [0721](0721-a-new-renderer-tree-takes-over-shaders-that-would-come-out-the-same.md) | A new renderer tree takes over another tree's compiled shaders when every input is the same, never for a stored DLL | Proposed 2026-12-30 |
@@ -15,10 +18,17 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0674](0674-a-second-network-that-knows-weapons-and-props.md) | A second network that learned from 3D models and add-ons' own maps knows weapons and props | Proposed 2026-12-30 |
 | [0673](0673-a-small-network-judges-pictures.md) | A small network, trained on rented cards, judges what a texture's names do not say | Proposed 2026-12-30 |
 | [0672](0672-surface-pbr-from-names-and-pictures.md) | Convert the game's surfaces from their names and pictures, on by default, where the player says | Proposed 2026-12-30 |
+| [0680](0680-light-through-glass-is-followed-from-the-lamps.md) | The light that glass and mirrors throw is followed from the lamps on a lattice and kept in the world, for all that lights a surface; no noise, nothing twice, nothing without such glass | Proposed 2026-12-30 |
+| [0681](0681-optical-things-are-made-with-one-tool.md) | Glass, lenses and mirrors are made in the game with one tool; textures are slots whose meaning the renderer is told | Proposed 2026-12-30 |
+| [0682](0682-the-g-buffer-passes-end-before-the-clouds-begin.md) | A full barrier stands behind the G-buffer passes: without it some builds of the renderer took 0.8 ms more for the same frame | Proposed 2026-12-30 |
 | [0710](0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md) | Foam covers a share of the water and opens by holes: a pattern of bubbles, strings and holes that is drawn once, as white from afar as from near, and that moves with the water (replaces the film's look of 0570) | Accepted 2026-12-30 |
 | [0711](0711-the-renderer-makes-foam-where-water-breaks.md) | The renderer makes foam where water breaks: at waves, shores, piers and behind what moves, carried by the waves' own speed, with whitecaps to the horizon; calm water makes none | Accepted 2026-12-30 |
 | [0712](0712-foam-is-set-by-one-choice-or-in-detail.md) | Foam is set by one choice (None, Subtle, Natural, Stormy sea) or in detail; how long it lasts goes by the kind of water | Accepted 2026-12-30 |
 | [0713](0713-each-water-of-a-map-by-itself.md) | Each water of a map by itself: pools, basins and tanks lie flat and keep no foam whatever waves are chosen, lakes, rivers and the sea keep theirs; found by traces once a map, in doubt calm, and the player may correct it | Accepted 2026-12-30 |
+| [0700](0700-fire-and-smoke-are-simulated-in-the-renderer.md) | Fire and smoke are simulated in the renderer, in boxes round what burns, with fixed limits of memory and time | Proposed 2026-12-30 |
+| [0701](0701-the-games-effects-run-on-and-lose-their-pictures.md) | The game's effects run on; the renderer leaves their pictures out where the matter is simulated | Proposed 2026-12-30 |
+| [0702](0702-explosions-and-fires-are-noticed-through-the-clients-own-tables.md) | Explosions and fires are noticed through the client's own tables, by name, without a patch; nothing runs without a fire | Proposed 2026-12-30 |
+| [0703](0703-blood-is-a-liquid-beside-the-games-thread.md) | Blood is a liquid of threads and drops, simulated beside the game's thread; Lua answers what the map is like; the drops of before stay as the way back | Proposed 2026-12-30 |
 | [0670](0670-rtx-flashlight-shadows.md) | Focus camera lights so their shadows clear the subject | Proposed 2026-12-30 |
 | [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |
 | [0668](0668-validate-live-material-values-and-map-splits.md) | Keep defaults for undefined material variables, register the callback once and validate the map list before splitting it | PR #72, 2026-12-30 |

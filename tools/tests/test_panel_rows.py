@@ -27,7 +27,7 @@ class PanelRowsTests(unittest.TestCase):
         menu = (LUA / 'autorun/client/nativeloader_menu.lua').read_text(encoding='utf-8')
         self.assertIn('if tab == TAB then build = readable_panel(build) end', menu)
         # a form inside a page is a page of its own
-        for file in sorted([*(REPO / 'companion/nativeloader/lua').rglob('*.lua'), *(REPO / 'packages/fixes/garrysmod').rglob('*.lua'), *(REPO / 'glass/addon').rglob('*.lua')]):
+        for file in sorted([*(REPO / 'companion/nativeloader/lua').rglob('*.lua'), *(REPO / 'packages/fixes/garrysmod').rglob('*.lua'), *(REPO / 'glass/addon').rglob('*.lua'), *(REPO / 'fluid/addon').rglob('*.lua')]):
             text = file.read_text(encoding='utf-8', errors='replace')
             if re.search(r'vgui\.Create\(\s*["\']DForm["\']', text):
                 with self.subTest(file=file.name):

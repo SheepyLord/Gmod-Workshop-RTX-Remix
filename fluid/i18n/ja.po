@@ -1,0 +1,147 @@
+# MIT; translations written for this project.
+# Translations of the GMod native loader fluid (the RTX Remix tab, the guide).
+# Edit msgstr only; see fluid/i18n/README.md. An empty msgstr shows the English.
+msgid ""
+msgstr ""
+"Project-Id-Version: GMod native loader fluid\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: addon/lua/nlfluid/menu.lua:16
+msgid "Switched off: you see the game's own effects."
+msgstr "オフです。ゲーム標準のエフェクトが表示されます。"
+
+#: addon/lua/nlfluid/menu.lua:17
+msgid "Vanilla (Source) draws the map now, with the game's own effects."
+msgstr "いまは標準（Source）がマップを描画しているため、ゲーム標準のエフェクトが表示されます。"
+
+#: addon/lua/nlfluid/menu.lua:18
+msgid "A part of the RTX package is missing, so you see the game's own effects. Install the package again."
+msgstr "RTX パッケージの一部が見つからないため、ゲーム標準のエフェクトが表示されます。パッケージを入れ直してください。"
+
+#: addon/lua/nlfluid/menu.lua:19
+msgid "This renderer cannot do it yet, so you see the game's own effects. Update the RTX package."
+msgstr "このレンダラーはまだ対応していないため、ゲーム標準のエフェクトが表示されます。RTX パッケージを更新してください。"
+
+#: addon/lua/nlfluid/menu.lua:20
+msgid "Nothing burns or smokes near you now."
+msgstr "いま近くで燃えているものや煙を出しているものはありません。"
+
+#: addon/lua/nlfluid/menu.lua:25
+#, c-format
+msgid "Simulated now: %d sources in %d volumes. Graphics card: %.1f ms a frame, %d MB."
+msgstr "シミュレーション中: 発生源 %d、ボリューム %d。グラフィックスカード: 1 フレーム %.1f ms、%d MB。"
+
+#: addon/lua/nlfluid/menu.lua:26
+msgid "Made coarser for a moment, to keep the frame rate."
+msgstr "フレームレートを保つため、一時的に粗くしています。"
+
+#: addon/lua/nlfluid/menu.lua:31
+msgid "Explosions, fire, smoke and steam burn, drift and throw light. Off: the game's own flat pictures."
+msgstr "爆発、炎、煙、蒸気が燃え、漂い、光を放ちます。オフにすると、ゲーム標準の平面的な画像になります。"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "By your graphics card"
+msgstr "グラフィックスカードに合わせる"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Low"
+msgstr "低"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Medium"
+msgstr "中"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "High"
+msgstr "高"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Ultra"
+msgstr "ウルトラ"
+
+#: addon/lua/nlfluid/menu.lua:35
+msgid "Quality"
+msgstr "クオリティ"
+
+#: addon/lua/nlfluid/menu.lua:55
+msgid "Explosions, fire, smoke and steam are simulated: they burn, rise, drift round things and people, and throw light and shadow. While RTX draws they take the place of the game's flat pictures."
+msgstr "爆発、炎、煙、蒸気をシミュレーションします。燃えて立ちのぼり、物や人のまわりを流れ、光と影を落とします。RTX で描画している間、ゲームの平面的な画像の代わりに表示されます。"
+
+#: addon/lua/nlfluid/menu.lua:56
+msgid "Simulated fire and smoke"
+msgstr "炎と煙のシミュレーション"
+
+#: addon/lua/nlfluid/menu.lua:57
+msgid "Off: the game's own effects, at once. What you set below is kept."
+msgstr "オフにすると、すぐにゲーム標準のエフェクトに戻ります。下の設定はそのまま残ります。"
+
+#: addon/lua/nlfluid/menu.lua:60
+msgid "Explosions"
+msgstr "爆発"
+
+#: addon/lua/nlfluid/menu.lua:61
+msgid "A fireball that burns out into smoke, dust from the ground, embers, and a wave that pushes the smoke near by. Grenades, barrels, rockets and most add-ons' bombs."
+msgstr "火球が燃え尽きて煙になり、地面から土ぼこりが上がり、火の粉が飛び、衝撃波が近くの煙を押しのけます。手榴弾、ドラム缶、ロケット、多くのアドオンの爆弾が対象です。"
+
+#: addon/lua/nlfluid/menu.lua:62
+msgid "Fire"
+msgstr "炎"
+
+#: addon/lua/nlfluid/menu.lua:63
+msgid "Burning things and people, and the fires of maps."
+msgstr "燃えている物や人、そしてマップの火。"
+
+#: addon/lua/nlfluid/menu.lua:64
+msgid "Smoke and steam"
+msgstr "煙と蒸気"
+
+#: addon/lua/nlfluid/menu.lua:65
+msgid "Chimneys, steam pipes, smoke grenades, and the trails of rockets and wrecks."
+msgstr "煙突、蒸気管、発煙弾、ロケットや残骸が引く煙。"
+
+#: addon/lua/nlfluid/menu.lua:69
+msgid "How fine flames and smoke are. The finer, the more time and memory of the graphics card they take: at most 64 MB at low, 128 at medium, 256 at high and ultra while something burns, nothing otherwise."
+msgstr "炎と煙の細かさです。細かいほどグラフィックスカードの処理時間とメモリを使います。何かが燃えている間は「低」で最大 64 MB、「中」で 128 MB、「高」と「ウルトラ」で 256 MB、それ以外は使いません。"
+
+#: addon/lua/nlfluid/menu.lua:70
+msgid "Amount of smoke (%)"
+msgstr "煙の量 (%)"
+
+#: addon/lua/nlfluid/menu.lua:71
+msgid "How long smoke stays (%)"
+msgstr "煙が残る時間 (%)"
+
+#: addon/lua/nlfluid/menu.lua:72
+msgid "Brightness of fire (%)"
+msgstr "炎の明るさ (%)"
+
+#: addon/lua/nlfluid/menu.lua:73
+msgid "Light of fire around it (%)"
+msgstr "炎が周囲を照らす強さ (%)"
+
+#: addon/lua/nlfluid/menu.lua:74
+msgid "Embers (%)"
+msgstr "火の粉 (%)"
+
+#: addon/lua/nlfluid/menu.lua:76
+msgid "Liquid blood"
+msgstr "液体の血"
+
+#: addon/lua/nlfluid/menu.lua:77
+msgid "Blood flies in threads and drops, splashes, runs down walls and drips. Off: single drops, as before."
+msgstr "血が糸やしずくになって飛び、はね、壁を伝い、したたります。オフにすると、これまでどおり一粒ずつのしずくになります。"
+
+#: addon/lua/nlfluid/menu.lua:79
+msgid "Amount, colours and patterns of blood"
+msgstr "血の量・色・模様"
+
+#: addon/lua/nlfluid/menu.lua:83
+msgid "Reset to Defaults"
+msgstr "初期設定に戻す"
+
+#: addon/lua/nlfluid/menu.lua:108
+msgid "Fire, smoke and blood"
+msgstr "炎・煙・血"

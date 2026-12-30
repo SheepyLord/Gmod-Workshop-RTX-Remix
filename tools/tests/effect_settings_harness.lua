@@ -4,10 +4,11 @@
 --   setting <part> <name> <default> <least> <most>      control <page> <kind> <setting> <text> <least> <most>
 --   reset <page> <button>                               kept <page> <setting> <value>  (what the button did not put back)
 --   renderer <option> <value>                           what a page writes to the renderer while every setting is at its default
--- A text says which catalog it is from: water, glass, companion, characters (its key).
+-- A text says which catalog it is from: water, glass, fluid, companion, characters (its key).
 local repo = assert(arg[1], "usage: effect_settings_harness.lua <repository root>")
 local WATER = repo .. "/packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/"
 local GLASS = repo .. "/glass/addon/lua/nlglass/"
+local FLUID = repo .. "/fluid/addon/lua/nlfluid/"
 local COMPANION = repo .. "/companion/nativeloader/lua/"
 local HOTLOADER = repo .. "/packages/model-hotloader/mmd_hotloader/lua/mmdhl/"
 
@@ -19,7 +20,7 @@ do
     mt.__call = function() return STUB end
     mt.__concat = function(a, b) return tostring(a) .. tostring(b) end
 end
-local ABSENT = {RENDERER = true, RTXWaterNative = true, RTXWater = true, RTXWater_Data = true, NLGlass = true, NLGlassDebris = true, NLSounds = true, NATIVELOADER_RENDERER = true, NATIVELOADER_I18N = true, NATIVELOADER_VERIFIED_MULTIPLAYER = true,
+local ABSENT = {RENDERER = true, RTXWaterNative = true, RTXWater = true, RTXWater_Data = true, NLGlass = true, NLGlassDebris = true, RTXFluid = true, RTXFluidNative = true, NLSounds = true, NATIVELOADER_RENDERER = true, NATIVELOADER_I18N = true, NATIVELOADER_VERIFIED_MULTIPLAYER = true,
     NativeLoaderRTXStart = true, RemixConfig = true, mmdhl = true, RTXFixesLoadNative = true, RTXFixesXNativeReady = true, GetGlobalBool = true}
 setmetatable(_G, {__index = function(_, name)
     if ABSENT[name] then return nil end
@@ -89,7 +90,7 @@ local function control(kind, text, name)
     if c.text == nil then c.text = LAST_HELP end
     if name and values[name] == nil and not commands[name] then error(tostring(PAGE) .. " has a control for a setting that does not exist: " .. name) end
     controls[#controls + 1] = c
-    return setmetatable(c, {__index = function(_, key) if key == "Think" or key == "DoClick" or key == "text" or key == "name" or type(key) ~= "string" or not key:find("^[A-Z]") or key:find("^MMDHL") or key:find("^On") or key:find("^NLGlass") or key:find("^RTXWater") or key:find("^NativeLoader") then return nil end return function(self, v) if key == "SetConVar" then self.name = v elseif key == "SetText" or key == "SetName" then self.text = v elseif key:find("^Is") then return false elseif key == "GetChildren" then return {} elseif key == "GetTall" or key == "GetWide" then return 20 elseif key == "GetChecked" then return false end return self end end})
+    return setmetatable(c, {__index = function(_, key) if key == "Think" or key == "DoClick" or key == "text" or key == "name" or type(key) ~= "string" or not key:find("^[A-Z]") or key:find("^MMDHL") or key:find("^On") or key:find("^NLGlass") or key:find("^RTXFluid") or key:find("^RTXWater") or key:find("^NativeLoader") then return nil end return function(self, v) if key == "SetConVar" then self.name = v elseif key == "SetText" or key == "SetName" then self.text = v elseif key:find("^Is") then return false elseif key == "GetChildren" then return {} elseif key == "GetTall" or key == "GetWide" then return 20 elseif key == "GetChecked" then return false end return self end end})
 end
 local function form()
     local f = {}
@@ -188,6 +189,13 @@ end
 dofile(GLASS .. "shine.lua")
 page("Glass settings", {["glass:Reset to Defaults"] = true}, {"glass"}, function() dofile(GLASS .. "menu.lua") NLGlass.BuildSettings(form()) end)
 
+---------------------------------------------------------------- fire and smoke
+POPULATE = {}
+PART = "fluid"
+RTXFluid = {I18n = {L = function(t) return "fluid:" .. t end}, Status = function() return "off" end}
+dofile(FLUID .. "options.lua") dofile(FLUID .. "menu.lua")
+page("Fire, smoke and blood", {["fluid:Reset to Defaults"] = true}, {"fluid"}, function() RTXFluid.BuildSettings(form()) end)
+
 ---------------------------------------------------------------- the characters
 -- A table of settings as it stands in a file: <name>={ ... } up to the line with its closing brace.
 local function literal(path, name) return assert((loadstring or load)("return {" .. assert(read(path):match("\n" .. name:gsub("%.", "%%.") .. "=(%b{})"), name .. " in " .. path):sub(2)))() end
@@ -241,7 +249,7 @@ PART = "effects"
 mmdhl.Open = function() end
 dofile(COMPANION .. "autorun/client/nativeloader_effects.lua")
 -- (Its button is for the settings of all these pages and for all that they show; the fingers' page has only its settings.)
-local all = {} for _, name in ipairs({"RTX Water", "Glass settings", "Active ragdoll", "Life and Feelings", "Joints", "Bullet holes"}) do for n in pairs(SHOWN[name]) do all[n] = true end end
-page("New effects", {["companion:Everything back to how it came"] = true}, {"effects", "water", "glass", "active", "life", "joints", "fingers", "holes", "sounds"}, function() for _, fn in ipairs(POPULATE) do fn() end BUILD(form()) end, all)
+local all = {} for _, name in ipairs({"RTX Water", "Glass settings", "Fire, smoke and blood", "Active ragdoll", "Life and Feelings", "Joints", "Bullet holes"}) do for n in pairs(SHOWN[name]) do all[n] = true end end
+page("New effects", {["companion:Everything back to how it came"] = true}, {"effects", "water", "glass", "fluid", "active", "life", "joints", "fingers", "holes", "sounds"}, function() for _, fn in ipairs(POPULATE) do fn() end BUILD(form()) end, all)
 for _, options in ipairs(RENDERER) do for option, value in pairs(options()) do print(table.concat({"renderer", option, value}, "\t")) end end
 print("done")

@@ -1,5 +1,146 @@
 # Research notes
 
+## What a switch reads from a packed map, 30 December 2026
+
+For [ADR 0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md). Offsets in `filesystem_stdio.dll` of the
+public build 27128702 unless another module or build is named. "All three" means that build, the dev build 27327625 and the
+x86-64 build. The map is gm_frutiger_aero, revision of 19 December (750 models, 3,204 static props).
+
+- **A packed file is unpacked whole for every read.** `CZipPackFile`'s function 7 (0x21080, dev 0x20d70, x86-64 0x20ee0)
+  reads from the archive inside a map. For a file of ZIP method 14 (LZMA) it reads all packed bytes, unpacks all of them into
+  a new block and copies the piece that was asked for. So a texture that is read in two steps, head and rest, is unpacked
+  twice. Only the reading holds the archive's lock (0x20ea0), so several threads can unpack at once.
+- **An archive's list:** 32 bytes for each file: start, size, packed size, hash of the name, preload number (0x10), method
+  (0x14), name (0x18). The list's address is at 0xa0 of the archive (x86-64 0xa8), the number of files 16 bytes behind it, and
+  the place where the files begin at 0x28 (0x20). Function 8 tells a file's name.
+- **How fast** (run, the game's own library in a program of its own, 32 logical processors): the 1,500 vertex and mesh files
+  of the map, 648 MB, take 6.4 s on one thread (102 MB/s), 2.8 on two, 1.4 on four, 0.75 on eight and 0.52 on twelve, each time
+  with the same bytes. The same on all three. The library starts outside the game with `tier0.dll` and `vstdlib.dll`: `Connect`,
+  `Init`, then `AddSearchPath` with the map's file.
+- **What one switch reads** (the game, `fs_monitor_read_from_pack 1`):
+
+  | Files | Reads | Unpacked for them |
+  |---|---:|---:|
+  | materials, 606 | 1,055 to 1,133 | 0.2 MB |
+  | normal maps, 23, to Source only | 46 | 280 MB |
+  | vertices (`.vvd`), 750 | 754 | 484 MB |
+  | meshes (`.dx90.vtx`), 750 | 750 | 173 MB |
+  | models (`.mdl`), 750 | 1,500 | 7 MB |
+  | light of props (`sp_hdr_*.vhv`), 3,204 | 3,204 | 119 MB |
+
+- **The order:** first every material and the textures it lacks. Then the models as the model cache's dictionary has them:
+  by name, lower case, with `/` for every slash (datacache.dll+0xc190, 0x12900), the vertices before the mesh, each in one
+  read on the main thread. Then the light, from the prop with the highest number down, on the file system's own thread. It
+  goes on for some two seconds after the reload.
+- **Which mesh files:** `.dx90.vtx` from DirectX level 90 on, `.dx80.vtx` from 80, else `.sw.vtx` (datacache.dll+0xdcf0). The
+  loader's recipe makes the second name the first, so both renderers read the same files.
+- **The model cache keeps little.** All its data may hold 64 MB (`datacachesize`). The vertices of this map's models are
+  474 MB, so most of them are gone before a switch asks, also without the flag "vertex format changed".
+- **Which maps are packed.** gm_construct and gm_csgoagency hold no packed file. A map that went through
+  `bspzip -repack -compress` holds nothing else.
+
+## The light of static props in a switch, 30 December 2026
+
+For [ADR 0741](decisions/0741-a-switch-computes-no-light-of-props-in-advance.md). Offsets in `engine.dll` of the public build
+27128702, then the dev build 27327625 and the x86-64 build. Times from gm_frutiger_aero, 3,204 static props.
+
+- **One pass through all props takes 1.1 s** with `r_radiosity 4`, about 0.3 ms for each: up to 162 rays for the light around it
+  (0x1e04c0). With 0 it takes 0.03 s. On the main thread.
+- **What starts a pass:**
+  - `R_StudioInitLightingCache` (0x1e4ee0, 0x1e55c0, 0x1de0d0), which a reload of all materials calls after it has built the
+    world's geometry again. It empties the light cache, stores the values of `r_worldlights`, `r_radiosity`, `r_avglight`,
+    `mat_fullbright` and `r_lightcache_numambientsamples`, and goes through the list of props.
+  - the check at the start of each screen update (0x1e4be0, called at 0x101dc5), when one of these five differs from the
+    stored value. The guard's own place in a frame, `BeginFrame`, comes after it.
+  - function 16 of `VEngineModel016`, `RestoreAllStaticPropColorData` (0x104740, 0x1044c0, 0xfd320), as its first call
+    (0x1e2270, 0x1e2930, 0x1db770). The reload calls it right after the first.
+  - the first picture after a reload: "Redownloading all lightmaps" (0xeca50) ends with function 6 of the static props' manager
+    (0x2253d0), which asks for the light of every prop (function 14 of `VEngineModel016`, 0x104570, with
+    `r_decalstaticprops 1`). It computes only what is not there.
+- **The list** starts at 0xd96630 (0xd89e90, 0xd9fe10). A prop has its flags at 0x1e8 (4: static light computed), the next prop
+  at 0x218 and the purpose it was last asked for at 0x220. Three functions read the list: the two passes, and the one that
+  adds a prop when a map starts (0x1e15d0), in front. The end of a map empties it (0x1e02a0).
+- **The engine computes on demand.** `LightcacheGetStatic` (0x1e3a70, 0x1e4120, 0x1dcc70) computes the static light when flag 4 is
+  missing, the purpose differs from the last one and has bit 1. Drawing asks with 7, or with 6 for a prop with light from the
+  map's compiler (`sp_*.vhv`) where the device adds dynamic light to it, so that one never needs the static light.
+- **Setting a console variable from native code,** the same on public and dev, tried in a program of its own with the game's
+  `vstdlib.dll`:
+
+  | | `VEngineCvar004` | `VEngineCvar007` (x86-64) |
+  |---|---|---|
+  | `ICvar::FindVar` | function 12 | function 16 |
+  | `IConVar` in a `ConVar` | at 0x30, 5 functions | at 0x30, 8 functions |
+  | `IConVar::SetValue(int)` | function 0 | function 1, after one for a colour |
+  | `IConVar::GetName` | function 3 | function 4 |
+
+  In both a `ConVar` has its name at 0x18, its flags at 0x28 (0x4000: cheats only; the two above have none), the first variable of that name at 0x38, its
+  default at 0x40 and its value as text at 0x48. The numbers behind the text are encoded on x86-64.
+
+## The radiance cache and the light that bounces into the shade, 30 December 2026
+
+Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5090. [ADR 0730](decisions/0730-the-radiance-cache-learns-the-light-itself.md).
+
+- **The yardstick is the same view without a cache**, `rtx.integrateIndirectMode` 0, set in the running game with `RTXDebug.Remix.SetConfig`. Two such
+  pictures differ by 0.2 steps of 255. The first switch to it stops the picture for half a minute while the driver compiles that mode's pipelines.
+- **What breaks the cache:** NRC's quotient. With `learnIrradiance` its answer is multiplied by albedo plus base reflectivity (`NrcUpdateOnHit` in the
+  library's `Nrc.hlsli`), so what it learns is the light divided by them; the training itself is closed. Remix hands it both times the opacity (`calcBaseReflectivity` and `albedoToAdjustedAlbedo` in `utility/brdf.slangh`). `updateNrcOnHit` registers a see-through texel as a
+  vertex before the path may leave through `opaqueLobeTypeOpacityTransmission`, so the light from behind it is divided by next to nothing. Texels
+  count from `rtx.resolveTransparencyThreshold` (0.004) on.
+- **Evidence, the doorway of gm_construct with one imported character:** as shipped 7.6; with alpha-blended draws left out of the scene 0.9; with
+  `learnIrradiance` off 0.4. The empty lawn 0.4, a white plate 0.7, the G-Man 1.0 as shipped. Clamping the training light at 10 or 100: 7.7 and 7.5. At ten
+  other places the same character, two metres from the camera instead of 60 units, did no harm as shipped (scenery 0.6 off with either setting).
+- **Where it is worst:** gm_flatgrass in the sun, the character 60 units from the camera: 21 steps off as shipped, before and after a tour, her face dark
+  blue; 0.3 and 0.4 without the division.
+- **It is not** the average brightness (`adapted_yf` in the log is 0.2 to 0.5 in these scenes), not lamps or geometry (the picture without a cache has the
+  same of both), not the build of 28 December against today's, and not the start of the cache alone.
+- **Traps of such a test.** A character is drawn only while the player stands where the server sends it: a camera of `CalcView` alone shows an empty lawn.
+  Figures move between pictures, so blocks whose outlines differ have to be left out. A revolving billboard on gm_csgoagency changes its poster.
+- **An old picture's sun can be found from its shadows:** trace from the camera to points that are lit and points in the shade, and from there towards
+  every direction. 35 points and a second view left one: 48 degrees high at bearing 170.
+- **Where the division does not matter:** ten places on gm_construct and nine on gm_csgoagency without a character 0.86 and 2.63 with it, 0.85 and 2.59
+  without; four rooms 3.63 and 3.68. Rooms are a little brighter with the cache than without it in either case.
+- `learnIrradiance` is compiled into the ray tracing shaders (ADR 0527): the first switch in a session costs 7 s of compiling in the background, during
+  which the general shaders run. Timings need both sets made ready first.
+
+### A live change of the cache's quality preset loses the graphics device (not repaired)
+
+- **Players can reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
+  the renderer then changes the cache's preset (`applyIndirectPreset` in `rtx_options.cpp`). With `nativeloader_remix_reapply 1`, which is off by default, a saved
+  choice is set again 4 s after each map start. The package uploaded on 30 December at 05:43 UTC (renderer 8b72b905) has both.
+- **11 of 12 live changes lost the device** and ended the game, in eleven starts on `gm_construct`:
+
+  | Renderer | Changed | Settings | Lost | Of these on a quiet machine |
+  |---|---|---|---|---|
+  | 8b72b905 (runtime 0254) | the cache's preset | as shipped | 2 of 2 | 1 |
+  | 8b72b905 | the cache's preset | `learnIrradiance` off (ADR 0730) | 2 of 2 | 1 |
+  | dda7d1c5 (runtime 0260) | the cache's preset | as shipped | 2 of 2 | 2 |
+  | dda7d1c5 | the cache's preset | `rtx.bakeShaderOptions` off, nothing baked into the shaders | 3 of 3 | 0 |
+  | dda7d1c5 | the graphics preset | as shipped | 2 of 3 | 1 |
+
+  So it is older than ADR 0730. By the rule for crashes only the quiet ones count. Beside the others, programs were busy or could not be measured.
+- **A shader touches memory that is not there.** At each loss Windows' System log has 102 errors of `nvlddmkm` (id 13): `MMU Fault` in 34 shader units, with the same
+  two register values (0x1c813b60, 0x1104) every time, on both renderers and without baked options too.
+  To read them after a lost device: `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm'}`, the text is in `Properties`.
+- **It happens at once.** The driver's first error (id 153) comes 33 to 39 ms after `Selected High preset mode`, the 102 half a second later. What the renderer logs
+  is the aftermath: a network ready after 0.6 to 0.8 s instead of 3 ms, then `EndFrame call failed. Reason: Unexpected condition occured during processing` and `VK_ERROR_DEVICE_LOST`, 0.9 to 1 s
+  after the change and once 7.5 s. `last_gpu_crash.json` says queue submission, with 2.1 to 2.8 of 32.9 GB of video memory in use.
+- **A new network alone does not do it:** 390 others in the 26 runs of that day went well, ready after 3 ms (median; `resetHistory`, `maxExpectedAverageRadianceValue` and
+  `learnIrradiance` make one too).
+- **The number of training rounds is enough:** `targetNumTrainingIterations` alone from 4 to 3 lost the device at its first change, 33 ms after it and with
+  the same errors. `smallestResolvableFeatureSizeMeters` alone, eight changes and eight new networks before that, did nothing. `trainingMaxPathBounces` alone was not
+  tried. The machine was busy, so by the rule this run is a pointer and no proof.
+- **With the cache off during the change nothing is lost:** eight changes in a row (`rtx.integrateIndirectMode` 0, the preset, 2 again), each with a new
+  network, went well. The next one, made directly, lost the device in the same start. The machine was quiet.
+- **The cause, as the code reads:** the training rounds set the training resolution, and that sets the size of the training buffers.
+  `NrcContext::tryReallocateBuffer` lets go of the old buffer at once. A frame keeps only those buffers alive that it takes through `getBufferSlice`, and
+  `TrainingRadiance` and `TrainingRadianceParams` are used by the library's commands alone. So frames still under way use memory that is gone. The context's destructor
+  waits for the card, for this reason in its own comment, so a new context (another resolution, the cache off and on) is safe. The library keeps its own old networks
+  long enough (`fork_nrc::Networks`). This code is NVIDIA's.
+- **To repair:** let every frame keep all of the context's buffers alive (`trackResource` in `NrcContext::queryAndTrain`), or wait for the card before a buffer is
+  replaced. No renderer with such a repair was built. Without a new renderer the tab could switch the cache off around the change.
+- Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
+  shipped, 0.7 and 0.6 without the division.
+
 ## Where the time of checks and package builds went, 30 December 2026
 
 Measured on the main development machine (32 threads) beside other work, so times are upper bounds. ADRs 0720 to 0723.
@@ -164,7 +305,8 @@ records [0633](decisions/0633-lua-material-values-survive-a-switch.md) to
   render targets, restore the others, remove the unused. Loading a texture under a new name is entry 7 and uses none of
   them. `IMaterialSystem::ReloadTextures` (slot 68, 72 on x86-64) names the manager in its 35 bytes. The same on all
   three.
-- **The same flag** has datacache.dll drop every model's vertex and mesh files (+0x12900), so they are read again, and
+- **The same flag** has datacache.dll drop every model's vertex and mesh files (+0x12900), so they are read again
+  ([how, and how long it takes](#what-a-switch-reads-from-a-packed-map-30-december-2026)), and
   engine.dll (+0x113a20) remove the decals of every model (slot 11 of `CModelRender`, 0x103e20). Marks on the map stay.
 - **Copies of the game find each other by a marked window** (read; the same on all three, on x86-64 at other addresses).
   shaderapidx9.dll makes a hidden child window of its own, class `shaderdx8`, and gives it the user data 0xfeeddead
@@ -17964,6 +18106,35 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
   `DrawFix` in `remixlua/cl/cl_rtx_misc.lua` only requested the saved assignment
   on the Source path.
 
+## Light through glass (2026-12-30, Claude; ADRs [0680](decisions/0680-light-through-glass-is-followed-from-the-lamps.md), [0681](decisions/0681-optical-things-are-made-with-one-tool.md))
+
+- **A client's `Entity:SetMaterial` and `SetSubMaterial` do nothing to an entity of the server** (public build, single player): `GetMaterial` goes on
+  naming the server's material, for `!` names and for files alike. `RenderOverride` with `render.MaterialOverride` works, about one call a frame for each
+  prop in sight.
+- **Few threads with long loops are slow on a GPU, however little they compute.** Writing each cell's image texel by texel in the thread that had traced it
+  took 4 ms for one glass cone. The same images as work items, a group of 64 threads for each page of 8 x 8 texels, took 0.08 ms for 32,000
+  pages. Atomics were not the limit: without any the loops still took 3 ms.
+- **The GPU profiler books a pass's rest on the next one.** Work that is still running at the end of a scope is waited for by the next pass's
+  barrier: 0.9 ms of the caustics stood under "Gbuffer Raytracing". Compare the whole frame (`InjectRTX`) with the feature on and off.
+- **The renderer's picture without tone curve** (`rtx.tonemappingMode` 0, `rtx.tonemap.tonemappingEnabled` False) is light to the power 1/2.2, not sRGB. Numbers
+  from dark places are wrong by up to 50 % when read as sRGB.
+- **A distant light's light on a face across it** is its radiance times pi; the runtime keeps radiance times the squared sine of the half angle.
+- **Against 0.2 to 1.5 billion random photons** (a program of its own, same meshes): a cube within 0.5 %, a lens 1 to 4 %, a ball's spot within
+  6 % over a range of 24 to 1, a prism's patch 0.88 of the reference where direct sunlight on that wall is 0.87 to 0.89, so the light agrees and the
+  rest is the wall's material.
+- **Cells that are cut need borders of the second order.** From its middle and its derivatives a cell knows its border to the first order only; beside a cell
+  that was cut into sixteen the difference is a dark crack of up to half the light. An eighth of the derivative's change from cell to cell closes it.
+- **The bright rims of broken panes are found by the size of triangles** (`glass_glint.slangh`): lower than 1 to 2 cm, with corner normals that lean. The neck
+  of a bottle, a hand or an arm of glass consists of such triangles, and in direct sun it was white as chalk; `rtx.gmod.glassEdgeGlints` 0 showed it as clear
+  glass. Glass that mirrors more than 5 % head on (index 1.6 and up) counts there as the dull facet of a crack. Optical bodies are exempt from both.
+- **Light goes straight through a thin wall in this renderer**, whatever the roughness: that dulls only what the wall mirrors. A rough wall has to bend it:
+  in through one facet, out through another. Both slopes together are like one 1.6 times as large; in the plane of the wall it shifts the ray by that times
+  sqrt(n^2 - 1 + cos^2) - cos, within 3 % of two refractions for the median angle, also from 60 degrees to the side.
+- **Two builds of the renderer can differ by 0.8 ms a frame without any pass being longer.** On NVIDIA a few instructions more in a shader, even in code that
+  does not run, decided whether the frame at a shore took 10.2 or 11.0 ms. The pass timer hides it, for its queries end the state. One barrier behind the G-buffer
+  passes ended it ([ADR 0682](decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)). So compare builds with the timer off, and suspect the
+  order of the passes before the code that changed.
+
 ## Foam on the water (2026-12-30, Claude; [ADR 0710](decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md), [ADR 0711](decisions/0711-the-renderer-makes-foam-where-water-breaks.md))
 
 **How long foam lasts.** The area of a whitecap wears off by its share, with 1.4 to 4.8 s as the time constant by area and 0.2 to
@@ -18001,6 +18172,121 @@ a body and 5 ms a map in the mean. What helped, found by reading the list:
 - Size alone made a sea of a basin of 4,500 m2. Now something has to have grown there, or the name says so.
 - A pool for competitions has 3.4 million square units (52.5 units are a metre). gm_construct's lake has 21.9 million.
 - The 3D skybox has water faces of its own. What a trace from the map's `sky_camera` reaches is part of it.
+
+## Some builds of the renderer lose 0.8 ms at one place, and how to compare builds in the game (2026-12-30, Claude)
+
+gm_construct, the shore of the lake with surf (`rtx_water_waves swell`), 3840x2160, RTX 5090, the package's settings, nothing burning. Median of 5 s, 40 to 62 s after a
+fresh start:
+
+| Renderer | ms |
+|---|---|
+| light through glass, its first build; one of the fire builds | 10.11 to 10.29 (two starts each) |
+| the first fire build and two more of them; the third build of the glass | 10.90 to 11.11 (one or two starts each) |
+| one of the slow ones with a full barrier after the G-buffer passes | 10.22 to 10.28; without it in the same session 10.97 |
+
+- Each build is always the same. The changes between them were in code that did not run there. No pass is longer, the card is 98 % busy in both states, and
+  Reflex off changes nothing.
+- The Enhanced sky's clouds are recorded right behind the PSR pass, on purpose beside the path tracing (`rtx.overlapPasses`, ADR 0527). A wait after the G-buffer
+  passes or around the cloud pass ends it. One after the cloud pass, before the PSR pass, around the primary rays or around Ray Reconstruction does not.
+- Only a barrier of all stages and all accesses helps. Shader stages alone, all stages with shader accesses, shaders with transfers: no effect. What the driver
+  does there is not known. The runtime has that barrier since patch 0260; bit 8 of `rtx.overlapPasses` leaves it out.
+
+Traps on the way, each of which led to a wrong conclusion that day:
+
+- **The pass timer hides it** (`rtx.profiler.gpu.window`): with it the slow builds take 10.3 ms, because its marks keep the passes apart. Compare frame times with it off.
+- **The tailored shaders have to be ready** (`Compiled the current options into ...` in the renderer's log): 30 to 75 s after a change, less from the driver's cache. Until then every
+  pass runs its general shader, 0.6 to 1.2 ms slower.
+- **The game's clock runs.** Eight minutes after the start it is night, and other cloud passes run. Compare only the same age of a session.
+- **A build beside the game**, also at idle priority, or copying a large folder: 1 to 3 ms, and the card falls to 71 % busy.
+- **A switch that is turned every few seconds** does not show what a feature costs whose shaders stay in use for 30 s after it.
+- RTXDebug does not set an option to an empty text; the old value stays.
+- **Wrong motion vectors do not show in soft matter.** Smoke and flames looked the same with Ray Reconstruction whether their vectors pointed to where they came from
+  or the opposite way. Debug view 306 shows them with their sign: `rtx.debugView.debugViewIdx = 306`, `minValue = -16`, `maxValue = 16`. Grey is no motion, and what rises
+  has to be green, for its last place is further down.
+- **The first picture of a session** (`gmod_screenshot`) showed a frame from a minute before, twice, with the hints of the start still in it. Take two.
+
+## The seven branches of 30 December together (2026-12-30, Claude)
+
+3D audio, surface materials with the second network, foam, light through glass, fire and smoke, in one test copy, against `main` of that morning. gm_construct, the shore of the
+lake, seven props and a citizen; RTX 5090, package defaults, no frame generation, the shaders compiled for the options, nothing else on the card. Frame times: mean / median /
+99th percentile in ms, 40 to 90 s after the start. Memory in MiB: what the process has on the card, and its private memory.
+
+| | `main` | everything |
+|---|---|---|
+| 1920x1080, nothing burns | 5.06 / 4.75 / 7.9 | 4.57 / 4.53 / 6.1 |
+| 1920x1080, three fires | 5.07 / 4.81 / 10.6 | 4.86 / 4.84 / 6.6 |
+| 3840x2160, nothing burns | 9.57 / 9.57 / 11.6 | 10.21 / 10.17 / 12.3 |
+| 3840x2160, three fires | 10.50 / 10.47 / 12.6 | 10.99 / 10.94 / 13.1 |
+| Video memory, 1920x1080, without and with fires | 2,021, 2,069 | 2,029, 2,167 |
+| Video memory, 3840x2160 | 3,800, 3,601 | 3,848, 3,801 |
+| Private memory, 1920x1080 | 4,579, 4,979 | 4,911, 5,247 |
+| Private memory, 3840x2160 | 6,370, 6,358 | 6,610, 6,504 |
+
+- **1920x1080 is faster than before, 3840x2160 slower by 0.5 to 0.6 ms.** Of that, foam on the shore and the surfaces take about 0.2 ms each; light through glass and sound took
+  nothing measurable without glass near a lamp. The barrier behind the G-buffer passes ([ADR 0682](decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)) gives some back.
+- **No leak.** The private memory grew to 6.4 GB over fires, five glass bodies, a burning citizen, two explosions and a renderer switch, fell to 6.2 when they were gone and
+  stayed there. Three switches of the surface materials changed nothing, and two more renderer switches brought it to 5.8 GB.
+- **Vanilla (Source) and back with a fire burning:** 2,167 MiB on the card before, 1,878 in Source, 2,028 after.
+- The x86-64 branch (261203), the dev branch (261211), and a server whose host has the package of `main` with a guest who has everything: no script error; 101 surfaces ready
+  1.0 s after the map begins to load; seven and ten fires in 0.8 to 1.2 ms.
+- Not measured: a card with 8 GB, AMD, Intel, VR.
+
+## What the client knows of fire, smoke and explosions, 30 December 2026 UTC
+
+For [`fluid/`](../fluid/README.md). Read statically from `client.dll`, `engine.dll` and `server.dll` of the public build 27128702 and
+the `client.dll` and `engine.dll` of the dev and x86-64 copies of that week; no game was started. Addresses are the public build's, relative to
+the DLL. All three builds are alike in everything below but some of the places in the objects, which is why those are read from the tables.
+
+- **Classes of the network.** `client.dll` has 253 `ClientClass` objects as constant data of 48 bytes: create, create event, name, receive table, next,
+  id. `next` is filled when the DLL loads. A receive table has 40 bytes, one of its properties 96: name 0, type 8, flags 12, proxy 48, table 64, offset 72.
+  276 tables, filled by code at load, so a file on disk shows them only through that code.
+- **Types.** 0 number, 1 fraction, 2 vector, 4 text, 5 list, 6 table, 7 GMod's own table. 3 is no `VectorXY` here but a time: its maker (0x23c040) is
+  called for `m_flNextAttack` and its like, and its proxy copies eight bytes. `gpGlobals->curtime` is a `double` in these builds.
+- **A number's size** stands nowhere in the table. `RecvPropInt` (0x23bf10) chooses one of three copy functions by it (0x23c090 four bytes, 0x23c0a0 two, 0x23c0b0 one).
+  Their code, that of the colour (0x2cd800) and that of the entity handle (0x2cd830) are byte for byte the same in the three builds. A handle comes
+  as 13 bits of index and 10 of serial and is kept with 14 bits of index.
+- **`CTEExplosion`** sends `m_vecOrigin[0..2]`, `m_fScale`, `m_nFlags`, `m_nRadius` and `m_nMagnitude`, and nothing else: GMod has dropped the SDK's normal,
+  material and model. Its event function (0x39d060) answers the address of the second table of functions of one static object. That table
+  (`IClientNetworkable`) has 13 functions, in Source SDK 2013's order, in every class looked at.
+- **What the engine does with it** (`engine.dll` 0xa0cc0, found once in each build): it calls the class's event function, then `PreDataUpdate(0)` and `GetDataTableBasePtr()` of
+  what that gives, decodes into the latter by the class's receive table, and calls `PostDataUpdate(0)`. Nothing else is called on the object, and it is not kept.
+- **In `PostDataUpdate`** (0x39c9c0) an explosion in water becomes the water's effect, and bit 0x40 of its flags leaves the fireball out, as in the SDK.
+- **Fires.** An `env_fire` hands its size (`firesize`, 64) to `_firesmoke` as both `m_flStartScale` and `m_flScale` (`server.dll` 0x3571b6), in units. Its own box is
+  half as wide as it is high (0x357210). The client picks `env_fire_tiny`, `_small`, `_medium` or `_large` by the size divided by 36, with `_smoke` when
+  bit 2 of `m_nFlags` is set (`client.dll` 0x1d3fc0). A burning thing has `CEntityFlame` with one variable, `m_hEntAttached`, and shows `burning_character`.
+- **Names of particle systems.** `CParticleSystem` sends `m_iEffectIndex`, a place in the string table `ParticleEffectNames`. The client asks the engine's
+  `VEngineClientStringTable001` for tables with its fourth function; a table's fourth function counts its texts and its tenth gives one.
+- **Entities.** `VClientEntityList003` is in all three. Its first function answers nothing for an index above 8191.
+- **Pictures.** The four particle files of fire, smoke and steam (`fire_01`, `burning_fx`, `train_steam`, `rocket_fx`) and the client's own effects draw 31
+  textures with 50 frames ([`tools/fluid_sprites.py`](../tools/fluid_sprites.py.md)). 23 of their hashes, worked out from the files, stand in the classic layer's `rtx.particleTextures`, which was read in the running game, and one more in another of its lists.
+
+**A texture's file can make the game begin with a smaller size.** Read in the running game on 30 December (texture detail High, `mat_picmip` 0) and compared with every
+size in the files: `particle/fire_burning_character/fire_burning_character` (2048 x 2048 in the file) is uploaded from its second size, hash `0x9EB2F7B527E7A646`; so are
+`particle/vistasmokev1/vistasmokev1` (1024 x 1024, `0xE4E8D8FF8C880BE5`) and `particle/smoke2/smoke2` (2048 x 1024, `0xE37C1917DBD03844`). `particle/smoke1/smoke1` and
+`particle/fire_particle_2/fire_particle_2` come whole. The classic layer's `rtx.particleTextures`, collected in running games, has both hashes of the second. A list of
+textures by hash needs the first sizes of each, not only the largest.
+
+## What `util.DecalEx` does with its direction (2026-12-30, Claude; liquid blood)
+
+Read from the client and the engine of the public build 261203, of dev 261211 and of x86-64 261203, all three alike.
+
+- **On the map and on brush entities the argument called `normal` is not the surface's normal but the direction of the decal's
+  width.** The client hands it to the engine (`CEngineClient::GMOD_PlaceDecalMaterial`), which keeps it as the decal's S axis and
+  sets the flag for one (0x80; public `engine.dll` + 0x13C170). The two sides of the decal are then worked out from the surface that it
+  lies on (+ 0xCF090, `R_DecalComputeBasis` in Valve's public code): T = S x N, S = N x T. So a direction along the surface
+  turns the decal, and the picture stays the right way round: seen from in front of the surface its u goes along that
+  direction, its v to the right of it.
+- With the surface's own normal, which everybody passes, the product is zero, and the engine takes its default: on a floor the
+  width goes along the map's x, on a wall (a normal less than 45 degrees from level) the height goes straight down.
+- **`w` and `h` divide the picture's scale along those two sides** (+ 0xCF9B0, the fields 0x74 and 0x78 of the decal's record); 0 or less leaves
+  the material's own. A mark that is long in the direction of a flight is that direction, a large `w` and a small `h`.
+- **On a model it is another thing:** entities that are no brushes, and the map's static props, get the decal along the
+  direction as the surface's normal. For a static prop the client first traces from 1 unit before the place against that direction to
+  10 behind it; with a direction along the surface that trace misses the prop. `TraceResult.HitTexture` is `**studio**` there.
+- **Blood Overhaul's patterns at the size of one drop's mark.** They are the spatter of whole wounds, 24 to 61 units wide. At 1.4
+  units, the mean of the marks that the sprites left, most of them are a few dots with next to no coverage. That is a likely reason why small
+  marks on a white floor could not be seen in the PoC (R21-A, above); the four with a core (`bo_blood8`, `dark_core_halo`, `heavy_splash`,
+  `impact_dense`) are for 42 to 55 % of their width blood. Not checked in the game.
 
 ## PR 72 native checks, 30 December 2026 UTC
 

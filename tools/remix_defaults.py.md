@@ -64,7 +64,11 @@ that install has at start-up (apart from the pinned options below).
     [ADR 0393](../docs/decisions/0393-the-players-copies-are-the-players-at-any-distance.md));
   - path bounces (`PATH_BOUNCES`): `rtx.pathMinBounces = 1`, `rtx.pathMaxBounces = 12`
     ([ADR 0051](../docs/decisions/0051-path-bounce-defaults.md));
-  - Source eyes (`EYES`): `rtx.eye.enable = True` (ADR 0220).
+  - Source eyes (`EYES`): `rtx.eye.enable = True` (ADR 0220);
+  - the radiance cache (`RADIANCE_CACHE`): `rtx.neuralRadianceCache.learnIrradiance = False`. It learns the light itself, not
+    the light divided by what a surface reflects: at see-through texels, such as the tips of a character's hair, that quotient
+    has no limit, and the shade around lost its warm light
+    ([ADR 0730](../docs/decisions/0730-the-radiance-cache-learns-the-light-itself.md)).
 - **Sprites are no decals** (`SPRITES`, ADR 0571): ten pictures that the
   game draws only in the air (the smoke of explosions, muzzles and hits, spray, blood mist, spit, rain) leave every decal list and
   stand in `rtx.particleTextures`, whatever the files say. Remix paints a decal on whatever lies behind it, however far away.

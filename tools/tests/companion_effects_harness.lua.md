@@ -1,7 +1,7 @@
 # companion_effects_harness.lua
 
 LuaJIT harness for the RTX Remix tab's page **New effects**: the shipped `nativeloader_effects.lua` and `renderer_options.lua` with a
-stand-in game, water, glass and character add-on. Run by [`test_companion_effects.py`](test_companion_effects.py.md).
+stand-in game, water, glass, fire and smoke, and character add-on. Run by [`test_companion_effects.py`](test_companion_effects.py.md).
 
 `luajit companion_effects_harness.lua <companion lua folder> <scenario>` prints `PASS <scenario>` and exits 0, or fails with a Lua
 error. Scenarios: `page` (every switch has its words and opens its page), `switches` (off, and on again as it was; the boxes follow

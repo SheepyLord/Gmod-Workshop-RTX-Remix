@@ -13,7 +13,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'] if p.is_file()), None)
-ROOTS = ('companion/nativeloader/lua', 'glass/addon/lua', 'fs_accel/addon/lua', 'vr/addon/lua', 'packages')
+ROOTS = ('companion/nativeloader/lua', 'glass/addon/lua', 'fluid/addon/lua', 'fs_accel/addon/lua', 'vr/addon/lua', 'packages')
 SKIPPED = ('/src/', '/source/', '/tests/', '/licenses/')
 
 # ---- Garry's Mod's additions to Lua's syntax, taken out line for line ----

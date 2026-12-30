@@ -5,6 +5,7 @@ drawn as it is: `dust`, the puff of a break, an ordinary soft sprite that the re
 TEXTUREFLAGS_NOLOD, or Texture Detail below High would load it without its top mip and change its hash (ADR 0426).
 
     python tools/glass/tags.py [--out <folder>]     writes <name>.vtf for every tag and prints the hashes
+    python tools/glass/tags.py --native <file>      writes the slots' hashes for the native module (glass/native/optic_tags.inl)
 """
 from __future__ import annotations
 
@@ -39,6 +40,8 @@ TAGS = {
     'lying_grey': 'the same, tinted grey',
     'lying_blue': 'the same, tinted blue',
 }
+# The slots of the tool "Glass & Optics" (nlglass/optics.lua): no material stands behind them; the client tells the renderer what each means at the moment.
+SLOTS = [f'optic/{i:02}' for i in range(96)]
 P1, P2, P3, P4, P5 = (0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x85EBCA77C2B2AE63, 0x27D4EB2F165667C5)
 M64 = 0xFFFFFFFFFFFFFFFF
 
@@ -113,14 +116,24 @@ def vtf(name: str) -> bytes:
     return header.ljust(80, b'\0') + b''.join(m.tobytes() for m in reversed(mips))
 
 
+def native() -> str:
+    rows = [', '.join(f'0x{texture_hash(name)}ull' for name in SLOTS[i:i + 4]) for i in range(0, len(SLOTS), 4)]
+    return '// Written by tools/glass/tags.py --native: the hash of each slot\'s texture (nlglass/optic/00 to 95), as the renderer has it.\n' + ',\n'.join(rows) + '\n'
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', type=Path, help='where the .vtf files go; without it only the hashes are printed')
+    parser.add_argument('--native', type=Path, help='the file for the native module; nothing else is written then')
     args = parser.parse_args(argv)
-    for name, what in TAGS.items():
+    if args.native:
+        args.native.write_text(native(), encoding='utf-8', newline='\n')
+        return 0
+    for name, what in [*TAGS.items(), *((name, 'a slot of Glass & Optics') for name in SLOTS)]:
         if args.out:
-            args.out.mkdir(parents=True, exist_ok=True)
-            (args.out / f'{name}.vtf').write_bytes(vtf(name))
+            file = args.out / f'{name}.vtf'
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(vtf(name))
         print(f'{texture_hash(name)}  nlglass/{name:8}  {what}')
     if args.out:
         (args.out / 'dust.vtf').write_bytes(vtf('dust'))

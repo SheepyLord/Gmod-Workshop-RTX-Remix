@@ -1,7 +1,9 @@
+#include "optics.h"
 #include "world.h"
 #include <GarrysMod/Lua/Interface.h>
-namespace nl::glass { int push_source_mesh(GarrysMod::Lua::ILuaBase* l,const SourceMesh& m); }
+namespace nl::glass { int push_source_mesh(GarrysMod::Lua::ILuaBase* l,const SourceMesh& m); OpticsRenderer (*find_optics_renderer)()=optics_renderer; } // (both also of the tests)
 #include <array>
+#include <charconv>
 #include <functional>
 #include <cstring>
 #include <limits>
@@ -428,6 +430,35 @@ LUA_FUNCTION_STATIC(ReadStats) { return guarded(LUA,[&] {
   LUA->PushBool(s.interaction);set(LUA,1,"interaction");
   LUA->PushBool(s.ready);set(LUA,1,"ready");LUA->PushBool(s.busy);set(LUA,1,"busy");return success(LUA);
 }); }
+// The texture that a look is drawn with: the number of a slot, or a hash of one's own as text, in sixteen hexadecimal digits at most after 0x, or decimal.
+std::uint64_t optic_texture(ILuaBase* l,int index) {
+  if(l->IsType(index,Type::Number))return optic_slot(integer(l,index,0,kOpticSlots-1));
+  const auto text=string(l,index,20);const bool hex=text.size()>2 && text[0]=='0' && (text[1]=='x' || text[1]=='X');
+  std::uint64_t value=0;const auto* first=text.data()+(hex?2:0);const auto* last=text.data()+text.size();
+  const auto read=std::from_chars(first,last,value,hex?16:10);
+  need(read.ec==std::errc{} && read.ptr==last && value!=0,"expected a slot or a texture hash");return value;
+}
+// What each look is made of: rows of texture, flags, index, dispersion, red, green, blue, units until that colour, roughness, wall (nlglass/optics.lua, X.Numbers).
+// The whole list each time. True, or nothing, why not, and whether it may work later. It needs no world of broken glass.
+LUA_FUNCTION_STATIC(SetOptics) { return guarded(LUA,[&] {
+  need(LUA->IsType(1,Type::Table),"expected the looks");const int count=LUA->ObjLen(1);
+  need(count>=0 && count<=static_cast<int>(RTXOPTICS_MATERIALS),"too many looks");
+  std::vector<rtxoptics_Material> all;all.reserve(static_cast<std::size_t>(count));
+  for(int i=1;i<=count;++i) {
+    get(LUA,1,i);need(LUA->IsType(-1,Type::Table),"expected a look");const int row=LUA->Top();
+    rtxoptics_Material m{};m.structSize=sizeof m;
+    get(LUA,row,1);m.texture=optic_texture(LUA,LUA->Top());LUA->Pop();
+    get(LUA,row,2);m.flags=integer(LUA,LUA->Top(),0,RTXOPTICS_METAL|RTXOPTICS_NO_CAUSTICS);LUA->Pop();
+    auto read=[&](unsigned key,double low,double high) { get(LUA,row,key);const auto v=static_cast<float>(number(LUA,LUA->Top(),low,high));LUA->Pop();return v; };
+    m.refractiveIndex=read(3,1,3);m.dispersion=read(4,0,.2);
+    for(unsigned c=0;c<3;++c)m.color[c]=read(5+c,0,1);
+    m.distance=read(8,.001,1e6);m.roughness=read(9,0,1);m.wall=read(10,0,1024);
+    LUA->Pop();all.push_back(m);
+  }
+  std::string why;bool later=false;
+  if(optics_send(all,find_optics_renderer(),why,later))return success(LUA);
+  LUA->PushNil();LUA->PushString(why.c_str());LUA->PushBool(later);return 3;
+}); }
 LUA_FUNCTION_STATIC(Clear) { return guarded(LUA,[&] { active(LUA).clear();return success(LUA); }); }
 LUA_FUNCTION_STATIC(Shutdown) { return guarded(LUA,[&] { world.reset();return success(LUA); }); }
 }
@@ -447,7 +478,7 @@ GMOD_MODULE_OPEN() {
       {"ReadDamage",ReadDamage},{"Ray",Ray},{"Melee",MeleeCast},{"Split",Split},{"CanSplit",CanSplit},
       {"GrainOpen",OpenGrains},{"GrainAdd",AddGrains},{"GrainView",ViewGrains},{"Sheet",Sheet},{"Shed",Shed},{"ReadGrains",ReadGrains},
       {"SourceView",SourceView},{"SourceChanges",SourceChanges},{"SourcePlan",SourcePlan},{"SourceMesh",NextSourceMesh},{"SourcePlaces",SourcePlaces},
-      {"SetSounds",SetSounds},{"ReadSounds",ReadSounds},{"ReadMotion",ReadMotion},
+      {"SetSounds",SetSounds},{"ReadSounds",ReadSounds},{"ReadMotion",ReadMotion},{"SetOptics",SetOptics},
       {"Spawn",Spawn},{"SpawnGroup",SpawnGroup},{"Remove",Remove},{"Impulse",Impulse},{"SetCollide",SetCollide},{"SetGravity",SetGravity},
       {"Step",Step},{"ReadPoses",ReadPoses},{"IsSleeping",IsSleeping},{"Stats",ReadStats},{"Clear",Clear},{"Shutdown",Shutdown}};
     for(const auto& [name,fn]:functions) { LUA->PushCFunction(fn);set(LUA,-2,name); }

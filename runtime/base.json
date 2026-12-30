@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "821fc66e73b622af8993926437e4aec319f6fdd20ca2cff7ac6a858d41fcffa0",
-  "built_from": "HEAD -> claude/rt-foam 52488c948 (with what the rest of this record names)",
+  "d3d9.dll": "5777ee6048201d98bb2d04cb1a5013c82504028be0bb27b7eedea0aa4aa34ac1",
+  "built_from": "HEAD -> claude/rt-fx f6aa335c5 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -316,6 +316,11 @@
    "patches/0255-Keep-opacity-micromaps-when-a-reload-changes-no-opac.patch": "cacae1375b0956b02f1ae0c9ca4b3aeaba27d03efa16986db02d56ae5caf477a",
    "patches/0256-Let-foam-be-born-move-and-die-on-the-game-s-water.patch": "e91f20085285af7e8e5f29369f8257ccf119ca1388221ff6798496d0439998f1",
    "patches/0257-Let-pools-lie-still-beside-a-lake.patch": "ff4d2d6e3e1b277aa0728d963490d13fd1d6c991651eb808495331638b632e3a",
+   "patches/0258-Throw-the-light-of-the-sun-and-of-lamps-through-glas.patch": "df564de416d86c716d8be860bdba9aa707817ff94c3fb1320a73f162c865e956",
+   "patches/0259-Let-rough-glass-blur-what-is-behind-it.patch": "04468664e174fed5572b3e0077afacb6caeef0258009bb2ca737b5ce83974469",
+   "patches/0260-End-the-G-buffer-passes-before-the-clouds-begin.patch": "8239963908125b12355e927ba67a45a7a98f353a6e30ece8958ae2d1a010119f",
+   "patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch": "102706502d5757d06e51f9a34634037de2dcffa875f1bbab5e9ef3c513b2a287",
+   "patches/0262-Simulate-fire-smoke-steam-dust-and-explosions.patch": "2a71d7742a8a5d95619af06a8151332bc30dce9a2dc764cb5a7ed93f3ee2fbba",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

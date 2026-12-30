@@ -111,6 +111,8 @@ the game root's `dxvk.conf`.
 | Option | Where | What it does |
 |---|---|---|
 | `-nl_reload_textures` | launch option | A switch reads every texture twice, as the engine does by itself, and render targets that Lua painted come back black. Compares times ([ADR 0634](decisions/0634-textures-stay-through-a-switch.md)) |
+| `-nl_no_read_ahead` | launch option | A switch unpacks the files of a packed map one after the other, as the engine does by itself. Compares times on such a map, gm_frutiger_aero for one ([ADR 0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md)) |
+| `fs_monitor_read_from_pack 1` | the game's own variable | One console line for every read of a map's archive, with the file's name: what a switch or a map's start reads, and how often |
 | `-nl_queue_check_no_flush` | launch option | The queue check flushes nothing. Since [ADR 0640](decisions/0640-rtx-does-not-depend-on-the-switch.md) this costs the live switch only: the start has to be path traced |
 | `rtx.reflexSecondFrame` (True) | Remix option | False: one frame may wait while Reflex is on, as before ([ADR 0639](decisions/0639-two-frames-may-wait-while-reflex-is-on.md)) |
 | `rtx.gmod.releaseMemoryInSource` (True) | Remix option | False: the path tracer keeps its memory while Source draws ([ADR 0637](decisions/0637-source-gives-back-the-path-tracers-memory.md)) |

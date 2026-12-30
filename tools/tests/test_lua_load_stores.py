@@ -188,7 +188,7 @@ def makes_no_object(q, pc):
 
 
 def lua_files():
-    roots = [REPO / 'companion/nativeloader/lua', REPO / 'glass/addon/lua', REPO / 'fs_accel/addon/lua', REPO / 'vr/addon/lua', REPO / 'packages']
+    roots = [REPO / 'companion/nativeloader/lua', REPO / 'glass/addon/lua', REPO / 'fluid/addon/lua', REPO / 'fs_accel/addon/lua', REPO / 'vr/addon/lua', REPO / 'packages']
     for root in roots:
         for path in sorted(root.rglob('*.lua')):
             name = path.as_posix()

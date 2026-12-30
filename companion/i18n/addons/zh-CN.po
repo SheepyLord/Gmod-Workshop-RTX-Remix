@@ -1058,7 +1058,7 @@ msgstr "载具"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
 msgid "Painted glass"
-msgstr "彩绘玻璃"
+msgstr "不透明玻璃"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
 msgid "Picture or screen"
@@ -1102,7 +1102,7 @@ msgstr "游戏的绘制方式"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:385
 msgid "what the picture looks like"
-msgstr "图片的外观"
+msgstr "贴图的画面"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
 msgid "Improved."
@@ -2092,7 +2092,7 @@ msgstr "自然"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:27
 msgid "Stormy sea"
-msgstr "狂风大海"
+msgstr "风暴海面"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:32
 msgid "Gentle"
@@ -2291,11 +2291,11 @@ msgstr "泡沫、水雾和气泡"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
 msgid "How the water foams"
-msgstr "水面起泡方式"
+msgstr "水面泡沫"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
 msgid "Water at rest has no foam. It comes where waves break and reach a shore, behind what moves in the water, and in splashes. Stormy sea raises waves of the wind as well."
-msgstr "静止的水面没有泡沫。波浪破碎和拍岸处、水中移动的物体身后以及水花中会出现泡沫。“狂风大海”还会掀起风浪。"
+msgstr "静止的水面没有泡沫。波浪破碎和拍岸处、水中移动的物体身后以及水花中会出现泡沫。“风暴海面”还会掀起风浪。"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
 msgid "Foam on the water"
@@ -2331,7 +2331,7 @@ msgstr "岸边和物体周围的泡沫 (%)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:197
 msgid "Foam on breaking waves (%)"
-msgstr "破碎波浪上的泡沫 (%)"
+msgstr "浪花破碎处的泡沫 (%)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:198
 msgid "Foam behind swimmers, boats and things (%)"

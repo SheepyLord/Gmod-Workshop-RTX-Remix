@@ -54,6 +54,10 @@ local function addons(o)
         CreateClientConVar("rtx_glass_windows", "auto") CreateClientConVar("rtx_glass_strength", "1") CreateClientConVar("rtx_glass_crumbs", "1")
         NLGlass = {I18n = {L = function(t) return "G:" .. t end}, Config = {Settings = {{"rtx_glass_windows", "auto"}, {"rtx_glass_strength", "1", .1, 10}}, Debris = {{"rtx_glass_crumbs", "1"}, {"rtx_glass_gone", "1"}}}}
     end
+    if o.fluid ~= false then
+        CreateClientConVar("rtx_fluid_enable", "1", nil, nil, nil, 0, 1) CreateClientConVar("rtx_fluid_amount", "100", nil, nil, nil, 25, 200)
+        RTXFluid = {I18n = {L = function(t) return "F:" .. t end}, SETTINGS = {{"rtx_fluid_enable", "1"}, {"rtx_fluid_amount", "100"}, {"rtx_fluid_gone", "1"}}}
+    end
     if o.characters ~= false then
         for _, n in ipairs({"mmdhl_life", "mmdhl_life_body_sounds", "mmdhl_realistic_ragdoll", "mmdhl_active_ragdoll", "mmdhl_damage", "mmdhl_keep_drawn", "nlsounds_muffler_last"}) do CreateClientConVar(n, "1", nil, nil, nil, 0, 1) end
         mmdhl = {L = function(key) return "M:" .. key end, Open = function(mode, sub) opened[#opened + 1] = mode .. "/" .. sub end}
@@ -96,13 +100,13 @@ local S = {}
 S.page = function()
     start() page()
     eq(place[1], "RTX Remix", "the tab") eq(place[2], "Start here", "the group") eq(place[4], "L:New effects", "its name")
-    local switches = 0 for _, r in ipairs(rows) do if r.kind == "check" then switches = switches + 1 end end eq(switches, 9, "switches")
-    for _, x in ipairs({{"A:Water effects", "RTXWater"}, {"A:Things and characters get wet", "RTXWater"}, {"L:Windows break like glass", "GlassSettings"}, {"M:life.enable", "physics/life"}, {"M:life.body_sounds", "physics/life"},
+    local switches = 0 for _, r in ipairs(rows) do if r.kind == "check" then switches = switches + 1 end end eq(switches, 10, "switches")
+    for _, x in ipairs({{"A:Water effects", "RTXWater"}, {"A:Things and characters get wet", "RTXWater"}, {"L:Windows break like glass", "GlassSettings"}, {"F:Simulated fire and smoke", "rtx_fluid_settings"}, {"M:life.enable", "physics/life"}, {"M:life.body_sounds", "physics/life"},
         {"M:active.enable", "physics/active"}, {"M:anatomy.enable", "physics/ragdoll"}, {"M:damage.enable", "physics/damage"}}) do
         local button, help = under(x[1]) assert(button, x[1] .. " has no button to its page") eq(help.kind, "help", x[1] .. " says nothing") assert(#help.label > 8, "no words")
         opened = {} button.DoClick() eq(opened[1], x[2], x[1] .. " opens") eq(#opened, 1, "one page")
     end
-    eq((under("A:Water effects")).label, "L:Open A:RTX Water", "it names the page") eq((under("L:Windows break like glass")).label, "L:Open G:Glass settings", "in the page's own words") eq((under("M:damage.enable")).label, "L:Open M:physics.subtab.damage", "and the library's")
+    eq((under("A:Water effects")).label, "L:Open A:RTX Water", "it names the page") eq((under("L:Windows break like glass")).label, "L:Open G:Glass settings", "in the page's own words") eq((under("F:Simulated fire and smoke")).label, "L:Open F:Fire, smoke and blood", "those of its catalog") eq((under("M:damage.enable")).label, "L:Open M:physics.subtab.damage", "and the library's")
     eq(under("L:Light on smoke, dust and spray"), nil, "this one's settings are here") local n = 0 for _, r in ipairs(rows) do if r.kind == "slider" then n = n + 1 assert(GetConVar(r.convar), "a slider for nothing") if r.convar:find("brightness") then eq(r.lo, 50, "never black") eq(r.hi, 150, "nor glaring") end end end eq(n, 2, "its two sliders")
     eq(rows[#rows].label, "L:Everything back to how it came", "and a way back")
 end
@@ -128,13 +132,13 @@ end
 S.everything = function()
     -- one button for all pages; it asks first
     start() page() look() local button = rows[#rows]
-    local changed = {mmdhl_active_ragdoll = "0", mmdhl_active_ragdoll_strength = "20", mmdhl_active_ragdoll_push = "0", mmdhl_keep_drawn = "0", nlsounds_muffler_last = "0", rtx_glass_strength = "3", rtx_glass_crumbs = "0", mmdhl_life = "0", mmdhl_life_feeling = "20", mmdhl_life_voice = "5", mmdhl_realistic_ragdoll = "0", mmdhl_realistic_ragdoll_limpness = "90", mmdhl_realistic_ragdoll_fingers = "0", mmdhl_damage_blasts = "0",
+    local changed = {mmdhl_active_ragdoll = "0", mmdhl_active_ragdoll_strength = "20", mmdhl_active_ragdoll_push = "0", mmdhl_keep_drawn = "0", nlsounds_muffler_last = "0", rtx_glass_strength = "3", rtx_glass_crumbs = "0", rtx_fluid_enable = "0", rtx_fluid_amount = "50", mmdhl_life = "0", mmdhl_life_feeling = "20", mmdhl_life_voice = "5", mmdhl_realistic_ragdoll = "0", mmdhl_realistic_ragdoll_limpness = "90", mmdhl_realistic_ragdoll_fingers = "0", mmdhl_damage_blasts = "0",
         mmdhl_damage_size = "300", nativeloader_lit_smoke = "0", nativeloader_lit_smoke_glow = "10", rtx_glass_windows = "game"}
     for n, v in pairs(changed) do set(n, v) end ANSWER = false button.DoClick() wait() eq(ASKED, 1, "asked") for n, v in pairs(changed) do eq(values[n], v, n .. " after a no") end eq(WATERRESET, 0, "nor the water")
     ANSWER = true button.DoClick() wait() for n in pairs(changed) do eq(values[n], defaults[n], n .. " after a yes") end eq(WATERRESET, 1, "the water by its own reset") eq(next(timers), nil, "nothing is left running")
     -- in somebody else's game: one's own go back, the host's stay
     alone = false for n, v in pairs(changed) do set(n, v) end button.DoClick() wait()
-    for _, n in ipairs({"mmdhl_keep_drawn", "rtx_glass_crumbs", "mmdhl_life_voice", "mmdhl_realistic_ragdoll_fingers", "mmdhl_damage_size", "nativeloader_lit_smoke_glow"}) do eq(values[n], defaults[n], n .. ", one's own") end
+    for _, n in ipairs({"mmdhl_keep_drawn", "rtx_glass_crumbs", "rtx_fluid_enable", "rtx_fluid_amount", "mmdhl_life_voice", "mmdhl_realistic_ragdoll_fingers", "mmdhl_damage_size", "nativeloader_lit_smoke_glow"}) do eq(values[n], defaults[n], n .. ", one's own") end
     for _, n in ipairs({"mmdhl_active_ragdoll", "mmdhl_active_ragdoll_strength", "nlsounds_muffler_last", "rtx_glass_strength", "rtx_glass_windows", "mmdhl_life", "mmdhl_life_feeling", "mmdhl_realistic_ragdoll", "mmdhl_realistic_ragdoll_limpness", "mmdhl_damage_blasts"}) do eq(values[n], changed[n], n .. ", the host's") end
 end
 S.window = function()
@@ -146,7 +150,7 @@ S.window = function()
             p.CheckBox = function(_, l) local c = {kind = "check", label = l, GetChildren = function() return {} end, SetAlpha = function() end, SetChecked = function() end, GetChecked = function() return true end} rows[#rows + 1] = c return c end
             p.NumSlider = function(_, l) local c = {kind = "slider", label = l} rows[#rows + 1] = c return c end p.Button = function(_, l) local c = {kind = "button", label = l} rows[#rows + 1] = c return c end end
         return p end}
-    commands.nativeloader_effects() eq(table.concat(made, " "), "DFrame< DPanel<DFrame DScrollPanel<DPanel DForm<DScrollPanel", "a window, and light ground under the words") eq(PREPARED, form, "long words are wrapped as in the tab") local n = 0 for _, r in ipairs(rows) do if r.kind == "check" then n = n + 1 end end eq(n, 9, "all switches")
+    commands.nativeloader_effects() eq(table.concat(made, " "), "DFrame< DPanel<DFrame DScrollPanel<DPanel DForm<DScrollPanel", "a window, and light ground under the words") eq(PREPARED, form, "long words are wrapped as in the tab") local n = 0 for _, r in ipairs(rows) do if r.kind == "check" then n = n + 1 end end eq(n, 10, "all switches")
     opened = {} under("A:Water effects").DoClick() eq(table.concat(opened, ", "), "the spawn menu, RTXWater", "the menu, then the page") commands.nativeloader_effects() eq(frames, 1, "one window at a time")
 end
 S.guest = function()
@@ -163,7 +167,7 @@ S.guest = function()
 end
 S.missing = function()
     -- without the other add-ons there is nothing to switch, and no error
-    start({water = false, glass = false, characters = false}) page() look() local n = 0 for _, r in ipairs(rows) do if r.kind == "check" then n = n + 1 end end eq(n, 1, "the light on smoke is the package's own") RunConsoleCommand("nativeloader_effects_reset") wait()
+    start({water = false, glass = false, fluid = false, characters = false}) page() look() local n = 0 for _, r in ipairs(rows) do if r.kind == "check" then n = n + 1 end end eq(n, 1, "the light on smoke is the package's own") RunConsoleCommand("nativeloader_effects_reset") wait()
 end
 S.smoke = function()
     start() page() hooks.InitPostEntity.nativeloader_renderer_options() timers["nativeloader_renderer_options.start"].fn()

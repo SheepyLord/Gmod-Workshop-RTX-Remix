@@ -640,6 +640,7 @@ net.Receive("nlglass_sync",function(_,ply)
         for rid in pairs(S.records) do ids[#ids+1]=rid end
         table.sort(ids)
         for _,rid in ipairs(ids) do enqueue(ply,rid,false) end
+        if NLGlass.OpticsServer then NLGlass.OpticsServer.Sync(ply) end -- (what props are made of: optics_server.lua)
         return
     end
     local window=ply.NLGlassSyncWindow

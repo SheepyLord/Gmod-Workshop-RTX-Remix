@@ -110,7 +110,7 @@ class BundledMaterialPathTests(unittest.TestCase):
                     index.parent.name == "model-hotloader" and virtual == "lua/mmdhl/workshop_updates.lua"
                 ):
                     ordinary.add(virtual)
-        for root in (repo / "companion/nativeloader/lua", repo / "glass/addon/lua"):
+        for root in (repo / "companion/nativeloader/lua", repo / "glass/addon/lua", repo / "fluid/addon/lua"):
             for source in root.rglob("*.lua"):
                 virtual = "lua/" + source.relative_to(root).as_posix().lower()
                 self.assertNotIn(virtual, expected, "bundled virtual path collision: " + str(source))

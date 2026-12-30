@@ -12,8 +12,10 @@
 #include "game_root.h"
 #include "image_memory.h"
 #include "mesh_fields.h"
+#include "prop_light.h"
 #include "queue_check.h"
 #include "raster_mode.h"
+#include "read_ahead.h"
 #include "render_recipes.h"
 #include "shader_names.h"
 #include "shadow_depth.h"
@@ -455,6 +457,14 @@ slot_hooks::Hook model_decals(HMODULE engine) {
   return hook(model, kClearAll, reinterpret_cast<void*>(&keep_model_decals));
 }
 
+// Where the engine keeps the light of props (prop_light.h).
+const char* prop_light_of(HMODULE engine) {
+  constexpr std::size_t kRestoreColours = 16;
+  auto* model = from(engine, "VEngineModel016");
+  if (!table(model, engine, ".?AVCModelRender@@", kRestoreColours)) return "unknown model renderer";
+  return prop_light::prepare(engine, slot<const void*>(model, kRestoreColours));
+}
+
 class ModelDecalsHeld {
  public:
   ModelDecalsHeld() noexcept {
@@ -489,9 +499,12 @@ void rebuild(void* self) {
     {
       // The device stays, so its textures do too. What only one family uses is read when a material asks for it.
       const texture_keep::Held textures;
+      // Every model's files are read again, which takes seconds where a map holds them packed.
+      const read_ahead::During files;
       // Nor is there anything to tell other copies of the game, or to wait for from any window.
       const window_messages::Silent windows(g.broadcast);
       const ModelDecalsHeld model_marks;
+      const prop_light::During light(!fixed);
       // ReloadMaterials(nullptr) uses the engine's release/restore notifications, including
       // MATERIAL_RESTORE_VERTEX_FORMAT_CHANGED. Collision meshes and the map remain live.
       g.refresh(self, nullptr);
@@ -504,8 +517,12 @@ void rebuild(void* self) {
     if (g.clear_lists) g.clear_lists();
     if (threaded) allow(self, true, -1);
     g.stale = false;
-    if (g.log) g.log("[NativeLoader] %s materials ready in %llu ms\n",
-        fixed ? "Fixed-function RTX" : "Source DX9", GetTickCount64() - start);
+    if (g.log) {
+      g.log("[NativeLoader] %s materials ready in %llu ms\n", fixed ? "Fixed-function RTX" : "Source DX9",
+            GetTickCount64() - start);
+      if (const auto files = read_ahead::counts(); files.ahead)
+        g.log("[NativeLoader] Files of a packed map: %u read ahead, %u in turn\n", files.ahead, files.asked);
+    }
   }
   g.changing = false;
 }
@@ -729,9 +746,16 @@ const char* add_switch(const Frame& frame, bool constants) {
   if (!queue_check::launched_with(L"-nl_reload_textures"))
     reads = texture_keep::prepare(GetModuleHandleW(L"materialsystem.dll"), slot<const void*>(g.materials, frame.at(68)));
   if (reads && g.log) g.log("[NativeLoader] A renderer switch reads every texture again: %s\n", reads);
+  const char* packed = "switched off";
+  if (!queue_check::launched_with(L"-nl_no_read_ahead")) packed = read_ahead::prepare(GetModuleHandleW(L"filesystem_stdio.dll"));
+  if (packed && g.log) g.log("[NativeLoader] A renderer switch on a packed map takes longer: %s\n", packed);
   const Image engine = image_of(GetModuleHandleW(L"engine.dll"));
   g.clear_model_decals = model_decals(GetModuleHandleW(L"engine.dll"));
   if (!g.clear_model_decals.address && g.log) g.log("[NativeLoader] Model decals can be lost on a renderer switch\n");
+  if (const char* why = prop_light_of(GetModuleHandleW(L"engine.dll")); why && g.log)
+    g.log("[NativeLoader] A renderer switch takes longer on a map with many props: %s\n", why);
+  if (const char* why = prop_light::prepare_variables(GetModuleHandleW(L"vstdlib.dll"), frame.modern); why && g.log)
+    g.log("[NativeLoader] A renderer switch computes the light of props again: %s\n", why);
   if (engine.base) g.decals = decal_cache::locate({engine.base, engine.size}, code_of, engine.functions);
   if (!g.decals.cache && g.log) g.log("[NativeLoader] Decals from before a renderer switch can be dark in Source\n");
   const Image api = image_of(GetModuleHandleW(L"shaderapidx9.dll"));

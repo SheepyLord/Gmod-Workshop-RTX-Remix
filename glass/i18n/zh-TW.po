@@ -9,6 +9,62 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Off"
+msgstr "關"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Low"
+msgstr "低"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Medium"
+msgstr "中"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "High"
+msgstr "高"
+
+#: addon/lua/nlglass/caustics.lua:34
+msgid "Light through glass"
+msgstr "穿過玻璃的光"
+
+#: addon/lua/nlglass/caustics.lua:38
+msgid "Glass, lenses and mirrors bend light, gather it into bright lines and spots, and fan it out into rainbows: caustics. Make such things with the tool Glass & Optics."
+msgstr "玻璃、透鏡和鏡子會讓光線彎折，把光聚成明亮的線條和光斑，還會把它展開成彩虹：這就是焦散。用「玻璃與光學」工具就能做出這樣的東西。"
+
+#: addon/lua/nlglass/caustics.lua:39
+msgid "Quality"
+msgstr "品質"
+
+#: addon/lua/nlglass/caustics.lua:45
+msgid "Low is for slow graphics cards, High has the finest edges. It costs nothing while no such thing is near."
+msgstr "「低」適合較慢的顯示卡，「高」的邊緣最細緻。附近沒有這類東西時不耗費任何效能。"
+
+#: addon/lua/nlglass/caustics.lua:48
+msgid "How bright this light is (%)"
+msgstr "這種光的亮度（%）"
+
+#: addon/lua/nlglass/caustics.lua:49
+msgid "Colours of the rainbow in it (%)"
+msgstr "其中的彩虹色（%）"
+
+#: addon/lua/nlglass/caustics.lua:50
+msgid "100: as in nature."
+msgstr "100：與自然界相同。"
+
+#: addon/lua/nlglass/caustics.lua:51
+msgid "Lamps and flashlights do it, too"
+msgstr "燈和手電筒也會這樣"
+
+#: addon/lua/nlglass/caustics.lua:53
+msgid "Net of sunlight under water (%)"
+msgstr "水下陽光的光網（%）"
+
+#: addon/lua/nlglass/caustics.lua:54
+msgid "The same setting as on the page RTX Water."
+msgstr "與 RTX Water 頁面上的是同一個設定。"
+
 #: addon/lua/nlglass/menu.lua:45
 msgid "Automatic"
 msgstr "自動"
@@ -18,19 +74,19 @@ msgid "The game's own windows"
 msgstr "遊戲自帶的窗戶"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Annealed glass"
 msgstr "退火玻璃"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Tempered glass"
 msgstr "強化玻璃"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Wired glass"
 msgstr "鐵絲網玻璃"
@@ -164,27 +220,428 @@ msgstr "腳、木箱、身體、門、子彈和爆炸會把玻璃顆粒和碎屑
 msgid "Rain runs down windows"
 msgstr "雨水沿窗戶流下"
 
-#: addon/lua/nlglass/menu.lua:127
+#: addon/lua/nlglass/menu.lua:128
 msgid "Clear broken glass"
 msgstr "清除碎玻璃"
 
-#: addon/lua/nlglass/menu.lua:130
+#: addon/lua/nlglass/menu.lua:131
 msgid "Clear broken glass for everyone"
 msgstr "為所有人清除碎玻璃"
 
-#: addon/lua/nlglass/menu.lua:133
+#: addon/lua/nlglass/menu.lua:134
 msgid "Reset to Defaults"
 msgstr "還原預設值"
 
-#: addon/lua/nlglass/menu.lua:144
-#: addon/lua/nlglass/menu.lua:147
-#: addon/lua/nlglass/menu.lua:149
+#: addon/lua/nlglass/menu.lua:145
+#: addon/lua/nlglass/menu.lua:148
+#: addon/lua/nlglass/menu.lua:150
 msgid "Glass settings"
 msgstr "玻璃設定"
 
-#: addon/lua/nlglass/menu.lua:151
+#: addon/lua/nlglass/menu.lua:154
 msgid "Glass pane"
 msgstr "玻璃板"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Clear glass"
+msgstr "透明玻璃"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Window glass through and through. Light bends, gathers behind it, and has a little colour at its rims."
+msgstr "從裡到外都是窗玻璃。光線會彎折，在它後面匯聚，邊緣帶一點顏色。"
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "Lead crystal"
+msgstr "鉛水晶玻璃"
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "As in fine drinking glasses: it bends light more, and sparkles in colours."
+msgstr "就像精美的酒杯：折光更強，閃著彩色的光。"
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "Heavy flint glass"
+msgstr "重火石玻璃"
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "The strongest rainbow of any real glass. Good for prisms."
+msgstr "真實玻璃中彩虹最強的一種。適合做稜鏡。"
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Diamond"
+msgstr "鑽石"
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Nothing clear bends light more. A cut stone throws flashes of every colour round itself."
+msgstr "透明的東西裡沒有比它折光更強的。切割過的鑽石會向四周灑出各色閃光。"
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Acrylic"
+msgstr "壓克力"
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Clear plastic. It looks like glass and weighs half as much."
+msgstr "透明塑膠。看起來像玻璃，重量只有一半。"
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "Ice"
+msgstr "冰"
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "A little dull, a little blue, and slippery."
+msgstr "略微發暗，微微泛藍，而且很滑。"
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Water"
+msgstr "水"
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Bends light gently and is blue-green where it is thick."
+msgstr "折光較弱，厚的地方呈藍綠色。"
+
+#: addon/lua/nlglass/optics.lua:31
+msgid "Red glass"
+msgstr "紅色玻璃"
+
+#: addon/lua/nlglass/optics.lua:32
+msgid "Amber glass"
+msgstr "琥珀色玻璃"
+
+#: addon/lua/nlglass/optics.lua:33
+msgid "Green glass"
+msgstr "綠色玻璃"
+
+#: addon/lua/nlglass/optics.lua:34
+msgid "Blue glass"
+msgstr "藍色玻璃"
+
+#: addon/lua/nlglass/optics.lua:35
+msgid "Violet glass"
+msgstr "紫色玻璃"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Frosted glass"
+msgstr "磨砂玻璃"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Light comes through, but of what is behind it one sees only blurred colours."
+msgstr "光能透過來，但後面的東西只能看到模糊的顏色。"
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Mirror (silver)"
+msgstr "鏡子（銀）"
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Throws light back: the sun draws its shape on the wall as a bright patch."
+msgstr "把光反射回去：陽光會把它的形狀投在牆上，成為一塊亮斑。"
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "Polished gold"
+msgstr "拋光黃金"
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "A mirror with warm, golden light."
+msgstr "反射出溫暖金色光芒的鏡面。"
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "Polished copper"
+msgstr "拋光銅"
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "A mirror with reddish light."
+msgstr "反射出微紅光芒的鏡面。"
+
+#: addon/lua/nlglass/optics.lua:46
+msgid "Light takes on its colour on the way through."
+msgstr "光線穿過時會染上它的顏色。"
+
+#: addon/lua/nlglass/optics_panel.lua:28
+msgid "A mirror lets no light through: it throws the sun's light back."
+msgstr "鏡子不透光：它會把陽光反射回去。"
+
+#: addon/lua/nlglass/optics_panel.lua:29
+msgid "Hollow: light goes on almost straight, tinted by the walls."
+msgstr "空心：光線幾乎直線穿過，只被外壁染上顏色。"
+
+#: addon/lua/nlglass/optics_panel.lua:32
+msgid "At this angle light does not get out on the other side: it is thrown back inside."
+msgstr "在這個角度下，光無法從另一側出來：它會在內部被反射回去。"
+
+#: addon/lua/nlglass/optics_panel.lua:33
+#, c-format
+msgid "Sunlight turns by %d degrees in it, violet a little more than red."
+msgstr "陽光在其中偏轉 %d 度，紫光比紅光多偏一點。"
+
+#: addon/lua/nlglass/optics_panel.lua:36
+msgid "Every edge and face of it sends light another way."
+msgstr "它的每條稜、每個面都會把光送往不同的方向。"
+
+#: addon/lua/nlglass/optics_panel.lua:37
+msgid "Light goes through it almost straight."
+msgstr "光線幾乎直線穿過它。"
+
+#: addon/lua/nlglass/optics_panel.lua:39
+#, c-format
+msgid "Light spreads, as if it came from a point %d units (%s m) before it."
+msgstr "光線會散開，彷彿來自它前方 %d 單位（%s 公尺）處的一點。"
+
+#: addon/lua/nlglass/optics_panel.lua:40
+msgid "Light meets inside it already."
+msgstr "光在它內部就已經匯聚。"
+
+#: addon/lua/nlglass/optics_panel.lua:41
+#, c-format
+msgid "Sunlight meets in a line %d units (%s m) behind it."
+msgstr "陽光在它後方 %d 單位（%s 公尺）處匯聚成一條線。"
+
+#: addon/lua/nlglass/optics_panel.lua:42
+#, c-format
+msgid "Sunlight meets %d units (%s m) behind it."
+msgstr "陽光在它後方 %d 單位（%s 公尺）處匯聚。"
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "Refraction"
+msgstr "折射"
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "How strongly light bends in it. Water 1.33, window glass 1.52, diamond 2.42."
+msgstr "光在其中彎折的強度。水 1.33，窗玻璃 1.52，鑽石 2.42。"
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "Colours of the rainbow (%)"
+msgstr "彩虹色（%）"
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "How far white light fans out into colours. 100: as in nature. 0: no colours."
+msgstr "白光散成各種顏色的程度。100：與自然界相同。0：沒有顏色。"
+
+#: addon/lua/nlglass/optics_panel.lua:126
+msgid "Tint"
+msgstr "色調"
+
+#: addon/lua/nlglass/optics_panel.lua:135
+msgid "The colour that light takes on in it, or that a metal mirrors."
+msgstr "光在其中染上的顏色，或者金屬反射出的顏色。"
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "Depth of the colour (%)"
+msgstr "顏色的濃度（%）"
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "How soon the tint shows. Thin things need more of it."
+msgstr "色調多快顯現出來。薄的東西需要調高一些。"
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "Roughness (%)"
+msgstr "粗糙度（%）"
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "0: polished. More: frosted, what is behind it blurs, and its light on the wall grows soft."
+msgstr "0：拋光。越高越像磨砂：後面的東西變模糊，牆上的光也變柔和。"
+
+#: addon/lua/nlglass/optics_panel.lua:144
+msgid "Hollow, as a bulb or a bottle"
+msgstr "空心，像燈泡或瓶子"
+
+#: addon/lua/nlglass/optics_panel.lua:150
+msgid "Light goes on almost straight through thin walls. Off: glass all the way through, and light bends."
+msgstr "光幾乎直線穿過薄壁。關閉：整個都是實心玻璃，光會彎折。"
+
+#: addon/lua/nlglass/optics_panel.lua:151
+msgid "Thickness of the walls"
+msgstr "壁厚"
+
+#: addon/lua/nlglass/optics_panel.lua:152
+msgid "As in nature"
+msgstr "恢復自然數值"
+
+#: addon/lua/nlglass/optics_panel.lua:174
+msgid "How it stands"
+msgstr "擺放方式"
+
+#: addon/lua/nlglass/optics_panel.lua:181
+msgid "It stays where it is put"
+msgstr "放在哪裡就停在哪裡"
+
+#: addon/lua/nlglass/optics_panel.lua:182
+msgid "Take it with the physics gun to move it. Off: it falls and rolls as a thing of its weight does."
+msgstr "要移動它，請用物理槍抓取。關閉：它會依自身重量掉落和滾動。"
+
+#: addon/lua/nlglass/optics_panel.lua:183
+msgid "Usual size"
+msgstr "常用尺寸"
+
+#: addon/lua/nlglass/optics_panel.lua:188
+msgid "Left: turn a thing into the chosen material. Right: put the chosen shape there. Reload: make it what it was before."
+msgstr "左鍵：把物體變成所選材質。右鍵：在那裡放置所選形狀。換彈鍵：恢復原樣。"
+
+#: addon/lua/nlglass/optics_panel.lua:189
+msgid "Stand a prism or a lens in the sun and look at the wall or the floor behind it."
+msgstr "把稜鏡或透鏡放在陽光下，看看它後面的牆壁或地面。"
+
+#: addon/lua/nlglass/optics_panel.lua:193
+msgid "What it is made of"
+msgstr "材質"
+
+#: addon/lua/nlglass/optics_panel.lua:194
+msgid "What shape"
+msgstr "形狀"
+
+#: addon/lua/nlglass/optics_panel.lua:201
+msgid "How such light is drawn, and how strongly: Glass settings, Light through glass."
+msgstr "這種光如何繪製、有多強：見「玻璃設定」中的「穿過玻璃的光」。"
+
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:13
+msgid "Glass & Optics"
+msgstr "玻璃與光學"
+
+#: addon/lua/nlglass/optics_shapes.lua:14
+msgid "5: nearly flat. 100: half a ball. The rounder it is, the nearer the light meets."
+msgstr "5：幾乎是平的。100：半個球。越圓，光匯聚得越近。"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+msgid "Triangular prism"
+msgstr "三稜鏡"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Length"
+msgstr "長度"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Side"
+msgstr "邊長"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "Angle at its edge (degrees)"
+msgstr "頂角（度）"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "60 fans the colours out best. Wider: more and more light is thrown back inside."
+msgstr "60 度時顏色展開得最好。角度越大，越多的光會在內部被反射回去。"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+msgid "Magnifying lens (bulges on both sides)"
+msgstr "放大透鏡（兩面凸出）"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:20
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:24
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/nlglass/optics_shapes.lua:28
+#: addon/lua/nlglass/optics_shapes.lua:29
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Diameter"
+msgstr "直徑"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:21
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Curvature (%)"
+msgstr "彎曲度（%）"
+
+#: addon/lua/nlglass/optics_shapes.lua:19
+#: addon/lua/nlglass/optics_shapes.lua:23
+msgid "Thickness at the rim"
+msgstr "邊緣厚度"
+
+#: addon/lua/nlglass/optics_shapes.lua:20
+msgid "Spreading lens (curves inwards on both sides)"
+msgstr "發散透鏡（兩面凹入）"
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "The rounder it is, the wider it spreads the light."
+msgstr "越彎，光散得越開。"
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "Thickness in the middle"
+msgstr "中間厚度"
+
+#: addon/lua/nlglass/optics_shapes.lua:22
+msgid "Lens with a flat side"
+msgstr "平凸透鏡（一面是平的）"
+
+#: addon/lua/nlglass/optics_shapes.lua:24
+msgid "Ball"
+msgstr "球"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+msgid "Cube or block"
+msgstr "立方體或方塊"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Width"
+msgstr "寬度"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:26
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Height"
+msgstr "高度"
+
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Pyramid"
+msgstr "金字塔形"
+
+#: addon/lua/nlglass/optics_shapes.lua:27
+msgid "Cone"
+msgstr "圓錐"
+
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Cylinder"
+msgstr "圓柱"
+
+#: addon/lua/nlglass/optics_shapes.lua:29
+msgid "Cut gem"
+msgstr "切割寶石"
+
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Magnifying glass"
+msgstr "放大鏡"
+
+#: addon/lua/nlglass/optics_shapes.lua:31
+msgid "Length of the handle"
+msgstr "手柄長度"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Lying on a side"
+msgstr "側面朝下平放"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Standing on its end"
+msgstr "豎立"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+msgid "Standing on its rim"
+msgstr "邊緣著地立起"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Lying flat"
+msgstr "平放"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point up"
+msgstr "尖端朝上"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point down"
+msgstr "尖端朝下"
+
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Held up by its handle"
+msgstr "手柄朝下豎起"
 
 #: addon/lua/nlglass/shine.lua:30
 msgid "Bright edges and cracks (%)"
@@ -209,6 +666,22 @@ msgstr "燈光在玻璃和水中的倒影(%)"
 #: addon/lua/nlglass/shine.lua:42
 msgid "Your flashlight, too, and the glints of lamps on broken glass."
 msgstr "也包括你的手電筒，以及燈光在碎玻璃上的閃光。"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:14
+msgid "Turn things into glass, crystal, ice or metal, and put down prisms and lenses."
+msgstr "把物體變成玻璃、水晶、冰或金屬，並放置稜鏡和透鏡。"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:15
+msgid "Turn what you aim at into the chosen material"
+msgstr "把瞄準的物體變成所選材質"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:16
+msgid "Put the chosen shape there"
+msgstr "在那裡放置所選形狀"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:17
+msgid "Make it what it was before"
+msgstr "恢復原樣"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
 msgid "Glass tool"
@@ -235,14 +708,6 @@ msgstr "物件將轉換為平面的凸包；複雜形狀會簡化。"
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
 msgid "Glass kind"
 msgstr "玻璃類型"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Width"
-msgstr "寬度"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Height"
-msgstr "高度"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Thickness"

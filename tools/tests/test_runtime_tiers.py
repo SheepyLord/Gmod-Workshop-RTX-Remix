@@ -37,6 +37,7 @@ OPTIONS = {
     'rtx.atmosphere.starMapTexture': ('std::string', None, 'rtx_atmosphere.h:534-536'),
     'rtx.atmosphere.starMapGalaxyTexture': ('std::string', None, 'rtx_atmosphere.h:537-539'),
     'rtx.atmosphere.starMapNebulaTexture': ('std::string', None, 'rtx_atmosphere.h:540-542'),
+    'rtx.gmod.fluid.quality': ('uint32_t', (0, 3), 'rtx_fork_fluid.h:61-65'),
 }
 
 # These are baseline layers, not R6 tiers. Preserve the classic layer's accepted high-tier bytes rather than
@@ -54,9 +55,11 @@ OPTIONS = {
 # ADR 0571 (2026-12-24): ten pictures that the game draws in the air only (smoke, dust, spray, rain) left rtx.decalTextures for
 # rtx.particleTextures (tools/remix_defaults.py, the table of what is drawn in the air); the engine's hair marks stand first since
 # ADR 0522's order was repaired. No key was added: 232 declared, 0 undeclared.
+# ADR 0730 (2026-12-30) added one header line and rtx.neuralRadianceCache.learnIrradiance = False at the end, pinned by
+# tools/remix_defaults.py (RADIANCE_CACHE); nothing else, as the test of the shader profile below shows. 234 declared, 0 undeclared.
 BASELINE_HASHES = {
     # ADR 0599 enables exactly the SM3 level and the GMod shader profile. Check both below.
-    'classic_remix_defaults.conf': 'ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8',
+    'classic_remix_defaults.conf': '59a62cfd05af3d4669caa2fa2c51a14d12dfc3b2ba31b8c362fdf5f3cfdda301',
     'compiler_threads.conf': 'fdb168ee65505699c13d8f8396825dc22e38666cf9f2864c5026677ce9f1ebb0',
 }
 
@@ -105,6 +108,11 @@ class RuntimeTierTests(unittest.TestCase):
         profile = b'd3d9.shaderModel = 3\nd3d9.gmodSourceShaders = True'
         self.assertEqual(data.count(profile), 1)
         old = data.replace(profile, b'd3d9.shaderModel = 0')
+        # The two lines of ADR 0730 came later. Without them the bytes are the ones accepted before.
+        for line in (b"# The radiance cache learns the light itself, not the light divided by a surface's colour (ADR 0730).\n",
+                     b'rtx.neuralRadianceCache.learnIrradiance = False\n'):
+            self.assertEqual(old.count(line), 1)
+            old = old.replace(line, b'')
         self.assertEqual(hashlib.sha256(old).hexdigest(),
                          '251d76e493c530052391fc439fcb7e6f6f3101c29a120cafd036ea29a9c0bd24')
 

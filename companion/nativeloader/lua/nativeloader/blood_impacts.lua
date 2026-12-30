@@ -59,6 +59,7 @@ local function clear_particles()
         if entry.expires > now then pcall(entry.particle.SetDieTime, entry.particle, 0) end
     end
     active = {}
+    if BO.Liquid then BO.Liquid.Clear() end -- what flies as a liquid too (the part fluid, nlfluid/blood.lua)
 end
 for _, name in ipairs({ "nativeloader_blood_impacts", "bloodoverhaul_enable", "nativeloader_blood_amount" }) do
     cvars.AddChangeCallback(name, function()
@@ -81,30 +82,53 @@ concommand.Add("nativeloader_blood_status", function()
     print(string.format("[nlblood] impacts=%d stock=%d culled=%d particles=%d live<=%d/512 recent=%d/640 stains=%d/384 denied=%d",
         stats.impacts, stats.stock, stats.culled, stats.particles, #particles.live, #particles.recent,
         stains.total, stats.denied))
+    if BO.Liquid then print("[nlblood] " .. BO.Liquid.Status()) end
 end)
 
-local function stamp(code, index, size, position, normal)
+-- found: what the caller's own trace found there. along, longer: a drop that came in flat drew its stain out in that direction on the surface, so many times
+-- longer than wide. Answers false when there is nothing to stain.
+local function stamp(code, index, size, position, normal, found, along, longer)
     if not enabled:GetBool() or not BO.ConVars.enable:GetBool() or amount:GetFloat() <= 0 then return end
     stains:Prune(CurTime())
     if #stains.recent >= stains.rate or stains.total >= stains.maximum then return end
-    local tr = util.TraceLine({ start = position + normal * 2, endpos = position - normal * 3, mask = MASK_SOLID })
+    local tr = found or util.TraceLine({ start = position + normal * 2, endpos = position - normal * 3, mask = MASK_SOLID })
     if not tr.Hit or tr.HitSky or tr.StartSolid or (not tr.HitWorld and not IsValid(tr.Entity)) then
         stats.trace_misses = stats.trace_misses + 1
-        return
+        return false
     end
-    local world, entity, at, facing, made = tr.HitWorld, tr.Entity, tr.HitPos, tr.HitNormal, cleanups
+    -- (Places of its own: a caller may use its trace again before a stain that waits is made.)
+    local world, entity, at, facing, made = tr.HitWorld, tr.Entity, tr.HitPos * 1, tr.HitNormal * 1, cleanups
+    -- On the map util.DecalEx takes its direction for the way that a decal's width goes; the surface's own normal, as given without one, leaves that to the
+    -- engine. On models, the map's static ones too, it is where the surface faces: they cannot be turned, so a long stain is only larger there.
+    local wide, high, way = longer or 1, 1, facing
+    if along and world and tr.HitTexture ~= "**studio**" then way = along else wide, high = math.sqrt(wide), math.sqrt(wide) end
     local function place(taken)
         if made ~= cleanups then return end
         local mat = BO.Pattern(code, index)
         if not mat or not taken and not stains:Take(CurTime(), math.huge) then return end
         local scale = size * finite(BO.ConVars.size:GetFloat(), 1, 0.25, 3) / BO.Shapes[index].units
-        util.DecalEx(mat, world and game.GetWorld() or entity, at, facing, color_white, scale, scale)
+        util.DecalEx(mat, world and game.GetWorld() or entity, at, way, color_white, scale * wide, scale * high)
         stats.stains = stats.stains + 1
     end
     -- A drop that lands before its pattern is loaded leaves its stain some frames later, if it lies on the world: on
     -- something that moves it could miss it.
     if not world or BO.Ready(code, index) then return place(false) end
     if stains:Take(CurTime(), math.huge) then BO.Prepare(code, index, function() place(true) end) end
+end
+BO.Stamp = stamp
+
+-- With RTX blood is a liquid where the part fluid is there and can (nlfluid/blood.lua): threads that stretch and tear, splashes, runs. It takes the place of the
+-- drops below, for as many of the same budget; the brief mist stays, and wherever it answers false all is as it was.
+local struck -- the ragdoll that an impact below was found on: solid, unlike those that are alive, and in its own blood's way
+local function liquid(origin, direction, distance, scale, count, code)
+    local fluid = BO.Liquid
+    if not fluid or not fluid.Ready(origin, distance) then return false end
+    local now, wanted = CurTime(), count - math.floor(count / 5)
+    local room = particles:Room(now, wanted)
+    if room < 2 or not fluid.Hit(origin, direction, scale, room, code, struck) then return false end
+    particles:TakeMany(now, 1.2, room)
+    stats.denied, stats.liquid = stats.denied + wanted - room, (stats.liquid or 0) + 1
+    return true
 end
 
 local EFFECT = {}
@@ -117,24 +141,27 @@ function EFFECT:Init(data)
     end
     local origin = data:GetOrigin()
     stats.last_colour, stats.last_scale = code, data:GetScale()
-    local count, scale = BO.ImpactPlan(data:GetScale(), EyePos():Distance(origin), amount:GetFloat())
+    local distance = EyePos():Distance(origin)
+    local count, scale = BO.ImpactPlan(data:GetScale(), distance, amount:GetFloat())
     stats.impacts = stats.impacts + 1
     if count == 0 or not events:Take(CurTime(), 0) then stats.culled = stats.culled + 1 return end
     -- Under water blood does not fly. Whoever knows the water there draws it and answers true (RTX Water: a soft cloud).
     local colour = BO.ConVars.droplets:GetBool() and BO.Colour(code, 1) or BO.StockColour(code)
     if hook.Run("NativeLoaderBloodImpact", origin, data:GetNormal(), scale, colour) == true then return end
+    local direction = data:GetNormal():GetNormalized()
+    -- A zero direction gives no shooter information. Use a neutral upward spray, never EyePos.
+    if direction:LengthSqr() < 0.1 then direction = Vector(0, 0, 1) end
+    local flows = liquid(origin, direction, distance, scale, count, code)
     local emitter = ParticleEmitter(origin)
     if not emitter then
+        if flows then return end
         stats.stock = stats.stock + 1
         util.Effect("BloodImpact", data, false)
         return
     end
-    local direction = data:GetNormal():GetNormalized()
-    -- A zero direction gives no shooter information. Use a neutral upward spray, never EyePos.
-    if direction:LengthSqr() < 0.1 then direction = Vector(0, 0, 1) end
     local now, gain = CurTime(), scale
     for i = #active, 1, -1 do if active[i].expires <= now then table.remove(active, i) end end
-    for i = 1, count do
+    for i = flows and 5 or 1, count, flows and 5 or 1 do -- of a liquid the mist alone, which is every fifth
         local mist = i % 5 == 0
         local forward = not mist and i % 3 ~= 0
         local lifetime = mist and math.Rand(0.10, 0.22) or math.Rand(0.75, 1.8)
@@ -232,7 +259,9 @@ local function ragdoll_impact(name, data)
     -- Impact has no blood amount: retain a useful explicit scale, otherwise use a modest default.
     fluid:SetScale(data:GetScale() > 1 and data:GetScale() or 12)
     stats.ragdoll_impacts = (stats.ragdoll_impacts or 0) + 1
+    struck = ent
     EFFECT.Init({}, fluid)
+    struck = nil
 end
 for _, name in ipairs({ "Impact", "Impact_GMOD", "RagdollImpact" }) do
     local effect_name = name

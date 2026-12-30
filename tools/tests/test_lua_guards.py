@@ -36,7 +36,7 @@ DECLARATION = re.compile(r'\bRTX_OPTION(?:_FULL|_ENV|_FLAG|_FLAG_ENV|_ARGS)?\s*\
 TABLE = re.compile(r'\{"(rtx\.[^"]+)", Expect::(Refused|HashList|Text)\}')
 QUOTED = re.compile(r'''["'](rtx\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)["']''')
 # Where the RTX package's Lua lives, and the data its Lua reads options from.
-LUA_ROOTS = ['packages', 'companion/nativeloader', 'vr/addon', 'glass/addon', 'fs_accel/addon']
+LUA_ROOTS = ['packages', 'companion/nativeloader', 'vr/addon', 'glass/addon', 'fluid/addon', 'fs_accel/addon']
 WEATHER = 'companion/nativeloader/lua/nativeloader/weather_presets.lua'
 EYE_WHITES = 'companion/nativeloader/lua/autorun/client/nativeloader_eye_whites.lua'
 # Names in those files that are read (RemixConfig.GetConfigVariable), not set.

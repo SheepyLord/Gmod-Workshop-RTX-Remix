@@ -27,3 +27,5 @@ Non-admin Reset includes the local sound switch and never sends an admin request
 
 The listen-server UI capability is replicated by the server, so remote admins can also use the
 everyone button. Dedicated-server clients keep local clear; server authorization is independent.
+
+The group "Light through glass" at the end of the page is [`caustics.lua`](caustics.lua.md).

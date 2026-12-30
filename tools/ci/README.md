@@ -28,7 +28,7 @@ The exceptions come from `packages/` as they are, and the run's report lists the
 | [`build_delirium.ps1`](build_delirium.ps1.md) | Builds `gmsv_nldelirium_win64.dll`, the engine of the Model Hotloader's Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)): Delirium Physics at the commit `pins.json` names (`delirium`: repository, commit, the paths built, the Rust release), its C entry points made to unwind, with this repository's crate [`delirium/native`](../../delirium/native/README.md) linked in front; with `provenance-delirium.json`. GPL-3.0-only |
 | [`build_modules.ps1`](build_modules.ps1.md) | Builds `gmcl_RTXFixesBinary`, `gmcl_RTXFixesBinaryMain`, `gmcl_rtxwater`, `gmcl_rtxwaterMain`, `gmcl_rtxdebug`, `gmcl_rtxdebugMain` and the material editor's bridge from those pins into `out\ci\built\<part>\<path>`, with `provenance-modules.json` |
 | [`collect_runtime.py`](collect_runtime.py.md) | Lays out the runtime build's install folder (`runtime\build_runtime.ps1 -Install`) as the runtime part's files, with `provenance-runtime.json` |
-| [`collect_repo_build.py`](collect_repo_build.py.md) | Takes this repository's client and glass modules from its Release build, with `provenance-repository.json` |
+| [`collect_repo_build.py`](collect_repo_build.py.md) | Takes this repository's own modules from its Release build, with `provenance-repository.json` |
 | [`fetch_prebuilt.py`](fetch_prebuilt.py.md) | Downloads ReShade's setup, the fixes' `stdshader_dx6.dll` and CoACD's `lib_coacd.dll` and checks their pins, with `provenance-fetched.json` |
 | [`cache_key.py`](cache_key.py.md) | The cache keys of the runtime, module, Hotloader and Delirium builds: a SHA-256 of exactly the sources each reads |
 | `loader-releases/<tag>/` | Older loader releases' own signed update records (`loader-update.json` and `.sig`, byte for byte as released) that `build.yml`'s signing step passes to `loader_update_release.py make --known`, so a release the record's history dropped stays known ([ADR 0398](../../docs/decisions/0398-the-loader-update-record-keeps-every-release-known.md)); today 1.0.4's |
@@ -84,9 +84,9 @@ packager puts it in the `.gma`. A record says where the binary came from (`repos
 
 ## This repository's modules in `packages/`
 
-The workflow compiles the client module and the glass module from source; development builds of the
+The workflow compiles this repository's modules from source; development builds of the
 package (the git hooks, [ADR 0108](../../docs/decisions/0108-releases-built-on-github-by-hand-development-built-here.md))
-take the copies stored in `packages/fixes/modules` and `packages/glass/bin`. Each `repository_builds`
+take the copies stored in `packages/fixes/modules` and in the `bin` folders of the other parts. Each `repository_builds`
 entry therefore declares the module's `sources` (`not_sources`: the tests inside them) and records in
 `packaged` the SHA-256 of the stored copy and of each source when it was built
 ([ADR 0126](../../docs/decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)).
@@ -94,7 +94,7 @@ entry therefore declares the module's `sources` (`not_sources`: the tests inside
 client module stored since R4 rejected R6's `remix.performance_tier`). `loader/core` (with
 `third_party/lzma`, which it links) is a source of the RTX client module, the VR module and, since the engine
 guard reads the loader's report with the core's reader ([ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)),
-both engine guard modules. After changing `loader/core`, `loader/client`, `glass/native`, `engine_guard`, the
+both engine guard modules. After changing `loader/core`, `loader/client`, `glass/native`, `fluid/native`, `engine_guard`, the
 root CMake files or the third-party code they link:
 
 ```powershell

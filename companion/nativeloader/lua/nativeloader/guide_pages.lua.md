@@ -1,5 +1,8 @@
 # guide_pages.lua
 
+2026-12-30: Things to try has the section **Bend the light** (`try`, `bend`) with a picture from gm_construct's hangar: a rainbow from a prism, a
+magnifying glass in the sun, a prop turned into ice, a flashlight through a glass ball.
+
 2026-12-28: the tab's section Remix settings says what the switch between path tracing and Vanilla (Source) does, that it stops
 the game for a few seconds, longer with many add-ons, and which settings belong to Source alone. The legend names the button Clear RTX overrides. Its
 pictures (`start_here.jpg`, `remix_settings.jpg`, `tab_overview.jpg`) still show the panel without the switch.

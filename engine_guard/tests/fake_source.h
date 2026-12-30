@@ -36,6 +36,7 @@ struct Materials {
   int level = 0;
   // What reached the texture manager: drop the unused ones; release all; restore the render targets, and the others.
   int dropped = 0, released = 0, targets = 0, restored = 0;
+  void (*reading)() = nullptr;  // what the engine reads while the materials are made
 };
 
 using Create = void* (*)(const char* name, int* code);     // CreateInterface
@@ -48,7 +49,8 @@ using Raster = void (*)(unsigned long long flags);         // nl_raster, in d3d9
 using Other = void (*)(int answer);                        // nl_other_copy, in the other copy of the engine guard
 using Asked = int (*)();                                   // nl_asked: the last command that copy got
 using Object = void* (*)();                                // nl_shadows in client.dll, nl_textures in materialsystem.dll
-using Draw = int (*)();                                    // nl_draw_shadows in client.dll: the depth passes so far
+using Draw = int (*)();                                    // nl_draw_shadows in client.dll: the depth passes so far;
+                                                           // nl_light_computed in engine.dll: of each prop
 using Effects = int (*)(void* config, int count);          // nl_effects, there too: a map starts (1), ends (-1); references
 using Holds = int (*)();                                   // nl_holds, in the RTX fixes' module: 1 while it is held
 using Busy = void (*)(bool busy);                          // nl_busy, there too: it cannot be held now

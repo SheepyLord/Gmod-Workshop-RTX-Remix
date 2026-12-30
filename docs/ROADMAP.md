@@ -1,10 +1,19 @@
 # Roadmap
 
+**2026-12-30 UTC · A shorter switch on maps with packed files, on `claude/frosty-dubinsky-6633fc`**
+([0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
+gm_frutiger_aero stands still for 3 seconds instead of 14 to Source, and for 2 instead of 9 to RTX. Open: the first load of
+such a map, which unpacks the same way.
+
 **2026-12-30 UTC · [3D audio](decisions/0690-3d-audio-beside-the-games-mixer.md) built on `claude/ray-traced-audio`.** Measured
 in the game without RTX. To do before it ships: listen to it, then a run with the RTX package, on a server and on the dev branch.
 
 **2026-12-30 UTC · [RTX flashlight shadows](decisions/0670-rtx-flashlight-shadows.md) tested.**
 Both flashlights cast visible shadows behind spawned models in the Construct test. PR #74 also covers close props and startup without trace results.
+
+**2026-12-30 UTC · Fire, smoke, explosions and blood are simulated under RTX, on `claude/fluid-effects`**
+([0700](decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) to [0703](decisions/0703-blood-is-a-liquid-beside-the-games-thread.md)).
+Seen on gm_construct and measured there; open: servers, the other two branches of the game, an 8 GB card.
 
 **2026-12-29 UTC · GitHub issues 65, 67, 68 and 71 corrected on `codex/compat-65-71`.** With RTX, a map's surfaces are all
 drawn ([0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), tints and irises follow the game's materials

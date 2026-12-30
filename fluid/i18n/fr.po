@@ -1,0 +1,147 @@
+# MIT; translations written for this project.
+# Translations of the GMod native loader fluid (the RTX Remix tab, the guide).
+# Edit msgstr only; see fluid/i18n/README.md. An empty msgstr shows the English.
+msgid ""
+msgstr ""
+"Project-Id-Version: GMod native loader fluid\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: addon/lua/nlfluid/menu.lua:16
+msgid "Switched off: you see the game's own effects."
+msgstr "Désactivé : vous voyez les effets du jeu."
+
+#: addon/lua/nlfluid/menu.lua:17
+msgid "Vanilla (Source) draws the map now, with the game's own effects."
+msgstr "Le rendu classique (Source) affiche la carte en ce moment, avec les effets du jeu."
+
+#: addon/lua/nlfluid/menu.lua:18
+msgid "A part of the RTX package is missing, so you see the game's own effects. Install the package again."
+msgstr "Il manque une partie du paquet RTX, vous voyez donc les effets du jeu. Réinstallez le paquet."
+
+#: addon/lua/nlfluid/menu.lua:19
+msgid "This renderer cannot do it yet, so you see the game's own effects. Update the RTX package."
+msgstr "Ce moteur de rendu n’en est pas encore capable, vous voyez donc les effets du jeu. Mettez le paquet RTX à jour."
+
+#: addon/lua/nlfluid/menu.lua:20
+msgid "Nothing burns or smokes near you now."
+msgstr "Rien ne brûle ni ne fume près de vous en ce moment."
+
+#: addon/lua/nlfluid/menu.lua:25
+#, c-format
+msgid "Simulated now: %d sources in %d volumes. Graphics card: %.1f ms a frame, %d MB."
+msgstr "Simulé en ce moment : %d sources dans %d volumes. Carte graphique : %.1f ms par image, %d Mo."
+
+#: addon/lua/nlfluid/menu.lua:26
+msgid "Made coarser for a moment, to keep the frame rate."
+msgstr "Rendu moins fin pour un moment, afin de garder la fluidité."
+
+#: addon/lua/nlfluid/menu.lua:31
+msgid "Explosions, fire, smoke and steam burn, drift and throw light. Off: the game's own flat pictures."
+msgstr "Les explosions, le feu, la fumée et la vapeur brûlent, dérivent et éclairent. Désactivé : les images plates du jeu."
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "By your graphics card"
+msgstr "Selon votre carte graphique"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Low"
+msgstr "Faible"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Medium"
+msgstr "Moyen"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "High"
+msgstr "Élevé"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Ultra"
+msgstr "Ultra"
+
+#: addon/lua/nlfluid/menu.lua:35
+msgid "Quality"
+msgstr "Qualité"
+
+#: addon/lua/nlfluid/menu.lua:55
+msgid "Explosions, fire, smoke and steam are simulated: they burn, rise, drift round things and people, and throw light and shadow. While RTX draws they take the place of the game's flat pictures."
+msgstr "Les explosions, le feu, la fumée et la vapeur sont simulés : ils brûlent, montent, contournent les objets et les gens, éclairent et font de l’ombre. En RTX, ils remplacent les images plates du jeu."
+
+#: addon/lua/nlfluid/menu.lua:56
+msgid "Simulated fire and smoke"
+msgstr "Feu et fumée simulés"
+
+#: addon/lua/nlfluid/menu.lua:57
+msgid "Off: the game's own effects, at once. What you set below is kept."
+msgstr "Désactivé : les effets du jeu reviennent aussitôt. Vos réglages ci-dessous sont conservés."
+
+#: addon/lua/nlfluid/menu.lua:60
+msgid "Explosions"
+msgstr "Explosions"
+
+#: addon/lua/nlfluid/menu.lua:61
+msgid "A fireball that burns out into smoke, dust from the ground, embers, and a wave that pushes the smoke near by. Grenades, barrels, rockets and most add-ons' bombs."
+msgstr "Une boule de feu qui se consume en fumée, la poussière du sol, des braises et une onde qui repousse la fumée proche. Pour les grenades, les barils, les roquettes et la plupart des bombes d’addons."
+
+#: addon/lua/nlfluid/menu.lua:62
+msgid "Fire"
+msgstr "Feu"
+
+#: addon/lua/nlfluid/menu.lua:63
+msgid "Burning things and people, and the fires of maps."
+msgstr "Les objets et les personnes en feu, et les feux des cartes."
+
+#: addon/lua/nlfluid/menu.lua:64
+msgid "Smoke and steam"
+msgstr "Fumée et vapeur"
+
+#: addon/lua/nlfluid/menu.lua:65
+msgid "Chimneys, steam pipes, smoke grenades, and the trails of rockets and wrecks."
+msgstr "Cheminées, conduites de vapeur, grenades fumigènes, traînées des roquettes et des épaves."
+
+#: addon/lua/nlfluid/menu.lua:69
+msgid "How fine flames and smoke are. The finer, the more time and memory of the graphics card they take: at most 64 MB at low, 128 at medium, 256 at high and ultra while something burns, nothing otherwise."
+msgstr "La finesse des flammes et de la fumée. Plus elle est grande, plus il faut de temps et de mémoire à la carte graphique : au plus 64 Mo en « Faible », 128 en « Moyen », 256 en « Élevé » et « Ultra » tant que quelque chose brûle, rien sinon."
+
+#: addon/lua/nlfluid/menu.lua:70
+msgid "Amount of smoke (%)"
+msgstr "Quantité de fumée (%)"
+
+#: addon/lua/nlfluid/menu.lua:71
+msgid "How long smoke stays (%)"
+msgstr "Durée de la fumée (%)"
+
+#: addon/lua/nlfluid/menu.lua:72
+msgid "Brightness of fire (%)"
+msgstr "Luminosité du feu (%)"
+
+#: addon/lua/nlfluid/menu.lua:73
+msgid "Light of fire around it (%)"
+msgstr "Lumière du feu alentour (%)"
+
+#: addon/lua/nlfluid/menu.lua:74
+msgid "Embers (%)"
+msgstr "Braises (%)"
+
+#: addon/lua/nlfluid/menu.lua:76
+msgid "Liquid blood"
+msgstr "Sang liquide"
+
+#: addon/lua/nlfluid/menu.lua:77
+msgid "Blood flies in threads and drops, splashes, runs down walls and drips. Off: single drops, as before."
+msgstr "Le sang vole en filets et en gouttes, éclabousse, coule le long des murs et goutte. Désactivé : de simples gouttes, comme avant."
+
+#: addon/lua/nlfluid/menu.lua:79
+msgid "Amount, colours and patterns of blood"
+msgstr "Quantité, couleurs et motifs du sang"
+
+#: addon/lua/nlfluid/menu.lua:83
+msgid "Reset to Defaults"
+msgstr "Rétablir les valeurs par défaut"
+
+#: addon/lua/nlfluid/menu.lua:108
+msgid "Fire, smoke and blood"
+msgstr "Feu, fumée et sang"

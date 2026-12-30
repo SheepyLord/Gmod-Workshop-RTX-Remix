@@ -18,3 +18,6 @@ table, normally `glass/addon/lua/nlglass/i18n_data.lua`. Commit the catalogs and
 Side effects are limited to these catalog/output files. No network, game, installed files or
 native module is used. Exit 0 succeeds; 1 reports catalog or filesystem errors. All translations
 are original agent-written data and await human review, as recorded in `glass/i18n/README.md`.
+
+Its class `Addon` does the work for one add-on with catalogs of its own; [`fluid_i18n.py`](fluid_i18n.py.md) uses it for the page about
+fire and smoke.

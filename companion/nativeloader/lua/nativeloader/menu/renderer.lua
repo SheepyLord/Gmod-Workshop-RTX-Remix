@@ -52,16 +52,20 @@ local function samples()
 end
 
 -- Source lights a model with up to four of the map's lights (r_worldlights). Two are enough for the fixed shaders of a
--- traced picture, so a session may start with fewer. GMod refuses this name to client Lua as well: the four come from
--- here when Source is on the screen, and the session's own number goes back with path tracing. Asked for once a visit.
+-- traced picture, so a session may start with fewer. The engine guard sets four in the reload that brings Source, and
+-- the session's own number in the next. Where it could not, they come from here: GMod refuses this name to client Lua as
+-- well. Asked for once a visit.
 local LIGHTS = 4
 local function lights()
     local count = GetConVarNumber("r_worldlights")
     if count >= LIGHTS and not told.lights then return end
-    local read = native("RasterReadV1")
+    local read, shaders = native("RasterReadV1"), native("SourceShadersV1")
     local status = read and read()
     if not isnumber(status) then return end
-    if bit.band(status, ACTIVE + REQUESTED) == ACTIVE + REQUESTED then
+    local source = bit.band(status, ACTIVE + REQUESTED) == ACTIVE + REQUESTED
+    -- The guard changes the number together with the materials, and Source's picture stays for a moment after that.
+    if shaders then source = shaders() == true end
+    if source then
         if told.lights then return end
         told.lights = count
         pcall(RunConsoleCommand, "r_worldlights", tostring(LIGHTS))

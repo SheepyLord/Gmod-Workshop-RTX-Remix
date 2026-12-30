@@ -33,6 +33,17 @@ one for each pattern. An impact has the patterns of its drops loaded while they 
 the world before that leaves its stain with its pattern, some frames later; on anything else, which could move away, the
 pattern is loaded at once.
 
+**As a liquid.** Where the add-on part `fluid` is there and can (`BloodOverhaul.Liquid`, set by
+[`nlfluid/blood.lua`](../../../../fluid/addon/lua/nlfluid/blood.lua.md)), a hit goes to its simulation: `Ready` is asked once the distance, the events a second
+and the water are settled, and `Hit` stands for the droplets that the budget has room for. The mist, every fifth, is still drawn here. Whenever either answers
+false the droplets come as described above. A cleanup, the clear command and each off switch clear the liquid too, `nativeloader_blood_status` adds its line,
+and an impact found on a ragdoll names it, because that is solid and in its own blood's way.
+
+`BloodOverhaul.Stamp(code, index, size, position, normal, found, along, longer)` is the stain that a landing droplet leaves, for the liquid as well: the same
+settings, budgets and patterns. `found` is a trace the caller has already made; with `along` and `longer` the stain is drawn out that way on the map. It
+answers false when there is nothing to stain. On brushes and the map `util.DecalEx` takes its direction as the way of the decal's width, on models as where the
+surface faces ([facts](../../../../docs/RESEARCH.md)), so on models a long stain is larger instead.
+
 Hard limits: 80 accepted events/rolling second; 640 particle admissions/rolling second, 512 live
 (conservative expiry count), 42 per impact; 48 stains/rolling second, 384 per map/explicit-clear
 epoch. A saturated budget suppresses extra work. Engine decals have no individual retirement API,

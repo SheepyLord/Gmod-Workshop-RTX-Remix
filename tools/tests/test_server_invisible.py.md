@@ -18,7 +18,7 @@ reload commands that Nova Defender 1.12.0 reported are gone.
   the full 255-entry table of `NOVA_SHARED.ac_cc` (the test skips that case without it).
 - `poolrtx_reload` and `cfrtx_reload` are absent, and the Poolrooms remaster registers its reload on the spawn menu's
   RTX Remix bar instead.
-- `CreateClientConVar` never passes the userinfo flag in the companion, the glass, VR and load-accelerator add-ons and
+- `CreateClientConVar` never passes the userinfo flag in the companion, the glass, fire and smoke, VR and load-accelerator add-ons and
   the fixes' own remaster add-ons, and `CreateConVar` never uses `FCVAR_REPLICATED` or `FCVAR_USERINFO` there. The
   other add-ons the package ships keep their own server settings (ADR 0343).
 

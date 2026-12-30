@@ -235,12 +235,14 @@ extern "C" void nl_reloaded(void*, const char* only) {
   ++g_state.reloads;
   if (auto engine = GetModuleHandleW(L"engine.dll")) {
     if (auto clear = GetProcAddress(engine, "nl_clear_model_decals")) reinterpret_cast<fake::Draw>(clear)();
+    if (auto light = GetProcAddress(engine, "nl_light_props")) reinterpret_cast<fake::Draw>(light)();
   }
   CTextureManager* volatile const textures = nl_texture_manager;
   textures->RemoveUnusedTextures();
   IShaderSystemInternal* const shaders = &g_shaders;
   g_state.shader = shaders->FindShader("LightmappedGeneric");
   g_state.level = nl_ask_int(config(), 32);
+  if (g_state.reading) g_state.reading();
   textures->ReleaseTextures();
   textures->RestoreRenderTargets();
   textures->RestoreNonRenderTargetTextures();
@@ -294,9 +296,47 @@ class CModelRender : public fake::Slots<9> {
   virtual void RemoveAllDecals(unsigned short) { ++single; }
   virtual void RemoveAllDecalsFromAllModels() { ++all; }
   virtual void Next() {}
+  virtual void n13() {}
+  virtual void n14() {}
+  virtual void n15() {}
+  virtual void RestoreAllStaticPropColorData() {}  // nl_restore_prop_colours takes this place
   int all = 0, single = 0;
 };
 CModelRender g_models;
+// Three static props with the fields that both functions use.
+struct Prop {
+  unsigned char before[0x1e8];
+  unsigned flags;
+  unsigned char between[0x218 - 0x1ec];
+  Prop* next;
+  unsigned asked;
+};
+Prop g_props[3] = {{{}, 0, {}, &g_props[1], 0}, {{}, 0, {}, &g_props[2], 0}, {}};
+int g_computed = 0;
+extern "C" Prop* nl_first_prop = g_props;
+extern "C" void* nl_world = &g_props;
+extern "C" void nl_compute_light(Prop* prop, void*, unsigned purpose) {
+  if (prop->asked != purpose && !(prop->flags & 4)) ++g_computed;
+  prop->asked = purpose;
+  prop->flags |= 4;
+}
+extern "C" void nl_invalidate_light();
+extern "C" void nl_restore_prop_colours();
+// What the engine does with the props' light after a reload. How often it was computed for one prop so far.
+EXPORT int nl_light_props() {
+  nl_invalidate_light();
+  auto** methods = *reinterpret_cast<void***>(&g_models);
+  reinterpret_cast<void (*)(void*)>(methods[16])(&g_models);
+  return g_computed / 3;
+}
+EXPORT int nl_light_computed() { return g_computed / 3; }
+BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
+  DWORD old = 0;
+  void** const place = *reinterpret_cast<void***>(&g_models) + 16;
+  if (reason == DLL_PROCESS_ATTACH && VirtualProtect(place, sizeof(void*), PAGE_READWRITE, &old))
+    *place = reinterpret_cast<void*>(&nl_restore_prop_colours);
+  return TRUE;
+}
 EXPORT void* CreateInterface(const char* name, int*) {
   return !hidden(name) && !std::strcmp(name, "VEngineModel016") ? &g_models : nullptr;
 }

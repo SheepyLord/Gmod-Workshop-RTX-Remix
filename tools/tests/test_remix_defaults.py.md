@@ -11,6 +11,8 @@ it exists) and delete it.
 - Captured player/body texture lists are omitted from the shipped defaults; unrelated world lists remain.
 - Frame generation stays off and path bounces are 1 to 12 whatever the inputs say (ADR 0037, ADR 0051),
   also when no input names them.
+- The radiance cache learns the light itself (`rtx.neuralRadianceCache.learnIrradiance` off) whatever the inputs say, and neither
+  smaller tier's layer names that option ([ADR 0730](../../docs/decisions/0730-the-radiance-cache-learns-the-light-itself.md)).
 - The 15 options no runtime of the package declares (`INERT`: the classic install's old exposure, local tonemap and
   bloom options, `rtx.tonemap.finalizeWithACES`, `rtx.occluderTextures`) are left out of a merge while the options
   around them stay, and no packaged layer holds one ([ADR 0447](../../docs/decisions/0447-classic-options-no-runtime-reads.md)).

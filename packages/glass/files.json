@@ -7,10 +7,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa",
+    "commit": "1273db848e519f7b0d2651c781db41570e6220e7",
     "dirty": false
    },
-   "imported": "2026-12-29T06:29:20+00:00"
+   "imported": "2026-12-30T12:34:45+00:00"
   },
   "materials/nlglass/blue.vtf": {
    "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\blue.vtf",
@@ -381,16 +381,26 @@
     "dirty": false
    },
    "imported": "2026-12-28T21:41:18+00:00"
+  },
+  "materials/nlglass/optic": {
+   "source": "<repo>\\out\\tmp\\optics_part\\materials\\nlglass\\optic",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "eba48ca01f513c4a6119387552fcf9c841b3474d",
+    "dirty": false
+   },
+   "imported": "2026-12-30T09:07:20+00:00"
   }
  },
  "files": {
   "bin/gmcl_nlglass_win64.dll": {
-   "size": 1865728,
-   "sha256": "ae4a5f170034a54c8459d99eda14f2d83c3a3acd580a244eacfd59e6fc3ad46c",
-   "mtime_ns": 1798525759775403500,
+   "size": 1872384,
+   "sha256": "c02fb665ab56782cbe37cc00474e28e416361f8564673503c9cd11e46a63e95c",
+   "mtime_ns": 1798631495881161000,
    "stored": "xz",
-   "stored_size": 681888,
-   "stored_sha256": "9a240710ce50458b6afc43d0ca1b2796f3629baec8a1e6b30e16c7fde877f37b"
+   "stored_size": 684132,
+   "stored_sha256": "be59552f6ed94021136a560388b148608994be76171714c4b68e9c9580a448d0"
   },
   "materials/nlglass/blue.vtf": {
    "size": 1444,
@@ -527,6 +537,774 @@
    "stored": "xz",
    "stored_size": 908,
    "stored_sha256": "e8e6fc9e53fcd30db5182fee8919d7201faed90ec75be265519ac51b660cdc45"
+  },
+  "materials/nlglass/optic/00.vtf": {
+   "size": 1444,
+   "sha256": "592897233ecea2eb6c49355fcb875e52d569f5120209d7ea9ed5ad2e4e06c360",
+   "mtime_ns": 1798621639341491800,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "105584c813b0c298395297de7d8f68756f177ca36789d4d14085eb397640b5fa"
+  },
+  "materials/nlglass/optic/01.vtf": {
+   "size": 1444,
+   "sha256": "2bf4f9d2ea3c2a186b4f7f710de1976d4462ca9cb3eb16f2d4de6fd6e4ba490e",
+   "mtime_ns": 1798621639342492200,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "eecd9df0bbfd44f28bc7037ab7e80bd709b3908dab5a3960d25d8768a3e042c7"
+  },
+  "materials/nlglass/optic/02.vtf": {
+   "size": 1444,
+   "sha256": "a2967df91b62b6e7c0ada3ab716b59ea0178aa15c72502a2fb92fd23e445eb64",
+   "mtime_ns": 1798621639342995500,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "e206378bb7755e88967ba79728f2e3f2b03cb7972a3349142edfeb8edc0a8d95"
+  },
+  "materials/nlglass/optic/03.vtf": {
+   "size": 1444,
+   "sha256": "7ae735c1abbc81bbbdef7e4f2a0bf387193c344ee4a624df29eea40fc78218ee",
+   "mtime_ns": 1798621639342995500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "b47182f916859f463bdfde952ab88af3b89e090e10bf039641dd7c38d9332c59"
+  },
+  "materials/nlglass/optic/04.vtf": {
+   "size": 1444,
+   "sha256": "32c2fc0ffb270a35f2ddeade52cd2e24e9d26598295bd41d953414386eb93b31",
+   "mtime_ns": 1798621639342995500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "b36141bce39e0c6a1197649a574616ff0976514154c4d8e9948b2717453d24c8"
+  },
+  "materials/nlglass/optic/05.vtf": {
+   "size": 1444,
+   "sha256": "fc10587a6f829f74c026fc1071254c1c25cbb46932c54124c650123097ce8194",
+   "mtime_ns": 1798621639342995500,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "961086ee350eae7366f6018bc7a60112aa7b857afe913d4c2f580720577f164d"
+  },
+  "materials/nlglass/optic/06.vtf": {
+   "size": 1444,
+   "sha256": "b61a99e9706c05da4614dcf73b7fa11504c400eade8ab33f2735dcf5412ef09d",
+   "mtime_ns": 1798621639344001000,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "9d01159750e9df4ba9bdd3a6dfb80c46c7d5f42d3a2b2c6344ebc70fce9744c6"
+  },
+  "materials/nlglass/optic/07.vtf": {
+   "size": 1444,
+   "sha256": "a6acd40692f309bd9e1942ae87a35b165e176bb1d3a8db174ca12bcbae37e2a4",
+   "mtime_ns": 1798621639344001000,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "663de72bac1d26eab207c4aaae5a1e7cd9e3a7e8ee5cb98ffa62e6b41e1f84f0"
+  },
+  "materials/nlglass/optic/08.vtf": {
+   "size": 1444,
+   "sha256": "9e84761bf63369190287a34d84f5cf578265d8d523a281f9702df92eaf848ee8",
+   "mtime_ns": 1798621639344001000,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "3f2b47d0b415d7d5fd745e8f9f761ce71e5134cee29b4e3b81203ee96b22f909"
+  },
+  "materials/nlglass/optic/09.vtf": {
+   "size": 1444,
+   "sha256": "7fff442d8e8f6f46c98bb3e2924f58406019d3a0ae183a0be069e26216239c64",
+   "mtime_ns": 1798621639345005500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "5c8dee34436d7650df3cf01578bfb525002aa2f75d45279f85fc5c5bb90563bc"
+  },
+  "materials/nlglass/optic/10.vtf": {
+   "size": 1444,
+   "sha256": "5fa21435ea4245b908fc9ae65fd0dd28ba198df9c68489a70d93da39ee26d137",
+   "mtime_ns": 1798621639345005500,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "75fd6ea011288086324246aa2173b102a0fea529e5a4a74633c735c2599f1877"
+  },
+  "materials/nlglass/optic/11.vtf": {
+   "size": 1444,
+   "sha256": "5127742c1f7e06c6dc50e419d8e694bf06fa7b4f7ba47ccb8652e7d42cbc576d",
+   "mtime_ns": 1798621639345005500,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "44ef0b54c581390daa5c7c7b1fab896ae3b1f75c60237315994768b97b255917"
+  },
+  "materials/nlglass/optic/12.vtf": {
+   "size": 1444,
+   "sha256": "ced5d12d445e69079d0af341e7183b03637f86e5bec125bd45cc3b5290b80f1b",
+   "mtime_ns": 1798621639345005500,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "1a7fcbb9394b13856ec3d47b0371d469db116f6cc672e2a4a5327984b44563f6"
+  },
+  "materials/nlglass/optic/13.vtf": {
+   "size": 1444,
+   "sha256": "37536b6cb312fc217e18963f951f5b110516f71013809b21c1fde0986c3c9a3b",
+   "mtime_ns": 1798621639346004600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "6ce6d1f397b5080bbdfe51f69dc30eec8810f62e68a13f2597637e2ecffbc99e"
+  },
+  "materials/nlglass/optic/14.vtf": {
+   "size": 1444,
+   "sha256": "2e842c066291fcf154eab3cdbc594f0d4f3e4c6bea45e7a7490f7f2e8e547829",
+   "mtime_ns": 1798621639346004600,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "0f7d94b317fff1e02e562e4ae9bb97066af60b4257b1eebab018e0b01ff13208"
+  },
+  "materials/nlglass/optic/15.vtf": {
+   "size": 1444,
+   "sha256": "159aeb9865f2fb91d644a1bbab95fca25f6c9bcd7211cc82282c34e65ef23344",
+   "mtime_ns": 1798621639346004600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "62e0818277fdbe236276dae792e792647dfc3f7dfb2b457b9fcb06795b1cfb0e"
+  },
+  "materials/nlglass/optic/16.vtf": {
+   "size": 1444,
+   "sha256": "fedcb72faed1e9123d9f8700a950028f62ff46a29deb6f90e1e7c640d9b58b29",
+   "mtime_ns": 1798621639347006200,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "94744d2790a313862edd982a62766d2cef74251626382e7f72dd22abd675c865"
+  },
+  "materials/nlglass/optic/17.vtf": {
+   "size": 1444,
+   "sha256": "a3c8619835e5d257894683be9a4b0f1bacf1b5cfd32fa57c388b0ee08541d0c6",
+   "mtime_ns": 1798621639347006200,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "aca9d2b03d2ac69541ec173c739f344d9b41304f47d37c494770003eda83976f"
+  },
+  "materials/nlglass/optic/18.vtf": {
+   "size": 1444,
+   "sha256": "039c2d57951edafb299633b7560107d5d5be136a0ac1064c93ce8ef05c021615",
+   "mtime_ns": 1798621639347006200,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "cb24ab9afd31676420dab340b031f522b11feaa932de01d5b3253ea4f1f3795e"
+  },
+  "materials/nlglass/optic/19.vtf": {
+   "size": 1444,
+   "sha256": "b8abe272503a3acf8a10fcec38b296f9576909bc7424b3abd573f67a33a66d5c",
+   "mtime_ns": 1798621639347006200,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "ae394d8ce8345b2d2b9cbcdf45d611a09f1fe229b45228d237d726dd7566e7f8"
+  },
+  "materials/nlglass/optic/20.vtf": {
+   "size": 1444,
+   "sha256": "a3a9f590a731ffe29a4e4dac185e18b4af18e7a664852937be4bcb746f7b0189",
+   "mtime_ns": 1798621639348004700,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "02726113312f383556563dee3bca66c5ee4c126686f5c2700252466e15be8daa"
+  },
+  "materials/nlglass/optic/21.vtf": {
+   "size": 1444,
+   "sha256": "f113f3699aa1beb963817ce429651939cf631cc82f895fb65d46fc0c9b0840ce",
+   "mtime_ns": 1798621639348004700,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "7053bdb4bf89f29a3a616b70e2287e2d313e0a92f165688e5467b7387532e3b0"
+  },
+  "materials/nlglass/optic/22.vtf": {
+   "size": 1444,
+   "sha256": "18cea03892770442d59c30fef4fbc57f2b05fa8a80f36659dd2fe7f64916aaf1",
+   "mtime_ns": 1798621639348004700,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "7fce230057c59469fc3277b5294985dafa3da72acb96632ce9f97e777c907384"
+  },
+  "materials/nlglass/optic/23.vtf": {
+   "size": 1444,
+   "sha256": "53bdae4f1c2a3e2ad46df4383143bac79ead5ed92d9b79f19dd906384ea9d2e5",
+   "mtime_ns": 1798621639349005200,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "14f2181ba8019670852dfac3f5716978d10b5fcb4a3bf7f994951c9e48382b88"
+  },
+  "materials/nlglass/optic/24.vtf": {
+   "size": 1444,
+   "sha256": "13cee18a3df6705b139260fc7b0d4f11d3e709b819ad5e0107c0e2cdf6136c7f",
+   "mtime_ns": 1798621639349005200,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "9bead39da10792bf51efa84e55807ba4cbf5cac3d6113fc4d3cd676b79a25c58"
+  },
+  "materials/nlglass/optic/25.vtf": {
+   "size": 1444,
+   "sha256": "1825af69daea3e0fcaf64cfca4edcea3f1227aea72ffe65655ff9a1e2f8bbfda",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "691e11b3375744fab9623263071fc24366a5190362a89f2afa9add94986a79f0"
+  },
+  "materials/nlglass/optic/26.vtf": {
+   "size": 1444,
+   "sha256": "afdbca2a8d97573e7ce6730b96b82f7efc9b6cfebadbed492dca9871ba29e61b",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "5aef7971ef55043c93f90033e60d5a0cbe9332371bedefd9afd79559f1ef5cf6"
+  },
+  "materials/nlglass/optic/27.vtf": {
+   "size": 1444,
+   "sha256": "475bdc827dac29c8b435e7dbbf2ddadc9e96b259ef7b45626480dc26ef57965a",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "cab074b58ff16dc7a03b23130e94bba7d9c009ce5a1ff114487a72938f509efa"
+  },
+  "materials/nlglass/optic/28.vtf": {
+   "size": 1444,
+   "sha256": "c09aad9b00e352160ca0daad7be7e4ef7af6a6e72ede641b1e2c371092d91129",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "f07b7124f8a115df567ed2bab2b7d351948c077976c3bd90d792eeff87aa409f"
+  },
+  "materials/nlglass/optic/29.vtf": {
+   "size": 1444,
+   "sha256": "a1fc8e431e2f8684ebda38cbf9caac1193a04d9b13f82161eeeb5752acbbcd9e",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "b3901ab9667900ffab154a3b2a291f6aa72d322be20456f1aa2bc37e938f0b6b"
+  },
+  "materials/nlglass/optic/30.vtf": {
+   "size": 1444,
+   "sha256": "5934933e5030e602f4633c448abbe08d71cbf6a1c223a7f3381a3177ec10df4f",
+   "mtime_ns": 1798621639349508500,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "18e53b7b4bb0e67afdfb8c424490a2aeeff780dce38971b1f80652de9e35c913"
+  },
+  "materials/nlglass/optic/31.vtf": {
+   "size": 1444,
+   "sha256": "e981a10cfa439f3d69f0e3dbb34b6b53d6c6dcf7d8f548af30e8f78831966edb",
+   "mtime_ns": 1798621639351012400,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "3028c0a25184024912d30fbc1bae5867bb9ef434655d342f8203ab2be0468615"
+  },
+  "materials/nlglass/optic/32.vtf": {
+   "size": 1444,
+   "sha256": "0ee252c2a747722b59b6d00698697f19870808119db5d481ee6b5a1374ccc597",
+   "mtime_ns": 1798621639351012400,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "2a8aba85fcba368369601be3c5553e66f8c2b29f3ad5ba11650a07df30674dac"
+  },
+  "materials/nlglass/optic/33.vtf": {
+   "size": 1444,
+   "sha256": "51d20101d46c3858d5c9efc20ed94d895286a691f80f15cce061b0b912364d5d",
+   "mtime_ns": 1798621639351012400,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "2996bda17e4bbe091dab08cc6a37c26860fe1d9a290558ad2efc48715a22c99d"
+  },
+  "materials/nlglass/optic/34.vtf": {
+   "size": 1444,
+   "sha256": "7b81dbd5a16513334498c0ff85c8479d3ae38681db6fa2e2c33f3971d18553ef",
+   "mtime_ns": 1798621639351012400,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "a05912415efd7bf47695f8073fc21f93f0b1c36311c7ebc7a17a087cc79a0158"
+  },
+  "materials/nlglass/optic/35.vtf": {
+   "size": 1444,
+   "sha256": "c2705ffcccf83ee296c93987f70ce28ec595591a80cb343a0d4877449be4f4c8",
+   "mtime_ns": 1798621639351012400,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "1ddb6ff34c424a386dd50c971b42609fa5b7903880aa9ce87a44965fa4ea2e12"
+  },
+  "materials/nlglass/optic/36.vtf": {
+   "size": 1444,
+   "sha256": "d8039d3426f2c20645ed54d4357add6496455e0deb0c665fd55e5255b3b32765",
+   "mtime_ns": 1798621639352600900,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "01de838a6af24107b08f0a844061c3a04d5f173e7adfbe30ec98450c1ae75751"
+  },
+  "materials/nlglass/optic/37.vtf": {
+   "size": 1444,
+   "sha256": "d94820eea55306baa438d07615483d724d5bb2030270e21b8d8842174245ac19",
+   "mtime_ns": 1798621639352600900,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "9ce48260a49c0efdec67d55debccc333fea860b594d30ef70feb528054a2e2ca"
+  },
+  "materials/nlglass/optic/38.vtf": {
+   "size": 1444,
+   "sha256": "f0e507a5be4bbeb0aeb6b16cbdad0301f17a4cd4a74264431a6b37a6074881a9",
+   "mtime_ns": 1798621639352600900,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "35bacf50d2bc99dc2625223d491e21bcf5da010e1964095eead8faf46d19d820"
+  },
+  "materials/nlglass/optic/39.vtf": {
+   "size": 1444,
+   "sha256": "1fca93962a967783b69f7316e63c5c2194c61aff6fe204e50e4c12b5ef3bea61",
+   "mtime_ns": 1798621639353606600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "15cffb65d7109adb08f489756898931cb967d081e55c646e92087b21a0e7e463"
+  },
+  "materials/nlglass/optic/40.vtf": {
+   "size": 1444,
+   "sha256": "72ed0ebfa0d35be021e6b63ec8378e20d9953aec63c86fc37c5582ce8aed1e9c",
+   "mtime_ns": 1798621639353606600,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "d57535b6ead85da9af93abe2f5540ee5e3083bdb6d6e7a42e08f6fa9acd7a747"
+  },
+  "materials/nlglass/optic/41.vtf": {
+   "size": 1444,
+   "sha256": "24139657767ae8fbb1c04565d4b32c7557769e11f6bd455d45216dccae5e9920",
+   "mtime_ns": 1798621639353606600,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "b1ba75c8e71b0f07f96c701bdfb8f59d906642ecd64fd59676859dace524594e"
+  },
+  "materials/nlglass/optic/42.vtf": {
+   "size": 1444,
+   "sha256": "32db58af5130c05220f4914c14fb685b1016cdecbb46eb4377939201fd0d8f76",
+   "mtime_ns": 1798621639354606500,
+   "stored": "xz",
+   "stored_size": 916,
+   "stored_sha256": "c1dca0ee5ae2b27f00bcbb98d187d0f79ae97c1fe2beb5bc4d7e63fafcdc5826"
+  },
+  "materials/nlglass/optic/43.vtf": {
+   "size": 1444,
+   "sha256": "ec6a8f0e42792a1d2226fe44372982132574111c3fc606a124af46f1e6cb87ab",
+   "mtime_ns": 1798621639354606500,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "1ac292410200a3dc0db9ac8e92ae2665100c8130959c191fc9164c37a8df8b24"
+  },
+  "materials/nlglass/optic/44.vtf": {
+   "size": 1444,
+   "sha256": "c544b48e6ec6a7f768077da47dbbcc48d08bd1a7d6d9478fe0dfe9d417491b03",
+   "mtime_ns": 1798621639354606500,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "94cbc3ef702090d37c5e402f55538003cf59450788d2357d3ce4ef874c157fe8"
+  },
+  "materials/nlglass/optic/45.vtf": {
+   "size": 1444,
+   "sha256": "42eaa91a36ec2117ef3478aeb7ecb709a1310ebe2a7394cdd6c68d5710fb3b9d",
+   "mtime_ns": 1798621639355606400,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "4815a6cbe4ee05807847f42e08515c7f262ea0cb0b8da53368f4175a6a728e92"
+  },
+  "materials/nlglass/optic/46.vtf": {
+   "size": 1444,
+   "sha256": "e03f12f60b5964154e88fa3c2e6f7b28a99940c8ddc6110cf70a2ace19472217",
+   "mtime_ns": 1798621639355606400,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "efeca25b0a2debc1fa65416b76d1674e72cd7989f4df870de3dd3d80422c831a"
+  },
+  "materials/nlglass/optic/47.vtf": {
+   "size": 1444,
+   "sha256": "cca717f42e3ab50e84e220d1dc1f022cea52a7cea14df4ca3018647485028084",
+   "mtime_ns": 1798621639356109200,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "effbdd4dd8ee83de7544b348b2edd5130fdb0987a6fd1d7d3d71a7790ee689d7"
+  },
+  "materials/nlglass/optic/48.vtf": {
+   "size": 1444,
+   "sha256": "80c3688ee63aae98442c60ad628385ecf026bd86c1a4b21dc45d7b8e71d68b07",
+   "mtime_ns": 1798621639356109200,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "33cb9bcd2be5d848bbfe8fd5a4a3c36f0150af585cfe24e445a4b8dbf9c4994b"
+  },
+  "materials/nlglass/optic/49.vtf": {
+   "size": 1444,
+   "sha256": "00083c2646096e35139e5e8644c8460e57b2e684a4f71d08dbbb67924d42c20d",
+   "mtime_ns": 1798621639356109200,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "1c463c5b22f96ac2cbbf3b5c00fc30b605dafcc4e23eb915083986bec2f6dec1"
+  },
+  "materials/nlglass/optic/50.vtf": {
+   "size": 1444,
+   "sha256": "4bc5302cbeead653001051a123d217c35d86480177b7f94b2e69e9202673bb00",
+   "mtime_ns": 1798621639356109200,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "89a229c286f8d59d6fcc9a6eb0f3773b05eac57e789b5c5682417095e6ad43d2"
+  },
+  "materials/nlglass/optic/51.vtf": {
+   "size": 1444,
+   "sha256": "e0b1aca36d1ad92b7a1a13a939f67d7d44c917cd26a043afbb41d5576fa89418",
+   "mtime_ns": 1798621639357113400,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "adf24c4dec38f52f3cd63eb9d4979771f76cbe7dbae05a9eb43d68d3371d3252"
+  },
+  "materials/nlglass/optic/52.vtf": {
+   "size": 1444,
+   "sha256": "db0769d4dbb091e3154d9eb226f0d9845585db190d56c01d3c4171e5388f4610",
+   "mtime_ns": 1798621639357113400,
+   "stored": "xz",
+   "stored_size": 916,
+   "stored_sha256": "c5b79a84223d20c5637b68762a83d1641e95a667f85a2a17d9f1f10e0818b271"
+  },
+  "materials/nlglass/optic/53.vtf": {
+   "size": 1444,
+   "sha256": "1bea8464cc1943c906c9981af5962b8745435537f491a5f0d30b2a91ccf0f4e0",
+   "mtime_ns": 1798621639357113400,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "e44dbd3ba4514b788ba3e5063729853dad8516bcad205c1507db783e3f8fa274"
+  },
+  "materials/nlglass/optic/54.vtf": {
+   "size": 1444,
+   "sha256": "69f5b5ed561be5f3a330887e6e735276cc53249f4e4ade558e8d6b1e036ad176",
+   "mtime_ns": 1798621639357113400,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "08e7d0ccaf2a907d41eb937e9dac6498635956172d5058df83335ba28f4591d0"
+  },
+  "materials/nlglass/optic/55.vtf": {
+   "size": 1444,
+   "sha256": "400d388e69744bda0b8f240a88d89d926e4dace54c911e0dd3b9bee739ccbbb0",
+   "mtime_ns": 1798621639358112600,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "f1335b9ad566f2e22970fabb5a789fa3782349c8196d1c73ec37d59e0456b6fb"
+  },
+  "materials/nlglass/optic/56.vtf": {
+   "size": 1444,
+   "sha256": "bb9e01f5145bd2a3e7b1b08624f7645eedf4d1094d4ad4c86ed3823c7b0f3767",
+   "mtime_ns": 1798621639358112600,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "063df96f12b434eaf2d528c3cd8a592980f2f54fba5760b299d742f2ab068471"
+  },
+  "materials/nlglass/optic/57.vtf": {
+   "size": 1444,
+   "sha256": "049d2e65ffee13643afc774954d5e5b0dbcb6a1e4a6717d37d3aa7206df4746f",
+   "mtime_ns": 1798621639358112600,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "ecc2a983cb12332bd5de5b91cec837a6ef722826a6e58c1de86ed33b84048e1d"
+  },
+  "materials/nlglass/optic/58.vtf": {
+   "size": 1444,
+   "sha256": "5ccdd185036b8f534a49d4c0785864c631fce8469dea3f32a907e32100ecd005",
+   "mtime_ns": 1798621639359113200,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "a7b8f4759c21cebe16737b29855b1a08ae69a386205532601e22c56517203fc3"
+  },
+  "materials/nlglass/optic/59.vtf": {
+   "size": 1444,
+   "sha256": "f9f9c18bd7c2ec9b0c9ddfbf79b3e6065b021809d108adab77b44163c597771d",
+   "mtime_ns": 1798621639359113200,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "ce17d8914382143f50894a8b2e6f56ba195c8ca5abf116d15b5bccb72aef8bf0"
+  },
+  "materials/nlglass/optic/60.vtf": {
+   "size": 1444,
+   "sha256": "96d59552ac87ca9521f717384480ce5b3b51eb130aa8dbd8c8535019041d94a9",
+   "mtime_ns": 1798621639359113200,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "def9698b8cc7efac61b319905122f1b908e2dab735ba44a9b574bffbd399107f"
+  },
+  "materials/nlglass/optic/61.vtf": {
+   "size": 1444,
+   "sha256": "8029c773328526d46328437f9321a3d3d5ad267a418f307a3279c95ada1379c8",
+   "mtime_ns": 1798621639359113200,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "110f9707c57879f0f8caf024ef8bcd1934840426b6079f2e5c56519e3c1b0712"
+  },
+  "materials/nlglass/optic/62.vtf": {
+   "size": 1444,
+   "sha256": "f9366c89e9f736b09012817f2e32bea011efcf30fbc57b752ed6227b5d45f68b",
+   "mtime_ns": 1798621639360113900,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "db274df5310f5594d861871a6509007c42514bb48c0f6abc195938ec29718c56"
+  },
+  "materials/nlglass/optic/63.vtf": {
+   "size": 1444,
+   "sha256": "ccad5653283d4d0506a428d2c8a8f1860ce507edea6018cc73329add7f083581",
+   "mtime_ns": 1798621639360113900,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "ba14828d026cf0c594c7fd34a0c72edc8adf6cb8ed4e524505c7c88e5d41230d"
+  },
+  "materials/nlglass/optic/64.vtf": {
+   "size": 1444,
+   "sha256": "f10a0f365b336971ea8e0e6c4bbd9e3b3ecf086d4556dba5a57892bdad7d4e0f",
+   "mtime_ns": 1798621639361113000,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "2746dd58509d550ad43960be7ee910c55e8e1c7fafe16b86c41f66574fd385e6"
+  },
+  "materials/nlglass/optic/65.vtf": {
+   "size": 1444,
+   "sha256": "585d3037f57f92c1722177917d69f9865d6ea7bb417c6d75bf3b234227c43d78",
+   "mtime_ns": 1798621639361113000,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "23330624fec77094ed0dcd13334af949c316710dcf67501ebafa9ffa82da3e07"
+  },
+  "materials/nlglass/optic/66.vtf": {
+   "size": 1444,
+   "sha256": "7c744180fe70dd098c5fe2925f53a86e0a9260f0f82d12e9554cf789ba523429",
+   "mtime_ns": 1798621639361113000,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "ea67f80e48d0a9ba4aec8360fa31d54822aba43e3aec7752b818d1abce34da76"
+  },
+  "materials/nlglass/optic/67.vtf": {
+   "size": 1444,
+   "sha256": "5867f99775dd7b403f44a45ce2966c8e8446279863b1a65fb8c30778532e6509",
+   "mtime_ns": 1798621639361113000,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "1812163f9cead4802aef7221dbbdfc9ffb16a1455e9b9d903985243f14aa84bb"
+  },
+  "materials/nlglass/optic/68.vtf": {
+   "size": 1444,
+   "sha256": "74b05f83fcb3ef9623f0f4f4efb2fd5e9c9d4d8e535903cf9eb32a560183cb5f",
+   "mtime_ns": 1798621639361113000,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "a39ba669b7982cd8d4b443521df2865d91ec266b31433ab764dd55c2530f875f"
+  },
+  "materials/nlglass/optic/69.vtf": {
+   "size": 1444,
+   "sha256": "8c159f57fe2e02a185699810343608c76d728c8e8a517d35bfb4d868e637b6b2",
+   "mtime_ns": 1798621639362615100,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "c6f86916a2fa536313cc23cc1263fcda07dc6cd76c633c125ddcd9af032b56a3"
+  },
+  "materials/nlglass/optic/70.vtf": {
+   "size": 1444,
+   "sha256": "ad1bbbec5cdabf11d5722af9059e496af41dc3f8d22b50d1476c1722431bfcc0",
+   "mtime_ns": 1798621639362615100,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "df2fb33596faf87e63fc9d9895113285b8d363a6261ab638e4305700b15ef751"
+  },
+  "materials/nlglass/optic/71.vtf": {
+   "size": 1444,
+   "sha256": "8fe8f89acbe756b2488057e8c52f07426731db9ac1c18243ea2b3493649e9db6",
+   "mtime_ns": 1798621639362615100,
+   "stored": "xz",
+   "stored_size": 888,
+   "stored_sha256": "bdeeb3d36f763eb9b3c639b9945be0f4451c6405b12e765eb2aaff2f30e23733"
+  },
+  "materials/nlglass/optic/72.vtf": {
+   "size": 1444,
+   "sha256": "cc08553f106192fe5ebaec316318168fcf2cc5ab1d13a9894923edb2ee1b3254",
+   "mtime_ns": 1798621639362615100,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "510804a33bf32189540e365b660268e7f3ed955a97990f478adb4af93a656544"
+  },
+  "materials/nlglass/optic/73.vtf": {
+   "size": 1444,
+   "sha256": "8df646a92cbbec5c115a81c4ff76726c1ccce994fb6ee63b5ac8550fda69eecc",
+   "mtime_ns": 1798621639363618700,
+   "stored": "xz",
+   "stored_size": 884,
+   "stored_sha256": "b9095c6dcfae906445ada4a3961cb4a6e51eece60233ce8e63ebb7506d7c4cc4"
+  },
+  "materials/nlglass/optic/74.vtf": {
+   "size": 1444,
+   "sha256": "7b2e3d3126f177ffb17f25d9e77ca765414e44507c16f08c3730ae90a425819d",
+   "mtime_ns": 1798621639363618700,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "ed275a6643c56b42a5ae599850b8212e1360da7f97d3660bdff127a2d736cd9a"
+  },
+  "materials/nlglass/optic/75.vtf": {
+   "size": 1444,
+   "sha256": "d33d649b08e07c560e7eb44125c5e661ab130091d57ed0bbaae6c726c7316795",
+   "mtime_ns": 1798621639363618700,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "3f693a34db52b70fbbf81fd0044c42c821255da874ae09a2d1242f94551649e3"
+  },
+  "materials/nlglass/optic/76.vtf": {
+   "size": 1444,
+   "sha256": "18b57af26e119285a1b24cea4655b59f7489f01fdbbbb064e7f235393e43f8d7",
+   "mtime_ns": 1798621639363618700,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "4927be9f2d2e3f0df2a93680db8579506ec8a7e5a538bf85f5085005d42c8f0a"
+  },
+  "materials/nlglass/optic/77.vtf": {
+   "size": 1444,
+   "sha256": "7712789ee1dd9d52d15d710b765dd1f3a8a0addb8921ff9979060932e826f82d",
+   "mtime_ns": 1798621639364619800,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "bd7f0fd89e5064911ffc982f02abcc5fe70c9b92da9ebf365f708ac76b8a2f55"
+  },
+  "materials/nlglass/optic/78.vtf": {
+   "size": 1444,
+   "sha256": "7ff1e381e7829861f719fb4b3989521981f5fb37849f345c407c1ea77231675c",
+   "mtime_ns": 1798621639364619800,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "e547de890ad621de3ae77fd22360a72cd6c764be3d38dba21533f3919ce030ab"
+  },
+  "materials/nlglass/optic/79.vtf": {
+   "size": 1444,
+   "sha256": "08c734a232167bf0744c039b7f7c06e507fcd36a9e7c5facc3f0f94da39bc73e",
+   "mtime_ns": 1798621639364619800,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "a626fad3f0eda44d72db77c1a306172fba3d40c974f6d0b86bdef04e479f5aff"
+  },
+  "materials/nlglass/optic/80.vtf": {
+   "size": 1444,
+   "sha256": "1dfd9b9e7d9a5b8924dc9407c37cb97a3f49dcd19824fbf1fd964e0691503853",
+   "mtime_ns": 1798621639365623500,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "4eca7d2dd1efd16c786aa2d466c6edeb028c5fbee8d6966a669cc20b55f63ed0"
+  },
+  "materials/nlglass/optic/81.vtf": {
+   "size": 1444,
+   "sha256": "953fc14ab465cb317c9b9b0bcbf168859df7ca393162bc198b7a929d0a6ee734",
+   "mtime_ns": 1798621639365623500,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "1e849ec2312aaa9e71e0f25b814ebe36111e72cbfe88107026a25d810410470b"
+  },
+  "materials/nlglass/optic/82.vtf": {
+   "size": 1444,
+   "sha256": "924e4447d79d047eb1924874793213ea476b9eb348fa64d14963f44325162d14",
+   "mtime_ns": 1798621639365623500,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "25304b99b4867925f61d44e65bfb1903fb9926c9322345ec973ac9a7c8d601aa"
+  },
+  "materials/nlglass/optic/83.vtf": {
+   "size": 1444,
+   "sha256": "5c3c0678841ca1b5224da8f53d0ffbfdec2ad23426072c2248be92f927052e1e",
+   "mtime_ns": 1798621639366623300,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "a6c82fe9e0f753b0d86df6926bd01afa0268c67d4709f79d0558c0ef0c7ad2f9"
+  },
+  "materials/nlglass/optic/84.vtf": {
+   "size": 1444,
+   "sha256": "0e4caacb7942d093f78a2e8b879af9d033ceebe460282ff1a8099ba7bab4db0f",
+   "mtime_ns": 1798621639366623300,
+   "stored": "xz",
+   "stored_size": 908,
+   "stored_sha256": "847f6e1ea397fc0220a75d7b9fbf4abca10fafd6487dd5ab68a1f0a616c91ca0"
+  },
+  "materials/nlglass/optic/85.vtf": {
+   "size": 1444,
+   "sha256": "bb40b14ecc9b8c4bb1de1b98f6116adbab7942ab4992c7a1971280a4e066813f",
+   "mtime_ns": 1798621639367623100,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "1fbf6069078d5e326ef89e742d99186723acef10edfb07a93b0ffb39144e3360"
+  },
+  "materials/nlglass/optic/86.vtf": {
+   "size": 1444,
+   "sha256": "7ffa346d1805e592477f55850fa04b604de48afce68aee736513512e566eb344",
+   "mtime_ns": 1798621639367623100,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "8357b46c8170328cb09ed6e4c9cd992d582768e08ae4739751e40cf8852a8e9c"
+  },
+  "materials/nlglass/optic/87.vtf": {
+   "size": 1444,
+   "sha256": "81c116b9f1ea9f5dbd365cc43867689bdb59b92535c5ddcb1ecfc4d912bd5ec9",
+   "mtime_ns": 1798621639367623100,
+   "stored": "xz",
+   "stored_size": 904,
+   "stored_sha256": "698b9b8071b6c9d976f400ec75623ecb2c92c2f935429d002e76fccaa93e7d07"
+  },
+  "materials/nlglass/optic/88.vtf": {
+   "size": 1444,
+   "sha256": "c06f0206dd7e376291a561a553f7575855fb5fe0097d7ca2ac90871a59bdbf69",
+   "mtime_ns": 1798621639368623600,
+   "stored": "xz",
+   "stored_size": 912,
+   "stored_sha256": "a19b33df5f389d75e90a5ba0a274e2e8833d186e7c1b8371b01d669d836701ef"
+  },
+  "materials/nlglass/optic/89.vtf": {
+   "size": 1444,
+   "sha256": "4caf557a35b88b93721f118b1d851a60884137a8e8ac3cfe208e23ab9396251c",
+   "mtime_ns": 1798621639368623600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "e11b7db2773831dace56358f77d6ba80c6c3c395cbe75698e7dc1bb3f3097181"
+  },
+  "materials/nlglass/optic/90.vtf": {
+   "size": 1444,
+   "sha256": "9eefe4994f87b5c42c8dedec4c6036921559d114a85c8945b0058ec4b37ea5e1",
+   "mtime_ns": 1798621639368623600,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "9b8ca6cf39cb2a8efeae76692ace512e1468050bb1d2eb6cff7ed5c97e9e0fa1"
+  },
+  "materials/nlglass/optic/91.vtf": {
+   "size": 1444,
+   "sha256": "d63d31fefefbc109c517ebdaf0cf9c34367dbbe23abaeb72cad780cbc35d4eac",
+   "mtime_ns": 1798621639369623100,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "4fbf3b5ae07899f31d2d6f5b35efcd6ed653f5fb29de30228b5c79ec1fdc7285"
+  },
+  "materials/nlglass/optic/92.vtf": {
+   "size": 1444,
+   "sha256": "02336adc30a9a0bf17bdda902a95abf4383ab755e65484688d020a00c1ed8930",
+   "mtime_ns": 1798621639369623100,
+   "stored": "xz",
+   "stored_size": 900,
+   "stored_sha256": "cbf1fe66ac84f110d1f6d8294877cae329d1077ebbdbe259b3a71c489e33acf9"
+  },
+  "materials/nlglass/optic/93.vtf": {
+   "size": 1444,
+   "sha256": "b39a19a0c4f710b2bb00ce200d07af9e4945e315297ff56ed2a9b309f5e81704",
+   "mtime_ns": 1798621639369623100,
+   "stored": "xz",
+   "stored_size": 920,
+   "stored_sha256": "b2c5057d84fdd0d68d352ec9964b766e94d0e3a4c468138010bf33bcdd1dc0e5"
+  },
+  "materials/nlglass/optic/94.vtf": {
+   "size": 1444,
+   "sha256": "cb745b0ffc0878d3cf261d7203969b6afa998ef61517321f0ea9eccf66ab8411",
+   "mtime_ns": 1798621639370622600,
+   "stored": "xz",
+   "stored_size": 896,
+   "stored_sha256": "225c0455f8d14b555d47098fb37686d87a4c5bd5ca4e9eb48e4cc0b1ded499eb"
+  },
+  "materials/nlglass/optic/95.vtf": {
+   "size": 1444,
+   "sha256": "e84affb800e28cec1ec3b70fbf6888e6a33c85a2ab8f2b91d3adf1ffcf6e3be0",
+   "mtime_ns": 1798621639370622600,
+   "stored": "xz",
+   "stored_size": 892,
+   "stored_sha256": "2784523ce4b7c528a4da7a077ffd28b92520b1bfa80818ae7aeab205e203cef7"
   },
   "materials/nlglass/pile.vtf": {
    "size": 1444,

@@ -9,6 +9,62 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Off"
+msgstr "끔"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Low"
+msgstr "낮음"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "Medium"
+msgstr "보통"
+
+#: addon/lua/nlglass/caustics.lua:24
+msgid "High"
+msgstr "높음"
+
+#: addon/lua/nlglass/caustics.lua:34
+msgid "Light through glass"
+msgstr "유리를 지나는 빛"
+
+#: addon/lua/nlglass/caustics.lua:38
+msgid "Glass, lenses and mirrors bend light, gather it into bright lines and spots, and fan it out into rainbows: caustics. Make such things with the tool Glass & Optics."
+msgstr "유리와 렌즈, 거울은 빛을 꺾어 밝은 선과 점으로 모으고 무지개로 펼칩니다. 이것을 커스틱이라고 합니다. ‘유리와 광학’ 도구로 그런 물건을 만들어 보세요."
+
+#: addon/lua/nlglass/caustics.lua:39
+msgid "Quality"
+msgstr "품질"
+
+#: addon/lua/nlglass/caustics.lua:45
+msgid "Low is for slow graphics cards, High has the finest edges. It costs nothing while no such thing is near."
+msgstr "‘낮음’은 느린 그래픽 카드용이고, ‘높음’은 가장자리가 가장 섬세합니다. 근처에 그런 물건이 없으면 성능을 전혀 쓰지 않습니다."
+
+#: addon/lua/nlglass/caustics.lua:48
+msgid "How bright this light is (%)"
+msgstr "이 빛의 밝기(%)"
+
+#: addon/lua/nlglass/caustics.lua:49
+msgid "Colours of the rainbow in it (%)"
+msgstr "빛에 섞인 무지갯빛(%)"
+
+#: addon/lua/nlglass/caustics.lua:50
+msgid "100: as in nature."
+msgstr "100: 자연 그대로입니다."
+
+#: addon/lua/nlglass/caustics.lua:51
+msgid "Lamps and flashlights do it, too"
+msgstr "전등과 손전등 빛에도 적용"
+
+#: addon/lua/nlglass/caustics.lua:53
+msgid "Net of sunlight under water (%)"
+msgstr "물속에 비치는 햇빛 그물(%)"
+
+#: addon/lua/nlglass/caustics.lua:54
+msgid "The same setting as on the page RTX Water."
+msgstr "RTX Water 페이지에 있는 것과 같은 설정입니다."
+
 #: addon/lua/nlglass/menu.lua:45
 msgid "Automatic"
 msgstr "자동"
@@ -18,19 +74,19 @@ msgid "The game's own windows"
 msgstr "게임 원래 창문"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Annealed glass"
 msgstr "일반 유리"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Tempered glass"
 msgstr "강화 유리"
 
 #: addon/lua/nlglass/menu.lua:45
-#: addon/lua/nlglass/menu.lua:152
+#: addon/lua/nlglass/menu.lua:155
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:83
 msgid "Wired glass"
 msgstr "망입 유리"
@@ -164,27 +220,428 @@ msgstr "발, 상자, 몸, 문, 총알, 폭발이 유리 알갱이와 파편을 �
 msgid "Rain runs down windows"
 msgstr "비가 창문을 타고 흘러내림"
 
-#: addon/lua/nlglass/menu.lua:127
+#: addon/lua/nlglass/menu.lua:128
 msgid "Clear broken glass"
 msgstr "깨진 유리 치우기"
 
-#: addon/lua/nlglass/menu.lua:130
+#: addon/lua/nlglass/menu.lua:131
 msgid "Clear broken glass for everyone"
 msgstr "모든 플레이어의 깨진 유리 치우기"
 
-#: addon/lua/nlglass/menu.lua:133
+#: addon/lua/nlglass/menu.lua:134
 msgid "Reset to Defaults"
 msgstr "기본값으로 초기화"
 
-#: addon/lua/nlglass/menu.lua:144
-#: addon/lua/nlglass/menu.lua:147
-#: addon/lua/nlglass/menu.lua:149
+#: addon/lua/nlglass/menu.lua:145
+#: addon/lua/nlglass/menu.lua:148
+#: addon/lua/nlglass/menu.lua:150
 msgid "Glass settings"
 msgstr "유리 설정"
 
-#: addon/lua/nlglass/menu.lua:151
+#: addon/lua/nlglass/menu.lua:154
 msgid "Glass pane"
 msgstr "유리판"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Clear glass"
+msgstr "투명 유리"
+
+#: addon/lua/nlglass/optics.lua:17
+msgid "Window glass through and through. Light bends, gathers behind it, and has a little colour at its rims."
+msgstr "속까지 창유리입니다. 빛이 꺾여 뒤쪽에 모이고 가장자리에 색이 살짝 돕니다."
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "Lead crystal"
+msgstr "크리스털 유리"
+
+#: addon/lua/nlglass/optics.lua:19
+msgid "As in fine drinking glasses: it bends light more, and sparkles in colours."
+msgstr "고급 유리잔과 같은 재질입니다. 빛을 더 많이 꺾고 여러 색으로 반짝입니다."
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "Heavy flint glass"
+msgstr "중플린트 유리"
+
+#: addon/lua/nlglass/optics.lua:21
+msgid "The strongest rainbow of any real glass. Good for prisms."
+msgstr "실제 유리 가운데 무지개가 가장 강합니다. 프리즘에 좋습니다."
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Diamond"
+msgstr "다이아몬드"
+
+#: addon/lua/nlglass/optics.lua:23
+msgid "Nothing clear bends light more. A cut stone throws flashes of every colour round itself."
+msgstr "투명한 것 가운데 빛을 가장 많이 꺾습니다. 깎은 보석은 주위에 온갖 색의 반짝임을 흩뿌립니다."
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Acrylic"
+msgstr "아크릴"
+
+#: addon/lua/nlglass/optics.lua:25
+msgid "Clear plastic. It looks like glass and weighs half as much."
+msgstr "투명 플라스틱입니다. 유리처럼 보이지만 무게는 절반입니다."
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "Ice"
+msgstr "얼음"
+
+#: addon/lua/nlglass/optics.lua:27
+msgid "A little dull, a little blue, and slippery."
+msgstr "조금 흐리고 조금 푸르며 미끄럽습니다."
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Water"
+msgstr "물"
+
+#: addon/lua/nlglass/optics.lua:29
+msgid "Bends light gently and is blue-green where it is thick."
+msgstr "빛을 부드럽게 꺾고, 두꺼운 곳은 청록색을 띱니다."
+
+#: addon/lua/nlglass/optics.lua:31
+msgid "Red glass"
+msgstr "빨간 유리"
+
+#: addon/lua/nlglass/optics.lua:32
+msgid "Amber glass"
+msgstr "호박색 유리"
+
+#: addon/lua/nlglass/optics.lua:33
+msgid "Green glass"
+msgstr "초록 유리"
+
+#: addon/lua/nlglass/optics.lua:34
+msgid "Blue glass"
+msgstr "파란 유리"
+
+#: addon/lua/nlglass/optics.lua:35
+msgid "Violet glass"
+msgstr "보라색 유리"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Frosted glass"
+msgstr "불투명 유리"
+
+#: addon/lua/nlglass/optics.lua:36
+msgid "Light comes through, but of what is behind it one sees only blurred colours."
+msgstr "빛은 통하지만 뒤에 있는 것은 흐릿한 색으로만 보입니다."
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Mirror (silver)"
+msgstr "거울(은)"
+
+#: addon/lua/nlglass/optics.lua:38
+msgid "Throws light back: the sun draws its shape on the wall as a bright patch."
+msgstr "빛을 되돌려 보냅니다. 햇빛이 그 모양대로 벽에 밝은 무늬를 그립니다."
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "Polished gold"
+msgstr "광택 낸 금"
+
+#: addon/lua/nlglass/optics.lua:40
+msgid "A mirror with warm, golden light."
+msgstr "따뜻한 금빛을 내는 거울입니다."
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "Polished copper"
+msgstr "광택 낸 구리"
+
+#: addon/lua/nlglass/optics.lua:41
+msgid "A mirror with reddish light."
+msgstr "불그스름한 빛을 내는 거울입니다."
+
+#: addon/lua/nlglass/optics.lua:46
+msgid "Light takes on its colour on the way through."
+msgstr "빛이 지나면서 그 색으로 물듭니다."
+
+#: addon/lua/nlglass/optics_panel.lua:28
+msgid "A mirror lets no light through: it throws the sun's light back."
+msgstr "거울은 빛을 통과시키지 않고 햇빛을 되돌려 보냅니다."
+
+#: addon/lua/nlglass/optics_panel.lua:29
+msgid "Hollow: light goes on almost straight, tinted by the walls."
+msgstr "속이 빔: 빛이 거의 곧게 지나가고 벽의 색만 입습니다."
+
+#: addon/lua/nlglass/optics_panel.lua:32
+msgid "At this angle light does not get out on the other side: it is thrown back inside."
+msgstr "이 각도에서는 빛이 반대쪽으로 나가지 못하고 안에서 되돌아갑니다."
+
+#: addon/lua/nlglass/optics_panel.lua:33
+#, c-format
+msgid "Sunlight turns by %d degrees in it, violet a little more than red."
+msgstr "햇빛이 이 안에서 %d도 꺾입니다. 보라색이 빨간색보다 조금 더 꺾입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:36
+msgid "Every edge and face of it sends light another way."
+msgstr "모서리와 면마다 빛을 다른 방향으로 보냅니다."
+
+#: addon/lua/nlglass/optics_panel.lua:37
+msgid "Light goes through it almost straight."
+msgstr "빛이 거의 곧게 지나갑니다."
+
+#: addon/lua/nlglass/optics_panel.lua:39
+#, c-format
+msgid "Light spreads, as if it came from a point %d units (%s m) before it."
+msgstr "빛이 앞쪽 %d유닛(%s m) 지점에서 나온 것처럼 퍼집니다."
+
+#: addon/lua/nlglass/optics_panel.lua:40
+msgid "Light meets inside it already."
+msgstr "빛이 이미 안에서 모입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:41
+#, c-format
+msgid "Sunlight meets in a line %d units (%s m) behind it."
+msgstr "햇빛이 뒤쪽 %d유닛(%s m)에서 한 줄로 모입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:42
+#, c-format
+msgid "Sunlight meets %d units (%s m) behind it."
+msgstr "햇빛이 뒤쪽 %d유닛(%s m)에서 모입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "Refraction"
+msgstr "굴절"
+
+#: addon/lua/nlglass/optics_panel.lua:123
+msgid "How strongly light bends in it. Water 1.33, window glass 1.52, diamond 2.42."
+msgstr "빛이 꺾이는 정도입니다. 물 1.33, 창유리 1.52, 다이아몬드 2.42."
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "Colours of the rainbow (%)"
+msgstr "무지갯빛(%)"
+
+#: addon/lua/nlglass/optics_panel.lua:125
+msgid "How far white light fans out into colours. 100: as in nature. 0: no colours."
+msgstr "흰빛이 여러 색으로 갈라지는 정도입니다. 100: 자연 그대로. 0: 색이 없습니다."
+
+#: addon/lua/nlglass/optics_panel.lua:126
+msgid "Tint"
+msgstr "색조"
+
+#: addon/lua/nlglass/optics_panel.lua:135
+msgid "The colour that light takes on in it, or that a metal mirrors."
+msgstr "빛이 그 안에서 띠는 색, 또는 금속이 비추는 색입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "Depth of the colour (%)"
+msgstr "색의 진하기(%)"
+
+#: addon/lua/nlglass/optics_panel.lua:141
+msgid "How soon the tint shows. Thin things need more of it."
+msgstr "색조가 얼마나 빨리 드러나는지입니다. 얇은 물건에는 더 높여야 합니다."
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "Roughness (%)"
+msgstr "거칠기(%)"
+
+#: addon/lua/nlglass/optics_panel.lua:143
+msgid "0: polished. More: frosted, what is behind it blurs, and its light on the wall grows soft."
+msgstr "0: 매끈합니다. 높일수록 뿌옇게 되어 뒤에 있는 것이 흐려지고 벽에 비친 빛도 부드러워집니다."
+
+#: addon/lua/nlglass/optics_panel.lua:144
+msgid "Hollow, as a bulb or a bottle"
+msgstr "전구나 병처럼 속이 빔"
+
+#: addon/lua/nlglass/optics_panel.lua:150
+msgid "Light goes on almost straight through thin walls. Off: glass all the way through, and light bends."
+msgstr "얇은 벽으로는 빛이 거의 곧게 지나갑니다. 끔: 속까지 유리여서 빛이 꺾입니다."
+
+#: addon/lua/nlglass/optics_panel.lua:151
+msgid "Thickness of the walls"
+msgstr "벽 두께"
+
+#: addon/lua/nlglass/optics_panel.lua:152
+msgid "As in nature"
+msgstr "자연 그대로"
+
+#: addon/lua/nlglass/optics_panel.lua:174
+msgid "How it stands"
+msgstr "놓는 방식"
+
+#: addon/lua/nlglass/optics_panel.lua:181
+msgid "It stays where it is put"
+msgstr "놓은 자리에 고정"
+
+#: addon/lua/nlglass/optics_panel.lua:182
+msgid "Take it with the physics gun to move it. Off: it falls and rolls as a thing of its weight does."
+msgstr "옮기려면 물리 총으로 잡으세요. 끔: 무게에 맞게 떨어지고 굴러갑니다."
+
+#: addon/lua/nlglass/optics_panel.lua:183
+msgid "Usual size"
+msgstr "기본 크기"
+
+#: addon/lua/nlglass/optics_panel.lua:188
+msgid "Left: turn a thing into the chosen material. Right: put the chosen shape there. Reload: make it what it was before."
+msgstr "왼쪽 클릭: 물건을 고른 재질로 바꿉니다. 오른쪽 클릭: 고른 모양을 그곳에 놓습니다. 재장전: 원래대로 되돌립니다."
+
+#: addon/lua/nlglass/optics_panel.lua:189
+msgid "Stand a prism or a lens in the sun and look at the wall or the floor behind it."
+msgstr "프리즘이나 렌즈를 햇빛에 세우고 뒤쪽 벽이나 바닥을 보세요."
+
+#: addon/lua/nlglass/optics_panel.lua:193
+msgid "What it is made of"
+msgstr "재질"
+
+#: addon/lua/nlglass/optics_panel.lua:194
+msgid "What shape"
+msgstr "모양"
+
+#: addon/lua/nlglass/optics_panel.lua:201
+msgid "How such light is drawn, and how strongly: Glass settings, Light through glass."
+msgstr "이런 빛을 어떻게, 얼마나 강하게 그릴지는 ‘유리 설정’의 ‘유리를 지나는 빛’에 있습니다."
+
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/nlglass/optics_panel.lua:213
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:13
+msgid "Glass & Optics"
+msgstr "유리와 광학"
+
+#: addon/lua/nlglass/optics_shapes.lua:14
+msgid "5: nearly flat. 100: half a ball. The rounder it is, the nearer the light meets."
+msgstr "5: 거의 평평함. 100: 반구. 둥글수록 빛이 더 가까이에서 모입니다."
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+msgid "Triangular prism"
+msgstr "삼각 프리즘"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Length"
+msgstr "길이"
+
+#: addon/lua/nlglass/optics_shapes.lua:16
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Side"
+msgstr "변의 길이"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "Angle at its edge (degrees)"
+msgstr "꼭지각(도)"
+
+#: addon/lua/nlglass/optics_shapes.lua:17
+msgid "60 fans the colours out best. Wider: more and more light is thrown back inside."
+msgstr "60도에서 색이 가장 잘 펼쳐집니다. 넓힐수록 안에서 되돌아가는 빛이 많아집니다."
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+msgid "Magnifying lens (bulges on both sides)"
+msgstr "확대 렌즈(양면 볼록)"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:20
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:24
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/nlglass/optics_shapes.lua:28
+#: addon/lua/nlglass/optics_shapes.lua:29
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Diameter"
+msgstr "지름"
+
+#: addon/lua/nlglass/optics_shapes.lua:18
+#: addon/lua/nlglass/optics_shapes.lua:21
+#: addon/lua/nlglass/optics_shapes.lua:22
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Curvature (%)"
+msgstr "휨 정도(%)"
+
+#: addon/lua/nlglass/optics_shapes.lua:19
+#: addon/lua/nlglass/optics_shapes.lua:23
+msgid "Thickness at the rim"
+msgstr "가장자리 두께"
+
+#: addon/lua/nlglass/optics_shapes.lua:20
+msgid "Spreading lens (curves inwards on both sides)"
+msgstr "퍼뜨리는 렌즈(양면 오목)"
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "The rounder it is, the wider it spreads the light."
+msgstr "둥글수록 빛이 더 넓게 퍼집니다."
+
+#: addon/lua/nlglass/optics_shapes.lua:21
+msgid "Thickness in the middle"
+msgstr "가운데 두께"
+
+#: addon/lua/nlglass/optics_shapes.lua:22
+msgid "Lens with a flat side"
+msgstr "한쪽이 평평한 렌즈"
+
+#: addon/lua/nlglass/optics_shapes.lua:24
+msgid "Ball"
+msgstr "공"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+msgid "Cube or block"
+msgstr "정육면체 또는 블록"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Width"
+msgstr "너비"
+
+#: addon/lua/nlglass/optics_shapes.lua:25
+#: addon/lua/nlglass/optics_shapes.lua:26
+#: addon/lua/nlglass/optics_shapes.lua:27
+#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
+msgid "Height"
+msgstr "높이"
+
+#: addon/lua/nlglass/optics_shapes.lua:26
+msgid "Pyramid"
+msgstr "피라미드"
+
+#: addon/lua/nlglass/optics_shapes.lua:27
+msgid "Cone"
+msgstr "원뿔"
+
+#: addon/lua/nlglass/optics_shapes.lua:28
+msgid "Cylinder"
+msgstr "원기둥"
+
+#: addon/lua/nlglass/optics_shapes.lua:29
+msgid "Cut gem"
+msgstr "깎은 보석"
+
+#: addon/lua/nlglass/optics_shapes.lua:30
+msgid "Magnifying glass"
+msgstr "돋보기"
+
+#: addon/lua/nlglass/optics_shapes.lua:31
+msgid "Length of the handle"
+msgstr "손잡이 길이"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Lying on a side"
+msgstr "옆면으로 눕힘"
+
+#: addon/lua/nlglass/optics_shapes.lua:469
+#: addon/lua/nlglass/optics_shapes.lua:473
+msgid "Standing on its end"
+msgstr "끝면으로 세움"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+msgid "Standing on its rim"
+msgstr "가장자리로 세움"
+
+#: addon/lua/nlglass/optics_shapes.lua:470
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Lying flat"
+msgstr "평평하게 눕힘"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point up"
+msgstr "뾰족한 쪽이 위로"
+
+#: addon/lua/nlglass/optics_shapes.lua:472
+#: addon/lua/nlglass/optics_shapes.lua:474
+msgid "Point down"
+msgstr "뾰족한 쪽이 아래로"
+
+#: addon/lua/nlglass/optics_shapes.lua:475
+msgid "Held up by its handle"
+msgstr "손잡이를 아래로 세움"
 
 #: addon/lua/nlglass/shine.lua:30
 msgid "Bright edges and cracks (%)"
@@ -209,6 +666,22 @@ msgstr "유리와 물에 비치는 조명(%)"
 #: addon/lua/nlglass/shine.lua:42
 msgid "Your flashlight, too, and the glints of lamps on broken glass."
 msgstr "손전등과 깨진 유리에 반짝이는 조명도 포함됩니다."
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:14
+msgid "Turn things into glass, crystal, ice or metal, and put down prisms and lenses."
+msgstr "물건을 유리, 크리스털, 얼음, 금속으로 바꾸고 프리즘과 렌즈를 놓습니다."
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:15
+msgid "Turn what you aim at into the chosen material"
+msgstr "조준한 물건을 고른 재질로 바꾸기"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:16
+msgid "Put the chosen shape there"
+msgstr "고른 모양을 그곳에 놓기"
+
+#: addon/lua/weapons/gmod_tool/stools/nlglass_optics.lua:17
+msgid "Make it what it was before"
+msgstr "원래대로 되돌리기"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:10
 msgid "Glass tool"
@@ -235,14 +708,6 @@ msgstr "프롭을 평평한 볼록 외곽선으로 바꿉니다. 복잡한 모�
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:82
 msgid "Glass kind"
 msgstr "유리 종류"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Width"
-msgstr "너비"
-
-#: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
-msgid "Height"
-msgstr "높이"
 
 #: addon/lua/weapons/gmod_tool/stools/procedural_glass_tool.lua:85
 msgid "Thickness"

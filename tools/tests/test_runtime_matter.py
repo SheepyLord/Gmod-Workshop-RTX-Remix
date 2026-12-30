@@ -53,6 +53,20 @@ class MatterTests(unittest.TestCase):
                 if line.lstrip().startswith('if (') and any(part in line for part in parts):
                     self.assertIn(SWITCH, line, f'{path}: {line.strip()}')
 
+    def test_smoke_is_in_no_shader_without_smoke(self):
+        """The loops of simulated smoke stand behind bits of their own of the switch: lit foam or rough glass do not bring them into the shaders (ADR 0700)."""
+        for path, bit in (('geometry_resolver', 'GLASS_LIGHT_SMOKE'), ('visibility', 'GLASS_LIGHT_SMOKE'), ('integrator_indirect', 'GLASS_LIGHT_SMOKE_BOUNCED')):
+            lines = [line for line in live(f'{SHADERS}algorithm/{path}.slangh').split('\n') if 'cb.fluid.' in line]
+            self.assertEqual(len(lines), 1, path)
+            self.assertIn(f'(cb.glassLight.enableMatter & {bit}) != 0 && cb.fluid.count != 0', lines[0], path)
+        bits = re.findall(r'#define GLASS_LIGHT_\w+\s+(\d+)u', patches.rebuilt(SHADERS + 'algorithm/glass_light_args.h'))
+        self.assertEqual(sorted(map(int, bits)), [1, 2, 4, 8], 'each a bit of its own')
+        frame = live('src/dxvk/rtx_render/rtx_context.cpp')
+        self.assertIn('(isSmoke ? GLASS_LIGHT_SMOKE | (constants.fluid.bounced != 0 ? GLASS_LIGHT_SMOKE_BOUNCED : 0u) : 0u);', frame)
+        # The switch holds for half a minute after the last smoke. What it holds must not change in that time, or every shader is compiled again.
+        fill = live('src/dxvk/rtx_render/rtx_fork_fluid.cpp').split('void RtxFluid::fillShaderParams(')[1].split('\n  }\n')[0]
+        self.assertLess(fill.index('args.bounced = '), fill.index('if (!m_isActive)'))
+
     def test_glass_in_water(self):
         """A path that is in water already goes straight on through a closed body of glass: it cannot count the faces of two media."""
         resolve = live(SHADERS + 'algorithm/resolve.slangh')

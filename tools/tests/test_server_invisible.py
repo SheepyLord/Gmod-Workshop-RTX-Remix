@@ -14,6 +14,7 @@ FIXES = REPO / "packages/fixes/garrysmod/garrysmod/addons"
 OURS = [
     REPO / "companion/nativeloader/lua",
     REPO / "glass/addon",
+    REPO / "fluid/addon",
     REPO / "vr/addon",
     REPO / "fs_accel/addon",
     FIXES / "remixbinary",

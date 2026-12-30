@@ -4,7 +4,7 @@ add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_
   game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp
   world_lists.cpp material_mode.cpp shader_names.cpp source_marker.cpp texture_keep.cpp shadow_depth.cpp
   window_messages.cpp model_files.cpp decal_cache.cpp mesh_fields.cpp world_batches.cpp
-  source_material.cpp)
+  source_material.cpp read_ahead.cpp prop_light.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -33,16 +33,25 @@ add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_gu
   tests/test_shader_names.cpp tests/test_slot_hooks.cpp tests/test_source_marker.cpp tests/test_texture_keep.cpp
   tests/test_shadow_depth.cpp tests/test_window_messages.cpp tests/test_model_files.cpp
   tests/test_decal_cache.cpp tests/test_mesh_fields.cpp tests/test_world_batches.cpp
-  tests/test_source_material.cpp)
+  tests/test_source_material.cpp tests/test_read_ahead.cpp tests/test_prop_light.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
 # The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
 target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)
 # A fixture with the loader's read ABI, copied by the test into an isolated game layout.
 add_library(nl_engine_guard_fake_reader SHARED tests/fake_packed_reader.cpp)
 target_link_libraries(nl_engine_guard_fake_reader PRIVATE nl_build_options)
-add_dependencies(nl_engine_guard_tests nl_engine_guard_fake_reader)
+# The game's file system with a packed map (read_ahead.h). It needs the table's own functions, not jump thunks.
+add_library(nl_engine_guard_fake_files SHARED tests/fake_file_system.cpp)
+target_link_libraries(nl_engine_guard_fake_files PRIVATE nl_build_options)
+target_link_options(nl_engine_guard_fake_files PRIVATE /INCREMENTAL:NO)
+set(nl_file_fakes "${CMAKE_CURRENT_BINARY_DIR}/file_fakes")
+set_target_properties(nl_engine_guard_fake_files PROPERTIES OUTPUT_NAME filesystem_stdio PREFIX ""
+  RUNTIME_OUTPUT_DIRECTORY "${nl_file_fakes}" LIBRARY_OUTPUT_DIRECTORY "${nl_file_fakes}"
+  ARCHIVE_OUTPUT_DIRECTORY "${nl_file_fakes}")
+add_dependencies(nl_engine_guard_tests nl_engine_guard_fake_reader nl_engine_guard_fake_files)
 target_compile_definitions(nl_engine_guard_tests PRIVATE
   NL_PACKED_READER_FIXTURE=L"$<TARGET_FILE:nl_engine_guard_fake_reader>"
+  NL_FILE_SYSTEM_FIXTURE=L"$<TARGET_FILE:nl_engine_guard_fake_files>"
   NL_ENGINE_GUARD_MODULE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
 add_test(NAME nl_engine_guard_tests COMMAND nl_engine_guard_tests)
 set_tests_properties(nl_engine_guard_tests PROPERTIES TIMEOUT 60)
@@ -132,9 +141,11 @@ function(nl_source_fake name role)
   add_dependencies(nl_engine_guard_material_tests ${target})
 endfunction()
 add_executable(nl_engine_guard_material_tests ../loader/tests/test_main.cpp tests/test_material_mode.cpp)
+add_dependencies(nl_engine_guard_material_tests nl_engine_guard_fake_files)
 target_include_directories(nl_engine_guard_material_tests PRIVATE ../loader/tests)
 target_link_libraries(nl_engine_guard_material_tests PRIVATE nl_engine_guard nl_build_options)
 target_compile_definitions(nl_engine_guard_material_tests PRIVATE NL_SOURCE_FAKES_DIR=L"${nl_source_fakes}"
+  NL_FILE_SYSTEM_FIXTURE=L"$<TARGET_FILE:nl_engine_guard_fake_files>"
   NL_ENGINE_GUARD_MODULE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
 nl_source_fake(materialsystem 1 SOURCES tests/fake_source.asm)
 nl_source_fake(materialsystem 1 FOLDER extended SOURCES tests/fake_source.asm DEFINES NL_FAKE_EXTENDED)

@@ -51,9 +51,9 @@ print(next(parts["zh-CN"]) and "zh-CN" or "-", next(parts.addons["zh-TW"]) and "
 # limit leaves that margin below 64 KB.
 LIMIT = 61440
 FILTERS = [{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16}]
-# The Lua add-on folders this repository ships besides packages/ (the companion, the glass, the load accelerator,
-# VR), as the package build takes them.
-ADDON_LUA = ("companion/nativeloader/lua", "glass/addon/lua", "fs_accel/addon/lua", "vr/addon/lua")
+# The Lua add-on folders this repository ships besides packages/ (the companion, the glass, fire and smoke, the load
+# accelerator, VR), as the package build takes them.
+ADDON_LUA = ("companion/nativeloader/lua", "glass/addon/lua", "fluid/addon/lua", "fs_accel/addon/lua", "vr/addon/lua")
 
 
 def compressed(data: bytes) -> int:

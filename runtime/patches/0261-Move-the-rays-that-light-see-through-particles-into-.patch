@@ -1,0 +1,458 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 04:45:54 -0700
+Subject: [PATCH] Move the rays that light see-through particles into a header
+
+The grid of see-through particles asks the scene for the light at a place in
+the air: the sun past walls and clouds, a lamp, and whatever lies in a
+direction. Simulated smoke will ask the same questions. The functions move
+to algorithm/scene_light_rays.slangh as they are; the width of the cells
+they ask for comes from the pass that includes them.
+---
+ .../rtx/algorithm/scene_light_rays.slangh     | 214 ++++++++++++++++++
+ .../particle_light/particle_light.comp.slang  | 208 +----------------
+ 2 files changed, 218 insertions(+), 204 deletions(-)
+ create mode 100644 src/dxvk/shaders/rtx/algorithm/scene_light_rays.slangh
+
+diff --git a/src/dxvk/shaders/rtx/algorithm/scene_light_rays.slangh b/src/dxvk/shaders/rtx/algorithm/scene_light_rays.slangh
+new file mode 100644
+index 000000000..da7c9924c
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/algorithm/scene_light_rays.slangh
+@@ -0,0 +1,214 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// Rays that ask the scene for the light at a place in the air: to a distant light, to a lamp and to whatever lies in a direction. The grid of
++// see-through particles (pass/particle_light) and simulated smoke (pass/fluid) use them. Requires SkyProbe, the common bindings and
++// sceneLightCell(), the width of the cells the light is for.
++
++// The longest way of a ray that looks for the light thrown back by a surface.
++static const float kLongestWay = 8192.0f;
++// Lamps of one shape that a sample chooses from.
++static const uint kCandidates = 10;
++
++// Low-discrepancy numbers for the n-th sample of a cell, each dimension turned by the cell's own hash.
++struct Sequence {
++  uint n;
++  uint hash;
++
++  [mutating] float2 next2()
++  {
++    const uint a = hash = uintHash(hash);
++    const uint b = hash = uintHash(hash);
++    return float2(float((n * 3242174889u + a) >> 8), float((n * 2447445414u + b) >> 8)) * (1.0f / 16777216.0f);
++  }
++
++  [mutating] float3 next3()
++  {
++    const uint a = hash = uintHash(hash);
++    const uint b = hash = uintHash(hash);
++    const uint c = hash = uintHash(hash);
++    return float3(float((n * 3518319155u + a) >> 8), float((n * 2882110345u + b) >> 8), float((n * 2360945575u + c) >> 8)) * (1.0f / 16777216.0f);
++  }
++
++  // Independent random numbers for choices that need no order.
++  [mutating] float random()
++  {
++    hash = uintHash(hash + n * 2654435769u);
++    return float(hash >> 8) * (1.0f / 16777216.0f);
++  }
++};
++
++// Finds the first solid surface on a way. Blended and cut-out surfaces count where they hide more than half of what is behind them.
++RayHitInfo traceSolid(vec3 origin, vec3 direction, float tMax)
++{
++  Ray ray;
++  ray.origin = origin;
++  ray.direction = direction;
++  ray.tMax = tMax;
++  ray.coneRadius = 0.5f * sceneLightCell();
++  ray.spreadAngle = 0.1f;
++
++  RayQuery<RAY_FLAG_NONE> rayQuery;
++  rayQuery.TraceRayInline(topLevelAS, RAY_FLAG_NONE, OBJECT_MASK_OPAQUE | OBJECT_MASK_ALPHA_BLEND, rayToRayDesc(ray));
++
++  while (rayQuery.Proceed())
++  {
++    if (rayQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
++    {
++      RayHitInfo candidate;
++      RAY_HIT_INFO_CREATE_RAY_QUERY_CANDIDATE(candidate, rayQuery)
++      const vec3 through = handleVisibilityVertex<visibilityModeLeanOpaqueHits>(ray, candidate, false, false);
++      if (calcBt709Luminance(through) < 0.5f)
++      {
++        rayQuery.CommitNonOpaqueTriangleHit();
++      }
++    }
++  }
++
++  RAY_HIT_INFO_CREATE_RAY_QUERY_COMMITTED(hit, rayQuery)
++  return hit;
++}
++
++struct LightPick {
++  vec3 radiance;   // over the probability of the choice and the direction, 0 when there is no light
++  vec3 direction;
++  float distance;
++};
++
++// Chooses a light among the given shapes by how strong it is at a position.
++LightPick pickLight(inout Sequence sequence, vec3 position, uint firstType, uint endType)
++{
++  const VolumeInteraction place = volumeInteractionCreate(position);
++
++  float sum = 0.0f;
++  float chosenWeight = 0.0f;
++  uint chosen = 0;
++
++  for (uint lightType = firstType; lightType < endType; ++lightType)
++  {
++    const LightRangeInfo range = cb.lightRanges[lightType];
++    const uint candidates = min(range.count, kCandidates);
++    const float each = float(range.count) / float(max(candidates, 1u));
++
++    for (uint i = 0; i < candidates; ++i)
++    {
++      const uint index = range.offset + min(uint((float(i) + sequence.random()) * each), range.count - 1);
++      const float weight = decodedPolymorphicLightCalcWeight(decodePolymorphicLight(lights[index]), place);
++
++      if (weight > 0.0f)
++      {
++        sum += weight * each;
++        if (sequence.random() * sum < weight * each)
++        {
++          chosen = index;
++          chosenWeight = weight;
++        }
++      }
++    }
++  }
++
++  const float2 onLight = sequence.next2();
++
++  LightPick pick;
++  pick.radiance = vec3(0.0f);
++  pick.direction = vec3(0.0f, 0.0f, 1.0f);
++  pick.distance = 0.0f;
++
++  if (chosenWeight <= 0.0f)
++  {
++    return pick;
++  }
++
++  const MemoryPolymorphicLight light = lights[chosen];
++  const LightSample lightSample = memoryPolymorphicLightSampleArea(light, onLight, place);
++
++  if (!(lightSample.solidAnglePdf > 0.0f))
++  {
++    return pick;
++  }
++
++  const vec3 way = lightSample.position - position;
++  pick.distance = length(way);
++  pick.direction = way / max(pick.distance, 1e-6f);
++  pick.radiance = lightSample.radiance * (sum / (chosenWeight * lightSample.solidAnglePdf));
++
++  // The clouds of either sky stand between the sun or the moon and the ground.
++  if (skyProviderActive())
++  {
++    if (memoryPolymorphicLightIsCloudShadowed(light))
++    {
++      pick.radiance *= skyProviderCloudShadow(position, pick.direction);
++    }
++  }
++  else if (cb.skyMode == 1 && cb.atmosphereArgs.cloudVoxelShadowsEnable != 0u && decodePolymorphicLight(light).atmosphereCloudShadowed)
++  {
++    pick.radiance *= pow(sampleCloudGroundShadow_OptionB(position, pick.direction, cb.atmosphereArgs, cb.isZUp != 0),
++      cb.atmosphereArgs.cloudShadowFactorStrength);
++  }
++
++  return pick;
++}
++
++// The sky a ray sees that leaves the scene, without the discs of the sun and the moon, which are lights.
++vec3 skyLight(vec3 direction, uvec2 noisePixel)
++{
++  if (cb.skyHostOverride)
++  {
++    return cb.skyBrightness * SkyProbe.SampleLevel(direction, 0);
++  }
++  else if (skyProviderActive())
++  {
++    return skyProviderRadiance(direction, noisePixel, true, NUMOS_SKY_DISKS_NONE);
++  }
++  else if (cb.skyMode == 1)
++  {
++    return evalSkyRadiance(direction, cb.atmosphereArgs, noisePixel, cb.frameIdx, cb.isZUp != 0, false, vec2(0.0f, 0.0f),
++      uint2(0u, 0u), false, true);
++  }
++
++  return cb.skyBrightness * SkyProbe.SampleLevel(direction, 0);
++}
++
++// What a surface sends back to a place: its glow, and the light on it. The light that bounces on is guessed from the surface's color.
++vec3 surfaceLight(inout Sequence sequence, vec3 origin, vec3 direction, RayHitInfo hit)
++{
++  Ray ray;
++  ray.origin = origin;
++  ray.direction = direction;
++  ray.tMax = kLongestWay;
++  ray.coneRadius = 0.5f * sceneLightCell();
++  ray.spreadAngle = 0.1f;
++
++  const RayInteraction rayInteraction = rayInteractionCreate(ray, hit);
++
++  if (rayInteraction.materialType != surfaceMaterialTypeOpaque)
++  {
++    return vec3(0.0f);
++  }
++
++  const Surface surface = surfaces[uint(rayInteraction.surfaceIndex)];
++  SurfaceInteraction surfaceInteraction = surfaceInteractionCreateWithoutMotion<SurfaceIgnoreTangents>(surface, rayInteraction, ray);
++  const OpaqueSurfaceMaterial material = opaqueSurfaceMaterialCreate(surfaceMaterials[surface.surfaceMaterialIndex]);
++  const OpaqueSurfaceMaterialInteraction interaction =
++    opaqueSurfaceMaterialInteractionCreate(material, surface, surfaceInteraction, rayInteraction, false, false);
++
++  vec3 radiance = interaction.emissiveRadiance;
++
++  // A light for the surface: the sun or a lamp, at random.
++  const bool hasDistant = cb.lightRanges[lightTypeDistant].count != 0;
++  const bool hasLamps = cb.lightCount > cb.lightRanges[lightTypeDistant].count;
++  const bool distant = hasDistant && (!hasLamps || sequence.random() < 0.5f);
++  const vec3 normal = surfaceInteraction.geometryNormal;
++  const vec3 start = surfaceInteraction.position + normal * 0.25f;
++  const LightPick pick = pickLight(sequence, start, distant ? lightTypeDistant : lightTypeSphere, distant ? lightTypeCount : lightTypeDistant);
++  const float cosine = dot(normal, pick.direction);
++
++  if (cosine > 0.0f && any(pick.radiance > 0.0f) && !traceSolid(start, pick.direction, pick.distance * 0.99f).hasHit)
++  {
++    const vec3 albedo = saturate(interaction.albedo + 0.5f * interaction.baseReflectivity);
++    const float chance = hasDistant && hasLamps ? 2.0f : 1.0f;
++    radiance += albedo / (1.0f - 0.6f * albedo) * pick.radiance * (cosine * chance / float(pi));
++  }
++
++  return radiance;
++}
+diff --git a/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang b/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
+index 31d5db359..a37ee752d 100644
+--- a/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/particle_light/particle_light.comp.slang
+@@ -61,213 +61,13 @@ ConstantBuffer<ParticleLightStepArgs> work;
+ 
+ // The share of a sample taken inside a wall. It is not zero, so that a cell that only has such samples still has some light.
+ static const float kBuriedShare = 0.02f;
+-// The longest way of a ray that looks for the light thrown back by a surface.
+-static const float kLongestWay = 8192.0f;
+-// Lamps of one shape that a sample chooses from.
+-static const uint kCandidates = 10;
+-
+-// Low-discrepancy numbers for the n-th sample of a cell, each dimension turned by the cell's own hash.
+-struct Sequence {
+-  uint n;
+-  uint hash;
+-
+-  [mutating] float2 next2()
+-  {
+-    const uint a = hash = uintHash(hash);
+-    const uint b = hash = uintHash(hash);
+-    return float2(float((n * 3242174889u + a) >> 8), float((n * 2447445414u + b) >> 8)) * (1.0f / 16777216.0f);
+-  }
+-
+-  [mutating] float3 next3()
+-  {
+-    const uint a = hash = uintHash(hash);
+-    const uint b = hash = uintHash(hash);
+-    const uint c = hash = uintHash(hash);
+-    return float3(float((n * 3518319155u + a) >> 8), float((n * 2882110345u + b) >> 8), float((n * 2360945575u + c) >> 8)) * (1.0f / 16777216.0f);
+-  }
+-
+-  // Independent random numbers for choices that need no order.
+-  [mutating] float random()
+-  {
+-    hash = uintHash(hash + n * 2654435769u);
+-    return float(hash >> 8) * (1.0f / 16777216.0f);
+-  }
+-};
+-
+-// Finds the first solid surface on a way. Blended and cut-out surfaces count where they hide more than half of what is behind them.
+-RayHitInfo traceSolid(vec3 origin, vec3 direction, float tMax)
++// The width of the cells the light is for, see scene_light_rays.slangh.
++float sceneLightCell()
+ {
+-  Ray ray;
+-  ray.origin = origin;
+-  ray.direction = direction;
+-  ray.tMax = tMax;
+-  ray.coneRadius = 0.5f * work.cellSize;
+-  ray.spreadAngle = 0.1f;
+-
+-  RayQuery<RAY_FLAG_NONE> rayQuery;
+-  rayQuery.TraceRayInline(topLevelAS, RAY_FLAG_NONE, OBJECT_MASK_OPAQUE | OBJECT_MASK_ALPHA_BLEND, rayToRayDesc(ray));
+-
+-  while (rayQuery.Proceed())
+-  {
+-    if (rayQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
+-    {
+-      RayHitInfo candidate;
+-      RAY_HIT_INFO_CREATE_RAY_QUERY_CANDIDATE(candidate, rayQuery)
+-      const vec3 through = handleVisibilityVertex<visibilityModeLeanOpaqueHits>(ray, candidate, false, false);
+-      if (calcBt709Luminance(through) < 0.5f)
+-      {
+-        rayQuery.CommitNonOpaqueTriangleHit();
+-      }
+-    }
+-  }
+-
+-  RAY_HIT_INFO_CREATE_RAY_QUERY_COMMITTED(hit, rayQuery)
+-  return hit;
++  return work.cellSize;
+ }
+ 
+-struct LightPick {
+-  vec3 radiance;   // over the probability of the choice and the direction, 0 when there is no light
+-  vec3 direction;
+-  float distance;
+-};
+-
+-// Chooses a light among the given shapes by how strong it is at a position.
+-LightPick pickLight(inout Sequence sequence, vec3 position, uint firstType, uint endType)
+-{
+-  const VolumeInteraction place = volumeInteractionCreate(position);
+-
+-  float sum = 0.0f;
+-  float chosenWeight = 0.0f;
+-  uint chosen = 0;
+-
+-  for (uint lightType = firstType; lightType < endType; ++lightType)
+-  {
+-    const LightRangeInfo range = cb.lightRanges[lightType];
+-    const uint candidates = min(range.count, kCandidates);
+-    const float each = float(range.count) / float(max(candidates, 1u));
+-
+-    for (uint i = 0; i < candidates; ++i)
+-    {
+-      const uint index = range.offset + min(uint((float(i) + sequence.random()) * each), range.count - 1);
+-      const float weight = decodedPolymorphicLightCalcWeight(decodePolymorphicLight(lights[index]), place);
+-
+-      if (weight > 0.0f)
+-      {
+-        sum += weight * each;
+-        if (sequence.random() * sum < weight * each)
+-        {
+-          chosen = index;
+-          chosenWeight = weight;
+-        }
+-      }
+-    }
+-  }
+-
+-  const float2 onLight = sequence.next2();
+-
+-  LightPick pick;
+-  pick.radiance = vec3(0.0f);
+-  pick.direction = vec3(0.0f, 0.0f, 1.0f);
+-  pick.distance = 0.0f;
+-
+-  if (chosenWeight <= 0.0f)
+-  {
+-    return pick;
+-  }
+-
+-  const MemoryPolymorphicLight light = lights[chosen];
+-  const LightSample lightSample = memoryPolymorphicLightSampleArea(light, onLight, place);
+-
+-  if (!(lightSample.solidAnglePdf > 0.0f))
+-  {
+-    return pick;
+-  }
+-
+-  const vec3 way = lightSample.position - position;
+-  pick.distance = length(way);
+-  pick.direction = way / max(pick.distance, 1e-6f);
+-  pick.radiance = lightSample.radiance * (sum / (chosenWeight * lightSample.solidAnglePdf));
+-
+-  // The clouds of either sky stand between the sun or the moon and the ground.
+-  if (skyProviderActive())
+-  {
+-    if (memoryPolymorphicLightIsCloudShadowed(light))
+-    {
+-      pick.radiance *= skyProviderCloudShadow(position, pick.direction);
+-    }
+-  }
+-  else if (cb.skyMode == 1 && cb.atmosphereArgs.cloudVoxelShadowsEnable != 0u && decodePolymorphicLight(light).atmosphereCloudShadowed)
+-  {
+-    pick.radiance *= pow(sampleCloudGroundShadow_OptionB(position, pick.direction, cb.atmosphereArgs, cb.isZUp != 0),
+-      cb.atmosphereArgs.cloudShadowFactorStrength);
+-  }
+-
+-  return pick;
+-}
+-
+-// The sky a ray sees that leaves the scene, without the discs of the sun and the moon, which are lights.
+-vec3 skyLight(vec3 direction, uvec2 noisePixel)
+-{
+-  if (cb.skyHostOverride)
+-  {
+-    return cb.skyBrightness * SkyProbe.SampleLevel(direction, 0);
+-  }
+-  else if (skyProviderActive())
+-  {
+-    return skyProviderRadiance(direction, noisePixel, true, NUMOS_SKY_DISKS_NONE);
+-  }
+-  else if (cb.skyMode == 1)
+-  {
+-    return evalSkyRadiance(direction, cb.atmosphereArgs, noisePixel, cb.frameIdx, cb.isZUp != 0, false, vec2(0.0f, 0.0f),
+-      uint2(0u, 0u), false, true);
+-  }
+-
+-  return cb.skyBrightness * SkyProbe.SampleLevel(direction, 0);
+-}
+-
+-// What a surface sends back to a place: its glow, and the light on it. The light that bounces on is guessed from the surface's color.
+-vec3 surfaceLight(inout Sequence sequence, vec3 origin, vec3 direction, RayHitInfo hit)
+-{
+-  Ray ray;
+-  ray.origin = origin;
+-  ray.direction = direction;
+-  ray.tMax = kLongestWay;
+-  ray.coneRadius = 0.5f * work.cellSize;
+-  ray.spreadAngle = 0.1f;
+-
+-  const RayInteraction rayInteraction = rayInteractionCreate(ray, hit);
+-
+-  if (rayInteraction.materialType != surfaceMaterialTypeOpaque)
+-  {
+-    return vec3(0.0f);
+-  }
+-
+-  const Surface surface = surfaces[uint(rayInteraction.surfaceIndex)];
+-  SurfaceInteraction surfaceInteraction = surfaceInteractionCreateWithoutMotion<SurfaceIgnoreTangents>(surface, rayInteraction, ray);
+-  const OpaqueSurfaceMaterial material = opaqueSurfaceMaterialCreate(surfaceMaterials[surface.surfaceMaterialIndex]);
+-  const OpaqueSurfaceMaterialInteraction interaction =
+-    opaqueSurfaceMaterialInteractionCreate(material, surface, surfaceInteraction, rayInteraction, false, false);
+-
+-  vec3 radiance = interaction.emissiveRadiance;
+-
+-  // A light for the surface: the sun or a lamp, at random.
+-  const bool hasDistant = cb.lightRanges[lightTypeDistant].count != 0;
+-  const bool hasLamps = cb.lightCount > cb.lightRanges[lightTypeDistant].count;
+-  const bool distant = hasDistant && (!hasLamps || sequence.random() < 0.5f);
+-  const vec3 normal = surfaceInteraction.geometryNormal;
+-  const vec3 start = surfaceInteraction.position + normal * 0.25f;
+-  const LightPick pick = pickLight(sequence, start, distant ? lightTypeDistant : lightTypeSphere, distant ? lightTypeCount : lightTypeDistant);
+-  const float cosine = dot(normal, pick.direction);
+-
+-  if (cosine > 0.0f && any(pick.radiance > 0.0f) && !traceSolid(start, pick.direction, pick.distance * 0.99f).hasHit)
+-  {
+-    const vec3 albedo = saturate(interaction.albedo + 0.5f * interaction.baseReflectivity);
+-    const float chance = hasDistant && hasLamps ? 2.0f : 1.0f;
+-    radiance += albedo / (1.0f - 0.6f * albedo) * pick.radiance * (cosine * chance / float(pi));
+-  }
+-
+-  return radiance;
+-}
++#include "rtx/algorithm/scene_light_rays.slangh"
+ 
+ [shader("compute")]
+ [numthreads(PARTICLE_LIGHT_GROUP_SIZE, PARTICLE_LIGHT_GROUP_SIZE, PARTICLE_LIGHT_GROUP_SIZE)]

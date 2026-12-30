@@ -34,7 +34,7 @@ class LibraryBriefsSourceTests(unittest.TestCase):
         # One read of library.entries decodes every manifest and keeps them, some 140 MB for a large library.
         pattern = re.compile(r'(?<!props\.)(?<!\bP\.)\blibrary\.(entries|Refresh)\b')  # (the props have entries of their own)
         readers = []
-        for root in ('packages', 'companion', 'glass', 'fs_accel', 'vr'):
+        for root in ('packages', 'companion', 'glass', 'fluid', 'fs_accel', 'vr'):
             for path in sorted((REPO / root).rglob('*.lua')):
                 relative = path.relative_to(REPO).as_posix()
                 if '/licenses/' in relative or '/source/' in relative or '/tests/' in relative or path == LUA / 'mmdhl/library.lua':

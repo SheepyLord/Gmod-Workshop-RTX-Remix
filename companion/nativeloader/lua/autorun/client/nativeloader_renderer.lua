@@ -160,9 +160,11 @@ end)
 -- reflection cameras. Clear the traced water replacements before the native material reload.
 -- The game refuses r_waterforceexpensive, r_worldlights, mat_antialias and mat_aaquality to client Lua: Source uses the
 -- player's own Water detail, and the menu script (nativeloader/menu/renderer.lua) looks after the other three.
+-- For a change of r_radiosity the engine computes the light of all props again, which takes a second on a map with
+-- thousands. The engine guard changes it within the reload, where that costs nothing; `late` is for when it could not.
 local settings = {
     { "r_3dsky", "1" }, { "r_novis", "0" }, { "r_frustumcullworld", "1" }, { "r_occlusion", "1" },
-    { "r_entityclips", "1" }, { "r_radiosity", "4" }, { "r_lightinterp", "5" },
+    { "r_entityclips", "1" }, { "r_radiosity", "4", late = shaders ~= nil }, { "r_lightinterp", "5" },
     { "rtx_patch_forcenovis", "0" }, { "rtx_patch_vis_pas", "0" }, { "rtx_patch_frustumcull_engine", "0" },
     { "rtx_patch_frustumcull_client", "0" }, { "rtx_patch_cullnode", "0" },
     { "rtx_patch_brush_backfaces", "0" }, { "rtx_patch_world_backfaces1", "0" },
@@ -320,7 +322,10 @@ local function enter()
     NativeLoaderRasterActive = true
     for _, setting in ipairs(settings) do saved[setting[1]] = value(setting[1]) end
     saved.remaster = suspendMap()
-    for _, setting in ipairs(settings) do set(setting[1], setting[2]) end
+    saved.late = shaders ~= nil
+    for _, setting in ipairs(settings) do
+        if not setting.late then set(setting[1], setting[2]) end
+    end
     sync()
     -- Enabling shadows in the same frame as the visibility change can terminate the Source renderer.
     -- Wait for both elapsed time and actual frame progress. A second press cancels the pending work.
@@ -409,6 +414,12 @@ update = function()
             -- Screen effects need the stock DX9 family. A particular material
             -- can use an older shader even on a device that supports model 3.
             NativeLoaderSM3Active = observed == true
+            if saved.late then
+                saved.late = nil
+                for _, setting in ipairs(settings) do
+                    if setting.late then set(setting[1], setting[2]) end
+                end
+            end
         end
         finished = finished or now
         if shadowsAt and now >= shadowsAt and FrameNumber() >= shadowsFrame then

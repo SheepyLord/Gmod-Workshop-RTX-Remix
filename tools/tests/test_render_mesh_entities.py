@@ -20,7 +20,7 @@ SHARED = PORTAL.with_name('sh_init.lua')  # cl_init.lua includes it first in the
 HARNESS = REPO / 'tools/tests/seamless_portal_draw_harness.lua'
 RENDERER_HARNESS = REPO / 'tools/tests/seamless_portal_renderer_harness.lua'
 # Lua the package ships: its parts' add-ons, and the add-ons read from this repository.
-LUA_ROOTS = ['packages', 'glass/addon', 'companion', 'fs_accel/addon']
+LUA_ROOTS = ['packages', 'glass/addon', 'fluid/addon', 'companion', 'fs_accel/addon']
 DEFINITION = re.compile(r'function\s+[A-Za-z_][\w.]*[:.]GetRenderMesh\s*\(([^)]*)\)(.*?)\bend\b', re.S)
 
 

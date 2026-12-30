@@ -7,6 +7,32 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Claude · A shorter switch on maps with packed files**, on `claude/frosty-dubinsky-6633fc`, on top of `claude/fluid-effects`
+  ([0740](../decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](../decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
+  In the engine guard: `read_ahead.*` unpacks a map's files ahead of the engine while a switch's reload runs, `prop_light.*` has the light of
+  static props computed once instead of four times. gm_frutiger_aero went from 14 seconds to 3 (to Source) and from 9 to 2 (to RTX).
+  Seen in hidden starts at 1080p: twenty round trips on that map, three on gm_construct and gm_csgoagency with the packaged modules and with the
+  new ones, two on the dev and on the x86-64 build. A second reader found one fault, in the menu's script, and it is repaired. Facts:
+  [RESEARCH](../RESEARCH.md#what-a-switch-reads-from-a-packed-map-30-december-2026). `check.py` passes: 76 Python test files, 69 native tests, five of
+  them only in a checkout with a short path. **Not run:** the complete `tools\test.ps1`, a server, more than one map with packed files.
+  **Next:** the same threads for the first load of such a map; the fixes' worker, which reads some 250 textures of a packed map again after each
+  return to RTX.
+
+- **2026-12-30 UTC · Claude · Warm light in the shade** ([0730](../decisions/0730-the-radiance-cache-learns-the-light-itself.md)), on
+  `claude/stoic-murdock-50f8c9`. The fading light in the shade from the [review of pull request 64](pr64-review-report.md#known-limits): NVIDIA's radiance cache
+  learnt light divided by a surface's colour times its opacity, and see-through hair upset it. One line in the generated renderer layer switches the
+  division off; no new `d3d9.dll`. **Evidence:** pictures against the same view without a cache, two maps, tours, night, rooms, the smaller tiers and
+  frame times, in the decision and in [RESEARCH](../RESEARCH.md#the-radiance-cache-and-the-light-that-bounces-into-the-shade-30-december-2026).
+  **Not run:** the complete `tools\test.ps1`, a package build, AMD or Intel (they do not use this cache). **Next:** the owner's merge. For a later renderer
+  round: the cache could divide by reflectance plus transparency instead. Beside it: `tools\steam\overlay.py --branch` does not find
+  `config/dxvk/01_classic_remix_defaults.conf` for a changed `layers/classic_remix_defaults.conf`, because the package gives layers a number; name the
+  place by hand until that is repaired.
+  **Found and not repaired, and players can reach it:** "Graphics preset" on the add-on's RTX tab, changed in the running game, loses the graphics device and ends the
+  game, with either setting and on the published renderer
+  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). As the code reads, the renderer lets go of the cache's
+  training buffers while earlier frames still use them. **For the next renderer round:** keep them alive per frame in `NrcContext::queryAndTrain`, or wait for the
+  card before they are replaced.
+
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
   and vehicles from its names and, by a small network ([0673](../decisions/0673-a-small-network-judges-pictures.md)), its picture;
@@ -25,6 +51,24 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   `claude/water-foam`, runtime patches 0256 and 0257. A bench without the game and one hidden start on gm_construct at 4K showed calm water, a car's splash, a swimmer, an airboat, a shore with waves, the storm, both ways of the renderer switch, a map change and the page; 0.33 ms for surf.
   Pools lie still beside a lake ([0713](../decisions/0713-each-water-of-a-map-by-itself.md)): judged offline on 65 maps, and seen in a second start on a map with
   two pools and on gm_construct. The renderer with 0255 to 0257 is imported. Next: somebody looks at a sea map.
+
+- **2026-12-30 UTC · Claude · [Light through glass, lenses and mirrors](../decisions/0680-light-through-glass-is-followed-from-the-lamps.md)
+  and the tool [Glass & Optics](../decisions/0681-optical-things-are-made-with-one-tool.md)** on `claude/optics-caustics`, runtime patches 0258 and 0259. A test
+  program of the renderer alone against a brute-force tracer, and two hidden starts on gm_construct at 4K: a rainbow on the hangar's brick, the table of
+  lenses, the mirror's patch, props of glass, ice and gold, the flashlight at night, both ways of the renderer switch. A review of the renderer's code
+  found nine faults, all repaired. A third start with the imported renderer: ragdolls, five bottles turning in low sun without a hitch, a saved game and a
+  duplicate, Source and back (video memory 3,692 MB, 2,746, 3,575), a map change; and a server with a second player. One body costs 0.2 to 0.4 ms.
+  Next: a person plays with the tool, and looks at the spot of a ball from close by, where the cells still show faintly.
+
+- **2026-12-30 UTC · Claude · [Fire, smoke](../decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) and
+  [blood](../decisions/0703-blood-is-a-liquid-beside-the-games-thread.md) under RTX** on `claude/fluid-effects`, on top of `claude/optics-caustics`; runtime
+  patches 0261 (the rays that ask for light, shared) and 0262 (the simulation). `fluid/` is the game's side: add-on, module, page in seven languages.
+  Three hidden starts on gm_construct showed fires, burning things and people, smoke, steam and explosions by day and night, blood on a wall, the switch off and on and
+  Vanilla (Source); [numbers](../decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md#measured) at 4K, with the shaders of each state ready. `rtx_fluid_check` passes on the public build. Found there and
+  repaired: three hashes of the game's pictures, flames lower than the map asks for, a light that reached into a wall, images kept after switching off, and no return after
+  Vanilla (Source). A review of the pull request found four more, all repaired: motion vectors with the wrong sign, sparks that lost most of their light, numbers of a closed
+  box taken for those of the next, and a count of drops read while another thread wrote it. **Next:** the slowest pictures with many fires; a grain in thin flames when the
+  eye is close; an 8 GB card; the translations need a reader. Still the game's own: plasma, floating dust, hot air, and particle systems that Lua starts by itself.
 
 - **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
   ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).

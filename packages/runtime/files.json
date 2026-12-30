@@ -27,20 +27,20 @@
    "git": {
     "repository": "<source checkout>",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "52488c94897b364c6fece51d13b3d13885d5cbb6",
+    "commit": "f6aa335c5576bc47ce4f2fe1c6679fcd6b98c00e",
     "dirty": false
    },
-   "imported": "2026-12-30T11:29:44+00:00"
+   "imported": "2026-12-30T20:23:50+00:00"
   },
   "layers/classic_remix_defaults.conf": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\runtime\\layers\\classic_remix_defaults.conf",
+   "source": "<repo>\\.claude\\worktrees\\stoic-murdock-50f8c9\\out\\layers\\classic_remix_defaults.conf",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/.claude/worktrees/stoic-murdock-50f8c9",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "09e3bff0c0c1976e987a45a84586a3d9be966f03",
+    "commit": "d8eb8cd25c242d6fc26d9c22ed3326d21c1184a4",
     "dirty": false
    },
-   "imported": "2026-12-28T22:09:59+00:00"
+   "imported": "2026-12-30T18:50:32+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
@@ -63,24 +63,14 @@
    "imported": "2026-12-17T22:11:23+00:00"
   },
   "layers/medium.conf": {
-   "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-fix-stage/layers/medium.conf",
-   "git": {
-    "repository": "<repo>/out/worktrees/r6-t6-tiers",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84e0f1a809454d30b436baf47727c6353ba306f8",
-    "dirty": false
-   },
-   "imported": "2026-10-31T23:44:37+00:00"
+   "source": "<local>\\medium.conf",
+   "git": null,
+   "imported": "2026-12-30T13:17:45+00:00"
   },
   "layers/low.conf": {
-   "source": "<repo>\\out\\review-swarm\\r2-fix\\layers\\low.conf",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
-    "dirty": false
-   },
-   "imported": "2026-12-22T03:01:02+00:00"
+   "source": "<local>\\low.conf",
+   "git": null,
+   "imported": "2026-12-30T13:17:45+00:00"
   },
   "files/atmosphere/stars_4096.dds": {
    "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-stage/atmosphere/stars_4096.dds",
@@ -1103,12 +1093,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 722760704,
-   "sha256": "821fc66e73b622af8993926437e4aec319f6fdd20ca2cff7ac6a858d41fcffa0",
-   "mtime_ns": 1798629764386223600,
+   "size": 747658752,
+   "sha256": "5777ee6048201d98bb2d04cb1a5013c82504028be0bb27b7eedea0aa4aa34ac1",
+   "mtime_ns": 1798662096251439800,
    "stored": "xz",
-   "stored_size": 123214020,
-   "stored_sha256": "f10c7a411e6eccdd4e2dc2eab39fa7008da946eb8ebc134edfa42d5b8fa412a5"
+   "stored_size": 127323816,
+   "stored_sha256": "95aeb9ae46767ca7344497943cf180eb857e8d7da5447ed8383621c916faa416"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -2733,9 +2723,9 @@
    "stored_sha256": "d519d86aa30a93361f96c5bbb9b8d5df5e6039502653424648e506635c54d26b"
   },
   "layers/classic_remix_defaults.conf": {
-   "size": 158908,
-   "sha256": "ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8",
-   "mtime_ns": 1798358479564484100,
+   "size": 159058,
+   "sha256": "59a62cfd05af3d4669caa2fa2c51a14d12dfc3b2ba31b8c362fdf5f3cfdda301",
+   "mtime_ns": 1798656631847141800,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {
@@ -2745,15 +2735,15 @@
    "stored": "plain"
   },
   "layers/low.conf": {
-   "size": 1717,
-   "sha256": "98623e232c110c4d98a62d73f4b913875864afa3fe785c6dd852ad7c4eecd47d",
-   "mtime_ns": 1797908462587225800,
+   "size": 1880,
+   "sha256": "dfeeeb07da0a81173cc7d56733b31c4c4d58ac92db78deac6d845687f02c8b3c",
+   "mtime_ns": 1798636665619180400,
    "stored": "plain"
   },
   "layers/medium.conf": {
-   "size": 1167,
-   "sha256": "3c9fb6adfaf4e2d50a7457310759c98c1aed080d80d14899d9c9822bdd5103dd",
-   "mtime_ns": 1793490196603169100,
+   "size": 1331,
+   "sha256": "bada07042f133a0f67e590ccfa1499874b70e10ed563f43e06d2f3289ddb331c",
+   "mtime_ns": 1798636665619180400,
    "stored": "plain"
   }
  }

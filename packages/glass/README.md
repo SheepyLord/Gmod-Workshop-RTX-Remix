@@ -19,6 +19,9 @@ When changing the original atlases, import those DDS files before converting the
 The original VTFs remain the traced tags. The extra VTFs in `materials/nlglass/source`
 let Source draw the same geometry and alpha cutouts during a live renderer change.
 
+`materials/nlglass/optic/00.vtf` to `95.vtf` are the slots of the tool "Glass & Optics": tags without a material in the mod, for the client tells the renderer what each
+means at the moment. `tools/workshop.json` names their folder as a whole. The module has their hashes compiled in, so a new set of them needs a new module, too.
+
 The tag of `crack` also stands in `rtx.decalTextures`, the picture `dust` in `rtx.particleTextures`
 ([`classic_remix_defaults.conf`](../runtime/layers/classic_remix_defaults.conf)). A new tag needs its line in the part's
 arguments in `tools/workshop.json`.

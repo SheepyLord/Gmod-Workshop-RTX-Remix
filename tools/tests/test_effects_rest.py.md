@@ -1,6 +1,6 @@
 # test_effects_rest.py
 
-What the effects leave running while nothing happens: water, glass, their sounds, the characters' life, joints and holes, and the page
+What the effects leave running while nothing happens: water, glass, fire and smoke, their sounds, the characters' life, joints and holes, and the page
 **New effects**. The test reads the shipped Lua for what the game calls every frame, every tick or for every sound (`hook.Add`) and for
 endless timers. Whatever a part hangs up it must take down somewhere, or stand in the list `STAYS` with the reason why it may stay.
 

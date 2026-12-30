@@ -32,9 +32,10 @@ local function host()
     return IsValid(player) and player:IsListenServerHost()
 end
 
--- The words of the water page, the glass page and the character library.
+-- The words of the water page, the glass page, the page about fire and smoke, and the character library.
 local function water(text) return function() return i18n.A(text) end end
 local function glass(text) return NLGlass and NLGlass.I18n and NLGlass.I18n.L(text) or L(text) end
+local function fluid(text) return function() return RTXFluid and RTXFluid.I18n and RTXFluid.I18n.L(text) or L(text) end end
 local function character(key) return function() return mmdhl.L(key) end end
 -- (From the window of nativeloader_effects the spawn menu is opened first; Q closes it.)
 local function page(name)
@@ -53,6 +54,8 @@ local EFFECTS = {
     { convar = "rtx_glass_windows", off = "game", on = "auto", host = true, label = function() return L("Windows break like glass") end,
         open = page("GlassSettings"), place = function() return glass("Glass settings") end,
         help = function() return L("Cracks, long shards, the little dice of safety glass, and what lies about afterwards. Off: the map's windows are the game's own.") end },
+    { convar = "rtx_fluid_enable", label = fluid("Simulated fire and smoke"), open = page("rtx_fluid_settings"), place = fluid("Fire, smoke and blood"),
+        help = fluid("Explosions, fire, smoke and steam burn, drift and throw light. Off: the game's own flat pictures.") },
     { convar = "mmdhl_active_ragdoll", host = true, characters = true, label = character("active.enable"), help = character("active.enable.tooltip"),
         open = library("active"), place = character("physics.subtab.active") },
     { convar = "rtx_water_effects", label = water("Water effects"), open = page("RTXWater"), place = water("RTX Water"),
@@ -122,8 +125,8 @@ local function row(panel, effect)
     return true
 end
 
--- Everything back to how it came: every setting of water, glass, lit smoke, active ragdolls, life and feelings, ragdoll joints and
--- bullet holes, on every page. What the host decides only he puts back. {setting, value}, ...
+-- Everything back to how it came: every setting of water, glass, fire and smoke, lit smoke, active ragdolls, life and feelings, ragdoll
+-- joints and bullet holes, on every page. What the host decides only he puts back. {setting, value}, ...
 local function everything()
     local list = {}
     local function add(settings)
@@ -147,6 +150,7 @@ local function everything()
         add(NLGlass.Config.Debris)
         if mine then add(NLGlass.Config.Settings) end
     end
+    if RTXFluid then add(RTXFluid.SETTINGS) end
     for _, effect in ipairs(EFFECTS) do
         local c = GetConVar(effect.convar)
         if c and (mine or not effect.host) then list[#list + 1] = { effect.convar, effect.on or c:GetDefault() } end
@@ -169,13 +173,13 @@ end
 
 local function build(panel)
     panel:Help(L("The large switches of the newest effects. All of them are on from the start; untick what you do not like. The button below a switch opens its page with the rest of its settings."))
-    panel:Help(L("Where there is no water, no glass and no character, they cost nothing."))
+    panel:Help(L("Where there is no water, no glass, no fire and no character, they cost nothing."))
     panel:Help(L("On a small computer start at the top: the switches stand in the order of what they cost."))
     if not host() then panel:Help(L("The host of this game decides about the glass and the characters: those switches are grey for you.")) end
     for _, effect in ipairs(EFFECTS) do row(panel, effect) end
     local back = panel:Button(L("Everything back to how it came"))
     back.DoClick = function()
-        Derma_Query(L("All settings of water, glass, lit smoke, active ragdolls, life and feelings, ragdoll joints and bullet holes go back to how they came, on every page. What you set yourself is lost."),
+        Derma_Query(L("All settings of water, glass, fire and smoke, lit smoke, active ragdolls, life and feelings, ragdoll joints and bullet holes go back to how they came, on every page. What you set yourself is lost."),
             L("Everything back to how it came"), L("Put everything back"), putBack, L("Leave it"), function() end)
     end
 end
@@ -199,9 +203,9 @@ concommand.Add("nativeloader_effects", function()
     form:SetName(L("New effects"))
     i18n.PreparePanel(form)
     build(form)
-end, nil, "Open the large switches of water, glass, smoke and characters in a window")
+end, nil, "Open the large switches of water, glass, fire, smoke and characters in a window")
 concommand.Add("nativeloader_effects_reset", putBack, nil,
-    "Every setting of water, glass, lit smoke, active ragdolls, life and feelings, ragdoll joints and bullet holes back to how it came")
+    "Every setting of water, glass, fire and smoke, lit smoke, active ragdolls, life and feelings, ragdoll joints and bullet holes back to how it came")
 
 hook.Add("PopulateToolMenu", "nativeloader_effects", function()
     spawnmenu.AddToolMenuOption("RTX Remix", N("Start here"), "nativeloader_effects", L("New effects"), "", "", build)

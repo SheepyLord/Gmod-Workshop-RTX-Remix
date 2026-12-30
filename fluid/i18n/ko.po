@@ -1,0 +1,147 @@
+# MIT; translations written for this project.
+# Translations of the GMod native loader fluid (the RTX Remix tab, the guide).
+# Edit msgstr only; see fluid/i18n/README.md. An empty msgstr shows the English.
+msgid ""
+msgstr ""
+"Project-Id-Version: GMod native loader fluid\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: addon/lua/nlfluid/menu.lua:16
+msgid "Switched off: you see the game's own effects."
+msgstr "꺼져 있습니다. 게임 기본 효과가 보입니다."
+
+#: addon/lua/nlfluid/menu.lua:17
+msgid "Vanilla (Source) draws the map now, with the game's own effects."
+msgstr "지금은 바닐라(Source)가 맵을 그리므로 게임 기본 효과가 보입니다."
+
+#: addon/lua/nlfluid/menu.lua:18
+msgid "A part of the RTX package is missing, so you see the game's own effects. Install the package again."
+msgstr "RTX 패키지의 일부가 없어 게임 기본 효과가 보입니다. 패키지를 다시 설치하세요."
+
+#: addon/lua/nlfluid/menu.lua:19
+msgid "This renderer cannot do it yet, so you see the game's own effects. Update the RTX package."
+msgstr "이 렌더러는 아직 지원하지 않아 게임 기본 효과가 보입니다. RTX 패키지를 업데이트하세요."
+
+#: addon/lua/nlfluid/menu.lua:20
+msgid "Nothing burns or smokes near you now."
+msgstr "지금 근처에 불타거나 연기가 나는 것이 없습니다."
+
+#: addon/lua/nlfluid/menu.lua:25
+#, c-format
+msgid "Simulated now: %d sources in %d volumes. Graphics card: %.1f ms a frame, %d MB."
+msgstr "시뮬레이션 중: 발생원 %d개, 볼륨 %d개. 그래픽 카드: 프레임당 %.1f ms, %d MB."
+
+#: addon/lua/nlfluid/menu.lua:26
+msgid "Made coarser for a moment, to keep the frame rate."
+msgstr "프레임 속도를 유지하려고 잠시 거칠게 표시합니다."
+
+#: addon/lua/nlfluid/menu.lua:31
+msgid "Explosions, fire, smoke and steam burn, drift and throw light. Off: the game's own flat pictures."
+msgstr "폭발, 불, 연기, 증기가 타오르고 흐르며 빛을 냅니다. 끄면 게임 기본의 평면 이미지가 됩니다."
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "By your graphics card"
+msgstr "그래픽 카드에 맞춤"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Low"
+msgstr "낮음"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Medium"
+msgstr "중간"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "High"
+msgstr "높음"
+
+#: addon/lua/nlfluid/menu.lua:33
+msgid "Ultra"
+msgstr "울트라"
+
+#: addon/lua/nlfluid/menu.lua:35
+msgid "Quality"
+msgstr "품질"
+
+#: addon/lua/nlfluid/menu.lua:55
+msgid "Explosions, fire, smoke and steam are simulated: they burn, rise, drift round things and people, and throw light and shadow. While RTX draws they take the place of the game's flat pictures."
+msgstr "폭발, 불, 연기, 증기를 시뮬레이션합니다. 타오르고, 피어오르고, 물체와 사람 주위로 흐르며, 빛과 그림자를 드리웁니다. RTX로 그리는 동안 게임의 평면 이미지를 대신합니다."
+
+#: addon/lua/nlfluid/menu.lua:56
+msgid "Simulated fire and smoke"
+msgstr "불과 연기 시뮬레이션"
+
+#: addon/lua/nlfluid/menu.lua:57
+msgid "Off: the game's own effects, at once. What you set below is kept."
+msgstr "끄면 바로 게임 기본 효과로 돌아갑니다. 아래 설정은 그대로 남습니다."
+
+#: addon/lua/nlfluid/menu.lua:60
+msgid "Explosions"
+msgstr "폭발"
+
+#: addon/lua/nlfluid/menu.lua:61
+msgid "A fireball that burns out into smoke, dust from the ground, embers, and a wave that pushes the smoke near by. Grenades, barrels, rockets and most add-ons' bombs."
+msgstr "화염구가 타서 연기가 되고, 땅에서 먼지가 일고, 불티가 날리며, 충격파가 가까운 연기를 밀어냅니다. 수류탄, 드럼통, 로켓, 그리고 대부분의 애드온 폭탄에 적용됩니다."
+
+#: addon/lua/nlfluid/menu.lua:62
+msgid "Fire"
+msgstr "불"
+
+#: addon/lua/nlfluid/menu.lua:63
+msgid "Burning things and people, and the fires of maps."
+msgstr "불타는 물체와 사람, 그리고 맵에 있는 불입니다."
+
+#: addon/lua/nlfluid/menu.lua:64
+msgid "Smoke and steam"
+msgstr "연기와 증기"
+
+#: addon/lua/nlfluid/menu.lua:65
+msgid "Chimneys, steam pipes, smoke grenades, and the trails of rockets and wrecks."
+msgstr "굴뚝, 증기 배관, 연막탄, 그리고 로켓과 잔해가 남기는 연기입니다."
+
+#: addon/lua/nlfluid/menu.lua:69
+msgid "How fine flames and smoke are. The finer, the more time and memory of the graphics card they take: at most 64 MB at low, 128 at medium, 256 at high and ultra while something burns, nothing otherwise."
+msgstr "불꽃과 연기의 세밀함입니다. 세밀할수록 그래픽 카드의 시간과 메모리를 더 씁니다. 무언가 타는 동안 \"낮음\"은 최대 64 MB, \"중간\"은 128 MB, \"높음\"과 \"울트라\"는 256 MB를 쓰고, 그 밖에는 쓰지 않습니다."
+
+#: addon/lua/nlfluid/menu.lua:70
+msgid "Amount of smoke (%)"
+msgstr "연기의 양 (%)"
+
+#: addon/lua/nlfluid/menu.lua:71
+msgid "How long smoke stays (%)"
+msgstr "연기가 머무는 시간 (%)"
+
+#: addon/lua/nlfluid/menu.lua:72
+msgid "Brightness of fire (%)"
+msgstr "불의 밝기 (%)"
+
+#: addon/lua/nlfluid/menu.lua:73
+msgid "Light of fire around it (%)"
+msgstr "불이 주위를 비추는 정도 (%)"
+
+#: addon/lua/nlfluid/menu.lua:74
+msgid "Embers (%)"
+msgstr "불티 (%)"
+
+#: addon/lua/nlfluid/menu.lua:76
+msgid "Liquid blood"
+msgstr "액체 혈액"
+
+#: addon/lua/nlfluid/menu.lua:77
+msgid "Blood flies in threads and drops, splashes, runs down walls and drips. Off: single drops, as before."
+msgstr "피가 실과 방울 모양으로 날아가 튀고, 벽을 타고 흐르고, 뚝뚝 떨어집니다. 끄면 예전처럼 방울만 하나씩 날아갑니다."
+
+#: addon/lua/nlfluid/menu.lua:79
+msgid "Amount, colours and patterns of blood"
+msgstr "혈액의 양, 색, 무늬"
+
+#: addon/lua/nlfluid/menu.lua:83
+msgid "Reset to Defaults"
+msgstr "기본값으로 초기화"
+
+#: addon/lua/nlfluid/menu.lua:108
+msgid "Fire, smoke and blood"
+msgstr "불, 연기, 혈액"

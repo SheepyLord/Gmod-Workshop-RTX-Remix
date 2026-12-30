@@ -254,7 +254,8 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
     any other file that window lists;
   - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (1 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
     `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `nlglass_rtx`, `rtx_water`;
-    and `GarrysMod\garrysmod\data\remix_map_configs`;
+    `GarrysMod\garrysmod\data\remix_map_configs`, `GarrysMod\garrysmod\addons\nlfluid` and
+    `GarrysMod\garrysmod\lua\bin\gmcl_nlfluid_win64.dll`;
   - last, `GarrysMod\native-loader`. Its `backup` folder holds your own files the loader had moved aside: take back
     what you need first.
   - If something still looks different after a restart (no 3D skybox, flat lighting), run `r_3dsky 1` and

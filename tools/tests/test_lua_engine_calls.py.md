@@ -10,5 +10,5 @@ the table `AVOID` in the test:
 python -E -s tools/tests/test_lua_engine_calls.py
 ```
 
-Reads every `.lua` under `packages/`, `companion/` and the add-ons of the glass, VR and load accelerator parts, without
+Reads every `.lua` under `packages/`, `companion/` and the add-ons of the glass, fire and smoke, VR and load accelerator parts, without
 comments and strings; sources, tests and licences are left out. Writes nothing. Exit codes: unittest's.

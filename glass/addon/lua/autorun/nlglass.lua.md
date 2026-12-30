@@ -12,6 +12,9 @@ scene/expiry/bullet helpers to remote clients.
 
 R8-G also includes debris_melee.lua after the shared hit router; its observers run only on the server.
 
+It also loads the tool "Glass & Optics" (`optics_shapes.lua`, `optics.lua`; then `optics_server.lua`, or `caustics.lua`, `optics_client.lua` and `optics_panel.lua`) and
+registers a class for each of its shapes (`nlglass_optic_prism` and so on), based on `entities/nlglass_optic`.
+
 Without RTX ([ADR 0395](../../../../docs/decisions/0395-without-rtx-the-whole-package-stands-down.md)): its first line returns in a start where this machine's loader did not start RTX
 (`NativeLoaderRTXStart()` false: an off switch such as `-nonativeloader`, a removed loader), so no pane replaces the
 map's breakable glass, no blast is wrapped and the broken-glass module is not loaded.

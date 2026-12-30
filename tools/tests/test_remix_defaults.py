@@ -94,6 +94,24 @@ class RemixDefaultsTest(unittest.TestCase):
         self.assertEqual(rd.main([str(empty), '--out', str(out)]), 0)
         self.assertEqual(rd.read_conf(out)['rtx.eye.enable'], 'True')
 
+    def test_the_radiance_cache_learns_the_light_itself_whatever_the_inputs_say(self):
+        # ADR 0730: with the renderer's own True the cache learns light divided by what a surface reflects. A see-through
+        # texel reflects next to nothing and shows what lies behind it, so near a character's hair the shade lost its
+        # warm light. A file that names the old value does not bring that back.
+        key = 'rtx.neuralRadianceCache.learnIrradiance'
+        classic = self.write('rtx.conf', key + ' = True\nrtx.neuralRadianceCache.qualityPreset = 2\n')
+        out = self.root / 'defaults.conf'
+        self.assertEqual(rd.main([str(classic), '--out', str(out)]), 0)
+        values = rd.read_conf(out)
+        self.assertEqual(values[key], 'False')
+        self.assertEqual(values['rtx.neuralRadianceCache.qualityPreset'], '2')
+        empty = self.write('dxvk.conf', '# nothing\n')
+        self.assertEqual(rd.main([str(empty), '--out', str(out)]), 0)
+        self.assertEqual(rd.read_conf(out)[key], 'False')
+        # The smaller tiers' layers lie above this one and must not take it back.
+        for tier in ('low.conf', 'medium.conf'):
+            self.assertNotIn(key, rd.read_conf(REPO / 'packages' / 'runtime' / 'layers' / tier))
+
     def test_the_packaged_layer_is_what_the_generator_makes_of_it(self):
         # The shipped layer is regenerated from itself (remix_defaults.py.md): byte for byte the same,
         # so no value in it is typed by hand where the generator would put another.

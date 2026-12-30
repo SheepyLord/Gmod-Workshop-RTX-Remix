@@ -124,6 +124,7 @@ function NLGlass.BuildSettings(panel)
     panel:Help(L("Feet, crates, bodies, doors, bullets and blasts push dice and splinters aside. 0: they lie still."))
     panel:CheckBox(L("Rain runs down windows"),"rtx_glass_rain")
     if NLGlass.Shine then NLGlass.Shine.Rows(panel) end
+    if NLGlass.Caustics then NLGlass.Caustics.Rows(panel) end
     local clear=panel:Button(L("Clear broken glass"))
     clear.DoClick=function() if NLGlassDebris then NLGlassDebris.Clear() end end
     if admin() and (game.SinglePlayer() or (GetGlobalBool and GetGlobalBool("NLGlass.ListenServer",false))) then

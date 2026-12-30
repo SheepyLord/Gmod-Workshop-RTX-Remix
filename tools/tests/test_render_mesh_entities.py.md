@@ -5,7 +5,7 @@ No entity in the RTX package hands GMod a Lua mesh through `ENT:GetRenderMesh`
 crashes the material system's render thread under queued rendering (`studiorender.dll+0x6603b`, the user's
 `mat_queue_mode 2`).
 
-- `test_no_lua_in_the_package_provides_a_render_mesh`: every `.lua` under `packages/`, `glass/addon`, `companion` and
+- `test_no_lua_in_the_package_provides_a_render_mesh`: every `.lua` under `packages/`, `glass/addon`, `fluid/addon`, `companion` and
   `fs_accel/addon`; a `GetRenderMesh` definition whose body returns something fails it, an empty one (the glass
   shard's, which switches the path off) does not. Comments are ignored.
 - `test_the_scan_finds_a_provider`: the scan finds the portal's old definition and the Model Hotloader's old proxy.

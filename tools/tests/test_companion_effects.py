@@ -76,6 +76,14 @@ class BorrowedWordsTests(unittest.TestCase):
             for text in words:
                 self.assertRegex(catalog, 'msgid "' + re.escape(text) + '"\nmsgstr "[^"]', po.stem)
 
+    def test_the_page_about_fire(self):
+        words = set(re.findall(r'\bfluid\("((?:[^"\\]|\\.)*)"\)', self.TEXT))
+        self.assertEqual(len(words), 3)
+        for po in sorted((REPO / 'fluid/i18n').glob('*.po')):
+            catalog = po.read_text(encoding='utf-8').replace('\r\n', '\n')
+            for text in words:
+                self.assertRegex(catalog, 'msgid "' + re.escape(text) + '"\nmsgstr "[^"]', po.stem)
+
     def test_the_character_librarys(self):
         keys = set(re.findall(r'\bcharacter\("([^"]+)"\)', self.TEXT))
         self.assertGreaterEqual(len(keys), 8)

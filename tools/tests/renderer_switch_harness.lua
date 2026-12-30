@@ -8,7 +8,7 @@ local agencyCase, tagsCase, mapCase, serverCase = case("agency"), case("tags"), 
 local launch = case("launch") or scenario == "remaster-launch" or scenario == "remaster-stuck" or scenario == "server-launch"
 local profiles = scenario == "profiles" or scenario == "msaa" or launch or mapCase or serverCase or scenario == "next-map" or
     scenario == "probe"
-local hasShaders = profiles or agencyCase or tagsCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
+local hasShaders = profiles or agencyCase or tagsCase or scenario == "sm3" or scenario == "guard-light" or scenario == "reversed" or scenario == "reenter" or
     scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving" or case("writes") or
     scenario == "new-game" or scenario == "freeze-click" or case("card") or scenario == "covered" or scenario == "taken"
 
@@ -82,11 +82,12 @@ local messages = 0
 function MsgN() messages = messages + 1 end
 game = { SinglePlayer = function() return single end, GetMap = function() return level end }
 -- GMod's New Game screen turns sv_cheats off: these are back at their defaults then, and the console refuses them.
-local CHEATS = { r_novis = "0", r_radiosity = "4", r_lightinterp = "5", mat_softwareskin = "0", r_dynamiclighting = "1" }
+local CHEATS = { r_novis = "0", r_lightinterp = "5", mat_softwareskin = "0", r_dynamiclighting = "1" }
 function RunConsoleCommand(key, text)
     assert(scenario ~= "new-game" or not CHEATS[key], key .. " without cheats")
     if REFUSED[key] then error("RunConsoleCommand: Command is blocked! (" .. key .. ")", 2) end
     assert(not RELOADING[key], key .. " reloads all materials once more")
+    assert(scenario ~= "guard-light" or key ~= "r_radiosity", "the light of all props computed once more")
     assert(variables[key] and type(text) == "string", key)
     if key == "r_shadows" and text == "1" and variables.r_shadows.value ~= "1" then
         assert(now - changedAt >= 0.55 and frame - changedFrame >= 4, "shadows in the wake of another change")
@@ -394,6 +395,10 @@ local covered = false
 local function present()
     if frame % presentationPeriod == 0 then native.active = native.requested end
     if frame % shaderPeriod == 0 and native.source ~= native.submitted and not native.stuck then
+        -- For a change of r_radiosity the game computes the light of all props again, except within the reload.
+        assert(not native.submitted or scenario == "taken" or variables.r_radiosity.value == originals.r_radiosity,
+            "the light computed before the reload")
+        if scenario == "guard-light" then variables.r_radiosity.value = native.submitted and "4" or originals.r_radiosity end
         -- The reload discards what Lua set on a material and stops the game meanwhile.
         native.source, materials, rewritten, reloads, lag = native.submitted, {}, false, reloads + 1, FREEZE
     end
@@ -1200,6 +1205,7 @@ elseif hasShaders then
         assert(not variables.mat_softwareskin:GetBool() and not variables.mat_disable_bloom:GetBool())
         assert(variables.mat_bumpmap:GetBool() and variables.mat_specular:GetBool())
         assert(variables.r_dynamiclighting:GetBool(), "lightmaps that change with lights")
+        assert(variables.r_radiosity.value == "4", "the light that the map's surfaces throw back")
         assert(variables.r_waterforceexpensive.value == "0", "the player's own Water detail")
         if scenario == "leaving" then
             walk("ShutDown")

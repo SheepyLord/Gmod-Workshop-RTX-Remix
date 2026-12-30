@@ -6,7 +6,7 @@ import subprocess
 import unittest
 REPO = Path(__file__).resolve().parents[2]
 LUA = shutil.which('luajit') or str(Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe')
-ADDONS = {'NLGlass': 'glass/addon/lua/autorun/nlglass.lua', 'NLSounds': 'packages/sounds/nlsounds/lua/autorun/nlsounds.lua',
+ADDONS = {'NLGlass': 'glass/addon/lua/autorun/nlglass.lua', 'RTXFluid': 'fluid/addon/lua/autorun/nlfluid.lua', 'NLSounds': 'packages/sounds/nlsounds/lua/autorun/nlsounds.lua',
           'RTXWater': 'packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/autorun/rtx_water.lua'}
 
 

@@ -257,7 +257,8 @@ Seen by the testers in the published package as well, and not touched here:
 - In RTX the light that bounces into the shade gets weaker once the view has been round the map. A shaded wall and face
   on gm_construct were lit warmly at the start (a doorway 45, 45, 44 of 255) and by the sky alone after a tour of seven
   views (18, 26, 35), to the same decimal with both packages. The neural radiance cache keeps its contents when the view
-  jumps, and since 0249 over a visit to Source as well, so it is the place to look.
+  jumps, and since 0249 over a visit to Source as well, so it is the place to look. (Found on 30 December: see-through
+  texels of the characters upset the cache, [0730](../decisions/0730-the-radiance-cache-learns-the-light-itself.md).)
 
 ## Next steps
 

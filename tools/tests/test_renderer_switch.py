@@ -97,7 +97,7 @@ class RendererSwitchTests(unittest.TestCase):
     def test_switch(self):
         self.run_cases(HARNESS, CONTROL, (
             'vanilla', 'old', 'idle', 'msaa', 'profiles', 'launch', 'launch-cancel', 'map', 'next-map', 'new-game',
-            'copy', 'copy-alone', 'normal', 'own', 'rapid', 'shutdown', 'queued', 'busy', 'sm3', 'reversed', 'reenter',
+            'copy', 'copy-alone', 'normal', 'own', 'rapid', 'shutdown', 'queued', 'busy', 'sm3', 'guard-light', 'reversed', 'reenter',
             'turnaround', 'timings', 'dx9', 'leaving',
             'agency', 'agency-leave', 'agency-stock', 'agency-other', 'agency-replaced', 'agency-changed',
             'tags', 'tags-flat', 'tags-expired', 'tags-paused', 'tags-leave', 'tags-error', 'tags-unrelated',

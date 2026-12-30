@@ -484,11 +484,24 @@ script overlay under `native-loader/presentation`, served through exact read-onl
 redirects. The payload journal and the actual Workshop archives keep their existing roles. The
 proxy's `presentation.cpp` and fixture tests are listed in its component READMEs.
 
+Fire, smoke, steam, explosions and blood under RTX are the package's own system, `nlfluid` ([`fluid/addon`, `fluid/native`](../fluid/README.md);
+[ADR 0700](decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) to [0703](decisions/0703-blood-is-a-liquid-beside-the-games-thread.md)).
+The renderer simulates fire and smoke (`rtxfluid_*`, runtime patches 0261 and 0262); the client module `gmcl_nlfluid_win64.dll` tells it what burns
+and simulates [blood](../fluid/native/BLOOD.md). [`tools/fluid_sprites.py`](../tools/fluid_sprites.py.md) lists the game's pictures that make room,
+[`tools/fluid_i18n.py`](../tools/fluid_i18n.py.md) writes the page's seven languages, [`tools/qa/fluid_probe.lua`](../tools/qa/fluid_probe.lua.md)
+sets up the scene for a check in the game. Shipped as part `fluid`.
+
 Map windows and spawned glass are the package's own system, `nlglass` ([`glass/addon`, `glass/native`](../glass/README.md);
 G1, [ADR 0070](decisions/0070-glass-overhaul.md)). `packages/fixes` still stores Glass-Rewrite-Remix, the GPL add-on it
 replaced ([ADR 0040](decisions/0040-native-map-glass-debris.md),
 [ADR 0061](decisions/0061-loose-glass-breaks-again-and-expires.md)), but `tools/package_fixes.py` leaves it out
 (`RETIRED_ADDONS`); `tools/tests/test_glass_map.py` covers that retired add-on only.
+
+Its tool "Glass & Optics" ([ADR 0681](decisions/0681-optical-things-are-made-with-one-tool.md)) makes prisms, lenses and other closed bodies
+(`optics_shapes.lua`), gives them and the game's props a look of glass or metal (`optics.lua`, `optics_server.lua`, `optics_client.lua`,
+`optics_panel.lua`), and tells the renderer through `glass/native/optics.cpp` what its slots stand for. The light that such things throw is the
+renderer's ([ADR 0680](decisions/0680-light-through-glass-is-followed-from-the-lamps.md)); `caustics.lua` has its settings.
+`tools/tests/test_nlglass_optics.py` covers the add-on, `test_caustics_optics` in the runtime fork the light's arithmetic.
 
 The bundled Model Hotloader renderer now routes depth behavior by native shader-family detection.
 Coverage is in tools/tests/test_hotloader_depth.py and hotloader_depth_harness.lua; see
@@ -812,7 +825,7 @@ what the [review of pull request 64](handover/pr64-review-report.md) changed:
 
 | Where | What |
 |---|---|
-| [`engine_guard`](../engine_guard/README.md) | `material_mode.*`: the fixed shaders and the old device's answers for RTX, then the live switch (ADR 0640). `shader_names.*`, `slot_hooks.h`, `image_memory.h`, `source_marker.*` (the note for the next start), `texture_keep.*` and `shadow_depth.*` (ADR 0634), `window_messages.*` (ADR 0647), `model_files.*` (ADR 0648), `decal_cache.*` (ADR 0649), `mesh_fields.*` (ADR 0650), `world_lists.*`, `raster_mode.h` (the runtime's switch). `nl_engine_guard_material_tests` runs all of it end to end with stand-ins of the game's modules in `source_fakes/` |
+| [`engine_guard`](../engine_guard/README.md) | `material_mode.*`: the fixed shaders and the old device's answers for RTX, then the live switch (ADR 0640). `shader_names.*`, `slot_hooks.h`, `image_memory.h`, `source_marker.*` (the note for the next start), `texture_keep.*` and `shadow_depth.*` (ADR 0634), `window_messages.*` (ADR 0647), `model_files.*` (ADR 0648), `decal_cache.*` (ADR 0649), `mesh_fields.*` (ADR 0650), `read_ahead.*` (ADR 0740), `prop_light.*` (ADR 0741), `world_lists.*`, `raster_mode.h` (the runtime's switch). `nl_engine_guard_material_tests` runs all of it end to end with stand-ins of the game's modules in `source_fakes/` |
 | Runtime | Patches 0209, 0211 to 0219 (the switch) and 0220 to 0250 (the review), their files and options in [runtime/README.md](../runtime/README.md). Gate tests [`test_source_presentation.py`](../tools/tests/test_source_presentation.py.md), [`test_source_device.py`](../tools/tests/test_source_device.py.md), [`test_dlfg_hudless.py`](../tools/tests/test_dlfg_hudless.py.md) |
 | Companion, client | [`nativeloader_renderer.lua`](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md): the controller, the order of a switch and its events, map remasters (ADR 0643). [`_nativeloader_material_writes.lua`](../companion/nativeloader/lua/autorun/_nativeloader_material_writes.lua.md), beside the render guard: what Lua wrote on materials, written again (ADR 0633) |
 | Companion, menu | [`menu/renderer.lua`](../companion/nativeloader/lua/nativeloader/menu/renderer.lua.md): the Map renderer panel, MSAA, lights on models, the restart notice |

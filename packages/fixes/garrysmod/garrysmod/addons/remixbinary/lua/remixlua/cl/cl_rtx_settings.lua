@@ -491,7 +491,7 @@ if jit.arch == "x64" then
             local p = Module()
             if p and p.FreeSurfaces then p.FreeSurfaces() end
         end
-        panel:ControlHelp(NL("Frees disk space. Another map makes its files again when you play it."))
+        panel:ControlHelp(NL("Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."))
 
         Heading(NL("The surface you look at"))
         local take = Control(panel:Button(NL("Take what I am looking at")))

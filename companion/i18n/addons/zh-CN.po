@@ -1292,8 +1292,8 @@ msgid "Delete what other maps left"
 msgstr "删除其他地图留下的文件"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:494
-msgid "Frees disk space. Another map makes its files again when you play it."
-msgstr "释放磁盘空间。再次游玩其他地图时会重新生成。"
+msgid "Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."
+msgstr "释放磁盘空间。再次游玩其他地图时会重新生成。旧版“Map and prop PBR”的文件也会一并删除。"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:496
 msgid "The surface you look at"

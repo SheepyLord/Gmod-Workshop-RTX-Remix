@@ -39,8 +39,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - New page **Surface materials (PBR)** under Utilities > RTX Remix: choose where it applies (map, props, weapons, hands,
   characters, vehicles, everything else), how strong relief, shine and metal are, the detail and a disk limit. Look at a surface
   to see what it was taken for, and correct it.
-- It replaces "Map and prop PBR (ToPBR)", which changed few surfaces and could write 1 GB of files in a session. Those files are
-  removed. A Remix mod made for a texture still always wins.
+- It replaces "Map and prop PBR (ToPBR)", which changed few surfaces and could write 1 GB of files in a session. Those files
+  go when you press **Delete what other maps left** on that page. A Remix mod made for a texture still always wins.
 
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 

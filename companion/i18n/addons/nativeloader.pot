@@ -1287,7 +1287,7 @@ msgid "Delete what other maps left"
 msgstr ""
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:494
-msgid "Frees disk space. Another map makes its files again when you play it."
+msgid "Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."
 msgstr ""
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:496

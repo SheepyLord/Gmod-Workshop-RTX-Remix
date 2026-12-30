@@ -16,7 +16,7 @@ the game's own textures relief, shine and metal ([ADR 0672](../../../../../docs/
 | `surface_converter.h`, `.cpp` | Threads, the map's own list, reuse from the disk, the limits, the player's settings and corrections |
 
 `to_pbr.cpp` keeps the older road for materials with a handler of their own (community PBR formats, see-through glass), reads the
-player's `rtx_pbr` settings, publishes both together, and once a session removes the files of the older world conversion that nobody has touched.
+player's `rtx_pbr` settings, publishes both together, and removes the files of the older world conversion only when the player asks for it.
 `topbr_scope.h` is gone. `map_reader.h` can read only the names a map is made of.
 
 [tests/surface_pbr_test.cpp](surface-pbr.patch) (in the patch) runs the converter on a small game in memory;

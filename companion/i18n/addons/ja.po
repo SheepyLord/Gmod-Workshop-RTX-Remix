@@ -1292,8 +1292,8 @@ msgid "Delete what other maps left"
 msgstr "他のマップのファイルを削除"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:494
-msgid "Frees disk space. Another map makes its files again when you play it."
-msgstr "空き容量を増やします。他のマップは次に遊ぶときに作り直します。"
+msgid "Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."
+msgstr "空き容量を増やします。他のマップは次に遊ぶときに作り直します。以前の「Map and prop PBR」のファイルも削除します。"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:496
 msgid "The surface you look at"

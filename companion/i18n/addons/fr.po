@@ -1292,8 +1292,8 @@ msgid "Delete what other maps left"
 msgstr "Supprimer les fichiers d'autres cartes"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:494
-msgid "Frees disk space. Another map makes its files again when you play it."
-msgstr "Libère de l'espace disque. Une autre carte recrée ses fichiers quand vous y rejouez."
+msgid "Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."
+msgstr "Libère de l'espace disque. Une autre carte recrée ses fichiers quand vous y rejouez. Les fichiers de l'ancien « Map and prop PBR » sont aussi supprimés."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:496
 msgid "The surface you look at"

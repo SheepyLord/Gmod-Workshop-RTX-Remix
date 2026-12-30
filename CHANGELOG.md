@@ -31,6 +31,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
   vehicles. Glazed tiles reflect softly while their joints stay dull, corrugated steel and brick have depth, and what is unclear
   stays exactly as the game shows it. It is on by default, needs no download, costs no measurable frame time or video memory, and
   a map's surfaces are ready within a second or two while it loads.
+- **Weapons, machines and props are closer to their real materials.** A second small network learned from 11,000 freely licensed
+  3D models and from add-ons that bring real PBR maps. Bright steel on guns and gear is metal now, also where its author left no
+  mask; plastic, rubber, wood and worn paint are as dull or smooth as they should be. Dark steel and all that is unclear stay as
+  the game shows them, and nothing turns glossier
+  ([ADR 0674](docs/decisions/0674-a-second-network-that-knows-weapons-and-props.md)).
 - New page **Surface materials (PBR)** under Utilities > RTX Remix: choose where it applies (map, props, weapons, hands,
   characters, vehicles, everything else), how strong relief, shine and metal are, the detail and a disk limit. Look at a surface
   to see what it was taken for, and correct it.

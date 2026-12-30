@@ -2405,10 +2405,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "6e5504c088a758858193e100c14189c2ead36dcc",
+    "commit": "6439f77aed0e429b379c1aefba0a66605105ae22",
     "dirty": false
    },
-   "imported": "2026-12-30T11:32:38+00:00"
+   "imported": "2026-12-30T16:00:41+00:00"
   }
  },
  "files": {
@@ -2807,12 +2807,12 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/data_static/rtx_surface_net.dat": {
-   "size": 2070646,
-   "sha256": "ab83a34c84c53a8aab11074d0e7302ade067335f035d6bd71baa7ebb3e14cbd2",
-   "mtime_ns": 1798630357589209100,
+   "size": 5877186,
+   "sha256": "1767fa09568e1a1efbfdab49b3ba05a7bc48ba000a143e2d71ef0cca9e5eea9b",
+   "mtime_ns": 1798646113550069000,
    "stored": "xz",
-   "stored_size": 1776200,
-   "stored_sha256": "ffcba1189e2cc37f6e62e48b348679056c569c04bd41091a95fa00360d8ce534"
+   "stored_size": 4923064,
+   "stored_sha256": "4a4692e5e34d8980f2202834b431ccd13bac1160df601340aa2b6b12ca078846"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua": {
    "size": 17987,

@@ -17964,6 +17964,44 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
   `DrawFix` in `remixlua/cl/cl_rtx_misc.lua` only requested the saved assignment
   on the Source path.
 
+## Foam on the water (2026-12-30, Claude; [ADR 0710](decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md), [ADR 0711](decisions/0711-the-renderer-makes-foam-where-water-breaks.md))
+
+**How long foam lasts.** The area of a whitecap wears off by its share, with 1.4 to 4.8 s as the time constant by area and 0.2 to
+10.4 s for single waves (Callaghan and others, Journal of Geophysical Research 117, 2012). Single bubbles on fresh water last 2.2 s in
+the mean, on water of a bay 3.0 s and on that of the Atlantic 3.9 s. Fresh dense foam throws back 55 % of the light, and a
+whitecap over its whole life 22 % (Koepke, Applied Optics 23, 1984). Surf foam opens by holes that grow, and is drawn out along the
+waves (Benbow, Naval Postgraduate School, 2015).
+
+**How others do it.** Crest (MIT) keeps a map of foam that wears off by its share, and adds to it where the determinant of the waves' Jacobian
+falls under a threshold and where the water is shallower than a distance. Sea of Thieves (SIGGRAPH 2018 talk) keeps the
+whitecaps of its wave tile in a map that is blurred and wears off. No code of either is used.
+
+**The surface's own speed.** For small waves the speed of the water at the surface follows from the heights alone, du/dt = -g grad h
+with g = 386 units/s2 of the core, so nothing new is asked of `rtxwater_SetWaves`. The k h of the wind waves lies in the free half of the
+second transform in `water_sim_waves.comp.slang`.
+
+**Patterns and mips.** Two evenly spread patterns laid over each other are no longer evenly spread: at a weight of 0.45 their sum has to go
+through its own distribution (`waterFilmOpens`), or 10 % of foam shows as 3 % and the last holes never close. With mean and
+variance in each mip the covered share from 1 to 16,384 places in a pixel stays within 0.035 (`test_water_foam`).
+
+**What the core's flow does to foam.** Behind a hull 34 units wide the flow of the core closes in: foam carried by it, and gathered by its
+divergence, ends as a line one node (4 units) wide within a second. Stirred water has to mix (0.55 of its speed as a rate) and must not
+gather. Read with the real core in front of a stand-in renderer, without a game. The core stops telling its waves after some updates when
+nobody says that a picture was shown (`g_unseen`, `Flushed` in `rtxwater.cpp`): a bench has to reset it.
+
+**Cost and memory** (GMod's gm_construct and a bench with the same water core, RTX 5090, 3840 x 2160, DLSS Performance): the foam's own passes take 0.02 ms a frame on the GPU while a car's splash or a storm is on the lake, and nothing at rest. Surf over a sixth of the picture makes a frame 0.33 ms longer (8.25 against 7.92 ms, 2,400 frames each in turns). The images take 17.3 MiB. On calm water the picture and the passes are the same with foam on and off.
+
+**Which water is what** ([ADR 0713](decisions/0713-each-water-of-a-map-by-itself.md)). `cl_kinds.lua` ran unchanged in LuaJIT over the 130 maps on this disk, with their own brushes,
+displacements and surface properties behind `util.TraceLine`. 65 have water, 296 bodies of it: 258 are pools, 29 lakes, 9 seas. It takes 57 traces
+a body and 5 ms a map in the mean. What helped, found by reading the list:
+
+- Stock waters are called `canals` and `coast` in every kind of place, so those two words say nothing. A name of the author's own (`sea`, `pool`) does.
+- Custom maps have materials without a surface property, and compound names (`br_swimmingpooltiles`, `concretefloor`): stems of words, and then
+  whether the face stands straight along the axes. Terrain is a displacement nearly always.
+- Size alone made a sea of a basin of 4,500 m2. Now something has to have grown there, or the name says so.
+- A pool for competitions has 3.4 million square units (52.5 units are a metre). gm_construct's lake has 21.9 million.
+- The 3D skybox has water faces of its own. What a trace from the map's `sky_camera` reaches is part of it.
+
 ## PR 72 native checks, 30 December 2026 UTC
 
 On the public, dev and x86-64 copies, `CMaterialVar::IsDefined` at slot 17 tests the low four bits

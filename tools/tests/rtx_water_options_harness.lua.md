@@ -11,6 +11,8 @@ exits 0, or fails with a Lua error.
 |---|---|
 | `share` | every effect answers 1 as made, its share when changed, 0 while the large switch is off; the player's numbers stay; the reset puts all back |
 | `renderer` | nothing is written to the renderer that nobody changed; what was changed once is told at every start, at its default too; the large switch and back |
+| `foam` | the foam in detail in percent of the renderer's numbers, the choice that sets several of them, wind waves off |
+| `waters` | the line with what was found on the map, and the choice for the water one looks at |
 | `dragged` | a dragged slider writes at most ten times a second and ends at its last value |
 | `older` | an option the renderer refuses is asked once a map; a renderer that is not ready is waited for, not for ever |
 | `wet` | a floating crate: half as wet, dry at once at 0 with no hook left, wet again when it is turned on; also without splashes |

@@ -1245,7 +1245,7 @@ msgid "Gives the game's own textures relief, shine and metal, judged from each p
 msgstr "Ajoute relief, brillance et métal aux textures du jeu, d'après l'image et le nom de chacune. Un mod Remix fait pour une texture est toujours prioritaire."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:454
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:630
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:631
 msgid "Surface materials (PBR)"
 msgstr "Matériaux des surfaces (PBR)"
 
@@ -1266,7 +1266,8 @@ msgid "Detail"
 msgstr "Finesse"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:477
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Low"
 msgstr "Faible"
 
@@ -1275,7 +1276,8 @@ msgid "Standard"
 msgstr "Normal"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:479
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "High"
 msgstr "Élevé"
 
@@ -1319,123 +1321,125 @@ msgstr "C'est en fait"
 msgid "Correct it here if it was taken for the wrong thing."
 msgstr "Corrigez ici s'il s'est trompé."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:518
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:519
 #, c-format
 msgid "Taken for: %s"
 msgstr "Reconnue comme : %s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:520
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:521
 msgid "Why: you chose it."
 msgstr "Pourquoi : c'est votre choix."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:524
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
 #, c-format
 msgid "Why: %s"
 msgstr "Pourquoi : %s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:526
 #, c-format
 msgid "How sure: %s%%"
 msgstr "Certitude : %s%%"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:544
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:545
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:94
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
 msgid "Automatic"
 msgstr "Automatique"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:574
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:575
 msgid "Nothing there to read. Aim at a wall or an object."
 msgstr "Rien à lire ici. Visez un mur ou un objet."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:578
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:579
 msgid "Back to defaults"
 msgstr "Valeurs par défaut"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:608
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:609
 #, c-format
 msgid "In use: %s of %s MB."
 msgstr "Utilisé : %s sur %s Mo."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:637
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:638
 msgid "Auto-Categorization"
 msgstr "Classement automatique"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:641
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
 msgid "Enable Auto-Categorization"
 msgstr "Activer le classement automatique"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:643
 msgid "Automatically categorizes textures for RTX Remix."
 msgstr "Classe automatiquement les textures pour RTX Remix."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:644
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:645
 msgid "A texture you take out of a category in the Remix developer menu and save to rtx.conf is never put back in it."
 msgstr "Une texture que vous retirez d'une catégorie dans le menu développeur de Remix et enregistrez dans rtx.conf n'y est jamais remise."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:647
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
 msgid "Delay (seconds)"
 msgstr "Délai (secondes)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:649
 msgid "How long to wait after map load before scanning (allows BSP data to load)."
 msgstr "Temps d'attente après le chargement de la carte avant l'analyse, pour laisser les données BSP se charger."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:651
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
 msgid "World Geometry"
 msgstr "Géométrie du monde"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:653
 msgid "Categorizes the map's walls, floors, ceilings, displacements and static props as Decals for proper blending."
 msgstr "Classe les murs, sols, plafonds, surfaces de déplacement et objets statiques de la carte comme des décalcomanies pour permettre un mélange correct."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:655
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
 msgid "Particles"
 msgstr "Particules"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:657
 msgid "Categorizes particle effects (smoke, fire, sparks, etc) as Particles."
 msgstr "Classe les effets comme la fumée, le feu et les étincelles dans la catégorie Particules."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:659
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
 msgid "Overlay Decals"
 msgstr "Décalcomanies superposées"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:661
 msgid "Categorizes materials with $decal parameter (posters, graffiti, bullet holes, etc) as Decals."
 msgstr "Classe les matériaux dotés du paramètre $decal (affiches, graffitis, impacts de balles, etc.) comme des décalcomanies."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:663
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
 msgid "Legacy Emissive"
 msgstr "Émission d'origine"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
 msgid "Categorizes materials with $selfillum parameter as Legacy Emissive."
 msgstr "Classe les matériaux dotés du paramètre $selfillum dans la catégorie Émission d'origine."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:666
 msgid "Materials that use $selfillum incorrectly may be misclassified."
 msgstr "Certains matériaux utilisant mal le paramètre $selfillum peuvent être classés à tort."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:667
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:668
 msgid "Debug Options"
 msgstr "Options de débogage"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:669
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
 msgid "Debug Output"
 msgstr "Sortie de débogage"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:671
 msgid "Shows debug messages in console for categorization activity (useful for troubleshooting)."
 msgstr "Affiche dans la console des messages sur le classement des textures pour faciliter le dépannage."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:672
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:673
 msgid "Manual Controls"
 msgstr "Commandes manuelles"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:674
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:675
 msgid "Scan Now"
 msgstr "Analyser maintenant"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:678
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:679
 msgid "Manually parse BSP and categorize world textures, decals, and emissive materials."
 msgstr "Analyse manuellement le BSP et classe les textures du monde, les décalcomanies et les matériaux émissifs."
 
@@ -2031,6 +2035,7 @@ msgid "Clear spring"
 msgstr "Source limpide"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:95
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
 msgid "Lake"
 msgstr "Lac"
 
@@ -2051,308 +2056,415 @@ msgid "Calm (mirror flat)"
 msgstr "Calme (surface miroir)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:206
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Ripples"
 msgstr "Ondulations"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:212
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:72
 msgid "Waves"
 msgstr "Vagues"
 
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Pool"
+msgstr "Bassin"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "River"
+msgstr "Rivière"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Sea"
+msgstr "Mer"
+
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:24
-msgid "Gentle"
-msgstr "Douce"
+msgid "None"
+msgstr "Aucune"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:25
+msgid "Subtle"
+msgstr "Discrète"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:33
 msgid "Natural"
 msgstr "Naturelle"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:27
+msgid "Stormy sea"
+msgstr "Mer agitée"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:32
+msgid "Gentle"
+msgstr "Douce"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:34
 msgid "Wild"
 msgstr "Déchaînée"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:61
 msgid "Path-traced water for RTX Remix on any map: water type, waves, and the waves players, objects and bullets make in it."
 msgstr "De l'eau en path tracing avec RTX Remix sur toute carte : choix du type d'eau, des vagues et des ondulations produites par les joueurs, objets et balles."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
 msgid "Enable RTX Water"
 msgstr "Activer RTX Water"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
 msgid "Water effects"
 msgstr "Effets de l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:65
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
 msgid "Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves. What you set below is kept. Away from water none of it costs anything."
 msgstr "Éclaboussures, écume, brume, gouttes, bulles, objets mouillés et soleil dans l'eau. Désactivé : seulement l'eau et ses vagues. Vos réglages ci-dessous sont conservés. Loin de l'eau, rien de tout cela ne coûte."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:67
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:71
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:66
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:70
 msgid "Auto (map default)"
 msgstr "Auto (valeur de la carte)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:68
 msgid "Water type"
 msgstr "Type d'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
 msgid "Wave strength"
 msgstr "Intensité des vagues"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
 msgid "Wave speed"
 msgstr "Vitesse des vagues"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
 msgid "Wave direction"
 msgstr "Direction des vagues"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
 msgid "Wave size"
 msgstr "Taille des vagues"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:81
 msgid "Light in the water (%)"
 msgstr "Lumière dans l'eau (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:101
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:90
+msgid "Pools stay calm"
+msgstr "Les bassins restent calmes"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:91
+msgid "Pools, fountains and tanks stay flat and keep no foam, whatever waves you choose. No wind blows under a roof."
+msgstr "Piscines, fontaines et réservoirs restent plats et sans écume, quelles que soient les vagues choisies. Aucun vent ne souffle sous un toit."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
+msgid "The water you look at"
+msgstr "L'eau que vous regardez"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Pools"
+msgstr "Bassins"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Lakes"
+msgstr "Lacs"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Rivers"
+msgstr "Rivières"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Seas"
+msgstr "Mers"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:102
+msgid "On this map:"
+msgstr "Sur cette carte :"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
+msgid "Look at some water"
+msgstr "Regardez une étendue d'eau"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
 msgid "Strength (%)"
 msgstr "Intensité (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Bodies in the water"
 msgstr "Objets dans l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:107
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
 msgid "Waves from players, NPCs and objects"
 msgstr "Ondulations causées par les joueurs, PNJ et objets"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:108
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
 msgid "How lively the water is"
 msgstr "Vivacité de l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:120
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
 msgid "As set below"
 msgstr "Selon les réglages ci-dessous"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:122
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
 msgid "Splashes: drops, sheets and jets thrown up by bodies and bullets"
 msgstr "Éclaboussures : gouttes, nappes et jets produits par les objets et les balles"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:123
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
 msgid "Splash strength"
 msgstr "Intensité des éclaboussures"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:154
 msgid "Splash randomness (0 = the same every time)"
 msgstr "Aléatoire des éclaboussures (0 = toujours identiques)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:125
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
 msgid "Maximum airborne droplets"
 msgstr "Nombre maximal de gouttes en l'air"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:127
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
 msgid "Loudness of splashes, strokes and drips (0 = the game's own splashes)"
 msgstr "Volume des éclaboussures, remous et gouttes (0 = sons du jeu)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:128
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
 msgid "How hard bodies push the water"
 msgstr "Force des objets sur l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:159
 msgid "Wave reach (how far waves travel before they die out)"
 msgstr "Portée des vagues avant leur disparition"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
 msgid "Bullet impacts make waves"
 msgstr "Les impacts de balles créent des vagues"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
 msgid "Drops fall past your eyes when you come up"
 msgstr "Des gouttes tombent devant vos yeux quand vous sortez de l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:132
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:162
 msgid "Floating things ride the waves (in your own game)"
 msgstr "Les objets flottants suivent les vagues (dans votre propre partie)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:134
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:164
 msgid "Stand and walk on the water yourself (in your own game)"
 msgstr "Vous tenir et marcher sur l'eau (dans votre propre partie)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:135
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:165
 msgid "Characters: hold C, right-click one and choose Stand on the water. Every step makes its ring."
 msgstr "Personnages : maintenez C, faites un clic droit et choisissez « Se tenir sur l'eau ». Chaque pas fait son rond."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:137
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:167
 msgid "Wet things"
 msgstr "Objets mouillés"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:139
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:169
 msgid "Things and characters get wet"
 msgstr "Les objets et les personnages se mouillent"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:141
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:171
 msgid "Shine (%)"
 msgstr "Brillance (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:142
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:172
 msgid "Drops (%)"
 msgstr "Gouttes (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:173
 msgid "Darker when wet (%)"
 msgstr "Plus sombre une fois mouillé (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:144
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:174
 msgid "Dry again after (s)"
 msgstr "Sec au bout de (s)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:145
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
 msgid "Wet footprints and puddles"
 msgstr "Traces de pas mouillées et flaques"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:146
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
 msgid "Wet edge where the water meets the ground"
 msgstr "Bord mouillé là où l'eau touche le sol"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:148
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
 msgid "Foam, mist and bubbles"
 msgstr "Écume, brume et bulles"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:149
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
+msgid "How the water foams"
+msgstr "Écume sur l'eau : style"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+msgid "Water at rest has no foam. It comes where waves break and reach a shore, behind what moves in the water, and in splashes. Stormy sea raises waves of the wind as well."
+msgstr "L'eau au repos n'a pas d'écume. Il s'en forme là où les vagues se brisent et atteignent la rive, derrière ce qui bouge dans l'eau et dans les éclaboussures. « Mer agitée » lève aussi des vagues de vent."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
 msgid "Foam on the water"
 msgstr "Écume sur l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:188
 msgid "Mist over splashes"
 msgstr "Brume au-dessus des éclaboussures"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:151
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:189
 msgid "Water runs off in strings and drops"
 msgstr "L'eau ruisselle en filets et en gouttes"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:190
 msgid "Bubbles under water"
 msgstr "Bulles sous l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:191
 msgid "Small rings from drops and rain"
 msgstr "Petits ronds des gouttes et de la pluie"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
-msgid "Sunlight in the water"
-msgstr "Soleil dans l'eau"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:193
+msgid "Foam in detail"
+msgstr "Détails de l'écume"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:156
-msgid "Net of light on the ground under water"
-msgstr "Réseau de lumière au fond de l'eau"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+msgid "How long foam lasts (%)"
+msgstr "Durée de l'écume (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
-msgid "Light from the waves on walls and bridges"
-msgstr "Reflets des vagues sur les murs et les ponts"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:196
+msgid "Foam at shores and around things (%)"
+msgstr "Écume sur les rives et autour des objets (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
-msgid "Shafts of light while you dive"
-msgstr "Rayons de lumière quand vous plongez"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:197
+msgid "Foam on breaking waves (%)"
+msgstr "Écume des vagues qui se brisent (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
-msgid "Custom water look"
-msgstr "Eau personnalisée"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:198
+msgid "Foam behind swimmers, boats and things (%)"
+msgstr "Écume derrière nageurs, bateaux et objets (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
-msgid "Use a custom colour and clarity"
-msgstr "Personnaliser la couleur et la clarté"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:199
+msgid "Size of the holes in foam (%)"
+msgstr "Taille des trous dans l'écume (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
-msgid "Clarity (units for that colour)"
-msgstr "Clarté (distance correspondant à cette couleur)"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:200
+msgid "Density, from thin lace to thick white (%)"
+msgstr "Densité, de la fine dentelle au blanc épais (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
-msgid "Refraction index"
-msgstr "Indice de réfraction"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:201
+msgid "Rough water with whitecaps (%, 0 = calm)"
+msgstr "Eau agitée avec moutons (%, 0 = calme)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
-msgid "Simulation quality"
-msgstr "Qualité de la simulation"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:202
+msgid "Foam quality"
+msgstr "Qualité de l'écume"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Medium"
 msgstr "Moyen"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+msgid "Sunlight in the water"
+msgstr "Soleil dans l'eau"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:207
+msgid "Net of light on the ground under water"
+msgstr "Réseau de lumière au fond de l'eau"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:208
+msgid "Light from the waves on walls and bridges"
+msgstr "Reflets des vagues sur les murs et les ponts"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:209
+msgid "Shafts of light while you dive"
+msgstr "Rayons de lumière quand vous plongez"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:211
+msgid "Custom water look"
+msgstr "Eau personnalisée"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:212
+msgid "Use a custom colour and clarity"
+msgstr "Personnaliser la couleur et la clarté"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+msgid "Clarity (units for that colour)"
+msgstr "Clarté (distance correspondant à cette couleur)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:227
+msgid "Refraction index"
+msgstr "Indice de réfraction"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:230
+msgid "Simulation quality"
+msgstr "Qualité de la simulation"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Ultra"
 msgstr "Ultra"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:182
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:233
 msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
 msgstr "Ultra : des vagues plus fines dessinées jusqu'à une eau plus lointaine ; avec le cœur natif, également entre les points de la simulation, simulée 120 fois par seconde et mise à jour à chaque image."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:183
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:234
 msgid "Wave mesh updates per second (0 = every frame)"
 msgstr "Mises à jour du maillage par seconde (0 = chaque image)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:237
 msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
 msgstr "Dessiner la surface avec RTX Water (désactivé : surfaces de la carte, sans ondulations d'interaction)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
 msgid "Use the native core when installed (fastest)"
 msgstr "Utiliser le module natif s'il est installé (le plus rapide)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:194
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:245
 msgid "Problem: RTX Water's tag textures are not the RTX package's files, so the water may look wrong. Remove other copies of RTX Water; rtx_water_status in the console says where they are."
 msgstr "Problème : les textures repères de RTX Water ne sont pas les fichiers du paquet RTX, l'eau peut donc s'afficher mal. Supprimez les autres copies de RTX Water ; rtx_water_status dans la console indique où elles se trouvent."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:246
 msgid "Problem: RTX Remix has not taken RTX Water's texture categories yet; RTX Water keeps trying."
 msgstr "Problème : RTX Remix n'a pas encore accepté les catégories de textures de RTX Water ; RTX Water continue d'essayer."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:259
 msgid "Without the RTX package's native water core, splashes are white water only: no clear drops, no strings running off, no drips."
 msgstr "Sans le moteur d'eau natif du paquet RTX, les éclaboussures ne sont que de l'eau blanche : ni gouttes claires, ni filets qui ruissellent, ni gouttes qui tombent."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "Not active on this map."
 msgstr "Inactif sur cette carte."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "RTX Remix API not available."
 msgstr "L'API RTX Remix n'est pas disponible."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "native core"
 msgstr "module natif"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "Lua meshes"
 msgstr "maillages Lua"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid " (native core: "
 msgstr " (module natif : "
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:279
 #, c-format
 msgid "%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."
 msgstr "%s, %s ; %s. %s : %d, %d tuiles, %d sommets, %.2f ms par mise à jour%s. Gouttes : %d."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:282
 msgid " (worker thread)"
 msgstr " (thread de travail)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:291
 msgid "Reset settings"
 msgstr "Réinitialiser les paramètres"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:239
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:292
 msgid "Rebuild water for this map"
 msgstr "Reconstruire l'eau de cette carte"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:243
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:296
 msgid "RTX Water"
 msgstr "RTX Water"
 

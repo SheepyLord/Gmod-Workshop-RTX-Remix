@@ -20,6 +20,12 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   Runtime patch 0255 comes with the water foam's renderer. Next: a second network that knows weapons and props (trained on
   atlases of 3D models); an 8 GB card; the translations need a reader.
 
+- **2026-12-30 UTC · Claude · [Foam on the water](../decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md)**
+  ([0711](../decisions/0711-the-renderer-makes-foam-where-water-breaks.md), [0712](../decisions/0712-foam-is-set-by-one-choice-or-in-detail.md)) on
+  `claude/water-foam`, runtime patches 0256 and 0257. A bench without the game and one hidden start on gm_construct at 4K showed calm water, a car's splash, a swimmer, an airboat, a shore with waves, the storm, both ways of the renderer switch, a map change and the page; 0.33 ms for surf.
+  Pools lie still beside a lake ([0713](../decisions/0713-each-water-of-a-map-by-itself.md)): judged offline on 65 maps, and seen in a second start on a map with
+  two pools and on gm_construct. The renderer with 0255 to 0257 is imported. Next: somebody looks at a sea map.
+
 - **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
   ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).
   `tools\check.ps1` runs what a branch can break and remembers each pass by content for all worktrees, `tools\steam\overlay.py` tries

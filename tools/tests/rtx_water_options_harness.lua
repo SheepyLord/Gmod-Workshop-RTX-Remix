@@ -313,6 +313,8 @@ local function page()
     for _, n in ipairs {"rtx_water_walk", "rtx_water_custom", "rtx_water_color", "rtx_water_mesh", "rtx_water_native", "rtx_water_ride", "rtx_water_bullets", "rtx_water_type", "rtx_water_waves", "rtx_water_interaction_quality", "rtx_water_interaction_rate",
         "rtx_water_interaction_strength", "rtx_water_interaction_reach", "rtx_water_splash_strength", "rtx_water_splash_randomness", "rtx_water_splash_drops", "rtx_water_wave_strength", "rtx_water_wave_speed", "rtx_water_wave_direction", "rtx_water_wave_scale", "rtx_water_clarity", "rtx_water_ior"} do CreateClientConVar(n, "1") end
     W.Available = function() return true end W.state, W.knowsLight = nil, nil
+    W.Surface, W.SetOption, game = {}, function(_, text) KINDS = text return true end, {GetMap = function() return "gm_a" end} file.Delete = function(path) files[path] = nil end util = {TableToJSON = function(v) return v end}
+    dofile(dir .. "/cl_kinds.lua")
     vgui = {Create = function(kind) if kind == "DForm" then return form() end return control(kind) end}
     local build
     spawnmenu = {AddToolMenuOption = function(_, _, _, _, _, _, fn) build = fn end}
@@ -321,6 +323,21 @@ local function page()
 end
 local function row(kind, name) for _, r in ipairs(rows) do if r.kind == kind and r.convar == name then return r end end end
 local function box(label) for _, r in ipairs(rows) do if r.kind == "check" and r.label == label then return r end end error("no box " .. label) end
+-- The foam in detail: percent of the renderer's own numbers, a choice that sets several of them, and waves of the wind that are off.
+S.foam = function()
+    remix() map() run(3)
+    for _, f in ipairs(W.FOAM) do eq(GetConVar(f.name):GetDefault(), "100", f.name) end
+    eq(SAVED.rtx_water_wind, "0", "water is calm") eq(TOLD.asked, nil, "nothing is written while everything is as made")
+    SET("rtx_water_foam_shore", "50") SET("rtx_water_foam_size", "150") SET("rtx_water_foam_quality", "1") run(.2)
+    eq(told("foamShore"), "0.500", "half at the shore") eq(told("foamScale"), "1.500", "larger holes") eq(told("foamQuality"), "0", "splashes only")
+    eq(told("foamCrests"), nil, "nobody touched the crests") eq(told("wind"), nil, "nor the wind")
+    page() eq(W.Chosen(W.FOAMS), nil, "a mix of one's own") RunConsoleCommand("rtx_water_reset") run(.2) eq(W.FOAMS[W.Chosen(W.FOAMS)].name, "Natural", "as made")
+    local function choose(name) for i, c in ipairs(W.FOAMS) do if c.name == name then for k, v in pairs(c) do if k ~= "name" then RunConsoleCommand(k, v) end end run(.3) eq(W.Chosen(W.FOAMS), i, name) return end end error(name) end
+    choose("Stormy sea") eq(told("wind"), "True", "rough water") eq(told("windSlope"), "0.150", "steep") eq(told("windLength"), "160.0", "and long") assert(tonumber(told("foamCrests")) > 1.2, "more whitecaps") eq(REFRESHED > 0, true, "the water is configured anew for the time")
+    choose("Natural") eq(told("wind"), "False", "calm again") eq(told("windSlope"), "0.040", "as the renderer has it") eq(told("windLength"), "42.0", "this too") eq(told("foamCrests"), "1.000", "as made")
+    choose("None") eq(told("foam"), "False", "no foam") choose("Subtle") eq(told("foam"), "True", "foam again") assert(tonumber(told("foamStrength")) < .8, "less of it")
+end
+
 S.page = function()
     remix() map() page()
     -- every effect of the table has a control, and every slider goes from off to its most
@@ -351,16 +368,30 @@ S.page = function()
     SET("rtx_water_effects", "0") run(1) SET("rtx_water_effects", "1") run(1) eq(row("slider", "rtx_water_foam").on, false, "also after the large switch")
 end
 
+-- What was found on the map stands on the page, and the player's word for the water they look at.
+S.waters = function()
+    remix() map() page() run(1)
+    local function line(start) for _, r in ipairs(rows) do if r.kind == "help" and (r.SetTextV or ""):find(start, 1, true) == 1 then return r.SetTextV end end end
+    local choice for _, r in ipairs(rows) do if r.kind == "combo" and r.label == "The water you look at" then choice = r end end assert(choice, "no choice")
+    eq(line("On this map:"), nil, "nothing is said before anything is found") eq(choice.on, false, "nothing to choose") eq(choice.SetValueV, "Look at some water", "it says what to do")
+    local K, lake, pool = W.Kinds, {kind = "lake", x = 1, y = 2, z = 3, bounds = {0, 0, 9, 9}}, {kind = "pool", x = 5, y = 6, z = 7, bounds = {0, 0, 9, 9}}
+    K.bodies, W.running, K.Ask = {lake, pool, {kind = "pool", x = 0, y = 0, z = 0, bounds = {0, 0, 9, 9}}}, true, function() K.seen = lake end run(2)
+    eq(line("On this map:"), "On this map: Pools: 2, Lakes: 1", "what was found") eq(choice.on, true, "one can choose") eq(choice.SetValueV, "Automatic: Lake", "what it is taken for")
+    choice.OnSelect(choice, 2, "Pool", "pool") run(1) eq(K.Of(lake), "pool", "the player says so") eq(choice.SetValueV, "Pool", "and sees it") eq(line("On this map:"), "On this map: Pools: 3", "counted") assert(KINDS:find("^1 1 2 3"), "and the renderer knows")
+    choice.OnSelect(choice, 1, "Automatic", "") run(1) eq(choice.SetValueV, "Automatic: Lake", "and back")
+    SET("rtx_water_pools_calm", "0") eq(KINDS, "none", "pools are not calm") K.told = false run(1) eq(choice.on, false, "an older renderer has none of it")
+end
+
 -- Which rows can be used, and when. A grey one that would still do something is as wrong as a live one that does nothing: with the waves of bodies off
 -- characters get wet all the same (the Model Hotloader's module sees the water itself), so their row has to answer.
 S.greys = function()
     remix() map() page() W.state, W.knowsLight, W.Splash.core, W.Native.ok = {native = true, type = "lake", waves = "calm"}, true, true, true W.White = W.White or {} W.White.air = true
     local function those(on) run(2) local t = {} for _, r in ipairs(rows) do if r.convar and (r.on ~= false) == on then t[#t + 1] = r.convar:gsub("^rtx_water_", "") end end table.sort(t) return table.concat(t, " ") end
     SET("rtx_water_custom", "1") eq(those(false), "", "grey with everything on") SET("rtx_water_custom", "0") eq(those(false), "clarity ior", "grey without a look of one's own")
-    local water = "custom effects enable interaction light mesh native walk wave_direction wave_scale wave_speed wave_strength"
+    local water = "custom effects enable interaction light mesh native pools_calm walk wave_direction wave_scale wave_speed wave_strength wind"
     local function also(list) local t = {} for w in (water .. " " .. list):gmatch("%S+") do t[#t + 1] = w end table.sort(t) return table.concat(t, " ") end
     SET("rtx_water_effects", "0") eq(those(true), also("bullets interaction_rate interaction_reach interaction_strength ride"), "without effects: the water and its waves") SET("rtx_water_effects", "1")
-    SET("rtx_water_interaction", "0") eq(those(true), also("caustics foam rings shafts shore thrown_light wet wet_dark wet_drops wet_seconds wet_shine"), "without the waves of bodies: the light, and wet characters")
+    SET("rtx_water_interaction", "0") eq(those(true), also("caustics foam foam_crests foam_shore foam_size foam_thickness foam_time foam_wakes rings shafts shore thrown_light wet wet_dark wet_drops wet_seconds wet_shine"), "without the waves of bodies: the light, and wet characters")
 end
 
 assert(S[scenario], "no such scenario")()

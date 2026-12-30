@@ -5,6 +5,37 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Pools lie still beside a lake (0257), 30 December 2026
+
+[Patch 0257](patches/0257-Let-pools-lie-still-beside-a-lake.patch)
+adds the option `rtx.gmod.water.kinds`: which bodies of water are pools and which have a roof, a point and a box for each, as RTX
+Water's add-on finds them once a map ([ADR 0713](../docs/decisions/0713-each-water-of-a-map-by-itself.md)).
+`findKinds` (`rtx_fork_water_kinds.*`) marks the tiles that water joins to the point, and the kind rides in the upper bits of a tile's
+coverage word, which the water's shaders read already. A pool is flat whatever the normal map holds, without wind, lapping and
+foam but that of what falls in. No new binding, and the native core stays as it is. It changes shaders.
+`test_water_kinds` covers waters over and beside each other and text that makes no sense.
+
+## White water that is born, moves and dies (0256), 30 December 2026
+
+[Patch 0256](patches/0256-Let-foam-be-born-move-and-die-on-the-game-s-water.patch)
+gives the foam on RTX Water's water a class of its own, `RtxWaterFoam` (`rtx_fork_water_foam.*`), and new options
+`rtx.gmod.water.foamCrests`, `foamWakes`, `foamShore`, `foamLapping`, `foamScale`, `foamThickness` and `foamQuality`;
+`foamSeconds` is 6 instead of 3. The film is a pattern of holes, strings and bubbles that is drawn once on the GPU and goes
+with the water. Foam comes where waves break, at shores and around what stands in the water, behind what moves, and as
+whitecaps with the wind waves. Short rays find the ground and the things
+([ADR 0710](../docs/decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md),
+[ADR 0711](../docs/decisions/0711-the-renderer-makes-foam-where-water-breaks.md)). It changes shaders. The fork's
+`docs/Water.md` describes it, `docs/fork-touchpoints.md` lists the places it touches; `test_water_foam` covers its
+arithmetic from near to the horizon and at every frame rate.
+
+## Opacity micromaps over a reload (0255), 30 December 2026
+
+[Patch 0255](patches/0255-Keep-opacity-micromaps-when-a-reload-changes-no-opac.patch)
+keeps the built opacity micromaps when a mod is read again and nothing about opacity changed. Each reload cleared all of them, and
+the scene built them again over the next frames. The merge of a reloaded mod (`rtx_asset_replacer.h`) now notes whether a changed,
+new or removed material decides opacity: one that is not opaque, has a colour texture of its own, or a value about alpha that is not
+the default. Only then, or when meshes changed, are the micromaps cleared.
+
 ## Eligible cameras after a depth clear, 30 December 2026
 
 [Patch 0254](patches/0254-Use-the-classified-camera-to-resolve-a-sky-depth-cle.patch)

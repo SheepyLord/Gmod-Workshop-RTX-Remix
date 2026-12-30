@@ -1245,7 +1245,7 @@ msgid "Gives the game's own textures relief, shine and metal, judged from each p
 msgstr "依據每張貼圖的畫面和名稱，為遊戲原有貼圖加上凹凸、光澤與金屬感。專為某張貼圖製作的 Remix 模組一律優先。"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:454
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:630
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:631
 msgid "Surface materials (PBR)"
 msgstr "表面材質 (PBR)"
 
@@ -1266,7 +1266,8 @@ msgid "Detail"
 msgstr "精細度"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:477
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Low"
 msgstr "低"
 
@@ -1275,7 +1276,8 @@ msgid "Standard"
 msgstr "標準"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:479
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "High"
 msgstr "高"
 
@@ -1319,123 +1321,125 @@ msgstr "實際上是"
 msgid "Correct it here if it was taken for the wrong thing."
 msgstr "如果判斷錯了，請在這裡更正。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:518
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:519
 #, c-format
 msgid "Taken for: %s"
 msgstr "判定為：%s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:520
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:521
 msgid "Why: you chose it."
 msgstr "原因：這是你選的。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:524
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
 #, c-format
 msgid "Why: %s"
 msgstr "依據：%s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:526
 #, c-format
 msgid "How sure: %s%%"
 msgstr "把握：%s%%"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:544
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:545
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:94
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
 msgid "Automatic"
 msgstr "自動"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:574
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:575
 msgid "Nothing there to read. Aim at a wall or an object."
 msgstr "那裡沒有可讀取的內容。請對準牆壁或物件。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:578
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:579
 msgid "Back to defaults"
 msgstr "恢復預設"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:608
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:609
 #, c-format
 msgid "In use: %s of %s MB."
 msgstr "已用：%s / %s MB。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:637
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:638
 msgid "Auto-Categorization"
 msgstr "自動分類"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:641
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
 msgid "Enable Auto-Categorization"
 msgstr "啟用自動分類"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:643
 msgid "Automatically categorizes textures for RTX Remix."
 msgstr "為 RTX Remix 自動對貼圖進行分類。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:644
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:645
 msgid "A texture you take out of a category in the Remix developer menu and save to rtx.conf is never put back in it."
 msgstr "你在 Remix 開發者選單中從某個分類移除並儲存到 rtx.conf 的貼圖，不會再被自動放回該分類。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:647
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
 msgid "Delay (seconds)"
 msgstr "延遲（秒）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:649
 msgid "How long to wait after map load before scanning (allows BSP data to load)."
 msgstr "地圖載入後開始掃描前的等待時間，用於讓 BSP 資料載入完成。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:651
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
 msgid "World Geometry"
 msgstr "世界幾何體"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:653
 msgid "Categorizes the map's walls, floors, ceilings, displacements and static props as Decals for proper blending."
 msgstr "將地圖中的牆面、地板、天花板、置換面和靜態道具歸為貼花，以正確混合顯示。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:655
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
 msgid "Particles"
 msgstr "粒子"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:657
 msgid "Categorizes particle effects (smoke, fire, sparks, etc) as Particles."
 msgstr "將煙霧、火焰、火花等粒子特效歸為粒子。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:659
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
 msgid "Overlay Decals"
 msgstr "疊加貼花"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:661
 msgid "Categorizes materials with $decal parameter (posters, graffiti, bullet holes, etc) as Decals."
 msgstr "將帶有 $decal 引數的材質（海報、塗鴉、彈孔等）歸為貼花。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:663
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
 msgid "Legacy Emissive"
 msgstr "原版自發光"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
 msgid "Categorizes materials with $selfillum parameter as Legacy Emissive."
 msgstr "將帶有 $selfillum 引數的材質歸為原版自發光材質。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:666
 msgid "Materials that use $selfillum incorrectly may be misclassified."
 msgstr "部分材質未正確使用 $selfillum 引數，因此可能被錯誤分類。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:667
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:668
 msgid "Debug Options"
 msgstr "除錯選項"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:669
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
 msgid "Debug Output"
 msgstr "除錯輸出"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:671
 msgid "Shows debug messages in console for categorization activity (useful for troubleshooting)."
 msgstr "在控制檯顯示分類過程的除錯資訊，便於排查問題。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:672
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:673
 msgid "Manual Controls"
 msgstr "手動控制"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:674
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:675
 msgid "Scan Now"
 msgstr "立即掃描"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:678
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:679
 msgid "Manually parse BSP and categorize world textures, decals, and emissive materials."
 msgstr "手動解析 BSP，對世界貼圖、貼花和自發光材質進行分類。"
 
@@ -2031,6 +2035,7 @@ msgid "Clear spring"
 msgstr "清澈泉水"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:95
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
 msgid "Lake"
 msgstr "湖水"
 
@@ -2051,308 +2056,415 @@ msgid "Calm (mirror flat)"
 msgstr "平靜（鏡面般平坦）"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:206
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Ripples"
 msgstr "漣漪"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:212
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:72
 msgid "Waves"
 msgstr "波浪"
 
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Pool"
+msgstr "水池"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "River"
+msgstr "河流"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Sea"
+msgstr "海"
+
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:24
-msgid "Gentle"
-msgstr "柔和"
+msgid "None"
+msgstr "無"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:25
+msgid "Subtle"
+msgstr "輕微"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:33
 msgid "Natural"
 msgstr "自然"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:27
+msgid "Stormy sea"
+msgstr "狂風大海"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:32
+msgid "Gentle"
+msgstr "柔和"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:34
 msgid "Wild"
 msgstr "猛烈"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:61
 msgid "Path-traced water for RTX Remix on any map: water type, waves, and the waves players, objects and bullets make in it."
 msgstr "為任意地圖提供 RTX Remix 路徑追蹤水面：可調節水質和波浪，並模擬玩家、物體和子彈產生的水波。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
 msgid "Enable RTX Water"
 msgstr "啟用 RTX Water"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
 msgid "Water effects"
 msgstr "水體效果"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:65
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
 msgid "Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves. What you set below is kept. Away from water none of it costs anything."
 msgstr "飛濺、泡沫、水霧、滴水、氣泡、沾濕的物體和水中的陽光。關閉後只剩水面和波浪，下面的設定會保留。遠離水時，這些都不耗效能。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:67
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:71
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:66
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:70
 msgid "Auto (map default)"
 msgstr "自動（地圖預設值）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:68
 msgid "Water type"
 msgstr "水體型別"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
 msgid "Wave strength"
 msgstr "波浪強度"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
 msgid "Wave speed"
 msgstr "波浪速度"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
 msgid "Wave direction"
 msgstr "波浪方向"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
 msgid "Wave size"
 msgstr "波浪尺寸"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:81
 msgid "Light in the water (%)"
 msgstr "水中的光(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:101
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:90
+msgid "Pools stay calm"
+msgstr "水池保持平靜"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:91
+msgid "Pools, fountains and tanks stay flat and keep no foam, whatever waves you choose. No wind blows under a roof."
+msgstr "無論選擇哪種波浪，水池、噴泉和水箱都保持平整，也不留泡沫。屋頂下沒有風。"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
+msgid "The water you look at"
+msgstr "你正看著的水域"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Pools"
+msgstr "水池"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Lakes"
+msgstr "湖泊"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Rivers"
+msgstr "河流"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Seas"
+msgstr "海"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:102
+msgid "On this map:"
+msgstr "本地圖："
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
+msgid "Look at some water"
+msgstr "請看向一處水面"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
 msgid "Strength (%)"
 msgstr "強度(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Bodies in the water"
 msgstr "水中物體"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:107
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
 msgid "Waves from players, NPCs and objects"
 msgstr "玩家、NPC 和物體產生水波"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:108
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
 msgid "How lively the water is"
 msgstr "水面活躍程度"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:120
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
 msgid "As set below"
 msgstr "依下方設定"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:122
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
 msgid "Splashes: drops, sheets and jets thrown up by bodies and bullets"
 msgstr "飛濺：物體和子彈激起水滴、水幕和水柱"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:123
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
 msgid "Splash strength"
 msgstr "飛濺強度"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:154
 msgid "Splash randomness (0 = the same every time)"
 msgstr "飛濺隨機性（0 = 每次相同）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:125
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
 msgid "Maximum airborne droplets"
 msgstr "空中水滴數量上限"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:127
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
 msgid "Loudness of splashes, strokes and drips (0 = the game's own splashes)"
 msgstr "濺水、划水與滴水的音量(0 = 使用遊戲內建的濺水聲)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:128
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
 msgid "How hard bodies push the water"
 msgstr "物體推動水面的力度"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:159
 msgid "Wave reach (how far waves travel before they die out)"
 msgstr "波浪傳播距離（消散前能傳播多遠）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
 msgid "Bullet impacts make waves"
 msgstr "子彈撞擊產生水波"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
 msgid "Drops fall past your eyes when you come up"
 msgstr "出水時水滴從眼前落下"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:132
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:162
 msgid "Floating things ride the waves (in your own game)"
 msgstr "漂浮物隨波浪起伏(僅限自己主持的遊戲)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:134
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:164
 msgid "Stand and walk on the water yourself (in your own game)"
 msgstr "自己在水面上站立和行走(僅限自己主持的遊戲)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:135
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:165
 msgid "Characters: hold C, right-click one and choose Stand on the water. Every step makes its ring."
 msgstr "角色:按住 C 鍵,右鍵點擊角色並選擇「站在水面上」。每一步都會泛起漣漪。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:137
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:167
 msgid "Wet things"
 msgstr "沾濕"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:139
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:169
 msgid "Things and characters get wet"
 msgstr "物體和角色會被沾濕"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:141
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:171
 msgid "Shine (%)"
 msgstr "光澤(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:142
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:172
 msgid "Drops (%)"
 msgstr "水珠(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:173
 msgid "Darker when wet (%)"
 msgstr "沾濕後變暗(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:144
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:174
 msgid "Dry again after (s)"
 msgstr "變乾所需時間(秒)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:145
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
 msgid "Wet footprints and puddles"
 msgstr "濕腳印和水漬"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:146
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
 msgid "Wet edge where the water meets the ground"
 msgstr "水邊地面的濕痕"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:148
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
 msgid "Foam, mist and bubbles"
 msgstr "泡沫、水霧和氣泡"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:149
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
+msgid "How the water foams"
+msgstr "水面起泡方式"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+msgid "Water at rest has no foam. It comes where waves break and reach a shore, behind what moves in the water, and in splashes. Stormy sea raises waves of the wind as well."
+msgstr "靜止的水面沒有泡沫。波浪破碎和拍岸處、水中移動的物體身後以及水花中會出現泡沫。「狂風大海」還會掀起風浪。"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
 msgid "Foam on the water"
 msgstr "水面泡沫"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:188
 msgid "Mist over splashes"
 msgstr "飛濺處的水霧"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:151
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:189
 msgid "Water runs off in strings and drops"
 msgstr "出水時水線和水滴流下"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:190
 msgid "Bubbles under water"
 msgstr "水下氣泡"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:191
 msgid "Small rings from drops and rain"
 msgstr "水滴和雨點激起的小漣漪"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
-msgid "Sunlight in the water"
-msgstr "水中的陽光"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:193
+msgid "Foam in detail"
+msgstr "泡沫細節"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:156
-msgid "Net of light on the ground under water"
-msgstr "水底的光網"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+msgid "How long foam lasts (%)"
+msgstr "泡沫持續時間 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
-msgid "Light from the waves on walls and bridges"
-msgstr "波浪映在牆壁和橋上的光"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:196
+msgid "Foam at shores and around things (%)"
+msgstr "岸邊和物體周圍的泡沫 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
-msgid "Shafts of light while you dive"
-msgstr "潛水時的光柱"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:197
+msgid "Foam on breaking waves (%)"
+msgstr "破碎波浪上的泡沫 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
-msgid "Custom water look"
-msgstr "自訂水面外觀"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:198
+msgid "Foam behind swimmers, boats and things (%)"
+msgstr "游泳者、船隻和物體身後的泡沫 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
-msgid "Use a custom colour and clarity"
-msgstr "自定義顏色和清澈度"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:199
+msgid "Size of the holes in foam (%)"
+msgstr "泡沫孔洞大小 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
-msgid "Clarity (units for that colour)"
-msgstr "清澈度（光衰減到所選顏色的距離）"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:200
+msgid "Density, from thin lace to thick white (%)"
+msgstr "濃密程度，從稀薄花邊到厚實白沫 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
-msgid "Refraction index"
-msgstr "折射率"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:201
+msgid "Rough water with whitecaps (%, 0 = calm)"
+msgstr "帶白浪的洶湧水面 (%，0 = 平靜)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
-msgid "Simulation quality"
-msgstr "模擬品質"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:202
+msgid "Foam quality"
+msgstr "泡沫品質"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Medium"
 msgstr "中"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+msgid "Sunlight in the water"
+msgstr "水中的陽光"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:207
+msgid "Net of light on the ground under water"
+msgstr "水底的光網"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:208
+msgid "Light from the waves on walls and bridges"
+msgstr "波浪映在牆壁和橋上的光"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:209
+msgid "Shafts of light while you dive"
+msgstr "潛水時的光柱"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:211
+msgid "Custom water look"
+msgstr "自訂水面外觀"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:212
+msgid "Use a custom colour and clarity"
+msgstr "自定義顏色和清澈度"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+msgid "Clarity (units for that colour)"
+msgstr "清澈度（光衰減到所選顏色的距離）"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:227
+msgid "Refraction index"
+msgstr "折射率"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:230
+msgid "Simulation quality"
+msgstr "模擬品質"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Ultra"
 msgstr "超高"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:182
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:233
 msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
 msgstr "超高：更遠的水面也繪製更精細的波浪；使用原生核心時還會在模擬點之間繪製，每秒模擬 120 次，並且每幀更新。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:183
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:234
 msgid "Wave mesh updates per second (0 = every frame)"
 msgstr "每秒更新水波網格的次數（0 = 每畫格）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:237
 msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
 msgstr "使用 RTX Water 繪製水面（關閉後使用地圖原有水面，不產生互動水波）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
 msgid "Use the native core when installed (fastest)"
 msgstr "安裝原生核心後使用它（最快）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:194
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:245
 msgid "Problem: RTX Water's tag textures are not the RTX package's files, so the water may look wrong. Remove other copies of RTX Water; rtx_water_status in the console says where they are."
 msgstr "問題：RTX Water 的標記貼圖不是 RTX 套件中的檔案，因此水面可能顯示異常。請移除 RTX Water 的其他副本；在主控台中執行 rtx_water_status 可查看它們的位置。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:246
 msgid "Problem: RTX Remix has not taken RTX Water's texture categories yet; RTX Water keeps trying."
 msgstr "問題：RTX Remix 尚未接受 RTX Water 的貼圖類別；RTX Water 會持續重試。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:259
 msgid "Without the RTX package's native water core, splashes are white water only: no clear drops, no strings running off, no drips."
 msgstr "沒有 RTX 套件的原生水體核心時，水花只有白色水沫：沒有透明水珠，沒有流淌的水線，也沒有滴水。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "Not active on this map."
 msgstr "當前地圖上未啟用。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "RTX Remix API not available."
 msgstr "RTX Remix API 不可用。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "native core"
 msgstr "原生核心"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "Lua meshes"
 msgstr "Lua 網格"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid " (native core: "
 msgstr "（原生核心： "
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:279
 #, c-format
 msgid "%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."
 msgstr "%s，%s；%s。%s：%d，%d 個網格塊，%d 個頂點，每次更新 %.2f ms%s。飛濺水滴：%d。"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:282
 msgid " (worker thread)"
 msgstr "（工作執行緒）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:291
 msgid "Reset settings"
 msgstr "重置設定"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:239
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:292
 msgid "Rebuild water for this map"
 msgstr "重新構建此地圖的水面"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:243
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:296
 msgid "RTX Water"
 msgstr "RTX Water"
 

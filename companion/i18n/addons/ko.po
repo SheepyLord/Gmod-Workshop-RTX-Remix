@@ -1245,7 +1245,7 @@ msgid "Gives the game's own textures relief, shine and metal, judged from each p
 msgstr "각 텍스처의 그림과 이름을 보고 게임 원본 텍스처에 요철, 광택, 금속감을 더합니다. 해당 텍스처용 Remix 모드가 항상 우선합니다."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:454
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:630
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:631
 msgid "Surface materials (PBR)"
 msgstr "표면 재질 (PBR)"
 
@@ -1266,7 +1266,8 @@ msgid "Detail"
 msgstr "세밀도"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:477
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Low"
 msgstr "낮음"
 
@@ -1275,7 +1276,8 @@ msgid "Standard"
 msgstr "표준"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:479
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "High"
 msgstr "높음"
 
@@ -1319,123 +1321,125 @@ msgstr "실제 재질"
 msgid "Correct it here if it was taken for the wrong thing."
 msgstr "잘못 판단했다면 여기서 고치세요."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:518
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:519
 #, c-format
 msgid "Taken for: %s"
 msgstr "판정: %s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:520
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:521
 msgid "Why: you chose it."
 msgstr "이유: 직접 선택함."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:524
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
 #, c-format
 msgid "Why: %s"
 msgstr "이유: %s"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:526
 #, c-format
 msgid "How sure: %s%%"
 msgstr "확신도: %s%%"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:544
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:545
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:94
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
 msgid "Automatic"
 msgstr "자동"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:574
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:575
 msgid "Nothing there to read. Aim at a wall or an object."
 msgstr "읽을 것이 없습니다. 벽이나 물체를 조준하세요."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:578
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:579
 msgid "Back to defaults"
 msgstr "기본값으로"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:608
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:609
 #, c-format
 msgid "In use: %s of %s MB."
 msgstr "사용 중: %s / %s MB."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:637
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:638
 msgid "Auto-Categorization"
 msgstr "자동 분류"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:641
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
 msgid "Enable Auto-Categorization"
 msgstr "자동 분류 활성화"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:643
 msgid "Automatically categorizes textures for RTX Remix."
 msgstr "RTX Remix용으로 텍스처를 자동 분류합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:644
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:645
 msgid "A texture you take out of a category in the Remix developer menu and save to rtx.conf is never put back in it."
 msgstr "Remix 개발자 메뉴에서 분류에서 빼고 rtx.conf에 저장한 텍스처는 그 분류로 다시 자동으로 들어가지 않습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:647
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
 msgid "Delay (seconds)"
 msgstr "대기 시간(초)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:649
 msgid "How long to wait after map load before scanning (allows BSP data to load)."
 msgstr "맵을 불러온 뒤 스캔 전까지 기다리는 시간입니다. BSP 데이터가 로드될 시간을 확보합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:651
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
 msgid "World Geometry"
 msgstr "월드 도형"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:653
 msgid "Categorizes the map's walls, floors, ceilings, displacements and static props as Decals for proper blending."
 msgstr "올바르게 혼합되도록 맵의 벽, 바닥, 천장, 디스플레이스먼트, 정적 프롭을 데칼로 분류합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:655
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
 msgid "Particles"
 msgstr "파티클"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:657
 msgid "Categorizes particle effects (smoke, fire, sparks, etc) as Particles."
 msgstr "연기, 불, 불꽃 등의 파티클 효과를 파티클로 분류합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:659
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
 msgid "Overlay Decals"
 msgstr "오버레이 데칼"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:661
 msgid "Categorizes materials with $decal parameter (posters, graffiti, bullet holes, etc) as Decals."
 msgstr "$decal 매개변수가 있는 머티리얼(포스터, 낙서, 탄흔 등)을 데칼로 분류합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:663
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
 msgid "Legacy Emissive"
 msgstr "기존 발광 머티리얼"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
 msgid "Categorizes materials with $selfillum parameter as Legacy Emissive."
 msgstr "$selfillum 매개변수가 있는 머티리얼을 기존 발광 머티리얼로 분류합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:666
 msgid "Materials that use $selfillum incorrectly may be misclassified."
 msgstr "$selfillum을 잘못 사용한 머티리얼은 잘못 분류될 수 있습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:667
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:668
 msgid "Debug Options"
 msgstr "디버그 옵션"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:669
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
 msgid "Debug Output"
 msgstr "디버그 출력"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:671
 msgid "Shows debug messages in console for categorization activity (useful for troubleshooting)."
 msgstr "문제 해결을 위해 분류 과정의 디버그 정보를 콘솔에 표시합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:672
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:673
 msgid "Manual Controls"
 msgstr "수동 제어"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:674
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:675
 msgid "Scan Now"
 msgstr "지금 스캔"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:678
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:679
 msgid "Manually parse BSP and categorize world textures, decals, and emissive materials."
 msgstr "BSP를 수동으로 분석하여 월드 텍스처, 데칼, 발광 머티리얼을 분류합니다."
 
@@ -2031,6 +2035,7 @@ msgid "Clear spring"
 msgstr "맑은 샘물"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:95
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
 msgid "Lake"
 msgstr "호수"
 
@@ -2051,308 +2056,415 @@ msgid "Calm (mirror flat)"
 msgstr "잔잔함(거울 같은 수면)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:206
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Ripples"
 msgstr "잔물결"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:212
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:72
 msgid "Waves"
 msgstr "파도"
 
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Pool"
+msgstr "수영장"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "River"
+msgstr "강"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua:18
+msgid "Sea"
+msgstr "바다"
+
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:24
-msgid "Gentle"
-msgstr "잔잔하게"
+msgid "None"
+msgstr "없음"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:25
+msgid "Subtle"
+msgstr "은은하게"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:33
 msgid "Natural"
 msgstr "자연스럽게"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:26
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:27
+msgid "Stormy sea"
+msgstr "폭풍 치는 바다"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:32
+msgid "Gentle"
+msgstr "잔잔하게"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:34
 msgid "Wild"
 msgstr "거칠게"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:61
 msgid "Path-traced water for RTX Remix on any map: water type, waves, and the waves players, objects and bullets make in it."
 msgstr "모든 맵에 RTX Remix 패스 트레이싱 수면을 제공합니다. 물의 종류와 파도를 설정하고 플레이어, 물체, 탄환이 만드는 물결을 재현합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:62
 msgid "Enable RTX Water"
 msgstr "RTX Water 활성화"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:63
 msgid "Water effects"
 msgstr "물 효과"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:65
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:64
 msgid "Splashes, foam, mist, drips, bubbles, wet things and the sunlight in the water. Off: only the water and its waves. What you set below is kept. Away from water none of it costs anything."
 msgstr "물보라, 거품, 물안개, 떨어지는 물방울, 기포, 젖은 물체와 물속의 햇빛입니다. 끄면 물과 물결만 남고 아래 설정은 유지됩니다. 물에서 멀리 있으면 성능에 영향이 없습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:67
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:71
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:66
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:70
 msgid "Auto (map default)"
 msgstr "자동(맵 기본값)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:68
 msgid "Water type"
 msgstr "물 종류"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:73
 msgid "Wave strength"
 msgstr "파도 세기"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:74
 msgid "Wave speed"
 msgstr "파도 속도"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:75
 msgid "Wave direction"
 msgstr "파도 방향"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
 msgid "Wave size"
 msgstr "파도 크기"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:81
 msgid "Light in the water (%)"
 msgstr "물속의 빛(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:101
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:90
+msgid "Pools stay calm"
+msgstr "수영장은 잔잔하게 유지"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:91
+msgid "Pools, fountains and tanks stay flat and keep no foam, whatever waves you choose. No wind blows under a roof."
+msgstr "어떤 파도를 고르든 수영장, 분수, 수조는 평평하고 거품이 남지 않습니다. 지붕 아래에는 바람이 불지 않습니다."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
+msgid "The water you look at"
+msgstr "바라보는 물"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Pools"
+msgstr "수영장"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Lakes"
+msgstr "호수"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Rivers"
+msgstr "강"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+msgid "Seas"
+msgstr "바다"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:102
+msgid "On this map:"
+msgstr "이 맵:"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
+msgid "Look at some water"
+msgstr "물을 바라보세요"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
 msgid "Strength (%)"
 msgstr "세기(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:106
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:228
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:281
 msgid "Bodies in the water"
 msgstr "물속 물체"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:107
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
 msgid "Waves from players, NPCs and objects"
 msgstr "플레이어, NPC, 물체가 만드는 물결"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:108
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
 msgid "How lively the water is"
 msgstr "물의 활발함"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:120
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
 msgid "As set below"
 msgstr "아래 설정대로"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:122
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
 msgid "Splashes: drops, sheets and jets thrown up by bodies and bullets"
 msgstr "물보라: 물체와 탄환이 만드는 물방울, 물막, 물기둥"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:123
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
 msgid "Splash strength"
 msgstr "물보라 세기"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:124
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:154
 msgid "Splash randomness (0 = the same every time)"
 msgstr "물보라 무작위성(0 = 매번 동일)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:125
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
 msgid "Maximum airborne droplets"
 msgstr "공중 물방울 최대 수"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:127
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
 msgid "Loudness of splashes, strokes and drips (0 = the game's own splashes)"
 msgstr "물보라, 물 젓는 소리, 물방울 소리의 크기(0 = 게임 기본 물소리)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:128
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
 msgid "How hard bodies push the water"
 msgstr "물체가 물을 미는 세기"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:129
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:159
 msgid "Wave reach (how far waves travel before they die out)"
 msgstr "파도 도달 거리(사라지기 전까지 이동하는 거리)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:130
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
 msgid "Bullet impacts make waves"
 msgstr "탄환 충돌로 물결 생성"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:131
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
 msgid "Drops fall past your eyes when you come up"
 msgstr "물에서 나올 때 눈앞으로 물방울이 떨어짐"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:132
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:162
 msgid "Floating things ride the waves (in your own game)"
 msgstr "떠 있는 물체가 물결을 탐(직접 여는 게임에서만)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:134
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:164
 msgid "Stand and walk on the water yourself (in your own game)"
 msgstr "내가 물 위에 서서 걷기(직접 여는 게임에서만)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:135
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:165
 msgid "Characters: hold C, right-click one and choose Stand on the water. Every step makes its ring."
 msgstr "캐릭터: C를 누른 채 캐릭터를 우클릭하고 '물 위에 서기'를 고르세요. 걸음마다 물결이 퍼집니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:137
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:167
 msgid "Wet things"
 msgstr "젖은 물체"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:139
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:169
 msgid "Things and characters get wet"
 msgstr "물체와 캐릭터가 젖음"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:141
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:171
 msgid "Shine (%)"
 msgstr "윤기(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:142
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:172
 msgid "Drops (%)"
 msgstr "물방울(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:143
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:173
 msgid "Darker when wet (%)"
 msgstr "젖으면 어두워짐(%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:144
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:174
 msgid "Dry again after (s)"
 msgstr "마르는 시간(초)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:145
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
 msgid "Wet footprints and puddles"
 msgstr "젖은 발자국과 물웅덩이"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:146
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
 msgid "Wet edge where the water meets the ground"
 msgstr "물가의 젖은 땅"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:148
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
 msgid "Foam, mist and bubbles"
 msgstr "거품, 물안개, 기포"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:149
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
+msgid "How the water foams"
+msgstr "물거품이 생기는 정도"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+msgid "Water at rest has no foam. It comes where waves break and reach a shore, behind what moves in the water, and in splashes. Stormy sea raises waves of the wind as well."
+msgstr "잔잔한 물에는 거품이 없습니다. 파도가 부서져 물가에 닿는 곳, 물속에서 움직이는 것의 뒤, 물보라 속에서 생깁니다. '폭풍 치는 바다'는 바람에 이는 파도도 일으킵니다."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
 msgid "Foam on the water"
 msgstr "수면의 거품"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:150
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:188
 msgid "Mist over splashes"
 msgstr "물보라 위의 물안개"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:151
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:189
 msgid "Water runs off in strings and drops"
 msgstr "몸에서 물줄기와 물방울이 흘러내림"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:152
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:190
 msgid "Bubbles under water"
 msgstr "물속의 기포"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:153
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:191
 msgid "Small rings from drops and rain"
 msgstr "물방울과 비가 만드는 작은 물결"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:155
-msgid "Sunlight in the water"
-msgstr "물속의 햇빛"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:193
+msgid "Foam in detail"
+msgstr "거품 세부 설정"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:156
-msgid "Net of light on the ground under water"
-msgstr "물 바닥에 일렁이는 빛 그물"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+msgid "How long foam lasts (%)"
+msgstr "거품 지속 시간 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:157
-msgid "Light from the waves on walls and bridges"
-msgstr "물결이 벽과 다리에 비추는 빛"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:196
+msgid "Foam at shores and around things (%)"
+msgstr "물가와 물체 주변의 거품 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:158
-msgid "Shafts of light while you dive"
-msgstr "잠수할 때의 빛줄기"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:197
+msgid "Foam on breaking waves (%)"
+msgstr "부서지는 파도의 거품 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:160
-msgid "Custom water look"
-msgstr "물 외형 직접 지정"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:198
+msgid "Foam behind swimmers, boats and things (%)"
+msgstr "수영하는 사람, 보트, 물체 뒤의 거품 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:161
-msgid "Use a custom colour and clarity"
-msgstr "색상과 투명도 사용자 지정"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:199
+msgid "Size of the holes in foam (%)"
+msgstr "거품 구멍의 크기 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:175
-msgid "Clarity (units for that colour)"
-msgstr "투명도(지정한 색으로 감쇠하는 거리)"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:200
+msgid "Density, from thin lace to thick white (%)"
+msgstr "밀도: 얇은 레이스부터 두꺼운 흰색까지 (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:176
-msgid "Refraction index"
-msgstr "굴절률"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:201
+msgid "Rough water with whitecaps (%, 0 = calm)"
+msgstr "흰 물결이 이는 거친 수면 (%, 0 = 잔잔함)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:178
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:179
-msgid "Simulation quality"
-msgstr "시뮬레이션 품질"
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:202
+msgid "Foam quality"
+msgstr "거품 품질"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:203
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Medium"
 msgstr "중간"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+msgid "Sunlight in the water"
+msgstr "물속의 햇빛"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:207
+msgid "Net of light on the ground under water"
+msgstr "물 바닥에 일렁이는 빛 그물"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:208
+msgid "Light from the waves on walls and bridges"
+msgstr "물결이 벽과 다리에 비추는 빛"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:209
+msgid "Shafts of light while you dive"
+msgstr "잠수할 때의 빛줄기"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:211
+msgid "Custom water look"
+msgstr "물 외형 직접 지정"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:212
+msgid "Use a custom colour and clarity"
+msgstr "색상과 투명도 사용자 지정"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+msgid "Clarity (units for that colour)"
+msgstr "투명도(지정한 색으로 감쇠하는 거리)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:227
+msgid "Refraction index"
+msgstr "굴절률"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:230
+msgid "Simulation quality"
+msgstr "시뮬레이션 품질"
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:231
 msgid "Ultra"
 msgstr "울트라"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:182
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:233
 msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
 msgstr "울트라: 더 먼 수면까지 더 세밀한 파도를 그립니다. 네이티브 코어에서는 시뮬레이션 지점 사이도 그리며, 초당 120번 시뮬레이션하고 매 프레임 갱신합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:183
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:234
 msgid "Wave mesh updates per second (0 = every frame)"
 msgstr "초당 물결 메시 갱신 횟수(0 = 매 프레임)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:186
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:237
 msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
 msgstr "RTX Water로 수면 렌더링(끄면 맵의 원래 수면을 사용하며 상호작용 물결이 사라집니다)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:187
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
 msgid "Use the native core when installed (fastest)"
 msgstr "설치된 경우 네이티브 코어 사용(가장 빠름)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:194
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:245
 msgid "Problem: RTX Water's tag textures are not the RTX package's files, so the water may look wrong. Remove other copies of RTX Water; rtx_water_status in the console says where they are."
 msgstr "문제: RTX Water의 태그 텍스처가 RTX 패키지의 파일이 아니어서 물이 잘못 보일 수 있습니다. RTX Water의 다른 사본을 제거하세요. 콘솔에서 rtx_water_status를 실행하면 사본의 위치를 알려 줍니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:195
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:246
 msgid "Problem: RTX Remix has not taken RTX Water's texture categories yet; RTX Water keeps trying."
 msgstr "문제: RTX Remix가 아직 RTX Water의 텍스처 카테고리를 받아들이지 않았습니다. RTX Water가 계속 다시 시도합니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:206
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:259
 msgid "Without the RTX package's native water core, splashes are white water only: no clear drops, no strings running off, no drips."
 msgstr "RTX 패키지의 네이티브 물 코어가 없으면 물보라는 하얀 물거품뿐입니다. 투명한 물방울, 흘러내리는 물줄기, 떨어지는 물방울은 없습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "Not active on this map."
 msgstr "이 맵에서는 활성화되지 않았습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:222
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:275
 msgid "RTX Remix API not available."
 msgstr "RTX Remix API를 사용할 수 없습니다."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "native core"
 msgstr "네이티브 코어"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid "Lua meshes"
 msgstr "Lua 메시"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:225
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:278
 msgid " (native core: "
 msgstr "(네이티브 코어: "
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:226
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:279
 #, c-format
 msgid "%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."
 msgstr "%s, %s; %s. %s: %d, 타일 %d개, 정점 %d개, 갱신당 %.2f ms%s. 물보라 방울: %d개."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:229
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:282
 msgid " (worker thread)"
 msgstr "(작업 스레드)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:238
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:291
 msgid "Reset settings"
 msgstr "설정 초기화"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:239
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:292
 msgid "Rebuild water for this map"
 msgstr "이 맵의 수면 다시 구성"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:243
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:296
 msgid "RTX Water"
 msgstr "RTX Water"
 

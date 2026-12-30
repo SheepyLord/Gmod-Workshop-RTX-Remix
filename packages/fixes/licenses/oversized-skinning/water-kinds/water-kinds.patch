@@ -1,0 +1,29 @@
+diff --git a/source/remix_option_policy.h b/source/remix_option_policy.h
+index dadb4c104db37821b55cd9ee2ae5854ef31f6fbe..42eae123b44de1411f0cb718fc698c038a7a56e1 100644
+--- a/source/remix_option_policy.h
++++ b/source/remix_option_policy.h
+@@ -228,6 +228,16 @@ inline bool HashPairsValue(std::string_view value) {
+     });
+ }
+ 
++// rtx.gmod.water.kinds: "KIND X Y Z X0 Y0 X1 Y1", eight numbers for each body of water, separated by ';', or "none".
++inline bool WaterKindsValue(std::string_view value) {
++    if (Trimmed(value) == "none") return true;
++    return EveryItem(value, ';', [](std::string_view item) {
++        size_t numbers = 0;
++        return EveryItem(item, ' ', [&numbers](std::string_view part) { return ++numbers <= 8 && Number(part); }) &&
++               numbers == 8;
++    });
++}
++
+ // The rule of an allowed option whose value is text, or nullptr for every other option (a switch, a number, a
+ // vector or a hash list, which the runtime parses into its own type). An option of text without a rule here must
+ // not be allowed: the regression holds the runtime's whole list against this.
+@@ -237,6 +247,7 @@ inline ValueRule TextRule(std::string_view key) {
+     if (name == "rtx.legacyemissivecolorsstring") return EmissiveColorsValue;
+     if (name == "rtx.legacyemissiveintensitiesstring") return EmissiveIntensitiesValue;
+     if (name == "rtx.gmod.eyewhitealiases") return HashPairsValue;
++    if (name == "rtx.gmod.water.kinds") return WaterKindsValue;
+     return nullptr;
+ }
+ 

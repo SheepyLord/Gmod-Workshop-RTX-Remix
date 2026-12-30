@@ -90,9 +90,15 @@ class SourcePresentationTests(unittest.TestCase):
         water = patches.rebuilt(RENDER + 'rtx_fork_water.cpp')
         forget = water[water.index('void RtxWater::forgetSplashes()'):]
         forget = forget[:forget.index('\n  }\n')]
-        for part in ('water_surface::takeFoam();', 'water_surface::takeDrops();', 'm_newFoam.clear();', 'm_foamLives.clear();',
-                     'm_foam[0].reset();', 'm_foam[1].reset();', 'm_drops.clear();'):
+        for part in ('water_surface::takeFoam();', 'water_surface::takeDrops();', 'm_newFoam.clear();', 'm_whiteWater.forget();', 'm_drops.clear();'):
             self.assertIn(part, forget)
+        # The foam's nodes count as clear then, and are emptied before anything falls into them again.
+        foam = patches.rebuilt(RENDER + 'rtx_fork_water_foam.cpp')
+        forget = foam[foam.index('void RtxWaterFoam::forget()'):]
+        forget = forget[:forget.index('\n  }\n')]
+        for part in ('m_newFoam.clear();', 'm_lives.clear();', 'm_isMoving = false;', 'm_isClear = true;', 'm_keptWhitecaps.reset();'):
+            self.assertIn(part, forget)
+        self.assertIn('} else if (m_isClear) {', foam)
 
     def test_the_waves_are_uploaded_within_vulkans_limit(self):
         """vkCmdUpdateBuffer takes 65,536 bytes. The lookup alone has as many, and writeToBuffer copies what is larger."""

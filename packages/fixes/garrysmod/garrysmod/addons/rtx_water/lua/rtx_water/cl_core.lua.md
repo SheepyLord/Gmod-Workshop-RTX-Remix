@@ -36,3 +36,8 @@ Use `rtx_water_status` in the game to inspect it. No process exit code.
 - **Other add-ons.** `RTXWater_StateChanged(now, before)` runs with `now` nil when Source takes
   over, as when RTX Water stops, and with the settings when RTX is back. `RTXWater.IsCalm()` is true
   while Source draws. `RTXWater.GetState()` keeps answering what is set.
+- **Foam** ([ADR 0712](../../../../../../../../docs/decisions/0712-foam-is-set-by-one-choice-or-in-detail.md)). With the other options of a map with water the
+  renderer gets how long foam lasts (`FOAM_SECONDS` by the kind of water, times `rtx_water_foam_time`) and how lively the
+  water laps at its shores (`W.LAPPING` by the wave pattern, times the wave strength; a map's profile may say `lapping`, 0 to 1).
+  Both are put back when the map ends. The other numbers of the foam are in `cl_options.lua` (`W.FOAM`, `rtx_water_wind`), and the
+  choice that sets several of them in `cl_menu.lua` (`W.FOAMS`).

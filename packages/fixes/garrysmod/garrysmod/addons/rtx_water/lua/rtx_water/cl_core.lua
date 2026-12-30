@@ -142,9 +142,13 @@ function W.MoveOldDefaults()
 end
 
 -- Map profiles. Map addons can answer hook "RTXWater_MapProfile" (map name) with a
--- table: type, waves, wave_strength, wave_speed, wave_scale, interaction.
+-- table: type, waves, wave_strength, wave_speed, wave_scale, interaction, lapping (how lively the water laps at its shores,
+-- 0 to 1: foam comes and goes there; without it that goes by the waves), kinds (which water is a pool, a lake, a river or
+-- the sea: one of these names for all of it, or a list of { x, y, z, "pool" }; without it cl_kinds.lua looks).
 -- Water is calm unless the player or a map's profile asks for waves (the user's request of 2026-12-19, ADR 0430).
 W.DEFAULT_WAVES = "calm"
+-- How lively the water laps at its shores for each wave pattern. Calm water leaves them clean.
+W.LAPPING = { calm = 0, ripple = 0.35, swell = 0.8 }
 W.BuiltinProfiles = {
 	gm_construct = { type = "lake" },
 }
@@ -181,6 +185,7 @@ function W.Resolve()
 		splashRandom = math.Clamp(W.cv.splashRandom:GetFloat(), 0, 1),
 		mesh = mesh,
 		native = native,
+		lapping = math.Clamp(tonumber(p.lapping) or W.LAPPING[w] * W.cv.strength:GetFloat() * (p.wave_strength or 1), 0, 1),
 	}
 end
 
@@ -220,6 +225,8 @@ local function setOption(key, value)
 	return ok and taken ~= false
 end
 
+W.SetOption = setOption
+
 local LIGHT = "rtx.gmod.water.lightInWater"
 local function restoreOptions()
 	if W.lightGiven and not W.saved[LIGHT] then W.saved[LIGHT] = "1.00" end
@@ -245,6 +252,14 @@ local function scattering(s)
 	return not own and SCATTERING[s.type] or 0.08
 end
 
+-- Seconds until white water is nearly gone. A bubble lasts some two seconds in fresh water and nearly four in the sea, and dirty water keeps it
+-- longer (whitecaps: Callaghan and others 2012).
+local FOAM_SECONDS = { pool = 5, clear = 5, lake = 6, ocean = 9, murky = 9, muddy = 11 }
+local function foamSeconds(s)
+	local c = GetConVar("rtx_water_foam_time")
+	return (FOAM_SECONDS[s.type] or 6) * math.Clamp(c and c:GetFloat() or 100, 25, 400) / 100
+end
+
 -- The page's slider for the light in the water. RTX Remix has the same one in its own menu: at 100, as made, that one is
 -- left alone, and written only once when the page's comes back to 100.
 local function applyLight()
@@ -259,6 +274,10 @@ local function applyOptions(s)
 	-- (a renderer that knows the one knows the other)
 	W.knowsLight = setOption("rtx.gmod.water.scattering", string.format("%.3f", scattering(s)))
 	applyLight()
+	if W.knowsLight then
+		setOption("rtx.gmod.water.foamSeconds", string.format("%.2f", foamSeconds(s)))
+		setOption("rtx.gmod.water.foamLapping", string.format("%.2f", s.lapping))
+	end
 	setOption("rtx.translucentMaterial.animatedWaterEnable", "True")
 	setOption("rtx.translucentMaterial.normalIntensity", string.format("%.3f", s.strength))
 	if wave.motion then
@@ -665,6 +684,8 @@ function W.Refresh(force)
 	if not W.source then
 		setCategories()
 		applyOptions(s)
+		-- (what was found while Source drew the picture)
+		if W.Kinds and W.Kinds.told == nil then W.Kinds.Tell() end
 		n = applyMaterials(s)
 	end
 	local S = W.Surface
@@ -824,6 +845,7 @@ function W.Start()
 	W.Refresh(true)
 	-- (asked for, and the switch has not said a word yet: it may still be taken back)
 	if W.source and NativeLoaderRasterActive ~= true then await() end
+	if W.Kinds then W.Kinds.Start() end
 	W.Ripples.Start()
 	W.Sounds.Start()
 	W.Under.Start()
@@ -886,6 +908,7 @@ function W.Stop(unloading)
 	settle()
 	timer.Remove("RTXWater_Maintain")
 	timer.Remove("RTXWater_Health")
+	if W.Kinds then W.Kinds.Stop() end
 	W.Ripples.Stop()
 	W.Sounds.Stop()
 	W.White.Clear()
@@ -950,4 +973,5 @@ concommand.Add("rtx_water_status", function()
 	-- the self-check, again now (GitHub issue 46)
 	W.CheckTags(false)
 	for _, line in ipairs(W.HealthLines()) do log("%s", line) end
+	for _, line in ipairs(W.Kinds and W.Kinds.Lines() or {}) do log("%s", line) end
 end)

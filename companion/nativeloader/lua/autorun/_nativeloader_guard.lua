@@ -906,6 +906,7 @@ lua/rtx_water/cl_clouds.lua
 lua/rtx_water/cl_contacts.lua
 lua/rtx_water/cl_core.lua
 lua/rtx_water/cl_data.lua
+lua/rtx_water/cl_kinds.lua
 lua/rtx_water/cl_lens.lua
 lua/rtx_water/cl_menu.lua
 lua/rtx_water/cl_mist.lua

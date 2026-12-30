@@ -23,6 +23,10 @@ class WaterOptionsTests(unittest.TestCase):
     def test_what_nobody_changed_stays_with_the_remix_menu(self):
         self.run_lua('renderer')
 
+    def test_the_foam_in_detail_and_the_choice_that_sets_it(self):
+        """Percent of the renderer's own numbers, a choice of four, and waves of the wind that are off for a new player."""
+        self.run_lua('foam')
+
     def test_a_dragged_slider_writes_ten_times_a_second_at_most(self):
         self.run_lua('dragged')
 
@@ -45,6 +49,9 @@ class WaterOptionsTests(unittest.TestCase):
         files = (WATER.parent / 'autorun/rtx_water.lua').read_text(encoding='utf-8')
         order = [files.index(f'"rtx_water/{name}.lua"') for name in ('cl_core', 'cl_options', 'cl_ripples', 'cl_wet', 'cl_menu')]
         self.assertEqual(order, sorted(order))
+
+    def test_the_waters_of_the_map_and_the_players_word(self):
+        self.run_lua('waters')
 
     def test_a_row_is_grey_when_and_only_when_it_does_nothing(self):
         self.run_lua('greys')

@@ -14,6 +14,7 @@ local FILES = {
 	"rtx_water/cl_core.lua",
 	"rtx_water/cl_options.lua",
 	"rtx_water/cl_surface.lua",
+	"rtx_water/cl_kinds.lua",
 	"rtx_water/cl_ripples.lua",
 	"rtx_water/cl_bodies.lua",
 	"rtx_water/cl_contacts.lua",

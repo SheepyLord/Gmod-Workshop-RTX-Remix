@@ -1,7 +1,8 @@
 # 0570. White water is a soft film and a cloud of air, and it dies like foam
 
 - **Status** Accepted 2026-12-24, in the round "alive": the user's "I want the water form effect to be improved, the
-  current one looks too messy" (foam).
+  current one looks too messy" (foam). The look of the film (decisions 3, 5 and 6) is replaced by
+  [0710](0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md).
 - **Scope** runtime patches 0186 to 0191, 0193 and 0194, and RTX Water's native core (`plunge.h`). Package only.
   Replaces the foam of [0557](0557-white-water-rings-and-a-wet-edge-in-the-renderer.md) (its decision 1) and changes
   its wet edge.

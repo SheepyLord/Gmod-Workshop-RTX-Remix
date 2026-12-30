@@ -63,6 +63,35 @@ for _, e in ipairs(W.EFFECTS) do
 	end
 end
 
+-- The foam in detail, in percent of what the renderer is made with: where it comes from and how it looks. How much there is of all of it
+-- says the effect "foam" above. How long it lasts goes by the kind of water, too (cl_core.lua).
+W.FOAM = {
+	{ id = "foamShore", name = "rtx_water_foam_shore", option = "rtx.gmod.water.foamShore", least = 0, most = 200, help = "Foam that waves leave at shores, walls and whatever stands in the water, percent (0: none)" },
+	{ id = "foamCrests", name = "rtx_water_foam_crests", option = "rtx.gmod.water.foamCrests", least = 0, most = 200, help = "Foam on waves that break, percent (0: none)" },
+	{ id = "foamWakes", name = "rtx_water_foam_wakes", option = "rtx.gmod.water.foamWakes", least = 0, most = 200, help = "Foam behind swimmers, boats and things that are drawn through the water, percent (0: none)" },
+	{ id = "foamSize", name = "rtx_water_foam_size", option = "rtx.gmod.water.foamScale", least = 25, most = 400, help = "Size of the holes and strings in foam, percent" },
+	{ id = "foamThickness", name = "rtx_water_foam_thickness", option = "rtx.gmod.water.foamThickness", least = 0, most = 200, help = "How dense foam looks, percent (0: a thin lace, 200: a thick white)" },
+}
+for _, f in ipairs(W.FOAM) do W.cv[f.id] = cvar(f.name, "100", f.help, f.least, f.most) end
+W.cv.foamTime = cvar("rtx_water_foam_time", "100", "How long foam lasts, percent of what is usual for this kind of water", 25, 400)
+W.cv.foamQuality = cvar("rtx_water_foam_quality", "3", "What foam knows of the water around it: 1 splashes only, 2 also waves and wakes, 3 also shores and what stands in the water", 1, 3)
+-- Pools, basins and tanks (cl_kinds.lua) lie still whatever waves are chosen.
+W.cv.poolsCalm = cvar("rtx_water_pools_calm", "1", "Pools stay flat and keep no foam, whatever waves the map's water has", 0, 1)
+-- Waves of the wind, far out as well: the renderer's own, on top of the wave pattern. Off, for water is calm unless somebody asks (ADR 0430).
+W.cv.wind = cvar("rtx_water_wind", "0", "Rough water: waves of the wind with whitecaps, percent (0: none)", 0, 100)
+
+-- Which of several choices the settings hold, nil for a mix.
+function W.Chosen(choices)
+	for i, choice in ipairs(choices) do
+		local same = true
+		for name, value in pairs(choice) do
+			local c = name ~= "name" and GetConVar(name)
+			if c and math.abs(c:GetFloat() - tonumber(value)) > 0.005 then same = false end
+		end
+		if same then return i end
+	end
+end
+
 -- How much of an effect the player wants: 0 none, 1 as made, up to 2 where more is possible.
 function W.Share(id)
 	local e = W.EFFECT[id]
@@ -102,6 +131,9 @@ end
 for _, name in ipairs({ "rtx_water_wet_seconds", "rtx_water_wet_shine", "rtx_water_wet_drops", "rtx_water_wet_dark" }) do
 	cvars.AddChangeCallback(name, function() changed("wet") end, "RTXWater_Options")
 end
+-- (how long foam lasts is a part of what the water is configured with)
+cvars.AddChangeCallback("rtx_water_foam_time", function() if W.ScheduleRefresh then W.ScheduleRefresh() end end, "RTXWater_Options")
+cvars.AddChangeCallback("rtx_water_pools_calm", function() if W.Kinds then W.Kinds.Tell() end end, "RTXWater_Options")
 cvars.AddChangeCallback("rtx_water_effects", function()
 	for _, e in ipairs(W.EFFECTS) do changed(e.id) end
 	-- (splashes are a part of what the water is configured with)
@@ -117,6 +149,13 @@ if R then
 	R.Add("water.wetShine", { W.cv.wetShine }, of("rtx.gmod.wetLight", W.cv.wetShine))
 	R.Add("water.wetDrops", { W.cv.wetDrops }, of("rtx.gmod.wetDrops", W.cv.wetDrops))
 	R.Add("water.wetDark", { W.cv.wetDark }, of("rtx.gmod.wetDarkness", W.cv.wetDark))
+	for _, f in ipairs(W.FOAM) do R.Add("water." .. f.id, { W.cv[f.id] }, of(f.option, W.cv[f.id])) end
+	R.Add("water.foamQuality", { W.cv.foamQuality }, function() return { ["rtx.gmod.water.foamQuality"] = tostring(min(max(W.cv.foamQuality:GetInt(), 1), 3) - 1) } end)
+	R.Add("water.wind", { W.cv.wind }, function()
+		local share = min(max(W.cv.wind:GetFloat(), 0), 100) / 100
+		return { ["rtx.gmod.water.wind"] = share > 0 and "True" or "False", ["rtx.gmod.water.windSlope"] = string.format("%.3f", 0.04 + 0.11 * share),
+			["rtx.gmod.water.windLength"] = string.format("%.1f", 42 + 118 * share) }
+	end)
 end
 -- Whether the renderer has an option of an effect: nil before anybody asked it.
 function W.Knows(id, option)

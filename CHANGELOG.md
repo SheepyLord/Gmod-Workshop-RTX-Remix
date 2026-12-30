@@ -42,6 +42,25 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - It replaces "Map and prop PBR (ToPBR)", which changed few surfaces and could write 1 GB of files in a session. Those files
   go when you press **Delete what other maps left** on that page. A Remix mod made for a texture still always wins.
 
+### Foam on the water (2026-12-30)
+
+- **RTX Water has real foam.** Splashes leave white water that opens into holes and lace, breaks into strings of bubbles
+  and fades away. From close by you see the bubbles, and from afar it is just as white.
+- **Foam comes where water breaks:** on waves that fall over, at shores, piers and rocks that waves reach, around whatever
+  stands in the water, and behind swimmers, boats and things you drag. It drifts with the water and gathers in quiet
+  corners. Calm water stays clean, as before.
+- **Choose how the water foams** on the RTX Water page (**Utilities > RTX > RTX Water**): None, Subtle, Natural or
+  **Stormy sea**, which raises rough water with whitecaps as far as you can see. **Foam in detail** sets how long foam lasts,
+  where it comes from, the size of its holes and how dense it looks.
+- Foam lasts longer in the sea and in dirty water than in a pool. Where the water has waves its shores have surf.
+- **Pools stay calm.** RTX Water looks at each water of a map by itself. Swimming pools, fountains, tanks and flooded rooms stay
+  flat and keep no foam, even with waves chosen. Lakes, rivers and the sea stay alive. No wind blows under a roof.
+  The page shows what was found, and you can correct the water you look at: Automatic, Pool, Lake, River or Sea
+  ([ADR 0713](docs/decisions/0713-each-water-of-a-map-by-itself.md)).
+- Water at rest costs nothing more. ([ADR 0710](docs/decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md),
+  [0711](docs/decisions/0711-the-renderer-makes-foam-where-water-breaks.md),
+  [0712](docs/decisions/0712-foam-is-set-by-one-choice-or-in-detail.md))
+
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 
 - **You can reload your map's RTX lighting from the spawn menu.** Open **RTX Remix** in the

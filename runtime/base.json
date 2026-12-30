@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "8b72b9059353d722489332ef843c7c5a269355d71c89b767324a53a4bfa7015f",
-  "built_from": "HEAD -> codex/rt-review-72 2ff6d9a8e (with what the rest of this record names)",
+  "d3d9.dll": "821fc66e73b622af8993926437e4aec319f6fdd20ca2cff7ac6a858d41fcffa0",
+  "built_from": "HEAD -> claude/rt-foam 52488c948 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -313,6 +313,9 @@
    "patches/0252-Tint-whole-models-and-draw-Source-s-irises-as-the-ga.patch": "dceb518ec680d6c3b22a55c024e0df267477c70a44059571411cff09eda3d06e",
    "patches/0253-Take-a-frame-s-first-camera-for-the-sky-s-only-when-.patch": "e8af59e95a17fca0055997bf8a32691c1b05b133a9e0224f47e04190f315267c",
    "patches/0254-Use-the-classified-camera-to-resolve-a-sky-depth-cle.patch": "54603c239465de5ecfe4e2c97afd6049f3428fb1a7bfd906aafb976d76659b40",
+   "patches/0255-Keep-opacity-micromaps-when-a-reload-changes-no-opac.patch": "cacae1375b0956b02f1ae0c9ca4b3aeaba27d03efa16986db02d56ae5caf477a",
+   "patches/0256-Let-foam-be-born-move-and-die-on-the-game-s-water.patch": "e91f20085285af7e8e5f29369f8257ccf119ca1388221ff6798496d0439998f1",
+   "patches/0257-Let-pools-lie-still-beside-a-lake.patch": "ff4d2d6e3e1b277aa0728d963490d13fd1d6c991651eb808495331638b632e3a",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

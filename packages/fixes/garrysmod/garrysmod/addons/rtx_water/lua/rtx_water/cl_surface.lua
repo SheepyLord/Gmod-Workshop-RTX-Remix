@@ -93,7 +93,7 @@ S.inside = inside
 
 ---------------------------------------------------------------- discovery
 
-local function addPolygon(byZ, verts)
+local function addPolygon(byZ, verts, name)
 	local flat, zsum, zmin, zmax = {}, 0, huge, -huge
 	for _, v in ipairs(verts) do
 		flat[#flat + 1] = v.x
@@ -114,10 +114,11 @@ local function addPolygon(byZ, verts)
 	local kz = floor(z * 4 + 0.5)
 	local plane = byZ[kz]
 	if not plane then
-		plane = { z = z, polys = {}, tiles = {}, blocks = {} }
+		plane = { z = z, polys = {}, named = {}, tiles = {}, blocks = {} } -- named: the material of each face
 		byZ[kz] = plane
 	end
 	plane.polys[#plane.polys + 1] = ccw
+	plane.named[ccw] = name
 	return true
 end
 
@@ -195,7 +196,7 @@ function S.Discover()
 			local mat = surf:GetMaterial()
 			if mat and not mat:IsError() then
 				S.worldMaterials[mat:GetName()] = true
-				if addPolygon(byZ, surf:GetVertices()) then faces = faces + 1 end
+				if addPolygon(byZ, surf:GetVertices(), mat:GetName()) then faces = faces + 1 end
 			end
 		end
 	end
@@ -240,6 +241,13 @@ function S.Discover()
 	S.tileEstimate = tiles
 	S.tileCount, S.tooLarge = nil, nil
 	return { faces = faces, planes = #S.planes, tiles = tiles }
+end
+
+-- The face of a plane that holds a point, or nil. `except` is left out.
+function S.FaceAt(plane, x, y, except)
+	for _, poly in ipairs(plane.grid[tileKey(floor(x / S.GRID), floor(y / S.GRID))] or {}) do
+		if poly ~= except and inside(poly, x, y) then return poly end
+	end
 end
 
 -- Whether Lua can draw this surface itself (without the native core).

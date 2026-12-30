@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 01:56:07 -0700
+Subject: [PATCH 255/257] Keep opacity micromaps when a reload changes no
+ opacity
+
+A hot reload of a mod cleared every opacity micromap, whatever had changed, and
+the scene built them all again over the next frames. The materials that most
+often change while the game runs (the ones generated for the game's own
+textures) are opaque, keep the game's colour texture and say nothing about
+alpha, so the built micromaps stay right. The merge of a reloaded mod now
+notes whether a changed, new or removed material decides opacity: anything that
+is not an opaque material, one with a colour texture of its own, or one with a
+value about alpha that is not the default. Only then, or when meshes changed,
+are the micromaps cleared.
+---
+ src/dxvk/rtx_render/rtx_asset_replacer.h  | 31 +++++++++++++++++++++++
+ src/dxvk/rtx_render/rtx_scene_manager.cpp |  2 +-
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_asset_replacer.h b/src/dxvk/rtx_render/rtx_asset_replacer.h
+index fdc265d2a..fa4b43ced 100644
+--- a/src/dxvk/rtx_render/rtx_asset_replacer.h
++++ b/src/dxvk/rtx_render/rtx_asset_replacer.h
+@@ -221,6 +221,14 @@ namespace dxvk {
+     bool fullMeshRebuild  = false;
+     bool fullLightRebuild = false;
+     bool fullMatRebuild   = false;
++    // Set when a changed material decides, or decided, where its surfaces are see-through.
++    bool opacityChanged   = false;
++
++    // Whether built opacity micromaps may be wrong now. Materials that add relief, roughness or metal to the game's own
++    // picture leave them right, and tools that publish such materials while the game runs do it often.
++    bool mayChangeOpacity() const {
++      return !dirtyMeshHashes.empty() || fullMeshRebuild || opacityChanged;
++    }
+ 
+     bool empty() const {
+       return dirtyMeshHashes.empty() && dirtyLightHashes.empty() && dirtyMatHashes.empty()
+@@ -233,6 +241,7 @@ namespace dxvk {
+       dirtyMatHashes.insert(other.dirtyMatHashes.begin(), other.dirtyMatHashes.end());
+       fullMeshRebuild  = fullMeshRebuild  || other.fullMeshRebuild;
+       fullLightRebuild = fullLightRebuild || other.fullLightRebuild;
++      opacityChanged   = opacityChanged   || other.opacityChanged;
+       fullMatRebuild   = fullMatRebuild   || other.fullMatRebuild;
+     }
+   };
+@@ -399,6 +408,26 @@ namespace dxvk {
+       m_materials = std::move(copy);
+     }
+ 
++    // Whether a material decides where a surface is see-through. An opaque one that keeps the game's picture and the
++    // defaults of everything about alpha leaves that as it was.
++    static bool decidesOpacity(const MaterialData* pMaterial) {
++      if (pMaterial == nullptr) {
++        return false;
++      }
++      if (pMaterial->getType() != MaterialDataType::Opaque) {
++        return true;
++      }
++      static const OpaqueMaterialData defaults;
++      const OpaqueMaterialData& material = pMaterial->getOpaqueMaterialData();
++      return material.getAlbedoOpacityTexture().isValid() ||
++             material.getIgnoreAlphaChannel() != defaults.getIgnoreAlphaChannel() ||
++             material.getOpacityConstant() != defaults.getOpacityConstant() ||
++             material.getUseLegacyAlphaState() != defaults.getUseLegacyAlphaState() ||
++             material.getBlendEnabled() != defaults.getBlendEnabled() ||
++             material.getAlphaTestType() != defaults.getAlphaTestType() ||
++             material.getAlphaTestReferenceValue() != defaults.getAlphaTestReferenceValue();
++    }
++
+     // Merges src into this table. Dirty hashes absent from changes (deleted prims) are erased;
+     // present hashes overwrite the live entry. fullMatRebuild pre-populates changes.dirtyMatHashes.
+     void mergeFrom(AssetReplacements&& src, AssetChanges& changes) {
+@@ -467,6 +496,7 @@ namespace dxvk {
+           if (it == m_materials.end() || !it->second || !mat ||
+               it->second->getHash() != mat->getHash()) {
+             changes.dirtyMatHashes.insert(hash);
++            changes.opacityChanged |= decidesOpacity(mat.get()) || (it != m_materials.end() && decidesOpacity(it->second.get()));
+           }
+           if (it != m_materials.end()) {
+             doomed.push_back(std::move(it->second));
+@@ -510,6 +540,7 @@ namespace dxvk {
+           if (src.m_materials.find(hash) == src.m_materials.end()) {
+             auto it = m_materials.find(hash);
+             if (it != m_materials.end()) {
++              changes.opacityChanged |= decidesOpacity(it->second.get());
+               doomed.push_back(std::move(it->second));
+               m_materials.erase(it);
+             }
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 2ed94ddad..df934511c 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -958,7 +958,7 @@ namespace dxvk {
+       m_delayedClearKeepsOpacityMicromaps = false;
+     } else if (appliedRebuild) {
+       invalidateChangedReplacements(changes);
+-      if (!changes.empty() && m_opacityMicromapManager) {
++      if (changes.mayChangeOpacity() && m_opacityMicromapManager) {
+         // A material keeps its hash when only the content of its textures changes.
+         m_opacityMicromapManager->clear();
+       }

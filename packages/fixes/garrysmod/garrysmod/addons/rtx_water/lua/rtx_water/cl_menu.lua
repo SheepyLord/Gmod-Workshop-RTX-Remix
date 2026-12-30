@@ -19,22 +19,21 @@ local function combo(panel, label, convar, choices)
 	return box
 end
 
+-- How the water foams, in one choice: each sets these settings, and a player's own mix shows as such.
+W.FOAMS = {
+	{ name = NN("None"), rtx_water_foam = "0", rtx_water_wind = "0" },
+	{ name = NN("Subtle"), rtx_water_foam = "60", rtx_water_foam_time = "75", rtx_water_foam_shore = "60", rtx_water_foam_crests = "60", rtx_water_foam_wakes = "50", rtx_water_foam_thickness = "60", rtx_water_wind = "0" },
+	{ name = NN("Natural"), rtx_water_foam = "100", rtx_water_foam_time = "100", rtx_water_foam_shore = "100", rtx_water_foam_crests = "100", rtx_water_foam_wakes = "100", rtx_water_foam_thickness = "100", rtx_water_wind = "0" },
+	{ name = NN("Stormy sea"), rtx_water_foam = "130", rtx_water_foam_time = "140", rtx_water_foam_shore = "160", rtx_water_foam_crests = "150", rtx_water_foam_wakes = "140", rtx_water_foam_thickness = "125", rtx_water_wind = "100" },
+}
+
 -- How lively the water is, in one choice: each sets these settings, and a player's own mix shows as such.
 W.LIVELY = {
 	{ name = NN("Gentle"), rtx_water_interaction_strength = "0.6", rtx_water_splash_strength = "0.5", rtx_water_splash_drops = "120", rtx_water_interaction_reach = "0.8" },
 	{ name = NN("Natural"), rtx_water_interaction_strength = "1", rtx_water_splash_strength = "1", rtx_water_splash_drops = "200", rtx_water_interaction_reach = "1" },
 	{ name = NN("Wild"), rtx_water_interaction_strength = "1.6", rtx_water_splash_strength = "2", rtx_water_splash_drops = "400", rtx_water_interaction_reach = "1.4" },
 }
-function W.Lively()
-	for i, choice in ipairs(W.LIVELY) do
-		local same = true
-		for name, value in pairs(choice) do
-			local c = name ~= "name" and GetConVar(name)
-			if c and math.abs(c:GetFloat() - tonumber(value)) > 0.005 then same = false end
-		end
-		if same then return i end
-	end
-end
+function W.Lively() return W.Chosen(W.LIVELY) end
 
 -- A row that can do something, or is grey. (The game's check box with a label disables neither its box nor its words, and none
 -- of its controls looks different.)
@@ -86,6 +85,32 @@ local function build(panel)
 	local native = function() return W.Native.ok == true end
 	-- the renderer's part: an older one has none of it (not known yet: before the first water)
 	local lit = function() return effects() and (W.state == nil or W.knowsLight == true) end
+	-- which water of the map is what (cl_kinds.lua), and the player's word for the one they look at
+	-- (in a table, not in locals of their own: LuaJIT may store into a local that is gone, see test_lua_open_locals)
+	local K, look = W.Kinds, {}
+	when(panel:CheckBox(NL("Pools stay calm"), "rtx_water_pools_calm"), function() return K.told ~= false end)
+	panel:ControlHelp(NL("Pools, fountains and tanks stay flat and keep no foam, whatever waves you choose. No wind blows under a roof."))
+	local found = panel:Help("")
+	local kind = when(panel:ComboBox(NL("The water you look at")), function() return look.body ~= nil and K.told ~= false end)
+	kind:AddChoice(NL("Automatic"), "")
+	for _, id in ipairs(K.ORDER) do kind:AddChoice(NL(K.LABELS[id]), id) end
+	kind.OnSelect = function(_, _, _, id) if look.body then K.Choose(look.body, id) end end
+	local MANY = { pool = NL("Pools"), lake = NL("Lakes"), river = NL("Rivers"), sea = NL("Seas") }
+	local function showKinds()
+		if not IsValid(found) then return end
+		local n, parts = K.Count(), {}
+		for _, id in ipairs(K.ORDER) do if n[id] then parts[#parts + 1] = MANY[id] .. ": " .. n[id] end end
+		found:SetText(#parts > 0 and NL("On this map:") .. " " .. table.concat(parts, ", ") or "")
+		if kind:IsMenuOpen() then return end
+		local body = K.seen
+		look.body = body
+		K.Ask()
+		local text = not body and NL("Look at some water") or (body.chosen and NL(K.LABELS[body.chosen]) or NL("Automatic") .. ": " .. NL(K.LABELS[K.Of(body)]))
+		if text ~= look.shown then
+			look.shown = text
+			kind:SetValue(text)
+		end
+	end
 	-- An effect of cl_options.lua: a check box, and under it how strong. The box is off at 0, and brings back what was there.
 	-- (strength: when the slider can do something, if not always when the box can.)
 	local boxes = {}
@@ -119,6 +144,13 @@ local function build(panel)
 		shown = i
 		lively:SetValue(i > 0 and NL(W.LIVELY[i].name) or NL("As set below"))
 	end
+	local foamShown
+	local function showFoam(box)
+		local i = W.Chosen(W.FOAMS) or 0
+		if i == foamShown or box:IsMenuOpen() then return end
+		foamShown = i
+		box:SetValue(i > 0 and NL(W.FOAMS[i].name) or NL("As set below"))
+	end
 	when(bodies:CheckBox(NL("Splashes: drops, sheets and jets thrown up by bodies and bullets"), "rtx_water_splashes"), function() return touched() and effects() end)
 	when(bodies:NumSlider(NL("Splash strength"), "rtx_water_splash_strength", 0, 3, 2), splashes)
 	when(bodies:NumSlider(NL("Splash randomness (0 = the same every time)"), "rtx_water_splash_randomness", 0, 1, 2), splashes)
@@ -146,11 +178,32 @@ local function build(panel)
 	effect(wet, "shore", NL("Wet edge where the water meets the ground"), lit)
 
 	local white = group(panel, NL("Foam, mist and bubbles"), true)
+	local foams = when(white:ComboBox(NL("How the water foams")), lit)
+	for i, choice in ipairs(W.FOAMS) do foams:AddChoice(NL(choice.name), i) end
+	foams.OnSelect = function(_, _, _, i)
+		for name, value in pairs(W.FOAMS[i]) do
+			if name ~= "name" then RunConsoleCommand(name, value) end
+		end
+	end
+	white:ControlHelp(NL("Water at rest has no foam. It comes where waves break and reach a shore, behind what moves in the water, and in splashes. Stormy sea raises waves of the wind as well."))
 	effect(white, "foam", NL("Foam on the water"), lit, function() return lit() and W.Knows("foam", "rtx.gmod.water.foamStrength") ~= false end)
 	effect(white, "mist", NL("Mist over splashes"), splashes)
 	effect(white, "drips", NL("Water runs off in strings and drops"), splashes)
 	effect(white, "bubbles", NL("Bubbles under water"), function() return touched() and effects() and W.White ~= nil and W.White.air == true end)
 	effect(white, "rings", NL("Small rings from drops and rain"), lit)
+
+	local detail = group(panel, NL("Foam in detail"), false)
+	local foaming = function() return lit() and W.Share("foam") > 0 and W.Knows("foamShore", "rtx.gmod.water.foamShore") ~= false end
+	when(detail:NumSlider(NL("How long foam lasts (%)"), "rtx_water_foam_time", 25, 400, 0), foaming)
+	when(detail:NumSlider(NL("Foam at shores and around things (%)"), "rtx_water_foam_shore", 0, 200, 0), foaming)
+	when(detail:NumSlider(NL("Foam on breaking waves (%)"), "rtx_water_foam_crests", 0, 200, 0), foaming)
+	when(detail:NumSlider(NL("Foam behind swimmers, boats and things (%)"), "rtx_water_foam_wakes", 0, 200, 0), foaming)
+	when(detail:NumSlider(NL("Size of the holes in foam (%)"), "rtx_water_foam_size", 25, 400, 0), foaming)
+	when(detail:NumSlider(NL("Density, from thin lace to thick white (%)"), "rtx_water_foam_thickness", 0, 200, 0), foaming)
+	when(detail:NumSlider(NL("Rough water with whitecaps (%, 0 = calm)"), "rtx_water_wind", 0, 100, 0), function() return W.state == nil or W.knowsLight == true end)
+	when(combo(detail, NL("Foam quality"), "rtx_water_foam_quality", {
+		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" },
+	}), foaming)
 
 	local sun = group(panel, NL("Sunlight in the water"), true)
 	effect(sun, "caustics", NL("Net of light on the ground under water"), lit)
@@ -175,16 +228,16 @@ local function build(panel)
 	when(look:NumSlider(NL("Clarity (units for that colour)"), "rtx_water_clarity", 5, 2000, 0), custom)
 	when(look:NumSlider(NL("Refraction index"), "rtx_water_ior", 1, 2, 3), custom)
 
-	local detail = group(panel, NL("Simulation quality"), false)
-	when(combo(detail, NL("Simulation quality"), "rtx_water_interaction_quality", {
+	local quality = group(panel, NL("Simulation quality"), false)
+	when(combo(quality, NL("Simulation quality"), "rtx_water_interaction_quality", {
 		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" }, { NL("Ultra"), "4" },
 	}), touched)
-	detail:ControlHelp(NL("Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."))
-	when(detail:NumSlider(NL("Wave mesh updates per second (0 = every frame)"), "rtx_water_interaction_rate", 0, 120, 0), function()
+	quality:ControlHelp(NL("Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."))
+	when(quality:NumSlider(NL("Wave mesh updates per second (0 = every frame)"), "rtx_water_interaction_rate", 0, 120, 0), function()
 		return touched() and not (native() and GetConVar("rtx_water_interaction_quality"):GetInt() >= 4)
 	end)
-	detail:CheckBox(NL("Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"), "rtx_water_mesh")
-	detail:CheckBox(NL("Use the native core when installed (fastest)"), "rtx_water_native")
+	quality:CheckBox(NL("Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"), "rtx_water_mesh")
+	quality:CheckBox(NL("Use the native core when installed (fastest)"), "rtx_water_native")
 
 	local status = panel:Help("")
 	-- what the self-check found (cl_core.lua, W.Problems; GitHub issue 46)
@@ -197,6 +250,8 @@ local function build(panel)
 	local function refresh()
 		if not IsValid(status) then return end
 		showLively()
+		showFoam(foams)
+		showKinds()
 		for _, b in ipairs(boxes) do
 			local v = b.convar:GetFloat()
 			if v > 0 then b.box.RTXWaterLast = v end

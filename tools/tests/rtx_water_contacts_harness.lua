@@ -1183,6 +1183,7 @@ S.menu = function()
     end
     vgui = {Create = form} CreateClientConVar("rtx_water_walk", "0")
     local tick timer.Create = function(name, _, _, f) if name == "RTXWater_MenuStatus" then tick = f end end
+    W.SetOption = W.SetOption or function() return true end dofile(dir .. "/cl_kinds.lua")
     dofile(dir .. "/cl_menu.lua")
     hook.Run("PopulateToolMenu") build(form())
     local lively for _, r in ipairs(rows) do if r.label == "How lively the water is" then lively = r end end

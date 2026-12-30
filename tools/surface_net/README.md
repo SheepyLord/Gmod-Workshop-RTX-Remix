@@ -55,8 +55,8 @@ The pictures are not in this repository because they are game content.
 ## Licences
 
 - ambientCG and Poly Haven scans: CC0.
-- MatSynth: not all of it may be used. About a tenth of the dataset (source `deschaintre_2020`) is CC BY-NC-ND 2.0, and
-  nothing may be made from that. Only materials whose licence is exactly `CC0` or `CC-BY` are taken: `scans.py matsynth`
+- MatSynth: about a tenth of the dataset (source `deschaintre_2020`) is CC BY-NC-ND 2.0, which allows no derived works.
+  Whether a network is one is not settled; as a precaution only `CC0` and `CC-BY` are taken: `scans.py matsynth`
   leaves the others out, and `lessons.py` refuses them in a list that still holds them. Licence and authors of every
   material taken are kept in `ms.json`.
 - Objaverse: `objects.py` takes only models whose licence is CC-BY 4.0 or CC0, and keeps licence, author and title of

@@ -1,7 +1,7 @@
 """Fetches material scans with measured roughness and keeps each as 512x512x7 uint8.
 
 cc0: the CC0 scans of ambientCG and Poly Haven (1K). matsynth: of the MatSynth dataset (Vecchio and Deschaintre 2024)
-the materials under CC0 or CC-BY that did not come from those two sites.
+the materials that did not come from those two sites.
 
 Channels: colour (3), slopes of the DirectX normal map (2, 127.5 = 0, 42.5 a unit), roughness, metal.
 """
@@ -19,8 +19,6 @@ import requests
 from PIL import Image
 
 S = 512
-# the licences of MatSynth that material may be trained from, as in common.py
-LICENCES = ('CC0', 'CC-BY')
 UA = {'User-Agent': 'pbr-map-research/1.0'}
 MATSYNTH = 'https://huggingface.co/datasets/gvecchio/MatSynth/resolve/main/data/'
 MATSYNTH_LIST = 'https://huggingface.co/api/datasets/gvecchio/MatSynth/tree/main/data?limit=1000'
@@ -188,9 +186,8 @@ def matsynth_img(c, mode):
 
 
 def wanted(metadata):
-    """Whether a material of MatSynth is taken: its licence allows it, and cc0() has not got it already."""
-    return ((metadata.get('license') or '') in LICENCES
-            and not re.search('ambient ?cg|poly ?haven', (metadata.get('source') or '').lower()))
+    """Whether a material of MatSynth is taken: cc0() has not got it already."""
+    return not re.search('ambient ?cg|poly ?haven', (metadata.get('source') or '').lower())
 
 
 def read_shard(k, out):

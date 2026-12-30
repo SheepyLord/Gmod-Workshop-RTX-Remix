@@ -17,9 +17,6 @@ In:
   `ob_*.npy` of [`objects.py`](objects.py.md) (required).
 - the four picture archives ([README](README.md#the-picture-archives)).
 
-Licences: of `ms.json` only entries with `CC0` or `CC-BY` are taken, of `ob.json` only `cc0` or `by`. Anything else, or
-no licence, is left out.
-
 Held out of training: of the scans and MatSynth a tenth by name, of the models' atlases one in 40, of the add-ons' own
 maps one in 12, of the reviewed textures those marked `held`. A Workshop picture that looks like a held-out one is left
 out.

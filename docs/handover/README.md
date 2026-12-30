@@ -16,8 +16,8 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 
 - **2026-12-30 UTC · Claude · [A second surface network](../decisions/0674-a-second-network-that-knows-weapons-and-props.md)** on
   `claude/surface-network-2` after `claude/topbr-materials`. One data file, `rtx_surface_net.dat`, brings the network and its own
-  twenty-one numbers; no module changes. `tools/surface_net/` has every step from the scans to the finished file, `CREDITS.tsv` the
-  works it learned from. Measured on materials no network saw; numbers in the record. **Next:** an 8 GB card, and what players say
+  twenty-one numbers; no module changes. `tools/surface_net/` has every step from the scans to the finished file.
+  Measured on materials no network saw; numbers in the record. **Next:** an 8 GB card, and what players say
   about metal on their weapon packs (`metalFrom` and `metalBright` can be changed with `weighing.py` alone).
 
 - **2026-12-30 UTC · Claude · [Foam on the water](../decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md)**

@@ -13,10 +13,9 @@ sites' public APIs. Out: `<scans>/<name>.npy` and the list of scans kept (name, 
 `--jobs` is the number of downloads at once: eight a processor, at least 40. An asset without the maps or one that
 fails is left out; the first failures are printed.
 
-`matsynth`: the `train` and `test` files of MatSynth (`gvecchio/MatSynth` on Hugging Face). Only a material whose
-licence is exactly `CC0` or `CC-BY` is taken: part of the dataset is CC BY-NC-ND, from which nothing may be made. A
-material whose source names ambientCG or Poly Haven is left out too, because `cc0` has it. Both are decided from the
-metadata, before the pictures are read; a row group that also holds a material to take is downloaded as a whole, and the
+`matsynth`: the `train` and `test` files of MatSynth (`gvecchio/MatSynth` on Hugging Face). A material
+whose source names ambientCG or Poly Haven is left out, because `cc0` has it. That is decided from the metadata, before
+the pictures are read; a row group that also holds a material to take is downloaded as a whole, and the
 others in it are not opened. Out: `<out>/ms_*.npy` and `<out>/ms.json`, with licence, authors, source and link of every
 one. A file that cannot be read is tried eight times. Needs pyarrow and fsspec.
 

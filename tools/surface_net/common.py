@@ -73,10 +73,6 @@ RULE = {
     'Skin': 'skin', 'Hair': 'skin',
 }
 
-# the licences of MatSynth and of Objaverse that material may be trained from, spelt as each dataset spells them
-MATSYNTH_LICENCES = ('CC0', 'CC-BY')
-OBJAVERSE_LICENCES = ('cc0', 'by')
-
 # which of each network layer's two statistics is used. 0: materials with measured maps, 1: game textures.
 # The exported network uses the game's (AdaBN).
 DOM = [0]

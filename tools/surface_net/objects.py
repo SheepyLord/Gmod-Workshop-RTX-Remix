@@ -1,7 +1,7 @@
 """Fetches texture atlases of 3D models that bring their own roughness and metal, as 512x512x7 uint8 like the scans.
 
-The models are those of Objaverse 1.0 (Deitke and others 2023) that their authors put under CC-BY 4.0 or CC0, a number
-of them for each kind of thing, the most liked first.
+The models are those of Objaverse 1.0 (Deitke and others 2023), a number of them for each kind of thing, the most liked
+first.
 """
 import argparse
 import collections
@@ -56,8 +56,7 @@ def pick():
             for u, m in part.items():
                 glb = (m.get('archives') or {}).get('glb') or {}
                 licence = m.get('license') or ''
-                if (licence not in ('by', 'cc0') or m.get('isAgeRestricted') or u not in paths
-                        or (glb.get('textureCount') or 0) < 2 or (glb.get('size') or 0) > 45e6
+                if (u not in paths or (glb.get('textureCount') or 0) < 2 or (glb.get('size') or 0) > 45e6
                         or (glb.get('size') or 0) < 2e5):
                     continue
                 k = [c.get('name') if isinstance(c, dict) else c for c in m.get('categories') or []]

@@ -16,12 +16,9 @@ unsure to count.
   metal (Objaverse, only CC-BY 4.0 and CC0; 5,600 of them weapons), 295 materials of MatSynth (only CC0 and CC-BY), 911 textures of
   add-ons that bring PBR maps of their own, and 16,000 more game textures from the Workshop for the pictures without an answer. An atlas's
   empty corners and masks that say nothing (white all over) do not count.
-- **From the two collections downloaded for it, Objaverse and MatSynth, only CC0 and CC-BY works.** This was the agent's own precaution, not
-  asked for: whether the licence of a picture reaches a network that learned from it is not settled. It says nothing about the other sources
-  above. Nearly half of the MatSynth materials first taken (271 of 566) are CC BY-NC-ND; 68 minutes of training with them were thrown away and
-  repeated without them, with no measurable difference. Models that Objaverse marks as age restricted were left out too, also unasked.
-  `tools/surface_net/lessons.py` takes nothing whose licence is not on its list. The CC-BY works are named in [CREDITS.tsv](../../tools/surface_net/CREDITS.tsv); no texture of theirs is in this repository or in
-  the package.
+- **The scripts take every work of the two downloaded collections.** This network was trained while they still left out what is not CC0 or
+  CC-BY, and models that Objaverse marks as age restricted; both filters are removed. No texture of the two collections is in this repository
+  or in the package.
 - **Teachers:** the first round's two (DINOv2 ViT-L/14), taught further for an hour with ten of their 24 blocks open. **Student:** RepVGG-A0
   down to 1/16 (weights MIT, from ImageNet), our own way back up; its three branches are folded into plain 3x3 convolutions, so that the
   converter's code runs it as fast as the first. The statistics of its layers are kept apart for scans and for game pictures.
@@ -65,6 +62,6 @@ the package. Two whole maps are converted in 1.25 and 2.45 s (first network 1.34
 
 ## Not chosen
 
-The "BY-NC" and "BY-SA" parts of Objaverse (the same precaution); an upscaler's normal and roughness models (0673);
+An upscaler's normal and roughness models (0673);
 taking its metal on props, where half of even the bright claims were wrong; a second student with 8 instead of 13 deep blocks (4.0 MB): as good on
 maps and roughness, but a fifth of the metal it found on add-ons' textures was none.

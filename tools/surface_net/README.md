@@ -52,16 +52,12 @@ Zip files, each with `index.json` and pictures. The index maps a number to:
 
 The pictures are not in this repository because they are game content.
 
-## Licences
+## Sources
 
 - ambientCG and Poly Haven scans: CC0.
-- MatSynth: about a tenth of the dataset (source `deschaintre_2020`) is CC BY-NC-ND 2.0, which allows no derived works.
-  Whether a network is one is not settled; as a precaution only `CC0` and `CC-BY` are taken: `scans.py matsynth`
-  leaves the others out, and `lessons.py` refuses them in a list that still holds them. Licence and authors of every
-  material taken are kept in `ms.json`.
-- Objaverse: `objects.py` takes only models whose licence is CC-BY 4.0 or CC0, and keeps licence, author and title of
-  every one in `ob.json`. `lessons.py` refuses any entry whose licence is not `cc0` or `by`.
+- MatSynth: CC0, CC-BY, and about a tenth CC BY-NC-ND 2.0 (source `deschaintre_2020`).
+- Objaverse 1.0: each model under the licence its author chose.
 - DINOv2: Apache-2.0.
 - RepVGG-A0 weights (timm): MIT.
 
-CC-BY asks for credit: [`credits.py`](credits.py.md) writes [`CREDITS.tsv`](CREDITS.tsv) from `ms.json` and `ob.json`.
+`ms.json` and `ob.json` keep licence, authors and source of every work taken.

@@ -17,7 +17,7 @@ import torch
 from PIL import Image
 
 import common
-from common import FAM, GAME, ID, K, MATSYNTH_LICENCES, OBJAVERSE_LICENCES, RULE, fam_scan
+from common import FAM, GAME, ID, K, RULE, fam_scan
 
 # MatSynth's category -> family
 MS = {'ceramic': 'tile', 'concrete': 'concrete', 'fabric': 'fabric', 'ground': 'ground', 'leather': 'leather',
@@ -133,9 +133,6 @@ def materials(paths):
         with open(paths.pbr + '/ms.json') as fh:
             matsynth = json.load(fh)
     for m in matsynth:
-        # an older list may hold materials that nothing may be made from
-        if (m.get('licence') or '') not in MATSYNTH_LICENCES:
-            continue
         c = m['cat'].split('|')[0].lower()
         f = MS.get(c)
         g = fam_scan(re.sub('^ms_', '', m['name']), '')
@@ -147,7 +144,6 @@ def materials(paths):
 
     with open(paths.pbr + '/ob.json') as fh:
         objects = json.load(fh)
-    objects = [m for m in objects if (m.get('licence') or '') in OBJAVERSE_LICENCES]
     cache = paths.pbr + '/obstat.json'
     C = {}
     if os.path.exists(cache):

@@ -26,6 +26,9 @@ textures and nearly right for 8 %, say nothing for 28 % and are wrong for 10 %.
 - **It may not switch metal on by itself** on sheets of many substances: guns, machines, vehicles. Compared with the masks that some weapon add-ons
   bring, only a third of what the first network took for metal was, mostly dark plastic was not. There the author's mask decides, and the picture can only take away. A later network whose numbers allow it may find metal
   by itself, on weapons and gear alone and only where the colour is bright: a metal's colour is its reflectance, so nothing dark is bare metal.
+- **It moves the level of the roughness, not its grain.** It sees spots of a texture, not its fine pattern: where it is sure, the roughness
+  around a texel goes some of the way to what it saw, and the pattern that the recipe reads from the colour stays on top. On 733 materials with
+  their own maps that is as right as taking its values as they are (the same error to three digits), and keeps twice the fine pattern.
 - **Its numbers go with it.** How names and picture are weighed, from where on its roughness and metal count: twenty-one numbers that belong to
   one network. The converter has the first one's; a later network brings its own at the end of its weights' file, so that a better one
   needs no new module.

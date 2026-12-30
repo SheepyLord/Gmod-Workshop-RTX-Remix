@@ -442,10 +442,10 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..53f5255a8142ece1d6c1d9e8e6ee8e08076cda76
+index 0000000000000000000000000000000000000000..bab1993f218ee4800e19b1af0683ca8d190eca47
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
-@@ -0,0 +1,849 @@
+@@ -0,0 +1,853 @@
 +// GPL-2.0. See surface_converter.h.
 +
 +#include "surface_converter.h"
@@ -787,13 +787,17 @@ index 0000000000000000000000000000000000000000..53f5255a8142ece1d6c1d9e8e6ee8e08
 +        }
 +        // Later conversions (a changed setting, a new model) keep to the disk limit too, once they have settled.
 +        full = !ready && !m_active && m_tasks.empty() && m_written && m_diskBytes > m_settings.diskLimit;
++        if (ready || full) ++m_active; // Not done before the folder is tidy.
 +    }
 +    m_wake.notify_one();
 +    if (ready) {
 +        Say(line);
 +        if (m_hooks.changed) m_hooks.changed();
 +    }
-+    if (ready || full) Prune(Current().diskLimit);
++    if (!ready && !full) return;
++    try { Prune(Current().diskLimit); } catch (const std::exception& e) { Say(std::string("could not look through the folder: ") + e.what()); }
++    { std::lock_guard<std::mutex> lock(m_mutex); --m_active; }
++    m_wake.notify_one();
 +}
 +
 +void Converter::Work() {
@@ -1910,10 +1914,10 @@ index 0000000000000000000000000000000000000000..ca1da6306a6e1bef0d56680db3251af9
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc7a622cb0
+index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a248064a737b0
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,371 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -2201,6 +2205,8 @@ index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc
 +        }
 +    }
 +
++    height = Plane(); // Not needed any more, and large.
++
 +    // Roughness and metal.
 +    const Range tone(light, .18f), wide(coarse[3], .25f);
 +    const bool looked = seen.rough.v.size() == n, metalSeen = seen.metal.v.size() == n;
@@ -2234,16 +2240,24 @@ index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc
 +            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
 +        if (maskSays) rough = rough * (1 - recipe.mask * .45f * mask) + recipe.mask * .10f * (1 - mask);
-+        if (looked) { // Where the network is sure, some of the way to what it saw; never shinier than this kind of surface gets.
-+            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow);
-+            rough += (saw - rough) * seen.sure.v[i] * (saw < rough ? seen.down : seen.up);
++        metal *= sure * options.metal;
++        out.rough.v[i] = rough;
++        out.metal.v[i] = metal;
++        metalSum += metal; metalLow = (std::min)(metalLow, metal); metalHigh = (std::max)(metalHigh, metal);
++    }
++    middle = Plane(); busy = Plane();
++    // Where the network is sure, the roughness goes some of the way to what it saw. It sees spots, not grain: it moves the level around a texel, and
++    // the fine pattern of the texture stays on top. Never shinier than this kind of surface gets.
++    const Plane around = !looked ? Plane() : w >= 16 && h >= 16 ? Enlarge(Blur(Half(Half(out.rough)), 1.4f, repeats), w, h, repeats) : out.rough;
++    for (std::size_t i = 0; i < n; ++i) {
++        float rough = out.rough.v[i];
++        if (looked) {
++            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow), low = (std::min)(rough, recipe.roughLow);
++            rough = (std::max)(rough + (saw - around.v[i]) * seen.sure.v[i] * (saw < around.v[i] ? seen.down : seen.up), low);
 +        }
 +        rough = NeutralRoughness + (rough - NeutralRoughness) * sure;
 +        rough = options.shine >= 0 ? rough * (1 - .45f * options.shine) : rough + (.92f - rough) * -options.shine * .85f;
-+        metal *= sure * options.metal;
 +        out.rough.v[i] = (std::min)((std::max)(rough, .03f), 1.f);
-+        out.metal.v[i] = metal;
-+        metalSum += metal; metalLow = (std::min)(metalLow, metal); metalHigh = (std::max)(metalHigh, metal);
 +    }
 +    out.metalMean = float(metalSum / n);
 +    double spread = 0;
@@ -4239,10 +4253,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee5a49e3ae
+index 0000000000000000000000000000000000000000..e9441c923d7e445570cc781bd7f66f6b9db8df43
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,419 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -4392,6 +4406,11 @@ index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee
 +        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); least = (std::max)(least, none.metal.v[i]); }
 +        CHECK((Class(c) == Class::Gear ? most > .5f : most == 0) && least == 0); // on gear alone, and never where it is dark.
 +    }
++    Seen level; // One that sees the same roughness everywhere moves the level of it, and the texture's own pattern stays.
++    level.rough = Plane(64, 64, .8f); level.sure = Plane(64, 64, 1); level.up = level.down = 1;
++    const auto look = [](const Maps& m) { double mean = 0, square = 0; for (float r : m.rough.v) { mean += r; square += double(r) * r; } mean /= m.rough.v.size(); return std::make_pair(mean, std::sqrt(square / m.rough.v.size() - mean * mean)); };
++    const auto own = look(plain), moved = look(Make(p, Class::Concrete, 1, {}, level, {}, true));
++    CHECK(std::fabs(own.first - .8) > .02 && std::fabs(moved.first - .8) < .015 && own.second > .02 && moved.second > own.second * .7);
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
 +}
@@ -4466,12 +4485,14 @@ index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee
 +    std::atomic<int> changed{0};
 +    std::mutex mutex;
 +    std::atomic<uint64_t> authored{0};
++    std::function<void(const std::string&)> heard;
 +    void Text(const std::string& p, const std::string& t) { files[p].assign(t.begin(), t.end()); }
 +    Converter::Hooks Hooks() {
 +        Converter::Hooks h;
 +        h.read = [this](const std::string& p, std::vector<uint8_t>& b) { const auto f = files.find(p); if (f == files.end()) return false; b = f->second; return true; };
 +        h.other = [this](const std::string& m) { std::lock_guard<std::mutex> l(mutex); others.push_back(m); };
 +        h.changed = [this] { ++changed; };
++        h.log = [this](const std::string& line) { if (heard) heard(line); };
 +        h.authored = [this](uint64_t x) { return x == authored; };
 +        h.mapList = [](const std::string& m, std::vector<std::string>& a, std::vector<std::pair<std::string, uint32_t>>& b) { a = {"maps/m/tile/floor01_1_2_3", "tile/floor01", "wall/thing", "glass/window", "gone"}; b = {{"models/props_c17/box.mdl", Props}, {"models/humans/guard.mdl", Props}, {"models/x/guard.mdl", Characters}}; return m == "m"; };
 +        return h;
@@ -4504,7 +4525,11 @@ index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee
 +    g.files["models/x/guard.mdl"] = MakeMdl("models/x/", "guard");
 +    Vtf wall; wall.Parse(g.files["materials/wall/thing.vtf"]); g.authored = wall.Hashes()[0];
 +    Settings s; s.kinds = EveryKind; s.side = 256;
++    std::atomic<Converter*> working{nullptr};
++    std::atomic<int> tidied{0}, idle{0}; // While old files go it is still at work, and says so.
++    g.heard = [&](const std::string& line) { if (line.rfind("removed ", 0) == 0 && working) { ++tidied; idle += !working.load()->Busy(); } };
 +    Converter c(folder.u8string(), g.Hooks());
++    working = &c;
 +    c.Set(s); c.StartMap("m"); Wait(c);
 +    // People of the map's list are people, by their path and by their class: without a bump map of their author's nothing is claimed of them.
 +    CHECK(c.Look("models/humans/guard").state == "left" && c.Look("models/humans/guard").kinds == Characters);
@@ -4526,6 +4551,7 @@ index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee
 +    CHECK(Own(folder) == before + 1 && fs::exists(folder / theirs)); // Those in use, and theirs.
 +    s.options.relief = .5f; c.Set(s); Wait(c); // Over the limit again: it is looked at without a word from the player.
 +    CHECK(Own(folder) == before + 1 && fs::exists(folder / theirs) && c.Snapshot().size() == 2);
++    CHECK(tidied == 2 && idle == 0);
 +    // The player lowers the game's Texture detail: the same maps, for the names the textures have now as well.
 +    const auto named = c.Snapshot();
 +    s.less = 1; c.Set(s); Wait(c);

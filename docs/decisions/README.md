@@ -6,10 +6,6 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
-| [0723](0723-a-packages-bytes-are-worked-on-once.md) | A package's bytes are worked on once: large inputs compressed in blocks side by side, stored content taken over, a finished package never built again from the same inputs | Proposed 2026-12-30 |
-| [0722](0722-changed-files-are-tried-over-the-deployed-package.md) | Changed files are tried over the deployed package of a test copy, with the hold a rollback leaves; no package build, no change to the loader | Proposed 2026-12-30 |
-| [0721](0721-a-new-renderer-tree-takes-over-shaders-that-would-come-out-the-same.md) | A new renderer tree takes over another tree's compiled shaders when every input is the same, never for a stored DLL | Proposed 2026-12-30 |
-| [0720](0720-one-command-runs-what-a-branch-can-break.md) | One command runs what a branch can break; a pass is remembered by content for all worktrees; a person at the computer comes first | Proposed 2026-12-30 |
 | [0671](0671-mmd-flashlight-soft-by-default.md) | Start the MMD flashlight with Cast RTX shadows off | Requested 2026-12-30 |
 | [0670](0670-rtx-flashlight-shadows.md) | Focus camera lights so their shadows clear the subject | Proposed 2026-12-30 |
 | [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |

@@ -14,9 +14,6 @@ user confirmed this on 2026-10-28 (R1-025), which is why it lives in `tools/` an
 | `extract --file FILE.gma --out DIR` | Extracts with path-traversal, duplicate and CRC checks |
 | `list` / `verify --file FILE.gma` | Lists entries / checks every CRC |
 
-`create` prints what it packed and, last, `  sha256 <64 hex digits>`: the finished archive's hash, counted while it was written.
-[`package_workshop.py`](../package_workshop.py.md) reads that line instead of hashing 3.8 GB again, so its form has to stay.
-
 It also reads the LZMA-wrapped form that `gmpublish.exe` uploads produce. It decodes that form into a
 spool that stays in memory up to 8 MiB and then spills to a temporary file (`TEMP`, which
 `tools\test.ps1` and `tools\build.ps1` point into `out\tmp`).

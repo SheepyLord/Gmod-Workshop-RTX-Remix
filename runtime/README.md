@@ -1883,10 +1883,6 @@ building the RTX package needs neither the fork nor its SDKs. Only a change to t
    `git -C <worktree> format-patch -1 --binary --no-signature --zero-commit --start-number <N> -o <absolute path of this repo>\runtime\patches HEAD`
    Never export the whole series again. Its numbers have gaps (0036-0039, 0146), and other branches, the docs and the
    gate's tests name patches by number.
-   While you work, a new tree need not compile 744 shaders: `build_runtime.ps1 ... -NoImport -ShadersFrom <another built
-   tree>`, or [`seed_shaders.py`](seed_shaders.py.md) before a build with Ninja, takes over those that would come out the
-   same. Never copy a tree's shaders by hand: their lists of inputs would still name the other tree's files, and an edited
-   include would not be compiled.
 3. `runtime\build_runtime.ps1 -Fork <clone>`: it checks that the worktree is exactly what `base.json`
    and these patches describe, builds, imports `d3d9.dll` and writes `packaged` in `base.json`. Then
    build the package (`tools\build_package.py`), test it in the PoC, and commit on a branch. Until the

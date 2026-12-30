@@ -14,9 +14,7 @@ unpacked tree under out/inputs/<part>/, which `unpack` builds from the index. Se
 from __future__ import annotations
 
 import argparse
-import collections
 import concurrent.futures
-import ctypes
 import datetime as _dt
 import hashlib
 import json
@@ -25,34 +23,26 @@ import os
 import re
 import shutil
 import stat
-import struct
 import subprocess
 import sys
 import urllib.parse
-import zlib
 from pathlib import Path
 
 # python -I (GitHub's package workflow, ci/build_hotloader.ps1) leaves this folder out of the search path.
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent / 'lib')]
-import courtesy  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import recipe_inputs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGES = REPO / 'packages'
 INPUTS = REPO / 'out' / 'inputs'
 INDEX = 'files.json'
-HASHES = '.hashes.json'          # beside the unpacked parts: what hash_unpacked found
 # Files of a part folder that are about the part, not in it: the index, notes, and the part's licences
 # (a top-level licenses/ folder holds those of the code it bundles).
 PART_DOCS = {INDEX, 'README.md', 'LICENSE', 'LICENSE.txt', 'COPYING'}
 PART_DOC_DIRS = {'licenses'}
 PLAIN_LIMIT = 1 << 20
 CHUNK = 1 << 20
-SEEDED = 'seeded_shaders.json'   # runtime/seed_shaders.py's mark in a build folder
 XZ_PRESET = 6
-# A larger file is compressed in blocks of this size side by side: xz's preset 6 takes ten minutes for the renderer's
-# 723 MB on one processor (ADR 0723). Measured on 192 MB of it: 0.6 % larger with blocks of 24 MiB, 0.1 % with 64.
-XZ_BLOCK = 32 << 20
 LFS_POINTER = b'version https://git-lfs.github.com/spec/v1'
 # Native code: with a build overlay, each such file must come from the build (R16, ADR 0106).
 NATIVE = ('.dll', '.exe', '.so', '.sys')
@@ -175,53 +165,8 @@ def hash_all(paths: list[Path], workers: int | None = None) -> list[str]:
     """The SHA-256 of each file, in order, a few at a time (hashlib lets the threads run together)."""
     if not paths:
         return []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers or workers_now()) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 2)) as pool:
         return list(pool.map(sha256_file, paths))
-
-
-def change_time(path) -> int:
-    """When NTFS last saw anything about a file change, its bytes included: unlike the time of the last write no copy tool
-    sets it. 0 where the file system has none."""
-    if os.name != 'nt':
-        return os.stat(path).st_ctime_ns
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateFileW.restype = ctypes.c_void_p
-    kernel32.GetFileInformationByHandleEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
-    handle = kernel32.CreateFileW(str(path), 0x80, 7, None, 3, 0x02000000, None)   # FILE_READ_ATTRIBUTES
-    if handle in (None, ctypes.c_void_p(-1).value):
-        return 0
-    basic = (ctypes.c_int64 * 5)()                                                # FILE_BASIC_INFO: the fourth is ChangeTime
-    known = kernel32.GetFileInformationByHandleEx(handle, 0, basic, ctypes.sizeof(basic))
-    kernel32.CloseHandle(ctypes.c_void_p(handle))
-    return basic[3] if known else 0
-
-
-def hash_unpacked(paths: list[Path], dest: Path, workers: int | None = None) -> list[str]:
-    """hash_all for the unpacked tree, 3.5 GB that every package build read again: a hash found before counts while the
-    file's size, both its times and its number are the same. An edit changes its change time, even one that puts the time of
-    the last write back (R3-003)."""
-    memory = dest / HASHES
-    try:
-        known = json.loads(memory.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        known = {}
-    found, todo = {}, []
-    for path in paths:
-        info, name = os.stat(path), os.path.relpath(path, dest)
-        state = [info.st_size, info.st_mtime_ns, change_time(path), info.st_ino]
-        entry = known.get(name)
-        if state[2] and entry and entry[:4] == state:
-            found[name] = entry
-        else:
-            todo.append((path, name, state))
-    for (path, name, state), digest in zip(todo, hash_all([t[0] for t in todo], workers)):
-        # Only a hash whose file did not change meanwhile is kept for the next time.
-        found[name] = [*(state if change_time(path) == state[2] else [0, 0, 0, 0]), digest]
-    if todo:
-        temporary = memory.with_name(memory.name + '.tmp')
-        temporary.write_text(json.dumps({**known, **found}, separators=(',', ':')), encoding='utf-8')
-        os.replace(temporary, memory)
-    return [found[os.path.relpath(path, dest)][4] for path in paths]
 
 
 def is_link(path) -> bool:
@@ -260,136 +205,13 @@ def is_plain(path: Path, size: int) -> bool:
     return True
 
 
-def workers_now() -> int:
-    """How many files or blocks are worked on at once: what courtesy.py leaves us beside a person at the computer."""
-    return max(1, courtesy.jobs()[0])
-
-
-def xz_number(value: int) -> bytes:
-    """A number as the xz format writes it: seven bits a byte, the lowest first."""
-    out = bytearray()
-    while value >= 0x80:
-        out.append(value & 0x7F | 0x80)
-        value >>= 7
-    return bytes(out + bytes([value]))
-
-
-def xz_block(data: bytes) -> tuple[bytes, bytes, int, int]:
-    """(stream header, block, unpadded size, length) of some data compressed as an .xz stream of its own."""
-    stream = lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=XZ_PRESET)
-    index = (struct.unpack('<I', stream[-8:-4])[0] + 1) * 4        # the footer's backward size
-    block, records = stream[12:-12 - index], stream[-12 - index:-12]
-    unpadded, shift, at = 0, 0, 2                                  # after the indicator and the count of one
-    while True:
-        unpadded |= (records[at] & 0x7F) << shift
-        at, shift = at + 1, shift + 7
-        if not records[at - 1] & 0x80:
-            return stream[:12], block, unpadded, len(data)
-
-
-def xz_stream(blocks):
-    """The bytes of one .xz stream with these blocks (what `xz -T` writes), piece by piece. Every reader of the format
-    unpacks it as if it had been compressed in one go."""
-    records, count, header = b'', 0, None
-    for head, block, unpadded, size in blocks:
-        if header is None:
-            header = head
-            yield header
-        yield block
-        records += xz_number(unpadded) + xz_number(size)
-        count += 1
-    index = b'\0' + xz_number(count) + records
-    index += b'\0' * (-len(index) % 4)
-    index += struct.pack('<I', zlib.crc32(index))
-    yield index
-    tail = struct.pack('<I', len(index) // 4 - 1) + header[6:8]
-    yield struct.pack('<I', zlib.crc32(tail)) + tail + b'YZ'
-
-
-def in_order(pool, action, items, ahead: int):
-    """pool.map that takes no more than `ahead` items before their results are wanted: they are large."""
-    waiting = collections.deque()
-    for item in items:
-        waiting.append(pool.submit(action, item))
-        if len(waiting) >= ahead:
-            yield waiting.popleft().result()
-    while waiting:
-        yield waiting.popleft().result()
-
-
-def packed_content(path: Path) -> tuple[int, str]:
-    """The size and SHA-256 of what an .xz file unpacks to."""
-    digest, size = hashlib.sha256(), 0
-    decompressor = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
-    with open(path, 'rb') as handle:
-        for chunk in iter(lambda: handle.read(CHUNK), b''):
-            data = decompressor.decompress(chunk)
-            digest.update(data)
-            size += len(data)
-    return size, digest.hexdigest()
-
-
-def store_large(source: Path, target: Path, workers: int) -> dict:
-    """Compresses one large file into `target` in blocks side by side. Returns its index entry without the time."""
-    digest, packed, size, stored_size = hashlib.sha256(), hashlib.sha256(), 0, 0
-
-    def pieces(handle):
-        nonlocal size
-        for data in iter(lambda: handle.read(XZ_BLOCK), b''):
-            digest.update(data)
-            size += len(data)
-            yield data
-    tmp = target.with_name(target.name + '.tmp')
-    with open(source, 'rb') as src, open(tmp, 'wb') as out, concurrent.futures.ThreadPoolExecutor(workers) as pool:
-        for data in xz_stream(in_order(pool, xz_block, pieces(src), workers + 1)):
-            out.write(data)
-            packed.update(data)
-            stored_size += len(data)
-    os.replace(tmp, target)
-    return {'size': size, 'sha256': digest.hexdigest(), 'stored': 'xz', 'stored_size': stored_size, 'stored_sha256': packed.hexdigest()}
-
-
-def stored_before(digest: str, size: int, packages: Path = PACKAGES) -> tuple[Path, dict] | None:
-    """A compressed copy of this content that some checkout of the clone already stores, checked by its own hash, and its
-    index entry: by the indexes of every worktree, the bytes from that worktree or from Git LFS's store. Compressing the
-    renderer again in each branch that imports it cost minutes each time."""
-    tops = [Path(packages)]
-    listing = _git(Path(packages).parent, 'worktree', 'list', '--porcelain') or ''
-    tops += [Path(line[9:]) / 'packages' for line in listing.splitlines() if line.startswith('worktree ')]
-    common = _git(Path(packages).parent, 'rev-parse', '--path-format=absolute', '--git-common-dir')
-    for top in tops:
-        for index in sorted(top.glob('*/' + INDEX)) if top.is_dir() else ():
-            try:
-                text = index.read_text(encoding='utf-8')
-                files = json.loads(text)['files'] if digest in text else {}
-            except (OSError, ValueError, KeyError):
-                continue
-            for rel, entry in files.items():
-                if entry.get('sha256') != digest or entry.get('size') != size or entry.get('stored') != 'xz':
-                    continue
-                oid = entry['stored_sha256']
-                for path in (index.parent / stored_name(rel, entry), Path(common or '') / 'lfs' / 'objects' / oid[:2] / oid[2:4] / oid):
-                    if path.is_file() and path.stat().st_size == entry['stored_size'] and sha256_file(path) == oid:
-                        return path, entry
-    return None
-
-
-def store(source: Path, target_base: Path, rel: str, workers: int | None = None, packages: Path = PACKAGES) -> dict:
+def store(source: Path, target_base: Path, rel: str) -> dict:
     """Copies or compresses one file into the part folder. Returns its index entry."""
     info = source.stat()
     plain = is_plain(source, info.st_size)
     entry = {'size': info.st_size, 'sha256': '', 'mtime_ns': info.st_mtime_ns, 'stored': 'plain' if plain else 'xz'}
     target = target_base / stored_name(rel, entry)
     target.parent.mkdir(parents=True, exist_ok=True)
-    if info.st_size > XZ_BLOCK:
-        found = stored_before(sha256_file(source), info.st_size, packages)
-        # Unpacked once more: an index is only as good as the import that wrote it.
-        if found and packed_content(found[0]) == (info.st_size, found[1]['sha256']):
-            tmp = target.with_name(target.name + '.tmp')
-            shutil.copyfile(found[0], tmp)
-            os.replace(tmp, target)
-            return {**entry, **{k: found[1][k] for k in ('sha256', 'stored_size', 'stored_sha256')}}
-        return {**entry, **store_large(source, target, workers or workers_now())}
     digest, packed = hashlib.sha256(), hashlib.sha256()
     tmp = target.with_name(target.name + '.tmp')
     with open(source, 'rb') as src, open(tmp, 'wb') as out:
@@ -675,10 +497,6 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
         add(dst, src)
     if not wanted:
         raise InputsError(f'nothing to import into {part}')
-    for src in wanted.values():      # <build>/src/d3d9/d3d9.dll of a build that took over another tree's shaders (ADR 0721)
-        if src.name.lower() == 'd3d9.dll' and len(src.parents) > 2 and (src.parents[2] / SEEDED).is_file():
-            raise InputsError(f'{src} was built with shaders taken over from another tree ({SEEDED} beside its build): what is '
-                              'stored is built whole. Run runtime\\build_runtime.ps1 without -NoImport')
     for rel in wanted:
         top = rel.split('/')[0]
         if (top in PART_DOCS and '/' not in rel) or (top in PART_DOC_DIRS and '/' in rel):
@@ -731,7 +549,7 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
         todo.append((rel, src))
     def store_one(rel, src):
         if rel not in snapshots:
-            return store(src, base, rel, workers, packages)
+            return store(src, base, rel)
         data = snapshots[rel]
         target = base / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -740,20 +558,15 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
         os.replace(tmp, target)
         return {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'mtime_ns': src.stat().st_mtime_ns, 'stored': 'plain'}
     log(f'{part}: {len(wanted)} files, {len(todo)} to store')
-
-    def stored(rel, entry):
-        previous = old.get(rel)
-        if previous and stored_name(rel, previous) != stored_name(rel, entry):
-            (base / stored_name(rel, previous)).unlink(missing_ok=True)
-        old[rel] = entry
-    # A large file uses all the workers for its blocks, so large files go one after another and only small ones side by side.
-    large = [(rel, src) for rel, src in todo if rel not in snapshots and src.stat().st_size > XZ_BLOCK]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers or workers_now()) as pool:
-        futures = {pool.submit(store_one, rel, src): rel for rel, src in todo if (rel, src) not in large}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 2)) as pool:
+        futures = {pool.submit(store_one, rel, src): rel for rel, src in todo}
         for future in concurrent.futures.as_completed(futures):
-            stored(futures[future], future.result())
-    for rel, src in large:
-        stored(rel, store_one(rel, src))
+            rel = futures[future]
+            entry = future.result()
+            previous = old.get(rel)
+            if previous and stored_name(rel, previous) != stored_name(rel, entry):
+                (base / stored_name(rel, previous)).unlink(missing_ok=True)
+            old[rel] = entry
     removed = []
     if prune:
         for rel in list(old):
@@ -882,10 +695,10 @@ def unpack(names: list[str] | None = None, packages: Path = PACKAGES, dest: Path
             todo.append((base / stored_name(rel, entry), target, entry))
         # A file of the right size and time is kept only with the indexed content: a stale or edited
         # one would otherwise go into the package, while the fingerprint describes packages/.
-        for (rel, target, entry), digest in zip(kept, hash_unpacked([job[1] for job in kept], dest, workers)):
+        for (rel, target, entry), digest in zip(kept, hash_all([job[1] for job in kept], workers)):
             if digest != entry['sha256']:
                 todo.append((base / stored_name(rel, entry), target, entry))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers or workers_now()) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 2)) as pool:
             for future in [pool.submit(unpack_file, *job) for job in todo]:
                 future.result()
         for rel, source in built.items():
@@ -967,7 +780,14 @@ def verify(names: list[str] | None = None, packages: Path = PACKAGES, deep: bool
                 problems.append(f'{part}: {rel}.xz does not match its index entry')
                 continue
             if deep:
-                if packed_content(stored) != (entry['size'], entry['sha256']):
+                digest, size = hashlib.sha256(), 0
+                decompressor = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
+                with open(stored, 'rb') as handle:
+                    for chunk in iter(lambda: handle.read(CHUNK), b''):
+                        data = decompressor.decompress(chunk)
+                        digest.update(data)
+                        size += len(data)
+                if size != entry['size'] or digest.hexdigest() != entry['sha256']:
                     problems.append(f'{part}: {rel}.xz does not decompress to its indexed content')
         for folder, dirs, names_ in os.walk(base):
             if folder == str(base):
@@ -1022,7 +842,6 @@ def main(argv=None) -> int:
     p.add_argument('--fix', action='store_true', help='write them with placeholders, as an import now does')
     sub.add_parser('list', help='the parts, their files and sizes')
     args = parser.parse_args(argv)
-    courtesy.step_back()
     try:
         if args.command == 'unpack':
             unpack(args.part, dest=args.dest, overlay=args.overlay, keep_packaged=tuple(args.keep_packaged))

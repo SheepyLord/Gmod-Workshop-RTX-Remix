@@ -69,7 +69,6 @@ ACCOUNT_RULE_TESTS = {'tools/tests/test_check_repo.py'}
 LOCAL_PATH_RE = re.compile(r'^(?:[A-Za-z]:|[\\/]|file:)', re.I)
 # A Steam account's id in the forms Steam and the game write it.
 STEAM_ID_RE = re.compile(r'userdata(?:\\{1,2}|/)\d{5,}|\[U:1:\d+\]|STEAM_\d:\d:\d+|7656119(?<!\d{8})\d{10}(?!\d)')
-STEAM_ID_MARKS = ('userdata', '[U:1:', 'STEAM_', '7656119')   # one of these is in every match
 STEAM_ID_CREDITS = {'Workshop Page.txt'}  # the public profiles of the people it thanks
 STEAM_ID64 = 0x0110000100000000  # what a person's 64-bit id adds to the account's number
 # tempfile's makers of files and folders: they go where TEMP points unless they are told where.
@@ -236,9 +235,12 @@ def check_package_user_paths(root):
         return []
     problems = []
     for path in _files(base):
-        text = _text(path)
-        if text is None or 'users' not in text.lower():   # the plain search first: a hundred times quicker
+        if path.suffix.lower() == '.xz':
             continue
+        data = path.read_bytes()
+        if b'\0' in data:
+            continue
+        text = data.decode('utf-8', errors='replace')
         for match in USER_FOLDER_RE.finditer(text):
             if _names_an_account(match):
                 line = text.count('\n', 0, match.start()) + 1
@@ -254,20 +256,12 @@ def _names_an_account(match):
     return len(account) > 1 and account not in PLACEHOLDER_ACCOUNTS
 
 
-_texts = None   # during check(): what _text read, for the four rules that look at every file
-
-
 def _text(path):
     """A file's text, or None for a binary file (a NUL byte) or an xz-compressed input."""
     if path.suffix.lower() == '.xz':
         return None
-    if _texts is not None and path in _texts:
-        return _texts[path]
     data = path.read_bytes()
-    text = None if b'\0' in data else data.decode('utf-8', errors='replace')
-    if _texts is not None:
-        _texts[path] = text
-    return text
+    return None if b'\0' in data else data.decode('utf-8', errors='replace')
 
 
 def check_user_paths(root, files):
@@ -277,7 +271,7 @@ def check_user_paths(root, files):
     for path in files:
         rel = _rel(path, root)
         text = None if rel in ACCOUNT_RULE_TESTS else _text(path)
-        if text is None or 'users' not in text.lower():
+        if text is None:
             continue
         for match in USER_FOLDER_RE.finditer(text):
             if _names_an_account(match):
@@ -317,8 +311,7 @@ def check_account_names(root, files):
     for path in list(files) + (list(_files(packages)) if packages.is_dir() else []):
         rel = _rel(path, root)
         text = None if rel in ACCOUNT_RULE_TESTS else _text(path)
-        low = '' if text is None else text.lower()
-        if not any(name in low for name in names):
+        if text is None:
             continue
         for match in pattern.finditer(text):
             line = text.count('\n', 0, match.start()) + 1
@@ -396,8 +389,7 @@ def check_steam_ids(root, files):
         text = None if rel in STEAM_ID_CREDITS else _text(path)
         if text is None:
             continue
-        places = set() if _is_test(rel) or not any(m in text for m in STEAM_ID_MARKS) else {
-            match.start() for match in STEAM_ID_RE.finditer(text)}
+        places = set() if _is_test(rel) else {match.start() for match in STEAM_ID_RE.finditer(text)}
         if any(i in text for i in own):
             places |= {match.start() for match in own_re.finditer(text)}
         for line in sorted({text.count('\n', 0, at) + 1 for at in places}):
@@ -437,15 +429,7 @@ def check_repository_builds(root):
 
 
 def check(root):
-    global _texts
-    _texts = {}
-    try:
-        return _check(Path(root).resolve())
-    finally:
-        _texts = None
-
-
-def _check(root):
+    root = Path(root).resolve()
     files = list(_files(root))
     return (check_script_docs(root, files) + check_module_readmes(root, files) + check_markdown_links(root, files)
             + check_changelog(root) + check_components(root) + check_claude_md(root) + check_runtime_record(root)

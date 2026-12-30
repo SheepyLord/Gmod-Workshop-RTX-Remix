@@ -80,7 +80,7 @@ for an MMD light change in PowerShell with Python 3.10+. Native builds use VS 20
 
 ```powershell
 python tools\lib\hidden_desktop.py -- python -m unittest discover -s tools/tests -p test_lights.py
-tools\check.ps1  # the checks above for what the branch changed; repeats no pass (tools\check.py.md)
+python tools\lib\hidden_desktop.py -- python tools\inputs.py verify --part character-motion-importer
 ```
 
 **A crash counts only on a quiet machine** (the user, 2026-12-23): one whose session record does not say so

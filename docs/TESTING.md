@@ -1,22 +1,5 @@
 # Testing
 
-## Which checks, and when, 30 December 2026
-
-| When | What | Time here |
-|---|---|---|
-| A pull request | [`tools\check.ps1`](../tools/check.py.md): the conventions, the test files that read a changed file, the changed package part, the native tests its sources reach. A pass is remembered by content for all worktrees | a repeat 1 to 3 s |
-| Trying a change in the game | [`tools\steam\overlay.py <copy> --branch`](../tools/steam/overlay.py.md): the changed files over the deployed package | 1 to 3 s |
-| A package of a commit | [`tools\build_package.py`](../tools/build_package.py.md), once: the publisher uploads that file | 34 s, again 5 s |
-| An upload or a release | [`tools\test.ps1 -Config Release`](../tools/test.ps1.md), once, and the steps below | |
-
-Paste what `check.ps1` prints into the pull request, the line "not run" too. Everything takes idle priority and few jobs while somebody
-is at the computer ([`courtesy.py`](../tools/lib/courtesy.py.md)): the user could not debug beside our builds on that day.
-
-A new way for a test to read files (another interpreter, a program of its own) needs a look at
-[`suite_worker.py`](../tools/lib/suite_worker.py.md): what is not traced is taken from the names in the program's command and scripts.
-
-Shaders taken over from another renderer tree: `test_seed_shaders.py`; with `NL_RUNTIME_TREE=<built tree>` it also asks the fork's own script.
-
 ## RTX flashlight shadows
 
 On the isolated RTX copy, load `gm_construct` in single-player with `-noworkshop`. At 1280 by 720
@@ -755,7 +738,7 @@ screen many times a second and kept taking the keyboard focus, so the person at 
 test program therefore runs on a Windows desktop that is never shown, through
 [`tools/lib/hidden_desktop.py`](../tools/lib/hidden_desktop.py.md):
 
-- `tools\check.ps1` and `tools\test.ps1` run everything through it, and `tools\build.ps1` runs CTest through it.
+- `tools\test.ps1` runs each Python test folder through it, and `tools\build.ps1` runs CTest through it.
 - A build tree configured by `tools\build.ps1` puts it before every registered test's command, so `ctest
   --test-dir out\build\<preset> -R <name>` started by hand is hidden as well. `build.ps1` configures with
   `-DCMAKE_PROJECT_native_loader_INCLUDE=tools/lib/hidden_desktop_tests.cmake`, read at the end of the root

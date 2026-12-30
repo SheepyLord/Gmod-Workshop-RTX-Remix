@@ -18,9 +18,7 @@ param(
     # Builds with the release trust tier a v* tag's GitHub build gets (only release keys in the loader and nlctl),
     # without pretending to be GitHub. The build folder is marked as a rehearsal; package_loader.py refuses to bundle
     # it, and the next build without this switch builds the development tier again and removes the mark.
-    [switch] $ReleaseTrust,
-    # How many compilers and tests at once (default: tools\lib\courtesy.py, 4 while somebody is at the computer, else 12).
-    [ValidateRange(0, 64)] [int] $Jobs = 0
+    [switch] $ReleaseTrust
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -39,13 +37,6 @@ function Restore-Environment {
     }
     foreach ($entry in $savedEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
 }
-
-# A person at the computer comes first: idle priority, which every compiler inherits, and few of them. A build server
-# has nobody to wait for.
-if (-not $Jobs) { $Jobs = [int](python -I -B (Join-Path $PSScriptRoot 'lib\courtesy.py') --number) }
-$self = Get-Process -Id $PID
-$savedPriority = $self.PriorityClass
-if ($env:GITHUB_ACTIONS -ne 'true') { $self.PriorityClass = 'Idle' }
 
 function Invoke-Tool([string] $Description, [string] $Exe, [string[]] $Arguments) {
     # Native tools report failure through the exit code; their stderr is not an error by itself.
@@ -87,18 +78,17 @@ try {
     $testLauncher = (Join-Path $PSScriptRoot 'lib\hidden_desktop_tests.cmake').Replace('\', '/')
     Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$trustOption",
                                           "-DCMAKE_PROJECT_native_loader_INCLUDE=$testLauncher")
-    Invoke-Tool 'Build' cmake @('--build', '--preset', $preset, '--parallel', "$Jobs")
+    Invoke-Tool 'Build' cmake @('--build', '--preset', $preset)
     if (-not $ReleaseTrust -and (Test-Path -LiteralPath $rehearsalMark)) { Remove-Item -LiteralPath $rehearsalMark -Force }
     if (-not $NoTests) {
         # CTest and every test it starts run on a desktop that is never shown (lib\hidden_desktop.py): no test
         # window or console reaches the screen or takes the keyboard focus. -VisibleDesktop shows them.
         if ($VisibleDesktop) { $env:NL_TESTS_VISIBLE_DESKTOP = '1' }
         $launcher = Join-Path $PSScriptRoot 'lib\hidden_desktop.py'
-        Invoke-Tool 'Tests' python @('-I', '-B', $launcher, '--', 'ctest', '--preset', $preset, '--parallel', "$([Math]::Max(2, $Jobs))")
+        Invoke-Tool 'Tests' python @('-I', '-B', $launcher, '--', 'ctest', '--preset', $preset)
     }
 } finally {
     Pop-Location
     Restore-Environment
-    $self.PriorityClass = $savedPriority
 }
 Write-Host "Build $preset OK: $(Join-Path $repo "out\build\$preset")"

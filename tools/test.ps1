@@ -3,10 +3,8 @@
 Runs every check in the repo: documentation conventions, Python tool tests, C++ build and tests.
 
 .DESCRIPTION
-For uploads and releases. A pull request needs only what its files can break: tools\check.ps1.
-The C++ build comes first (some Python tests use nlctl and the bootstrap), then the conventions, CTest and every
-Python test file side by side (tools\check.py --all), as many as the computer has room for beside a person.
-Each pass is remembered for check.ps1; what is remembered counts here only with -Reuse.
+Run this before finishing any change. Each tools\**\tests folder is run from its parent
+folder with "python -m unittest discover -s tests", so tests import the scripts beside them.
 
 .EXAMPLE
 tools\test.ps1
@@ -14,8 +12,6 @@ tools\test.ps1 -SkipNative         # Python and convention checks only
 tools\test.ps1 -Config Release
 tools\test.ps1 -VisibleDesktop     # tests' windows on the screen (NL_TESTS_VISIBLE_DESKTOP=1)
 tools\test.ps1 -Config Release -ReleaseTrust   # the gate a v* tag's build runs, with release signing trust (a rehearsal)
-tools\test.ps1 -Config Release -Reuse          # leave out what passed before with the same inputs
-tools\test.ps1 -Config Release -Jobs 12        # so many at once, whoever is at the computer
 #>
 [CmdletBinding()]
 param(
@@ -24,18 +20,14 @@ param(
     [switch] $VisibleDesktop,
     # Builds with tools\build.ps1 -ReleaseTrust, then runs every check against that build: the gate of a v* tag's
     # GitHub build, rehearsed locally. Its build is never bundled; the next ordinary run builds the development tier.
-    [switch] $ReleaseTrust,
-    # Count passes remembered from the same inputs (tools\check.py). Not for a release: its gate runs everything.
-    [switch] $Reuse,
-    # How many at once (default: tools\lib\courtesy.py, 4 while somebody is at the computer, else 12).
-    [ValidateRange(0, 64)] [int] $Jobs = 0
+    [switch] $ReleaseTrust
 )
 $ErrorActionPreference = 'Stop'
 if ($ReleaseTrust -and $SkipNative) { throw '-ReleaseTrust rehearses the release build: it cannot be combined with -SkipNative.' }
-if ($ReleaseTrust -and $Reuse) { throw '-ReleaseTrust rehearses the release gate, which runs everything: it cannot be combined with -Reuse.' }
 $repo = Split-Path -Parent $PSScriptRoot
 # Test programs run on a desktop that is never shown (lib\hidden_desktop.py), so no window or console they open
 # reaches the screen or takes the keyboard focus. -VisibleDesktop runs them on the screen's desktop instead.
+$launcher = Join-Path $PSScriptRoot 'lib\hidden_desktop.py'
 $savedVisible = $env:NL_TESTS_VISIBLE_DESKTOP
 if ($VisibleDesktop) { $env:NL_TESTS_VISIBLE_DESKTOP = '1' }
 $failed = [System.Collections.Generic.List[string]]::new()
@@ -62,21 +54,24 @@ function Invoke-Step([string] $Name, [scriptblock] $Body) {
     }
 }
 
-$arguments = @('--all')
-if ($Jobs) { $arguments += '--jobs', $Jobs }
-if ($Reuse) { $arguments += '--reuse' }
-$native = ''
+Invoke-Step 'repo conventions (tools\check_repo.py)' { python (Join-Path $repo 'tools\check_repo.py') }
+
+# The native build first: some Python tests cross-check against nlctl and the bootstrap, and skip
+# those checks when nothing is built (R1-021).
 if (-not $SkipNative) {
-    Invoke-Step "C++ build ($Config)" {
-        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -NoTests -ReleaseTrust:$ReleaseTrust -Jobs $Jobs
-    }
-    if (-not $failed.Count) {
-        $arguments += '--ctest', "win64-$($Config.ToLowerInvariant())"
-        $native = ', C++ tests'
+    Invoke-Step "C++ build and tests ($Config)" {
+        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -VisibleDesktop:$VisibleDesktop -ReleaseTrust:$ReleaseTrust
     }
 }
-Invoke-Step "conventions$native, Python tests (tools\check.py --all)" {
-    python -I -B (Join-Path $PSScriptRoot 'check.py') @arguments
+
+$testDirs = Get-ChildItem (Join-Path $repo 'tools') -Recurse -Directory -Filter tests |
+    Where-Object { $_.FullName.Substring($repo.Length + 1) -notmatch '(^|\\)(__pycache__|out|build)(\\|$)' } | Sort-Object FullName
+foreach ($dir in $testDirs) {
+    $group = $dir.Parent.FullName
+    Invoke-Step "python tests ($($group.Substring($repo.Length + 1)))" {
+        Push-Location $group
+        try { python -I -B $launcher -- python -m unittest discover -s tests -q } finally { Pop-Location }
+    }
 }
 $env:NL_TESTS_VISIBLE_DESKTOP = $savedVisible
 

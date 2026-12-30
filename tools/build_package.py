@@ -32,7 +32,6 @@ def main(argv=None) -> int:
     parser.add_argument('--compare', type=Path, metavar='RECORD',
                         help='a publish record (out/workshop/published.json or build.json): report whether this build '
                              'delivers the same content (digest)')
-    parser.add_argument('--fresh', action='store_true', help='build although the same inputs were built and checked before')
     parser.add_argument('--keep-work', action='store_true', help='keep the built part folders in out/tmp/package-work')
     parser.add_argument('--built', type=Path, metavar='DIR',
                         help='the native binaries a workflow built or fetched (<part>/<path>, tools/ci): they replace the '
@@ -51,10 +50,6 @@ def main(argv=None) -> int:
         nlctl = args.nlctl.resolve() if args.nlctl else find_nlctl()
         if args.require_nlctl and nlctl is None:
             raise pw.PublishError('no built nlctl.exe (run tools\\build.ps1 -Config Release first)')
-        # ADR 0723: the package the publisher would upload, unless an option asks for another one. Built once per content.
-        ordinary = not (args.version or args.built or args.keep_packaged or args.layout or args.keep_work or args.nlctl)
-        key = pw.package_key(config) if ordinary else None
-        found = None if args.fresh else pw.finished_package(key, lambda text: print(text, file=sys.stderr))
         version = args.version or f'0.0.0-dev.{pw.stamp()}+{pw.fingerprint(config)[:8]}'
         work = REPO / 'out' / 'tmp' / 'package-work'
         shutil.rmtree(work, ignore_errors=True)
@@ -64,14 +59,12 @@ def main(argv=None) -> int:
             print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
 
         try:
-            summary = pw.bring(found, args.out.resolve()) if found else pw.build(config, version, work, log, dest=args.out.resolve(),
+            summary = pw.build(config, version, work, log, dest=args.out.resolve(),
                                overlay=args.built.resolve() if args.built else None,
                                keep_packaged=tuple(args.keep_packaged), recipe_reader=nlctl)
         finally:
             if not args.keep_work:
                 shutil.rmtree(work, ignore_errors=True)
-        if key and not found and pw.package_key(config) == key:   # no input changed while it was built
-            pw.remember_finished(key, summary)
         summary['nlctl'] = str(nlctl) if nlctl else None
         if args.built:
             summary['built'] = {'folder': str(args.built), 'kept_packaged': args.keep_packaged}

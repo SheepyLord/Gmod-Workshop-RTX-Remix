@@ -246,11 +246,7 @@ def patched_sources(fork: Path, scratch: Path, base: Path = BASE, patches: Path 
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(scratch.parent))
     includes = [f'--include={rel.as_posix()}' for rel in SOURCES]
     applied = sorted(patches.glob('*.patch'))
-    names = [rel.as_posix().encode('utf-8') for rel in SOURCES]
     for patch in applied:
-        data = patch.read_bytes()
-        if not any(name in data for name in names):
-            continue                 # it has no hunk for these files: 250 starts of git for a dozen patches that count
         done = subprocess.run(['git', 'apply', '--whitespace=nowarn', *includes, str(patch)], cwd=scratch, env=env,
                               capture_output=True, timeout=300)
         if done.returncode:

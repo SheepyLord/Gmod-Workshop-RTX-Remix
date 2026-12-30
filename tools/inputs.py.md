@@ -44,11 +44,7 @@ paths; `origins --fix` rewrites them (201 places in 11 parts on that day).
 
 - **Plain:** UTF-8 text without NUL bytes, at most 1 MiB, stored at `packages\<part>\<path>`.
 - **xz:** everything else, stored at `<path>.xz` (LZMA2 in the xz format, preset 6, CRC64).
-  A file above 32 MiB is compressed in blocks of that size side by side and stored as one stream (`xz -T` writes the same
-  form), so the renderer's 723 MB no longer wait for one processor
-  ([ADR 0723](../docs/decisions/0723-a-packages-bytes-are-worked-on-once.md)). Content that any checkout of the clone already stores is
-  taken from there, or from Git LFS's store, after it was unpacked and compared. How many files or blocks run at once, and the idle
-  priority, come from [`courtesy.py`](lib/courtesy.py.md).
+  Compression runs in parallel, one file per thread (CPU count - 2).
 - Paths are relative, without `.`/`..`/empty segments, backslashes or drive letters; two paths that
   differ only in case are refused. `files.json`, `README.md`, `LICENSE`, `LICENSE.txt`, `COPYING` and a
   `licenses\` folder at the top of a part are its own documents, not inputs.
@@ -67,8 +63,7 @@ paths; `origins --fix` rewrites them (201 places in 11 parts on that day).
 ## Commands
 
 - **`unpack`**: for every part (or the named ones) makes `out\inputs\<part>\` match the index. A file
-  whose size, time and SHA-256 already match is kept (a kept file is hashed once, and again after any change NTFS saw,
-  `out\inputs\.hashes.json`: an edited or stale one
+  whose size, time and SHA-256 already match is kept (every kept file is hashed: an edited or stale one
   with the indexed size and time would otherwise go into the package, R3-003); others are copied or
   decompressed through a `.tmp` file, checked against the size and SHA-256, renamed into place and
   given the recorded time (so the packagers' time-based versions are reproduced). Files the index does

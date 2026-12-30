@@ -314,53 +314,6 @@ class PublishTests(unittest.TestCase):
             self.run_publish()
         self.assertEqual(self.uploads, [])
 
-    def test_what_was_built_from_the_same_inputs_is_not_built_again(self):
-        # ADR 0723: an upload that failed, or a build another checkout made and tried, needs no second build.
-        real, builds = pub.build, []
-        self.addCleanup(setattr, pub, 'build', real)
-        pub.build = lambda *a, **k: builds.append(1) or {**real(*a, **k), 'validated_by': 'nlctl'}
-        works = pub.upload
-
-        def fails(*a):
-            raise pub.PublishError('Steam is not running')
-        pub.upload = fails
-        with self.assertRaisesRegex(pub.PublishError, 'Steam'):
-            self.run_publish()
-        pub.upload = works
-        first = self.run_publish()                               # the next hook: the same file goes up
-        self.assertEqual((len(builds), first['result'], len(self.uploads)), (1, 'uploaded', 1))
-        self.assertTrue(Path(first['gma']).is_file())
-        self.assertEqual(self.run_publish(force=True)['result'], 'uploaded')
-        self.assertEqual(len(builds), 2)                         # --force builds
-        key, state = pub.package_key(self.config, self.repo), pub.STATE / pub.FINISHED
-        summary = json.loads(state.read_text(encoding='utf-8'))[-1]['summary']
-        self.assertEqual(pub.finished_package(key, print, '0.0.0-dev.20000101000000+x')['gma'], summary['gma'])
-        for _ in range(2):                                       # build_package.py puts it where --out says
-            brought = pub.bring(summary, self.root / 'asked')
-            self.assertEqual(Path(brought['gma']).read_bytes(), Path(summary['gma']).read_bytes())
-        Path(brought['gma']).unlink()
-        Path(brought['gma']).write_bytes(b'something else')
-        with self.assertRaisesRegex(pub.PublishError, 'another file'):
-            pub.bring(summary, self.root / 'asked')
-        self.assertIsNone(pub.finished_package(key, print, '0.0.0-dev.99990101000000+x'))   # not newer than the item's
-        self.assertIsNone(pub.finished_package('another key', print))
-        other = Path(summary['gma']).with_name('other.gma')      # another branch's package beside it: both are kept
-        shutil.copyfile(summary['gma'], other)
-        pub.remember_finished('another key', {**summary, 'gma': str(other)}, self.repo)
-        self.assertEqual(pub.finished_package('another key', print)['gma'], str(other))
-        self.assertEqual(pub.finished_package(key, print, '0.0.0-dev.20000101000000+x')['gma'], summary['gma'])
-        with open(summary['gma'], 'r+b') as handle:              # one changed byte of the file
-            handle.seek(-9, 2)
-            byte = handle.read(1)
-            handle.seek(-9, 2)
-            handle.write(bytes([byte[0] ^ 1]))
-        self.assertIsNone(pub.finished_package(key, print))
-        (self.repo / 'packages' / 'x.txt').write_text('edited', encoding='utf-8')
-        self.assertIsNone(pub.package_key(self.config, self.repo))                      # an uncommitted input
-        self.git('checkout', '-q', '--', '.')
-        pub.remember_finished(key, {**summary, 'validated_by': None, 'gma': summary['gma'] + '2'}, self.repo)
-        self.assertNotIn('.gma2', state.read_text(encoding='utf-8'))                    # never one nlctl did not check
-
     def test_an_input_changed_during_the_build_stops_the_upload(self):
         # Review finding 29: the inputs are compared again after the build; an edit in the build's window is caught.
         real = pub.build

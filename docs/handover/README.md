@@ -7,18 +7,6 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
-- **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
-  ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).
-  `tools\check.ps1` runs what a branch can break and remembers each pass by content for all worktrees, `tools\steam\overlay.py` tries
-  changed files in a test copy without a package, imports compress on several processors, a package of the same inputs is built once,
-  a new renderer tree takes over shaders, and `tools\test.ps1` runs side by side. Times and where they went:
-  [RESEARCH](../RESEARCH.md#where-the-time-of-checks-and-package-builds-went-30-december-2026).
-  **Checks:** `check.ps1` on this branch: 82 Python test files, 24 native tests and the conventions pass; what 82 recorded files name was
-  compared with what the trace saw them read, and two gaps closed (files copied by Windows itself, the script LuaJIT is started with).
-  One package was built and not uploaded. **Not run:** the complete `tools\test.ps1` (its script was tested in a repository of three test
-  files), a game with the overlay, GitHub's workflows, a whole renderer build with `-ShadersFrom`. **Next:** the first upload's
-  `tools\test.ps1 -Config Release` teaches `check.ps1` the 230 files it has not seen; look at its time and its list of skipped tests.
-
 - **2026-12-30 UTC · Codex · [MMD flashlight default](../decisions/0671-mmd-flashlight-soft-by-default.md)**
   on `codex/mmd-flashlight-default-off`. The Lua harness caught the old default and now checks
   the soft beam before enabling **Cast RTX shadows**. The importer index verifies. No game test

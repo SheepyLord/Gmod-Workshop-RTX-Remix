@@ -207,11 +207,6 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
    notes the update has). An update with more than one note then posts the others (step 6 again with
    the same archive) and records `notes_posted`. `build.json` records the last build, uploaded or not.
 
-   **Nothing is built twice** ([ADR 0723](../docs/decisions/0723-a-packages-bytes-are-worked-on-once.md)): `finished.json` names the last five
-   packages built from committed inputs and checked by `nlctl`, by this script or by [`build_package.py`](build_package.py.md) in any
-   checkout. When the inputs are the same, the file is still there with the recorded SHA-256 and its version is newer than the item's, that
-   file is uploaded: a hook after a failed upload, or after the package was tried on a branch, does not build. `--force` builds.
-
 ## Change notes (ADR 0222)
 
 The user's standard of 2026-11-14: "the changelog should also be posted fully to the Steam workshop update

@@ -6,13 +6,6 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
-### Quicker work on the project (2026-12-30)
-
-- Nothing changes in the game. A change is now checked by the tests it can break and tried in the game within seconds instead of minutes,
-  no check and no package is made twice from the same files, and the maintainer's computer stays usable meanwhile.
-- The first build of a new renderer tree takes over the shaders another tree has compiled, if they would come out the same. The renderer that
-  players get still compiles all of its own.
-
 ### RTX flashlight shadows
 
 - Spawned models cast clearer shadows from the player and MMD flashlights. Both panels have a

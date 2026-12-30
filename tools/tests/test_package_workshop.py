@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -75,22 +74,6 @@ class CombineTests(unittest.TestCase):
         finally:
             pw.MANIFEST_LIMIT = limit
         self.assertEqual(pw.MANIFEST_LIMIT, 1 << 20)
-
-    def test_an_archive_alone_is_packed_from_links_and_its_hash_is_the_files(self):
-        gma = self.root / 'alone.gma'
-        summary = self.combine([self.runtime, self.fixes], out=None, gma=gma)
-        self.assertEqual(summary['gma_sha256'], hashlib.sha256(gma.read_bytes()).hexdigest())
-        copied = self.root / 'copied.gma'
-        with mock.patch.object(pw.os, 'link', side_effect=OSError('another volume')):
-            other = self.combine([self.runtime, self.fixes], out=None, gma=copied)
-        self.assertEqual(other['digest'], summary['digest'])
-        for part, files in ((self.runtime, RUNTIME[1]), (self.fixes, FIXES[1])):     # the parts are as they were
-            for rel, data in files.items():
-                self.assertEqual((part / rel).read_bytes(), data)
-        victim = self.fixes / next(iter(FIXES[1]))
-        victim.write_bytes(b'X' * victim.stat().st_size)
-        with self.assertRaisesRegex(pw.CombineError, 'does not match its manifest'):
-            self.combine([self.runtime, self.fixes], out=None, gma=self.root / 'never.gma')
 
     def test_two_folders_become_one_package_and_archive(self):
         summary = self.combine([self.runtime, self.fixes])

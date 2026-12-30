@@ -19,7 +19,6 @@ characters) cannot hold goes up in further notes with the same archive. See publ
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
 import datetime as _dt
 import hashlib
 import json
@@ -36,9 +35,6 @@ import unicodedata
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(1, str(REPO / 'tools' / 'lib'))
-import courtesy  # noqa: E402
-
 CONFIG_IN_REPO = 'tools/workshop.json'
 CONFIG = REPO / CONFIG_IN_REPO
 # Git runs a hook with the repository it hooks in GIT_DIR, GIT_INDEX_FILE and the like (githooks(5)).
@@ -225,14 +221,10 @@ def fingerprint(config: dict, repo: Path = REPO) -> str:
     out/inputs are left out: they are derived from packages/, and depend on whether an unpack has run.
     NOT_IN_PACKAGE still counts here: a change to it only makes the run look further (ADR 0127)."""
     state: dict = {'config': config, 'repo': {}}
-    # One question to git for all of them (54 programs before), with the answers it gave one by one.
-    names = ''.join(f'HEAD:{rel}\n' for rel in REPO_INPUTS)
-    trees = subprocess.run(['git', 'cat-file', '--batch-check=%(objectname)'], cwd=repo, input=names, capture_output=True,
-                           text=True).stdout.splitlines()
-    clean = not subprocess.run(['git', 'status', '--porcelain', '--', *REPO_INPUTS], cwd=repo, capture_output=True, text=True).stdout
-    for rel, tree in zip(REPO_INPUTS, trees or [''] * len(REPO_INPUTS)):
-        dirty = '' if clean else subprocess.run(['git', 'status', '--porcelain', '--', rel], cwd=repo, capture_output=True, text=True).stdout
-        state['repo'][rel] = [f'HEAD:{rel}' if tree.endswith(' missing') else tree, dirty]
+    for rel in REPO_INPUTS:
+        tree = subprocess.run(['git', 'rev-parse', f'HEAD:{rel}'], cwd=repo, capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(['git', 'status', '--porcelain', '--', rel], cwd=repo, capture_output=True, text=True).stdout
+        state['repo'][rel] = [tree, dirty]
     state['parts'] = []
     for part in config['parts']:
         paths = [part['package']] if 'package' in part else [a for a in part.get('args', []) if os.path.isabs(a)]
@@ -339,12 +331,14 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
             inputs.unpack(names, log=log, overlay=overlay, keep_packaged=keep_packaged)
         except inputs.InputsError as error:
             raise PublishError(f'unpacking packages/: {error}') from None
-    def build_part(part: dict) -> Path:
+    parts = []
+    for part in config['parts']:
         if 'package' in part:
             source = REPO / part['package']
             if not source.exists():
                 raise PublishError(f'part {part.get("name")}: {source} does not exist')
-            return source
+            parts.append(source)
+            continue
         folder = work / part.get('name', part['build'])
         command = [sys.executable, str(REPO / BUILDERS[part['build']]), *part.get('args', []), '--out', str(folder), '--force', '--json']
         if recipe_reader and part['build'] == 'package_fixes' and '--render-recipes' in command:
@@ -353,10 +347,7 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
         done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if done.returncode:
             raise PublishError(f'part {part.get("name")}: {(done.stdout + done.stderr).strip()[-2000:]}')
-        return folder
-
-    with concurrent.futures.ThreadPoolExecutor(min(6, courtesy.jobs()[0])) as pool:   # each has a folder of its own
-        parts = list(pool.map(build_part, config['parts']))
+        parts.append(folder)
     package = config['package']
     gma = (dest or STATE) / f'{package["id"]}-{version.replace("+", "_")}.gma'
     gma.parent.mkdir(parents=True, exist_ok=True)
@@ -379,65 +370,6 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
     for warning in summary.get('warnings', []):
         log('warning: ' + warning)
     return summary
-
-
-# ADR 0723: the packages built from committed inputs and checked by nlctl, whichever checkout built them. A run whose
-# inputs are the same takes that file instead of building it again: the one that was tried is the one that goes up.
-FINISHED = 'finished.json'
-FINISHED_KEPT = 5
-DEV_VERSION = re.compile(r'0\.0\.0-dev\.(\d{14})\+')
-
-
-def package_key(config: dict, repo: Path = REPO) -> str | None:
-    """What a package is made of: the fingerprint of the tracked configuration (without this machine's gmpublish), or None
-    while a packaging input has an uncommitted change."""
-    if git('status', '--porcelain', '--', *SHIPPED_INPUTS, cwd=repo):
-        return None
-    tracked = load_config(repo / CONFIG_IN_REPO) if (repo / CONFIG_IN_REPO).is_file() else config
-    if {k: v for k, v in tracked.items() if k != 'gmpublish'} != {k: v for k, v in config.items() if k != 'gmpublish'}:
-        return None                  # another package than the item's
-    return fingerprint(tracked, repo)
-
-
-def remember_finished(key: str | None, summary: dict, repo: Path = REPO) -> None:
-    if not key or not summary.get('validated_by') or not summary.get('gma') or not DEV_VERSION.match(summary.get('version', '')):
-        return
-    STATE.mkdir(parents=True, exist_ok=True)
-    kept = [e for e in read_json(STATE / FINISHED) or []
-            if e['summary']['gma'] != summary['gma'] and Path(e['summary']['gma']).is_file()]
-    kept.append({'key': key, 'commit_sha': git('rev-parse', 'HEAD', cwd=repo), 'summary': summary})
-    temporary = STATE / (FINISHED + '.tmp')
-    temporary.write_text(json.dumps(kept[-FINISHED_KEPT:], indent=1), encoding='utf-8')
-    os.replace(temporary, STATE / FINISHED)
-
-
-def finished_package(key: str | None, log, newer_than: str = '') -> dict | None:
-    """The summary of a package built from the same inputs before, if its file is still there byte for byte and its version
-    is newer than the one the item has (the loader takes the newer of two)."""
-    for entry in reversed(read_json(STATE / FINISHED) or []) if key else ():
-        summary = entry.get('summary', {})
-        gma, made, last = Path(summary.get('gma', '')), DEV_VERSION.match(summary.get('version', '')), DEV_VERSION.match(newer_than)
-        if entry.get('key') != key or not made or (last and made[1] <= last[1]):
-            continue
-        if gma.is_file() and gma.stat().st_size == summary['gma_bytes'] and sha256_file(gma) == summary['gma_sha256']:
-            log(f"built already from the same inputs ({summary['version']}, commit {entry['commit_sha'][:8]}), its bytes checked: {gma}")
-            return summary
-    return None
-
-
-def bring(summary: dict, folder: Path) -> dict:
-    """The same package in the folder somebody asked for: another name for its file, or a copy on another volume."""
-    source = Path(summary['gma'])
-    target = folder / source.name
-    if not target.exists():
-        folder.mkdir(parents=True, exist_ok=True)
-        try:
-            os.link(source, target)
-        except OSError:
-            shutil.copyfile(source, target)
-    elif not os.path.samefile(source, target) and sha256_file(target) != summary['gma_sha256']:
-        raise PublishError(f'{target} exists and is another file: remove it, or build with --fresh')
-    return {**summary, 'gma': str(target)}
 
 
 def steam_running() -> bool:
@@ -804,17 +736,14 @@ def publish(config: dict, args, log, repo: Path = REPO) -> dict:
         published['fingerprint'] = current
         published_file.write_text(json.dumps(published, indent=1), encoding='utf-8')
         return {**print_state, 'result': 'unchanged-inputs', 'version': published.get('version')}
-    key = package_key(config, repo)
-    summary = None if args.force else finished_package(key, log, published.get('version', ''))
-    version = summary['version'] if summary else f'0.0.0-dev.{stamp()}+{current[:8]}'
-    if summary is None:
-        work = STATE / 'work'
+    version = f'0.0.0-dev.{stamp()}+{current[:8]}'
+    work = STATE / 'work'
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    try:
+        summary = build(config, version, work, log)
+    finally:
         shutil.rmtree(work, ignore_errors=True)
-        work.mkdir(parents=True)
-        try:
-            summary = build(config, version, work, log)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
     # Review finding 29: what was built is what was checked. An edit, a checkout or a commit while the parts were built
     # changes the inputs; then nothing is recorded or uploaded.
     if (git('rev-parse', 'HEAD', cwd=repo) != head_sha or git('status', '--porcelain', '--', *SHIPPED_INPUTS, cwd=repo) != dirty
@@ -822,7 +751,6 @@ def publish(config: dict, args, log, repo: Path = REPO) -> dict:
         raise PublishError('the packaging inputs changed while the package was built: nothing recorded or uploaded')
     if not args.dry_run:
         require_validated(summary)
-    remember_finished(key, summary, repo)
     gma = Path(summary['gma'])
     record = {'item': str(config['item']), 'fingerprint': current, 'digest': summary['digest'], 'version': version,
               'gma': str(gma), 'gma_bytes': summary['gma_bytes'], 'gma_sha256': summary['gma_sha256'], 'commit': head,

@@ -19,7 +19,6 @@ python tools\build_package.py --require-nlctl --built out\ci\built --keep-packag
 | `--version` | The package version (default `0.0.0-dev.<UTC time>+<input fingerprint, 8 digits>`, as a publish) |
 | `--require-nlctl` | Fail unless a built `out\build\win64-release` or `-debug` `nlctl.exe` checks the parts and the result. Without it, a checkout with no loader build skips that check and says so |
 | `--compare RECORD` | A publish record (`out\workshop\published.json` or `build.json`): report whether this build has the same content digest. Exit 3 if not |
-| `--fresh` | Build although a checkout of this clone built and checked a package from the same committed inputs before. Without it that file is the result ([ADR 0723](../docs/decisions/0723-a-packages-bytes-are-worked-on-once.md)); any option that asks for another package builds too |
 | `--keep-work` | Keep the built part folders in `out\tmp\package-work` |
 | `--built DIR` | R16 ([ADR 0106](../docs/decisions/0106-the-rtx-package-built-on-github.md)): the native binaries a workflow built or fetched, as `<part>\<path in the part>` ([`tools/ci`](ci/README.md)). They replace the stored files (whose Git LFS content need not be there), and every `.dll`/`.exe` a part indexes must come from there ([`inputs.py`](inputs.py.md) `unpack --overlay`); the summary records the folder |
 | `--keep-packaged PART/PATH` | With `--built`: a native binary (or a folder, ending in `/`) still taken from `packages\`, also when the build provides it (repeatable) |

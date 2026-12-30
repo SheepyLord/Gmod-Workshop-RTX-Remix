@@ -109,9 +109,6 @@ def po_unquote(chunks, where):
         if len(chunk) < 2 or chunk[0] != '"' or chunk[-1] != '"':
             raise I18nError('%s: %s is not a quoted string' % (where, chunk))
         body, i = chunk[1:-1], 0
-        if '\\' not in body and '"' not in body:
-            out.append(body)         # most lines: nothing to undo
-            continue
         escapes = {'n': '\n', 't': '\t', 'r': '\r', '\\': '\\', '"': '"'}
         while i < len(body):
             c = body[i]
@@ -270,12 +267,20 @@ def check(i18n=I18N, root=LUA_ROOT, complete=False, marked=MARKED, unchanged=Non
     return out
 
 
-# What a quoted Lua string cannot hold as it is, and how it is written.
-LUA_QUOTED = str.maketrans({**{chr(c): '\\%03d' % c for c in (*range(32), 127)}, '\\': '\\\\', '"': '\\"', '\n': '\\n'})
-
-
 def lua_quote(text):
-    return '"%s"' % text.translate(LUA_QUOTED)
+    out = []
+    for c in text:
+        if c == '\\':
+            out.append('\\\\')
+        elif c == '"':
+            out.append('\\"')
+        elif c == '\n':
+            out.append('\\n')
+        elif ord(c) < 32 or ord(c) == 127:
+            out.append('\\%03d' % ord(c))
+        else:
+            out.append(c)
+    return '"%s"' % ''.join(out)
 
 
 def build_text(tables):

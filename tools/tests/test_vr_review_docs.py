@@ -12,12 +12,10 @@ ROOT=Path(__file__).resolve().parents[2]
 class ReviewDocsTests(unittest.TestCase):
     def test_agents_has_one_short_vr_status_outside_repo_map(self):
         text=(ROOT/'AGENTS.md').read_text(encoding='utf-8')
-        status=text.split('## Status',1)[1].split('## Repo map',1)[0]
-        lines=[line for line in text.splitlines() if 'VR V1' in line]
-        self.assertEqual(len(lines),1,'the VR status is said once')
-        self.assertIn(lines[0],status)
-        self.assertLess(len(lines[0].split()),110,'Q status history belongs in report/resume')
-        self.assertIn('VR-V4-report.md',lines[0])
+        vr=text.split('VR:',1)[1].split('## Repo map',1)[0]
+        self.assertLess(len(vr.split()),110,'Q status history belongs in report/resume')
+        self.assertIn('VR-V4-report.md',vr)
+        self.assertEqual(text.split('## Repo map',1)[1].split('| Path | What |',1)[0].strip(),'')
 
     def test_round4_result_records_changed_setup_and_field_limits(self):
         report=(ROOT/'docs/handover/VR-V4-report.md').read_text(encoding='utf-8')

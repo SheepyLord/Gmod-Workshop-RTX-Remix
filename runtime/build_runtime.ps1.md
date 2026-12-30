@@ -8,7 +8,6 @@ and stores it in `packages\runtime` ([runtime/README.md](README.md), [ADR 0033](
 runtime\build_runtime.ps1 -Fork <fork clone>
 runtime\build_runtime.ps1 -Fork <clone> -Worktree <existing patched tree> -NoImport
 runtime\build_runtime.ps1 -Fork <clone> -Worktree <existing patched tree> -Verify
-runtime\build_runtime.ps1 -Fork <clone> -Worktree <new tree> -NoImport -ShadersFrom <another built tree>
 ```
 
 | Parameter | Meaning |
@@ -17,8 +16,7 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <new tree> -NoImport -ShadersF
 | `-Worktree` | Where the patched tree is built. Default `<Fork>\.claude\worktrees\nl-runtime` |
 | `-NoImport` | Build only; `packages\runtime` and `base.json` stay as they are |
 | `-Jobs` | Maximum concurrent Ninja jobs (default 4), to bound C++ compiler memory use; the fork's shader helper retains its separate internal parallelism |
-| `-Verify` | Only the checks of step 3 (the layers' options among them), then the built `d3d9.dll`'s size and SHA-256 and whether shaders of the tree came from another one; builds and writes nothing |
-| `-ShadersFrom` | Another built tree of the fork. Its compiled shaders that would come out the same here are taken over instead of compiled ([`seed_shaders.py`](seed_shaders.py.md)), which makes the first build of a new tree some minutes long. Only with `-NoImport` |
+| `-Verify` | Only the checks of step 3 (the layers' options among them), then the built `d3d9.dll`'s size and SHA-256; builds and writes nothing |
 | `-Install` | Runs `meson install --tags output` into `<Worktree>\_output` after compilation. The package workflow collects the DLLs, USD plugins and resources, and the Enhanced sky's `numos/` shaders, night data and notices. [Collector](../tools/ci/collect_runtime.py.md) |
 
 ## What it does
@@ -60,13 +58,7 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <new tree> -NoImport -ShadersF
    --backend ninja -Denable_tracy=false -Dremix_with_shim=false -Ddownload_apics=false
    <tree>\_CompRelease_x64 <tree>` (dependencies must already be available for an offline build).
    Reconfigures an existing build so the fork's configure-time version string names the current
-   source commit. A first-time setup needs no second configure or upstream build pass.
-   With `-ShadersFrom`, [`seed_shaders.py`](seed_shaders.py.md) then takes over what it can prove equal, file by file;
-   whatever it finds wrong it says, and the build compiles the rest. **The option does not go with an import**, and an
-   importing build first deletes the shaders an earlier build of the tree took over: each shader of the DLL that every
-   player gets is compiled in its own tree
-   ([ADR 0721](../docs/decisions/0721-a-new-renderer-tree-takes-over-shaders-that-would-come-out-the-same.md)).
-   Deletes the shader stamp
+   source commit. A first-time setup needs no second configure or upstream build pass. Deletes the shader stamp
    `_CompRelease_x64\src\dxvk\_built_shaders.txt`, and runs `meson compile` **twice**: ninja rebuilds
    shaders only while the stamp is missing, and the C++ that embeds them notices the new headers only
    on the next run ([RESEARCH.md](../docs/RESEARCH.md) section 29). Then
@@ -88,9 +80,8 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <new tree> -NoImport -ShadersF
 **Needs:** git, the fork's toolchain (Visual Studio 2022 Build Tools, Windows SDK, Meson, the Vulkan
 SDK; see the fork's `.agents/skills/build-remix`), Python. **Writes:** the worktree and its build
 folder in the fork clone; `packages\runtime\files\d3d9.dll.xz`, `packages\runtime\files.json` and
-`runtime\base.json` here; scratch under `out\tmp`. `-ShadersFrom`'s tree is only read. **Exit:** 0 on success; a
-failed check, git command or build stops it with an error, as does `-ShadersFrom` without `-NoImport`, with `-Verify` or
-with a folder that does not exist.
+`runtime\base.json` here; scratch under `out\tmp`. **Exit:** 0 on success; a failed check, git
+command or build stops it with an error.
 
 Checked 2026-10-29 with `-Verify` against the fork worktree `remix-i18n` (branch `claude/sky-night`,
 `f9937026`), which the packaged `d3d9.dll` (SHA-256 `d9cf79e6...`) was built in: it is what

@@ -12,7 +12,6 @@ tools\build.ps1                            # Debug: configure, build, run CTest
 tools\build.ps1 -Config Release            # optimised build, PDBs included
 tools\build.ps1 -Clean                     # delete out\build\<preset> first
 tools\build.ps1 -NoTests                   # skip CTest
-tools\build.ps1 -Jobs 12                   # so many compilers at once
 tools\build.ps1 -VisibleDesktop            # the tests' windows on the screen
 tools\build.ps1 -Config Release -ReleaseTrust   # rehearsal of a v* tag's build: release trust, never bundled
 ```
@@ -40,9 +39,7 @@ watch a window.
 
 - Static CRT (`/MT`), warnings as errors (`/W4 /WX`), debug info in objects (`/Z7`) and one PDB per
   binary; see the root `CMakeLists.txt`.
-- The number of compilers and tests at once comes from [`lib/courtesy.py`](lib/courtesy.py.md) (4 while somebody is at the computer or the
-  game runs, 12 otherwise, all on a build server) unless `-Jobs` says it, and everything runs at idle priority there. The test presets'
-  six are for a plain `ctest`; the fault-injection tests
+- CTest runs six tests at a time (the test presets' `execution.jobs`); the fault-injection tests
   take most of the time ([docs/TESTING.md](../docs/TESTING.md)).
 - Never touches a game install. Deploying a build into an install is a separate script (M1).
 - [`test.ps1`](test.ps1.md) calls this script right after the convention check.

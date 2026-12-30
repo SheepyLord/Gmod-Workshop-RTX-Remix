@@ -178,8 +178,6 @@ class PackageFixesTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = package_fixes.main(['--repo', str(self.repo), *map(str, args)])
-        if code and 'build the target nlctl' in err.getvalue() and not built_nlctl():
-            self.skipTest('nlctl.exe is not built (tools\\build.ps1): the packager checks its render recipes with it')
         return code, out.getvalue(), err.getvalue()
 
     def build(self, *args):

@@ -4,8 +4,7 @@ Rebuilds the RTX Remix runtime's d3d9.dll from the fork's base commit and this r
 and stores it in packages/runtime (ADR 0033). See build_runtime.ps1.md.
 
 .EXAMPLE
-runtime\build_runtime.ps1 -Fork <fork clone>
-runtime\build_runtime.ps1 -Fork <fork clone> -Worktree <new tree> -NoImport -ShadersFrom <another built tree>
+runtime\build_runtime.ps1 -Fork H:\BACKUP_20260815\Modding\dxvk-remix-gmod
 #>
 param(
     # A clone of the runtime fork (runtime\base.json names it); only a worktree of it is changed.
@@ -20,19 +19,9 @@ param(
     [switch] $Verify,
     # After compiling, also run Meson's install for the tag "output": d3d9.dll, the vendor DLLs and the
     # USD files into <Worktree>\_output (R16: the RTX package's workflow collects them from there).
-    [switch] $Install,
-    # Another built tree of the fork, a folder like -Worktree: its compiled shaders that would come out the same here
-    # are taken over instead of compiled (seed_shaders.py.md). Only with -NoImport.
-    [string] $ShadersFrom
+    [switch] $Install
 )
 $ErrorActionPreference = 'Stop'
-if ($ShadersFrom) {
-    # What is stored in packages\runtime goes to every player: its shaders are compiled in its own tree, all of them.
-    if (-not $NoImport) { throw '-ShadersFrom goes with -NoImport only: the d3d9.dll that is stored has every shader compiled in its own tree.' }
-    if ($Verify) { throw '-Verify builds nothing: leave out -ShadersFrom.' }
-    if (-not (Test-Path -LiteralPath $ShadersFrom -PathType Container)) { throw "-ShadersFrom: there is no folder $ShadersFrom" }
-    $ShadersFrom = (Resolve-Path -LiteralPath $ShadersFrom).ProviderPath
-}
 $repo = Split-Path -Parent $PSScriptRoot
 $basePath = Join-Path $PSScriptRoot 'base.json'
 $base = Get-Content $basePath -Raw | ConvertFrom-Json
@@ -182,7 +171,6 @@ if ($Verify) {
     "$Worktree is what runtime\base.json builds: $($base.commit) with the $($patches.Count) patches (tree $want), " +
         "$($submodules.Count) submodule settings, $($clones.Count) clones"
     if (Test-Path -LiteralPath $dll) { "built d3d9.dll: $((Get-Item $dll).Length) bytes, SHA-256 $((Get-FileHash $dll -Algorithm SHA256).Hash.ToLower())" }
-    python -I (Join-Path $PSScriptRoot 'seed_shaders.py') $Worktree --status --build $base.build_dir
     return
 }
 
@@ -216,17 +204,6 @@ if ($base.flavour -ne 'release' -or $buildOptions.buildtype -ne 'release' -or
 if (-not $needsSetup) {
     python -m mesonbuild.mesonmain setup --reconfigure $build $Worktree
     if ($LASTEXITCODE) { throw "meson reconfigure failed: $LASTEXITCODE" }
-}
-# Taken over before the stamp goes and the build asks which shaders are up to date. Exit 3: nothing was taken, with the
-# reason printed; everything that is not taken is compiled below. An importing build takes nothing and first deletes what
-# an earlier build of this tree took over, so that it is compiled here.
-$seed = @((Join-Path $PSScriptRoot 'seed_shaders.py'), $Worktree, '--build', $base.build_dir)
-if ($ShadersFrom) {
-    python -I @seed --from $ShadersFrom
-    if ($LASTEXITCODE -notin 0, 3) { throw "seed_shaders.py failed: $LASTEXITCODE" }
-} elseif (-not $NoImport) {
-    python -I @seed --undo
-    if ($LASTEXITCODE) { throw "seed_shaders.py --undo failed: $LASTEXITCODE" }
 }
 Remove-Item -LiteralPath (Join-Path $build 'src\dxvk\_built_shaders.txt') -ErrorAction SilentlyContinue
 foreach ($pass in 1, 2) {

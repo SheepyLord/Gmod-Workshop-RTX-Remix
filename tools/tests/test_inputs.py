@@ -10,10 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-import time
 import unittest
-from unittest import mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -54,25 +51,6 @@ class InputsTests(unittest.TestCase):
         return inputs.import_files('p', [(self.src, '')], [], None, prune=kw.get('prune', False),
                                    packages=self.packages, log=quiet, workers=2)
 
-    def test_several_large_files_share_the_workers(self):
-        busy, most, lock, real = [0], [0], threading.Lock(), inputs.xz_block
-
-        def counted(data):
-            with lock:
-                busy[0] += 1
-                most[0] = max(most[0], busy[0])
-            time.sleep(0.02)
-            try:
-                return real(data)
-            finally:
-                with lock:
-                    busy[0] -= 1
-        for name in 'abc':
-            (self.src / f'large-{name}.bin').write_bytes(os.urandom(5000) * 4 + name.encode())
-        with mock.patch.object(inputs, 'XZ_BLOCK', 4096), mock.patch.object(inputs, 'xz_block', counted):
-            self.store_all()
-        self.assertTrue(1 <= most[0] <= 2, most)          # store_all() asks for two workers
-
     def test_plain_and_xz_and_the_index(self):
         result = self.store_all()
         self.assertEqual(result['files'], len(self.files))
@@ -92,79 +70,13 @@ class InputsTests(unittest.TestCase):
         # Where the source lay, by placeholder: the scratch folder is in this repository (AGENTS.md rule 10).
         origin = index['origins']['.']
         self.assertTrue(origin['source'].startswith('<repo>' + os.sep), origin['source'])
-        # <repo> is the main checkout where that holds the scratch folder, else the folder that holds the test's packages/.
-        main = inputs.main_checkout(self.root)
-        rest = os.path.join(self.root.name, 'source') if main and main in self.root.resolve().parents else 'source'
-        self.assertTrue(origin['source'].endswith(os.sep + rest), origin['source'])
+        self.assertTrue(origin['source'].endswith(os.sep + os.path.join(self.root.name, 'source')), origin['source'])
         if origin['git'] is not None:  # git is there
             self.assertTrue(origin['git']['repository'].startswith('<repo>'), origin['git'])
         self.assertEqual(inputs.local_origins(index), [])
         self.assertEqual(inputs.verify(['p'], self.packages, deep=True), [])
         # Unchanged sources are not stored again.
         self.assertEqual(self.store_all()['stored'], 0)
-
-    def test_an_unpacked_file_is_read_once_and_again_after_any_change(self):
-        self.store_all()
-        inputs.unpack(['p'], self.packages, self.dest, log=quiet, workers=2)
-        inputs.unpack(['p'], self.packages, self.dest, log=quiet, workers=2)      # reads and remembers
-        with mock.patch.object(inputs, 'sha256_file', side_effect=AssertionError('read again')):
-            again = inputs.unpack(['p'], self.packages, self.dest, log=quiet, workers=2)
-        self.assertEqual(again['p']['written'], 0)
-        victim = self.dest / 'p' / 'addon/models/m.mdl'
-        info = victim.stat()
-        victim.write_bytes(b'X' * info.st_size)                                    # the same size, and the time put back
-        os.utime(victim, ns=(info.st_mtime_ns, info.st_mtime_ns))
-        self.assertEqual(inputs.unpack(['p'], self.packages, self.dest, log=quiet, workers=2)['p']['written'], 1)
-        self.assertEqual(victim.read_bytes(), self.files['addon/models/m.mdl'])
-
-    def test_a_large_file_in_blocks_is_one_ordinary_stream(self):
-        data = b''.join(hashlib.sha256(str(i).encode()).digest() + b'some text that repeats ' * 9 for i in range(9000))
-        for length in (len(data), 500_000, 500_001, 1):          # several blocks, exact multiples, one byte
-            (self.src / 'large.bin').write_bytes(data[:length])
-            with mock.patch.object(inputs, 'XZ_BLOCK', 250_000):
-                entry = inputs.store_large(self.src / 'large.bin', self.root / 'large.xz', 3)
-            packed = (self.root / 'large.xz').read_bytes()
-            self.assertEqual((entry['size'], entry['sha256']), (length, hashlib.sha256(data[:length]).hexdigest()))
-            self.assertEqual((entry['stored_size'], entry['stored_sha256']), (len(packed), hashlib.sha256(packed).hexdigest()))
-            reader = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)  # one stream, as every older reader here wants it
-            self.assertEqual(reader.decompress(packed), data[:length])
-            self.assertTrue(reader.eof and not reader.unused_data)
-        single = lzma.compress(data[:1], format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=inputs.XZ_PRESET)
-        self.assertEqual(packed, single)                         # one block is what the library writes itself
-        xz = shutil.which('xz')
-        if xz:                                                   # and the format's own program agrees
-            (self.src / 'large.bin').write_bytes(data)
-            with mock.patch.object(inputs, 'XZ_BLOCK', 250_000):
-                inputs.store_large(self.src / 'large.bin', self.root / 'large.xz', 3)
-            self.assertEqual(subprocess.run([xz, '-dc', str(self.root / 'large.xz')], capture_output=True, check=True).stdout, data)
-
-    def test_a_renderer_with_shaders_of_another_tree_is_not_stored(self):
-        dll = self.root / 'build' / 'src' / 'd3d9' / 'd3d9.dll'
-        dll.parent.mkdir(parents=True)
-        dll.write_bytes(b'MZ')
-        mark = self.root / 'build' / inputs.SEEDED
-        mark.write_text('{}', encoding='utf-8')
-        with self.assertRaisesRegex(inputs.InputsError, 'taken over from another tree'):
-            inputs.import_files('runtime', [], [(dll, 'files/d3d9.dll')], None, False, self.packages, quiet, 1)
-        self.assertFalse(self.packages.exists())
-        mark.unlink()
-        self.assertEqual(inputs.import_files('runtime', [], [(dll, 'files/d3d9.dll')], None, False, self.packages, quiet, 1)['stored'], 1)
-
-    def test_content_that_is_stored_already_is_not_compressed_again(self):
-        data = b''.join(hashlib.sha256(str(i).encode()).digest() for i in range(3000))
-        (self.src / 'one.bin').write_bytes(data)
-        with mock.patch.object(inputs, 'XZ_BLOCK', 30_000), mock.patch.object(inputs, '_git', lambda *a: None):
-            inputs.import_files('p', [], [(self.src / 'one.bin', 'files/one.bin')], None, False, self.packages, quiet, 2)
-            with mock.patch.object(inputs, 'store_large', side_effect=AssertionError('compressed again')):
-                inputs.import_files('q', [], [(self.src / 'one.bin', 'other/two.bin')], None, False, self.packages, quiet, 2)
-            self.assertEqual(inputs.verify(['p', 'q'], self.packages, deep=True), [])
-            entries = [inputs.read_index(p, self.packages)['files'][f] for p, f in (('p', 'files/one.bin'), ('q', 'other/two.bin'))]
-            self.assertEqual(entries[0]['stored_sha256'], entries[1]['stored_sha256'])
-            # A stored copy that is not what its index says is passed over.
-            (self.packages / 'p/files/one.bin.xz').write_bytes(b'x' * entries[0]['stored_size'])
-            (self.packages / 'q/other/two.bin.xz').unlink()
-            inputs.import_files('r', [], [(self.src / 'one.bin', 'one.bin')], None, False, self.packages, quiet, 2)
-            self.assertEqual(inputs.verify(['r'], self.packages, deep=True), [])
 
     def test_unpack_restores_bytes_and_times_and_removes_stale_files(self):
         self.store_all()

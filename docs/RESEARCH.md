@@ -1,30 +1,5 @@
 # Research notes
 
-## Where the time of checks and package builds went, 30 December 2026
-
-Measured on the main development machine (32 threads) beside other work, so times are upper bounds. ADRs 0720 to 0723.
-
-- **The Python suite:** 4,031 tests in 314 files, 1,410 s of work one after another. 70 PowerShell starts that compile C++ took 665 s of it, 4,432
-  LuaJIT starts 301 s (68 ms each), 543 git starts 69 s. 20 tests took 439 s, the longest 51 s (`test_topbr_registry.py`, the compact maps). Only
-  `test_publish_workshop.py` ran longer as a file (93 s, 1,002 processes).
-- **`vcvars64.bat`** takes 1.8 s on a quiet processor and 6 s on a busy one, and every compile test ran it. What it adds is 0.15 s to read back.
-- **A native Release build from nothing:** 667 steps, 179 s with 6 jobs. With nothing to do 3.4 s, all of it CMake. CTest 107 s, of which
-  `nl_loader_update_*` take 93 s each.
-- **The renderer's `d3d9.dll`** has 723 MB and stores as 122 MB. xz at preset 6 makes 2.8 MB/s on one processor. In blocks of 32 MiB with 4 jobs
-  beside a renderer build: 114 s, 0.58 % larger, unpacked and compared in 8.4 s. On 192 MB of it: blocks of 24 MiB 0.6 % larger than one stream,
-  64 MiB 0.1 %; the x86 filter 1.5 % larger; preset 9 1 % smaller for 40 % more time; preset 3 27 % larger in a fifth of the time.
-- **A package build** (3.8 GB): 105 s before (23 s hashing unpacked inputs, 11 s parts, 71 s combining), 34 s now with 4 jobs, 5 s when the same
-  inputs were built before. Unpacking all parts from nothing 30 s, checking them again 1.1 s instead of 23.
-- **The publisher's hooks** started twice per merge and push. The second run waited for the first and then stopped within 2 to 4 s at "inputs
-  unchanged", most of it 54 git starts for the fingerprint (4.3 s, now 0.2 s). The repeated builds came from uploads that failed and from packages
-  tried on a branch before.
-- **Python's own search for modules lists `tools` and `tools/tests`** (`os.listdir` in `<frozen importlib._bootstrap_external>`), so an audit hook
-  sees every test "list" them. Without the exception each new file there would have touched every test.
-- **`nlctl manifest` does not read an archive's files**, only its manifest and index (0.14 s for 3.8 GB).
-- **Shaders of the runtime do not depend on the folder they are compiled in:** 2,346 pairs from eight trees, 0 differences. `slangc` writes its `.d`
-  names with doubled backslashes, `glslang` with forward slashes and CRLF. `compile_shaders.py` goes by times only, so copied `.d` files that name
-  another tree hide every edit.
-
 ## RTX flashlight shadows
 
 30 December 2026 UTC. The player light in `cl_remix_flashlight.lua` and the MMD key light in

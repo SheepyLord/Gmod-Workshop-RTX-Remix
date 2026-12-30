@@ -254,6 +254,7 @@ msgid "Enhanced detail"
 msgstr "Détail du ciel"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1657
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "Automatique"
@@ -595,6 +596,169 @@ msgstr "Plus tard"
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "Ne plus me rappeler la version %s"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Headphones"
+msgstr "Casque"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Loudspeakers"
+msgstr "Haut-parleurs"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:10
+msgid "The sound module is missing. Reinstall the RTX package, then restart Garry's Mod."
+msgstr "Le module de son est absent. Réinstallez le paquet RTX, puis redémarrez Garry's Mod."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:11
+msgid "3D audio does not know this version of the game's sound engine yet. The game's own sound plays as always."
+msgstr "L'audio 3D ne connaît pas encore cette version du moteur de son du jeu. Le son du jeu fonctionne comme toujours."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:13
+msgid "Off: the game's own sound."
+msgstr "Désactivé : le son du jeu."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:14
+msgid "3D audio stopped after a fault. The game's own sound plays; load a map to start it again."
+msgstr "L'audio 3D s'est arrêté après une erreur. Le son du jeu continue ; chargez une carte pour le relancer."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Output: %s."
+msgstr "Sortie : %s."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Sounds with a place now: %d."
+msgstr "Sons placés en ce moment : %d."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:16
+#, c-format
+msgid "This place echoes for %.1f s."
+msgstr "Ce lieu résonne %.1f s."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "No walls and rooms on this map: its file could not be read."
+msgstr "Ni murs ni pièces sur cette carte : son fichier n'a pas pu être lu."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "Reading the map's walls..."
+msgstr "Lecture des murs de la carte..."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:26
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+msgid "3D audio"
+msgstr "Audio 3D"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:27
+msgid "Every sound comes from where it is, also from above and behind. Walls dull it, open doors let it round the corner, rooms ring as they are built."
+msgstr "Chaque son vient de là où il est, aussi d'en haut et de derrière. Les murs l'étouffent, une porte ouverte le laisse passer l'angle, les pièces résonnent comme elles sont bâties."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Stop the test sound"
+msgstr "Arrêter le son de test"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Play a sound that circles you"
+msgstr "Jouer un son qui tourne autour de vous"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:44
+msgid "Clockwise once round your head from the front, then up over it to the back. Try the heads below until it does."
+msgstr "Un tour de votre tête dans le sens horaire depuis l'avant, puis par-dessus jusqu'à l'arrière. Essayez les têtes ci-dessous jusqu'à l'entendre ainsi."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "You listen with"
+msgstr "Vous écoutez avec"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Ears"
+msgstr "Oreilles"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Studio head (KU 100)"
+msgstr "Tête de studio (KU 100)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Average head (KEMAR)"
+msgstr "Tête moyenne (KEMAR)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "A small person's head"
+msgstr "Tête d'une petite personne"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:47
+msgid "Head size (%)"
+msgstr "Taille de tête (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:48
+msgid "Headphones only. Larger moves sounds at your side further out."
+msgstr "Au casque seulement. Plus grand, les sons de côté s'écartent davantage."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:49
+msgid "Rooms (%)"
+msgstr "Pièces (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:50
+msgid "Reflections, echoes and reverb of the place you are in. 0: none, and the game's own reverb is back."
+msgstr "Réflexions, échos et réverbération du lieu où vous êtes. 0 : aucun, et la réverbération du jeu revient."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:51
+msgid "Walls (%)"
+msgstr "Murs (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:52
+msgid "How much a wall takes from a sound behind it, by what it is made of and how thick it is. 0: walls take nothing."
+msgstr "Ce qu'un mur retire à un son placé derrière, selon sa matière et son épaisseur. 0 : les murs ne retirent rien."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Rays"
+msgstr "Rayons"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Few (slow processors)"
+msgstr "Peu (processeurs lents)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Normal"
+msgstr "Moyen"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Many"
+msgstr "Beaucoup"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:54
+msgid "Which sounds. What is off here, music, menus and voice chat play as the game plays them."
+msgstr "Quels sons. Ce qui est désactivé ici, la musique, les menus et le chat vocal jouent comme dans le jeu."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Weapons and explosions"
+msgstr "Armes et explosions"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Voices of characters"
+msgstr "Voix des personnages"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Footsteps and bodies"
+msgstr "Pas et corps"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Objects, doors and vehicles"
+msgstr "Objets, portes et véhicules"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Ambient sounds"
+msgstr "Sons d'ambiance"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:59
+msgid "Reset to Defaults"
+msgstr "Rétablir les valeurs par défaut"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:26
+msgid "Sound"
+msgstr "Son"
 
 #: nativeloader/lua/autorun/client/nativeloader_blood_menu.lua:12
 msgid "Realistic"

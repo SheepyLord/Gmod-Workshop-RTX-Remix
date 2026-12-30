@@ -18016,3 +18016,24 @@ In the runtime fork, `src/dxvk/rtx_render/rtx_types.cpp` around line 482 rejects
 blended draws without depth writes and identity transforms. The caller also excludes ray-traced
 targets. The previous depth-clear check in `src/d3d9/d3d9_source_sky.h` missed the first two.
 The shared classification passed 2,502 checks in the dedicated unit build.
+
+## The game's sound mixer (2026-12-30)
+
+Read in `bin/win64/engine.dll` of the public build 27128702 (addresses are its), the dev branch and the x86-64 branch; the audio code of dev is the same instruction for instruction, that
+of x86-64 differs only in registers. `audio/native/device.h` holds the parts that matter.
+
+- **One frame:** `S_Update` (0x3a980) places every channel (`SND_Spatialize`, 0x33d20) and paints until 0.1 s (`snd_mixahead`) ahead of the loudspeaker, all on the main thread.
+  `MIX_PaintChannels` (0x51a80) works in blocks of at most 1,020 samples at 44.1 kHz.
+- **The device** is `CAudioDirectSound`, 33 virtual functions: 11 `SpatializeChannel`, 12 `ApplyDSPEffects(preset, front, rear, centre, n)`, 14 `ClearBuffer`, 15 `UpdateListener(position,
+  forward, right, up)`, 16 `MixBegin(n)`, 17 `MixUpsample`, 18 to 21 `Mix8Mono`, `Mix8Stereo`, `Mix16Mono`, `Mix16Stereo(channel, data, output offset, input offset, rate, n, compress)`, 23
+  `TransferSamples(end)`, 28 the rate (always 44,100), 30 to 32 surround, centre, headphones. Offsets and rate are fixed-point with 28 bits behind the point.
+- **A block:** `MixBegin`; sounds of 11 kHz into the buses, buses doubled, 22 kHz, doubled, 44 kHz; each piece of a sound is mixed once for every open bus (room, facing, facing away). Then
+  `ApplyDSPEffects` for special buses, the room's bus, and the paint buffer (under water twice), the dry bus on top, clipping to 16 bits, `TransferSamples`.
+- **The record of a sound** is 0x140 bytes: 0x00 id, 0x08 sound (its name: virtual 0; samples at +8: rate virtual 5, voice chat virtual 6), 0x10 mixer, 0xac entity, 0xb0 entity channel, 0xbc
+  pitch as a factor, 0xe4 loudness (distance, walls, mix group, volume), 0xe8 origin, 0x100 distance multiplier, 0x118 radius, 0x11c the damping by walls inside that loudness, 0x12a the
+  prefix of the name, 0x138 its own DSP, 0x13c flags (4 dry, 8 speaker).
+- **Walls** take 2.7 dB for each of four looks past the edges of a sound that miss, 10.8 dB at most, whatever the wall is.
+- **Loud sounds hardly fall with distance:** recorded on x86-64, a pistol shot of level 90 (a stereo file) from 22 m, behind walls, is within 1.5 dB of the same shot from 5 m in sight, and as loud on both sides. The
+  damping by walls did not show for this one.
+- **Panning:** each side gets `1 - (angle / 180)^1.5`; towards the zenith both go to 0.9. A power of 0.9 on the average; height and behind sound like in front.
+- `find`-like checks by the offsets a function uses work: exactly one function of each engine uses 0xac, 0xb0, 0xb8, 0xe4, 0xe8, 0xf4, 0x100, 0x104, 0x108, 0x10c, 0x118, 0x12a and 0x13c.

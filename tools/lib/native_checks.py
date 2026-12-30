@@ -70,7 +70,10 @@ class Native:
         return found
 
     def binaries(self, command) -> list[str]:
-        """The programs and libraries of the build a test's command names, one by one or by their folder."""
+        """The programs and libraries of the build a test's command names, one by one or by their folder.
+
+        A script that finds them by itself is given only the checkout: then it is every one whose file name the script mentions.
+        """
         if 'built' not in self.cache:
             text = (self.build / 'build.ninja').read_text(encoding='utf-8', errors='replace')
             self.cache['built'] = [m[1].replace('\\', '/').replace('$ ', ' ') for m in BINARY.finditer(text)]
@@ -79,6 +82,10 @@ class Native:
             if word.lower().startswith(top):
                 place = word[len(top):].rstrip('/').lower()
                 found |= {b for b in self.cache['built'] if b.lower() == place or os.path.dirname(b).lower() == place}
+        if not found:
+            scripts = [Path(w) for w in command if w.lower().endswith(('.ps1', '.py')) and os.path.isabs(w)]
+            text = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in scripts if p.is_file()).lower()
+            found = {b for b in self.cache['built'] if os.path.basename(b).lower() in text}
         return sorted(found)
 
     def sources(self, binary) -> set[str]:

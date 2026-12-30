@@ -2,6 +2,7 @@
 lost when a file is cut into parts, and how many jobs somebody at the computer leaves. In made-up repositories."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -86,6 +87,15 @@ class Repository(unittest.TestCase):
 
 
 class SelectionTests(Repository):
+    def test_a_name_that_no_test_has(self):
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        checks.units, checks.remembered = [], []
+        try:
+            self.assertEqual(checks.unknown(['test_reads', 'test_l*']), [])
+            self.assertEqual(checks.unknown(['test_reads,test_lists', 'test_reads']), ['test_reads,test_lists'])
+        finally:
+            checks.memory.close()
+
     def test_a_pass_counts_until_something_it_read_changes(self):
         everything = ['test_*']
         self.assertEqual(self.go(only=everything), (['test_lists', 'test_reads', 'test_runs'], [], 0, []))
@@ -284,6 +294,14 @@ class CourtesyTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
                 self.assertEqual(courtesy.by_people()[0], 32)
 
+    def test_the_build_script_gets_its_number(self):
+        """tools/build.ps1 asks for it from another folder; without an answer CMake would take every processor."""
+        line = re.search(r"python ((?:-\w+ )+)\(Join-Path \$PSScriptRoot 'lib\\courtesy\.py'\) --number",
+                         (REPO / 'tools/build.ps1').read_text(encoding='utf-8-sig'))
+        done = subprocess.run([sys.executable, *line[1].split(), str(REPO / 'tools/lib/courtesy.py'), '--number'],
+                              cwd=tempfile.gettempdir(), capture_output=True, text=True)
+        self.assertRegex(done.stdout.strip(), r'^[1-9]\d*$', done.stderr[-300:])
+
     @unittest.skipUnless(os.name == 'nt', 'asks Windows for the free memory')
     def test_short_memory_means_fewer_jobs(self):
         with mock.patch.object(courtesy, 'by_people', lambda: (12, 'nobody')):
@@ -305,6 +323,10 @@ class NativeTests(Repository):
         top = native.build.as_posix()
         self.assertEqual(native.binaries([top + '/x/a.exe', '--flag']), ['x/a.exe'])
         self.assertEqual(native.binaries(['python', top + '/m5']), ['m5/e.dll'])
+        # A script that is given only the checkout, and puts the places of the build's files together itself.
+        self.write({'loader/try.ps1': "$other = Join-Path $fixtures 'E.dll'\n"})
+        self.assertEqual(native.binaries(['powershell', '-File', (self.root / 'loader/try.ps1').as_posix()]), ['m5/e.dll'])
+        self.assertEqual(native.binaries(['python', (self.root / 'loader/run.py').as_posix()]), [])
         self.assertEqual({p for _, p in native.inputs([top + '/x/a.exe', (self.root / 'loader/run.py').as_posix()])},
                          {'loader/a.cpp', 'loader/a.h', 'loader/CMakeLists.txt', 'loader/run.py', 'data/one.txt'})
 
@@ -336,6 +358,24 @@ class NativeTests(Repository):
             with mock.patch.object(native_checks, 'Native', Build), mock.patch.object(checks, 'compiler_environment', dict):
                 checks.native(checks.changed('origin-main'), 2, False)
             return '\n'.join(self.said), [n for n in results if checks.memory.all('ctest ' + n)]
+        finally:
+            checks.memory.close()
+
+    def test_a_native_test_has_a_name_too(self):
+        class Build:
+            def __init__(self, *_):
+                pass
+
+            def tests(self):
+                return {'nl_tests': ['x'], 'nl_other': ['y']}
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        checks.units, checks.remembered = [], []
+        try:
+            with mock.patch.object(native_checks, 'Native', Build), mock.patch.object(checks, 'compiler_environment', dict):
+                self.assertEqual(checks.unknown(['nl_tests']), ['nl_tests'])    # not asked for native tests
+                checks.plan_ctest('win64-debug', 2, ['nl_t*'])
+            self.assertEqual(checks.unknown(['nl_tests', 'nl_o*', 'nl_x']), ['nl_x'])
+            self.assertEqual(len(checks.units), 1)
         finally:
             checks.memory.close()
 

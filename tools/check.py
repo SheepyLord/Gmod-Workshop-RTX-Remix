@@ -60,6 +60,7 @@ class Checks:
         self.scratch = Path(tempfile.mkdtemp(prefix='c', dir=self.root / 'out' / 'tmp'))
         self.lines, self.failures, self.count, self.compiler = [], [], 0, None
         self.brief, self.short, self.counted = False, [], {'passed': 0, 'skipped': {}}
+        self.registered = {}      # the native tests of a build, with --ctest
         self.lock = threading.Lock()
 
     # ------------------------------------------------------------ what changed
@@ -81,6 +82,11 @@ class Checks:
     def test_files(self):
         return [p for p in self.checkout.names.values() if TEST_FILE.fullmatch(p)
                 and not {'__pycache__', 'out', 'build'} & set(p.split('/'))]
+
+    def unknown(self, only):
+        """The names among `only` that no test has: neither a test file nor, with --ctest, a registered native test."""
+        names = [Path(p).stem for p in self.test_files()] + list(self.registered)
+        return [p for p in only if not any(fnmatch.fnmatch(n, p) for n in names)]
 
     def plan_tests(self, changed, only=None):
         """Which test files a change can break, what of them is remembered, and the units for the rest."""
@@ -337,7 +343,8 @@ class Checks:
         must not meet. A pass of the Release build is remembered like any other."""
         build = native_checks.Native(self.checkout, self.reach, with_compiler(dict(os.environ), self.compiler_environment()),
                                      self.say, preset)
-        commands = {n: c for n, c in build.tests().items() if only is None or any(fnmatch.fnmatch(n, p) for p in only)}
+        self.registered = build.tests()
+        commands = {n: c for n, c in self.registered.items() if only is None or any(fnmatch.fnmatch(n, p) for p in only)}
         records = preset == native_checks.PRESET and build.configured()
         done = {}
         if records and self.reuse:
@@ -526,6 +533,10 @@ def main(argv=None):
                 print('Nothing changed since %s.' % args.base)
                 return 0
             notes.append(checks.native(changed, jobs, args.plan))
+        strange = checks.unknown(args.only) if args.only else []
+        if strange:
+            print('FAILED: no test is named %s (names stand apart, without commas)' % ', '.join(strange))
+            return 2
         left = checks.plan_tests(changed, args.only)
         if args.all:
             checks.plan_conventions()

@@ -39,7 +39,7 @@ desktop ([`hidden_desktop.py`](lib/hidden_desktop.py.md)).
 | `--cache` | Where passes are kept. `NL_CHECK_CACHE` does the same |
 
 **Prints** one line per check, the last lines of what failed, one line for what is remembered and one line "not run", ready for a pull
-request. **Exit:** 0 when all passed or nothing changed, 1 when something failed. **Writes** `out\tmp` (removed when all passed),
+request. **Exit:** 0 when all passed or nothing changed, 1 when something failed, 2 for a name after `--only` that no test has. **Writes** `out\tmp` (removed when all passed),
 `out\build\win64-release` for native changes, and the file of passes.
 
 It can miss what no test read and what no test names, such as a file only the game reads. Uploads and releases still need the complete

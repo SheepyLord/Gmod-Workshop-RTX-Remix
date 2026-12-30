@@ -24,7 +24,7 @@ RTX Remix before the engine creates its Direct3D 9 device.
 
 - `loader/` contains the C++20 core, bootstrap proxies, RTX client, render guard, `nlctl.exe` and tests.
 - `companion/` supplies Lua and translations. `packages/` holds package inputs. `runtime/` patches `d3d9.dll`.
-- Native modules live in `engine_guard/`, `fs_accel/`, `glass/`, `vr/` and `delirium/`.
+- Native modules live in `engine_guard/`, `fs_accel/`, `glass/`, `vr/`, `audio/` and `delirium/`.
 - `tools/` covers builds, checks, publishing, CI, test copies and GMod MCP. `skills/` covers PBR and content packs.
 - `dist/` holds bundle files, `third_party/` vendored code and `.github/` workflows and issue forms.
 

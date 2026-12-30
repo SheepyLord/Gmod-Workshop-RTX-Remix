@@ -1,5 +1,8 @@
 # Roadmap
 
+**2026-12-30 UTC · [3D audio](decisions/0690-3d-audio-beside-the-games-mixer.md) built on `claude/ray-traced-audio`.** Measured
+in the game without RTX. To do before it ships: listen to it, then a run with the RTX package, on a server and on the dev branch.
+
 **2026-12-30 UTC · [RTX flashlight shadows](decisions/0670-rtx-flashlight-shadows.md) tested.**
 Both flashlights cast visible shadows behind spawned models in the Construct test. PR #74 also covers close props and startup without trace results.
 

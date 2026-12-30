@@ -37,6 +37,13 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   One package was built and not uploaded. **Not run:** the complete `tools\test.ps1` (its script was tested in a repository of three test
   files), a game with the overlay, GitHub's workflows, a whole renderer build with `-ShadersFrom`. **Next:** the first upload's
   `tools\test.ps1 -Config Release` teaches `check.ps1` the 230 files it has not seen; look at its time and its list of skipped tests.
+- **2026-12-30 UTC · Claude · [3D audio](../decisions/0690-3d-audio-beside-the-games-mixer.md)** on `claude/ray-traced-audio`
+  after `d35c76c45`. A client module (`audio/native`) takes the sounds with a place out of the game's mixer and renders them
+  with rays against the map, measured heads or loudspeakers; page **RTX Remix > Sound > 3D audio**, on by default. A crash review found
+  13 weak places, among them an entity without a position that would have silenced every 3D sound until the next map, and a
+  freeze at map starts with an unknown engine; all are repaired, and so are the review's four on the pull request. The 26 module cases and the Lua test pass; three game runs
+  without RTX and one with the package measured it (numbers in the record). Later runs with the package on
+  x86-64, on the dev branch and on a server with two players were good. Next: a person listens in the game; the translations need a reader.
 
 - **2026-12-30 UTC · Codex · [MMD flashlight default](../decisions/0671-mmd-flashlight-soft-by-default.md)**
   on `codex/mmd-flashlight-default-off`. The Lua harness caught the old default and now checks

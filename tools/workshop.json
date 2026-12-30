@@ -452,6 +452,31 @@
         "--lua-bin",
         "out/inputs/delirium-physics/bin/nldelirium-NOTICE.txt"
       ]
+    },
+    {
+      "name": "audio",
+      "build": "package_content",
+      "args": [
+        "--id",
+        "rtx-audio",
+        "--name",
+        "3D audio",
+        "--requires-remix",
+        "--addon-as",
+        "nlaudio",
+        "out/inputs/audio/nlaudio",
+        "--add-to-addon",
+        "nlaudio/LICENSE",
+        "LICENSE",
+        "--add-to-addon",
+        "nlaudio/licenses/sadie-ii/LICENSE.txt",
+        "packages/audio/licenses/SADIE-II-LICENSE.txt",
+        "--add-to-addon",
+        "nlaudio/licenses/sadie-ii/NOTICE.txt",
+        "packages/audio/licenses/SADIE-II-NOTICE.txt",
+        "--lua-bin",
+        "out/inputs/audio/bin/gmcl_nlaudio_win64.dll"
+      ]
     }
   ],
   "gmpublish": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod_PoC\\bin\\win64\\gmpublish.exe"

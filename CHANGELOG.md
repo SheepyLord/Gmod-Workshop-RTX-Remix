@@ -8,10 +8,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Quicker work on the project (2026-12-30)
 
+- Repaired: a build without a given number of jobs took every processor, because the script that answers for the person at the computer
+  did not start. `check.ps1 --only` says so when no test has the name.
 - Nothing changes in the game. A change is now checked by the tests it can break and tried in the game within seconds instead of minutes,
   no check and no package is made twice from the same files, and the maintainer's computer stays usable meanwhile.
 - The first build of a new renderer tree takes over the shaders another tree has compiled, if they would come out the same. The renderer that
   players get still compiles all of its own.
+### 3D audio
+
+- Sounds come from where they are, in front, behind, above and below: with headphones through measured heads, with
+  loudspeakers from the right side. A wall dulls what is behind it by what it is made of and how thick it is, an open
+  door lets a voice come round the corner, and a hall, a tiled room, a corridor and an open field each sound like
+  themselves. Only what this computer plays changes; nothing goes to a server. Music, menus and voice chat stay as
+  they are.
+- **RTX Remix > Sound > 3D audio** has the switch, a test sound that circles you, three heads and their size, the
+  strength of rooms and walls, and which kinds of sounds take part.
 
 ### RTX flashlight shadows
 

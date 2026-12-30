@@ -1,0 +1,9 @@
+The file data_static/nlaudio/heads.dat is made from the SADIE II Database, version 2-2,
+Copyright 2018 University of York (C. Armstrong, L. Thresh, D. Murphy, G. Kearney),
+https://www.york.ac.uk/sadie-project/database.html, https://doi.org/10.5281/zenodo.12092466,
+licensed under the Apache License, Version 2.0 (see SADIE-II-LICENSE.txt).
+
+Changed for this package: of the subjects D1 (KU 100), D2 (KEMAR) and H15 the 44.1 kHz head-related impulse
+responses were equalised to the mean of all directions, made minimum phase with the time between the ears kept
+apart, shortened to 96 samples and resampled onto an even grid of 1,442 directions (tools/audio/build_heads.py
+in https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix).

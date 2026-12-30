@@ -42,7 +42,11 @@ function Restore-Environment {
 
 # A person at the computer comes first: idle priority, which every compiler inherits, and few of them. A build server
 # has nobody to wait for.
-if (-not $Jobs) { $Jobs = [int](python -I -B (Join-Path $PSScriptRoot 'lib\courtesy.py') --number) }
+if (-not $Jobs) {
+    # (-E -s, not -I: courtesy.py imports its neighbour. Without a number CMake would take every processor.)
+    $Jobs = [int](python -E -s -B (Join-Path $PSScriptRoot 'lib\courtesy.py') --number)
+    if ($LASTEXITCODE -ne 0 -or $Jobs -lt 1) { $Jobs = 4 }
+}
 $self = Get-Process -Id $PID
 $savedPriority = $self.PriorityClass
 if ($env:GITHUB_ACTIONS -ne 'true') { $self.PriorityClass = 'Idle' }

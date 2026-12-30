@@ -558,6 +558,7 @@ lua/autorun/client/cl_remix_portals.lua
 lua/autorun/client/cl_render_core.lua
 lua/autorun/client/hl2rtx_model_compat_viewmodels.lua
 lua/autorun/client/nativeloader.lua
+lua/autorun/client/nativeloader_audio.lua
 lua/autorun/client/nativeloader_debug.lua
 lua/autorun/client/nativeloader_dragdrop.lua
 lua/autorun/client/nativeloader_effects.lua
@@ -770,6 +771,7 @@ lua/mmdhl/terms.lua
 lua/mmdhl/ui.lua
 lua/mmdhl/workshop.lua
 lua/mmdhl/workshop_export.lua
+lua/nativeloader/audio.lua
 lua/nativeloader/classic_defaults.lua
 lua/nativeloader/engine_guard_words.lua
 lua/nativeloader/enhanced_builtin_looks.lua

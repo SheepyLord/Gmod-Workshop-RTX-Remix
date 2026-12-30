@@ -254,6 +254,7 @@ msgid "Enhanced detail"
 msgstr "拡張時の描画品質"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1657
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "自動"
@@ -595,6 +596,169 @@ msgstr "後で"
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "%s の通知を今後表示しない"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Headphones"
+msgstr "ヘッドホン"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Loudspeakers"
+msgstr "スピーカー"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:10
+msgid "The sound module is missing. Reinstall the RTX package, then restart Garry's Mod."
+msgstr "サウンドモジュールがありません。RTX パッケージを入れ直してから Garry's Mod を再起動してください。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:11
+msgid "3D audio does not know this version of the game's sound engine yet. The game's own sound plays as always."
+msgstr "3D オーディオはこのバージョンのサウンドエンジンにまだ対応していません。ゲーム本来の音はいつもどおり鳴ります。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:13
+msgid "Off: the game's own sound."
+msgstr "オフ：ゲーム本来の音です。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:14
+msgid "3D audio stopped after a fault. The game's own sound plays; load a map to start it again."
+msgstr "3D オーディオはエラーのため停止しました。ゲーム本来の音が鳴っています。マップを読み込むと再開します。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Output: %s."
+msgstr "出力：%s。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Sounds with a place now: %d."
+msgstr "今、位置をもつ音：%d。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:16
+#, c-format
+msgid "This place echoes for %.1f s."
+msgstr "この場所の残響は %.1f 秒です。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "No walls and rooms on this map: its file could not be read."
+msgstr "このマップでは壁と部屋の効果がありません。ファイルを読めませんでした。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "Reading the map's walls..."
+msgstr "マップの壁を読み込み中..."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:26
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+msgid "3D audio"
+msgstr "3D オーディオ"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:27
+msgid "Every sound comes from where it is, also from above and behind. Walls dull it, open doors let it round the corner, rooms ring as they are built."
+msgstr "どの音も、上や後ろを含めて、その場所から聞こえます。壁は音をこもらせ、開いたドアは音を角の向こうへ通し、部屋はその造りどおりに響きます。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Stop the test sound"
+msgstr "テスト音を止める"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Play a sound that circles you"
+msgstr "周りを回る音を鳴らす"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:44
+msgid "Clockwise once round your head from the front, then up over it to the back. Try the heads below until it does."
+msgstr "正面から時計回りに頭を一周し、次に頭上を越えて後ろへ行きます。そう聞こえるまで下の頭を試してください。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "You listen with"
+msgstr "聴くもの"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Ears"
+msgstr "耳"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Studio head (KU 100)"
+msgstr "スタジオ用ヘッド（KU 100）"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Average head (KEMAR)"
+msgstr "平均的な頭（KEMAR）"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "A small person's head"
+msgstr "小柄な人の頭"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:47
+msgid "Head size (%)"
+msgstr "頭の大きさ (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:48
+msgid "Headphones only. Larger moves sounds at your side further out."
+msgstr "ヘッドホンのみ。大きくすると横の音がより外側に聞こえます。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:49
+msgid "Rooms (%)"
+msgstr "部屋 (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:50
+msgid "Reflections, echoes and reverb of the place you are in. 0: none, and the game's own reverb is back."
+msgstr "今いる場所の反射、こだま、残響。0：なし。ゲーム本来の残響に戻ります。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:51
+msgid "Walls (%)"
+msgstr "壁 (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:52
+msgid "How much a wall takes from a sound behind it, by what it is made of and how thick it is. 0: walls take nothing."
+msgstr "壁の向こうの音を、材質と厚さに応じてどれだけ弱めるか。0：弱めません。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Rays"
+msgstr "レイの数"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Few (slow processors)"
+msgstr "少ない（遅い CPU）"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Normal"
+msgstr "普通"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Many"
+msgstr "多い"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:54
+msgid "Which sounds. What is off here, music, menus and voice chat play as the game plays them."
+msgstr "対象の音。ここでオフにした音、音楽、メニュー、ボイスチャットはゲームのまま鳴ります。"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Weapons and explosions"
+msgstr "武器と爆発"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Voices of characters"
+msgstr "キャラクターの声"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Footsteps and bodies"
+msgstr "足音と体"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Objects, doors and vehicles"
+msgstr "物、ドア、乗り物"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Ambient sounds"
+msgstr "環境音"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:59
+msgid "Reset to Defaults"
+msgstr "既定値に戻す"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:26
+msgid "Sound"
+msgstr "サウンド"
 
 #: nativeloader/lua/autorun/client/nativeloader_blood_menu.lua:12
 msgid "Realistic"

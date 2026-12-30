@@ -254,6 +254,7 @@ msgid "Enhanced detail"
 msgstr "Детализация"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1657
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "Автоматически"
@@ -595,6 +596,169 @@ msgstr "Позже"
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "Больше не напоминать о версии %s"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Headphones"
+msgstr "Наушники"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Loudspeakers"
+msgstr "Колонки"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:10
+msgid "The sound module is missing. Reinstall the RTX package, then restart Garry's Mod."
+msgstr "Нет звукового модуля. Переустановите пакет RTX и перезапустите Garry's Mod."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:11
+msgid "3D audio does not know this version of the game's sound engine yet. The game's own sound plays as always."
+msgstr "3D-звук ещё не знает эту версию звукового движка игры. Собственный звук игры работает как всегда."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:13
+msgid "Off: the game's own sound."
+msgstr "Выключено: собственный звук игры."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:14
+msgid "3D audio stopped after a fault. The game's own sound plays; load a map to start it again."
+msgstr "3D-звук остановился из-за сбоя. Играет собственный звук игры; загрузите карту, чтобы запустить его снова."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Output: %s."
+msgstr "Вывод: %s."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Sounds with a place now: %d."
+msgstr "Звуков с местом сейчас: %d."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:16
+#, c-format
+msgid "This place echoes for %.1f s."
+msgstr "Это место звучит ещё %.1f с."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "No walls and rooms on this map: its file could not be read."
+msgstr "Без стен и помещений на этой карте: её файл не удалось прочитать."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "Reading the map's walls..."
+msgstr "Чтение стен карты..."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:26
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+msgid "3D audio"
+msgstr "3D-звук"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:27
+msgid "Every sound comes from where it is, also from above and behind. Walls dull it, open doors let it round the corner, rooms ring as they are built."
+msgstr "Каждый звук идёт оттуда, где он есть, в том числе сверху и сзади. Стены его глушат, открытая дверь пропускает за угол, помещения звучат так, как построены."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Stop the test sound"
+msgstr "Остановить проверочный звук"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Play a sound that circles you"
+msgstr "Проиграть звук, который вас обходит"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:44
+msgid "Clockwise once round your head from the front, then up over it to the back. Try the heads below until it does."
+msgstr "Один круг вокруг головы по часовой стрелке спереди, затем над ней назад. Пробуйте головы ниже, пока не услышите именно так."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "You listen with"
+msgstr "Вы слушаете через"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Ears"
+msgstr "Уши"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Studio head (KU 100)"
+msgstr "Студийная голова (KU 100)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Average head (KEMAR)"
+msgstr "Средняя голова (KEMAR)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "A small person's head"
+msgstr "Голова небольшого человека"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:47
+msgid "Head size (%)"
+msgstr "Размер головы (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:48
+msgid "Headphones only. Larger moves sounds at your side further out."
+msgstr "Только для наушников. Больше: звуки сбоку уходят дальше в сторону."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:49
+msgid "Rooms (%)"
+msgstr "Помещения (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:50
+msgid "Reflections, echoes and reverb of the place you are in. 0: none, and the game's own reverb is back."
+msgstr "Отражения, эхо и реверберация места, где вы находитесь. 0: нет, возвращается реверберация игры."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:51
+msgid "Walls (%)"
+msgstr "Стены (%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:52
+msgid "How much a wall takes from a sound behind it, by what it is made of and how thick it is. 0: walls take nothing."
+msgstr "Сколько стена отнимает у звука за ней, смотря из чего она и какой толщины. 0: стены ничего не отнимают."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Rays"
+msgstr "Лучи"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Few (slow processors)"
+msgstr "Мало (медленный процессор)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Normal"
+msgstr "Обычно"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Many"
+msgstr "Много"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:54
+msgid "Which sounds. What is off here, music, menus and voice chat play as the game plays them."
+msgstr "Какие звуки. Отключённое здесь, музыка, меню и голосовой чат звучат как в самой игре."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Weapons and explosions"
+msgstr "Оружие и взрывы"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Voices of characters"
+msgstr "Голоса персонажей"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Footsteps and bodies"
+msgstr "Шаги и тела"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Objects, doors and vehicles"
+msgstr "Предметы, двери и транспорт"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Ambient sounds"
+msgstr "Звуки окружения"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:59
+msgid "Reset to Defaults"
+msgstr "Сбросить по умолчанию"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:26
+msgid "Sound"
+msgstr "Звук"
 
 #: nativeloader/lua/autorun/client/nativeloader_blood_menu.lua:12
 msgid "Realistic"

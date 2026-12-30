@@ -243,15 +243,15 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
 - **Or remove it by hand**, with Garry's Mod closed (the window lists exactly what your game has):
   - from `GarrysMod\garrysmod\addons`: `!advanced_material_editor`, `!gmod_bullet_break_simulator`,
     `advanced_bodygroup_tool`, `gm_poolrooms_rtx`, `GMod-Seamless-Portals-Remix`, `mmd_hotloader`, `mmd_vmd_npc`,
-    `mount-hl2rtx`, `nativeloader`, `niknaks`, `nlblood`, `nldynamic_toolgun_screen`, `nlglass`, `nlloadaccel`,
-    `nlsounds`, `nlvr`, `remixbinary`, `Remove_halo`, `rtx_agent`, `rtx_debug`, `rtx_water`;
+    `mount-hl2rtx`, `nativeloader`, `niknaks`, `nlaudio`, `nlblood`, `nldynamic_toolgun_screen`, `nlglass`,
+    `nlloadaccel`, `nlsounds`, `nlvr`, `remixbinary`, `Remove_halo`, `rtx_agent`, `rtx_debug`, `rtx_water`;
   - from `GarrysMod\garrysmod\lua\bin`: `gmcl_advmat_rtx_bridge_win64.dll`, `gmcl_mmdhl_win64.dll`,
-    `gmcl_nlengineguard_win64.dll`, `gmcl_nlfsaccel_win64.dll`, `gmcl_nlglass_win64.dll`, `gmcl_nlvr_win64.dll`,
-    `gmcl_rtxdebug_win64.dll`, `gmcl_rtxdebugMain_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`,
+    `gmcl_nlaudio_win64.dll`, `gmcl_nlengineguard_win64.dll`, `gmcl_nlfsaccel_win64.dll`, `gmcl_nlglass_win64.dll`,
+    `gmcl_nlvr_win64.dll`, `gmcl_rtxdebug_win64.dll`, `gmcl_rtxdebugMain_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`,
     `gmcl_RTXFixesBinaryMain_win64.dll`, `gmcl_rtxwater_win64.dll`, `gmcl_rtxwaterMain_win64.dll`,
     `gmsv_mmdhl_win64.dll`, `gmsv_nlengineguard_win64.dll`, `gmsv_nlfsaccel_win64.dll`, `gmsv_nlrtxclient_win64.dll`,
-    `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`,
-    and any other file that window lists;
+    `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`, and
+    any other file that window lists;
   - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (1 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
     `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `nlglass_rtx`, `rtx_water`;
     and `GarrysMod\garrysmod\data\remix_map_configs`;

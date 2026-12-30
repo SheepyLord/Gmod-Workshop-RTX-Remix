@@ -254,6 +254,7 @@ msgid "Enhanced detail"
 msgstr "향상 모드 품질"
 
 #: nativeloader/lua/autorun/nativeloader_sky.lua:1657
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "자동"
@@ -595,6 +596,169 @@ msgstr "나중에"
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "%s 업데이트 알림 끄기"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Headphones"
+msgstr "헤드폰"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:8
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "Loudspeakers"
+msgstr "스피커"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:10
+msgid "The sound module is missing. Reinstall the RTX package, then restart Garry's Mod."
+msgstr "사운드 모듈이 없습니다. RTX 패키지를 다시 설치한 뒤 Garry's Mod를 다시 시작하세요."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:11
+msgid "3D audio does not know this version of the game's sound engine yet. The game's own sound plays as always."
+msgstr "3D 오디오가 이 버전의 게임 사운드 엔진을 아직 알지 못합니다. 게임 본래의 소리는 그대로 재생됩니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:13
+msgid "Off: the game's own sound."
+msgstr "꺼짐: 게임 본래의 소리입니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:14
+msgid "3D audio stopped after a fault. The game's own sound plays; load a map to start it again."
+msgstr "3D 오디오가 오류로 멈췄습니다. 게임 본래의 소리가 재생되며, 맵을 불러오면 다시 시작됩니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Output: %s."
+msgstr "출력: %s."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:15
+#, c-format
+msgid "Sounds with a place now: %d."
+msgstr "지금 위치가 있는 소리: %d개."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:16
+#, c-format
+msgid "This place echoes for %.1f s."
+msgstr "이곳의 잔향은 %.1f초입니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "No walls and rooms on this map: its file could not be read."
+msgstr "이 맵에는 벽과 방 효과가 없습니다. 맵 파일을 읽을 수 없었습니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:17
+msgid "Reading the map's walls..."
+msgstr "맵의 벽을 읽는 중..."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:26
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+msgid "3D audio"
+msgstr "3D 오디오"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:27
+msgid "Every sound comes from where it is, also from above and behind. Walls dull it, open doors let it round the corner, rooms ring as they are built."
+msgstr "모든 소리가 위와 뒤를 포함해 실제 위치에서 들립니다. 벽은 소리를 먹먹하게 하고, 열린 문은 소리를 모퉁이 너머로 보내며, 방은 지어진 대로 울립니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Stop the test sound"
+msgstr "테스트 소리 멈추기"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:40
+msgid "Play a sound that circles you"
+msgstr "주위를 도는 소리 재생"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:44
+msgid "Clockwise once round your head from the front, then up over it to the back. Try the heads below until it does."
+msgstr "앞에서 시계 방향으로 머리를 한 바퀴 돌고, 머리 위를 넘어 뒤로 갑니다. 그렇게 들릴 때까지 아래의 머리를 바꿔 보세요."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
+msgid "You listen with"
+msgstr "듣는 장치"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Ears"
+msgstr "귀"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Studio head (KU 100)"
+msgstr "스튜디오 머리(KU 100)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "Average head (KEMAR)"
+msgstr "평균 머리(KEMAR)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
+msgid "A small person's head"
+msgstr "작은 사람의 머리"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:47
+msgid "Head size (%)"
+msgstr "머리 크기(%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:48
+msgid "Headphones only. Larger moves sounds at your side further out."
+msgstr "헤드폰 전용입니다. 크게 하면 옆 소리가 더 바깥쪽에서 들립니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:49
+msgid "Rooms (%)"
+msgstr "방(%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:50
+msgid "Reflections, echoes and reverb of the place you are in. 0: none, and the game's own reverb is back."
+msgstr "지금 있는 곳의 반사음, 메아리, 잔향입니다. 0: 없음. 게임 본래의 잔향으로 돌아갑니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:51
+msgid "Walls (%)"
+msgstr "벽(%)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:52
+msgid "How much a wall takes from a sound behind it, by what it is made of and how thick it is. 0: walls take nothing."
+msgstr "벽 뒤의 소리를 재질과 두께에 따라 얼마나 줄이는지입니다. 0: 줄이지 않습니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Rays"
+msgstr "광선 수"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Few (slow processors)"
+msgstr "적음(느린 프로세서)"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Normal"
+msgstr "보통"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
+msgid "Many"
+msgstr "많음"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:54
+msgid "Which sounds. What is off here, music, menus and voice chat play as the game plays them."
+msgstr "적용할 소리입니다. 여기서 끈 소리와 음악, 메뉴, 음성 채팅은 게임 그대로 재생됩니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Weapons and explosions"
+msgstr "무기와 폭발"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Voices of characters"
+msgstr "캐릭터의 목소리"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
+msgid "Footsteps and bodies"
+msgstr "발소리와 몸"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Objects, doors and vehicles"
+msgstr "물체, 문, 탈것"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:56
+msgid "Ambient sounds"
+msgstr "환경음"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:59
+msgid "Reset to Defaults"
+msgstr "기본값으로 되돌리기"
+
+#: nativeloader/lua/autorun/client/nativeloader_audio.lua:63
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:26
+msgid "Sound"
+msgstr "소리"
 
 #: nativeloader/lua/autorun/client/nativeloader_blood_menu.lua:12
 msgid "Realistic"

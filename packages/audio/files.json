@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "part": "audio",
+ "origins": {
+  "nlaudio/data_static/nlaudio/heads.dat": {
+   "source": "<repo>\\out\\audio\\heads.dat",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "3478e6b33d7d72fa689a130c57cc7815eab32aae",
+    "dirty": false
+   },
+   "imported": "2026-12-30T09:03:58+00:00"
+  },
+  "bin/gmcl_nlaudio_win64.dll": {
+   "source": "<repo>\\out\\build\\win64-release\\audio\\native\\gmcl_nlaudio_win64.dll",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "a51ac3a5fe82a834f7351d5b47c7a6448e011635",
+    "dirty": false
+   },
+   "imported": "2026-12-30T14:46:25+00:00"
+  }
+ },
+ "files": {
+  "bin/gmcl_nlaudio_win64.dll": {
+   "size": 555008,
+   "sha256": "3e776283de82b030a6562a996c58ccc448827cebf8cac3c05f4f3d401ad6b23a",
+   "mtime_ns": 1798641965811528700,
+   "stored": "xz",
+   "stored_size": 225712,
+   "stored_sha256": "decbcd0279389138fc79876acc2da783efedc447b593e646b67d31158a77c005"
+  },
+  "nlaudio/data_static/nlaudio/heads.dat": {
+   "size": 1713232,
+   "sha256": "72dfc7ec1a3011bafbdd8fa964b59617fe13d2350a075f3d4b2ae22d910b6886",
+   "mtime_ns": 1798621437540726100,
+   "stored": "xz",
+   "stored_size": 1000356,
+   "stored_sha256": "81d160f63cbc39ac50ed7b8a718cafbe1b7f2becfcdf8787c5d7991c8c7d8f0f"
+  }
+ }
+}

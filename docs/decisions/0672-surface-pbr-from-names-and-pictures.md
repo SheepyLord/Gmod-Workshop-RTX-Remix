@@ -54,7 +54,8 @@ In a test copy of the public build with the RTX package, 1080p, single player, h
   lists are ready 1.4 s after it begins to load; six seconds of processor time on four threads below normal priority. 50 MiB of files, streamed.
 - **Memory of the process:** 206 MiB more at the peak while a map converts, 5 MiB five seconds after the last texture.
 - **Coming back** to a map takes 0.0 to 0.1 s. Without the network, slums_1 had 201 surfaces in 1.0 s and cmdr_office_summer 285 in 1.4 s.
-- **A frame** took 7.15 and 6.11 ms with the surfaces, 6.16 and 6.10 ms without, in turns; video memory 1.89 GB both ways.
+- **A frame** took 7.15 and 6.11 ms with the surfaces, 6.16 and 6.10 ms without, in turns at 1080p; video memory 1.89 GB both ways. At 4K at the
+  lake of gm_construct 10.37 ms with them (five times, 10.23 to 10.51) and 10.15 without.
 - **Looked at:** tiles, blocks, plaster, brick, corrugated steel, doors, lockers, shelves, six props, five weapons, characters and cars, with and
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
 - **On the x86-64 branch** (gm_construct, 1080p, with 3D audio and the water foam laid over the package): 70 surfaces ready 0.9 s after the map

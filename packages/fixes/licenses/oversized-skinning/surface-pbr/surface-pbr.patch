@@ -442,10 +442,10 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26461ad552
+index 0000000000000000000000000000000000000000..53f5255a8142ece1d6c1d9e8e6ee8e08076cda76
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
-@@ -0,0 +1,834 @@
+@@ -0,0 +1,849 @@
 +// GPL-2.0. See surface_converter.h.
 +
 +#include "surface_converter.h"
@@ -696,6 +696,10 @@ index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26
 +    if (start) Start();
 +}
 +
++// A person's look is the author's: painted faces and clothes tell nothing sure of relief or shine, so only what came with a normal map of its own
++// is taken.
++static bool Person(uint32_t kinds) { return (kinds & (Characters | Hands)) && !(kinds & (MapSurfaces | Props | Weapons | Vehicles)); }
++
 +void Converter::Named(const std::string& drawn, uint32_t kinds, const std::string& modelProp, uint32_t map, bool& changed) {
 +    const std::string name = Path(drawn);
 +    kinds &= EveryKind;
@@ -711,9 +715,13 @@ index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26
 +    for (const std::string& t : n.textures) {
 +        const auto x = t.empty() ? m_textures.end() : m_textures.find(t);
 +        if (x == m_textures.end() || !(kinds & ~x->second.kinds)) continue;
++        const bool turned = Person(Known(x->second.kinds)) != Person(Known(x->second.kinds | kinds)) && x->second.material.bump.empty();
 +        x->second.kinds |= kinds;
 +        if (x->second.state == Texture::State::Converted) changed = true;
-+        else if (x->second.state == Texture::State::Waiting && !x->second.again && (Known(x->second.kinds) & m_settings.kinds)) {
++        // Told only now that it is a person's, or that it is on other things too: judged again.
++        if (turned && (x->second.state == Texture::State::Converted || x->second.state == Texture::State::Left)) {
++            if (!x->second.again) { x->second.again = true; Push({Task::What::Convert, t, x->second.kinds, map}, false); }
++        } else if (x->second.state == Texture::State::Waiting && !x->second.again && (Known(x->second.kinds) & m_settings.kinds)) {
 +            x->second.again = true;
 +            Push({Task::What::Convert, t, x->second.kinds, map}, false);
 +        }
@@ -964,10 +972,7 @@ index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26
 +        if (publish && m_hooks.changed) m_hooks.changed();
 +    };
 +
-+    // A person's look is the author's: painted faces and clothes tell nothing sure of relief or shine, so only what came
-+    // with a normal map of its own is taken.
-+    const bool person = (kinds & (Characters | Hands)) && !(kinds & (MapSurfaces | Props | Weapons | Vehicles));
-+    if (person && material.bump.empty() && choice == Class::Count) { done(Texture::State::Left, nullptr, nullptr, {}, 0, 0, false); return; }
++    if (Person(kinds) && material.bump.empty() && choice == Class::Count) { done(Texture::State::Left, nullptr, nullptr, {}, 0, 0, false); return; }
 +
 +    std::vector<uint8_t> file;
 +    Vtf vtf;
@@ -1112,12 +1117,13 @@ index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26
 +}
 +
 +bool OfOlderConversion(const fs::path& file) {
-+    // <the source's path>_<its id, 16 capital hex digits>_<what it is>.dds
-+    const std::string name = file.filename().u8string();
-+    const std::size_t end = name.size() > 4 && name.compare(name.size() - 4, 4, ".dds") == 0 ? name.size() - 4 : 0, last = name.find_last_not_of("abcdefghijklmnopqrstuvwxyz_", end ? end - 1 : 0);
-+    if (!end || last == std::string::npos || last < 17 || last + 2 >= end || name[last + 1] != '_') return false;
-+    for (std::size_t i = last - 15; i <= last; ++i) if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F'))) return false;
-+    if (name[last - 16] != '_') return false;
++    // <the source's path>_<its id, 16 capital hex digits>_normal.dds. The maps of imported characters lie in the same folder, made by the same
++    // writer, as game_<id>_<what it is>.dds: they are wanted, also in a session that does not show them, and often cannot be made again.
++    const std::string name = file.filename().u8string(), end = "_normal.dds";
++    if (Starts(name, "game_") || name.size() < end.size() + 18 || name.compare(name.size() - end.size(), end.size(), end) != 0) return false;
++    const std::size_t id = name.size() - end.size() - 16;
++    if (name[id - 1] != '_') return false;
++    for (std::size_t i = id; i < id + 16; ++i) if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F'))) return false;
 +    // The header its writer made, word for word, and the whole of the mips.
 +    uint32_t h[32]{};
 +    std::ifstream f(file, std::ios::binary);
@@ -1131,16 +1137,25 @@ index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26
 +    for (uint32_t m = 0; m < mips; ++m) size += uint64_t((std::max)(width >> m, 1u)) * (std::max)(height >> m, 1u) * 4;
 +    std::error_code error;
 +    if (fs::file_size(file, error) != size || error) return false;
-+#ifdef _WIN32
-+    // Not worked on since it was made: a picture that was saved again was written later than it was created.
-+    WIN32_FILE_ATTRIBUTE_DATA times{};
-+    if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &times)) return false;
-+    const auto ticks = [](const FILETIME& t) { return int64_t(uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime); };
-+    const int64_t later = ticks(times.ftLastWriteTime) - ticks(times.ftCreationTime);
-+    return later > -2 * 10000000ll && later < 60 * 10000000ll;
-+#else
++    // Its picture as it was made: that converter took each smaller size from the one above it, the mean of 2 x 2 cut off to a whole number.
++    // Whoever paints in the file, or saves it with another program, leaves a chain that does not fit.
++    if (mips < 3) return false;
++    std::vector<uint8_t> all(std::size_t(size - sizeof(h)));
++    if (!f.read(reinterpret_cast<char*>(all.data()), std::streamsize(all.size()))) return false;
++    const uint8_t* above = all.data();
++    for (uint32_t m = 1, w = width, t = height; m < mips; ++m) {
++        const uint8_t* const here = above + std::size_t(w) * t * 4;
++        const uint32_t nw = (std::max)(w / 2, 1u), nt = (std::max)(t / 2, 1u), dx = w > 1 ? 4 : 0;
++        const std::size_t dy = t > 1 ? std::size_t(w) * 4 : 0;
++        const uint8_t* o = here;
++        for (uint32_t y = 0; y < nt; ++y) {
++            const uint8_t* p = above + std::size_t(y) * 2 * w * 4;
++            for (uint32_t x = 0; x < nw; ++x, p += 8)
++                for (int c = 0; c < 4; ++c) if (*o++ != uint8_t((p[c] + p[dx + c] + p[dy + c] + p[dy + dx + c]) / 4)) return false;
++        }
++        above = here; w = nw; t = nt;
++    }
 +    return true;
-+#endif
 +}
 +
 +std::unordered_map<uint64_t, Finished> Converter::Snapshot() const {
@@ -1895,10 +1910,10 @@ index 0000000000000000000000000000000000000000..ca1da6306a6e1bef0d56680db3251af9
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..11c3a95c5f7026912041f7d26340a1a9f824d034
+index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc7a622cb0
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,359 @@
+@@ -0,0 +1,361 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -2114,9 +2129,10 @@ index 0000000000000000000000000000000000000000..11c3a95c5f7026912041f7d26340a1a9
 +// What the network said of the picture (surface_net.h), enlarged to the size of the result; all may be empty.
 +struct Seen {
 +    Plane metal, rough, sure; // Per texel: metal 0..1, roughness 0..1, how sure 0..1.
-+    // From here on the picture alone finds metal on a sheet of many substances (a gun, a machine, a vehicle); above 1: never. The first network learned
++    // From here on the picture alone finds metal on weapons and gear, whose sheets hold many substances; above 1: never. The first network learned
 +    // metal from tiling materials: on real weapon textures only a third of what it took for metal was. There a mask of the author's decides.
 +    float metalFrom = 2;
++    float metalBright = .37f;   // And nothing darker than about this: a metal's colour is its reflectance, so what is dark is no bare metal.
 +    float down = .3f, up = .5f; // How far the roughness goes to what it saw where it is sure: towards shine, and away from it.
 +};
 +
@@ -2212,7 +2228,8 @@ index 0000000000000000000000000000000000000000..11c3a95c5f7026912041f7d26340a1a9
 +            // Bare metal is grey; what has a colour on a metal sheet is rust, paint or dirt.
 +            const float grey = 1 - Smooth(softChroma.v[i], .24f, .50f), lit = Smooth(g14.v[i], .05f, .13f);
 +            metal = recipe.metal * grey;
-+            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : metalSeen && seen.metalFrom < 1 ? Smooth(seen.metal.v[i], seen.metalFrom, seen.metalFrom + .2f) : 0.f;
++            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : metalSeen && cls == Class::Gear && seen.metalFrom < 1
++                ? Smooth(seen.metal.v[i], seen.metalFrom, seen.metalFrom + .2f) * Smooth(g14.v[i], seen.metalBright - .08f, seen.metalBright + .08f) : 0.f;
 +            else { metal *= lit; rough += ((std::max)(rough, .62f) - rough) * (1 - grey) * .8f; }
 +            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
@@ -2260,7 +2277,7 @@ index 0000000000000000000000000000000000000000..11c3a95c5f7026912041f7d26340a1a9
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.cpp b/source/material_pipeline/to_pbr/surface_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9890d1563a5331c65e323746fdc181935b342c0
+index 0000000000000000000000000000000000000000..979ed849a9dd34a725b8b1906b79af62627b536c
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.cpp
 @@ -0,0 +1,698 @@
@@ -2344,12 +2361,12 @@ index 0000000000000000000000000000000000000000..a9890d1563a5331c65e323746fdc1819
 +    float dull = .90f, shiny = .88f;            // .. and the picture's own claim takes a weak word's place from here on;
 +    float silences = .83f;                      // a strong word it only silences.
 +    float aloneDull = .59f, aloneShiny = .85f;  // Where there is no word at all.
-+    float metalFrom = 2;                        // Seen::metalFrom,
++    float metalFrom = 2, metalBright = .37f;    // Seen::metalFrom and metalBright,
 +    float spreadSure = .08f, spreadUnsure = .22f; // the spread of its roughness up to which it is sure, and from which on it knows nothing,
 +    float down = .3f, up = .5f;                 // Seen::down and up.
 +};
 +constexpr std::size_t WeighingNumbers = sizeof(Weighing) / sizeof(float);
-+static_assert(WeighingNumbers == 20);
++static_assert(WeighingNumbers == 21);
 +
 +struct Weights {
 +    Weighing weighing;
@@ -2824,7 +2841,7 @@ index 0000000000000000000000000000000000000000..a9890d1563a5331c65e323746fdc1819
 +    std::vector<float> planes, whole;
 +    if (!Raw(picture, planes, whole, false)) return false;
 +    const Weighing q = Loaded()->weighing;
-+    seen.metalFrom = q.metalFrom; seen.down = q.down; seen.up = q.up;
++    seen.metalFrom = q.metalFrom; seen.metalBright = q.metalBright; seen.down = q.down; seen.up = q.up;
 +    constexpr std::size_t N = std::size_t(Out) * Out;
 +    if (families) {
 +        float score[Families], most = -1e30f, total = 0;
@@ -3301,7 +3318,7 @@ index 0000000000000000000000000000000000000000..e521b6c7b58c303da2a15775685ff358
 +} // namespace ToPBR
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
-index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055838ef974 100644
+index cf464c11e11135004dabdca613a899fc5652fc8a..81cb250055a826dd86a6468a0c04427bdbe125e7 100644
 --- a/source/material_pipeline/to_pbr/to_pbr.cpp
 +++ b/source/material_pipeline/to_pbr/to_pbr.cpp
 @@ -12,10 +12,12 @@
@@ -3463,7 +3480,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      m_stats = {};
      
      // Clear persistent ineligible cache and delete the file
-@@ -4573,30 +4665,104 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
+@@ -4573,30 +4665,105 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
      if (!m_initialized || !IsEnabled() || MaterialFilter::IsNonSceneMaterialName(materialName)) return false;
      // R19 (ADR 0112): work starts only while the player's setting is on; a material name is a path
      // inside the game's folders.
@@ -3557,7 +3574,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
 +}
 +
 +// World conversion before ADR 0672 wrote uncompressed files, up to 1 GiB in a session. Once in a session those that nothing
-+// uses go, if name, header, size and times all say that they are its work and nobody has touched them since; any other file stays.
++// uses go, if name, header, size and the chain of their pictures all prove that they are its work, unchanged; any other file stays.
 +void TextureProcessor::RemoveOldWorldFiles() {
 +    std::unordered_set<std::string> used;
 +    {
@@ -3571,6 +3588,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
 +    uint64_t bytes = 0;
 +    int count = 0;
 +    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::u8path(m_outputDirectory), error)) {
++        if (m_shutdownRequested.load()) return;
 +        const std::string name = entry.path().filename().u8string();
 +        if (used.count(name) || !entry.is_regular_file(error) || !Surface::OfOlderConversion(entry.path())) continue;
 +        const uint64_t size = entry.file_size(error);
@@ -3580,7 +3598,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
  }
  
  // R19 (ADR 0112): imported game maps likewise follow the player's rtx_topbr_game_maps.
-@@ -4681,9 +4847,10 @@ void TextureProcessor::PumpSnapshots() {
+@@ -4681,9 +4848,10 @@ void TextureProcessor::PumpSnapshots() {
      const auto now = std::chrono::steady_clock::now();
      if (now - m_lastSettingCheck >= std::chrono::milliseconds(250)) {
          m_lastSettingCheck = now;
@@ -3593,7 +3611,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      }
      StartWorkerThread();
      if (!IsEnabled()) return;
-@@ -4724,6 +4891,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
+@@ -4724,6 +4892,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
      if (MaterialFilter::IsNonSceneMaterialName(materialName)) {
          return;
      }
@@ -3608,7 +3626,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      
      // Skip already processed - unless this is a new frame hash of an animated
      // material (e.g. water) that finished processing before all frames rendered.
-@@ -4782,6 +4957,11 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4782,6 +4958,11 @@ bool TextureProcessor::WriteModUSDA() {
                                             &state.cache);
          state.scanned = true;
          state.time = scanNow;
@@ -3620,7 +3638,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
          const std::string reason = state.result.complete ? std::string() : state.result.reason;
          if (reason != state.logged) {
              state.logged = reason;
-@@ -4797,23 +4977,44 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4797,23 +4978,44 @@ bool TextureProcessor::WriteModUSDA() {
          std::lock_guard<std::recursive_mutex> lock(m_mutex);
          visible = FallbackGuard::Select(m_processedMaterialInfo, worldEnabled, gameEnabled, guard);
      }
@@ -3670,7 +3688,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      return true;
  }
  
-@@ -4915,6 +5116,7 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4915,6 +5117,7 @@ void TextureProcessor::WorkerThreadFunc() {
              Warning("[MaterialPipeline::ToPBR] Damaged game registry; starting empty and preserving old bytes on save\n");
          saveRegistry();
      }
@@ -3678,7 +3696,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      while (!m_shutdownRequested.load()) {
          WorkItem job;
          GameJob gameJob;
-@@ -4940,8 +5142,8 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4940,8 +5143,8 @@ void TextureProcessor::WorkerThreadFunc() {
              if (MaterialFilter::IsNonSceneMaterialName(metadataName) || Policy::IsImportedMaterialName(metadataName)) {
                  { std::lock_guard<std::recursive_mutex> lock(m_mutex); m_processedMaterials.insert(metadataName); }
                  { std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName); }
@@ -3689,7 +3707,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
                  std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName);
              } else {
                  auto prepared=std::make_shared<PreparedSnapshot>(); prepared->name=metadataName;
-@@ -5161,12 +5363,24 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -5161,12 +5364,24 @@ void TextureProcessor::WorkerThreadFunc() {
          }
          const double workMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-workStart).count();
          m_maxDecodeMs.store((std::max)(m_maxDecodeMs.load(),workMs));
@@ -3717,7 +3735,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
          m_backgroundProcessing.store(false);
      }
      if (SUCCEEDED(com)) CoUninitialize();
-@@ -5216,6 +5430,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5216,6 +5431,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
      
      // Start worker thread if not running
      StartWorkerThread();
@@ -3725,7 +3743,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      
      // Reset processed count for this batch
      m_lastProcessedCount.store(0, std::memory_order_relaxed);
-@@ -5248,8 +5463,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5248,8 +5464,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
                  m_processedMaterials.insert(matName);
                  continue;
              }
@@ -3735,7 +3753,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
  
              auto processedIt = m_processedMaterials.find(matName);
              if (processedIt != m_processedMaterials.end()) {
-@@ -5381,13 +5595,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
+@@ -5381,13 +5596,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
      return 1;
  }
  
@@ -3751,7 +3769,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      processor.SetEnabled(false);
      return false;
  }
-@@ -5415,14 +5629,11 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
+@@ -5415,14 +5630,11 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
          return 0;
      }
      
@@ -3770,7 +3788,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      return 0;
  }
  
-@@ -5585,10 +5796,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
+@@ -5585,10 +5797,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
      const char* path = LUA->GetString(1);
      bool isNormalMap = LUA->IsType(2, GarrysMod::Lua::Type::Bool) ? LUA->GetBool(2) : false;
  
@@ -3783,7 +3801,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
          LUA->PushString("0x0");
          return 1;
      }
-@@ -5917,7 +6128,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
+@@ -5917,7 +6129,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
      }
      
      const char* matName = LUA->GetString(1);
@@ -3791,7 +3809,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
      bool result = MaterialPipeline::ToPBR::TextureProcessor::Instance().ProcessSingleMaterial(matName);
      LUA->PushBool(result);
      return 1;
-@@ -5938,58 +6148,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
+@@ -5938,58 +6149,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
  // =========================================================================
  
  LUA_FUNCTION(ToPBR_QueueMaterialsForProcessing) {
@@ -3919,7 +3937,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055
  
  LUA_FUNCTION(ToPBR_IsProcessingInBackground) {
      LUA->PushBool(MaterialPipeline::ToPBR::TextureProcessor::Instance().IsProcessingInBackground());
-@@ -6117,15 +6359,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
+@@ -6117,15 +6360,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
      LUA->PushCFunction(ToPBR_QueueMaterialsForProcessing);
      LUA->SetField(-2, "QueueMaterialsForProcessing");
  
@@ -4221,10 +4239,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da00b41501
+index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee5a49e3ae
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,407 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -4367,10 +4385,12 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +        shiny.metalFrom = 2;
 +        const Maps m = Make(p, Class(c), 1, {}, shiny, {}, true); // Without a mask of its author's a gun has no metal, whatever the network sees ..
 +        shiny.metalFrom = .7f;
-+        const Maps found = Make(p, Class(c), 1, {}, shiny, {}, true); // .. unless its numbers say that it knows metal there.
-+        float most = 0;
-+        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); }
-+        CHECK(most > .5f);
++        Image dark = p;
++        for (uint8_t& b : dark.rgba) b = uint8_t(b / 3);
++        const Maps found = Make(p, Class(c), 1, {}, shiny, {}, true), none = Make(dark, Class(c), 1, {}, shiny, {}, true); // .. unless its numbers say that it knows metal there,
++        float most = 0, least = 0;
++        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); least = (std::max)(least, none.metal.v[i]); }
++        CHECK((Class(c) == Class::Gear ? most > .5f : most == 0) && least == 0); // on gear alone, and never where it is dark.
 +    }
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
@@ -4389,7 +4409,7 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +}
 +
 +// The network's file with numbers of its own behind the weights: how names and picture are weighed.
-+static std::vector<uint8_t> WithNumbers(std::vector<uint8_t> file, std::array<float, 20> numbers) {
++static std::vector<uint8_t> WithNumbers(std::vector<uint8_t> file, std::array<float, 21> numbers) {
 +    file.resize(file.size() - 4 + sizeof(numbers));
 +    std::memcpy(file.data() + file.size() - sizeof(numbers), numbers.data(), sizeof(numbers));
 +    uint32_t crc = 0xFFFFFFFFu;
@@ -4407,16 +4427,16 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +    file.assign(std::istreambuf_iterator<char>(in), {});
 +    if (file.empty()) { std::printf("no weights given: the network was not tested\n"); return; }
 +    { auto bad = file; bad[bad.size() / 2] ^= 1; CHECK(!Net::Load(bad)); bad = file; bad.resize(bad.size() - 9); CHECK(!Net::Load(bad)); }
-+    std::array<float, 20> own = {.71f, .94f, .94f, .88f, .81f, .82f, 1.2f, .205f, .59f, .123f, .90f, .88f, .83f, .59f, .60f, .75f, .08f, .22f, .3f, .5f};
++    std::array<float, 21> own = {.71f, .94f, .94f, .88f, .81f, .82f, 1.2f, .205f, .59f, .123f, .90f, .88f, .83f, .59f, .60f, .75f, .30f, .08f, .22f, .3f, .5f};
 +    for (const float wrong : {-1.f, 0.f, 3.f, std::numeric_limits<float>::quiet_NaN()}) { auto bad = own; bad[13] = wrong; CHECK(!Net::Load(WithNumbers(file, bad))); }
-+    { auto bad = own; bad[0] = 1; CHECK(!Net::Load(WithNumbers(file, bad))); bad = own; bad[17] = bad[16]; CHECK(!Net::Load(WithNumbers(file, bad))); }
++    { auto bad = own; bad[0] = 1; CHECK(!Net::Load(WithNumbers(file, bad))); bad = own; bad[18] = bad[17]; CHECK(!Net::Load(WithNumbers(file, bad))); }
 +    const bool added = Net::Load(WithNumbers(file, own)); // The first network has none; one that has its own is taken as it is.
 +    CHECK((added || Net::Load(file)) && Net::Version());
 +    if (added) {
 +        Seen s; NetFamilies f;
 +        for (float& q : f.p) q = .2f / (Families - 1);
 +        f.p[std::size_t(Family::Metal)] = .8f;
-+        CHECK(Net::Look(Picture(64), s, nullptr) && s.metalFrom == .75f && Decide({}, &f).c == Class::Metal); // Weighing() has seen .8 refused.
++        CHECK(Net::Look(Picture(64), s, nullptr) && s.metalFrom == .75f && s.metalBright == .30f && Decide({}, &f).c == Class::Metal); // Weighing() has seen .8 refused.
 +    }
 +    Image p; p.width = p.height = 256; p.rgba.resize(256 * 256 * 4);
 +    for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) { uint8_t* t = p.rgba.data() + (y * 256 + x) * 4; t[0] = uint8_t(x * 7); t[1] = uint8_t(y * 5); t[2] = uint8_t(x + y); t[3] = 255; }
@@ -4521,6 +4541,15 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +    const auto from = std::chrono::steady_clock::now();
 +    Wait(c);
 +    CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(3) && c.Look("late/one").state == "converted");
++    // A coat that is first seen on some other thing, then on a person, then on a crate as well.
++    vmt("models/z/coat", "VertexLitGeneric"); g.files["materials/models/z/coat.vtf"] = MakeVtf(64, 64, 1, [](uint32_t k, uint32_t x, uint32_t y) { return Tiles(k, x, y) + 77; });
++    const std::size_t rest = c.Snapshot().size();
++    c.Offer({{"models/z/coat", Others}}); Wait(c);
++    CHECK(c.Look("models/z/coat").state == "converted" && c.Snapshot().size() > rest);
++    c.Offer({{"models/z/coat", Characters}}); Wait(c);
++    CHECK(c.Look("models/z/coat").state == "left" && c.Snapshot().size() == rest);
++    c.Offer({{"models/z/coat", Props}}); Wait(c);
++    CHECK(c.Look("models/z/coat").state == "converted" && c.Snapshot().size() > rest);
 +}
 +
 +// Files of the conversion before this one may go, but only those that are surely its work and that nobody has touched.
@@ -4528,14 +4557,29 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +    std::error_code error;
 +    fs::remove_all(folder, error);
 +    fs::create_directories(folder, error);
-+    const auto make = [&](const char* name, uint32_t flags = 0xA1007, std::size_t more = 0) {
-+        uint32_t h[32] = {0x20534444, 124, flags, 8, 16, 16 * 8 * 4, 1, 2};
++    // Made as that converter did it: BGRA, each size the mean of 2 x 2 of the one above, cut off. change: a byte that somebody has painted.
++    const auto make = [&](const char* name, uint32_t flags = 0xA1007, std::size_t more = 0, std::size_t change = 0, int add = 0, uint32_t mips = 5) {
++        uint32_t h[32] = {0x20534444, 124, flags, 8, 16, 16 * 8 * 4, 1, mips};
 +        h[19] = 32; h[20] = 0x41; h[22] = 32; h[23] = 0xFF0000; h[24] = 0xFF00; h[25] = 0xFF; h[26] = 0xFF000000; h[27] = 0x401008;
++        std::vector<uint8_t> all, level(16 * 8 * 4);
++        for (std::size_t i = 0; i < level.size(); ++i) level[i] = uint8_t(i * 37 + i / 7);
++        for (uint32_t m = 0, w = 16, t = 8; m < mips; ++m) {
++            all.insert(all.end(), level.begin(), level.end());
++            const uint32_t nw = (std::max)(w / 2, 1u), nt = (std::max)(t / 2, 1u);
++            std::vector<uint8_t> next(std::size_t(nw) * nt * 4);
++            for (uint32_t y = 0; y < nt; ++y) for (uint32_t x = 0; x < nw; ++x) for (uint32_t c = 0; c < 4; ++c) {
++                uint32_t sum = 0, n = 0;
++                for (uint32_t b = 0; b < 2 && y * 2 + b < t; ++b) for (uint32_t a = 0; a < 2 && x * 2 + a < w; ++a) { sum += level[((y * 2 + b) * w + x * 2 + a) * 4 + c]; ++n; }
++                next[(std::size_t(y) * nw + x) * 4 + c] = uint8_t(sum / n);
++            }
++            level = next; w = nw; t = nt;
++        }
++        all[change] = uint8_t(all[change] + add);
++        all.resize(all.size() + more);
 +        const fs::path p = folder / name;
 +        std::ofstream f(p, std::ios::binary);
 +        f.write(reinterpret_cast<const char*>(h), sizeof(h));
-+        const std::string pixels(16 * 8 * 4 + 8 * 4 * 4 + more, 'p');
-+        f.write(pixels.data(), std::streamsize(pixels.size()));
++        f.write(reinterpret_cast<const char*>(all.data()), std::streamsize(all.size()));
 +        f.close();
 +        return p;
 +    };
@@ -4543,8 +4587,13 @@ index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da
 +    CHECK(OfOlderConversion(one));
 +    CHECK(!OfOlderConversion(make("metalwall01_normal.dds")) && !OfOlderConversion(make("my_0123456789abcdef_normal.dds")) && !OfOlderConversion(make("0123456789ABCDEF_n.dds")));
 +    CHECK(!OfOlderConversion(make("wall_1123456789ABCDEF_normal.dds", 0x1007)) && !OfOlderConversion(make("wall_2123456789ABCDEF_normal.dds", 0xA1007, 4)));
-+    fs::last_write_time(one, fs::last_write_time(one) + std::chrono::hours(2)); // Opened and saved again.
-+    CHECK(!OfOlderConversion(one) && !OfOlderConversion(folder / "gone_0123456789ABCDEF_normal.dds"));
++    // The maps of imported characters, by the same writer in the same folder, and anything that converter did not make of the world.
++    for (const char* theirs : {"game_0123456789ABCDEF_normal.dds", "game_0123456789ABCDEF_roughness.dds", "game_0123456789ABCDEF_ao.dds", "wall_0123456789ABCDEF_roughness.dds"}) CHECK(!OfOlderConversion(make(theirs)));
++    // Somebody has painted in it: a point of the picture, or of a smaller size; its times say nothing.
++    CHECK(!OfOlderConversion(make("wall_3123456789ABCDEF_normal.dds", 0xA1007, 0, 77, 40)) && !OfOlderConversion(make("wall_4123456789ABCDEF_normal.dds", 0xA1007, 0, 16 * 8 * 4 + 9, 1)));
++    CHECK(!OfOlderConversion(make("wall_5123456789ABCDEF_normal.dds", 0xA1007, 0, 0, 0, 1))); // One size alone proves nothing.
++    fs::last_write_time(one, fs::last_write_time(one) + std::chrono::hours(2));
++    CHECK(OfOlderConversion(one) && !OfOlderConversion(folder / "gone_0123456789ABCDEF_normal.dds"));
 +}
 +
 +static void Whole(const fs::path& folder) {

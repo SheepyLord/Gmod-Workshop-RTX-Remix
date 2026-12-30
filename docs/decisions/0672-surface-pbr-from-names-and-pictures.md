@@ -29,10 +29,13 @@ file as BGRA8, kept every texture in memory at full size and started when a surf
 - **The game's Texture detail** at Medium or Low uploads a smaller size of most textures, which Remix knows by another hash. An RTX start sets it to
   High ([ADR 0425](0425-texture-detail-raised-to-high-for-an-rtx-session.md)); when the player lowers it again, the same maps are published for those hashes too.
 - **Nobody's file is lost.** Every file carries a hash of itself, and only one that still matches it is ever removed. The older
-  conversion's files (up to 1 GB) have none: one goes only if its name with the id of its source, the header word for word, its size and
-  its times all say that it is that conversion's work and was never saved again. Whatever else lies in the folder stays.
+  world conversion's files (up to 1 GB) have none: one goes only if its name with the id of its source, the header word for word and its size
+  are that conversion's, and if every smaller size in it is still exactly what that conversion computed from the one above (the mean of 2 x 2,
+  cut off, not rounded): nobody can have painted in it or saved it with another program. The maps of imported characters lie in the same folder,
+  written by the same code: they are told by their names (`game_`) and never touched. Whatever else lies there stays.
 - **What a thing is** comes from the map too: a soldier or a car placed as a prop is a person or a vehicle, so the switches hold for it and
-  nothing is claimed of a painted face.
+  nothing is claimed of a painted face. What is heard later counts as well: a coat first seen as some other thing gives its maps back when it turns
+  out to be a person's.
 - **The player says where** (map surfaces, props, weapons, first-person hands, characters, vehicles, everything else) **and how
   much** (relief, shine, metal, detail, disk), and can correct a surface by looking at it. The module reads these settings itself
   (rule R19, [ADR 0112](0112-fixes-lua-apis-stay-in-the-game-and-follow-the-player.md)); a server's Lua can only name materials.
@@ -55,4 +58,6 @@ In a test copy of the public build with the RTX package, 1080p, single player, h
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
 - **On the x86-64 branch** (gm_construct, 1080p, with 3D audio and the water foam laid over the package): 70 surfaces ready 0.9 s after the map
   began to load, 71 after 0.1 s on the second start, no script error.
-- **Not measured:** a server, the dev branch in the game, cards with 8 GB, maps with thousands of textures.
+- **On the dev branch** (build 27327625): 70 surfaces after 1.2 s. **On servers** with two players, without the package on the server and with it: the
+  joining player has 71 surfaces after 0.9 s, and after 0.1 s the second time; no script error.
+- **Not measured:** cards with 8 GB, maps with thousands of textures.

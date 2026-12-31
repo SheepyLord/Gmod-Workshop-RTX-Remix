@@ -1,5 +1,8 @@
 # active_model.lua
 
+Both sole height and ground probes ignore incomplete hull points and
+coordinates that would become infinite on the way to the physics engine.
+
 The shared model contains the three leg-contact values and the time envelopes for acute expressions and lingering soreness. The hit envelope carries the peak into a gradual release. Repeated hits update the existing soreness, which can follow the character onto its next carrier.
 
 The data and the arithmetic of the Dynamic Active Ragdoll

@@ -207,7 +207,7 @@ function M.Sole(rig)
      local _,_,z=number3(bone.position) local r=bone.rotation
      local qx,qy,qz,qw=qnorm(tonumber(r and r[1]) or 0,tonumber(r and r[2]) or 0,tonumber(r and r[3]) or 0,tonumber(r and r[4]) or 1)
      for _,h in ipairs(body.hull) do
-      if type(h)=='table' then local _,_,hz=qrot(qx,qy,qz,qw,number3(h)) if not low or z+hz<low then low=z+hz end end
+      if M.RigTriple(h) then local _,_,hz=qrot(qx,qy,qz,qw,number3(h)) if not low or z+hz<low then low=z+hz end end
      end
     end
    end
@@ -277,7 +277,7 @@ function M.SupportGap(bind,rig,pose,ground,group)
     if type(b)=='table' and b.name=='ValveBiped.Bip01_'..M.BODIES[i] and type(b.hull)=='table' and #b.hull>0 then
      local points={}
      for _,h in ipairs(b.hull) do
-      if type(h)=='table' and tonumber(h[1]) and tonumber(h[2]) and tonumber(h[3]) then points[#points+1]={number3(h)} end
+      if M.RigTriple(h) then points[#points+1]={number3(h)} end
      end
      if #points==0 then break end
      local foot=i==14 or i==17

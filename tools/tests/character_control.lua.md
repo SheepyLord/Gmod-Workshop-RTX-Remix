@@ -1,5 +1,9 @@
 # character_control.lua
 
+The foot cases check the first physics step after takeover with a regular
+coordinate, an out-of-range value, infinity and a non-number. Every trace
+must start and end at a point the engine can represent.
+
 [The Python test](test_character_control.py.md) passes `fixture`, the add-on's Lua module directory
 and [the active harness](hotloader_active_harness.lua.md) as arguments. The harness supplies
 a simulated server. Generated box hulls exercise both arms, one custom pair, a locked shoulder,

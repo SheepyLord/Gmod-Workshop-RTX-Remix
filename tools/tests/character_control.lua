@@ -281,6 +281,21 @@ local large=carrier('not-single',4.65)
 large.bodies[7].lower[1]=-1e80
 assert(not M.ElbowLimits(large,'L_Forearm'))
 checkWake(large,true)
+-- A bad hull point can also arrive through a foot rather than an arm.
+-- It must not reach the engine as a non-representable trace coordinate.
+local trace=util.TraceLine
+util.TraceLine=function(t)
+ for _,v in ipairs({t.start,t.endpos}) do
+  assert(M.RigTriple({v.x,v.y,v.z}),'invalid support probe')
+ end
+ return trace(t)
+end
+for i,x in ipairs({1,-1e80,-math.huge,0/0}) do
+ local foot=carrier('foot'..i,4.65)
+ foot.bodies[15].hull[1]={x,0,-2.9}
+ checkWake(foot,true)
+end
+util.TraceLine=trace
 for _,mode in ipairs({'invalid','custom'}) do
  shared=carrier('actor-'..mode,4.65,{mode=mode,pairs={false}})
  local npc=w.char({asset='asset',health=100,full=100})

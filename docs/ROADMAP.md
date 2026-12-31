@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · NPC transfer on `codex/character-support-timing`.**
+Nine unforced transfers across three rigs returned control without a fall
+after [setting the carrier owner at creation](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+Recheck the combined build with real impacts, tools and a second player.
+
 **2026-12-31 UTC · Contact checks on `codex/character-support-timing`.**
 Both tick rates passed the travelling platform checks. Check the initial
 balance of a stationary NPC separately. Keep accepted injuries through an

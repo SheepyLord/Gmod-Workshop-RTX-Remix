@@ -20,6 +20,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Changing a limb or support leaves the remaining contacts working. A
   sleeping body stops reporting strain from a missing joint. Muting body
   sounds keeps the effects of a fast turn on the character.
+- An NPC can switch from animation to physics without the game pushing it
+  away from its own body. A stationary character can regain control on
+  the spot, and an actual impact still moves it.
 
 ### Character effects, water and rendering (2026-12-31)
 

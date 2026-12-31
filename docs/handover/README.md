@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · NPC transfer** on `codex/character-support-timing`.
+  [One earlier owner assignment](../decisions/0777-set-the-npc-owner-before-spawning-its-body.md)
+  keeps an NPC and its own new ragdoll out of Source's separation solver.
+  The game comparison includes a placement with the same initial pose
+  and an independent animated NPC. Recheck the creator, physics tool
+  and state controls on a listen host and a guest.
+
 - **2026-12-31 UTC · Codex · Contacts across control changes** on
   `codex/character-support-timing`. The public copy passed the travelling
   support comparison at [both tick rates](../RESEARCH.md#physical-contacts-and-controller-transfers-31-december-2026).

@@ -1,5 +1,21 @@
 # Research notes
 
+## An NPC and its own body, 31 December 2026
+
+At the `takeNPC` call in `sv_active.lua`, the temporary ragdoll and
+the animated citizen initially occupy the same place. A control copied
+the NPC's 18 physical transforms to a free ragdoll. The largest angular
+difference was 0.000031 degrees. The copy stayed within 1.69 inches of
+its starting position over eight seconds. The NPC moved 4.16 metres
+before losing its footing in one unforced trial.
+
+The game created a `physics_npc_solver` on the same tick as the carrier.
+Its two handles identified that NPC and that ragdoll. Changing the
+NPC's shadow collision flag after the switch left the separation force
+in place. Setting the existing owner before spawning the new body
+prevented that solver in [the matched trial](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+The normal foot control, stagger limit and collision flags were retained.
+
 ## Physical contacts and controller transfers, 31 December 2026
 
 In the public game the three rigs ran on the same platform in both

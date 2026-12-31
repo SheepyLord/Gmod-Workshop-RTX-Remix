@@ -3086,20 +3086,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7300406a7a32f5e35907f07939dea9b89ba13b28",
+    "commit": "ebac89e938bbf2649c9f20e35929f09c5eb86b66",
     "dirty": false
    },
-   "imported": "2026-12-31T11:59:34+00:00"
+   "imported": "2026-12-31T16:43:55+00:00"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
    "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7300406a7a32f5e35907f07939dea9b89ba13b28",
+    "commit": "ebac89e938bbf2649c9f20e35929f09c5eb86b66",
     "dirty": false
    },
-   "imported": "2026-12-31T11:59:34+00:00"
+   "imported": "2026-12-31T16:43:55+00:00"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua",
@@ -4726,15 +4726,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua": {
-   "size": 213585,
-   "sha256": "4a7a7135feafe613689ea14427d78ba07d1a194568add40e13f98641c263021a",
-   "mtime_ns": 1798718184845260600,
+   "size": 213467,
+   "sha256": "2b53419832c1f14fd232b237817f017f71974dd1ba5c3dd1248db4829de4ba71",
+   "mtime_ns": 1798735375126766100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
-   "size": 6071,
-   "sha256": "38ff233e5c8a0c29ea541a63fff7da11ee2028d57541ae916ab61741467fd92a",
-   "mtime_ns": 1798718184845260600,
+   "size": 6502,
+   "sha256": "b12edac9a851b40a0e362a332004270ad07ef64d9837711a1cc26c37acfbf0cc",
+   "mtime_ns": 1798735375126766100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/terms.lua": {

@@ -9,7 +9,10 @@ do
  local creator,protected=w.player(),w.player()
  local function takeover(case,collide)
   local npc=w.char({asset='asset',health=40,full=40,creator=creator})
-  function npc:CPPIGetOwner() return protected end
+  function npc:CPPIGetOwner()
+   if case=='no-provider' then error('provider stopped') end
+   return protected
+  end
   local hull=npc:GetPhysicsObject()
   hull:EnableCollisions(collide)
   local carrier,owner
@@ -30,6 +33,10 @@ do
      self.protected=who
      if case=='mirror' then self:SetOwner(who) end
      if case=='deny' then self:Remove() end
+     if case=='refuse' then return false end
+     if case=='failure' then error('provider unavailable') end
+     if case=='reassigned' then npc:SetNW2Int('MMDHLGeneration',77) end
+     if case=='off' then w.set('mmdhl_active_ragdoll',0) end
     end
     function e:CPPIGetOwner() return self.protected end
     if case=='count' then function e:GetPhysicsObjectCount() return 17 end end
@@ -41,8 +48,10 @@ do
   ents.Create,w.refuseSpawn=make,nil
   assert(carrier and owner==npc,'the NPC must own the carrier before Spawn')
   assert(hull:IsCollisionEnabled()==collide)
-  if case=='count' or case=='agent' or case=='removed' or case=='deny' then
+  if case=='count' or case=='agent' or case=='removed' or case=='deny' or case=='no-provider'
+    or case=='failure' or case=='off' or case=='refuse' or case=='reassigned' then
    assert(not ok and not IsValid(carrier) and not M.Driven()[carrier])
+   if case=='off' then assert(not M.active) w.set('mmdhl_active_ragdoll',1) end
   else
    assert(ok and not npc:IsSolid() and M.Waiting(npc) and carrier:GetOwner()==npc)
    assert(carrier:GetCreator()==creator,'the player remains the creator')
@@ -69,6 +78,11 @@ do
  takeover('mirror',true)
  takeover('removed',true)
  takeover('deny',true)
+ takeover('refuse',true)
+ takeover('no-provider',true)
+ takeover('failure',true)
+ takeover('reassigned',true)
+ takeover('off',true)
  takeover('count',true)
  takeover('agent',false)
  takeover('death',true)

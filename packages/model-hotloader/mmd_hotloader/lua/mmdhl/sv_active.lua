@@ -1215,6 +1215,7 @@ function K.clock(spent,now)
 end
 local function takeNPC(c,resting)
  local npc=c.npc
+ local generation=npc:GetNW2Int('MMDHLGeneration',0)
  local rig=mmdhl.GetRig(npc) if not istable(rig) then return nil,'no rig' end
  if not resting and driven>=setting('max',6) then return nil,'too many' end
  if not resting and not K.room() then return nil,'no time for one more' end
@@ -1237,11 +1238,24 @@ local function takeNPC(c,resting)
  if not IsValid(npc) then rag:Remove() return nil,'NPC removed while spawning' end
  -- (Whose she is, her body is: the tools and prop protection ask it.)
  local maker=npc:GetCreator() if IsValid(maker) then rag:SetCreator(maker) end
- local owner=isfunction(npc.CPPIGetOwner) and npc:CPPIGetOwner() if IsValid(owner) and isfunction(rag.CPPISetOwner) then rag:CPPISetOwner(owner) end
+ if isfunction(npc.CPPIGetOwner) and isfunction(rag.CPPISetOwner) then
+  local ok,owner=pcall(npc.CPPIGetOwner,npc)
+  if ok and IsValid(owner) and IsValid(rag) and IsValid(npc) then
+   local accepted
+   ok,accepted=pcall(rag.CPPISetOwner,rag,owner)
+   ok=ok and accepted~=false
+  end
+  if not ok then
+   if IsValid(rag) then rag:Remove() end
+   return nil,'prop protection did not accept the carrier'
+  end
+ end
  -- A spawn hook can clear the engine owner. Some protection add-ons
  -- mirror their player into it. Leave both player records alone.
  if not IsValid(rag) then return nil,'carrier removed by protection' end
- if not IsValid(npc) then rag:Remove() return nil,'NPC removed during setup' end
+ if not M.active or not IsValid(npc) or chars[npc]~=c or byNPC[npc] or npc:GetNW2Int('MMDHLGeneration',0)~=generation then
+  rag:Remove() return nil,'NPC changed during setup'
+ end
  if rag:GetOwner()~=npc then rag:SetOwner(npc) end
  if rag:GetPhysicsObjectCount()~=18 then rag:Remove() return nil,'not 18 bodies' end
  -- (Not in its own pose for a client yet: posed, below.)

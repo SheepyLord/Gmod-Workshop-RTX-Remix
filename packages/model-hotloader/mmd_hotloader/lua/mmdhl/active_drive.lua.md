@@ -22,9 +22,13 @@ that clears an overlap within the authored shoulder range. It leaves clear arms 
 the actual bodies alone. The separate `FitSpawnArms` step still checks newly created
 NPC carriers. See [ADR 0773](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
 
-The clearance search also checks the last legal slope between coarse trials.
-A malformed triangle or collision list cannot authorize a generated correction.
-An unavailable shoulder range leaves that arm at its ordinary target.
+Both leg solvers can receive a Source pose with the arm already inside the thigh.
+Only explicit Leg Off or the authored contact rules exclude those pairs from consideration.
+`CollisionProfile` checks the pair list before admission. Repeated arm checks share a lookup.
+The search checks for a legal window between samples, even with both samples beyond opposite
+stops. An unknown shoulder range leaves the generated target alone. The incoming NPC's
+actual swing uses the available range and preserves existing velocities. If it cannot
+clear, the joint stops at the available bound and collision remains enabled.
 
 The driven body of the Dynamic Active Ragdoll
 ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)):

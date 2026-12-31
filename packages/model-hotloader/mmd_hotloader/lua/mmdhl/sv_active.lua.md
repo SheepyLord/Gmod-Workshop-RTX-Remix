@@ -1,8 +1,9 @@
 # sv_active.lua
 
 The body cache distinguishes three [standing fits](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
-per rig. A placed body needs no contact clearance. A driven body checks the arms against the
-trunk and, with Source leg contacts, against the thighs. A new agent takes the current fit,
+per rig. A placed body needs no contact clearance. Both leg solvers share the fit with thigh
+clearance. Explicit Leg Off leaves those pairs out. An invalid pair list or missing carrier
+key is rejected before allocating an agent or a temporary NPC body. A new agent takes the current fit,
 including when a retained body resumes after sleep. A change of setting leaves live agents
 and their grips intact. Switching Active off releases every cached variant.
 

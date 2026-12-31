@@ -9,6 +9,10 @@ Cases cover incomplete geometry, malformed ranges, a reachable narrow shoulder i
 drive and leg ownership changes, a sleeper returning to a different fit, an active grip
 across setting changes and release of all completed fits.
 
+Additional cases exercise Wake through first observation, rejected NPC takeover, conversion
+to the bridge's numeric format and collision against thighs in both leg solvers. The NPC
+fixture checks that a tight shoulder stops short of an impossible clearance goal.
+
 The checks also verify the fitted skeleton, rotations through a change of world yaw and the
 unchanged bind pose. No files, game settings or actual physics objects are changed.
 Success prints `PASS generated stance` and exits 0. A failed assertion stops LuaJIT with an error.

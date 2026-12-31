@@ -38,9 +38,20 @@ and motor limits are unchanged.
 
 ## Reusing a fit
 
-Cache the body and bind together for each rig and contact policy. A placed
-body, a driven body with Source leg contacts and a driven body without
-those pairs can require different stances. Keep a live actor on its existing
+Cache the body and bind together for each rig and contact policy. The three
+fits are placed, driven with leg contacts, and driven with those contacts
+off. Both leg solvers share the enabled fit. The incoming Source pose can
+already be in contact before the next solver step. On three test carriers
+both forearms reached into the thighs by 0.17 to 0.35 inches even with the
+internal leg solver selected. Explicit pair exclusions stay in force.
+
+Reject malformed collision policies before allocating either the agent
+or a temporary NPC body. A supplied elbow range must fit in the bridge's
+single-precision numbers. Use the ordinary fallback for an unknown range.
+When coarse samples straddle a narrow shoulder interval, test the last
+available point inside it. On a new NPC, only adjust the incoming arm
+within its available range. A shoulder stop can leave an overlap. Keep
+the actual collision and let the physical joint respond. Keep a live actor on its existing
 body. On the next activation, including after sleep, select the current
 policy before spawning the new agent. Shut down all variants together.
 

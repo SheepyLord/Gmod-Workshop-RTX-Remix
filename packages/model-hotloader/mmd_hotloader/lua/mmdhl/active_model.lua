@@ -157,11 +157,12 @@ function M.Skeleton(rig)
 end
 
 -- A missing axis must not quietly turn into an authored zero or a default angle.
+local maxFloat=3.4028234663852886e38 -- the native bridge reads single-precision values
 function M.RigTriple(v)
  if type(v)~='table' or #v~=3 then return false end
  for k=1,3 do
   local n=tonumber(v[k])
-  if not n or not (abs(n)<math.huge) then return false end
+  if not n or not (abs(n)<=maxFloat) then return false end
  end
  return true
 end
@@ -175,7 +176,8 @@ end
 function M.ElbowLimits(rig,name)
  for _,b in ipairs(type(rig.bodies)=='table' and rig.bodies or {}) do
   if type(b)=='table' and b.name=='ValveBiped.Bip01_'..name and M.KnownLimits(b) then
-   return {b.lower[1],b.lower[2],b.lower[3],b.upper[1],b.upper[2],b.upper[3]}
+   return {tonumber(b.lower[1]),tonumber(b.lower[2]),tonumber(b.lower[3]),
+           tonumber(b.upper[1]),tonumber(b.upper[2]),tonumber(b.upper[3])}
   end
  end
 end
@@ -270,7 +272,7 @@ end
 function M.SupportGap(bind,rig,pose,ground,group)
  if not bind.support then
   local groups={}
-  for _,b in ipairs(rig.bodies or {}) do
+  for _,b in ipairs(type(rig.bodies)=='table' and rig.bodies or {}) do
    for i=0,17 do
     if type(b)=='table' and b.name=='ValveBiped.Bip01_'..M.BODIES[i] and type(b.hull)=='table' and #b.hull>0 then
      local points={}

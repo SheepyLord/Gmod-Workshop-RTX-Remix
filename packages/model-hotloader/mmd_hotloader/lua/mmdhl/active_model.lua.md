@@ -36,7 +36,8 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
 - In a driven server bind the [arm clearance check](active_drive.lua.md) supplies a separate
   outward slope only for an overlapping forearm or hand. `M.StandArm` turns a copy of the three
   original frames about the shoulder. The fit and the generated standing target use that same copy.
-- `M.RigTriple` checks three finite coordinates. `M.KnownLimits` accepts a range
+- `M.RigTriple` checks three coordinates representable as finite single-precision values.
+  `M.ElbowLimits` converts accepted numeric strings before passing the six values to the native bridge. `M.KnownLimits` accepts a range
   only when both triples are complete and each lower bound is at or below the upper bound.
 - **Damage:** `M.Kind` (the game's damage bits as `shot`, `blast`, `blow`, `shock`, `fire`, `crush`, `fall`, or nil
   for what muscles do not react to), `M.EngineHealth` (the engine's figure from 0 to 200: 100 and over staggers and

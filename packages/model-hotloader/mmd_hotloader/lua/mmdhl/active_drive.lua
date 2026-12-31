@@ -460,9 +460,38 @@ function D.Loosen(st,on)
  if not (st.host and st.floorMotion) then return end
  for i=0,2 do local p,k=st.bodies[i],st.keep and st.keep[i] if IsValid(p) and k then p:SetDamping(k.linear,math.max(k.angular,on and 2 or 12)) end end
 end
+-- Bound only the new swing of an incoming NPC's shoulder. Keep an existing
+-- out-of-range axis where it is or bring it closer, never push it farther out.
+local function shoulderTurn(bodies,first,axis,degrees,joint)
+ local parent=bodies[first-1]:GetAngles()
+ local px,py,pz,pw=M.AngleQuat(parent.p,parent.y,parent.r)
+ local x,y,z,w=M.QMul(px,py,pz,pw,joint.rx,joint.ry,joint.rz,joint.rw)
+ local original=bodies[first]:GetAngles()
+ local function turns(angle)
+  local a=Angle(original.p,original.y,original.r)
+  a:RotateAroundAxis(axis,angle)
+  return M.Moves.Turns(M.QMul(-x,-y,-z,w,M.AngleQuat(a.p,a.y,a.r)))
+ end
+ local rx,ry,rz=turns(0)
+ local function within(k,v,was)
+  return v>=math.min(was,joint.lo[k])-.00001 and v<=math.max(was,joint.hi[k])+.00001
+ end
+ local function legal(angle)
+  local a,b,c=turns(angle)
+  return within(1,a,rx) and within(2,b,ry) and within(3,c,rz)
+ end
+ if legal(degrees) then return degrees end
+ local lo,hi=0,degrees
+ for _=1,12 do
+  local mid=(lo+hi)*.5
+  if legal(mid) then lo=mid else hi=mid end
+ end
+ return lo
+end
+
 -- Move the endpoint by swinging the linked bodies about their common pivot.
 -- Joint anchors, limb lengths and existing velocities stay consistent.
-local function swingChain(bodies,first,offset)
+local function swingChain(bodies,first,offset,joint)
  local pivot=bodies[first]:GetPos()
  local limb=bodies[first+2]:GetPos()-pivot
  local to=limb+offset
@@ -470,6 +499,10 @@ local function swingChain(bodies,first,offset)
  if length<.0001 then return end
  axis:Mul(1/length)
  local degrees=math.deg(math.atan2(length,limb:Dot(to)))
+ if joint and joint.known then
+  degrees=shoulderTurn(bodies,first,axis,degrees,joint)
+  if degrees<.001 then return end
+ end
  local rotation=Angle();rotation:RotateAroundAxis(axis,degrees)
  for i=first,first+2 do
   local p=bodies[i] local d=p:GetPos()-pivot
@@ -478,6 +511,7 @@ local function swingChain(bodies,first,offset)
   if i~=first then p:SetPos(pivot+d,true) end
   p:SetAngles(a) p:SetVelocityInstantaneous(v) p:SetAngleVelocityInstantaneous(w)
  end
+ return true
 end
 -- An edge inside the other convex hull confirms penetration. Checking both
 -- directions includes one body completely inside the other. Most ticks stop at
@@ -627,29 +661,55 @@ D.Places=placesOf
 -- How far apart they must be (inches). The game throws out what is inside by any little: of the arms given back between 0 and
 -- 0.18 inches deep four of five were thrown at 4,000 to 9,500 degrees a second, of those with a gap none of eight.
 D.CLEAR=.04
-local function armShapes(rig)
- if not istable(rig) then return end
+-- Check the pair metadata before the native agent is allocated. A missing
+-- override is normal. Invalid data cannot silently select another policy.
+function D.CollisionProfile(rig)
+ if not istable(rig) then return false end
  local profile=rig.physicsOverrides
- if profile~=nil and not istable(profile) then return end
+ if profile~=nil and not istable(profile) then return false end
  local c=profile and profile.collisions
- if c~=nil then
-  if not istable(c) or (c.mode~='all' and c.mode~='custom') then return end
-  if c.mode=='custom' then
-   if not istable(c.pairs) then return end
-   for i=1,#c.pairs do
-    local pair=c.pairs[i]
-    if not istable(pair) or #pair~=2 or pair[1]==pair[2] then return end
-    for k=1,2 do
-     local n=pair[k]
-     if type(n)~='number' or not (n>=0 and n<=17 and n%1==0) then return end
-    end
-   end
+ if c==nil then return true end
+ if not istable(c) then return false end
+ if c.mode=='all' or c.mode=='none' then
+  return c.pairs==nil or (istable(c.pairs) and not next(c.pairs)),c
+ end
+ if c.mode~='custom' then return false end
+ if c.pairs==nil then return true,c end
+ if not istable(c.pairs) then return false end
+ local count=0
+ for i,pair in pairs(c.pairs) do
+  if type(i)~='number' or not (i>=1 and i<=#c.pairs and i%1==0) then return false end
+  if not istable(pair) or #pair~=2 or pair[1]==pair[2] then return false end
+  for k=1,2 do
+   local n=pair[k]
+   if type(n)~='number' or not (n>=0 and n<=17 and n%1==0) then return false end
+  end
+  count=count+1
+ end
+ return count==#c.pairs,c
+end
+local function armShapes(rig,st)
+ -- Pending arm checks share a small lookup until the authored list changes.
+ local cached=st and st.armPairs
+ if cached and cached.profile==rig.physicsOverrides and cached.profile.collisions==cached.c
+    and cached.c.mode=='custom' and cached.list==cached.c.pairs then
+  return M.Bodies.Shapes(rig),cached
+ end
+ local valid,c=D.CollisionProfile(rig)
+ if not valid or c and c.mode=='none' then return end
+ local allowed
+ if c and c.mode=='custom' then
+  allowed={profile=rig.physicsOverrides,c=c,list=c.pairs}
+  for _,pair in ipairs(c.pairs or {}) do
+   local a,b=pair[1],pair[2]
+   allowed[math.min(a,b)*18+math.max(a,b)]=true
   end
  end
- return M.Bodies.Shapes(rig),c
+ if st then st.armPairs=allowed end
+ return M.Bodies.Shapes(rig),allowed
 end
 function D.ArmIntersects(st,i,at)
- local hulls,collision=armShapes(st.rig)
+ local hulls,collision=armShapes(st.rig,st)
  if not (hulls and hulls[i]) then return false end
  at=at or placesOf(st)
  local P,f=at[i],plain(hulls[i])
@@ -659,9 +719,7 @@ function D.ArmIntersects(st,i,at)
   local Q,g=at[j],hulls[j] and plain(hulls[j])
   if j~=i and j~=parent and not (j>i and j==i+1 and j~=8 and j~=12) and Q and g and near(P,f,Q,g)
     and (enters(P,f,Q,g,D.CLEAR) or enters(Q,g,P,f,D.CLEAR)) then
-   local meets=not (collision and collision.mode=='custom')
-   if not meets then for _,pair in ipairs(collision.pairs or {}) do if (pair[1]==i and pair[2]==j) or (pair[1]==j and pair[2]==i) then meets=true break end end end
-   if meets then return true end
+   if not collision or collision[math.min(i,j)*18+math.max(i,j)] then return true end
   end
  end
  return false
@@ -669,12 +727,10 @@ end
 
 local trunkParts={0,1,2,12,15}
 local function armMeets(collision,i,j)
- if j>=12 and D.LegMode()~=M.LEG_SOURCE then return false end
- if not collision or collision.mode~='custom' then return true end
- for _,pair in ipairs(collision.pairs or {}) do
-  if (pair[1]==i and pair[2]==j) or (pair[1]==j and pair[2]==i) then return true end
- end
- return false
+ -- A forearm already inside a thigh can recoil at the Source handoff
+ -- before either leg solver owns the next step.
+ if j>=12 and D.LegMode()==M.LEG_OFF then return false end
+ return not collision or collision[math.min(i,j)*18+math.max(i,j)]
 end
 local function crowded(collision,hulls,places,first,margin)
  for i=first+1,first+2 do
@@ -699,43 +755,51 @@ function D.StandingRoom(bind,rig)
   if crowded(collision,hulls,pose,first,0) then
    local joint=M.Moves.Joints(bind,rig)[first]
    local parent=pose[first-1]
-   local function legal(slope)
-    M.StandArm(bind,pose,first,slope)
-    local a=pose[first]
-    local _,_,_,_,off=M.Moves.Within(parent[4],parent[5],parent[6],parent[7],joint,a[4],a[5],a[6],a[7])
-    return off<.001
-   end
-   local function fits(slope)
-    return legal(slope) and not crowded(collision,hulls,pose,first,.2)
-   end
    if joint.known then
-    -- Use the same search budget and clearance as an incoming NPC. Refine
-    -- the first clear interval so a small overlap stays a small adjustment.
+    local x,y,z,w=M.QMul(parent[4],parent[5],parent[6],parent[7],joint.rx,joint.ry,joint.rz,joint.rw)
+    -- Two bits per axis distinguish crossing a narrow legal interval
+    -- from staying outside the same joint stop at both trial slopes.
+    local function side(k,angle)
+     if angle<joint.lo[k]-.00001 then return 1 end
+     if angle>joint.hi[k]+.00001 then return 2 end
+     return 0
+    end
+    local function outside(slope)
+     M.StandArm(bind,pose,first,slope)
+     local a=pose[first]
+     local rx,ry,rz=M.Moves.Turns(M.QMul(-x,-y,-z,w,a[4],a[5],a[6],a[7]))
+     return side(1,rx)+4*side(2,ry)+16*side(3,rz)
+    end
+    local function fits(slope)
+     return outside(slope)==0 and not crowded(collision,hulls,pose,first,.2)
+    end
     local lo=M.ARM_OUT
-    local inside=legal(lo)
+    local prior=outside(lo)
     for n=1,7 do
      local nextSlope=M.ARM_OUT+n*.065
-     local nextInside=legal(nextSlope)
-     local hi=nextSlope
-     if inside and not nextInside then
-      -- A narrow legal interval can end between two coarse trials.
-      -- Test the last legal slope before giving up on clearance.
-      local edge=lo
-      for _=1,10 do
-       local mid=(edge+hi)*.5
-       if legal(mid) then edge=mid else hi=mid end
+     local stop=outside(nextSlope)
+     if bit.band(prior,stop)==0 then
+      local hi=nextSlope
+      if stop~=0 then
+       -- Locate the last slope before this stop, even when the
+       -- preceding sample was past the opposite end of the range.
+       local edge=lo
+       for _=1,12 do
+        local mid=(edge+hi)*.5
+        if bit.band(outside(mid),stop)==0 then edge=mid else hi=mid end
+       end
+       hi=edge
       end
-      hi=edge
-     end
-     if (inside or nextInside) and fits(hi) then
-      for _=1,6 do
-       local mid=(lo+hi)*.5
-       if fits(mid) then hi=mid else lo=mid end
+      if fits(hi) then
+       for _=1,6 do
+        local mid=(lo+hi)*.5
+        if fits(mid) then hi=mid else lo=mid end
+       end
+       result=result or {} result[first]=hi
+       break
       end
-      result=result or {} result[first]=hi
-      break
      end
-     lo,inside=nextSlope,nextInside
+     lo,prior=nextSlope,stop
     end
    end
   end
@@ -746,9 +810,11 @@ end
 -- An animated NPC may rest a hand inside its hip or thigh. On the new
 -- physical carrier, make room for just that arm before the first collision
 -- step. The elbow and wrist keep their relative pose.
-function D.FitSpawnArms(ent,rig)
+function D.FitSpawnArms(ent,rig,bind)
  local hulls,collision=armShapes(rig)
  if not hulls then return end
+ if not bind and istable(rig.bones) then bind=M.Bind(rig) end
+ local joints=bind and M.Moves.Joints(bind,rig)
  local bodies={}
  for i=0,17 do bodies[i]=ent:GetPhysicsObjectNum(i) end
  local left=(bodies[5]:GetPos()-bodies[9]:GetPos()):GetNormalized()
@@ -759,7 +825,7 @@ function D.FitSpawnArms(ent,rig)
   for _=1,7 do
    for j=i+1,i+2 do places[j]=placeOf(bodies[j],places[j] or {}) end
    if not crowded(collision,hulls,places,i,.2) then break end
-   swingChain(bodies,i,offset)
+   if not swingChain(bodies,i,offset,joints and joints[i]) then break end
   end
  end
 end

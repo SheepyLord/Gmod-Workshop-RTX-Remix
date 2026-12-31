@@ -200,14 +200,17 @@ local function leanNow(st)
  st.leanAt=CurTime()
 end
 
--- A generated stance depends on drive and on whether the legs meet the
--- forearms in Source. Keep existing actors' binds and body IDs intact.
+-- Both leg solvers can take over from a Source pose. Only an explicit
+-- Off excludes thigh clearance. Keep in-use agents on their existing fit.
 function K.fitKey(rig)
- local variant=not D.On() and 'placed' or D.LegMode()==M.LEG_SOURCE and 'source' or 'internal'
+ if type(rig.key)~='string' or rig.key=='' then return end
+ local variant=not D.On() and 'placed' or D.LegMode()==M.LEG_OFF and 'legs-off' or 'legs-on'
  return rig.key..':'..variant
 end
 local function bodyFor(rig)
+ if not D.CollisionProfile(rig) then return nil end
  local key=K.fitKey(rig)
+ if not key then return nil end
  if bodies[key]~=nil then return bodies[key] or nil,binds[key] end
  local bind,why=M.Bind(rig)
  if not bind then fail('carrier '..tostring(key),why) bodies[key]=false return nil end
@@ -1217,6 +1220,8 @@ local function takeNPC(c,resting)
  if not resting and not K.room() then return nil,'no time for one more' end
  local visual=rig
  rig=B.NPCPhysics(c,visual)
+ local body,bind=bodyFor(rig)
+ if not body then return nil,'no body' end
  local rag=ents.Create('prop_ragdoll') if not IsValid(rag) then return nil,'no entity' end
  rag:SetModel(rig.model or npc:GetModel()) rag:SetPos(npc:GetPos()) rag:SetAngles(npc:GetAngles()) rag:SetSkin(npc:GetSkin())
  for _,g in ipairs(npc:GetBodyGroups() or {}) do rag:SetBodygroup(g.id,npc:GetBodygroup(g.id)) end
@@ -1264,10 +1269,9 @@ local function takeNPC(c,resting)
  -- are now (by the ankle alone a foot that is pitched in its animation read up to 1.3 units too high, and the body
  -- stood in the air: the first PoC run of the round); the ankle less its height over the sole where a rig has none.
  local lift
- local _,bind=bodyFor(rig)
  if D.On() then
   if bind and velocity:LengthSqr()<16^2 then D.SeatStandingFeet(rag,rig,bind) end
-  D.FitSpawnArms(rag,rig)
+  D.FitSpawnArms(rag,rig,bind)
  end
  if bind then
   local hulls=B.Shapes(rig)

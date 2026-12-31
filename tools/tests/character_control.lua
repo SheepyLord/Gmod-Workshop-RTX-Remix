@@ -88,6 +88,51 @@ for _,case in ipairs({{4.65,43},{4.7,41},{4.74,41},{4.8,41}}) do
  near(outside,0)
 end
 
+-- Both coarse trials miss a legal 41 to 42 degree interval.
+local window=carrier('window',4.74)
+window.bodies[6].lower[1],window.bodies[6].upper[1]=41,42
+local bounded=assert(M.Bind(window))
+assert(bounded.armOut and bounded.armOut[5]>.205 and bounded.armOut[5]<.27)
+local function legalShoulder(b,r,pose)
+ local p,a=pose[4],pose[5]
+ local _,_,_,_,outside=M.Moves.Within(p[4],p[5],p[6],p[7],M.Moves.Joints(b,r)[5],a[4],a[5],a[6],a[7])
+ near(outside,0)
+end
+legalShoulder(bounded,window,M.Stand(bounded))
+assert(not M.Drive.ArmIntersects({rig=window},6,M.Stand(bounded)))
+-- A newly created NPC has its animation's actual pose. Use only available
+-- shoulder range, even when an extremely tight stop precludes full clearance.
+for _,limit in ipairs({-88,41,46}) do
+ local r=carrier('npc'..limit,4.65)
+ r.bodies[6].lower[1]=limit
+ local b=assert(M.Bind(r))
+ local pose=M.Stand(b)
+ M.StandArm(b,pose,5,.14)
+ local e=w.ragdoll()
+ for i=0,17 do
+  local a,p=pose[i],e.bodies[i]
+  p.pos=Vector(a[1],a[2],a[3])
+  p.ang=Angle(M.QuatAngles(a[4],a[5],a[6],a[7]))
+  p.vel=Vector(1,2,3)
+ end
+ M.Drive.FitSpawnArms(e,r,b)
+ local st={bodies=e.bodies,rig=r}
+ local after=M.Drive.Places(st)
+ legalShoulder(b,r,after)
+ assert(M.Drive.ArmIntersects(st,6,after)==(limit==46))
+ for i=5,7 do near(e.bodies[i].vel:Distance(Vector(1,2,3)),0) end
+end
+-- Forearm against thigh with no hand contact. This can recoil on the
+-- initial Source solve, before the internal leg solver takes over.
+local thigh=carrier('forearm-thigh',2,{mode='custom',pairs={{6,12},{10,15}}})
+for _,index in ipairs({13,16}) do thigh.bodies[index].hull=box(2,2,7) end
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_INTERNAL)
+local clear=assert(M.Bind(thigh))
+assert(clear.armOut and not M.Drive.ArmIntersects({rig=thigh},6,M.Stand(clear)))
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_OFF)
+assert(not M.Bind(thigh).armOut)
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_INTERNAL)
+
 -- Incomplete triangles and arbitrary tables cannot be treated as known geometry.
 local cases={
  function(r) r.bodies[7].faces=nil end,
@@ -160,16 +205,17 @@ assert(w.called('Body')==before,'resume should reuse the matching fit')
 shared=carrier('hand-thigh',2,{mode='custom',pairs={{7,12},{11,15}}})
 shared.bodies[13].hull=box(2,3.5,6)
 shared.bodies[16].hull=box(2,3.5,6)
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_OFF)
+local off=acquire()
+local initial=off.bind
+assert(not initial.armOut)
 w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_INTERNAL)
 local internal=acquire()
-local initial=internal.bind
-assert(not initial.armOut)
+assert(internal.body~=off.body and internal.bind.armOut and initial==off.bind)
+assert(not M.Drive.ArmIntersects(internal,7,internal.bind.stand))
 w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_SOURCE)
 local source=acquire()
-assert(source.body~=internal.body and source.bind.armOut and initial==internal.bind)
-assert(not M.Drive.ArmIntersects(source,7,source.bind.stand))
-w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_OFF)
-assert(acquire().bind==initial,'both modes exclude the Source thigh pair')
+assert(internal.bind==source.bind and internal.body==source.body,'both enabled leg modes need clearance')
 -- Changing the fit policy during a grip leaves ownership, the local pivot and
 -- the native agent alone. Releasing must restore the original arm mass.
 local selected=source.ent.bodies[6]
@@ -195,5 +241,55 @@ near(selected:GetMass(),mass)
 local freed=w.called('FreeBody')
 w.set('mmdhl_active_ragdoll',0)
 assert(w.called('FreeBody')==freed+4,'all four completed fits were freed exactly once')
+assert(not w.errors,w.errors)
+-- Drive the public entry points through first observation and cleanup. A
+-- missing optional hull falls back. A malformed policy must allocate nothing.
+w.set('mmdhl_active_ragdoll',1)
+local function checkWake(r,expected)
+ shared=r
+ local e=w.ragdoll()
+ for i=0,17 do e.bodies[i].GetFrictionSnapshot=function() return {} end end
+ local starts,ends=w.called('Spawn'),w.called('Free')
+ assert(M.Wake(e,NULL)==expected,'Wake '..tostring(r.key))
+ local st=M.Driven()[e]
+ if expected then
+  assert(st)
+  w.advance(.015)
+  assert(M.Drive.Before(st,w.now))
+  M.Release(e,'fixture')
+  assert(w.called('Spawn')==starts+1 and w.called('Free')==ends+1)
+ else
+  assert(not st and w.called('Spawn')==starts and w.called('Free')==ends)
+ end
+end
+for i,mutate in ipairs(cases) do
+ local r=carrier('admission'..i,4.65)
+ mutate(r)
+ checkWake(r,i<=11)
+end
+local anonymous=carrier('no-key',4.65) anonymous.key=nil
+checkWake(anonymous,false)
+checkWake(carrier('default',4.65),true)
+checkWake(carrier('none',4.65,{mode='none'}),true)
+checkWake(carrier('empty-list',4.65,{mode='custom'}),true)
+local text=carrier('numbers',4.65)
+text.bodies[7].lower={'-88','-80','-80'}
+local limits=assert(M.ElbowLimits(text,'L_Forearm'))
+for _,v in ipairs(limits) do assert(type(v)=='number') end
+checkWake(text,true)
+local large=carrier('not-single',4.65)
+large.bodies[7].lower[1]=-1e80
+assert(not M.ElbowLimits(large,'L_Forearm'))
+checkWake(large,true)
+for _,mode in ipairs({'invalid','custom'}) do
+ shared=carrier('actor-'..mode,4.65,{mode=mode,pairs={false}})
+ local npc=w.char({asset='asset',health=100,full=100})
+ local starts,carriers=w.called('Spawn'),#w.created
+ assert(not M.TakeNPC(npc) and not M.Waiting(npc))
+ assert(w.called('Spawn')==starts and #w.created==carriers)
+ npc:Remove()
+end
+w.set('mmdhl_active_ragdoll',0)
+assert(w.called('Body')==w.called('FreeBody'))
 assert(not w.errors,w.errors)
 io.write('PASS generated stance\n')

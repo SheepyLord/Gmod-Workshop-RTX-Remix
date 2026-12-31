@@ -17,6 +17,13 @@ Life or its character class. The stopped actor keeps the injury without
 starting another hit cue, head-faint takeover or social response. Duplicate
 requests use the ordinary active path before taking their snapshot.
 
+The ordinary zero-timer volley leaves the 45 ms landing window open.
+Before changing the health owner or saving the actor, `ResolveDamage`
+also settles a measured loose-body landing with a matching accepted
+game report. The original mind receives its injury once. A pickup and
+release perform the same check before retiring a pending contact.
+Local contact feedback uses the same validated body index lookup.
+
 The server retains the actor, mind and generation that queued each action.
 Before selecting recipients it drops superseded actions, releases their
 voice reservations and marks the rest with the current selection. A head

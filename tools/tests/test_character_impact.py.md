@@ -16,6 +16,13 @@ land in the same simulated step.
 The server cases also check a pending impact, expiry of a trunk follow-through,
 release followed by a fresh grip, and a same-life carrier transfer. These
 cases require the matching Life server entry points.
+
+The acceptance tests cover a direct fall verdict and several joint crush
+reports just before copying, a grip, a state change, a controller takeover
+or disabling a layer. They also cover refusals, an unconfirmed contact,
+the ordinary delayed decision, recursive fatal saves and moving supports
+removed before delivery of a collision callback. A retired physics slot
+must not hide a real contact on another body.
 The runner sends the fixture to LuaJIT in memory. It uses no game data and
 changes no game configuration. The test process exits zero on success and
 nonzero on failure. Without LuaJIT the cases are skipped.

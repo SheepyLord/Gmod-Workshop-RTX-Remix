@@ -24,9 +24,14 @@ function L.Speed(data)
  if not good(n) then return 0,0 end
  local len=n:LengthSqr()
  if not (len>.01 and finite(len)) then return 0,0 end
+ -- Some map contacts have a null entity and no support sample. A prop
+ -- removed during this step may still supply its pre-impact velocities.
+ local valid=IsValid(other)
+ local world=valid and other:IsWorld() or not valid and (not other or other==NULL)
+    and not data.TheirOldVelocity and not data.TheirOldAngularVelocity
  -- Older contact providers can omit the point. Preserve local feedback,
  -- but without a reliable orientation they cannot request damage.
- if pos==nil and good(data.OurOldVelocity) and not IsValid(other) then
+ if pos==nil and good(data.OurOldVelocity) and world then
   local v=data.OurOldVelocity
   local vn=abs(v:Dot(n))/sqrt(len)
   if finite(vn) then return vn,sqrt(max(0,v:LengthSqr()-vn*vn)) end
@@ -36,7 +41,7 @@ function L.Speed(data)
  local origin=centre(phys)
  local ours=point(phys,data.OurOldVelocity,data.OurOldAngularVelocity,pos,origin)
  local theirs=vector_origin
- if IsValid(other) and not other:IsWorld() then
+ if not world then
   theirs=point(data.HitObject,data.TheirOldVelocity,data.TheirOldAngularVelocity,pos)
  end
  if not good(ours) or not good(theirs) then return 0,0 end
@@ -93,9 +98,11 @@ local weakValues={__mode='v'}
 local throwers=setmetatable({},{__mode='kv'})
 function L.Release(st,p,ply)
  if not IsValid(ply) then return end
- local f=flight(st,p or person(st.ent))
+ p=p or person(st.ent)
+ if p and p.landing then L.SettleAccepted(p) end
+ local f=flight(st,p)
  f.released=CurTime() throwers[f]=ply
- f.v,f.air,f.pending,f.left=nil,nil,nil,true
+ f.v,f.air,f.pending,f.report,f.left=nil,nil,nil,nil,true
 end
 
 -- The current measured velocity and the last support. Keep only one sample.
@@ -229,7 +236,11 @@ local function matches(hit,p,ent)
  local asset=ent.MMDHLLocalAsset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
  return not (asset and asset~='' and hit.asset and asset~=hit.asset)
 end
-local function finish(f,hit)
+local function matched(report,hit,p)
+ return report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02
+    and (report.fall or not report.by or report.by==hit.other)
+end
+local function finish(f,hit,settling)
  if f.pending~=hit then return end
  f.pending=nil
  local now=CurTime()
@@ -243,16 +254,18 @@ local function finish(f,hit)
  end
  local active=actor(ent)
  if not p and (active~=st or not st or st.landing~=f) then return end
- st=active
+ -- During registration Active may already have installed its controller.
+ -- An accepted loose-body injury still belongs to the outgoing Life mind.
+ if not settling then st=active end
  if not st and not (p and p.kind=='ragdoll' and p.rest~='lifeless' and not p.driven) then return end
- if blocked(st,p,ent) or pinned(st,ent) then return end
+ if (not settling and blocked(st,p,ent)) or pinned(active,ent) then return end
  local owner=st and IsValid(st.npc) and st.npc or ent
  local full=owner~=ent and owner:GetMaxHealth() or st and st.full or 100
  local scale=min(hit.scale,M.Setting('impact',100)/100)
  local amount=M.FallDamage(hit.speed,full,scale)*hit.factor
  local report=f.report
  f.report=nil
- local source=report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02 and (report.fall or not report.by or report.by==hit.other)
+ local source=matched(report,hit,p)
  local actual,outcome=0,'safe'
  local health=owner~=ent and owner:Health() or st and st.health or p and (p.m.harm or 0)
  if amount>=1 then
@@ -262,10 +275,11 @@ local function finish(f,hit)
    actual=report.actual
    if report.automatic and actual>0 then actual=amount end
    outcome=report.automatic and 'contact' or 'source'
-  else actual=request(hit,st,ent,owner,amount) outcome=st and 'active' or 'life' end
+  elseif not settling then actual=request(hit,st,ent,owner,amount) outcome=st and 'active' or 'life' end
   if actual<=0 then outcome='veto' end
  end
  f.outcome,f.amount=outcome,actual
+ if settling then report.settled=true end
  f.point,f.part,f.speed,f.support=hit.pos,hit.index,hit.speed,hit.support
  -- Keep the public Active hook, but only at a real touchdown. Dispatch
  -- the Life contact through its usual region-aware path below, once.
@@ -275,9 +289,9 @@ local function finish(f,hit)
  local life=mmdhl.life
  if p and IsValid(ent) and person(ent)==p and matches(hit,p,ent) then
   if actual>0 and not st then harm(life,p,hit,actual,now) end
-  if actual>0 and hit.index==3 and p.m.state=='awake' and not (st and (st.dead or st.corpse))
+  if not settling and actual>0 and hit.index==3 and p.m.state=='awake' and not (st and (st.dead or st.corpse))
      and life.HeadFaint then life.HeadFaint(p,now,actual) end
-  if (not source or report.automatic) and life.Impact then life.Impact(ent,ent:GetPhysicsObjectNum(hit.index),hit.speed,hit.other) end
+  if not settling and (not source or report.automatic) and life.Impact then life.Impact(ent,ent:GetPhysicsObjectNum(hit.index),hit.speed,hit.other) end
  end
  if life and life.Trace then
   local after=owner~=ent and IsValid(owner) and owner:Health() or st and st.health or p and (p.m.harm or 0)
@@ -285,6 +299,19 @@ local function finish(f,hit)
     'first',hit.first,'part',hit.index,'surface',hit.surface,'gain',hit.factor,'amount',actual,'before',health,'after',after,
     'contacts',hit.count,'origin',hit.origin,'tangent',hit.tangent,'requested',amount,'generation',hit.generation)
  end
+ return actual>0
+end
+
+-- Close only an already accepted loose-body landing at an ownership or
+-- save boundary. A speculative contact retains its ordinary 45 ms window.
+-- finish clears the pending entry before any recursive save or death hook.
+function L.SettleAccepted(p)
+ local f=p.landing
+ local hit=f and f.pending
+ if not hit or hit.st or hit.p~=p or hit.body~=p.ent or p.kind~='ragdoll' or p.driven or person(p.ent)~=p then return end
+ local report=f.report
+ if not matched(report,hit,p) or not report.bound or report.body~=p.ent or report.actual<=0 then return end
+ return finish(f,hit,true)
 end
 
 -- Coalesce only this actor's contacts, and let a measured contact outrank
@@ -357,6 +384,15 @@ end
 function L.Contact(st,data,index)
  return contact(st,person(st.ent),st.ent,data,index)
 end
+-- A replaced physics body can throw from its equality metamethod. A bad
+-- earlier slot must not hide the valid one that reported this contact.
+function L.Index(ent,phys)
+ if not IsValid(phys) then return end
+ for i=0,ent:GetPhysicsObjectCount()-1 do
+  local candidate=ent:GetPhysicsObjectNum(i)
+  if IsValid(candidate) and candidate==phys then return i end
+ end
+end
 function L.Plain(p,data)
  if not M or not M.Setting or p.kind=='corpse' or p.rest=='lifeless' or p.m.state=='dead' or p.m.terminal then return false end
  local ent=p.ent
@@ -367,12 +403,10 @@ function L.Plain(p,data)
  -- Active is off. Life supplies the contact, the NPC still owns its health.
  if st and not st.parked then return st.host or not st.id end
  if not st and (p.kind~='ragdoll' or p.driven) then return false end
- for i=0,ent:GetPhysicsObjectCount()-1 do
-  if ent:GetPhysicsObjectNum(i)==data.PhysObject then
-   local _,_,queued=contact(st,p,ent,data,i)
-   return queued
-  end
- end
+ local index=L.Index(ent,data.PhysObject)
+ if index==nil then return false end
+ local _,_,queued=contact(st,p,ent,data,index)
+ return queued
 end
 -- The sampled controller sometimes stops a body before Source has a callback.
 -- Only accept a nearby support along the incoming path.

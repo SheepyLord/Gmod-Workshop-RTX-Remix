@@ -463,3 +463,155 @@ function S.impact_release()
  goes(body)
  check(not (hooks.Tick and hooks.Tick['MMDHL.LifeFalls']),'release the last tracker immediately even with another actor')
 end
+
+local function report(e,kind,amount,attacker,took)
+ local d=damage(amount,kind,attacker)
+ hook.Run('EntityTakeDamage',e,d)
+ hook.Run('PostEntityTakeDamage',e,d,took~=false)
+end
+
+function S.impact_admission()
+ local q,M,L,life=dropScene()
+ for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do
+  for _,mode in ipairs({'sleep','passive','manual','grip','release','off','group','copy','reverse','takeover'}) do
+   local e,p=q.make()
+   local before=#q.calls
+   e.bodies[0].v=Vector(0,0,-690)
+   if mode~='reverse' then q.touch(e,2,690) end
+   if kind==DMG_FALL then report(e,kind,12,q.player)
+   else for _,amount in ipairs({50,10,50,5}) do report(e,kind,amount,NULL) end end
+   if mode=='reverse' then q.touch(e,2,690) end
+   check(p.landing.pending and p.landing.report,'measured and accepted')
+   local amount=kind==DMG_FALL and 12 or M.FallDamage(690,100,1)
+   local label=mode..' / '..kind
+   local saved,active
+   if mode=='off' or mode=='group' then
+    local name=mode=='off' and 'mmdhl_life' or 'mmdhl_life_ragdolls'
+    RunConsoleCommand(name,'0')
+    saved=e.EntityMods.MMDHLLife
+    RunConsoleCommand(name,'1')
+    p=life.cast[e]
+   elseif mode=='sleep' or mode=='passive' then
+    check(life.Asked(q.player,e,mode,'',life.Selection(e).token),label)
+    saved=e.EntityMods.MMDHLLife
+   elseif mode=='manual' then check(life.SetRest(p,'asleep'),label)
+   elseif mode=='grip' then hook.Run('OnPhysgunPickup',q.player,e)
+   elseif mode=='release' then L.Release(nil,p,q.player)
+   elseif mode=='takeover' then
+    active=q.drive(e)
+    e:SetNW2Bool('MMDHLActiveDriven',true)
+    changes(e,{driven=true})
+   else
+    saved=life.rest.Snapshot(p,CurTime())
+    check(near(life.rest.Snapshot(p,CurTime()).harm,amount),label..' repeated copy')
+   end
+   if saved then check(near(saved.harm or 0,amount),label..' snapshot') end
+   check(near(p.m.harm or 0,amount) and not p.processed,label..' first decision')
+   if active then check(active.health==100 and p.driven,label..' injury belongs to the prior owner') end
+   pass(.16)
+   check(not p.m.last.land and not p.m.last.hit,label..' stale contact cue')
+   check(near(p.m.harm or 0,amount) and #q.calls==before,label..' no second request or charge')
+   if mode=='sleep' or mode=='manual' then check(p.m.manualSleep and p.m.state=='asleep',label..' sleep retained') end
+   if mode=='passive' then check(p.m.manualPassive and not p.m.plan,label..' remains passive') end
+   goes(e)
+  end
+ end
+end
+
+function S.impact_admission_guards()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'veto','crush_veto','no_report','no_contact','stale_generation','engine_rebind','stale_asset','protected','impact_off','immortal'}) do
+  local e,p=q.make()
+  local first=#q.calls
+  if mode=='protected' then function e:CPPICanDamage() return false end end
+  if mode=='impact_off' then q.scale=0 end
+  if mode=='immortal' then RunConsoleCommand('mmdhl_life_mortal','0') end
+  if mode~='no_contact' then q.touch(e,2,690) end
+  if mode~='no_report' then report(e,mode=='crush_veto' and DMG_CRUSH or DMG_FALL,12,q.player,mode~='veto' and mode~='crush_veto') end
+  if mode=='stale_generation' then changes(e,{generation=4})
+  elseif mode=='engine_rebind' then e:SetNW2Int('MMDHLGeneration',5)
+  elseif mode=='stale_asset' then changes(e,{asset=OTHER,generation=2}) p=life.cast[e] end
+  local saved=life.rest.Snapshot(p,CurTime())
+  check((saved.harm or 0)==0 and (p.m.harm or 0)==0 and #q.calls==first,mode..' cannot authorize an injury')
+  L.Release(nil,p,q.player)
+  pass(.08)
+  check((p.m.harm or 0)==0 and #q.calls==first,mode..' stale on release')
+  goes(e)
+  q.scale=100 RunConsoleCommand('mmdhl_life_mortal','100')
+ end
+ -- The natural damage tick must leave the contact window open. New limbs
+ -- may still win, and a copy after settlement sees normal decay.
+ local ent,p=q.make()
+ q.touch(ent,1,550)
+ report(ent,DMG_FALL,12,q.player)
+ settle()
+ check(p.landing.pending and not p.m.harm,'ordinary tick preserved the window')
+ q.touch(ent,2,690) pass(.09)
+ local saved=life.rest.Snapshot(p,CurTime())
+ check(p.landing.part==2 and near(p.m.harm,12) and saved.harm<12 and saved.harm>11.98,'normal settlement and decay')
+ goes(ent)
+ -- No authorizing report yet. Copying cannot force the game to take a hit.
+ ent,p=q.make()
+ q.touch(ent,2,690)
+ local before=#q.calls
+ saved=life.rest.Snapshot(p,CurTime())
+ check(not saved.harm and #q.calls==before and p.landing.pending,'speculative copy')
+ pass(.08)
+ check(#q.calls==before+1 and near(p.m.harm,M.FallDamage(690,100,1)),'the ordinary single delayed request still runs')
+ goes(ent)
+ -- The original owner can die at the boundary. Do not revive, replay
+ -- the request or start a head cue while retaining its saved injury.
+ ent,p=q.make()
+ RunConsoleCommand('mmdhl_life_mortal','10')
+ q.touch(ent,2,690)
+ report(ent,DMG_FALL,12,q.player)
+ before=#q.calls
+ check(not life.Asked(q.player,ent,'sleep','',life.Selection(ent).token),'fatal hit invalidates the prior menu token')
+ saved=life.rest.Snapshot(p,CurTime())
+ check(saved.rest=='dead' and near(saved.harm,12) and p.m.plan,'fatal injury survives recursive save')
+ pass(.1)
+ check(#q.calls==before and near(p.m.harm,12),'fatal injury already applied')
+end
+
+function S.impact_retired_support()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ e.bodies[0].v=Vector(0,0,-680)
+ local plate=q.platform(1000)
+ local row=q.row(e,2,680,plate,Vector(0,0,-680))
+ plate.valid=false
+ check(near(L.Speed(row),0),'a removed moving support still has its old velocity')
+ life.Collided(e,row) pass(.1)
+ check((p.m.harm or 0)==0 and #q.calls==0,'co-moving removal cannot invent a landing')
+ row.TheirOldVelocity=nil
+ check(L.Speed(row)==0,'ambiguous retired support')
+ row.TheirOldVelocity=Vector(0,0,-490)
+ check(near(L.Speed(row),190),'partial closing motion survives removal')
+ row.HitEntity=game.GetWorld()
+ check(near(L.Speed(row),680),'an explicit world surface still has zero velocity')
+ row.HitEntity,row.TheirOldVelocity=NULL,nil
+ check(near(L.Speed(row),680),'legacy map contact')
+end
+
+function S.impact_retired_body()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ local mt={__eq=function(a,b)
+  assert(a.valid and b.valid,'compared a retired physics object')
+  return rawequal(a,b)
+ end}
+ for _,i in ipairs({0,2}) do
+  local ph=setmetatable(e.bodies[i],mt)
+  ph.valid=i==2
+  function ph:IsValid() return self.valid end
+ end
+ local row=q.row(e,2,640)
+ check(L.Plain(p,row) and p.landing.pending.index==2,'skip the retired earlier slot')
+ life.Impact(e,row.PhysObject,340,row.HitEntity)
+ settle()
+ check(p.m.last.land,'the local reaction still reaches the torso')
+ pass(.07)
+ check(#q.calls==1 and near(p.m.harm,M.FallDamage(640,100,1)),'one real request')
+ row.PhysObject.valid=false
+ check(not L.Plain(p,row),'reject a retired callback target')
+end

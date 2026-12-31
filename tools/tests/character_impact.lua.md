@@ -10,6 +10,11 @@ The fixture also keeps one NPC as health owner on a retained carrier.
 The rebind cases replace the actor between a contact and its deferred
 callback, and include a real transfer back to the same NPC. Use the
 assembled Life server for the contact and grip cases.
+The ownership cases run both arrival orders of a real game verdict and
+a measured landing, then advance the clock to detect stale cues and
+duplicate damage. Removed support cases use the recorded velocities
+from the physics step. The physics handle fixture raises on a comparison
+with an invalid slot and still requires a real torso response.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

@@ -21,6 +21,13 @@ converted from degrees per second into world radians per second. A separating
 contact has zero approach speed. Positionless legacy floor reports can still
 supply local feedback. They cannot authorize injury.
 
+A support can disappear between the physics step and the callback. Its
+recorded velocity still counts. A removed prop without enough point motion
+data cannot authorize a fall. Explicit world surfaces and old null map
+contacts without a support sample keep their stationary convention.
+The body index lookup checks both physics handles before comparison.
+An earlier retired slot cannot hide a valid later contact.
+
 The sound callback forwards eligible contacts to `Life.Impact` regardless
 of the selected bank. Without that callback, `Life.Collided` forwards them.
 The active controller reports its own physical contacts through `Contact`.
@@ -41,6 +48,14 @@ A different Life actor cannot inherit a pending impact or a game damage
 verdict, even when the same active controller still holds the physical
 entity. A genuine transfer retains the mind and episode. The original
 binding and physics handles need not survive the transfer.
+
+`SettleAccepted(p)` closes a measured landing early when its original
+loose-body owner is about to change state, transfer control, save or
+release a grip. It requires a matching positive game verdict. It consumes
+the pending group before applying harm, so a save during a fatal decision
+is safe. It cannot issue another damage request, start a head decision
+or schedule a delayed landing response. See
+[ADR 0774](../../../../../docs/decisions/0774-preserve-accepted-landing-injuries.md).
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the
 host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid

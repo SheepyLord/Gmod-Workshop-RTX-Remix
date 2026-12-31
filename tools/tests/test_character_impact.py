@@ -63,3 +63,15 @@ class LandingTests(unittest.TestCase):
 
     def test_released_grips_and_falling_trunk_have_no_stale_owner(self):
         self.run_case('release')
+
+    def test_accepted_landing_precedes_changes_of_owner_or_choice(self):
+        self.run_case('admission')
+
+    def test_unconfirmed_or_obsolete_contact_cannot_be_admitted(self):
+        self.run_case('admission_guards')
+
+    def test_removed_moving_support_keeps_its_recorded_velocity(self):
+        self.run_case('retired_support')
+
+    def test_retired_physics_handles_do_not_hide_valid_contacts(self):
+        self.run_case('retired_body')

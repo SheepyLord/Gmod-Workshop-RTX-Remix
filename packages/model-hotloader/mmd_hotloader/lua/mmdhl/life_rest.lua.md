@@ -13,6 +13,10 @@ it can run during that same damage decision. A snapshot contains scalar state
 only. Taking a copy neither repeats the original impact nor schedules another
 injury on the copy.
 
+This includes [accepted landing injuries](life_landing.lua.md) still
+waiting for other limb contacts. A direct rest change also preserves
+that injury. A fatal decision can invalidate the requested change.
+
 `Life.HeadFaint(p,now,amount)` takes the actual damage of one accepted hit
 or landing. A standing NPC's takeover minimum applies to that amount alone.
 A missing, nonpositive or nonfinite amount cannot consume a draw.

@@ -4,6 +4,8 @@
 Measure [the platform's travel](decisions/0772-translation-over-game-ticks.md)
 across game ticks, including a path that reports zero velocity. Check both
 20 ms and 15 ms tick intervals in the game.
+Check [forearm clearance](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
+at the start of each trial and during an NPC handoff.
 
 **2026-12-31 UTC · Character effects on `codex/character-rendering`.**
 The renderer shares its choice with the game. Impacts keep one colour and

@@ -11,6 +11,15 @@ sequence up to a mean 21.63 on a 16 inch per second course. A different
 scripted path measured 1.195 m of travel while reporting zero speed.
 See [0772](decisions/0772-translation-over-game-ticks.md) for the trials.
 
+The same standing trials exposed a separate discrepancy at the first
+physics step. The observed hand speed reached 12.96 m/s even though the
+controller had requested 0.124 m/s. An unpowered placement still reached
+4.99 m/s within 45 ms. Opening the generated arm span from 0.332 m to
+0.388 m with the existing NPC clearance check reduced the largest early
+rendered hand step from 0.170 m to 0.003 m at a 60 fps limit. A normal
+unposed spawn was already much quieter than the narrow test pose.
+See [0773](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+
 ## Character effects and water, 31 December 2026
 
 The public copy ran at 1920 × 1080. Under a clear, stationary noon sky

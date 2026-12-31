@@ -13,6 +13,9 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   fixed the lead on the public build's 50 Hz test course. The motion harness
   includes a retired physics object that rejects comparison. Recheck the
   same tracks at the standard tick rate as well as at 50 Hz.
+  The generated stand also needs [forearm clearance](../decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+  The physical probe compares a narrow placement with an untouched rig and
+  normal controller startup. Check both collision pairs and the shoulder limits.
 
 - **2026-12-31 UTC · Codex · Character visuals for review** on
   `codex/character-visuals`, based on `codex/character-sandbox`.

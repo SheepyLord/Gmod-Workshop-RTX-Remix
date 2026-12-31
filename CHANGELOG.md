@@ -11,6 +11,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - A character riding a moving platform can stay with it when the game
   and the physics engine take different time steps. Stepping off the edge
   or losing the floor still breaks contact.
+- Generated standing poses leave room for the forearms and hands. An arm
+  that started inside the torso could swing out violently on the first step.
+  A pose you made with the tools remains yours.
 
 ### Character effects, water and rendering (2026-12-31)
 

@@ -36,6 +36,18 @@ The calculation stores at most two slopes per bind and adds no work to the
 simulation loop. Existing physics poses, contact filters, grips, user settings
 and motor limits are unchanged.
 
+## Reusing a fit
+
+Cache the body and bind together for each rig and contact policy. A placed
+body, a driven body with Source leg contacts and a driven body without
+those pairs can require different stances. Keep a live actor on its existing
+body. On the next activation, including after sleep, select the current
+policy before spawning the new agent. Shut down all variants together.
+
+A coarse outward trial can exceed the shoulder's range while a smaller turn
+already leaves room for the hand. Locate the legal boundary before rejecting
+that interval. An incomplete range supplies no evidence for a wider stance.
+
 ## Checks
 
 [The generated carrier cases](../../tools/tests/character_control.lua.md) exercise

@@ -9,7 +9,7 @@ local N                      -- the engine's module (nldelirium), once loaded
 local actors={}              -- [the ragdoll that shows a character]=its state: the engine's (st.id), or lying as the game's ragdoll (phase 'down')
 local byNPC={}               -- [a waiting NPC]=the state of the body that stands in for it
 local chars={}               -- [a living NPC spawned while the switch is on]=its record
-local bodies,binds={},{}     -- per carrier (rig key): the engine's body, and M.Bind
+local bodies,binds={},{}     -- per rig and stance fit: the engine's body, and M.Bind
 local driven=0               -- how many bodies the engine moves now
 local pulling={}             -- [a player]=the state of the body the player pulls
 local COND_FREEZE,COND_UNFREEZE=67,68
@@ -200,9 +200,14 @@ local function leanNow(st)
  st.leanAt=CurTime()
 end
 
--- A carrier's body in the engine, made once per rig.
+-- A generated stance depends on drive and on whether the legs meet the
+-- forearms in Source. Keep existing actors' binds and body IDs intact.
+function K.fitKey(rig)
+ local variant=not D.On() and 'placed' or D.LegMode()==M.LEG_SOURCE and 'source' or 'internal'
+ return rig.key..':'..variant
+end
 local function bodyFor(rig)
- local key=rig.key
+ local key=K.fitKey(rig)
  if bodies[key]~=nil then return bodies[key] or nil,binds[key] end
  local bind,why=M.Bind(rig)
  if not bind then fail('carrier '..tostring(key),why) bodies[key]=false return nil end
@@ -450,8 +455,13 @@ local function engage(st,velocity,lift)
   flatBefore[k+1],flatBefore[k+2],flatBefore[k+3]=flatNow[k+1]-v.x*dt,flatNow[k+2]-v.y*dt,flatNow[k+3]-v.z*dt
   flatBefore[k+4],flatBefore[k+5],flatBefore[k+6]=flatNow[k+4],flatNow[k+5],flatNow[k+6]
  end
- local id,why=N.Spawn(st.body,flatNow,flatBefore,dt,math.Rand(0,1))
+ -- A retained sleeper can rejoin after either fit setting changed.
+ -- Rebind only on a new agent, never while the old one holds a grip.
+ local body,bind=bodyFor(st.rig)
+ if not body then return false,'no body' end
+ local id,why=N.Spawn(body,flatNow,flatBefore,dt,math.Rand(0,1))
  if not id then return false,why end
+ st.body,st.bind=body,bind
  st.id=id driven=driven+1
  st.hips=st.bodies[0]:GetPos()
  -- Its world is a new one: the ground, raised as it is to be, and the walls round it before its first step.
@@ -1067,7 +1077,7 @@ end
 function K.prepare(c)
  local rig=mmdhl.GetRig(c.npc) if not istable(rig) or c.physicalSource~=rig then return false end
  rig=c.physicalRig or rig
- if bodies[rig.key]~=nil and K.rehearsed then c.prepared=true return false end
+ if bodies[K.fitKey(rig)]~=nil and K.rehearsed then c.prepared=true return false end
  local body=bodyFor(rig)
  if body and not K.rehearsed and bonesOf(c) then
   K.rehearsed=true

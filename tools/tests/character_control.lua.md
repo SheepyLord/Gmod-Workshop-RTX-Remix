@@ -5,6 +5,10 @@ and [the active harness](hotloader_active_harness.lua.md) as arguments. The harn
 a simulated server. Generated box hulls exercise both arms, one custom pair, a locked shoulder,
 a missing limit, an unreachable placement and disabled drive or collisions.
 
+Cases cover incomplete geometry, malformed ranges, a reachable narrow shoulder interval,
+drive and leg ownership changes, a sleeper returning to a different fit, an active grip
+across setting changes and release of all completed fits.
+
 The checks also verify the fitted skeleton, rotations through a change of world yaw and the
 unchanged bind pose. No files, game settings or actual physics objects are changed.
 Success prints `PASS generated stance` and exits 0. A failed assertion stops LuaJIT with an error.

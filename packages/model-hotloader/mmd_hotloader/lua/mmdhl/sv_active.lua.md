@@ -1,5 +1,11 @@
 # sv_active.lua
 
+The body cache distinguishes three [standing fits](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
+per rig. A placed body needs no contact clearance. A driven body checks the arms against the
+trunk and, with Source leg contacts, against the thighs. A new agent takes the current fit,
+including when a retained body resumes after sleep. A change of setting leaves live agents
+and their grips intact. Switching Active off releases every cached variant.
+
 Independent ragdolls retain their remaining controller health through Put
 down and Stand. On the next takeover the current host maximum scales that
 fraction. A zero maximum suspends controller mortality without spending or

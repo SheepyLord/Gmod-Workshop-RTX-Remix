@@ -156,15 +156,29 @@ function M.Skeleton(rig)
  return out
 end
 
+-- A missing axis must not quietly turn into an authored zero or a default angle.
+function M.RigTriple(v)
+ if type(v)~='table' or #v~=3 then return false end
+ for k=1,3 do
+  local n=tonumber(v[k])
+  if not n or not (abs(n)<math.huge) then return false end
+ end
+ return true
+end
+function M.KnownLimits(body)
+ if type(body)~='table' or not M.RigTriple(body.lower) or not M.RigTriple(body.upper) then return false end
+ for k=1,3 do if tonumber(body.lower[k])>tonumber(body.upper[k]) then return false end end
+ return true
+end
+
 -- The carrier's actual physical joint limits, including ranges from Physics Editor.
 function M.ElbowLimits(rig,name)
- for _,b in ipairs(rig.bodies or {}) do
-  if b.name=='ValveBiped.Bip01_'..name and b.lower and b.upper and #b.lower==3 and #b.upper==3 then
+ for _,b in ipairs(type(rig.bodies)=='table' and rig.bodies or {}) do
+  if type(b)=='table' and b.name=='ValveBiped.Bip01_'..name and M.KnownLimits(b) then
    return {b.lower[1],b.lower[2],b.lower[3],b.upper[1],b.upper[2],b.upper[3]}
   end
  end
 end
-
 -- The model's own ground in the rig's space (z): the lowest point of its foot bodies' hulls (rig.bodies, as the
 -- importer made them: a hull's points are in its bone's frame). A carrier's bind pose need not stand on z=0: an NPC
 -- carrier's is 2.4 inches up. Returns the height and true; with no hull, or one that puts the ankles under the

@@ -74,8 +74,126 @@ local missing=carrier('missing',4.65)
 missing.bodies[6].upper=nil
 assert(not M.Bind(missing).armOut[5],'no range information for the shoulder')
 assert(not M.Bind(carrier('too-wide',30)).armOut,'no reachable placement')
+
+-- Narrow legal intervals must not be skipped between two sampled slopes.
+for _,case in ipairs({{4.65,43},{4.7,41},{4.74,41},{4.8,41}}) do
+ local r=carrier('bounded'..case[1],case[1])
+ r.bodies[6].lower[1]=case[2]
+ local b=assert(M.Bind(r))
+ assert(b.armOut and b.armOut[5],'reachable clearance between coarse trials')
+ local pose=M.Stand(b)
+ assert(not M.Drive.ArmIntersects({rig=r},6,pose))
+ local p,a=pose[4],pose[5]
+ local _,_,_,_,outside=M.Moves.Within(p[4],p[5],p[6],p[7],M.Moves.Joints(b,r)[5],a[4],a[5],a[6],a[7])
+ near(outside,0)
+end
+
+-- Incomplete triangles and arbitrary tables cannot be treated as known geometry.
+local cases={
+ function(r) r.bodies[7].faces=nil end,
+ function(r) r.bodies[7].faces=5 end,
+ function(r) r.bodies[7].faces={{0,1}} end,
+ function(r) r.bodies[7].faces={false,{},false,false} end,
+ function(r) r.bodies[7].faces={{0,1,42},{0,2,4},{1,4,5},{1,5,7}} end,
+ function(r) r.bodies[7].hull[1]=false end,
+ function(r) r.bodies[7].hull[1]={0,0} end,
+ function(r) r.bodies[7].hull[1]={0,math.huge,0} end,
+ function(r) r.bodies[7].hull=false end,
+ function(r) r.bodies[7]=false end,
+ function(r) r.bodies=1 end,
+ function(r) r.physicsOverrides=1 end,
+ function(r) r.physicsOverrides={collisions=3} end,
+ function(r) r.physicsOverrides={collisions={mode='custom',pairs={false}}} end,
+ function(r) r.physicsOverrides={collisions={mode='custom',pairs={{6,2},{-1,2}}}} end,
+ function(r) r.physicsOverrides={collisions={mode='custom',pairs=1}} end,
+}
+for i,mutate in ipairs(cases) do
+ local r=carrier('malformed'..i,4.65)
+ mutate(r)
+ local b=assert(M.Bind(r))
+ assert(not (b.armOut and b.armOut[5]),'invalid hull or profile '..i)
+ M.Drive.FitSpawnArms(w.ragdoll(),r)
+end
+for i,limits in ipairs({{-88},{-88,'bad',-80},{-88,0/0,-80},{-88,-math.huge,-80},{89,-80,-80}}) do
+ local r=carrier('range'..i,4.65)
+ r.bodies[6].lower=limits
+ local b=assert(M.Bind(r))
+ assert(not (b.armOut and b.armOut[5]) and not M.Moves.Joints(b,r)[5].known)
+ assert(not M.ElbowLimits(r,'L_UpperArm'))
+end
+
+-- Three fit policies can coexist. Reusing a key cannot change the pose or
+-- body ID that another live (possibly gripped) character already owns.
+local shared=carrier('same',4.65)
+mmdhl.GetRig=function(e) return e.asset and shared end
+local function acquire()
+ local e=w.ragdoll()
+ assert(M.Wake(e,NULL))
+ local st=M.Driven()[e]
+ near(width(st.bind.stand),width(M.Stand(M.Bind(shared))))
+ return st
+end
+w.ground=0
 w.set('mmdhl_active_ragdoll_drive',0)
 assert(not M.Bind(carrier('placed',4.65)).armOut)
+local placedBody=acquire()
+local saved=placedBody.bind
+assert(M.Drive.ArmIntersects(placedBody,6,saved.stand))
+w.set('mmdhl_active_ragdoll_drive',1)
+local hosted=acquire()
+assert(hosted.body~=placedBody.body and hosted.bind~=saved and placedBody.bind==saved)
+assert(not M.Drive.ArmIntersects(hosted,6,hosted.bind.stand))
+local before=w.called('Body')
+w.set('mmdhl_active_ragdoll_drive',0)
+assert(acquire().bind==saved and w.called('Body')==before)
+assert(M.HoldLife(placedBody.ent,'sleep') and not placedBody.id)
+w.set('mmdhl_active_ragdoll_drive',1)
+assert(M.ResumeLife(placedBody.ent))
+w.getUp={3,1}
+for _=1,600 do
+ w.advance(1/66) w.tick()
+ if placedBody.id then break end
+end
+assert(placedBody.id and placedBody.host and placedBody.bind==hosted.bind and placedBody.body==hosted.body)
+assert(w.called('Body')==before,'resume should reuse the matching fit')
+
+shared=carrier('hand-thigh',2,{mode='custom',pairs={{7,12},{11,15}}})
+shared.bodies[13].hull=box(2,3.5,6)
+shared.bodies[16].hull=box(2,3.5,6)
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_INTERNAL)
+local internal=acquire()
+local initial=internal.bind
+assert(not initial.armOut)
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_SOURCE)
+local source=acquire()
+assert(source.body~=internal.body and source.bind.armOut and initial==internal.bind)
+assert(not M.Drive.ArmIntersects(source,7,source.bind.stand))
+w.set('mmdhl_active_ragdoll_leg_self_collision',M.LEG_OFF)
+assert(acquire().bind==initial,'both modes exclude the Source thigh pair')
+-- Changing the fit policy during a grip leaves ownership, the local pivot and
+-- the native agent alone. Releasing must restore the original arm mass.
+local selected=source.ent.bodies[6]
+local mass=selected:GetMass()
+local user=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+local hit=selected:GetPos()+Vector(1,2,0)
+user.trace={Entity=source.ent,PhysicsBone=6,HitPos=hit}
+user.aim=(hit-user:EyePos()):GetNormalized()
+assert(w.hooks.PhysgunPickup['MMDHL.Active'](user,source.ent)==false)
+local grip,id,fit=assert(source.drag),source.id,source.bind
+local at=Vector(grip.at)
+local builds=w.called('Body')
+for _,drive in ipairs({0,1}) do
+ w.set('mmdhl_active_ragdoll_drive',drive)
+ w.set('mmdhl_active_ragdoll_leg_self_collision',drive)
+ w.advance(.015) w.tick()
+ assert(source.id==id and source.bind==fit and source.drag==grip and grip.grab==6)
+ near(grip.at:Distance(at),0)
+end
+user.keys[IN_ATTACK]=nil w.advance(.015) w.tick()
+assert(not source.drag and not source.held and not source.grip and w.called('Body')==builds)
+near(selected:GetMass(),mass)
+local freed=w.called('FreeBody')
 w.set('mmdhl_active_ragdoll',0)
+assert(w.called('FreeBody')==freed+4,'all four completed fits were freed exactly once')
 assert(not w.errors,w.errors)
 io.write('PASS generated stance\n')

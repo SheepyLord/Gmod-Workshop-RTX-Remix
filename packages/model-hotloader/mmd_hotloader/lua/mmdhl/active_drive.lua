@@ -485,11 +485,22 @@ end
 local function convexMesh(h)
  if h.planes then return end
  h.planes={} h.edges={}
+ if not istable(h.faces) or #h.faces<4 then return end
+ -- A partial set of planes can give a false penetration. Build none if a
+ -- triangle has a missing corner or its zero-based index is out of range.
+ for i=1,#h.faces do
+  local face=h.faces[i]
+  if not istable(face) or #face~=3 then return end
+  for k=1,3 do
+   local n=face[k]
+   if type(n)~='number' or not (n>=0 and n<#h.points and n%1==0) then return end
+  end
+ end
  local centre=Vector()
  for _,v in ipairs(h.points) do centre:Add(v) end
  centre:Mul(1/#h.points)
  local edges={}
- for _,face in ipairs(h.faces or {}) do
+ for _,face in ipairs(h.faces) do
   local i,j,k=face[1]+1,face[2]+1,face[3]+1
   local a,b,c=h.points[i],h.points[j],h.points[k]
   if a and b and c then
@@ -616,14 +627,33 @@ D.Places=placesOf
 -- How far apart they must be (inches). The game throws out what is inside by any little: of the arms given back between 0 and
 -- 0.18 inches deep four of five were thrown at 4,000 to 9,500 degrees a second, of those with a gap none of eight.
 D.CLEAR=.04
+local function armShapes(rig)
+ if not istable(rig) then return end
+ local profile=rig.physicsOverrides
+ if profile~=nil and not istable(profile) then return end
+ local c=profile and profile.collisions
+ if c~=nil then
+  if not istable(c) or (c.mode~='all' and c.mode~='custom') then return end
+  if c.mode=='custom' then
+   if not istable(c.pairs) then return end
+   for i=1,#c.pairs do
+    local pair=c.pairs[i]
+    if not istable(pair) or #pair~=2 or pair[1]==pair[2] then return end
+    for k=1,2 do
+     local n=pair[k]
+     if type(n)~='number' or not (n>=0 and n<=17 and n%1==0) then return end
+    end
+   end
+  end
+ end
+ return M.Bodies.Shapes(rig),c
+end
 function D.ArmIntersects(st,i,at)
- local hulls=M.Bodies.Shapes(st.rig)
+ local hulls,collision=armShapes(st.rig)
  if not (hulls and hulls[i]) then return false end
  at=at or placesOf(st)
  local P,f=at[i],plain(hulls[i])
  if not P then return false end
- local collision=st.rig.physicsOverrides and st.rig.physicsOverrides.collisions
- if collision and collision.mode=='none' then return false end
  local parent=(i==4 or i==8) and 2 or i-1
  for j=0,17 do
   local Q,g=at[j],hulls[j] and plain(hulls[j])
@@ -660,9 +690,8 @@ end
 -- A generated rest pose can be legal at every joint and still put a forearm
 -- inside the torso. Only search on penetration, in model space, before fit.
 function D.StandingRoom(bind,rig)
- local collision=rig.physicsOverrides and rig.physicsOverrides.collisions
- if not rig.key or not D.On() or (collision and collision.mode=='none') then return end
- local hulls=M.Bodies.Shapes(rig)
+ if not D.On() then return end
+ local hulls,collision=armShapes(rig)
  if not hulls then return end
  local pose=M.Stand(bind)
  local result
@@ -670,19 +699,35 @@ function D.StandingRoom(bind,rig)
   if crowded(collision,hulls,pose,first,0) then
    local joint=M.Moves.Joints(bind,rig)[first]
    local parent=pose[first-1]
-   local function fits(slope)
+   local function legal(slope)
     M.StandArm(bind,pose,first,slope)
     local a=pose[first]
     local _,_,_,_,off=M.Moves.Within(parent[4],parent[5],parent[6],parent[7],joint,a[4],a[5],a[6],a[7])
-    return off<.001 and not crowded(collision,hulls,pose,first,.2)
+    return off<.001
+   end
+   local function fits(slope)
+    return legal(slope) and not crowded(collision,hulls,pose,first,.2)
    end
    if joint.known then
     -- Use the same search budget and clearance as an incoming NPC. Refine
     -- the first clear interval so a small overlap stays a small adjustment.
     local lo=M.ARM_OUT
+    local inside=legal(lo)
     for n=1,7 do
-     local hi=M.ARM_OUT+n*.065
-     if fits(hi) then
+     local nextSlope=M.ARM_OUT+n*.065
+     local nextInside=legal(nextSlope)
+     local hi=nextSlope
+     if inside and not nextInside then
+      -- A narrow legal interval can end between two coarse trials.
+      -- Test the last legal slope before giving up on clearance.
+      local edge=lo
+      for _=1,10 do
+       local mid=(edge+hi)*.5
+       if legal(mid) then edge=mid else hi=mid end
+      end
+      hi=edge
+     end
+     if (inside or nextInside) and fits(hi) then
       for _=1,6 do
        local mid=(lo+hi)*.5
        if fits(mid) then hi=mid else lo=mid end
@@ -690,7 +735,7 @@ function D.StandingRoom(bind,rig)
       result=result or {} result[first]=hi
       break
      end
-     lo=hi
+     lo,inside=nextSlope,nextInside
     end
    end
   end
@@ -702,9 +747,7 @@ end
 -- physical carrier, make room for just that arm before the first collision
 -- step. The elbow and wrist keep their relative pose.
 function D.FitSpawnArms(ent,rig)
- local collision=rig.physicsOverrides and rig.physicsOverrides.collisions
- if collision and collision.mode=='none' then return end
- local hulls=M.Bodies.Shapes(rig)
+ local hulls,collision=armShapes(rig)
  if not hulls then return end
  local bodies={}
  for i=0,17 do bodies[i]=ent:GetPhysicsObjectNum(i) end

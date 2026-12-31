@@ -58,15 +58,73 @@ function P.Release(ent)
  local h=P.of[ent] if h then release(h) end
 end
 
--- A collision callback may run inside a physics step. Record a candidate
--- only. Select the hand and check visibility on the next controller turn.
-local function offer(h,at,pa,pb)
- local pts=h.points
- if not pts or #pts>=3 then return end
- for i=1,#pts do
-  if pts[i].pa==pa and pts[i].pb==pb then return end
+-- Snapshot at most four free arms once per collection. The collision
+-- callback can rank points against these measurements without picking an
+-- owner, tracing through the map or running a controller in the solver.
+local function supported(p,st)
+ if st then return st.phase=='floor' or st.phase=='down' or st.support and st.support.grounded end
+ return p.facts and p.facts.lying
+end
+local function measure(arms,p)
+ if not aware(p) then return end
+ local st=driver(p.ent)
+ local ready=supported(p,st)
+ local power=(1-.55*(p.m.tired or 0))*(1-.75*(p.m.drowsy or 0))
+ for k=1,2 do
+  if free(p,st,k) then
+   local i=k==1 and 5 or 9
+   local arm,fore,hand=p.ent:GetPhysicsObjectNum(i),p.ent:GetPhysicsObjectNum(i+1),p.ent:GetPhysicsObjectNum(i+2)
+   if IsValid(arm) and IsValid(fore) and IsValid(hand) and arm:IsMotionEnabled() and fore:IsMotionEnabled() and hand:IsMotionEnabled() then
+    local s,c,e=arm:GetPos(),fore:GetPos(),hand:GetPos()
+    local len=s:Distance(c)+c:Distance(e)
+    if len>3 then arms[#arms+1]={p=p,k=k,s=s,e=e,len=len,power=power,ready=ready} end
+   end
+  end
  end
- pts[#pts+1]={pa=pa,pb=pb,ap=pa:WorldToLocal(at),bp=pb:WorldToLocal(at)}
+end
+local function hands(h)
+ local arms={}
+ measure(arms,h.p) measure(arms,h.q)
+ return arms
+end
+local function reach(arm,at)
+ local len=arm.len
+ if arm.s:DistToSqr(at)>=(len*1.02)^2 then return end
+ local gap=arm.e:Distance(at)/len
+ local score=arm.power-gap*.5
+ if gap<.84 and score>.12 then return score end
+end
+-- Keep the best three distinct pairs of touching bones even when a foot
+-- or pelvis was reported first. An unsupported arm can become available
+-- on a second observation, but a supported arm ranks ahead of it.
+local function offer(h,at,pa,pb,now)
+ local pts=h.points
+ if not pts or now>=h.till or h.retry and now<h.retry then return end
+ h.arms=h.arms or hands(h)
+ local score=0
+ for _,arm in ipairs(h.arms) do
+  local value=reach(arm,at)
+  if value then score=max(score,value+(arm.ready and 1 or 0)) end
+ end
+ local slot
+ for i=1,#pts do
+  local pt=pts[i]
+  if pt.pa==pa and pt.pb==pb then
+   if score<=pt.score then return end
+   slot=i break
+  end
+ end
+ if not slot then
+  if #pts<3 then slot=#pts+1 pts[slot]={}
+  elseif score>pts[3].score then slot=3
+  else return end
+ end
+ local pt=pts[slot]
+ pt.pa,pt.pb,pt.ap,pt.bp,pt.score=pa,pb,pa:WorldToLocal(at),pb:WorldToLocal(at),score
+ while slot>1 and pts[slot-1].score<score do
+  pts[slot]=pts[slot-1] slot=slot-1
+ end
+ pts[slot]=pt
 end
 function P.Touch(a,b,at,pa,pb,now)
  if not (Life.cast and at and IsValid(pa) and IsValid(pb)) or a==b then return end
@@ -74,8 +132,9 @@ function P.Touch(a,b,at,pa,pb,now)
  if not (p and q) then return end
  local h=P.of[a] or P.of[b]
  if h then
-  if h.a==a and h.b==b then offer(h,at,pa,pb)
-  elseif h.a==b and h.b==a then offer(h,at,pb,pa) end
+  if not h.points or h.p.generation~=h.ga or h.q.generation~=h.gb then return end
+  if h.a==a and h.b==b and h.p==p and h.q==q then offer(h,at,pa,pb,now)
+  elseif h.a==b and h.b==a and h.p==q and h.q==p then offer(h,at,pb,pa,now) end
   return
  end
  if not (aware(p) or aware(q)) then return end
@@ -84,75 +143,67 @@ function P.Touch(a,b,at,pa,pb,now)
  local ready=now>=max(p.braceAfter or 0,q.braceAfter or 0)
  p.braceAfter,q.braceAfter=now+2.5,now+2.5
  if not ready or held(p,driver(a)) or held(q,driver(b)) then return end
- h={a=a,b=b,p=p,q=q,ga=p.generation,gb=q.generation,points={},since=now,till=now+.85}
- offer(h,at,pa,pb)
+ h={a=a,b=b,p=p,q=q,ga=p.generation,gb=q.generation,points={},since=now,till=now+.42}
+ offer(h,at,pa,pb,now)
  P.of[a],P.of[b]=h,h
 end
 local function clear(a,b,start,at)
  local tr=util.TraceLine({start=start,endpos=at,filter={a,b},mask=MASK_SOLID})
  return not (tr.StartSolid or tr.AllSolid or tr.Hit or (tr.Fraction or 1)<.99)
 end
--- Pick a hand only when both the shoulder and the resting hand can reach.
--- A supported, alert partner takes precedence over the one falling on it.
-local function supported(p,st)
- if st then return st.phase=='floor' or st.phase=='down' or st.support and st.support.grounded end
- return p.facts and p.facts.lying
-end
-local function candidate(p,q,at)
- local st=driver(p.ent)
- if not aware(p) or not supported(p,st) then return end
- local best,score
- for k=1,2 do
-  if free(p,st,k) then
-   local i=k==1 and 5 or 9
-   local arm,fore,hand=p.ent:GetPhysicsObjectNum(i),p.ent:GetPhysicsObjectNum(i+1),p.ent:GetPhysicsObjectNum(i+2)
-   if IsValid(arm) and IsValid(fore) and IsValid(hand) and arm:IsMotionEnabled() and fore:IsMotionEnabled() and hand:IsMotionEnabled() then
-    local s,c,e=arm:GetPos(),fore:GetPos(),hand:GetPos()
-    local len=s:Distance(c)+c:Distance(e)
-    local far,gap=s:Distance(at),e:Distance(at)
-    local want=(1-.55*(p.m.tired or 0))*(1-.75*(p.m.drowsy or 0))
-    local value=want-gap/max(1,len)*.5
-    if len>3 and far<len*1.02 and gap<len*.84 and value>.12 and (not score or value>score)
-       and clear(p.ent,q.ent,s,at) and clear(p.ent,q.ent,e,at) then best,score=k,value end
-   end
-  end
- end
- return best,score
-end
-local function choose(h,at)
- local first,x=candidate(h.p,h.q,at)
- local second,y=candidate(h.q,h.p,at)
- if not first and not second then return false end
- if second and (not first or y>x or y==x and h.b:EntIndex()<h.a:EntIndex()) then
-  h.a,h.b,h.p,h.q,h.ga,h.gb=h.b,h.a,h.q,h.p,h.gb,h.ga
-  h.pa,h.pb,h.ap,h.bp=h.pb,h.pa,h.bp,h.ap
-  first,x=second,y
- end
- h.hand,h.strength,h.owner=first,min(.5,.25+.25*x),driver(h.a)
- local p=h.p
- if not (p.posedEyes or p.posedFace or p.m.look and (p.m.look.untill or 0)>h.since) and Life.Look and p.head
-    and clear(h.a,h.b,p.head,at) then
-  h.token={}
-  Life.Look(h.a,h.token,h.b,.48,.55)
- end
- return true
-end
 local function touching(pt)
  if not (IsValid(pt.pa) and IsValid(pt.pb) and pt.pa:IsMotionEnabled() and pt.pb:IsMotionEnabled()) then return end
  local a,b=pt.pa:LocalToWorld(pt.ap),pt.pb:LocalToWorld(pt.bp)
  if a:DistToSqr(b)<=4^2 then return (a+b)*.5 end
 end
+-- Check the actual pose and obstruction on a controller turn. A rejected
+-- first sample gets one chance to settle with a newly observed contact.
+local function choose(h,now)
+ local arms=hands(h)
+ local best,selected,point,where,reachable
+ for _,pt in ipairs(h.points) do
+  local at=touching(pt)
+  if at then
+   for _,arm in ipairs(arms) do
+    local score=arm.ready and reach(arm,at)
+    if score then reachable=true end
+    if score and (not best or score>best or score==best and arm.p.ent:EntIndex()<selected.p.ent:EntIndex())
+       and clear(h.a,h.b,arm.s,at) and clear(h.a,h.b,arm.e,at) then
+     best,selected,point,where=score,arm,pt,at
+    end
+   end
+  end
+ end
+ h.arms=nil
+ if not selected then return false,reachable end
+ h.points=nil
+ h.pa,h.pb,h.ap,h.bp=point.pa,point.pb,point.ap,point.bp
+ if selected.p==h.q then
+  h.a,h.b,h.p,h.q,h.ga,h.gb=h.b,h.a,h.q,h.p,h.gb,h.ga
+  h.pa,h.pb,h.ap,h.bp=h.pb,h.pa,h.bp,h.ap
+ end
+ h.hand,h.strength,h.owner=selected.k,min(.5,.25+.25*best),driver(h.a)
+ h.till=now+.85
+ h.p.braceAfter,h.q.braceAfter=now+2.5,now+2.5
+ local p=h.p
+ if not (p.posedEyes or p.posedFace or p.m.look and (p.m.look.untill or 0)>h.since) and Life.Look and p.head
+    and clear(h.a,h.b,p.head,where) then
+  h.token={}
+  Life.Look(h.a,h.token,h.b,.48,.55)
+ end
+ return true
+end
 local function step(h,now)
  if now>=h.till or not valid(h.p,h.a,h.ga) or not valid(h.q,h.b,h.gb) then return false end
  if not h.hand then
-  for _,pt in ipairs(h.points) do
-   local at=touching(pt)
-   if at then
-    h.pa,h.pb,h.ap,h.bp=pt.pa,pt.pb,pt.ap,pt.bp
-    if choose(h,at) then break end
-   end
+  if not (aware(h.p) or aware(h.q)) then return false end
+  if #h.points==0 then return true end
+  local chosen,obstructed=choose(h,now)
+  if not chosen then
+   if h.retry or obstructed then return false end
+   h.points,h.retry={},now+.09
+   return true
   end
-  h.points=nil
  end
  if not (h.hand and aware(h.p) and driver(h.a)==h.owner and supported(h.p,h.owner)
     and free(h.p,h.owner,h.hand) and touching(h)) then return false end
@@ -175,7 +226,10 @@ function P.Tick(now)
  if next(P.of)==nil or now<nextCheck then return end
  nextCheck=now+.05
  for ent,h in pairs(P.of) do
-  if ent==h.a and not step(h,now) then release(h) end
+  if ent==h.a and h.checked~=now then
+   h.checked=now
+   if not step(h,now) then release(h) end
+  end
  end
 end
 function P.Target(ent,now)

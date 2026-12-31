@@ -254,7 +254,6 @@ advance(3)
 touch(a,b) advance() assert(P.of[a])
 p.generation=p.generation+1 advance()
 assert(not next(P.of),'a new binding on the same entity cannot inherit support')
-local first,second
 for _,state in ipairs({'asleep','out','dead','going'}) do
  a,p,b,q,h=episode(state,'awake')
  assert(h and h.a==b and h.b==a and p.m.state==state,'only the alert partner can act')
@@ -286,11 +285,95 @@ assert(not next(P.of),'loss of support')
 a,p=actor(0) b,q=actor(2,'out')
 p.poseL=true
 touch(a,b) advance()
-assert(not next(P.of),'an authored hand cannot be reassigned')
+assert(not P.Target(a,w.now),'an authored hand cannot be reassigned')
+advance(.12) touch(a,b) advance(.06)
+assert(not next(P.of),'a second contact cannot take an authored hand')
 a,p=actor(0) b,q=actor(2,'out')
 touch(a,b) advance() h=P.of[a]
 p.over=true P.Plain(p,w.now,1) p.over=nil P.Plain(p,w.now+.1,1)
 assert(h.tried and not h.layer,'a lost slot cannot replay support')
+P.Release(a)
+-- The actor falling across the other one can report pelvis/hand and
+-- torso contacts before a reachable forearm. The supported person's
+-- free arm must see the later contact regardless of callback direction.
+local good=Vector(1,-13,42)
+local cluster={
+ {7,0,Vector(0,-21,38)}, {2,10,Vector(0,0,48)},
+ {1,11,Vector(0,0,44)}, {6,1,good},
+}
+local function clusterTouch(a,b,order,reverse)
+ for _,i in ipairs(order) do
+  local item=cluster[i]
+  local pa,pb=a.bodies[item[1]],b.bodies[item[2]]
+  if reverse then P.Touch(b,a,item[3],pb,pa,w.now)
+  else P.Touch(a,b,item[3],pa,pb,w.now) end
+ end
+end
+for _,reverse in ipairs({true,false}) do
+ for _,order in ipairs({{1,2,3,4},{4,3,2,1},{2,1,4,3}}) do
+  a,p=actor(0) b,q=actor(2) q.facts.lying=false
+  clusterTouch(a,b,order,reverse)
+  assert(#P.of[a].points<=3,'only three distinct bone pairs')
+  advance(.06) h=P.of[a]
+  assert(h and h.a==a and h.hand==1 and h.pa==a.bodies[6],'the supported arm sees the fourth contact')
+  local role=h.a q.facts.lying=true p.facts.lying=false
+  advance(.06) touch(a,b) advance(.08)
+  assert(role==a and not P.of[a],'a lost support cannot swap initiators')
+ end
+end
+-- A new observation can find support after the brief first impact.
+-- It cannot revive a failed observation alone or reassign a committed hand.
+a,p=actor(0) b,q=actor(2,'out')
+p.facts.lying=false touch(a,b) advance(.06)
+assert(P.of[a] and not P.Target(a,w.now) and #P.of[a].points==0,'no hand before support')
+p.facts.lying=true advance(.12)
+assert(not P.Target(a,w.now),'an old observation alone cannot start a reach')
+touch(a,b) advance(.06)
+assert(P.Target(a,w.now) and P.of[a].hand==1,'fresh supported contact gets a second look')
+P.Release(a)
+touch(a,b) advance(.12)
+assert(not next(P.of),'claimed hand keeps the cooldown')
+a,p=actor(0) b,q=actor(2,'out')
+p.facts.lying=false touch(a,b) advance(.06)
+p.facts.lying=true q.generation=q.generation+1 advance(.12) touch(a,b) advance(.06)
+assert(not next(P.of),'a new partner binding is not the old contact')
+a,p=actor(0) b,q=actor(2,'out')
+p.facts.lying=false touch(a,b) advance(.06)
+b.valid=false advance(.06)
+assert(not next(P.of),'gone partner expires during collection')
+a,p=actor(0) b,q=actor(2,'out')
+p.facts.lying=false touch(a,b) advance(.06)
+p.facts.lying=true advance(.5)
+assert(not next(P.of),'unconfirmed contact expires')
+a,p=actor(0) b,q=actor(2,'out')
+p.facts.lying=false touch(a,b) advance(.06) advance(.12) touch(a,b) advance(.06)
+assert(not next(P.of),'two failed samples finish the attempt')
+p.facts.lying=true
+for i=1,12 do touch(a,b) advance(.25) end
+assert(not next(P.of),'continuing contact does not loop')
+-- A dense manifold has bounded geometry collection and no visibility
+-- queries in a physics callback. Repeated reports for a single pair of
+-- bones can improve its point without retaining additional candidates.
+a,p=actor(0) b,q=actor(2,'out')
+local lookups,traces=0,0
+local get,trace=a.GetPhysicsObjectNum,util.TraceLine
+function a:GetPhysicsObjectNum(i) lookups=lookups+1 return get(self,i) end
+util.TraceLine=function(t) traces=traces+1 return trace(t) end
+for i=1,500 do clusterTouch(a,b,{1,2,3,4},i%2==0) end
+assert(#P.of[a].points==3 and lookups<=6 and traces==0,'bounded candidate geometry')
+advance(.06)
+assert(P.of[a].hand==1 and traces<=14,'bounded visibility checks')
+P.Release(a)
+local before=lookups+traces
+for i=1,200 do advance(.06) end
+assert(before==lookups+traces,'no idle geometry or obstruction checks')
+util.TraceLine=trace
+a,p=actor(0) b,q=actor(2,'out')
+P.Touch(a,b,Vector(0,-22,38),a.bodies[6],b.bodies[2],w.now)
+P.Touch(a,b,good,a.bodies[6],b.bodies[2],w.now)
+assert(#P.of[a].points==1,'one point per pair of bones')
+advance(.06)
+assert(P.of[a].hand==1,'more useful observation on the same surface')
 P.Release(a)
 io.write('PASS pairs\n')
 

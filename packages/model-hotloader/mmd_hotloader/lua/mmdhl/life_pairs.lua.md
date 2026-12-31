@@ -5,7 +5,9 @@ collision observations and the normal Life or active-controller turn. It has no 
 hooks, timers, network messages, saved state or file writes.
 
 `Life.Pairs.Touch(a,b,point,physA,physB,now)` records up to three different contacting bone
-pairs for these actors. `Life.Pairs.Tick(now)` checks their current registrations, binding
+pairs for these actors. A single measurement of the free arms ranks each incoming point by
+support and reach. A later forearm contact can replace a less useful point without adding a slot.
+`Life.Pairs.Tick(now)` checks their current registrations, binding
 generations, posture, awareness, tool ownership, reach and obstruction outside the callback.
 A single episode occupies both entries of `Life.Pairs.of`. The more capable reachable actor
 may offer one free hand. The other remains under its own controller and gravity. Neither
@@ -18,7 +20,9 @@ turns a plain arm slightly from the measured pose using its anatomical gradients
 routine handles free-arm adjustments under a prop. Only the existing joint solver applies
 the resulting moments. A skipped opportunity cannot store work for later.
 
-The contact episode lasts at most 0.85 seconds. Separation, obstruction, pickup, freezing,
+A failed first reach gets one more look at fresh contact after at least 90 ms, with a 420 ms
+deadline from the first contact. No hand is reserved during that wait. An obstruction ends
+the attempt. An accepted arm request lasts at most 0.85 seconds. Separation, obstruction, pickup, freezing,
 a change of ownership or `Life.Pairs.Release(ent)` can end it earlier. Only its own hand and
 look are released. Further contact extends a 2.5 second quiet interval. An actor without
 physical support can still be noticed, but cannot initiate a brace.

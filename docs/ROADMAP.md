@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Character handoffs under review on `codex/character-sandbox`.**
+Keep injuries, the remaining swimming effort and explicit choices with the
+current actor through a change of controller. See the
+[public build measurements](RESEARCH.md#character-motion-contact-and-sound-31-december-2026).
+
 **2026-12-31 UTC · Character controls and motion integrated on `codex/character-physics`.**
 The first [matched trials](RESEARCH.md#character-motion-contact-and-sound-31-december-2026)
 cover stance, removal of support, posture discomfort, swim exhaustion and audible contact.

@@ -2,6 +2,26 @@
 
 ## Character motion, contact and sound, 31 December 2026
 
+In six public build grip trials at 15 ms ticks, the chest, both forearms and
+both lower legs retained the chosen local point. The largest measured tracking
+error while paused was 0.57 game units. The largest transient reached 8.91.
+Three slow set-downs and three free releases cleared the tool with health
+unchanged. From the front, back and side, an overhead plate delayed the first
+get-up. Two mid-rise interruptions stopped it. All three NPCs later moved
+55 units under a new order.
+
+The second turn from animation to a temporary body exposed a stale head
+reference in `life_water.lua`, in the mouth attachment comparison. An invalid
+Source physics object can raise an error on comparison. Three errors retired
+the NPC's Life updates. The new owner first checks the old object's validity.
+
+The `life_pairs.lua` sample that saw three contacts from an unsupported
+body missed a fourth within 0.74 arm lengths of the other actor's shoulder
+and 0.26 of its hand. The contact list now retains three by reach. On a
+separate load trial a stack of small boxes tipped onto the floor. A vertical
+guide kept real contact while allowing the load to rise. At the controller
+limit the measured peak was 156.54 kg. The player's view took no impulse.
+
 In a continuous default-length public build scene the standing character
 fell at 21.48 s. The body held a pose at 21.96 s, yielded at 69.96 s,
 entered the remaining reflex phase at 93.84 s and settled at 172.68 s.

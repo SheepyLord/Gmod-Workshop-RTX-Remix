@@ -15,6 +15,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   Bring to life starts a new life and clears injuries.
 - **Changing characters drops the previous character's unsent reactions.** Restarting
   Life while holding a body after a fatal injury also keeps that body at rest.
+- **Put down keeps the character's remaining health.** Taking control again or
+  making a copy respects injuries the game already accepted. A swimmer keeps
+  the effort spent while Life was off. Wake explains when rescue is needed.
 - **Feet follow a moving support.** A character can step, use a reachable wall or fall
   when the floor disappears. The Physics Gun keeps its grip while other limbs hang or
   find support. A low ceiling or a pinned limb can delay standing up.

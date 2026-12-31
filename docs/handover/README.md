@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Controller lifetime** on `codex/character-sandbox`.
+  [Late actions](../decisions/0766-retire-unsent-actions-on-rebinding.md) and
+  [controller health](../decisions/0767-controller-health-between-activations.md)
+  follow the character across a change of control. Tests cover switches inside
+  a damage callback window and a fresh controller after release. The public copy
+  confirmed six grips, three get-ups and a complete default-length sequence.
+  Recheck repeated NPC menu handoffs, pair contact and swimming in the combined build.
+
 - **2026-12-31 UTC · Codex · Character sandbox review** on `codex/character-sandbox` from
   `fa171adea`. The [integration changes](character-physics.md) retain the map reader
   update. The public copy ran the [contact and state cases](../RESEARCH.md#character-motion-contact-and-sound-31-december-2026)

@@ -5,8 +5,11 @@ differ between hooks, the target, simulation time, physical point, attacker,
 inflictor, damage type and ammunition must match. A veto, new offer or
 replacement actor retires the association. Damage can change during scaling.
 
-The server stamps queued actions with their actor's published binding before
-selecting recipients. Only viewers who opt in receive tagged events. The
+The server retains the actor, mind and generation that queued each action.
+Before selecting recipients it drops superseded actions, releases their
+voice reservations and marks the rest with the current selection. A head
+hit retained during fainting still belongs to that same character.
+Only viewers who opt in receive tagged events. The
 handshake takes one byte once per connection and carries no actor command.
 Switching Life off and on while a terminal body hangs from the gun preserves
 that choice even though the grip still needs a controller.
@@ -316,3 +319,7 @@ precludes reusing an earlier injury clip. Failed replacement offers release
 their social cooldowns. Actor-local cue seeds cover missing picker numbers
 and ordinary speech lip movement. The idle voice delay uses the independent
 voice stream.
+
+An independent body can remain in the Physics Gun after a fatal injury.
+When Life starts again, the spent controller respects that saved death.
+A new live controller can still revive an ordinary fallen character.

@@ -399,6 +399,59 @@ function S.held_terminal_return()
  check(p.m.terminal and life.Stage(ent)==4 and ent.EntityMods.MMDHLLife.rest=='dead')
 end
 
+function S.withdrawn_events()
+ waterWorld()
+ local life,host,e,p=stateActors()
+ local guest=you({host=false})
+ life.rest.listeners[host]=true
+ local function queue()
+  sent={}
+  life.Show(life.cast[e],{ev='hit',s=.58,bone=4},CurTime())
+ end
+ local function retired(why)
+  life.Flush()
+  check(#messages(life.NET_EPISODE)==0 and #messages(life.NET)==0,why)
+ end
+ queue()
+ changes(e,{asset=OTHER,generation=2})
+ retired('a replaced asset inherited a queued hit')
+ queue()
+ changes(e,{generation=3})
+ retired('a reused ragdoll inherited an earlier hit')
+ queue()
+ e:SetNW2Int('MMDHLGeneration',4)
+ retired('the engine had already rebound the model')
+ changes(e,{generation=4})
+ queue()
+ life.Flush()
+ check(#messages(life.NET_EPISODE)==1 and #messages(life.NET)==1,'valid hits still reach both listeners')
+end
+
+function S.held_mortal_return()
+ waterWorld()
+ local life,_,ent,p=stateActors()
+ local actor={ent=ent,phase='limp',id=11,kind='dummy',host=true,held=true,dead=true}
+ mmdhl.active={Driven=function() return {[ent]=actor} end,Has=function() return true end}
+ ent:SetNW2Bool('MMDHLActiveDriven',true)
+ changes(ent,{driven=true}) pass(.2)
+ check(life.Happen(ent,'death',1) and p.rest=='dead' and not p.m.terminal)
+ for _,switch in ipairs({'mmdhl_life','mmdhl_life_ragdolls'}) do
+  RunConsoleCommand(switch,'0') pass(.2)
+  check(not life.cast[ent] and ent.EntityMods.MMDHLLife.rest=='dead')
+  RunConsoleCommand(switch,'1') pass(.2)
+  p=life.cast[ent]
+  check(p.rest=='dead' and p.m.state=='dead' and not p.m.terminal,switch..' revived a mortal injury')
+ end
+ ent:SetNW2Bool('MMDHLActiveDriven',false)
+ changes(ent,{driven=false}) pass(12)
+ check(life.Stage(ent)==4 and p.m.state=='dead' and not p.m.terminal)
+ -- A later, intentional fresh controller can start this independent body again.
+ actor.dead,actor.phase,actor.held=nil,'react',nil
+ ent:SetNW2Bool('MMDHLActiveDriven',true)
+ changes(ent,{driven=true}) pass(.2)
+ check(p.m.state=='awake' and p.rest=='awake','a new controller was mistaken for the spent one')
+end
+
 function S.event_peer()
  local life,host,e,p=stateActors()
  local guest=you({host=false})

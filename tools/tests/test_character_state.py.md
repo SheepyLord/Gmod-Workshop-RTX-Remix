@@ -19,4 +19,6 @@ Damage regressions cover reused hit-group data, the minimum on each accepted
 head hit, and transfer of control before a queued injury has been processed.
 Two plain-body cases check physical pickup and handoff, and expiry of a
 release when the joint controller never supplies its physics step.
+The same suite checks that a spent grip cannot undo a fatal hit and that
+unsent actions retire on rebinding for old and new clients alike.
 There are no fixture files to restore.

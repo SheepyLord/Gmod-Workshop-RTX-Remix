@@ -391,10 +391,15 @@ local function settle(ent,who)
   else
    p=put(newPerson(ent,who),ent,who)
    if who.kind=='ragdoll' then
-    -- The gun can retain a terminal carrier until the beam lets go.
-    -- Re-enabling Life in that interval is not a request to revive it.
+    -- The beam can keep a spent controller attached after a fatal hit.
+    -- A fresh controller can still revive an independent body.
     local saved=p.want.saved
-    local ended=saved and saved.asset==p.asset and saved.terminal==true and p.want.rest=='dead'
+    local ended=false
+    if saved and saved.asset==p.asset and p.want.rest=='dead' then
+     local active=who.driven and mmdhl.active
+     local actor=active and active.Driven and active.Driven()[ent]
+     ended=saved.terminal==true or actor and actor.kind=='dummy' and actor.dead
+    end
     local rest=ended and 'dead' or who.driven and 'awake' or p.want.rest or ({[0]='awake','asleep','lifeless'})[number('ragdoll_state')]
     Life.SetRest(p,rest or 'lifeless',true)
    end
@@ -701,7 +706,10 @@ function Delivery.full(list,e,recipient)
  end
  return slot~=nil
 end
-function Delivery.queue(e)
+function Delivery.queue(e,p)
+ -- A single engine entity can have a new model or binding by flush time.
+ -- Keep the original owner even if the state number is still being settled.
+ e.origin,e.generation,e.mind=p,p.generation,p.m
  if #out>=Life.MOST_EVENTS*2 then return Delivery.full(out,e,false) end
  out[#out+1]=e
  return true
@@ -811,11 +819,11 @@ local function show(p,act,now)
   if Life.STATE_EVENTS[e.ev] or act.tag=='resume' or act.tag=='passive' then
    e.phase=m.state=='out' and L.Stage(m)==3 and 'going' or m.state
   end
-  queued=Delivery.queue(e)
+  queued=Delivery.queue(e,p)
  end
  -- Air she lets go of, water she coughs up; and, once, how to help her.
- if act.bubbles then Delivery.queue({ent=p.ent,ev='bubbles',s=act.s or .5,bone=BUBBLE[act.bubbles],seed=math.random(0,255)}) end
- if act.spit and act.spit>0 then Delivery.queue({ent=p.ent,ev='spit',s=act.spit,seed=math.random(0,255)}) end
+ if act.bubbles then Delivery.queue({ent=p.ent,ev='bubbles',s=act.s or .5,bone=BUBBLE[act.bubbles],seed=math.random(0,255)},p) end
+ if act.spit and act.spit>0 then Delivery.queue({ent=p.ent,ev='spit',s=act.spit,seed=math.random(0,255)},p) end
  if act.pose then Life.Pose(p,act,now) end
  if act.gesture then Life.Gesture(p,act.gesture) end
  return queued and e.v~=nil
@@ -878,18 +886,32 @@ function Life.Face(p,now)
  hook.Add('Tick','MMDHL.LifeTurn',turnRound)
  return true
 end
+function Delivery.bound(e)
+ local p=e.origin
+ return p.ent==e.ent and p.m==e.mind and p.generation==e.generation and R.Bound(p)
+end
 local function flush()
  local n=#out if n==0 then return end
  -- Stamp the accepted turn once, before selecting recipients. A contact
  -- can be flushed before the periodic mood sample runs.
+ local kept=0
  for i=1,n do
   local e=out[i]
-  local p=cast[e.ent]
-  if p and p.selection and IsValid(e.ent) then
-   R.Publish(p)
-   e.episode=floor(p.selection/256)
+  if Delivery.bound(e) then
+   local p=e.origin
+   if p.selection then
+    R.Publish(p)
+    e.episode=floor(p.selection/256)
+   end
+   kept=kept+1
+   out[kept]=e
+  else
+   Delivery.cancel(e,'superseded')
   end
  end
+ for i=kept+1,n do out[i]=nil end
+ n=kept
+ if n==0 then return end
  for _,ply in ipairs(player.GetHumans()) do
   local mine={}
   for i=1,n do
@@ -922,7 +944,7 @@ function R.Cancel(p,trigger)
  turning[p]=nil
  for i=#out,1,-1 do
   local e=out[i]
-  if trigger=='head' and e.ent==p.ent and e.ev=='hit' and not e.v then
+  if trigger=='head' and e.origin==p and e.ev=='hit' and not e.v and Delivery.bound(e) then
    -- Retain the current physical contact. Its independent hand and voice
    -- plans have already lost eligibility in the new episode.
    e.phase='out' trigger=nil
@@ -2177,7 +2199,7 @@ function Life.Water(p,now)
   -- (Those near her see it; and whoever could help is told how, once in a game.)
   if stage=='struggle' then Life.Care(p,.7,nil) end
  elseif stage=='struggle' and (x or 0)>.5 and not p.told then p.told=true tellsDrowning(p,stage,x) elseif (x or 0)<=.5 then p.told=nil end
- if stage=='out' and m.water.dry and f.supported and not f.held and IsValid(p.near) and (p.nearest or 1e9)<130 and not p.hinted then p.hinted=Delivery.queue({ent=ent,ev='hint',s=0,only=p.near}) end
+  if stage=='out' and m.water.dry and f.supported and not f.held and IsValid(p.near) and (p.nearest or 1e9)<130 and not p.hinted then p.hinted=Delivery.queue({ent=ent,ev='hint',s=0,only=p.near},p) end
  local active=mmdhl.active
  local able=p.kind=='ragdoll' and not p.driven and (p.pins or 0)==0 and number('drown')~=0 and (stage=='hold' or stage=='struggle' or stage==nil and m.state=='awake' and p.wetSince~=nil and p.surface~=nil and not f.lying)
   and D.Willing(m) and not (m.swim and m.swim.empty or f.pinned or f.held or f.blocked)
@@ -2403,14 +2425,17 @@ end
 function R.SameContact(p,row)
  return row.mind==p.m and row.episode==p.episode and (row.body~=p.ent or row.generation==p.generation)
 end
-function R.CurrentContact(p,row)
+function R.Bound(p)
  local ent=p.ent
- if not (IsValid(ent) and cast[ent]==p and R.SameContact(p,row)) then return false end
+ if not (IsValid(ent) and cast[ent]==p) then return false end
  -- The controller can already have changed in the engine. Resolve an
  -- accepted hit against the old owner during that live handoff.
  if p.generation and ent:GetNW2Int('MMDHLGeneration',p.generation)~=p.generation then return false end
  local asset=ent.MMDHLLocalAsset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
  return not (asset and asset~='' and asset~=p.asset)
+end
+function R.CurrentContact(p,row)
+ return R.Bound(p) and R.SameContact(p,row)
 end
 R.groups=setmetatable({},{__mode='k'})
 R.observed=setmetatable({},{__mode='kv'})
@@ -3067,7 +3092,7 @@ local function words(d)
  local now=CurTime()
  K.Words(p.m,now,seconds)
  -- The engine is already speaking. Only its mouth cue competes for a packet.
- Delivery.queue({ent=p.ent,v='words',vs=clamp(d.Volume or 1,0,1),dice=min(4095,floor(seconds*50+.5)),seed=L.CueSeed(p.m,'words')})
+ Delivery.queue({ent=p.ent,v='words',vs=clamp(d.Volume or 1,0,1),dice=min(4095,floor(seconds*50+.5)),seed=L.CueSeed(p.m,'words')},p)
 end
 Life.Words=words
 local function heard(d)

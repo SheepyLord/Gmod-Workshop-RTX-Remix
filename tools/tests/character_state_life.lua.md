@@ -26,5 +26,9 @@ The loose grip case switches forearms, drops and immediately picks up again,
 holds an ankle during Passive and then changes the actor binding. A separate
 idle case disables the joint controller, advances the clock through Sleep
 and Passive, then checks a missing tracker and an interrupted wait.
+The held death case restarts Life and the ragdoll class before releasing
+the Physics Gun. A fresh controller can still revive the body afterwards.
+Another case replaces the asset, the generation and the engine binding in
+turn between queuing a hit and handing it to two kinds of listeners.
 The runner prints the seeded count and each failing assertion. No game,
 setting, save or asset is changed. An assertion failure exits LuaJIT nonzero.

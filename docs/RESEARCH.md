@@ -2,6 +2,19 @@
 
 ## Character motion, contact and sound, 31 December 2026
 
+In a continuous default-length public build scene the standing character
+fell at 21.48 s. The body held a pose at 21.96 s, yielded at 69.96 s,
+entered the remaining reflex phase at 93.84 s and settled at 172.68 s.
+The observation continued to 305.43 s. Lifting the left hand 15.43 game
+units after rest left the action queue empty on release.
+
+Two more timing cases are reproducible without a game. In
+`life_server.lua`, looking up the character only in `flush` sent a hit
+from selection 1 as selection 2 when the model changed within a tick.
+In the controller handoff, the same ragdoll could come back awake
+after a fatal hit while its dead controller still had the grip.
+[0766](decisions/0766-retire-unsent-actions-on-rebinding.md) covers both cases.
+
 At a second tick interval of 20 ms in the public copy, three Lua callbacks
 for one four-point NPC bullet hit received three distinct damage wrappers.
 The confirmed group was 1. The scaled amount was 8. The point, type, ammunition,

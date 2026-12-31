@@ -92,6 +92,12 @@ class CharacterStateTests(unittest.TestCase):
     def test_only_listeners_that_requested_episode_ids_receive_them(self):
         self.play('event_peer')
 
+    def test_unsent_cues_belong_to_the_actor_that_queued_them(self):
+        self.play('withdrawn_events')
+
+    def test_a_fatal_hit_cannot_be_undone_by_restarting_life_during_a_grip(self):
+        self.play('held_mortal_return')
+
 
 if __name__ == '__main__':
     unittest.main()

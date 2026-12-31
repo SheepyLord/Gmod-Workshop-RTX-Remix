@@ -448,6 +448,46 @@ function MMDVMDNPC.BuiltTravelShiftKeys(built, pelvisBone, travel, tolerance)
     return keys
 end
 
+-- The way a built dance takes the dancer, for the imported camera when it goes
+-- round a dancer of another size than the one it was made for (sh_ground.lua,
+-- CameraFit): x and y the travel over the floor without the sway around it, z
+-- the pelvis height as built, level how high the floor is that it dances on (a
+-- stage; a jump is none). Indexed like built.frames; nil without frames.
+-- Cached per built table.
+do
+    local pathCache = setmetatable({}, { __mode = "k" })
+
+    function MMDVMDNPC.BuiltTravelPath(built, pelvisBone)
+        if not istable(built) or not isnumber(pelvisBone) or pelvisBone < 0 then return nil end
+        local cached = pathCache[built]
+        if cached and cached.bone == pelvisBone then return cached end
+
+        local pelvis = built_pelvis(built, pelvisBone)
+        local n = #pelvis.x
+        if n <= 0 then return nil end
+        local cuts = MMDVMDNPC.BuiltPoseCuts(built, pelvisBone)
+        local first, half = math.floor(tonumber(built.frame_start) or 0), MMDVMDNPC.TravelPathHalfWindow
+        local path = { bone = pelvisBone, x = {}, y = {}, z = pelvis.z, level = {} }
+        local from, low = 1, {}
+        for index = 2, n + 1 do
+            if index > n or cuts[first + index - 1] then
+                local to = index - 1
+                smooth_stretch(pelvis.x, from, to, half, path.x)
+                smooth_stretch(pelvis.y, from, to, half, path.y)
+                for i = from, to do
+                    local least = math.huge
+                    for k = math.max(from, i - half), math.min(to, i + half) do least = math.min(least, pelvis.z[k]) end
+                    low[i] = math.max(0, least)
+                end
+                smooth_stretch(low, from, to, half, path.level)
+                from = index
+            end
+        end
+        pathCache[built] = path
+        return path
+    end
+end
+
 -- The bone rotation Angle(p, y, r) cut to `share` (0..1) of its turn about the
 -- same axis, as p, y, r: the shortest way from no rotation (the reference
 -- pose) to it. Lerping the three angles instead swings limbs through detours

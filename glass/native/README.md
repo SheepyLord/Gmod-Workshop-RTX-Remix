@@ -78,6 +78,8 @@ Contents use `MASK_SOLID_BRUSHONLY` (`0x400b`: solid/window/grate/moveable); pla
 monster clips, water and entity brush models are excluded. Displacement powers 2-4 become two-sided
 triangle meshes: columns run toward corner 3, rows toward corner 1. REMOVE-tagged triangles
 (bit 5) are omitted; SURFACE bit 0 is not required (gm_construct sets it on no triangles).
+A displacement whose mapper switched off both "Physics" and "Hull" collision is left out
+([ADR 0743](../../docs/decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)).
 `sprp` versions 4-11 return solid model
 instances, including v11 uniform scale; Lua supplies each unique model's collision convexes.
 Models with no client collision are skipped. The static import contains no moving props, players

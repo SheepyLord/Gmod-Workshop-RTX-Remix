@@ -36,8 +36,8 @@ python tools\ci\repo_builds.py refresh glass/bin/gmcl_nlglass_win64.dll
 ```
 
 `tools\check_repo.py` fails while its sources in `tools/ci/pins.json` `repository_builds` (`glass/native`,
-Jolt, LZMA, the GMod and RTX Remix headers, the root CMake files) differ from that record. The present module (2026-12-24, SHA-256
-`7485b3d2a8aedf3dad2cc5868f980352ce57389671e8e1f3c711f094fe296403`) has the loose glass that gives way and the tempered
+Jolt, LZMA, the GMod and RTX Remix headers, the root CMake files) differ from that record. The present module (2026-12-30, SHA-256
+`d2b350e56e6dbcfe3d6045f4135b3d2bbf253d48865a9e1f823805e6194e4d5c`) has the loose glass that gives way and the tempered
 sheets (ADR 0568), drawn through the path tracer's own interface; it accepts collision ranges from large maps and keeps the byte-string API for
 older add-ons ([GL handover](../../docs/handover/glass-big-maps-report.md)).
 

@@ -90,12 +90,16 @@ class GroundTests(unittest.TestCase):
         # The slider was taken out of use once because they did not (cl_menu.lua, "bugged").
         self.run_lua('writers')
 
+    def test_the_camera_round_a_dancer_of_any_size(self):
+        self.run_lua('camera')
+
 
 class GroundSettingsTests(unittest.TestCase):
     def test_the_file_is_sent_and_included(self):
         text = AUTORUN.read_text(encoding='utf-8')
         self.assertIn('AddCSLuaFile("mmd_vmd_npc/sh_ground.lua")', text)
         self.assertIn('util.AddNetworkString("mmdvmd_ground")', text)
+        self.assertIn('util.AddNetworkString("mmdvmd_ground_way")', text)
         self.assertLess(text.index('include("mmd_vmd_npc/sh_core.lua")'), text.index('include("mmd_vmd_npc/sh_ground.lua")'))
         self.assertLess(text.index('include("mmd_vmd_npc/sh_ground.lua")'), text.index('include("mmd_vmd_npc/sv_commands.lua")'))
 

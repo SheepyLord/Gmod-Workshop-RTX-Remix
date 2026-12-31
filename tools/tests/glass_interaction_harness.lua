@@ -262,6 +262,36 @@ elseif scenario:match("^scene") then
         bones[17].position,bones[17].velocity=Vector(17,0,3),Vector(0,0,60) now=400.4 rows=capture(S,n) check(asked==17 and rows[17][2].z==3 and not S.quiet,"an arm that is lifted is seen in the same frame")
         -- From far away nobody sees what pushes a die.
         local eye=EyePos EyePos=function() return Vector(20000,0,0) end now=410 rows=capture(S,n) check(#rows==0 and S.quiet,"and nobody is asked who is out of sight") EyePos=eye
+    elseif scenario=="scene_air" then
+        -- What the game lets everything through is not there for broken glass either (issue 90).
+        SOLID_BBOX,SOLID_VPHYSICS=2,6 local asked=0
+        local files={["models/grass.mdl"]=true,["models/sofa.mdl"]=true,["models/sofa.phy"]=true,["models/made.mdl"]=true}
+        file={Exists=function(path,where) asked=asked+1 check(where=="GAME","asked in the game's own files") return files[path]==true end}
+        local function thing(class,model,solid,flags,scripted) local e=entity(class,Vector()) e.velocity=vector_origin
+            e.GetModel=function() return model end e.GetSolid=function() return solid end e.IsSolid=function() return solid~=0 and not flags end e.IsScripted=function() return scripted==true end return e end
+        local grass=thing("prop_dynamic","models/grass.mdl",6)
+        nearby={grass} check(#(capture(S,n) or {})==0 and S.candidates==0,"grass that has no shape is air") local first=asked
+        now=.2 capture(S,n) check(asked==first,"a model is asked for once")
+        local sofa=thing("prop_dynamic","models/sofa.mdl",6) nearby={grass,sofa} now=.4 check(#capture(S,n)==1,"a sofa beside it is not")
+        nearby={thing("prop_dynamic","models/grass.mdl",2)} now=.6 check(#capture(S,n)==1,"what the game stops at its box stays a box")
+        nearby={thing("sent_shape","models/made.mdl",6,false,true)} now=.8 check(#capture(S,n)==1,"a script's entity may have a shape of its own")
+        nearby={thing("prop_dynamic","models/nowhere.mdl",6)} now=1 check(#capture(S,n)==1,"a model whose files are not seen is not judged")
+        nearby={thing("func_brush","*7",1,true)} now=1.2 check(#(capture(S,n) or {})==0,"a wall that is switched off is air")
+        nearby={thing("func_brush","*7",1)} now=1.4 check(#capture(S,n)==1,"one that is on is a wall")
+        local body=thing("prop_physics","models/grass.mdl",6) body.bodies={phys()} nearby={body} now=1.6 check(#capture(S,n)==1,"with a physics object of its own nothing is asked")
+        -- Switched off between two looks round: it is told to be gone and is not there any more, in that picture and the next ones.
+        local gone local sync=n.SyncBodies n.SyncBodies=function(rows,dt,list) gone=list return sync(rows,dt) end
+        S.Reset() S.carries,S.shards=true,false S.Collision=function() local all={} for _,x in ipairs({-8,8}) do for _,y in ipairs({-8,8}) do for _,z in ipairs({-4,4}) do all[#all+1]=Vector(x,y,z) end end end return {all} end
+        local couch=thing("prop_dynamic","models/sofa.mdl",6) nearby={couch}
+        local rows for i=0,4 do now=3+i*.2 rows=capture(S,n) end
+        local number=rows[1][9] check(#rows==1 and number and S.things[number]==couch and gone==nil,"a couch bears")
+        now=3.81 rows=capture(S,n) check(#rows==1 and rows[1][9]==number,"it stands")
+        couch.IsSolid=function() return false end now=3.82 rows=capture(S,n) or {}
+        check(gone and #gone==1 and gone[1]==number and #rows==0,"told to be gone, and there all the same: "..#rows)
+        for i=1,3 do gone=nil now=3.82+i*.01 rows=capture(S,n) or {} check(#rows==0 and gone==nil,"and there again before the next look round") end
+        -- Switched on again it is there as before, and is missed when it goes.
+        couch.IsSolid=function() return true end now=4 rows=capture(S,n) check(#rows==1 and rows[1][9] and S.things[rows[1][9]]==couch,"on again")
+        gone=nil couch.valid=false nearby={} now=4.2 capture(S,n) check(gone and #gone==1,"and gone for good")
     elseif scenario=="scene_bears" then
         -- What loose glass may come to rest on: a crate as its box, a table by its own shape, a lift by what one sees of it from above.
         math.NormalizeAngle=function(a) return (a+180)%360-180 end

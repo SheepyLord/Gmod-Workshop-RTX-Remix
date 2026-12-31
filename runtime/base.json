@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "5777ee6048201d98bb2d04cb1a5013c82504028be0bb27b7eedea0aa4aa34ac1",
-  "built_from": "HEAD -> claude/rt-fx f6aa335c5 (with what the rest of this record names)",
+  "d3d9.dll": "f6fd3d12c8dcc17a7104fb493a685f126b3eaf31e610367a94a4666eb68ca5a8",
+  "built_from": "HEAD -> claude/rt-preset 4e4c077ea (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -321,6 +321,7 @@
    "patches/0260-End-the-G-buffer-passes-before-the-clouds-begin.patch": "8239963908125b12355e927ba67a45a7a98f353a6e30ece8958ae2d1a010119f",
    "patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch": "102706502d5757d06e51f9a34634037de2dcffa875f1bbab5e9ef3c513b2a287",
    "patches/0262-Simulate-fire-smoke-steam-dust-and-explosions.patch": "2a71d7742a8a5d95619af06a8151332bc30dce9a2dc764cb5a7ed93f3ee2fbba",
+   "patches/0263-Keep-the-radiance-cache-s-buffers-while-frames-under.patch": "5d37ba07e6fa04c164d0befdfb32cc519228cc07a0a83101ab06f3e7f7e28313",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

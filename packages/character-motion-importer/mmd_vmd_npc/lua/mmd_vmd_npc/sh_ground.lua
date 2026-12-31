@@ -36,6 +36,9 @@ Ground.MaxFloorGap, Ground.MaxFloorRise = 6, 4   -- how far under and over the o
 Ground.RampSeconds = 0.4                         -- heights that become ready during a dance are eased in
 Ground.HullInset = 0.21                          -- how far a Model Hotloader body shape stays inside the shoe
 Ground.CarrierSole = 2.4                         -- where a Model Hotloader NPC or player model has its soles when its rig is not here
+-- The head bone over the floor of the body camera paths are made round: 16.8 MMD units in MMD's standard model, and the
+-- importer makes 3.3424 units of one (cl_import_bake.lua).
+Ground.CameraHead = 16.8 * 3.3424
 
 local PREFIX = "ValveBiped.Bip01_"
 -- The body dances are made on: the importer's (cl_import_data.lua), much like MMD's standard model. How high its pelvis
@@ -635,26 +638,72 @@ if CLIENT then
         end
         ground.offsets = text and Ground.Decode(text, count, ground.unit) or nil
         Ground.Received[index] = ground
+        -- Without heights it is the beginning of a dance, or its floor was locked or unlocked: another way comes.
+        if count == 0 then Ground.Ways[index] = nil end
+    end)
+
+    -- The way of a dance (send_way below), by the dancer's entity index: three lists of numbers per built frame, and the
+    -- frames that start after a cut.
+    Ground.Ways = Ground.Ways or {}
+
+    net.Receive("mmdvmd_ground_way", function()
+        local index, count, way = net.ReadUInt(16), net.ReadUInt(24), { cuts = {} }
+        for part = 1, 3 do
+            local unit, size = net.ReadFloat(), net.ReadUInt(16)
+            way[part] = Ground.Decode(util.Decompress(net.ReadData(size) or "", count * 3) or "", count, unit)
+        end
+        for _ = 1, net.ReadUInt(16) do way.cuts[net.ReadUInt(24)] = true end
+        Ground.Ways[index] = count > 0 and way[1] and way[2] and way[3] and way or nil
     end)
 
     function Ground.ForEntity(ent)
         return Ground.Received[ent:EntIndex()]
     end
 
-    -- Sample the same vertical correction as the pose writer, in world units.
-    -- Camera motion can have a different sample rate from the body motion.
-    function Ground.CameraLift(ent, track, frame, auto)
-        if not IsValid(ent) or track.debug then return 0 end
+    -- How the imported camera's path is taken for this dancer: how many times as large, what to add to it then, and what to
+    -- lift the view by in the end (world units, along the dance's axes).
+    -- A path is made round MMD's standard body. Taken as much larger or smaller as the dancer is, it shows every part of the
+    -- body where its author had it in the picture; to lift it by the difference of two heads is right for neither the feet
+    -- nor a close view, and leaves the distance as it was (issue 89). What the motion moves a body by does not grow with the
+    -- body, though: root motion moves every dancer alike, the pelvis bone as the entity's own scale has it. So the path is
+    -- taken round where the dancer is in this frame, and on a stage from the stage's floor.
+    -- With Z override the view gets the vertical correction of the pose writer as well, automatic or not.
+    -- placeX, placeY: where the dancer is now, for as long as the server has not sent its way (or never does: an older one).
+    function Ground.CameraFit(ent, track, frame, auto, placeX, placeY)
+        if not IsValid(ent) or track.debug then return 1, 0, 0, 0, 0 end
         local g = Ground.ForEntity(ent)
-        if not g or not g.reference then return 0 end
-        local lift = auto and g.reference - 64 or 0
-        if not g.locked or not g.offsets or #g.offsets == 0 then return lift end
-        local index = math.Clamp(1 + (frame - (track.frameStart or 0)) * g.fps / max(1, track.fps or 30), 1, #g.offsets)
-        local a = floor(index)
-        local b = min(a + 1, #g.offsets)
-        -- A cut can move the whole set in one frame. Hold until the new key.
-        local t = abs(g.offsets[b] - g.offsets[a]) > 8 and 0 or index - a
-        return lift + g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * g.scale
+        if not g or not g.reference then return 1, 0, 0, 0, 0 end
+        local scale = g.scale or 1
+        local offsets = g.locked and g.offsets and #g.offsets > 0 and g.offsets or nil
+        local way = auto and Ground.Ways[ent:EntIndex()] or nil
+        local count = offsets and #offsets or way and #way[1] or 0
+        if way and #way[1] ~= count then way = nil end
+        local lift = auto and Ground.Choices() and g.gap or 0
+        local a, b, t = 1, 1, 0
+        if count > 0 then
+            -- Camera motion can have a different sample rate from the body motion.
+            local index = math.Clamp(1 + (frame - (track.frameStart or 0)) * (g.fps or 30) / max(1, track.fps or 30), 1, count)
+            a = floor(index)
+            b = min(a + 1, count)
+            -- A cut can move the whole set in one frame. Hold until the new key, as the pose does; without the dance's own cuts
+            -- a step too large for a move counts as one.
+            local cut = way and way.cuts[b]
+            if not way then cut = offsets and abs(offsets[b] - offsets[a]) > 8 end
+            t = cut and 0 or index - a
+        end
+        if offsets then lift = g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * scale end
+        if not auto then return 1, 0, 0, 0, lift end
+
+        local size = math.Clamp(g.reference / Ground.CameraHead, 0.05, 20)
+        local root = GetConVar("mmd_vmd_npc_root_motion_origin")
+        local moved = (not root or root:GetBool()) and 1 or scale
+        local x, y, z = (placeX or 0) / moved, (placeY or 0) / moved, 0
+        if way then
+            x = way[1][a] + (way[1][b] - way[1][a]) * t
+            y = way[2][a] + (way[2][b] - way[2][a]) * t
+            z = way[3][a] + (way[3][b] - way[3][a]) * t
+        end
+        return size, (moved - size) * x, (moved - size) * y, (scale - size) * z, lift
     end
     return
 end
@@ -875,7 +924,7 @@ local function send(state)
             net.WriteData(data, #data)
         end
         net.WriteBool(ground.locked == true)
-        net.WriteFloat(ground.reference or 64)
+        net.WriteFloat(ground.reference or Ground.CameraHead)
         net.WriteFloat(ground.rest and ground.rest.scale or 1)
         net.WriteFloat(math.max(1, tonumber(state.built.fps) or 30))
         net.WriteFloat(ground.gap or 0)
@@ -883,23 +932,71 @@ local function send(state)
     net.Send(ply)
 end
 
+-- Whether an imported camera has to know this dancer's way (CameraFit): the dancer has another size than MMD's body.
+local function wants_way(state)
+    local ground = state.ground
+    if not ground.reference or not istable(state.motion) or not istable(state.motion.camera) then return false end
+    local scale = ground.rest and ground.rest.scale or 1
+    return abs(ground.reference / Ground.CameraHead - 1) >= 0.03 or abs(scale - 1) >= 0.03
+end
+
+-- Sends it: for each built frame the travel over the floor, and a height: the floor it dances on, or under Z override, which takes
+-- stages and jumps out, the pelvis' own. Then the frames that start after a cut. The heights may fill their message, so this is one
+-- of its own; a dance of a quarter of an hour that does not fit either has a camera that goes by the skeleton.
+-- Call it when every frame has been read: once the heights are there.
+local function send_way(state)
+    local ply, built, ground = state.initiator, state.built, state.ground
+    local path = MMDVMDNPC.BuiltTravelPath(built, ground.pelvisBone)
+    if not path or not IsValid(ply) or not IsValid(state.ent) then return end
+    local parts, bytes, cuts = {}, 0, {}
+    for part, values in ipairs({ path.x, path.y, ground.locked and path.z or path.level }) do
+        local unit = Ground.Range(values)
+        parts[part] = { unit = unit, data = util.Compress(Ground.Encode(values, unit)) }
+        bytes = bytes + #parts[part].data
+    end
+    local first, starts = floor(tonumber(built.frame_start) or 0), MMDVMDNPC.BuiltPoseCuts(built, ground.pelvisBone)
+    for index = 2, #path.x do
+        if starts[first + index - 1] then cuts[#cuts + 1] = index end
+    end
+    if bytes + #cuts * 3 > 60000 then return end
+    net.Start("mmdvmd_ground_way")
+        net.WriteUInt(state.ent:EntIndex(), 16)
+        net.WriteUInt(#path.x, 24)
+        for _, part in ipairs(parts) do
+            net.WriteFloat(part.unit)
+            net.WriteUInt(#part.data, 16)
+            net.WriteData(part.data, #part.data)
+        end
+        net.WriteUInt(#cuts, 16)
+        for _, index in ipairs(cuts) do net.WriteUInt(index, 24) end
+    net.Send(ply)
+end
+
 local function use_result(state, result)
-    state.ground.offsets, state.ground.data, state.ground.since = result.offsets, result.data, CurTime()
-    state.ground.unit = result.unit
-    send(state)
+    local ground = state.ground
+    ground.job = not result.offsets and result or nil
+    -- The camera may have asked alone, for a dancer whose feet stay as the motion has them.
+    if result.offsets and Ground.Choices(state.initiator) then
+        ground.offsets, ground.data, ground.unit, ground.since = result.offsets, result.data, result.unit, CurTime()
+        send(state)
+    end
+    if not ground.way and wants_way(state) then
+        ground.way = true
+        send_way(state)
+    end
 end
 
 -- Works out a dance's heights when they are wanted and not there yet: at its start, or when the player turns the
--- setting on while it plays.
+-- setting on while it plays. For the camera's sake also with the setting off: the frames are read on the way.
 local function want_offsets(state)
     local ground = state.ground
     if not ground or not ground.body then return end
     local feet, _, locked = Ground.Choices(state.initiator)
     if ground.locked ~= locked then
-        ground.locked, ground.offsets, ground.data, ground.job = locked, nil, nil, nil
+        ground.locked, ground.offsets, ground.data, ground.job, ground.way = locked, nil, nil, nil, nil
         send(state)
     end
-    if not feet or ground.offsets or ground.job then return end
+    if ground.job or not (feet and not ground.offsets or not ground.way and wants_way(state)) then return end
     local results = Ground.Results[state.built]
     if not results then
         results = {}
@@ -912,7 +1009,7 @@ local function want_offsets(state)
         results[key] = result
         queue[#queue + 1] = { result = result, work = Ground.NewJob(state.built, ground.body, ground.rest, ground.pelvisBone, locked) }
     end
-    if result.offsets then
+    if result.done then
         use_result(state, result)
     elseif result.waiting then
         ground.job = result
@@ -937,9 +1034,9 @@ local function read_body(state)
     -- would move the camera down with every bow, crouch and jump.
     local head = rest.bones[rest.ids.Head1]
     local reference = head and (head.z - body.sole) * rest.scale
-    ground.reference = reference and reference > 0 and reference < 1024 and reference or 64
+    ground.reference = reference and reference > 0 and reference < 1024 and reference or Ground.CameraHead
     ground.body, ground.rest, ground.base = body, rest, -body.sole + (ground.gap or 0) / rest.scale
-    ground.offsets, ground.data, ground.job = nil, nil, nil
+    ground.offsets, ground.data, ground.job, ground.way = nil, nil, nil, nil
     return true
 end
 
@@ -1040,10 +1137,11 @@ function Ground.Think()
     local data = util.Compress(text)
     if data and #data < 60000 then
         result.offsets, result.data = Ground.Decode(text, #item.work.offsets, result.unit), data
-        for _, state in ipairs(waiting) do
-            if MMDVMDNPC.Playbacks and MMDVMDNPC.Playbacks[state.ent] == state and state.ground.job == result then
-                use_result(state, result)
-            end
+    end
+    result.done = true
+    for _, state in ipairs(waiting) do
+        if MMDVMDNPC.Playbacks and MMDVMDNPC.Playbacks[state.ent] == state and state.ground.job == result then
+            use_result(state, result)
         end
     end
 end

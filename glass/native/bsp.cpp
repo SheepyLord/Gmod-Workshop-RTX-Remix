@@ -270,6 +270,9 @@ void read_displacements(Reader& r,Map& out) {
   for(std::size_t i=0;i<ni;++i) {
     live(r.stop);
     const auto at=i*176; if(!(u32(infos,at+32)&0x400b))continue;
+    // With its high bit set, the field for the least tessellation holds the mapper's choices instead: 2 "No Physics Collision", 4 "No Hull
+    // Collision", 8 "No Ray Collision". A patch with the first two is a tarp, a poster or a row of trees: neither things nor people meet it.
+    const auto choices=u32(infos,at+24); if((choices&0x80000006u)==0x80000006u)continue;
     const auto face=u16(infos,at+36); if(face<firstface || face-firstface>=numfaces)continue;
     const auto power=u32(infos,at+20);need(power>=2 && power<=4,"unsupported displacement power");
     const unsigned side=(1u<<power)+1, size=side*side, tris=(side-1)*(side-1)*2;

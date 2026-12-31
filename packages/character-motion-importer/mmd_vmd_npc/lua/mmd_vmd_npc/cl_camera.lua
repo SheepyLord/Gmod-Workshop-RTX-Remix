@@ -17,7 +17,7 @@ MMDVMDNPC.CameraDebugPreview = MMDVMDNPC.CameraDebugPreview or nil
 
 CreateClientConVar("mmd_vmd_npc_camera_key", "0", true, false, "Key code that toggles the imported camera animation view")
 CreateClientConVar("mmd_vmd_npc_camera_auto", "1", true, false, "Automatically enter the imported camera animation when a dance you start has one")
-CreateClientConVar("mmd_vmd_npc_cam_auto_height", "1", true, false, "Adjust camera motion to the dancer's standing height")
+CreateClientConVar("mmd_vmd_npc_cam_auto_height", "1", true, false, "Fit the imported camera path to the dancer's size")
 CreateClientConVar("mmd_vmd_npc_cam_scale", "1", true, false, "Camera animation: legacy uniform position scale (migrated into the per-axis scales)")
 CreateClientConVar("mmd_vmd_npc_cam_scale_x", "1", true, false, "Camera animation: position scale forward")
 CreateClientConVar("mmd_vmd_npc_cam_scale_y", "1", true, false, "Camera animation: position scale left")
@@ -466,21 +466,27 @@ local function camera_view_for(track, anchorEnt, frame)
         track.followPrevFrame = nil
     end
 
-    x, y, z, p, yw, r, fov = apply_global_transform(x, y, z, p, yw, r, fov)
-
-    local ground = MMDVMDNPC.Ground
-    if ground and ground.CameraLift then
-        z = z + ground.CameraLift(anchorEnt, track, frame, convar_number("mmd_vmd_npc_cam_auto_height", 1) ~= 0)
-    end
     local anchorPos, anchorAng = anchor_transform(anchorEnt, track)
-    local worldPos, worldAng = LocalToWorld(Vector(x, y, z), Angle(p, yw, r), anchorPos, anchorAng)
     local shiftX, shiftY = camera_shift_at(track, frame)
+    local pivot = camera_pivot(anchorEnt)
+    -- The path fitted to the dancer's size comes first, so the player's own scales, turn and offsets act on what is seen.
+    local ground, lift = MMDVMDNPC.Ground, 0
+    if ground and ground.CameraFit then
+        local place = WorldToLocal(pivot, Angle(0, 0, 0), anchorPos, anchorAng)
+        local size, addX, addY, addZ
+        size, addX, addY, addZ, lift = ground.CameraFit(anchorEnt, track, frame, convar_number("mmd_vmd_npc_cam_auto_height", 1) ~= 0,
+            place.x - (shiftX or 0), place.y - (shiftY or 0))
+        x, y, z = x * size + addX, y * size + addY, z * size + addZ
+    end
+    x, y, z, p, yw, r, fov = apply_global_transform(x, y, z, p, yw, r, fov)
+    z = z + lift
+
+    local worldPos, worldAng = LocalToWorld(Vector(x, y, z), Angle(p, yw, r), anchorPos, anchorAng)
     if shiftX then
         local shift = Vector(shiftX, shiftY, 0)
         shift:Rotate(anchorAng)
         worldPos = worldPos + shift
     end
-    local pivot = camera_pivot(anchorEnt)
     worldPos, fov = apply_camera_collision(anchorEnt, pivot, worldPos, fov)
     if followActive then
         worldAng = apply_camera_follow(track, pivot, worldPos, worldAng, fov, followSnap)
@@ -748,6 +754,7 @@ net.Receive("mmdvmd_camera_stop", function()
     local entIndex = net.ReadUInt(16)
     MMDVMDNPC.CameraTracks[entIndex] = nil
     MMDVMDNPC.CameraShifts[entIndex] = nil
+    if MMDVMDNPC.Ground and MMDVMDNPC.Ground.Ways then MMDVMDNPC.Ground.Ways[entIndex] = nil end
     cancel_pending_transfers_for(entIndex)
     if MMDVMDNPC.CameraAnimActive and MMDVMDNPC.CameraAnimEntIndex == entIndex then
         MMDVMDNPC.DeactivateCameraAnim()

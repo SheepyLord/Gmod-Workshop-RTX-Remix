@@ -48,6 +48,16 @@ TEST_CASE("glass BSP imports only world brushes displacements and solid sprp ins
   file=fixture::room();fixture::u16(file,fixture::read_u32(file,8+48*16),1u<<5);
   CHECK(read_bsp(file).triangles.size()==31); // An authored displacement hole remains a hole.
 }
+TEST_CASE("glass displacement that neither things nor people meet is no floor") {
+  // Issue 90. The field for the least tessellation holds the mapper's collision choices once its high bit is set.
+  auto file=fixture::room();const auto infos=fixture::read_u32(file,8+26*16);
+  const auto with=[&](unsigned value) { fixture::u32(file,infos+24,value);return read_bsp(file).triangles.size(); };
+  CHECK(with(0x80000006u)==0); // no physics, no hulls: a tree card that bullets hit
+  CHECK(with(0x8000000eu)==0); // nothing at all: a tarp
+  CHECK(with(0x80000000u)==32);CHECK(with(0x80000008u)==32); // solid, but not to bullets
+  CHECK(with(0x80000002u)==32); // things fall through what one still walks on: glass lies where one sees a floor
+  CHECK(with(14u)==32); // an old map's real tessellation
+}
 TEST_CASE("glass displacement fast index goes to corner three and ordinary tags need no surface bit") {
   auto file=fixture::room();const auto tags=fixture::read_u32(file,8+48*16);
   for(unsigned i=0;i<32;++i)fixture::u16(file,tags+i*2,i%3==0?0:i%3==1?2:6);

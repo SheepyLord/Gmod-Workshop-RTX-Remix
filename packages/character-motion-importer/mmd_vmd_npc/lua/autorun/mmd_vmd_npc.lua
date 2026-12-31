@@ -72,6 +72,7 @@ if SERVER then
     util.AddNetworkString("mmdvmd_camera_sync")
     util.AddNetworkString("mmdvmd_camera_debug_request")
     util.AddNetworkString("mmdvmd_ground")
+    util.AddNetworkString("mmdvmd_ground_way")
 end
 
 include("mmd_vmd_npc/sh_core.lua")

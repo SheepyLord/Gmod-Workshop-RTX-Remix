@@ -5,6 +5,13 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The radiance cache's buffers and a changed preset (0263), 30 December 2026
+
+[Patch 0263](patches/0263-Keep-the-radiance-cache-s-buffers-while-frames-under.patch)
+([ADR 0731](../docs/decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)): each command list with commands of the
+cache's library holds all of the library's buffers until the graphics card is through with it. Before, a buffer that only the library uses was freed at once
+when it got another size. Another graphics preset in a running game does that, and it lost the graphics device.
+
 ## Fire, smoke, steam, dust and explosions (0261, 0262), 30 December 2026
 
 [Patch 0261](patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch)

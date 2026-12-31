@@ -7,10 +7,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "1273db848e519f7b0d2651c781db41570e6220e7",
+    "commit": "b828cbb968ea139aa112514ffff9a7eb2b42085d",
     "dirty": false
    },
-   "imported": "2026-12-30T12:34:45+00:00"
+   "imported": "2026-12-30T23:35:35+00:00"
   },
   "materials/nlglass/blue.vtf": {
    "source": "<repo>\\out\\tmp\\part\\materials\\nlglass\\blue.vtf",
@@ -396,11 +396,11 @@
  "files": {
   "bin/gmcl_nlglass_win64.dll": {
    "size": 1872384,
-   "sha256": "c02fb665ab56782cbe37cc00474e28e416361f8564673503c9cd11e46a63e95c",
-   "mtime_ns": 1798631495881161000,
+   "sha256": "d2b350e56e6dbcfe3d6045f4135b3d2bbf253d48865a9e1f823805e6194e4d5c",
+   "mtime_ns": 1798673626703626900,
    "stored": "xz",
-   "stored_size": 684132,
-   "stored_sha256": "be59552f6ed94021136a560388b148608994be76171714c4b68e9c9580a448d0"
+   "stored_size": 684208,
+   "stored_sha256": "1130ae10920fc4dcdfc9a3fe6a47b87eaee6cbf1abf0f2a6cbb34e73a8065b59"
   },
   "materials/nlglass/blue.vtf": {
    "size": 1444,

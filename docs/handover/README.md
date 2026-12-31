@@ -7,6 +7,18 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Claude · A dance camera that fits the dancer, glass that falls through grass** (issues 89 and 90;
+  [0742](../decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md), [0743](../decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)),
+  on `claude/camera-height-glass-rest`. "Auto camera height" takes the imported camera path as large as the dancer, round where the dancer is
+  (`Ground.CameraFit` in the Animation Player's `sh_ground.lua`), whose way the server sends. Things without a shape are no longer told to the glass's physics
+  (`debris_scene.lua`), and its module leaves out terrain patches that nothing collides with (`bsp.cpp`).
+  **Evidence:** one hidden start on `modern_house` at 1080p with the old and the new behaviour side by side
+  ([camera](../RESEARCH.md#the-size-of-mmds-camera-paths-30-december-2026), [grass](../RESEARCH.md#map-grass-that-only-looks-solid-30-december-2026));
+  the new module in a second start on gm_construct (pieces on the floor and on a crate) and its reader on five maps; `check.py`.
+  **Not run:** the complete `tools\test.ps1`, a package build, a server with other players, the x86-64 and dev branches.
+  **Seen on the way, unchanged:** the player's own computer poses a dance only in the session that built it, and never an imported character at another
+  "Model size"; otherwise it shows the server's pose.
+
 - **2026-12-30 UTC · Claude · A shorter switch on maps with packed files**, on `claude/frosty-dubinsky-6633fc`, on top of `claude/fluid-effects`
   ([0740](../decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](../decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
   In the engine guard: `read_ahead.*` unpacks a map's files ahead of the engine while a switch's reload runs, `prop_light.*` has the light of
@@ -18,6 +30,14 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   **Next:** the same threads for the first load of such a map; the fixes' worker, which reads some 250 textures of a packed map again after each
   return to RTX.
 
+- **2026-12-30 UTC · Claude · Another graphics preset while you play** ([0731](../decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)), on
+  `claude/preset-crash`. "Graphics preset" on the RTX tab, changed in a running game, lost the graphics device. Runtime patch 0263 keeps the radiance
+  cache's buffers until the frames that use them are done; the renderer is built from patches 0001 to 0263.
+  **Evidence:** 95 live changes in one start without a loss, 24 of them through the tab; the renderer before lost the device at the first
+  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-lost-the-graphics-device-repaired-by-runtime-patch-0263)).
+  **Not run:** the complete `tools\test.ps1`, a package build, the x86-64 and dev branches. **Next:** the owner's merge. NVIDIA's own source has the
+  same gap; telling them is the owner's decision.
+
 - **2026-12-30 UTC · Claude · Warm light in the shade** ([0730](../decisions/0730-the-radiance-cache-learns-the-light-itself.md)), on
   `claude/stoic-murdock-50f8c9`. The fading light in the shade from the [review of pull request 64](pr64-review-report.md#known-limits): NVIDIA's radiance cache
   learnt light divided by a surface's colour times its opacity, and see-through hair upset it. One line in the generated renderer layer switches the
@@ -27,11 +47,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   round: the cache could divide by reflectance plus transparency instead. Beside it: `tools\steam\overlay.py --branch` does not find
   `config/dxvk/01_classic_remix_defaults.conf` for a changed `layers/classic_remix_defaults.conf`, because the package gives layers a number; name the
   place by hand until that is repaired.
-  **Found and not repaired, and players can reach it:** "Graphics preset" on the add-on's RTX tab, changed in the running game, loses the graphics device and ends the
-  game, with either setting and on the published renderer
-  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). As the code reads, the renderer lets go of the cache's
-  training buffers while earlier frames still use them. **For the next renderer round:** keep them alive per frame in `NrcContext::queryAndTrain`, or wait for the
-  card before they are replaced.
+  **Found there:** another graphics preset in a running game lost the graphics device; repaired since, see the entry above.
 
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters

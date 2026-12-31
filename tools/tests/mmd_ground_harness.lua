@@ -3,7 +3,7 @@
 -- file's own forward kinematics (whole matrices), not with the module's (heights only).
 -- usage: luajit mmd_ground_harness.lua <scenario> <the add-on's lua/mmd_vmd_npc folder>
 -- Scenarios: standing, crouch, tiptoe, jump, small_rise, sitting, kneeling, lying, cut, stage, sizes, heels, motion_body,
--- other_motion_body, shapes, slices, message, no_body, capture, choices, writers. Prints PASS <scenario>.
+-- other_motion_body, shapes, slices, message, no_body, capture, choices, writers, camera. Prints PASS <scenario>.
 local scenario, folder = arg[1], arg[2]
 assert(scenario and folder, "usage: mmd_ground_harness.lua <scenario> <addon dir>")
 
@@ -281,6 +281,99 @@ end
 
 local LONG = { size = 1.06, legs = 1.16, sole = 2.4 }      -- longer legs than the source, 2.4 units over its origin
 local function wave(f, period) return 0.5 - 0.5 * math.cos(f / period * 2 * math.pi) end
+
+-- ---- the imported camera ----
+local function camera(cl)
+    -- The imported camera round dancers of other sizes than the body its path is made for (issue 89). A picture is the camera's place seen
+    -- from the dancer, in the dancer's own size: it has to be the author's for every size, wherever the dance takes the dancer.
+    local C = cl.MMDVMDNPC
+    near(C.Ground.CameraHead, 56.15, 0.01, "the head bone of MMD's standard model")
+    check(C.Ground.CameraLift == nil, "the old lift is still there")
+    local frames = {}
+    for f = 0, 599 do
+        -- It walks 200 units with a sway of 4, bends its knees, stands on a stage 40 high for ten seconds; one jump there, one cut.
+        local walk = f < 300 and math.min(200, f) or 200
+        local z = (f >= 300 and 40 or 0) - 10 * (1 - math.cos(f / 20)) * 0.5 + (f >= 440 and f < 455 and 12 * math.sin((f - 440) / 15 * math.pi) or 0)
+        frames[f + 1] = { bones = { 0, 0, 0, 0, walk + 4 * math.sin(f / 5), -0.5 * walk, z } }
+    end
+    local built = { frames = frames, frame_start = 0, frame_end = 599, fps = 30 }
+    local ent = { valid = true, EntIndex = function() return 7 end, LookupBone = function(_, name) return name == "ValveBiped.Bip01_Pelvis" and 0 or nil end }
+    local track = { frameStart = 0, fps = 30 }
+    local path = C.BuiltTravelPath(built, 0)
+    check(path == C.BuiltTravelPath(built, 0) and #path.x == 600, "the path is made once")
+    near(path.level[100], 0, 1e-9, "bent knees are no lower floor")
+    near(path.level[600], 40 - 10, 10.1, "the stage")
+    near(path.level[446], path.level[420], 6, "a jump is no stage")
+    -- As the server sends it: hundredths of a unit.
+    local function sent(values)
+        local unit = C.Ground.Range(values)
+        return C.Ground.Decode(C.Ground.Encode(values, unit), #values, unit)
+    end
+    local cuts = {}
+    for frame in pairs(C.BuiltPoseCuts(built, 0)) do cuts[frame + 1] = true end
+    check(cuts[301] and not cuts[441], "the stage begins with a cut, a jump is none")
+    local way = { sent(path.x), sent(path.y), sent(path.level), cuts = cuts }
+    local raw = { way[1], way[2], sent(path.z), cuts = cuts }
+    local function picture(size, scale, frame, root, known)
+        cl.CreateConVar("mmd_vmd_npc_root_motion_origin", "1").value = root and "1" or "0"
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size * scale, scale = scale, fps = 30, gap = 0, base = 0, since = 0 } }
+        C.Ground.Ways = { [7] = known and way or nil }
+        local moved = root and 1 or scale
+        local ax, ay = path.x[frame + 1], path.y[frame + 1]
+        local s, x, y, z, lift = C.Ground.CameraFit(ent, track, frame, true, ax * moved, ay * moved)
+        -- The author's camera: 90 before the dancer, 15 to its side, at the height of its face, which the stage lifts with it.
+        local floor = path.level[frame + 1]
+        local cx, cy, cz = (ax + 90) * s + x, (ay + 15) * s + y, (floor + 58) * s + z + lift
+        local own = size * scale
+        return (cx - ax * moved) / own, (cy - ay * moved) / own, (cz - floor * scale) / own
+    end
+    for _, size in ipairs({ 0.5, 1, 1.14, 2, 4 }) do
+        for _, scale in ipairs({ 1, 1.5 }) do
+            for _, root in ipairs({ true, false }) do
+                for _, frame in ipairs({ 0, 150, 299, 420, 599 }) do
+                    local what = "size " .. size .. ", scale " .. scale .. ", frame " .. frame .. ": "
+                    local x, y, z = picture(size, scale, frame, root, true)
+                    near(x, 90, 0.02, what .. "before the dancer") near(y, 15, 0.02, what .. "to its side") near(z, 58, 0.02, what .. "at its face")
+                    x, y = picture(size, scale, frame, root, false)
+                    near(x, 90, 1e-6, what .. "before one whose way is not known") near(y, 15, 1e-6, what .. "to its side")
+                end
+            end
+        end
+        -- With Z override the dancer stays on the ground where the stage was, and bends its knees as deep as its own legs are long.
+        local offsets = {}
+        for f = 0, 599 do offsets[f + 1] = -10 * (1 - math.cos(f / 20)) * 0.5 * size - path.z[f + 1] end
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size, scale = 1, fps = 30, gap = 3, base = 0, since = 0, locked = true, offsets = offsets } }
+        C.Ground.Ways = { [7] = raw }
+        for _, frame in ipairs({ 0, 150, 299, 420, 599 }) do
+            local s, _, _, z, lift = C.Ground.CameraFit(ent, track, frame, true, 0, 0)
+            near(((path.level[frame + 1] > 1 and 40 or 0) + 58) * s + z + lift, 58 * size + 3, 0.03 * size, "size " .. size .. ", frame " .. frame .. ": the face over a locked floor")
+        end
+    end
+    -- MMD's own size keeps the author's path as it is, a debug view always, and so does the switch.
+    -- Ten units a frame are a slide, not a cut: between two frames the camera moves on as the body does.
+    local slide = { frames = {}, frame_start = 0, frame_end = 199, fps = 30 }
+    for f = 0, 199 do slide.frames[f + 1] = { bones = { 0, 0, 0, 0, 10 * f, 0, 0 } } end
+    local fast = C.BuiltTravelPath(slide, 0)
+    check(next(C.BuiltPoseCuts(slide, 0)) == nil, "a slide is a cut")
+    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * 2, scale = 1, fps = 30, gap = 0, base = 0, since = 0 } }
+    C.Ground.Ways = { [7] = { sent(fast.x), sent(fast.y), sent(fast.level), cuts = {} } }
+    for _, frame in ipairs({ 80, 80.25, 80.5, 80.75, 81 }) do
+        local s, x = C.Ground.CameraFit(ent, track, frame, true, 0, 0)
+        near(((10 * frame + 90) * s + x - 10 * frame) / 2, 90, 0.05, "before a dancer who slides, frame " .. frame)
+    end
+    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead, scale = 1, fps = 30, gap = 0, base = 0, since = 0 } }
+    C.Ground.Ways = { [7] = way }
+    local function untouched(what, ...)
+        local s, x, y, z, lift = C.Ground.CameraFit(...)
+        check(s == 1 and x == 0 and y == 0 and z == 0 and lift == 0, what .. " changes the path")
+    end
+    untouched("MMD's own size", ent, track, 150, true, 0, 0)
+    C.Ground.Received[7].reference = 112.3
+    untouched("the switch turned off", ent, track, 150, false, 0, 0)
+    untouched("a debug view", ent, { debug = true }, 150, true, 0, 0)
+    C.Ground.Received = {}
+    untouched("a dancer nobody measured", ent, track, 150, true, 0, 0)
+end
 
 if scenario == "standing" then
     -- The soles stand on the floor, wherever the model has them over its origin.
@@ -616,7 +709,7 @@ elseif scenario == "choices" then
     ground.locked, ground.since = true, clock
     near(G.Offset(ground, ply, 3, 3, 0, clock), -0.4, 1e-9, "full override on first measured frame")
     near(G.Offset({ base = -2.4 }, ply, 3, 3, 0, clock), -2.4, 1e-9, "offset before the heights are there")
-elseif scenario == "capture" or scenario == "writers" then
+elseif scenario == "capture" or scenario == "writers" or scenario == "camera" then
     -- An entity that the engine above poses, with the game's matrices.
     local matrixMeta = {}
     matrixMeta.__index = matrixMeta
@@ -773,6 +866,11 @@ elseif scenario == "capture" or scenario == "writers" then
             for _, name in ipairs({ "sh_core.lua", "sh_ground.lua" }) do env.include("mmd_vmd_npc/" .. name) end
             return env
         end
+        if scenario == "camera" then
+            camera(realm(false))
+            print("PASS camera")
+            os.exit(0)
+        end
         local sv, cl = realm(true), realm(false)
         sv.GetConVar = function(name) if name == "ai_disabled" then return { GetBool = function() return true end, GetInt = function() return 1 end, GetString = function() return "1" end } end return sv.vars[name] end
         sv.game = { SinglePlayer = function() return true end }
@@ -860,7 +958,7 @@ elseif scenario == "capture" or scenario == "writers" then
         S.LookupReferenceSequenceInfo, S.LookupReferenceSequence = S.LookupRequiredReferenceSequenceInfo, function() return 0 end
         S.NormalizeMotionID = function(id) return id end
         S.Skeletons = { RigForModel = function() return rig_of(body, G.HullInset * 1.195, 2.4) end }
-        S.LoadMotion = function() return { frameStart = 0, frameEnd = 299, fps = 30 } end
+        S.LoadMotion = function() return { frameStart = 0, frameEnd = 299, fps = 30, camera = {} } end
         S.LoadMotionForPlayback = S.LoadMotion
         S.BuiltLoaders = {}
         S.ReadBuilt = function() return nil end
@@ -888,10 +986,13 @@ elseif scenario == "capture" or scenario == "writers" then
 
         local function deliver()
             for _, message in ipairs(wire) do
-                if message.name == "mmdvmd_ground" then
+                local bytes = 0
+                for _, v in ipairs(message) do bytes = bytes + (type(v) == "string" and #v or 4) end
+                check(bytes < 65000, "a message of " .. bytes .. " bytes: " .. message.name)
+                if message.name == "mmdvmd_ground" or message.name == "mmdvmd_ground_way" then
                     cl.reading = {}
                     for i, v in ipairs(message) do cl.reading[i] = v end
-                    cl.receivers.mmdvmd_ground()
+                    cl.receivers[message.name]()
                 end
             end
             wire = {}
@@ -922,6 +1023,11 @@ elseif scenario == "capture" or scenario == "writers" then
                     playing = true
                     check(state.ground.offsets ~= nil, "the heights were not ready when the dance began")
                     check(C.Ground.Received[7] and C.Ground.Received[7].offsets, "the player's client has no heights")
+                    -- This body is no MMD body in size, so the camera is told the way of the dance (issue 89).
+                    local size, way = state.ground.reference / S.Ground.CameraHead, C.Ground.Ways[7]
+                    check(math.abs(size - 1) > 0.03 and way and #way[1] == 300 and #way[3] == 300, "the camera is not told the way, size " .. size)
+                    local path = S.BuiltTravelPath(built, state.ground.pelvisBone)
+                    for _, i in ipairs({ 1, 150, 300 }) do near(way[1][i], path.x[i], 0.01, "its travel") near(way[3][i], path.level[i], 0.01, "its floor") end
                     C.LocalPlaybacks = { [seen] = { built = built, ent = seen, started = state.started, nextTick = 0, lastServerSync = clock } }
                 end
                 C.LocalPlaybacks[seen].lastServerSync = clock
@@ -971,6 +1077,9 @@ elseif scenario == "capture" or scenario == "writers" then
             return manip(dancer) - (a + (b - a) * (at - lower))
         end
         near(run(3), -2.5, 1e-6, "offset with the setting off")
+        -- The camera round a dancer of another size needs its way all the same.
+        check(state.ground.offsets == nil and C.Ground.Received[7].offsets == nil, "heights nobody asked for")
+        check(C.Ground.Ways[7] and #C.Ground.Ways[7][1] == 300, "no way for the camera with the setting off")
         ply.info.mmd_vmd_npc_height_offset, cl.vars.mmd_vmd_npc_height_offset.value = 4, "4"
         near(run(0.1), 1.5, 1e-6, "offset with the setting off and a height of 4")
         ply.info.mmd_vmd_npc_ground_feet, cl.vars.mmd_vmd_npc_ground_feet.value = 1, "1"
@@ -984,14 +1093,40 @@ elseif scenario == "capture" or scenario == "writers" then
         near(g.reference, state.ground.reference, 1e-6, "standing height sent to camera")
         g.offsets, g.base, g.since, g.scale, g.fps, g.gap = { -4, -8, -40 }, 0, 0, 1.25, 30, 1
         local track = { frameStart = 10, fps = 60 }
-        for _, reference in ipairs({ 48, 64, 80 }) do
+        for _, reference in ipairs({ 28.08, 56.15, 112.3 }) do
             g.reference = reference
-            near(C.Ground.CameraLift(seen, track, 11, true), reference - 64 + 1 - 2 * 1.25, .001, "camera height and locked stage")
-            near(C.Ground.CameraLift(seen, track, 13, false), 1 - 4 * 1.25, .001, "hold across a cut with auto off")
+            local size, _, _, _, lift = C.Ground.CameraFit(seen, track, 11, true, 0, 0)
+            near(size, reference / 56.15, .001, "the path as large as the dancer")
+            near(lift, 1 - 2 * 1.25, .001, "a locked stage")
+            size, _, _, _, lift = C.Ground.CameraFit(seen, track, 13, false, 0, 0)
+            near(size, 1, 0, "the path as made with auto off")
+            near(lift, 1 - 4 * 1.25, .001, "hold across a cut with auto off")
         end
         ply.info.mmd_vmd_npc_z_override, cl.vars.mmd_vmd_npc_z_override.value = 0, "0"
         run(1)
         check(state.ground.offsets == initial and not C.Ground.ForEntity(seen).locked, "ordinary cache not restored")
+        near(C.Ground.Ways[7][3][20], S.BuiltTravelPath(built, state.ground.pelvisBone).level[20], 0.01, "the way after the floor was unlocked")
+        -- Ten minutes of it: the heights and the way fill 72,000 bytes together. A quarter of an hour: no way, but the heights.
+        S.StopPlayback(dancer, true)
+        for _, frames in ipairs({ 18000, 21000 }) do
+            local long = { format = built.format, model = built.model, frames = {}, frame_start = 0, frame_end = frames - 1, fps = 30 }
+            for i = 1, frames do long.frames[i] = built.frames[(i - 1) % 300 + 1] end
+            S.BuiltCache["built/m.json"] = long
+            check(S.StartPlaybackForPlayer(ply, "m", {}, { startDelay = 2, eyeTrackMode = "off", musicEnabled = false }), "the long dance did not start")
+            state = S.Playbacks[dancer]
+            for _ = 1, 20000 do
+                if state.ground.offsets then break end
+                clock = clock + 1e-5
+                sv.hooks.Think.MMDVMDNPCGround()
+            end
+            deliver()
+            check(C.Ground.Received[7].offsets and #C.Ground.Received[7].offsets == frames, "the heights of a long dance")
+            local long_way = C.Ground.Ways[7]
+            check((long_way ~= nil) == (frames == 18000), "the way of a dance of " .. frames .. " frames")
+            check(not long_way or long_way.cuts[301] and not long_way.cuts[300], "its cuts")
+            S.StopPlayback(dancer, true)
+        end
+        S.BuiltCache["built/m.json"] = built
         -- A model that cannot be read dances all the same, lowered by the constant.
         S.StopPlayback(dancer, true)
         ply.info.mmd_vmd_npc_height_offset, cl.vars.mmd_vmd_npc_height_offset.value = 0, "0"

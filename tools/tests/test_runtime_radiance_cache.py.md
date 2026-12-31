@@ -11,6 +11,9 @@ neural radiance cache stays over a camera cut, and its library no longer holds t
   ones.
 - `test_a_start_learns_from_whole_paths`: a cache that starts anew learns from whole paths and is not asked at first.
 - `test_the_forks_own_test_is_there` and `test_no_later_patch_drops_it` read the whole series.
+- `test_the_buffers_live_as_long_as_the_frames_that_use_them` reads runtime patch 0263
+  ([ADR 0731](../../docs/decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)): each call with which the
+  library records commands comes right after the line that has the command list hold its buffers, and no later patch drops one.
 
 It starts no game and needs no graphics card; the fork's `test_nrc_reset` tests the rules themselves. From `tools`, run
 `python -m unittest tests.test_runtime_radiance_cache`. Exit 0 means all checks passed.

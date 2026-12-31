@@ -6,8 +6,11 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0743](0743-what-the-game-lets-through-holds-no-broken-glass.md) | Broken glass falls through what the game lets everything through: a thing whose model has no shape, a terrain patch that neither things nor people meet (issue 90) | Proposed 2026-12-30 |
+| [0742](0742-an-imported-camera-is-taken-as-large-as-the-dancer.md) | An imported camera path is taken as many times as large as the dancer is, round where the dancer stands, and not only lifted (issue 89) | Proposed 2026-12-30 |
 | [0741](0741-a-switch-computes-no-light-of-props-in-advance.md) | A switch computes no light of props in advance: the engine finds none during the reload, and the two console variables change right before it | Proposed 2026-12-30 |
 | [0740](0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md) | The files of a packed map are unpacked ahead of a switch, by a few threads that end with it; at most 192 MB lie ready | Proposed 2026-12-30 |
+| [0731](0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md) | The radiance cache's buffers live as long as the frames that use them, so another graphics preset in a running game no longer loses the graphics device (runtime patch 0263) | Proposed 2026-12-30 |
 | [0730](0730-the-radiance-cache-learns-the-light-itself.md) | NVIDIA's radiance cache learns the light itself, not the light divided by a surface's colour times its opacity, so characters with see-through hair no longer cost the shade around them its warm light | Proposed 2026-12-30 |
 | [0723](0723-a-packages-bytes-are-worked-on-once.md) | A package's bytes are worked on once: large inputs compressed in blocks side by side, stored content taken over, a finished package never built again from the same inputs | Proposed 2026-12-30 |
 | [0722](0722-changed-files-are-tried-over-the-deployed-package.md) | Changed files are tried over the deployed package of a test copy, with the hold a rollback leaves; no package build, no change to the loader | Proposed 2026-12-30 |

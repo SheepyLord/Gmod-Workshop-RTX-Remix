@@ -28,3 +28,5 @@ R8-G also runs load_queue, load_area and load_manager: bounded burst constructio
 
 R19 adds `bullets_visibility` (glass F-01): a client's claimed interest region forwards a shot only
 when the path is in that player's (or its camera's) PVS or within 1,024 units of its eyes.
+
+2026-12-30 adds `scene_air`: what the game lets everything through holds no broken glass (issue 90).

@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A dance camera that fits the dancer, and glass that falls through grass (2026-12-30)
+
+- **The camera of an imported dance fits the dancer's size.** "Auto camera height" filmed ordinary MMD characters from about 8 units too low. A
+  character at another size kept the original distance, so a large one filled the picture and a small one got lost in it. Now the camera moves
+  closer or farther away and higher or lower with the dancer's size, and the picture stays as its author framed it. If you had set a camera offset
+  by hand to make up for this, set it back to 0 ([issue 89](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/89),
+  [ADR 0742](docs/decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md)).
+- **Broken glass no longer lies in the air over grass.** It came to rest on things that only look solid: the grass on Modern House, and tarps,
+  posters and rows of trees on some other maps. Now it falls through whatever you and your props go through
+  ([issue 90](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/90),
+  [ADR 0743](docs/decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)).
+
 ### A shorter switch on large maps (2026-12-30)
 
 - **Switching between RTX and Vanilla (Source) stops the game for much less time on large maps.** On gm_frutiger_aero it was 14
@@ -14,6 +26,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
   nothing of it stays in memory.
 - Maps with many props switch faster too, packed or not. The game worked out the light on every prop up to four times in a
   switch, and now does it once. The picture stays the same.
+
+### Another graphics preset while you play (2026-12-30)
+
+- **Choosing another graphics preset no longer ends the game.** "Graphics preset" on the RTX tab, and the preset in the renderer's own menu, could crash a
+  running game on NVIDIA cards. Both can now be changed at any time
+  ([ADR 0731](docs/decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)).
 
 ### Warm light in the shade (2026-12-30)
 

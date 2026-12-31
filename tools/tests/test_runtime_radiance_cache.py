@@ -1,4 +1,5 @@
-"""The neural radiance cache stays over a camera cut, and its networks are counted (runtime patch 0153, ADR 0461)."""
+"""The neural radiance cache stays over a camera cut, and its networks are counted (runtime patch 0153, ADR 0461). Its buffers
+live as long as the frames that use them (0263, ADR 0731)."""
 from pathlib import Path
 import sys
 import unittest
@@ -8,6 +9,7 @@ import runtime_patch_text as patches  # noqa: E402
 
 RULES = 'src/dxvk/rtx_render/rtx_fork_nrc_reset.h'
 CACHE = 'src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp'
+CONTEXT = 'src/dxvk/rtx_render/rtx_nrc_context.cpp'
 FRAME = 'src/dxvk/rtx_render/rtx_context.cpp'
 UNIT_TEST = 'tests/rtx/unit/test_nrc_reset.cpp'
 
@@ -61,6 +63,16 @@ class RadianceCacheTests(unittest.TestCase):
         self.assertTrue(any('m_start.shareOfWholePaths(' in line for line in live[CACHE]))
         self.assertTrue(any('fork_nrc::offsetForBox(offset.x' in line for line in live[CACHE]))
         self.assertTrue(any('inline float offsetForBox' in line for line in live[RULES]))
+
+    def test_the_buffers_live_as_long_as_the_frames_that_use_them(self):
+        # The library writes the addresses of its buffers into the command list by itself. Without the line before each of its
+        # calls a buffer of another size, as with another graphics preset, frees the old one under the frames still under way.
+        block = patches.file_block(patches.read(patches.one_patch(263)), CONTEXT)
+        for call in ('BeginFrame', 'QueryAndTrain', 'Resolve'):
+            self.assertRegex(block, r'\n\+ +keepBuffersForFrame\(ctx\);[^\n]*\n +nrc::Status status = m_nrcContext->%s\(' % call)
+        live = patches.live_added_lines()[CONTEXT]
+        for code, times in (('keepBuffersForFrame(ctx);', 3), ('trackResource<DxvkAccess::Write>(buffer);', 1)):
+            self.assertEqual(sum(count for line, count in live.items() if code in line), times, code)
 
 
 if __name__ == '__main__':

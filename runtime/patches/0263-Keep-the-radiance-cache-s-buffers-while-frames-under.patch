@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 13:43:22 -0700
+Subject: [PATCH] Keep the radiance cache's buffers while frames under way use
+ them
+
+The cache's library records its commands with the addresses of its buffers,
+and the command list knew nothing of them. Buffers that only the library uses,
+the training radiance and its parameters, were freed at once when a setting
+gave them another size. The cache's quality preset does that with the training
+resolution, and the graphics preset sets the cache's: 11 of 12 changes in a
+running game lost the device, with an MMU fault in the driver's log.
+
+So each command list with commands of the library holds all of its buffers
+until the graphics card is through with it. A new context, as for another
+resolution, waits for the card and was safe before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/fork-touchpoints.md                | 12 ++++++++++++
+ src/dxvk/rtx_render/rtx_nrc_context.cpp | 16 ++++++++++++++++
+ src/dxvk/rtx_render/rtx_nrc_context.h   |  3 +++
+ 3 files changed, 31 insertions(+)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index daf046c93..6b6110453 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4750,6 +4750,18 @@ network before. ADR 0461 of the GMod native loader project.
+ 
+ ---
+ 
++## The neural radiance cache's buffers live as long as their frames (GMod, 0263)
++
++A setting that gives the library's buffers another size, as another quality preset does, freed the old ones while frames under
++way still used them, and the device was lost. ADR 0731 of the GMod native loader project.
++
++### Upstream files touched
++
++- **`src/dxvk/rtx_render/rtx_nrc_context.cpp/.h`** — **inline**: `keepBuffersForFrame` has the command list hold all buffers of
++  the library, one line before each of the three calls with which the library records commands.
++
++---
++
+ ## A new object's textures without a stalled frame (GMod, turbo round)
+ 
+ The first frame that drew a new character read all its replacement textures from their files, hashed the game's own
+diff --git a/src/dxvk/rtx_render/rtx_nrc_context.cpp b/src/dxvk/rtx_render/rtx_nrc_context.cpp
+index 397042ad1..fd07a279d 100644
+--- a/src/dxvk/rtx_render/rtx_nrc_context.cpp
++++ b/src/dxvk/rtx_render/rtx_nrc_context.cpp
+@@ -398,6 +398,7 @@ namespace dxvk {
+ 
+     VkCommandBuffer cmdBuffer = ctx.getCommandList()->getCmdBuffer(dxvk::DxvkCmdBuffer::ExecBuffer);
+     if (cmdBuffer) {
++      keepBuffersForFrame(ctx); // NV-DXVK (GMod)
+       nrc::Status status = m_nrcContext->BeginFrame(cmdBuffer, frameSettings);
+       if (status != nrc::Status::OK) {
+         ONCE(Logger::err(str::format("[RTX Neural Radiance Cache] BeginFrame call failed. Reason: ", getNrcStatusErrorMessage(status))));
+@@ -452,6 +453,7 @@ namespace dxvk {
+     VkCommandBuffer cmdBuffer = ctx.getCommandList()->getCmdBuffer(dxvk::DxvkCmdBuffer::ExecBuffer);
+    
+     float trainingLoss = 0.0f;
++    keepBuffersForFrame(ctx); // NV-DXVK (GMod)
+     nrc::Status status = m_nrcContext->QueryAndTrain(cmdBuffer, (calculateTrainingLoss ? &trainingLoss : nullptr));
+     if (status != nrc::Status::OK) {
+       ONCE(Logger::err(str::format("[RTX Neural Radiance Cache] QueryAndTrain call failed. Reason: ", getNrcStatusErrorMessage(status))));
+@@ -464,6 +466,7 @@ namespace dxvk {
+     DxvkContext& ctx,
+     const Rc<DxvkImageView>& outputImage) {
+     VkCommandBuffer cmdBuffer = ctx.getCommandList()->getCmdBuffer(dxvk::DxvkCmdBuffer::ExecBuffer);
++    keepBuffersForFrame(ctx); // NV-DXVK (GMod)
+     nrc::Status status = m_nrcContext->Resolve(cmdBuffer, outputImage->handle());
+     if (status != nrc::Status::OK) {
+       ONCE(Logger::err(str::format("[RTX Neural Radiance Cache] BeginFrame call failed. Reason: ", getNrcStatusErrorMessage(status))));
+@@ -537,6 +540,19 @@ namespace dxvk {
+     bufferInfo.deviceAddress = buffer->getDeviceAddress();
+   }
+ 
++  // NV-DXVK start (GMod): the library writes the addresses of its buffers into the command list, which knows nothing of them.
++  // What only the library uses was freed at once where a setting gave it another size, as the preset does with the training
++  // resolution, while the frames before still read and wrote it: an MMU fault, and the device was lost. So each command list
++  // with commands of the library holds its buffers until the graphics card is through with it.
++  void NrcContext::keepBuffersForFrame(DxvkContext& ctx) const {
++    for (const Rc<DxvkBuffer>& buffer : m_buffers) {
++      if (buffer != nullptr) {
++        ctx.getCommandList()->trackResource<DxvkAccess::Write>(buffer);
++      }
++    }
++  }
++  // NV-DXVK end
++
+   void NrcContext::allocateOrCheckAllResources(bool forceAllocate) {
+     nrc::BuffersAllocationInfo bufferAllocations;
+     nrc::vulkan::Context::GetBuffersAllocationInfo(m_nrcContextSettings, bufferAllocations);
+diff --git a/src/dxvk/rtx_render/rtx_nrc_context.h b/src/dxvk/rtx_render/rtx_nrc_context.h
+index 8642de1e2..7a0b5d748 100644
+--- a/src/dxvk/rtx_render/rtx_nrc_context.h
++++ b/src/dxvk/rtx_render/rtx_nrc_context.h
+@@ -76,6 +76,9 @@ namespace dxvk {
+     void allocateOrCheckAllResources(bool forceAllocate = false);
+     void tryReallocateBuffer(Rc<DxvkBuffer>& buffer, nrc::vulkan::BufferInfo& bufferInfo, 
+                              const nrc::AllocationInfo& allocationInfo);
++    // NV-DXVK start (GMod): a changed preset must not free a buffer that a frame under way still uses
++    void keepBuffersForFrame(DxvkContext& ctx) const;
++    // NV-DXVK end
+ 
+     inline static bool s_isNrcSupported = false;
+     inline static bool s_hasCheckedNrcSupport = false;
+-- 
+2.56.0.windows.1
+

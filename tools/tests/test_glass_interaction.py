@@ -62,6 +62,9 @@ class GlassInteractionTests(unittest.TestCase):
     def test_loose_glass_may_lie_on_what_stands_there(self):
         self.run_case('scene_bears')
 
+    def test_what_nothing_runs_into_holds_no_glass(self):
+        self.run_case('scene_air')
+
     def test_recent_glass_pvs_source_endpoint_and_unchanged_weapon_callback(self):
         self.run_case('bullets_filter')
 

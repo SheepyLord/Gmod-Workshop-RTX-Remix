@@ -1,5 +1,47 @@
 # Research notes
 
+## The size of MMD's camera paths, 30 December 2026
+
+For [ADR 0742](decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md).
+
+- **The body.** In MMD's standard model (Miku Ver. 2, read from its file) the head bone is 16.80 units up, the eyes 17.86, the lowest point 0.03. The
+  importer makes 0.08 x 41.78 = 3.3424 Source units of one (`cl_import_bake.lua`, `CAMERA_POSITION_SCALE`), so the head bone is at 56.15. The model the
+  importer bakes dances on is taller, 18.38 units (61.4). A Half-Life 2 citizen's head bone is 64.14 over its soles in the reference pose, the bundled
+  imported character's 55.08.
+- **An imported character at another "Model size"** keeps `GetModelScale()` 1: each size has a compiled model of its own (55.08 at size 1, 110.19 at 2).
+  A dance is built once for all sizes and names the first model, so `start_local_playback` (`cl_menu.lua`) refuses it for the others, and the
+  player's own computer does not pose them. It shows the server's pose.
+- **A client has a dance's frames** (`ClientBuiltCache`) only in the session that built it. Loaded from disk later, they stay with the server.
+- **Measured** in one game (public build 27128702, RTX, 1920 x 1080), four dancers with the bundled dance, some 200 moments in 40 seconds: how far the
+  head bone is from where the unchanged path has it on the bundled character, in half picture heights (median / 95 %), and how large the body is.
+
+  | Dancer, head over the soles | Before | Size before | Now | Size now |
+  |---|---|---:|---|---:|
+  | bundled character, 55.1 | 0.50 / 0.99 | 1.00 | 0.05 / 0.11 | 1.02 |
+  | the same at size 2, 110.2 | 0.53 / 1.15 | 2.04 | 0.05 / 0.16 | 1.02 |
+  | citizen, 64.1 | 0.34 / 0.76 | 1.17 | 0.04 / 0.17 | 1.03 |
+  | citizen with a model scale of 2, 128.3 | 0.19 / 1.70 | 2.39 | 0.04 / 0.18 | 1.03 |
+
+  The view moves as evenly as the path does (change of speed from picture to picture, 95 %: 0.18 units for both), also for the size that this computer
+  does not pose. That run had built the dances, and the camera went by the skeleton where the player's computer did not know the dance. In a later
+  start that had built none, with the way sent by the server (6,305 frames): size 2 is 0.12 / 0.25 off where it was 0.37 / 0.81, and 1.03 times
+  as large as meant where it was 2.02.
+
+## Map grass that only looks solid, 30 December 2026
+
+For [ADR 0743](decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md), on the map `modern_house` at the place that issue 90 gives.
+
+- **The things there.** Four `prop_dynamic` with `models/props_park/grass01_patch01b.mdl`, `solid` 6 (by the model's shape). The model has no `.phy`. The
+  player's game says `GetSolid()` 6, `IsSolid()` true, no physics object. Hull traces and props go through them to the soil at 477; their box ends at 502.
+- **All 710 static props of the map say `solid` 6**, the ones without a shape as well. Those were never ground for broken glass: the engine gives no shape
+  for them (`world.lua`, `W.Collision`).
+- **Two panes broken over that grass:** before, 207 of 256 pieces lay higher than 485, half of them at 502.4 or over. Now none of 181 does, the
+  highest is at 478.3.
+- **Terrain patches.** `minTess` of a displacement (`ddispinfo_t`, offset 24) holds collision choices when its high bit is set: 2 "No Physics
+  Collision", 4 "No Hull Collision", 8 "No Ray Collision". Of 97 installed maps six have patches with the first two set, up to 164 of 239 in one: tarps,
+  posters, tree cards, cables, clouds. The new reader leaves out exactly their triangles (35,904 to 34,208 on one map, 384 to 0 on another) and takes the
+  same ones as before from a map without such patches.
+
 ## What a switch reads from a packed map, 30 December 2026
 
 For [ADR 0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md). Offsets in `filesystem_stdio.dll` of the
@@ -102,9 +144,9 @@ Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5
 - `learnIrradiance` is compiled into the ray tracing shaders (ADR 0527): the first switch in a session costs 7 s of compiling in the background, during
   which the general shaders run. Timings need both sets made ready first.
 
-### A live change of the cache's quality preset loses the graphics device (not repaired)
+### A live change of the cache's quality preset lost the graphics device (repaired by runtime patch 0263)
 
-- **Players can reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
+- **Players could reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
   the renderer then changes the cache's preset (`applyIndirectPreset` in `rtx_options.cpp`). With `nativeloader_remix_reapply 1`, which is off by default, a saved
   choice is set again 4 s after each map start. The package uploaded on 30 December at 05:43 UTC (renderer 8b72b905) has both.
 - **11 of 12 live changes lost the device** and ended the game, in eleven starts on `gm_construct`:
@@ -131,13 +173,29 @@ Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5
   tried. The machine was busy, so by the rule this run is a pointer and no proof.
 - **With the cache off during the change nothing is lost:** eight changes in a row (`rtx.integrateIndirectMode` 0, the preset, 2 again), each with a new
   network, went well. The next one, made directly, lost the device in the same start. The machine was quiet.
-- **The cause, as the code reads:** the training rounds set the training resolution, and that sets the size of the training buffers.
+- **The cause:** the training rounds set the training resolution, and that sets the size of the training buffers.
   `NrcContext::tryReallocateBuffer` lets go of the old buffer at once. A frame keeps only those buffers alive that it takes through `getBufferSlice`, and
   `TrainingRadiance` and `TrainingRadianceParams` are used by the library's commands alone. So frames still under way use memory that is gone. The context's destructor
   waits for the card, for this reason in its own comment, so a new context (another resolution, the cache off and on) is safe. The library keeps its own old networks
   long enough (`fork_nrc::Networks`). This code is NVIDIA's.
-- **To repair:** let every frame keep all of the context's buffers alive (`trackResource` in `NrcContext::queryAndTrain`), or wait for the card before a buffer is
-  replaced. No renderer with such a repair was built. Without a new renderer the tab could switch the cache off around the change.
+- **Repaired** by runtime patch 0263 ([ADR 0731](decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)): each command list with commands of
+  the library holds all of its buffers (`NrcContext::keepBuffersForFrame`). Two starts on `gm_construct` at 1080p:
+
+  | | patches to 0262 (5777ee60) | patches to 0263 (1132a1d5) |
+  |---|---|---|
+  | The tab's setting changed | device lost at the first change | 24 changes, 18 of them to another preset of the cache, alive |
+  | The cache's preset, one by one and three at a time | | 21 and 24 changes, alive |
+  | Training rounds, path length, smallest feature alone | | 10, 10 and 6 changes, alive |
+  | Errors of the graphics driver | 105 | 0 |
+  | Frame time | 3.48, 3.48, 3.49 ms | 3.39, 3.35, 3.38 ms |
+
+  The first start was on a quiet machine. Light at the doorway after three changes: 1.25 steps of 255 off the picture without the cache, while two such pictures differ by 1.04
+  (single pixels, not the blocks of the tables above). The packaged file, f6fd3d12, has the same code; it was built again after the fork's list of touched files
+  got its entry. 8 more changes through the tab in a start of its own did no harm either.
+- **Memory after many changes:** the renderer's own stays the same (1083 MB allocated, 188 MB of buffers, before and after 21 changes). What the driver counts grew from 1980 to
+  2759 MB, 37 MB for each network: the library keeps an old one until the new one has lived longer (runtime patch 0153). After all 95 changes it
+  was 5007 MB, and 2283 MB once the last network had lived 45 seconds. What stays above the start is probably the shaders prepared for the other presets and for the mode
+  without the cache.
 - Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
   shipped, 0.7 and 0.6 without the division.
 

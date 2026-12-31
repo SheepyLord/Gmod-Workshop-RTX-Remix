@@ -1,0 +1,30 @@
+# Life state scenes
+
+One case gives the group, offer and completion independent damage objects. It
+changes position, attacker, time and acceptance to test the association.
+
+The network cases replay an old hit after a terminal snapshot, switch bindings and
+deliver a matching early hit once. Two listeners take different event formats.
+
+The [Python runner](test_character_state.py.md) adds these scenes to the
+[Life harness](hotloader_life_harness.lua.md) in memory. They use its fake
+players, time, permissions, damage and network messages. The cases exercise
+stale clicks, roles, explicit sleep, restoration, passive and terminal states,
+controller changes, malformed copies, supported recovery and the accepted
+head-hit stream. The discomfort case compares 50 ms and 250 ms samples.
+The copy fixture models merged modifiers. Damage cases include a late
+replay, a new offer reusing a damage object, and a competing menu action.
+The recovery fixture checks a negative support report and a fresh pin.
+The rest fixture holds an external reference to swim effort through Wake
+and checks that only deliberate revival retires that reference.
+The hit-group fixture reuses one damage object after a veto, a zero amount
+and a missing post callback. It also compares two small head hits with
+qualifying individual hits. The takeover fixture requests a driver between
+acceptance and the zero-delay callback, then checks both damage ledgers and
+the new driver's single physical response to an eligible head hit.
+The loose grip case switches forearms, drops and immediately picks up again,
+holds an ankle during Passive and then changes the actor binding. A separate
+idle case disables the joint controller, advances the clock through Sleep
+and Passive, then checks a missing tracker and an interrupted wait.
+The runner prints the seeded count and each failing assertion. No game,
+setting, save or asset is changed. An assertion failure exits LuaJIT nonzero.

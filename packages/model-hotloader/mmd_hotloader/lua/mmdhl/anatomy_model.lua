@@ -353,7 +353,17 @@ function A.Setup(rig,mass,own,com)
     local own=r[1]==c.own el.refs[#el.refs+1]={joint=j,index=e.index,c=r[2],own=own}
     if own then el.cOwn=r[2] end
    end
-   if ok and el.cOwn and el.cOwn~=0 then plan.elements[#plan.elements+1]=el end
+   if ok and el.cOwn and el.cOwn~=0 then
+    plan.elements[#plan.elements+1]=el
+    -- For an observation only. The exponent of the end moment gives this joint's
+    -- soft range with the other angles held where they actually are (ADR 0755).
+    local _,e=dofOf(c.own,c.dof)
+    if e and el.ends then
+     local key=el.cOwn>0 and 'upper' or 'lower'
+     if not e[key] or abs(el.cOwn)>abs(e[key].cOwn) then e[key]=el end
+     el.endX=math.log(el.ends)
+    end
+   end
   end
  end
  -- High heels: a foot the bind pose holds plantarflexed (A.Heel) has its ankle's angles read from the anatomical
@@ -544,7 +554,7 @@ end
 -- potential, -(sign / c_own) * (E(x) - E(x0)) with E' = exp (with limpness, the relaxed exp), so the element cannot do
 -- work around a closed loop of the joints; and with its own joint at 0 it adds nothing to the others, so each joint's
 -- moment with its neighbours at neutral is the published one.
-function A.Moments(plan,opts)
+function A.Moments(plan,opts,observe)
  local r=opts and opts.limpness or 0
  local coupling=opts and opts.coupling or 1
  for _,j in ipairs(plan.joints) do
@@ -559,6 +569,7 @@ function A.Moments(plan,opts)
    local a=ref.joint.angle[ref.index]
    if ref.own then x=x+ref.c*a else local d=ref.c*coupling*a x,x0=x+d,x0+d end
   end
+  if observe and el.endX then el.edge=(el.endX-x0)/el.cOwn end
   if x>cap then x=cap end if x0>cap then x0=cap end
   local v,v0=exp(x),exp(x0) local f,g=relaxed(v,el.ends,r) local f0,g0=relaxed(v0,el.ends,r)
   local amp=el.sign/el.cOwn
@@ -581,6 +592,10 @@ end
 -- This works on earlier cached carriers too. Below the onset the spring adds no torque or damping.
 A.ARM_ONSET,A.ARM_RETURN=95,2.5
 local raised=-cos(A.ARM_ONSET*RAD)
+local function armSpring(excess)
+ local u=excess*excess local den=900+u
+ return 90*u/den,162000*excess/(den*den)
+end
 local function lowerArm(plan,i,ux,uy,uz,q,w,frozen,dt,tone,damping,out)
  local along=plan.reach[i]
  if not along or frozen and frozen[i] then return end
@@ -598,8 +613,8 @@ local function lowerArm(plan,i,ux,uy,uz,q,w,frozen,dt,tone,damping,out)
  -- Smooth at the onset, 9 Nm ten degrees beyond it, saturating at 90 Nm. Use the same implicit step and
  -- speed cap as the joints. Apply a pure internal couple. This never sets a position or wakes a sleeping body.
  local excess=90+atan2(high,length)*DEG-A.ARM_ONSET
- local u=excess*excess local den=900+u
- local moment=90*u/den*tone local slope=162000*excess/(den*den)*tone*DEG
+ local m,k=armSpring(excess)
+ local moment=m*tone local slope=k*tone*DEG
  local fixed=frozen and frozen[2]
  local ic=plan.own[i] local ip=plan.own[2] local inertia=fixed and ic or ic*ip/(ic+ip)
  local wa,wb=w[2],w[i]
@@ -619,6 +634,84 @@ local function lowerArm(plan,i,ux,uy,uz,q,w,frozen,dt,tone,damping,out)
  end
 end
 
+-- One scalar per joint, from its strongest resisting direction. Use its own soft
+-- end moment and tangent as units. At full extension the elbow and knee already
+-- resist in a neutral pose. Require actual hyperextension there. The hip's extra
+-- cone spring starts early to stop a folded thigh falling onto the chest. Allow
+-- the first fourteen degrees of that spring for an ordinary seated bend.
+local function resistance(e,t,m,k,tone)
+ local lo=e.lower and e.lower.edge or e.lo or 0
+ local hi=e.upper and e.upper.edge or e.hi
+ local positive=t>0
+ local endAt=positive and hi or lo
+ local el=positive and e.upper or not positive and e.lower
+ local ref=el and el.ends or (positive and e.mhi or e.mlo)
+ local beta=el and abs(el.cOwn) or (positive and e.bhi or e.blo)
+ local restoring=positive and -m or m
+ if not ref or not beta or restoring<=0 or tone<=0 then return 0,lo,hi end
+ if e.kind=='cone' then endAt=endAt+14 ref=ref*exp(14*beta) end
+ local past=positive and t-endAt or endAt-t
+ local proximity=abs(endAt)<.1 and past/4 or 1+past/max(3,min(abs(endAt)*.2,1/beta))
+ if proximity<=0 then return 0,lo,hi end
+ local pull=restoring/ref
+ local stiffness=max(0,-k)/(beta*ref)
+ return min(2.5,proximity,tone*(.8*pull+.2*min(stiffness,1.5*pull))),lo,hi
+end
+
+-- Shared passive evaluation. The step asks for a copy only on an upcoming
+-- Life turn. Its other callers supply actual rotations and never call Step.
+-- Plans, angles and moments are shared scratch. Keep only scalars in sample.
+function A.Passive(plan,q,opts,scale,sample)
+ A.Angles(plan,q) A.Moments(plan,opts,sample)
+ if not sample then return end
+ local stiffness=opts and opts.stiffness or 1
+ sample.scale,sample.stiffness=scale,stiffness
+ sample.limpness,sample.coupling=opts and opts.limpness or 0,opts and opts.coupling or 1
+ local c,u=q[2],plan.up
+ local ux,uy,uz=qrot(c[1],c[2],c[3],c[4],u[1],u[2],u[3])
+ for n,j in ipairs(plan.joints) do
+  local region=opts and opts[j.region] or 1
+  sample[j.region]=region
+  local tone=stiffness*region
+  local r=sample[n]
+  if not r then
+   local side=A.SIDE[j.child]
+   r={child=j.child,name=j.name,side=side>0 and 'L' or side<0 and 'R' or ''}
+   sample[n]=r
+  end
+  r.score,r.enabled=0,tone>0
+  for k,e in ipairs(j.dofs) do
+   local t,m,s=j.angle[k],j.moment[k],j.slope[k]
+   local score,lo,hi=resistance(e,t,m,s,tone)
+   if e.upper then r.flex,r.flexLo,r.flexHi=t,lo,hi end
+   if score>r.score or k==1 then
+    r.score,r.axis,r.angle,r.lo,r.hi=score,e.id,t,lo,hi
+    r.moment,r.slope=m*scale*tone,s*scale*tone
+   end
+  end
+  -- The shoulder spring also sees the collarbone. Elevation is measured
+  -- against the chest even on a frozen limb. Its ordinary raised range is
+  -- comfortable until it approaches the shoulder's own anatomical end.
+  local along=plan.reach[j.child]
+  if along and tone>0 then
+   local b=q[j.child]
+   local x,y,z=qrot(b[1],b[2],b[3],b[4],along[1],along[2],along[3])
+   local high=dot(x,y,z,ux,uy,uz)
+   if high>raised then
+    local t=90+atan2(high,sqrt(max(0,1-high*high)))*DEG
+    local hi=j.byId.flex.hi
+    local m,k=armSpring(t-A.ARM_ONSET)
+    local score=min(2.5,1+(t-hi)/22,tone*m/armSpring(hi-A.ARM_ONSET))
+    if score>r.score then
+     r.score,r.axis,r.angle,r.lo,r.hi=score,'raise',t,0,hi
+     r.moment,r.slope=-m*scale*tone,-k*scale*tone
+    end
+   end
+  end
+ end
+ return sample
+end
+
 -- One tick's angular impulses (N m s, world) on the bodies. q[i]={x,y,z,w} world orientations, w[i]={x,y,z} world
 -- angular velocities (rad/s), frozen[i] true for a body that does not move, dt seconds, scale the moment scale
 -- (size, mass and gravity). out[i]={x,y,z} receives the sums. opts (nil: as measured): limpness and coupling (see
@@ -631,9 +724,9 @@ end
 -- the speed cap (hundreds of degrees a second) and slid the ragdoll over the floor.
 local working={} for i=0,17 do working[i]={0,0,0} end
 -- muscles (nil: none): what a character that is awake wants of her joints (life_body.lua), added to the passive moments.
-function A.Step(plan,q,w,frozen,dt,scale,out,opts,muscles)
- A.Angles(plan,q) A.Moments(plan,opts)
- if muscles then mmdhl.life.body.Moments(plan,muscles) end
+function A.Step(plan,q,w,frozen,dt,scale,out,opts,muscles,sample)
+ A.Passive(plan,q,opts,scale,sample)
+ if muscles then mmdhl.life.body.Moments(plan,muscles,frozen) end
  local stiffness=opts and opts.stiffness or 1
  local dampingScale=opts and opts.damping or 1
  out=out or {} for i=0,17 do local o=out[i] if o then o[1],o[2],o[3]=0,0,0 else out[i]={0,0,0} end end

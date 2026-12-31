@@ -110,11 +110,17 @@ int wmain(int argc, wchar_t** argv) { try {
             l.happen(Event::Hit, .7f, nullptr, 3, 4);
             const auto fresh = l.info(true).at("acts").at(0);
             check(fresh.at("merged") == 0 && fresh.at("length").get<float>() > duration + 1.99f, "hold and refresh coupled");
+            int previous = -1;
+            unsigned stylesSeen = 0;
             for (int count = 0; count < 100; ++count) {
                 l.setProfile(0, 1, 1); l.happen(Event::Hit, .7f, nullptr, 3, count);
                 const auto hit = l.info(true).at("acts").at(0);
                 check(hit.at("requested") == 0 && hit.at("style") < 4, "invalid dynamic selection");
+                const int style = hit.at("style").get<int>();
+                check(style != previous, "dynamic expression repeated despite alternatives");
+                previous = style; stylesSeen |= 1u << style;
             }
+            check(stylesSeen == 15, "a fitted style was never selected");
         }
         auto effect = [&](const char* name, Mood mood, int stage, float amount) {
             Stage s(model, 223); auto& l = s.life(); l.setProfile(-1, 1, stage);
@@ -211,6 +217,82 @@ int wmain(int argc, wchar_t** argv) { try {
             shared().settings.set("passive_eyes", 6); s.run(6, 1. / 60);
             check(l.info().at("lids") > .96f, "a changed lid target did not wake a sleeping face");
         }
+    }
+    // An interrupted pose carries its current jaw and lid through the next
+    // attack. Even a stall longer than a second leaves the event on its clock.
+    {
+        Stage s(parse(FaceFixture{}.bytes()), 31); auto& l = s.life();
+        s.run(.25); l.setProfile(4, 1, 1);
+        l.happen(Event::Hit, .92f, nullptr, l.anatomy().bones.hand[1], 8);
+        s.run(.22);
+        const float jaw = l.shown()[KeyA], lid = l.info().at("lids").get<float>();
+        check(jaw > .3f && lid > .5f && l.info(true).at("acts").at(0).at("side") < 0, "right hit setup");
+        l.setProfile(2, 1, 1);
+        l.happen(Event::Hit, .7f, nullptr, l.anatomy().bones.forearm[0], 34);
+        s.show(1. / 60);
+        const auto changed = l.info(true);
+        check(l.shown()[KeyA] > .92f * jaw && changed.at("lids").get<float>() > .85f * lid &&
+              changed.at("acts").at(0).at("side") > 0, "replacement cleared a visible face");
+        s.show(.41);
+        check(l.shown()[KeyI] > l.shown()[KeyA] && l.info(true).at("acts").at(0).at("age") > .42f,
+              "a long frame delayed a new clench");
+        s.show(1.21);
+        check(l.info(true).at("acts").at(0).at("age") > 1.62f, "a short absence discarded a live expression");
+        s.show(12);
+        check(l.info().at("acts").empty(), "expired expression waited for a viewer");
+    }
+    // A model with a single open vowel, as distinct from a mapped slot
+    // which the viewer deliberately disabled. Check the displaced lip vertices
+    // on the plain fixture and on one whose authored accents close an open jaw.
+    for (bool authored : {false, true}) {
+        FaceFixture shape; shape.extra = shape.corrective = authored;
+        if (authored) shape.painMouth = FaceFixture::PainMouth::Lips;
+        auto bytes = shape.bytes();
+        if (!authored) for (const char* name : {"い", "お"}) {
+            for (size_t i = 4; i + 3 <= bytes.size(); ++i)
+                if (!std::memcmp(bytes.data() + i - 4, "\x03\0\0\0", 4) && !std::memcmp(bytes.data() + i, name, 3))
+                    std::memcpy(bytes.data() + i, "zzz", 3);
+        }
+        const auto model = parse(bytes);
+        auto mouth = [&](int style, bool prone, bool muted) {
+            Stage s(model, 173); auto& l = s.life();
+            const auto& a = l.anatomy();
+            check(a.has(KeyA) && (authored || (!a.has(KeyI) && !a.has(KeyO))), "mouth fixture channels");
+            if (prone) {
+                const btQuaternion q(a.left, SIMD_HALF_PI);
+                for (auto& t : s.pose) t = btTransform(q * t.getRotation(), quatRotate(q, t.getOrigin()));
+            }
+            l.setBody(How::Limp, partsOf(How::Limp), .15f);
+            l.setProfile(style, 1.f, 2); shared().settings.breath = 0;
+            if (muted) check(!l.setMouthMap(*model, {{KeyA, -1}}), "vowel opt-out");
+            s.run(.75);
+            l.happen(Event::Hit, .82f, nullptr, a.bones.head, 18);
+            const auto lower = model->vertexOffsets.at(size_t(a.morph[KeyA])).at(0).vertex;
+            float peak = 0;
+            for (int tick = 0; tick < 55; ++tick) {
+                if (tick == 28) l.speak(std::string(12, char(212)), 30, 19, Voice::Cry, 0);
+                s.show();
+                auto visible = s.p->morphWeights; l.face(visible);
+                float gap = 0;
+                for (size_t k = 0; k < model->vertexOffsets.size() && k < visible.size(); ++k)
+                    for (const auto& d : model->vertexOffsets[k]) {
+                        if (d.vertex == lower) gap -= d.y * visible[k];
+                        if (d.vertex == lower + 3) gap += d.y * visible[k];
+                    }
+                check(gap >= -.0001f && gap < .20f, "lip geometry inverted or exceeded the fixture aperture");
+                if (muted) check(!visible.at(size_t(a.morph[KeyA])), "disabled mouth channel returned");
+                if (tick < 28) peak = std::max(peak, gap);
+            }
+            return peak;
+        };
+        const float free = mouth(4, false, false), supported = mouth(4, true, false);
+        check(free > .04f && supported < free * .70f, "downward jaw ignored support");
+        for (int style : {1, 2}) {
+            const float narrow = mouth(style, false, false);
+            // An authored corrective may exactly seal the jaw.
+            check((authored || narrow > .001f) && narrow < free, "narrow fallback disappeared or became a shout");
+        }
+        if (!authored) check(mouth(2, false, true) < .0001f, "borrowed a disabled opening");
     }
     // The same cry must follow the selected articulation on a measured face.
     // A simultaneous sound must not turn a clench or a gasp into the open shout.

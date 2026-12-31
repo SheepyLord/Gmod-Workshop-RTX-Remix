@@ -10,6 +10,8 @@
 --  life_last.lua    the last moments and what is left of her afterwards: arithmetic only (both realms)
 --  life_drown.lua   under water: air, waves of fighting for it, the last gulp, coming back: arithmetic only (both realms)
 --  life_burden.lua  what bears on a ragdoll: somebody who stands on her, a crate (server)
+--  life_strain.lua  sustained resistance of the actual joint pose (server)
+--  life_pairs.lua   one free hand after a physical contact (server)
 --  life_server.lua  the facts: hits, noises, hands, water, people; keeps the minds and tells the clients
 --  life_client.lua  gives each character's feelings, looks and events to the natives (life.hpp), which make the motion:
 --                   nothing of it runs once a frame in Lua
@@ -21,7 +23,9 @@ mmdhl=mmdhl or {}
 mmdhl.life=mmdhl.life or {}
 local Life=mmdhl.life
 Life.VERSION=1
+Life.AIR='MMDHLLifeAir'
 include('mmdhl/life_model.lua')
+if not mmdhl.Landing then include('mmdhl/life_landing.lua') end
 include('mmdhl/life_body.lua')
 include('mmdhl/life_last.lua')
 include('mmdhl/life_drown.lua')
@@ -45,6 +49,7 @@ Life.SETTINGS={
  {'mmdhl_life_reactions','100',0,200,'Life and feelings: how much the dead still answer to what strikes them, percent (0: not at all)'},
  {'mmdhl_life_run_on','1',0,1,'Life and feelings: 1 lets whoever is killed while running make some steps more'},
  {'mmdhl_life_headshot','1',0,1,'Life and feelings: 1 lets a shot in the head end it at once, with stiff arms'},
+ {'mmdhl_life_head_faint','15',0,100,'Chance to faint after a nonfatal head hit, percent (0 disables this)'},
  {'mmdhl_life_mortal','100',0,300,'Life and feelings: how much damage kills a ragdoll from the library (0: nothing does)'},
  {'mmdhl_life_drown','1',0,1,'Life and feelings: 1 lets a ragdoll drown whose face stays under water'},
  {'mmdhl_life_drown_hold','15',5,60,'Life and feelings: how long somebody under water can hold her breath, about so many seconds'},
@@ -343,6 +348,10 @@ Life.BUBBLES={'few','string','burst','last'}
 -- looks at (AT a place), WHO her seed, temper and voice. What happens is one message for all of a tick: EVENTS.
 Life.A,Life.B,Life.LOOK,Life.AT,Life.WHO='MMDHLLifeA','MMDHLLifeB','MMDHLLifeLook','MMDHLLifeAt','MMDHLLifeWho'
 Life.NET,Life.NET_STATE,Life.NET_ASK='MMDHL.Life','MMDHL.LifeState','MMDHL.LifeAsk'
+-- Only clients that announce this version receive the additional binding
+-- counter. ReadEvent and WriteEvent stay compatible with earlier listeners.
+Life.NET_EPISODE='MMDHL.LifeEpisode1'
+Life.EPISODES=8388607
 Life.EVENTS={'hit','startle','miss','land','lift','release','cold','air','cough','gasp','sigh','yawn','sob','laugh','swallow','nod','shake','tilt','blink','wink','faint','wake','death','effort','drop','press','nerve','stiff','gulp','reach','hold','bubbles','spit','hint'}
 Life.MOMENTS={'hurt1','hurt2','hurt3','hurt4','startle','fear','effort','strain','drop','land','cold','air','cough','shiver','sigh','tired','yawn','hum','yes','laugh','oh','last',
  'in1','out1','in2','out2','in3','out3','press','gulp','rattle','words','puff1','puff2','puff3','sink1','sink2','sink3','slump1','slump2','slump3'}
@@ -367,6 +376,11 @@ local function pressed(m,now,kind,part,s,level)
 end
 function Life.Struck(m,act,kind,part,now,wet)
  local K,stage=Life.model,Life.last.Stage(m)
+ -- A second observer of the same contact does not get another breath.
+ if act.displaced then return stage,K.Lungs(m,now) end
+ act.displaced=true
+ Life.drown.Cover(m,now,wet)
+ wet=m.lungs.covered
  local more=stage>=3 and Life.Number('reactions')/100 or 1
  -- The joints take the full response. The facial input and the amount of air are normalized.
  act.response=more
@@ -390,10 +404,12 @@ function Life.Struck(m,act,kind,part,now,wet)
    -- A chest hit moves more air than a head hit. Re-evaluate this volley against its original reserve.
    if chest and q.part=='head' or chest==(q.part~='head') and act.s>q.s then q.s,q.part=act.s,part end
    local remaining=K.Lungs(m,now)
-   m.lungs.v=q.left
+   m.lungs.v=math.min(q.left,m.lungs.full)
    air,left=pressed(m,now,kind,q.part,q.s,level)
    -- A separate landing or load may already have compressed the chest between two shots.
    m.lungs.v=math.min(remaining,m.lungs.v)
+   -- The public blow describes the whole volley. The reserve above charges
+   -- only the added compression, even when another cause intervened.
   else air,left=pressed(m,now,kind,part,act.s,level) end
   if air>0 then
    act.air=air
@@ -480,8 +496,31 @@ function Life.ReadEvent()
  return e
 end
 -- What the page and the right-click menu may ask of the server: a number each.
-Life.ASKS={'startle','greet','hurt','calm','sleep','wake','lifeless','awake','photo','temper','voice'}
+Life.ASKS={'startle','greet','hurt','calm','sleep','wake','lifeless','awake','photo','temper','voice','faint','passive','kill'}
 Life.ASK_AT=places(Life.ASKS)
+-- 15 wraps a verb and the exact accepted selection. Previous servers never
+-- advertise the selection field. The seven presentation states stay unchanged.
+Life.BOUND=15
+assert(#Life.ASKS<Life.BOUND)
+Life.CHOICE='MMDHLLifeChoice'
+function Life.Selection(ent)
+ if not IsValid(ent) or ent:EntIndex()<0 then return end
+ local token=ent:GetNW2Int(Life.CHOICE,0)
+ if token<=0 then
+  -- An older server only knows the presentation state. A viewer who disabled
+  -- presentation can still use current servers, which publish the choice directly.
+  local r=CLIENT and Life.here and Life.here[ent]
+  if not r then return end
+  local kind=mmdhl.CharacterKind and mmdhl.CharacterKind(ent)
+  return {token=0,state=(not r.who or r.who==0) and 'lifeless' or r.state or 'awake',
+   npc=kind=='npc' or kind=='body',declining=r.state=='dying' or r.state=='going'}
+ end
+ local sleep,manual,terminal=token%16>=8,token%32>=16,token%64>=32
+ local state=K.STATES[token%8] or 'lifeless'
+ local passive=manual or state=='going' and token%256<128
+ return {token=token,state=terminal and 'terminal' or passive and 'passive' or state,
+  sleep=sleep,passive=passive,manualPassive=manual,terminal=terminal,npc=token%128>=64,declining=token%256>=128}
+end
 
 -- A switch that others follow: on or off for everything of the layer in this realm. The parts hang themselves in here:
 -- {on=function() end,off=function() end}.
@@ -498,7 +537,11 @@ end
 for i=#Life.parts,1,-1 do Life.parts[i]=nil end
 if SERVER then
  util.AddNetworkString(Life.NET) util.AddNetworkString(Life.NET_STATE) util.AddNetworkString(Life.NET_ASK)
- include('mmdhl/life_burden.lua') include('mmdhl/life_server.lua') include('mmdhl/life_eeer.lua')
+ util.AddNetworkString(Life.NET_EPISODE)
+ include('mmdhl/life_burden.lua') include('mmdhl/life_pairs.lua')
+ include('mmdhl/life_rest.lua') include('mmdhl/life_strain.lua')
+ include('mmdhl/life_water.lua')
+ include('mmdhl/life_server.lua') include('mmdhl/life_eeer.lua')
  -- (A replicated value runs no change callback on a client: the server tells them.)
  cvars.AddChangeCallback('mmdhl_life',function(_,_,value)
   local on=(tonumber(value) or 0)~=0

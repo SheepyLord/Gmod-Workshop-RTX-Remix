@@ -22,6 +22,33 @@ class AnatomyTests(unittest.TestCase):
         self.assertIn('PASS ' + scenario, result.stdout)
         return result.stdout
 
+    def test_sustained_passive_resistance_localizes_and_releases(self):
+        self.run_lua('strain_pose')
+
+    def test_coupled_strain_is_body_relative_and_mirrors_with_the_limb(self):
+        self.run_lua('strain_coupling')
+
+    def test_supported_arm_local_load_and_sensitivity_overrides(self):
+        self.run_lua('strain_arms')
+
+    def test_posture_duration_hysteresis_and_duplicated_observations(self):
+        self.run_lua('strain_time')
+
+    def test_the_driver_shares_passive_moments_before_muscle_effort(self):
+        self.run_lua('strain_driver')
+
+    def test_a_pinned_or_sleeping_body_feels_the_pose_without_a_wake(self):
+        self.run_lua('strain_freeze')
+
+    def test_stage_switches_missing_joints_and_disabled_features(self):
+        self.run_lua('strain_awareness')
+
+    def test_local_pressure_amplifies_only_existing_joint_resistance(self):
+        self.run_lua('strain_load')
+
+    def test_mass_changes_preserve_current_buoyancy(self):
+        self.run_lua('buoyancy_handoff')
+
     def test_source_angles_round_trip(self):
         self.run_lua('angles_source')
 

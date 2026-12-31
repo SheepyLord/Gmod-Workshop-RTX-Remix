@@ -1,5 +1,8 @@
 # guide_pages.lua
 
+The Character menu instructions distinguish waking, reviving and standing. The captions under
+`try_menu.jpg` give the current State and Behaviour paths. The picture shows the previous layout.
+
 2026-12-30: Things to try has the section **Bend the light** (`try`, `bend`) with a picture from gm_construct's hangar: a rainbow from a prism, a
 magnifying glass in the sun, a prop turned into ice, a flashlight through a glass ball.
 
@@ -7,7 +10,7 @@ magnifying glass in the sun, a prop turned into ice, a flashlight through a glas
 the game for a few seconds, longer with many add-ons, and which settings belong to Source alone. The legend names the button Clear RTX overrides. Its
 pictures (`start_here.jpg`, `remix_settings.jpg`, `tab_overview.jpg`) still show the panel without the switch.
 
-The 2026-12-25 field revision explains the lifeless default for spawned ragdolls and the Life and Feelings submenu that wakes one. Things to try covers the use key at close range. Characters explains capturing an expression with Face Poser and resuming it, as well as the difference between pickup and impact reactions after death.
+The spawning instructions explain the lifeless default for ragdolls and where to give one life. Things to try covers the use key at close range. Characters explains capturing an expression with Face Poser and resuming it, as well as the difference between pickup and impact reactions after death.
 
 2026-12-24, evening: "Where the switches are" names the page **New effects** first and has a button that opens it.
 2026-12-25: the active ragdoll is on by default and stands in the guide: an item of Things to try, the section **Falling and getting up**

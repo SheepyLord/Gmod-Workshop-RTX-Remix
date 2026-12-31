@@ -65,7 +65,9 @@ local function snapshot(ent)
   s.body=values(p.b,{'on','next','at','untilAt'})
   local m=p.m
   s.mind=values(m,{'seed','temper','stateAt','awake','vigour','fear','pain','effort','sore','wound','hostile','composure',
-   'passive','harm','nextIdle','criedAt','burnCry','burns','lookAgain'})
+   'passive','harm','nextIdle','criedAt','burnCry','burns','lookAgain',
+   'manualSleep','manualPassive','terminal','outTill','discomfort','ache','tired','hitBone','headHits'})
+  s.binding=values(p,{'generation','episode','selection','processed','cause'})
   s.look=values(m and m.look,{'kind','interest','since','untill','strong'})
   s.plan=values(m and m.plan,{'stage','quiet','quietStrength','t2','t3','t4','sayAt','stillAt'})
   s.nearby=Life.Company and p.near and Life.Company[p.near] or 0

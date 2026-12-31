@@ -43,6 +43,7 @@ KNOWN = {
     'dynamic_toolgun_screen/cl_compat.lua:DTScreen_IgnoreFire': "the toolgun screen's question: whether a shot counts",
     'mmd_vmd_npc/cl_camera.lua:RTXFlashlightHidden': "the fixes' question: whether the flashlight is out of the shot",
     'mmdhl/active_eeer.lua:?': "stands in for EEER's own hook and hands on what it answers",
+    'mmdhl/life_sound.lua:RTXWater_HitTaken': 'RTX Water asks whether this listener already played the matching splash',
     'mmdhl/life_eeer.lua:?': "stands in for EEER's own hook and hands on what it answers",
     'mmdhl/life_eeer.lua:EEERInjuryVoiceShouldPlay': "the Workshop voice add-on's question: whether it speaks for a character that has a voice of its own",
     'mmdhl/file_access.lua:MMDHL.RequestUserFile': "the Hotloader's question: whether it took the request",

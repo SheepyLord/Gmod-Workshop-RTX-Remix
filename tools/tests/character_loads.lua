@@ -1,0 +1,352 @@
+-- Deterministic contact episodes using generated actors and the production
+-- Life, anatomy and active joint solvers. No map or game assets required.
+local folder=arg[2]
+local game,_,makeRig=assert(loadfile(arg[3]))()
+local w=game('server',true,{drive=true})
+local active=w.M
+local anatomy=dofile(folder..'/anatomy_model.lua')
+local B=dofile(folder..'/life_body.lua')
+local life=mmdhl.life
+life.cast={}
+life.Crowded=function(p) return p.over end
+local looks=0
+life.Look=function(ent,by,target)
+ local p=life.cast[ent]
+ p.m.look=target and {said=by,ent=target,untill=w.now+.6} or nil
+ if target then looks=looks+1 end
+end
+dofile(folder..'/life_burden.lua')
+local P=dofile(folder..'/life_pairs.lua')
+local noticed,press=0,0
+hook.Add('MMDHLBurden','LoadTest',function(ent,l)
+ noticed=noticed+1 if l and l.fresh then press=press+1 end
+end)
+local nearby={}
+ents.FindInBox=function() return nearby end
+local wall
+util.TraceLine=function(t) return {Hit=wall==true,Fraction=wall and .25 or 1} end
+local function near(a,b,e) assert(math.abs(a-b)<(e or 1e-5),tostring(a)..' expected '..b) end
+local tracked={}
+anatomy.active=true
+anatomy.Tracked=function() return tracked end
+local function part(e,ph)
+ function ph:GetEntity() return e end
+ function ph:GetFrictionSnapshot() self.read=(self.read or 0)+1 return self.contacts or {} end
+ function e:LocalToWorld(v) return self.pos+v end
+ function e:WorldToLocal(v) return v-self.pos end
+end
+local function actor(x,state)
+ local e=w.ragdoll({pos=Vector(x,0,0)})
+ local rig=makeRig()
+ -- The active harness gives each bone an arbitrary heading. Align its X
+ -- axis with the limb for the anatomical angle solver.
+ for _,b in ipairs(rig.bones) do
+  local i=b.physics
+  if i>=0 then
+   local pitch,yaw=-90,0
+   if i>=4 and i<=11 then pitch,yaw=35,i<8 and -90 or 90
+   elseif i>=12 then pitch=90 if i==14 or i==17 then pitch,yaw=0,180 end end
+   b.rotation={anatomy.AngleQuat(pitch,yaw,0)}
+  end
+ end
+ for _,side in ipairs({'L','R'}) do
+  local y=side=='L' and -20 or 20
+  for _,finger in ipairs(side=='L' and {2,4} or {1,2,4}) do
+   rig.bones[#rig.bones+1]={name='ValveBiped.Bip01_'..side..'_Finger'..finger,position={finger*.5,y,38},physics=-1}
+  end
+ end
+ local p={ent=e,m={state=state or 'awake',seed=1,strain=0,effort=0},kind='ragdoll',generation=1,
+  head=Vector(x,0,55),b=B.New(),facts={lying=true}}
+ for _,b in ipairs(rig.bones) do
+  local ph=e.bodies[b.physics]
+  if ph then
+   ph.pos=Vector(unpack(b.position))+e.pos ph.mass=70/18
+   ph.ang=Angle(anatomy.QuatAngles(unpack(b.rotation)))
+   part(e,ph)
+  end
+ end
+ tracked[e]={bodies=e.bodies,plan=assert(anatomy.Setup(rig))}
+ life.cast[e]=p
+ return e,p
+end
+local function box(kg,z)
+ local e=w.prop(kg,{pos=Vector(0,0,z or 54)})
+ part(e,e.phys)
+ function e:GetPhysicsObjectCount() return 1 end
+ function e:GetPhysicsObjectNum() return self.phys end
+ return e
+end
+local function hit(e,force,z,n)
+ return {Other=e.phys,NormalForce=force,ContactPoint=Vector(0,0,z or 49),Normal=n or Vector(0,0,1)}
+end
+local function sample(ent,dt)
+ w.now=w.now+(dt or .1)
+ return life.Burden(ent)
+end
+local a,p=actor(0)
+local light,heavy,fixed=box(4),box(85),box(1)
+local chest,arm=a.bodies[2],a.bodies[6]
+local floor=box(300,34)
+chest.contacts={hit(floor,180000)}
+assert(not sample(a),'a supporting floor cannot become an obstacle')
+chest.contacts={hit(light),hit(light),hit(light)}
+arm.contacts={hit(light)}
+local l=sample(a)
+near(l.mass,4) near(l.regions[2],3) near(l.regions[6],1)
+assert(not l.blocked and not l.pinned[1] and l.count==1 and not life.Blocked(a))
+local read=arm.read
+for i=1,10 do assert(life.Burden(a)==l) end
+assert(arm.read==read,'no additional snapshots within the sampling interval')
+-- Six light contacts must dominate a single one. Measured forces on a
+-- bottom box include transmitted mass and are summed only in the normal.
+chest.contacts={} arm.contacts={}
+for i=1,6 do chest.contacts[i]=hit(box(4)) end
+l=sample(a)
+near(l.mass,24) assert(l.blocked and l.compression>.25)
+local bottom=box(8)
+chest.contacts={hit(bottom,600*15),hit(bottom,600*10)}
+arm.contacts={hit(bottom,600*20)}
+for i=1,16 do l=sample(a) end
+near(l.mass,45,.06) near(l.regions[2],25,.05) near(l.limbs[1],20,.05)
+assert(l.pinned[1] and not l.pinned[2] and life.JointLoad(a,6)==1 and life.JointLoad(a,10)==0)
+near(l.regions[2]+l.regions[6],l.mass)
+local age=l.since
+-- Fallback on an engine that reports no normal force. Two points from
+-- the same top box, a second object and a bottom floor. Only one hop.
+chest.contacts={hit(light)}
+arm.contacts={}
+local cap=box(7,68)
+light.phys.contacts={hit(heavy,nil,56),hit(cap,nil,56),hit(cap,nil,56),hit(floor)}
+heavy.phys.pos.z=62
+for i=1,18 do l=sample(a) end
+near(l.mass,96,.15) assert(cap.phys.read==nil,'no recursive pile walk')
+assert(l.since==age,'changing the largest contact does not refill effort')
+-- The standing player stays in charge and removing one load leaves the others.
+local ply=w.player({pos=chest.pos+Vector(0,0,4)})
+function ply:GetGroundEntity() return self.ground end
+function ply:LookupBone() return nil end
+ply.ground=a
+l=sample(a) near(l.mass,181,.14)
+assert(l.player and l.blocked and press==2,'one new trunk onset, no pulses when the primary changes: '..press)
+chest.contacts={} l=sample(a) near(l.mass,85)
+ply.ground=nil
+assert(sample(a).live==false and life.JointLoad(a,2)==0,'a step keeps the episode but drops the live target')
+assert(not sample(a,.5) and not life.Blocked(a))
+-- Tiny frozen and welded contacts both block. A sleeping snapshot must
+-- persist only while the two original contact anchors still coincide.
+fixed.phys.motion=false arm.contacts={hit(fixed)}
+l=sample(a) assert(l.frozen and l.blocked and l.pinned[1] and life.JointLoad(a,6)==1)
+fixed.phys.asleep=true arm.contacts={}
+assert(sample(a,.6).by==fixed)
+arm.pos=arm.pos+Vector(0,20,0)
+assert(not sample(a,.6),'moving the body ends a sleeping contact')
+constraint={FindConstraint=function(e,name) if e==light and name=='Weld' then return {} end end}
+light.phys.contacts={} chest.contacts={hit(light)}
+assert(sample(a).frozen,'anchored box')
+constraint=nil
+local car=box(2) car.vehicle=true chest.contacts={hit(car)}
+assert(sample(a).kind=='vehicle' and life.Blocked(a))
+chest.contacts={hit(heavy,1e7)} heavy.valid=false
+assert(not sample(a,.6),'removed objects leave no claim')
+for i=1,18 do chest.contacts[i]=hit(box(3)) end
+l=sample(a)
+assert(l.count<=12 and l.blocked and l.full and l.mass<=36,'bounded dense contact set')
+life.ForgetBurden(a)
+assert(not life.burdens[a] and not life.Blocked(a))
+-- One cap across two bottom props is counted only once. Body support
+-- against a single wall is not pressure, two opposing obstructions can pin.
+local b1,b2,top=box(4),box(6),box(20,70)
+b1.phys.contacts={hit(top,nil,60)} b2.phys.contacts={hit(top,nil,60)}
+chest.contacts={hit(b1),hit(b2)}
+for i=1,14 do l=sample(a) end
+near(l.mass,30,.05)
+ply.ground=b1
+for i=1,14 do l=sample(a) end
+assert(l.blocked and l.player,'standing on supported prop') near(l.mass,115,.1)
+ply.ground=nil
+life.ForgetBurden(a)
+chest.contacts={}
+local edge=box(2) edge.phys.motion=false
+arm.contacts={hit(edge,1200,49,Vector(1,0,0))}
+assert(not sample(a),'one wall does not pin')
+arm.contacts[2]=hit(fixed,1200,49,Vector(-1,0,0))
+l=sample(a) assert(l.blocked and l.pinned[1] and not l.pinned[2],'arm under opposed pressure')
+life.ForgetBurden(a)
+-- A heavy closing impact belongs to landing, not pressure. Include the
+-- local point velocity, a slanted normal and non-default gravity.
+arm.contacts={}
+chest.contacts={hit(b1,6000,49,Vector(.8,0,.6))}
+function chest:GetVelocityAtPoint() return Vector() end
+function b1.phys:GetVelocityAtPoint() return Vector(0,0,-150) end
+assert(not sample(a),'no transient pressure on impact')
+function b1.phys:GetVelocityAtPoint() return Vector() end
+physenv.GetGravity=function() return Vector(0,0,-300) end
+for i=1,18 do l=sample(a) end
+near(l.mass,12,.1)
+physenv.GetGravity=function() return Vector(0,0,-600) end
+life.ForgetBurden(a)
+-- Plain attempts use measured joint angles on the other side, never
+-- a scripted push on the player or a whole-body pose.
+local plain,person=actor(0)
+plain.bodies[6].contacts={hit(heavy)}
+heavy.valid=true
+local pressure=sample(plain)
+w.now=w.now+.4 P.Plain(person,w.now,1)
+local first=assert(person.bout.layer)
+assert(first.base and first.angles.armR and not first.angles.armL and not first.angles.chest)
+local startGive=first.give
+w.now=w.now+1.6 P.Plain(person,w.now,1)
+assert(person.bout.layer.give<startGive and person.bout.layer.angles.armR)
+plain.bodies[6].contacts={}
+assert(not sample(plain,.55))
+P.Plain(person,w.now,1)
+assert(not person.bout and first.give==0,'release clears a plain joint target')
+io.write('PASS loads\n')
+
+-- A contact arrives twice, with opposite observers. Only one eligible
+-- hand can act. The responder remains free to fall, sleep or be lifted.
+local function touch(a,b)
+ local here=Vector(1,-13,42)
+ P.Touch(a,b,here,a.bodies[2],b.bodies[2],w.now)
+ P.Touch(b,a,here,b.bodies[2],a.bodies[2],w.now)
+end
+local function advance(dt)
+ w.now=w.now+(dt or .12) P.Tick(w.now)
+end
+local function episode(sa,sb)
+ local a,p=actor(0,sa) local b,q=actor(2,sb)
+ assert(not P.of[a] and not P.of[b],'proximity alone creates no hand claim')
+ touch(a,b) advance()
+ return a,p,b,q,P.of[a]
+end
+-- A hidden NPC has no weight, but the visible ragdoll carrying it is a
+-- genuine physical partner. Exercise the sampler route alongside callbacks.
+local lower,low=actor(0)
+local carrier,high=actor(2,'out')
+carrier.MMDHLStandsIn=true
+lower.bodies[2].contacts={{Other=carrier.bodies[2],ContactPoint=Vector(1,-13,42),
+                            Normal=Vector(0,0,-1),NormalForce=1800}}
+local carried=sample(lower)
+assert(carried and carried.by==carrier,'the actual NPC carrier bears on the lower body')
+advance()
+assert(P.of[lower] and P.of[lower].hand==1,'a visible carrier can receive support')
+life.ForgetBurden(carrier)
+assert(not next(P.of),'the carrier handoff releases both claims')
+looks=0
+local a,p,b,q,h=episode()
+assert(h and h.a==a and h.hand==1 and P.of[b]==h and looks==1,'deterministic initiator and one look')
+local c,r=actor(1)
+touch(c,b) advance()
+assert(not P.of[c] and P.of[a]==h and not P.Target(b,w.now),'third person cannot form a chain')
+P.Plain(p,w.now,1) P.Plain(q,w.now,1)
+assert(h.layer and #p.b.layers==1 and #q.b.layers==0,'one plain joint layer')
+for name,angle in pairs(h.layer.angles) do
+ assert(name:sub(-1)=='L','wrong arm')
+ assert(math.abs(angle-h.layer.base[B.AT[name]])<=24.001,'no distant target')
+end
+assert(B.Step(p.b,w.now+.2))
+assert(p.b.share[B.AT.armR]==0 and p.b.share[B.AT.armL]>0)
+q.heldBy=ply advance()
+assert(not next(P.of) and h.layer.give==0 and not p.m.look,'lifting either body cancels the attempt')
+q.heldBy=nil touch(a,b) advance()
+assert(not next(P.of),'cooldown')
+advance(3)
+touch(a,b) advance() assert(P.of[a])
+p.generation=p.generation+1 advance()
+assert(not next(P.of),'a new binding on the same entity cannot inherit support')
+local first,second
+for _,state in ipairs({'asleep','out','dead','going'}) do
+ a,p,b,q,h=episode(state,'awake')
+ assert(h and h.a==b and h.b==a and p.m.state==state,'only the alert partner can act')
+ b.bodies[2].pos.x=50 advance()
+ assert(not next(P.of) and p.m.state==state,'no retained wrist or wakeup')
+ a,p,b,q,h=episode(state,state)
+ assert(not h,'two unresponsive actors cannot initiate')
+end
+a,p,b,q,h=episode()
+p.m.manualPassive=true q.m.terminal=true advance()
+assert(not next(P.of),'new passive state cancels the active support')
+wall=true a,p,b,q,h=episode() wall=false
+assert(not h,'an obstruction blocks even a contact candidate')
+a,p,b,q,h=episode()
+a.bodies[7].motion=false advance() assert(not P.of[a],'frozen arm releases')
+a,p,b,q,h=episode()
+b.valid=false advance() assert(not P.of[a],'removal releases both ends')
+a,p,b,q,h=episode()
+advance(1) assert(not next(P.of))
+for i=1,20 do touch(a,b) advance(.5) end
+assert(not next(P.of),'a sustained close pair cannot keep stirring')
+a,p=actor(0) b,q=actor(2)
+-- An unreachable foot contact cannot hide a second, reachable contact.
+P.Touch(a,b,Vector(0,0,3),a.bodies[14],b.bodies[14],w.now)
+touch(a,b) advance()
+assert(P.of[a] and P.of[a].hand==1,'bounded choice between contact points')
+P.of[a].p.facts.lying=false advance()
+assert(not next(P.of),'loss of support')
+a,p=actor(0) b,q=actor(2,'out')
+p.poseL=true
+touch(a,b) advance()
+assert(not next(P.of),'an authored hand cannot be reassigned')
+a,p=actor(0) b,q=actor(2,'out')
+touch(a,b) advance() h=P.of[a]
+p.over=true P.Plain(p,w.now,1) p.over=nil P.Plain(p,w.now+.1,1)
+assert(h.tried and not h.layer,'a lost slot cannot replay support')
+P.Release(a)
+io.write('PASS pairs\n')
+
+-- On a driven carrier the same decision goes exclusively to the existing
+-- IK arm. Releasing a claim may not reset an intervening higher priority aim.
+local rig=makeRig()
+a,p=actor(0) b,q=actor(2,'out')
+local st={ent=a,bodies=a.bodies,rig=rig,bind=assert(active.Bind(rig)),phase='floor'}
+active.Driven()[a]=st
+p.driven=true
+local o=active.Muscles.New() active.Muscles.Weigh(st,o)
+assert(active.Muscles.Read(st,o))
+local joints=active.Moves.Joints(st.bind,st.rig)
+active.Burden.Contact(st,{HitPos=Vector(1,-13,42)},2,false,b,b.bodies[2])
+advance()
+assert(active.Burden.Paired(st))
+assert(active.Burden.Brace(st,w.now,o,joints,1,.015))
+assert(not active.Burden.Brace(st,w.now,o,joints,2,.015))
+assert(o.limbs[1].x and not o.limbs[2].x)
+active.Burden.Together(st)
+assert(not next(P.of) and not o.limbs[1].x,'release resets just the owned aim')
+advance(3) touch(a,b) advance()
+assert(active.Burden.Brace(st,w.now,o,joints,1,.015))
+o.limbs[1].x=111
+life.ForgetBurden(b)
+assert(o.limbs[1].x==111 and not next(P.of),'a replacement aim survives')
+-- No load motor can move a hand held by the player or under the box.
+-- Run the same attempt at two different tick rates. Reaction momentum
+-- must be balanced and no body may receive a late correction at release.
+st.muscle=o o.kind='lie'
+for _,rate in ipairs({66,120}) do
+ local load={by=light,kind='thing',mass=12,weight=70,body=6,at=Vector(1,-13,42),
+             since=w.now,pinned={[1]=true},limbs={[1]=12},live=true}
+ local peak,net=0,0
+ for step=1,rate*6 do
+  w.now=w.now+1/rate
+  for _,ph in pairs(a.bodies) do ph.vel,ph.spin=Vector(),Vector() end
+  assert(active.Burden.Press(st,w.now,1/rate,load,1))
+  assert(not o.limbs[1].x,'pinned limb')
+  local total=Vector()
+  for _,ph in pairs(a.bodies) do total=total+ph.vel*ph.mass end
+  net=math.max(net,total:Length())
+  peak=math.max(peak,o.limbs[2].k or 0)
+ end
+ assert(peak>.12 and net<.01,'bounded attempt and balanced reactions at '..rate..' Hz')
+ assert(not o.limbs[2].x and o.press.state=='given','no residual request')
+ active.Burden.Over(st)
+ assert(not o.press and not o.sees and not o.limbs[2].x)
+end
+local held={by=light,kind='thing',mass=12,body=2,at=Vector(1,0,42),since=w.now-.7}
+for _,flag in ipairs({'manualSleep','manualPassive','terminal'}) do
+ p.m[flag]=true active.Burden.Press(st,w.now,.015,held,1)
+ assert(o.press.state=='given' and not o.limbs[1].x and not o.limbs[2].x,flag)
+ p.m[flag]=nil active.Burden.Over(st)
+end
+w.set('mmdhl_active_ragdoll_ground_writhe',0)
+active.Burden.Press(st,w.now,.015,held,1)
+assert(o.press.power==0,'writhe disabled')
+io.write('PASS driven\n')

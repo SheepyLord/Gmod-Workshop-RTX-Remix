@@ -202,6 +202,7 @@ InstanceLife::InstanceLife(const Instance& instance, uint32_t seed) : faceVersio
 }
 void InstanceLife::setSeed(uint32_t seed) {
     if (seed == seed_ && !fresh_) return;
+    if (seed != seed_) priorFace_ = lastFace_ = 9;
     seed_ = seed; rng_ = scramble(seed + 77) | 1;
     for (uint32_t i = 0; i < TemperCount; ++i) nature_[i] = (dice(seed, 900 + i) - .5f) * .36f;
 }
@@ -257,6 +258,7 @@ void InstanceLife::setBody(Body body, unsigned parts, float seconds) {
     }
     if (body == Body::Living || body == Body::Limp || body == Body::Driven || body == Body::Out) {
         if (body_ == Body::Dead || (body_ == Body::Out && body != Body::Out)) {
+            if (body_ == Body::Dead) priorFace_ = lastFace_ = 9;
             // A recovery can arrive one packet after the wake gesture. Keep that new inhale
             // while clearing the previous body's pressure, nerve and impact targets.
             const bool waking = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Wake; });
@@ -1008,6 +1010,39 @@ void InstanceLife::carry(float dt, const btMatrix3x3& body) {
 // ---------------------------------------------------------------------------------------------------------------------------
 // What happens to her
 
+// Filter against this viewer's fitted face before applying recent history.
+// Even a mouth with no mapped vowels can still distinguish a squint, a scowl
+// and widened eyes. With no expression channels the physical flinch still runs.
+static uint8_t hitFace(const Face& f, float strength, float shy, float strain, float fear,
+                       uint8_t last, uint8_t prior, float roll) {
+    const bool lids = f.has(KeyBlink) || f.has(KeyBlinkL);
+    const bool narrow = f.has(KeyI) || f.has(KeyE);
+    const bool open = f.has(KeyA) || f.has(KeyO);
+    const bool possible[] = {
+        f.has(KeyAche) || f.has(KeyPress) || narrow || lids || f.has(KeyWorry) || f.has(KeyWorryL),
+        f.has(KeyTeeth) || (f.omitted[KeyTeeth] != Omission::Mapped && narrow) || f.has(KeyAngry) || f.has(KeyAngryL),
+        f.has(KeyO) || f.has(KeyU) || f.has(KeyUp) || f.has(KeyUpL) || f.has(KeyWide) || lids,
+        f.has(KeyAcheCry) || f.has(KeyAcheOpen) || open
+    };
+    float w[] = {.50f - .26f * strength, .20f + .14f * (1 - shy) + .17f * strain,
+                 .11f + .12f * shy + .22f * fear, .06f + .33f * strength};
+    float sum = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (!possible[i] || last == i) w[i] = 0;
+        else if (prior == i) w[i] *= .45f;
+        sum += w[i];
+    }
+    if (sum <= 0) return last < 4 && possible[last] ? last : 0;
+    float pick = roll * sum;
+    uint8_t choice = 0;
+    for (uint8_t i = 0; i < 4; ++i) if (w[i] > 0) {
+        choice = i;
+        if (pick < w[i]) break;
+        pick -= w[i];
+    }
+    return choice;
+}
+
 InstanceLife::Act& InstanceLife::begin(Event kind, float strength, float length) {
     // The one of its kind that still runs, a free one, else the one nearest its end.
     Act* best = nullptr; float left = 1e9f;
@@ -1068,20 +1103,28 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
             shock_ = unit(shock_ + .15f * s); flinch(s * .6f, way, bone);
             return;
         }
-        // A direct choice always wins. Otherwise fear and surprise favour a gasp,
-        // tension favours clenched teeth and a stronger blow favours an open cry.
-        float w[4] = {.50f - .26f * s, .20f + .14f * (1 - temper_[Timid]) + .17f * mood_[Strain],
-                      .11f + .12f * temper_[Timid] + .22f * mood_[Fear], .06f + .33f * s};
-        if (lastFace_ < 4) w[lastFace_] *= .2f;
-        float pick = chance() * (w[0] + w[1] + w[2] + w[3]);
-        uint8_t style = 0;
-        while (style < 3 && pick >= w[style]) pick -= w[style++];
-        if (requested) style = uint8_t(requested - 1);
-        lastFace_ = style;
+        // Replicated inputs decide the selection, independent of a viewer's
+        // blink and speech clocks. A manual style always wins.
+        const float roll = seed < 0 ? chance() : dice(seed_ + 1381, uint32_t(seed));
+        const uint8_t style = requested ? uint8_t(requested - 1) :
+            hitFace(facial(), s, temper_[Timid], want_[Strain], want_[Fear], lastFace_, priorFace_, roll);
+        priorFace_ = lastFace_; lastFace_ = style;
+        const bool interrupted = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Hit && a.age > 0; });
         const float length = living ? .95f + 1.1f * s : 1.9f + 1.5f * s + chance(.12f, .58f);
         auto& a = begin(kind, s, length + (style == 3 ? .25f : 0.f) + pref.hitHold);
         a.style = style; a.requested = requested; a.initial = a.length; a.base = a.initial - pref.hitHold;
-        blinkAt_ = -1; shock_ = unit(shock_ + .3f + .5f * s); exertion_ = unit(exertion_ + .16f + .2f * s);
+        if (interrupted) a.previousLid = actBlink_;
+        // Favour the struck side, then the incoming direction across her face.
+        // A centred impact keeps the seeded asymmetry from begin().
+        if (way.length2() > 1e-6f) {
+            const float across = way.normalized().dot(headNow_.getBasis() * anatomy_->left);
+            if (std::fabs(across) > .18f) a.side = -std::copysign(1.f, across);
+        }
+        const auto& b = anatomy_->bones;
+        for (int i = 0; bone >= 0 && i < 2; ++i)
+            if (bone == b.clavicle[i] || bone == b.upperArm[i] || bone == b.forearm[i] || bone == b.hand[i] ||
+                bone == b.thigh[i] || bone == b.calf[i] || bone == b.foot[i]) a.side = i ? -1.f : 1.f;
+        shock_ = unit(shock_ + .3f + .5f * s); exertion_ = unit(exertion_ + .16f + .2f * s);
         // The breath stops, then comes in.
         draw({{std::max(.25f, volume_), .06f, 0, false}, {std::max(.2f, volume_), .22f + .35f * s, 0, false}, {.75f + .35f * s, .3f, 0, true}, {.05f, .7f, 1, false}});
         flinch(s, way, bone);
@@ -1091,7 +1134,7 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
     case Event::Startle: case Event::Miss: {
         begin(kind, s, .75f + .6f * s);
         mood_[Surprise] = std::max(mood_[Surprise], s);
-        blinkAt_ = -1; blink(1, .8f); shock_ = unit(shock_ + .25f * s); exertion_ = unit(exertion_ + .12f * s);
+        blink(1, .8f); shock_ = unit(shock_ + .25f * s); exertion_ = unit(exertion_ + .12f * s);
         draw({{.85f, .2f, 0, true}, {.85f, .25f + .35f * s, 0, false}, {.05f, .9f, 1, false}});
         if (animated_.empty()) break;
         const btMatrix3x3 in = frame().transpose(); btVector3 d = in * way;
@@ -1524,6 +1567,7 @@ void InstanceLife::subtle(Wants& f, float dt) {
 // What the things that happened do to the face and the head, each by its own clock.
 void InstanceLife::acting(Wants& f, float dt) {
     actBlink_ = actWink_[0] = actWink_[1] = actYaw_ = actPitch_ = actRoll_ = actSpread_ = 0;
+    hitBlend_ = 1;
     const auto& pref = shared().settings;
     const float k = std::min(1.25f, pref.feeling);
     float held = 0, wide = 0, low = 0, pupil = 0, pushed = 0;    // held: how much of the mood's own face a stronger one replaces; pushed: a mouth that is made to open
@@ -1542,6 +1586,12 @@ void InstanceLife::acting(Wants& f, float dt) {
         auto over = [&](float in, float outFrom, float out) { return smooth(t / in) * (1 - smooth((t - outFrom) / out)); };
         switch (a.kind) {
         case Event::Hit: {
+            // A fresh hit can interrupt a grimace even with merging disabled.
+            // Preserve its current eyelid closure through the short attack.
+            if (a.previousLid >= 0 && t < .14f) {
+                hitBlend_ = smooth(t / .14f);
+                actBlink_ = std::max(actBlink_, a.previousLid * (1 - hitBlend_));
+            }
             // Lids and brows lead by 40 to 80 ms; a clear pose, held, and left softly. The eyes open again first, and look.
             const float out = std::clamp(.38f * a.base, .55f, 1.5f), from = a.length - out;
             const float lid = over(.055f, from * .70f, out), brow = over(.07f, from, out);
@@ -1690,6 +1740,11 @@ void InstanceLife::acting(Wants& f, float dt) {
         default: break;
         }
     }
+    // Keep the last jaw articulation until the new one arrives. Only the
+    // nonverbal cry consumes these three values. It keeps its own sound clock.
+    worn_.grit = f.grit = mix(worn_.grit, f.grit, hitBlend_);
+    worn_.wince = f.wince = mix(worn_.wince, f.wince, hitBlend_);
+    worn_.rounded = f.rounded = mix(worn_.rounded, f.rounded, hitBlend_);
     // Nobody makes a face who is not there.
     const float awake = smooth(mood_[Awake]), gain = expression();
     const float left = 1 - .75f * unit(held) * awake * std::min(gain, 1.f);
@@ -2036,9 +2091,12 @@ void InstanceLife::lips(Wants& f, float dt) {
             // breath. Actual dialogue, chat and explicit lip tracks stay independent.
             const auto& a = facial();
             const float scale = expression() * smooth(mood_[Awake]) * share_[0];
-            const bool clench = a.has(KeyTeeth) || (a.omitted[KeyTeeth] != Omission::Mapped && a.has(KeyI));
+            const bool narrow = a.has(KeyI) || a.has(KeyE);
+            const bool opening = a.has(KeyA) || a.has(KeyO);
+            const bool clench = a.has(KeyTeeth) ||
+                (a.omitted[KeyTeeth] != Omission::Mapped && (narrow || opening));
             brace = clench ? smooth(f.grit * scale) : 0.f;
-            drawn = a.has(KeyAche) || a.has(KeyPress) || a.has(KeyI) ? smooth(f.wince * scale) : 0.f;
+            drawn = a.has(KeyAche) || a.has(KeyPress) || narrow || opening ? smooth(f.wince * scale) : 0.f;
             const float round = a.has(KeyO) ? .82f * smooth(f.rounded * scale) : 0.f;
             const float aperture = open * mix(1.f, .06f + .23f * smooth((o - .55f) / .45f), brace)
                                         * mix(1.f, .49f + .14f * o, drawn);
@@ -2102,7 +2160,16 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     region(0, lidKeys); region(1, browKeys); region(2, mouthKeys);
     const float lids = (1 - taken_[0]) * presence_, brows = (1 - taken_[1]) * presence_, lips = (1 - taken_[2]) * presence_, lidsOn = lids * share_[1];
     // Brows and lips are flesh and lag a little behind what moves them; lids have a curve of their own.
-    for (int s = 0; s < 2; ++s) { auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l; for (size_t k = 0; k < WantCount; ++k) w[k] = fresh_ || k == WantShut || k == WantSmile ? v[k] : approach(w[k], v[k], k < WantShut ? 32.f : k == WantPupil ? 9.f : 38.f, dt); }
+    for (int s = 0; s < 2; ++s) {
+        auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l;
+        for (size_t k = 0; k < WantCount; ++k) {
+            const float rate = k < WantShut ? 32.f : k == WantPupil ? 9.f : 38.f;
+            const bool speech = k >= WantA && !track_.empty() && voice_ != Voice::Cry;
+            if (fresh_) w[k] = v[k];
+            else if (k == WantShut || k == WantSmile) w[k] = mix(w[k], v[k], hitBlend_);
+            else w[k] = approach(w[k], v[k], rate * (speech ? 1.f : hitBlend_), dt);
+        }
+    }
     std::array<float, KeyCount> w{};
     auto way = [&](Key k) { return std::max(a.travel[k], k >= KeyA && k <= KeyO ? .05f : .04f); };
     auto sided = [&](Want v, Key both, Key l, Key r, float share) {
@@ -2121,7 +2188,18 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
         // An intentionally disabled channel stays disabled. Missing vowels may
         // borrow another, always inside the same combined opening budget.
         if (a.has(k)) one(v, k, lips);
-        else if (a.omitted[k] != Omission::Mapped) one(v, substitute, lips);
+        else if (a.omitted[k] != Omission::Mapped && a.omitted[k] != Omission::NeedsOpening) {
+            if (a.has(substitute)) one(v, substitute, lips);
+            // Some models have only a single open vowel. Keep the narrow
+            // articulation small on it, also for a voiced wince or clench.
+            else if (k == KeyI || k == KeyTeeth) {
+                if (a.has(KeyE)) one(v, KeyE, .55f * lips);
+                else one(v, a.has(KeyA) ? KeyA : KeyO, (k == KeyTeeth ? .22f : .36f) * lips);
+            } else if (k == KeyA || k == KeyO) {
+                if (k == KeyO && a.has(KeyU)) one(v, KeyU, lips);
+                else one(v, a.has(KeyE) ? KeyE : KeyI, .64f * lips);
+            }
+        }
     };
     vowel(WantA, KeyA, KeyO); vowel(WantI, KeyI, KeyE); vowel(WantU, KeyU, KeyO);
     vowel(WantE, KeyE, KeyA); vowel(WantO, KeyO, KeyA); one(WantN, KeyN, lips);
@@ -2139,7 +2217,15 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     }
     float open = 0;
     for (Key k : opening) if (a.has(k)) open += w[k];
-    const float alert = smooth(mood_[Awake]), limit = mix(.66f, 1.f, alert);
+    const float alert = smooth(mood_[Awake]);
+    // On a quiet, face-down ragdoll the pose gives an estimate of the room
+    // under the chin. Scale the whole jaw so its closing corrective still
+    // fits. Manual sliders, dialogue, chat and authored tracks keep control.
+    const float face = body_ == Body::Limp && still_ > .06f ? floorPressure() * smooth((still_ - .06f) / .24f) : 0.f;
+    if (face > 0 || chin_ > .001f) chin_ = approach(chin_, face, 14.f, dt);
+    else chin_ = 0;
+    const float supported = track_.empty() || voice_ == Voice::Cry ? chin_ * alert : 0.f;
+    const float limit = mouthLimit_ = mix(.66f, 1.f, alert) * (1 - .75f * supported);
     if (open > limit) for (Key k : opening) w[k] *= limit / open;
     const float corner = mix(.19f, .73f, alert) * (1 - .56f * unit(open));
     for (const auto& pair : {std::pair{KeyCornerUp, KeyCornerDown}, std::pair{KeyCornerUpL, KeyCornerDownL}, std::pair{KeyCornerUpR, KeyCornerDownR}}) {
@@ -2405,7 +2491,10 @@ void InstanceLife::ease(float dt) {
 }
 void InstanceLife::missed(float seconds) {
     mood_ = want_;
-    for (auto& a : acts_) a.kind = Event::Count;
+    for (auto& a : acts_) {
+        if (a.kind == Event::Hit && (a.age += seconds) < a.length) continue;
+        a.kind = Event::Count;
+    }
     for (auto& b : bends_) b = Bend{};
     sink_ = Bend{}; bent_ = false; shock_ = 0; cold_ = std::max(0.f, cold_ - seconds); exertion_ *= std::exp(-seconds / 26);
     if (injuryAge_ >= 0) injuryAge_ += seconds;
@@ -2503,7 +2592,10 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     const btMatrix3x3 body = frame();
     breathe(dt); slacken(dt);
     Wants f;
-    feel(f, dt); hurtFace(f, dt); acting(f, dt); subtle(f, dt);
+    // Expressions use elapsed presentation time. The solver still takes a
+    // bounded step and skipped reactions have already expired in missed().
+    const float elapsed = passed > .1 && passed <= 1 ? float(passed) : dt;
+    feel(f, dt); hurtFace(f, dt); acting(f, elapsed); subtle(f, dt);
     const float emotion = expression();
     for (auto* s : {&f.l, &f.r}) for (auto& v : *s) v *= share_[0];
     actBlink_ *= std::min(1.f, emotion);
@@ -2563,7 +2655,7 @@ Json InstanceLife::info(bool details) const {
             static constexpr const char* styles[] = {"wince", "grit", "gasp", "shout"};
             auto& event = acts.back();
             event["selected"] = styles[a.style]; event["requested"] = a.requested;
-            event["length"] = a.length; event["merged"] = a.merged;
+            event["length"] = a.length; event["merged"] = a.merged; event["side"] = a.side;
         }
     }
     const auto& a = facial();
@@ -2584,7 +2676,7 @@ Json InstanceLife::info(bool details) const {
                                 {"sweat", effectMode(KeySweat)}, {"blush", effectMode(KeyBlush)}}}};
         result["regions"] = {{"lids", taken_[0]}, {"brows", taken_[1]}, {"mouth", taken_[2]}, {"posedEyes", eyesPosed_}};
         result["track"] = {{"age", trackAt_}, {"bytes", track_.size()}, {"rate", trackRate_}};
-        result["limits"] = {{"mouth", mix(.66f, 1.f, smooth(mood_[Awake]))}, {"eyeYaw", a.eye[0].measured ? anatomy_->yaw : -1.f},
+        result["limits"] = {{"mouth", mouthLimit_}, {"eyeYaw", a.eye[0].measured ? anatomy_->yaw : -1.f},
                             {"eyeUp", anatomy_->raise}, {"eyeDown", anatomy_->lower}, {"iris", a.iris}};
         if (a.jawBase != KeyCount) {
             auto& jaw = result["jawSupport"];

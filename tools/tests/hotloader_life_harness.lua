@@ -396,13 +396,17 @@ function S.last()
   return m,list,t
  end
  local function of(list,f) local n,first,last=0,nil,nil for _,a in ipairs(list) do if f(a) then n=n+1 first=first or a last=a end end return n,first,last end
- -- Another engine had the fall: she goes on in the moment it lets go, with the hand that was on the wound, or with a heel where none was.
+ -- A hand already supporting the wound stays there. Without a contact
+ -- there is no compulsory knee lift or replacement for a released brace.
+ local starts={}
  for seed=1,30 do
   local hand=seed%2==0 local _,with=dies(seed*31,1+seed%7,.1,7,{part='chest',up=true,driven=true,down=1.2,hand=hand},4) local press for _,a in ipairs(with) do if a.pose and a.t>=1.2 then press=a break end end
   check(press and press.pose=='press' and press.t-1.2<.16 and press.left==hand and press.rise<.3,'the hand stays: '..tostring(press and press.pose)..' '..tostring(press and press.t))
   local _,none=dies(seed*31,1+seed%7,.1,7,{part='chest',up=true,driven=true,down=1.2},4) local first for _,a in ipairs(none) do if a.pose and a.t>=1.2 then first=a break end end
-  check(first and first.pose=='heel' and first.t-1.2<.16,'or a heel: '..tostring(first and first.pose))
+  if first then starts[first.pose]=true end
  end
+ local varied=0 for _ in pairs(starts) do varied=varied+1 end
+ check(varied>=3,'a handoff without a held wound always plays the same gesture')
  local seen,quiet,alike,longest,doing,times,grows,soon={},0,0,0,{0,0},{0,0},0,0
  for seed=1,120 do
   local m,list=dies(seed*37,1+seed%7,.12,7,{part='chest',up=true,by='you'})
@@ -725,36 +729,40 @@ function S.burden()
  check(b and b.by==ply and b.kind=='player' and b.mass>=85 and b.body==2,'a player on her chest: '..tostring(b and b.body)) check(isvector(b.at) and b.at:Distance(ply.pos)<12,'where the foot is') check(#said==1 and said[1][2]==ply,'told once')
  -- A step to the side is the same visit; the foot is asked anew each time.
  ply.pos=Vector(2,-1,10) check(Life.Burden(her).at:Distance(ply.pos)<12,'the foot of now') pass(.1) check(Life.Burden(her).body==0,'now on her hips') ply.ground=nil pass(.2) check(Life.Burden(her)~=nil,'a hop') ply.ground=her pass(.2) check(Life.Burden(her).since==since and #said==1,'still the same visit')
- -- A crate that weighs more than the player comes to lie on her: the heavier one counts; one of a kilogram does not.
+ -- A crate that weighs more than the player comes to lie on her: the masses add, with one representative.
  local crate=E.new('prop_physics',{pos=Vector(0,14,24),moves=6}) local wood=body(false) crate.bodies[0]=wood
- function wood:GetMass() return 200 end function wood:GetMassCenter() return Vector() end function wood:LocalToWorld(p) return crate.pos+p end function wood:GetEntity() return crate end
+ function wood:GetPos() return crate.pos end function wood:GetMass() return 200 end function wood:GetMassCenter() return Vector() end function wood:LocalToWorld(p) return crate.pos+p end function wood:GetEntity() return crate end
  local contact={{Other=her.bodies[2],ContactPoint=Vector(0,14,10),Normal=Vector(0,0,1)}} function wood:GetFrictionSnapshot() return contact end
  function crate:GetPhysicsObjectCount() return 1 end
- pass(.2) b=Life.Burden(her) check(b.by==crate and b.kind=='thing' and b.mass==200 and b.body==2 and b.at:Distance(Vector(0,14,10))<.1,'the crate') check(#said==2)
+ pass(.2) b=Life.Burden(her) check(b.by==crate and b.kind=='thing' and b.mass==285 and b.blocked and b.body==2 and b.at:Distance(Vector(0,14,10))<.1,'the crate') check(#said==2)
  -- It falls asleep on her and says no more of what it touches: it lies there still. It is moved, and `at` goes with it.
  wood.asleep=true contact={} pass(1) check(Life.Burden(her).by==crate,'asleep on her') crate.pos=Vector(3,14,24) check(Life.Burden(her).at.x==3)
- crate.pos=Vector(400,0,0) pass(1) check(Life.Burden(her).by==ply,'taken away: the player is left') function wood:GetMass() return 1 end crate.pos=Vector(0,14,24) contact={{Other=her.bodies[2],ContactPoint=Vector(0,14,10)}} wood.asleep=false pass(.5) check(Life.Burden(her).by==ply,'a light thing is not felt')
+ crate.pos=Vector(400,0,0) pass(1) check(Life.Burden(her).by==ply,'taken away: the player is left') function wood:GetMass() return 1 end crate.pos=Vector(0,14,24) contact={{Other=her.bodies[2],ContactPoint=Vector(0,14,10)}} wood.asleep=false pass(.5) check(Life.Burden(her).by==ply,'a light thing does not displace the standing player')
  do local waits=E.new('npc_citizen',{pos=Vector(0,12,10),ground=her}) waits.nw.MMDHLActiveTaken=true pass(.2) check(Life.Burden(her).by==ply,'an NPC that waits inside its own body is nobody') waits.valid=false end crate.valid=false ply.ground=nil ply.pos=Vector(300,0,0) pass(.6) check(Life.Burden(her)==nil and said[#said][2]==nil,'over, and told')
  -- What stands beside her or under her bears on nobody.
  local floor=E.new('prop_physics',{pos=Vector(0,0,4),moves=6}) local slab=body(false) floor.bodies[0]=slab function floor:GetPhysicsObjectCount() return 1 end function slab:GetMass() return 500 end function slab:GetMassCenter() return Vector() end function slab:LocalToWorld(p) return floor.pos+p end
  function slab:GetFrictionSnapshot() return {{Other=her.bodies[0],ContactPoint=Vector(0,0,5),Normal=Vector(0,0,-1)}} end pass(.5) check(Life.Burden(her)==nil,'what she lies on does not lie on her') floor.valid=false
  -- With the layer on nobody has to ask, and with nobody here nothing does.
  local n=#said comes(her,'ragdoll') pass(.5) ply.pos=Vector(0,12,10) ply.ground=her pass(.3) check(#said==n+1 and said[#said][2]==ply,'the layer asks by itself') ply.ground=nil pass(1) check(#said==n+2 and said[#said][2]==nil,'and says when it is over')
- -- Somebody stands there and stays: she pushes. The first time he only sways, the second or third he is thrown off, to a side, with her body named.
+ -- No queued player impulse, even after a long hold, fatigue or a change of load.
  do
   local pushed={} mmdhl.active={Shove=function(who,dir,k,rag) pushed[#pushed+1]={who=who,dir=dir,k=k,rag=rag,t=CurTime()} return true end}
-  mmdhl.anatomy={active=true,Tracked=function() return {[her]={bodies={},plan={}}} end} local chest,angles,lies=Life.body.Chest,Life.body.Angles,Life.body.Lies Life.body.Chest=function() return 0,0,1,0,1,0 end Life.body.Angles=function() return {} end Life.body.Lies=function() return 1,0 end
-  ply.pos=Vector(0,12,10) ply.ground=her local from=CurTime() pass(14)
-  check(#pushed>=3 and pushed[1].who==ply and pushed[1].k<.5 and pushed[1].t-from<1.5,'a push at once, and he only sways: '..#pushed) local off for i,s in ipairs(pushed) do if s.k>=.55 then off=i break end end
-  check(off==2 or off==3,'then he is thrown: '..tostring(off)) check(pushed[off].rag==her and pushed[off].dir.z==0 and math.abs(pushed[off].dir.x)>.9,'to a side, and her body lets him go')
-  -- What does not move she accepts; another body on a pile after two tries.
-  ply.ground=nil ply.pos=Vector(200,0,0) pass(1) local q=Life.cast[her] local tries=0 local play=Life.Pose Life.Pose=function(p,act,now) if act.pose=='gather' then tries=tries+1 end return play(p,act,now) end
+  mmdhl.anatomy={active=true,Tracked=function() return {[her]={bodies=her.bodies,plan={jointOf={}}}} end} local chest,angles,lies=Life.body.Chest,Life.body.Angles,Life.body.Lies Life.body.Chest=function() return 0,0,1,0,1,0 end Life.body.Angles=function() return {} end Life.body.Lies=function() return 1,0 end
+  ply.pos=Vector(0,12,10) ply.ground=her local oldHead=Life.body.HeadAngles Life.body.HeadAngles=function() return nil end pass(14)
+  check(#pushed==0 and Life.Blocked(her) and Life.cast[her].bout,'no player shoves or camera kick')
+  ply.ground=nil ply.pos=Vector(200,0,0) pass(1)
+  local q=Life.cast[her] check(not q.bout and not Life.Blocked(her),'old request dropped on release')
   local thing=E.new('prop_physics',{pos=Vector(0,14,24),moves=6}) local block=body(false) thing.bodies[0]=block function thing:GetPhysicsObjectCount() return 1 end function block:GetMass() return 300 end function block:GetMassCenter() return Vector() end function block:LocalToWorld(p) return thing.pos+p end function block:GetEntity() return thing end function block:GetFrictionSnapshot() return {{Other=her.bodies[2],ContactPoint=Vector(0,14,10),Normal=Vector(0,0,1)}} end
-  for _=1,300 do q.m.vigour,q.m.tired=1,0 pass(.3) if q.m.state~='awake' then K.SetState(q.m,CurTime(),'awake') end end check(tries==Life.ACCEPTS,'under a thing: '..tries) tries=0 thing.valid=false pass(1)
-  thing.valid=true thing.IsRagdoll=function() return true end for _=1,200 do q.m.vigour,q.m.tired=1,0 pass(.3) if q.m.state~='awake' then K.SetState(q.m,CurTime(),'awake') end end check(tries==Life.YIELDS,'under another body: '..tries) thing.valid=false pass(1) Life.Pose=play
-  -- Somebody badly hurt has no such push in her.
-  pushed={} ply.pos=Vector(0,12,10) ply.ground=nil pass(1) ply.ground=her for _=1,60 do q.m.vigour,q.m.tired=.16,.8 pass(.2) end for _,s in ipairs(pushed) do check(s.k<.55,'too weak: '..s.k) end
-  ply.ground=nil ply.pos=Vector(300,0,0) q.m.vigour,q.m.tired=1,0 pass(1) Life.body.Chest,Life.body.Angles,Life.body.Lies=chest,angles,lies mmdhl.active,mmdhl.anatomy=nil,nil n=#said-2
+  for _=1,300 do q.m.vigour,q.m.tired=1,0 pass(.3) if q.m.state~='awake' then K.SetState(q.m,CurTime(),'awake') end end
+  check(Life.Blocked(her) and q.bout and q.bout.n<=3,'brief attempts only under a heavy box')
+  thing.valid=false pass(1)
+  thing.valid=true thing.IsRagdoll=function() return true end
+  for _=1,200 do q.m.vigour,q.m.tired=1,0 pass(.3) if q.m.state~='awake' then K.SetState(q.m,CurTime(),'awake') end end
+  check(not q.bout and #pushed==0,'another body cannot start a shove loop') thing.valid=false pass(1)
+  ply.pos=Vector(0,12,10) ply.ground=nil pass(1) ply.ground=her
+  for _=1,60 do q.m.vigour,q.m.tired=.16,.8 pass(.2) end
+  check(#pushed==0,'a tired body cannot move its load by command')
+  ply.ground=nil ply.pos=Vector(300,0,0) q.m.vigour,q.m.tired=1,0 pass(1) Life.body.HeadAngles=oldHead Life.body.Chest,Life.body.Angles,Life.body.Lies=chest,angles,lies mmdhl.active,mmdhl.anatomy=nil,nil n=#said-2
  end
  -- A crate that comes to lie on her, however softly: her body tells, and nobody has to stand there or ask.
  ply.pos=Vector(200,0,0) local box=E.new('prop_physics',{pos=Vector(0,14,24),moves=6}) local side=body(false) box.bodies[0]=side function box:GetPhysicsObjectCount() return 1 end
@@ -832,7 +840,12 @@ function S.water()
  -- (Her eyes are 64 units up in this world; the water stands at WATER.)
  local d=ragdoll({rig=rig}) d.bodies[3].GetPos=function() return Vector(0,0,62) end comes(d,'ragdoll') pass(1) local p=Life.cast[d] WATER=63 pass(2) check(p.m.state=='under','the mouth is under, the eyes are not: '..p.m.state) check(told_[1]=='hold') local stage,_,way,z=Life.Drowning(d) check(stage=='hold' and near(z,63,.01) and way.z>.5,'told whoever asks: '..tostring(z))
  WATER=61 pass(1.5) check(p.m.state=='awake','the mouth is free') check(told_[2]=='over') check(told(Life,function(e) return e.ev=='bubbles' and Life.BUBBLES[e.bone]=='few' end),'bubbles') check(told(Life,function(e) return e.ev=='air' end))
- WATER=90 pass(22) check(p.m.state=='out','unconscious: '..p.m.state) local list=table.concat(told_,' ') check(list:find('hold struggle') and list:find('gulp out'),'in this order: '..list) WATER=nil pass(1) ply.pos=Vector(40,0,0) pass(1) check(told(Life,function(e) return e.ev=='hint' end),'how to help her') function util.TraceLine() return {Hit=true,Entity=d,HitPos=Vector()} end
+ WATER=90 pass(22) check(p.m.state=='out','unconscious: '..p.m.state) local list=table.concat(told_,' ') check(list:find('hold struggle') and list:find('gulp out'),'in this order: '..list) WATER=nil pass(1) ply.pos=Vector(40,0,0) pass(1) check(told(Life,function(e) return e.ev=='hint' end),'how to help her')
+ local trace=util.TraceLine
+ function util.TraceLine(t)
+  if t.mask==MASK_SHOT then return {Hit=true,Entity=d,PhysicsBone=2,HitPos=Vector()} end
+  return trace(t)
+ end
  for _=1,3 do hook.Run('KeyPress',ply,IN_USE) pass(.4) end pass(1.2) check(told(Life,function(e) return e.ev=='spit' end),'she coughs up water') check(told(Life,function(e) return e.v=='cough' end),'and one hears it') pass(9) check(p.m.state=='awake' and p.m.vigour<.6,'and comes to: '..p.m.state)
  goes(d) convars.mmdhl_life_drown:SetString('0') WATER=90 local e=ragdoll({rig=rig}) comes(e,'ragdoll') pass(60) check(Life.cast[e].m.state=='awake','switched off nobody drowns: '..Life.cast[e].m.state) goes(e) WATER=nil
 end
@@ -847,6 +860,8 @@ function S.killed()
  check(Life.Still(d)==0) pass(150) check(p.m.state=='dead' and p.m.plan.stage=='still') local still=Life.Still(d) check(still>10,'still for '..still) shoot(d,10,arm) check(Life.Still(d)<1,'touched') local e=told(Life,function(e) return e.ev=='hit' end) check(e,'and one sees it')
  -- The active ragdoll says 'death' with whatever strength: it is the hit that decides. And its corpse, which the game lets things fall through, is a body.
  do local npc=E.new('npc_citizen',{rig=rig}) comes(npc,'npc') pass(1) hook.Run('PostEntityTakeDamage',npc,damage(12,DMG_BULLET,ply,{pos=chest}),true) local rag=ragdoll({rig=rig,group=COLLISION_GROUP_DEBRIS}) comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) settle() pass(.3) local q=Life.cast[rag]
+  check(not Life.Happen(rag,'death',1) and q.m.state=='awake','a live NPC cannot be force-killed through its proxy')
+  npc.health=0
   Life.Happen(rag,'death',1) check(q.m.state=='dying' and q.m.plan.hard>.8 and q.m.plan.driven,'not at once: '..tostring(q.m.plan.hard)) comes(rag,'corpse',{of=npc,driven=true}) pass(.4) check(rag.group==COLLISION_GROUP_DEBRIS,'not while another engine has it') changes(rag,{driven=false}) pass(.2) check(q.m.plan.t3-CurTime()>1.5 and not q.m.plan.driven,'she holds on: '..q.m.plan.t3-CurTime()) check(rag.group==COLLISION_GROUP_WEAPON,'a crate rests on her') goes(npc) goes(rag) end
  -- With reactions on, a real impact still counts. A tool picking up, carrying and setting down the body does not.
  convars.mmdhl_life_reactions:SetString('0') sent={} pass(1) shoot(d,30,chest) check(#messages(Life.NET)==0,'reactions off') convars.mmdhl_life_reactions:SetString('100') sent={} ply.ground=d pass(.4) check(told(Life,function(e) return e.ev=='press' end),'somebody steps on her') ply.ground=nil pass(2)
@@ -996,6 +1011,14 @@ function S.page()
  ui.check=function(name,label) local p=row('check')(label) p.var=name shown[name]=true return p end ui.number=function(label) local p=row('number')(label) function p:SetConVar(n) p.var=n shown[n]=true end return p end ui.action=function(label,f) local p=row('action')(label) p.DoClick=f return p end
  mmdhl.SettingsTab=function() return ui end mmdhl.SettingsForm=function() ui.form=true return ui end
  local me=you() local her=E.new('npc_citizen',{rig=rig,pos=Vector(60,0,0)}) me.pos=Vector(140,0,0) me.yaw=180 mmdhl.GetAsset=function() return ASSET end
+ -- Load the production controller properties. Other Active components have their own fixture.
+ local oldInclude=include
+ include=function() end mmdhl.active={}
+ function GetGlobal2Bool(_,fallback) return fallback end
+ function GetGlobal2String() return 'on' end
+ function her:GetCreationID() return 17 end
+ function her:GetNW2String(key,default) return self.nw[key] or default end
+ dofile(folder..'/active.lua') include=oldInclude
  dofile(folder..'/life.lua') local Life=mmdhl.life K=Life.model dofile(folder..'/life_ui.lua')
  her.nw={MMDHLLifeWho=K.PackWho(9,4,1),MMDHLLifeA=0,MMDHLLifeB=0} comes(her,'npc',{instance=7}) pass(.3) check(Life.Aimed()==her,'she stands before you')
  CreateConVar('mmdhl_active_ragdoll_push','60','','',0,100)
@@ -1014,10 +1037,45 @@ function S.page()
  -- Buttons to try, and back to how it was made.
  sent={} local tried=0 for _,p in ipairs(rows) do for _,b in ipairs(p.kids or {}) do if b.DoClick then b:DoClick() tried=tried+1 end end end check(tried==5 and #sent==5,'five buttons, five questions: '..tried)
  local push=GetConVar('mmdhl_active_ragdoll_push') check(shown.mmdhl_active_ragdoll_push,'a row for it') RunConsoleCommand('mmdhl_active_ragdoll_push','7') RunConsoleCommand('mmdhl_life_feeling','20') RunConsoleCommand('mmdhl_life_voice','5') for _,p in ipairs(rows) do if p.label=='life.restore' then p:DoClick() end end check(Life.Number('feeling')==100 and Life.Number('voice')==80 and Life.Number('')==1,'restored') check(push:GetString()=='60','and the one of the active ragdoll: '..push:GetString())
- -- The menu.
- local entry=properties.List.mmdhl_life check(entry:Filter(her,me) and not entry:Filter(me,me),'for her, not for whoever has no life') local options={}
- local menu={} menu.__index=menu function menu:AddOption(label,f) local o={label=label,f=f,SetIcon=function(s) return s end,SetChecked=function(s,on) s.on=on return s end,AddSubMenu=function() return setmetatable({},menu) end} options[#options+1]=o return o end function menu:AddSubMenu(label) local m=setmetatable({},menu) return m,{SetIcon=function() end} end function menu:AddSpacer() end function menu:SetMaxHeight() end
- entry:MenuOpen({AddSubMenu=function() return setmetatable({},menu) end},her) sent={} for _,o in ipairs(options) do o.f() end check(#sent==#options and #options>=3+3+#K.TEMPERS,'every entry asks: '..#options) local ticked=0 for _,o in ipairs(options) do if o.on then ticked=ticked+1 end end check(ticked==2,'her voice and her temper are ticked: '..ticked)
+ -- The actual Life serializer under the nested property, including the bound envelope.
+ function ScrW() return 1920 end
+ surface.SetFont=function() end surface.GetTextSize=function(s) return #s*7,14 end
+ function P:GetMinimumWidth() return 100 end
+ local options,groups={},{}
+ function P:AddOption(label,f)
+  local o=self:Add() o.ParentMenu=self o.f=f o.label=label
+  function o:SetChecked(value) self.on=value end
+  options[#options+1]=o
+  return o
+ end
+ function P:AddSubMenu(label)
+  local child,option=self:Add(),self:Add()
+  if label then groups[label]=child end
+  return child,option
+ end
+ local entry=properties.List.mmdhl_life
+ check(entry:Filter(her,me) and not entry:Filter(me,me),'the NPC, never the player')
+ local token=256+64+K.STATE.awake
+ her.nw[Life.CHOICE]=token
+ local root=setmetatable({ParentMenu=setmetatable({},P)},P)
+ entry:MenuOpen(root,her)
+ check(groups['life.menu.behaviour'] and groups['life.voice'] and groups['life.menu.temper'],'the NPC choices')
+ check(not groups['life.menu.physics'],'no independent ragdoll controls')
+ sent={}
+ local ticked,byVerb=0,{}
+ for _,o in ipairs(options) do
+  check(o.label~='life.menu.kill' and o.label~='life.menu.lifeless','NPC ceiling')
+  if o.on then ticked=ticked+1 end
+  if o.enabled~=false and o.label~='life.profile.map' then o.f() end
+ end
+ check(ticked==3,'awake, voice and temper are checked')
+ for _,message in ipairs(sent) do
+  local d=message.data
+  check(d[1][2]==Life.BOUND and d[2][2]==her and d[5][2]==token,'bound to the accepted NPC')
+  local what=Life.ASKS[d[4][2]] byVerb[what]=(byVerb[what] or 0)+1
+ end
+ check(byVerb.voice==3 and byVerb.temper==#K.TEMPERS,'voice and temperament')
+ for _,what in ipairs({'greet','startle','calm','sleep','faint','passive'}) do check(byVerb[what]==1,what) end
  -- Nobody in front: the player's own character, else nobody.
  goes(her) pass(.6) for _,p in ipairs(rows) do if p.Think then p:Think() end end check(voice.text=='' and voice.enabled==false,'nobody: nothing to choose')
 end
@@ -1124,8 +1182,52 @@ function S.second()
  -- A shot in the head ends it for somebody who is dying, a grenade too; every other hit takes its share.
  do local slow,quick=0,0 for n=1,8 do for how=0,2 do math.randomseed(n*77) local d,p=lying({version=1,seed=n*911,temper='brave'}) shoot(d,110,Vector(0,0,40)) pass(1.4) local t=0 if how==1 then shoot(d,60,HEAD) elseif how==2 then shoot(d,80,CHEST,DMG_BLAST) end while p.m.state~='dead' and t<60 do pass(.1) t=t+.1 end if how==0 then slow=slow+t else quick=math.max(quick,t) end goes(d) end end check(slow/8>3 and quick<.31,'finished within '..quick..' s, left alone '..slow/8)
   local d,p=lying({version=1,seed=911,temper='brave'}) shoot(d,110,Vector(0,0,40)) pass(1.4) local left=p.m.plan.t4-CurTime() shoot(d,24) local then_=p.m.plan.t4-CurTime() check(then_<.75*left and then_>.3*left,'a hit takes its share: '..left..' to '..then_) goes(d) end
- -- Posed by hand in two places or more she is a picture, in the water too. A statue, one frozen or posed: a shot is no debt that falls due when she is let go.
- for _,pins in ipairs({2,9}) do local d,p=lying() for i=0,pins-1 do d.bodies[(i*7)%18].moves=false end pass(1.5) WATER=90 pass(50) check(p.m.state=='awake' and next(Life.swimmers)==nil,'posed in the water by '..pins..': '..p.m.state) WATER=nil goes(d) end
+ -- A hand, two grips or a partial pin leave the actual airway exposed.
+ for _,pins in ipairs({1,2,9}) do
+  local d,p=lying()
+  for i=0,pins-1 do d.bodies[(i*7)%18].moves=false end
+  pass(1.5) WATER=90 pass(2)
+  check(p.facts.mouth and p.m.state=='under' and not Life.swimmers[p] and p.facts.blocked,'pinned airway '..pins)
+  check(d.bodies[0].lift==nil and not d.bodies[2].pushed,'no change to locked parts or swim effort')
+  pass(23)
+  check(p.m.state=='out' and p.m.water.gone,'exposure continues '..pins)
+  WATER=nil pass(8) check(p.m.state=='out','no automatic wake while pinned')
+  for i=0,17 do d.bodies[i].moves=true end
+  pass(16) check(p.m.state=='awake','supported after release')
+  goes(d)
+ end
+ -- A placed controller parks Source's bodies. Their motion flag is not a user pose.
+ do
+  local d,p=lying()
+  local active=mmdhl.active
+  changes(d,{driven=true})
+  for i=0,17 do d.bodies[i].moves=false end
+  mmdhl.active={Driven=function() return {[d]={id=13,host=false}} end}
+  pass(1.5) WATER=90 pass(25)
+  check(p.pins==0 and not p.still and p.facts.mouth and p.m.state=='out','parked rig still needs air')
+  check(not Life.swimmers[p] and not d.MMDHLLifeFloat,'placed controller owns motion')
+  mmdhl.active=active WATER=nil goes(d)
+ end
+ for _,how in ipairs({'bone','face','frozen','statue'}) do
+  local d,p=lying()
+  if how=='bone' then d.MMDHLManual={[7]={}}
+  elseif how=='face' then d.weights={[0]=.6}
+  elseif how=='frozen' then for i=0,11 do d.bodies[i].moves=false end
+  else d.flags={IsStatue=true} end
+  pass(1.5) WATER=90 pass(3)
+  check(p.still and not Life.swimmers[p] and not d.MMDHLLifeFloat and not p.b.on,'tool owns '..how)
+  if how=='bone' or how=='face' then
+   local w=p.m.water
+   check(w and p.m.state=='under' and w.air<1 and #p.m.queue==0,'quiet exposure '..how)
+   local before=w.air
+   d.MMDHLManual,d.weights=nil,nil p.toolsAt=0 pass(.5)
+   check(w.air<before and (before-w.air)*w.hold<.85,'single water clock '..how)
+  else
+   pass(50) check(p.m.state=='awake' and not p.m.water,'picture '..how)
+  end
+  WATER=nil goes(d)
+ end
+ -- A shot on a picture leaves no debt when the tool releases the body.
  for _,how in ipairs({'frozen','statue','face'}) do local d,p=lying() if how=='frozen' then for i=0,17 do d.bodies[i].moves=false end elseif how=='statue' then d.flags={IsStatue=true} else d.weights={[0]=.6} end pass(2.5) check(p.still,how) shoot(d,60) pass(.2) shoot(d,60) pass(20) for i=0,17 do d.bodies[i].moves=true end d.flags,d.weights=nil,nil pass(8) check(p.m.state=='awake',how..', let go: '..p.m.state) goes(d) end
  -- The switch for shots in the head is asked before what a ragdoll can take.
  do RunConsoleCommand('mmdhl_life_headshot','0') RunConsoleCommand('mmdhl_life_mortal','300') local d,p=lying() shoot(d,6,HEAD) check(p.m.state~='dying' and p.m.state~='dead','one small bullet with that switched off: '..p.m.state) goes(d) RunConsoleCommand('mmdhl_life_headshot','1') RunConsoleCommand('mmdhl_life_mortal','100') end
@@ -1274,7 +1376,8 @@ function S.faint()
   check(transition>1 and transition<=3.5 and transition<finish-.5,'a short lead before the recovery clock')
   while m.state=='out' and t<60 do
    t=t+.05
-   K.Step(m,t,{near=100,held=held,upper=.81,twitch=amount})
+   if held and t>finish+.1 then check(m.state=='out','held past the original deadline') end
+   K.Step(m,t,{near=100,held=held and t<finish+.12,upper=.81,twitch=amount})
    check(m.awake<=was+.0001 and was-m.awake<.08,'smooth, one-way fading at '..t)
    if t>transition*.65+.1 and t<transition*.8+.1 then check(m.awake>.04 and m.awake<.36,'a distinct in-between expression') end
    if m.look then check(m.look.interest<=interest+.001 and t<.1+transition*.7,'the look fades') interest=m.look.interest end
@@ -1297,7 +1400,8 @@ function S.faint()
    end)
    was=m.awake
   end
-  check(m.state=='awake' and not m.faint and blink==1 and faint==1 and wake==1 and t>=finish and t<finish+.06,'one faint and wake in the original time')
+  if held then finish=finish+.12 end
+  check(m.state=='awake' and not m.faint and blink==1 and faint==1 and wake==1 and t>=finish and t<finish+.06,'one faint and wake as soon as supported')
   if held or amount==0 then check(pulses==0,'twitches off') end
   return table.concat(track,','),pulses,transition
  end
@@ -2344,6 +2448,86 @@ function S.voice_chat_reentry()
  check(not moving() and tracks()==previous,'a call ended while muted stays ended')
  goes(ply) goes(npc) pass(.3)
  check(not moving() and not hooks.PlayerStartVoice and not hooks.PlayerEndVoice,'no hooks or timer when the last model leaves')
+end
+
+-- Observe physical joints through the server's real Life turns. Force no
+-- synthetic event and leave the active controller in charge of its pose.
+function S.posture_server()
+ SERVER,CLIENT=true,false
+ concommand={Add=function() end}
+ mmdhl.Entities=function() return {} end
+ dofile(folder..'/anatomy.lua')
+ local A=mmdhl.anatomy local r=RIG(A)
+ r.animation,r.morphs=rig.animation,rig.morphs
+ local Life=serverSide()
+ you()
+ local ent=ragdoll({rig=r,MMDHLActive=true})
+ convars.mmdhl_realistic_ragdoll_weights:SetString('0')
+ for i=0,17 do
+  local ph=ent.bodies[i]
+  ph.GetInertia=function() return Vector(.5,.5,.5) end
+  ph.GetMassCenter=function() return Vector() end
+  ph.Wake=function() error('the observation woke a physics body') end
+  ph.GetAngles=function() return ph.a end
+ end
+ local plan=A.Setup(r)
+ local function thigh(deg)
+  local l=plan.frame.L
+  local x,y,z,w=A.QAxis(l[1],l[2],l[3],-math.rad(deg))
+  for i=0,17 do
+   local q=plan.qn[i]
+   if i>=12 and i<=14 then q={A.QMul(x,y,z,w,unpack(q))} end
+   ent.bodies[i].a=Angle(A.QuatAngles(unpack(q)))
+  end
+ end
+ thigh(0) comes(ent,'ragdoll',{driven=true}) pass(1)
+ local p=Life.cast[ent] local m=p.m
+ check(m.posture and m.posture.discomfort==0,'active neutral '..Life.StrainReport(ent))
+ thigh(66) pass(4)
+ local function read() return K.Unpack(ent.nw[Life.A],ent.nw[Life.B]) end
+ local mild=read()
+ check(m.discomfort>.14 and mild.strain>.08 and m.strain==0 and m.pain==0,'posture independent of beam effort '..Life.StrainReport(ent))
+ thigh(90) pass(3)
+ local felt,kind=read()
+ check(felt.pain>.6 and m.pain>.6 and kind=='driven','active pain '..Life.StrainReport(ent))
+ check(m.vigour==1 and (m.harm or 0)==0 and not m.last.hit and ent:Health()==100 and
+       not told(Life,function(e) return e.ev=='hit' or e.v=='hurt4' end),'no damage, hit or repeated voice')
+ ent.MMDHLActive=nil
+ for i=0,17 do ent.bodies[i].moves=false end
+ A.Track(ent)
+ changes(ent,{driven=false}) pass(3)
+ local held,body,face,eyes=read()
+ check(p.still and body=='posed' and not face and eyes and held.pain>.6 and held.breath==0 and ent.nw[Life.LOOK]==0,
+  'a physical freeze reserves every body channel '..Life.StrainReport(ent))
+ ent.MMDHLManual={[1]={}} ent.weights={[1]=.6} pass(2)
+ check(ent.nw[Life.WHO]==0,'Face Poser wins')
+ ent.weights=nil pass(2)
+ check(ent.nw[Life.WHO]~=0,'free face resumes')
+ thigh(0) pass(14)
+ check(ent.nw[Life.WHO]==0 and not p.b.on and not Life.LooksAt(ent) and #m.queue==0,'relief in a pose leaves no deferred work')
+ goes(ent) pass(.2)
+ check(not Life.Person(ent) and not created['MMDHL.Life'],'removed')
+end
+
+function S.posture_client()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native dofile(STUB)(native) native.lifeClock=CurTime
+ mmdhl.lifeVoices={List=function() return {} end}
+ you() dofile(folder..'/life.lua')
+ local Life=mmdhl.life K=Life.model
+ local ent=ragdoll({rig=rig})
+ ent.nw[Life.WHO]=K.PackWho(9,1,0)
+ local m=K.New(9,1,0)
+ ent.nw[Life.A],ent.nw[Life.B]=K.Pack(m,{awake=1,pain=.7,strain=.4},'posed',false,true)
+ comes(ent,'ragdoll',{instance=8}) pass(.3)
+ local s=native.lifeStates[8]
+ check(s and s.kind=='posed' and s.parts==1+2+128 and s.moods.pain>.6,'face response without physical movement')
+ ent.nw.MMDHLFaceHeld=true pass(.3)
+ check(s.parts==0,'capture owns the entire face')
+ ent.nw.MMDHLFaceHeld=nil
+ ent.nw[Life.A],ent.nw[Life.B]=K.Pack(m,{awake=1},'posed',false,false)
+ pass(.3) check(s.parts==0,'ordinary pose unchanged')
+ goes(ent)
 end
 
 STUB=arg[3]

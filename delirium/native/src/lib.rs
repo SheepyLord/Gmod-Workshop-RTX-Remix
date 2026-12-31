@@ -176,7 +176,8 @@ fn f_renew(s: &Stack, e: &mut Option<Engine>) -> Reply {
 }
 
 /// World(id, fx, fy, fz, fhalf, x0, y0, cell, nx, ny, heights): a floor (fhalf over 0) and a patch of ground
-/// (nx over 0), in inches.
+/// (nx over 0), in inches. A final true after the heights also releases
+/// contacts with vanished terrain under the feet and returns their count.
 fn f_world(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let id = s.id(1)?;
     let half = s.float_or(5, 0.0)?;
@@ -191,6 +192,10 @@ fn f_world(s: &Stack, e: &mut Option<Engine>) -> Reply {
         None
     };
     let triangles = open(e)?.set_world(id, floor, ground)?;
+    if nx > 0 && s.given(12) && s.flag(12) {
+        let removed = open(e)?.release_terrain(id)?;
+        return Ok(vec![Value::Number(triangles as f64), Value::Number(removed as f64)]);
+    }
     Ok(vec![Value::Number(triangles as f64)])
 }
 
@@ -576,7 +581,10 @@ fn f_observe(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
-/// Sync(id, flat, weight, gate, turn gate, same place, same turn) -> the changes of momentum the game's physics made
+/// Sync(id, flat, weight, gate, turn gate, same place, same turn [, observed, angular, vx, vy, vz])
+/// Optional support velocity in inches/s. An explicit final zero brakes with the
+/// support. Omitting it releases the feet without removing the body's velocity.
+/// Returns the changes of momentum the game's physics made
 /// (N s), the body that got the most (0..17, or -1), how far the furthest body ended from where the engine has it
 /// (in). flat: the game's 18 bodies (216 numbers, as Feel's); weight: over 0 the engine takes them (a hosted actor),
 /// 0 only looks; the gates: the least change of velocity (in/s, 2 when left out) and of spin (deg/s, 20) that
@@ -587,8 +595,10 @@ fn f_sync(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let rad = std::f32::consts::PI / 180.0;
     let observed = if s.given(8) { u32::try_from(s.int(8)?).map_err(|_| "negative body observation mask")? } else { 0 };
     let angular = if s.given(9) { u32::try_from(s.int(9)?).map_err(|_| "negative angular observation mask")? } else { 0 };
+    let surface = if s.given(10) { Some(metres(s.vector(10)?)) } else { None };
     let (total, which, far) = open(e)?.sync_motors(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
                                               s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad, observed, angular)?;
+    if let Some(v) = surface { open(e)?.support_velocity(id, v)?; }
     Ok(vec![Value::Number(total as f64), Value::Number(which as f64), Value::Number((far / INCH) as f64)])
 }
 

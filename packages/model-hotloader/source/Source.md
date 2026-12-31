@@ -730,6 +730,16 @@ that never changes (nothing):
   [test_hotloader_damage.py](../../../tools/tests/test_hotloader_damage.py) looks for them in the sources, and in the game
   `RenderStats` shows them. Right after a return to RTX Remix `streams.instances` is the number of characters drawn.
 
+## Character expressions on 2026-12-31
+
+`character-expression.patch` follows `renderer-change-20261228.patch`.
+`mmdhl/native/life.cpp` and `life.hpp` choose a fitted expression from recent hits,
+carry the visible pose through an interruption and use the remaining mouth shapes
+on a sparse rig. [The Life interface](LIFE.md) describes the fallback and the
+estimate of space under the chin. `mmdhl/tests/life_tests.cpp` measures the
+moving vertices of generated mouths, changes style on a held face and advances
+its clock across missed frames.
+
 ## Build
 
 ```powershell

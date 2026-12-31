@@ -3,14 +3,14 @@
  "part": "model-hotloader",
  "origins": {
   "mmd_hotloader": {
-   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader",
+   "source": "<repo>\\out\\cp31\\hlbuilt\\model-hotloader\\mmd_hotloader",
    "git": {
-    "repository": "<repo>/out/worktrees/r10-hotloader",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
+    "commit": "44352d65d39d11cd0d9a612b620b8cc9bae5f695",
     "dirty": false
    },
-   "imported": "2026-11-02T10:48:38+00:00"
+   "imported": "2026-12-31T07:53:05+00:00"
   },
   "overrides": {
    "source": "<modding>\\ipg\\!GMHLVK\\Gmod-Model-Hotloader-with-Vulkan\\addon\\lua\\mmdhl",
@@ -23,9 +23,14 @@
    "imported": "2026-10-30T00:42:44+00:00"
   },
   "bin": {
-   "source": "<SteamLibrary>\\steamapps\\common\\GarrysMod_RTX_c\\garrysmod\\lua\\bin",
-   "git": null,
-   "imported": "2026-10-30T00:42:44+00:00"
+   "source": "<repo>\\out\\cp31\\hlbuilt\\model-hotloader\\bin",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "44352d65d39d11cd0d9a612b620b8cc9bae5f695",
+    "dirty": false
+   },
+   "imported": "2026-12-31T07:53:05+00:00"
   },
   "mmd_hotloader/lua/mmdhl/installation.lua": {
    "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\installation.lua",
@@ -38,24 +43,24 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "mmd_hotloader/resource/localization/fr/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\fr\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\fr\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/resource/localization/ja/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ja\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ja\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua": {
    "source": "<repo>\\out\\wtr\\import\\model-hotloader\\mmd_hotloader\\lua\\weapons\\gmod_tool\\stools\\mmdhl_prop.lua",
@@ -68,14 +73,14 @@
    "imported": "2026-12-14T00:01:50+00:00"
   },
   "mmd_hotloader/resource/localization/ru/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ru\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ru\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/native_render.lua": {
    "source": "<repo>\\out\\tmp\\import\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\native_render.lua",
@@ -118,44 +123,44 @@
    "imported": "2026-12-27T13:57:09+00:00"
   },
   "mmd_hotloader/resource/localization/en/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\en\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\en\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/resource/localization/ko/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ko\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ko\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/resource/localization/zh-cn/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-cn\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-cn\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/resource/localization/zh-tw/mmdhl.properties": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-tw\\mmdhl.properties",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-tw\\mmdhl.properties",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua": {
    "source": "<repo>\\out\\worktrees\\issue53\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\workshop.lua",
@@ -168,14 +173,14 @@
    "imported": "2026-12-25T23:09:14+00:00"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\autorun\\mmdhl.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\autorun\\mmdhl.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\actors.lua",
@@ -468,14 +473,14 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/Source.md": {
-   "source": "<repo>\\out\\tmp\\import\\model-hotloader\\source\\Source.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\Source.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa",
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
     "dirty": false
    },
-   "imported": "2026-12-29T10:55:36+00:00"
+   "imported": "2026-12-31T07:44:44+00:00"
   },
   "source/r19-changes.patch": {
    "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\source-docs\\r19-changes.patch",
@@ -1107,14 +1112,14 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\autorun\\mmdhl.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\autorun\\mmdhl.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/instances.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\instances.lua.md",
@@ -1137,44 +1142,44 @@
    "imported": "2026-12-23T13:15:06+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/physics_editor_ui.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\physics_editor_ui.lua",
@@ -1227,44 +1232,44 @@
    "imported": "2026-12-27T13:26:40+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active.lua": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active.lua.md": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_model.lua": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_model.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_model.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_model.lua.md": {
-   "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_model.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_model.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/a1",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fff047db1531f82e4a3a1bcdd41edcb59bea1b69",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T10:19:54+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ui.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ui.lua",
@@ -1307,24 +1312,24 @@
    "imported": "2026-12-25T06:54:24+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_world.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_world.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_world.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa4f034db63bd313a285098221e0f8d0a43d2857",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T03:37:50+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_world.lua.md": {
-   "source": "<repo>\\out\\tmp\\import\\mmd_hotloader\\lua\\mmdhl\\active_world.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_world.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "2bcedd044e14454faf7524da3e19c4c8b9e84ff9",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T06:59:39+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_weapon.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_weapon.lua",
@@ -1367,24 +1372,24 @@
    "imported": "2026-12-25T10:19:54+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua": {
-   "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drive.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drive.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9f96e18436b36511ca944d906c28fd2e8779d886",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T06:54:24+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua.md": {
-   "source": "<repo>\\out\\tmp\\import\\mmd_hotloader\\lua\\mmdhl\\active_drive.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drive.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "2bcedd044e14454faf7524da3e19c4c8b9e84ff9",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T06:59:39+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_eeer.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_eeer.lua",
@@ -1407,24 +1412,24 @@
    "imported": "2026-12-27T13:26:40+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_face.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_face.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_face.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_face.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_face.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_face.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "source/mmdhl/native/bridge.cpp": {
    "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\model-hotloader\\source\\mmdhl\\native\\bridge.cpp",
@@ -2427,54 +2432,54 @@
    "imported": "2026-12-29T10:55:36+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_sound.lua": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_sound.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_sound.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
-   },
-   "imported": "2026-12-28T13:29:59+00:00"
-  },
-  "mmd_hotloader/lua/mmdhl/life_sound.lua.md": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_sound.lua.md",
-   "git": {
-    "repository": "<repo>/out/worktrees/q63",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
-   },
-   "imported": "2026-12-28T13:29:59+00:00"
-  },
-  "mmd_hotloader/lua/mmdhl/life.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life.lua",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "3de336ab1385d3c2332988e591df36f2e5c3bf20",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-28T06:42:17+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_sound.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_sound.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_client.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_client.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_client.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "54a6745c2e7a7edd737698e85f19da2cff71a886",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:20:36+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_eeer.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_eeer.lua",
@@ -2487,44 +2492,44 @@
    "imported": "2026-12-27T13:57:09+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_model.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_model.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_model.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_server.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_server.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_server.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d6e5f67a0ecfc2e30f803027057d4e83b97ad1cc",
-    "dirty": true
+    "commit": "2d1e9dc92b0b63f46b4c0d873e8ccee87fbad9f2",
+    "dirty": false
    },
-   "imported": "2026-12-28T03:00:23+00:00"
+   "imported": "2026-12-31T09:14:47+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_ui.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_ui.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_ui.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:57:09+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_voice.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_voice.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_voice.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/physics_settings.lua": {
    "source": "<repo>\\out\\tmp\\import\\mmd_hotloader\\lua\\mmdhl\\physics_settings.lua",
@@ -2537,34 +2542,34 @@
    "imported": "2026-12-25T02:48:36+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "3de336ab1385d3c2332988e591df36f2e5c3bf20",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-28T06:42:29+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_client.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_client.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_client.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "54a6745c2e7a7edd737698e85f19da2cff71a886",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:20:36+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_eeer.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_eeer.lua.md",
@@ -2577,64 +2582,64 @@
    "imported": "2026-12-27T13:57:09+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_model.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_model.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_model.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_server.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_server.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_server.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d6e5f67a0ecfc2e30f803027057d4e83b97ad1cc",
-    "dirty": true
+    "commit": "2d1e9dc92b0b63f46b4c0d873e8ccee87fbad9f2",
+    "dirty": false
    },
-   "imported": "2026-12-28T03:00:23+00:00"
+   "imported": "2026-12-31T09:14:47+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_ui.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_ui.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_ui.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:57:09+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_voice.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_voice.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_voice.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_acts.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_acts.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_acts.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_acts.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_acts.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_acts.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_moves.lua": {
    "source": "<repo>\\out\\worktrees\\a1\\out\\alive5\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_moves.lua",
@@ -2657,54 +2662,54 @@
    "imported": "2026-12-25T10:19:54+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_muscles.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_muscles.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_muscles.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_muscles.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "source/LIFE.md": {
-   "source": "<repo>\\packages\\model-hotloader\\source\\LIFE.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\LIFE.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T07:44:44+00:00"
   },
   "source/mmdhl/native/life.cpp": {
-   "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\native\\life.cpp",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\mmdhl\\native\\life.cpp",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T07:44:44+00:00"
   },
   "source/mmdhl/native/life.hpp": {
-   "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\native\\life.hpp",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\mmdhl\\native\\life.hpp",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T07:44:44+00:00"
   },
   "source/mmdhl/native/life_anatomy.cpp": {
    "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\native\\life_anatomy.cpp",
@@ -2777,14 +2782,14 @@
    "imported": "2026-12-25T06:38:49+00:00"
   },
   "source/mmdhl/tests/life_tests.cpp": {
-   "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\tests\\life_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\mmdhl\\tests\\life_tests.cpp",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
+    "dirty": false
    },
-   "imported": "2026-12-28T00:58:00+00:00"
+   "imported": "2026-12-31T07:44:44+00:00"
   },
   "source/mmdhl/tests/wet_tests.cpp": {
    "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\tests\\wet_tests.cpp",
@@ -2817,104 +2822,104 @@
    "imported": "2026-12-25T06:40:22+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_burden.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_burden.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_burden.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8341146968a4d31ab53ea15ce667458dada61d6a",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
     "dirty": false
    },
-   "imported": "2026-12-25T02:36:54+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_burden.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_burden.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_burden.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8341146968a4d31ab53ea15ce667458dada61d6a",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
     "dirty": false
    },
-   "imported": "2026-12-25T02:36:54+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_burden.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_burden.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_burden.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa4f034db63bd313a285098221e0f8d0a43d2857",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
     "dirty": false
    },
-   "imported": "2026-12-25T03:37:50+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_burden.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_burden.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_burden.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8341146968a4d31ab53ea15ce667458dada61d6a",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
     "dirty": false
    },
-   "imported": "2026-12-25T02:36:54+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_drown.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drown.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drown.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa4f034db63bd313a285098221e0f8d0a43d2857",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T03:37:50+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_drown.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drown.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drown.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa4f034db63bd313a285098221e0f8d0a43d2857",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T03:37:50+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ground.lua": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ground.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ground.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ground.lua.md": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ground.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ground.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T14:37:19+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua.md": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T14:37:19+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_will.lua": {
    "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_will.lua",
@@ -2977,64 +2982,64 @@
    "imported": "2026-12-29T10:55:36+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_glide.lua": {
-   "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_glide.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_glide.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "e7c74e8afc18ab6efd24ccbfa23590d54fbb94ea",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T02:06:10+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_glide.lua.md": {
-   "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_glide.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_glide.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "e7c74e8afc18ab6efd24ccbfa23590d54fbb94ea",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T02:06:10+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_last.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_last.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_last.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "54a6745c2e7a7edd737698e85f19da2cff71a886",
-    "dirty": true
-   },
-   "imported": "2026-12-28T02:20:36+00:00"
-  },
-  "mmd_hotloader/lua/mmdhl/life_last.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_last.lua.md",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "54a6745c2e7a7edd737698e85f19da2cff71a886",
-    "dirty": true
-   },
-   "imported": "2026-12-28T02:20:36+00:00"
-  },
-  "mmd_hotloader/lua/mmdhl/life_drown.lua": {
-   "source": "<repo>\\out\\tmp\\import\\mmd_hotloader\\lua\\mmdhl\\life_drown.lua",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "2bcedd044e14454faf7524da3e19c4c8b9e84ff9",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T06:59:39+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_last.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_last.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_drown.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_drown.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_drown.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_drown.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_drown.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "72fc533608ee8f6268d6ef490ee96fde1a9ca3eb",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-25T04:40:59+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "source/mmdhl/native/hands/hand_model.cpp": {
    "source": "<repo>\\packages\\model-hotloader\\source\\mmdhl\\native\\hands\\hand_model.cpp",
@@ -3077,24 +3082,24 @@
    "imported": "2026-12-27T13:26:40+00:00"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T14:37:19+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
-   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/q63",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
-    "dirty": true
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
    },
-   "imported": "2026-12-28T14:37:19+00:00"
+   "imported": "2026-12-31T08:40:13+00:00"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua",
@@ -3137,24 +3142,24 @@
    "imported": "2026-12-25T12:55:11+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_trace.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_trace.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_trace.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-27T13:26:40+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_trace.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_trace.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_trace.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-31T08:29:23+00:00"
   },
   "mmd_hotloader/lua/mmdhl/performance.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\performance.lua",
@@ -3275,24 +3280,154 @@
     "dirty": false
    },
    "imported": "2026-12-29T10:55:36+00:00"
+  },
+  "source/character-expression.patch": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\character-expression.patch",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8c837a4dc3ec7489c1d4fe97180a2abbf5ccc09a",
+    "dirty": false
+   },
+   "imported": "2026-12-31T07:44:44+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/active_support.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_support.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/active_support.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_support.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_landing.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_landing.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:40:13+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_landing.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_landing.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:40:13+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_pairs.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_pairs.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_pairs.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_pairs.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_rest.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_rest.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:40:13+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_rest.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_rest.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7ae728241d868e7267912fb085fb35dc40cda518",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:40:13+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_strain.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_strain.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_strain.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_strain.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_water.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_water.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/life_water.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_water.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:23+00:00"
   }
  },
  "files": {
   "bin/gmcl_mmdhl_win64.dll": {
    "size": 3241472,
-   "sha256": "919f974e58ed439317f627081cd0176e61ed4f8889eb615d536288bd1ac29a24",
-   "mtime_ns": 1798513342224473200,
+   "sha256": "8009440ff870779300f592badd67a473cb70fb59e5360df2a469869177eba89a",
+   "mtime_ns": 1798703372304255400,
    "stored": "xz",
-   "stored_size": 1031848,
-   "stored_sha256": "a29bb273f7e0227325e59519a713be4761dbc551d0f7c4ca90b0507acc6cf798"
+   "stored_size": 1031728,
+   "stored_sha256": "06844f5c6b8b52fd13bcf6b6429391fc151c32fb3144030f4b31088211b5cbb9"
   },
   "bin/gmsv_mmdhl_win64.dll": {
    "size": 1952768,
-   "sha256": "537c290ebd78f67fc2d7ff90ab8f38632a3c68e6651a64bf310204dcf9a93653",
-   "mtime_ns": 1798513371456585800,
+   "sha256": "7d2c30b095d1063e7de8bdbe511021921a0d3d524c0d690f25f995bd850bacab",
+   "mtime_ns": 1798703388400608000,
    "stored": "xz",
-   "stored_size": 629792,
-   "stored_sha256": "6f02690ab6595d51e7f2ae7461ff43dcb344825a1959307f0b3be5894db48faa"
+   "stored_size": 629880,
+   "stored_sha256": "5aa6350e15cf4addc6ecfe8c4e6df0b28564300f8bced12c1a0a0ea4d557f632"
   },
   "bin/lib_coacd.dll": {
    "size": 6169600,
@@ -3304,25 +3439,25 @@
   },
   "bin/mmdhl-native-release.json": {
    "size": 1079,
-   "sha256": "1078368ea092214d92b86f968fdadcd52518aa2a6406aa98c6a1a9f07e04b05b",
-   "mtime_ns": 1798513452287419700,
+   "sha256": "997769a513643b5e325c893151a337d8ea5e38452144a1d52b9550c8e583b39f",
+   "mtime_ns": 1798703441164208400,
    "stored": "plain"
   },
   "bin/mmdhl_runtime_win64.dll": {
-   "size": 12319744,
-   "sha256": "bea66697a665bc68bbd0e5bebe4e8f278754486c717bc7d979954dc73333350e",
-   "mtime_ns": 1798513304202164700,
+   "size": 12320768,
+   "sha256": "baf8c2ca3c4db0e6be12640bfee18cba64138f668bff88b63a5f5f79e474483a",
+   "mtime_ns": 1798703348203511400,
    "stored": "xz",
-   "stored_size": 3867984,
-   "stored_sha256": "c11ecad2ccf14f1b6a663037a26352ad25e266dd844a270cb6c118b190259b50"
+   "stored_size": 3868908,
+   "stored_sha256": "9676dbfaef20b761901cb5d4d99901af31226eb9b841ed4755d7502d2033b681"
   },
   "bin/mmdhl_worker.exe": {
-   "size": 4257792,
-   "sha256": "8d7923ea8be60c329e13c7caee1ddd5ec7a8c39e44f7cf6df5918e1a0822e55b",
-   "mtime_ns": 1798513450925985300,
+   "size": 4258304,
+   "sha256": "cfd2332d3b7f8846ce4d33a680a029f5fd78cedffe9a0664bd21604ef670a5ae",
+   "mtime_ns": 1798703440478627300,
    "stored": "xz",
-   "stored_size": 1305468,
-   "stored_sha256": "5ba63a7277797dcbf0e7977aee6b5f002b5e5bea80f9c1353caa0b2dd2974fd6"
+   "stored_size": 1305744,
+   "stored_sha256": "5b39035f01baf22ba9ec48aa68601a46625227e345e124e01098c8a33ac12f07"
   },
   "mmd_hotloader/addon.json": {
    "size": 94,
@@ -3511,15 +3646,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua": {
-   "size": 14513,
-   "sha256": "3623c0385509da998de60ad3c4919e273ab553fabe1a84b92d911cf290a18512",
-   "mtime_ns": 1798373703011382700,
+   "size": 14557,
+   "sha256": "c24ab8fa455adc7376529a5082ead0c71f566376d9b1cf78573d19c40c306449",
+   "mtime_ns": 1798704100902789200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua.md": {
-   "size": 807,
-   "sha256": "4a40533dd018aff7354f04c137c7d15aed7cdf19ebaa520f043eee30ddd377fb",
-   "mtime_ns": 1798373703013383400,
+   "size": 963,
+   "sha256": "db020c1eaa5bb102f0484f20fde31cde0f9ab2d7e79c78d495dcdb52f95a1fd2",
+   "mtime_ns": 1798704100903293900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/entities/mmdhl_attach_link.lua": {
@@ -3571,27 +3706,27 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active.lua": {
-   "size": 25441,
-   "sha256": "023fd42906a741dc31a6c456022d31094cfb440ae71336b2ef5efa9d241a933e",
-   "mtime_ns": 1798463097369341900,
+   "size": 30270,
+   "sha256": "4225bfff9a11b08a5cfac43a4daca86a3631ce88d5db7e8e3ada37dd30407bd1",
+   "mtime_ns": 1798705892399017600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active.lua.md": {
-   "size": 44843,
-   "sha256": "14f9e2dfb6458976624b8a8297fc24d9029760207dec2ae6abc30c7e1ba41b2c",
-   "mtime_ns": 1798463097375341800,
+   "size": 46124,
+   "sha256": "b3374150fb08c3971da4d0244357a35faa8b65ca06d5d11b83b4092c6616adf0",
+   "mtime_ns": 1798705892400017600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_acts.lua": {
-   "size": 30698,
-   "sha256": "a6ee5eddba6c8a809c6423f08a9a21e2238807ac0fdd49dca2cd3ec8702b36a9",
-   "mtime_ns": 1798373703013383400,
+   "size": 33694,
+   "sha256": "e092eba11414d6ddeea429e5694654f2cc193560642de228630192b39ed22c63",
+   "mtime_ns": 1798704630337293900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_acts.lua.md": {
-   "size": 5273,
-   "sha256": "e1fc029ed72104979d92f6c737f5406e59104db88735ae13f1538d22892783d5",
-   "mtime_ns": 1798373703013383400,
+   "size": 5818,
+   "sha256": "aa7fbf9b79c56baf439619a14fea3b1cf8eb0d9b00eeab9d1ec6b01c18245396",
+   "mtime_ns": 1798704630337293900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_body.lua": {
@@ -3607,39 +3742,39 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_burden.lua": {
-   "size": 20117,
-   "sha256": "833ee69bdaffaa1791f4b0798d8e9461fbac82b13c953f1397edba18fbb0a80e",
-   "mtime_ns": 1798168134217241700,
+   "size": 8570,
+   "sha256": "359947091e7ca9f40e30df42933d6f24755fcac1ef530d8ae1b17f53d0aa9069",
+   "mtime_ns": 1798705891797227700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_burden.lua.md": {
-   "size": 3287,
-   "sha256": "cdc0dac823396ae059807d341c16b721ceb9f7ea2903bb0f3b5871d0e00789e1",
-   "mtime_ns": 1798164084080043900,
+   "size": 2004,
+   "sha256": "427c712334d420de7079b2059a64cfd1a59c27f01a75503bb69e3b0ab1f2cda1",
+   "mtime_ns": 1798705891798229000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua": {
-   "size": 79755,
-   "sha256": "4eb32beb4449f175cc8730a0ea0601dcdca555b2bc6f1658711690d5b00fd81d",
-   "mtime_ns": 1798181663831821900,
+   "size": 82048,
+   "sha256": "254c53b144acc8ee9fdcf708d711bf796856e285fdd2d1907e18a1fe1adcf193",
+   "mtime_ns": 1798705017926685400,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua.md": {
-   "size": 11583,
-   "sha256": "41de5eefc22796b9f1d0aed6b6e7a231e876353ab1bc2b945de1b8df59534f1a",
-   "mtime_ns": 1798181979622290000,
+   "size": 12764,
+   "sha256": "bcd1fe0216a7023d5e587332d239ed966809778028ed38a201a9977bcade39a4",
+   "mtime_ns": 1798704630338297900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drown.lua": {
-   "size": 6528,
-   "sha256": "d1b99fcefdc1655b032f4754bf905a958d6c91b11039d910b5d53a0af4a00d88",
-   "mtime_ns": 1798168134218747400,
+   "size": 8109,
+   "sha256": "02340b96fcb5566fb622ee1293e72c6efd0d9a1874799f648607ce83f17d585b",
+   "mtime_ns": 1798704457293926900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drown.lua.md": {
-   "size": 1878,
-   "sha256": "642d8e29776363716c1544fdad301ec7dd4359da7530a949d6cb9207715a310b",
-   "mtime_ns": 1798168134219755000,
+   "size": 1381,
+   "sha256": "b33b93dafb310450edc0cf9e019a840ee669b26a82c0af4c7435eaf41ebda3a2",
+   "mtime_ns": 1798704457294931300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_eeer.lua": {
@@ -3655,39 +3790,39 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_face.lua": {
-   "size": 46141,
-   "sha256": "981983b386332f7f57292c4c9a7a836dc8f4c0adbf9b8ef8f74c42f2081542ad",
-   "mtime_ns": 1798373703016385600,
+   "size": 48478,
+   "sha256": "e9b7ad2bd8b4859df55bc07d36c8e45a308b26609998ef90ee15f4457d08eaa3",
+   "mtime_ns": 1798704515842737700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_face.lua.md": {
-   "size": 5737,
-   "sha256": "072081ab5649e6adf7fd923c3a38142f77df786200994717d04070ba3f9b23c0",
-   "mtime_ns": 1798373703017384200,
+   "size": 6213,
+   "sha256": "09bdacb1e71b9c6380565fc20e3c484d4153a00c39f21a8597795d60c39b877e",
+   "mtime_ns": 1798704515842737700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_glide.lua": {
-   "size": 3473,
-   "sha256": "b749bfd2592121aa4cfed4673b575242c5e21a1b3102ce644a3f07ed66dc0e4a",
-   "mtime_ns": 1798174432682624500,
+   "size": 4602,
+   "sha256": "f152ca175dc747bcf0f929ce418f222a72c76869f9ff8e127c212a40b27e1c18",
+   "mtime_ns": 1798704630338297900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_glide.lua.md": {
-   "size": 1509,
-   "sha256": "d0618cfebd80857a1a83520ad4d54828e72a5da89096d4d091916f1f200f7446",
-   "mtime_ns": 1798174432683153800,
+   "size": 1757,
+   "sha256": "74f1359d16b09b470bd5c3d28e6cabfb1d44d31ba438547983d66cd1584697d7",
+   "mtime_ns": 1798704630338297900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ground.lua": {
-   "size": 26839,
-   "sha256": "5feb9b045fc0dd79fb4fdb72ef2b8c31bb956703a0ada51a9c9073c1b2e132e7",
-   "mtime_ns": 1798463501370726700,
+   "size": 32481,
+   "sha256": "f74e1d622fce3c14eda7e8e6068a966ceb5407e50585ffbd4e30a1df362f58c8",
+   "mtime_ns": 1798705017927188800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ground.lua.md": {
-   "size": 3904,
-   "sha256": "620abfa0be8f43c651620577783326481fb66b9e37f7a47b57574c70742d6d63",
-   "mtime_ns": 1798463739808916600,
+   "size": 4703,
+   "sha256": "8ddc8fc0042a59996056d990c6395b100e35a28688fa5017021e86dbd463ccd3",
+   "mtime_ns": 1798705017927188800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_hands.lua": {
@@ -3703,15 +3838,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_model.lua": {
-   "size": 88850,
-   "sha256": "8e6cdcafc82023523026e49b5118ea7431a7eabc5150b2c2e0c97678ea966618",
-   "mtime_ns": 1798192197041493200,
+   "size": 88760,
+   "sha256": "208744bf4a6d7f3077fda1bd946d31fb0fdeafbd7ff3023c40a508cfd7082063",
+   "mtime_ns": 1798704069569837000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_model.lua.md": {
-   "size": 15932,
-   "sha256": "1c1cdef540efee25a03e50670316dd9bee456a0b1b69ad9cd4790f41f96c4224",
-   "mtime_ns": 1798192624793389400,
+   "size": 16176,
+   "sha256": "53644e612585f33cc1e4061cefaaa1a8124e738f3f2c039f67be2d044212d466",
+   "mtime_ns": 1798704069569837000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_moves.lua": {
@@ -3727,15 +3862,27 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua": {
-   "size": 62480,
-   "sha256": "d6e3351f062ddb95c71a2ac40b6be2089912a4749e89aacf93202dfc274a0ac0",
-   "mtime_ns": 1798373703018384800,
+   "size": 64543,
+   "sha256": "efb4c898c919536e17f7c5e0c02022d520391bf7dc99c5d2fa26238bc68fb6dc",
+   "mtime_ns": 1798704515844256000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua.md": {
-   "size": 5665,
-   "sha256": "733a5092dfab048db43eda32a33b91ad1df39bb84007ad7ea5ef6e05d39c1dd8",
-   "mtime_ns": 1798373703018384800,
+   "size": 6527,
+   "sha256": "c1ba23e61cbf327deecd80f29711575b1eadbb867df2f8dacbd8fea29030f2be",
+   "mtime_ns": 1798704515844256000,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/active_support.lua": {
+   "size": 13597,
+   "sha256": "87ba33e46cd5d7087c81c094510ffbded095b082d5773f2686fd3f80648da993",
+   "mtime_ns": 1798705017927691700,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/active_support.lua.md": {
+   "size": 2356,
+   "sha256": "69edb71efeaf7a6020dfbd86f818c461c5d2381c409e590804b32792b1211279",
+   "mtime_ns": 1798705017927691700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ui.lua": {
@@ -3751,15 +3898,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua": {
-   "size": 6285,
-   "sha256": "dfccb1afdc92d3043f25c21f271121152dc99ee923ead6bc206c9e5fe6f2a885",
-   "mtime_ns": 1798468497333160600,
+   "size": 7572,
+   "sha256": "4f172ce84d809b46b84eb344ec62d7bc13772aa808a37e34f8e8c2ffc9594fc8",
+   "mtime_ns": 1798704630340654500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua.md": {
-   "size": 2565,
-   "sha256": "7af6350287901b5883a9ce2752e0d70123d71cf054fd44af24d6fffbb3215203",
-   "mtime_ns": 1798468497342164300,
+   "size": 2824,
+   "sha256": "93cf7d8a2cb99aa04ee9194170f54d301781ce2cb409d7b4035d158c0cde1d23",
+   "mtime_ns": 1798704630340654500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_weapon.lua": {
@@ -3787,15 +3934,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_world.lua": {
-   "size": 29999,
-   "sha256": "f35371cb7f693078ef056c15b62547019eae0206ca31941214fbdb947322fdb9",
-   "mtime_ns": 1798168134225708000,
+   "size": 30854,
+   "sha256": "b65ff28e25cab1af570e19989d5df1b3b379aec073122e88ebf2266b58bb1f7c",
+   "mtime_ns": 1798704457294931300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_world.lua.md": {
-   "size": 7960,
-   "sha256": "57704762caeed7f1297cf19e804edd05294e958127367a402413164af5102857",
-   "mtime_ns": 1798181979633812600,
+   "size": 7006,
+   "sha256": "e72a3522b1145e71dfcf7e4a6168a2030e26e663d70bb119536afba422d3f121",
+   "mtime_ns": 1798704457295934800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
@@ -3811,27 +3958,27 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
-   "size": 58369,
-   "sha256": "46735a7da0b994832b867df52a54910439ee58a6b815bb05234f46642cd44fec",
-   "mtime_ns": 1798192083720159600,
+   "size": 62428,
+   "sha256": "fc623b9a1d1f939e47c8c192240f7d05fcfb3921a1bcc0bd3d98a61df5e88d7a",
+   "mtime_ns": 1798703952797989000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "size": 17489,
-   "sha256": "ff28a7f70ae1abd078b7b06f37abab6531df8bbcb17a1164c95c9112d77a8189",
-   "mtime_ns": 1798192448296573000,
+   "size": 18351,
+   "sha256": "58e1da282eb22a30b917653018bd6fab4b42aec133793772826de3362e580919",
+   "mtime_ns": 1798703952797989000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
-   "size": 76223,
-   "sha256": "92bec112967340aec459ddd18f6d05d9b73915589f7618625bbca88e62603bc5",
-   "mtime_ns": 1798192768948988200,
+   "size": 80200,
+   "sha256": "d1188064dac35ab253ff7ed7fec2370fc3b9609ce335bd50881f0c52fdc80ca4",
+   "mtime_ns": 1798703952799493900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
-   "size": 13004,
-   "sha256": "2058bee30b8eca348ba31aedbfdc1a8532eb1d55f86ccf41219199b14e95245c",
-   "mtime_ns": 1798192768949986800,
+   "size": 13686,
+   "sha256": "fac6b5fd5df45ad599d97318ada3382729ac30cb16b0af45a2ac705160c46fc0",
+   "mtime_ns": 1798703952799493900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_ui.lua": {
@@ -4039,63 +4186,63 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life.lua": {
-   "size": 32087,
-   "sha256": "42cfc6087c98f04d046bb3a734cd1243a80e8bef3300d1c0272505670c7c1c4c",
-   "mtime_ns": 1798439950502670200,
+   "size": 34427,
+   "sha256": "7da9856eb1dc7300bcce64ef78d9920a6b080ca75637998c20fe4e6022bebcd0",
+   "mtime_ns": 1798705416669895800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life.lua.md": {
-   "size": 13532,
-   "sha256": "d7d663688bb032de5b9181a988e8d3112d13b492e0866232b3876494f7723806",
-   "mtime_ns": 1798439950503670300,
+   "size": 14921,
+   "sha256": "91b5adc7c78195ff2afa96b568c81ad6ba02afe9f21e34bb4f1787f56596250e",
+   "mtime_ns": 1798705531268619400,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua": {
-   "size": 25982,
-   "sha256": "5060b307812bd2cf1771aba9f26863a7b15360ac7f823c048b7121bcf8e83ea8",
-   "mtime_ns": 1798373703034385700,
+   "size": 37526,
+   "sha256": "2716b71542218c00f8fe5e96bd2439a546628d70cdbb501cade35a5b85b430c0",
+   "mtime_ns": 1798706330068354600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua.md": {
-   "size": 4739,
-   "sha256": "0e7b7a6720dc3bd59d34bcb39ef021cfb47f322d87bf713af7984c1477d08627",
-   "mtime_ns": 1798373703030385600,
+   "size": 7013,
+   "sha256": "00b9f394759777039c6955220d937ef3dc01e1eac0aef0a0557dcbc10eb71fe1",
+   "mtime_ns": 1798706330068354600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_burden.lua": {
-   "size": 7167,
-   "sha256": "a52d6365d842c114eb811c2dcbda0d0f23de65a7454a6274aa208ffa1be1e492",
-   "mtime_ns": 1798164084089554700,
+   "size": 15376,
+   "sha256": "f4e365e5e4d09ce3b7a29d29e79693d1f1d1619104f460494b7665c8caa98ef3",
+   "mtime_ns": 1798705891798229000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_burden.lua.md": {
-   "size": 1601,
-   "sha256": "c2eb7ded9c2ddb8b920bca6d334570f3ba7611877fadb202713822fbd1087baa",
-   "mtime_ns": 1798164820841765000,
+   "size": 3087,
+   "sha256": "50957e1a288fb938ca361081c1c900cdfc24741da1b96fd6bf055e9c1bdc9166",
+   "mtime_ns": 1798705891798229000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_client.lua": {
-   "size": 66351,
-   "sha256": "e3ecc0210adb6a993c675c2999eed26e990aca4c85882593f57268ba854b5fd3",
-   "mtime_ns": 1798424393360294400,
+   "size": 70408,
+   "sha256": "aa7117bfa9da8880f4923dafa37c98a37b1ff6c3cf603f37b8da51cd532a2d2d",
+   "mtime_ns": 1798705657560343400,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_client.lua.md": {
-   "size": 11044,
-   "sha256": "237e4d7f76181b77d603495008d8c0f57c13f841a6ba92f72550eabbec94a069",
-   "mtime_ns": 1798424425606955400,
+   "size": 12747,
+   "sha256": "8fa35eb406cce22fcf657f20998ef1bdc9ccd14af0f73f31b587ab8de305e126",
+   "mtime_ns": 1798705531269624900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_drown.lua": {
-   "size": 9603,
-   "sha256": "174f12bcd23648c6b7f8dee9f797b83b495f4658060cf409b79a58deb0d4ff45",
-   "mtime_ns": 1798181979663888900,
+   "size": 17854,
+   "sha256": "5c95ada1b64c46597bf8f2b87764d1eb179800be1762fc1b2f03e307a5ccf933",
+   "mtime_ns": 1798705334132762700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_drown.lua.md": {
-   "size": 2795,
-   "sha256": "8022d0c1197d394dbc70c97ebee1f0605dfb2197b75bf90fe5d68af123d91f5f",
-   "mtime_ns": 1798173659506454200,
+   "size": 3503,
+   "sha256": "0acd57108726baf7fdd229c0162effac34abb79de261ddd62a2e8aefad8cc5be",
+   "mtime_ns": 1798705334133764500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_eeer.lua": {
@@ -4110,88 +4257,148 @@
    "mtime_ns": 1798379225237199900,
    "stored": "plain"
   },
+  "mmd_hotloader/lua/mmdhl/life_landing.lua": {
+   "size": 19221,
+   "sha256": "13782c761f5c621a57415a34c2f3ac8a7294ee3d32fb2ebbe5fe944b1de0217b",
+   "mtime_ns": 1798706330630031100,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_landing.lua.md": {
+   "size": 3811,
+   "sha256": "f70f50bfe30b7e82d90ee8b8cf723a88e6436cb9361ae1fdd46b4920bf29b440",
+   "mtime_ns": 1798706330630031100,
+   "stored": "plain"
+  },
   "mmd_hotloader/lua/mmdhl/life_last.lua": {
-   "size": 66239,
-   "sha256": "abf89b9eafe8e0680900fbf57f68be202c0a0ce47c07c1a01137a63726541f55",
-   "mtime_ns": 1798424393366294800,
+   "size": 71930,
+   "sha256": "34b6a24bfca0bb4f3887bd32917d8a5d890170fb69b5b01489352d423f0ea674",
+   "mtime_ns": 1798704515845260700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_last.lua.md": {
-   "size": 8762,
-   "sha256": "67894b7f0f817437519e9b486fba2b4a6af5189afea55017a0efacb2477b6d63",
-   "mtime_ns": 1798424425619956900,
+   "size": 9954,
+   "sha256": "1089b7539e0a0f267d6c42618ff53fdcdd6f00d9c2ad747660f9f5ab7db6ff34",
+   "mtime_ns": 1798704515846000000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_model.lua": {
-   "size": 69192,
-   "sha256": "e1d87707d0035b3a48a3dc06be6e24025421a8f8cb10b81a5dd9c97983096263",
-   "mtime_ns": 1798423562078499400,
+   "size": 71898,
+   "sha256": "ab46dcc9342d01ab2eee1667a30fd999f82f2500058fb1a6f5da771d95a8999c",
+   "mtime_ns": 1798704897358729300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_model.lua.md": {
-   "size": 8489,
-   "sha256": "40c4fd4a7d559a3dc04f716ec3b5e7bed58d91caf8d00aad3e502cd7f567017b",
-   "mtime_ns": 1798423967141220400,
+   "size": 9874,
+   "sha256": "c4a9dbc1442cbcfdad2113a035ad06753f53f20cfca7fc6ccf2cc1004ed5b869",
+   "mtime_ns": 1798704897358729300,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_pairs.lua": {
+   "size": 10485,
+   "sha256": "901f198b51d42e19afac881f24612cefbf30975c9d1114a24da7b21255a51487",
+   "mtime_ns": 1798704212246830800,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_pairs.lua.md": {
+   "size": 1824,
+   "sha256": "65ef6457555acff0ec9fad38826fe041077b171f66a46f3c4279fa4a3a5f20b7",
+   "mtime_ns": 1798704212246830800,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_rest.lua": {
+   "size": 11525,
+   "sha256": "d79e065aba39d8a49ee7084fe99d520fb6cec98393b5a3e1000d6b90a748fff4",
+   "mtime_ns": 1798706331342841200,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_rest.lua.md": {
+   "size": 2334,
+   "sha256": "478c331fe8c3c2e9d2708e58d1935c93e86d0292b91e1f321ddb1b257926b7a4",
+   "mtime_ns": 1798706331343849100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_server.lua": {
-   "size": 160919,
-   "sha256": "352b1ba1dc7377ce2562a4a78f99cd6a19f21ad488a52de36a86e3433c28fd04",
-   "mtime_ns": 1798426707693833000,
+   "size": 175754,
+   "sha256": "d2bb069d686bfe827aef2a0587aca34fdcc50c361aebd083634bb3c890179359",
+   "mtime_ns": 1798708422946234900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_server.lua.md": {
-   "size": 19678,
-   "sha256": "002de9fc5a56d765ec91c5dc6e8216d0cc017ba38b1b8e560e7d8ea6ace3829d",
-   "mtime_ns": 1798426806369983800,
+   "size": 23836,
+   "sha256": "f236ac66a60c407184dd15e82dc26d9f2c0d970619f5b15284fb1da56ce2fc8f",
+   "mtime_ns": 1798708422946234900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_sound.lua": {
-   "size": 64897,
-   "sha256": "729ac313881c698ad7aeb4d88d7672a54ea446cc1d63810879663a44144a5536",
-   "mtime_ns": 1798463097376342200,
+   "size": 79712,
+   "sha256": "016edc4caa1c95560ec6b39d1bbebbe20adcf22a98677293d3668b1eadb21fe8",
+   "mtime_ns": 1798705220579650900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_sound.lua.md": {
-   "size": 12346,
-   "sha256": "b0669be49712bb2f0188cbf0254a72a0e79d46ca412f184f4896c6ee37f1c3de",
-   "mtime_ns": 1798463097382342200,
+   "size": 14224,
+   "sha256": "bc0d51bcb4d44cf5a86e1fc657569bf4882faac10044d522c41f467f95702eb3",
+   "mtime_ns": 1798705220579650900,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_strain.lua": {
+   "size": 10297,
+   "sha256": "832252fd511bacd4153252c1d6410bf37d742e9c4e7fcb01401daf56bde38f0b",
+   "mtime_ns": 1798703952800499600,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_strain.lua.md": {
+   "size": 2557,
+   "sha256": "60af6306011f0f4360584dd156dd943bc2acc93e191c365673d2fa183d85256f",
+   "mtime_ns": 1798703952800499600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_trace.lua": {
-   "size": 6964,
-   "sha256": "e5de1e2f5995d01ffe82c399623a776916c5f327fb7c5149c6cf59714eb3e9cb",
-   "mtime_ns": 1798374756598598200,
+   "size": 7147,
+   "sha256": "867532b1ac2e31d0d3f52e0b0cd2278dbd99409c170270d2761b4191e7546381",
+   "mtime_ns": 1798704205429466000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_trace.lua.md": {
-   "size": 1894,
-   "sha256": "9345e6bc5828c82874e09c3b9157defa3a05f8aeea964cb24aebb7303c85bec9",
-   "mtime_ns": 1798423967147223500,
+   "size": 2128,
+   "sha256": "88215b6ec0cf7d3bdebd19e05ea3c15e94f0af9c8fcbb95fcfe2f64cba88f622",
+   "mtime_ns": 1798704205430468600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_ui.lua": {
-   "size": 23582,
-   "sha256": "e7d05f43f766a102ecdae594f00bd35560b53cdd9c3d37636fee51406edb0f98",
-   "mtime_ns": 1798379269954255500,
+   "size": 34031,
+   "sha256": "82821db2b6b069f90a2484e11e34b45a97c9b4b6f067ac25a8f9ac9db15ce173",
+   "mtime_ns": 1798705892400017600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_ui.lua.md": {
-   "size": 3649,
-   "sha256": "77588f7c77e4fc7089ad6117a3054582d67acee41f75a3279220f254baef6739",
-   "mtime_ns": 1798379269976800500,
+   "size": 5515,
+   "sha256": "1bc12ae11186429b2c1f937d60579f18364f0329996c85055c9c7a26fbe92625",
+   "mtime_ns": 1798705892400017600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_voice.lua": {
-   "size": 31538,
-   "sha256": "a9030b607bd8c022aa7c36becbfe0d511e3b8cda459f77f738db37ba30915e35",
-   "mtime_ns": 1798423877612348600,
+   "size": 37096,
+   "sha256": "b13c679ba6b4f32576d9f02731b3d98311ccc2eaac3fef332ed81130ec419e83",
+   "mtime_ns": 1798705220580656700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_voice.lua.md": {
-   "size": 6813,
-   "sha256": "f56c056d023941708e6f89c205fb3a5628c970ef214a3117e21ded589dcb022c",
-   "mtime_ns": 1798423967146219700,
+   "size": 8445,
+   "sha256": "c1f27d1f844064dbd5f098fb5850518aaddfd7652d408f22acb760c24ea92625",
+   "mtime_ns": 1798705220581160500,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_water.lua": {
+   "size": 20490,
+   "sha256": "509d977369155e1a2c2d136dbc77b72a6734e4188c9327775aeb257f58c6b896",
+   "mtime_ns": 1798705334133764500,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/life_water.lua.md": {
+   "size": 2982,
+   "sha256": "2a9fec1eee953564db3861735a908728f46c9c451989178afea51710b654c7fd",
+   "mtime_ns": 1798705334133764500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/materials.lua": {
@@ -4226,8 +4433,8 @@
   },
   "mmd_hotloader/lua/mmdhl/native_policy.lua": {
    "size": 26578,
-   "sha256": "c0eab2efaf8e04f25588a7addea53f04b3ce855a8ae4d7b4ec133ce268effd85",
-   "mtime_ns": 1798513452286414200,
+   "sha256": "33e209070bc8c5230704dfa764304d6d758abe9a5b63adf4ad5cbf8e96b79dee",
+   "mtime_ns": 1798703441163204400,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/native_policy.lua.md": {
@@ -4519,15 +4726,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua": {
-   "size": 195823,
-   "sha256": "09869f942f03ad22d53c70b87d1e07e3c7e7199839fa9c82f52230043b6082f9",
-   "mtime_ns": 1798468404729874000,
+   "size": 207572,
+   "sha256": "80e003ea1482dba9649c7511e84b5a0652cbc0a401f40cd654fa64ede7fdaa7c",
+   "mtime_ns": 1798705938780967800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
-   "size": 1628,
-   "sha256": "6f3a10006bf84bc9407be8dde10f0769b091d760a504389224b66de7789380a9",
-   "mtime_ns": 1798468404740291900,
+   "size": 4547,
+   "sha256": "c4895f2e272a4df8cf9ac833f2e3a00ebdc1aa38566e040c8173f9ef4efa4bd7",
+   "mtime_ns": 1798705938780967800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/terms.lua": {
@@ -4641,45 +4848,45 @@
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/en/mmdhl.properties": {
-   "size": 412216,
-   "sha256": "e7dc60fee0cdf8ae3d21a99f2ff6adb6929757d0a0f2348c6c77c3fc007278d6",
-   "mtime_ns": 1798418524466681200,
+   "size": 415163,
+   "sha256": "d5a345a2d9cdd9eb76e87e01f934b486a7ac625a0349280e58cadd414151131e",
+   "mtime_ns": 1798705892401017400,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/fr/mmdhl.properties": {
-   "size": 369784,
-   "sha256": "dc7542237c81fb6a868d387ecc8d376e7a8e84ebd67495c8dccde76f1767062e",
-   "mtime_ns": 1798418524468186900,
+   "size": 373157,
+   "sha256": "9318021410cc1a43d37385c9aa93231ae25a45bcd710589e4d4d44f9899f3958",
+   "mtime_ns": 1798705892403531300,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ja/mmdhl.properties": {
-   "size": 402229,
-   "sha256": "1a1a76a807d0dbf643f0d168dcb51ec209c87b8afe87db9daa9cf93322b73d3c",
-   "mtime_ns": 1798418524469191200,
+   "size": 406040,
+   "sha256": "a9b35e4ce736c8ec9bcdcb94f3d3455432080eab8624adc569b3012c095efb58",
+   "mtime_ns": 1798705892404529500,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ko/mmdhl.properties": {
-   "size": 374122,
-   "sha256": "2d0fd534dd766a6198fe0660b9a70f2402c947233758aeaa951a61c8d630d41a",
-   "mtime_ns": 1798418524469695800,
+   "size": 377641,
+   "sha256": "4f4e9c1fd425ed2a35cc36045e841beed2f7102c5407a341773d4a494263d1cc",
+   "mtime_ns": 1798705892406531800,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ru/mmdhl.properties": {
-   "size": 456405,
-   "sha256": "2d1bba80c52aec614880c8dda169dd50bbb3281990d0821791a6368f844e1d91",
-   "mtime_ns": 1798418524470700000,
+   "size": 460818,
+   "sha256": "6703a31b2a6cbcc9951f87e460ced8bc0c7fd02724ec87932848ded2639e3d68",
+   "mtime_ns": 1798705892408531500,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/zh-cn/mmdhl.properties": {
-   "size": 337628,
-   "sha256": "513bd7bb58ce36604627ee35c3706d599b0d5213881d7e0fe85b2e7f07e5d336",
-   "mtime_ns": 1798418524473698500,
+   "size": 340599,
+   "sha256": "ce5b7097c5f9d52efc2720239451099b7ca48c2bb03d7924898ce8ea786433f3",
+   "mtime_ns": 1798705892410531700,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/zh-tw/mmdhl.properties": {
-   "size": 337323,
-   "sha256": "0fc3a7c06ea64386bb0538c20d7847fff354b35bba87d0834f6f85b3ad1653ef",
-   "mtime_ns": 1798418524474702300,
+   "size": 340321,
+   "sha256": "3f5803f6061fb923799ab8a6c99f2112fb21b02e72807b7b7c16042244c844b6",
+   "mtime_ns": 1798705892411532900,
    "stored": "plain"
   },
   "mmd_hotloader/shaders/fxc/mmdhl_ps20b.vcs": {
@@ -4994,6 +5201,12 @@
    "mtime_ns": 1796076428126264500,
    "stored": "plain"
   },
+  "source/character-expression.patch": {
+   "size": 23827,
+   "sha256": "d9d3d3c9eb253a30e535c27b79edee15650e977fc057fed5d62e27b3682be904",
+   "mtime_ns": 1798703083373686800,
+   "stored": "plain"
+  },
   "source/first-appearance.patch": {
    "size": 15168,
    "sha256": "c74e3cebc310ae8ff6bd7c5dfdaff3b4025d7c16346acb3c7c5ae47baa869f46",
@@ -5019,9 +5232,9 @@
    "stored": "plain"
   },
   "source/LIFE.md": {
-   "size": 20673,
-   "sha256": "757f6a31eac6d489c2cc67924409f98b6b57ac5b4d0a6e64b395fd704e21928e",
-   "mtime_ns": 1798419389547088000,
+   "size": 21778,
+   "sha256": "e863561e76c9abb6dfe4615b9d29da4da2b1ceb10d6c00b749f2875e7347ea18",
+   "mtime_ns": 1798703083372680200,
    "stored": "plain"
   },
   "source/loading-thread.patch": {
@@ -5677,15 +5890,15 @@
    "stored": "plain"
   },
   "source/mmdhl/native/life.cpp": {
-   "size": 200072,
-   "sha256": "cdf079bda3d2ccc1f48ac0e20576041e170462c572c41e5bfc65f9d0f67fb5f2",
-   "mtime_ns": 1798417478681335500,
+   "size": 205101,
+   "sha256": "c0540005dcc5dc3460bdebfda724c14ffdf64a51efe771da2de29c2dc2133642",
+   "mtime_ns": 1798703083374686500,
    "stored": "plain"
   },
   "source/mmdhl/native/life.hpp": {
-   "size": 39110,
-   "sha256": "1173e6dd8e0b321c4fcba1742aac9b6b255608e84703806aa418a7124161f67e",
-   "mtime_ns": 1798418524435609400,
+   "size": 39278,
+   "sha256": "205aebab73adb20cc9fb50049f64798f4064613395624947057ddd21e12660a0",
+   "mtime_ns": 1798703083374686500,
    "stored": "plain"
   },
   "source/mmdhl/native/life_anatomy.cpp": {
@@ -7253,9 +7466,9 @@
    "stored": "plain"
   },
   "source/mmdhl/tests/life_tests.cpp": {
-   "size": 131616,
-   "sha256": "b62b22874eedd2f38899c4d81afa52a41eea3b40fe219e8016211051897fca28",
-   "mtime_ns": 1798419321552804000,
+   "size": 136498,
+   "sha256": "8c8ece7fc74d1cb0bf416e735b97fdf47932a2afd6f958a51f73c96b506181a5",
+   "mtime_ns": 1798703083375191300,
    "stored": "plain"
   },
   "source/mmdhl/tests/light_overlap_tests.cpp": {
@@ -7559,9 +7772,9 @@
    "stored": "plain"
   },
   "source/Source.md": {
-   "size": 66410,
-   "sha256": "d63bed30e40f6fd949b6e861eeecf8f51194b2c78d6901b0f37960800d8c8bf5",
-   "mtime_ns": 1798520697170679300,
+   "size": 66953,
+   "sha256": "1331899c61687e9b64b492e404ed404af0c8119932690d20c71a1f9271cf21ed",
+   "mtime_ns": 1798703083372680200,
    "stored": "plain"
   },
   "source/staged-changes.patch": {

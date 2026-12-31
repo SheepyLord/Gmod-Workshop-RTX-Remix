@@ -159,6 +159,7 @@ A.LOWER=.55
 -- Begins one, or lets one that is on go on: seconds from now. how: a number the gesture knows (the strength of a guard,
 -- which arm).
 function A.Gesture(st,what,seconds,how)
+ if M.AtRest and M.AtRest(st) then return false end
  if what=='sore' and not A.Allows(st.ent,'guard_wound') then return false end
  local now=CurTime()
  local g=st.gesture
@@ -167,12 +168,62 @@ function A.Gesture(st,what,seconds,how)
  st.gesture={what=what,at=now,till=now+seconds,how=how,seed=rand(0,1)}
  return true
 end
+-- Project the shoulder onto a fresh wall hit. Each palm keeps its own point
+-- in the receiver's frame until reach, the path or the receiver is lost.
+local function brace(st,g,k,o,joints,now)
+ if not g.targets or (g.hand and g.hand~=k) or g.retry and now<(g.retry[k] or 0) then return end
+ local limb=V.LIMBS[k]
+ local s=o.p[limb.a]
+ local from=Vector(s[1],s[2],s[3])
+ local length=joints[limb.a].len+joints[limb.b].len
+ local target,e=g.targets[k],g.receiver
+ if e and not IsValid(e) then g.till=now g.targets={} return end
+ local edge,n
+ if target then
+  edge=e and e:LocalToWorld(target.at) or target.at
+  n=e and (e:LocalToWorld(target.out)-edge):GetNormalized() or target.out
+ else
+  n=g.normal
+  edge=from-n*(from-g.centre):Dot(n)
+  edge.z=edge.z-min(3,length*.12)
+ end
+ local aim=edge+n*1.4
+ local delta=aim-from
+ if delta:LengthSqr()>(length*1.03)^2 or (from-edge):Dot(n)<.25 then g.targets[k]=nil return end
+ if not target or now>=target.check then
+  local tr=util.TraceLine({start=from,endpos=edge-n*2,mask=MASK_SOLID,filter={st.ent,st.npc},output={}})
+  local receiver=IsValid(tr.Entity) and not tr.Entity:IsWorld() and tr.Entity or nil
+  if not tr.Hit or tr.StartSolid or not tr.HitNormal or receiver~=e or tr.HitNormal:Dot(n)<.8 or tr.HitPos:DistToSqr(edge)>2.5^2 then
+   g.targets[k]=nil return
+  end
+  local through=util.TraceHull({start=from,endpos=aim,mins=Vector(-.65,-.65,-.65),maxs=Vector(.65,.65,.65),
+   mask=MASK_SOLID,filter={st.ent,st.npc},output={}})
+  if through.StartSolid or through.Hit then g.targets[k]=nil return end
+  if not target then
+   edge,n=tr.HitPos,tr.HitNormal
+   target={at=e and e:WorldToLocal(edge) or edge,out=e and e:WorldToLocal(edge+n) or n}
+   g.targets[k]=target
+   aim=edge+n*1.4
+  end
+  target.check=now+.05
+ end
+ target.error=st.bodies[limb.e]:GetPos():Distance(aim)
+ target.point=aim
+ if not target.best or target.error<target.best-.3 then target.best,target.progress=target.error,now end
+ if target.error>max(4,length*.27) and now-target.progress>.35 then
+  g.targets[k]=nil g.retry=g.retry or {} g.retry[k]=now+.4
+  return
+ end
+ return aim
+end
 -- cmd: what the engine would have each body do in this step; head: the spin its head is to have, or nil. The motors for a
 -- second Lead, or nil. st.reading: what is read of its body for that; st.over: a gesture has its arms, or lets them go.
 function A.Arms(st,cmd,now,dt,head)
  local g=st.gesture
- if not g and not st.over and not head then return end
- if g and (now>=g.till or g.what=='sore' and not A.Allows(st.ent,'guard_wound')) then st.gesture=nil g=nil end
+ local paired=M.Burden and M.Burden.Paired and M.Burden.Paired(st)
+ if not g and not st.over and not head and not paired then return end
+ if g and (now>=g.till or g.targets and K.setting('walls',1)==0 or
+    g.what=='sore' and not A.Allows(st.ent,'guard_wound')) then st.gesture=nil g=nil end
  -- (A jolt's motors of this step stay in the list; without one it is still the last step's.)
  if not st.jolt then for k=#motors,1,-1 do motors[k]=nil end end
  local o=st.reading
@@ -198,7 +249,12 @@ function A.Arms(st,cmd,now,dt,head)
   local able=1-.75*(st.hurt and st.hurt[limb.name] or 0)
   local n=V.Wander(now,o.seed*5+k)
   local doing
-  local what=not (armed and k==2) and gesture or nil
+  local free=M.Support.Free(st,k)
+  local what=free and gesture or nil
+  if not free then
+   if g and g.targets then g.targets[k]=nil end
+   l.x,l.k,l.swivel,l.ended=nil,0,nil,nil
+  end
   if what=='guard' then
    -- Both before the face, one a little over the other.
    limbTo(o,joints,k,ARM.guard,.02*n,0,k==one and .10 or -.04,(g.how or 1)*able,15,dt) doing=true
@@ -207,13 +263,10 @@ function A.Arms(st,cmd,now,dt,head)
    local shake=.012*sin(now*56+k*2)*max(0,sin(now*1.1+g.seed*6))
    limbTo(o,joints,k,ARM.hug,shake,0,((k==1)==(g.seed<.5) and .07 or -.05)+shake,.62*able,4,dt) doing=true
   elseif what=='wall' or what=='lean' then
-   -- Flat on it, a hand's breadth under the shoulder's height, as wide as the shoulders; to lean, the nearer hand.
-   local lx,ly=way(o,joints,2,0,1,0)
-   local s=(-g.ny*lx+g.nx*ly)>=0 and limb.side or -limb.side
-   if what=='wall' or k==g.hand then
-    local wide=what=='wall' and 6.5 or 2
+   local aim=brace(st,g,k,o,joints,now)
+   if aim then
     local kx,ky,kz=way(o,joints,2,-.1,.8*limb.side,-1)
-    U.Aim(o,k,g.px-g.ny*s*wide+g.nx*1.4,g.py+g.nx*s*wide+g.ny*1.4,g.pz+(k==1 and 1.5 or -1.5),kx,ky,kz,(what=='wall' and .9 or .6)*able,what=='wall' and 15 or 4,dt) doing=true
+    U.Aim(o,k,aim.x,aim.y,aim.z,kx,ky,kz,(what=='wall' and .9 or .6)*able,what=='wall' and 15 or 4,dt) doing=true
    end
   elseif what=='crown' then
    -- Both arms over the head at once; then one hand is left there and rubs it.
@@ -248,6 +301,9 @@ function A.Arms(st,cmd,now,dt,head)
     end
    end
   end
+  if free and not doing and paired and M.Burden.Brace(st,now,o,joints,k,dt) then
+   doing=true st.over=st.over or 'pair'
+  end
   if doing then l.ended=nil
   elseif l.x then
    -- Let go, a hand comes down before her and is then the engine's again (dropped at once, one that had been over her head
@@ -277,24 +333,29 @@ local function wallAt(st,p,x,y,far)
  local tr=util.TraceLine(wallTrace) tr=tr or wallOut
  if not tr.Hit or tr.StartSolid or not tr.HitNormal or abs(tr.HitNormal.z)>.4 then return end
  local e=tr.Entity
- if IsValid(e) and (e:IsPlayer() or e:IsNPC() or e:IsRagdoll()) then return end
- return tr.HitPos,tr.HitNormal
+ if IsValid(e) and (e:IsPlayer() or e:IsNPC() or e:IsRagdoll() or e:IsWeapon() or e.MMDHLActivePart) then return end
+ return tr.HitPos,tr.HitNormal,IsValid(e) and not e:IsWorld() and e or nil
 end
-local function onWall(st,what,seconds,at,n,hand)
+local function onWall(st,what,seconds,at,n,hand,receiver)
+ if receiver and not IsValid(receiver) or K.setting('walls',1)==0 then return end
  if not A.Gesture(st,what,seconds) then return end
  local g=st.gesture
- g.px,g.py,g.pz,g.nx,g.ny,g.hand=at.x,at.y,at.z,n.x,n.y,hand
+ if not g.targets or g.receiver~=receiver or g.normal:Dot(n)<.85 then g.targets={} end
+ g.centre,g.normal,g.receiver,g.hand=at,n,receiver,hand
 end
 function A.Walls(st,now)
- if now<(st.wallNext or 0) then return end
+ if now<(st.wallNext or 0) or K.setting('walls',1)==0 then return end
  st.wallNext=now+A.WALL_EVERY
  local chest=st.bodies[2] if not IsValid(chest) then return end
  local v=chest:GetVelocity()
+ local support=st.support
+ if support and support.grounded then v=v-support.v end
  local flat=sqrt(v.x*v.x+v.y*v.y)
- if flat<A.WALL_SPEED or abs(v.z)>260 then return end
+ local threshold=support and support.margin and support.margin<0 and 18 or A.WALL_SPEED
+ if flat<threshold or abs(v.z)>260 then return end
  local joints=V.Joints(st.bind,st.rig)
- local at,n=wallAt(st,chest:GetPos(),v.x/flat,v.y/flat,joints[5].len+joints[6].len+5+flat*.17)
- if at and v.x*n.x+v.y*n.y<-A.WALL_SPEED*.6 then onWall(st,'wall',.4,at,n) end
+ local at,n,e=wallAt(st,chest:GetPos(),v.x/flat,v.y/flat,joints[5].len+joints[6].len+5+flat*.17)
+ if at and v.x*n.x+v.y*n.y<-threshold*.6 then onWall(st,'wall',.4,at,n,nil,e) end
 end
 
 -- A stagger ends ---------------------------------------------------------------------------------------------------------
@@ -310,6 +371,13 @@ function A.Stagger(st,now)
  if not st.onFeet then if g then st.stagger=nil end return end
  local x,y=st.hips.x,st.hips.y
  local mx,my,speed=st.groundX or 0,st.groundY or 0,st.speed or 0
+ local s=st.support
+ if s and s.grounded then mx,my=s.v.x,s.v.y end
+ if s and M.Support.Blocked(st,s,now) then
+  st.stagger=nil
+  K.N.CatchFall(st.id)
+  return true
+ end
  if mx*mx+my*my>1 then
   local v=st.bodies[0]:GetVelocity() local dt=engine.TickInterval()
   speed=sqrt((v.x-mx)^2+(v.y-my)^2) if g then g.x,g.y=g.x+mx*dt,g.y+my*dt end
@@ -385,14 +453,15 @@ function A.Coda(st,now)
    local L=joints.chest.L
    local x,y=qrot(qx,qy,qz,qw,L[1],L[2],L[3])
    for _,side in ipairs({1,-1}) do
-    local at,n=wallAt(st,b:GetPos(),x*side,y*side,joints[5].len+joints[6].len+2)
-    if at and (st.hurt and st.hurt[side==1 and 'ul' or 'ur'] or 0)<.5 then c.lean={at,n,side==1 and 1 or 2} break end
+    local hand=side==1 and 1 or 2
+    local at,n,e=wallAt(st,b:GetPos(),x*side,y*side,joints[5].len+joints[6].len+2)
+    if at and M.Support.Free(st,hand) and (st.hurt and st.hurt[side==1 and 'ul' or 'ur'] or 0)<.5 then c.lean={at,n,hand,e} break end
    end
   end
   st.coda=c
  end
  local w=st.woundSpot and st.woundSpot[4]
- if c.lean then onWall(st,'lean',.4,c.lean[1],c.lean[2],c.lean[3])
+ if c.lean then onWall(st,'lean',.4,c.lean[1],c.lean[2],c.lean[3],c.lean[4])
  elseif now<c.out+1.5 and w and (st.hitAmount or 0)>4 then A.Gesture(st,'sore',.4) end
  c.wound=now>=c.look and now<c.seen or nil
  if now>=c.out and not c.sighed then

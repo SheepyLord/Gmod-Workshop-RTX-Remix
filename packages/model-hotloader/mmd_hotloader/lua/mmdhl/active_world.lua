@@ -55,8 +55,10 @@ end
 -- arrest it before a Source collision ever fires. Check the direction it actually hit.
 function W.ImpactSurface(st,pose,v)
  if -v.z>M.FALL_SPEED then
-  local gap=M.SupportGap(st.bind,st.rig,pose,W.GroundUnder)
-  if gap and gap<=6 then return -v.z,true end
+  local gap,_,_,index,x,y,z=M.SupportGap(st.bind,st.rig,pose,W.GroundUnder)
+  if gap and gap>=-8 and gap<=6 and W.GroundUnder(x,y,z,8) and result.HitNormal then
+   return result.HitPos,result.HitNormal,result.Entity,result.SurfaceProps,index
+  end
  end
  local speed=v:Length()
  if speed<=M.FALL_SPEED then return end
@@ -67,16 +69,15 @@ function W.ImpactSurface(st,pose,v)
   from:SetUnpacked(pose[k+1],pose[k+2],pose[k+3])
   to:SetUnpacked(from.x+dir.x*12,from.y+dir.y*12,from.z+dir.z*12)
   util.TraceHull(hull)
-  if result.Hit and not result.StartSolid and result.HitNormal then
-   local into=-v:Dot(result.HitNormal)
-   if into>M.FALL_SPEED then return into,result.HitNormal.z>.6 end
+  if result.Hit and not result.StartSolid and result.HitNormal and -dir:Dot(result.HitNormal)>.1 then
+   return result.HitPos,result.HitNormal,result.Entity,result.SurfaceProps,i
   end
  end
 end
 
 -- The engine's ground for a body, `lift` over the heights sampled (st.heights keeps those as they are).
 local raised={}
-function W.Raise(st,lift)
+function W.Raise(st,lift,refresh)
  local patch,heights=st.patch,st.heights
  if not (patch and heights) then return false,'no ground' end
  local send=heights
@@ -84,8 +85,11 @@ function W.Raise(st,lift)
   send=raised
   for k=1,patch.cells*patch.cells do raised[k]=heights[k]+lift end
  end
- local ok,why=K.N.World(st.id,0,0,0,0,patch.x0,patch.y0,patch.cell,patch.cells,patch.cells,send)
+ local ok,why=K.N.World(st.id,0,0,0,0,patch.x0,patch.y0,patch.cell,patch.cells,patch.cells,send,refresh==true and st.releaseTerrain==true or nil)
  if not ok then return false,why end
+ -- A lift change can reuse the previous heights. Only a replacement
+ -- ground sample can retire stale foot contacts after loss of support.
+ if refresh then st.releaseTerrain=nil end
  st.raised=lift
  return true
 end
@@ -121,7 +125,7 @@ local function give(st,job,heights,unknown,now)
  M.FillGround(heights,unknown,job.cells,job.top+M.PATCH_WALL,K.setting('walls',1)~=0 and M.FILL_PASSES or 0)
  local patch=st.patch or {} st.patch=patch
  patch.x0,patch.y0,patch.cell,patch.cells,patch.top,patch.at,patch.broke=job.x0,job.y0,job.cell,job.cells,job.top,now,nil
- return W.Raise(st,st.raised or 0)
+ return W.Raise(st,st.raised or 0,true)
 end
 local whole,unknown={},{}
 function W.Sample(st,x,y,z,now)
@@ -336,29 +340,13 @@ function W.DeepWater(point,h)
  if ground and top-ground<W.WATER_DEEP*h then return nil end
  return top
 end
--- Round four (ADR 0310): a driven body swims. In the rounds before a character that fell into water floated while
--- the engine had it and, once it was the game's own ragdoll, sank and lay on the bottom for good (the user's report
--- of 2026-12-02). Now, in deep water, a driven body stays the engine's:
---  * it floats: the engine's buoyancy, told from here (a hosted actor is not looked after by the engine's own water
---    watch), with its chest lighter than the rest, so its head is the part that is up;
---  * it treads water: its legs pedal and its arms circle;
---  * it swims to the nearest place where it can stand (W.Shore: ground no deeper under the surface than
---    W.STAND_DEPTH of its standing hips' height, with nothing in the way at the surface), by a gentle push that way
---    each tick, to W.SWIM_SPEED inches a second; with no such place in reach it treads water where it is;
---  * in the shallows it finds its feet again (the engine's balance), and from there it is as any character that
---    stands.
--- It neither lies down nor is handed back while it swims (M.Decide, st.swim).
-W.BUOYANCY,W.CHEST,W.DAMPING=.7,2,2.5
--- (Under the weight, not over it: the game's own water lifts the game's bodies too, by a share of their weight that
--- is the model's, and with the two together a body rode with its hips 16 units out of the water and fell back, over
--- and over (the game run r4g). What keeps a swimmer up is the push in W.Swim.)
--- A swimmer stays a swimmer until the water is no deeper than W.WADE of its standing hips' height: with the one
--- depth for both ways, as it first was, a body at the edge of the shallows was told to swim and to stand in turns,
--- eight times in ten seconds (the same run).
+-- Hosted bodies use Source's actual immersed shapes for passive lift and
+-- drag. The native module's water plane remains for placed bodies only.
+-- A small hysteresis stops swimming/standing switching at every wave.
 W.WADE=.45
 W.WADE_ON=4
 W.STAND_DEPTH,W.SWIM_EVERY,W.SWIM_REACH,W.SWIM_STEP,W.SWIM_DIRS=.55,1,1400,70,16
-W.SWIM_SPEED,W.SWIM_GAIN=42,.07
+W.SWIM_SPEED,W.SWIM_GAIN=42,4.8
 -- A body that is under: its hips more than W.RISE_UNDER below the surface. It is pushed up toward W.RISE_SPEED as it
 -- is pushed toward the shore (the engine's float alone brings a body up at 25 units a second).
 W.RISE_UNDER,W.RISE_SPEED=18,70
@@ -366,7 +354,7 @@ W.RISE_UNDER,W.RISE_SPEED=18,70
 -- HEAD_GAIN: the share of what is wanting of that speed that she gets, a second. Not with her hips nearer to the surface than
 -- HEAD_HIPS: with her head down she would be pushed out of the water feet first.
 W.HEAD_HIPS=2
-W.HEAD_OUT,W.HEAD_UP,W.HEAD_GAIN,W.HEAD_OVER=5.5,8,13,1.2
+W.HEAD_OUT,W.HEAD_UP,W.HEAD_GAIN=5.5,8,13
 -- How upright she is in it (the sine of her trunk's angle to the water): as one that treads water, not flat on her front with her
 -- mouth in every wave. TREADS: how hard she is brought there, metres a second a second, and how much of its turning is taken from it.
 W.TREAD,W.TREADS,W.TREAD_EASE=.95,35,7
@@ -383,11 +371,11 @@ function W.Shore(st,surface)
    local a=(dir+ring*.5)/W.SWIM_DIRS*math.pi*2
    local x,y=hips.x+math.cos(a)*r,hips.y+math.sin(a)*r
    local ground=W.GroundUnder(x,y,surface+8)
-   if ground and surface-ground<=deep then
+   if ground and ground<=surface+6 and surface-ground<=deep and (not result.HitNormal or result.HitNormal.z>.56) then
     -- Nothing in the way at the surface (a pool's wall, a pier's post).
     from:SetUnpacked(hips.x,hips.y,surface+6) to:SetUnpacked(x,y,math.max(surface,ground)+6)
     util.TraceHull(hull)
-    if not result.StartSolid and (not result.Hit or result.Fraction>.9) then return Vector(x,y,ground) end
+    if not result.StartSolid and (not result.Hit or result.HitNormal and result.HitNormal.z>.56 and result.Fraction>.9) then return Vector(x,y,ground) end
    end
   end
  end
@@ -395,71 +383,71 @@ function W.Shore(st,surface)
 end
 local function swimStart(st,surface,now)
  local N,id=K.N,st.id
- local k=INCH/(st.bind.scale or 1)
  N.StopTask(id) N.Send(id,'stopAllBehaviours')
- local c=st.hips
- local ok,why=N.Send(id,string.format('buoyancy start=true buoyancy=%.2f chestBuoyancy=%.2f damping=%.1f surfacePoint=%.3f,%.3f,%.3f righting=false',
-  W.BUOYANCY,W.CHEST,W.DAMPING,c.x*k,c.y*k,surface*k))
- if ok==false then K.say(st,'buoyancy: %s',tostring(why)) return end
- N.Send(id,'pedalLegs start=true legStiffness=8 radius=0.2 angularSpeed=7')
- N.Send(id,'armsWindmill start=true')
  st.swim={surface=surface,since=now,look=0}
- st.water=surface
- -- What it holds falls from its hand (unless weapons are always kept).
+ st.water=surface st.braceUntil=nil
  M.Guns.Event(st,'down')
  K.say(st,'in deep water: it swims')
 end
 local function swimEnd(st,now,why)
  local N,id=K.N,st.id
  local to=st.swim and st.swim.to
- N.Send(id,'buoyancy start=false') N.Send(id,'stopAllBehaviours')
+ N.Send(id,'stopAllBehaviours')
  st.swim=nil st.water=nil st.hitAt=now
- if (st.upright or 0)>=M.DOWN_UPRIGHT then
+ if not why or (st.swimReserve and st.swimReserve.empty) or st.fainted or st.held or st.drag or st.dead
+  or M.AtRest and M.AtRest(st) then return end
+ local life=mmdhl.life
+ local canStand=not (life and life.water) or life.water.Support(st.ent,st)
+ if canStand and (st.upright or 0)>=M.DOWN_UPRIGHT then
   N.Balance(id)
   K.say(st,'out of the deep water (%s): it finds its feet',why)
  else
-  -- It lies in the shallows: it breaks its fall onto the bed and gets up from there without lying long (active.lua's
-  -- floor reads st.waded). And it is pushed on the way it swam for W.WADE_ON seconds while it is in the water: on
-  -- a bed that slopes, a body that only lay there slid back into the deep and swam in again, three times in
-  -- eighteen seconds (the run with the package as built).
   N.CatchFall(id) st.waded=now
-  if to then st.wade={to=to,till=now+W.WADE_ON} end
+  if to and canStand then st.wade={to=to,till=now+W.WADE_ON} end
   K.say(st,'out of the deep water (%s): it lands in the shallows',why)
  end
 end
 function W.Water(st,now)
- if now<(st.waterAt or 0) then return end
+ if not st.id or now<(st.waterAt or 0) then return end
  st.waterAt=now+W.WATER_EVERY
  local h=st.bind.hips+st.bind.ankle
  local hips=st.hips
- if not (st.host and K.setting('swim',1)~=0) then
-  -- A placed body, or swimming off: the engine's own float.
+ if not st.host then
   local surface=W.DeepWater(hips,h)
   if surface then
    if not st.water or math.abs(st.water-surface)>1 then K.N.Water(st.id,surface) st.water=surface end
   elseif st.water then K.N.Water(st.id) st.water=nil end
   return
  end
- -- (A body that swims has its hips at the surface: the water is looked for a little under them.)
+ local life=mmdhl.life
+ local was=st.inWater
  probe:SetUnpacked(hips.x,hips.y,hips.z-(st.swim and h*.4 or 0))
- -- Whether any of it is in water at all: a get-up there is slower than the clip (active.lua).
- st.inWater=W.Surface(probe.x,probe.y,probe.z)~=nil
- local surface=W.DeepWater(probe,st.swim and h*W.WADE/W.WATER_DEEP or h)
- -- (A wave, a blow or her own strokes had her out of it for a moment: she is over deep water all the same.)
- if not surface and st.swim and not st.inWater then
+ local top=W.Surface(probe.x,probe.y,probe.z)
+ local surface=top
+ if top then
+  local ground=W.GroundUnder(probe.x,probe.y,probe.z,2)
+  if ground and top-ground<(st.swim and W.WADE or W.WATER_DEEP)*h then surface=nil end
+ elseif st.swim then
   probe.z=hips.z-h*1.3 surface=W.DeepWater(probe,h*W.WADE/W.WATER_DEEP)
  end
+ st.inWater=top~=nil or surface~=nil
+ if life and life.Float then
+  if st.inWater then life.Float(st.ent,true,st)
+  elseif was and not (life.cast and life.cast[st.ent]) then life.Float(st.ent,false) end
+ end
+ if st.inWater then st.waterAt=now+.16 end
+ if K.setting('swim',1)==0 or st.phase=='limp' or st.dead or st.kind=='corpse' or st.fainted or M.AtRest and M.AtRest(st) then
+  if st.swim then swimEnd(st,now) end
+  st.wade=nil return
+ end
  if surface then
-  if st.phase=='limp' or st.kind=='corpse' then return end
   if not st.swim then
-   -- (One that sank to the ground, or was getting up down there, lets go of it.)
    if st.phase=='floor' or st.phase=='rise' then K.afloat(st,now) end
    swimStart(st,surface,now)
-  else st.swim.surface=surface end
+  else st.swim.surface=surface st.water=surface end
  elseif st.swim then swimEnd(st,now,'shallow') end
 end
--- Each tick for a body that swims: the way to where it can stand, looked for every W.SWIM_EVERY seconds, and the
--- push that way.
+
 -- Stairs. The engine starts its roll down stairs by itself after each of its own steps, and leaves that out for a
 -- body a host moves (its FOLLOW mode), so its rule is kept here: a body that moves over W.STAIRS_SPEED along ground
 -- that lies more than W.STAIRS_DROP lower W.STAIRS_AHEAD further on rolls down it, tucked and slowing itself with
@@ -508,64 +496,138 @@ function W.Stairs(st,now,onFeet)
  K.say(st,'the ground is %.0f units lower %.0f further on, and %.0f more beyond: it rolls down',drop,W.STAIRS_AHEAD,more)
 end
 
+-- No pedal, windmill or head motor may continue on the last settings
+-- after power has gone. Change cadence in bands to avoid sending a native
+-- command every tick. Include pauses near exhaustion.
+local function strokes(st,s,now,gain)
+ if gain<=0 and not s.stopped then K.N.Send(st.id,'headLook start=false') end
+ s.stopped=gain<=0
+ local band=gain<=0 and 0 or math.ceil(gain*4)
+ if band<3 and now%3>gain*5 then band=0 end
+ if band==s.band then return end
+ s.band=band
+ local N,id=K.N,st.id
+ if band==0 then
+  N.Send(id,'pedalLegs start=false') N.Send(id,'armsWindmill start=false')
+  s.cadence=0
+ else
+  s.cadence=3+band
+  N.Send(id,string.format('pedalLegs start=true legStiffness=%d radius=%.3f angularSpeed=%d',4+band,.05+.0375*band,s.cadence))
+  N.Send(id,'armsWindmill start=true')
+ end
+end
+local function power(st,now)
+ local life=mmdhl.life
+ if life and life.water then return life.water.Controller(st,now,true) end
+ -- A stand-alone active controller has no Life actor. Keep its fallback
+ -- on the controller across grips, deep/shallow edges and native rebuilds.
+ local q=st.swimReserve or {reserve=1,at=now}
+ st.swimReserve=q
+ local dt=math.max(0,now-(q.at or now)) q.at=now
+ if st.dead or st.held or st.drag or st.frozen or st.fainted or M.AtRest and M.AtRest(st) then return 0,0 end
+ q.reserve=math.max(0,q.reserve-dt/88)
+ q.empty=q.reserve<=0
+ local gain=math.sqrt(q.reserve)
+ return gain,gain
+end
+
+-- A downed actor has no drive tick. Life advances the reserve when it
+-- owns the actor. With Life off use the same support check at a low rate.
+function W.Exhausted(st,now)
+ local q=st.swimReserve
+ if not (q and q.empty) then return false end
+ local life=mmdhl.life
+ local p=life and life.cast and life.cast[st.ent]
+ if (not p or p.rest=='lifeless') and now>=(st.restCheck or 0) then
+  st.restCheck=now+.4
+  if life and life.water and life.drown then
+   local head=st.bodies[3]
+   local at=IsValid(head) and head:GetPos()
+   local covered=at and life.water.Wet(at)
+   local clear=at and not covered and life.water.Support(st.ent,st)
+   if not p then
+    local hips=st.bodies[0]
+    local wet=covered or IsValid(hips) and life.water.Wet(hips:GetPos())
+    life.Float(st.ent,wet==true,st)
+   end
+   life.drown.Work(q,now,0,clear)
+  end
+ end
+ return q.empty==true
+end
+
 function W.Swim(st,now)
- local s=st.swim
- local wade=st.wade
- if wade and st.id and not s then
-  -- Landed in the shallows, lying: on up the shore.
-  local hips=st.bodies[0]
-  if now>=wade.till or not st.inWater or not IsValid(hips) or st.phase=='rise' then st.wade=nil return end
-  local at,v=hips:GetPos(),hips:GetVelocity()
+ local s,wade=st.swim,st.wade
+ if not st.id or not (s or wade) then return end
+ local N,id=K.N,st.id
+ local hips=st.bodies[0]
+ if not IsValid(hips) then return end
+ if st.phase=='limp' or st.kind=='corpse' or st.dead or K.setting('swim',1)==0 then
+  if s then swimEnd(st,now) end
+  st.wade=nil return
+ end
+ local at,v=hips:GetPos(),hips:GetVelocity()
+ local dt=math.min(engine.TickInterval(),.05)
+ local gain=1-math.exp(-W.SWIM_GAIN*dt)
+ local strength,coordination=power(st,now)
+ if wade and not s then
+  if now>=wade.till or not st.inWater or not isWet(at.x,at.y,at.z) or st.phase=='rise' or strength<=0 then st.wade=nil return end
   local dx,dy=wade.to.x-at.x,wade.to.y-at.y
   local l=math.sqrt(dx*dx+dy*dy)
-  if l>=8 then K.N.Velocity(st.id,(dx/l*W.SWIM_SPEED-v.x)*W.SWIM_GAIN,(dy/l*W.SWIM_SPEED-v.y)*W.SWIM_GAIN,0) end
+  if l>=8 then N.Velocity(id,(dx/l*W.SWIM_SPEED-v.x)*gain*strength,(dy/l*W.SWIM_SPEED-v.y)*gain*strength,0) end
   return
  end
- if not (s and st.id) then return end
  st.wade=nil
- local N=K.N
- if st.phase=='limp' or st.kind=='corpse' then st.swim=nil return end
- if now>=s.look then
+ s.power,s.right,s.lift,s.steer=strength,0,0,0
+ strokes(st,s,now,coordination)
+ if strength<=0 then
+  s.to=nil
+  if st.swimReserve and st.swimReserve.empty and not (st.held or st.drag or st.frozen or st.externalPin or st.externalGrip) then
+   -- Leave an exhausted body to VPhysics. The downed path waits for
+   -- actual support before permitting another motor or a get-up.
+   if K.down and mmdhl.life and mmdhl.life.water then
+    st.swim=nil K.down(st,now)
+   end
+  end
+  return
+ end
+ if now>=(s.look or 0) then
   s.look=now+W.SWIM_EVERY
   local to=W.Shore(st,s.surface)
   if to and not s.to then K.say(st,'it swims for the shallows %.0f units off',math.sqrt((to.x-st.hips.x)^2+(to.y-st.hips.y)^2)) end
   s.to=to
   if to then
    local k=INCH/(st.bind.scale or 1)
-   N.Send(st.id,string.format('headLook start=true pos=%.3f,%.3f,%.3f',to.x*k,to.y*k,(s.surface+20)*k))
-  end
+   N.Send(id,string.format('headLook start=true pos=%.3f,%.3f,%.3f',to.x*k,to.y*k,(s.surface+20)*k))
+  else N.Send(id,'headLook start=false') end
  end
- local to=s.to
- local hips=st.bodies[0]
- if not IsValid(hips) then return end
- local at,v=hips:GetPos(),hips:GetVelocity()
  local up=0
- if s.surface-at.z>W.RISE_UNDER then up=(W.RISE_SPEED-v.z)*W.SWIM_GAIN end
- -- And her mouth out of the water: by her head, however she lies in it. (By the hips alone a swimmer's lips were at the surface or
- -- under it, and the life layer counts how long she has had no air.)
+ if s.surface-at.z>W.RISE_UNDER then up=math.max(0,(W.RISE_SPEED-v.z)*gain) end
  local head=st.bodies[3]
  local low=IsValid(head) and s.surface+W.HEAD_OUT-head:GetPos().z or 0
- if low>0 and at.z>=s.surface-W.HEAD_HIPS then low=0 end
- if low>0 then up=math.max(up,(math.min(low*W.HEAD_UP,W.RISE_SPEED)-v.z)*math.min(W.HEAD_GAIN*engine.TickInterval(),.5))
- -- (And no further out of it: the game's own water lifts her as well, and upright she stood in it to the hips.)
- elseif low<-W.HEAD_OVER and up==0 then
-  up=(math.max((low+W.HEAD_OVER)*W.HEAD_UP*.6,-26)-v.z)*math.min(W.HEAD_GAIN*engine.TickInterval(),.5)
+ if low>0 and at.z<s.surface-W.HEAD_HIPS then
+  up=math.max(up,(math.min(low*W.HEAD_UP,W.RISE_SPEED)-v.z)*(1-math.exp(-W.HEAD_GAIN*dt)))
  end
- -- Upright: up at the chest and down at the hips by as much, which moves her nowhere.
+ -- Paired impulses rotate the trunk. A common scaled limit on lift and
+ -- righting prevents an abrupt boost after a pin or on crossing a lip.
+ s.lift=math.min(up,dt*480)*strength
  local chest=st.bodies[2]
  if IsValid(chest) then
   local c=chest:GetPos() local x,y,z=c.x-at.x,c.y-at.y,c.z-at.z
   local long=math.max(math.sqrt(x*x+y*y+z*z),1)
-  local want=math.Clamp((W.TREAD-z/long)*W.TREADS-(chest:GetVelocity().z-v.z)*.0254*W.TREAD_EASE,-8,8)
-  local ns=want*(st.mass or 45)*.5*math.min(engine.TickInterval(),.03)
-  if math.abs(ns)>.02 then N.Push(st.id,c.x,c.y,c.z,0,0,ns) N.Push(st.id,at.x,at.y,at.z,0,0,-ns) end
+  local want=math.Clamp((W.TREAD-z/long)*W.TREADS-(chest:GetVelocity().z-v.z)*INCH*W.TREAD_EASE,-8,8)
+  local ns=want*(st.mass or 45)*.5*dt*strength
+  if math.abs(ns)>.02 then
+   s.right=ns
+   N.Push(id,c.x,c.y,c.z,0,0,ns) N.Push(id,at.x,at.y,at.z,0,0,-ns)
+  end
  end
  local dx,dy,l=0,0,0
- if to then dx,dy=to.x-at.x,to.y-at.y l=math.sqrt(dx*dx+dy*dy) end
- if l<8 then
-  if up~=0 then N.Velocity(st.id,0,0,up) end
-  return
- end
- N.Velocity(st.id,(dx/l*W.SWIM_SPEED-v.x)*W.SWIM_GAIN,(dy/l*W.SWIM_SPEED-v.y)*W.SWIM_GAIN,up)
+ if s.to then dx,dy=s.to.x-at.x,s.to.y-at.y l=math.sqrt(dx*dx+dy*dy) end
+ if l>=8 then
+  dx,dy=(dx/l*W.SWIM_SPEED-v.x)*gain*strength,(dy/l*W.SWIM_SPEED-v.y)*gain*strength
+  s.steer=math.sqrt(dx*dx+dy*dy)
+ else dx,dy=0,0 end
+ if s.steer>0 or s.lift>0 then N.Velocity(id,dx,dy,s.lift) end
 end
 return W

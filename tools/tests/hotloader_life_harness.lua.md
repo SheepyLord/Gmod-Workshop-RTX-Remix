@@ -1,5 +1,17 @@
 # hotloader_life_harness.lua
 
+The stage cases check wound-hand continuity as control changes. A limb can settle
+without lifting if the pose at the handoff gives it no reason to rise.
+
+The posture scenarios use a generated carrier. The server moves through neutral, sustained
+and extreme hip flexion, controller transfer, freeze, a face tool and relief. The client
+checks the allowed facial channels and capture mask.
+
+The `killed` fixture first tries to force death through a live NPC’s temporary
+body, then models a real NPC death. The `faint` fixture keeps one body held
+past its deadline and checks a single wake after release. The `water` fixture
+keeps the assistance ray independent from physical support traces.
+
 Runs the Model Hotloader's life layer (`packages/model-hotloader/mmd_hotloader/lua/mmdhl/life*.lua`) under LuaJIT with the game's API
 stubbed: a clock, timers, hooks, settings, the net with every message read back as it was written and its bits counted, entities,
 ragdolls and players. Started by [test_hotloader_life.py](test_hotloader_life.py.md), one scenario a run:
@@ -29,16 +41,20 @@ luajit tools\tests\hotloader_life_harness.lua <scenario> <lua\mmdhl folder> [hot
 | `crash` | something heavy comes down beside her, in the water or on the floor: one start each for the nearest few, a pause, nothing for what is light, slow or far off, nobody who is dying, asleep, dancing, posed or moved by the other engine |
 | `toils` | the face of somebody who swims: working and worried, no rest, no pain, gone two seconds after she lies on land; who comes to on her front lifts herself, weak as she is, with her face to whoever is beside her |
 | `glance` | a look at the wound now and then in the half minute after a shot, when nothing else holds her eyes |
-| `second` | what an independent review found: a mouth on dry land beside the water, the dead who woke, copies and saves of the dead and the lifeless, the switch off and on, a second deadly hit, the posed in the water, quiet water, never more than six who move by muscles without a will, a heap at rest |
+| `second` | what an independent review found: a mouth on dry land beside the water, the dead who woke, copies and saves of the dead and the lifeless, the switch off and on, a second deadly hit, partial freezes, placed controllers, quiet exposure during pose editing, the frozen picture exception, quiet water, never more than six who move by muscles without a will, a heap at rest |
 | `many` | the same limit for the corpses of this game alone |
 | `burns` | whoever burns cries out three times and then only now and then, with less in it; a gasp has a second to itself |
-| `burden` | who and what bears on a ragdoll: a player, a step, a hop, a heavier crate, one that sleeps on her, a light one, what she lies on; told once, asked by the layer itself |
+| `burden` | Aggregate player and crate weight, sleep, release, support from below, sustained pressure and eventual rest with no scripted shove |
 | `breath` | whose breath is heard and when: at rest only with an ear at her face, after an effort fainter each time and gone in ten seconds, never two at once, never the dead; the old switch as a percentage |
 | `client` | the natives (a stand-in) are told only what changed; a corpse of this game alone; voices |
 | `older` | natives that do not know the newer feelings refuse a whole call that names one: she has the others all the same |
-| `page` | the settings page and the right-click menu with made-up panels: every setting has a row, the lists show the character in front, buttons ask, restoring restores |
+| `page` | the settings page and the right-click menu with made-up panels: every setting has a row, the lists show the character in front, buttons ask, restoring restores, and nested choices carry the accepted NPC token |
 | `eeer` | the truce with a stand-in for the Workshop's EEER, and that it is undone |
 | `off` | off, or with nobody here, no hook and no timer exists |
+
+The `last` scenario also follows 30 seeded transfers. A hand already at
+the wound continues from that contact. A released hand permits different
+eligible actions, including rest.
 
 Output: `PASS <scenario>`, or the first check that failed. Exit code 0 or 1. It writes nothing.
 

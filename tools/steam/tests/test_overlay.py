@@ -165,9 +165,11 @@ class OverlayTests(unittest.TestCase):
                 (tree / name).parent.mkdir(parents=True, exist_ok=True)
                 (tree / name).write_bytes(data)
         lua = 'companion/nativeloader/lua/nativeloader/'
+        fluid = 'fluid/addon/lua/nativeloader/'
         index = {'files': {'addon/lua/nativeloader/b.lua': {'sha256': hashlib.sha256(FILES['native/root/' + LUA + 'b.lua']).hexdigest()}}}
         write({lua + 'a.lua': b'-- a\n', lua + 'b.lua': b'-- b\n', lua + 'sub/c.lua': b'-- c\n', 'packages/p/files/x.lua': b'x\n',
                'packages/q/files.json': json.dumps(index).encode(), 'packages/q/addon/lua/nativeloader/b.lua': FILES['native/root/' + LUA + 'b.lua']})
+        write({fluid + 'b.lua': b'-- b\n'})
         git('init', '-q', '-b', 'main')
         git('add', '-A')
         git('commit', '-q', '-m', 'c')
@@ -176,13 +178,17 @@ class OverlayTests(unittest.TestCase):
         git('add', '-A')
         git('commit', '-q', '-m', 'c')
         write({lua + 'sub/new.lua': b'-- new\n',       # not committed yet
+               fluid + 'b.lua': b'-- fluid update\n',
+               'packages/model-hotloader/source/test.patch': b'build input only',
                'packages/q/addon/materials/deep/er/t.vtf.xz': lzma.compress(b'VTF')})
         self.addCleanup(setattr, overlay.Copy, 'translations', overlay.Copy.translations)
         overlay.Copy.translations = lambda self, root: []
         code, said = self.tool('--branch', '--root', str(tree), '--base', 'main')
         self.assertEqual(code, 0, said)
         self.assertIn('<deployed path>): packages/p/files/x.lua\n', said)
-        self.assertIn('3 files placed', said)
+        self.assertNotIn('test.patch', said)
+        self.assertIn('4 files placed', said)
+        self.assertEqual((self.root / LUA / 'b.lua').read_bytes(), b'-- fluid update\n')
         self.assertEqual((self.root / LUA / 'a.lua').read_bytes(), b'-- a changed\r\n')
         self.assertEqual((self.root / LUA / 'sub/new.lua').read_bytes(), b'-- new\n')
         self.assertEqual((self.root / 'garrysmod/addons/nativeloader/materials/deep/er/t.vtf').read_bytes(), b'VTF')

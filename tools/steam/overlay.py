@@ -33,7 +33,7 @@ import remembered  # noqa: E402
 
 KEPT = 'native-loader/overlay'                       # what was there before, and overlay.json, which says where it goes
 NEVER = {'garrysmod_rtx_c', 'garrysmod_rtx_c_backups'}
-SHIPPED = ('companion/nativeloader/', 'packages/', 'glass/addon/', 'fs_accel/addon/', 'vr/addon/', 'vr/input/')
+SHIPPED = ('companion/nativeloader/', 'packages/', 'fluid/addon/', 'glass/addon/', 'fs_accel/addon/', 'vr/addon/', 'vr/input/')
 EPOCH = 116444736000000000                           # 1970 in FILETIME's units of 100 ns since 1601
 
 
@@ -291,7 +291,10 @@ class Copy:
                         break
             return tops[folder]
         for name in changed:
-            if name.startswith('companion/i18n/') or name.endswith(('.md', 'files.json')):
+            # The Hotloader source and its patch history build the files in
+            # bin/. Inferring a destination from those siblings would put
+            # source code under garrysmod/lua and invalidate the test plan.
+            if name.startswith(('companion/i18n/', 'packages/model-hotloader/source/')) or name.endswith(('.md', 'files.json')):
                 continue
             if not (root / name).is_file():
                 lost.append(name + ' (deleted)')

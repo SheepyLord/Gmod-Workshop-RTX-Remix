@@ -6,6 +6,33 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Character physics and Life (2026-12-31)
+
+- **Right-click an imported character and open Character > State.** Sleep lasts until Wake.
+  Faint wears off after the character can recover safely. Passive stops voluntary movement
+  without taking health. You can fully end the life of an independent ragdoll. An NPC
+  and its temporary body stop at Passive. Put down releases the standing controller.
+  Bring to life starts a new life and clears injuries.
+- **Feet follow a moving support.** A character can step, use a reachable wall or fall
+  when the floor disappears. The Physics Gun keeps its grip while other limbs hang or
+  find support. A low ceiling or a pinned limb can delay standing up.
+- **A load can hold someone down.** Several props can pin a body together. A standing
+  player keeps control. Two nearby characters in contact can briefly use a free hand
+  for support and let go when separated.
+- **A strained joint can hurt without taking health.** Awkward positions build discomfort
+  over time. Changing the pose lets it fade. Expressions, glances and the way a bent
+  limb settles depend on the character, the available movement and what just happened.
+- **A hard landing counts once.** The speed into the surface matters. A fall can
+  contribute to a living ragdoll's injuries when the host allows it. A confirmed
+  nonfatal head hit can cause a faint. The host can adjust the chance from 0 to
+  100 percent. It starts at 15 percent.
+- **Swimmers tire.** When the last stroke ends, the water still supports the body.
+  Breath and effort recover separately. A submerged mouth interrupts recovery, even
+  when the character has a hand on the bank. Use on the chest can help once supported.
+- **Dragging sounds change under the body.** Weight, contact speed and surface affect
+  the scrape. Voices follow the head, stop with the action and leave the game's
+  original sounds available when a replacement cannot play.
+
 ### The map's own lamps on gm_brmovie_complete, Garry's Mall 2, Site 19 and gm_br_pitfalls (2026-12-31)
 
 - **On some maps RTX did not get the map's own lamps as lights. Now it does:** 3,308 on gm_brmovie_complete, where it got none.

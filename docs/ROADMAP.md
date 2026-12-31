@@ -1,5 +1,14 @@
 # Roadmap
 
+**2026-12-31 UTC · Character controls and motion integrated on `codex/character-physics`.**
+The first [matched trials](RESEARCH.md#character-motion-contact-and-sound-31-december-2026)
+cover stance, removal of support, posture discomfort, swim exhaustion and audible contact.
+The next step is visual and renderer integration, then a combined deployment check.
+
+**2026-12-31 UTC · [Character physics and rendering](handover/character-physics.md) started on `codex/character-physics`.**
+Follow one actor between the NPC, its temporary body and the ground. Check that motion, expression and sound
+agree under load, in water and after control returns. Verify the same scene across both rendering modes.
+
 **2026-12-31 UTC · Maps whose compiler left edges unused, on `claude/friendly-bun-f2ac0c`**
 ([0512](decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)). Where NikNaks is not loaded, the RTX fixes' map reader takes
 gm_brmovie_complete, gm_gmall_2, gm_br_pitfalls and two Site 19 maps, so their own lamps are RTX lights. Open: Left 4 Dead 2's maps, 59 of 62

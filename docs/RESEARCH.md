@@ -1,5 +1,80 @@
 # Research notes
 
+## Character motion, contact and sound, 31 December 2026
+
+At a second tick interval of 20 ms in the public copy, three Lua callbacks
+for one four-point NPC bullet hit received three distinct damage wrappers.
+The confirmed group was 1. The scaled amount was 8. The point, type, ammunition,
+attacker and inflictor matched. Using only the first wrapper as the index lost
+the head decision on transfer. `life_server.lua` now consumes one matching
+offer. Missing or vetoed completions cannot supply a group to the next offer.
+
+An actual eight-kilogram block on a guided vertical slide bore on the extended
+right forearm for 6.72 s. A shelf took the weight in a matched control. Peak
+local pain was 0.40 versus zero, dropping to 0.12 after unloading and zero on
+wrist release. Neither run lost a pin or took damage. Separately, a 72 kg
+chest load registered 71.65 kg at peak with one onset. Compression settled
+back to zero after removal. On the natural bank a horizontal pull ended at
+19.86 s and the actor recovered at 27.78 s. A vertical wall gave 31 contact
+samples and no support.
+
+Public build 27128702, gm_construct, 15 ms ticks. The initial comparison used
+`70e879450` and the character package inputs at `123a7931e`. These are individual
+test-copy scenes, separate from the controlled performance runs.
+
+* **Support.** In `active_support.lua:148` the controller uses velocity at the soles.
+  A 1.198 m moving plate left three different characters behind by a median 1.186 m.
+  The change reduced that to 0.019 m. Across six runs including reversals, median
+  supported ankle travel per second fell from 0.309 to 0.017 m/s. Each build had
+  37.98 total seconds of measured foot contact. No extra falls. Removing the plate
+  used to leave the pelvis at nearly the same height (less than 6 mm of descent).
+  The changed bodies descended 1.2 m in a median 0.675 s. The fixture now explicitly
+  releases its temporary setup freeze before takeover, since takeover preserves a
+  player's freeze. See also the [offline trials](decisions/0764-test-balance-in-the-support-frame.md).
+* **Landing.** A 360-unit release on concrete gave a first vertical velocity of
+  -594 units/s and 13 raw damage callbacks. A 730-unit release produced 21.
+  The contact normal pointed down. `life_landing.lua:22` orients it toward the body
+  before comparing point velocities. An NPC can snap to the floor on spawn, so a
+  height trial must measure the released carrier's initial height.
+* **Posture.** With the hip bent 90 degrees and the knee bent 90 degrees, the
+  effective hip range ended near 127 degrees and posture pain was zero. Straightening
+  the knee reduced the edge to 60 degrees. Holding the hip at 66 degrees yielded
+  0.34 discomfort after four seconds and zero pain. At 90 degrees pain reached
+  0.83. On a second rig, the other side read 0.01 pain about four seconds after
+  relief. Both remained physically asleep with no injury. The face still changed.
+  `anatomy_model.lua:664` measures resistance and `life_strain.lua:149` applies exposure.
+* **Water.** In a 140-second uninterrupted trial, the driven swimmer spent its
+  reserve at 73.06 s and the plain swimmer at 94.51 s. No powered output was
+  observed in any complete interval after exhaustion. A separate unpowered control
+  settled 1.77 units below the surface and remained there for the full minute.
+* **Sound.** In the private mixer capture, a channel 7 NPC sound started near
+  the mouth and then jumped up by another 64 units. Removing the duplicate head
+  offset kept it near the mouth. Metal in a matched nearby drag measured -30.21
+  dBFS originally and -34.53 dBFS with the softer attack. Six 18-second passes
+  (close, distant and occluded with spatial audio on and off) had zero clipped
+  samples and no remaining slide or voice channels. Real contact on four fixed
+  plates selected concrete, wood, metal and mud both ways. A plate moved when
+  its material was changed after freezing. The fixture now sets the material
+  before the final freeze and checks the receiver and contact height.
+* **Test copies.** An unfiltered overlay inferred a game path for a native
+  source patch from a DLL's folder. The reader rejected the plan. Excluding that
+  build-only directory let the tool place and verify 77 files in 2.01 seconds.
+  The next undo returned all 77 files.
+
+## How far a free body sinks, 31 December 2026
+
+On the public build 27128702, gm_construct, 15 ms tick, float and weight at 100%, release a horizontal
+70 kg imported ragdoll from rest, 5.6 units above the lake. Sample the third physics body and the airway every
+100 ms. At `70e879450` the torso crossed depths of 128, 320 and 530 Source units in one, two and three
+seconds. It reached the floor by four seconds. Peak downward speed was 219.52 units/s. The 18 collision
+shapes displaced only 37.4 kg at a buoyancy ratio of one. The lifeless setting left that ratio on the chest
+(`mmdhl/life_server.lua:312,1323` at that revision).
+
+In a first experiment the chest ratio of 2.179 set at spawn was gone one tenth of a second later.
+Updating the ratios after the mass change gave 1.872 on the chest. In a second release nearby in the same
+lake, maximum depth was 10.85 units. After 20 seconds the torso lay 2.33 units below the surface with
+no vertical speed and no powered swim stroke. A stationary result alone says little about drag or a moving entry.
+
 ## The package with its shaders and textures packed, 30 December 2026
 
 For [ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md). Zstandard 1.6.0, level 19, unless a line says otherwise.

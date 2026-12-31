@@ -1,32 +1,51 @@
 # life_drown.lua
 
-An imported character whose mouth is under water ([life and feelings](life.lua.md), ADR 0565). Arithmetic only, both realms; the mind steps it
-(`D.Step`, from `K.Step`) with what the server found (`f.mouth`, `f.hold`, `f.back`, `f.drown`).
+[Life](life.lua.md) loads this arithmetic in both realms after the model and its stages.
+[ADR 0758](../../../../../docs/decisions/0758-water-support-and-breath.md) describes the
+server's decisions. No hooks, timers, entities or files are created here.
 
-1. **She holds her breath**: about `mmdhl_life_drown_hold` seconds of air, less when out of breath, timid, tired or hurt (`D.Hold`). Lips shut, a few
-   bubbles; at once she tries to get her face out.
-2. **She fights for it**, from 45 % of the air left: in waves of 0.9 to 1.7 s, each a little stronger, with a moment between them. Air bursts out.
-3. **One last gulp** when the air is gone: unconscious, a string of bubbles.
-4. **Brought back**: out of the water and laid down (not while somebody carries her) she lies still for one to three seconds, coughs up water,
-   breathes, coughs again and comes to, weak, cold and out of breath. The use key on her chest three times (`K.HAPPEN.pump`) does it at once.
-5. **Too late** after `mmdhl_life_drown_back` seconds: dead, with no nerves left. 0: she only faints.
+## Calls and units
 
-Where she could kneel and gets no farther (a basin, a pool with a wall), she stays after ten seconds: held with her face out, no strokes.
+- `D.Step(m,now,dt,f)` advances a character using simulation seconds and the mouth, pressure,
+  support and grip samples from [life_water.lua](life_water.lua.md). A paused step changes
+  nothing. An existing exposure uses the elapsed time since the last sample even if the
+  display or mood update ran less often. The very first wet observation charges at
+  most one 0.12 second sample of a previously dry actor.
+- `D.Work`, `D.Exert` and `D.Power` share one normalized `m.swim.reserve` across controller
+  changes. A rate of 1 spends the reserve in 88 seconds. Load, steering, lift, righting and
+  effort change that cost. Stable support with an open airway starts recovery after 1.5 seconds,
+  then restores one full reserve in 36 seconds. An exhausted swimmer must recover 20% before
+  making another attempt. `D.Lift` and `D.Ashore` give acceleration in game units per second
+  squared for the plain controller. The caller scales every impulse by current power.
+- `D.Lungs` returns the displaceable gas volume. `D.Pressed` spends a fraction of it on a contact,
+  optionally deduplicated by contact identifier, and returns the amount spent and the amount
+  available before the contact. `D.Chest` integrates external compression with a 0.20 second
+  response and a 0.55 second release. The dry mechanical rebound takes about three seconds.
+  It changes no health, awareness or breathable reserve.
+- `D.Save(m,now)` and `D.Restore(m,data,now)` transfer bounded values and elapsed exposure.
+  A restore retains no entity references, absolute timestamps or scheduled gestures.
+  An older in-memory episode with only the gulp time keeps its original deadline and no air.
+- `D.Pause(m,now)` advances the observation time of a fully frozen picture without
+  spending its air or rescue window. A partial tool pose uses `D.Step` on the same
+  clock as an ordinary character. Releasing the pose cannot charge that interval twice.
 
-Whoever comes to on her front lifts herself on her arms with her face to whoever is beside her, and lies on her cheek then (`turn` in an act;
-`Life.Pose`). Weak as she is she does it with the force of somebody who is well (`Life.RISES`): with her own two fifths nothing was to be seen.
+## Airway stages
 
-Out in time she gasps, coughs, wipes her face and looks round. Whoever is unconscious or badly hurt when it begins does not fight. A wave that
-frees her mouth for less than 0.22 s is no breath.
+`m.air` measures breathable reserve. `m.lungs.v` and `m.lungs.water` share a normalized
+capacity that contracts under load. Dry access replenishes the breathable reserve over
+several seconds. A splash cannot fill the lungs. A momentary clearance cannot empty them.
+An open airway for 0.22 seconds confirms emergence. An explicit Wake during
+immersion continues the current exposure with the remaining air.
 
-`m.held` (0 to 1) is how badly she needs air: it goes to the natives in the place of `joy` (state `under`). Acts carry `bubbles` (`few`, `string`,
-`burst`, `last`) and `spit`; the client gives them to RTX Water ([life_client.lua](life_client.lua.md)), or draws the game's own bubbles.
-`D.Stage(mind)` names the stage for other files.
+`D.Stage` reports `hold`, then `struggle` below 45% air. The configured hold time defaults
+to 15 seconds. Condition, activity and compression affect the duration. On depletion there
+is one gulp and the character is `out`. A positive rescue window defaults to 30 seconds.
+Zero leaves the character recoverable. A linked NPC's game damage may be vetoed.
 
-How a plain ragdoll gets her face out, per tick: `D.Power` (how much of her strength she has for it: less with time, for about a minute in deep
-water; where she could kneel she does not tire, so nobody who is awake drowns in knee-deep water), `D.Lift` (up, until her mouth is a hand's
-breadth over the surface, in strokes; it learns what she weighs in the water, whatever the settings are), `D.Ashore` (toward the shore: she
-swims, then crawls) and `D.Landed` (the water under her chest is a hand deep and her face is out: she lies on the shore).
+Supported recovery progresses through `back`, with several coughs and gradual clearance.
+Three valid Use actions can start the sequence sooner. A new immersion, grip or obstruction
+interrupts it. Recovery preserves an explicit Sleep choice. An independent ragdoll whose
+rescue window expires underwater reaches `gone`. Drowning can be disabled separately.
 
-Where her mouth is, how high the water stands, where the shore is and what her arms and legs do meanwhile is in
-[life_server.lua](life_server.lua.md); a body the Dynamic Active Ragdoll has plays the same stages itself.
+Bubbles consume real gas and spit consumes retained water. Sound and effect listeners
+observe the events. They cannot alter timing or available volume.

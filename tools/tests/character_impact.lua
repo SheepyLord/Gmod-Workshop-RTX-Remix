@@ -1,0 +1,465 @@
+-- Scenarios inserted at the dispatch point of hotloader_life_harness.lua.
+local function dropScene()
+ waterWorld()
+ local M=dofile(folder..'/active_model.lua')
+ local driven={}
+ local q={scale=100,calls={},heads=0}
+ function M.Setting(k,default) if k=='impact' then return q.scale end return default end
+ function M.Driven() return driven end
+ function V:Cross(v) return Vector(self.y*v.z-self.z*v.y,self.z*v.x-self.x*v.z,self.x*v.y-self.y*v.x) end
+ function util.GetSurfacePropName(i) return ({'concrete','rubber','wood'})[i] end
+ local life=serverSide({times=true})
+ -- The isolated module can be exercised before the shared entry points
+ -- are assembled. In the package use both production hooks instead.
+ local wired=mmdhl.Landing~=nil
+ local L=mmdhl.Landing or dofile(folder..'/life_landing.lua')
+ q.headDecision=life.HeadFaint
+ function life.HeadFaint(p,now) q.heads=q.heads+1 end
+ q.player=you()
+ local world=E.new('worldspawn')
+ function world:IsWorld() return true end
+ function game.GetWorld() return world end
+ function DamageInfo()
+  local d={}
+  for _,k in ipairs({'Damage','DamageType','Attacker','Inflictor','DamageForce','DamagePosition'}) do
+   d['Set'..k]=function(self,x) self[k]=x end
+   d['Get'..k]=function(self) return self[k] end
+  end
+  function d:GetReportedPosition() return Vector() end
+  return d
+ end
+ function q.make(mode)
+  local ent=ragdoll({rig=rig})
+  for i=0,17 do
+   local ph=ent.bodies[i]
+   function ph:GetPos() return ent.pos+Vector(0,0,HEIGHT[i+1]) end
+   function ph:LocalToWorldVector(v) return v end
+  end
+  comes(ent,'ragdoll') pass(.15)
+  local p=life.cast[ent]
+  if mode then life.SetRest(p,mode) end
+  function ent:TakeDamageInfo(d)
+   q.calls[#q.calls+1]=d
+   if q.block then return end
+   if q.half then d:SetDamage(d:GetDamage()*.5) end
+   if wired then hook.Run('PostEntityTakeDamage',self,d,not q.veto)
+   else L.Observed(self,d,not q.veto,nil,p) end
+  end
+  return ent,p
+ end
+ function q.platform(mass)
+  local e=E.new('prop_physics')
+  local ph=body(false)
+  e.bodies[0]=ph
+  function ph:LocalToWorldVector(v) return v end
+  function ph:GetMass() return mass or 55 end
+  return e
+ end
+ function q.row(e,i,v,other,velocity,material)
+  return {HitNormal=Vector(0,0,-1),HitPos=Vector(),HitEntity=other or world,PhysObject=e.bodies[i],
+    HitObject=other and other:GetPhysicsObject(),OurOldVelocity=Vector(0,0,-v),TheirOldVelocity=velocity,
+    Speed=v,TheirSurfaceProps=material or 1}
+ end
+ function q.touch(e,i,v,other,velocity,material)
+  local d=q.row(e,i,v,other,velocity,material)
+  if driven[e] then return L.Contact(driven[e],d,i) end
+  if wired then life.Collided(e,d) else L.Plain(life.cast[e],d) end
+ end
+ function q.drive(e)
+  local st={ent=e,bodies=e.bodies,id=1,host=true,born=CurTime()-1,phase='react',upright=1,health=100,full=100}
+  driven[e]=st
+  return st
+ end
+ return q,M,L,life
+end
+
+function S.impact_speed()
+ local q,M,L=dropScene()
+ local e=q.make()
+ local platform=q.platform()
+ local data=q.row(e,2,660,platform,Vector(90,0,-660))
+ local speed,slide=L.Speed(data)
+ check(near(speed,0) and near(slide,90),'the lift and body descend together')
+ data.TheirOldVelocity=Vector(90,0,0)
+ speed,slide=L.Speed(data)
+ check(near(speed,660) and near(slide,90),'a lateral slide stays separate')
+ data.TheirOldAngularVelocity=Vector(0,math.deg(20),0)
+ data.HitPos=Vector(10,0,0)
+ speed,slide=L.Speed(data)
+ check(near(speed,460) and near(slide,90),'local support spin contributes at the contact')
+ data.OurOldAngularVelocity=Vector(0,math.deg(20),0)
+ speed,slide=L.Speed(data)
+ check(near(speed,660) and near(slide,1130),'both angular contributions use world radii')
+ data=q.row(e,2,660)
+ data.HitNormal=Vector(.6,0,-.8)
+ speed,slide=L.Speed(data)
+ check(near(speed,528) and near(slide,396),'on a slope')
+ data.HitNormal=-data.HitNormal
+ check(near(L.Speed(data),528),'contact geometry normalizes the convention')
+ data.OurOldVelocity=Vector(0,0,660)
+ check(L.Speed(data)==0,'leaving is not striking')
+ data.OurOldVelocity.x=0/0
+ check(L.Speed(data)==0,'nonfinite body')
+ data=q.row(e,2,800,platform,nil)
+ check(L.Speed(data)==0,'an unknown platform is not stationary')
+ data.HitNormal=nil
+ check(L.Speed(data)==0,'missing normal')
+ local previous=0
+ for v=0,1600 do
+  local amount=M.FallDamage(v,100,1)
+  check(amount>=previous,'monotone curve at '..v)
+  previous=amount
+ end
+ check(M.FallDamage(460,100,1)==0 and M.FallDamage(461,100,1)<.01,'soft start')
+ check(near(M.FallDamage(860,100,1),100),'reference impact')
+ for _,v in ipairs({0/0,math.huge,-math.huge}) do check(M.FallDamage(v,100,1)==0,'bad input') end
+ check(M.FallDamage(860,0,5)==0 and M.FallDamage(860,100,0)==0 and near(M.FallDamage(860,100,5),500),'host settings')
+end
+
+function S.impact_episode()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ e.bodies[0].v=Vector(0,0,-660)
+ L.Release(nil,p,q.player)
+ q.touch(e,14,610) pass(.015)
+ q.touch(e,17,615) q.touch(e,2,660)
+ check(#q.calls==0 and p.landing.pending.first==14,'nothing in the callback')
+ pass(.05)
+ local paid=M.FallDamage(660,100,1)
+ check(#q.calls==1 and near(p.m.harm,paid) and p.landing.part==2,'one torso verdict')
+ check(q.calls[1]:GetAttacker()==q.player and q.calls[1]:GetInflictor()==game.GetWorld(),'thrower and support')
+ q.touch(e,2,800) pass(.06)
+ check(#q.calls==1,'a late limb cannot top up a landing')
+ L.Travel(nil,p,Vector(0,0,230),CurTime(),Vector(0,0,20),false)
+ pass(.02)
+ L.Travel(nil,p,Vector(0,0,-520),CurTime(),Vector(0,0,15),false)
+ q.touch(e,0,520) pass(.07)
+ check(#q.calls==2 and p.landing.id==2,'a measured departure rearms a bounce')
+ pass(.35)
+ q.touch(e,2,600) pass(.07)
+ check(#q.calls==3 and p.landing.id==3,'later free drop')
+ -- A new handoff to a controller must not dispatch the queued hit twice.
+ local nextBody,owner=q.make()
+ q.touch(nextBody,0,600)
+ local st=q.drive(nextBody)
+ local n=#q.calls
+ L.Hit=function(ent,d) ent:TakeDamageInfo(d) end
+ q.touch(nextBody,1,660)
+ pass(.06)
+ check(#q.calls==n+1 and st.landing==owner.landing and st.landing.outcome=='active','one new owner')
+ local old,v=q.make()
+ q.touch(old,0,800) v.generation=v.generation+1
+ local reset,z=q.make()
+ q.touch(reset,0,800) z.episode=(z.episode or 0)+1
+ local gone=q.make()
+ q.touch(gone,0,800) goes(gone)
+ pass(.07)
+ check(#q.calls==n+1,'new generation and removed owner reject old work')
+end
+
+function S.impact_harm()
+ local q,M,L,life=dropScene()
+ local function drop(part,surface,other,mode)
+  local e,p=q.make(mode)
+  e.bodies[0].v=Vector(0,0,-640)
+  q.touch(e,part,640,other,Vector(),surface)
+  pass(.06)
+  return p.m.harm or 0,p
+ end
+ local base=drop(2)
+ check(near(base,M.FallDamage(640,100,1)))
+ check(drop(14)<base and drop(2,2)<base and drop(2,3)<base,'foot and soft surfaces give')
+ check(drop(2,1,q.platform(15))<drop(2,1,q.platform(350)),'bounded moving mass')
+ check(drop(3)>base and q.heads==1,'head region and one nonfatal roll')
+ q.scale=0
+ check(drop(2)==0,'impact disabled')
+ q.scale=50
+ check(near(drop(2),base*.5),'half impact')
+ q.scale=100
+ local amount,p=drop(2,1,nil,'passive')
+ check(near(amount,base) and p.m.state~='dead' and not p.m.plan,'passive is recoverable')
+ RunConsoleCommand('mmdhl_life_mortal','0')
+ check(drop(2)==0,'immortal')
+ RunConsoleCommand('mmdhl_life_mortal','20')
+ local value,lethal=drop(2)
+ check(near(value,base) and lethal.m.plan and lethal.rest=='dead','confirmed physical fall reaches the ordinary terminal plan')
+end
+
+function S.impact_veto()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ e.bodies[0].v=Vector(0,0,-610)
+ q.veto=true q.touch(e,3,610) pass(.3)
+ check((p.m.harm or 0)==0 and q.heads==0 and p.landing.outcome=='veto','post veto')
+ q.veto=nil q.block=true q.touch(e,3,610) pass(.3)
+ check((p.m.harm or 0)==0 and q.heads==0,'hook blocked before post')
+ q.block=nil q.half=true q.touch(e,3,610) pass(.3)
+ check(near(p.m.harm,M.FallDamage(610,100,1)*1.16*.5) and q.heads==1,'only damage actually accepted')
+ local ent,actor=q.make()
+ local original=damage(12,DMG_FALL,q.player)
+ local count=#q.calls
+ L.Observed(ent,original,true,nil,actor)
+ q.touch(ent,2,690) pass(.06)
+ check(#q.calls==count and near(actor.m.harm,12) and actor.landing.outcome=='source','existing Source damage wins')
+ local nextBody,nextActor=q.make()
+ q.touch(nextBody,2,690)
+ L.Observed(nextBody,original,true,nil,nextActor) pass(.06)
+ check(#q.calls==count and near(nextActor.m.harm,12),'Source may also arrive after contact')
+ local repeated,r=q.make()
+ q.touch(repeated,2,594)
+ for _,amount in ipairs({50,50,10,10,50,5}) do
+  L.Observed(repeated,damage(amount,DMG_CRUSH,NULL),true,nil,r)
+ end
+ pass(.08)
+ check(#q.calls==count and near(r.m.harm,M.FallDamage(594,100,1)) and r.landing.outcome=='contact',
+       'joint reports neither stack nor replace the measured injury with the last bump')
+ local blocked,b=q.make()
+ q.touch(blocked,2,594)
+ L.Observed(blocked,damage(50,DMG_CRUSH,NULL),false,nil,b) pass(.08)
+ check(#q.calls==count and (b.m.harm or 0)==0,'a refused physics contact cannot be resubmitted')
+ local guarded,g=q.make()
+ function guarded:CPPICanDamage(attacker) return attacker~=q.player end
+ L.Release(nil,g,q.player)
+ q.touch(guarded,2,640) pass(.08)
+ check(#q.calls==count and (g.m.harm or 0)==0,'prop protection on a thrown body')
+ local independent,w=q.make()
+ q.half=nil
+ q.touch(independent,0,620)
+ for i=1,2 do
+  local pellet=damage(6,DMG_BULLET,q.player,{pos=Vector(0,0,52)})
+  hook.Run('PostEntityTakeDamage',independent,pellet,true)
+ end
+ pass(.1)
+ local expected=M.FallDamage(620,100,1)+12
+ check(#q.calls==count+1 and near(w.m.harm,expected,.02),'two pellets and the landing remain distinct')
+end
+
+function S.impact_guard()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ local function land() q.touch(e,2,850) pass(.28) end
+ p.born=CurTime() land()
+ p.heldBy=q.player land() p.heldBy=nil
+ p.frozen=true land() p.frozen=nil
+ p.still=true land() p.still=nil
+ e.MMDHLManual={pose=1} land() e.MMDHLManual=nil
+ e.bodies[10].moves=false land() e.bodies[10].moves=true
+ L.Travel(nil,p,Vector(0,0,-600),CurTime(),Vector(0,0,800),false)
+ pass(.01)
+ L.Travel(nil,p,Vector(),CurTime(),Vector(),true)
+ land()
+ check(#q.calls==0 and (p.m.harm or 0)==0,'spawn, pose, hold, freeze, teleport')
+ local lift=q.platform()
+ q.touch(e,2,850,lift,Vector(0,0,-850))
+ q.touch(e,2,280,lift,Vector())
+ pass(.28)
+ check(#q.calls==0,'moving together and slow placement')
+ local st=q.drive(e)
+ st.drag={ply=q.player} land() st.drag=nil
+ st.phase='rise' land() st.phase='react'
+ local incoming=q.row(e,2,0,lift,Vector(0,0,550))
+ local claimed,relative=L.Contact(st,incoming,2)
+ check(not claimed and near(relative,550),'a thrown prop remains a prop hit')
+ check(#q.calls==0,'an authored pose cannot charge a fall')
+ L.Release(st,nil,q.player)
+ L.Hit=function(ent,d) ent:TakeDamageInfo(d) end
+ q.touch(e,2,620) pass(.07)
+ check(#q.calls==1 and q.calls[1]:GetAttacker()==q.player,'free release')
+end
+
+function S.impact_batch()
+ local q,M,L=dropScene()
+ local bodies={}
+ for i=1,20 do
+  local e,p=q.make()
+  bodies[i]={e,p} e.bodies[0].v=Vector(0,0,-600)
+ end
+ for i=0,17 do
+  for _,pair in ipairs(bodies) do q.touch(pair[1],i,600) end
+ end
+ check(#q.calls==0,'no damage inside physics')
+ pass(.07)
+ check(#q.calls==20,'all 20 landings are resolved')
+ for _,pair in ipairs(bodies) do
+  local e,p=unpack(pair)
+  check(near(p.m.harm,M.FallDamage(600,100,1)*1.16),'strongest contact for each actor')
+  check(p.landing.pending==nil and p.landing.id==1,'completed once')
+  goes(e)
+ end
+ pass(.35)
+ check(#q.calls==20,'no replay on cleanup')
+end
+
+function S.impact_parked()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ local st=q.drive(e)
+ local npc=E.new('npc_citizen',{rig=rig,health=100})
+ st.npc,st.parked,st.id,st.host=npc,true,nil,nil
+ p.kind,p.npc,p.driven='body',npc,true
+ local requests=0
+ L.Hit=function(target,d)
+  check(target==e,'the linked carrier is the target')
+  requests=requests+1
+  npc.health=npc.health-d:GetDamage()
+  L.Observed(npc,d,true,st)
+  L.Observed(e,d,true,st)
+ end
+ local function drop()
+  for i=0,2 do L.Plain(p,q.row(e,i,600)) end
+  pass(.3)
+ end
+ q.scale=0 drop()
+ check(requests==0 and npc.health==100,'retained actor respects impact off')
+ q.scale=100 drop()
+ check(requests==1 and near(npc.health,100-M.FallDamage(600,100,1)) and (p.m.harm or 0)==0,
+       'one request reaches the NPC while its active collision callback is off')
+ st.corpse=true
+ check(not L.Plain(p,q.row(e,2,650)),'the corpse keeps ordinary contact feedback')
+end
+
+function S.impact_head()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ if q.headDecision then life.HeadFaint=q.headDecision end
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ RunConsoleCommand('mmdhl_life_mortal','250')
+ e.bodies[0].v=Vector(0,0,-610)
+ local function strike(part,accepted)
+  q.touch(e,part,610)
+  q.touch(e,part,610)
+  for _,amount in ipairs({50,50,10,10,50,5}) do
+   L.Observed(e,damage(amount,DMG_CRUSH,NULL),accepted,nil,p)
+  end
+  pass(.35)
+ end
+ strike(3,true)
+ check(near(p.m.harm,M.FallDamage(610,100,1)*1.16),'contact-authorized harm')
+ if q.headDecision then
+  check(p.m.state=='out' and p.m.headHits==1 and not p.m.plan,'a single reversible head faint')
+  check(life.SetRest(p,'wake'),'wake')
+ end
+ strike(3,false)
+ strike(2,true)
+ check((p.m.headHits or q.heads)==1 and p.m.state=='awake','a refused hit and a chest landing get no head roll')
+ check(life.SetRest(p,'passive'),'passive')
+ strike(3,true)
+ check(p.m.state=='going' and (p.m.headHits or q.heads)==1 and not p.m.plan,'nonlethal passive')
+ RunConsoleCommand('mmdhl_life_mortal','40')
+ strike(3,true)
+ check(p.m.plan and p.rest=='dead' and (p.m.headHits or q.heads)==1,'later fatal injury takes priority')
+ check(#q.calls==0,'no second request after automatic reports')
+end
+
+-- The active controller can outlive a Life layer and even a replacement
+-- binding on the same physical entity. It cannot adopt the old injury.
+function S.impact_rebind()
+ local q,M,L,life=dropScene()
+ local ent,p=q.make()
+ local st=q.drive(ent)
+ L.Hit=function(target,d) target:TakeDamageInfo(d) end
+ q.touch(ent,0,620)
+ changes(ent,{asset=OTHER,generation=2})
+ local fresh=life.cast[ent]
+ check(fresh~=p and M.Driven()[ent]==st,'same controller, new Life owner')
+ pass(.06)
+ check(#q.calls==0 and (fresh.m.harm or 0)==0,'no fall carried into the new asset')
+ pass(.3)
+ q.touch(ent,2,660)
+ changes(ent,{generation=3})
+ q.touch(ent,2,570)
+ pass(.06)
+ check(#q.calls==1 and near(q.calls[1]:GetDamage(),M.FallDamage(570,100,1)),'first fresh contact wins immediately')
+ pass(.3)
+ q.touch(ent,2,620)
+ ent:SetNW2Int('MMDHLGeneration',4)
+ pass(.06)
+ check(#q.calls==1,'the engine can signal the new binding before the registry settles')
+ local loose,prior=q.make()
+ L.Observed(loose,damage(12,DMG_FALL,q.player),true,nil,prior)
+ changes(loose,{generation=4})
+ q.touch(loose,2,620) pass(.07)
+ check(#q.calls==2 and near(prior.m.harm,M.FallDamage(620,100,1)),'do not inherit a previous Source verdict')
+end
+
+function S.impact_callbacks()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ local prop=q.platform()
+ local function proxy(speed)
+  local data=q.row(e,2,0,prop,Vector(0,0,-speed))
+  data.HitNormal=vector_up data.HitPos=Vector(0,0,56) data.Speed=speed
+  check(near(L.Speed(data),speed),'incoming moving prop')
+  life.Collided(e,data)
+ end
+ proxy(800)
+ changes(e,{asset=OTHER,generation=3})
+ local fresh=life.cast[e]
+ check(fresh~=p,'replacement')
+ settle()
+ check(fresh.m.vigour==1 and not fresh.m.lungs and not fresh.m.last.land,'no zero-timer landing on the replacement')
+ proxy(800)
+ changes(e,{generation=4})
+ settle()
+ check(not fresh.m.last.land,'new binding of the same mind')
+ proxy(800)
+ changes(e,{generation=5})
+ proxy(340)
+ settle()
+ check(fresh.m.last.land and fresh.m.landed<.4,'a weaker new hit must survive the stronger obsolete one')
+ local e2,z=q.make()
+ life.Impact(e2,e2.bodies[2],760,NULL)
+ z.episode=(z.episode or 0)+1
+ settle()
+ check(not z.m.last.land and z.m.vigour==1,'a new episode cancels old local feedback')
+ hook.Run('PostEntityTakeDamage',e2,damage(20,DMG_BULLET,q.player,{pos=Vector(0,0,52)}),true)
+ changes(e2,{generation=6})
+ settle()
+ check(not z.m.last.hit and not z.m.harm,'a pending hurt cannot cross a replacement binding')
+ -- A genuine handoff has the original mind. Resolve the index on its
+ -- current body even after the old physics handle is gone.
+ local original=E.new('npc_citizen',{rig=rig})
+ comes(original,'npc') pass(.1)
+ local rag=ragdoll({rig=rig})
+ comes(rag,'body',{of=original,driven=true,generation=31})
+ changes(original,{hidden=true})
+ local mind=life.cast[rag].m
+ life.Impact(rag,rag.bodies[2],700,NULL)
+ changes(original,{hidden=false}) changes(rag,{hidden=true})
+ local got,apply=nil,life.Happen
+ life.Happen=function(target,kind,s,o)
+  if target==original and kind=='land' then got=o.bone end
+  return apply(target,kind,s,o)
+ end
+ settle()
+ check(life.cast[original].m==mind and mind.last.land and got==3,'the same mind receives its chest contact')
+ life.Happen=apply
+end
+
+function S.impact_release()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ e.pos=Vector(0,0,105)
+ local function grab() hook.Run('OnPhysgunPickup',q.player,e) end
+ local function drop() hook.Run('PhysgunDrop',q.player,e) end
+ grab() drop() changes(e,{generation=2}) settle()
+ check(not p.m.last.drop and not p.falling,'a stale release cannot turn into a fall')
+ grab() drop() grab() settle()
+ check(not p.m.last.drop and p.heldBy==q.player,'reacquired grip')
+ drop() settle()
+ check(p.m.last.drop and not p.heldBy and not p.releasePending,'the current grip releases once')
+ local body,passive=q.make('passive')
+ body.bodies[2].v=Vector(0,0,-300)
+ life.Impact(body,body.bodies[14],220,NULL)
+ settle()
+ check(hooks.Tick and hooks.Tick['MMDHL.LifeFalls'],'a real trunk descent is tracked')
+ changes(body,{generation=3})
+ body.bodies[2].v=Vector()
+ hook.Run('Tick')
+ check(not passive.trunkAt and not (hooks.Tick and hooks.Tick['MMDHL.LifeFalls']),'retire the old trunk follow-through')
+ body.bodies[2].v=Vector(0,0,-300)
+ life.Impact(body,body.bodies[14],230,NULL)
+ settle()
+ goes(body)
+ check(not (hooks.Tick and hooks.Tick['MMDHL.LifeFalls']),'release the last tracker immediately even with another actor')
+end

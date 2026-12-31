@@ -22,6 +22,8 @@ The engine moves each body in a world of its own, which this file reads from the
   height of its own: with walls on it takes its neighbours' (`M.FillGround`, three cells deep), with the setting
   `mmdhl_active_ragdoll_walls` at 0 it is the wall itself, as it was in the second round. `W.GroundUnder` also
   returns the thing that is the ground there.
+  After a confirmed loss of support, only a completed replacement sample asks the native controller to
+  forget old foot contacts. A lift-only adjustment leaves this request pending until a sample succeeds.
   All of it at once is 625 traces in one tick (2.2 ms in the PoC). That is for a body that has no ground, is within two
   cells of its edge or at another height (`W.NeedsNow`). Ground that only grew old, or whose edge comes near, is taken
   `W.ROWS` (5) rows a tick into a table of its own (`W.SampleSome`, `st.sampling`) and given to the module when it is
@@ -48,28 +50,16 @@ The engine moves each body in a world of its own, which this file reads from the
   its momentum, and not again for 0.4 s. What the thing makes of it is its own affair; the walls and, for a floor,
   the ground are taken again at once, so a thing that broke is no wall in the very step that would have stopped the
   body at it. The body's shapes pass the glass add-on's panes for the same reason.
-- **Deep water** (`W.DeepWater`, `W.Water`): the engine floats a body whose hips are near the surface and, told of
-  shallow water, floated one that stood in it; so only water at least 0.8 of the standing hips' height deep is told
-  to it (the module's `Water`), looked at twice a second. `active.lua` asks `W.DeepWater` before a lying character
-  gets up: nobody stands up in deep water.
-
-From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)), for a body the game's physics moves:
-
-- **Swimming** (`W.Water`, `W.Swim`, `W.Shore`, `W.Surface`; `mmdhl_active_ragdoll_swim`): in water at least
-  `W.WATER_DEEP` (0.8) of its standing hips' height deep a driven body is told the engine's buoyancy (`W.BUOYANCY`
-  0.7 of its weight and `W.CHEST` 2, a fifth of its weight more at the chest, `W.DAMPING`; under the weight because
-  the game's water lifts the game's bodies too), pedals its legs and works its arms, and `st.swim` is set, which
-  keeps it from being put down or handed back. Every `W.SWIM_EVERY` seconds `W.Shore` looks for the nearest ground
-  it can stand on (`W.SWIM_DIRS` ways, `W.SWIM_STEP` units at a time, `W.SWIM_REACH` far); it looks there and is
-  pushed that way toward `W.SWIM_SPEED`, and up toward `W.RISE_SPEED` while its hips are more than `W.RISE_UNDER`
-  below the surface (the module's `Velocity`, `W.SWIM_GAIN` of what is missing a tick). It stays a swimmer until
-  the water is no deeper than `W.WADE` (0.45): there the floating ends and it finds its feet, or, lying, breaks its
-  fall, is pushed on the way it swam for `W.WADE_ON` seconds while it is in the water (`st.wade`: a sloping bed took
-  a body that only lay there back into the deep) and gets up within `M.WADE_UP` (`st.waded`). `W.Surface` finds the surface from any depth: upward
-  `W.WATER_ABOVE` at a time until a place is out of the water, then down from there by a trace (by halving under a
-  roof). `st.inWater` says whether the body is in water at all (a get-up there is given `M.RISE_WET` times the
-  room). The engine's own watcher for water does not run for a body a host moves; a placed body is floated as
-  before.
+- **Water** (`W.Surface`, `W.DeepWater`, `W.Water`). A placed body uses the native
+  water plane. A body simulated in Source uses [Life's per-part displacement](life_water.lua.md)
+  and native fluid drag. The switch for swimming leaves passive flotation in place.
+  A surface query searches upward until dry and refines the crossing under a roof.
+- **Swimming** (`W.Swim`, `W.Shore`, `W.Exhausted`). Enter deep water at 0.8 of standing
+  hip height and leave it at 0.45. Look for a reachable bank with a clear approach.
+  Stroke cadence changes in bands. Steering, lift and the opposed impulses that rotate the
+  trunk all follow the shared [remaining effort](life_drown.lua.md). When exhausted, stop
+  the active motors and leave the body to Source. The downed path waits for supported
+  recovery. A supported shallow exit can continue along the bank briefly.
 - **Stairs** (`W.Stairs`): the engine's roll down stairs by the engine's own rule, which its step leaves out for a
   body a host moves: ground more than `W.STAIRS_DROP` units lower `W.STAIRS_AHEAD` units ahead of a body that moves
   over `W.STAIRS_SPEED` along it; at once off its feet, at the `W.STAIRS_STEPS`-th look in a row on them; once a
@@ -79,3 +69,5 @@ From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragd
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenarios `walls`, `glass`, `lift`, `variety`, `lasting`, `proposals`).
+
+After a sharp slowdown, W.ImpactSurface returns the nearest support point, normal, entity, material and body index to the [landing calculation](life_landing.lua.md).

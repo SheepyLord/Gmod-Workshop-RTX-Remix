@@ -5,11 +5,16 @@ Unit tests of the Model Hotloader's dynamic ragdoll collision joints, the realis
 [hotloader_anatomy_harness.lua](hotloader_anatomy_harness.lua.md) under LuaJIT against
 `packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy_model.lua` and `anatomy.lua`.
 
+The [posture scenarios](../../docs/decisions/0755-posture-from-passive-joint-moments.md) also load
+`life_model.lua`, `life_body.lua` and `life_strain.lua`. They check passive measurements, local
+loading, sensitivity, time, controller changes, suppression and relief. A mass handoff case checks
+that current buoyancy survives weighing and grip changes.
+
 ```powershell
 python tools\tests\test_hotloader_anatomy.py
 ```
 
-- **Inputs:** the two Lua files; LuaJIT from `PATH` or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`.
+- **Inputs:** the Lua files above; LuaJIT from `PATH` or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`.
 - **Outputs:** none; the harness builds its synthetic rig in memory.
 - **Skips** every test when LuaJIT is not installed.
 - **Exit codes:** unittest's (0 when every test passes).

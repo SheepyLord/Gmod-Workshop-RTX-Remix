@@ -16,9 +16,10 @@ CATALOGS = PART / 'mmd_hotloader' / 'resource' / 'localization'
 HARNESS = REPO / 'tools' / 'tests' / 'hotloader_life_harness.lua'
 STUB = REPO / 'tools' / 'tests' / 'hotloader_life_stub.lua'
 LANGUAGES = ('en', 'fr', 'ja', 'ko', 'ru', 'zh-cn', 'zh-tw')
-SHARED = ('life.lua', 'life_model.lua', 'life_body.lua', 'life_last.lua', 'life_drown.lua')
+SHARED = ('life.lua', 'life_model.lua', 'life_body.lua', 'life_last.lua', 'life_drown.lua', 'life_landing.lua')
 CLIENT = ('life_client.lua', 'life_voice.lua', 'life_ui.lua')
-SERVER = ('life_burden.lua', 'life_server.lua', 'life_eeer.lua')
+SERVER = ('life_burden.lua', 'life_pairs.lua', 'life_rest.lua', 'life_strain.lua', 'life_water.lua',
+          'life_server.lua', 'life_eeer.lua')
 LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
@@ -54,6 +55,12 @@ class HotloaderLifeTests(unittest.TestCase):
 
     def test_use_can_help_a_temporary_faint_but_never_revives_a_dead_character(self):
         self.run_harness('check_on')
+
+    def test_active_and_frozen_posture_reaches_the_server_without_damage(self):
+        self.run_harness('posture_server')
+
+    def test_a_physical_pose_reserves_every_channel_except_the_free_face(self):
+        self.run_harness('posture_client')
 
     def test_the_server_finds_the_facts_and_says_little(self):
         self.run_harness('server')
@@ -217,7 +224,12 @@ class HotloaderLifeTests(unittest.TestCase):
             self.assertIn(needed, ask)
         self.assertEqual(server.count('net.Receive('), 1, 'one way in')
         client = read(FILES / 'life_client.lua')
-        self.assertIn('Life.MOST_EVENTS', client[client.index('net.Receive(Life.NET,'):])
+        dispatch = client[client.index('local function receive(tagged)'):client.index('local function all()')]
+        self.assertIn('min(net.ReadUInt(5),Life.MOST_EVENTS)', dispatch)
+        self.assertIn('net.Receive(Life.NET,function() receive(false)', dispatch)
+        self.assertIn('net.Receive(Life.NET_EPISODE,function() receive(true)', dispatch)
+        self.assertIn('if bits==8 then', ask)
+        self.assertIn('net.ReadUInt(4)==0 and net.ReadUInt(4)==1', ask)
 
     def test_the_words_are_the_natives_own(self):
         native = PART / 'source' / 'mmdhl' / 'native' / 'life.cpp'

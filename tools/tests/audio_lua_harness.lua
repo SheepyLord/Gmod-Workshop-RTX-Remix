@@ -94,6 +94,28 @@ else
     assert(log.set.on == true and log.set.output == 0 and log.set.head == 0 and log.set.size == 1 and log.set.room == 1 and log.set.walls == 1 and log.set.kinds == 31)
     assert(log.own[1] == 1 and log.own[2] == 50 and log.first == true)
     assert(#log.places == 1 and log.places[1][1] == 7 and log.places[1][5] == 60)     -- a voice at the eyes, not at the feet
+    module.Playing = function() return {{entity=7,channel=7,name="nlsounds\\v2\\speaker\\air_02.wav",own=false}} end
+    run(10)
+    assert(#log.places == 0, "the seated voice already has a head position")
+    module.Playing = function() return {{entity=7,channel=7,name="thirdparty/nlsounds/v2/line.wav",own=false}} end
+    run(10)
+    assert(#log.places == 1 and log.places[1][5] == 60, "foreign dialogue is unchanged")
+    local rag = {
+        IsPlayer=function()return false end, IsNPC=function()return false end, IsNextBot=function()return false end,
+        IsRagdoll=function()return true end, IsWeapon=function()return false end, GetModel=function()return "models/rag.mdl" end,
+        GetPos=function()return Vector(200,0,30) end, WorldSpaceCenter=function()return Vector(195,0,31) end
+    }
+    Entity=function(i) if i==8 then return rag end end
+    isvector=function(v) return type(v)=="table" and v.x~=nil end
+    module.Playing = function() return {{entity=8,channel=7,name="nlsounds/v2/speaker/air_02.wav",own=false}} end
+    run(10)
+    assert(log.places[1][3]==-5, "ordinary centre without the character layer")
+    mmdhl={life={here={[rag]={on=true}},voice={Mouth=function()return Vector(183,1,33) end}}}
+    run(10)
+    assert(log.places[1][3]==-17 and log.places[1][5]==3, "a prone mouth has a horizontal offset")
+    mmdhl.life.here[rag].failed=true
+    run(10)
+    assert(log.places[1][3]==-5,"missing pose returns to the centre")
     assert(#log.things == 1 and log.things[1][2] == "*3" and log.things[1][7] == 90)  -- the door, not the can
     change("rtx_audio_weapons", 0) change("rtx_audio_head", 3) change("rtx_audio_walls", 50)
     assert(log.set.kinds == 30 and log.set.head == 2 and log.set.walls == .5)

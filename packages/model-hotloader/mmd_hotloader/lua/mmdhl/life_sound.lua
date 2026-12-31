@@ -1,11 +1,11 @@
--- Bodies that are heard (ADR 0539): how a Model Hotloader character's body meets things (by the part of it, what it meets, how fast, skin or
+-- Bodies that are heard (ADRs 0539, 0759): how a Model Hotloader character's body meets things (by the part of it, what it meets, how fast, skin or
 -- cloth), slides over them, falls into water, and how it walks in heels or with bare feet. The method and the recordings come from
 -- the author's own add-on EEER Body Impact Sounds, written anew here for these characters alone.
 --
 -- The server knows the contacts. It has one PhysicsCollide callback on each of these ragdolls (which also tells the life layer of a
--- hard landing), weighs what a tick brought and sends the few that count as one small message; it silences the game's own flesh thud
--- where one of them struck. Each player's game picks the take from the package's sounds (NLSounds, the add-on nlsounds) and plays it:
--- no file name travels, and who does not have the sounds hears none. A corpse that only one player's game has (the game's default for
+-- hard landing), weighs what a tick brought and sends the few that count as one small message. A matching stock thud stays available
+-- to listeners who cannot admit the replacement. Each listener picks the take from the package's sounds (NLSounds).
+-- No file name travels. A corpse that only one player's game has (the game's default for
 -- a killed NPC) is weighed there in the same way. Without such a body there is no callback, hook or timer.
 --
 -- mmdhl.lifeVoices, at the end, is the voices' table that life_voice.lua asks.
@@ -13,7 +13,15 @@ mmdhl=mmdhl or {}
 mmdhl.bodySound=mmdhl.bodySound or {}
 local B=mmdhl.bodySound
 local abs,floor,min,max,sqrt,clamp=math.abs,math.floor,math.min,math.max,math.sqrt,math.Clamp
+-- Listener detail never consumes the simulation's random choices.
+local audioSeed=2479
+local function unit()
+ audioSeed=audioSeed*16807%2147483647
+ return audioSeed/2147483647
+end
+local function pick(n) return floor(unit()*n)+1 end
 B.NET_HIT,B.NET_SLIDE,B.NET_STEP,B.NET_SPLASH,B.NET_HERE='MMDHL.BodyHit','MMDHL.BodySlide','MMDHL.BodyStep','MMDHL.BodySplash','MMDHL.BodyHere'
+B.NET_BACK='MMDHL.BodyOriginal'
 B.MATERIALS={'concrete','tile','wood','metal','grate','glass','plastic','drywall','flesh','dirt','grass','gravel','sand','mud','water','snow','soft'}
 B.MATERIAL_AT={} for i,m in ipairs(B.MATERIALS) do B.MATERIAL_AT[m]=i end
 B.PARTS={'head','torso','arm','hand','leg','foot'}
@@ -134,7 +142,7 @@ end
 local bodies={}      -- ragdoll -> its record
 local row,turn={},0  -- the records in a row, for the sliding
 B.bodies=bodies
-B.count={contacts=0,sent=0,muted=0,slides=0,steps=0}
+B.count={contacts=0,sent=0,muted=0,slides=0,steps=0,heard=0,restored=0,splashes=0}
 -- How a blow, a slide and a step go on from here: the server's half sends them, a player's game plays those of its own corpses.
 local tell,tellSlide,tellStep
 -- The sounds are there: else the game's own go on.
@@ -143,10 +151,12 @@ function B.Here() if B.here==nil then B.here=NLSounds~=nil and file.Exists('addo
 -- (A game that plays as a guest is told by the server when the setting changes: there it runs no callback. B.said is what it was told last.)
 function B.Sounding() return B.Here() and (B.said==nil and setting('body_sounds',1)~=0 or B.said==true) end
 
--- Where our bodies struck in the last second, in turn: x, y, z, when. Two dozen places for each body, 64 at least.
+-- Where the parts of a single landing struck. The ring retains only a small
+-- numeric receipt per group. An old entry must never keep an actor alive.
 B.PLACES=64
 local places,placeAt,placedAt={},0,-10
 local struckBy=setmetatable({},{__mode='v'})
+local groups,serial={},0
 for i=1,B.PLACES*4 do places[i]=-1e9 end
 local function room(count)
  local want=min(1536,max(64,24*count))
@@ -154,22 +164,26 @@ local function room(count)
  B.PLACES=max(B.PLACES,want)
 end
 local function mark(at,now,st)
+ if not st.group then
+  serial=serial%65535+1
+  st.group={id=serial}
+ end
  placeAt=placeAt%B.PLACES+1
- struckBy[placeAt]=st
+ struckBy[placeAt],groups[placeAt]=st,st.group
  local p=(placeAt-1)*4
  places[p+1],places[p+2],places[p+3],places[p+4],placedAt=at.x,at.y,at.z,now,now
 end
 -- The game puts its thud where the body was that struck, one to three ticks later.
 function B.StruckAt(at)
  local now=CurTime()
- if now-placedAt>1 then return false end
+ if now-placedAt>.18 then return false end
  local x,y,z,p=at.x,at.y,at.z,placeAt
  for _=1,B.PLACES do
   local q=(p-1)*4
-  if now-places[q+4]>1 then return false end  -- (those before it are older still)
+  if now-places[q+4]>.18 then return false end
   if (x-places[q+1])^2+(y-places[q+2])^2+(z-places[q+3])^2<=1 then
    local st=struckBy[p]
-   if st and bodies[st.ent]==st then return true end
+   if st and bodies[st.ent]==st then return true,groups[p] end
   end
   p=p>1 and p-1 or B.PLACES
  end
@@ -187,38 +201,52 @@ local function indexOf(st,phys)
  if index<0 then for i=0,17 do if st.phys[i]==phys then return i end end end
  return index
 end
+-- The normal in a PhysicsCollide callback points out of our part. When the
+-- shared landing module is absent (older installations), use translation only.
+local function speeds(data)
+ local landing=mmdhl.Landing
+ if landing and landing.Speed then return landing.Speed(data) end
+ local v,n=data.OurOldVelocity,data.HitNormal
+ if not v or not n then return 0,0 end
+ if data.TheirOldVelocity and IsValid(data.HitEntity) then v=v-data.TheirOldVelocity end
+ local into=v:Dot(n)
+ return max(0,into),sqrt(max(0,v:LengthSqr()-into*into))
+end
 local function contact(ent,data)
  local v=data.Speed
- if v<B.THUD then                 -- nearly all of them end here
-  if v>=B.TREAD and B.sounds then
-   local st=bodies[ent]
-   if st then if st.driven then tread(st,data) elseif v>=B.TAP then tap(st,data,v) end end
+ if not v or not (v>=0 and v<math.huge) then return end
+ local st=bodies[ent] if not st then return end
+ if v<B.TREAD or v<B.TAP and not st.driven or v<80 and not B.sounds then
+  -- A moving or rotating support can supply most of the closing speed.
+  -- Cheap component reads leave a quiet floor free of engine calls.
+  local t,w,u=data.TheirOldVelocity,data.TheirOldAngularVelocity,data.OurOldVelocity
+  if (not t or t.x==0 and t.y==0 and t.z==0) and (not w or w.x==0 and w.y==0 and w.z==0)
+     and (not u or u.x*u.x+u.y*u.y+u.z*u.z<80*80) then return end
+ end
+ local ours,other=data.PhysObject,data.HitEntity
+ local into,along=speeds(data)
+ if not (into and into>=0 and into<math.huge) then return end
+ local Life=mmdhl.life
+ if other~=ent and into>=80 and Life and Life.Impact then
+  Life.Impact(ent,ours,into,other,data)
+ end
+ if not B.sounds then return end
+ if other==ent and into<B.OWN then return end
+ if into<B.HEARD then
+  if st.driven and into>=B.TREAD and into<B.THUD and tread(st,data,into) then return end
+  -- A brief brush can sound close up. A sustained slide has its own channel.
+  if st.slide==0 and v<B.THUD and into>=B.TAP then tap(st,data,into)
+  elseif st.slide==0 and into>0 and into<B.TAP and along and along>165 then
+   tap(st,data,min(B.THUD-1,B.TAP+along*.035),true)
   end
   return
  end
- local st=bodies[ent] if not st then return end
- local ours=data.PhysObject
- if B.sounds then mark(ours:GetPos(),CurTime(),st) end
- if v<B.HEARD then return end
- local normal,own,other=data.HitNormal,data.OurOldVelocity,data.HitEntity
- local into=own:Dot(normal)
- local world=not IsValid(other)
- if not world and other~=ent then into=into-data.TheirOldVelocity:Dot(normal) end
- into=abs(into)
- if other==ent then if v<B.OWN then return end
- elseif into>=B.HEARD then
-  local Life=mmdhl.life
-  if Life and Life.Impact then Life.Impact(ent,ours,into,other) end
- end
- if not B.sounds then return end
- -- What glances off is heard too, a quarter as loud as what strikes.
- local speed=other==ent and v or into+.25*sqrt(max(0,own:LengthSqr()-into*into))
- if speed<B.HEARD then return end
- local n=st.n if n>=MOST then return end
  local index=indexOf(st,ours)
  if index<0 or index>17 then return end
+ mark(ours:GetPos(),CurTime(),st)
+ local n=st.n if n>=MOST then return end
  local q,l=n*STRIDE,st.list
- l[q+1],l[q+2],l[q+3],l[q+4],l[q+5],l[q+6]=index,speed,data.HitPos,other,data.TheirSurfaceProps,other==ent
+ l[q+1],l[q+2],l[q+3],l[q+4],l[q+5],l[q+6]=index,into,data.HitPos,other,data.TheirSurfaceProps,other==ent
  st.n=n+1
  if n==0 then
   strucks=strucks+1 struck[strucks]=st
@@ -229,16 +257,17 @@ B.Contact=contact
 -- Somebody lies there and a hand slides off her side and drops, a heel comes down: far under a fall, and heard close by only. Hands,
 -- arms and feet; one in B.TAPS seconds a body, looked at five times a second at most. (The game is silent there.)
 B.TAP,B.TAPS,B.TAP_NEAR=45,.8,260
-tap=function(st,data,v)
+tap=function(st,data,v,brush)
  local now=CurTime()
  if now<(st.tapAt or 0) or now-st.fellAt<.5 then return end
  st.tapAt=now+.2
  local other=data.HitEntity
  if other==st.ent then return end
  local index=indexOf(st,data.PhysObject)
- local part=B.PART[index] if part~=3 and part~=4 and part~=6 then return end
+ local part=B.PART[index] if part~=3 and part~=4 and part~=6 and not (brush and (part==2 or part==5)) then return end
  local pos=data.HitPos
  if not B.EarWithin(pos,B.TAP_NEAR) or st.n>=MOST then return end
+ if data.Speed>=B.THUD then mark(data.PhysObject:GetPos(),now,st) end
  st.tapAt=now+B.TAPS
  local q,l,n=st.n*STRIDE,st.list,st.n
  l[q+1],l[q+2],l[q+3],l[q+4],l[q+5],l[q+6]=index,v,pos,other,data.TheirSurfaceProps,false
@@ -263,7 +292,7 @@ local function met(ent,pos,other,surface)
 end
 B.Met=met
 B.WEIGHT={.9,1,.65,.5,.85,.6}  -- by part: who is heard first of what landed together
-B.AGAIN,B.BETWEEN=.1,.03       -- seconds: the same body again; anything of hers again, unless it is half as hard again
+B.AGAIN,B.BETWEEN=.1,.045      -- same part, then the shared landing window
 B.MOST_AT_ONCE=3
 local chosen,used={},{}
 flush=function()
@@ -271,7 +300,7 @@ flush=function()
  local now,all=CurTime(),strucks strucks=0
  for s=1,all do
   local st=struck[s] struck[s]=nil
-  local l,n=st.list,st.n st.n=0
+  local l,n,group=st.list,st.n,st.group st.n,st.group=0,nil
   if IsValid(st.ent) and bodies[st.ent]==st then
    local count=0
    for i=1,6 do used[i]=false end
@@ -302,14 +331,21 @@ flush=function()
    for i=1,n*STRIDE do l[i]=nil end
    -- With an unreported listener the server keeps the game's own thud.
    -- A second body message would double it on every equipped listener.
-   local send=count>0 and B.sounds
+   local send=count>0 and B.sounds and not (group and group.stock)
    if send and SERVER and not B.Everybody() then
     -- Keep only light touches, which have no stock counterpart.
+    if group then send=false end
     for i=1,count do if chosen[i].speed>=B.THUD then send=false break end end
    end
    if send then
     B.count.contacts=B.count.contacts+n B.count.sent=B.count.sent+count
-    tell(st.ent,count,chosen)
+    local heard=tell(st.ent,count,chosen,group and group.id or 0)
+    if group then group.accepted=SERVER or heard end
+    local Life=mmdhl.life
+    if SERVER and Life and Life.Trace then
+     local c=chosen[1]
+     Life.Trace(st.ent,'sound','impact','sent','group',group and group.id or 0,'part',c.index,'material',B.MATERIALS[c.material],'speed',c.speed,'count',count)
+    end
    end
    for i=1,count do chosen[i].pos=nil end
   else for i=1,n*STRIDE do l[i]=nil end end
@@ -347,9 +383,11 @@ local function slides(st,material,loud,speed,now)
  if material==0 and (st.slide or 0)==0 then return end
  -- What has not changed is said again now and then: a loop that hears nothing goes quiet by itself.
  if material==st.slide and abs(strength-st.slideStrength)<2 and abs(speed-st.slideSpeed)<3 and now<st.slideAt then return end
+ local change=material~=st.slide
  st.slide,st.slideStrength,st.slideSpeed,st.slideAt=material,strength,speed,now+.28
  B.count.slides=B.count.slides+1
- st.heardSlide=tellSlide(st.ent,material,strength,speed)
+ st.heardSlide=tellSlide(st.ent,material,strength,speed,change,st.scrape)
+ if material==0 then st.scrape=nil end
 end
 local gravity=600
 -- What all of her weighs, looked at again every five seconds (a player may make her heavier).
@@ -365,13 +403,15 @@ local function slide(st,now)
  if not B.sounds or not IsValid(hips) or hips:IsAsleep() or not near(hips:GetPos()) then slides(st,0,0,0,now) return end
  for m in pairs(power) do power[m],fastest[m]=nil,nil end
  st.close=near(hips:GetPos(),B.TAP_NEAR)
- local from=B.SLIDE_FROM*(st.close and .5 or 1)
+ local from=B.SLIDE_FROM*(st.close and .5 or 1)*(st.slide>0 and .64 or 1)
  local least=(from*.5)^2
  local loudest,loud,found,lies=0,0,0,0
  for k=1,#B.SLIDERS do
   if found>=B.SLIDING then break end
   local i=B.SLIDERS[k] local ph=st.phys[i]
-  if IsValid(ph) and ph:GetVelocity():LengthSqr()>=least then
+  -- A moving support can slide under an almost stationary hip. Also sample
+  -- the last moving part until release. Sleeping bodies never get this far.
+  if IsValid(ph) and ph:IsMotionEnabled() and (i==0 or i==st.slidingPart or ph:GetVelocity():LengthSqr()>=least) then
    local mass,slid=ph:GetMass(),false
    for _,c in ipairs(ph:GetFrictionSnapshot() or {}) do
     local other=c.Other local valid=IsValid(other)
@@ -379,19 +419,19 @@ local function slide(st,now)
     local point,normal=c.ContactPoint,c.Normal
     if ent~=st.ent and point and normal then
      local vel=ph:GetVelocityAtPoint(point)
-     if valid and other:IsMoveable() then vel=vel-other:GetVelocityAtPoint(point) end
+     if valid then vel=vel-other:GetVelocityAtPoint(point) end
      local into=vel:Dot(normal)
      local speed=sqrt(max(0,vel:LengthSqr()-into*into))
      -- (NormalForce: a part that lies on the floor reports about its own weight; 0 barely touches.)
      local force=tonumber(c.NormalForce)
-     local load=force and min(force/max(mass*gravity,1e-3),3) or 1
-     if speed>=from and load>=.05 then
+     local load=not force and 1 or force>=0 and force<math.huge and min(force/max(mass*gravity,1e-3),3) or 0
+     if speed>=from and speed<math.huge and load>=.05 and mass>0 and mass<math.huge then
       local m,under=met(st.ent,point,ent,c.MaterialOther)
       if m>0 and not under then
        local p=(power[m] or 0)+mass*load*speed lies=lies+mass*load
        power[m],fastest[m]=p,max(fastest[m] or 0,speed)
        slid=true
-       if p>loud then loudest,loud=m,p end
+       if p>loud then loudest,loud,st.slidingPart=m,p,i end
       end
      end
     end
@@ -399,7 +439,10 @@ local function slide(st,now)
    if slid then found=found+1 end
   end
  end
- if loudest==0 then slides(st,0,0,0,now) return end
+ if loudest==0 then st.slidingPart=nil slides(st,0,0,0,now) return end
+ -- Keep a scrape on its current material while two supports share the
+ -- load nearly equally. A full crossing takes effect on the first sample.
+ if power[st.slide] and power[st.slide]>=loud*.77 then loudest=st.slide end
  local all=0 for _,p in pairs(power) do all=all+p end
  slides(st,loudest,B.SlideLoud(lies/weighs(st,now),all/lies),fastest[loudest],now)
 end
@@ -423,17 +466,18 @@ end
 -- An NPC's own steps the game makes on each computer (below, in the client's half). A body that the active ragdolls' engine moves has none:
 -- where one of its feet is set down, that is told.
 B.TREAD,B.TREADS=22,.28   -- units a second; seconds between two steps of a foot
-function tread(st,data)
+function tread(st,data,into)
  local index=indexOf(st,data.PhysObject)
  if index~=14 and index~=17 or data.HitEntity==st.ent then return end
  local active=mmdhl.active
- if not (active and active.CanStep and active.CanStep(st.ent)) then return end
+ if not (active and active.CanStep and active.CanStep(st.ent)) then return true end
  local now=CurTime()
- if now<(st.nextTread[index] or 0) or abs(data.HitNormal.z)<.6 then return end
+ if now<(st.nextTread[index] or 0) or abs(data.HitNormal.z)<.6 then return true end
  local m=B.SurfaceAt(data.TheirSurfaceProps) if not m or m==0 then return end
  st.nextTread[index]=now+B.TREADS
  B.count.steps=B.count.steps+1
- tellStep(st.ent,m,clamp((data.Speed-B.TREAD)/70,0,1),data.HitPos)
+ tellStep(st.ent,m,clamp((into-B.TREAD)/70,0,1),data.HitPos)
+ return true
 end
 
 
@@ -446,13 +490,17 @@ local function stockPath(name)
  if n:sub(1,6)=='sound/' then n=n:sub(7) end
  return n
 end
+-- Only these exact Source effects may be offered back to a listener.
+-- Files 1..3 are loops. Everything else is an impact at a fixed point.
+local effects={'physics/body/body_medium_scrape_rough_loop1.wav','physics/body/body_medium_scrape_smooth_loop1.wav',
+ 'physics/flesh/flesh_scrape_rough_loop.wav'}
+for _,row in ipairs({{'body/body_medium_impact_hard',6},{'body/body_medium_impact_soft',7},{'flesh/flesh_impact_hard',6}}) do
+ for n=1,row[2] do effects[#effects+1]='physics/'..row[1]..n..'.wav' end
+end
+local codes={}
+for i,path in ipairs(effects) do codes[path]=i end
 local function kindOf(name)
- local n=stockPath(name)
- if n=='physics/body/body_medium_scrape_rough_loop1.wav' or n=='physics/body/body_medium_scrape_smooth_loop1.wav'
-    or n=='physics/flesh/flesh_scrape_rough_loop.wav' then return 'scrape' end
- if n:find('^physics/body/body_medium_impact_hard[1-6]%.wav$') or n:find('^physics/body/body_medium_impact_soft[1-7]%.wav$')
-    or n:find('^physics/flesh/flesh_impact_hard[1-6]%.wav$') then return 'thud' end
- return false
+ return codes[stockPath(name)] or false
 end
 local function kindFor(name)
  local kind=kinds[name]
@@ -464,12 +512,31 @@ local function kindFor(name)
 end
 -- Whether a thud or a scrape of the game's is one of our bodies'. Its flesh thud comes from the world, not from the ragdoll, at the place
 -- its body had when it struck; only its scrape names her. (A flesh sound that names her is somebody's own: a kick, a punch.)
-local function ours(d,kind)
- if IsValid(d.Entity) then
-  local st=kind=='scrape' and bodies[d.Entity]
-  return st and st.slide~=0 and (SERVER or st.heardSlide)
- end
- return kind=='thud' and d.Pos~=nil and B.StruckAt(d.Pos)
+local function impactAt(d)
+ if IsValid(d.Entity) or not d.Pos then return end
+ local found,group=B.StruckAt(d.Pos)
+ if not found then return end
+ -- If the engine got there before selection, let it win on both paths.
+ if not group.accepted then group.stock=true return end
+ return group
+end
+local function stamp(ent)
+ return ent.GetCreationID and ent:GetCreationID() or 0,ent.GetNW2Int and ent:GetNW2Int('MMDHLGeneration',0) or 0
+end
+local function writeOwner(ent)
+ local created,generation=stamp(ent)
+ net.WriteUInt(created,24) net.WriteUInt(generation,31)
+end
+local function readOwner(ent)
+ local born,bound=net.ReadUInt(24),net.ReadUInt(31)
+ if not IsValid(ent) then return false end
+ local created,generation=stamp(ent)
+ return created==born and generation==bound
+end
+local function stamped()
+ -- The fixed fields follow the legacy packet. Vector sizes vary, so
+ -- check remaining bytes only after consuming the old layout.
+ return not net.BytesLeft or (net.BytesLeft() or 0)>=6
 end
 
 -- A server sound never reaches the client's EntityEmitSound hook. For the few stock lines
@@ -546,6 +613,7 @@ if SERVER then
   net.WriteUInt(clamp(floor((d.Volume or 1)*255+.5),0,255),8)
   net.WriteUInt(code,6) net.WriteUInt(dice%4096,12) net.WriteUInt(clamp(floor(strength*15+.5),0,15),4)
   net.WriteBool(reuse)
+  writeOwner(d.Entity) writeOwner(ent)
   net.SendPAS(pos)
   return true
  end
@@ -556,8 +624,10 @@ else
   local level,pitch,volume=net.ReadUInt(8),net.ReadUInt(8),net.ReadUInt(8)/255
   local cue,dice,strength,reuse=net.ReadUInt(6),net.ReadUInt(12),net.ReadUInt(4)/15,net.ReadBool()
   if not row or not prefix or width>2 or value>=10^width then return end
+  local sourceOk,current=true,true
+  if stamped() then sourceOk,current=readOwner(emitter),readOwner(ent) end
   local Life=mmdhl.life
-  local r=Life and Life.here and Life.here[ent]
+  local r=current and sourceOk and Life and Life.here and Life.here[ent]
   local moment=Life and Life.MOMENTS[cue]
   local voice=Life and Life.voice
   local why='no_owner'
@@ -568,7 +638,7 @@ else
   end
   local suffix=width==0 and '' or width==2 and string.format('%02d',value) or tostring(value)
   local original=prefix..row.stem..suffix..(row.sentence and '' or '.wav')
-  local source=IsValid(emitter) and emitter:GetClass()==row.class and emitter:EntIndex() or 0
+  local source=sourceOk and IsValid(emitter) and emitter:GetClass()==row.class and emitter:EntIndex() or 0
   if row.sentence then EmitSentence(original,pos,source,CHAN_VOICE,volume,level,0,pitch)
   else
    EmitSound(original,pos,source,CHAN_VOICE,volume,level,0,pitch)
@@ -582,23 +652,26 @@ else
 end
 
 -- A body comes and goes: its record, its callback, its place in the row. True when it is one of ours, with a carrier's 18 bodies.
+local untrack
 local function track(ent,who)
  if ent:GetPhysicsObjectCount()~=18 then return false end
  local st=bodies[ent]
+ if st and (st.generation~=who.generation or st.asset~=who.asset or st.instance~=who.instance) then untrack(ent) st=nil end
  if st then st.driven=who.driven return true end
  st={ent=ent,driven=who.driven,phys={},list={},n=0,nextOf={},nextTread={},nextAny=0,last=0,fellAt=-1,slide=0,slideStrength=0,slideSpeed=0,slideAt=0,lookAt=0}
+ st.generation,st.asset,st.instance=who.generation,who.asset,who.instance
  for i=0,17 do st.phys[i]=ent:GetPhysicsObjectNum(i) end
  bodies[ent]=st row[#row+1]=st
  room(#row)
  st.callback=ent:AddCallback('PhysicsCollide',contact)
  return true
 end
-local function untrack(ent)
+untrack=function(ent)
  local st=bodies[ent] if not st then return end
  bodies[ent]=nil
  if IsValid(ent) then
   if st.callback then ent:RemoveCallback('PhysicsCollide',st.callback) end
-  if st.slide~=0 and B.sounds then tellSlide(ent,0,0,0) end
+  if st.slide~=0 and B.sounds then tellSlide(ent,0,0,0,true) end
  end
  for i=#row,1,-1 do if row[i]==st then table.remove(row,i) end end
 end
@@ -607,24 +680,37 @@ local function watchSlides(on)
 end
 
 if SERVER then
- for _,name in ipairs({B.NET_HIT,B.NET_SLIDE,B.NET_STEP,B.NET_SPLASH,B.NET_HERE}) do util.AddNetworkString(name) end
- function tell(ent,count,chosen)
-  net.Start(B.NET_HIT,true)
+ for _,name in ipairs({B.NET_HIT,B.NET_SLIDE,B.NET_STEP,B.NET_SPLASH,B.NET_HERE,B.NET_BACK}) do util.AddNetworkString(name) end
+ function tell(ent,count,chosen,id)
+  -- Match a displaced original to the ordered receipt. A quiet touch
+  -- without a Source counterpart can still use the unreliable channel.
+  net.Start(B.NET_HIT,id==0)
   net.WriteUInt(ent:EntIndex(),13) net.WriteUInt(count,2)
   for i=1,count do
    local c=chosen[i]
    net.WriteUInt(c.index,5) net.WriteUInt(c.material,5) net.WriteUInt(min(511,floor(c.speed/4)),9) net.WriteBool(c.own) net.WriteBool(c.under) net.WriteVector(c.pos)
   end
+  net.WriteUInt(id,16) writeOwner(ent)
   net.SendPAS(ent:GetPos())
  end
- function tellSlide(ent,material,strength,speed)
-  net.Start(B.NET_SLIDE,true)
+ local function writeMix(d)
+  net.WriteUInt(clamp(floor(d.SoundLevel or 75),0,255),8)
+  net.WriteUInt(clamp(floor(d.Pitch or 100),0,255),8)
+  net.WriteUInt(clamp(floor((d.Volume or 1)*255+.5),0,255),8)
+ end
+ function tellSlide(ent,material,strength,speed,change,scrape)
+  net.Start(B.NET_SLIDE,not change)
   net.WriteUInt(ent:EntIndex(),13) net.WriteUInt(material,5) net.WriteUInt(strength,5) net.WriteUInt(speed,5)
+  writeOwner(ent)
+  if scrape and (material==0 or scrape.passed and CurTime()-scrape.at>.3) then scrape=nil end
+  net.WriteUInt(scrape and scrape.code or 0,2)
+  if scrape then writeMix(scrape) net.WriteBool(scrape.passed) end
   net.SendPAS(ent:GetPos())
  end
  function tellStep(ent,material,strength,at)
   net.Start(B.NET_STEP,true)
   net.WriteUInt(ent:EntIndex(),13) net.WriteUInt(material,5) net.WriteUInt(floor(strength*15+.5),4) net.WriteVector(at)
+  writeOwner(ent)
   net.SendPAS(at)
  end
 
@@ -635,13 +721,14 @@ if SERVER then
  local has=setmetatable({},{__mode='k'})
  local everybody,askedAt=true,-1
  local function membership(ply) has[ply]=nil askedAt=-1 end
- net.Receive(B.NET_HERE,function(_,ply) if IsValid(ply) then has[ply]=true askedAt=-1 end end)
+ net.Receive(B.NET_HERE,function(bits,ply)
+  if IsValid(ply) then has[ply]=bits==2 and net.ReadUInt(2)==1 askedAt=-1 end
+ end)
  function B.Everybody()
-  if game.SinglePlayer() then return true end
   local now=CurTime()
   if now<askedAt then return everybody end
   everybody,askedAt=true,now+1
-  for _,ply in ipairs(player.GetHumans()) do if not has[ply] and not ply:IsListenServerHost() then everybody=false break end end
+  for _,ply in ipairs(player.GetHumans()) do if IsValid(ply) and not has[ply] then everybody=false break end end
   return everybody
  end
  -- Whether the life layer gives this one a voice of her own ('none' was chosen: then the game's lines stay).
@@ -655,8 +742,32 @@ if SERVER then
  end
  local function emitted(d)
   local name=d.SoundName if not name then return end
-  local kind=kindFor(name)
-  if kind and B.sounds and ours(d,kind) and B.Everybody() then B.count.muted=B.count.muted+1 return false end
+  local code=kindFor(name)
+  if not code or not B.sounds then return end
+  if code<=3 then
+   local st=bodies[d.Entity] if not st then return end
+   if bit.band(d.Flags or 0,36)~=0 then st.scrape=nil st.slideAt=0 return end
+   local passed=st.slide==0 or not B.Everybody()
+   local prior=st.scrape
+   local s=prior or {}
+   local first=not prior or s.code~=code or s.passed~=passed
+   s.code,s.at,s.passed=code,CurTime(),passed
+   s.SoundLevel,s.Pitch,s.Volume=d.SoundLevel,d.Pitch,d.Volume
+   st.scrape=s
+   if passed then return end
+   if first then tellSlide(st.ent,st.slide,st.slideStrength,st.slideSpeed,true,s) end
+  else
+   local group=impactAt(d)
+   if not group or not B.Everybody() then return end
+   if not group.offered then
+    net.Start(B.NET_BACK)
+    net.WriteUInt(group.id,16) net.WriteUInt(code,5)
+    writeMix(d) net.WriteVector(d.Pos)
+    net.SendPAS(d.Pos)
+    group.offered=true
+   end
+  end
+  B.count.muted=B.count.muted+1 return false
  end
 
  -- Into the water -------------------------------------------------------------------------------------------------------------------
@@ -676,6 +787,7 @@ if SERVER then
   if tr and tr.Hit and not tr.StartSolid then at=tr.HitPos end
   net.Start(B.NET_SPLASH,true)
   net.WriteUInt(ent:EntIndex(),13) net.WriteUInt(min(255,floor(-v.z/5)),8) net.WriteVector(at)
+  writeOwner(ent)
   net.SendPAS(at)
  end
 
@@ -722,7 +834,7 @@ if SERVER then
   local was=B.on==true
   if B.sounds~=nil and sounds~=B.sounds then net.Start(B.NET_HERE) net.WriteBool(sounds) net.Broadcast() end
   if B.sounds and not sounds then
-   for _,st in pairs(bodies) do st.slide,st.heardSlide=0,nil end
+   for _,st in pairs(bodies) do st.slide,st.heardSlide,st.scrape=0,nil,nil end
    placedAt=-10
    if placeAt>0 then places[placeAt*4]=-1e9 end
   end
@@ -762,7 +874,9 @@ if CLIENT then
  hook.Add('InitPostEntity','MMDHL.BodySound',function()
   hook.Remove('InitPostEntity','MMDHL.BodySound')
   -- (A server without the Hotloader does not know the name.)
-  if NLSounds and NLSounds.Open and NLSounds.Open('bodies') and util.NetworkStringToID(B.NET_HERE)~=0 then net.Start(B.NET_HERE) net.SendToServer() end
+  if NLSounds and NLSounds.Open and NLSounds.Open('bodies') and util.NetworkStringToID(B.NET_HERE)~=0 then
+   net.Start(B.NET_HERE) net.WriteUInt(1,2) net.SendToServer()
+  end
   local v=NLSounds and NLSounds.Voices
   if v and v.BANK_VERSION==2 and v.Here and v.Here() and mmdhl.life and mmdhl.life.voice and CreateSound and util.NetworkStringToID(B.NET_VOICE)~=0 then
    net.Start(B.NET_VOICE) net.WriteUInt(v.BANK_VERSION,2) net.WriteBool(EmitSentence~=nil) net.SendToServer()
@@ -771,7 +885,7 @@ if CLIENT then
  -- How loud each part is heard: its level in dB (how far), and what a hard landing of it weighs.
  B.LEVEL={76,78,73,69,75,72}
  B.TAKES={3,2,2}      -- of each part and ground: light, middle, hard
- local last={}
+ local last,before={},{}
  local function sounds() return NLSounds and NLSounds.Open and NLSounds.Open('bodies') and NLSounds or nil end
  function B.Volume() return clamp(setting('body_volume',100)/100,0,1.5) end
  -- Skin or cloth of a part (head and hands are always bare in the recordings), by the character's own choice.
@@ -801,23 +915,36 @@ if CLIENT then
  end
  -- What meets water RTX Water hears by itself, limb by limb, while it is on.
  local function waterSpeaks() local W=RTXWater and RTXWater.Sounds return W~=nil and (W.On==nil or W.On()==true) end
+ local wetHit=setmetatable({},{__mode='k'})
+ local function wetNow(ent,now)
+  local wet=wetHit[ent]
+  if wet and now>=wet.at-.03 and now<=wet.at+.2 then return wet end
+ end
  -- (The first play of a clip reads it from the disk, up to a millisecond: two of them in a frame, then one that was heard before.)
  B.FRESH=2
  local known,strokes,fresh,freshAt={},{},0,-1
  function B.Hit(ent,index,material,speed,own,under,pos,first,entity)
-  local S=sounds() if not S then return end
+  local S=sounds() if not S or not S.Emit or B.Volume()<=0 or not B.Sounding() then return end
   local part=B.PART[index] local ground=B.MATERIALS[material] if not part or not ground then return end
   -- A small movement was audible to someone here. Check this particular listener, too.
   local tap=speed<B.THUD
   if tap and EyePos():DistToSqr(pos)>B.TAP_NEAR*B.TAP_NEAR then return end
-  if ground=='water' and waterSpeaks() then return end
+  if ground=='water' then
+   local wet=wetNow(ent,CurTime())
+   if wet then return wet.confirmed end
+   if waterSpeaks() then return end
+  end
   local tier=speed>=B.HARD and 3 or speed>=B.MEDIUM and 2 or 1
-  local key=(material*8+part)*4+tier
-  local n=B.TAKES[tier] local take=math.random(n)
-  if n>1 and take==last[key] then take=take%n+1 end
-  local clips=string.format('nlsounds/b/%s/%s/%s_%s_%%02d.wav',B.Bare(ent,part) and 'b' or 'c',ground,B.PARTS[part],tier==3 and 'hard' or tier==2 and 'medium' or 'soft')
+  local skin=B.Bare(ent,part) and 'b' or 'c'
+  local key=((material*8+part)*4+tier)*2+(skin=='b' and 1 or 0)
+  local n=B.TAKES[tier] local take=pick(n)
+  if take==last[key] then take=take%n+1 end
+  if n>2 and take==before[key] and unit()<.68 then
+   repeat take=take%n+1 until take~=last[key]
+  end
+  local clips=string.format('nlsounds/b/%s/%s/%s_%s_%%02d.wav',skin,ground,B.PARTS[part],tier==3 and 'hard' or tier==2 and 'medium' or 'soft')
   -- (The first two times: the takes the engine has been handed ahead.)
-  local times=strokes[key] or 0 strokes[key]=times+1
+  local times=strokes[key] or 0
   if times<2 and S.Known then for i=1,n do if i~=last[key] and S.Known(string.format(clips,i)) then take=i break end end end
   local path=string.format(clips,take)
   if not known[path] and S.Known and S.Known(path) then known[path]=true end
@@ -826,57 +953,206 @@ if CLIENT then
    path=nil for i=1,n do if known[string.format(clips,i)] then take=i path=string.format(clips,i) break end end
    if not path then return end
   end
-  last[key]=take
+  if S.Present and not S.Present(path) then return end
   local volume=B.Loud(speed)*B.Volume()
+  if not first then volume=volume*(.58+.1*unit()) end
   if own then volume=volume*.5 end
   if under then volume=volume*.7 end
-  local level,pitch=B.LEVEL[part]+(speed>600 and 4 or 0),(under and 84 or 100)+math.random(-4,4)
+  local level,pitch=B.LEVEL[part]+(speed>600 and 4 or 0),(under and 84 or 100)+pick(9)-5
   if tap then
    -- A hand settling is light, a heel a little lower. Neither gets the weight under a fall.
    volume=volume*(.6+.4*clamp((speed-B.TAP)/(B.THUD-B.TAP),0,1))
    level,pitch=level-4,pitch+(part==4 and 4 or part==6 and -3 or 0)
   end
-  local heard=S.Emit(path,pos,level,volume,pitch,CHAN_AUTO,under and S.DULL or 0)
+  local heard,reason=S.Emit(path,pos,level,volume,pitch,CHAN_AUTO,under and S.DULL or 0)
+  local Life=mmdhl.life
+  if Life and Life.Trace then
+   Life.Trace(ent,'sound','take',heard and 'accepted' or 'rejected','path',path,'gain',volume,'pitch',pitch,'speed',speed,'part',index,'material',ground,'reason',reason)
+  end
+  if not heard then return end
+  B.count.heard=B.count.heard+1
+  before[key],last[key],strokes[key]=last[key],take,times+1
   if heard and not known[path] then known[path]=true fresh=fresh+1 end
-  if first and heard and not own and not under then push(S,entity or 0,ground,speed,B.WEIGHTY[part],pos) end
+  if ground=='water' and IsValid(ent) then wetHit[ent]={at=CurTime(),ours=true,confirmed=true} end
+  if first and S.Play and not own and not under and ground~='water' then push(S,IsValid(ent) and ent or entity or 0,ground,speed,B.WEIGHTY[part],pos) end
+  return true
  end
+ -- The server's stock impact never calls the local sound hook. Its numeric
+ -- offer follows the ordered group. One admitted part accounts for the group.
+ local receipts={}
  net.Receive(B.NET_HIT,function()
   local entity=net.ReadUInt(13) local ent=Entity(entity)
-  for i=1,net.ReadUInt(2) do
-   local index,material,speed,own,under,pos=net.ReadUInt(5),net.ReadUInt(5),net.ReadUInt(9)*4,net.ReadBool(),net.ReadBool(),net.ReadVector()
-   B.Hit(ent,index,material,speed,own,under,pos,i==1,entity)
+  local n=net.ReadUInt(2)
+  for i=1,n do
+   local c=chosen[i] or {} chosen[i]=c
+   c.index,c.material,c.speed,c.own,c.under,c.pos=net.ReadUInt(5),net.ReadUInt(5),net.ReadUInt(9)*4,net.ReadBool(),net.ReadBool(),net.ReadVector()
   end
+  local guarded=stamped()
+  local id=guarded and net.ReadUInt(16) or 0
+  -- A listener outside the visible set still has the point of contact.
+  if guarded and not readOwner(ent) and IsValid(ent) then return end
+  local heard=tell(ent,n,chosen,entity)
+  if id>0 then
+   local key=id%256
+   local receipt=receipts[key] or {}
+   receipt.id,receipt.at,receipt.entity,receipt.heard=id,CurTime(),entity,heard
+   receipts[key]=receipt
+  end
+  local Life=mmdhl.life
+  if Life and Life.Trace then Life.Trace(ent,'sound','impact',heard and 'accepted' or 'rejected','group',id,'count',n) end
+ end)
+ local replaying
+ net.Receive(B.NET_BACK,function()
+  local id,code=net.ReadUInt(16),net.ReadUInt(5)
+  local level,pitch,volume,at=net.ReadUInt(8),net.ReadUInt(8),net.ReadUInt(8)/255,net.ReadVector()
+  if code<=3 or not effects[code] then return end
+  local receipt=receipts[id%256]
+  if receipt and (receipt.id~=id or CurTime()-receipt.at>1) then receipt=nil end
+  if receipt and receipt.heard then return end
+  replaying=true
+  local ok,started=pcall(EmitSound,effects[code],at,0,CHAN_AUTO,volume,level,0,pitch,0)
+  replaying=nil
+  if ok and started~=false then B.count.restored=B.count.restored+1 end
+  local Life=mmdhl.life
+  if Life and Life.Trace then Life.Trace(receipt and Entity(receipt.entity),'sound','impact',ok and started~=false and 'restored' or 'failed','group',id,'code',code) end
  end)
  -- Sliding: one loop a body. It follows what is said (loud: 0 to 1), changes with the ground, goes quiet at a stop and ends by itself when
  -- nothing more is said (NLSounds.FORGOTTEN).
  local loops=setmetatable({},{__mode='k'})
- function B.Slide(ent,material,loud,speed)
+ local takes=setmetatable({},{__mode='k'})
+ local function live(loop)
+  return loop and not loop.gone and (not loop.Playing or loop:Playing())
+ end
+ local function release(ent,fade)
+  local l=loops[ent]
+  if l then l.loop:Stop(fade) loops[ent]=nil end
+ end
+ cvars.AddChangeCallback('mmdhl_life_body_volume',function(_,_,value)
+  if tonumber(value)==0 then
+   for ent,l in pairs(loops) do if not l.stock then release(ent,.09) end end
+  end
+ end,'MMDHL.BodyVolume')
+ -- The bank calls this only at capacity. Keep the body being handled,
+ -- then prefer an audible nearby drag to a much more distant one.
+ local function farthest(pool,ent)
+  local me=LocalPlayer and LocalPlayer()
+  local aim=IsValid(me) and me.GetEyeTrace and me:GetEyeTrace()
+  local focus=aim and aim.Entity
+  local eye=EyePos()
+  local far=ent==focus and -1 or eye:DistToSqr(ent:GetPos())*1.5
+  local choice
+  for loop in pairs(pool) do
+   if loop.bodySlide and loop.ent~=focus and IsValid(loop.ent) then
+    local d=eye:DistToSqr(loop.ent:GetPos())
+    if d>far then far,choice=d,loop end
+   end
+  end
+  return choice
+ end
+ local function restoreSlide(ent,stock,prior)
+  if not stock or not NLSounds or not NLSounds.GameLoop then release(ent,.1) return end
+  if stock.passed and not (prior and prior.stopped) then release(ent,.1) return end
+  local loop=NLSounds.GameLoop(effects[stock.code],ent,stock.level)
+  if not loop then release(ent,.1) return end
+  if not prior or loop~=prior.loop then
+   release(ent,.08)
+   loops[ent]={loop=loop,stock=true,stopped=prior and prior.stopped}
+   B.count.restored=B.count.restored+1
+  end
+  loop:Set(1,stock.pitch,.08,stock.volume)
+ end
+ -- The metal recordings carry a pronounced ring, particularly on bare
+ -- skin. Keep the texture below the nearby voices even on a quick drag.
+ -- These are per-recording trims. Listener gain remains a final multiplier.
+ local trim={metal=.65,grate=.87,glass=.85,wood=.92}
+ function B.Slide(ent,material,loud,speed,stock)
   if not IsValid(ent) then return end
   local l=loops[ent]
-  if l and l.loop.gone then l=nil loops[ent]=nil end
+  if l and not live(l.loop) then release(ent,0) l=nil end
   local ground=B.MATERIALS[material]
-  if not ground or ground=='water' and waterSpeaks() then if l then l.loop:Set(0,l.loop.pitch,.2) end return end
-  local S=sounds() if not S then return end
-  if l and l.material~=material then l.loop:Stop(.15) l=nil loops[ent]=nil end
-  if not l then
-   local loop=S.Loop('slide.'..(B.Bare(ent,2) and 'b' or 'c')..'.'..ground,ent) if not loop then return end
-   l={loop=loop,material=material} loops[ent]=l
+  if not ground or loud<=0 then
+   -- Keep the silent patch for a short reversal. A lost end packet or
+   -- a complete stop releases the slot via the shared loop watchdog.
+   if l then l.loop:Set(0,l.loop.pitch,.1) l.quiet=true end
+   return
   end
-  local gain=loud*B.Volume()
-  l.loop:Set(gain,90+22*min(speed/240,1.2),.12)
-  return gain>0 and not l.loop.gone
+  if ground=='water' and waterSpeaks() then release(ent,.1) return end
+  local S=sounds()
+  local gain=B.Volume()
+  if not S or not S.Loop or gain<=0 or not B.Sounding() then return restoreSlide(ent,stock,l) end
+  local skin=B.Bare(ent,2) and 'b' or 'c'
+  if not l or l.material~=material or l.skin~=skin then
+   local prior=l and l.loop
+   local history=takes[ent] or {}
+   local key=material+(skin=='b' and 32 or 0)
+   local dice=history[key] and 1-history[key] or pick(2)-1
+   local loop=S.Loop('slide.'..skin..'.'..ground,ent,dice,prior,farthest)
+   if not live(loop) then return restoreSlide(ent,stock,l) end
+   if prior and prior~=loop and not prior.gone then prior:Stop(.13) end
+   history[key],takes[ent]=dice,history
+   loop.bodySlide=true
+   l={loop=loop,material=material,skin=skin,offset=unit()*4-2,stopped=l and l.stopped}
+   loops[ent]=l
+  end
+  local pitch=89+22*min(speed/240,1.2)+l.offset
+  if ground=='metal' then pitch=pitch*(skin=='b' and .77 or .84) end
+  gain=gain*(trim[ground] or 1)
+  if l.loop:Set(loud,pitch,.12,gain)==false or not live(l.loop) then return restoreSlide(ent,stock,l) end
+  l.quiet=nil
+  if stock and stock.passed and not l.stopped and ent.StopSound then
+   replaying=true
+   l.stopped=pcall(ent.StopSound,ent,effects[stock.code])
+   replaying=nil
+  end
+  local Life=mmdhl.life
+  if Life and Life.Trace then Life.Trace(ent,'sound','slide','playing','material',ground,'speed',speed,'strength',loud,'gain',gain,'pitch',pitch,'path',l.loop.file) end
+  return true
  end
  net.Receive(B.NET_SLIDE,function()
   local ent,material,loud,speed=Entity(net.ReadUInt(13)),net.ReadUInt(5),(net.ReadUInt(5)/31)^2,net.ReadUInt(5)*16
-  B.Slide(ent,material,loud,speed)
+  local guarded=stamped()
+  local valid=not guarded or readOwner(ent)
+  local code=guarded and net.ReadUInt(2) or 0
+  local stock=code>0 and {code=code,level=net.ReadUInt(8),pitch=net.ReadUInt(8),volume=net.ReadUInt(8)/255,passed=net.ReadBool()} or nil
+  if valid then B.Slide(ent,material,loud,speed,stock) end
  end)
  -- Into the water: the body, and a moment later what it threw up comes down again.
- function B.Splash(speed,at)
-  if waterSpeaks() or not NLSounds or not NLSounds.Play then return end
-  local strength=clamp((speed-60)/640,0,1)
-  if NLSounds.Play('water.body',at,strength,nil,B.Volume()) and strength>.15 then timer.Simple(.35+.3*strength,function() NLSounds.Play('water.fallback',at,strength,nil,B.Volume()) end) end
+ local function sounded(ent,kind,x,y,z,now)
+  if IsValid(ent) then wetHit[ent]={at=now,confirmed=true} end
  end
- net.Receive(B.NET_SPLASH,function() net.ReadUInt(13) local speed=net.ReadUInt(8)*5 B.Splash(speed,net.ReadVector()) end)
+ local function taken(ent,now)
+  local wet=wetNow(ent,now)
+  if wet and wet.ours then return true end
+ end
+ function B.Splash(speed,at,ent)
+  if not NLSounds or not NLSounds.Play or not B.Sounding() or B.Volume()<=0 then return end
+  if ent and not IsValid(ent) or wetNow(ent,CurTime()) then return end
+  local entry={at=CurTime()}
+  if ent then wetHit[ent]=entry end
+  local function current()
+   return (not ent or IsValid(ent) and wetHit[ent]==entry) and B.Sounding() and B.Volume()>0 and NLSounds and NLSounds.Play
+  end
+  local function play()
+   if not current() then return end
+   local strength=clamp((speed-60)/640,0,1)
+   if not NLSounds.Play('water.body',at,strength,nil,B.Volume()) then
+    if ent then wetHit[ent]=nil end
+    return
+   end
+   entry.ours,entry.confirmed,entry.at=true,true,CurTime()
+   B.count.splashes=B.count.splashes+1
+   if strength>.15 then timer.Simple(.35+.3*strength,function()
+    if current() then NLSounds.Play('water.fallback',at,strength,nil,B.Volume()) end
+   end) end
+  end
+  if not waterSpeaks() then play()
+  elseif ent and RTXWater.Sounds.reportsHits then timer.Simple(.1,play)
+  elseif ent then wetHit[ent]=nil end
+ end
+ net.Receive(B.NET_SPLASH,function()
+  local ent,speed,at=Entity(net.ReadUInt(13)),net.ReadUInt(8)*5,net.ReadVector()
+  if not stamped() or readOwner(ent) then B.Splash(speed,at,ent) end
+ end)
  -- Steps. The game makes an NPC's on each computer, by the ground, in stout shoes. Of somebody in heels or with bare feet they are
  -- exchanged here; the hook is there only while such a one is.
  local GROUNDS={concrete='concrete',tile='tile',wood='wood',woodpanel='wood',metal='metal',duct='metal',ladder='metal',metalgrate='grate',chainlink='grate',dirt='dirt',grass='grass',gravel='gravel',sand='sand',mud='mud',snow='snow',slosh='water',wade='water',rubber='soft'}
@@ -906,34 +1182,62 @@ if CLIENT then
  end
  net.Receive(B.NET_STEP,function()
   local ent,material,strength,pos=Entity(net.ReadUInt(13)),net.ReadUInt(5),net.ReadUInt(4)/15,net.ReadVector()
-  local ground=B.MATERIALS[material] if not ground then return end
+  local ground=B.MATERIALS[material] if stamped() and not readOwner(ent) or not ground or not B.Sounding() or B.Volume()<=0 then return end
   if not trodden(ent,ground,strength,pos) and NLSounds and NLSounds.Play then NLSounds.Play('step.shoe.'..ground,pos,strength,nil,B.Volume()) end
  end)
  -- Corpses whose fall is this game's own affair. By the game's default a killed NPC leaves its body on each player's computer alone (its
  -- index is below zero), and a dead player's body, known to all, is moved by each game for itself. What such a one strikes is weighed here
  -- as the server weighs the others', and is heard at once; the thud, which the game makes here too, is silenced. Nobody else hears it from
  -- us: each player's game has its own.
- function tell(ent,count,chosen)
-  for i=1,count do local c=chosen[i] B.Hit(ent,c.index,c.material,c.speed,c.own,c.under,c.pos,i==1,ent) end
+ function tell(ent,count,chosen,entity)
+  local heard
+  for i=1,count do
+   local c=chosen[i]
+   if B.Hit(ent,c.index,c.material,c.speed,c.own,c.under,c.pos,i==1,entity) then heard=true end
+   c.pos=nil
+  end
+  return heard
  end
- function tellSlide(ent,material,strength,speed) return B.Slide(ent,material,(strength/31)^2,speed*16) end
+ function tellSlide(ent,material,strength,speed,change,stock)
+  return B.Slide(ent,material,(strength/31)^2,speed*16,stock)
+ end
  function tellStep() end
  -- Into the water: nobody tells of it here, so it is looked at with the sliding, by the speed it had the time before.
  local function wet(st,now)
   local hips,level=st.phys[0],st.ent:WaterLevel() if not IsValid(hips) then return end
-  if level>0 and st.level==0 and (st.fall or 0)>60 and now>=(st.splashAt or 0) then st.splashAt=now+.4 B.Splash(min(1275,st.fall),hips:GetPos()) end
+  if level>0 and st.level==0 and (st.fall or 0)>60 and now>=(st.splashAt or 0) then st.splashAt=now+.4 B.Splash(min(1275,st.fall),hips:GetPos(),st.ent) end
   st.level,st.fall=level,-hips:GetVelocity().z
  end
  local function emitted(d)
   if next(shod)~=nil and stepped(d)==false then return false end
-  if not B.sounds or next(bodies)==nil then return end
-  local name=d.SoundName local kind=name and kindFor(name)
-  if (kind=='thud' or kind=='scrape') and ours(d,kind) then B.count.muted=B.count.muted+1 return false end
+  if replaying or not B.sounds or next(bodies)==nil then return end
+  local code=d.SoundName and kindFor(d.SoundName)
+  if not code then return end
+  if code<=3 then
+   local st=bodies[d.Entity]
+   if not st then return end
+   if bit.band(d.Flags or 0,36)~=0 then st.scrape=nil return end
+   local l=loops[d.Entity]
+   local passed=not l or l.stock or l.quiet or not live(l.loop)
+   local s=st.scrape or {}
+   s.code,s.passed,s.level,s.pitch,s.volume=code,passed,d.SoundLevel or 75,d.Pitch or 100,d.Volume or 1
+   st.scrape=s
+   if passed then return end
+  elseif not impactAt(d) then return end
+  B.count.muted=B.count.muted+1 return false
  end
+ local bindings={}
  local function hang()
   local corpses=next(bodies)~=nil
   watchSlides(corpses)
   if corpses or next(shod)~=nil then hook.Add('EntityEmitSound','MMDHL.BodySound',emitted) else hook.Remove('EntityEmitSound','MMDHL.BodySound') end
+  if next(bindings) then
+   hook.Add('RTXWater_Sounded','MMDHL.BodySound',sounded)
+   hook.Add('RTXWater_HitTaken','MMDHL.BodySound',taken)
+  else
+   hook.Remove('RTXWater_Sounded','MMDHL.BodySound')
+   hook.Remove('RTXWater_HitTaken','MMDHL.BodySound')
+  end
  end
  -- (Asked when one comes and, while one lies there, every 0.4 seconds with where the ear is.)
  function B.Audible() local Life=mmdhl.life return B.Sounding() and not (Life and Life.active==false) and sounds()~=nil end
@@ -948,7 +1252,7 @@ if CLIENT then
   under[skin..ground]=true
   local list={}
   for tier,name in ipairs({'soft','medium','hard'}) do
-   local n=B.TAKES[tier] local take=math.random(n)
+   local n=B.TAKES[tier] local take=pick(n)
    for i=0,1 do list[#list+1]=string.format('nlsounds/b/%s/%s/foot_%s_%02d.wav',skin,ground,name,(take-1+i)%n+1) end
   end
   S.Ready(list) S.Ready('body.weight_'..(B.FLOOR[ground] or 'soft'))
@@ -962,11 +1266,17 @@ if CLIENT then
    if actor=='npc' then permit=npcSounds elseif actor=='corpse' then permit=corpseSounds end
    if permit==false or permit==nil and life and life.Serves and not life.Serves(actor) then who=nil end
   end
-  if not who and loops[ent] then loops[ent].loop:Stop(.15) loops[ent]=nil end
+  local prior=bindings[ent]
+  if not who or who.hidden or prior and (prior.instance~=who.instance or prior.generation~=who.generation or prior.asset~=who.asset) then
+   release(ent,.08) wetHit[ent],takes[ent],bindings[ent]=nil,nil,nil
+  end
+  if who and not who.hidden and (who.kind=='corpse' or who.kind=='ragdoll' or who.kind=='body') and B.Audible() then
+   bindings[ent]={instance=who.instance,generation=who.generation,asset=who.asset}
+  end
   local kind=who and who.kind=='npc' and not who.hidden and B.Audible() and B.Shoes(ent) or nil
   shod[ent]=kind~='shoe' and kind or nil
   if who and (who.kind=='npc' or who.kind=='ragdoll' or who.kind=='corpse' or who.kind=='body') and B.Audible() then B.Ahead(ent) end
-  if who and who.kind=='corpse' and (ent:EntIndex()<0 or ent:GetClass()=='class C_HL2MPRagdoll') then
+  if who and not who.hidden and who.kind=='corpse' and (ent:EntIndex()<0 or ent:GetClass()=='class C_HL2MPRagdoll') then
    B.sounds=B.Audible()
    if B.sounds and ent:IsRagdoll() and track(ent,who) then local st=bodies[ent] st.look,st.level=wet,ent:WaterLevel() end
   else untrack(ent) end
@@ -979,6 +1289,8 @@ if CLIENT then
    for ent in pairs(shod) do shod[ent]=nil end
    for i=#row,1,-1 do untrack(row[i].ent) end
    for ent,l in pairs(loops) do l.loop:Stop(.2) loops[ent]=nil end
+   for ent in pairs(bindings) do bindings[ent]=nil end
+   for ent in pairs(wetHit) do wetHit[ent]=nil end
    hang()
    return
   end
@@ -1073,7 +1385,7 @@ do
    return v and (v.Alternate or v.Clip)(voice,moment,n) or nil
   end,
   -- A number for Clip that goes through all takes of a moment before one comes again.
-  Dice=function(voice,moment,actor) local v=voices() return voice and v and v.Dice and v.Dice(voice,moment,actor) or math.random(0,4095) end,
+  Dice=function(voice,moment,actor) local v=voices() return voice and v and v.Dice and v.Dice(voice,moment,actor) or pick(4096)-1 end,
   -- The voice somebody gave a character before (by a model of it), in the author's own voice add-on; nil without one.
   Before=function(model) return knownVoice(B.Before(model)) end,
   -- An exact manual entry, including a silent model. Never infer a manual choice.
@@ -1128,6 +1440,13 @@ do
   local A={EASE=.04,WIND=.25,HURT=.12,EASE_REACH=31,WIND_REACH=130,HURT_REACH=84,LEVEL=54,DELIVERED=45,REST=1.5}
   mmdhl.lifeVoices.AIR=A
   local last,before,headOf={},{},setmetatable({},{__mode='k'})
+  -- Breaths play at a world-space mouth on their own path. Stop only
+  -- the one outstanding stroke, even when this carrier has just changed.
+  function mmdhl.lifeVoices.StopBreath(r)
+   if not A.who or r and A.who~=(r.instance or r.ent) then return end
+   if A.path and CurTime()<A.till then pcall(EmitSound,A.path,A.at,0,CHAN_AUTO,0,A.LEVEL,4,A.pitch,0) end
+   A.who,A.till,A.path,A.at,A.pitch=nil,nil,nil,nil,nil
+  end
   -- Where her mouth is: the head's bone and a little up it; without one, her eyes.
   function A.Mouth(ent)
    local h=headOf[ent] local model=ent:GetModel()
@@ -1147,10 +1466,11 @@ do
   function mmdhl.lifeVoices.Breathe(ent,voice,way,wind,hurt,depth,seconds,at,gain)
    local v=voices() local slider=setting('breath_sound',A.DELIVERED)
    if not v or not v.Takes or slider<=0 or not IsValid(ent) then return false end
-   local now=RealTime()
+   local now=CurTime()
    -- The carrier can change from NPC to ragdoll in the middle of one breath. Only a different
    -- character waits the extra silence between speakers.
    local r=mmdhl.life and mmdhl.life.here and mmdhl.life.here[ent]
+   if r and (r.covered or r.stillChest or r.terminal or r.state=='dead' or r.state=='under') then return false end
    local owner=r and r.instance or ent
    if A.who and now<A.till+(A.who==owner and -.05 or A.REST) then return false end
    local me=LocalPlayer()
@@ -1164,27 +1484,31 @@ do
    seconds=max(.2,seconds or 1)
    -- Account for the actual playback speed. A caught breath has room only for a short intake;
    -- a long pause after a stroke is silent. The shallow takes are reserved for a slack mouth.
-   local pitch=clamp(floor((v.Throat and v.Throat(voice) or 1)*math.random(97,103)+.5),50,200)
+   local pitch=clamp(floor((v.Throat and v.Throat(voice) or 1)*(96+pick(7))+.5),50,200)
    local short=seconds*pitch/100<.59
    local moment=way..(gone and '4' or short and '2' or hurt>.5 and '3' or wind>.12 and '2' or '1')
    local list=v.Takes(voice,moment) if not list or #list==0 then return false end
    -- A take as long as the stroke, not the one before, nor rather the one before that; the first times rather one that the engine has been handed.
    local n,known=#list,NLSounds.Known
-   local from,best,which=math.random(n),1e9,1
+   local from,best,which=pick(n),1e9,nil
    for i=1,n do
     local k=(from+i)%n+1 local c=list[k]
     local fraction=c.seconds*100/(seconds*pitch)
-    local off=abs(fraction-.85)+4*max(0,fraction-1)+(last[moment]==k and 9 or before[moment]==k and .3 or 0)+(known and not known(c.path) and .15 or 0)
-    if off<best-.12 then best,which=off,k end
+    local off=abs(fraction-.85)+4*max(0,fraction-1)+(last[moment]==c.path and 9 or before[moment]==c.path and .3 or 0)+(known and not known(c.path) and .15 or 0)
+    if off<best-.12 and c.seconds*100<=min(200,floor(pitch*1.10))*(seconds+.045) then best,which=off,k end
    end
+   if not which then return false end
    local clip=list[which]
    -- Fit a near miss at a small pitch cost. Leave a tiny catch silent if even that would ring
    -- across the following stroke. Do not consume the take on a miss.
    if clip.seconds*100>pitch*seconds then pitch=min(200,floor(pitch*1.10),math.ceil(clip.seconds*100/seconds)) end
    if clip.seconds*100/pitch>seconds+.045 then return false end
-   before[moment],last[moment]=last[moment],which
-   EmitSound(clip.path,at,0,CHAN_AUTO,min(1,loud*(.86+.28*math.random())),A.LEVEL,0,pitch,0)
+   if not mmdhl.lifeVoices.Available(clip) then return false end
+   local ok,issued=pcall(EmitSound,clip.path,at,0,CHAN_AUTO,min(1,loud*(.86+.28*unit())),A.LEVEL,0,pitch,0)
+   if not ok or issued==false then return false end
+   before[moment],last[moment]=last[moment],clip.path
    A.who,A.till=owner,now+clip.seconds*100/pitch
+   A.path,A.at,A.pitch=clip.path,at,pitch
    return true
   end
  end

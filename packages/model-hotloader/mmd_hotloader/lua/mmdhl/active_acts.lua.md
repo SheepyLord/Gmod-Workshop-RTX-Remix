@@ -1,5 +1,12 @@
 # active_acts.lua
 
+Wall and lean targets now use the shoulder's own reach and a clear path to a verified surface.
+Each palm follows a point in the receiver's local frame. Losing the receiver, reach or clearance
+releases that target. The wall option applies to both gestures. A free hand may instead accept
+the pair controller's brace. Pinned, frozen, weapon and tool-controlled limbs yield immediately.
+The stagger checks the predicted centre of mass relative to the support and whether a recovery step
+has space. See [active_support.lua](active_support.lua.md).
+
 What a moved character does over the engine's balance, and what it tells of itself, for the Dynamic Active Ragdoll
 (on by default since ADR 0578). The server's alone: [active.lua](active.lua.md) includes it and calls it, nothing here
 runs by itself.

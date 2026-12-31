@@ -1,6 +1,6 @@
 # life_sound.lua
 
-Bodies that are heard (ADR 0539): the falls, slides, splashes and steps of Model Hotloader characters, and the table of voices
+The falls, slides, splashes and steps of Model Hotloader characters (ADRs 0539, 0759), and the table of voices
 `life_voice.lua` asks. The Model Hotloader autorun includes the file in both realms. The recordings are the
 package's (`NLSounds`, the part `sounds`); without them nothing here starts and the game's own sounds go on.
 
@@ -11,14 +11,15 @@ package's (`NLSounds`, the part `sounds`); without them nothing here starts and 
 
 | Contact | What happens |
 |---|---|
-| under 22 units a second | nothing: the first line returns (most of them) |
+| under 22 units a second | quiet stationary contacts need no engine calls. A moving support can still strike the actor |
 | from 22, a foot of an upright, balancing character that the active controller allows to step | a step, one a foot in 0.28 s |
 | 45 to 70, a hand, an arm or a foot of somebody who has not fallen for half a second, with an ear within 260 units | a very quiet touch, one in 0.8 s: a hand that drops, a heel that comes down |
-| from 70 | the place is remembered: the game's own flesh thud, which comes from there a moment later, is silenced |
-| from 90 | the life layer (`life.lua`) hears of the landing (`mmdhl.life.Impact`, speed along the normal), and the contact goes into the tick's list |
+| from 70 | keep a stock thud where the replacement does not qualify |
+| from 80 | report closing speed and the collision sample to `mmdhl.life.Impact` independently of audio admission |
+| from 90 | put the contact into the tick's list and remember its position for a possible stock replacement |
 
-At the end of the tick the three heaviest strokes of different limbs go out as one unreliable message (body part, ground, speed, place;
-at most 14 bytes each, never a file name). The same part is heard again after 0.1 s, the same body after 0.03 s unless it is struck half as hard
+At the end of the tick up to three strokes of different limbs go out together, with body part, ground, speed and place.
+An impact group is ordered. A light tap can be lost. The same part is heard again after 0.1 s, the same body after 0.045 s unless it is struck half as hard
 again. Sliding is looked at eight times a second for bodies that move within 1,500 units of a player: the four heaviest parts that slide. Within 260 units half of that is enough: a heel that pushes over the floor is heard.
 How loud a slide is depends most on how much of her slides (`B.SlideLoud`: from two fifths of her weight on it is a body that is dragged; both arms are some 9 dB under it, a heel 20), less on how fast. A body that
 falls into water is told when the game says that the water rose on it.
@@ -117,8 +118,8 @@ hooks and timers.
 | `mmdhl.bodySound.Shoes(ent)` | client | `'heel'` (by the shape of the foot), `'bare'` or `'shoe'` |
 | `mmdhl.bodySound.Speaks(ent)` | server | whether this character has a voice of its own |
 | `mmdhl.bodySound.Before(model)` | both | the voice and the skin the player gave this character in the author's earlier add-ons (read only) |
-| `mmdhl.bodySound.Splash(speed, place)` | client | a body falls into water; silent while RTX Water is on (`RTXWater.Sounds.On()`), which hears every limb |
-| `mmdhl.bodySound.count` | server | contacts, sent, muted, slides, steps |
+| `mmdhl.bodySound.Splash(speed, place[, ent])` | client | A body falls into water. An actual water hit wins within 100 ms. An older water build retains priority while enabled. |
+| `mmdhl.bodySound.count` | both | contacts, sent, muted, slides, steps, heard, restored and splashes |
 | `mmdhl.lifeVoices.Breathe(ent, voice, way, wind, hurt, depth, seconds[, at, gain])` | client | Plays one `'in'` or `'out'` stroke. Wind, hurt, depth and optional gain range from 0 to 1. Hurt 2 selects shallow breaths. The duration excludes pauses. The optional position is the mouth. Returns true when audible. |
 | `mmdhl.lifeVoices.Puff(how, s, left[, response])` | both | air that is pushed out of somebody unconscious or dead: `how` `'hit'`, `'foot'` or `'drop'`, `s` the blow 0 to 1 (a pistol's bullet .45), `left` what her lungs hold, 0 to 1. Optional response scales the level before the minimum audible threshold. Gives a moment of the voices and its loudness for the message (0 to 1), nil when there is nothing to hear |
 | `mmdhl.lifeVoices.List()`, `.Clip(voice, moment, n)`, `.Dice(voice, moment[, actor])`, `.Before(model)`, `.Ready(voice)` | both | the voices; empty without the sounds |
@@ -143,3 +144,31 @@ listeners and keep delivering actual landings to movement.
 
 An NPC hidden behind a body cannot trigger heel or barefoot replacements.
 Carrying, falling and floor motion keep their separate impacts and sliding sounds.
+
+## Receipt and lifetime
+
+The optional `mmdhl.Landing.Speed` supplies the normal and tangential components.
+The local fallback uses relative translation. Only an isolated brush can use a
+quiet tap for tangential motion. Slides use point velocities, gravity and the
+normal force. Once started, the speed threshold drops to 64 percent. A competing
+surface must win more than 1 / 0.77 times the current surface's weighted share.
+Brief stops ramp down for 100 ms. The shared bank retires a forgotten loop after
+half a second. A new binding releases the old loop and clears its selection history.
+
+Version 1 of the two-bit `BodyHere` client acknowledgement enables numeric
+`BodyOriginal` offers. The server remembers positions for 180 ms. A group has at
+most one offer, tied by its 16-bit ID to the preceding `BodyHit`. Each listener
+keeps up to 256 receipts. Rejection, a zero custom level or a missing take
+restores the stock effect. The slide message can carry one of three stock
+scrape IDs and its mix. Both contact and voice packets append the 24-bit
+creation ID and 31-bit generation for each target. Receivers accept the
+former layout when no tail is present. The optional Life trace reports group,
+part, material, speed and listener admission.
+
+While a body is present, the two client water hooks described in
+[0759](../../../../../docs/decisions/0759-character-sound-follows-contact-and-airway.md)
+arbitrate the entry on that actor. The `StopBreath(record)` adapter ends a
+world-space stroke at its original mouth. With no argument it clears the
+single local breathing source. No recording or user file is changed.
+Fallback take selection draws from the same private stream as contact detail.
+The breath adapter also rejects a stroke while the native chest is held still.

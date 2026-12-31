@@ -1893,6 +1893,353 @@ function scenarios.driver()
  w.set('0')
 end
 
+-- The measured pose belongs to the actor, even when two actors share a
+-- plan. No mock score here: turn a complete limb in its anatomical frame.
+local function neutral(p)
+ local q={} for i=0,17 do q[i]={unpack(p.qn[i])} end return q
+end
+local function poseBodies(ent,q)
+ for i=0,17 do ent.angles[i]=Angle(A.QuatAngles(unpack(q[i]))) end
+end
+local function leg(p,hip,knee,side)
+ local i=side=='R' and 15 or 12
+ return turn(turn(neutral(p),i,LEFT,-hip),i+1,LEFT,knee or 0)
+end
+local function actor(withDriver)
+ local w=game('server')
+ if withDriver then driverGame(w) end
+ local rig=makeRig() local ent=ragdoll(w,rig)
+ w.entities={ent} w.set('1')
+ local st=w.A.Tracked()[ent]
+ local K=dofile(folder..'/life_model.lua')
+ dofile(folder..'/life_body.lua')
+ local Life=mmdhl.life
+ local p={ent=ent,generation=1,m=K.New(19,1,0),facts={},moods={},nextStep=.1}
+ Life.active=true Life.cast={[ent]=p} Life.Person=function(e) return e==ent and p or nil end
+ w.controls={weight=100,gaze=1,feeling=100,lasting=100}
+ Life.Number=function(name) return w.controls[name] end
+ Life.JointLoad=function(e,i) check(e==ent,'only the current actor') return w.loads and w.loads[i] or 0 end
+ local S=dofile(folder..'/life_strain.lua')
+ function ent:GetNWBool(_,default) return default end
+ poseBodies(ent,neutral(st.plan))
+ function w.sample(now,dt)
+  w.now=now p.nextStep=now+(dt or .1)
+  S.Update(p,now) S.Finish(p,now)
+  return p.m.posture
+ end
+ function w.pass(seconds,dt)
+  dt=dt or .1
+  local start=w.now or 0
+  for n=1,math.floor(seconds/dt+.5) do w.sample(start+n*dt,dt) end
+  return p.m.posture
+ end
+ w.sample(0)
+ return w,p,st,Life,S
+end
+
+function scenarios.strain_pose()
+ local w,p,st,Life=actor()
+ local m,ent=p.m,p.ent
+ local function clear(seconds,why)
+  local s=w.pass(seconds)
+  check(s.discomfort==0 and s.pain==0,why..' '..Life.StrainReport(ent))
+ end
+ clear(8,'neutral')
+ poseBodies(ent,turn(leg(st.plan,90,90),5,FWD,115))
+ clear(6,'ordinary high arm, seated with a bent knee')
+ check(Life.StrainReport(ent):find('flex=90.0',1,true),'bent hip still reports the coupled range')
+ poseBodies(ent,leg(st.plan,66)) clear(.3,'brief end range')
+ poseBodies(ent,neutral(st.plan)) clear(1,'no delayed response')
+ poseBodies(ent,leg(st.plan,66))
+ local s=w.pass(4)
+ check(s.child==12 and s.name=='hip' and s.side=='L' and s.axis=='flex' and s.discomfort>.16 and s.pain==0,'awkward sustained hold '..Life.StrainReport(ent))
+ local mild=s.discomfort
+ check(m.look and m.look.kind=='posture' and m.look.bone==ent:LookupBone('ValveBiped.Bip01_L_Thigh'),'one look toward the affected limb')
+ local glance=m.look
+ poseBodies(ent,leg(st.plan,90))
+ s=w.pass(2)
+ check(s.pain>.55 and s.discomfort>mild and s.duration>5,'strong hold '..Life.StrainReport(ent))
+ check(m.look==glance and #m.queue==0 and not m.last.hit and not m.harm and m.vigour==1 and m.strain==0,'no repeated action, hit, damage, fatigue or artificial tool strain')
+ local pain=s.pain
+ m.sore,m.acute,m.effort,m.wound,m.strain,m.harm=.14,.23,.26,.31,.3,8
+ poseBodies(ent,neutral(st.plan)) s=w.pass(.5)
+ check(s.recovering and s.pain>0 and s.pain<pain and not m.look,'relief and gaze release '..Life.StrainReport(ent))
+ clear(16,'back at ease')
+ check(m.sore==.14 and m.acute==.23 and m.effort==.26 and m.wound==.31 and m.strain==.3 and m.harm==8,'other feelings and health survive')
+end
+
+function scenarios.strain_coupling()
+ local function measure(p,q,side,coupling)
+  local sample=A.Passive(p,q,{coupling=coupling or 1,limpness=.5},p.scale,{})
+  for _,r in ipairs(sample) do if r.child==(side=='R' and 15 or 12) then return r end end
+ end
+ for index,rig in ipairs({makeRig(),makeRig({tpose=true,heel=19})}) do
+  -- Change stature and proportions as well as the arm bind pose.
+  if index==2 then for _,b in ipairs(rig.bones) do b.position[3]=b.position[3]*1.18 end end
+  local p=plan(rig)
+  for _,side in ipairs({'L','R'}) do
+   local q=leg(p,90,0,side)
+   local stretched=measure(p,q,side)
+   local folded=measure(p,leg(p,90,90,side),side)
+   check(stretched.side==side and stretched.axis=='flex' and stretched.score>2 and folded.score<.4,'only the straight knee pulls hard on '..side)
+   near(stretched.hi,60,.3,'straight range') near(stretched.lo,-15,.3,'extension')
+   local bent=measure(p,leg(p,125,90,side),side)
+   local locked=measure(p,leg(p,90,90,side),side,0)
+   near(locked.moment,stretched.moment,.03,'no coupling')
+   check(bent.score>1 and bent.angle>120,'the cone still resists a deep fold')
+   local shifted=measure(p,turn(q,0,{1,2,3},147),side)
+   near(shifted.score,stretched.score,1e-7,'world orientation')
+   near(shifted.moment,stretched.moment,1e-7,'passive moment copied by value')
+   near(shifted.slope,stretched.slope,1e-7,'passive slope copied by value')
+   local fresh=measure(plan(rig),q,side)
+   near(fresh.score,stretched.score,1e-7,'fresh plan') near(fresh.slope,stretched.slope,1e-7,'fresh slope')
+  end
+ end
+end
+
+function scenarios.strain_arms()
+ local w,p,st,Life,S=actor()
+ local function hold(i,angle,seconds)
+  poseBodies(p.ent,turn(neutral(st.plan),i,FWD,angle))
+  return w.pass(seconds or 4)
+ end
+ local s=hold(5,140)
+ check(s.pain==0 and s.discomfort==0,'a comfortable reach')
+ w.loads={[6]=1}
+ s=hold(6,5)
+ check(s.pain==0 and s.discomfort==0,'forearm support without passive resistance')
+ w.loads=nil
+ s=hold(6,11)
+ check(s.child==6 and s.side=='L' and s.name=='elbow' and s.discomfort>.2 and s.pain==0,'left elbow close to a stop')
+ local mild=s.discomfort
+ w.loads={[6]=1}
+ s=w.pass(2)
+ check(s.pain>.22 and s.discomfort>mild,'continuing force against the stop')
+ p.driven=true p.m.look={kind='posture',untill=w.now+2}
+ w.pass(.2)
+ check(not p.m.look and s.pain>.22,'the transfer drops a cue but keeps exposure')
+ w.loads=nil
+ s=hold(10,18,7)
+ check(s.child==10 and s.side=='R' and s.angle<0 and s.moment>0 and s.slope<0 and s.pain>.55,'correct local signs on the other elbow '..Life.StrainReport(p.ent))
+ local q=neutral(st.plan)
+ local axis=rotate(q[6],{1,0,0})
+ poseBodies(p.ent,turn(q,6,axis,97))
+ s=w.pass(4)
+ check(s.axis=='sup' and s.child==6 and s.pain>.6,'twist is resolved in the arm frame')
+ w.controls.lasting=25
+ s=hold(10,0,4)
+ check(s.child==nil and s.pain==0 and s.discomfort==0,'short relief')
+ w.setting('mmdhl_realistic_ragdoll_arms',25)
+ s=hold(6,15)
+ check(s.pain==0 and s.discomfort==0,'soft arm')
+ w.setting('mmdhl_realistic_ragdoll_arms',200)
+ s=w.pass(2)
+ check(s.pain>.74 and s.child==6,'high stiffness')
+ local moment=s.moment
+ w.setting('mmdhl_realistic_ragdoll_damping',300)
+ w.pass(.5)
+ near(s.moment,moment,1e-9,'damping does not enter a static observation')
+ w.controls.lasting=300
+ s=hold(6,0,4)
+ check(s.pain>.1 and s.discomfort>.2,'long relief')
+end
+
+function scenarios.strain_time()
+ local function run(dt)
+  local w,p,st,Life=actor()
+  local m=p.m local t0=w.now
+  poseBodies(p.ent,leg(st.plan,90))
+  w.sample(t0+.01,dt)
+  local s=w.pass(.5,dt)
+  local early=s.pain
+  check(early>.2 and early<.8,'earlier onset for severe resistance')
+  local d=s.discomfort local n=m.rng
+  for _=1,80 do w.sample(w.now,dt) Life.StrainReport(p.ent) end
+  near(s.pain,early,1e-12,'no double charge') check(m.rng==n,'readout draws no dice')
+  w.pass(2,dt)
+  poseBodies(p.ent,neutral(st.plan))
+  s=w.pass(2,dt)
+  return early,d,s.pain,s.discomfort
+ end
+ local a={run(1/60)}
+ for _,dt in ipairs({1/30,.1,.25}) do
+  local b={run(dt)}
+  for i=1,#a do near(b[i],a[i],.005,'elapsed time at '..dt..' step '..i) end
+ end
+ local w,p,st=actor()
+ poseBodies(p.ent,leg(st.plan,66)) w.pass(2)
+ local s=p.m.posture
+ local duration=s.duration
+ poseBodies(p.ent,leg(st.plan,56)) w.pass(.2)
+ check(s.duration>duration,'lower release threshold')
+ poseBodies(p.ent,leg(st.plan,35)) w.pass(.2)
+ check(s.duration==0 and s.recovering,'well below the band')
+ poseBodies(p.ent,leg(st.plan,90)) w.pass(.1)
+ w.sample(w.now+30) check(s.pain==0,'a stall cannot backdate a new overstrain')
+end
+
+function scenarios.strain_driver()
+ local w,p,st,Life,S=actor(true)
+ local ent=p.ent local A=w.A
+ local q=leg(st.plan,90) poseBodies(ent,q)
+ local sample={}
+ A.Passive(st.plan,q,A.Options(),st.scale*A.GravityScale(),sample)
+ local wish=Life.body.New() Life.body.Play(wish,0,'guard',{give=1}) Life.body.Step(wish,.6)
+ Life.Muscles=function() return wish end
+ ent.spin={[12]=Vector(1400,-400,200)}
+ local calls=0 local passive=A.Passive
+ A.Passive=function(...) calls=calls+1 return passive(...) end
+ local function step(now)
+  w.now=now
+  w.hooks.Tick['MMDHL.Anatomy']()
+  for i=0,17 do st.driver:PhysicsSimulate(ent:GetPhysicsObjectNum(i),1/66) end
+ end
+ step(.04)
+ check(p.jointRead.sample.source~='step','no request until due')
+ step(.08)
+ check(p.jointRead.sample.source=='step' and calls==2,'captured at the normal step')
+ check(Life.StrainReport(ent):find('comfortable',1,true),'the readout waits for the mind to accept the sample')
+ local s=w.sample(.1) check(calls==2,'one solve per physics step, no second solve for Life')
+ check(s.child==12 and s.side=='L' and s.duration==0,'first measured hold')
+ for _,r in ipairs(sample) do
+  local seen
+  for _,v in ipairs(p.jointRead.sample) do if r.child==v.child then seen=v end end
+  near(seen.moment,r.moment,.0001,'no muscle, velocity or damping in the measurement')
+  near(seen.slope,r.slope,.0001,'passive slope')
+ end
+ local before=w.now
+ for i=1,15 do step(before+i*.1-.02) w.sample(before+i*.1) end
+ check(s.pain>.65 and #w.torques==0,'repeated driver samples, no external impulse')
+ local pain=s.pain
+ A.Untrack(ent) ent.MMDHLActive=true p.driven=true
+ check(not A.Eligible(ent) and not A.Tracked()[ent],'controller owns this body')
+ w.pass(.5)
+ check(s.pain>=pain and p.jointRead.sample.source=='active' and s.child==12,'the active path reads the same held pose')
+ check(not A.Tracked()[ent] and #w.torques==0 and not ent.pushed,'no second driver or force')
+ ent.MMDHLActive=nil p.driven=nil A.Track(ent) w.pass(.25)
+ check(s.pain>.7,'same exposure through both handoffs')
+end
+
+function scenarios.strain_freeze()
+ local w,p,st,Life,S=actor()
+ local ent=p.ent local reads=0
+ for i=0,17 do
+  local obj=ent:GetPhysicsObjectNum(i)
+  local read=obj.GetAngles
+  obj.GetAngles=function(...) reads=reads+1 return read(...) end
+  obj.Wake=function() error('an observation woke the body') end
+  obj.ApplyTorqueCenter=function() error('an observation applied torque') end
+  ent.asleep[i]=true
+ end
+ poseBodies(ent,leg(st.plan,90))
+ w.hooks.Tick['MMDHL.Anatomy']()
+ check(st.asleep and not st.apply,'physics stopped')
+ local s=w.pass(5)
+ check(s.pain>.74 and reads==18,'one sleeping pose read, no perpetual scan: '..reads)
+ local r=Life.StrainReport(ent)
+ check(#r<=220 and r:find('L.hip.flex',1,true) and r:find('M=',1,true) and r:find('K=',1,true) and r:find('load=',1,true) and r:find('pain=',1,true),'on demand diagnostic '..r)
+ ent.MMDHLManual={[9]={}} p.posed,p.still=true,true
+ for i=0,17 do ent.frozen[i]=true end
+ Life.Muscles=function() return {stands=false} end
+ w.hooks.Tick['MMDHL.Anatomy']()
+ Life.Muscles=nil
+ check(st.asleep and not st.apply,'a surviving wish cannot wake frozen parts on transfer')
+ poseBodies(ent,leg(st.plan,90,0,'R'))
+ s=w.pass(4,1)
+ check(s.side=='R' and s.pain>.7 and S.PosedFace(p) and not p.m.look,'Bone Pose preserves feeling with no gaze')
+ local moods=S.PosedMoods(p)
+ check(moods.strain>0 and moods.pain>.7 and moods.breath==0,'only the face')
+ p.posedFace=true check(not S.PosedFace(p),'a manual face wins') p.posedFace=nil
+ p.said={kind='posed'} check(not S.PosedFace(p),'a third-party pose wins') p.said=nil
+ p.posed,ent.MMDHLManual,p.frozen=nil,nil,true
+ check(S.PosedFace(p),'freeze alone')
+ poseBodies(ent,neutral(st.plan))
+ p.frozen,p.still=nil,nil p.touchedAt=w.now
+ for i=0,17 do ent.frozen[i]=nil end
+ w.pass(17)
+ check(s.discomfort==0 and s.pain==0 and not p.m.look and #p.m.queue==0 and #w.torques==0 and not ent.pushed,'no deferred impulse on release')
+end
+
+function scenarios.strain_awareness()
+ local w,p,st,Life,S=actor()
+ local m,ent=p.m,p.ent
+ poseBodies(ent,leg(st.plan,90))
+ local s=w.pass(3)
+ check(s.pain>.6,'initially aware')
+ for _,c in ipairs({{'manualSleep','asleep'},{'manualPassive','awake'},{'terminal','dead'},{'passive','going'},{'faint','out'}}) do
+  m[c[1]],m.state=true,c[2]
+  w.pass(5)
+  check(not m.posture and not m.look and not p.jointRead and m.state==c[2] and #m.queue==0,'quiet '..c[1])
+  m[c[1]],m.state=nil,'awake'
+  s=w.pass(.1)
+  check(s.pain==0 and s.discomfort==0,'no residual exposure '..c[1])
+ end
+ w.controls.gaze=0 w.pass(2)
+ check(not m.look and s.pain>.7,'gaze off')
+ w.setting('mmdhl_realistic_ragdoll_legs',0) w.pass(.2)
+ check(s.discomfort==0 and s.pain==0,'region disabled')
+ w.setting('mmdhl_realistic_ragdoll_legs',100) w.setting('mmdhl_realistic_ragdoll_stiffness',0)
+ w.pass(2) check(not m.posture,'stiffness zero')
+ w.setting('mmdhl_realistic_ragdoll_stiffness',100)
+ w.pass(2) w.set('0') check(not m.posture and p.nextStep==0,'a switch-off clears even a distant actor') w.pass(2)
+ check(not m.posture and Life.StrainReport(ent)=='reason=anatomy_off','master off')
+ w.set('1') s=w.pass(.1) check(s.pain==0,'fresh after enabling')
+ w.pass(2) p.generation=2
+ s=w.pass(.1) check(s.pain==0,'new binding')
+ ent:GetPhysicsObjectNum(11).valid=false w.pass(.2)
+ check(not m.posture and Life.StrainReport(ent)=='reason=missing_body','missing body')
+ ent:GetPhysicsObjectNum(11).valid=true
+ w.A.Untrack(ent) ent.MMDHLActive=true
+ ent.rig=makeRig() ent.rig.key='no-wrist'
+ bone(ent.rig,'L_Hand').physics=-1
+ w.pass(.1)
+ check(not m.posture and Life.StrainReport(ent)=='reason=no_mapping','missing rig mapping')
+ ent.valid=false w.pass(.2) check(not p.jointRead,'removed')
+end
+
+function scenarios.strain_load()
+ local w,p,st,Life=actor()
+ local ent=p.ent
+ w.loads={[12]=1}
+ local s=w.pass(4)
+ check(s.pain==0 and s.discomfort==0,'load without resistance')
+ poseBodies(ent,leg(st.plan,66,0,'R'))
+ s=w.pass(4)
+ check(s.load==0 and s.pain==0 and s.discomfort>0,'load on the other side')
+ local mild=s.discomfort
+ w.loads={[15]=1} w.pass(3)
+ check(s.load==1 and s.side=='R' and s.pain>.2 and s.discomfort>mild,'localized load '..Life.StrainReport(ent))
+ w.loads=nil w.pass(7)
+ check(s.pain<.01 and s.load==0 and s.discomfort>0,'contact relieved while posture persists')
+ poseBodies(ent,leg(st.plan,90))
+ w.pass(10)
+ local one=s.pain
+ poseBodies(ent,turn(leg(st.plan,90),15,LEFT,-90))
+ w.pass(6)
+ check(s.pain>one and s.pain<one*1.1,'second site has diminishing influence')
+ check(#w.torques==0 and not ent.pushed and #p.m.queue==0,'a pose response never pushes on the load')
+end
+
+function scenarios.buoyancy_handoff()
+ local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}
+ local ratios={}
+ for i=0,17 do
+  local ph=ent:GetPhysicsObjectNum(i)
+  local set=ph.SetMass
+  ratios[i]=i/10
+  ph.GetBuoyancyRatio=function() return ratios[i] end
+  ph.SetBuoyancyRatio=function(_,v) check(v>=0 and v<math.huge,'finite ratio') ratios[i]=v end
+  ph.SetMass=function(obj,m) set(obj,m) ratios[i]=1 end
+ end
+ ratios[2]=0/0
+ w.set('1')
+ near(ratios[2],1,0,'invalid ratio ignored') near(ratios[0],0,0,'zero preserved') near(ratios[7],.7,0,'weight preserves ratio')
+ ratios[7]=1.35 ent.MMDHLGrabbed=7
+ w.hooks.Tick['MMDHL.Anatomy']() near(ratios[7],1.35,0,'grip preserves current ratio')
+ ent.MMDHLGrabbed=nil w.hooks.Tick['MMDHL.Anatomy']() near(ratios[7],1.35,0,'drop preserves current ratio')
+ ratios[7]=.87 w.set('0') near(ratios[7],.87,0,'unweigh preserves latest ratio')
+end
+
 return (function()
  local run=scenarios[scenario]
  check(run,'unknown scenario')

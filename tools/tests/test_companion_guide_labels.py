@@ -38,11 +38,14 @@ PHRASES = {
     'Dynamic Ragdoll Collision Joint': 'physics.subtab.ragdoll', 'Bring characters to life': 'life.enable', 'The character in front of you': 'life.this',
     'How they feel': 'life.feel', 'Ragdolls use their muscles': 'life.muscles', 'A ragdoll you spawn is': 'life.ragdoll_state',
     'How loud they are': 'life.sound', 'Voice': 'life.voice', 'Temper': 'life.temper', 'Greet': 'life.try.greet', 'Startle': 'life.try.startle',
-    'Comfort': 'life.try.calm', 'Let them sleep': 'life.menu.sleep', 'Make lifeless': 'life.menu.lifeless', 'Falls sound like': 'life.menu.falls',
+    'Comfort': 'life.try.calm', 'Character': 'life.menu', 'State': 'life.menu.state', 'Physics': 'life.menu.physics',
+    'Behaviour': 'life.menu.behaviour', 'Sleep': 'life.menu.sleep', 'Wake': 'life.menu.wake', 'Faint now': 'life.menu.faint',
+    'Passive now': 'life.menu.passive', 'Fully kill now': 'life.menu.kill', 'Make lifeless': 'life.menu.lifeless',
+    'Contact sound': 'life.menu.falls', 'Temperament': 'life.menu.temper', 'Stand up': 'life.menu.stand',
     'Use dynamic ragdoll joints': 'anatomy.enable', 'Limpness': 'anatomy.limpness', 'Let shots tear holes in imported characters': 'damage.enable',
     'Show holes on this computer': 'damage.show', 'Clear all holes': 'damage.clear_all',
     'Dynamic Active Ragdoll': 'physics.subtab.active', 'Use active ragdolls': 'active.enable', 'After a deadly hit': 'life.after', 'Under water': 'life.water',
-    'Bring to life': 'active.property.wake', 'Put down': 'active.property.rest',
+    'Bring to life': 'life.menu.alive', 'Put down': 'active.property.rest',
     'Lifeless': 'life.state.lifeless', 'Awake': 'life.state.awake', 'Asleep': 'life.state.asleep',
     'Face Poser': 'editor.faceposer', 'Resume live expressions': 'faceposer.resume',
 }
@@ -117,9 +120,8 @@ class CompanionGuideLabelTests(unittest.TestCase):
                 cls.labels.setdefault(label, {})[language] = bare(own.get('mmdhl.' + key, ''))
             for label, words in GAME.items():
                 cls.labels.setdefault(label, {})[language] = words[at]
-        # The submenu wakes one ragdoll. The separate action makes it stand. The two labels
-        # happen to coincide in English but the translations can differ.
-        cls.wake = {lang: phrases(lang.lower())['mmdhl.life.menu.alive'] for lang in ('en', *LANGUAGES)}
+        # With Life disabled the standalone balance controller keeps its original label.
+        cls.fallback = {lang: phrases(lang.lower())['mmdhl.active.property.wake'] for lang in ('en', *LANGUAGES)}
         cls.guide = {language: catalog('companion', language) for language in LANGUAGES}
         # The longest first: "Life and Feelings" is not "Life", "Spawned glass" not "Spawn".
         cls.pattern = re.compile('|'.join(r'(?<!\w)' + re.escape(label) + r'(?!\w)' for label in sorted(cls.labels, key=len, reverse=True)))
@@ -130,8 +132,8 @@ class CompanionGuideLabelTests(unittest.TestCase):
                 yield page, section, kind, text
 
     def test_every_label_stands_in_the_add_ons_texts(self):
-        self.assertEqual(self.wake['en'], 'Bring to life')
-        self.assertTrue(all(self.wake.values()))
+        self.assertEqual(self.fallback['en'], 'Bring to life')
+        self.assertTrue(all(self.fallback.values()))
         for label, said in self.english.items():
             self.assertEqual(said, label, f"the Model Hotloader's {PHRASES[label]} says {said!r}")
         for label, translations in self.labels.items():
@@ -176,8 +178,6 @@ class CompanionGuideLabelTests(unittest.TestCase):
                     continue  # the title itself; "Characters: ..." begins a line of a list
                 for language in LANGUAGES:
                     said, want = self.guide[language].get(text), self.labels[label][language]
-                    if label == 'Bring to life' and 'Life and Feelings > Bring to life' in text:
-                        want = self.wake[language]
                     if said:  # an untranslated text is test_companion_i18n's matter
                         with self.subTest(language=language, label=label, text=text[:80]):
                             self.assertIn(want.casefold(), said.casefold(), f'{page}.{section}: {label!r} is {want!r} on its page')

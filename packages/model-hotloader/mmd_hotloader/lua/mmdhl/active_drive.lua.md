@@ -1,5 +1,19 @@
 # active_drive.lua
 
+[ADR 0753](../../../../../docs/decisions/0753-balance-in-the-support-frame.md) adds measured support
+and a bounded release. The server includes [active_support.lua](active_support.lua.md) here.
+`Before` passes the optional support velocity to `Sync` after the observation masks.
+After both soles lose the floor it requests a fresh terrain sample and, on continued loss, a fall.
+`Collide` reports the individual physical contact to the burden and landing owners before the impact filter.
+The temporary masses preserve custom buoyancy ratios. A frozen joint on an existing ragdoll remains frozen.
+For Source leg contacts the effective mass includes both length conversions between an inch-based
+lever and impulse and the [local inertia](https://wiki.facepunch.com/gmod/PhysObj:GetInertia) in kg m².
+
+`Hold` uses the selected body's local point throughout. Its centre follows the chord of a suspended
+turn, with bounded acceleration and the player's pull strength. A supporting foot or palm reduces
+the gravity compensation. `After` lets a manual rest keep the physical grip without driving the
+limbs. Turning the setting off or ending a hold ends the associated grip ownership.
+
 `mmdhl_active_ragdoll_leg_self_collision` selects Delirium’s internal leg contacts (`2`, default), Source pairs (`1`), or Off (`0`). A live change preserves the held bone and its pose. The drive waits for intersecting hulls to clear before enabling Source pairs and refreshes colliders after transferring a touching pair back to Delirium. A level upper-body grip allows the native step to rise, then limits excess common upward velocity. A suspended or frozen character keeps neck support as its limbs tire.
 
 The driven body of the Dynamic Active Ragdoll
@@ -40,7 +54,7 @@ between it and the engine:
   the engine's own (a get-up's clip, a blend), at the slower `D.TRACK_V` and `D.TRACK_W`.
 - **`D.Sync(st, on)`**: whether the engine takes its parts from the game's bodies each tick (`true`), only looks
   (`false`: it holds every part on a motion of its own, a get-up's clip), or takes them from a time on.
-- **The physics gun's hold**: with `st.drag` set by `active.lua` (`body`: which of the 18, `at`: the held point in
+- **The physics gun's hold**: with `st.drag` set by `sv_active.lua` (`body`: which of the 18, `at`: the held point in
   that body's frame, `to`: where the gun has it), that body is given, after the engine's word, the velocity that
   takes the held point to the gun's (`D.HOLD_RATE` of the way a second, at most `D.HOLD_MOST`, or `st.drag.most`
   when `active.lua` asks for a slower pace; along the ground only when `st.drag.free` is set, up and down keeping

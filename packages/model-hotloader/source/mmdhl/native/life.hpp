@@ -453,9 +453,11 @@ private:
         float initial = 0, base = 0, last = 0;
         int requested = 0;
         unsigned merged = 0;
+        float previousLid = -1;    // interrupted hit, before the next brow and mouth have arrived
     };
     std::array<Act, 6> acts_{};
-    uint8_t lastFace_ = 9;
+    uint8_t lastFace_ = 9, priorFace_ = 9;
+    float hitBlend_ = 1, chin_ = 0, mouthLimit_ = 1;
     float shock_ = 0, cold_ = 0;                             // shakes after a hit or a start, and after cold water
     float actBlink_ = 0, actWink_[2] = {0, 0}, actYaw_ = 0, actPitch_ = 0, actRoll_ = 0, actSpread_ = 0;
     bool dying_ = false;

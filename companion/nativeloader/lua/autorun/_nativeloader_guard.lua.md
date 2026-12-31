@@ -1,5 +1,9 @@
 # _nativeloader_guard.lua
 
+The bundled script list covers shared landing calculations and server modules for
+character state, foot support, body contact, joint posture and flotation.
+Their presence here identifies the source of a callback. The Hotloader controls which realm loads them.
+
 ## Draw omissions in RTX sessions (issue 18)
 
 The guard records a refused binding in the active protected callback. On return or error, its records expire. A nested callback can replace a slot with a real accepted bind. Untouched outer refusals resume on return. Outside protected callbacks the frame boundary remains a backstop. Cached public draw aliases still read the current gate, and a bundled requester bypasses another source’s material refusal.

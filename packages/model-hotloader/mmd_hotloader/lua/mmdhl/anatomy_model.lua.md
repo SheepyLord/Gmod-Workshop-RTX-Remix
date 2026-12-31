@@ -44,9 +44,15 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   Riener term's fourth value) becomes `v (1 - r + r min(1, v / ends))` (`A.Relaxed`), whole from the end on; the
   central stiffness and Riener's constants are scaled by `1 - r`. `opts.coupling` (0-1) scales how much a coupled
   element follows the neighbouring joints' angles and pushes them.
-- **The step:** `A.Step(plan, q, w, frozen, dt, scale, out, opts, muscles)` gives each body's angular impulse (N m s, world)
+- **Resolved pose** ([ADR 0755](../../../../../docs/decisions/0755-posture-from-passive-joint-moments.md)).
+  `A.Passive(plan, q, opts, scale, sample)` calls `A.Angles` and `A.Moments`. The optional sample receives
+  each joint's strongest resisting axis, local angle, current soft range, scaled moment and slope, side and
+  normalized resistance. The coupled ranges use the same exponents as the solver, at the current neighbouring
+  angles. The extra arm elevation spring uses the chest frame. The plan's working tables can be reused
+  immediately. No angular velocity, muscular demand, damping or positional correction enters the observation.
+- **The step:** `A.Step(plan, q, w, frozen, dt, scale, out, opts, muscles, sample)` gives each body's angular impulse (N m s, world)
   for one tick (`muscles`, ADR 0532, nil for a limp body: what a character that is awake wants of its joints,
-  [life_body.lua](life_body.lua.md)'s `B.Moments`, added to the passive moments before the step is worked out; `opts`, nil as measured: `limpness` and `coupling` as above, `stiffness` on every moment and slope,
+  [life_body.lua](life_body.lua.md)'s `B.Moments(plan, muscles, frozen)`, added after the passive observation and before solving the step; `opts`, nil as measured: `limpness` and `coupling` as above, `stiffness` on every moment and slope,
   `legs`, `arms`, `trunk` on top of it by `A.REGION`, `damping` on the joints' damping): for each degree of freedom an
   implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near the ends, plus the joint's own viscous
   damping) on the angle's own rate, times `A.RELAX`, pushed along the angle's gradient (`A.JointGradients`; ADR 0304:

@@ -1,0 +1,17 @@
+# character_impact.lua
+
+[test_character_impact.py](test_character_impact.py.md) inserts these cases
+at the dispatch point of [the Life fixture](hotloader_life_harness.lua.md).
+The cases build their own temporary characters, collision reports, moving
+supports and damage handlers in memory. They use the active model and landing
+module. The assembled package also exercises the actual Life contact and
+post-damage hooks, including the reversible head decision when present.
+The fixture also keeps one NPC as health owner on a retained carrier.
+The rebind cases replace the actor between a contact and its deferred
+callback, and include a real transfer back to the same NPC. Use the
+assembled Life server for the contact and grip cases.
+No files or game settings change.
+
+Each case advances a simulated clock and asserts the actor’s resulting
+harm, recorded owner or contact speed. The harness reports a PASS line on
+success. An assertion fails the Lua process.

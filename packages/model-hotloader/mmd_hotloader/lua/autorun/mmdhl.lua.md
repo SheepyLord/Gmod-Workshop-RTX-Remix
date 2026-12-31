@@ -1,5 +1,8 @@
 # mmdhl.lua
 
+Both realms use `life_landing.lua` to resolve velocity at the point of contact. Only
+the server module collects contacts and submits a landing for damage.
+
 Garry's Mod loads this autorun entry in each Lua realm. It loads the Hotloader
 modules and installs the entity adapters for legacy ragdolls. It records the
 identity of its bone-matrix adapter when it chains to the engine's C method.

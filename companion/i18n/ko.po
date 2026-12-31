@@ -1520,12 +1520,12 @@ msgid "Switching renderer..."
 msgstr "렌더러 전환 중…"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
-#: nativeloader/lua/nativeloader/menu/renderer.lua:236
+#: nativeloader/lua/nativeloader/menu/renderer.lua:240
 msgid "RTX Remix needs one restart"
 msgstr "RTX Remix를 쓰려면 한 번 다시 시작해야 합니다"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
-#: nativeloader/lua/nativeloader/menu/renderer.lua:238
+#: nativeloader/lua/nativeloader/menu/renderer.lua:242
 msgid "Garry's Mod was updated, and the picture is not path traced yet. Quit the game and start it once more."
 msgstr "Garry's Mod가 업데이트되어 아직 경로 추적으로 그려지지 않습니다. 게임을 종료하고 한 번 더 시작하세요."
 
@@ -1625,7 +1625,7 @@ msgid "Clear post-processing overrides"
 msgstr "후처리 설정 초기화"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:465
-#: nativeloader/lua/nativeloader/menu/renderer.lua:236
+#: nativeloader/lua/nativeloader/menu/renderer.lua:240
 msgid "Vanilla (Source)"
 msgstr "바닐라(Source)"
 
@@ -3394,8 +3394,8 @@ msgid "Run into her with your sprint key held, or pull her along with the physic
 msgstr "달리기 키를 누른 채 부딪치거나 피직스 건으로 끌어 보세요. 발을 내디뎌 균형을 잡으려 하고, 균형을 잃으면 넘어져 잠시 누워 있다가 다시 일어납니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:115
-msgid "Spawn her as a ragdoll. Hold C, right-click her and choose Life and Feelings > Bring to life. Now lift her by one hand with the physics gun and watch her reach with the other."
-msgstr "래그돌로 생성하세요. C를 누른 채 우클릭하고 생명과 감정 > 생명 불어넣기를 선택하세요. 물리건으로 한 손을 잡아 올리면 다른 손을 뻗습니다."
+msgid "Spawn her as a ragdoll. Hold C, right-click her and choose Character > Physics > Bring to life. Lift her by one hand with the physics gun and watch her reach with the other."
+msgstr "래그돌로 소환하세요. C를 누른 채 우클릭하고 캐릭터 > 물리 > 생명 불어넣기를 선택하세요. 물리 총으로 한 손을 들어 올리고 다른 손을 뻗는 모습을 지켜보세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:116
 msgid "Spawn a second character two steps beside the first, and wait. Now and then they glance at each other, and when one is hurt, the other turns round to it."
@@ -3414,28 +3414,28 @@ msgid "The same greeting makes one character laugh and another look away: each h
 msgstr "같은 인사에 웃는 캐릭터도 있고 눈을 돌리는 캐릭터도 있습니다. 저마다 성격과 목소리가 있으며, 어느 맵에서나 그대로입니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:120
-msgid "Hold C, right-click a character and open Life and Feelings:"
-msgstr "C를 누른 채 캐릭터를 오른쪽 클릭하고 생명과 감정을 여세요:"
+msgid "Hold C, right-click a character and open Character. The picture shows the previous layout."
+msgstr "C를 누른 채 캐릭터를 우클릭하고 캐릭터 메뉴를 여세요. 그림은 이전 배치입니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:122
-msgid "Greet, Startle and Comfort show you at once how it feels."
-msgstr "인사하기, 놀라게 하기, 달래기: 캐릭터의 기분이 바로 드러납니다."
+msgid "In Behaviour, try Greet, Startle or Comfort."
+msgstr "행동에서 인사하기, 놀라게 하기 또는 달래기를 시도해 보세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:123
-msgid "For a ragdoll: Let them sleep closes its eyes until a touch or a noise wakes it, and Make lifeless turns it into a doll that you can pose."
-msgstr "래그돌의 경우: 잠재우기를 선택하면 눈을 감고, 만지거나 소리가 나면 깨어납니다. 생명 없애기를 선택하면 마음대로 자세를 잡을 수 있는 인형이 됩니다."
+msgid "Choose State > Sleep to keep the character asleep until you choose Wake. Make lifeless turns a ragdoll into a doll you can pose."
+msgstr "상태 > 재우기를 선택하면 깨우기를 선택할 때까지 잠이 듭니다. 인형으로 만들기를 선택하면 래그돌의 자세를 자유롭게 잡을 수 있습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:124
-msgid "Voice: choose another, and you hear it at once."
-msgstr "목소리: 다른 목소리를 고르면 바로 들을 수 있습니다."
+msgid "Choose Behaviour > Voice to hear a sample."
+msgstr "행동 > 목소리에서 샘플을 들어 보세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:125
-msgid "Temper: choose another, then greet the character again."
-msgstr "성격: 다른 성격을 고른 다음 다시 인사해 보세요."
+msgid "Change Behaviour > Temperament, then greet the character again."
+msgstr "행동 > 기질을 변경한 다음 캐릭터에게 다시 인사해 보세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:126
-msgid "Falls sound like: clothes or bare skin on the ground."
-msgstr "넘어지는 소리: 바닥에 닿는 소리를 옷과 맨살 중에서 고릅니다."
+msgid "Choose Behaviour > Contact sound for clothes or bare skin."
+msgstr "행동 > 접촉음에서 옷 또는 맨살을 선택하세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:127
 msgid "Listen"
@@ -4122,8 +4122,8 @@ msgid "Life and Feelings"
 msgstr "생명과 감정"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:329
-msgid "Imported NPCs and player models breathe and blink by default. New ragdolls start Lifeless so you can pose them. Other add-ons keep control of their own models."
-msgstr "가져온 NPC와 플레이어 모델은 기본적으로 숨을 쉬고 눈을 깜박입니다. 새 래그돌은 포즈를 잡기 쉽도록 기본 상태가 생명 없음입니다. 다른 애드온은 자체 모델을 계속 제어합니다."
+msgid "Imported NPCs and player models breathe and blink by default. New ragdolls start Lifeless so you can pose them. In Character > State, Faint now is temporary. Passive now stops voluntary actions until you choose Wake. Fully kill now is for independent ragdolls only."
+msgstr "가져온 NPC와 플레이어 모델은 기본적으로 숨을 쉬고 눈을 깜박입니다. 새 래그돌은 자세를 잡기 쉽도록 생명 없음 상태로 시작합니다. 캐릭터 > 상태에서 지금 기절시키기를 선택하면 잠시 의식을 잃습니다. 지금 수동 상태로 전환을 선택하면 깨우기를 선택할 때까지 자발적인 행동을 멈춥니다. 즉시 사망시키기는 독립된 래그돌에만 사용할 수 있습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:330
 msgid "The settings are in External Models > Physics & Performance > Life and Feelings:"
@@ -4206,8 +4206,8 @@ msgid "Further down are the strength of the muscles, what a push and the physics
 msgstr "더 아래에는 근육의 세기, 밀치기와 피직스 건의 효과, 기본값으로 되돌리는 버튼이 있습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:353
-msgid "A ragdoll can stand up, too: hold C, right-click it and choose Bring to life. Put down lets it go limp again."
-msgstr "래그돌도 일어설 수 있습니다. C를 누른 채 오른쪽 클릭하고 살려내기를 고르세요. 눕히기를 고르면 다시 힘이 빠집니다."
+msgid "Hold C, right-click an awake ragdoll and choose Character > Physics > Stand up to start balancing. Put down releases balance control and keeps the character alive."
+msgstr "C를 누른 채 깨어 있는 래그돌을 우클릭하고 캐릭터 > 물리 > 일으켜 세우기를 선택하면 균형을 잡습니다. 자세 제어 해제를 선택해도 캐릭터는 살아 있습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:354
 msgid "Falls and bullet holes"
@@ -4660,8 +4660,8 @@ msgid "A character looks round, sighs or moves by itself."
 msgstr "캐릭터가 스스로 둘러보거나 한숨을 쉬거나 움직입니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:482
-msgid "That is Life and Feelings. To keep one ragdoll still, hold C, right-click it and choose Life and Feelings > Make lifeless. To turn it off for all characters, untick Bring characters to life; Characters shows where that is."
-msgstr "생명과 감정 기능입니다. 래그돌 하나만 가만히 두려면 C를 누른 채 오른쪽 클릭하고 생명과 감정 > 생명 없애기를 선택하세요. 모든 캐릭터에서 끄려면 캐릭터에 생명 불어넣기의 체크를 해제하세요. 위치는 캐릭터에서 설명합니다."
+msgid "To pose one ragdoll, hold C, right-click it and choose Character > State > Make lifeless. If it is balancing, choose Physics > Put down first. To turn off Life and Feelings for everyone, untick Bring characters to life."
+msgstr "래그돌의 자세를 잡으려면 C를 누른 채 우클릭하고 캐릭터 > 상태 > 인형으로 만들기를 선택하세요. 균형을 잡고 있다면 먼저 물리 > 자세 제어 해제를 선택하세요. 모두에게 생명과 감정을 끄려면 캐릭터에 생명 불어넣기를 선택 해제하세요."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:483
 msgid "A character stumbles or falls when something touches it."
@@ -5172,15 +5172,15 @@ msgstr "SheepyLord의 RTX Remix 컬렉션(Steam 창작마당)에서 더 많은 R
 msgid "Open the collection"
 msgstr "컬렉션 열기"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:236
+#: nativeloader/lua/nativeloader/menu/renderer.lua:240
 msgid "Map renderer"
 msgstr "맵 렌더러"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:237
+#: nativeloader/lua/nativeloader/menu/renderer.lua:241
 msgid "Hide until the next launch"
 msgstr "다음 실행까지 숨기기"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:239
+#: nativeloader/lua/nativeloader/menu/renderer.lua:243
 msgid "Switch in game from Q > RTX Remix. Upscaling and frame generation work in both modes."
 msgstr "게임 중 Q > RTX Remix에서 전환하세요. 두 모드 모두 업스케일링과 프레임 생성을 지원합니다."
 

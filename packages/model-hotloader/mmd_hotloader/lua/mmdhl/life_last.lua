@@ -21,6 +21,64 @@ local min,max,floor,exp=math.min,math.max,math.floor,math.exp
 local rand,clamp=K.Rand,K.Clamp
 local function chance(m,p) return rand(m)<p end
 
+-- Anticipation, economy of movement, preference for eye contact and facial
+-- emphasis. The first five temperament fields still determine the character's
+-- baseline. These four affect how an eligible action reads, never its limits.
+local TRAITS={
+ balanced={.50,.50,.55,.50}, cheerful={.72,.29,.84,.79}, gentle={.46,.58,.72,.61},
+ shy={.84,.62,.24,.82}, brave={.69,.41,.65,.33}, cool={.57,.86,.41,.21}, sleepy={.18,.80,.35,.38},
+}
+local NAMES={'anticipation','economy','engagement','emphasis'}
+function L.Traits(temper,seed,out)
+ local row=TRAITS[(K.TEMPERS[temper] or K.TEMPERS[1]).id] or TRAITS.balanced
+ local h=((seed or 1)+17)*48271%2147483647
+ for i,name in ipairs(NAMES) do
+  h=h*48271%2147483647
+  out[name]=clamp(row[i]+(h/2147483647-.5)*.22,0,1)
+ end
+ return out
+end
+
+-- Keep the existing feeling channels. A sore joint can show through a
+-- restrained expression without manufacturing a hit, wound or new cue.
+function L.Expression(m,out)
+ if m.state~='awake' and m.state~='dying' or m.manualSleep or m.manualPassive or m.terminal then return end
+ local gain=.84+.32*(m.emphasis or .5)
+ out.sad=clamp(out.sad*gain,0,1)
+ out.shy=clamp(out.shy*gain,0,1)
+ out.curious=clamp(out.curious*gain,0,1)
+ local p=m.posture
+ if p then
+  local effort=max(p.discomfort or 0,p.pain or 0)*out.awake
+  out.strain=max(out.strain,.48*effort*gain)
+  out.joy=out.joy*(1-effort)
+ end
+end
+
+-- A visual sequence per event type. A voice-only cue, extra listener or
+-- diagnostic read must never change the next variation of a weapon hit.
+function L.CueSeed(m,kind)
+ local seq=m.cueSeq or {} m.cueSeq=seq
+ kind=kind or 'voice'
+ local h=seq[kind] or ((m.seed or 1)*48271+K.Hash(kind))%2147483646+1
+ h=h*16807%2147483647 seq[kind]=h
+ return floor(h/65536)%256
+end
+function L.VoiceDice(m)
+ if not m.voiceDice then m.voiceDice={rng=((m.seed or 1)*48271+271828)%2147483646+1} end
+ return m.voiceDice
+end
+local function voice(m,a,b) return rand(L.VoiceDice(m),a,b) end
+local function turnFrom(m,now,side)
+ if math.abs(side)>.06 or not m then return side<0 end
+ -- One direction through a volley. Alternate only for a genuinely new
+ -- central contact that leaves room on both sides.
+ if m.turnAt==nil then m.turnLeft=L.CueSeed(m,'turn')<128
+ elseif now-m.turnAt>=.5 then m.turnLeft=not m.turnLeft end
+ m.turnAt=now
+ return m.turnLeft
+end
+
 -- What her body does ----------------------------------------------------------------------------------------------------
 -- (Angles, times and strengths as B.POSES has them. Left as written; the other side is B.Mirror's.)
 L.POSES={
@@ -169,27 +227,6 @@ local function relax(b,now,from,seconds)
   end
  end
 end
--- A small change from this body's actual pose. Ease a bent elbow open, let a hand loosen at the wrist,
--- or let the weight come off a bent leg. No self-righting, lift of the upper arm or push on the world.
-local function releasePose(b,now,act,from)
- relax(b,now,from,act.fall*.7)
- if not from then return false end
- local side=act.left==false and 'R' or 'L'
- local want={}
- local function toward(name,goal,amount)
-  local v=from[B.AT[name]] or 0
-  want[name]=v+clamp(goal-v,-amount,amount)
- end
- if act.style=='heel' then
-  toward('hip'..side,2,7) toward('knee'..side,4,16) toward('foot'..side,-12,13)
- elseif act.style=='wrist' then
-  toward('wrist'..side,9,20) toward('elbow'..side,26,22)
- else
-  toward('elbow'..side,14,26) toward('wrist'..side,-6,16) toward('arm'..side,0,12)
- end
- toward('neck',act.prone and -4 or 3,9)
- return B.Play(b,now,'releasepose',{angles=want,base=from,lead=true,rise=act.rise,hold=.12,fall=act.fall,give=.60,stiff=3.2})
-end
 function L.Pose(b,now,act,base,m,lifts)
  local name=act.pose
  local s=act.s or .5
@@ -206,6 +243,11 @@ function L.Pose(b,now,act,base,m,lifts)
   local echo=prev and act.burst and prev.burst==act.burst and prev.chain==c.id and prev.left==act.left
    and prev.deg>0 and act.deg/prev.deg
   local from=echo and prev.base or base() if not from then return false end
+  if act.releasing and c.id=='foot' then
+   local leg=act.left==false and 4 or 3
+   if (from[leg==4 and B.AT.kneeR or B.AT.kneeL] or 0)<24 or from.raised and not from.raised[leg]
+      or from.contact and from.contact[leg] or not B.Free(m,leg) then return false end
+  end
   local want={}
   if echo then
    for n,v in pairs(prev.angles) do want[n]=v*echo end
@@ -263,7 +305,7 @@ function L.Pose(b,now,act,base,m,lifts)
   recoilPose(want,from,part,side,1)
   if part=='head' then
    local turn=from[B.AT.neckTurn] or 0
-   if turn>8 or turn>-8 and side<-.06 then want=B.Mirror(want) end
+   if turn>8 or turn>-8 and turnFrom(m,now,side) then want=B.Mirror(want) end
   end
   local angles,limited=fit(want,from)
   local layer=B.Play(b,now,'flinch',{angles=angles,base=from,give=clamp(.45+.65*s,.3,1),leading=LEADS[part]})
@@ -278,6 +320,7 @@ function L.Pose(b,now,act,base,m,lifts)
   -- (A volley: each bullet counts from where she lay before the first. From where the last one had thrown her, the head went right over.)
   local lateral=clamp(act.lateral or 0,-1,1)
   local turn=lateral<-.06 or lateral<=.06 and act.left==false
+  if act.part=='head' and m then turn=turnFrom(m,now,lateral) end
   for _,l in ipairs(b.layers) do
    if l.name=='jerk' and l.part==act.part and now-(l.struck or l.at)<.5 and l.base then
     from,turn=l.base,l.turn
@@ -296,7 +339,10 @@ function L.Pose(b,now,act,base,m,lifts)
   -- limb hit the elbow or knee can catch part way down. A volley still gets one layer.
   local limb=act.part and (act.part:sub(1,3)=='arm' or act.part:sub(1,3)=='leg')
   local recoil=0
-  if hit and limb and energy>.42 and m and chance(m,.65) then recoil=rand(m,.09,.19)*energy end
+  if hit and limb and energy>.42 and m then
+   local seed=L.CueSeed(m,'recoil')
+   if seed<166 then recoil=(.09+seed/1660)*energy end
+  end
   local angles,limited=fit(want,from)
   local layer=B.Play(b,now,'jerk',{angles=angles,base=from,rise=hit and .09 or .07,
    leading=hit and LEADS[act.part or 'chest'] or nil,
@@ -313,7 +359,8 @@ function L.Pose(b,now,act,base,m,lifts)
   local left=act.left~=false and 1 or -1
   local response=act.response or 1
   local want={neckTurn=22*left*response,neck=-6*response,chest=4*response,lumbar=-4*response,outL=7*response,outR=7*response}
-  return B.Play(b,now,'pressed',{angles=fit(want,from),base=from,rise=.16,hold=.18+.16*s,fall=.82,give=.55+.35*s,stiff=2.5})
+  return B.Play(b,now,'pressed',{angles=fit(want,from),base=from,rise=.16,hold=.18+.16*s,fall=.82,
+   leading=LEADS[act.part or 'chest'],give=.55+.35*s,stiff=2.5})
  elseif name=='shocked' and act.response then
   local from=base() if not from then return false end
   local d={}
@@ -350,7 +397,7 @@ function L.Pose(b,now,act,base,m,lifts)
    chestTurn=chest+clamp(10*sign-chest,-8,8)}
   return B.Play(b,now,'cheek',{base=from,lead=true,angles=angles,rise=.97,hold=1.15,
    fall=1.45,give=.74,stiff=L.LED,over=1.25})
- elseif name=='releasepose' then return releasePose(b,now,act,base())
+ elseif name=='releasepose' then return B.ReleasePose(b,now,m,base(),act.rise+.12+act.fall,'release',act)
  elseif name=='slack' then relax(b,now,base(),act.fall or 1.3) return false
  elseif name=='stretch' then
   -- Loosen one bent leg without trying to straighten the entire body on the ground.
@@ -555,6 +602,7 @@ L.STANDS_FAR=95  -- units a second: who goes faster than this runs on
 --  out          seconds she then lies there without a will of her own, about; gone: she has none from the first moment (a grenade close by)
 function L.Begin(m,now,sudden,seconds,o)
  o=o or L.NONE
+ if not m.emphasis then L.Traits(m.temper,m.seed,m) end
  sudden=clamp(sudden or 0,0,1) seconds=max(0,seconds or 7)
  local hard=1-sudden
  local left if o.part=='armR' or o.part=='legL' then left=true elseif o.part=='armL' or o.part=='legR' then left=false else left=chance(m,.5) end
@@ -655,7 +703,83 @@ end
 -- The side of her that lies on top, 'L' or 'R', while she lies on the other; nil: on her back or front.
 function L.Upper(m) local u=m.upper or 0 return u>.45 and 'L' or u<-.45 and 'R' or nil end
 -- How slowly: slower toward the end.
-function L.Slow(m,k) return rand(m,.95,1.25)*(1+.45*k) end
+function L.Slow(m,k)
+ return rand(m,.95,1.25)*(1+.45*k)*(1.12-.24*m.tempo)*(1+.12*(m.discomfort or 0))
+end
+
+local LIMBS={'armL','armR','legL','legR'}
+local function available(m,p,k,now)
+ local stuck=p.stuck and p.stuck[LIMBS[k]]
+ return B.Free(m,k) and not (stuck==true or stuck and stuck>now)
+end
+-- Which side has room for the act, before handing out any pose, grip or
+-- anticipatory look. A supported side or an injury takes precedence over
+-- alternating hands. Remember the family and direction through a handoff.
+function L.Side(m,p,now,what,preferred,leg)
+ local k=leg and 3 or 1
+ local a,b=available(m,p,k,now),available(m,p,k+1,now)
+ if not (a or b) then return end
+ local upper=L.Upper(m)
+ local left
+ if not a or not b then left=a
+ elseif upper then left=upper=='L'
+ elseif preferred~=nil then left=preferred
+ else
+  local last=m.motionSide
+  if last and last.what==what then left=not last.left
+  else left=chance(m,last and (last.left and .34 or .66) or .5) end
+ end
+ m.motionSide={what=what,left=left}
+ return left
+end
+local function canMove(m)
+ local f=m.f
+ return not (m.manualSleep or m.manualPassive or m.terminal or f and
+  (f.held or f.blocked or f.lifted or f.lying==false and (f.speed or 0)>32))
+end
+local function eligible(m,p,id,now)
+ if id=='rests' then return true end
+ if not canMove(m) then return false end
+ if id=='turns' then return not (m.f and m.f.faceDown) end
+ local arm,other=available(m,p,1,now),available(m,p,2,now)
+ if id=='press' or id=='looks' then
+  if p.part=='armL' then return other elseif p.part=='armR' then return arm end
+  if p.part=='legL' then return arm elseif p.part=='legR' then return other end
+  return arm or other
+ end
+ local leg,foot=available(m,p,3,now),available(m,p,4,now)
+ if id=='crawl' or id=='raise' then return arm and other and leg and foot end
+ if id=='heel' then return leg or foot end
+ if id=='huddle' then return leg and foot end
+ return arm or other
+end
+
+-- A scheduled act may have lost the hand between selection and playback.
+-- Permit a release of either grip even after the decision was cancelled.
+function L.Allowed(m,act,now)
+ if act.tag~='dying' or not (act.pose or act.hands) then return true end
+ if not act.pose and act.hands and act.hands[1]=='auto' and act.hands[2]=='auto' then return true end
+ if act.at and now-act.at>.65 then return false end
+ if act.pose=='stride' or act.pose=='tone' or act.pose=='catch' or act.pose=='headup' then
+  return not (m.f and m.f.held)
+ end
+ if not canMove(m) then return false end
+ local p=m.plan or L.NONE
+ if act.pose=='press_up' or act.pose=='raise' or act.pose=='huddle' then return eligible(m,p,act.pose=='press_up' and 'raise' or act.pose,now) end
+ if act.left~=nil then
+  local leg=act.pose=='heel' or act.pose=='push'
+  if act.pose~='turns' and act.pose~='cheek' and (not act.small or act.small=='fore') then
+   return available(m,p,(leg and 3 or 1)+(act.left and 0 or 1),now)
+  end
+ end
+ if act.hands then
+  for k=1,2 do
+   local grip=act.hands[k]
+   if (grip=='spread' or grip=='fist') and not available(m,p,k,now) then return false end
+  end
+ end
+ return true
+end
 -- What she still does while she holds on: with her body (L.BAG), and with her eyes meanwhile (L.EYES). weight(m,p,k,now),
 -- play(m,p,now,k,s) -> seconds until the next at the earliest; k: how much of the time is gone, 0..1; s: how much strength is left.
 L.BAG={
@@ -665,10 +789,16 @@ L.BAG={
   local there=p.hand and not p.pressed
   local rise,hold=there and rand(m,.15,.25) or rand(m,.6,1.05)*(1+.4*k),rand(m,1.2,3.4) p.pressed=now+rise+hold+.6
   -- (With the arm she does not lie on.)
-  local up,at=L.Upper(m),p.part if up and not there and (at==nil or at=='belly' or at=='chest') then p.left=up=='L' end
+  if not there then
+   if p.part=='armL' or p.part=='legR' then p.left=false
+   elseif p.part=='armR' or p.part=='legL' then p.left=true
+   else p.left=L.Side(m,p,now,'press',p.left) end
+  end
   K.Do(m,now,{pose='press',part=p.part,left=p.left,s=s,rise=rise,hold=hold,fall=rand(m,.9,1.7),tag='dying'}) return 1 end},
  {id='heel',weight=function(m,p,k) return 1.7-.9*k end,play=function(m,p,now,k,s)
-  local foot,up=nil,L.Upper(m) if p.part=='legL' then foot=false elseif p.part=='legR' then foot=true elseif up and chance(m,.85) then foot=up=='L' else foot=chance(m,.5) end
+  local preferred
+  if p.part=='legL' then preferred=false elseif p.part=='legR' then preferred=true end
+  local foot=L.Side(m,p,now,'heel',preferred,true)
   local slow=L.Slow(m,k) K.Do(m,now,{pose='heel',left=foot,s=s,slow=slow,tag='dying'})
   -- (Sometimes it pushes, sometimes it only slides back.)
   if chance(m,.7) then K.Do(m,now+rand(m,1.2,1.6)*slow,{pose='push',left=foot,s=s*rand(m,.6,1),slow=slow,tag='dying'}) return 2.6*slow end return 1.8*slow end},
@@ -679,7 +809,7 @@ L.BAG={
  -- On her front she gets away a little: a hand reaches out, a knee comes up, the one draws, the other pushes; and with the other side.
  {id='crawl',weight=function(m,p,k,now) return m.prone and k<.6 and p.hard>.3 and (p.crawls or 0)<2 and now>=(p.crawlAt or 0) and 2.4*p.quietStrength^2 or 0 end,play=function(m,p,now,k,s)
   p.crawls=(p.crawls or 0)+1
-  local t,hand,slow=now,chance(m,.5),L.Slow(m,k) local n=k<.35 and 4 or k<.6 and 3 or 2
+  local t,hand,slow=now,L.Side(m,p,now,'crawl'),L.Slow(m,k) local n=k<.35 and 4 or k<.6 and 3 or 2
   for i=1,n do
    K.Do(m,t,{pose='reachout',left=hand,s=s,hold=.25,slow=.85*slow,tag='dying'}) K.Do(m,t+.15,{pose='heel',left=not hand,s=s,hold=.2,slow=.85*slow,tag='dying'})
    K.Do(m,t+1.15*slow,{pose='drag',left=hand,s=s,slow=.85*slow,tag='dying'}) K.Do(m,t+1.2*slow,{pose='push',left=not hand,s=s,slow=.85*slow,tag='dying'})
@@ -698,13 +828,15 @@ L.BAG={
  -- A hand for whoever is with her.
  {id='foryou',weight=function(m,p,k,now) return p.near and not m.prone and now-p.t2>9 and now>=(p.youAt or 0) and 1.6 or 0 end,play=function(m,p,now,k,s)
   p.youAt=now+rand(m,13,22)
-  local slow,left=L.Slow(m,k),not p.left K.Do(m,now,{look={ent=p.near,kind='player',interest=.8,key=p.near},seconds=3,tag='dying'}) p.look=max(p.look or 0,now+3.4)
-  K.Do(m,now+.4,{pose='reachup',left=left,near='hand',s=s,slow=slow,tag='dying'}) K.Do(m,now+1.6*slow,{hands=left and {'spread','auto'} or {'auto','spread'},tag='dying'}) K.Do(m,now+3.6*slow,{hands={'auto','auto'},tag='dying'}) return 3.6*slow end},
+  local slow,left=L.Slow(m,k),L.Side(m,p,now,'foryou',not p.left)
+  K.Do(m,now,{look={ent=p.near,kind='player',interest=.8,key=p.near},seconds=3,tag='dying'}) p.look=max(p.look or 0,now+3.4)
+  K.Do(m,now+.56-.32*(m.anticipation or .5),{pose='reachup',left=left,s=s,slow=slow,tag='dying'})
+  K.Do(m,now+1.6*slow,{hands=left and {'spread','auto'} or {'auto','spread'},tag='dying'}) K.Do(m,now+3.6*slow,{hands={'auto','auto'},tag='dying'}) return 3.6*slow end},
  {id='reachout',weight=function(m,p,k,now) return m.prone and now>=(p.clawAt or 0) and 1.4*(1-.6*k) or 0 end,play=function(m,p,now,k,s)
   p.clawAt=now+rand(m,5,9)
-  local hand=chance(m,.5) K.Do(m,now,{pose='reachout',left=hand,s=s,slow=L.Slow(m,k),tag='dying'}) K.Do(m,now+rand(m,1.2,1.7),{hands=hand and {'fist','auto'} or {'auto','fist'},tag='dying'}) K.Do(m,now+rand(m,2.6,3.2),{hands={'auto','auto'},tag='dying'}) return 2.6 end},
+  local hand=L.Side(m,p,now,'reachout') K.Do(m,now,{pose='reachout',left=hand,s=s,slow=L.Slow(m,k),tag='dying'}) K.Do(m,now+rand(m,1.2,1.7),{hands=hand and {'fist','auto'} or {'auto','fist'},tag='dying'}) K.Do(m,now+rand(m,2.6,3.2),{hands={'auto','auto'},tag='dying'}) return 2.6 end},
  {id='grasp',weight=function(m,p,k) return p.grip and 1.1 or 0 end,play=function(m,p,now,k,s)
-  local hand=not p.left if chance(m,.35) then hand=not hand end
+  local hand=L.Side(m,p,now,'grasp')
   K.Do(m,now,{pose='grasp',left=hand,s=s,hands=hand and {'fist','auto'} or {'auto','fist'},tag='dying'}) K.Do(m,now+rand(m,1.2,2),{hands={'auto','auto'},tag='dying'}) return 1.6 end},
  -- (The head and a shoulder to the other side, slowly.)
  {id='turns',weight=function(m,p,k) return .7 end,play=function(m,p,now,k,s)
@@ -726,18 +858,20 @@ function L.Says(m,p,at,moment)
   local all=0
   for _,w in ipairs(L.WORDS) do
    local v=w[1]~=p.said and w[2] or 0
-   if w[1]=='cough' then v=(p.part=='chest' or p.part=='belly') and v/(1+(p.coughs or 0)^2*.6) or 0
+   if w[1]=='cough' then
+    local trunk=p.part=='chest' or p.part=='belly'
+    v=trunk and v*(1.45+.5*(m.emphasis or .5)+.18*m.pain)/(1+(p.coughs or 0)^2*.42) or 0
    elseif w[1]=='fear' then v=v*(.25+.75*max(m.fear,m.timid))*(1-.6*k)*(1-.4*m.tough) end
    w.w=v all=all+v
   end
-  local x=rand(m,all) for _,w in ipairs(L.WORDS) do if x<w.w then moment=w[1] break end x=x-w.w end
+  local x=voice(m,all) for _,w in ipairs(L.WORDS) do if x<w.w then moment=w[1] break end x=x-w.w end
  end
  if not moment or moment==p.said then return end
  if moment=='cough' then p.coughs=(p.coughs or 0)+1 end
  if rate>0 or moment=='cough' then
   K.Do(m,at,{v=rate>0 and moment or nil,vs=moment=='cough' and .25 or .5-.35*k,ev=moment=='cough' and 'cough' or nil,s=.3,tag='dying'})
  end
- local gap=t<12 and rand(m,3,5) or t<35 and rand(m,6,10) or rand(m,10,16)
+ local gap=t<12 and voice(m,3,5) or t<35 and voice(m,6,10) or voice(m,10,16)
  p.said=moment p.sayAt=at+gap/(rate>0 and rate or 1)
 end
 L.BIG={press=true,heel=true,raise=true,reachout=true,crawl=true,huddle=true,looks=true,foryou=true}
@@ -751,9 +885,11 @@ L.SMALL={
 }
 SMALL={} for _,x in ipairs(L.SMALL) do SMALL[x.id]=x end
 local function small(m,p,now,k)
+ if not canMove(m) then p.smallAt=now+1 return end
  local at,x=rand(m,100),L.SMALL[1] for _,one in ipairs(L.SMALL) do if at<one.share then x=one break end at=at-one.share end
  if x.id==p.small and x.id~='breath' or x.hands and not p.grip then x=L.SMALL[1] end p.small=x.id
- local left=chance(m,.5)
+ local left=L.Side(m,p,now,x.id)
+ if left==nil then x=L.SMALL[1] left=p.left end
  if x.hands then K.Do(m,now,{hands=left and {'fist','auto'} or {'auto','fist'},tag='dying'}) K.Do(m,now+rand(m,.7,1.4),{hands={'auto','auto'},tag='dying'})
  else K.Do(m,now,{pose='small',small=x.id,left=left,s=(1-.35*k)*p.quietStrength,slow=L.Slow(m,k),tag='dying'}) end
  p.smallAt=now+rand(m,1,1.9)*(1+.7*k)*(.6+.4*L.Pace(now-p.t2))
@@ -768,8 +904,8 @@ L.EYES={
    p.found=true
    local rate=K.VoiceRate('reaction')
    if rate>0 and now>=(p.sayAt or 0)-1.5 then
-    K.Do(m,now+rand(m,.4,.8),{v='oh',vs=.2,tag='dying'})
-    p.said='oh' p.sayAt=now+rand(m,5,8)/rate
+    K.Do(m,now+voice(m,.4,.8),{v='oh',vs=.2,tag='dying'})
+    p.said='oh' p.sayAt=now+voice(m,5,8)/rate
    end
   end
   return 2 end},
@@ -783,6 +919,13 @@ local function pick(m,p,k,now,bag,recent)
  local all=0
  for _,a in ipairs(bag) do
   local w=a.weight(m,p,k,now)
+  if bag==L.BAG then
+   if not eligible(m,p,a.id,now) then w=0
+   elseif a.id=='rests' then w=w*(.65+.7*(m.economy or .5))
+   elseif L.BIG[a.id] then w=w*(1.25-.50*(m.economy or .5)) end
+  elseif a.id=='near' or a.id=='friend' or a.id=='who' then
+   w=w*(.56+.88*(m.engagement or .5))
+  end
   if bag==L.BAG and p.dull and not L.BIG[a.id] then w=w*.12 end
   if a.once and p[a.id] then w=0 end
   if not a.again then for i,id in ipairs(recent) do if id==a.id then w=i==1 and 0 or w*.35 end end end
@@ -833,7 +976,7 @@ local function letGo(m,now,duration,held,tag)
   local c=L.CHAIN[style=='heel' and 'foot' or style=='elbow' and 'fore' or 'hand']
   local size=rand(m,4.5,8)*p.size
   K.Do(m,now+duration*rand(m,.63,.78),{pose='nerve',ev=c.shows and 'nerve' or nil,shows=c.shows,
-   chain=c.id,left=left,s=size/18,deg=size*c.size,rise=.13,hold=.08,fall=.36,tag=tag,autoPulse=true})
+   chain=c.id,left=left,s=size/18,deg=size*c.size,rise=.13,hold=.08,fall=.36,tag=tag,autoPulse=true,releasing=true})
  end
  return phase
 end
@@ -906,7 +1049,10 @@ function L.Step(m,now)
    p.stage='holds' p.act=now+(p.handed and 0 or rand(m,.1,.5)) p.look=now+rand(m,1.6,3) p.smallAt=now+rand(m,.8,1.4) p.sayAt=now+rand(m,2.6,3.6)
    p.releaseFor=rand(m,3.55,4.35)+.8*(1-m.tempo)
    -- Her eyes find whoever did it, most times.
-   if p.by~=nil and p.t3-p.t2>1 and chance(m,.7) then K.Do(m,now+rand(m,.1,.5),{look={ent=p.by,kind='player',interest=.7,key=p.by},seconds=rand(m,1.4,2.6),tag='dying'}) p.looked[1]='who' end
+   if p.by~=nil and p.t3-p.t2>1 and chance(m,.5+.4*(m.engagement or .5)) then
+    K.Do(m,now+rand(m,.1,.5)*(1.35-.70*(m.anticipation or .5)),{look={ent=p.by,kind='player',interest=.7,key=p.by},seconds=rand(m,1.4,2.6),tag='dying'})
+    p.looked[1]='who'
+   end
   end
  end
  if p.stage=='holds' then
@@ -937,7 +1083,7 @@ function L.Step(m,now)
     end
    else p.cheekAt=nil end
    if p.organic and p.smallAt and now>=p.smallAt and left>.6 then small(m,p,now,k) end
-   if p.sayAt and now>=p.sayAt and left>1.5 then L.Says(m,p,now+rand(m,.05,.4)) if now>=p.sayAt then p.sayAt=now+2 end end
+   if p.sayAt and now>=p.sayAt and left>1.5 then L.Says(m,p,now+voice(m,.05,.4)) if now>=p.sayAt then p.sayAt=now+2 end end
   end
   if now>=p.t3 then
    p.stage='lets' p.act,p.look=nil,nil
@@ -956,7 +1102,11 @@ function L.Step(m,now)
    -- (The first thing she does is a hand to the wound, most times.)
    -- (What one sees from some metres away comes every six seconds at least: she is not dead yet.)
    p.dull=now-(p.bigAt or p.t2)>6
-   local a=not p.first and p.handed and (p.guardWound and p.hand and p.kind~='fire' and L.BAG[1] or L.BAG[2]) or not p.first and p.guardWound and p.part and p.part~='head' and p.kind~='fire' and not m.prone and chance(m,.8) and L.BAG[1] or pick(m,p,k,now,L.BAG,p.recent) p.first=true
+   local press=not p.first and p.guardWound and p.kind~='fire' and
+    (p.handed and p.hand or not p.handed and p.part and p.part~='head' and not m.prone and chance(m,.8))
+   local a=press and L.BAG[1] or pick(m,p,k,now,L.BAG,p.recent)
+   p.first=true
+   if not eligible(m,p,a.id,now) then a=pick(m,p,k,now,L.BAG,p.recent) end
    if not a.again then table.insert(p.recent,1,a.id) p.recent[4]=nil end
    p[a.id]=true
    local effort=(1-.35*k)*(.6+.4*p.hard)*p.quietStrength
@@ -1136,12 +1286,14 @@ function L.Nerves(m,now,held)
   end
  end
  local n=p.done+1
+ local expired=now-p.next>1
  if now-p.next>1 then
   while n<p.count and beat(p,n+1,0)<=now do n=n+1 end
+  expired=now-beat(p,n,0)>.6
  end
  p.done=n
  local finish=now
- if not held and not (m.last.hit and now-m.last.hit<1.05) then
+ if not expired and not held and not (m.last.hit and now-m.last.hit<1.05) then
   local chain,left
   if n==p.stretch and p.ends-now>7 then chain,left=freeSide(L.CHAIN.calf,p.stuck,sideFor(m,p),now) end
   if chain==L.CHAIN.calf then

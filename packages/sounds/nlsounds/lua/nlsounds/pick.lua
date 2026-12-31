@@ -5,7 +5,7 @@
 -- loop = true, turn = percent of pitch it changes by itself}. The tiers are light to heavy; strength picks one.
 -- voices.lua and its parts hold the voices (S.voiceData): see S.Voices below. All of these files are made by tools/sound/build_sounds.py.
 local S = NLSounds
-local floor, min, max, random = math.floor, math.min, math.max, math.random
+local floor, min, max = math.floor, math.min, math.max
 S.ROOT = "nlsounds/"
 S.bank = include("nlsounds/bank.lua")
 S.voiceData = include("nlsounds/voices.lua")
@@ -31,6 +31,19 @@ local function takes(g)
 end
 S.Takes = takes
 
+-- The game and other add-ons use Lua's global generator. A listener who
+-- rejects a take must not change the next grip or step. Keep sound-only
+-- draws local and separate the voice shuffle from physical effects.
+local function stream(label)
+    local seed
+    return function()
+        seed = (seed or S.First(label, 2147483646) + 1) * 16807 % 2147483647
+        return (seed - 1) / 2147483646
+    end
+end
+S.Variation = stream("effects")
+local voiceRoll = stream("voices")
+
 -- Chooses: the same dice gives the same take on every computer; without one it is thrown here, never the same take twice running.
 function S.Choose(g, strength, dice)
     local t = g.t or takes(g)
@@ -41,7 +54,7 @@ function S.Choose(g, strength, dice)
     local i
     if dice then i = floor(dice) % n + 1
     else
-        i = random(n)
+        i = 1 + floor(S.Variation() * n)
         if i == g.last[tier] then i = i % n + 1 end
         g.last[tier] = i
     end
@@ -200,7 +213,7 @@ local bags = {}
 local recent = setmetatable({}, {__mode = "k"})
 local function fill(bag, n)
     for i = 1, n do bag[i] = i - 1 end
-    for i = n, 2, -1 do local j = random(i) bag[i], bag[j] = bag[j], bag[i] end
+    for i = n, 2, -1 do local j = 1 + floor(voiceRoll() * i) bag[i], bag[j] = bag[j], bag[i] end
     if n > 1 and bag[n] == bag.last then bag[n], bag[1] = bag[1], bag[n] end
 end
 local function distinct(bag, list, previous)
@@ -240,5 +253,5 @@ function V.Dice(id, moment, actor)
     bag[#bag] = nil
     bag.last = i
     recent[owner] = list[i + 1].path
-    return i + n * random(0, max(0, floor(4096 / n) - 1))
+    return i + n * floor(voiceRoll() * max(1, floor(4096 / n)))
 end

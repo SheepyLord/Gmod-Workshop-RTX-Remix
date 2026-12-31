@@ -1,5 +1,13 @@
 # test_hotloader_life.py
 
+The two event formats must share the same size guard. A listener advertises
+its supported format on the existing request channel without naming a target.
+
+The realm checks require the shared landing file on the client. State, water and posture observations stay on the server.
+
+The posture cases exercise the server turn, the client face mask and a controller handoff
+with the actual joint solver and a generated ragdoll. They add no fixture files.
+
 Life and feelings of Model Hotloader characters (ADR 0531, ADR 0532): runs the scenarios of
 [hotloader_life_harness.lua](hotloader_life_harness.lua.md) under LuaJIT, and checks that
 
@@ -53,3 +61,5 @@ The `clock_matrix` case applies the real carrier release predicate for a local
 hide and the no-draw effect. It tests a living entity at three points in its
 timeline, viewer and group switches, elapsed time, replacement and fresh actors.
 The original clock must expire without a delayed replay or a permanent watcher.
+
+The server realm check includes the physical contact helper `life_pairs.lua`.

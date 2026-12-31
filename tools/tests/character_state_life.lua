@@ -1,0 +1,562 @@
+-- Extend the Life fixtures inside their ordinary simulated GMod environment.
+local function stateActors()
+ MASK_SOLID,MOVETYPE_VPHYSICS=33570827,6
+ function E:GetMoveType() return 0 end
+ local life=serverSide()
+ local owner=you()
+ local ent=ragdoll({rig=rig})
+ comes(ent,'ragdoll') pass(.2)
+ local function request(verb,target,by,token)
+  target=target or ent
+  local s=life.Selection(target)
+  return life.Asked(by or owner,target,verb,'',token or s and s.token)
+ end
+ return life,owner,ent,life.cast[ent],request
+end
+
+function S.bound_actions()
+ local life,host,ent,p,request=stateActors()
+ local guest=you({host=false})
+ check(#K.STATES==7 and life.BOUND==15 and life.ASK_AT.voice==11 and life.ASK_AT.faint==12 and life.ASK_AT.kill==14)
+ local function send(verb,who,token,target)
+  net.Start(life.NET_ASK)
+  net.WriteUInt(token and life.BOUND or life.ASK_AT[verb],4)
+  net.WriteEntity(target or ent) net.WriteString('')
+  if token then net.WriteUInt(life.ASK_AT[verb] or 0,4) net.WriteUInt(token,31) end
+  net.SendToServer()
+  deliver(sent[#sent],who)
+ end
+ local token=life.Selection(ent).token
+ check(token>0 and token<2^31 and life.Selection(ent).state=='awake')
+ net.BytesLeft=function() return 4,34 end
+ send('kill',host,token)
+ net.BytesLeft=nil
+ send('kill',host) send('sleep',host) send('passive',host,0) send('unknown',host,token)
+ check(not p.episode and p.m.state=='awake','legacy or malformed requests cannot impose a state')
+ mmdhl.OwnsEntity=function(who,e) return who==host end
+ send('sleep',guest,token)
+ check(not p.episode,'a guest cannot select an owned body')
+ ent:SetNW2Bool('MMDHLPhysicsTestCopy',true)
+ check(not request('kill') and p.m.state=='awake','no test copy')
+ ent:SetNW2Bool('MMDHLPhysicsTestCopy',false)
+ ent.CPPICanTool=function() return false end
+ check(not request('kill') and p.m.state=='awake','a CPPI veto is final')
+ ent.CPPICanTool=nil
+ gamemode.Call=function() return false end
+ check(not request('passive') and p.m.state=='awake','a property veto is final')
+ gamemode.Call=function() return true end
+ send('sleep',host,token)
+ check(p.m.manualSleep and life.Selection(ent).sleep and p.episode==1,'accepted server selection')
+ send('wake',host,token)
+ check(p.m.manualSleep and p.episode==1,'the old actor token has expired')
+ token=life.Selection(ent).token
+ changes(ent,{generation=2})
+ check(token~=life.Selection(ent).token and not request('wake',ent,host,token),'new binding')
+ local other=ragdoll({rig=rig,index=ent.index})
+ goes(ent) ent.valid=false comes(other,'ragdoll') pass(.2)
+ check(not request('kill',other,host,token) and life.cast[other].m.state=='awake','index reuse')
+ local player=you({host=false}) comes(player,'player')
+ check(not request('sleep',player) and not request('kill',player),'players excluded')
+ goes(player) goes(other)
+end
+
+function S.loose_grip()
+ waterWorld()
+ local life,owner,ent,p,request=stateActors()
+ jointed({[ent]={bodies=ent.bodies,plan={}}})
+ local function pick(index)
+  owner.trace={Entity=ent,PhysicsBone=index}
+  hook.Run('OnPhysgunPickup',owner,ent)
+  check(p.heldBody==index and life.Held(ent),'wrong grip')
+ end
+ local function free(index)
+  local b=life.Muscles(ent)
+  local other=false
+  for i,ch in ipairs(B.CHANNELS) do
+   local s=b and b.share[i] or 0
+   if B.Chain(ch[2])==B.Chain(index) then check(s==0,'fighting the selected chain at '..ch[1])
+   elseif s>.03 then other=true end
+  end
+  return other
+ end
+ pick(6)
+ local movement=false
+ for i=1,10 do
+  pass(.2)
+  if free(6) then movement=true end
+ end
+ check(movement,'reserving the forearm disabled the other limbs')
+ local drop,release=p.m.last.drop,p.m.last.release
+ hook.Run('PhysgunDrop',owner,ent)
+ pick(10) settle()
+ check(p.m.last.drop==drop and p.m.last.release==release,'late release crossed a new grip')
+ B.Play(p.b,clock,'guard')
+ pass(.2) check(free(10),'the newly free arm stayed blocked')
+ B.Play(p.b,clock,'pull')
+ hook.Run('PhysgunDrop',owner,ent)
+ settle() pass(.1) free(10)
+ check(not life.Held(ent) and not p.heldBody and not p.b.gripped,'drop left a hold behind')
+ pick(16)
+ check(request('passive'),'manual passive while held')
+ B.Play(p.b,clock,'jerk',{angles={kneeR=48,elbowL=36},rise=.05,hold=.34})
+ pass(.1) check(free(16),'passive impact should reach a free limb')
+ hook.Run('PhysgunDrop',owner,ent)
+ settle() pass(.1) free(16)
+ check(not p.b.gripped and p.m.manualPassive,'drop changed the passive choice')
+ check(request('wake'))
+ pick(7)
+ changes(ent,{generation=2})
+ check(not p.b.gripped and not p.movedBy,'a stale grip crossed a new binding')
+ goes(ent)
+end
+
+function S.release_without_driver()
+ waterWorld()
+ local life,owner,ent,p,request=stateActors()
+ mmdhl.anatomy={active=false,Tracked=function() return {} end}
+ local function quiet(seconds)
+  pass(seconds)
+  check(not p.b.on and not p.b.deferred and not p.b.releasing,'unused motor retained a handoff')
+  check(not p.place and not p.over and (life.movers.moving or 0)==0,'retained a movement slot')
+ end
+ check(request('passive') and not p.b.on,'anatomy is disabled')
+ quiet(120)
+ check(request('wake')) quiet(12)
+ check(request('sleep')) quiet(120)
+ check(request('wake'))
+ mmdhl.anatomy.active=true
+ check(request('passive') and p.b.deferred,'waiting for the tracker')
+ quiet(.65)
+ check(request('wake'))
+ check(request('sleep') and p.b.deferred,'another short wait')
+ check(request('wake') and not p.b.deferred and not p.b.on,'Wake must cancel immediately')
+ quiet(.65)
+ goes(ent)
+end
+
+function S.explicit_rest()
+ local life,owner,ent,p,request=stateActors()
+ local m=p.m
+ m.harm,m.harmAt,m.vigour,m.tired=31,clock,.19,.82
+ m.air=.42 m.lungs={at=clock,v=.34,full=1}
+ p.processed=8
+ check(request('sleep') and m.manualSleep and m.state=='asleep' and life.Stage(ent)==1,'sleep')
+ check(not request('sleep') and not request('calm') and not request('awake'),'no implicit restore')
+ for _,event in ipairs({'greet','touch','startle','lift','release','drop','wake','friend','photo','sigh','effort'}) do
+  check(not life.Happen(ent,event,.9,{by=owner}) and m.state=='asleep',event)
+ end
+ check(request('wake') and not m.manualSleep and m.state=='awake','authorized wake')
+ check(m.harm==31 and p.processed==8 and m.vigour==.19 and m.tired==.82 and m.air==.42 and m.lungs.v==.34,'no refill')
+ check(request('sleep') and request('faint') and m.state=='out' and m.manualSleep)
+ local untilAt=m.outTill
+ check(not request('faint') and m.outTill==untilAt,'repeated faint cannot move a deadline')
+ life.Blocked=function() return true end
+ pass(55) check(m.state=='out','a supported wake must wait')
+ life.Blocked=nil pass(4)
+ check(m.state=='asleep' and m.manualSleep and not m.faint,'return to prior Sleep')
+ pass(40) check(m.state=='asleep' and not K.MaySpeak(m,clock,'hum'),'no timed wake')
+ m.water={gone=clock} m.air=.21 m.swim={reserve=.31} m.lungs={at=clock,full=1,v=.28}
+ local previous=m.swim
+ check(request('passive') and m.state=='going' and m.manualPassive and not m.plan and life.Stage(ent)==3)
+ check(not m.water and m.air==.21 and m.swim.reserve==.31 and m.lungs.v==.28,'cancel rescue without a refill')
+ check(not request('faint') and not request('calm') and not request('awake'),'no passive shortcut')
+ pass(181)
+ check(m.state=='going' and not m.plan and life.Selection(ent).state=='passive','no passive deadline')
+ check(request('wake') and p.processed==8 and m.harm==31,'passive wake keeps damage')
+ check(m.swim==previous and not previous.retired,'wake retains the current swim reserve')
+ check(life.Kill(p) and m.plan)
+ pass(.2)
+ check(request('passive'),'manual passive cancels a prior plan')
+ pass(180) check(m.state=='going' and not m.plan and not m.dieAt,'no stale scheduled death')
+ check(request('kill') and m.terminal and life.Stage(ent)==4 and not m.plan,'terminal state')
+ check(not request('wake') and not request('lifeless') and not request('sleep') and not request('passive'),'no unintentional revival')
+ check(not K.MaySpeak(m,clock,'tired') and not K.MaySpeak(m,clock,'last'),'no new driving breath')
+ check(request('awake') and m.state=='awake' and not m.terminal and m.harm==0 and not p.processed and not m.lungs,'full revival')
+ check(not m.swim and previous.retired and not previous.empty,'a controller cannot restore an obsolete reserve')
+ check(request('lifeless') and not life.Stage(ent) and request('awake'),'lifeless remains separate')
+ goes(ent)
+end
+
+function S.linked_actor()
+ local life,host,rag,unused=stateActors()
+ goes(rag)
+ local npc=E.new('npc_citizen',{rig=rig,health=70})
+ comes(npc,'npc') pass(.2)
+ local who=life.cast[npc]
+ local accepted=0
+ mmdhl.active={HoldLife=function(ent,request) accepted=accepted+1 return request~='kill' end,
+  LinkedNPC=function(ent) if ent==rag then return npc end end}
+ local function command(ent,action)
+  return life.Asked(host,ent,action,'',life.Selection(ent).token)
+ end
+ check(not command(npc,'kill') and not life.Kill(who) and not life.SetRest(who,'dead'),'NPC ceiling')
+ check(command(npc,'sleep') and accepted==1 and who.m.manualSleep)
+ local old=life.Selection(npc).token
+ comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(.2)
+ check(life.Person(npc)==life.Person(rag) and life.Person(rag)==who and life.Selection(rag).npc)
+ check(not life.Asked(host,rag,'wake','',old) and not command(rag,'kill') and not life.Happen(rag,'death',1),'proxy bypass')
+ npc.CPPICanTool=function() return false end
+ check(not command(rag,'wake'),'the linked NPC has its own veto')
+ npc.CPPICanTool=nil
+ check(command(rag,'passive') and who.m.state=='going' and npc.health==70,'passive keeps NPC health')
+ check(not life.Kill(who) and not life.SetRest(who,'dead') and not command(rag,'lifeless'))
+ check(npc.EntityMods.MMDHLLife.manualPassive,'the hidden actor owns the copy')
+ npc.health=0
+ hook.Run('OnNPCKilled',npc) changes(rag,{kind='corpse',driven=false})
+ check(who.m.plan and not who.m.terminal and not who.m.manualPassive,'real game death')
+ goes(npc) goes(rag)
+end
+
+function S.rest_copy()
+ local life,host,ent,p,request=stateActors()
+ -- GMod merges entity modifiers. A completed episode must leave no obsolete
+ -- boolean or duration behind, including on another add-on's subsequent copy.
+ function duplicator.ClearEntityModifier(e,key)
+  if e.EntityMods then e.EntityMods[key]=nil end
+ end
+ function duplicator.StoreEntityModifier(e,key,data)
+  e.EntityMods=e.EntityMods or {}
+  local before=e.EntityMods[key] or {}
+  for k,v in pairs(data) do before[k]=v end
+  e.EntityMods[key]=before
+ end
+ ent.EntityMods.other={keep=91}
+ check(request('sleep') and request('faint'))
+ local m=p.m
+ m.ache,m.vigour,m.tired=.38,.6,.72
+ K.HeadRoll(m,25)
+ local snap=life.rest.Snapshot(p,clock+1)
+ local function copy(data)
+  local twin=ragdoll({rig=rig,EntityMods={MMDHLLife=data}})
+  comes(twin,'ragdoll') return twin,life.cast[twin]
+ end
+ local twin,q=copy(snap)
+ check(q.m~=m and q.m.seed==m.seed and q.m.headRng==m.headRng and q.m.manualSleep and q.m.faint)
+ check(q.m.ache==.38 and q.m.vigour==.6 and q.m.tired==.72 and near(q.m.outTill,m.outTill-1),'snapshot reserves')
+ check(#q.m.queue==0 and not q.m.faint.helper and q.selection~=p.selection,'no stale work or owner')
+ check(request('wake',twin) and m.manualSleep,'separate actor')
+ local saved=twin.EntityMods.MMDHLLife
+ check(not saved.faint and not saved.manualSleep and not saved.manualPassive,'copied old fields removed on wake')
+ goes(twin)
+ local late=ragdoll({rig=rig})
+ comes(late,'ragdoll') pass(.1)
+ local row=life.cast[late]
+ local prior,priorToken=row.m,row.selection
+ K.Do(prior,clock+2,{ev='nod'})
+ duplicator.f(host,late,snap)
+ check(row.m~=prior and row.m.seed==snap.seed and row.m.headRng==snap.headRng and #row.m.queue==0,
+  'a late modifier must replace the provisional identity')
+ check(row.selection~=priorToken and life.rest.Snapshot(row,clock).seed==snap.seed and
+  K.UnpackWho(row.who)==snap.seed,'server and late viewer share the restored identity')
+ goes(late)
+ check(request('passive'))
+ check(ent.EntityMods.other.keep==91 and not ent.EntityMods.MMDHLLife.faint,'only Life updated')
+ RunConsoleCommand('mmdhl_life','0')
+ check(not life.cast[ent] and not timer.Exists('MMDHL.Life'),'off releases hooks')
+ RunConsoleCommand('mmdhl_life','1') pass(.1)
+ p=life.cast[ent] check(p and p.m.manualPassive and life.Selection(ent).state=='passive','restore on enable')
+ local bad,other=copy({version=2,asset=ASSET,faint=1/0,manualSleep=1,tired=0/0,vigour=-1,discomfort=1/0,headRng=1/0})
+ check(other.m.state=='awake' and other.m.vigour==1 and other.m.tired==0 and not other.m.headRng,'untrusted modifier')
+ changes(ent,{asset=OTHER,generation=3})
+ check(life.cast[ent].m~=p.m and not life.cast[ent].m.manualPassive and life.cast[ent].m.ache==0,'another actor')
+ goes(ent) goes(bad)
+end
+
+function S.head_decision()
+ local life,owner,ent,p,request=stateActors()
+ check(life.Number('head_faint')==15)
+ RunConsoleCommand('mmdhl_life_headshot','0')
+ RunConsoleCommand('mmdhl_life_mortal','280')
+ local trace=util.TraceLine
+ local at=3
+ function util.TraceLine(t)
+  if t.ignoreworld then return {Hit=at~=nil,Entity=ent,PhysicsBone=at} end
+  return trace(t)
+ end
+ local function hit(amount,part,took)
+  at=part
+  local d=damage(amount,DMG_BULLET,owner,{pos=Vector(0,0,62)})
+  hook.Run('PostEntityTakeDamage',ent,d,took~=false)
+  hook.Run('PostEntityTakeDamage',ent,d,took~=false)
+  return d
+ end
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ hit(1,3,false) hit(0,3) hit(1,nil) hit(1,5) settle()
+ check(not p.m.headHits and p.m.state=='awake','reject veto, empty, ambiguous and arm hits')
+ RunConsoleCommand('mmdhl_life_head_faint','0')
+ hit(2,3) hit(2,3) settle()
+ check(p.m.headHits==2 and p.m.state=='awake','two genuine events and no duplicate')
+ local harm=p.m.harm
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ sent={}
+ local head=hit(4,3) settle()
+ check(p.m.state=='out' and p.m.headHits==3 and not p.m.plan and life.Stage(ent)==1)
+ local impact=told(life,function(e) return e.ev=='hit' end)
+ check(impact and impact.bone==4 and impact.phase=='out','the impact survives its own faint')
+ check(near(p.m.harm,harm+12),'weighted injury once')
+ check(request('wake') and near(p.m.harm,harm+12),'wake preserves injury')
+ pass(.1)
+ hook.Run('PostEntityTakeDamage',ent,head,true) settle()
+ check(p.m.headHits==3 and p.m.state=='awake','a late replay does not roll again')
+ hook.Run('EntityTakeDamage',ent,head) hook.Run('PostEntityTakeDamage',ent,head,true) settle()
+ check(p.m.headHits==4 and p.m.state=='out','a new offer may reuse a damage object')
+ check(request('wake'))
+ ent.CPPICanDamage=function() return false end
+ hit(1,3) settle()
+ check(p.m.headHits==4 and p.m.state=='awake','prop protection')
+ ent.CPPICanDamage=nil
+ RunConsoleCommand('mmdhl_life_headshot','1')
+ hit(8,3)
+ check(not request('sleep'),'queued injury must resolve before a stale choice')
+ settle()
+ check(p.m.plan and p.m.headHits==4 and not p.m.faint,'fatal route precedes faint')
+ goes(ent)
+ local n=E.new('npc_citizen',{rig=rig,health=94})
+ comes(n,'npc') pass(.2)
+ mmdhl.active={HoldLife=function() return true end}
+ local group=damage(6,DMG_BULLET,owner)
+ hook.Run('ScaleNPCDamage',n,1,group) hook.Run('PostEntityTakeDamage',n,group,true) settle()
+ local npc=life.cast[n]
+ check(npc.m.state=='out' and npc.m.headHits==1 and n.health==94,'accepted NPC group')
+ goes(n)
+ local a,b=K.New(7189,1,clock),K.New(7189,1,clock)
+ local yes=0
+ for i=1,10000 do
+  local chosen=K.HeadRoll(a,15)
+  if chosen then yes=yes+1 end
+  for j=1,i%5 do K.Rand(b) end
+  check(chosen==K.HeadRoll(b,15),'cosmetic calls changed gameplay')
+ end
+ check(yes>1350 and yes<1650 and a.headHits==10000,'intermediate frequency')
+ print('seed=7189 eligible='..a.headHits..' percent=15 faint='..yes)
+end
+
+function S.late_state()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native) native.lifeClock=CurTime
+ mmdhl.lifeVoices={List=function() return {{id='one',gender='female'}} end,Ready=function() end}
+ local me=you()
+ dofile(folder..'/life.lua') local life=mmdhl.life K=life.model
+ local e=ragdoll({rig=rig})
+ local m,moods=K.New(5,1,0),{}
+ for _,n in ipairs(K.MOODS) do moods[n]=0 end
+ local function snapshot(state,ordinal,flags)
+  m.state=state
+  moods.awake=state=='awake' and 1 or 0
+  e.nw.MMDHLLifeWho=K.PackWho(1234,2,1)
+  e.nw.MMDHLLifeA,e.nw.MMDHLLifeB=K.Pack(m,moods,state=='dead' and 'dead' or 'limp',false,false)
+  e.nw.MMDHLLifeA=e.nw.MMDHLLifeA+life.STATE_MARK
+  e.nw.MMDHLLifeChoice=ordinal*256+K.STATE[state]+(flags or 0)
+ end
+ local function send(name,phase,ordinal)
+  net.Start(ordinal and life.NET_EPISODE or life.NET) net.WriteUInt(1,5)
+  life.WriteEvent({ent=e,ev=name,phase=phase,s=.7,bone=5,seed=9})
+  if ordinal then net.WriteUInt(ordinal,23) end
+  net.Send(me) deliver(sent[#sent])
+ end
+ snapshot('dead',2,32) comes(e,'ragdoll',{instance=7}) pass(.2)
+ local r=life.here[e]
+ local function ended()
+  local s=native.lifeStates[7]
+  check(life.Stage(e)==4 and s.kind=='dead' and s.moods.awake==0 and not r.ahead,'late cue revived the body')
+ end
+ send('hit','awake') ended()
+ snapshot('awake',3) pass(.2)
+ send('faint','out') check(r.state=='out','legacy event can still precede its snapshot')
+ snapshot('dead',5,32) pass(.2) ended()
+ snapshot('awake',6) pass(.2)
+ send('hit','dead',5) check(life.Stage(e)==1 and not r.hit,'a prior owner has no claim on a reused index')
+ send('hit','awake',6) check(r.hit and r.hit.s>.6,'a matching new hit survives')
+ r.hit=nil
+ send('hit','out',7) check(not r.hit,'an early event waits for its own selection')
+ snapshot('out',7) pass(.2) check(r.hit and r.state=='out','matching pending hit plays once')
+ r.hit=nil pass(.35) check(not r.hit and not r.firstContacts,'no replay after delivery')
+ snapshot('going',8,16) pass(.2) send('wake','awake')
+ check(life.Stage(e)==3 and not r.ahead,'an earlier wake cannot lift manual passive')
+ snapshot('asleep',9,8) pass(.2) send('wake','awake')
+ check(r.state=='asleep' and not r.ahead,'sleep remains until the accepted choice changes')
+end
+
+function S.held_terminal_return()
+ waterWorld()
+ local life,_,ent,p,request=stateActors()
+ local actor={ent=ent,phase='limp',id=11,kind='dummy',host=true,held=true}
+ mmdhl.active={HoldLife=function(e,k) actor.lifeRest=k return true end,
+  Driven=function() return {[ent]=actor} end,Has=function() return true end}
+ ent:SetNW2Bool('MMDHLActiveDriven',true)
+ changes(ent,{driven=true}) pass(.2)
+ check(request('kill') and p.m.terminal and actor.lifeRest=='kill')
+ for _,switch in ipairs({'mmdhl_life','mmdhl_life_ragdolls'}) do
+  RunConsoleCommand(switch,'0') pass(.2)
+  check(not life.cast[ent] and ent.EntityMods.MMDHLLife.terminal,'save before disabling')
+  RunConsoleCommand(switch,'1') pass(.2)
+  p=life.cast[ent]
+  check(p.m.terminal and p.m.state=='dead' and life.Selection(ent).terminal,switch..' revived a held body')
+ end
+ ent:SetNW2Bool('MMDHLActiveDriven',false)
+ changes(ent,{driven=false}) pass(.2)
+ check(p.m.terminal and life.Stage(ent)==4 and ent.EntityMods.MMDHLLife.rest=='dead')
+end
+
+function S.event_peer()
+ local life,host,e,p=stateActors()
+ local guest=you({host=false})
+ local function register(who,version)
+  net.Start(life.NET_ASK) net.WriteUInt(0,4) net.WriteUInt(version,4) net.SendToServer() deliver(sent[#sent],who)
+ end
+ register(host,1) register(guest,2)
+ sent={}
+ life.Show(p,{ev='hit',s=.7,bone=2},CurTime()) life.Flush()
+ local tagged,legacy=messages(life.NET_EPISODE),messages(life.NET)
+ check(#tagged==1 and tagged[1].to==host and #legacy==1 and legacy[1].to==guest)
+ check(tagged[1].bits==legacy[1].bits+23,'one counter per event')
+ sent.reading=tagged[1].data at=1
+ check(net.ReadUInt(5)==1 and life.ReadEvent().index==e:EntIndex())
+ check(net.ReadUInt(23)==math.floor(p.selection/256),'accepted binding is sent')
+end
+
+function S.head_ownership()
+ local life,owner,ent=stateActors()
+ goes(ent)
+ local n=E.new('npc_citizen',{rig=rig,health=120})
+ comes(n,'npc') pass(.2)
+ local p=life.cast[n]
+ local limit=0
+ mmdhl.active={HoldLife=function() return true end,
+  Setting=function(name,fallback) return name=='min_damage' and limit or fallback end}
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ for _,why in ipairs({'veto','zero','no_post','same_pos','before_offer'}) do
+  local at=Vector(0,0,62)
+  local d=damage(2,DMG_BULLET,owner)
+  local value=why=='zero' and 0 or 2
+  function d:GetDamagePosition() return at end
+  function d:GetDamage() return value end
+  hook.Run('ScaleNPCDamage',n,1,d)
+  if why~='before_offer' then hook.Run('EntityTakeDamage',n,d) end
+  if why=='veto' or why=='zero' then
+   hook.Run('PostEntityTakeDamage',n,d,why=='zero')
+   check(not life.rest.groups[d],'post consumed '..why)
+  end
+  value=2 if why~='same_pos' then at=Vector(0,0,37) end
+  hook.Run('EntityTakeDamage',n,d) hook.Run('PostEntityTakeDamage',n,d,true)
+  settle()
+  check(p.m.state=='awake' and not p.m.headHits,'the next body hit inherited '..why)
+ end
+ limit=10
+ local function accepted(amount,region)
+  local d=damage(amount,DMG_BULLET,owner,{pos=Vector(0,0,62)})
+  hook.Run('ScaleNPCDamage',n,region or 1,d)
+  hook.Run('EntityTakeDamage',n,d)
+  hook.Run('PostEntityTakeDamage',n,d,true)
+ end
+ accepted(6) settle()
+ check(not p.m.headHits and p.m.state=='awake','single small head hit')
+ accepted(6) accepted(6) settle()
+ check(not p.m.headHits and p.m.state=='awake' and p.lastAmount==12,'two small hits share only the visual cue')
+ accepted(6) accepted(20,2) settle()
+ check(not p.m.headHits and p.m.state=='awake','a chest hit cannot qualify a smaller head hit')
+ check(not life.HeadFaint(p,clock,6) and not life.HeadFaint(p,clock) and not p.m.headHits,'a landing must supply its own qualifying amount')
+ RunConsoleCommand('mmdhl_life_head_faint','0')
+ accepted(6) accepted(10) accepted(11) settle()
+ check(p.m.headHits==2 and p.m.state=='awake','two eligible head hits, including the exact threshold')
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ accepted(10) settle()
+ check(p.m.headHits==3 and p.m.state=='out','a later valid head still works')
+ goes(n)
+end
+
+function S.handoff_damage()
+ local life,owner,ent,p=stateActors()
+ RunConsoleCommand('mmdhl_life_headshot','0')
+ RunConsoleCommand('mmdhl_life_mortal','80')
+ RunConsoleCommand('mmdhl_life_passive_after','60')
+ RunConsoleCommand('mmdhl_life_passive_cap','30')
+ local function accepted(n)
+  local d=damage(n,DMG_BULLET,owner,{pos=Vector(0,0,45)})
+  hook.Run('EntityTakeDamage',ent,d) hook.Run('PostEntityTakeDamage',ent,d,true)
+ end
+ accepted(25) settle()
+ check(p.m.harm==25 and p.processed==25,'first undriven hit')
+ pass(.2)
+ accepted(100)
+ ent:SetNW2Bool('MMDHLActiveDriven',true) changes(ent,{driven=true})
+ local sum,plan=p.m.harm,p.m.plan
+ check(sum>124 and sum<=125 and p.processed==55 and plan and p.m.state=='dying',
+  'accepted lethal damage belongs to the loose actor')
+ settle()
+ check(p.m.harm==sum and p.m.plan==plan and p.processed==55,'the queued callback cannot apply that damage twice')
+ goes(ent)
+ ent=ragdoll({rig=rig})
+ comes(ent,'ragdoll') pass(.2)
+ p=life.cast[ent]
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ local trace=util.TraceLine
+ function util.TraceLine(t)
+  if t.ignoreworld then return {Hit=true,Entity=ent,PhysicsBone=3} end
+  return trace(t)
+ end
+ local holds=0
+ mmdhl.active={HoldLife=function(e) check(e==ent and p.driven,'new driver owns a faint') holds=holds+1 return true end}
+ accepted(4)
+ ent:SetNW2Bool('MMDHLActiveDriven',true) changes(ent,{driven=true})
+ settle()
+ check(p.m.harm==12 and p.processed==4 and holds==1 and p.m.headHits==1 and p.m.state=='out',
+  'the loose actor takes the damage, the new carrier responds once')
+ goes(ent)
+end
+
+function S.callback_ownership()
+ local life,owner,ent=stateActors()
+ goes(ent)
+ local n=E.new('npc_citizen',{rig=rig,health=70})
+ comes(n,'npc') pass(.2)
+ local p=life.cast[n]
+ mmdhl.active={HoldLife=function() return true end}
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ -- Scale, offer and accepted damage can each expose a distinct wrapper.
+ -- Use a point without a physical trace so only a confirmed group qualifies.
+ local function shot(amount,attacker,z)
+  return damage(amount,DMG_BULLET,attacker or owner,{pos=Vector(45,12,z or 37)})
+ end
+ local function scale() hook.Run('ScaleNPCDamage',n,1,shot(4)) end
+ local function offer() hook.Run('EntityTakeDamage',n,shot(8)) end
+ local function accept(d) hook.Run('PostEntityTakeDamage',n,d or shot(8),true) settle() end
+ scale() offer() hook.Run('PostEntityTakeDamage',n,shot(8),false) offer() accept()
+ scale() offer() offer() accept()
+ scale() offer() accept(shot(8,you({host=false})))
+ scale() offer() accept(shot(8,owner,38))
+ scale() offer() pass(.2) accept()
+ check(not p.m.headHits and p.m.state=='awake','a stale or mismatched wrapper cannot grant a roll')
+ scale() offer() accept()
+ check(p.m.headHits==1 and p.m.state=='out' and not p.m.plan,'the confirmed hit crosses the three wrappers once')
+end
+
+function S.discomfort()
+ mind_()
+ local function sample(dt)
+  local m=K.New(4,1,0)
+  for t=1,math.floor(8/dt) do K.Step(m,t*dt,{pressure=.8}) end
+  local peak=m.discomfort
+  check(peak>.4 and peak<=1 and m.harm==nil and m.vigour==1 and m.effort>0,'persistent without health loss')
+  for t=1,math.floor(10/dt) do K.Step(m,8+t*dt,{}) end
+  check(m.discomfort>0 and m.discomfort<peak,'gradual release')
+  return peak,m.discomfort
+ end
+ local a,b=sample(.05) local c,d=sample(.25)
+ check(near(a,c,.001) and near(b,d,.001),'elapsed simulation time')
+ local m=K.New(410,1,0)
+ m.posture={pain=.8,discomfort=.4}
+ K.Step(m,.25,{})
+ check(m.discomfort==.4 and m.pain==.8 and not m.harm and m.vigour==1 and not K.Ongoing(m,.25))
+ m.posture=nil K.Step(m,.5,{})
+ check(m.pain==0 and m.discomfort==0)
+ K.Happen(m,.6,'faint',.5)
+ local deadline=m.outTill
+ K.Step(m,deadline+.01,{supported=false})
+ check(m.state=='out','no floor support')
+ K.Step(m,deadline+.1,{supported=true,pinned=true})
+ check(m.state=='out','a pinned body cannot recover automatically')
+ K.Step(m,deadline+.2,{supported=true})
+ check(m.state=='awake','a fresh positive report permits recovery')
+end

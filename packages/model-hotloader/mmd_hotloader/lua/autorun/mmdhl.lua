@@ -64,6 +64,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/active_hands.lua')
     AddCSLuaFile('mmdhl/active_glide.lua')
     AddCSLuaFile('mmdhl/life_model.lua')
+    AddCSLuaFile('mmdhl/life_landing.lua')
     AddCSLuaFile('mmdhl/life_body.lua') AddCSLuaFile('mmdhl/life_last.lua') AddCSLuaFile('mmdhl/life_drown.lua')
     AddCSLuaFile('mmdhl/life.lua')
     AddCSLuaFile('mmdhl/life_trace.lua')

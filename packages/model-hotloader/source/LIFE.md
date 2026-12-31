@@ -152,6 +152,21 @@ same lid budget. A widened eye can use a measured opening shape, with a reverse 
 fallback. A verified pain key can supply a single phase of the mouth. The opening, teeth,
 vowels and voiced mouth shapes still share the one-mouth limit and update as one region.
 
+Dynamic selection uses the event seed, the character's temperament, current strain and fear,
+and the face this viewer actually fitted. A fresh hit avoids repeating the last style when
+another one is available. A hit inside the host's repeat window can still reinforce the
+current style. The selected side follows the struck limb or the direction across the head.
+A changed style carries the current eyelid closure and articulation through the new attack.
+The held expression ages through skipped frames, separately from the physics step.
+
+A model with only an open vowel can use a smaller part of it to suggest a clench or wince.
+Turning off that opening in the editor removes it from fallback choices too. A quiet
+face-down ragdoll uses head orientation and time at rest to estimate space under the chin.
+That estimate can miss a support or assume one under a suspended head. It reduces the
+automatic jaw opening as a unit, including any fitted closing correction. Manual poses and
+explicit speech tracks retain control. Detailed `LifeInfo` reports the resulting mouth
+limit and the side of a live hit.
+
 ### Face Poser
 
 `LifePose(instance)` in version 5 returns a sparse Lua table. Each key is the 1-based index of a mapped facial

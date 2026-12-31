@@ -1,5 +1,41 @@
 # life_server.lua
 
+The NPC hit group follows a single damage offer. When the game's Lua wrappers
+differ between hooks, the target, simulation time, physical point, attacker,
+inflictor, damage type and ammunition must match. A veto, new offer or
+replacement actor retires the association. Damage can change during scaling.
+
+The server stamps queued actions with their actor's published binding before
+selecting recipients. Only viewers who opt in receive tagged events. The
+handshake takes one byte once per connection and carries no actor command.
+Switching Life off and on while a terminal body hangs from the gun preserves
+that choice even though the grip still needs a controller.
+
+When a saved entity modifier arrives after spawn, a validated same-asset
+snapshot replaces the provisional mind before the seed, temperament and
+voice are sent. Queued gestures from that provisional spawn are discarded.
+
+The event queue checks each action again at delivery. A release samples the actual
+pose before giving up its targets. Pinned joints and occupied arms retain their
+external owners during a change of stage.
+
+The [state controller](life_rest.lua.md) validates each change against the
+current binding. `Life.Mind(ent)` includes discomfort, ache, vigour, affected
+bone, explicit rest flags and the faint deadline. An accepted head hit must
+have a hit group or a verified physical trace. Multiple observers of the
+same damage share its decision. A volley can still share a presentation cue.
+An accepted head faint keeps the physical hit cue while cancelling delayed
+voluntary responses. An explicit sleeper stays asleep if the independent
+passive threshold is crossed without mortal damage.
+Resolve accepted damage before a competing menu request can supersede a
+reaction. An old post callback cannot consume another decision. A new
+pre-damage offer may reuse the same damage object. Refreshing a save
+replaces only the Life modifier, including removal of expired keys.
+The next offer invalidates a previous hit group even if a veto suppressed
+the previous post callback. Each accepted head hit carries its own damage
+amount through the shared visual cue. A new controller first resolves the
+loose actor's pending damage and passive threshold on the original owner.
+
 The server's half of life and feelings ([life.lua](life.lua.md)). It keeps a mind ([life_model.lua](life_model.lua.md)) for every
 character somebody can see, finds the facts and tells the clients what follows. It never says how a face looks.
 
@@ -15,7 +51,26 @@ What costs is asking the game, not the arithmetic: a line of sight first of all,
 body of her head (the `eyes` attachment is asked for once), and whether two characters see each other is one question for both, asked
 again after 1.4 to 2.2 s.
 
+## Gestures and support
+
+Before sending a planned movement the server checks that the limb is still free.
+Each kind of visual event draws its own variation on the actor. The existing
+message carries the seed. On a release, [the muscles](life_body.lua.md) sample
+the current pose once. A late tracker has only the remaining time on that release.
+A pinned or sore limb drops its current target.
+
+Stock pickups reserve the selected chain before any lift reaction. Each mixed
+pose leaves that chain free. A matching drop discards the carrying targets,
+and the immediate landing preparation leaves the released chain to physics.
+A new pickup, controller or episode cancels a delayed release. Ordinary turns
+and movement ranking expire a handoff even if the joint tracker never appears.
+
 ## The facts
+
+[Joint strain](life_strain.lua.md) reads the resolved pose before a living body's mind advances.
+A still pose gets the same read on its existing one-second turn. Only the free face can then show
+posture through the existing posed body kind, with eyes reserved and no look target.
+The developer menu reads the latest value with `Life.StrainReport(ent)` without advancing the clock.
 
 - **Hits** (`PostEntityTakeDamage`): all of a tick are one, so a shotgun is one blow, and what a stand-in body passes on to its NPC does
   not count twice. Falls and what hits a ragdoll come through `Life.Impact` (one collision callback a ragdoll, the sound lane's
@@ -32,7 +87,7 @@ again after 1.4 to 2.2 s.
 - **What she holds**: her fingers close round it (`Life.GripOf`).
 - **Tools**: once a second, whether a tool, a saved pose or another add-on holds her face or eyes (an eye bone that is really turned
   or moved, not one that was written once), and whether she is frozen: a ragdoll somebody posed, froze all over or made a statue of is
-  a picture, nothing in it moves by itself or feels a blow, and it is looked at once a second. One frozen part: she hangs from it; two to eleven:
+  checked once a second. Its body stays still and feels no blow. A free face on a posed or frozen body can still show joint strain. One frozen part: she hangs from it; two to eleven:
   somebody is posing her, and only a blow moves her.
 - **Held or hanging** (`Life.Carry`): in tries. At once the free hand goes to the one that is held, the legs draw up and look for the
   ground, her eyes go to the hand, down and to whoever holds her (`Life.LooksAbout`); then she hangs with her head up and breathes,
@@ -100,25 +155,32 @@ All take an entity, answer `false` for one the layer does not have, and may be c
 
 ## Something bears on her
 
-A plain ragdoll that is awake wants off herself whoever stands there and whatever lies there (`Life.Under`), in bouts with pauses between them: she
-gathers herself and pushes, now with more of the left, now of the right (on her front the back does it). A player sways at the first push and is
-thrown off at the second or third, to the other side than she rolls to (`mmdhl.active.Shove`, setting `mmdhl_active_ragdoll_push`); a thing goes as far
-as her muscles move it, and what does not move after some tries she accepts (another body on a pile after two: bodies come to rest). The badly hurt and the tired only push, and give up. Bodies the Dynamic Active Ragdoll has do it themselves.
+An awake, free ragdoll can adjust a free arm during a brief series of attempts. Joint targets
+start at the measured pose and diminish under sustained load. A standing player keeps their own movement
+and view. A new person taking over the same pressure does not repeatedly empty the lungs.
+A retained NPC carrier takes part in the same contact sampling even with active control off.
+It checks for a quiet new obstruction before a faint can end, including away from observers.
+[Physical support](life_pairs.lua.md) uses a single hand for one partner at a time. The active controller
+handles its own arms, including when it has to wait for a solver slot.
 
 ## In the water
 
-`Life.Water` steps whoever is a plain ragdoll, awake and in water (setting `mmdhl_life_drown`): strokes, one arm after the other, wilder when she
-fights for air, and one `Tick` hook (`MMDHL.LifeSwim`, there only while somebody swims) that pushes at chest, belly and head: up until her mouth
-is out, and toward the nearest place where the ground comes up to the water, which is looked for every five seconds (`shoreFrom`: eight ways,
-a slope is a shore, a wall is not; whoever is on her way keeps to it). This is the only force from outside in the whole layer; the water gives it. Nothing while she is held or pinned in two places.
+[Water support](life_water.lua.md) applies the float setting to each real shape,
+including on scenery-only bodies. `Life.Water` starts a plain ragdoll's strokes on
+`MMDHL.LifeSwim` while eligible. A grip, heavy load or exhausted reserve stops them.
+The driven controller draws on the same reserve and only one path may push at a time.
+The server checks the airway and current support before accepting Use on the chest.
+
 `Life.Crash(at, mass, fast, thing, wet)`: something heavy comes down beside somebody, into the water (the game's `OnEntityWaterLevelChanged`) or on the floor
 (the sound of a hard blow). By its momentum; one look at those near for each; the nearest four start, each with a pause of some seconds. The strength of
 feelings at 0 is off. While somebody swims her eyes go to the shore she is after or to whoever stands there, and her face works (`f.swims`).
 
-Where RTX Water knows of no water under her mouth (a pool's edge, a quay) that is dry land, unless the mouth itself is wet. Somebody posed by hand in
-two places or more is a picture and neither swims nor drowns. Whoever swims is served whether anybody is near or not.
-
-`Life.Float` gives a body in water the lift of `mmdhl_life_float`, the trunk more than arms and legs; without air in her lungs she lies lower.
+The server samples physical water at the mouth even if several limbs are held.
+A bone or face edit keeps its channels and the water clock runs quietly.
+A frozen picture (at least 12 locked parts) or a statue suspends that clock.
+Releasing the picture neither supplies air nor charges the frozen interval.
+A controller placing its rig with Source motion off (`drive 0`) still has a working
+airway. Nearby viewers and water rendering options do not affect the clock.
 
 Hook `MMDHLDrown(ent, stage, x)` when that changes: `hold`, `struggle`, `gulp`, `out`, `back`, `gone`, nil when it is over.
 Hook `MMDHLLifeFeeling(ent, feeling, strength)`, at most once a second a character: pain, fear, startle, relief, joy, faint, wake, death.
@@ -240,3 +302,17 @@ returning a neighbor's look. The server acknowledges that exchange only
 when the actual entity target survives the turn. A following nod belongs
 to that reply. A protected look, manual pose or removed partner is recorded
 in a local gaze trace when tracing is enabled.
+
+A confirmed physical landing can add to a living library ragdoll’s accumulated harm. The host’s impact and mortality controls apply. The passive threshold excludes landings. See [landing decisions](life_landing.lua.md).
+
+Queued impacts, torso follow-through and release cues check the current actor,
+mind, binding and episode before acting. A same-life handoff maps the contact
+to the new body by its physics bone index. Replacing the asset, changing the
+same entity’s generation or selecting a new state retires stale contacts.
+Taking the grip again invalidates a queued release.
+
+Stock speech checks eligibility before drawing a take. A covered airway
+precludes reusing an earlier injury clip. Failed replacement offers release
+their social cooldowns. Actor-local cue seeds cover missing picker numbers
+and ordinary speech lip movement. The idle voice delay uses the independent
+voice stream.

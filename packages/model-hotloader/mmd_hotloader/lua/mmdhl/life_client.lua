@@ -503,7 +503,13 @@ local function partsFor(kind,face,eyes,own,locked)
 end
 local function body(r,kind,face,eyes,locked)
  local mask=partsFor(kind,face,eyes,r.ent.IsPlayer and r.ent:IsPlayer(),locked)
- local defaults=kind=='dead' and not face and not eyes and not locked
+ -- A posed ragdoll with the eyes reserved and the face free carries
+ -- posture only. No head, gaze, hands, breath, chest or shiver (ADR 0755).
+ if kind=='posed' and eyes and not face and not locked and r.ent:IsRagdoll() then mask=MOOD+LIDS+MOUTH end
+ -- Held breath animates the alert face. A submerged sleeper and a
+ -- fully restricted chest have no free-running inhalation underneath.
+ if r.stillChest and has(mask,BREATH) then mask=mask-BREATH end
+ local defaults=kind=='dead' and not face and not eyes and not locked and not r.stillChest
  native.LifeBody(r.instance,kind,not defaults and mask or nil)
  if Life.Trace then
   Life.Trace(r.ent,'face','owner',locked and 'snapshot' or kind=='dance' and 'dance' or kind=='posed' and 'posed' or face and 'manual' or 'life',
@@ -545,6 +551,7 @@ local function stop(r)
 end
 local traits={}
 local function begin(r,seed,temper,voice)
+ if r.seed and r.seed~=seed and Voice then Voice.Hush(r) end
  r.has=native.SetLife(r.instance,true,seed)
  if not r.has then r.failed=true return false end
  r.on=true r.seed,r.temper,r.voiceAt=seed,temper,voice
@@ -679,7 +686,7 @@ local STAGE={dying=2,going=3,dead=4}
 function Life.KnowsOut() return lifeVersion()>=4 end
 local function staged(r,first)
  -- A temporary faint changes state but stays at public stage 1.
- if Voice and Voice.State and r.voiceState~=r.state then Voice.State(r) end
+ if Voice and Voice.State then Voice.State(r) end
  local stage=STAGE[r.state or ''] or 1
  if stage==r.stage and r.profiled then return end
  local before=r.stage r.stage=stage
@@ -723,12 +730,36 @@ local function follow(r,phase)
  end
  if not r.on then return end
  local a,b=ent:GetNW2Int(Life.A,0),ent:GetNW2Int(Life.B,0)
+ local token=ent:GetNW2Int(Life.CHOICE,0)
+ local changed=token~=r.selection
+ if changed then
+  r.selection=token
+  r.manualSleep,r.manualPassive,r.terminal=token%16>=8,token%32>=16,token%64>=32
+  if token>0 then r.ahead,r.aheadUntil,r.resumed=nil,nil,nil end
+  if r.terminal or r.manualPassive or r.manualSleep then
+   r.cues=nil
+   if r.holdTill and native.LifeReach then native.LifeReach(r.instance) r.holdTill=nil end
+  end
+ end
+ -- An accepted rest choice owns presentation even when a reliable event
+ -- overtakes the last pair of mood fields or an older peer sends a late hit.
+ local fixed=(r.terminal or r.manualPassive or r.manualSleep) and K.STATES[token%8]
+ if fixed then phase=nil end
  local locked=ent:GetNW2Bool('MMDHLFaceHeld',false)
- if a~=r.a or b~=r.b or r.locked~=locked or phase and (phase~=r.state or r.ahead)
+ local air=ent:GetNW2Int(Life.AIR,0)
+ if changed or a~=r.a or b~=r.b or air~=r.air or r.locked~=locked or phase and (phase~=r.state or r.ahead)
     or r.ahead and CurTime()>=r.aheadUntil then
   local fresh=r.a==nil
   r.a,r.b=a,b
   local _,kind,face,eyes,state=K.Unpack(a,b,moods)
+  if fixed and fixed~=state then
+   state=fixed
+   if kind~='dance' and kind~='posed' and kind~='driven' then
+    kind=r.terminal and 'dead' or fixed=='asleep' and 'limp' or 'out'
+   end
+   moods.awake=0
+   if r.terminal then moods.breath=0 end
+  end
   if phase then
    -- A rapid revival can overtake both snapshots. Reject an older passive snapshot
    -- in that gap unless a subsequent authoritative event announces a new decline.
@@ -761,11 +792,17 @@ local function follow(r,phase)
     if Life.Trace and phase then Life.Trace(ent,'face','contact','ahead','state',state,'kind',kind) end
    end
   end
+  r.air,r.covered,r.restriction=air,air>=16,(air%16)/15
+  local hold=r.covered and (state~='under' or not newer(r)) or r.restriction>=.93
+  local chestChanged=hold~=r.stillChest
+  r.stillChest=hold
+  if r.covered and state=='under' then moods.held=max(.14,moods.held or 0) end
+  moods.breath=moods.breath*(1-.82*r.restriction)
   r.state=state r.effort,r.shaky=moods.breath,max(moods.fear,moods.shiver,moods.pain*.8) r.awake=moods.awake
   staged(r,fresh)
   -- (Natives of before this know no body without a will.)
   if kind=='out' and not Life.KnowsOut() then kind='limp' end
-  if kind~=r.kind or face~=r.face or eyes~=r.eyes or r.locked~=locked then
+  if chestChanged or kind~=r.kind or face~=r.face or eyes~=r.eyes or r.locked~=locked then
    -- LifeBody can reset the native awake target. Reapply the packed value even if the last two samples matched.
    if kind=='out' and kind~=r.kind then fresh=true end
    r.locked=locked
@@ -830,7 +867,7 @@ local function pose(r,act,now)
  if act.pose=='limp' then B.Let(b,now,nil,.4) return end
  local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[r.ent]
  if act.pose=='jerk' then act.part=Life.PartOf(r.bones,act.bone) act.s=act.k or act.s end
- if L.Pose(b,now,act,function() return st and B.Angles(A,st) end,r.mind,st and function(joint) return B.Lifts(A,st,joint) end or nil)~=nil then return end
+ if L.Pose(b,now,act,function() return st and B.Angles(A,st,name=='releasepose' or act.releasing) end,r.mind,st and function(joint) return B.Lifts(A,st,joint) end or nil)~=nil then return end
  B.Play(b,now,act.pose,{give=clamp(.45+.65*(act.s or .5),.3,1),mirror=act.mirror,part=Life.PartOf(r.bones,act.bone) or 'chest'})
 end
 function Life.Muscles(ent)
@@ -865,6 +902,7 @@ local function play(r,act,now)
   local ent,foot=r.ent,act.near=='foot' local a,b=ent:GetPhysicsObjectNum(foot and 14 or 7),ent:GetPhysicsObjectNum(foot and 17 or 11)
   if IsValid(a) and IsValid(b) then act.left=a:GetPos():DistToSqr(EyePos())<=b:GetPos():DistToSqr(EyePos()) end
  end
+ if not L.Allowed(m,act,now) then return end
  if act.shows then act.bone=r.bones[SHOWS[act.shows][act.left==false and 2 or 1]] end
  if act.look or act.finds then looks(r,act) end
  local seconds
@@ -872,7 +910,7 @@ local function play(r,act,now)
   seconds=Voice.Play(r,act.v,act.vs or .5,Voice.Dice(r.voice,act.v,r))
   if seconds and seconds>0 then K.Spoke(m,now,act.v,seconds) end
  end
- local seed=act.ev and math.random(0,255) or m.rng
+ local seed=L.CueSeed(m,act.ev or act.hands and 'hands')
  if act.ev then native.LifeEvent(r.instance,act.ev,act.s or .5,act.dir,act.bone,seed,act.air,act.air and (seconds or .35) or nil) end
  if act.hands then hold(r,act.hands[1],act.hands[2]) end
  cue(r,act.ev,act.bone,act.s,seed,act.hands,now)
@@ -941,7 +979,9 @@ function Life.Alone(r)
   end
   K.Step(m,now,f)
  end
- if r.state~=m.state and (m.state=='going' or m.state=='dead') and r.body and r.body.on then B.ReleaseIntent(r.body,now) end
+ if r.state~=m.state and (m.state=='going' or m.state=='dead') and r.body and r.body.on then
+  B.ReleaseIntent(r.body,now,not r.body.releasing and B.ResolvedPose(r.ent),m)
+ end
  soloState(r,m)
  while true do
   local act=K.Due(m,now) if not act then break end
@@ -1103,6 +1143,12 @@ end
 -- by entity, never by numerical index. Check stronger identity data as it arrives.
 -- No scan on the normal path. Expiry is checked at admission, handoff and delivery.
 local arriving
+local function ordinal(ent) return math.floor(ent:GetNW2Int(Life.CHOICE,0)/256) end
+-- The nonzero serial wraps. A different binding that is already older can
+-- never acquire the current presentation, including a reused entity index.
+local function future(expected,live)
+ return live==0 or (expected-live)%Life.EPISODES<=Life.EPISODES/2
+end
 local function rememberField(batch,key,value)
  if not value or value=='' or value==0 and key~='created' and key~='born' then return true end
  if batch[key]~=nil then return batch[key]==value end
@@ -1124,6 +1170,7 @@ local function sameOwner(batch,ent,r,who)
   and rememberField(batch,'born',not created and ent.GetCreationTime and ent:GetCreationTime())
   and rememberField(batch,'generation',ent:GetNW2Int('MMDHLGeneration',0))
   and rememberField(batch,'generation',who and who.generation)
+  and (batch.episode or rememberField(batch,'selection',ent:GetNW2Int(Life.CHOICE,0)))
   and rememberField(batch,'asset',asset)
   and rememberField(batch,'asset',who and who.asset)
   and rememberField(batch,'asset',r and r.asset)
@@ -1155,9 +1202,9 @@ local function awaitContact(ent,r,e)
  end
  local pending
  if r then pending=r.firstContacts else pending=arriving[ent] end
- if pending and not sameOwner(pending,ent,r) then pending=nil end
+ if pending and (pending.episode~=e.episode or not sameOwner(pending,ent,r)) then pending=nil end
  if not pending then
-  pending={expires=now+1}
+  pending={expires=now+1,episode=e.episode}
   if not sameOwner(pending,ent,r) then return end
   if r then r.firstContacts=pending else arriving[ent]=pending end
  end
@@ -1171,6 +1218,13 @@ local function firstContacts(r)
  local pending=r.firstContacts
  if not pending then return end
  if not IsValid(r.ent) or CurTime()>=pending.expires then r.firstContacts=nil return end
+ if pending.episode then
+  local live=ordinal(r.ent)
+  if live~=pending.episode then
+   if not future(pending.episode,live) then r.firstContacts=nil end
+   return
+  end
+ end
  if not r.on or r.a==0 and r.b==0 then return end
  r.firstContacts=nil
  if not sameOwner(pending,r.ent,r) then
@@ -1196,7 +1250,11 @@ local function watch()
  local now=RealTime()
  if now>=settingsAt then settingsAt=now+.5 settings(false) end
  for _,r in pairs(here) do
-  if not r.failed then follow(r) if r.firstContacts then firstContacts(r) end end
+  if not r.failed then
+   follow(r)
+   if r.firstContacts then firstContacts(r) end
+   if Voice and Voice.Check and (r.clip or r.lipTill) then Voice.Check(r) end
+  end
  end
  rank()
 end
@@ -1206,6 +1264,11 @@ local function come(ent,who)
  if not Life.Showing() then
   if solo then remember(ent,who.asset) end
   return
+ end
+ if not solo and not Life.episodeRequested and Life.NET_EPISODE and util.NetworkStringToID and
+    util.NetworkStringToID(Life.NET_EPISODE)>0 and IsValid(LocalPlayer()) then
+  Life.episodeRequested=true
+  net.Start(Life.NET_ASK) net.WriteUInt(0,4) net.WriteUInt(1,4) net.SendToServer()
  end
  if solo and here[ent] and here[ent].asset~=who.asset then
   local prior=here[ent]
@@ -1221,9 +1284,10 @@ local function come(ent,who)
  local r=here[ent] or {ent=ent}
  local same=old and old.instance==who.instance
  if same and old~=r then
-  for _,k in ipairs({'on','seed','temper','voiceAt','voice','moods','has','hit','clip','clipTill','lipMoment','lipTill','voiceState','grips','left','right','mapped','woundUntil','holdTill'}) do r[k]=old[k] end
+  for _,k in ipairs({'on','seed','temper','voiceAt','voice','moods','has','hit','clip','clipTill','lipMoment','lipTill','voiceState','voiceCovered','voicePassive','voiceTerminal','grips','left','right','mapped','woundUntil','holdTill'}) do r[k]=old[k] end
   r.cues,old.cues=old.cues,nil
  elseif not same and r.instance~=who.instance then
+  if r.instance and Voice then Voice.Hush(r) end
   r.on,r.moods,r.grips,r.mapped,r.woundUntil,r.holdTill=nil,nil,nil,nil,nil,nil
   r.lipTill,r.lipMoment,r.voiceState=nil,nil,nil
  end
@@ -1298,6 +1362,13 @@ event=function(e,replay)
  local ent=Entity(e.index)
  if not IsValid(ent) then return end
  local r=here[ent]
+ if e.episode then
+  local live=ordinal(ent)
+  if live~=e.episode then
+   if not replay and future(e.episode,live) then awaitContact(ent,r,e) end
+   return
+  end
+ end
  if not r then
   if not replay and (Life.STATE_EVENTS[e.ev] or not e.ev and e.phase) then awaitContact(ent,nil,e) end
   return
@@ -1313,10 +1384,13 @@ event=function(e,replay)
   end
   local phase=Life.EventState(e,a)
   follow(r,phase)
+  if phase and phase~=r.state and (r.terminal or r.manualSleep or r.manualPassive) then return end
   -- An older untagged sender can still identify involuntary contact by expelled air.
   if not phase and e.air~=nil and K.TOUCHES[e.ev] and (r.stage or 1)<3 and r.state~='out' then follow(r,'going') end
  end
  if not r.on then return end
+ if r.terminal and e.ev and not K.TOUCHES[e.ev] and e.ev~='bubbles' then return end
+ if (r.terminal or r.manualPassive or r.manualSleep) and (e.ev=='hold' or e.ev=='reach') then return end
  if WATER[e.ev or ''] then WATER[e.ev](r,e)
  elseif e.ev=='reach' then
   -- (An older native build has no such hand.)
@@ -1333,7 +1407,7 @@ event=function(e,replay)
   if (r.stage or 1)>=3 and K.TOUCHES[e.ev] then r.bones=r.bones or Life.BonesOf(ent) Life.Told('MMDHLLifeBlow',ent,r.stage,e.ev,Life.PartOf(r.bones,e.bone),e.s,e.dir,e.air or 0) end
   -- What startles or hurts her takes the hand away from her hair.
   if r.holdTill and LETGO[e.ev] then if CurTime()<r.holdTill then native.LifeReach(r.instance) end r.holdTill=nil end
-  local ok,reason=native.LifeEvent(r.instance,e.ev,e.s,e.dir,e.bone,e.seed,e.air,e.air and (clip and clip.seconds or .35) or nil)
+  local ok,reason=native.LifeEvent(r.instance,e.ev,e.s,e.dir,e.bone,e.seed,e.air,e.air and (clip and clip.seconds*100/K.Pitch(e.dice,clip) or .35) or nil)
   if Life.Trace then Life.Trace(ent,'face',e.ev,ok and 'delivered' or 'unavailable','strength',e.s,'stage',r.stage,'held',r.locked,'nativeError',reason) end
  end
  if e.hands then hold(r,e.hands[1],e.hands[2]) end
@@ -1341,11 +1415,17 @@ event=function(e,replay)
  if e.v=='words' then if Voice then Voice.Words(r,e.dice,e.seed) end
  elseif e.v and Voice then Voice.Play(r,e.v,e.vs,e.dice) end
 end
-net.Receive(Life.NET,function()
+local function receive(tagged)
  local n=min(net.ReadUInt(5),Life.MOST_EVENTS)
  local showing=Life.Showing()
- for _=1,n do local e=Life.ReadEvent() if showing then event(e) end end
-end)
+ for _=1,n do
+  local e=Life.ReadEvent()
+  if tagged then e.episode=net.ReadUInt(23) end
+  if showing and e.episode~=0 then event(e) end
+ end
+end
+net.Receive(Life.NET,function() receive(false) end)
+if Life.NET_EPISODE then net.Receive(Life.NET_EPISODE,function() receive(true) end) end
 local function all() for ent,who in pairs(mmdhl.Characters()) do come(ent,who) end end
 local function none()
  arriving=nil
@@ -1368,9 +1448,17 @@ Life.parts[#Life.parts+1]={
 cvars.AddChangeCallback('mmdhl_life_show',function(_,_,value) if tonumber(value)==0 then none() elseif Life.active and Life.Available() then all() end end,'MMDHL.Life')
 
 -- For the page and the menus -----------------------------------------------------------------------------------------------
-function Life.Ask(ent,what,value)
- if not IsValid(ent) or ent:EntIndex()<0 or not Life.ASK_AT[what] then return end
- net.Start(Life.NET_ASK) net.WriteUInt(Life.ASK_AT[what],4) net.WriteEntity(ent) net.WriteString(value or '') net.SendToServer()
+function Life.Ask(ent,what,value,token)
+ local id=Life.ASK_AT[what]
+ if not id or not IsValid(ent) or ent:EntIndex()<0 then return false end
+ local current=ent:GetNW2Int(Life.CHOICE,0)
+ if token and token~=current or current==0 and id>11 then return false end
+ net.Start(Life.NET_ASK)
+ net.WriteUInt(current>0 and Life.BOUND or id,4)
+ net.WriteEntity(ent) net.WriteString(value or '')
+ if current>0 then net.WriteUInt(id,4) net.WriteUInt(current,31) end
+ net.SendToServer()
+ return true
 end
 -- The character in front of this player: the one looked at, else the nearest in view.
 function Life.Aimed()

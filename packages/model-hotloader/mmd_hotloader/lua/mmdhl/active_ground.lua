@@ -35,7 +35,7 @@ function N.Lands(st)
  if l<3 then return 0,0 end
  local front=V.Joints(st.bind,st.rig).chest.F
  local up=chest:LocalToWorldVector(Vector(front[1],front[2],front[3])).z>0
- local far=up and N.LANDS.back or N.LANDS.front
+ local far=(up and N.LANDS.back or N.LANDS.front)*(st.bind.hips+st.bind.ankle)/38
  return -x/l*far,-y/l*far
 end
 -- Whether she lies on her back with something beside her: from there the clip takes her over one side, and along a wall that was
@@ -146,9 +146,121 @@ function N.ClearStance(st,at)
  local filter={st.ent,npc}
  if st.set and st.set.ents then for _,e in pairs(st.set.ents) do filter[#filter+1]=e end end
  local pos=at+Vector(0,0,1)
+ local half=max(7,st.bind.hips*.30)
+ local lo=IsValid(npc) and npc:OBBMins() or Vector(-half,-half,0)
+ local hi=IsValid(npc) and npc:OBBMaxs() or Vector(half,half,max(24,st.bind.hips*1.85))
  local t=util.TraceHull({mask=MASK_NPCSOLID,filter=filter,start=pos,endpos=pos,
-  mins=npc:OBBMins(),maxs=npc:OBBMaxs(),output={}})
+  mins=lo,maxs=hi,output={}})
  return not t.Hit and not t.StartSolid and not t.AllSolid
+end
+
+-- Look down from the body rather than from above a possible obstruction.
+-- A support that is moving too fast for a stationary clip has to settle first.
+local function ground(st,at,filter)
+ local tr=util.TraceLine({mask=MASK_SOLID,start=at+Vector(0,0,3),endpos=at-Vector(0,0,st.bind.hips*2),
+  filter=filter,output={}})
+ if not tr.Hit or tr.StartSolid or (tr.HitNormal and tr.HitNormal.z<.7) then return end
+ local e=tr.Entity
+ if IsValid(e) and not e:IsWorld() then
+  if e:IsNPC() or e:IsPlayer() or e:IsRagdoll() then return end
+  local p=e:GetPhysicsObject()
+  local velocity=M.Support.Velocity(e,p,tr.HitPos)
+  if velocity:LengthSqr()>15^2 then return end
+ end
+ return tr.HitPos.z
+end
+
+local function clearAbove(at,high,r,filter)
+ if high<=at.z then return true end
+ local t=util.TraceHull({start=at+Vector(0,0,.75),endpos=Vector(at.x,at.y,high),
+  mins=Vector(-r,-r,0),maxs=Vector(r,r,r),mask=MASK_NPCSOLID,filter=filter,output={}})
+ return not (t.StartSolid or t.AllSolid or t.Hit)
+end
+
+local function canBrace(st,filter,h)
+ local joints=V.Joints(st.bind,st.rig)
+ for k=1,4 do
+  if M.Support.Free(st,k) then
+   local chain=V.LIMBS[k]
+   local shoulder=st.bodies[chain.a]:GetPos()
+   local length=joints[chain.a].len+joints[chain.b].len
+   local z=ground(st,shoulder,filter)
+   if z and shoulder.z-z<=length*1.06 and shoulder.z>=z-1 then
+    local t=util.TraceHull({start=shoulder,endpos=Vector(shoulder.x,shoulder.y,z+max(h*.07,1.2)),
+     mins=Vector(-1,-1,-1),maxs=Vector(1,1,1),mask=MASK_SOLID,filter=filter,output={}})
+    if not t.StartSolid and not t.Hit then return k end
+   end
+  end
+ end
+end
+
+-- Check the first attempt too, in both drive modes. A moving obstruction
+-- during an active clip is checked against its original destination.
+function N.CanRise(st,now,active)
+ if st.dead or st.kind=='corpse' or st.fainted or st.held or st.drag or st.frozen or st.externalPin or st.externalGrip
+    or st.swim or st.stay or M.AtRest and M.AtRest(st) then return false,'restrained' end
+ if M.Burden.Load(st,now) or st.unloadedAt and now-st.unloadedAt<.32 then return false,'loaded' end
+ local h=st.bind.hips+st.bind.ankle
+ local pelvis,head=st.bodies[0],st.bodies[3]
+ if not IsValid(pelvis) or not IsValid(head) then return false,'missing' end
+ if st.host or not st.id then
+  for i=0,17 do
+   if not IsValid(st.bodies[i]) or not st.bodies[i]:IsMotionEnabled() then return false,'restrained' end
+  end
+ end
+ local here=pelvis:GetPos()
+ local filter={st.ent,st.npc}
+ if st.set and st.set.ents then for _,e in pairs(st.set.ents) do filter[#filter+1]=e end end
+ local z=ground(st,here,filter)
+ if not z then return false,'support' end
+ local landing=active and st.riseLanding
+ if not landing then
+  local dx,dy=N.Lands(st)
+  landing=Vector(here.x+dx,here.y+dy,z)
+ end
+ local floor=ground(st,Vector(landing.x,landing.y,landing.z+h*.24),filter)
+ if not floor or not active and abs(floor-landing.z)>h*.26 then return false,'landing' end
+ -- A placed clip can cross a lip while its contact shapes follow. Verify
+ -- the current box on its own ground instead of holding it at the old level.
+ if active and not st.host then
+  if not N.ClearStance(st,Vector(here.x,here.y,z)) then return false,'overhead' end
+ elseif active and abs(landing.z-floor)>2 then return false,'moved' end
+ landing.z=floor
+ if not clearAbove(head:GetPos(),z+h*.74,h*.095,filter) or
+    not clearAbove(here,z+h*.76,h*.16,filter) then return false,'overhead' end
+ if not N.ClearStance(st,landing) then return false,'landing' end
+ if active and st.riseBrace and now-st.phaseAt<.6 and not M.Support.Free(st,st.riseBrace) then return false,'restrained' end
+ if not active then
+  -- Check room for each supporting foot, on either side of the approach.
+  local dx,dy=landing.x-here.x,landing.y-here.y
+  local l=sqrt(dx*dx+dy*dy)
+  if l<.5 then dx,dy,l=1,0,1 end
+  for side=-1,1,2 do
+   local span=side*h*.10/l
+   local at=landing+Vector(-dy*span,dx*span,h*.18)
+   local sole=ground(st,at,filter)
+   if not sole or abs(sole-floor)>h*.17 then return false,'footing' end
+  end
+  local brace=canBrace(st,filter,h)
+  if not brace and pelvis.GetFrictionSnapshot then return false,'reach' end
+  st.riseBrace,st.riseLanding=brace,landing
+ end
+ return true
+end
+
+function N.CheckRise(st,now)
+ if not st.riseLanding then return true end
+ if not st.riseCheckAt or now>=st.riseCheckAt then
+  st.riseCheckAt=now+.09
+  st.riseClear,st.riseReason=N.CanRise(st,now,true)
+ end
+ return st.riseClear
+end
+
+function N.Wait(st,now,why)
+ st.riseReason,st.riseClear,st.riseLanding,st.riseBrace=why,false,nil,nil
+ st.riseWait=min(3,(st.riseWait or .3)*1.6)
+ st.riseRetryAt=now+st.riseWait
 end
 
 -- Off a wall ---------------------------------------------------------------------------------------------------------------
@@ -164,7 +276,9 @@ function N.Aside(st,now,dt,share,goal)
  local chest,hips=o.p[2],o.p[0]
  o.anchored=true o.trunk=0 o.plan=nil o.quiet=now o.press=nil
  M.Drive.Loosen(st,true)
- o.ground=W.GroundUnder(chest[1],chest[2],chest[3],4) or o.ground or min(chest[3],hips[3])-4
+ local ground,traction,v=M.Support.Traction(st)
+ if not ground then return end
+ o.ground=ground
  if now-goal.at>N.PUSH_TIME then return false end
  -- (Looked at ten times a second: which side is shut, and whether there is room by now.)
  if now>=(goal.lookAt or 0) then
@@ -179,7 +293,7 @@ function N.Aside(st,now,dt,share,goal)
  local wx,wy=-ay*goal.shut,ax*goal.shut
  local able=.6+.4*share
  local beat=(now-goal.at)*1.9 local push=max(0,sin(beat*2*math.pi))^.7
- U.Slide(o,wx*N.PUSHES*able*(.35+.65*push),wy*N.PUSHES*able*(.35+.65*push),2600,.55,dt)
+ U.Slide(o,v.x+wx*N.PUSHES*able*(.35+.65*push),v.y+wy*N.PUSHES*able*(.35+.65*push),traction*.8,.2,dt)
  local lx,ly=U.Way(o,joints,2,0,1,0) local hx,hy=U.Way(o,joints,0,0,1,0)
  -- The leg on the wall's side pushes, straight and drawn up in turn; the other knee stands.
  for k=3,4 do
@@ -193,7 +307,9 @@ function N.Aside(st,now,dt,share,goal)
   local limb,m=V.LIMBS[k],o.limbs[k] m.flat=nil
   local s=o.p[limb.a] local len=joints[limb.a].len+joints[limb.b].len
   local wall=(lx*wx+ly*wy)*limb.side<0 local side=wall and -1 or 1
-  U.Aim(o,k,s[1]+wx*side*len*(wall and .30+.12*push or .46)-ax*len*.42,s[2]+wy*side*len*(wall and .30+.12*push or .46)-ay*len*.42,o.ground+2.2,wx*side,wy*side,.3,.7*able,8,dt,0)
+  if M.Support.Free(st,k) then
+   U.Aim(o,k,s[1]+wx*side*len*(wall and .30+.12*push or .46)-ax*len*.42,s[2]+wy*side*len*(wall and .30+.12*push or .46)-ay*len*.42,o.ground+2.2,wx*side,wy*side,.3,.7*able,8,dt,0)
+  else m.x,m.k=nil,0 end
  end
  U.Work(st,o,dt)
  return true
@@ -209,7 +325,9 @@ function N.Crawl(st,now,dt,share,tx,ty)
  M.Drive.Loosen(st,true)
  local c=o.crawl
  if not c then c={at=now,phase=0,hand={}} o.crawl=c end
- o.ground=W.GroundUnder(chest[1],chest[2],chest[3],4) or o.ground or min(chest[3],hips[3])-4
+ local ground,traction,v,receiver=M.Support.Traction(st)
+ if not ground then return end
+ o.ground=ground
  local able=(.45+.55*share)*(1-.3*min((now-c.at)/N.GIVES_UP,1))
  local dx,dy=tx-chest[1],ty-chest[2] local far=sqrt(dx*dx+dy*dy)
  if far<9 then o.crawl=nil return false end
@@ -234,13 +352,14 @@ function N.Crawl(st,now,dt,share,tx,ty)
   -- comes over go ahead.
   local wx,wy=ay*c.over,-ax*c.over
   -- (Off the wall with it, as one pushes off with a heel.)
-  if c.shut then U.Slide(o,wx*30*able,wy*30*able,1800,.5,dt) end
+  if c.shut then U.Slide(o,v.x+wx*30*able,v.y+wy*30*able,traction*.8,.2,dt) end
   local lx,ly=U.Way(o,joints,2,0,1,0)
   local hx,hy=U.Way(o,joints,0,0,1,0)
   for k=1,2 do
    local limb,l=V.LIMBS[k],o.limbs[k] l.flat=nil
    local s=o.p[limb.a] local len=joints[limb.a].len+joints[limb.b].len
-   if (lx*wx+ly*wy)*limb.side>0 then U.Aim(o,k,s[1]+ax*len*.95,s[2]+ay*len*.95,o.ground+2.5,wx,wy,0,.9*able,10,dt,0)
+   if not M.Support.Free(st,k) then l.x,l.k=nil,0
+   elseif (lx*wx+ly*wy)*limb.side>0 then U.Aim(o,k,s[1]+ax*len*.95,s[2]+ay*len*.95,o.ground+2.5,wx,wy,0,.9*able,10,dt,0)
    else U.Aim(o,k,chest[1]+wx*len*.55+ax*3,chest[2]+wy*len*.55+ay*3,max(chest[3],o.ground+3),0,0,1,.75*able,8,dt,0) end
   end
   for k=3,4 do
@@ -260,7 +379,7 @@ function N.Crawl(st,now,dt,share,tx,ty)
  c.phase=(c.phase+dt/N.CYCLE*(.55+.45*able))%1
  local ahead=max(0,ax*dx+ay*dy)
  local pull=abs(sin(c.phase*2*math.pi))^.6
- U.Slide(o,dx*N.SPEED*able*pull*(.4+.6*ahead),dy*N.SPEED*able*pull*(.4+.6*ahead),2600,.6*pull,dt)
+ U.Slide(o,v.x+dx*N.SPEED*able*pull*(.4+.6*ahead),v.y+dy*N.SPEED*able*pull*(.4+.6*ahead),traction*(1-.2*pull),.2*pull,dt)
  -- The shoulder of the arm that reaches comes up: her trunk rocks from one arm to the other, and no arm stays under her.
  local lx,ly=U.Way(o,joints,2,0,1,0)
  local left=ax*ly-ay*lx>=0 and 1 or -1
@@ -272,7 +391,7 @@ function N.Crawl(st,now,dt,share,tx,ty)
   local s=o.p[limb.a] local len=joints[limb.a].len+joints[limb.b].len
   local mine=(c.phase+(k==1 and 0 or .5))%1 -- (0 to .5: it pulls; .5 to 1: it reaches.)
   local h=c.hand[k]
-  if mine>=.5 or not h then
+  if mine>=.5 or not h or h.receiver~=receiver then
    if not h then h={0,0,0} c.hand[k]=h end
    local side=limb.side*len*.34
    h[1],h[2]=s[1]+ax*len*.84-ay*side,s[2]+ay*len*.84+ax*side
@@ -280,11 +399,18 @@ function N.Crawl(st,now,dt,share,tx,ty)
    -- (Out from under her first, then ahead.)
    local e=o.p[limb.e] local out=((e[1]-chest[1])*-ay+(e[2]-chest[2])*ax)*limb.side
    if out<5 then h[1],h[2]=s[1]-ay*limb.side*len*.55+ax*len*.2,s[2]+ax*limb.side*len*.55+ay*len*.2 end
+   h.receiver=receiver
+   h.anchor=IsValid(receiver) and receiver:WorldToLocal(Vector(h[1],h[2],h[3])) or nil
+  elseif h.anchor and IsValid(receiver) then
+   local point=receiver:LocalToWorld(h.anchor)
+   h[1],h[2],h[3]=point.x,point.y,point.z
   end
   local lift=mine>=.5 and sin((mine-.5)*2*math.pi)*3.2 or 0
   local kx,ky,kz=-ay*limb.side,ax*limb.side,.35
   l.flat=nil
-  U.Aim(o,k,h[1],h[2],h[3]+lift,kx,ky,kz,(mine<.5 and .95 or .8)*min(1,able+.25),mine<.5 and 14 or 8,dt,0)
+  if M.Support.Free(st,k) then
+   U.Aim(o,k,h[1],h[2],h[3]+lift,kx,ky,kz,(mine<.5 and .95 or .8)*min(1,able+.25),mine<.5 and 14 or 8,dt,0)
+  else l.x,l.k=nil,0 end
  end
  for k=3,4 do
   local l=o.limbs[k]
@@ -373,13 +499,18 @@ local function takes(st,w)
  return true
 end
 -- His ankle: which hand reaches it, and where it is.
+local function ridingBody(ply)
+ local floor=ply.GetGroundEntity and ply:GetGroundEntity()
+ return IsValid(floor) and floor.IsRagdoll and floor:IsRagdoll()
+end
 local function ankle(st,o,ply)
+ if ridingBody(ply) then st.ankle=nil return end
  if not (ply:IsOnGround() and ply:GetMoveType()==MOVETYPE_WALK) then return end
  local joints=V.Joints(st.bind,st.rig)
  local at=ply:GetPos() local best,which=nil,nil
  for k=1,2 do
   local limb=V.LIMBS[k]
-  if (st.hurt and st.hurt[limb.name] or 0)<.6 and not (k==2 and st.gun and st.gun.kept) then
+  if (st.hurt and st.hurt[limb.name] or 0)<.6 and M.Support.Free(st,k) then
    local s=o.p[limb.a] local d=sqrt((at.x-s[1])^2+(at.y-s[2])^2+(at.z+5-s[3])^2)/(joints[limb.a].len+joints[limb.b].len)
    if d<N.REACH and (not best or d<best) then best,which=d,k end
   end
@@ -421,6 +552,7 @@ local function strikes(st,o,target,g,now,dt,share)
 end
 local function holds(st,o,target,now,dt,share)
  if not target:IsPlayer() then return false end
+ if ridingBody(target) then st.ankle=nil return false end
  local g=st.ankle
  if g and g.ply~=target then g=nil st.ankle=nil end
  if not g then
@@ -460,6 +592,7 @@ end
 -- A hand at his ankle takes from his way, as much as the setting for a push says: a share a second, not a tick, for he walks against
 -- it. (With 40 % a tick he went at a third of his speed at 66 ticks and at a fifth at 120; now at a little more than half at both.)
 function N.Drags(ply)
+ if ridingBody(ply) then return end
  local drag=1-math.exp(-N.DRAGS*K.setting('push',100)/100*engine.TickInterval())
  local v=ply:GetVelocity() if drag>0 and v.x*v.x+v.y*v.y>25^2 then ply:SetVelocity(Vector(-v.x*drag,-v.y*drag,0)) end
 end
@@ -510,5 +643,5 @@ function N.Step(st,now,dt,share)
  end
  return false
 end
-function N.Stop(st) M.Drive.Loosen(st,false) local o=st.muscle if o then o.crawl,o.slides=nil,nil if o.gaze=='load' then o.gaze=nil end o.sees=nil end end
+function N.Stop(st) st.traction=nil M.Drive.Loosen(st,false) local o=st.muscle if o then o.crawl,o.slides=nil,nil if o.gaze=='load' then o.gaze=nil end o.sees=nil end end
 return N

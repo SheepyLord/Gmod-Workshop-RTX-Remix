@@ -109,7 +109,7 @@ class PatchFiles(unittest.TestCase):
         self.check(folder, folder / 'rtxdebug-lua-safety.patch')
 
     # What was applied after lua-safety.patch, newest first (source/Source.md): each comes off before it.
-    LATER = ('renderer-change-20261228', 'source-impact-indices', 'source-impact-masks',
+    LATER = ('character-expression', 'renderer-change-20261228', 'source-impact-indices', 'source-impact-masks',
              'source-shaders-20261227', 'alive-recovery-20261227',
              'alive6-20261225', 'alive-20261225', 'alive-20261224', 'performance-20261223',
              'layer-beneath-holes', 'loading-thread', 'first-appearance', 'bullet-damage')

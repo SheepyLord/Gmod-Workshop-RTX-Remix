@@ -118,7 +118,10 @@ local function nameOf(ent)
  return entry and (mmdhl.names and mmdhl.names.EntryName('character',entry) or entry.name) or L'life.this.unnamed'
 end
 local function ask(what,value) local ent=before() if ent then Life.Ask(ent,what,value) end end
-local function chooseVoice(ent,id) Life.Ask(ent,'voice',id) if Life.voice and Life.voice.Sample then Life.voice.Sample(ent,id) end end
+local function chooseVoice(ent,id,token)
+ if Life.Ask(ent,'voice',id,token)==false then return end
+ if Life.voice and Life.voice.Sample then Life.voice.Sample(ent,id) end
+end
 local function reset(d)
  local c=GetConVar(d[1])
  if c and tonumber(c:GetString())~=tonumber(d[2]) then RunConsoleCommand(d[1],d[2]) end
@@ -326,12 +329,15 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_life_lively',L'life.lively',0,150,L'life.lively.tooltip'))
  slider(ui,'mmdhl_life_breath',L'life.breath',0,200,L'life.breath.tooltip')
  serverRow(ui.check('mmdhl_life_muscles',L'life.muscles',L'life.muscles.tooltip'))
- -- (The Dynamic Active Ragdoll's setting, for every ragdoll somebody stands on.)
+ -- A hostile character's ground attacks use the same setting as the Active page.
  local push=GetConVar('mmdhl_active_ragdoll_push')
  if push then
   local p=ui.number(L'life.push',0,push:GetMax() or 100,0,L'life.push.tooltip') p:SetConVar('mmdhl_active_ragdoll_push') p:SetDefaultValue(tonumber(push:GetDefault()) or 100) serverRow(p)
  end
  serverRow(ui.check('mmdhl_life_guns',L'life.guns',L'life.guns.tooltip'))
+ if Life.DEFAULTS.mmdhl_life_head_faint then
+  serverRow(slider(ui,'mmdhl_life_head_faint',L'life.head_faint',0,100,L'life.head_faint.tooltip'))
+ end
  serverRow(choice(ui,L'life.ragdoll_state',L'life.ragdoll_state.tooltip',{{L'life.state.awake',0},{L'life.state.asleep',1},{L'life.state.lifeless',2}},
   function() return math.floor(Life.Number('ragdoll_state')) end,function(v) RunConsoleCommand('mmdhl_life_ragdoll_state',tostring(v)) end))
  -- Whoever is killed, in the order it happens: they hold on, lie there without a will, and the dead answer what is done to them.
@@ -379,41 +385,261 @@ function mmdhl.BuildLifeSettings(parent,s,fonts,styleChoices)
 end
 function mmdhl.BuildLifeSettingsForm(form) rows(mmdhl.SettingsForm(form)) end
 
--- The right-click menu -------------------------------------------------------------------------------------------------------------
-local function fill(menu,ent)
- local r=Life.here[ent] if not r then return end
- local function item(label,icon,what) menu:AddOption(label,function() Life.Ask(ent,what) end):SetIcon('icon16/'..icon..'.png') end
- item(L'life.try.greet','emoticon_smile','greet') item(L'life.try.startle','emoticon_surprised','startle') item(L'life.try.calm','heart','calm')
- if ent:IsRagdoll() and not (mmdhl.CharacterKind and mmdhl.CharacterKind(ent)=='corpse') then
-  menu:AddSpacer()
-  if not r.who or r.who==0 or r.state=='dead' or r.state=='dying' or r.state=='going' then item(L'life.menu.alive','heart_add','awake')
-  else
-   if r.state=='asleep' or r.state=='out' then item(L'life.menu.wake','weather_sun','awake') else item(L'life.menu.sleep','weather_cloudy','sleep') end
-   item(L'life.menu.lifeless','heart_delete','lifeless')
+-- The right-click menu. One snapshot for the whole tree, including local edits.
+local Active=mmdhl.active
+if not (Active and Active.MenuTarget) then return end
+Active.HasCharacterMenu=true
+local function inspect(ent,ply)
+ local kind=Active.MenuTarget(ent,ply)
+ if not kind then return end
+ local s=Life.active and Life.Selection and Life.Selection(ent) or nil
+ if s and not Active.MenuAllowed(ent,ply,'mmdhl_life') then return end
+ local operation,why=Active.ControllerOption(ent,ply)
+ if not s and not operation and why~='existing' then return end
+ local role=ent:GetNW2String('MMDHLActiveKind','')
+ local npc=kind=='body' or kind=='npc' or role=='npc' or s and s.npc
+ local driven=ent:GetNW2Bool('MMDHLActiveDriven',false)
+ local denied=(npc or driven) and not Active.MenuAllowed(ent,ply,'mmdhl_active')
+ local npcBlock=npc and (not Active.MenuRunning() and 'off' or kind=='npc' and
+  (Active.BeforeActivation(ent) and 'existing' or Active.Setting('npcs',2)~=2 and 'npcs'))
+ local independent=kind=='ragdoll' and not npc and (role=='' or role=='dummy') and ent:GetNW2Int('MMDHLFormerGeneration',0)==0
+ if not s and not independent then return end
+ return {ent=ent,kind=kind,role=role,npc=npc,npcBlock=npcBlock,independent=independent,
+  generation=ent:GetNW2Int('MMDHLGeneration',0),created=ent:GetCreationID(),asset=mmdhl.GetAsset(ent),
+  driven=driven,denied=denied,record=Life.here[ent],selection=s,token=s and s.token or 0,
+  state=s and s.state,operation=operation,why=why}
+end
+local function current(binding)
+ local now=inspect(binding.ent,LocalPlayer())
+ return now and now.created==binding.created and now.generation==binding.generation and now.asset==binding.asset
+  and now.kind==binding.kind and now.npc==binding.npc and now.role==binding.role and now.driven==binding.driven
+  and now.independent==binding.independent and now.denied==binding.denied and now.npcBlock==binding.npcBlock and now.why==binding.why
+  and now.record==binding.record and now.token==binding.token and now.state==binding.state and now.operation==binding.operation
+end
+
+-- DMenuOption reserves only 30 px beyond the text. Its inset alone is 32.
+-- Allow room for the arrow and scrollbar, including when the font is enlarged.
+local function fit(menu,option,label,hint)
+ surface.SetFont(option:GetFont() or 'DermaDefault')
+ local maxWidth=math.max(100,math.floor(ScrW()*.56))
+ local width,height=surface.GetTextSize(label)
+ if width+70>maxWidth then
+  hint=hint and label..'\n'..hint or label
+  local lo,hi=0,utf8.len(label) or 0
+  local function prefix(n) return label:sub(1,(utf8.offset(label,n+1) or #label+1)-1)..'…' end
+  while lo<hi do
+   local n=math.ceil((lo+hi)*.5)
+   if surface.GetTextSize(prefix(n))+70<=maxWidth then lo=n else hi=n-1 end
+  end
+  label=prefix(lo) width=surface.GetTextSize(label)
+ end
+ option:SetText(label)
+ if hint then option:SetTooltip(hint) end
+ menu:SetMinimumWidth(math.max(menu:GetMinimumWidth(),width+70))
+ if height>16 then
+  local layout=option.PerformLayout
+  option.PerformLayout=function(self,w,h)
+   layout(self,w,h) self:SetTall(height+6)
+   if IsValid(self.SubMenuArrow) then self.SubMenuArrow:CenterVertical() end
   end
  end
- menu:AddSpacer()
- local v,parent=menu:AddSubMenu(L'life.voice') parent:SetIcon('icon16/sound.png')
- local now=Life.voice and Life.voice.Names()[r.voiceAt or 0] now=now and now.id or 'none'
- v:SetMaxHeight(ScrH()*.6)
- for _,c in ipairs(voices()) do v:AddOption(c[1],function() chooseVoice(ent,c[2]) end):SetChecked(c[2]==now) end
- local t,tp=menu:AddSubMenu(L'life.temper') tp:SetIcon('icon16/user_comment.png')
- for i,c in ipairs(tempers()) do t:AddOption(c[1],function() Life.Ask(ent,'temper',c[2]) end):SetChecked(i==(r.temper or 1)) end
- -- What her falls sound like (life_sound.lua).
- local body=mmdhl.bodySound
- if body and body.SkinOf and body.SetSkin then
-  -- (Kept on this computer: what one hears.)
-  local skin=body.SkinOf(ent)
-  local b,bp=menu:AddSubMenu(L'life.menu.falls') bp:SetIcon('icon16/user_suit.png')
-  for _,c in ipairs({{L'life.menu.clothed','clothed'},{L'life.menu.bare','bare'}}) do b:AddOption(c[1],function() body.SetSkin(mmdhl.GetAsset(ent),c[2]) end):SetChecked(c[2]==skin) end
+end
+local function limit(menu)
+ menu:SetMaxHeight(math.floor(ScrH()*.68))
+ local open=menu.Open
+ menu.Open=function(self,x,y,skip,owner)
+  if x and IsValid(owner) then
+   self:InvalidateLayout(true)
+   local left=owner:LocalToScreen(0,0)
+   if x+self:GetWide()>ScrW() and left>ScrW()-x then x=math.max(1,left-self:GetWide()+3) end
+  end
+  return open(self,x,y,skip,owner)
  end
+ return menu
+end
+local function group(menu,label,icon,hint)
+ local sub,parent=menu:AddSubMenu(label)
+ parent:SetIcon('icon16/'..icon..'.png')
+ fit(menu,parent,label,hint)
+ return limit(sub)
+end
+local function item(menu,b,label,action,checked,hint,blocked)
+ local option=menu:AddOption(label,function()
+  if blocked then return end
+  if not current(b) then chat.AddText(L'life.menu.stale') return end
+  action()
+ end)
+ -- A check represents the last accepted value. Never toggle one locally.
+ if checked then option:SetChecked(true) end
+ if blocked then option:SetEnabled(false) end
+ fit(menu,option,label,blocked or hint)
+ return option
+end
+local function stateName(b)
+ local state,s=b.state,b.selection
+ if state=='passive' and s.manualPassive==false then return L'life.state.threshold' end
+ if state=='out' and s.declining then return L'life.state.fatal' end
+ if state=='out' and s.sleep then return L'life.state.sleep_faint' end
+ local names={awake=L'life.state.awake',asleep=L'life.state.asleep',out=L'life.state.out',passive=L'life.state.passive',
+  lifeless=L'life.state.lifeless',dead=L'life.state.dead',terminal=L'life.state.terminal',under=L'life.state.under',
+  going=L'life.state.going',dying=L'life.state.dying'}
+ return names[state] or L'life.status.off'
+end
+local function request(b,what,value) return function() Life.Ask(b.ent,what,value,b.token) end end
+local function needsLife(b)
+ return b.selection and (b.selection.declining or b.state=='lifeless' or b.state=='dead' or b.state=='terminal' or b.state=='dying')
+end
+local function states(menu,b)
+ local title=stateName(b)
+ local sub=group(menu,L'life.menu.state'..'  ·  '..title,'heart')
+ if b.kind=='corpse' or b.npc and b.token==0 then
+  item(sub,b,title,nil,true,nil,b.kind=='corpse' and L'life.menu.corpse' or L'life.menu.legacy')
+  return
+ end
+ local s,state=b.selection,b.state
+ local denied=b.denied and L'life.menu.denied'
+ local inactive=b.npcBlock=='off' and L'life.menu.off' or b.npcBlock=='npcs' and L'life.menu.npcs'
+  or b.npcBlock=='existing' and L'life.menu.existing'
+ local final=state=='lifeless' or state=='dead' or state=='terminal'
+ local unavailable=needsLife(b) and (b.npc and L'life.menu.corpse' or L'life.menu.revive_first')
+ local wake=state=='out' or state=='asleep' or state=='passive' or s.sleep or s.passive
+ local manual=state=='passive' and s.manualPassive~=false
+ if state=='under' or state=='dead' or state=='dying' or state=='going'
+  or state=='out' and (s.declining or b.token==0) or state=='passive' and not manual then
+  item(sub,b,title,nil,true,nil,L'life.menu.automatic')
+  sub:AddSpacer()
+ end
+ item(sub,b,L'life.menu.wake',request(b,'wake'),state=='awake',L'life.menu.wake.help',
+  denied or unavailable or state=='under' and L'life.menu.air' or not wake and L'life.menu.already')
+ item(sub,b,L'life.menu.sleep',request(b,'sleep'),state=='asleep',L'life.menu.sleep.help',
+  denied or unavailable or inactive or state=='asleep' and L'life.menu.already')
+ if b.token~=0 then
+  item(sub,b,L'life.menu.faint',request(b,'faint'),state=='out' and not s.declining,L'life.menu.faint.help',
+   denied or unavailable or inactive or state=='passive' and L'life.menu.wake_first' or state=='out' and L'life.menu.already')
+  item(sub,b,L'life.menu.passive',request(b,'passive'),manual,L'life.menu.passive.help',
+   denied or final and unavailable or inactive or manual and L'life.menu.already')
+  if b.independent then
+   item(sub,b,L'life.menu.kill',request(b,'kill'),state=='terminal',L'life.menu.kill.help',
+    denied or state=='terminal' and L'life.menu.already' or final and unavailable)
+  end
+ end
+ if b.independent then
+  sub:AddSpacer()
+  item(sub,b,L'life.menu.lifeless',request(b,'lifeless'),state=='lifeless',L'life.menu.lifeless.help',
+   b.driven and L'life.menu.release_first' or state=='lifeless' and L'life.menu.already' or unavailable)
+ end
+end
+local function physics(menu,b)
+ local sub=group(menu,L'life.menu.physics','user_go')
+ if needsLife(b) then
+  item(sub,b,L'life.menu.alive',request(b,'awake'),nil,L'life.menu.alive.help',b.driven and L'life.menu.release_first')
+  if not b.driven then return end
+ end
+ local reasons={off=L'life.menu.off',rig=L'life.menu.rig',wait=L'life.menu.stale',denied=L'life.menu.denied',
+  wake=L'life.menu.wake_first',existing=L'life.menu.existing'}
+ local label=b.driven and L'active.property.rest' or b.selection and L'life.menu.stand' or L'active.property.wake'
+ local hint=b.driven and L'life.menu.rest.help' or L'life.menu.stand.help'
+ item(sub,b,label,function() Active.RequestController(b.ent,b.operation,b.generation,b.token) end,nil,hint,
+  not b.operation and (reasons[b.why] or L'life.menu.off'))
+end
+local function behaviour(menu,b)
+ local sub=group(menu,L'life.menu.behaviour','user_comment')
+ local r,ent=b.record,b.ent
+ if r and not b.denied then
+  local v=group(sub,L'life.voice','sound',L'life.voice.tooltip')
+  local now=Life.voice and Life.voice.Names()[r.voiceAt or 0]
+  for _,c in ipairs(voices()) do
+   item(v,b,c[1],function() chooseVoice(ent,c[2],b.token) end,c[2]==(now and now.id or 'none'))
+  end
+  local t=group(sub,L'life.menu.temper','user_comment',L'life.temper.tooltip')
+  for i,c in ipairs(tempers()) do item(t,b,c[1],request(b,'temper',c[2]),i==(r.temper or 1)) end
+ else
+  local reason=b.denied and L'life.menu.denied' or L'life.menu.hidden'
+  item(sub,b,L'life.voice',nil,nil,nil,reason)
+  item(sub,b,L'life.menu.temper',nil,nil,nil,reason)
+ end
+ local body=mmdhl.bodySound
+ if body and body.SkinOf and body.SetSkin and b.asset then
+  local skin=body.SkinOf(ent)
+  local sound=group(sub,L'life.menu.falls','user_suit')
+  for _,c in ipairs({{L'life.menu.clothed','clothed'},{L'life.menu.bare','bare'}}) do
+   item(sound,b,c[1],function() body.SetSkin(b.asset,c[2]) end,c[2]==skin)
+  end
+ end
+ local available=r and r.on and Life.FaceEditor and Life.FaceProfile and Life.FaceProfile(ent)~=nil
+ if available and mmdhl.GetMorphs then
+  local morphs=mmdhl.GetMorphs(ent)
+  available=morphs and #morphs>0
+ end
+ item(sub,b,L'life.profile.map',function() Life.FaceEditor(ent) end,nil,L'life.profile.help',not available and L'life.profile.unavailable')
+ sub:AddSpacer()
+ local blocked=b.kind=='corpse' and L'life.menu.corpse' or needsLife(b) and L'life.menu.revive_first'
+  or b.state~='awake' and L'life.menu.wake_first'
+ item(sub,b,L'life.try.greet',request(b,'greet'),nil,nil,blocked)
+ item(sub,b,L'life.try.startle',request(b,'startle'),nil,nil,blocked)
+ item(sub,b,L'life.try.calm',request(b,'calm'),nil,L'life.try.tooltip',blocked)
+end
+
+-- Clipboard writes are synchronous and local only. An optional joint report
+-- may arrive later, but only for the latest request on this same binding.
+local function developer()
+ local c=GetConVar('developer')
+ return c and c:GetBool() or Active.Setting('debug',0)~=0 or Life.Trace~=nil
+end
+local function summary(b)
+ local control=b.driven and L'physics.subtab.active' or b.kind=='npc' and L'life.menu.animation' or L'life.menu.free'
+ return L('life.menu.summary',{index=b.ent:EntIndex(),generation=b.generation,state=stateName(b),
+  control=control,stage=Life.Stage(b.ent) or '–'})
+end
+local pending,serial=nil,0
+local function show(b)
+ if not developer() then return end
+ chat.AddText(summary(b))
+ if b.token==0 or not (host() or LocalPlayer():IsAdmin()) or util.NetworkStringToID(Active.MENU_REPORT)==0 then return end
+ serial=(serial+1)%65536
+ pending=b
+ timer.Simple(3,function() if pending==b then pending=nil end end)
+ net.Start(Active.MENU_REPORT) net.WriteEntity(b.ent) net.WriteUInt(b.generation,32) net.WriteUInt(b.token,32)
+ net.WriteUInt(serial,16) net.SendToServer()
+end
+net.Receive(Active.MENU_REPORT,function()
+ local b=pending
+ if not b or net.ReadUInt(16)~=serial then return end
+ pending=nil
+ if not developer() or not current(b) then return end
+ local report=net.ReadString()
+ if #report>0 and #report<=220 and not report:find('%c') then chat.AddText(L('life.menu.joints',{data=report})) end
+end)
+local function diagnostics(menu,b)
+ local sub=group(menu,L'life.menu.diagnostics','information')
+ item(sub,b,L'life.menu.show',function() show(b) end)
+ item(sub,b,L'life.menu.copy',function()
+  if developer() then SetClipboardText(summary(b)) chat.AddText(L'life.menu.copied') end
+ end)
 end
 properties.Add('mmdhl_life',{
  MenuLabel='#mmdhl.life.menu',Order=605,MenuIcon='icon16/heart.png',
- Filter=function(_,ent,ply)
-  if not Life.active or not (mmdhl.IsMMD and mmdhl.IsMMD(ent)) or not Life.here[ent] or ent:EntIndex()<0 then return false end
-  return gamemode.Call('CanProperty',ply,'mmdhl_life',ent)~=false
+ Filter=function(_,ent,ply) return inspect(ent,ply)~=nil end,
+ MenuOpen=function(_,option,ent)
+  pending=nil
+  local b=inspect(ent,LocalPlayer())
+  if not b then option:SetEnabled(false) return end
+  local menu=limit(option:AddSubMenu())
+  fit(option.ParentMenu,option,L'life.menu')
+  if b.selection then states(menu,b) end
+  if b.independent then physics(menu,b) end
+  if b.selection then behaviour(menu,b) end
+  if developer() then diagnostics(menu,b) end
+  local think,at=option.Think,0
+  option.Think=function(self)
+   if think then think(self) end
+   if RealTime()<at then return end
+   at=RealTime()+.25
+   if not current(b) then
+    self.Think=think self:SetEnabled(false) self:SetTooltip(L'life.menu.stale')
+    menu:Hide() self.SubMenu=nil
+   end
+  end
  end,
- MenuOpen=function(_,option,ent) fill(option:AddSubMenu(),ent) end,
  Action=function() end
 })

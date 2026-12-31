@@ -32,6 +32,7 @@ local function actor(index, class, x)
     function e:IsPlayer() return self.class=='player' end
     function e:IsNPC() return self.class:match('^npc_')~=nil end
     function e:EntIndex() return self.index end
+    function e:GetCreationID() return self.born or self.index end
     function e:EmitSound(path,level,pitch,volume,channel)
         if self.error then error("device unavailable") end
         if self.failSound then return false end
@@ -125,7 +126,10 @@ local function realm(server)
             if not e.audioFailure then ent:EmitSound(path,self.level,pitch,volume,2) self.active=true end
         end
         function patch:IsPlaying() return self.active==true end
-        function patch:Stop() self.active=false end
+        function patch:Stop()
+            if self.active then ent:StopSound(path) end
+            self.active=false
+        end
         return patch
     end
     local writing,reading,nextField
@@ -170,6 +174,8 @@ local function realm(server)
         e.mmdhl.AnyCharacter=function() return false end
         e.mmdhl.native.SetLife=function() return true end
         e.mmdhl.native.LifeEvent=function() return true end
+        e.mmdhl.native.LifeBody=function() return true end
+        e.mmdhl.native.LifeMood=function() return true end
         e.net.WriteNormal,e.net.ReadNormal=put,get
         e.mmdhl.native.LifeHands=function() return true end
         e.net.Send=function(ply) writing.to=ply send() end
@@ -191,6 +197,7 @@ local function realm(server)
     local states=assert(text:match('Life%.STATE_EVENTS%s*=%s*(%b{})'),'state-event mapping missing')
     for name in states:gmatch('([%w_]+)%s*=%s*true') do Life.STATE_EVENTS[name]=true end
     assert(Life.STATE_EVENTS.hit and Life.STATE_EVENTS.press,'state-event map incomplete')
+    if server then e.include('mmdhl/life_rest.lua') end
     e.include(server and 'mmdhl/life_server.lua' or 'mmdhl/life_voice.lua')
     e.include('mmdhl/life_sound.lua')
     if server then Life.Go() end
@@ -376,11 +383,21 @@ elseif scenario=='replacement' then
         clock=clock+6
         p.m.last,p.m.quietTill,p.m.ownTill,p.m.spokeTill={},-100,-100,-100
     end
+    local draws,draw=0,sv.mmdhl.lifeVoices.Dice
+    sv.mmdhl.lifeVoices.Dice=function(...) draws=draws+1 return draw(...) end
     offer(npc,greeting)
     check(#clips==1 and clips[1].path:find('/yes_',1,true),'one verified substitute')
     check(r.patch and r.patch:IsPlaying() and r.clipTill>clock,'live patch, not just an emit request')
     check(close(#cl.lips.env/cl.lips.rate,r.clipTill-clock),'replacement and lips share a deadline')
     check(emit(npc,greeting)==nil and #wire==0,'a cooldown cannot eat the original')
+    check(draws==1,'a cooldown must not advance the voice bag')
+    nextLine()
+    local quiet,own,scaled=p.m.quietTill,p.m.ownTill,p.m.ownScaled
+    local send=sv.net.SendPAS
+    sv.net.SendPAS=function() error('unavailable') end
+    check(not S.StockCry({Entity=npc,SoundName=greeting}),'declined offer leaves stock intact')
+    sv.net.SendPAS=send
+    check(p.m.quietTill==quiet and p.m.ownTill==own and p.m.ownScaled==scaled,'a failed transmission releases its reservation')
     nextLine()
     local emitted=#clips
     for _,fault in ipairs({'audioFailure','audioError','missing','muted','manual','offline'}) do
@@ -418,6 +435,10 @@ elseif scenario=='replacement' then
     local count=#clips
     offer(npc,injury)
     check(#clips==count,'a coincident stock cry reuses the active injury')
+    p.m.lungs=p.m.lungs or {}
+    p.m.lungs.covered=true
+    check(emit(npc,injury)==nil and #wire==0,'a covered airway cannot reuse dry speech')
+    p.m.lungs.covered=false
     check(not K.MaySpeak(p.m,clock+.19,'hurt1'),'damage arriving after stock must not double play')
     nextLine()
     sv.options.stock_injury=0
@@ -452,6 +473,13 @@ elseif scenario=='replacement' then
     mixed.hook.Run('InitPostEntity')
     check(#wire==1 and wire[1].name==body.NET_HERE,'a guest with no voices never offers to substitute')
     check(#mixed.mmdhl.lifeVoices.List()==0,'guest list empty')
+    wire={} nextLine()
+    local oldCount=#clips
+    check(emit(npc,greeting)==false and #wire==1,'offer before replacement')
+    npc.born=991
+    cl.receive(table.remove(wire,1))
+    check(#clips==oldCount+1 and clips[#clips].path==greeting and clips[#clips].index==0,
+          'an old offer cannot use a replacement actor at the same index')
 elseif scenario=='transit' then
     -- A stock offer can overtake the ordinary event in Life's outbound queue.
     -- One guest already has the pain patch. The other must hear it or the original,
@@ -1050,6 +1078,131 @@ elseif scenario=='winded' then
     V.State(r)
     check(not r.clip and not r.lipTill,'voiced exertion stops on faint')
 
+elseif scenario=='airway' then
+    local actor,_,r=make(8,'npc_citizen',10)
+    local function play(moment)
+        clock=clock+10
+        return V.Play(r,moment,.8,4,true)
+    end
+    r.covered=false
+    V.State(r)
+    check(play('hum') and r.lipTill,'active voice and lips')
+    local patch=r.patch
+    r.covered=true V.State(r)
+    check(not patch:IsPlaying() and not r.clip and not r.lipTill,'submersion cancels without a wire-state change')
+    for _,cue in ipairs({'hurt1','strain','laugh','puff2','air','cough','tired','last'}) do
+        check(not play(cue),'no dry '..cue..' under water')
+    end
+    check(play('gulp'),'the underwater cue remains available')
+    r.covered=false V.State(r)
+    check(not r.clip and not r.lipTill,'an earlier gulp cannot outlast the covered interval')
+    check(play('cough'),'airway clear')
+    check(play('effort'),'new movement')
+    r.manualSleep=true V.State(r)
+    check(not r.clip and not r.lipTill and not play('effort'),'sleep excludes effort')
+    check(play('puff1'),'the sleeping body can still expel air')
+    r.manualSleep=false r.manualPassive=true r.state='going' V.State(r)
+    check(not play('hum') and not play('tired'),'no voluntary sound on a manual passive actor')
+    check(play('sink1'),'passive compression')
+    r.manualPassive=false r.terminal=true r.state='dead' V.State(r)
+    check(not play('cough') and not play('air') and not play('last'),'no automatic vocal drive on a terminal command')
+    check(play('slump1'),'a terminal body can be compressed mechanically')
+    r.terminal=false r.state='awake' V.State(r)
+    check(not r.clip and not r.lipTill,'revival releases the displaced-air track')
+    local measurements={}
+    cl.mmdhl.native.LifeBreath=function() return 12,.8,0,.65,.6,.6 end
+    cl.mmdhl.lifeVoices.Breathe=function(_,_,way,wind,hurt,depth,seconds,where,gain)
+        measurements[#measurements+1]={wind=wind,gain=gain}
+        return true
+    end
+    r.effort=.96
+    local function nextStroke() clock=clock+1 V.Breaths() return measurements[#measurements] end
+    local awake=nextStroke()
+    r.restriction=.8
+    local compressed=nextStroke()
+    check(compressed.gain<awake.gain*.5 and compressed.gain>0,'real restriction softens the same cycle')
+    r.stillChest=true V.State(r)
+    nextStroke()
+    check(#measurements==2,'a stopped chest cannot start another stroke')
+    r.stillChest=false
+    r.restriction=0 r.manualSleep=true r.state='asleep' V.State(r)
+    local asleep=nextStroke()
+    check(asleep and asleep.wind==0 and asleep.gain<awake.gain,'quiet sleep never sounds like swimming')
+    r.covered=true V.State(r) nextStroke()
+    r.covered=false r.terminal=true V.State(r) nextStroke()
+    check(#measurements==3,'no active breath under water or after terminal state')
+elseif scenario=='breach' then
+    local e,_,r=make(3)
+    local wet=false
+    cl.util.PointContents=function() return wet and cl.CONTENTS_WATER or 0 end
+    for _,case in ipairs({'clear','fields_first','state_first','between','late','wet_again','changed','held','removed'}) do
+        clock=clock+3
+        V.Hush(r)
+        r.state,r.covered,r.stillChest='under',true,true
+        V.State(r)
+        if case=='between' then r.state='awake' V.State(r) end
+        local n=#clips
+        check(not V.Play(r,'air',.72,3) and #clips==n,'early event waits for air '..case)
+        if case=='fields_first' then r.covered=false V.State(r) end
+        if case=='state_first' then r.state='awake' V.State(r) end
+        if case=='changed' then r.instance=r.instance+1 end
+        if case=='removed' then C.here[e]=nil end
+        wet=case=='wet_again'
+        clock=clock+(case=='late' and .35 or .1)
+        r.state,r.covered,r.stillChest='awake',false,case=='held'
+        V.State(r) V.State(r)
+        local expected=case=='clear' or case=='fields_first' or case=='state_first' or case=='between'
+        check(#clips==n+(expected and 1 or 0),'one fresh gasp on the current owner '..case)
+        wet=false C.here[e]=r
+    end
+    r.state,r.covered,r.stillChest='under',true,true
+    V.State(r)
+    wet=true
+    local n=#clips
+    V.Play(r,'air',.72,3)
+    wet=false
+    r.state,r.covered,r.stillChest='awake',false,false
+    V.State(r)
+    check(#clips==n,'a cue observed with a submerged mouth cannot wait for a later breach')
+elseif scenario=='reclaim' then
+    local ent,_,r=make(1)
+    local scripts,created={},0
+    local original=cl.CreateSound
+    cl.CHAN_VOICE2=7
+    cl.sound={GetProperties=function(key) return scripts[key] end,Add=function(data)
+        check(data.channel==7 and not scripts[data.name],'one registration on the secondary voice channel')
+        scripts[data.name]=data
+        created=created+1
+    end}
+    cl.CreateSound=function(actor,key)
+        check(scripts[key] and scripts[key].sound:find('nlsounds/v2/',1,true)==1,'the approved file keeps a voice channel')
+        return original(actor,scripts[key].sound)
+    end
+    check(V.Play(r,'hurt2',1,6,true),'checked playback')
+    r.patch:Stop()
+    V.Check(r)
+    check(not r.clip and not r.patch and not r.lipTill and not cl.lips.env,'a stolen channel retires the mouth without a new sound')
+    clock=clock+5
+    local seconds=V.Play(r,'hurt2',1,5,true)
+    local patch=r.patch
+    function patch:FadeOut(d) self.faded=d self:Stop() end
+    cl.options.pain_volume=0
+    V.Check(r)
+    check(patch.faded and patch.faded<.08 and not r.clip and r.lipTill,'mute fades the voice but retains deliberate lip timing')
+    clock=clock+seconds+.01
+    V.Check(r)
+    check(not r.lipTill and not r.lipMoment and V.Budget()==0,'no expired reservation')
+    cl.options.pain_volume=100
+    clock=clock+2
+    check(V.Play(r,'hurt1',1,3,true),'reacquire a slot')
+    local later=r.clipTill
+    clock=later+.001
+    V.Check(r)
+    check(not r.patch and not r.clip and V.Budget()==0,'the pitch-adjusted deadline releases the slot')
+    local count=created
+    check(V.Play(r,'hurt1',1,3) and r.patch and created==count,'the same take uses its checked channel again')
+    V.Rest()
+    check(not r.patch and not r.clip and V.Budget()==0,'shutdown clears all cues')
 elseif scenario=='interruption' then
     local original,_,a=make(1)
     local contender,_,b=make(2)

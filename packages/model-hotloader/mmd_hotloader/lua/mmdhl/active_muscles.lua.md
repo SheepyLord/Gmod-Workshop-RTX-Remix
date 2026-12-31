@@ -28,7 +28,7 @@ of the ticks it did before, a lying one in 13 %, a hanging one in 12 %.
   the body is (a get-up, an agent that stands it), or nobody asks again (a corpse).
 - **Carried (`U.Held`)**: `caught` for half a second (knees up, hands up, a look at the floor), then `bout`s of struggling
   (hands at what holds it; a knee comes up with the shin hanging from it, the foot treads down, then the other), `test`s of
-  the hold (one pull with both hands; held by an arm it draws itself up by it) and `hang`s between them (one hand holds on,
+  the hold (a pull with the free limbs and trunk) and `hang`s between them (one hand holds on,
   the other sinks, breath; never twice on end while it is fresh). How long and how strong is drawn each time. It wears
   itself out (`U.WEAR`), whether or not the player lets held bodies tire; exhausted, nothing is left but the neck. Limbs
   are steered by its own body, not by the world: a goal hung in the world tipped the light hips and both legs swung like
@@ -56,3 +56,18 @@ Tests: `tools/tests/test_hotloader_active.py` (scenarios `muscles`, `carried_str
 `small_floor_writhe`).
 
 A disabled wound response also releases the arm of a prone Life character. Other poses still use contact and support.
+
+## Ownership during a release
+
+A character with a Life seed uses an independent movement sequence for its pauses,
+which side moves and the timing of the final release. Anticipation and economy of
+movement affect the timing of a grounded plan. A prone body no longer draws up a flat
+leg as part of its ordinary rest. An available hand may accept the contact module's
+brace when no higher-priority action uses it.
+
+`U.Held` discards goals on a limb claimed by the beam. A pull no longer adds upward
+velocity to the rest of the body. Each foot can find support as the body is lowered.
+In water, remaining reserve scales effort. Exhaustion clears the current targets.
+`U.Die` reads relative spin and starts from the current joint rotations. It rechecks
+support below the feet and stops using a limb that becomes occupied. This only changes
+the existing muscle step and adds no background work.

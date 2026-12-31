@@ -1,0 +1,392 @@
+-- Reuse the active server/client fixtures. Exercise the actual drive, grip and transition code.
+local launch,stand=assert(loadfile(arg[3]))()
+local function near(a,b,eps)
+ assert(math.abs(a-b)<(eps or .00001),tostring(a)..' vs '..tostring(b))
+end
+local function scene(dt,drive)
+ local w=launch('server',true,{drive=drive~=false})
+ w.ground=0
+ w.set('mmdhl_active_ragdoll',1)
+ engine.TickInterval=function() return dt end
+ local A=w.M
+ local rag=w.ragdoll()
+ assert(A.Wake(rag,NULL))
+ local st=A.Driven()[rag]
+ w.poseAt=stand(A,rag,st,0)
+ st.phase,st.onFeet,st.trunk,st.upright='react',true,1,1
+ w.states[st.id]={[A.S.balancing]=1}
+ local line=util.TraceLine
+ util.TraceLine=function(t)
+  local r=line(t)
+  if t.mask~=MASK_WATER then
+   r.HitNormal=w.slope or Vector(0,0,1)
+   if w.gone or r.HitPos.z<t.endpos.z or r.HitPos.z>t.start.z then r.Hit=false end
+  end
+  return r
+ end
+ for i=0,17 do
+  local p=rag.bodies[i]
+  function p:GetFrictionSnapshot() return self.contacts or {} end
+  function p:GetVelocityAtPoint() return self.vel end
+ end
+ return w,A,st,rag
+end
+local function finish(w)
+ assert(not w.errors,w.errors)
+ w.set('mmdhl_active_ragdoll',0)
+ assert(not w.errors,w.errors)
+end
+
+local function platform(dt)
+ local w,A,st,rag=scene(dt)
+ local deck=w.prop(300)
+ deck.GetMoveType=function() return MOVETYPE_PUSH end
+ local speed=0
+ deck.phys.GetEntity=function() return deck end
+ deck.phys.GetVelocityAtPoint=function(_,at) return Vector(speed-at.y*.02,0,0) end
+ local mu=.3
+ for _,i in ipairs({14,17}) do
+  local p=st.bodies[i]
+  p.contacts={{Other=deck.phys,NormalForce=240,ContactPoint=p.pos-Vector(0,0,3),
+   Normal=Vector(0,0,-1),FrictionCoefficient=mu}}
+ end
+ -- A fresh frame is optional. Quiescent static support sends none.
+ local function read(v)
+  for i=0,17 do rag.bodies[i].vel=Vector(v,0,0) end
+  w.advance(dt)
+  assert(A.Drive.Before(st,w.now))
+  return w.last('Sync')[11]
+ end
+ assert(not read(0))
+ local last=0
+ for n=1,math.floor(.8/dt) do
+  speed=math.min(n*dt*100,30)
+  local x=assert(read(last))
+  assert(math.abs(x-last)<=mu*600*dt+.0001)
+  last=x
+ end
+ near(last,30,.01)
+ local s=st.support
+ assert(s.grounded and s.left.kind=='contact' and s.right.kind=='contact' and s.left.weight>.95)
+ assert(s.left.normal.z>0 and s.left.v.x~=s.right.v.x and s.margin>0)
+ -- Too little friction, an external impulse or two different decks prevent transport.
+ st.bodies[14].contacts[1].FrictionCoefficient=0
+ assert(not read(last))
+ st.bodies[14].contacts[1].FrictionCoefficient=mu
+ assert(not read(55))
+ assert(read(0)>0)
+ st.bodies[17].contacts=nil
+ assert(not read(0))
+ assert(st.support.left.loaded and st.support.right.kind=='sole')
+ -- The walking limit may be disabled. Losing the floor still ends balance.
+ w.set('mmdhl_active_ragdoll_step_limit',0)
+ st.bodies[14].contacts=nil
+ w.gone=true
+ local falls=w.called('CatchFall')
+ for n=1,math.ceil(.4/dt) do assert(not read(0)) end
+ assert(not st.support.grounded and st.patch.broke and st.releaseTerrain and w.called('CatchFall')==falls+1)
+ A.World.Raise(st,0)
+ assert(st.releaseTerrain and not w.last('World')[13],'a lift change cannot consume a terrain refresh')
+ A.World.Sample(st,0,0,40,w.now)
+ assert(not st.releaseTerrain and w.last('World')[13]==true)
+ A.World.Sample(st,0,0,40,w.now)
+ assert(not w.last('World')[13],'the foot contact release is one shot')
+ w.gone=nil
+ w.slope=Vector(.94,0,.34)
+ assert(not read(0) and not st.support.grounded)
+ w.slope=Vector(.27,0,.96)
+ read(0)
+ assert(st.support.grounded)
+ -- Capture leaves the feet at speed. A reachable step stays the native controller's.
+ read(70)
+ assert(st.support.margin<0)
+ assert(not A.Support.Blocked(st,st.support,w.now) and st.support.step)
+ w.gone=true
+ for i=1,4 do w.advance(.09) if A.Support.Blocked(st,st.support,w.now) then break end end
+ assert(st.support.checkStep>w.now+.5)
+ finish(w)
+end
+
+local function moment()
+ local w,A,st,rag=scene(.015)
+ w.set('mmdhl_active_ragdoll_leg_self_collision',1)
+ local p,q=rag.bodies[17],rag.bodies[14]
+ p.pos,q.pos=Vector(0,0,3),Vector(4,0,3)
+ p.ang,q.ang=Angle(),Angle()
+ p.mass,q.mass=2,2
+ p.inertia,q.inertia=Vector(.004,.004,.004),Vector(.004,.004,.004)
+ p.contacts={{Other=q,Normal=Vector(1,0,0),ContactPoint=Vector(2,2,3)}}
+ w.N.Lead=function(id,out)
+  for i=1,126 do out[i]=0 end
+  out[17*7+1],out[14*7+1]=10,-10
+  return true
+ end
+ assert(st.legEnabled and A.Drive.After(st,.015))
+ near(p.vel.x+q.vel.x,0)
+ near(p.spin.z+q.spin.z,0)
+ -- Impulse in kg in/s, 2 inch arm and the principal inertia in kg m².
+ local impulse=2*(10-p.vel.x)
+ near(.004*math.rad(p.spin.z),2*impulse*.0254^2)
+ near(p.vel.x-q.vel.x-2*math.rad(p.spin.z-q.spin.z),1)
+ finish(w)
+end
+
+local function freeze()
+ for _,drive in ipairs({true,false}) do
+  local w=launch('server',true,{drive=drive})
+  w.set('mmdhl_active_ragdoll',1)
+  local rag=w.ragdoll()
+  rag.bodies[6]:EnableMotion(false)
+  local ok=w.M.Wake(rag,NULL)
+  assert((ok==true)==drive)
+  assert(not rag.bodies[6]:IsMotionEnabled())
+  if ok then
+   assert(not w.M.Support.Free(w.M.Driven()[rag],1))
+   w.advance(.015) w.tick()
+  end
+  finish(w)
+  assert(not rag.bodies[6]:IsMotionEnabled())
+ end
+end
+
+local function unsupported()
+ local w,A,st,rag=scene(.015)
+ st.phase='floor'
+ st.bodies[2].pos.x=10
+ A.Muscles.Begin(st,'lie',w.now)
+ A.Ground.Beside=function() return 1 end
+ A.World.GroundUnder=function() return nil end
+ local floor=w.prop(100)
+ floor.phys.motion=false
+ floor.phys.GetEntity=function() return floor end
+ local hand=rag.bodies[7]
+ hand.contacts={{Other=floor.phys,ContactPoint=hand.pos-Vector(0,0,1),Normal=Vector(0,0,1),FrictionCoefficient=.31}}
+ local z,limit=A.Support.Traction(st)
+ near(z,hand.pos.z-1) near(limit,.31*600)
+ hand.contacts=nil
+ assert(not A.Support.Traction(st))
+ assert(not A.Ground.Aside(st,w.now,.015,1,{aside=true,at=w.now-.2}))
+ assert(not A.Ground.Crawl(st,w.now,.015,1,60,0))
+ for i=0,17 do near(rag.bodies[i].vel:Length(),0) end
+ finish(w)
+end
+
+local function cross()
+ local w,A,st,rag=scene(.015)
+ local to={}
+ for i=0,17 do
+  local n=i*6
+  for j=1,6 do to[n+j]=w.poseAt[n+j] end
+  to[n+1]=to[n+1]+7
+ end
+ st.npc=w.entity('npc_citizen',{asset='asset',health=100,full=100})
+ st.npcAt=w.now
+ assert(A.Ways.Begin(st,'test',to))
+ for n=1,4 do w.advance(.015) A.Ways.Tick() end
+ assert(A.Ways.Drop(st) and not A.Ways.Drop(st))
+ assert(rag.bodies[0].vel.x>1 and rag.bodies[0].vel.x<100)
+ assert(rag.bodies[0].motion and rag.bodies[0].collide)
+ st.npc=nil
+ finish(w)
+end
+
+local function glide()
+ local w=launch('client',true)
+ local G=mmdhl.active.Glide
+ local npc=w.entity('npc_citizen',{pos=Vector(0,0,0)})
+ local ent=w.entity('prop_ragdoll',{pos=Vector(12,0,0)})
+ local who={generation=1,instance=1}
+ mmdhl.Characters=function() return {[ent]=who} end
+ function npc:IsDormant() return false end
+ function ent:IsDormant() return false end
+ function ent:SetupBones() end
+ function npc:SetupBones() end
+ function ent:InvalidateBoneCache() end
+ function ent:AddCallback(_,fn) self.build=fn return 1 end
+ function ent:RemoveCallback() self.build=nil end
+ local matrix=ent.GetBoneMatrix
+ function ent:GetBoneMatrix(i)
+  local m=matrix(self,i)
+  function m:SetTranslation() end
+  return m
+ end
+ function ent:SetBoneMatrix() self.moves=(self.moves or 0)+1 end
+ assert(G.Begin(ent,npc))
+ w.advance(.14)
+ who.generation=2
+ ent.build(ent,1)
+ assert(not ent.moves)
+ assert(G.Begin(ent,npc))
+ w.advance(.10)
+ assert(ent.build and G.list[ent],'the old timer cannot end the new glide')
+ ent.build(ent,1)
+ assert(ent.moves==1)
+ ent.pos.x=300
+ ent.build(ent,1)
+ assert(ent.moves==1,'a teleport cancels interpolation')
+ w.advance(.20)
+ assert(not ent.build and not next(G.list))
+end
+
+local function wall()
+ local w,A,st,rag=scene(.015)
+ local panel=w.prop(90)
+ panel.pos=Vector(st.bodies[2].pos.x+12,0,0)
+ function panel:WorldToLocal(p) return p-self.pos end
+ function panel:LocalToWorld(p) return p+self.pos end
+ util.TraceLine=function(t)
+  if not panel.valid or t.endpos.x<panel.pos.x then return {Hit=false} end
+  local f=(panel.pos.x-t.start.x)/(t.endpos.x-t.start.x)
+  return {Hit=true,HitNormal=Vector(-1,0,0),HitPos=t.start+(t.endpos-t.start)*f,Entity=panel}
+ end
+ local cmd={}
+ w.N.Lead(st.id,cmd)
+ local function arms()
+  w.advance(.055)
+  A.Acts.Arms(st,cmd,w.now,.015)
+  return st.gesture and st.gesture.targets
+ end
+ st.bodies[2].vel=Vector(85,0,0)
+ st.gun={size='small',kept=true}
+ A.Acts.Walls(st,w.now)
+ local targets=assert(arms())
+ assert(targets[1] and not targets[2])
+ local hand=targets[1]
+ local y=hand.point.y
+ panel.pos.y=panel.pos.y+2
+ assert(arms()[1]==hand)
+ near(hand.point.y-y,2)
+ w.sweepInside=true
+ assert(not arms()[1])
+ w.sweepInside=false
+ assert(arms()[1])
+ st.bodies[6]:EnableMotion(false)
+ assert(not arms()[1] and not st.reading.limbs[1].x)
+ st.bodies[6]:EnableMotion(true)
+ panel.valid=false
+ assert(not arms()[1])
+ st.gun=nil
+ st.gesture=nil
+ w.set('mmdhl_active_ragdoll_walls',0)
+ A.Acts.Walls(st,w.now)
+ assert(not st.gesture)
+ finish(w)
+end
+
+local function grip(dt,body)
+ local w,A,st,rag=scene(dt)
+ local ply=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+ local p=rag.bodies[body]
+ local start=p:GetPos()+Vector(1,2,0)
+ ply.trace={Entity=rag,PhysicsBone=body,HitPos=start}
+ ply.aim=(start-ply:EyePos()):GetNormalized()
+ local mass,inertia=p:GetMass(),p:GetInertia()
+ p.ratio=.37
+ function p:GetBuoyancyRatio() return self.ratio end
+ function p:SetBuoyancyRatio(v) self.ratio=v end
+ function p:SetMass(m) self.mass=m self.ratio=.99 end
+ local pickup=w.hooks.PhysgunPickup['MMDHL.Active']
+ assert(pickup(ply,rag)==false)
+ local d=assert(st.drag)
+ assert(d.grab==body and d.body==body)
+ near(p.ratio,.37)
+ local at=Vector(d.at)
+ for _,mode in ipairs({0,1,2}) do
+  w.set('mmdhl_active_ragdoll_leg_self_collision',mode)
+  w.advance(dt) w.tick()
+  assert(st.drag==d and d.body==body)
+  near(at:Distance(d.at),0)
+ end
+ for i=0,17 do rag.bodies[i].vel=Vector() end
+ A.Drive.Support(st,true)
+ d.to=p:LocalToWorld(d.at) d.angle=p:GetAngles()
+ w.advance(.08) A.Support.Update(st,w.now)
+ A.Drive.Hold(st,dt)
+ local partial=p.vel.z
+ for i=0,17 do rag.bodies[i].pos.z=rag.bodies[i].pos.z+110 rag.bodies[i].vel=Vector() end
+ d.to=p:LocalToWorld(d.at)
+ w.advance(.08) A.Support.Update(st,w.now)
+ A.Drive.Hold(st,dt)
+ assert(partial<p.vel.z*.85 and partial>=0,'the loaded feet bear some of the weight')
+ local renew=w.called('Renew')
+ for i=1,math.ceil(1/dt) do
+  for j=0,17 do rag.bodies[j].vel=Vector(52,-33,14) end
+  w.advance(dt) w.tick()
+ end
+ assert(st.carried and not d.walking and w.called('Renew')==renew)
+ -- Rotate an off-centre point with no external force. The centre must move
+ -- along the chord of this tick's turn, not along a straight tangent.
+ for i=0,17 do rag.bodies[i].gravity=false end
+ p.spin=Vector(0,0,135) p.vel=Vector() p.ang=Angle()
+ d.angle=Angle(0,30,0) d.to=p:LocalToWorld(d.at)
+ local lever=d.at-p:GetMassCenter()
+ A.Drive.Hold(st,dt)
+ local half=math.rad(p.spin.z*dt)*.5
+ local rotated=Vector(A.QRot(0,0,math.sin(half),math.cos(half),lever.x,lever.y,lever.z))
+ near((p.vel*dt+rotated-lever):Length(),0,.00001)
+ -- A release uses an observation of the real motion. Neither ownership nor
+ -- the temporary inertial changes may survive it.
+ for i=0,17 do rag.bodies[i].vel=Vector(52,-33,14) end
+ local observe=w.called('Observe')
+ ply.keys[IN_ATTACK]=nil w.advance(dt) w.tick()
+ assert(not st.drag and not st.grip and not st.held and w.called('Observe')>observe)
+ near(p:GetMass(),mass) near(p:GetInertia():Distance(inertia),0) near(p.ratio,.37)
+ p:EnableMotion(false)
+ assert(pickup(ply,rag)==false and not st.drag and not p:IsMotionEnabled())
+ p:EnableMotion(true)
+ finish(w)
+end
+
+local function rise(drive,turn)
+ local w,A,st,rag=scene(.015,drive)
+ A.server.down(st,w.now)
+ local hip=Vector(st.bodies[0].pos)
+ for i=0,17 do
+  local p=st.bodies[i]
+  local qx,qy,qz,qw=A.AngleQuat(0,0,turn)
+  local d=p.pos-hip
+  p.pos=Vector(A.QRot(qx,qy,qz,qw,d.x,d.y,d.z))+Vector(0,0,6)
+  p.ang=Angle(A.QuatAngles(A.QMul(qx,qy,qz,qw,A.AngleQuat(p.ang.p,p.ang.y,p.ang.r))))
+  p.vel=Vector()
+ end
+ w.getUp={3,1}
+ st.getup=.1 st.quietAt=w.now-1
+ w.sweepInside=true
+ w.advance(.015) w.tick()
+ assert(st.phase=='down' and st.riseReason=='overhead' and not w.last('GetUp'))
+ local retry=st.riseRetryAt
+ for n=1,20 do w.advance(.015) w.tick() end
+ assert(st.riseRetryAt==retry and not w.last('GetUp'))
+ w.sweepInside=false
+ w.slope=Vector(1,0,.1)
+ assert(not A.Ground.CanRise(st,w.now))
+ w.slope=nil
+ local deck=w.prop(200)
+ w.groundEntity=deck deck.velocity=Vector(0,0,40)
+ assert(not A.Ground.CanRise(st,w.now))
+ w.groundEntity=nil
+ st.held=true assert(not A.Ground.CanRise(st,w.now)) st.held=nil
+ local old=A.Burden.Load
+ A.Burden.Load=function() return {blocked=true} end
+ assert(not A.Ground.CanRise(st,w.now))
+ A.Burden.Load=old
+ w.advance(1) w.tick()
+ assert(st.phase=='rise' and st.riseBrace and w.called('GetUp')==1,w.errors or st.phase)
+ w.sweepInside=true
+ w.advance(.12) w.tick()
+ assert(st.phase=='down' and w.called('GetUpStop')==1 and not st.clip)
+ finish(w)
+end
+
+for _,dt in ipairs({1/120,.015,.025}) do
+ platform(dt)
+ for _,body in ipairs({2,6,16}) do grip(dt,body) end
+end
+wall()
+moment()
+for _,drive in ipairs({true,false}) do for _,turn in ipairs({-90,90,78}) do rise(drive,turn) end end
+freeze()
+unsupported()
+cross()
+glide()
+io.write('PASS character motion\n')

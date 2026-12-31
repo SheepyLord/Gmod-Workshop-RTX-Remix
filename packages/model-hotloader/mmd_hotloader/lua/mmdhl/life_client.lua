@@ -792,7 +792,8 @@ local function follow(r,phase)
     if Life.Trace and phase then Life.Trace(ent,'face','contact','ahead','state',state,'kind',kind) end
    end
   end
-  r.air,r.covered,r.restriction=air,air>=16,(air%16)/15
+  -- A clear mouth can coexist with a pending rescue.
+  r.air,r.covered,r.restriction=air,air%32>=16,(air%16)/15
   local hold=r.covered and (state~='under' or not newer(r)) or r.restriction>=.93
   local chestChanged=hold~=r.stillChest
   r.stillChest=hold

@@ -9,6 +9,10 @@ An actor with the same instance can carry its current expression and its sound o
 Changing the instance or the seed releases the old voice. The listener checks cancellation
 on a state change and while a clip is playing. Displaced air follows the chosen clip's pitch.
 
+The low four bits of `Life.AIR` carry chest compression. Bit 4 means the
+mouth is covered. The rescue flag in bit 5 affects the menu independently
+so the chest can move as the airway clears.
+
 Menu callers capture `Life.Selection(ent).token` and pass that number as
 argument four of `Life.Ask`. A changed token cancels the request locally.
 The server makes the final decision. The client continues to show the last

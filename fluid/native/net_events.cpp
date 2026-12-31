@@ -45,17 +45,22 @@ struct Watched {
   Relay relay{};
 };
 // The first is what this is about. The others are puffs and blows that the game sends the same way, taken along where they are there.
+constexpr int kWorld = 4;
 Watched watched[]{
     {"CTEExplosion", "DT_TEExplosion", Kind::Explosion, &create<0>},
     {"CTEConcussiveExplosion", "DT_TEConcussiveExplosion", Kind::Concussion, &create<1>},
     {"CTESmoke", "DT_TESmoke", Kind::Smoke, &create<2>},
     {"CTEDust", "DT_TEDust", Kind::Dust, &create<3>},
+    {"CTEWorldDecal", "DT_TEWorldDecal", Kind::WorldDecal, &create<kWorld>},
 };
 // The client.dll that `watched` was filled from. It stays loaded as long as the game runs.
 HMODULE home = nullptr;
 bool opened = false;
 DWORD thread = 0;
 Arrived arrived = nullptr;
+WorldBlood world_blood = nullptr;
+DWORD world_thread = 0;
+bool in_world = false;
 std::array<Event, kMostWaiting> waiting;
 std::size_t count = 0;
 std::uint64_t lost = 0;
@@ -91,6 +96,23 @@ bool note(const Watched& w, const void* object) noexcept {
 }
 
 void Relay::after_update(int type) {
+  if (which == kWorld) {
+    const auto& w = watched[kWorld];
+    auto* const original = game;
+    if (type == 0 && world_blood && GetCurrentThreadId() == world_thread && !in_world && w.c && w.c->create_event == reinterpret_cast<void*>(w.ours)) {
+      const auto* const data = original->object();
+      Vec position{};
+      double index = 0;
+      if (read(data, w.place, position) && sensible(position) && read(data, w.material, index) && index >= 0 && index < 512) {
+        in_world = true;
+        const bool placed = world_blood(position, static_cast<int>(index));
+        in_world = false;
+        if (placed) return;
+      }
+    }
+    original->after_update(type);
+    return;
+  }
   const bool noted = opened && GetCurrentThreadId() == thread && note(watched[which], game->object());
   game->after_update(type);
   if (noted && arrived) arrived();
@@ -116,47 +138,97 @@ void take_variable(std::span<const Variable> all, Variable& to, std::initializer
     if (v && (v->kind == Variable::Kind::Vector) == vector) return void(to = *v);
   }
 }
-bool attach(const Image& client, Watched& w, const char*& why) {
-  if (w.c) return true;  // (somebody's function came after ours when the last map ended: ours is in the row still)
+ClientClass* inspect(const Image& client, Watched& w, const char*& why) {
+  if (w.c) return w.c;  // somebody came after an existing relay and still hands on to it
   auto* const c = find_class(client, w.name, w.table, why);
-  if (!c) return false;
-  if (c->create || !c->create_event) return why = "the class is not one of a temporary entity", false;
+  if (!c) return nullptr;
+  if (c->create || !c->create_event) return why = "the class is not one of a temporary entity", nullptr;
   const auto all = variables(client, c->table);
+  w.place = w.normal = w.scale = w.magnitude = w.radius = w.flags = w.material = {};
   take_variable(all, w.place, {"m_vecOrigin"}, true);
   for (int i = 0; i < 3; ++i) {
     static constexpr const char* kPart[]{"m_vecOrigin[0]", "m_vecOrigin[1]", "m_vecOrigin[2]"};
+    w.at[i] = {};
     take_variable(all, w.at[i], {kPart[i]}, false);
   }
-  if (!w.place.name && !(w.at[0].name && w.at[1].name && w.at[2].name)) return why = "the class does not say where", false;
+  if (!w.place.name && !(w.at[0].name && w.at[1].name && w.at[2].name)) return why = "the class does not say where", nullptr;
   take_variable(all, w.normal, {"m_vecNormal", "m_vecDirection"}, true);
   take_variable(all, w.scale, {"m_fScale", "m_flScale", "m_flSize"}, false);
   take_variable(all, w.magnitude, {"m_nMagnitude", "m_flSpeed"}, false);
   take_variable(all, w.radius, {"m_nRadius"}, false);
   take_variable(all, w.flags, {"m_nFlags"}, false);
-  take_variable(all, w.material, {"m_chMaterialType"}, false);
+  if (w.kind == Kind::WorldDecal) {
+    take_variable(all, w.material, {"m_nIndex"}, false);
+    if (!w.place.name || !w.material.name || w.material.kind != Variable::Kind::Int) return why = "unexpected world decal fields", nullptr;
+  } else take_variable(all, w.material, {"m_chMaterialType"}, false);
   w.game = reinterpret_cast<Create>(c->create_event);
   w.looked = w.sound = false;
-  if (InterlockedCompareExchangePointer(&c->create_event, reinterpret_cast<void*>(w.ours), reinterpret_cast<void*>(w.game)) != reinterpret_cast<void*>(w.game)) {
-    return why = "the class changed meanwhile", false;
+  return c;
+}
+
+bool replace(ClientClass* c, Create expected, Create next) noexcept {
+  return InterlockedCompareExchangePointer(&c->create_event, reinterpret_cast<void*>(next), reinterpret_cast<void*>(expected)) == reinterpret_cast<void*>(expected);
+}
+
+// find_class verifies every following class, including that its factory belongs to client.dll.
+// Only our own exact relays may be temporarily restored for discovery. Keep callback registrations
+// and queued events intact, including when a different add-on or an unfamiliar class prevents discovery.
+struct OriginalFactories {
+  std::array<bool, std::size(watched)> paused{};
+  OriginalFactories() noexcept {
+    for (std::size_t i = 0; i < std::size(watched); ++i) {
+      auto& w = watched[i];
+      paused[i] = w.c && replace(w.c, w.ours, w.game);
+    }
   }
-  w.c = c;
+  ~OriginalFactories() {
+    for (std::size_t i = 0; i < std::size(watched); ++i) {
+      auto& w = watched[i];
+      if (paused[i] && !replace(w.c, w.game, w.ours)) w.c = nullptr;
+    }
+  }
+};
+
+bool connect(HMODULE client, int first, int end, const char*& why) noexcept {
+  if (home && client != home) return why = "the game's client is another one than before", false;
+  if ((opened && thread != GetCurrentThreadId()) || (world_blood && world_thread != GetCurrentThreadId()))
+    return why = "another thread owns the event listeners", false;
+  const Image image(client);
+  home = client;
+  std::array<ClientClass*, std::size(watched)> ready{};
+  try {
+    OriginalFactories original;
+    const char* ignored = nullptr;
+    for (int i = first; i < end; ++i) {
+      ready[i] = inspect(image, watched[i], i == first ? why : ignored);
+      if (i == first && !ready[i]) return false;
+    }
+  } catch (...) {
+    return why = "out of memory", false;
+  }
+  for (int i = first; i < end; ++i) {
+    auto& w = watched[i];
+    if (!ready[i] || w.c) continue;
+    if (replace(ready[i], w.game, w.ours)) w.c = ready[i];
+    else if (i == first) return why = "the class changed meanwhile", false;
+  }
   return true;
+}
+
+void detach(Watched& w) noexcept {
+  if (!w.c) return;
+  if (replace(w.c, w.ours, w.game)) w.c = nullptr;
+  else {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&close), &self);
+  }
 }
 
 }  // namespace
 
 bool open(HMODULE client, const char*& why) noexcept {
   if (opened) return true;
-  try {
-    if (home && client != home) return why = "the game's client is another one than before", false;
-    const Image image(client);
-    home = client;
-    if (!attach(image, watched[0], why)) return false;
-    const char* ignored = nullptr;
-    for (std::size_t i = 1; i < std::size(watched); ++i) attach(image, watched[i], ignored);
-  } catch (...) {
-    return why = "out of memory", false;
-  }
+  if (!connect(client, 0, kWorld, why)) return false;
   thread = GetCurrentThreadId();
   count = 0;
   return opened = true;
@@ -165,15 +237,20 @@ void close() noexcept {
   opened = false;
   arrived = nullptr;
   count = 0;
-  bool stay = false;
-  for (auto& w : watched) {
-    if (!w.c) continue;
-    auto* const ours = reinterpret_cast<void*>(w.ours);
-    if (InterlockedCompareExchangePointer(&w.c->create_event, reinterpret_cast<void*>(w.game), ours) == ours) w.c = nullptr;
-    else stay = true;
+  for (int i = 0; i < kWorld; ++i) detach(watched[i]);
+}
+bool on_world_blood(HMODULE client, WorldBlood callback, const char*& why) noexcept {
+  if (!callback) {
+    world_blood = nullptr;
+    detach(watched[kWorld]);
+    return true;
   }
-  HMODULE self = nullptr;
-  if (stay) GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&close), &self);
+  const auto& w = watched[kWorld];
+  if (w.c && w.c->create_event != reinterpret_cast<void*>(w.ours)) return why = "another owner handles world decals", false;
+  if (!connect(client, kWorld, kWorld + 1, why)) return false;
+  world_thread = GetCurrentThreadId();
+  world_blood = callback;
+  return true;
 }
 bool is_open() noexcept { return opened; }
 void on_arrival(Arrived tell) noexcept { arrived = tell; }

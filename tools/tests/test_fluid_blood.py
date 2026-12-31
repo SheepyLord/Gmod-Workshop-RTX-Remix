@@ -41,7 +41,8 @@ class LiquidBloodTests(unittest.TestCase):
 @unittest.skipUnless(Path(LUA).is_file(), 'LuaJIT is not installed')
 class LiquidBloodLuaTests(unittest.TestCase):
     def test_scenarios(self):
-        for scenario in ('fallback', 'handover', 'rest', 'questions', 'marks', 'things', 'colours', 'clear', 'stream'):
+        for scenario in ('fallback', 'handover', 'rest', 'questions', 'marks', 'things', 'colours', 'pressure',
+                         'old_module', 'receivers', 'samples', 'limits', 'clear', 'stream', 'live_off', 'retry', 'filters', 'world'):
             with self.subTest(scenario=scenario):
                 run = subprocess.run([LUA, str(REPO / 'tools/tests/fluid_blood_harness.lua'), str(REPO), scenario],
                                      cwd=REPO, capture_output=True, text=True, encoding='utf-8', timeout=20)

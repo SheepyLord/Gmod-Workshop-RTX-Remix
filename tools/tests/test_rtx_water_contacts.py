@@ -165,6 +165,12 @@ class WaterContactTests(unittest.TestCase):
     def test_the_games_own_splash_is_left_out_only_while_ours_is_heard(self):
         self.run_lua('mute')
 
+    def test_only_admitted_hits_claim_the_splash_on_the_same_floor(self):
+        self.run_lua('admission')
+
+    def test_material_and_scattering_follow_the_active_preset(self):
+        self.run_lua('palette')
+
     def test_old_first_run_values_move_once_and_choices_stay(self):
         self.run_lua('defaults')
 

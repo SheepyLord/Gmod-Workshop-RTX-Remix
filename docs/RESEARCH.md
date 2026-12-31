@@ -1,5 +1,67 @@
 # Research notes
 
+## Character effects and water, 31 December 2026
+
+The public copy ran at 1920 × 1080. Under a clear, stationary noon sky
+with automatic exposure off and zero bias, a downward view on
+`gm_construct` showed the following mean display RGB. The camera was at
+(-512, 4096, 5) looking down 83 degrees at yaw 90, field of view 72.
+The central sample covered x 300–1619 and y 200–719.
+
+| Lake setting | Red | Green | Blue |
+|---|---:|---:|---:|
+| Earlier preset | 97.5 | 167.8 | 129.2 |
+| Revised preset | 91.41 | 120.13 | 102.84 |
+| Different saved values, custom off | 91.41 | 120.13 | 102.84 |
+| Custom 0.984, 0.988, 1.0 at 2000 units | 228.10 | 205.14 | 177.19 |
+| Same colour at 150 units | 215.70 | 198.88 | 183.35 |
+| Neutral 0.988 at 150 units | 222.41 | 197.76 | 168.41 |
+| Custom switched off again | 91.41 | 120.14 | 102.83 |
+
+`cl_core.lua` chose the lake profile. `cl_native.lua` sent the lake
+material unless custom appearance was enabled. The former cast was
+strongest in green. Both transmission over one hundred units and the
+scattering request changed. Reflection and lighting still contribute to
+the displayed colour. See [0761](decisions/0761-wet-marks-belong-to-the-receiving-surface.md).
+
+On the high bank the red-channel ridge fell from 24.20 to 3.53 levels
+against paired rows six pixels away. The maximum within ten rows of the
+former line was 3.74. The rectangular reflections near eye level matched
+the two towers, with three straight edges within a pixel of their projected
+positions. The water in `d2_coast_03` uses the murky material and the sea
+classification. In `gm_poolrooms`, all 17 pools had roofs. Turning off the
+remaster's 11,093 floor triangles removed the clipped moving highlight.
+Turning them back on restored it. See [0768](decisions/0768-pool-floor-caustics-follow-the-water-above.md).
+
+When two actors wet a spot for 62 seconds, a partially transparent sole
+cut a rectangle from the puddle. Measuring the same boundary after the
+coverage change gave 1.07 instead of 27.6 display levels in RTX and 8.04
+instead of 65.7 in Source. The patch on the tilted plate stayed with it
+and the floor beneath kept a separate mark. Both dried away. On the bank,
+two soaked imports produced 11 and 10 visible runoff streams at one sample.
+Removing both actors left six marks and the floor dried without them.
+
+The public build sent two independent world marks per citizen hit in six
+matched trials. Their material choice explained why mist, liquid and the
+model could agree and the wall still looked wrong.
+[0769](decisions/0769-match-the-world-blood-decal.md) describes the
+matching test and when ordinary Source rendering takes over.
+In a repeat with the explosion listener active, four rainbow shots changed
+eight mismatched world marks. One used fallback particles. The blue and
+regular red controls kept all four native marks. A refused projection
+still uses its rate allowance and returns its permanent slot.
+
+On the original renderer the developer checkbox could leave the game on
+fixed-function materials with the traced view disabled. With the shared
+controller, ten changes alternated five times each way. Opening the panel
+and choosing the same mode again produced no extra transition. All
+confirmed selections had a submitted scene and the correct shader family.
+The separate switch recording sampled 328 images over 42 seconds with no
+black sample. It cannot rule out a defect lasting less than one sample.
+Both the renderer and the print code initialize captured tables without
+replacing them in a callback during file load. The two LuaJIT lifetime
+checks caught both patterns before the combined package was built.
+
 ## Character motion, contact and sound, 31 December 2026
 
 In the public test copy, a 14-point chest hit took a driven ragdoll from

@@ -182,6 +182,10 @@ The top of **Start here** and **Common Remix settings** share one client switch 
 frame. Input and display sizes can differ. The frame generation label appears only after the
 presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.
 
+With the current controller, **Raytracing Enabled** in Alt+X and both spawn-menu checkboxes share
+the same request. A switch stays pending until the controller confirms it. A failure sends the
+player to the console for the cause and both checkboxes show the last confirmed choice again.
+
 The status line waits for both the game view and the material family. It shows `DX9`
 with the game shaders and `SM 3.0` once the runtime has observed a paired version 3.0
 world draw on this visit. When the choice cannot follow at once the line says why: the 20

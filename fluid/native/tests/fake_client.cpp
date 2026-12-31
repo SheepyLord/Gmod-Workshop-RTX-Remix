@@ -71,6 +71,9 @@ RecvTable smoke_table{smoke_props, 4, nullptr, "DT_TESmoke", false, false};
 RecvProp dust_props[]{prop("baseclass", kTable, 0, nullptr, &particle_table), prop("m_flSize", kFloat, offsetof(fake::Dust, size)),
                       prop("m_flSpeed", kFloat, offsetof(fake::Dust, speed)), prop("m_vecDirection", kVector, offsetof(fake::Dust, direction))};
 RecvTable dust_table{dust_props, 4, nullptr, "DT_TEDust", false, false};
+RecvProp decal_props[]{prop("m_vecOrigin", kVector, offsetof(fake::WorldDecal, origin)),
+                       prop("m_nIndex", kInt, offsetof(fake::WorldDecal, index), code(copy_int))};
+RecvTable decal_table{decal_props, 2, nullptr, "DT_TEWorldDecal", false, false};
 
 struct Fire {
   std::uint8_t before[0x10];
@@ -142,10 +145,12 @@ Object<fake::Explosion> explosion(&classes[0]);
 Object<fake::Concussion> concussion(&classes[1]);
 Object<fake::Smoke> smoke(&classes[2]);
 Object<fake::Dust> dust(&classes[3]);
+Object<fake::WorldDecal> decal(&classes[fake::kWorldDecal]);
 Networkable* create_explosion() { return &explosion; }
 Networkable* create_concussion() { return &concussion; }
 Networkable* create_smoke() { return &smoke; }
 Networkable* create_dust() { return &dust; }
+Networkable* create_decal() { return &decal; }
 Networkable* create_entity() { return nullptr; }
 
 ClientClass classes[]{
@@ -155,6 +160,8 @@ ClientClass classes[]{
     {nullptr, reinterpret_cast<void*>(&create_dust), "CTEDust", &dust_table, &classes[4], 0},
     {reinterpret_cast<void*>(&create_entity), nullptr, "CFireSmoke", &fire_table, &classes[5], 0},
     {reinterpret_cast<void*>(&create_entity), nullptr, "CParticleSystem", &system_table, nullptr, 0},
+    // The decal class precedes the explosion classes, as in the live client's list.
+    {nullptr, reinterpret_cast<void*>(&create_decal), "CTEWorldDecal", &decal_table, &classes[0], 0},
 };
 #ifdef NL_FAKE_TWO
 const char** second = &classes[0].name;  // (kept: see nl_two)
@@ -195,11 +202,16 @@ EXPORT int nl_fire(int which, const void* data, std::size_t size) {
     case fake::kExplosion: return fire_one<fake::Explosion>(classes[0], data, size);
     case fake::kConcussion: return fire_one<fake::Concussion>(classes[1], data, size);
     case fake::kSmoke: return fire_one<fake::Smoke>(classes[2], data, size);
+    case fake::kWorldDecal: return fire_one<fake::WorldDecal>(classes[fake::kWorldDecal], data, size);
     default: return fire_one<fake::Dust>(classes[3], data, size);
   }
 }
-EXPORT int nl_drawn(int which) { return which == 0 ? explosion.drawn : which == 1 ? concussion.drawn : which == 2 ? smoke.drawn : dust.drawn; }
+EXPORT int nl_drawn(int which) {
+  if (which == fake::kWorldDecal) return decal.drawn;
+  return which == 0 ? explosion.drawn : which == 1 ? concussion.drawn : which == 2 ? smoke.drawn : dust.drawn;
+}
 EXPORT const void* nl_last(int which) {
+  if (which == fake::kWorldDecal) return &decal.last;
   return which == 0 ? static_cast<const void*>(&explosion.last) : which == 1 ? &concussion.last : which == 2 ? static_cast<const void*>(&smoke.last) : &dust.last;
 }
 EXPORT void* nl_function(int which, void* other) {

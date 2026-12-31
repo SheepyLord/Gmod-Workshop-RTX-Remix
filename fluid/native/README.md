@@ -9,13 +9,13 @@ named here and writes no file. Liquid blood lives in the same module ([BLOOD.md]
 | `rtx_fluid_api.h` | The renderer's `rtxfluid_*` functions; a byte-identical copy of the runtime's `src/dxvk/rtx_render/rtx_fluid_api.h` |
 | `renderer.h`, `renderer.cpp` | Looks for those functions in the loaded `d3d9.dll`, and says what is missing |
 | `net_tables.h`, `net_tables.cpp` | What `client.dll` says of the classes that a server sends (`ClientClass`, `RecvTable`): finds a class by its name, checks all that hangs on it, lists its variables, reads them from an object |
-| `net_events.h`, `net_events.cpp` | The engine's explosions: an object of ours between the engine and the game's temporary entity |
-| `entity_vars.h`, `entity_vars.cpp` | An entity's variables by its index, and the name of what a particle system shows |
+| `net_events.h`, `net_events.cpp` | Independent listeners for the engine's explosions and world blood decals, with the same class validation |
+| `entity_vars.h`, `entity_vars.cpp` | An entity's variables, particle names and the engine's stock blood decal names |
 | `module.cpp` | The Lua functions |
-| `blood.h`, `blood.cpp` | The simulation of liquid blood: threads, drops, splashes, runs, drips. No engine, Lua or renderer |
+| `blood.h`, `blood.cpp` | The simulation of liquid blood, including threads, drops, splashes, runs, drips and the live colour mask. No engine, Lua or renderer |
 | `blood_mesh.h`, `blood_mesh.cpp` | Its surface: one closed skin for each drop and thread, domes and films on surfaces, and where each corner was in the picture before |
 | `blood_view.h`, `blood_view.cpp` | Hands that surface to the path tracer through its own interface ([`third_party/remix`](../../third_party/remix/README.md)) |
-| `blood_flow.h`, `blood_flow.cpp` | Runs one picture of it after the other on a thread of its own, beside the game |
+| `blood_flow.h`, `blood_flow.cpp` | Runs the simulation and selective colour retirement on a thread of its own, beside the game |
 | `blood_lua.h`, `blood_lua.cpp` | The functions `Blood...` in the module's Lua table |
 | `blood.cmake` | The library `nl_fluid_blood` that the module links, and its tests |
 | `tests/test_blood.cpp`, `tests/blood_room.h` | Tests with a small map of boxes that answers as the add-on's Lua does, and of the Lua functions |
@@ -40,6 +40,7 @@ named here and writes no file. Liquid blood lives in the same module ([BLOOD.md]
 | `TimeScale` | `(speed)` -> `true`; how fast the matter's time goes, 1 as the game's, 0 while it stands still. The renderer forgets it after a second |
 | `Stats` | `()` -> `running`, `volumes`, `cells`, `sources`, `lights`, `hidden`, `lowered`, `memory` (bytes), `ms`, `matter`, `refused`, `dropped` (explosions for which there was no room) |
 | `OnEvent` | `(function)` -> `true`; from now on it is called when something blew up. `()`: the game's classes are left alone again |
+| `OnBloodDecal` | Private single listener for the fluid blood adapter. `(function)` receives a stock world blood subrect by position, family (0 red, 1 yellow) and pattern number. A true result confirms an owned replacement. No argument removes this listener. Other add-ons can claim impacts through `NativeLoaderBloodImpact`. |
 | `Events` | `()` -> nothing, or what blew up since the last time: `{kind, position, normal, scale, magnitude, radius, flags, material}`, `kind` `explosion`, `concussion`, `smoke` or `dust`; at most 32 wait |
 | `EntityVars` | `(index)` -> a table by the variables' names, `.class`, `.effect` |
 
@@ -65,6 +66,23 @@ Otherwise the game is left as it is and `State()` says why. The pointer goes bac
 stays loaded and only hands on.
 
 `CTEExplosion` has to be recognised; `CTEConcussiveExplosion`, `CTESmoke` and `CTEDust` are taken along if they are. An explosion that a client makes by itself, without the network, does not come this way.
+
+## World blood
+
+The module fixture also installs another world decal handler after the
+fluid listener. The later handler keeps its mark. Explosions stay queued
+through detachment and reattachment of the blood listener.
+
+`CTEWorldDecal` is requested separately. The same checks cover its class and fields.
+Discovery checks every requested class before installing any relay. To check the original
+list on a later subscription, temporarily restore only the exact callbacks of this module,
+putting them back with a compare and exchange even if discovery fails. A callback owned
+by somebody else remains theirs. No changes to the engine's list validation.
+
+Only exact numbered red and yellow blood subrects in the engine's `decalprecache` table
+reach the listener. A failed callback, any other result, a different material or another
+owner keeps the original draw. This never handles prop decals or impact sounds.
+See [ADR 0769](../../docs/decisions/0769-match-the-world-blood-decal.md).
 
 ## Variables
 

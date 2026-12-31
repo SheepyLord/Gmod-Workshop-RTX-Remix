@@ -9,6 +9,11 @@ survive. Refreshes keep the engine materials until path tracing resumes. Turning
 unloading the map still stops the simulation. The recovery record is `data/rtx_water/originals.json`.
 Use `rtx_water_status` in the game to inspect it. No process exit code.
 
+Lake uses its own scattering of 0.17 per metre and the transmission colour in `cl_data.lua`.
+Custom appearance uses 0.08 per metre with the selected colour, clarity and IOR while native water
+is active. The fallback material uses the chosen water type and its scattering. This leaves archived
+custom controls available for the next native start.
+
 ## While Source draws
 
 - **Views.** The game calls the draw hook for the cameras of its water before it does for the view itself.

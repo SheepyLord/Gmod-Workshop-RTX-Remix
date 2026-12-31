@@ -10,6 +10,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 CONTROL = REPO / 'companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua'
 HARNESS = Path(__file__).with_name('renderer_switch_harness.lua')
+INTENT = Path(__file__).with_name('character_renderer_harness.lua')
 MENU = REPO / 'companion/nativeloader/lua/nativeloader/menu/renderer.lua'
 MENU_HARNESS = Path(__file__).with_name('renderer_menu_harness.lua')
 MENU_PAGE = Path(__file__).with_name('renderer_menu_page.js')
@@ -93,6 +94,13 @@ class RendererSwitchTests(unittest.TestCase):
         '''
         result = subprocess.run([LUAJIT, '-', str(GUI)], input=code, text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_overlay_and_spawn_menu_share_one_controller(self):
+        self.run_cases(INTENT, CONTROL, (
+            'idle', 'mixed', 'rapid', 'race', 'poster', 'server', 'map', 'launch', 'startup', 'missing', 'fixed', 'vr',
+            'frame', 'covered', 'rtxfail', 'sourcefail', 'nosubmit', 'noreturn', 'refused', 'refusedback',
+            'unavailable', 'unavailableback', 'replay', 'replayback', 'confirmrace', 'replayrace',
+            'replayraceback', 'replayraceguest', 'replayraceguestback'))
 
     def test_switch(self):
         self.run_cases(HARNESS, CONTROL, (

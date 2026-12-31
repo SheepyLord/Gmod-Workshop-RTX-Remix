@@ -328,6 +328,9 @@ local function renderer_switch(panel)
     local last, after = nil, 0
     -- What the last frame was drawn with, or why it is not yet what the player chose.
     local function status()
+        if renderer.failure and renderer.failure() then
+            return L("The renderer switch failed. Check the console for details and try again.")
+        end
         local active, requested, width, height, upscale, generation = renderer.status()
         -- A host with an older package has a controller without this one. It never asks for Source's shaders either,
         -- whatever this computer's own guard could do.
@@ -341,7 +344,7 @@ local function renderer_switch(panel)
         local shaders = nlengineguard and nlengineguard.SourceShadersV1
         local family, observed
         if shaders and renderer.waiting then family, observed = shaders() end
-        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool()
+        if why == "switch" or active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool()
             or (family ~= nil and family ~= active) then
             return L("Switching renderer...")
         end

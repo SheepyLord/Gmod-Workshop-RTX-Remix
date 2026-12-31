@@ -5,6 +5,47 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Water at the bank and close to the eye (0266 and 0269), 31 December 2026
+
+[Patch 0269](patches/0269-Keep-fine-detail-on-broad-water-faces.patch)
+uses the primary ray to recover a more precise horizontal hit on broad, flat
+water. Quantized triangle coordinates could turn a moving highlight into
+visible steps when the camera crossed the surface. It keeps the original
+height, packing and mesh. The change applies to the primary ray query path.
+See [0770](../docs/decisions/0770-close-views-of-broad-water-faces.md) for
+the material checks and the limits on displacement.
+
+[Patch 0266](patches/0266-Blend-open-water-into-the-actual-bank.patch)
+reuses the world cover grid to distinguish a shallow bank from a steep wall.
+Waves, foam, light and wet sand use the same depth transition. A decal
+hidden by the first water surface cannot brighten its intersection with
+the bank. The shaders use the existing grid allocation and bindings.
+See [0761](../docs/decisions/0761-wet-marks-belong-to-the-receiving-surface.md).
+
+## Source scene confirmation (0268), 31 December 2026
+
+[Patch 0268](patches/0268-Confirm-Source-only-on-a-programmable-world-draw-wit.patch)
+requires a programmable draw writing world depth into a valid target in the current
+scene. A perspective overlay alone cannot confirm the switch. Both native resolution
+and reconstructed frames must have a valid projection. Water and temporal history keep
+their existing draw classification. DirectX 9 materials still qualify without a
+shader model 3.0 observation.
+
+## One GMod renderer choice (0267), 31 December 2026
+
+[Patch 0267](patches/0267-Give-the-GMod-client-the-choice-made-in-the-Remix-me.patch)
+routes the **Raytracing Enabled** checkbox to the game's client controller. The private
+`NativeLoaderRasterV1` extension carries an absolute choice and an acknowledgement for
+one request. A programmable Source scene or a completed trace confirms that the
+corresponding world view reached the renderer. The existing frame commands still select the
+renderer between batches. A click alone cannot change it.
+
+With `d3d9.gmodSourceShaders` in GMod the raw ray tracing setting stays out of saves.
+Earlier values keep their place in the files and have no effect on this profile.
+Icon generation can interrupt tracing without changing the player's selection.
+Other applications keep the original checkbox. See [ADR 0762](../docs/decisions/0762-one-renderer-choice.md)
+and the [runtime tests](../tools/tests/test_character_renderer.py.md).
+
 ## Shaders and textures packed (0264, 0265), 30 December 2026
 
 [Patch 0264](patches/0264-Keep-the-shaders-packed-in-d3d9.dll.patch)

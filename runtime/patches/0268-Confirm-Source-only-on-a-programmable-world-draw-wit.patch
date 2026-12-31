@@ -1,0 +1,327 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Native Loader contributors <noreply@example.invalid>
+Date: Thu, 31 Dec 2026 02:47:39 -0700
+Subject: [PATCH] Confirm Source only on a programmable world draw with a valid
+ camera
+
+Carry evidence of a world-depth draw with this scene after the depth target checks. Require a valid projection for direct and reconstructed Source frames alike. Water, history and the observation of SM3 keep their own conditions.
+---
+ docs/fork-touchpoints.md                |  5 +++++
+ src/d3d9/d3d9_rtx.cpp                   |  3 +++
+ src/dxvk/rtx_render/rtx_gmod_intent.h   | 14 +++++++++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 23 +++++++++++-----------
+ src/dxvk/rtx_render/rtx_gmod_raster.h   |  2 ++
+ tests/rtx/unit/test_gmod_intent.cpp     | 26 +++++++++++++++++++++++--
+ 6 files changed, 59 insertions(+), 14 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 73d135fd7..75bd26aa0 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5394,10 +5394,15 @@ and rays look only at the part of a box that was measured to hold matter.
+ The GMod profile with `d3d9.gmodSourceShaders` keeps its choice in the game process.
+ `rtx_option_manager.cpp` marks the raw ray tracing option unsaved after the device layers
+ are known. `rtx_option.cpp` preserves old file values without applying them. An API
+ interruption such as spawn-icon generation still belongs to the derived layer.
+ `dxvk_imgui.cpp` sends an absolute choice through `rtx_gmod_intent.h` when the checkbox
+ changes. The client owns the switch, using a private extension of `NativeLoaderRasterV1`
+ in `rtx_gmod_raster.cpp`. Only the client can confirm the latest ticket after the
+ matching Source scene or a completed trace in `rtx_context.cpp`. The original switch
+ operations keep their existing responses. `test_gmod_intent.cpp` tests both directions,
+ a stale reply, a map change and concurrent input without starting a graphics device.
++
++Only a programmable draw that writes the full world depth range with a matching depth
++target can confirm Source. The projection must pass the same checks at native resolution
++as during reconstruction. Water and temporal history still use the broader programmable
++draw flag. Shader model 3.0 remains a separate observation.
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 5ca8c7d56..af4c23f0f 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -235,20 +235,23 @@ namespace dxvk {
+     // that actually wrote depth, excluding the view model and depth-disabled overlays.
+     if (worldDepth) {
+       batch.still.draw(shader);
+       if (shader) {
+         frame.programmable = true;
+         const auto& depth = state.depthStencil->GetCommonTexture()->GetImage();
+         if (depth == nullptr || depth->info().extent != color->info().extent ||
+             depth->info().sampleCount != color->info().sampleCount ||
+             !(imageFormatInfo(depth->info().format)->aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
+         if (frame.depth != depth) frame.depth = depth;
++        // NV-DXVK start: acknowledge this scene only after a validated programmable world draw.
++        frame.programmableWorld = true;
++        // NV-DXVK end
+         // One positive observation per visit, independently of caps or selected options.
+         if (!batch.reportedSM3 && state.pixelShader != nullptr &&
+             state.vertexShader->GetCommonShader()->GetInfo().majorVersion() == 3 &&
+             state.pixelShader->GetCommonShader()->GetInfo().majorVersion() == 3) {
+           Logger::info("[Source raster] world draw with VS 3.0 and PS 3.0");
+           batch.reportedSM3 = true;
+         }
+       }
+       frame.view = view;
+       frame.projection = projection;
+diff --git a/src/dxvk/rtx_render/rtx_gmod_intent.h b/src/dxvk/rtx_render/rtx_gmod_intent.h
+index cfad4e2b3..ee9884004 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_intent.h
++++ b/src/dxvk/rtx_render/rtx_gmod_intent.h
+@@ -1,27 +1,41 @@
+ // Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
+ #pragma once
+ 
++#include <cmath>
+ #include <cstdint>
+ #include <mutex>
+ 
+ namespace dxvk::gmod {
+   // Private NativeLoaderRasterV1 extension. The legacy reply uses only its low 48 bits.
+   class RendererIntent {
+   public:
+     enum class Action : uint32_t {
+       Read = 0xc0, OpenRtx, OpenSource, ChooseRtx, ChooseSource, ConfirmRtx, ConfirmSource, NoFrame, NoShaders, NoReplay
+     };
+     enum class State : uint32_t { Offline, Pending, Ready, NoFrame, NoShaders, NoReplay };
+     static constexpr uint64_t kSignature = 0x5256000000000000ull;
+     static constexpr uint32_t kTicket = 0x00ffffffu;
+ 
++    struct SourceView {
++      bool validProjection;
++      bool submitted;
++
++      template<typename Projection>
++      SourceView(const Projection& params, bool programmableWorld)
++      : validProjection(std::isfinite(params.aspectRatio) && params.aspectRatio > 0.f &&
++                        std::isfinite(params.fov) && params.fov > 0.f && !params.isReverseZ &&
++                        std::isfinite(params.nearPlane) && params.nearPlane > 0.f &&
++                        std::isfinite(params.farPlane) && params.farPlane > params.nearPlane),
++        submitted(programmableWorld && validProjection) {}
++    };
++
+     struct View {
+       uint32_t ticket = 0;
+       State state = State::Offline;
+       bool source = false;
+       bool effective = false;
+ 
+       uint64_t pack(bool submitted) const {
+         return kSignature | ticket | (uint64_t(state) << 24) | (uint64_t(source) << 32) |
+           (uint64_t(effective) << 33) | (uint64_t(submitted) << 34);
+       }
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index bb5576257..3ffbc6f80 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -574,23 +574,20 @@ namespace dxvk {
+   void GmodRaster::render(RtxContext& ctx, const GmodRasterFrame& frame) {
+     auto& state = *m_state;
+     auto* device = ctx.getDevice().ptr();
+     auto* common = device->getCommon();
+     const auto output = frame.color->info().extent;
+     const uint32_t display[] = { output.width, output.height };
+     const uint32_t input[] = { frame.input.width, frame.input.height };
+     const uint32_t id = device->getCurrentFrameId();
+     uint64_t status = kActive | (uint64_t(input[0]) << 16) | (uint64_t(input[1]) << 32);
+     if (frame.observedSm3) status |= kObservedSm3;
+-    if (frame.programmable) {
+-      status |= kWorld;
+-    }
+     auto& dlss = common->metaDLSS();
+     auto& fsr = common->metaFSR();
+     const gmod::Profile profile{ s_profile.load() };
+     const auto method = profile.effective(RtxOptions::isDLSSOrRayReconstructionEnabled(), RtxOptions::isFSREnabled());
+     if (profile.generator() != gmod::activeGenerator()) s_generator.store(profile.generator());
+     // The path tracer applies the Reflex mode in its own frames, and a game that starts in Source has had none of those.
+     common->metaReflex().updateMode();
+     const bool msaa = frame.color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT;
+     const bool selectedDlfg = ctx.isDLFGEnabled();
+     const bool selectedFsrFg = ctx.isFSRFGEnabled();
+@@ -624,41 +621,43 @@ namespace dxvk {
+ 
+     const bool upscale = frame.temporal && input[0] == plan.inputWidth && input[1] == plan.inputHeight;
+     // Use the game's own reflection and refraction in DX9. Only active
+     // solver tiles need the second pass. Still water costs no dispatch.
+     const bool water = state.waterInView(ctx, frame);
+     // The upscaler that Source used before, unless RTX has it selected.
+     const bool unused = (dlss.hasFeature() && !wantDlss && !RtxOptions::isDLSSEnabled()) ||
+                         (fsr.hasContext() && !wantFsr && !RtxOptions::isFSREnabled());
+     state.unusedFrames = unused ? state.unusedFrames + 1 : 0;
+     if (state.unusedFrames == State::kReleaseFrames) releaseUpscalers(ctx, wantDlss, wantFsr);
++    // The direct, native-resolution path must meet the same camera test as a reconstructed frame.
++    DecomposeProjectionParams params = {};
++    if (frame.programmableWorld || frame.temporal || dlfg || fsrFg || water) {
++      decomposeProjection(frame.projection, params);
++    }
++    const gmod::RendererIntent::SourceView view(params, frame.programmableWorld);
++    const uint64_t world = view.submitted ? kWorld : 0;
+     if (!frame.temporal && !dlfg && !fsrFg && !water) {
+       state.noteIdle();
+       state.history = false;
+-      s_status.store(status);
++      s_status.store(status | world);
+       return;
+     }
+ 
+     state.idleFrames = 0;
+     ctx.commitGraphicsState<true, false>();
+     // FidelityFX reads the depth reversed, NVIDIA as the game writes it.
+     const bool reversedZ = (upscale && wantFsr) || fsrFg;
+     const bool forwardZ = (upscale && wantDlss) || dlfg;
+     const bool resized = state.allocate(ctx, frame, upscale, dlfg, reversedZ);
+     copyScene(ctx, frame, state.raw.image);
+ 
+-    DecomposeProjectionParams params = {};
+-    decomposeProjection(frame.projection, params);
+-    if (!std::isfinite(params.aspectRatio) || params.aspectRatio <= 0.f ||
+-        !std::isfinite(params.fov) || params.fov <= 0.f || params.isReverseZ ||
+-        !std::isfinite(params.nearPlane) || params.nearPlane <= 0.f || !std::isfinite(params.farPlane) ||
+-        params.farPlane <= params.nearPlane) {
++    if (!view.validProjection) {
+       if (frame.temporal) RtxContext::blitImageHelper(&ctx, state.raw.image, frame.color, VK_FILTER_LINEAR);
+       state.history = false;
+       s_status.store(status);
+       return;
+     }
+     auto& camera = state.camera;
+     camera.setResolution(input, display);
+     const bool cut = camera.update(id, frame.view, frame.projection, params.fov, params.aspectRatio,
+       params.nearPlane, params.farPlane, params.isLHS, 0, &frame.jitter);
+     const uint64_t requestedPath = (upscale ? (wantDlss ? kDlss : kFsr) : 0) |
+@@ -685,21 +684,21 @@ namespace dxvk {
+       region.srcOffsets[1] = { int32_t(frame.input.width), int32_t(frame.input.height), 1 };
+       region.dstOffsets[1] = { int32_t(output.width), int32_t(output.height), 1 };
+       ctx.blitImage(frame.depth, {}, state.depthCopy.image, {}, region, VK_FILTER_NEAREST);
+     }
+     if (water) state.reflectWater(ctx, frame);
+     const auto& scene = water ? state.water : state.raw;
+     if (!frame.temporal && water) RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_NEAREST);
+     if (!upscale && !dlfg && !fsrFg) {
+       if (frame.temporal) RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_LINEAR);
+       state.history = false;
+-      s_status.store(status);
++      s_status.store(status | world);
+       return;
+     }
+     state.previousProgrammable = frame.programmable;
+     auto& slot = state.prepare(ctx, frame, scene, forwardZ, reset);
+     bool reconstructed = false;
+     if (upscale && wantDlss) {
+       const GmodRasterImages images = { state.linear, slot.motion, slot.depth, state.exposure,
+                                        state.reactive, state.resolved, camera, reset };
+       reconstructed = dlss.dispatchRaster(&ctx, ctx.m_execBarriers, images);
+       if (reconstructed) status |= kDlss;
+@@ -753,21 +752,21 @@ namespace dxvk {
+     if (status != state.lastStatus) {
+       Logger::info(str::format("[Source raster] frame ", id, " input ", input[0], "x", input[1], " -> ",
+         output.width, "x", output.height, " upscaler=", (status & kDlss) ? "DLSS" : (status & kFsr) ? "FSR" : "none",
+         " interpolation=", dlfg ? "DLSS-G" : fsrFg ? "FSR" : "none"));
+     }
+     state.lastStatus = status;
+     const uint64_t confirmed = s_confirmed.load();
+     if (id - uint32_t(confirmed >> 8) >= kHistory || !(status & confirmed & (kDlfg | kFsrFg))) {
+       status &= ~(kDlfg | kFsrFg);
+     }
+-    s_status.store(status);
++    s_status.store(status | world);
+   }
+ 
+   void GmodRaster::repaint(RtxContext& ctx, const Rc<DxvkImage>& color) {
+     auto* common = ctx.getCommonObjects();
+     if (ctx.isDLFGEnabled()) {
+       auto& handoff = common->metaDLFG().hudless();
+       uint64_t generation = 0;
+       const auto hudless = handoff.source(generation);
+       if (hudless != nullptr && handoff.has(ctx.getDevice()->getCurrentFrameId())) {
+         RtxContext::blitImageHelper(&ctx, color, hudless, VK_FILTER_NEAREST);
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index 0e36c58a2..3c82fab44 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -22,20 +22,22 @@ namespace dxvk {
+ 
+   struct GmodRasterFrame {
+     Rc<DxvkImage> color;
+     Rc<DxvkImage> depth;
+     VkExtent3D input = {};
+     Matrix4 view;
+     Matrix4 projection;
+     Vector2 jitter{ 0.f, 0.f };
+     bool temporal = false;
+     bool programmable = false;
++    // A programmable perspective overlay can start the scene without writing world depth.
++    bool programmableWorld = false;
+     // Set only after a primary depth-writing draw used both SM3 programs on this visit.
+     bool observedSm3 = false;
+   };
+ 
+   class GmodRaster {
+   public:
+     GmodRaster();
+     ~GmodRaster();
+ 
+     static bool requested();
+diff --git a/tests/rtx/unit/test_gmod_intent.cpp b/tests/rtx/unit/test_gmod_intent.cpp
+index a1e0c1024..1484b1acd 100644
+--- a/tests/rtx/unit/test_gmod_intent.cpp
++++ b/tests/rtx/unit/test_gmod_intent.cpp
+@@ -1,12 +1,13 @@
+ // Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
+ #include <cstdio>
++#include <limits>
+ #include <thread>
+ 
+ #include "../../../src/dxvk/rtx_render/rtx_gmod_intent.h"
+ 
+ using Intent = dxvk::gmod::RendererIntent;
+ using Action = Intent::Action;
+ using State = Intent::State;
+ #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
+ 
+ int main() {
+@@ -15,23 +16,44 @@ int main() {
+     return intent.exchange((uint32_t(action) << 24) | ticket, active, submitted);
+   };
+   CHECK(send(Action::Read, 0) == 0x5256000400000000ull);
+   intent.click(0, true);
+   CHECK(intent.read().state == State::Offline);
+   CHECK(send(Action::OpenRtx, 0) == 0x5256000402000001ull);
+   CHECK(send(Action::OpenSource, 0) == 0x5256000402000001ull);
+   intent.click(1, true);
+   CHECK(send(Action::Read, 0) == 0x5256000501000002ull);
+   CHECK(send(Action::ChooseSource, 0) == 0x5256000501000002ull);
+-  CHECK(send(Action::ConfirmSource, 2, true, false) == 0x5256000101000002ull);
++  struct Projection {
++    float aspectRatio = 1.6f;
++    float fov = 1.2f;
++    float nearPlane = 1.f;
++    float farPlane = 12000.f;
++    bool isReverseZ = false;
++  };
++  const Intent::SourceView overlayOnly(Projection{}, false);
++  CHECK(overlayOnly.validProjection && !overlayOnly.submitted);
++  CHECK(send(Action::ConfirmSource, 2, true, overlayOnly.submitted) == 0x5256000101000002ull);
++  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
++  constexpr float inf = std::numeric_limits<float>::infinity();
++  for (const auto& bad : { Projection{ nan }, Projection{ 0.f }, Projection{ 1.f, inf },
++                           Projection{ 1.f, 0.f }, Projection{ 1.f, 1.f, nan }, Projection{ 1.f, 1.f, -1.f },
++                           Projection{ 1.f, 1.f, 1.f, inf }, Projection{ 1.f, 1.f, 2.f, 2.f },
++                           Projection{ 1.f, 1.f, 1.f, 2.f, true } }) {
++    const Intent::SourceView invalid(bad, true);
++    CHECK(!invalid.validProjection && !invalid.submitted);
++    CHECK(send(Action::ConfirmSource, 2, true, invalid.submitted) == 0x5256000101000002ull);
++  }
+   CHECK(send(Action::ConfirmSource, 2, false) == 0x5256000501000002ull);
+-  CHECK(send(Action::ConfirmSource, 2, true) == 0x5256000702000002ull);
++  const Intent::SourceView world(Projection{}, true);
++  CHECK(world.validProjection && world.submitted);
++  CHECK(send(Action::ConfirmSource, 2, true, world.submitted) == 0x5256000702000002ull);
+   intent.click(1, false);
+   CHECK(intent.read().source);
+ 
+   send(Action::ChooseRtx, 0);
+   send(Action::ConfirmRtx, 2);
+   send(Action::NoFrame, 2);
+   CHECK(!intent.read().source && intent.read().state == State::Pending && intent.read().effective);
+   send(Action::NoShaders, 3);
+   CHECK(intent.read().source && intent.read().state == State::NoShaders && intent.read().effective);
+   send(Action::ChooseRtx, 0);

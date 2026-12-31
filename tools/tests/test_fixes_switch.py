@@ -28,6 +28,39 @@ class FixesSwitchTests(unittest.TestCase):
     def test_mirrors_follow_each_players_own_renderer(self):
         self.run_lua('mirrors', 'remixlua/sv/sv_remove_entities.lua')
 
+    def test_spawn_icons_interrupt_tracing_without_choosing_a_renderer(self):
+        code = r'''
+        local actions, callbacks, deferred, interrupted, choices = {}, {}, {}, {}, 0
+        local function ignore() end
+        jit, halo = { arch = "x64" }, {}
+        CreateClientConVar, FindMetaTable, DebugPrint = ignore, ignore, ignore
+        cvars = { AddChangeCallback = ignore }
+        concommand = { Add = function(key, fn) actions[key] = fn end }
+        hook = { Add = function(event, _, fn) callbacks[event] = fn end, Remove = ignore }
+        timer = {
+            Create = function(key, _, _, fn) deferred[key] = fn end,
+            Remove = function(key) deferred[key] = nil end,
+            Exists = function(key) return deferred[key] ~= nil end,
+        }
+        NativeLoaderRenderer = { toggle = function() choices = choices + 1 end }
+        RemixConfig = { SetRaytracing = function(on) interrupted[#interrupted + 1] = on end }
+        dofile(arg[1])
+        callbacks.SpawniconGenerated()
+        callbacks.SpawniconGenerated()
+        assert(#interrupted == 1 and not interrupted[1] and choices == 0)
+        actions.rtx_toggle_raytracing()
+        assert(choices == 1 and #interrupted == 1)
+        NativeLoaderRasterActive = true
+        for _, fn in pairs(deferred) do fn() end
+        callbacks.SpawniconGenerated()
+        assert(choices == 1 and #interrupted == 2 and interrupted[2])
+        actions.rtx_toggle_raytracing()
+        assert(choices == 2 and #interrupted == 2)
+        '''
+        result = subprocess.run([LUAJIT, '-', str(LUA / 'remixlua/cl/cl_rtx_misc.lua')], input=code,
+                                text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_a_painted_sky_is_replaced_while_tracing_and_given_back_to_source(self):
         self.run_lua('sky', 'remixlua/sv/sv_skybox_fix.lua')
 

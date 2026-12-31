@@ -51,10 +51,9 @@ T* interface_of(HMODULE module, const Image& image, const char* name, std::size_
   auto* const object = factory ? factory(name, nullptr) : nullptr;
   return is_object(image, object, functions) ? static_cast<T*>(object) : nullptr;
 }
-// The name behind the number that a particle system sends.
-const char* effect_name(int index) noexcept {
+const char* table_name(const char* name, int index) noexcept {
   if (!names || !engine || index < 0) return nullptr;
-  auto* const table = names->find("ParticleEffectNames");
+  auto* const table = names->find(name);
   if (!table || !is_object(*engine, table, kNameTableSlots) || index >= table->count()) return nullptr;
   return table->text(index);
 }
@@ -78,6 +77,17 @@ void close() noexcept {
 }
 bool is_open() noexcept { return entities != nullptr; }
 
+int blood_decal(int index) noexcept {
+  const char* const raw = index < 512 ? table_name("decalprecache", index) : nullptr;
+  if (!raw) return 0;
+  std::string_view text(raw);
+  const bool alien = text.starts_with("decals/yblood");
+  if (!alien && !text.starts_with("decals/blood")) return 0;
+  text.remove_prefix(alien ? 13 : 12);
+  if (text.size() != 9 || text.substr(1) != "_subrect" || text.front() < '1' || text.front() > (alien ? '6' : '8')) return 0;
+  return (alien ? -1 : 1) * (text.front() - '0');
+}
+
 bool look(int index, Found& out, const char*& why) noexcept {
   if (!entities) return why = "the game's list of entities is not open", false;
   if (index < 0 || index > 0x1fff) return why = "no entity has this number", false;
@@ -98,7 +108,8 @@ bool look(int index, Found& out, const char*& why) noexcept {
   out.effect = nullptr;
   if (out.class_name == "CParticleSystem") {
     double number = -1;
-    if (const auto* v = nl::fluid::find(out.variables, "m_iEffectIndex"); v && read(out.object, *v, number)) out.effect = effect_name(static_cast<int>(number));
+    if (const auto* v = nl::fluid::find(out.variables, "m_iEffectIndex"); v && read(out.object, *v, number))
+      out.effect = table_name("ParticleEffectNames", static_cast<int>(number));
   }
   return true;
 }

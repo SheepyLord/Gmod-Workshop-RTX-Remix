@@ -6,6 +6,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Character effects, water and rendering (2026-12-31)
+
+- **Alt+X and the spawn menu switch the whole scene together.** Raytracing
+  Enabled now waits for the game's materials and a rendered view. Both
+  controls show the result. The switch lasts for the current session.
+- **One impact keeps its colour.** Spray, mist, liquid and matching stains
+  share a palette choice. Separate pellets, other add-ons and the game's
+  surface sounds still work. Turning off a blood family stops its live flow.
+- **Wet shoes and drops share the ground.** Two characters can feed the
+  same puddle. Marks move with a platform, stop at edges and dry after
+  the character leaves.
+- **The lake has a gentler tint.** Shallow water blends into the bank.
+  Waves ease near shore, protected pools keep still floors and highlights
+  move more smoothly on large seas. Custom water choices stay available.
+
 ### Character physics and Life (2026-12-31)
 
 - **Right-click an imported character and open Character > State.** Sleep lasts until Wake.

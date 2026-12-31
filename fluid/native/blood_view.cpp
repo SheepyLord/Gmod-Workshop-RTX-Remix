@@ -58,7 +58,7 @@ struct View::Impl {
   Stats stats;
 
   // Wet, and as dark as blood is where it is thick: what comes back out of it has gone a longer way through it, so each colour is raised to a power. Light
-  // from behind comes through the thin parts of it, redder still.
+  // from behind comes through the thin parts of it. Every palette can have a different dominant channel.
   remixapi_MaterialHandle material(unsigned number) {
     auto& known = materials[number];
     if (known) return known;
@@ -73,7 +73,9 @@ struct View::Impl {
     light.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_SUBSURFACE_EXT;
     light.subsurfaceTransmittanceColor = {shines(c.x), shines(c.y), shines(c.z)};
     light.subsurfaceMeasurementDistance = .12f;
-    light.subsurfaceSingleScatteringAlbedo = {std::min(1.f, through * .95f), std::min(1.f, through * .6f), std::min(1.f, through * .6f)};
+    const float peak = std::max({c.x, c.y, c.z, .004f});
+    const auto scatter = [&](float channel) { return std::min(1.f, through * (.6f + .35f * channel / peak)); };
+    light.subsurfaceSingleScatteringAlbedo = {scatter(c.x), scatter(c.y), scatter(c.z)};
     light.subsurfaceVolumetricAnisotropy = .4f;
     light.subsurfaceRadius = {.5f, .5f, .5f};
     remixapi_MaterialInfoOpaqueEXT skin{};
@@ -187,14 +189,15 @@ bool View::open(const char*& why) {
   return v.open = true;
 }
 
-void View::colour(unsigned number, Vec thin) {
+bool View::colour(unsigned number, Vec thin) {
   auto& v = *impl_;
   number &= kMostColours - 1;
-  if (!thin.valid(1)) return;
+  if (!thin.valid(1)) return false;
   const Vec d = thin - v.thin[number];
-  if (v.materials[number] && d.dot(d) < 1e-9f) return;
+  if (d.dot(d) < 1e-9f) return false;
   v.thin[number] = thin;
   v.materials[number] = nullptr;  // with the next mesh
+  return true;
 }
 
 void View::style(float rough, float deep, float through) {

@@ -21,6 +21,7 @@ tiles not drawn, the openings' tag bound, all light shafts hidden and no other p
 | Scenario | Checks |
 |---|---|
 | `traced` | Never switched: the remaster's look and settings, two draw hooks and no listener to an event of every frame besides, no material written while nothing is wrong, the maintenance repairs a lost flag, caustics follow the waves, a repeated event changes nothing |
+| `per_body` | The shipped RTX Water face lookup and kind rules with adjacent and stacked pools. Checks discovery, map and player choices, a change in Source, repeated notifications, global waves and per-floor draw counts |
 | `visit` | Off and on, twice, with waves: the fixed look from the event that announces Source, the map's look from the first picture of Source's shaders and for two minutes, no draw hook and no material written there, the lights kept; the remaster's look and settings in the event of the return; no mesh made or freed by a switch |
 | `source_start` | Started in Source: the map's look, no mesh made, the settings and the lights given to Remix; all of it with the first return, the meshes made for the fixed shaders |
 | `fixed_only` | A guard that cannot change the shaders: the fixed look for the whole visit, on a map that starts in Source too, whichever of the remaster's start and the announcement comes first; no mesh made for a switch |

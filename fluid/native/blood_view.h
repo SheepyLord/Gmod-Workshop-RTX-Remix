@@ -19,7 +19,7 @@ class View {
   bool open(const char*& why);
   bool opened() const;
   // The colour of thin blood, linear light, under the number that drops name it by.
-  void colour(unsigned number, Vec thin);
+  bool colour(unsigned number, Vec thin);  // true if a displayed material needs refreshing
   // rough: of its wet skin; deep: how much darker than thin blood it is, 0 to 1; through: how much light comes through from behind, 0 none.
   void style(float rough, float deep, float through);
   void moving(const Mesh& mesh);

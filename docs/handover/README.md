@@ -7,6 +7,22 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Character visuals for review** on
+  `codex/character-visuals`, based on `codex/character-sandbox`.
+  The [measured changes](../RESEARCH.md#character-effects-and-water-31-december-2026)
+  include the stock world decal and the renderer round trip. The runtime
+  build checked 747 shader declarations. All 92 changed shaders passed
+  Vulkan validation. Review the combined package with a second client.
+
+- **2026-12-31 UTC · Codex · Water, blood and renderer integration** on
+  `codex/character-rendering` above `codex/character-sandbox`. The public copy
+  confirmed the [shared renderer choice](../decisions/0762-one-renderer-choice.md)
+  and [the map's separate blood marks](../decisions/0769-match-the-world-blood-decal.md).
+  [Pool floors](../decisions/0768-pool-floor-caustics-follow-the-water-above.md)
+  and [the coast](../decisions/0770-close-views-of-broad-water-faces.md)
+  exposed two other effects in close views. Verify those same views on the
+  indexed runtime. Keep all captures and test archives local.
+
 - **2026-12-31 UTC · Codex · Active gesture and posture** on `codex/character-sandbox`.
   [0771](../decisions/0771-brief-active-joint-motion.md) covers a wrist excursion
   found on the standing controller. The angle and passive moment remain visible.

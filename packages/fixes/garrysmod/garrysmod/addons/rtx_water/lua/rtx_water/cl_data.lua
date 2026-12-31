@@ -3,7 +3,7 @@ local function NN(text) return text end
 -- The RTX package's copy (and its materials.usda) differs from those presets as ADR 0397 sets: Clear spring absorbs
 -- as pure water does, and the wave layers scroll at the phase speed of the ripples that carry their slopes; and each
 -- tag carries the CRC-32 of its VTF, which RTX Water's self-check compares with the file the game loads (GitHub
--- issue 46).
+-- issue 46). The lake uses the same restrained tint as the three lake materials in the mod layer (ADR 0761).
 RTXWater_Data = {
 	hidden = {
 		texture = "rtx_water/hidden",
@@ -112,7 +112,7 @@ RTXWater_Data = {
 				},
 			},
 			material = {
-				color = { 0.52, 0.8, 0.72 },
+				color = { 0.73, 0.82, 0.80 },
 				distance = 100,
 				ior = 1.333,
 			},

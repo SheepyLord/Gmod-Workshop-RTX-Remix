@@ -90,7 +90,7 @@ LUA_FUNCTION_STATIC(BloodOpen) {
 LUA_FUNCTION_STATIC(BloodColour) {
   return guarded(LUA, [&] {
     const auto which = whole(LUA, 1, 0, kMostColours - 1);
-    flow().colour(which, {real(LUA, 2, 0, 1), real(LUA, 3, 0, 1), real(LUA, 4, 0, 1)});
+    need(flow().colour(which, {real(LUA, 2, 0, 1), real(LUA, 3, 0, 1), real(LUA, 4, 0, 1)}), "the colour queue is full");
     return fine(LUA);
   });
 }
@@ -147,7 +147,7 @@ LUA_FUNCTION_STATIC(BloodEnd) {
   });
 }
 // () -> what the picture before left: whether another one is wanted, how many landings and questions there are, and in how many seconds something will stir if no
-// other is wanted.
+// other is wanted. The fifth result is a bit per live colour slot. Earlier Lua uses only the first four.
 LUA_FUNCTION_STATIC(BloodStep) {
   return guarded(LUA, [&] {
     const auto& r = flow().report();
@@ -155,7 +155,8 @@ LUA_FUNCTION_STATIC(BloodStep) {
     LUA->PushNumber(static_cast<double>(r.landings.size()));
     LUA->PushNumber(static_cast<double>(r.asks.size()));
     LUA->PushNumber(r.rests);
-    return 4;
+    LUA->PushNumber(static_cast<double>(r.colours));
+    return 5;
   });
 }
 // (seconds, eyeX, eyeY, eyeZ, pixels, asks): the next picture, beside the game. pixels: how many a unit takes one unit away; asks: how many questions it may have.
@@ -235,6 +236,14 @@ LUA_FUNCTION_STATIC(BloodLetGo) {
     return fine(LUA);
   });
 }
+// Stop selected palette slots after the worker consumes earlier replies.
+LUA_FUNCTION_STATIC(BloodRetire) {
+  return guarded(LUA, [&] {
+    const auto mask = whole(LUA, 1, 0, 4294967295.0);
+    if (made) made->retire(mask);
+    return fine(LUA);
+  });
+}
 // Nothing of it is left, in the picture neither.
 LUA_FUNCTION_STATIC(BloodClear) {
   return guarded(LUA, [&] {
@@ -286,7 +295,8 @@ void open_blood(ILuaBase* LUA) {
     {"BloodOpen", BloodOpen},     {"BloodColour", BloodColour}, {"BloodStyle", BloodStyle},     {"BloodHit", BloodHit},         {"BloodStream", BloodStream},
     {"BloodDrop", BloodDrop},
     {"BloodEnd", BloodEnd},       {"BloodStep", BloodStep},     {"BloodGo", BloodGo},         {"BloodAsk", BloodAsk},         {"BloodAnswer", BloodAnswer},   {"BloodLanding", BloodLanding},
-    {"BloodLanded", BloodLanded}, {"BloodMissed", BloodMissed}, {"BloodLetGo", BloodLetGo},     {"BloodClear", BloodClear},     {"BloodStats", BloodStats}};
+    {"BloodLanded", BloodLanded}, {"BloodMissed", BloodMissed}, {"BloodLetGo", BloodLetGo},     {"BloodClear", BloodClear},     {"BloodStats", BloodStats},
+    {"BloodRetire", BloodRetire}};
   for (const auto& [name, function] : functions) {
     LUA->PushString(name);
     LUA->PushCFunction(function);

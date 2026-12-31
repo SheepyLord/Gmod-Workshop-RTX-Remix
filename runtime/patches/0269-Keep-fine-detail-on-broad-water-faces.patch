@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Native Loader contributors <noreply@example.invalid>
+Date: Thu, 31 Dec 2026 03:41:40 -0700
+Subject: [PATCH] Keep fine detail on broad water faces
+
+Use the G-buffer ray distance for nearby open water where a pair of packed hit weights can span many pixels. Carry the texture coordinates along and preserve the height, including from below. Leave unrelated surfaces, the mesh and ray packing alone.
+---
+ docs/Water.md                                 |  7 +++
+ docs/fork-touchpoints.md                      |  7 +++
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh | 27 +++++++++++
+ .../shaders/rtx/pass/water/water_optics.h     | 20 ++++++++
+ tests/rtx/unit/test_water_optics.cpp          | 46 +++++++++++++++++++
+ 5 files changed, 107 insertions(+)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index ab0a1f771..c4c0d18b0 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -110,6 +110,13 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+ - **Thrown water** is as white as the game says in its vertices: a torn, opaque lace (`water_foam_lace.slangh`).
+ - **Rings.** Every drop leaves a ring, worked out for each pixel, for a second. Rain rings everywhere under the open sky.
+ - **Wind** (`rtx.gmod.water.wind`, off) lays wind waves on the mesh. The light under water then follows the same waves.
++- **Close views of the sea.** On a merged face up to 8,192 units across, the two 16-bit hit weights
++  can place many pixels at the same point. The primary G-buffer uses the ray's distance to recover the
++  horizontal position and move the normal map with it. The height stays on the original plane.
++  The correction applies from either side on level open water with triangles larger than a tile.
++  It fades between ray cone radii of 0.125 and 0.5 units. An error over 0.25 units along the surface
++  or 1/64 unit vertically leaves the original hit intact. The near path checks the existing kind
++  buffer and uses the existing tangent basis. It adds no mesh, pass, texture fetch or setting.
+ - **Sloping banks.** The cover grid samples the height of the ground beneath open water. Where terrain rises
+   gently through the last 12 units of depth, long waves flatten, foam thins and more of the bed shows through.
+   The index of refraction, the underwater view, rings of drops and the mesh that bodies move keep their usual
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 75bd26aa0..c40b5bfeb 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5314,6 +5314,13 @@ deep water. The grid, sampler, pipeline variants and application interface stay
+ - The upstream `src/dxvk/shaders/rtx/algorithm/resolve.slangh` and `geometry_resolver.slangh` leave
+   decals found only beyond the first water hit for the ray that continues through the water.
+ 
++## Close views of open water
++
++The G-buffer's `WATER_SIM_SAMPLE` block in `src/dxvk/shaders/rtx/algorithm/resolve.slangh` refines the
++horizontal hit and corresponding texture lookup for broad flat water triangles. The hit payload and
++mesh stay as they were. `src/dxvk/shaders/rtx/pass/water/water_optics.h` and
++`tests/rtx/unit/test_water_optics.cpp` share the geometry and error bounds.
++
+ ## Light through glass (caustics)
+ 
+ Lenses, prisms and mirrors throw the light of the sun and of lamps onto what stands around them, with the colors of the spectrum. The
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index 36b13a1db..0d31d35d1 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -38,6 +38,11 @@
+ #include "rtx/algorithm/view_distance.slangh"
+ #include "rtx/algorithm/volume_lighting.slangh"
+ #include "rtx/pass/water/water_sun.slangh"
++// NV-DXVK start (GMod): preserve close detail on large water triangles.
++#if defined(RAY_TRACING_PRIMARY_RAY) && !defined(GBUFFER_PSR) && defined(WATER_SIM_SAMPLE)
++#include "rtx/pass/water/water_optics.h"
++#endif
++// NV-DXVK end
+ #ifdef RESOLVE_OPACITY_LIGHTING_APPROXIMATION
+ #include "rtx/algorithm/particle_light.slangh"
+ #endif
+@@ -734,6 +739,28 @@ float resolveVertex<T: IBasePayloadState>(
+ 
+     const TranslucentSurfaceMaterial translucentSurfaceMaterial = translucentSurfaceMaterialCreate(memoryPolymorphicSurfaceMaterial);
+ 
++    // NV-DXVK start (GMod): a packed hit can span many pixels on the underside of a whole sea.
++#if defined(RAY_TRACING_PRIMARY_RAY) && !defined(GBUFFER_PSR) && defined(WATER_SIM_SAMPLE)
++    if (cb.waterArgs.enableWater && surface.isAnimatedWater && !surface.isSludge &&
++        (translucentSurfaceMaterial.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_SOLID_GLASS) == 0 &&
++        surface.spriteSheetFPS == 0 && surface.spriteSheetRows == 1 && surface.spriteSheetCols == 1 &&
++        !textureCoordinateBoundsDefined(surfaceInteraction.textureCoordinateBounds) &&
++        rayInteraction.hitDistance > 0.0f && rayInteraction.coneRadius < kWaterFlatHitRadius &&
++        waterHasWideLevelFace(surfaceInteraction.triangleArea, float(WATER_TILE_SIZE), surfaceInteraction.triangleNormal.x,
++                              surfaceInteraction.triangleNormal.y, surfaceInteraction.triangleNormal.z))
++    {
++      const vec3 delta = ray.origin + ray.direction * rayInteraction.hitDistance - surfaceInteraction.position;
++      const float weight = waterFlatHitWeight(delta.x, delta.y, delta.z, rayInteraction.coneRadius);
++      if (weight > 0.0f && waterLoadKind(surfaceInteraction.position.xy) == 0)
++      {
++        const vec3 offset = vec3(delta.xy * weight, 0.0f);
++        surfaceInteraction.textureCoordinates += waterSimCalcTextureShift(surfaceInteraction, offset);
++        surfaceInteraction.position.xy += offset.xy;
++      }
++    }
++#endif
++    // NV-DXVK end
++
+     TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction =
+       translucentSurfaceMaterialInteractionCreate(translucentSurfaceMaterial, surface, surfaceInteraction, rayInteraction, rayInteraction.hitDistance);
+ 
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_optics.h b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+index 99f3f3e53..2e9537717 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_optics.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+@@ -9,6 +9,7 @@
+ #ifdef __cplusplus
+ #include <cmath>
+ namespace dxvk {
++using std::isfinite;
+ using std::sqrt;
+ #endif
+ 
+@@ -69,6 +70,25 @@ inline float waterBankWeight(float depth, float east, float north, float step) {
+     waterBankRamp(1.0f - depth / kWaterBankBelow);
+ }
+ 
++// Packed hit weights on an 8192-unit water face advance in steps of 8192 / 65535.
++static const float kWaterFlatHitStep = 0.125f;
++static const float kWaterFlatHitRadius = 4.0f * kWaterFlatHitStep;
++
++inline bool waterHasWideLevelFace(float area, float tileSize, float nx, float ny, float nz) {
++  return area > tileSize * tileSize && isfinite(area) && nx == 0.0f && ny == 0.0f && isfinite(nz) && nz * nz > 0.99f;
++}
++
++// Beyond two steps, or off the plane, the ray and the triangle disagree for another reason.
++inline float waterFlatHitWeight(float dx, float dy, float dz, float radius) {
++  const float reach = 2.0f * kWaterFlatHitStep;
++  const float planeError = kWaterFlatHitStep / 8.0f;
++  if (!(isfinite(dx) && isfinite(dy) && isfinite(dz) && isfinite(radius) && radius >= 0.0f &&
++        dx * dx + dy * dy <= reach * reach && dz * dz <= planeError * planeError)) {
++    return 0.0f;
++  }
++  return 1.0f - waterBankRamp((radius - kWaterFlatHitStep) / (kWaterFlatHitRadius - kWaterFlatHitStep));
++}
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/tests/rtx/unit/test_water_optics.cpp b/tests/rtx/unit/test_water_optics.cpp
+index beb51e29f..6a4707c16 100644
+--- a/tests/rtx/unit/test_water_optics.cpp
++++ b/tests/rtx/unit/test_water_optics.cpp
+@@ -4,6 +4,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <limits>
+ 
+ #include "../../../src/dxvk/shaders/rtx/pass/water/water_optics.h"
+ 
+@@ -107,5 +108,50 @@ int main() {
+   check(dxvk::waterBankWeight(0.f, 0.f, 0.f, 4.f) == 0.f, "flat floor");
+   check(dxvk::waterBankWeight(1.f, 8.f, 1.f, 4.f) == 0.f, "steep edge");
+ 
++  using dxvk::waterFlatHitWeight;
++  using dxvk::waterHasWideLevelFace;
++  check(!waterHasWideLevelFace(4096.f, 64.f, 0.f, 0.f, 1.f), "small water triangle");
++  check(!waterHasWideLevelFace(1e6f, 64.f, 0.f, 1.f, 0.f), "vertical water");
++  check(!waterHasWideLevelFace(1e6f, 64.f, 0.001f, 0.f, 1.f), "gently tilted mesh");
++  check(!waterHasWideLevelFace(1e6f, 64.f, 0.f, 0.8f, -0.6f), "steep mesh");
++  check(waterFlatHitWeight(0.18f, 0.18f, 0.f, 0.f) == 0.f, "excess lateral error");
++  check(waterFlatHitWeight(0.f, 0.f, -0.016f, 0.f) == 0.f, "off the water plane");
++  check(waterFlatHitWeight(0.f, 0.f, 0.f, -0.01f) == 0.f, "invalid footprint");
++  check(waterFlatHitWeight(std::numeric_limits<float>::infinity(), 0.f, 0.f, 0.f) == 0.f, "unbounded ray");
++  check(waterFlatHitWeight(0.f, std::numeric_limits<float>::quiet_NaN(), 0.f, 0.f) == 0.f, "invalid ray");
++  float last = 1.f;
++  for (int i = 0; i <= 512; ++i) {
++    const float amount = waterFlatHitWeight(0.12f, 0.06f, 0.001f, float(i) / 1024.f);
++    check(amount <= last && last - amount < 0.004f, "smooth transition to distant water");
++    last = amount;
++  }
++  check(last == 0.f, "ordinary interpolation at a half-unit radius");
++
++  // Adjacent rays over a large submerged triangle, from both sides of the plane.
++  for (const float sign : { -1.f, 1.f }) {
++    check(waterHasWideLevelFace(0.5f * 4480.f * 8192.f, 64.f, 0.f, 0.f, sign), "large flat face");
++    int duplicates = 0;
++    float previousPacked = 0.f;
++    float previous = 0.f;
++    for (int i = 0; i < 512; ++i) {
++      const float along = 3.f + float(i) * 0.006f;
++      const float height = sign * 1.75f;
++      const float distance = std::hypot(along, height);
++      const float target = 7200.f + along;
++      const float packed = std::round(target / 8192.f * 65535.f) * (8192.f / 65535.f);
++      const float dy = 7200.f + (along / distance) * distance - packed;
++      const float dz = height + (-height / distance) * distance;
++      const float shift = dy * waterFlatHitWeight(0.f, dy, dz, 0.005f);
++      const float hit = packed + shift;
++      const float uv = packed / 480.f + shift / 480.f;
++      check(hit > previous && std::abs(hit - target) < 0.001f, "nearby rays keep their separate hits");
++      check(std::abs(uv * 480.f - target) < 0.002f, "the normal pattern follows the corrected hit");
++      duplicates += int(packed == previousPacked);
++      previous = hit;
++      previousPacked = packed;
++    }
++    check(duplicates > 450, "the fixture reproduces the original steps");
++  }
++
+   return failures == 0 ? 0 : 1;
+ }

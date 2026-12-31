@@ -1226,6 +1226,10 @@ local function takeNPC(c,resting)
  rag:SetModel(rig.model or npc:GetModel()) rag:SetPos(npc:GetPos()) rag:SetAngles(npc:GetAngles()) rag:SetSkin(npc:GetSkin())
  for _,g in ipairs(npc:GetBodyGroups() or {}) do rag:SetBodygroup(g.id,npc:GetBodygroup(g.id)) end
  rag.DoNotDuplicate=true rag.MMDHLStandsIn=true
+ -- Source checks the overlapping NPC and body during Spawn. Establish
+ -- ownership first so it cannot queue a physics_npc_solver to push them
+ -- apart. The owner's ground traces also skip its own carrier (ADR 0777).
+ rag:SetOwner(npc)
  rag:Spawn() rag:Activate()
  -- (Whose she is, her body is: the tools and prop protection ask it.)
  local maker=npc:GetCreator() if IsValid(maker) then rag:SetCreator(maker) end
@@ -1303,10 +1307,6 @@ local function takeNPC(c,resting)
  st.npc=npc st.whose=npc st.char=c st.faceCue=c.lastCue st.look=c.hitFocus byNPC[npc]=st st.npcAt=CurTime()
  st.hostile=H.Hostile(npc)
  st.eyeYaw,st.eyeUp,st.eyeTime=gazeYaw,gazeUp,st.npcAt
- -- The body is its NPC's own to the game's traces (an entity's traces pass what it owns, as they pass its shapes):
- -- the server sets an NPC's feet on what is under them, and the waiting NPC's would step onto the body that stands
- -- in for it (a foot 16 units up in the pose its picture then went back to: the round's fifth PoC run).
- rag:SetOwner(npc)
  -- The weapon it holds goes with the body (active_weapon.lua).
  G.Take(st)
  -- Its shapes go where the engine has the body now; one without any gets them here. What props had pushed into

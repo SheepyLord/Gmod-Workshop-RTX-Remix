@@ -1,5 +1,12 @@
 # character_control.lua
 
+The NPC fixture records the owner at entry to Spawn. It verifies the player
+remains the creator, all carrier bodies can collide and the NPC's existing
+physics collision setting survives handback. A wrong physics body count
+and a rejected native agent exercise cleanup. A fatal hit leaves an
+independent corpse. The fixture checks the call order responsible for
+[the live solver result](../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace
 must start and end at a point the engine can represent.

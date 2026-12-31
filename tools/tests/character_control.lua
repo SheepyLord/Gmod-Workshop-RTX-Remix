@@ -1,5 +1,66 @@
--- Exercise the server's real model-space fit with generated hulls and joint ranges.
+-- Exercise NPC carrier ownership and model-space fitting on a simulated server.
 local launch,_,makeRig=assert(loadfile(arg[3]))()
+-- Source decides which pairs can collide as the ragdoll spawns. An owner
+-- installed after that first overlap cannot retire a queued separation task.
+do
+ local w=launch('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local M,make=w.M,ents.Create
+ local creator=w.player()
+ local function takeover(case,collide)
+  local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  local hull=npc:GetPhysicsObject()
+  hull:EnableCollisions(collide)
+  local carrier,owner
+  ents.Create=function(class)
+   local e=make(class)
+   if class=='prop_ragdoll' then
+    carrier=e
+    local spawn=e.Spawn
+    function e:Spawn()
+     owner=self:GetOwner()
+     assert(npc:IsSolid() and hull:IsCollisionEnabled()==collide,'leave the NPC alone at spawn')
+     spawn(self)
+    end
+    if case=='count' then function e:GetPhysicsObjectCount() return 17 end end
+   end
+   return e
+  end
+  w.refuseSpawn=case=='agent' and 'test rejection' or nil
+  local ok=M.TakeNPC(npc)
+  ents.Create,w.refuseSpawn=make,nil
+  assert(carrier and owner==npc,'the NPC must own the carrier before Spawn')
+  assert(hull:IsCollisionEnabled()==collide)
+  if case=='count' or case=='agent' then
+   assert(not ok and not IsValid(carrier) and not M.Driven()[carrier])
+  else
+   assert(ok and not npc:IsSolid() and M.Waiting(npc) and carrier:GetOwner()==npc)
+   assert(carrier:GetCreator()==creator,'the player remains the creator')
+   for i=0,17 do assert(carrier:GetPhysicsObjectNum(i):IsCollisionEnabled()) end
+   if case=='death' then
+    npc:TakeDamageInfo(w.damage(500))
+    assert(not M.Waiting(npc) and not IsValid(carrier:GetOwner()))
+    w.advance(.2)
+    assert(not IsValid(npc) and IsValid(carrier))
+    return
+   end
+   assert(M.HandBack(npc,'fixture'))
+   w.advance(1.1)
+   assert(not IsValid(carrier))
+  end
+  assert(not M.Waiting(npc) and npc:IsSolid() and npc:GetMoveType()==MOVETYPE_STEP)
+  assert(hull:IsCollisionEnabled()==collide)
+  npc:Remove()
+ end
+ takeover('return',true)
+ takeover('return',false)
+ takeover('count',true)
+ takeover('agent',false)
+ takeover('death',true)
+ w.set('mmdhl_active_ragdoll',0)
+ assert(not w.errors,w.errors)
+end
+
 local w=launch('server',true,{drive=true})
 w.set('mmdhl_active_ragdoll',1)
 local M=w.M

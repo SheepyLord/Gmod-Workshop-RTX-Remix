@@ -1,5 +1,12 @@
 # sv_active.lua
 
+At takeover the NPC owns the temporary ragdoll before it spawns.
+This keeps Source from separating the two bodies while they overlap.
+The normal creator and prop protection hooks still apply. The actor's
+collision settings stay intact. A failed takeover removes the new body.
+A lethal hit clears its owner when it becomes a corpse.
+See [ADR 0777](../../../../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+
 The body cache distinguishes three [standing fits](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
 per rig. A placed body needs no contact clearance. Both leg solvers share the fit with thigh
 clearance. Explicit Leg Off leaves those pairs out. An invalid pair list or missing carrier

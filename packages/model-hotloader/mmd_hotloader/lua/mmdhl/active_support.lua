@@ -29,16 +29,23 @@ end
 
 -- Use the point velocity, including a rotating prop's tangential motion. A kinematic
 -- brush can report no physics velocity while the map is moving it.
-function S.Velocity(ent,phys,at)
+function S.Velocity(ent,phys,at,foot)
  if IsValid(phys) and phys.GetVelocityAtPoint then
   local v=phys:GetVelocityAtPoint(at)
-  if usable(v) and (v:LengthSqr()>.0001 or not IsValid(ent) or ent:GetMoveType()~=MOVETYPE_PUSH) then return v end
+  if usable(v) then
+   if v:LengthSqr()>.0001 or not IsValid(ent) or ent:GetMoveType()~=MOVETYPE_PUSH then return v end
+   if foot then foot.zero=true end
+  end
  end
  local v=IsValid(ent) and ent:GetVelocity()
  return usable(v) and v or vector_origin
 end
-local function surface(ent,st)
- return not IsValid(ent) or ent:IsWorld() or
+local function surface(ent,st,snapshot)
+ if not ent then return true end
+ -- A fresh ray is proof of solid ground even if the surface has no
+ -- owner. A friction snapshot may instead refer to a deleted platform.
+ if not IsValid(ent) then return not snapshot or game and game.GetWorld and ent==game.GetWorld() end
+ return ent:IsWorld() or
   ent~=st.ent and ent~=st.npc and not (ent.MMDHLActivePart or ent:IsRagdoll() or ent:IsPlayer() or ent:IsNPC() or ent:IsWeapon())
 end
 local function foot()
@@ -50,7 +57,8 @@ local function set(f,kind,at,n,gap,ent,p,friction)
  f.phys=p
  f.point:Set(at) f.normal:Set(n)
  if f.normal.z<0 then f.normal:Mul(-1) end
- f.v:Set(S.Velocity(f.entity,p,at))
+ f.zero=nil
+ f.v:Set(S.Velocity(f.entity,p,at,f))
  f.dynamic=f.entity and f.entity:GetMoveType()==MOVETYPE_VPHYSICS and IsValid(p) and p:IsMotionEnabled()
  f.friction=finite(friction) and max(0,friction) or .55
 end
@@ -96,14 +104,18 @@ local function translation(s,dt)
  if not reset and not (speed2+dz*dz<maxSpeed2) then jump=true end
  h.jump,s.discontinuous=jump,jump
  if reset or jump then
-  h.prevX,h.prevY,h.olderX,h.olderY,h.untilTick=nil,nil,nil,nil,nil
+  h.prevX,h.prevY,h.olderX,h.olderY,h.untilTick,h.moved=nil,nil,nil,nil,nil,nil
   return
  end
- local v=S.Velocity(e,p,pos)
+ -- Only a silent shadow needs the entity fallback. With any rotation,
+ -- preserve even a zero at the origin or a stationary contact point.
+ local v=p.GetVelocityAtPoint and p:GetVelocityAtPoint(pos)
+ if not usable(v) or l.zero and r.zero and v:LengthSqr()<=.0001 then v=l.v end
  local ex,ey=dx-v.x,dy-v.y
  -- Leave coherent velocities and stationary receivers alone. A mismatch
  -- above one cm/s admits three intervals, including the current one.
- if speed2>.0001 and ex*ex+ey*ey>(.01/inch)^2 then h.untilTick=tick+2 end
+ if speed2>.0001 then h.moved=true end
+ if h.moved and ex*ex+ey*ey>(.01/inch)^2 then h.untilTick=tick+2 end
  if h.untilTick and tick<=h.untilTick and s.v:LengthSqr()<maxSpeed2 then
   local n=h.olderX and 3 or h.prevX and 2 or 1
   h.shiftX=(dx+(h.prevX or 0)+(h.olderX or 0))/n-v.x
@@ -119,7 +131,7 @@ local function contact(st,p,f)
   if i>12 then break end
   local q,at,n=h.Other,h.ContactPoint,h.Normal
   local e=IsValid(q) and q.GetEntity and q:GetEntity()
-  if IsValid(q) and surface(e,st) and usable(n) and usable(at) and abs(n.z)>=.7 and at.z<=point.z+.5 then
+  if IsValid(q) and surface(e,st,true) and usable(n) and usable(at) and abs(n.z)>=.7 and at.z<=point.z+.5 then
    local force=(tonumber(h.NormalForce) or 0)*abs(n.z)
    if force>best then
     best=force
@@ -263,14 +275,21 @@ function S.Update(st,now,seen)
   end
   M.SupportGap(st.bind,st.rig,s.pose,s.probe,true)
  end
- s.grounded=false s.at=now s.v:Zero()
- local total=0
  for _,i in ipairs(soles) do
   local f,p=s[i],st.bodies[i]
   if not f.kind and not f.probed then
    local at=p:GetPos()
    s.probe(at.x,at.y,at.z-st.bind.ankle,3,i)
   end
+ end
+ if s.left.entity and s.left.entity==s.right.entity and s.left.zero~=s.right.zero then
+  -- One foot is at the pivot of a rotating mover. A zero there is real.
+  if s.left.zero then s.left.v:Zero() else s.right.v:Zero() end
+ end
+ s.grounded=false s.at=now s.v:Zero()
+ local total=0
+ for _,i in ipairs(soles) do
+  local f,p=s[i],st.bodies[i]
   local near=false
   if f.kind then
    local v=p.GetVelocityAtPoint and p:GetVelocityAtPoint(f.point) or p:GetVelocity()

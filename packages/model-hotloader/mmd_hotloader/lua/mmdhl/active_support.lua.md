@@ -3,6 +3,11 @@
 Moving platforms check the current and previous physics objects for
 validity before comparing them. A replacement on the same entity starts a
 fresh measurement. A brush with no physics shadow keeps its velocity path.
+The two soles and the origin use the same motion source. A stationary
+pivot on a rotating surface really has zero speed. After measured travel
+starts, a stationary sample still counts toward the mean. A stale speed
+cannot keep carrying someone after the floor stops. A friction snapshot
+whose mover disappeared no longer supports a foot.
 
 The server includes this file through [active_drive.lua](active_drive.lua.md).
 It registers `mmdhl.active.Support` with no hook, timer or client download.

@@ -15,6 +15,9 @@ The moving-platform fixture also covers coherent 15 ms inputs, 20 ms observation
 substeps, a path that reports no velocity, point rotation, stopping, losing a foot, a missed tick,
 replacement of the receiver's physics object and a teleport. A retired
 physics object raises on comparison, including during a same-entity swap.
+The moving-floor cases distinguish an actual pivot from an absent speed,
+one tick at rest from the end of a trip, and a contact that outlived its
+platform from a fresh trace of the world.
 
 The script prints `PASS character motion` and exits zero on success. An assertion stops the script and
 returns a nonzero code. The fixture replaces the game and native module with test doubles. The hosted

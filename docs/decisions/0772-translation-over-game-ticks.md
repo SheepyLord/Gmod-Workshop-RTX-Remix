@@ -20,6 +20,10 @@ and add the measured translation. Both soles retain their own rotational motion.
 
 The history belongs to the current physics object and carrier. A missing sole,
 object replacement, gap in samples, time-step change or teleport discards the bracket.
+After the first observed movement the mean includes intervals of zero
+displacement. Keep a true stationary contact on a rotating support. Only a
+silent pair needs the entity's velocity. A friction snapshot with a retired
+owner cannot stand in for a fresh probe of the floor.
 The ordinary static path needs no history. A coherent mover keeps its current speed
 through acceleration. The existing stance, slip, friction and acceleration limits
 still apply. No change to the native clock or grip controller is required.

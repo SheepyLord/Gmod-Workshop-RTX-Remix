@@ -11,6 +11,12 @@ sequence up to a mean 21.63 on a 16 inch per second course. A different
 scripted path measured 1.195 m of travel while reporting zero speed.
 See [0772](decisions/0772-translation-over-game-ticks.md) for the trials.
 
+The paired unmodified 50 Hz runs kept both feet supported for 99.37 percent
+of the travel sample. The three final position errors were 1.160, 1.167
+and 1.173 m. A synthetic path which stopped moving but kept reporting
+16 inches per second also exposed the need to sample the stationary ticks
+at the end of a trip.
+
 The same standing trials exposed a separate discrepancy at the first
 physics step. The observed hand speed reached 12.96 m/s even though the
 controller had requested 0.124 m/s. An unpowered placement still reached

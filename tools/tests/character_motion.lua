@@ -114,12 +114,12 @@ local function shadow(dt)
  local w,A,st,rag=scene(dt)
  local deck=w.prop(500)
  function deck:GetMoveType() return MOVETYPE_PUSH end
- local speed=0
+ local speed,spin=0,.2
  local function attach()
   local ph=deck.phys
   ph.pos=Vector()
   function ph:GetEntity() return deck end
-  function ph:GetVelocityAtPoint(at) return Vector(speed-at.y*.2,0,0) end
+  function ph:GetVelocityAtPoint(at) return Vector(speed-at.y*spin,0,0) end
   for _,i in ipairs({14,17}) do
    rag.bodies[i].contacts={{Other=ph,NormalForce=200,ContactPoint=Vector(0,i==14 and -3 or 3,0),
     Normal=Vector(0,0,-1),FrictionCoefficient=.8}}
@@ -140,6 +140,21 @@ local function shadow(dt)
  end
  assert(not read(0,0))
  local history=st.support.ride
+ -- A stationary pivot must not inherit the origin's linear velocity.
+ spin=1 deck.velocity=Vector(3,0,0)
+ for i=1,8 do read(3,3) end
+ near(st.support.left.v.x,6) near(st.support.right.v.x,0) near(velocity,3)
+ -- A shadow reporting only rotation does not override measured travel.
+ spin=.2 deck.velocity=Vector(16,0,0)
+ for i=1,10 do read(16,0) end
+ near(st.support.left.v.x,16.6) near(st.support.right.v.x,15.4) near(velocity,16)
+ for i=1,54 do read(i%3==1 and 0 or 24,24) end
+ near(velocity,16)
+ -- The last reported velocity can persist after the deck has stopped.
+ for i=1,12 do read(0,16) end
+ near(velocity,0)
+ deck.velocity=Vector()
+ for i=1,6 do read(0,0) end
  if dt==.015 then
   -- A coherent deck retains exactly the current input, including acceleration.
   for i=1,96 do
@@ -197,6 +212,11 @@ local function shadow(dt)
   assert(not history.shiftX and math.abs(velocity)<=.6,'only rotation survives a fresh contact')
   near(st.support.left.v.x,.6) near(st.support.right.v.x,-.6)
  end
+ -- A friction snapshot may survive removal of the shadow's owner.
+ deck.valid=false w.gone=true
+ local falls=w.called('CatchFall')
+ for i=1,math.ceil(.4/dt) do read(0,0) end
+ assert(not st.support.grounded and not st.support.left.phys and w.called('CatchFall')==falls+1,'deleted mover')
  finish(w)
 end
 

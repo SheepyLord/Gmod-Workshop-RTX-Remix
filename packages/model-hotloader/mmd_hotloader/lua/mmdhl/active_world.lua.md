@@ -60,6 +60,10 @@ The engine moves each body in a world of its own, which this file reads from the
   trunk all follow the shared [remaining effort](life_drown.lua.md). When exhausted, stop
   the active motors and leave the body to Source. The downed path waits for supported
   recovery. A supported shallow exit can continue along the bank briefly.
+  `W.EndWork` closes the previous demand on leaving the water, releasing a controller
+  or ending a wade. With Life off, an active actor below full reserve checks for a
+  clear airway and physical support every 0.4 simulation seconds. Holds and unsupported
+  gaps give no credit. No separate timer or poll survives a complete recovery.
 - **Stairs** (`W.Stairs`): the engine's roll down stairs by the engine's own rule, which its step leaves out for a
   body a host moves: ground more than `W.STAIRS_DROP` units lower `W.STAIRS_AHEAD` units ahead of a body that moves
   over `W.STAIRS_SPEED` along it; at once off its feet, at the `W.STAIRS_STEPS`-th look in a row on them; once a

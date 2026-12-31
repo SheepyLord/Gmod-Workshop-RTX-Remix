@@ -49,5 +49,20 @@ class CharacterWater(unittest.TestCase):
     def test_support_direction_and_platform_motion(self):
         self.check_scenario("support")
 
+    def test_rescue_bit_is_independent_of_pressure_and_coverage(self):
+        self.check_scenario("airbits")
+
+    def test_disposed_physics_references_are_not_compared(self):
+        self.check_scenario("stale")
+
+    def test_live_handoff_uses_elapsed_work_in_both_directions(self):
+        self.check_scenario("toggle")
+
+    def test_carrier_owner_survives_a_swap_and_expires_on_rebinding(self):
+        self.check_scenario("binding")
+
+    def test_active_only_swim_cost_ends_and_dry_support_allows_recovery(self):
+        self.check_scenario("dry")
+
     def test_both_controllers_tire_once_and_stop_all_assist(self):
         self.check_scenario("motors")

@@ -62,7 +62,7 @@ function Life.Float(ent,water,st)
    local ratio=ph.GetBuoyancyRatio and ph:GetBuoyancyRatio()
    if finite(ratio) and ph.SetBuoyancyRatio then
     local prior=cache[i]
-    if type(prior)~='table' or prior.object~=ph then
+    if type(prior)~='table' or not IsValid(prior.object) or prior.object~=ph then
      -- The same numeric index can now name a different object. A live Lua
      -- refresh from the old numeric cache still knows the original ratio.
      prior={object=ph,base=finite(prior) and prior or ratio}
@@ -84,7 +84,7 @@ function Life.Float(ent,water,st)
     local v=ph:GetVolume()
     if finite(v) and v>.01 and kg>0 then
      local item=cache[i]
-     if type(item)~='table' or item.object~=ph then item={object=ph} cache[i]=item end
+     if type(item)~='table' or not IsValid(item.object) or item.object~=ph then item={object=ph} cache[i]=item end
      item.native=v*H.KG_PER_CUBE
      item.target=item.native*H.Ratio(i,share,1,kg,v,breath,gravity)
      item.radius=clamp((v*.2387324)^(1/3),1,10)
@@ -174,7 +174,7 @@ function H.Residual(ent,cache,g,dt)
    local a=cache[i]
    -- Applying at each part's own centre gives the resultant torque about
    -- the actor's centre of mass with no separate righting motor.
-   if a and a.readOnly and a.share>0 then a.object:ApplyForceCenter(vector_up*(a.share*delta)) end
+   if a and a.readOnly and a.share>0 and IsValid(a.object) then a.object:ApplyForceCenter(vector_up*(a.share*delta)) end
   end
  end
  return true
@@ -204,25 +204,27 @@ function H.Fallback(ent,cache,on,level)
 end
 function H.Airway(p,eyes,front,up)
  local ent=p.ent
- local scale=ent and ent.GetModelScale and ent:GetModelScale() or 1
+ local scale=IsValid(ent) and ent.GetModelScale and ent:GetModelScale() or 1
  local mouth=eyes-(up or vector_up)*(2.4*scale)+front*(.6*scale)
  -- Prefer a distinct, plausible mouth attachment and update its world
  -- position from the physical head even between bone refreshes.
- if ent and ent.LookupAttachment and ent:IsRagdoll() then
-  local ph=ent:GetPhysicsObjectNum(3)
-  if IsValid(ph) and ph.WorldToLocal then
-   if p.mouthOn~=ph then
-    p.mouthOn,p.mouthAt=ph,nil
-    local id=ent:LookupAttachment('mouth') or 0
-    if id>0 and id~=ent:LookupAttachment('eyes') then
-     local a=ent:GetAttachment(id)
-     if a and a.Pos:DistToSqr(ph:GetPos())<(14*scale)^2 then p.mouthAt=ph:WorldToLocal(a.Pos) end
-    end
+ local ragdoll=IsValid(ent) and ent.LookupAttachment and ent:IsRagdoll()
+ local ph=ragdoll and ent:GetPhysicsObjectNum(3)
+ if IsValid(ph) and ph.WorldToLocal then
+  -- Invalid Source physics objects cannot even be compared for equality.
+  if not IsValid(p.mouthOn) or p.mouthOn~=ph then
+   p.mouthOn,p.mouthAt=ph,nil
+   local id=ent:LookupAttachment('mouth') or 0
+   if id>0 and id~=ent:LookupAttachment('eyes') then
+    local a=ent:GetAttachment(id)
+    if a and a.Pos:DistToSqr(ph:GetPos())<(14*scale)^2 then p.mouthAt=ph:WorldToLocal(a.Pos) end
    end
-   if p.mouthAt then mouth=ph:LocalToWorld(p.mouthAt) end
   end
+  if p.mouthAt then mouth=ph:LocalToWorld(p.mouthAt) end
+ else
+  p.mouthOn,p.mouthAt=nil,nil
  end
- if ent and ent.LookupAttachment and not p.mouthAt and p.eyesOn~=ent then
+ if ragdoll and not p.mouthAt and (not IsValid(p.eyesOn) or p.eyesOn~=ent) then
   -- Missing attachment. The head's actual side and the axis of the neck
   -- are a better fallback than the ragdoll entity's spawn angles.
   local head,chest=ent:GetPhysicsObjectNum(3),ent:GetPhysicsObjectNum(2)
@@ -378,28 +380,97 @@ function H.Passive(p,now,headOf)
  if p.wetSince and now-p.wetSince<1 then p.nextAt=min(p.nextAt,now+.1) end
 end
 function H.Publish(p,alive)
- local l=p.m.lungs
+ local l,w=p.m.lungs,p.m.water
  local value=alive and l and ((l.covered and 16 or 0)+math.floor((l.compression or 0)*15+.5)) or 0
+ if alive and w and w.gone then value=value+32 end
  if value~=(p.sentAir or 0) then p.ent:SetNW2Int(Life.AIR,value) p.sentAir=value end
 end
 
 -- One record per actor, also while the active controller runs without Life.
 -- Weak keys never retain an old entity when a numeric index is reused.
 local reserves=setmetatable({},{__mode='k'})
+-- Compare simulation samples only within one live actor. A duplicate
+-- gets a new key even if the engine recycles the same numeric index.
+local function owner(st,p)
+ local actor=st and IsValid(st.npc) and st.npc or p and IsValid(p.npc) and p.npc or st and st.ent or p.ent
+ -- The temporary body's generation differs from the NPC's. Use the
+ -- permanent actor's binding, also when Life is disabled.
+ local who=p and p.ent==actor and p or mmdhl.Characters and mmdhl.Characters()[actor]
+ return actor,who and who.asset or p and p.asset,who and who.generation
+end
+local function newer(q,candidate,now,asset,generation)
+ if candidate and not candidate.retired and candidate.at and candidate.at<=now
+  and (not candidate.asset or not asset or candidate.asset==asset)
+  and (not candidate.generation or not generation or candidate.generation==generation)
+  and (not q or candidate.at>q.at) then return candidate end
+ return q
+end
+local function latest(st,actor,now,asset,generation)
+ local q=newer(nil,reserves[actor],now,asset,generation)
+ if st and (not st.swimOwner or IsValid(st.swimOwner) and st.swimOwner==actor) then
+  q=newer(q,st.swimReserve,now,asset,generation)
+  q=newer(q,st.swimMind and st.swimMind.swim,now,asset,generation)
+ end
+ return q
+end
+local function bind(st,actor,m,q,asset,generation)
+ if q then q.asset,q.generation=asset or q.asset,generation or q.generation end
+ reserves[actor]=q
+ if m then m.swim=q end
+ if st then
+  st.swimOwner,st.swimReserve=actor,q
+  if st.swimMind then st.swimMind.swim=q end
+ end
+end
+-- A toggle saves the scalar reserve. Keep the observation boundary only
+-- on the live object. Absolute timestamps never enter a save or copy.
+function H.Park(p,now)
+ local m=p.m
+ if not m.swim or m.swim.retired then return end
+ local st=driven(p.ent)
+ local actor,asset,generation=owner(st,p)
+ local q=newer(latest(st,actor,now,asset,generation),m.swim,now,asset,generation)
+ if not q then return end
+ q.parkedAt=now
+ if not (st and st.id and (st.swim or st.wade)) then
+  q.at,q.work,q.restAt=now,0,nil
+ end
+ bind(st,actor,m,q,asset,generation)
+end
+-- Reconcile before publishing or storing the restored mind, including
+-- an exhausted swimmer with no future powered tick. A duplicator callback
+-- deliberately replaces any provisional activity on the new body.
+function H.Rebind(p,now,copy)
+ local st=driven(p.ent)
+ local actor,asset,generation=owner(st,p)
+ local current=latest(st,actor,now,asset,generation)
+ local m=p.m
+ local q=m.swim
+ if not copy and not m.terminal and m.state~='dead' and current and current.parkedAt
+  and (current.at>current.parkedAt or current.at==now or not q) then
+  q=current
+ end
+ if current~=q and current then current.retired=true current.empty=nil end
+ if q then q.parkedAt=nil end
+ bind(st,actor,m,q,asset,generation)
+end
 function H.Controller(st,now,swimming)
  local p=Life.cast and Life.cast[st.ent]
  local f=p and p.facts
- local actor=IsValid(st.npc) and st.npc or st.ent
+ local actor,asset,generation=owner(st,p)
  local m=p and p.m
  if not m then
   if not st.swimMind then st.swimMind={state='awake',vigour=1} end
   m=st.swimMind
  end
- local q=m.swim or st.swimReserve or reserves[actor] or {}
- -- A deliberate new life on the same entity retires the old controller
- -- reference as well. Ordinary handoffs keep the same, unretired record.
- if q.retired then q={} end
- m.swim,st.swimReserve,reserves[actor]=q,q,q
+ local q=latest(st,actor,now,asset,generation)
+ if p then
+  q=newer(q,m.swim,now,asset,generation)
+  if q then q.parkedAt=nil end
+ end
+ q=q or {}
+ if not p and not q.parkedAt then q.parkedAt=now end
+ bind(st,actor,m,q,asset,generation)
  local blocked=st.fainted or st.dead or st.held or st.drag or st.frozen or st.externalGrip or st.externalPin
   or f and (f.held or f.pinned or f.blocked) or mmdhl.active and mmdhl.active.AtRest and mmdhl.active.AtRest(st)
  local willing=not blocked and D.Willing(m)

@@ -17,6 +17,11 @@ exits nonzero. The harness changes no settings, writes no files and opens no gam
 | `states` | Manual sleep, submerged Wake, passive, terminal, faint, natural death and a vetoed NPC damage request |
 | `handoff` | Snapshot round trip, earlier gulp-only episode, elapsed exposure and malformed values |
 | `support` | Walls, undersides, a bank, relative platform speed, elevator recovery, frozen limbs, mouth attachment and clearance |
+| `airbits` | Rescue status, pressure and airway coverage change independently and clear on release |
+| `stale` | Repeated disposal and replacement of heads and ratio owners with an equality operator that rejects stale objects |
+| `toggle` | Life toggled during active work, a rebuilt controller, an explicit copy and a dry handoff |
+| `binding` | NPC carrier exchange, asset and generation changes, and reused controller |
+| `dry` | Active-only wet exit, supported recovery, dry re-entry, a submerged mouth and a grip |
 | `motors` | 140 seconds at three tick rates, a short hold, controller rebuild and exchange, final power cutoff, supported recovery and deliberate revival |
 
 The drop uses a simple deterministic drag law. It checks the coefficients and response

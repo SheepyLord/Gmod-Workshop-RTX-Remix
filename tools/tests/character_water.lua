@@ -484,5 +484,210 @@ function cases.motors()
   print('tread rate',rate,'cutoff',cutoff)
  end
 end
+function cases.airbits()
+ local e,p,m=fixtureBody()
+ local written={}
+ function e:SetNW2Int(key,value) assert(key==Life.AIR) written[#written+1]=value end
+ Life.AIR='MMDHLLifeAir'
+ H.Publish(p,true) assert(#written==0)
+ m.lungs={compression=.4,covered=true}
+ H.Publish(p,true) assert(written[1]==22)
+ m.water={gone=0}
+ H.Publish(p,true) H.Publish(p,true)
+ assert(#written==2 and written[2]==54,'one additional rescue bit')
+ m.lungs.covered=false m.water.coughs=.5
+ H.Publish(p,true)
+ assert(written[3]==38,'a clear mouth alone does not release a rescue')
+ m.water=nil H.Publish(p,true)
+ assert(written[4]==6,'pressure survives the end of rescue')
+ m.water={gone=1} m.lungs=nil H.Publish(p,true)
+ assert(written[5]==32,'earlier record with no chest sample')
+ H.Publish(p,false) assert(written[6]==0)
+end
+
+-- Engine physics userdata reject even equality with an invalidated peer.
+function cases.stale()
+ local e,p=fixtureBody()
+ local mt={__eq=function(a,b)
+  assert(not a.removed and not b.removed,'consulted a disposed physics object')
+  return rawequal(a,b)
+ end}
+ local function head(x)
+  local h=setmetatable(part(4,70,.52),mt)
+  h.pos=Vector(x,0,-5)
+  function h:GetPos() return self.pos end
+  function h:WorldToLocal(at) return at-self.pos end
+  function h:LocalToWorld(at) return self.pos+at end
+  return h
+ end
+ function e:IsRagdoll() return true end
+ function e:LookupAttachment(which) return which=='mouth' and 2 or 1 end
+ function e:GetAttachment() return {Pos=self[3].pos+Vector(0,0,self.offset)} end
+ function V:DistToSqr(other) return (self-other):LengthSqr() end
+ local eyes,face=Vector(0,0,6),Vector(1,0,0)
+ for i=1,4 do
+  if e[3] then e[3].removed=true end
+  e[3]=head(i) e.offset=i%2==0 and 10 or 2
+  assert(H.Airway(p,eyes,face)==(i%2==1),'mouth reused the previous attachment')
+  Life.Float(e)
+ end
+ local old=e[3] old.removed=true e[3]=nil
+ H.Airway(p,eyes,face)
+ assert(not p.mouthOn and not p.mouthAt)
+ e[3]=head(5)
+ Life.Float(e,false)
+ near(e[3].ratio,.52)
+end
+local function controller(ent)
+ return {id=10,ent=ent,host=true,phase='react',bodies=ent,
+  swim={surface=0,look=1e9,to=Vector(500,0,0),lift=1,right=1}}
+end
+
+function cases.toggle()
+ local e,p,m=fixtureBody()
+ p.asset,p.generation='one',7
+ local st=controller(e)
+ mmdhl.active={Driven=function() return {[e]=st} end}
+ local function drive(a,b)
+  for i=a,b do H.Controller(st,i/10,true) end
+ end
+ drive(0,80)
+ local q=st.swimReserve
+ local old=D.Save(m,8)
+ H.Park(p,8)
+ Life.cast[e]=nil
+ drive(81,380)
+ local spent=q.reserve
+ assert(spent<old.reserve-.4 and spent>.3)
+ assert(st.swimMind.swim==q)
+ assert(old.at==nil and old.parkedAt==nil and old.generation==nil)
+ local function restore(saved,t,copy)
+  m=K.New(7,1,t)
+  p.m,Life.cast[e]=m,p
+  D.Restore(m,saved,t)
+  H.Rebind(p,t,copy)
+ end
+ restore(old,38)
+ assert(m.swim==q and st.swimMind.swim==q and st.swimReserve==q)
+ near(m.swim.reserve,spent)
+ drive(380,380)
+ near(m.swim.reserve,spent)
+ drive(381,430)
+ local second=q.reserve
+ assert(second<spent)
+ H.Park(p,43)
+ Life.cast[e]=nil
+ drive(430,430)
+ near(q.reserve,second)
+ -- A fresh controller finds the very same actor while Life is still off.
+ st=controller(e)
+ drive(431,450)
+ assert(st.swimReserve==q and q.reserve<second)
+ restore(old,45)
+ assert(m.swim==q and m.swim.reserve<second)
+ -- A real duplicator restore, even on a provisional driven actor, wins.
+ restore(old,46,true)
+ assert(m.swim~=q and st.swimMind.swim==m.swim and st.swimReserve==m.swim)
+ near(m.swim.reserve,old.reserve)
+ H.Controller(st,46,true)
+ near(m.swim.reserve,old.reserve)
+ -- Losing the active controller on a dry interval leaves the stored
+ -- amount alone. That time must not be charged again by the plain path.
+ local last=m.swim.reserve
+ st.swim=nil H.Park(p,46) Life.cast[e]=nil
+ restore(D.Save(m,46),146)
+ near(m.swim.reserve,last)
+ D.Exert(m,146,true,false)
+ near(m.swim.reserve,last)
+end
+
+function cases.binding()
+ local e,p,m=fixtureBody()
+ local st=controller(e)
+ local npc,second={},{}
+ local people={[npc]={generation=4,asset='one'},[second]={generation=8,asset='two'}}
+ mmdhl.Characters=function() return people end
+ mmdhl.active={Driven=function() return {[st.ent]=st} end}
+ p.asset,p.generation,p.npc='one',31,npc
+ st.npc=npc
+ H.Controller(st,1,true)
+ H.Controller(st,6,true)
+ local q=m.swim
+ assert(q.reserve<1)
+ local e2=fixtureBody()
+ Life.cast[e]=nil
+ p.ent,p.generation=e2,32
+ Life.cast[e2]=p
+ st=controller(e2) st.npc=npc
+ H.Controller(st,6,true)
+ assert(st.swimReserve==q,'carrier generation erased NPC effort')
+ -- A fresh binding on the same underlying entity cannot inherit depletion.
+ q.empty=true q.reserve=0
+ p.m=K.New(72,1,6) p.asset='two'
+ people[npc]={generation=5,asset='two'}
+ st=controller(e2) st.npc=npc
+ assert(H.Controller(st,6,true)>0 and st.swimReserve~=q)
+ q=st.swimReserve q.empty=true q.reserve=0
+ people[npc].generation=6
+ assert(H.Controller(st,6,true)>0 and st.swimReserve~=q,'generation alone changed')
+ q=st.swimReserve q.reserve=0 q.empty=true
+ Life.cast[e2]=nil st.npc=second
+ assert(H.Controller(st,6,true)>0 and st.swimReserve~=q,'different live owner')
+end
+
+function cases.dry()
+ local e,p,m=fixtureBody()
+ tick=1/60
+ local function noop() end
+ local st=controller(e)
+ mmdhl.active={server={N={Push=noop,Velocity=noop,Send=noop},setting=function() return 1 end},
+  Driven=function() return {[e]=st} end}
+ local W=loadFile('active_world')
+ Life.cast[e]=nil
+ local function run(first,last)
+  for i=first,last do W.Swim(st,i*tick) end
+ end
+ run(0,600)
+ local q=st.swimReserve
+ local swim=st.swim
+ local used=q.reserve
+ assert(used>.8 and used<.9 and q.work>0)
+ st.swim=nil surface=-100 st.support={grounded=true}
+ run(601,6000)
+ assert(q.work==0 and q.reserve==1,'dry contact must restore, not charge')
+ st.swim=swim surface=0 st.support=nil
+ run(6001,6001)
+ assert(st.swim.power>0 and not q.empty)
+ near(q.reserve,1)
+ run(6002,6601)
+ st.swim=nil
+ run(6602,6602)
+ local after=q.reserve
+ -- Ground far below, then a held body and a submerged head. No credit.
+ run(6603,12000)
+ near(q.reserve,after)
+ st.support={grounded=true}
+ run(12001,12400)
+ near(q.reserve,after)
+ surface=-100 st.held=true
+ run(12401,13000)
+ near(q.reserve,after)
+ st.held=nil
+ run(13001,13061)
+ near(q.reserve,after)
+ run(13062,13241)
+ assert(q.reserve>after and q.reserve<1)
+ -- Fresh, real recovery is newer than the smaller snapshot.
+ local recovered=q.reserve
+ Life.cast[e]=p
+ D.Restore(m,{reserve=after},13241*tick)
+ H.Rebind(p,13241*tick)
+ near(m.swim.reserve,recovered)
+ assert(st.swimMind.swim==m.swim and st.swimReserve==m.swim)
+ st.swim=swim st.support=nil surface=0
+ run(13242,13242)
+ assert(st.swim.power>0 and not q.empty)
+ near(q.reserve,recovered)
+end
 assert(cases[scenario],"unknown case")()
 print('PASS '..scenario)

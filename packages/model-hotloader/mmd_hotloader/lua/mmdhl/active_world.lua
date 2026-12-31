@@ -393,6 +393,7 @@ local function swimEnd(st,now,why)
  local N,id=K.N,st.id
  local to=st.swim and st.swim.to
  N.Send(id,'stopAllBehaviours')
+ W.EndWork(st,now)
  st.swim=nil st.water=nil st.hitAt=now
  if not why or (st.swimReserve and st.swimReserve.empty) or st.fainted or st.held or st.drag or st.dead
   or M.AtRest and M.AtRest(st) then return end
@@ -531,47 +532,70 @@ local function power(st,now)
  return gain,gain
 end
 
--- A downed actor has no drive tick. Life advances the reserve when it
--- owns the actor. With Life off use the same support check at a low rate.
-function W.Exhausted(st,now)
+-- Finish the last interval before the movement owner disappears. With no
+-- Life mind, sample only while recovery is outstanding. Held, underwater
+-- or unsupported time neither charges strokes nor earns a rest.
+function W.EndWork(st,now)
  local q=st.swimReserve
- if not (q and q.empty) then return false end
+ if not q or q.retired then return end
+ local life=mmdhl.life
+ if life and life.drown then life.drown.Work(q,now,0,false)
+ else q.at,q.work,q.restAt=now,0,nil end
+ st.restCheck=nil
+end
+local function recover(st,now)
+ local q=st.swimReserve
+ if not q or q.retired then return end
+ if (q.work or 0)>0 then W.EndWork(st,now) end
+ if (q.reserve or 1)>=1 or st.dead or st.kind=='corpse' then return end
  local life=mmdhl.life
  local p=life and life.cast and life.cast[st.ent]
- if (not p or p.rest=='lifeless') and now>=(st.restCheck or 0) then
-  st.restCheck=now+.4
-  if life and life.water and life.drown then
-   local head=st.bodies[3]
-   local at=IsValid(head) and head:GetPos()
-   local covered=at and life.water.Wet(at)
-   local clear=at and not covered and life.water.Support(st.ent,st)
-   if not p then
-    local hips=st.bodies[0]
-    local wet=covered or IsValid(hips) and life.water.Wet(hips:GetPos())
-    life.Float(st.ent,wet==true,st)
-   end
-   life.drown.Work(q,now,0,clear)
-  end
+ if p and p.rest~='lifeless' then return end
+ if not (life and life.water and life.drown) then q.at=now return end
+ if st.held or st.drag or st.frozen or st.externalPin or st.externalGrip or st.fainted or st.carried or st.tie or IsValid(st.stockHolder) then
+  if q.restAt then W.EndWork(st,now) end
+  return
  end
- return q.empty==true
+ if now<(st.restCheck or 0) then return end
+ st.restCheck=now+.4
+ local head=st.bodies[3]
+ local at=IsValid(head) and head:GetPos()
+ local covered=at and life.water.Wet(at)
+ local clear=at and not covered and life.water.Support(st.ent,st)
+ if not p and not st.id then
+  local hips=st.bodies[0]
+  local wet=covered or IsValid(hips) and life.water.Wet(hips:GetPos())
+  life.Float(st.ent,wet==true,st)
+ end
+ life.drown.Work(q,now,0,clear)
+end
+function W.Exhausted(st,now)
+ recover(st,now)
+ local q=st.swimReserve
+ return q and q.empty==true or false
 end
 
 function W.Swim(st,now)
  local s,wade=st.swim,st.wade
- if not st.id or not (s or wade) then return end
+ if not st.id or not (s or wade) then
+  if st.swimReserve then recover(st,now) end
+  return
+ end
  local N,id=K.N,st.id
  local hips=st.bodies[0]
- if not IsValid(hips) then return end
+ if not IsValid(hips) then W.EndWork(st,now) return end
  if st.phase=='limp' or st.kind=='corpse' or st.dead or K.setting('swim',1)==0 then
   if s then swimEnd(st,now) end
-  st.wade=nil return
+  st.wade=nil recover(st,now) return
  end
  local at,v=hips:GetPos(),hips:GetVelocity()
  local dt=math.min(engine.TickInterval(),.05)
  local gain=1-math.exp(-W.SWIM_GAIN*dt)
  local strength,coordination=power(st,now)
  if wade and not s then
-  if now>=wade.till or not st.inWater or not isWet(at.x,at.y,at.z) or st.phase=='rise' or strength<=0 then st.wade=nil return end
+  if now>=wade.till or not st.inWater or not isWet(at.x,at.y,at.z) or st.phase=='rise' or strength<=0 then
+   st.wade=nil W.EndWork(st,now) return
+  end
   local dx,dy=wade.to.x-at.x,wade.to.y-at.y
   local l=math.sqrt(dx*dx+dy*dy)
   if l>=8 then N.Velocity(id,(dx/l*W.SWIM_SPEED-v.x)*gain*strength,(dy/l*W.SWIM_SPEED-v.y)*gain*strength,0) end

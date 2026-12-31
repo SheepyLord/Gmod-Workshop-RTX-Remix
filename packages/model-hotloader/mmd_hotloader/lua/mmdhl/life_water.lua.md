@@ -22,7 +22,9 @@ covers the changes.
 - `H.Airway`, `H.Observe`, `H.Facts` and `H.Passive` sample the physical waterline and
   exposure independently of the water renderer. `H.Support` checks short downward
   traces, upward normals and speed relative to a platform. The airway follows a usable
-  mouth attachment, the eyes or the physical head, in that order. Holding, freezing or pinning
+  mouth attachment, the eyes or the physical head, in that order.
+  Both the attachment cache and the lift cache check the previous physics
+  object before comparing it with a replacement. Holding, freezing or pinning
   a limb prevents unsupported rest from earning energy.
 - `H.Placed` distinguishes an active controller with parked physics bodies from
   player freezes. Partial pins stop swimming while the mouth still determines
@@ -30,12 +32,19 @@ covers the changes.
   `H.Posed` advances only water observations during a bone or face edit, discards
   deferred gestures and applies no impulses or ratio changes. A whole picture
   (at least 12 frozen parts) and a statue retain their previous water clock.
+- `H.Park` marks the simulation time of a live handoff in memory. `H.Rebind`
+  accepts any later work or recovery from that same actor before Life stores
+  its next snapshot. The live owner, active fallback mind and controller all
+  share one record. A temporary NPC body uses the NPC's asset and generation.
+  A new binding cannot inherit a previous swimmer's exhaustion, and a real
+  duplicator restore always starts from the serialized scalar reserve.
 - `H.Controller` supplies power to [active_world.lua](active_world.lua.md).
   `H.Stroke` applies a free ragdoll's lift and steering at the belly, ribs and head.
   A new obstacle interrupts the pull. Deliberate revival invalidates any prior reserve
   still held by the controller. `H.Fatal` offers a single ordinary drowning
-  damage event to the game for a linked NPC. `H.Publish` updates the covered-airway bit
-  and four bits of chest restriction only on change.
+  damage event to the game for a linked NPC. `H.Publish` updates `Life.AIR` only on change.
+  Bits 0–3 hold restriction, bit 4 means a covered airway and bit 5 marks a rescue
+  still in progress. The latter remains set after emergence until Wake is eligible.
 
 See [life_drown.lua](life_drown.lua.md) for elapsed effort, air and recovery. Client
 appearance and audio settings have no input to the physical calculations.

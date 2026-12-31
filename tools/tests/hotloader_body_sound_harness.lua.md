@@ -41,3 +41,5 @@ The active slide case still requires suppression. The network stub passes the
 actual bit count to support both packet sizes.
 
 A body still marked driven must have permission to step at contact time.
+
+The closing case uses the actual landing module for an angular impact at both sound settings. It also checks a retired index before the live torso.

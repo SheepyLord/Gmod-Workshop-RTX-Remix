@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Contacts across control changes** on
+  `codex/character-support-timing`. The public copy passed the travelling
+  support comparison at [both tick rates](../RESEARCH.md#physical-contacts-and-controller-transfers-31-december-2026).
+  Check [landing ownership](../decisions/0774-preserve-accepted-landing-injuries.md),
+  [sleeping joints](../decisions/0775-validate-sleeping-joint-inputs.md) and
+  [contact reports](../decisions/0776-contact-samples-survive-a-part-change.md)
+  together when changing a character's state. Recheck a stationary NPC
+  separately from the generated stand.
+
 - **2026-12-31 UTC · Codex · Timing on moving supports** on
   `codex/character-support-timing` above `codex/character-visuals`.
   The [three-tick comparison](../decisions/0772-translation-over-game-ticks.md)

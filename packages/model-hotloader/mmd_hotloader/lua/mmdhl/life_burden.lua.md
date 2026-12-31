@@ -37,3 +37,5 @@ read cached restrictions and normalized local pressure without sampling again.
 
 [Decision 0754](../../../../../docs/decisions/0754-loads-and-brief-support.md)
 and [generated fixtures](../../../../../tools/tests/character_loads.lua.md).
+
+A retired object in a lateral contact sample cannot oppose a live support.

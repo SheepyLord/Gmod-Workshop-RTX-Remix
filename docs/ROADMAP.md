@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Contact checks on `codex/character-support-timing`.**
+Both tick rates passed the travelling platform checks. Check the initial
+balance of a stationary NPC separately. Keep accepted injuries through an
+immediate state change and retire invalid joint and contact inputs.
+
 **2026-12-31 UTC · Support timing on `codex/character-support-timing`.**
 Measure [the platform's travel](decisions/0772-translation-over-game-ticks.md)
 across game ticks, including a path that reports zero velocity. Check both

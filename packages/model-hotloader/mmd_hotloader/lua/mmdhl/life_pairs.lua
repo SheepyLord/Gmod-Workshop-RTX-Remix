@@ -106,6 +106,11 @@ local function offer(h,at,pa,pb,now)
   local value=reach(arm,at)
   if value then score=max(score,value+(arm.ready and 1 or 0)) end
  end
+ -- A support can rebuild one physics object without changing the actor.
+ -- Retired objects are unsafe even to compare and cannot keep a candidate slot.
+ for i=#pts,1,-1 do
+  if not IsValid(pts[i].pa) or not IsValid(pts[i].pb) then table.remove(pts,i) end
+ end
  local slot
  for i=1,#pts do
   local pt=pts[i]

@@ -225,10 +225,16 @@ function D.Collide(st,data)
  if (st.id and not st.host) or st.dead or st.corpse then return end
  local other=data.HitEntity
  if other==st.ent then return end
- local index
  local ours=data.PhysObject
- for i=0,17 do if st.bodies[i]==ours then index=i break end end
- if index==nil then return end
+ if not IsValid(ours) then return end
+ local index=ours.GetIndex and ours:GetIndex() or -1
+ if index<0 then
+  for i=0,17 do
+   local ph=st.bodies[i]
+   if IsValid(ph) and ph==ours then index=i break end
+  end
+ end
+ if index<0 or index>17 or not IsValid(st.bodies[index]) or st.bodies[index]~=ours then return end
  local world=not IsValid(other) or other:IsWorld()
  local theirs=data.HitObject
  local was,now,own=data.TheirOldVelocity,data.TheirNewVelocity,data.OurOldVelocity

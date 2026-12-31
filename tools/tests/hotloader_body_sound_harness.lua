@@ -114,6 +114,33 @@ if scenario=='closing' then
  same(#landed,2) same(landed[2][3],137,'still tells gameplay')
  clock=clock+1 hit(e,2,3,{theirs=vec(0,0,138),other=prop})
  same(#landed,3,'a fast support can hit a nearly stationary body with sound off')
+ -- Angular motion can close quickly despite the low linear sample. A local
+ -- sound setting must not remove this movement callback.
+ SV.vector_origin=vec()
+ SV.isvector=function(v) return getmetatable(v)==V end
+ V.__unm=function(v) return vec(-v.x,-v.y,-v.z) end
+ V.__div=function(v,s) return v*(1/s) end
+ function V:Cross(v) return vec(self.y*v.z-self.z*v.y,self.z*v.x-self.x*v.z,self.x*v.y-self.y*v.x) end
+ local landing=assert(loadfile(folder..'/life_landing.lua'))
+ setfenv(landing,SV)()
+ local ph=e.bodies[2]
+ function ph:LocalToWorldVector(v) return v end
+ function ph:GetIndex() return -1 end
+ BODY.__eq=function(x,y)
+  assert(x.valid and y.valid,'retired physics comparison')
+  return rawequal(x,y)
+ end
+ e.bodies[0].valid=false
+ local data={Speed=60,PhysObject=ph,HitNormal=vec(0,0,-1),HitPos=ph:GetPos()+vec(10,0,-10),TheirSurfaceProps=1,
+  OurOldVelocity=vec(0,0,-60),OurOldAngularVelocity=vec(0,math.deg(20),0)}
+ for _,enabled in ipairs({1,0,1}) do
+  set('mmdhl_life_body_sounds',enabled) SV.settle() clock=clock+1
+  local before=#landed
+  B.Contact(e,data)
+  same(#landed,before+1,'one gameplay contact at either sound setting')
+  check(math.abs(landed[#landed][3]-260)<.001,'point closing speed')
+  SV.settle()
+ end
 elseif scenario=='drag' then
  local e=ragdoll(5) come(e,'ragdoll')
  local t=SV.timers['MMDHL.BodySlide']

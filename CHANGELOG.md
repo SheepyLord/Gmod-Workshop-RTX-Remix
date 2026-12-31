@@ -14,6 +14,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Generated standing poses leave room for the forearms and hands. An arm
   that started inside the torso could swing out violently on the first step.
   A pose you made with the tools remains yours.
+- An injury the game accepted on landing now follows the character through
+  an immediate copy, pickup or change of state. A lift removed during
+  contact keeps the velocity it had when the character landed.
+- Changing a limb or support leaves the remaining contacts working. A
+  sleeping body stops reporting strain from a missing joint. Muting body
+  sounds keeps the effects of a fast turn on the character.
 
 ### Character effects, water and rendering (2026-12-31)
 

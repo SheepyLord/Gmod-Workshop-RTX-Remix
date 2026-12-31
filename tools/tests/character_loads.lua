@@ -450,3 +450,31 @@ w.set('mmdhl_active_ragdoll_ground_writhe',0)
 active.Burden.Press(st,w.now,.015,held,1)
 assert(o.press.power==0,'writhe disabled')
 io.write('PASS driven\n')
+
+-- Rebuilding one supporting part between two nearby reports must not claim an
+-- old point, compare a retired physics object or invent a pin.
+do
+ local checked={__eq=function(x,y)
+  assert(x.valid and y.valid,'retired physics comparison')
+  return rawequal(x,y)
+ end}
+ local a,b=actor(0),actor(2)
+ local point=Vector(1,-13,42)
+ local torso=setmetatable(a.bodies[2],checked)
+ local old=setmetatable(b.bodies[2],checked)
+ P.Touch(a,b,point,torso,old,w.now)
+ local fresh=setmetatable(w.prop(8).phys,checked)
+ part(b,fresh)
+ b.bodies[2],old.valid=fresh,false
+ P.Touch(a,b,point,torso,fresh,w.now+.01)
+ assert(P.of[a] and #P.of[a].points==1 and P.of[a].points[1].pb==fresh)
+ P.Release(a)
+ local first,second=box(70),box(60)
+ first.phys.motion,second.phys.motion=false,false
+ setmetatable(first.phys,checked)
+ setmetatable(second.phys,checked)
+ second.phys.valid=false
+ torso.contacts={hit(first,1800,45,Vector(1,0,0)),hit(second,1300,45,Vector(-1,0,0))}
+ local load=sample(a)
+ assert(not load or not load.blocked)
+end

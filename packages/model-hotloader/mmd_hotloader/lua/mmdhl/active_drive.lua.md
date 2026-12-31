@@ -146,3 +146,6 @@ Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../..
 
 `D.Pending()`: whether anything is still to be put right on a body that nobody drives any more (its speeds for half a second after it was let go, its
 legs' and arms' collisions): active.lua does not sleep before that is over.
+
+The contact callback ignores an invalid physics handle. Its body lookup
+skips retired slots before comparing a live limb with the reported one.

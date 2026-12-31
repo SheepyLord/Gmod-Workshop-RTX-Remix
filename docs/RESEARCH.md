@@ -1,5 +1,22 @@
 # Research notes
 
+## Physical contacts and controller transfers, 31 December 2026
+
+In the public game the three rigs ran on the same platform in both
+directions. With 20 ms ticks and a 60 fps cap the median stance speed
+relative to the platform across six paired runs fell from 0.3082 to
+0.0862 m/s. With 15 ms ticks and a 300 fps cap it fell from 0.3092 to
+0.0121 m/s. Measured stance time across both feet changed from 37.92
+to 37.78 s and from 37.98 to 37.98 s respectively. Neither set had
+an unforced fall on the travelling platform. The separate no-hit NPC
+handover exposed a stagger after 3.87 s in one stationary trial.
+
+In the generated contact case, `life_sound.lua` skipped the turning
+body when sounds were off. At a ten-unit offset a 20 rad/s turn added
+200 units/s along the normal to a 60 units/s linear approach. All three
+reports now give 260 units/s across an on, off, on sequence. See
+[0776](decisions/0776-contact-samples-survive-a-part-change.md).
+
 ## Moving platforms with 20 ms game ticks, 31 December 2026
 
 The same three bodies that followed a moving support at 15 ms led it by

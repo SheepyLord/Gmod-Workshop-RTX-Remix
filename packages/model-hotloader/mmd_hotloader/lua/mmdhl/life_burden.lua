@@ -160,7 +160,7 @@ local function lateral(hits,c,up,g)
  if not (c.Normal and abs(c.Normal:Dot(up))<.32 and not c.Other:IsMotionEnabled()) then return false end
  for j=1,min(#hits,MAX_CONTACTS) do
   local d=hits[j]
-  if d.Other~=c.Other and d.Normal and d.Normal:Dot(c.Normal)<-.8 and IsValid(d.Other)
+  if IsValid(d.Other) and d.Other~=c.Other and d.Normal and d.Normal:Dot(c.Normal)<-.8
      and not d.Other:IsMotionEnabled() and max(d.NormalForce or 0,c.NormalForce or 0)>g*.5 then return true end
  end
  return false

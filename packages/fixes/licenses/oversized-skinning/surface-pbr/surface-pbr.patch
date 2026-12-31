@@ -76,7 +76,7 @@ index f6b2843fcfe56716ca50762932de9af208d4a210..83110562510188bb3dc272906b047cde
      std::vector<std::pair<std::string, std::string>> keys;
 diff --git a/source/material_pipeline/to_pbr/surface_class.h b/source/material_pipeline/to_pbr/surface_class.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658f92d4191
+index 0000000000000000000000000000000000000000..5ce8e4a587665aa5ec72b564fba06bcddcf3fd8b
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_class.h
 @@ -0,0 +1,360 @@
@@ -158,7 +158,7 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +    {"skin",          .54f, .76f, 1.0f,  .15f, 1.0f, .3f, 0.f,  false},
 +    {"hair",          .48f, .70f, 1.0f,  .40f, 0.6f, .2f, 0.f,  false},
 +    {"clothing",      .52f, .92f, 1.0f,  .60f, 1.0f, .4f, .80f, true},
-+    {"gear",          .22f, .66f, 1.0f,  .60f, 1.0f, .6f, .90f, true},
++    {"gear",          .22f, .66f, 1.0f,  .43f, 1.0f, .6f, .90f, true}, // Relief: as strong as .60 was while a weapon's folder counted .63, not .88.
 +    {"vehicle",       .16f, .60f, 1.0f,  .40f, 1.0f, .6f, .80f, true},
 +    {"painted glass", .05f, .14f, 1.0f,  .00f, 0.3f, .3f, 0.f,  false},
 +    {"lamp",          .28f, .58f, 1.0f,  .20f, 0.5f, .3f, 0.f,  false},
@@ -442,7 +442,7 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..a45236106aae27db803d2e856f9f82d8d5dfcb4a
+index 0000000000000000000000000000000000000000..003978a9dea5f88bfbb2e6da3141776d5bbe7d79
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
 @@ -0,0 +1,858 @@
@@ -480,7 +480,7 @@ index 0000000000000000000000000000000000000000..a45236106aae27db803d2e856f9f82d8
 +namespace {
 +
 +// Part of every file's name: change it whenever the same input would give other pictures.
-+constexpr const char* Recipe_ = "surface-1";
++constexpr const char* Recipe_ = "surface-2";
 +constexpr uint32_t Mark = 0x5350544E; // "NTPS", in the DDS header's reserved words.
 +constexpr std::size_t Stamped = 76;   // Where those words end: the hash in them is of all that follows.
 +
@@ -1921,10 +1921,10 @@ index 0000000000000000000000000000000000000000..ca1da6306a6e1bef0d56680db3251af9
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a248064a737b0
+index 0000000000000000000000000000000000000000..dca36d2bc9a363e72a2107f80f4690d31963c457
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,373 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -2225,6 +2225,7 @@ index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a2480
 +        maskLow = r.middle - r.width * .5f; maskWidth = (std::max)(r.width, .06f);
 +    }
 +    const Plane softChroma = recipe.metal > 0 ? Blur(chroma, 1.2f, repeats) : Plane();
++    const bool pictureFinds = metalSeen && cls == Class::Gear && seen.metalFrom < 1;
 +    double metalSum = 0;
 +    float metalLow = 1, metalHigh = 0;
 +    for (std::size_t i = 0; i < n; ++i) {
@@ -2238,11 +2239,12 @@ index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a2480
 +        float rough = recipe.roughLow + (recipe.roughHigh - recipe.roughLow) * pattern, metal = 0;
 +        const float mask = maskSays ? (std::min)((std::max)((extras.mask->v[i] - maskLow) / maskWidth, 0.f), 1.f) : 0;
 +        if (recipe.metal > 0) {
-+            // Bare metal is grey; what has a colour on a metal sheet is rust, paint or dirt.
-+            const float grey = 1 - Smooth(softChroma.v[i], .24f, .50f), lit = Smooth(g14.v[i], .05f, .13f);
++            // Bare metal is grey; what has a colour on a metal sheet is rust, paint or dirt. On weapons and gear the picture knows gold, brass and copper
++            // from those (as often right as where it is grey; on sheets of metal it is not): there no colour speaks against what it claims.
++            const float claimed = pictureFinds ? Smooth(seen.metal.v[i], seen.metalFrom, seen.metalFrom + .2f) : 0.f;
++            const float grey = (std::max)(1 - Smooth(softChroma.v[i], .24f, .50f), claimed), lit = Smooth(g14.v[i], .05f, .13f);
 +            metal = recipe.metal * grey;
-+            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : metalSeen && cls == Class::Gear && seen.metalFrom < 1
-+                ? Smooth(seen.metal.v[i], seen.metalFrom, seen.metalFrom + .2f) * Smooth(g14.v[i], seen.metalBright - .08f, seen.metalBright + .08f) : 0.f;
++            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : claimed * Smooth(g14.v[i], seen.metalBright - .08f, seen.metalBright + .08f);
 +            else { metal *= lit; rough += ((std::max)(rough, .62f) - rough) * (1 - grey) * .8f; }
 +            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
@@ -2298,10 +2300,10 @@ index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a2480
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.cpp b/source/material_pipeline/to_pbr/surface_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..979ed849a9dd34a725b8b1906b79af62627b536c
+index 0000000000000000000000000000000000000000..8d2a2beb644f0a8696a3aa57fdb9175a540fdff7
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.cpp
-@@ -0,0 +1,698 @@
+@@ -0,0 +1,701 @@
 +// GPL-2.0. See surface_net.h. The layers here are those of tools/surface_net/train.py's Net, in the same order.
 +
 +#include "surface_net.h"
@@ -2969,6 +2971,9 @@ index 0000000000000000000000000000000000000000..979ed849a9dd34a725b8b1906b79af62
 +    const auto nothing = [&d] { d.c = Class::Generic; d.sure = .30f; return d; };
 +    const Family told = FamilyOf(words.c);
 +    if (!picture) { d.sure = words.from == From::Nothing ? .35f : trust; return d; }
++    // A weapon's folder leaves no doubt that this is a weapon's sheet, and what the picture is unsure of there it says for each spot: that is not
++    // taken off twice. tools/surface_net fits and measures with this number.
++    if (words.from == From::Place && words.c == Class::Gear) { d.sure = .88f; return d; }
 +    if (words.from != From::Nothing && told == Family::Other) { d.sure = trust; return d; }
 +
 +    std::size_t best = 0;
@@ -3002,7 +3007,7 @@ index 0000000000000000000000000000000000000000..979ed849a9dd34a725b8b1906b79af62
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.h b/source/material_pipeline/to_pbr/surface_net.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e9bab77fe26827d2b2ebde30544bd6acad7ba13
+index 0000000000000000000000000000000000000000..e8e7d29fa461a1d03dffb4bbcecb7b391fe2ed3f
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.h
 @@ -0,0 +1,67 @@
@@ -3011,10 +3016,10 @@ index 0000000000000000000000000000000000000000..8e9bab77fe26827d2b2ebde30544bd6a
 +// GPL-2.0. The small network that looks at a texture and says what it is made of (the native loader's ADR 0673).
 +//
 +// It sees the texture at 256 x 256 and answers at 128 x 128: how likely each of 18 families of substance is, how metallic
-+// and how rough each spot is, and how sure it is of that. Two large vision models (DINOv2) learned the task from about 3,400
-+// CC0 material scans (ambientCG, Poly Haven), whose roughness and metal were measured, and from the families of the project's
-+// reviewed remasters; this small one learned from the scans and from their mean judgement of game textures
-+// (tools/surface_net in the loader's repository has the scripts and the numbers). Its weights,
++// and how rough each spot is, and how sure it is of that. Large vision models (DINOv2) learned the task from material scans and
++// the sheets of 3D models, whose roughness and metal are known, and from the families of the project's reviewed remasters;
++// this small one learned from the same and from their judgement of game textures and of pieces of those materials
++// (ADR 0674; tools/surface_net in the loader's repository has the scripts and the numbers). Its weights,
 +// in 8 bits, are a file of the package, data_static/rtx_surface_net.dat; without it the names decide alone.
 +//
 +// It does not decide alone. Decide() weighs its word against what the names and $surfaceprop say; where both leave a
@@ -4257,10 +4262,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ba32ee63b0e1e9b42977c6b8cb0c545d1542bed
+index 0000000000000000000000000000000000000000..36f14cda90f0eeb4de3655b9f45909f6a9d7429e
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,486 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -4419,6 +4424,19 @@ index 0000000000000000000000000000000000000000..4ba32ee63b0e1e9b42977c6b8cb0c545
 +        float most = 0, least = 0;
 +        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); least = (std::max)(least, none.metal.v[i]); }
 +        CHECK((Class(c) == Class::Gear ? most > .5f : most == 0) && least == 0); // on gear alone, and never where it is dark.
++        // Brass and gold are metal where the picture says so, with a mask of the author's and without. Without its word a colour is paint or rust.
++        Image gold = p;
++        for (std::size_t i = 2; i < gold.rgba.size(); i += 4) gold.rgba[i] = uint8_t(gold.rgba[i] / 5);
++        Plane half(64, 64);
++        for (std::size_t i = 0; i < half.v.size(); ++i) half.v[i] = i % 64 < 32 ? 0.f : 1.f;
++        Extras masked;
++        masked.mask = &half;
++        const auto highest = [](const Maps& of, bool right) { float h = 0; for (std::size_t i = 0; i < of.metal.v.size(); ++i) if ((i % 64 >= 32) == right) h = (std::max)(h, of.metal.v[i]); return h; };
++        const Maps brass = Make(gold, Class(c), 1, {}, shiny, {}, true), worked = Make(gold, Class(c), 1, masked, shiny, {}, true);
++        shiny.metalFrom = 2;
++        const Maps paint = Make(gold, Class(c), 1, masked, shiny, {}, true);
++        CHECK(Class(c) == Class::Gear ? highest(brass, false) > .5f && highest(worked, true) > .5f : highest(brass, false) == 0 && highest(worked, true) < .05f);
++        CHECK(highest(worked, false) < .05f && highest(paint, true) < .05f && highest(paint, false) < .05f);
 +    }
 +    Seen level; // One that sees the same roughness everywhere moves the level of it, and the texture's own pattern stays.
 +    level.rough = Plane(64, 64, .8f); level.sure = Plane(64, 64, 1); level.up = level.down = 1;
@@ -4439,6 +4457,10 @@ index 0000000000000000000000000000000000000000..4ba32ee63b0e1e9b42977c6b8cb0c545
 +    CHECK(Decide(wood, &f).c != Class::Metal); // A picture never outvotes a plain word with metal.
 +    sees(Family::Concrete, .9f); CHECK(Decide(prop, &f).c == Class::Concrete); // "tile" as a sound against a picture of concrete.
 +    sees(Family::Wood, .9f); CHECK(Decide(wood, &f).sure > .95f);
++    // A weapon's folder is as good as certain once the picture judges each spot; the word for a thing's sound is not.
++    const Result gun{Class::Gear, From::Place, "models/weapons/"}, sound{Class::Gear, From::SurfaceProp, "weapon"};
++    CHECK(Decide(gun, &f).c == Class::Gear && std::fabs(Decide(gun, &f).sure - .88f) < .001f && Decide(gun, nullptr).sure < .8f);
++    CHECK(Decide(sound, &f).c == Class::Gear && Decide(sound, &f).sure < Decide(gun, &f).sure);
 +}
 +
 +// The network's file with numbers of its own behind the weights: how names and picture are weighed.

@@ -49,6 +49,9 @@ The student too, each time from the one before:
    game pictures by `teacher4A`, `teacher5A` and `teacher5B`; then `student.py 120 student6.pt 13 0.002 student4A.pt
    student5.pt --together --pieces pieces.pt --pieces-soft pall.pt --seed 11`.
 
+The numbers in its file were fitted on 1,121 held-out materials: those `fit_maps.py gather` had kept for this network, and with them those it had
+kept for the version before, without the ones that are the same. What is held out goes by the name, so neither version learned from any of them.
+
 ## The picture archives
 
 Zip files, each with `index.json` and pictures. The index maps a number to:

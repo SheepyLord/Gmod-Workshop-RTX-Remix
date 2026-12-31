@@ -34,6 +34,7 @@ constexpr std::size_t PictureBytes = Side * Side * 3;
 constexpr std::size_t Small = 64;                       // an answer's side
 constexpr std::size_t SmallSpots = Small * Small;
 constexpr std::size_t Planes = 7;
+constexpr float Sure = .88f;                            // of the surface: what Decide() says of a weapon's folder
 
 std::vector<uint8_t> ReadAll(const char* path) {
     std::ifstream in(path, std::ios::binary);
@@ -51,8 +52,8 @@ void Convert(const std::vector<uint8_t>& raw, Class cls, float* out) {
     }
     Seen seen;
     Net::Look(picture, seen, nullptr);
-    const Maps plain = Make(picture, cls, .88f, {}, {}, {}, false);
-    const Maps full = Make(picture, cls, .88f, {}, seen, {}, false);
+    const Maps plain = Make(picture, cls, Sure, {}, {}, {}, false);
+    const Maps full = Make(picture, cls, Sure, {}, seen, {}, false);
     const Plane* planes[Planes] = {&plain.rough, &plain.metal, &seen.metal, &seen.rough,
                                    &seen.sure,   &full.rough,  &full.metal};
     for (std::size_t j = 0; j < Planes; ++j)

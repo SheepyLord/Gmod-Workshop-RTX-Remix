@@ -18215,6 +18215,36 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
 - **BlueFlyTrap's format is not `$blendtintbybasealpha` alone:** the game's own player sheets have it, with `$phongexponenttexture`.
   It needs a dark `$color2` too.
 
+### The second network ([ADR 0674](decisions/0674-a-second-network-that-knows-weapons-and-props.md), 2026-12-31)
+
+- **A network must learn with the statistics that ship.** Its layers normalise with running means and variances. Scans and atlases had their own
+  beside those of game pictures, which helps at first; but the export folds one set into the weights, that of game pictures. The same weights with
+  one and with the other, on whole held-out sheets: metal found on weapons with four of five claims right 31 % and 6 %; roughness error on scans
+  0.144 and 0.183, on weapons 0.159 and 0.186. The training's own test used each group's statistics and so showed nothing of it. After a lesson with
+  one set for all, and with the teachers' judgement of pieces of the materials: 49 %, 0.136 and 0.159. What each of the two did was not measured apart.
+- **One point of a curve misleads.** "Four of five right" cuts the curve of right against found where it is steep. Whole curves on the 1,121 materials,
+  without a limit on brightness: the share of metal found with 80 % right, and the mean of the share that is right over all that can be found.
+
+  | | weapons | add-ons' textures | props | scans |
+  |---|---|---|---|---|
+  | small network, first lesson (three filters) | 14 %, 0.66 | 14 %, 0.53 | 1 %, 0.43 | 0 %, 0.33 |
+  | second lesson (no filters) | 0 %, 0.59 | 5 %, 0.45 | 0 %, 0.43 | 1 %, 0.32 |
+  | third lesson, the one that ships | 56 %, 0.81 | 14 %, 0.52 | 7 %, 0.58 | 65 %, 0.76 |
+  | one large teacher (5A) | 51 %, 0.75 | 0 %, 0.42 | 0 %, 0.56 | 62 %, 0.64 |
+  | the two that judged the pieces (4A and 5B) | 40 %, 0.76 | 0 %, 0.42 | 19 %, 0.64 | 68 %, 0.72 |
+
+  Drawing the materials again moves the mean on weapons between 0.75 and 0.85 for the one that ships; the 58 add-ons' textures decide little.
+- **A rule from before the network cost a quarter of the visible metal.** "Bare metal is grey" is right for metal that repeats (coloured spots there are
+  rust: 4 to 23 % of the network's claims on them are right) and wrong on weapons and add-ons' textures (81 and 93 %).
+- **Doubt was taken off twice.** What only a folder says counted 63 %, so on weapons metal reached 0.57 at most and roughness was pulled towards 0.7,
+  while every measurement had been made with 88 %. With 63 % the error of the roughness on weapons is 0.202, with 88 % 0.177, with 100 % 0.170.
+- **What did not help metal:** eight looks at a sheet, turned and mirrored (18 instead of 17 % found); letting spots of one colour on a sheet vote
+  together (22 instead of 21); a rule fitted over the network's metal, its mean over the sheet, colour, roughness and sureness (24).
+- **Two teachers judge as well as four:** metal on weapons 57 and 58 % found, roughness the same to 0.004.
+- **Objaverse's `isAgeRestricted` is set for none** of 266,248 usable models.
+- **Half-Life 2's own weapons show nothing of it:** the package has hand-made materials for them, and those always win. To look at the converter's
+  metal, give a copy of a sheet one changed pixel, so that its hash is another.
+
 ## PR 72 regression cases, 30 December 2026 UTC
 
 - In `engine_guard/tests/test_world_batches.cpp`, 4,096 faces of 18 vertices give

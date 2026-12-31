@@ -1230,10 +1230,19 @@ local function takeNPC(c,resting)
  -- ownership first so it cannot queue a physics_npc_solver to push them
  -- apart. The owner's ground traces also skip its own carrier (ADR 0777).
  rag:SetOwner(npc)
- rag:Spawn() rag:Activate()
+ rag:Spawn()
+ if not IsValid(rag) then return nil,'carrier removed while spawning' end
+ rag:Activate()
+ if not IsValid(rag) then return nil,'carrier removed while activating' end
+ if not IsValid(npc) then rag:Remove() return nil,'NPC removed while spawning' end
  -- (Whose she is, her body is: the tools and prop protection ask it.)
  local maker=npc:GetCreator() if IsValid(maker) then rag:SetCreator(maker) end
  local owner=isfunction(npc.CPPIGetOwner) and npc:CPPIGetOwner() if IsValid(owner) and isfunction(rag.CPPISetOwner) then rag:CPPISetOwner(owner) end
+ -- A spawn hook can clear the engine owner. Some protection add-ons
+ -- mirror their player into it. Leave both player records alone.
+ if not IsValid(rag) then return nil,'carrier removed by protection' end
+ if not IsValid(npc) then rag:Remove() return nil,'NPC removed during setup' end
+ if rag:GetOwner()~=npc then rag:SetOwner(npc) end
  if rag:GetPhysicsObjectCount()~=18 then rag:Remove() return nil,'not 18 bodies' end
  -- (Not in its own pose for a client yet: posed, below.)
  rag:SetNW2Bool('MMDHLUnposed',true)

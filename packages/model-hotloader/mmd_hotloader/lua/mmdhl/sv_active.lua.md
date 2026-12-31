@@ -2,8 +2,11 @@
 
 At takeover the NPC owns the temporary ragdoll before it spawns.
 This keeps Source from separating the two bodies while they overlap.
-The normal creator and prop protection hooks still apply. The actor's
-collision settings stay intact. A failed takeover removes the new body.
+The normal creator and prop protection hooks still apply. If a hook
+clears or replaces the engine owner, the controller restores the link
+to the NPC, preserving the creator and the separate CPPI player record.
+If a hook removes the carrier, takeover stops before registration.
+The actor's collision settings stay intact. A failed takeover removes the new body.
 A lethal hit clears its owner when it becomes a corpse.
 See [ADR 0777](../../../../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
 

@@ -6,9 +6,10 @@ do
  local w=launch('server',true,{drive=true})
  w.set('mmdhl_active_ragdoll',1)
  local M,make=w.M,ents.Create
- local creator=w.player()
+ local creator,protected=w.player(),w.player()
  local function takeover(case,collide)
   local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  function npc:CPPIGetOwner() return protected end
   local hull=npc:GetPhysicsObject()
   hull:EnableCollisions(collide)
   local carrier,owner
@@ -21,7 +22,16 @@ do
      owner=self:GetOwner()
      assert(npc:IsSolid() and hull:IsCollisionEnabled()==collide,'leave the NPC alone at spawn')
      spawn(self)
+     if case=='reset' then self:SetOwner(NULL) end
+     if case=='removed' then self:Remove() end
     end
+    function e:CPPISetOwner(who)
+     assert(IsValid(self),'a removed carrier reached prop protection')
+     self.protected=who
+     if case=='mirror' then self:SetOwner(who) end
+     if case=='deny' then self:Remove() end
+    end
+    function e:CPPIGetOwner() return self.protected end
     if case=='count' then function e:GetPhysicsObjectCount() return 17 end end
    end
    return e
@@ -31,11 +41,12 @@ do
   ents.Create,w.refuseSpawn=make,nil
   assert(carrier and owner==npc,'the NPC must own the carrier before Spawn')
   assert(hull:IsCollisionEnabled()==collide)
-  if case=='count' or case=='agent' then
+  if case=='count' or case=='agent' or case=='removed' or case=='deny' then
    assert(not ok and not IsValid(carrier) and not M.Driven()[carrier])
   else
    assert(ok and not npc:IsSolid() and M.Waiting(npc) and carrier:GetOwner()==npc)
    assert(carrier:GetCreator()==creator,'the player remains the creator')
+   assert(carrier:CPPIGetOwner()==protected,'keep the independent prop protection owner')
    for i=0,17 do assert(carrier:GetPhysicsObjectNum(i):IsCollisionEnabled()) end
    if case=='death' then
     npc:TakeDamageInfo(w.damage(500))
@@ -54,6 +65,10 @@ do
  end
  takeover('return',true)
  takeover('return',false)
+ takeover('reset',true)
+ takeover('mirror',true)
+ takeover('removed',true)
+ takeover('deny',true)
  takeover('count',true)
  takeover('agent',false)
  takeover('death',true)

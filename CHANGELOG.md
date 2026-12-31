@@ -25,6 +25,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - An NPC can switch from animation to physics without the game pushing it
   away from its own body. A stationary character can regain control on
   the spot, and an actual impact still moves it.
+- A prop protection hook can remove the temporary body during setup.
+  The NPC stays in control. A hook that resets the collision owner keeps
+  the original player permissions.
 
 ### Character effects, water and rendering (2026-12-31)
 

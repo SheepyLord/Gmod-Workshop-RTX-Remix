@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Prop protection during takeover** on
+  `codex/character-support-timing`. A regression test reset the engine owner
+  and another mirrored a different player into it. Both now preserve
+  [the NPC link](../decisions/0780-keep-the-npc-link-through-spawn-hooks.md).
+  Verify a real guest's state actions against the separate creator record.
+
 - **2026-12-31 UTC · Codex · Landing during a control change** on
   `codex/character-support-timing`. A physical drop and its replay
   exposed [a second charge](../decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).

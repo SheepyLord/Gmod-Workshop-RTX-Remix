@@ -6,6 +6,9 @@ physics collision setting survives handback. A wrong physics body count
 and a rejected native agent exercise cleanup. A fatal hit leaves an
 independent corpse. The fixture checks the call order responsible for
 [the live solver result](../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+Additional hooks clear the engine owner, mirror the prop protection owner
+or remove the carrier. The fixture checks the distinct creator and CPPI
+records, the NPC link on success and cleanup after removal.
 
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace

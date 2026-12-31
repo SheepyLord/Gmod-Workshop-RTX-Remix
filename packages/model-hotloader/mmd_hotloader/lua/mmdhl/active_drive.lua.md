@@ -16,6 +16,12 @@ limbs. Turning the setting off or ending a hold ends the associated grip ownersh
 
 `mmdhl_active_ragdoll_leg_self_collision` selects Delirium’s internal leg contacts (`2`, default), Source pairs (`1`), or Off (`0`). A live change preserves the held bone and its pose. The drive waits for intersecting hulls to clear before enabling Source pairs and refreshes colliders after transferring a touching pair back to Delirium. A level upper-body grip allows the native step to rise, then limits excess common upward velocity. A suspended or frozen character keeps neck support as its limbs tire.
 
+`StandingRoom` checks generated arm targets once per driven bind. It tests the configured
+contact pairs and actual convex hulls in model space, then finds a small outward turn
+that clears an overlap within the authored shoulder range. It leaves clear arms and
+the actual bodies alone. The separate `FitSpawnArms` step still checks newly created
+NPC carriers. See [ADR 0773](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+
 The driven body of the Dynamic Active Ragdoll
 ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)):
 on by default since ADR 0578. The server's alone: [active.lua](active.lua.md) includes it past its client part and

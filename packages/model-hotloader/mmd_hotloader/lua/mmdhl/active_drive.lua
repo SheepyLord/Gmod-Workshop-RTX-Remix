@@ -637,6 +637,67 @@ function D.ArmIntersects(st,i,at)
  return false
 end
 
+local trunkParts={0,1,2,12,15}
+local function armMeets(collision,i,j)
+ if j>=12 and D.LegMode()~=M.LEG_SOURCE then return false end
+ if not collision or collision.mode~='custom' then return true end
+ for _,pair in ipairs(collision.pairs or {}) do
+  if (pair[1]==i and pair[2]==j) or (pair[1]==j and pair[2]==i) then return true end
+ end
+ return false
+end
+local function crowded(collision,hulls,places,first,margin)
+ for i=first+1,first+2 do
+  local P,f=places[i],plain(hulls[i])
+  for _,j in ipairs(trunkParts) do
+   local Q,g=places[j],plain(hulls[j])
+   if armMeets(collision,i,j) and near(P,f,Q,g,.5) and (enters(P,f,Q,g,margin) or enters(Q,g,P,f,margin)) then return true end
+  end
+ end
+ return false
+end
+
+-- A generated rest pose can be legal at every joint and still put a forearm
+-- inside the torso. Only search on penetration, in model space, before fit.
+function D.StandingRoom(bind,rig)
+ local collision=rig.physicsOverrides and rig.physicsOverrides.collisions
+ if not rig.key or not D.On() or (collision and collision.mode=='none') then return end
+ local hulls=M.Bodies.Shapes(rig)
+ if not hulls then return end
+ local pose=M.Stand(bind)
+ local result
+ for first=5,9,4 do
+  if crowded(collision,hulls,pose,first,0) then
+   local joint=M.Moves.Joints(bind,rig)[first]
+   local parent=pose[first-1]
+   local function fits(slope)
+    M.StandArm(bind,pose,first,slope)
+    local a=pose[first]
+    local _,_,_,_,off=M.Moves.Within(parent[4],parent[5],parent[6],parent[7],joint,a[4],a[5],a[6],a[7])
+    return off<.001 and not crowded(collision,hulls,pose,first,.2)
+   end
+   if joint.known then
+    -- Use the same search budget and clearance as an incoming NPC. Refine
+    -- the first clear interval so a small overlap stays a small adjustment.
+    local lo=M.ARM_OUT
+    for n=1,7 do
+     local hi=M.ARM_OUT+n*.065
+     if fits(hi) then
+      for _=1,6 do
+       local mid=(lo+hi)*.5
+       if fits(mid) then hi=mid else lo=mid end
+      end
+      result=result or {} result[first]=hi
+      break
+     end
+     lo=hi
+    end
+   end
+  end
+ end
+ return result
+end
+
 -- An animated NPC may rest a hand inside its hip or thigh. On the new
 -- physical carrier, make room for just that arm before the first collision
 -- step. The elbow and wrist keep their relative pose.
@@ -648,31 +709,13 @@ function D.FitSpawnArms(ent,rig)
  local bodies={}
  for i=0,17 do bodies[i]=ent:GetPhysicsObjectNum(i) end
  local left=(bodies[5]:GetPos()-bodies[9]:GetPos()):GetNormalized()
- local function allowed(i,j)
-  if j>=12 and D.LegMode()~=M.LEG_SOURCE then return false end
-  if not collision or collision.mode~='custom' then return true end
-  for _,pair in ipairs(collision.pairs or {}) do
-   if (pair[1]==i and pair[2]==j) or (pair[1]==j and pair[2]==i) then return true end
-  end
-  return false
- end
- -- (Only the arm is moved meanwhile.)
- local trunk={}
- for _,j in ipairs({0,1,2,12,15}) do trunk[j]=placeOf(bodies[j],{}) end
- local function crowded(first)
-  for i=first+1,first+2 do
-   local P,f=placeOf(bodies[i],{}),plain(hulls[i])
-   for _,j in ipairs({0,1,2,12,15}) do
-    local Q,g=trunk[j],plain(hulls[j])
-    if allowed(i,j) and near(P,f,Q,g,.5) and (enters(P,f,Q,g,.2) or enters(Q,g,P,f,.2)) then return true end
-   end
-  end
-  return false
- end
+ local places={}
+ for _,j in ipairs(trunkParts) do places[j]=placeOf(bodies[j],{}) end
  for _,i in ipairs({5,9}) do
   local offset=left*((i==5 and 1 or -1)*math.Clamp(bodies[i]:GetPos():Distance(bodies[i+2]:GetPos())*.065,.6,2))
   for _=1,7 do
-   if not crowded(i) then break end
+   for j=i+1,i+2 do places[j]=placeOf(bodies[j],places[j] or {}) end
+   if not crowded(collision,hulls,places,i,.2) then break end
    swingChain(bodies,i,offset)
   end
  end

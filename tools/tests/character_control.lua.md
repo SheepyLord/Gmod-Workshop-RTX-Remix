@@ -1,0 +1,10 @@
+# character_control.lua
+
+[The Python test](test_character_control.py.md) passes `fixture`, the add-on's Lua module directory
+and [the active harness](hotloader_active_harness.lua.md) as arguments. The harness supplies
+a simulated server. Generated box hulls exercise both arms, one custom pair, a locked shoulder,
+a missing limit, an unreachable placement and disabled drive or collisions.
+
+The checks also verify the fitted skeleton, rotations through a change of world yaw and the
+unchanged bind pose. No files, game settings or actual physics objects are changed.
+Success prints `PASS generated stance` and exits 0. A failed assertion stops LuaJIT with an error.

@@ -243,9 +243,12 @@ function M.Bind(rig)
  local fx,fy,fz=cross(lx,ly,lz,ux,uy,uz)
  local feet=min(frames[14][3],frames[17][3])
  local sole,measured=M.Sole(rig)
- return {frames=frames,F={fx,fy,fz},L={lx,ly,lz},U={ux,uy,uz},skeleton=skeleton,
+ local bind={frames=frames,F={fx,fy,fz},L={lx,ly,lz},U={ux,uy,uz},skeleton=skeleton,
   -- How high the hips stand over the ankles, the ankles over the model's ground, and where that ground is.
   hips=frames[0][3]-feet,ankle=max(feet-sole,0),sole=sole,soleMeasured=measured}
+ -- Check the generated stance once. Keep just the fitted slopes, never the rig or an entity.
+ if M.Drive and M.Drive.StandingRoom then bind.armOut=M.Drive.StandingRoom(bind,rig) end
+ return bind
 end
 
 -- The lowest rotated point of each supporting hull against the map. Sample heel and toe
@@ -313,23 +316,26 @@ end
 -- A standing pose from the bind pose: each arm hanging down, a little out, instead of the model's A or T pose (the
 -- shortest arc about the shoulder, carried by the forearm and hand). The 18 frames, as M.Bind's.
 M.ARM_OUT=.14
+-- Rotate the original chain about the shoulder. Retrying a different slope never
+-- compounds an earlier trial's turn or changes the relative elbow and wrist pose.
+function M.StandArm(bind,out,first,slope)
+ local U,L=bind.U,bind.L
+ local s,e=bind.frames[first],bind.frames[first+1]
+ local dx,dy,dz,dl=norm(e[1]-s[1],e[2]-s[2],e[3]-s[3])
+ if dl<=1e-3 then return end
+ local side=first==5 and slope or -slope
+ local tx,ty,tz=norm(-U[1]+L[1]*side,-U[2]+L[2]*side,-U[3]+L[3]*side)
+ local rx,ry,rz,rw=qarc(dx,dy,dz,tx,ty,tz)
+ for i=first,first+2 do
+  local f,o=bind.frames[i],out[i]
+  local x,y,z=qrot(rx,ry,rz,rw,f[1]-s[1],f[2]-s[2],f[3]-s[3])
+  o[1],o[2],o[3]=s[1]+x,s[2]+y,s[3]+z
+  o[4],o[5],o[6],o[7]=qnorm(qmul(rx,ry,rz,rw,f[4],f[5],f[6],f[7]))
+ end
+end
 function M.Stand(bind)
  local out={} for i=0,17 do local f=bind.frames[i] out[i]={f[1],f[2],f[3],f[4],f[5],f[6],f[7]} end
- local U,L=bind.U,bind.L
- for _,arm in ipairs({{5,6,7,1},{9,10,11,-1}}) do
-  local s,e=bind.frames[arm[1]],bind.frames[arm[2]]
-  local dx,dy,dz,dl=norm(e[1]-s[1],e[2]-s[2],e[3]-s[3])
-  if dl>1e-3 then
-   local tx,ty,tz=norm(-U[1]+L[1]*M.ARM_OUT*arm[4],-U[2]+L[2]*M.ARM_OUT*arm[4],-U[3]+L[3]*M.ARM_OUT*arm[4])
-   local rx,ry,rz,rw=qarc(dx,dy,dz,tx,ty,tz)
-   for k=1,3 do
-    local f=bind.frames[arm[k]] local o=out[arm[k]]
-    local x,y,z=qrot(rx,ry,rz,rw,f[1]-s[1],f[2]-s[2],f[3]-s[3])
-    o[1],o[2],o[3]=s[1]+x,s[2]+y,s[3]+z
-    o[4],o[5],o[6],o[7]=qnorm(qmul(rx,ry,rz,rw,f[4],f[5],f[6],f[7]))
-   end
-  end
- end
+ for first=5,9,4 do M.StandArm(bind,out,first,bind.armOut and bind.armOut[first] or M.ARM_OUT) end
  return out
 end
 

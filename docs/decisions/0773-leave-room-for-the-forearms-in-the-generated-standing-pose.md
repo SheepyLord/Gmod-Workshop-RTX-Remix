@@ -1,0 +1,46 @@
+# 0773. Leave room for the forearms in the generated standing pose
+
+31 December 2026 UTC · Proposed · Dynamic Active Ragdoll
+
+## Observation
+
+A legal shoulder angle can put a forearm inside the torso. In a 50 Hz test
+of the generated stance, both forearms overlapped the trunk even though
+every arm joint was in range. The first motor command was only 0.12 m/s.
+Within three ticks the game reported hand speeds near 13 m/s. Waiting
+160 ms before enabling motion did not prevent the recoil. Releasing the
+same pose without an active controller produced nearly 5 m/s in 45 ms.
+
+The existing arm clearance for an NPC at takeover made room for both
+forearms on this rig. The distance between the wrists increased from
+33.2 to 38.8 cm. The largest early rendered hand movement fell from
+17.0 cm to 2.9 mm per frame. This comparison isolated the cause in an
+intentionally placed fixture. An ordinary unposed ragdoll on the same
+rig moved up to 3.5 cm per rendered frame on activation.
+
+## Decision
+
+Fit clearance when generating the standing pose. The active body uses that
+pose for its fitted skeleton, for renewal when helped to its feet and as
+a fallback if it cannot read the returning NPC's animation. A fresh NPC
+already has a separate check of its actual takeover pose.
+
+Use the same convex hull checks and authored contact pairs as the existing
+NPC fit. Only a forearm or hand overlapping its collision partner initiates
+a search. Turn the whole chain about the shoulder, preserve the elbow and wrist
+rotations, and test the shoulder's own limits. Refine the first clear interval
+to within 0.0011 of lateral displacement per unit of arm length. Keep the
+original target on missing geometry, unknown limits or no reachable solution.
+
+The calculation stores at most two slopes per bind and adds no work to the
+simulation loop. Existing physics poses, contact filters, grips, user settings
+and motor limits are unchanged.
+
+## Checks
+
+[The generated carrier cases](../../tools/tests/character_control.lua.md) exercise
+the authored limits and contact pairs without game assets. For a game comparison
+start with the fitted standing pose and record the initial placement, first
+motor command, actual wrist speeds, joint angles and stationary foot motion.
+Check normal NPC takeover and an independent body's return from the floor
+separately. The startup comparison alone cannot establish recovery quality.

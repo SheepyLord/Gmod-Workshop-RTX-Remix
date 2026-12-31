@@ -404,16 +404,20 @@ local function inspect(ent,ply)
   (Active.BeforeActivation(ent) and 'existing' or Active.Setting('npcs',2)~=2 and 'npcs'))
  local independent=kind=='ragdoll' and not npc and (role=='' or role=='dummy') and ent:GetNW2Int('MMDHLFormerGeneration',0)==0
  if not s and not independent then return end
+ -- A depleted airway can outlast submersion. The lower five bits only
+ -- describe coverage and compression and must not invalidate an open menu.
+ local depleted=Life.AIR and ent:GetNW2Int(Life.AIR,0)%64>=32 or false
  return {ent=ent,kind=kind,role=role,npc=npc,npcBlock=npcBlock,independent=independent,
   generation=ent:GetNW2Int('MMDHLGeneration',0),created=ent:GetCreationID(),asset=mmdhl.GetAsset(ent),
-  driven=driven,denied=denied,record=Life.here[ent],selection=s,token=s and s.token or 0,
+  driven=driven,denied=denied,depleted=depleted,record=Life.here[ent],selection=s,token=s and s.token or 0,
   state=s and s.state,operation=operation,why=why}
 end
 local function current(binding)
  local now=inspect(binding.ent,LocalPlayer())
  return now and now.created==binding.created and now.generation==binding.generation and now.asset==binding.asset
   and now.kind==binding.kind and now.npc==binding.npc and now.role==binding.role and now.driven==binding.driven
-  and now.independent==binding.independent and now.denied==binding.denied and now.npcBlock==binding.npcBlock and now.why==binding.why
+  and now.independent==binding.independent and now.denied==binding.denied and now.depleted==binding.depleted
+  and now.npcBlock==binding.npcBlock and now.why==binding.why
   and now.record==binding.record and now.token==binding.token and now.state==binding.state and now.operation==binding.operation
 end
 
@@ -510,7 +514,7 @@ local function states(menu,b)
   sub:AddSpacer()
  end
  item(sub,b,L'life.menu.wake',request(b,'wake'),state=='awake',L'life.menu.wake.help',
-  denied or unavailable or state=='under' and L'life.menu.air' or not wake and L'life.menu.already')
+  denied or unavailable or (state=='under' or b.depleted) and L'life.menu.air' or not wake and L'life.menu.already')
  item(sub,b,L'life.menu.sleep',request(b,'sleep'),state=='asleep',L'life.menu.sleep.help',
   denied or unavailable or inactive or state=='asleep' and L'life.menu.already')
  if b.token~=0 then

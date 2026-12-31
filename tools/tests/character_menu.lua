@@ -200,6 +200,33 @@ function cases.states()
   if want=='' or e.declining then assert(menu:group('Physics'):find('Bring to life').enabled) end
  end
  assert(#c.events==0,'disabled actions never send')
+ -- A rescue may remain in progress after the mouth clears. Only the
+ -- depleted-airway bit changes whether Wake is available.
+ local air='MMDHLLifeAir'
+ local flooded=actor('ragdoll','out')
+ assert(c.open(flooded):group('State'):find('Wake').enabled,'older client without an air key')
+ c.mmdhl.life.AIR=air
+ local open,top=c.open(flooded)
+ local wake=open:group('State'):find('Wake')
+ assert(wake.enabled,'server without the air field')
+ flooded[air]=31 top:Think()
+ assert(top.enabled,'older compression and coverage bits leave the menu open')
+ flooded[air]=32 wake:DoClick()
+ assert(#c.events==0 and c.chatLine==c.mmdhl.L'life.menu.stale','previously available Wake became stale')
+ for _,value in ipairs({32,47,48,63,96}) do
+  for _,target in ipairs({flooded,actor('body','asleep')}) do
+   target[air]=value
+   local button=c.open(target):group('State'):find('Wake')
+   assert(not button.enabled and button.hint==c.mmdhl.L'life.menu.air','depleted airway '..value)
+   button:DoClick()
+  end
+ end
+ assert(#c.events==0,'blocked Wake never sends')
+ local _,blocked=c.open(flooded)
+ flooded[air]=64 blocked:Think()
+ assert(not blocked.enabled and c.open(flooded):group('State'):find('Wake').enabled,'air recovered')
+ flooded[air]=nil flooded.token=0
+ assert(c.open(flooded):group('State'):find('Wake').enabled,'legacy unbound server')
  e.state='out' e.declining=true
  local dying=c.open(e)
  assert(not dying:group('State'):find('Wake').enabled and dying:group('State'):find('Passive now').enabled)

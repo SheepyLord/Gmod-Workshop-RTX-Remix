@@ -37,6 +37,8 @@ Hold C and right-click an imported character. The one `mmdhl_life` property cont
 - **State** shows the accepted condition. Wake can clear deliberate sleep or passive behaviour or help after a
   reversible faint. It never starts a fresh life. A faint during sleep, unconsciousness after fatal injury and
   passive behaviour from damage each have their own label. A threshold can still be superseded with Passive now.
+  Wake is unavailable while submerged or while the server reports a depleted airway (mask 32 of `Life.AIR`).
+  A change in that flag invalidates an open selection. A server without it keeps the earlier state check.
   An NPC and its stand-in have no Fully kill now or Make lifeless.
 - **Physics** offers Bring to life for an independent lifeless, dying or dead ragdoll. Once awake, Stand up asks
   the [Active controller](active.lua.md) to balance it. Put down releases that controller. With Life disabled the

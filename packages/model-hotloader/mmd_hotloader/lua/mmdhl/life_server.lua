@@ -3278,15 +3278,17 @@ function Life.MayAsk(ply,ent)
  if ent:IsPlayer() or ply:EyePos():Distance(ent:WorldSpaceCenter())>1600 then return false end
  return gamemode.Call('CanProperty',ply,'mmdhl_life',ent)~=false and (not ent.CPPICanTool or ent:CPPICanTool(ply,'mmdhl_life')~=false)
 end
+local function allowedNow(p,ply,ent,token)
+ return p.ent==ent and R.Current(p,token) and Life.MayAsk(ply,ent) and (ent:IsPlayer() or R.MayChange(p,ply))
+end
 local function asked(ply,ent,what,value,token)
  local p=cast[ent]
- if not (p and Life.ASK_AT[what] and R.Current(p,token) and Life.MayAsk(ply,ent)) then return false end
- if not ent:IsPlayer() and not R.MayChange(p,ply) then return false end
+ if not (p and Life.ASK_AT[what] and allowedNow(p,ply,ent,token)) then return false end
  if hurting[p] or p.landing and p.landing.pending then
-  -- Resolve accepted damage before a new menu episode cancels the old cues.
-  -- A fatal decision or a transfer can invalidate this exact selection.
+  -- Damage callbacks can change ownership or tool permission without
+  -- changing the selection. Keep the injury, then check the request anew.
   R.ResolveDamage(p,CurTime())
-  if not R.Current(p,token) or p.ent~=ent then return false end
+  if not allowedNow(p,ply,ent,token) then return false end
  end
  local now=CurTime()
  local by=ent~=ply and ply or nil

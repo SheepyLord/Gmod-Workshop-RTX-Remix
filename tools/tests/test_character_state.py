@@ -31,6 +31,12 @@ class CharacterStateTests(unittest.TestCase):
     def test_menu_stale_click_role_and_authority(self):
         self.play('bound_actions')
 
+    def test_pending_damage_cannot_carry_an_old_permission_into_a_state_change(self):
+        self.play('settlement_authority')
+
+    def test_controller_rechecks_player_and_actor_after_damage_callbacks(self):
+        self.play('takeover_authority', 'active')
+
     def test_sleep_and_passive_are_reversible_without_a_heal(self):
         self.play('explicit_rest')
 

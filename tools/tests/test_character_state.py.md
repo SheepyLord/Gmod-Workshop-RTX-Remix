@@ -1,5 +1,9 @@
 # Character state checks
 
+The callback cases run the Life request and Active property receiver.
+They compare an unchanged request, an initial refusal and permissions
+revoked while the game resolves pending damage.
+
 The controller health cases compare current and copied bodies across
 controller release, host setting changes, explicit revival, disabled
 Life and a retained beam. The tests check health and both Life damage

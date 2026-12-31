@@ -1,5 +1,10 @@
 # life_server.lua
 
+Before a state request interrupts pending damage, the server checks the
+current actor, requester, owner and tool permissions. It repeats these
+checks after damage callbacks. A denied request leaves the accepted injury
+in place. See [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md).
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.

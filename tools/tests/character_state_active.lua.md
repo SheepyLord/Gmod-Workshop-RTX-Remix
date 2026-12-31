@@ -1,5 +1,10 @@
 # Active carrier scenes
 
+The property admission fixture changes ownership, tool permission,
+requester eligibility, generation, selection, actor, mind, activation and
+entity lifetime during damage resolution. It also checks early rejection
+and an ordinary server takeover without a requesting player.
+
 Controller health scenes cover Put down and Stand, a new host maximum,
 invulnerability, binding changes and validated save data. A separate case
 checks failed, denied and successful Active-only revival, then an ordinary

@@ -31,6 +31,12 @@ death. Only a successful authorized Bring to life may replace a saved
 terminal choice. An old controller still held by the beam cannot do so.
 See [ADR 0767](../../../../../docs/decisions/0767-controller-health-between-activations.md).
 
+Before Stand up acquires a ragdoll, pending damage can invoke another
+add-on. Check the same entity generation, person and mind after those
+callbacks. For a player request, also verify the original selection and
+the current property permissions. [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md)
+describes the handoff and trusted server calls.
+
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller
 registered when the gun had retained a terminal body.

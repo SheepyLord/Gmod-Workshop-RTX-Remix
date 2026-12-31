@@ -1,5 +1,10 @@
 # Life state scenes
 
+The permission case uses the real injury and feeling callbacks. A guest
+tries Sleep and Fully kill while another add-on can reassign the body,
+revoke a tool permission or move the guest out of range. Each accepted
+injury counts once, including when the subsequent action is refused.
+
 The controller cases switch Life and the ragdoll class independently.
 They exercise the first hit before registration, a death while the layer
 is unavailable, an ordinary Wake, full revival, and a late terminal save

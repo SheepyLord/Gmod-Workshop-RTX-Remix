@@ -305,6 +305,59 @@ function scenarios.controller_dormant()
  check(e.EntityMods.MMDHLLife.rest=='awake','a later authorized revival can start a fresh life')
 end
 
+function scenarios.takeover_authority()
+ -- The actual property receiver admits an awake independent actor. Damage
+ -- then gives other add-ons a chance to change each fact independently.
+ for _,mode in ipairs({'allowed','pre','owner','tool','range','policy','generation','token','binding',
+                       'mind','disabled','removed','disconnect','trusted'}) do
+  local w,A,ply,fresh=healthFixture()
+  local e=fresh(1)
+  local actor={ent=e,kind='ragdoll',m={state='awake'}}
+  local selected={token=443,state='awake'}
+  local owned,canTool,inRange,permitted,calls=mode~='pre',true,true,true,0
+  mmdhl.OwnsEntity=function() return owned end
+  function e:CPPICanTool() return canTool end
+  local life={active=true,cast={[e]=actor},rest={}}
+  mmdhl.life=life
+  function life.Person(target) return life.cast[target] end
+  function life.Serves() return true end
+  function life.Selection() return selected end
+  function life.MayAsk() return inRange end
+  function life.rest.MayChange() return permitted end
+  function life.rest.Independent() return true end
+  function life.rest.Current(p,token) return life.cast[e]==p and token==selected.token end
+  function life.rest.ResolveDamage()
+   calls=calls+1
+   if mode=='owner' then owned=false
+   elseif mode=='tool' then canTool=false
+   elseif mode=='range' then inRange=false
+   elseif mode=='policy' then permitted=false
+   elseif mode=='generation' then e:SetNW2Int('MMDHLGeneration',2)
+   elseif mode=='token' then selected.token=444
+   elseif mode=='binding' then life.cast[e]={ent=e,kind='ragdoll',m={state='awake'}}
+   elseif mode=='mind' then actor.m={state='awake'}
+   elseif mode=='disabled' then w.set('mmdhl_active_ragdoll',0)
+   elseif mode=='removed' then e:Remove()
+   elseif mode=='disconnect' then ply:Remove() end
+   return true
+  end
+  if mode=='trusted' then
+   owned=false
+   check(A.Wake(e,NULL),'server takeover remains available without a requesting player')
+  else
+   local step=0
+   MAX_EDICT_BITS=13
+   net.ReadEntity=function() return e end
+   net.ReadUInt=function() step=step+1 return step==1 and 1 or 443 end
+   w.properties.mmdhl_active_wake:Receive((#'mmdhl_active_wake'+1)*8+MAX_EDICT_BITS+64,ply)
+  end
+  check(calls==(mode=='pre' and 0 or 1),mode..' settlement order')
+  check(A.Has(e)==(mode=='allowed' or mode=='trusted'),mode..' stale controller admission')
+  check(not w.errors,w.errors)
+  mmdhl.life=nil w.set('mmdhl_active_ragdoll',0)
+ end
+end
+
 function scenarios.takeover_gate()
  local w=game('server',true,{drive=true})
  w.set('mmdhl_active_ragdoll',1)

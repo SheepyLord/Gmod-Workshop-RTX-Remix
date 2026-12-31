@@ -1928,8 +1928,23 @@ function M.Wake(ent,ply)
  if not (M.active and not existing[ent] and M.Carrier(ent)) or not M.WakeNow() then return false end
  local life=mmdhl.life
  local p=life and life.Person and life.Person(ent)
- if p and p.kind=='ragdoll' and not p.driven and life.rest and life.rest.ResolveDamage
-    and life.rest.ResolveDamage(p,CurTime()) and (p.m.plan or p.m.passive or p.m.state=='dead') then return false end
+ if p and p.kind=='ragdoll' and not p.driven and life.rest and life.rest.ResolveDamage then
+  -- Resolving a hit can synchronously run other add-ons. Preserve the
+  -- selected actor and recheck the player's authority before taking it.
+  local generation,mind=ent:GetNW2Int('MMDHLGeneration',0),p.m
+  local request=IsValid(ply) and ply:IsPlayer()
+  local selection=request and life.Selection and life.Selection(ent)
+  local token=selection and selection.token
+  local resolved=life.rest.ResolveDamage(p,CurTime())
+  if not M.active or existing[ent] or not M.Carrier(ent) or generation~=ent:GetNW2Int('MMDHLGeneration',0)
+     or mmdhl.life~=life or not life.Person or life.Person(ent)~=p or p.ent~=ent or p.m~=mind then return false end
+  if resolved and (mind.plan or mind.passive or mind.state=='dead') then return false end
+  if request then
+   local current=life.active and life.Selection and life.Selection(ent)
+   if not IsValid(ply) or not token or not current or current.token~=token
+      or M.ControllerOption(ent,ply)~='wake' then return false end
+  end
+ end
  if ent.MMDHLStandsIn or p and (p.kind~='ragdoll' or p.m.manualSleep or p.m.manualPassive or p.m.terminal or p.m.faint) then return false end
  local held=actors[ent]
  if held then return not (held.dead or held.lifeRest=='kill') end

@@ -60,6 +60,44 @@ function S.bound_actions()
  goes(player) goes(other)
 end
 
+function S.settlement_authority()
+ local life,host,first=stateActors()
+ goes(first)
+ local guest,other=you({host=false}),you({host=false})
+ local home=guest.pos
+ for _,verb in ipairs({'sleep','kill'}) do
+  for _,mode in ipairs({'allowed','pre','owner','tool','distance'}) do
+   local e=ragdoll({rig=rig})
+   comes(e,'ragdoll') pass(.2)
+   local p,token=life.cast[e],life.Selection(e).token
+   local owner,tool,notified=guest,mode~='pre',0
+   mmdhl.OwnsEntity=function(who,body) return body~=e or who==owner end
+   function e:CPPICanTool() return tool end
+   hook.Add('MMDHLLifeFeeling','StateAuthority',function(body,feeling)
+    if body~=e or feeling~='pain' then return end
+    notified=notified+1
+    if mode=='owner' then owner=other
+    elseif mode=='tool' then tool=false
+    elseif mode=='distance' then guest.pos=Vector(4000,0,0) end
+   end)
+   local d=damage(20,DMG_BULLET,host,{pos=Vector(0,0,44)})
+   hook.Run('EntityTakeDamage',e,d)
+   hook.Run('PostEntityTakeDamage',e,d,true)
+   local ok=life.Asked(guest,e,verb,'',token)
+   local label=verb..' '..mode
+   check(notified==(mode=='pre' and 0 or 1),label..' callback order')
+   check(ok==(mode=='allowed'),label..' permission')
+   if ok then check(p.m.state==(verb=='kill' and 'dead' or 'asleep'),label)
+   else check(p.m.state=='awake' and life.Selection(e).token==token,label..' stale change') end
+   hook.Remove('MMDHLLifeFeeling','StateAuthority')
+   guest.pos=home
+   settle()
+   check(near(p.m.harm,20),label..' the accepted injury must count exactly once')
+   goes(e)
+  end
+ end
+end
+
 function S.loose_grip()
  waterWorld()
  local life,owner,ent,p,request=stateActors()

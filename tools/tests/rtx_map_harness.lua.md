@@ -20,7 +20,9 @@ It checks, for each source:
   coordinates, a displacement's triangles, vertices and alphas;
 
 and then: that the lists of faces, leafs and displacements go when nobody asks for them, that leaf questions need none of
-them, that a kept surface still answers and that a list asked for again is the same; a model's materials (from the reader
+them, that a kept surface still answers and that a list asked for again is the same; that a face the reader gives no corners
+(its edges name no vertex, [ADR 0512](../../docs/decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)) is an empty
+surface and no error; a model's materials (from the reader
 and, as names, from NikNaks), that the map is read once and never by
 the NikNaks source, that NikNaks itself is left as it is, how the source is chosen (the test override, the
 `rtx_map_source` setting, a NikNaks map without one of the methods the interface calls, which the console names),

@@ -1,9 +1,8 @@
 # What the texture tracker costs a repeated draw
 
-[draw-cost.patch](draw-cost.patch) is the twenty-ninth native patch to the GPL-2.0 RTX fixes, for both client modules. It
+[draw-cost.patch](draw-cost.patch) is the twenty-eighth native patch to the GPL-2.0 RTX fixes, for both client modules. It
 follows [skybox-room](../skybox-room/README.md), whose `source` tree is `743f46b018f19a6b5f8b4507b789ce5f7f4ee7c2`; with it the
-tree is `a14a41c3f413880abd684ccca8b2580a16681b45`. It shares no file with the twenty-eighth patch, `leftover-edges`:
-with both, in either order, the tree is `d1d2ba3121c346b748f262566926273dfea4f112`.
+tree is `a14a41c3f413880abd684ccca8b2580a16681b45`.
 [CI pins](../../../../../tools/ci/pins.json) · [Licence](../COPYING) ·
 [ADR 0513](../../../../../docs/decisions/0513-what-the-texture-tracker-costs-a-repeated-draw.md)
 
@@ -56,8 +55,8 @@ code.
 ## Built modules
 
 Built with `tools/ci/build_modules.ps1 -Only fixes,fixes-classic` at the recorded settings of the
-[optimised build](../optimised-build/README.md) (`Release` with the full-PDB property sheet), the patches without
-`leftover-edges` checked against `fixes.patched_tree`:
+[optimised build](../optimised-build/README.md) (`Release` with the full-PDB property sheet), the patches up to this one
+checked against `fixes.patched_tree`:
 
 | Module | Bytes | SHA-256 |
 |---|---:|---|

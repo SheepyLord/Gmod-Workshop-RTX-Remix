@@ -1,0 +1,354 @@
+diff --git a/source/map_reader.cpp b/source/map_reader.cpp
+index ddfbe72dc9de1d5ea15549de7f4626113faea254..68b0b3d2953ec091c3e0f39d5b4a6b1f0678b516 100644
+--- a/source/map_reader.cpp
++++ b/source/map_reader.cpp
+@@ -404,7 +404,8 @@ Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& infla
+     for (const unsigned i : kRead) lumps[i] = loader.lump(entries[i]);
+     auto get = [&](unsigned i) { return Bytes(lumps[i]); };
+ 
+-    // Planes, vertexes, edges, surfedges.
++    // Planes, vertexes, edges, surfedges. Compilers leave edges that name no vertex, edge 0 among them, and surfedges of
++    // such edges. No face uses them, so they are kept as stored: faceVertices() checks what a face does use.
+     readPlanes(get(kPlanes), map);
+     {
+         const auto b = get(kVertexes);
+@@ -414,19 +415,12 @@ Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& infla
+     {
+         const auto b = get(kEdges);
+         map.edges.resize(records(b, 4, 1u << 22, "invalid edge lump"));
+-        for (std::size_t n = 0; n < map.edges.size(); ++n) {
+-            map.edges[n] = {u16(b, n * 4), u16(b, n * 4 + 2)};
+-            need(map.edges[n][0] < map.vertexes.size() && map.edges[n][1] < map.vertexes.size(), "edge vertex index");
+-        }
++        for (std::size_t n = 0; n < map.edges.size(); ++n) map.edges[n] = {u16(b, n * 4), u16(b, n * 4 + 2)};
+     }
+     {
+         const auto b = get(kSurfEdges);
+         map.surfedges.resize(records(b, 4, 1u << 23, "invalid surfedge lump"));
+-        for (std::size_t n = 0; n < map.surfedges.size(); ++n) {
+-            map.surfedges[n] = i32(b, n * 4);
+-            const auto index = map.surfedges[n] < 0 ? -std::int64_t(map.surfedges[n]) : std::int64_t(map.surfedges[n]);
+-            need(std::uint64_t(index) < map.edges.size(), "surfedge edge index");
+-        }
++        for (std::size_t n = 0; n < map.surfedges.size(); ++n) map.surfedges[n] = i32(b, n * 4);
+     }
+     // Texture names, texdata, texinfo.
+     readTextureNames(get(kTexDataStringTable), get(kTexDataStringData), map);
+@@ -655,9 +649,11 @@ std::vector<Vec3> Map::faceVertices(std::size_t index) const {
+     const auto& f = faces[index];
+     out.reserve(std::size_t(f.numedges));
+     for (int e = 0; e < f.numedges; ++e) {
+-        const int edge = surfedges[std::size_t(f.firstedge + e)];
+-        const auto& pair = edges[std::size_t(edge < 0 ? -std::int64_t(edge) : edge)];
+-        out.push_back(vertexes[edge < 0 ? pair[1] : pair[0]]);
++        const int side = surfedges[std::size_t(f.firstedge + e)];
++        const auto edge = std::size_t(side < 0 ? -std::int64_t(side) : std::int64_t(side));
++        // read() leaves this to here: a face has no corners when a side of it is no edge of the map or lacks a vertex.
++        if (edge >= edges.size() || edges[edge][0] >= vertexes.size() || edges[edge][1] >= vertexes.size()) return {};
++        out.push_back(vertexes[edges[edge][side < 0 ? 1 : 0]]);
+     }
+     return out;
+ }
+diff --git a/source/map_reader.h b/source/map_reader.h
+index 83110562510188bb3dc272906b047cdef89efed9..d735c52581afdb105bcd4a6cd92a89a829e61594 100644
+--- a/source/map_reader.h
++++ b/source/map_reader.h
+@@ -1,7 +1,8 @@
+ // A reader of Source engine maps (VBSP versions 19 to 21) for the RTX fixes' NikNaks fallback (ADR 0388).
+ // Written from Valve's published BSP format (the Source SDK's public/bspfile.h and gamebspfile.h describe the
+ // same records); it shares no code with NikNaks. It reads the map through a callback, never a path, checks every
+-// count, offset and index against the bytes it has, and throws rtxmap::Error on anything it cannot trust.
++// count, offset and index against the bytes it has, and throws rtxmap::Error on anything it cannot trust. What a map's
++// compiler leaves behind unused does not cost the map: `edges` and `surfedges` below (ADR 0512).
+ #pragma once
+ 
+ #include <array>
+@@ -163,6 +164,8 @@ public:
+     std::vector<TexInfo> texinfo;
+     std::vector<Face> faces;
+     std::vector<Leaf> leafs;
++    // As stored, not checked: an edge may name a vertex, and a surfedge an edge, that the map does not have. Read a
++    // face's through faceVertices().
+     std::vector<std::array<unsigned, 2>> edges;
+     std::vector<int> surfedges;
+     std::vector<Model> models;
+@@ -186,7 +189,8 @@ public:
+ 
+     // The texture name of texinfo `index` (empty when it has none).
+     std::string_view texinfoTexture(int index) const;
+-    // A face's corners in winding order, from its surfedges.
++    // A face's corners in winding order, from its surfedges; none when one of them is no edge of the map or its edge
++    // names no vertex.
+     std::vector<Vec3> faceVertices(std::size_t face) const;
+     // The leaf that holds `point`, walking down from `node` (0: the world's head node).
+     int leafAt(const Vec3& point, int node = 0) const;
+diff --git a/tests/map_reader_lua_test.cpp b/tests/map_reader_lua_test.cpp
+index 6907643419f43b9808ec1abc997c98efc296e63b..43bcd8bb0216bb8e7b170d8202298496d5d27144 100644
+--- a/tests/map_reader_lua_test.cpp
++++ b/tests/map_reader_lua_test.cpp
+@@ -392,6 +392,33 @@ void theRest(const std::vector<std::uint8_t>& map) {
+     memory::forget();
+ }
+ 
++// ADR 0512: a map whose compiler left edges without a vertex behind loads and answers as without them. A face of such an
++// edge, as only a crafted map has it, is one without corners in every answer; the map stays loaded.
++void edgesWithoutVertexes(const std::vector<std::uint8_t>& map) {
++    const std::vector<Value> face{fake::num(0)}, down{fake::vec(3, 5, 200), fake::vec(3, 5, -200)};
++    CHECK(load(map) == "true");
++    const std::string corners = call("FaceVertices", face), surface = call("Displacement", face), hit = call("TraceFaces", down);
++    CHECK(load(finished(withLeftovers(65535, 65535))) == "true");
++    CHECK(call("FaceVertices", face) == corners && call("Displacement", face) == surface && call("TraceFaces", down) == hit);
++    for (const bool displaced : {true, false}) {
++        auto lumps = sampleLumps();
++        if (!displaced) setU16(lumps.data[7], 12, 65535);
++        CHECK(load(finished(lumps)) == "true");
++        CHECK(call("TraceFaces", down) != "nil;");
++        setU16(lumps.data[12], 4, 65535);  // the first vertex of the face's second edge
++        CHECK(load(finished(lumps)) == "true");
++        CHECK(call("IsLoaded", {}) == "true;");
++        CHECK(call("FaceVertices", face) == "{};");
++        CHECK(call("Displacement", face) == "nil;\"a displacement's face is not a quad\";");
++        CHECK(call("TraceFaces", down) == "nil;");
++        CHECK(call("LeafDisplacements", {}) == "{};");
++        CHECK(call("WorldFaceBounds", {}) == "nil;");
++        CHECK(call("Face", face).find("numedges=4") != std::string::npos);
++    }
++    call("Unload", {});
++    memory::forget();
++}
++
+ }  // namespace
+ 
+ int main() {
+@@ -402,6 +429,7 @@ int main() {
+     CHECK(lua.stack.empty());
+     const auto map = sampleMap(), other = otherMap();
+     theRest(map);
++    edgesWithoutVertexes(map);
+     everyAnswerAtEveryCall(map, other);
+     everyReadOfALoad(map, other);
+     if (failures) {
+diff --git a/tests/map_reader_test.cpp b/tests/map_reader_test.cpp
+index 98ff2a34323b9c0c582d63aee4908220b4b66f66..a9d565af6bd98419e8300785418ccb216439e468 100644
+--- a/tests/map_reader_test.cpp
++++ b/tests/map_reader_test.cpp
+@@ -1,5 +1,6 @@
+ // Offline regression of the NikNaks fallback's map reader (ADR 0388): a small map built in memory, read back
+-// through the reader, and every query checked; malformed input must throw rtxmap::Error, never crash.
++// through the reader, and every query checked; malformed input must throw rtxmap::Error, never crash. What a map's
++// compiler leaves behind unused must not cost the map (ADR 0512).
+ #include "../source/map_reader.cpp"
+ 
+ #include <cstdio>
+@@ -307,10 +308,7 @@ Lumps sampleLumps(int propVersion = 6, std::size_t propStride = 64, std::size_t
+ }
+ 
+ // The game lump's sprp offset is absolute: assemble, then patch it to where the payload landed.
+-std::vector<std::uint8_t> sampleMap(int propVersion = 6, std::size_t propStride = 64, std::size_t lightStride = 88,
+-                                    int bspVersion = 20) {
+-    auto lumps = sampleLumps(propVersion, propStride, lightStride);
+-    lumps.version = bspVersion;
++std::vector<std::uint8_t> finished(const Lumps& lumps) {
+     auto bytes = assemble(lumps);
+     const auto at = 8 + 35 * 16;
+     const std::uint32_t gameOffset = std::uint32_t(bytes[at]) | (std::uint32_t(bytes[at + 1]) << 8) |
+@@ -320,6 +318,13 @@ std::vector<std::uint8_t> sampleMap(int propVersion = 6, std::size_t propStride
+     return bytes;
+ }
+ 
++std::vector<std::uint8_t> sampleMap(int propVersion = 6, std::size_t propStride = 64, std::size_t lightStride = 88,
++                                    int bspVersion = 20) {
++    auto lumps = sampleLumps(propVersion, propStride, lightStride);
++    lumps.version = bspVersion;
++    return finished(lumps);
++}
++
+ rtxmap::Map readBytes(const std::vector<std::uint8_t>& bytes) {
+     const rtxmap::ReadAt readAt = [&](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
+         if (offset > bytes.size() || length > bytes.size() - offset) throw rtxmap::Error("short read");
+@@ -457,40 +462,155 @@ void testDerived() {
+     CHECK(!map.worldFaceBounds(mins, maxs, true, {-200, -200, -10}, {200, 200, 10}));
+ }
+ 
+-void testMalformed() {
+-    auto expectThrow = [&](std::vector<std::uint8_t> bytes, const char* what) {
++void setU16(std::vector<std::uint8_t>& bytes, std::size_t at, unsigned value) {
++    bytes[at] = static_cast<std::uint8_t>(value);
++    bytes[at + 1] = static_cast<std::uint8_t>(value >> 8);
++}
++void setI32(std::vector<std::uint8_t>& bytes, std::size_t at, int value) {
++    setU16(bytes, at, static_cast<std::uint32_t>(value) & 0xffff);
++    setU16(bytes, at + 2, static_cast<std::uint32_t>(value) >> 16);
++}
++
++// The sample map with one more edge (number 4), which names the vertexes `a` and `b`, and one more surfedge that names
++// that edge; no face uses either.
++Lumps withLeftovers(unsigned a, unsigned b) {
++    auto lumps = sampleLumps();
++    lumps.data[12].resize(5 * 4);
++    setU16(lumps.data[12], 16, a);
++    setU16(lumps.data[12], 18, b);
++    lumps.data[13].resize(5 * 4);
++    setU16(lumps.data[13], 16, 4);
++    return lumps;
++}
++
++// ADR 0512: compilers leave edges that name no vertex (65535) and surfedges of such edges. No face uses them.
++void testLeftoverEdges() {
++    const auto expected = readBytes(finished(sampleLumps()));
++    const std::pair<unsigned, unsigned> leftovers[] = {{65535, 65535}, {65535, 2}, {2, 65535}, {4, 4}};
++    for (const auto& [a, b] : leftovers) {
++        const auto map = readBytes(finished(withLeftovers(a, b)));
++        CHECK(map.edges.size() == 5 && map.surfedges.size() == 5);
++        const auto corners = map.faceVertices(0), before = expected.faceVertices(0);
++        CHECK(corners.size() == 4);
++        for (std::size_t c = 0; c < corners.size() && c < before.size(); ++c)
++            CHECK(near(corners[c].x, before[c].x) && near(corners[c].y, before[c].y) && near(corners[c].z, before[c].z));
++        CHECK(map.displacement(0).positions.size() == 25);
++        CHECK(map.displacementLeafs()[1].size() == 1 && map.leafAt({-10, 0, 0}) == 1);
++    }
++    // Edge 0 names no vertex in any of the maps this was found in. A surfedge cannot walk it backwards (there is no -0),
++    // so compilers give it to no face.
++    auto lumps = withLeftovers(0, 1);
++    setU16(lumps.data[12], 0, 65535);
++    setU16(lumps.data[12], 2, 65535);
++    lumps.data[13][0] = 4;  // the face takes its first side from the new edge
++    CHECK(readBytes(finished(lumps)).faceVertices(0).size() == 4);
++    // A surfedge no face uses may name an edge the map does not have.
++    for (const int edge : {5, 1 << 30, -5, std::numeric_limits<int>::min()}) {
++        lumps = withLeftovers(0, 1);
++        setI32(lumps.data[13], 16, edge);
++        CHECK(readBytes(finished(lumps)).faceVertices(0).size() == 4);
++    }
++}
++
++// The same edges under a face, as only a crafted map has them: that face has no corners, nothing is read past the
++// vertexes, and the rest of the map answers as before.
++void testBadEdgeOfAFace() {
++    const auto expectNoCorners = [](const Lumps& lumps, int line) {
++        const auto map = readBytes(finished(lumps));
+         bool threw = false;
+         try {
+-            (void)readBytes(bytes);
++            (void)map.displacement(0);
+         } catch (const rtxmap::Error&) {
+             threw = true;
+         }
+-        if (!threw) std::printf("no error for %s\n", what);
+-        CHECK(threw);
++        rtxmap::Vec3 mins, maxs;
++        const bool good = map.faces.size() == 2 && map.faceVertices(0).empty() && map.faceVertices(1).size() == 4 && threw &&
++                          map.displacementLeafs()[1].empty() && map.worldFaceBounds(mins, maxs, false, {}, {}) &&
++                          near(maxs.x, 64) && map.leafAt({-10, 0, 0}) == 1;
++        if (!good) {
++            std::printf("FAIL line %d: a face of a bad edge\n", line);
++            ++failures;
++        }
++    };
++    // A second face of the world, half as large, on edges of its own.
++    auto two = sampleLumps();
++    for (const float x : {-64.0f, 64.0f})
++        for (const float y : {-64.0f, 64.0f}) {
++            Writer w;
++            w.vec(x, x < 0 ? y : -y, 0);
++            two.data[3].insert(two.data[3].end(), w.bytes.begin(), w.bytes.end());
++        }
++    for (unsigned side = 0; side < 4; ++side) {
++        Writer edge, surfedge;
++        edge.u16(4 + side);
++        edge.u16(4 + (side + 1) % 4);
++        surfedge.i32(static_cast<int>(4 + side));
++        two.data[12].insert(two.data[12].end(), edge.bytes.begin(), edge.bytes.end());
++        two.data[13].insert(two.data[13].end(), surfedge.bytes.begin(), surfedge.bytes.end());
++    }
++    auto second = two.data[7];
++    second[4] = 4;              // its first surfedge
++    setU16(second, 12, 65535);  // and no displacement
++    two.data[7].insert(two.data[7].end(), second.begin(), second.end());
++    two.data[14][44] = 2;  // the world's faces
++    const auto whole = readBytes(finished(two));
++    CHECK(whole.faceVertices(0).size() == 4 && whole.faceVertices(1).size() == 4 && whole.displacement(0).side == 5);
++
++    // Each edge of the first face, either end or both, just past the last vertex and as far as an edge can say.
++    for (std::size_t edge = 0; edge < 4; ++edge)
++        for (const unsigned vertex : {8u, 65535u})
++            for (int ends = 1; ends < 4; ++ends) {
++                auto lumps = two;
++                if (ends & 1) setU16(lumps.data[12], edge * 4, vertex);
++                if (ends & 2) setU16(lumps.data[12], edge * 4 + 2, vertex);
++                expectNoCorners(lumps, __LINE__);
++            }
++    // And a side that is no edge of the map, walked forwards and backwards.
++    for (const int edge : {8, 1 << 30, -8, std::numeric_limits<int>::max(), std::numeric_limits<int>::min()}) {
++        auto lumps = two;
++        setI32(lumps.data[13], 4, edge);
++        expectNoCorners(lumps, __LINE__);
++    }
++    // Without vertexes no face has corners.
++    auto none = sampleLumps();
++    none.data.erase(3);
++    CHECK(readBytes(finished(none)).faceVertices(0).empty());
++}
++
++void testMalformed() {
++    auto expectThrow = [&](std::vector<std::uint8_t> bytes, const char* what, const std::string& reason) {
++        std::string got = "no error";
++        try {
++            (void)readBytes(bytes);
++        } catch (const rtxmap::Error& e) {
++            got = e.what();
++        }
++        if (got != reason) std::printf("%s: %s\n", what, got.c_str());
++        CHECK(got == reason);
+     };
+     const auto good = sampleMap();
+     auto bad = good;
+     bad[0] = 'X';
+-    expectThrow(bad, "a bad ident");
++    expectThrow(bad, "a bad ident", "not a VBSP map");
+     bad = good;
+     bad[4] = 30;
+-    expectThrow(bad, "an unknown version");
+-    expectThrow(std::vector<std::uint8_t>(good.begin(), good.begin() + 500), "a short header");
++    expectThrow(bad, "an unknown version", "unsupported map version (expected 19 to 21)");
++    expectThrow(std::vector<std::uint8_t>(good.begin(), good.begin() + 500), "a short header", "map range outside the file");
+     bad = good;
+     bad[8 + 7 * 16 + 4] = 0xff; // the face lump's length beyond the file
+     bad[8 + 7 * 16 + 5] = 0xff;
+     bad[8 + 7 * 16 + 6] = 0xff;
+-    expectThrow(bad, "a lump past the end of the file");
++    expectThrow(bad, "a lump past the end of the file", "a lump lies outside the map file");
+     { // a node child pointing at a missing leaf
+         auto lumps = sampleLumps();
+         auto& nodes = lumps.data[5];
+         nodes[8] = 0xf0; // node 0's back child: leaf 15
+-        expectThrow(assemble(lumps), "a bad node child");
++        expectThrow(finished(lumps), "a bad node child", "node leaf index");
+     }
+     { // a face whose edges run past the surfedges
+         auto lumps = sampleLumps();
+         lumps.data[7][8] = 40;
+-        expectThrow(assemble(lumps), "a bad face edge range");
++        expectThrow(finished(lumps), "a bad face edge range", "face edge range");
+     }
+     { // a static prop lump whose records do not fill it
+         auto lumps = sampleLumps();
+@@ -522,7 +642,8 @@ void testMalformed() {
+         for (int i = 0; i < 5; ++i) z.u8(0);
+         z.u8(0);
+         lumps.data[44] = z.bytes;
+-        expectThrow(assemble(lumps), "a compressed lump without a decoder");
++        expectThrow(finished(lumps), "a compressed lump without a decoder",
++                    "the map stores a lump compressed and no decoder is available");
+     }
+ }
+ 
+@@ -530,7 +651,7 @@ void testMalformed() {
+ 
+ int main() {
+     for (auto* test : {testStructure, testQueries, testDisplacement, testLightsAndEntities, testStaticProps,
+-                       testDerived, testMalformed}) {
++                       testDerived, testLeftoverEdges, testBadEdgeOfAFace, testMalformed}) {
+         try {
+             test();
+         } catch (const std::exception& e) {

@@ -22,7 +22,8 @@ cd tools; python -m unittest discover -s tests -p test_lua_safety.py -v
   before it finds the character.
 - **The regressions** (`Regressions`; Windows with the VS 2022 Build Tools), compiled with `cl /EHsc /std:c++17 /W4 /WX`
   on the sources as the patches leave them: `cache_walks_test`, `map_reader_lua_test` (a stand-in Lua whose finalizer
-  unloads the map, loads another or raises an error wherever Lua may collect), the debug module's `ledger_test` and
+  unloads the map, loads another or raises an error wherever Lua may collect; and maps with edges that name no vertex,
+  [ADR 0512](../../docs/decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)), the debug module's `ledger_test` and
   `render_policy_test`. The option policy's own regression runs in [test_lua_guards.py](test_lua_guards.py.md).
 - With `NL_FIXES_BUILT` naming `build_modules.ps1`'s output, both built debug modules run on synthetic engines
   ([fixture build](build_fixes_open_fixture.ps1.md)): `restore`, `owner` and `reenter`, where `RemixConfig`'s Lua sets,

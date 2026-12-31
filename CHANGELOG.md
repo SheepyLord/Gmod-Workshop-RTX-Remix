@@ -6,6 +6,19 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The map's own lamps on gm_brmovie_complete, Garry's Mall 2, Site 19 and gm_br_pitfalls (2026-12-31)
+
+- **On some maps RTX did not get the map's own lamps as lights. Now it does:** 3,308 on gm_brmovie_complete, where it got none.
+  The other RTX features that read the map work there too, such as the material categories. How much of it you see
+  depends on the room: in the store of gm_brmovie_complete, whose ceiling lights glow by themselves, it is little.
+- **It concerned you if you do not subscribe to NikNaks, or play on a server that does not send it.** The RTX fixes then read
+  the map themselves, and they refused a map whose compiler had left unused pieces in the file. The console said "The RTX
+  fixes' map reader could not read maps/...: edge vertex index". With NikNaks nothing changes.
+- We know of gm_brmovie_complete, gm_gmall_2, gm_br_pitfalls, rx_site19_cn_beta_final and rx_site19_cn_gamma_final. They
+  were made with the compiler VBSP++, and other maps made with it can have the same. The 518 maps on our computer that
+  could be read before are read exactly as before
+  ([ADR 0512](docs/decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)).
+
 ### A smaller download (2026-12-30)
 
 - **The RTX package is 40 % smaller, with everything still in it: 2.3 GB instead of 3.9.** The renderer's shaders, the textures of the

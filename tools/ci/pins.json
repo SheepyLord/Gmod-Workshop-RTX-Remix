@@ -123,7 +123,8 @@
       "packages/fixes/licenses/oversized-skinning/fsr-quality/fsr-quality.patch",
       "packages/fixes/licenses/oversized-skinning/renderer-change/renderer-change.patch",
       "packages/fixes/licenses/oversized-skinning/surface-pbr/surface-pbr.patch",
-      "packages/fixes/licenses/oversized-skinning/water-kinds/water-kinds.patch"
+      "packages/fixes/licenses/oversized-skinning/water-kinds/water-kinds.patch",
+      "packages/fixes/licenses/oversized-skinning/leftover-edges/leftover-edges.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -131,7 +132,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "4d9545ca979423d4bde4e3cbafeca7a250d4f684",
+      "source": "13f76532385a43506f21fb3158ed2a621d4f2600",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },

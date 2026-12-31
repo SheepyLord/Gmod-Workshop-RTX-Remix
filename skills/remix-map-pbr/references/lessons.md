@@ -319,6 +319,10 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   decoded when first met): 60 lookups with the file read in 1.2 ms, 484 points equal to an offline walk
   (`cl_main.lua`, `clusterFromTree`). The visibility lump's second row per cluster gives the PAS the same way. Grep a new
   map's first console log for "could not read".
+- The reader takes such maps from the RTX package with ADR 0512 on (proposed 2026-12-31; look for it in the changelog of the
+  package the players have). They come from VBSP++ (worldspawn's `bsp_compiler`) with an empty original-face lump, as GM and
+  Site 19 (beta, gamma) do. An add-on that must also run on an older package still needs a way of its own. With that package
+  Light2RTX also finds these maps' lamps without NikNaks (BM: 3,308), so `rtx_api_map_lights_autospawn 0` matters there too.
 
 **Rooms next door vanished from the ray-traced scene** (MH 2026-10-27, BR 2026-10-28; the user's report)
 - Symptom: the user, playing with DLSS and frame generation at about 200 fps, found "the culling is too

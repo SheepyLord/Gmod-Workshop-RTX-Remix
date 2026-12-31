@@ -15,7 +15,9 @@ the fixes' map interface, is checked by [test_rtx_map.py](test_rtx_map.py.md)
   opens a file by path; LZMA lumps go through tier1's `CLZMA`; no NikNaks file is named in the reader's sources.
 - `test_standalone_regression` (MSVC x64): compiles and runs
   [map_reader_test.cpp](../../packages/fixes/licenses/oversized-skinning/niknaks-fallback/tests/map_reader_test.cpp)
-  with `run_regression` from [test_fixes_native_inputs.py](test_fixes_native_inputs.py.md).
+  with `run_regression` from [test_fixes_native_inputs.py](test_fixes_native_inputs.py.md), on this patch's own copy of the
+  reader. The reader as the module is built today is compiled and checked by
+  [test_leftover_edges.py](test_leftover_edges.py.md).
 
 Usage, from `tools`: `python -m unittest discover -s tests -p test_niknaks_fallback.py -v`. Reads the repository only;
 writes a scratch folder under `out/tmp` and removes it. Exit code 0 when every test passes or is skipped (no MSVC); 1

@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Maps whose compiler left edges unused, on `claude/friendly-bun-f2ac0c`**
+([0512](decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)). Where NikNaks is not loaded, the RTX fixes' map reader takes
+gm_brmovie_complete, gm_gmall_2, gm_br_pitfalls and two Site 19 maps, so their own lamps are RTX lights. Open: Left 4 Dead 2's maps, 59 of 62
+refused for their longer light records ([RESEARCH](RESEARCH.md#what-the-rtx-fixes-map-reader-refuses-and-which-real-maps-that-hits)).
+
 **2026-12-30 UTC · A package 40 % smaller with everything in it, on `claude/heuristic-feistel-209af1`**
 ([0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). 3.87 to 2.32 GB: shaders, mod textures and sky are
 packed, and the renderer unpacks them. Open, both the owner's decision: a loader that unpacks the remaining files (about 650 MB), and

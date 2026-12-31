@@ -353,6 +353,16 @@ mats[2] = "y"
 check(#M.ModelMaterials("models/props/x.mdl") == 1, "ModelMaterials gives a new list each call")
 check(#M.ModelMaterials("") == 0, "no model, no materials")
 check(next(M.Leafs()) ~= nil, "the reader's leafs")
+-- A face whose edges name no vertex, as only a damaged or crafted map has it (ADR 0512): the reader gives it no corners.
+do
+    local vertices, displacement, faces = reader.FaceVertices, reader.Displacement, {}
+    for _, s in ipairs(M.Surfaces()) do faces[s.index] = s end
+    reader.FaceVertices = function() return {} end
+    reader.Displacement = function() return nil, "a displacement's face is not a quad" end
+    check(#M.Corners(faces[0]) == 0 and M.Triangles(faces[0]) == nil, "a face without corners is an empty surface")
+    check(M.Triangles(faces[2]) == nil, "and so is a displacement on one")
+    reader.FaceVertices, reader.Displacement = vertices, displacement
+end
 
 -- The stand-in NikNaks map, with NikNaks' public methods only ------------------------------------------------------
 local function object(fields, methods)

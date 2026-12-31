@@ -1,5 +1,19 @@
 # RTX fixes package inputs
 
+## An edge no face uses does not cost the map (2026-12-31)
+
+The thirty-fourth patch, `leftover-edges`, follows `water-kinds`
+([ADR 0512](../../docs/decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)). The module's map reader, which the
+fixes use where NikNaks is not loaded, refused a whole map for an edge that names no vertex. The compiler VBSP++ can leave
+such edges in a map; no face uses them. The reader now checks an edge where a face uses it. The part ships:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 2,310,656 bytes, SHA-256
+  `7e3b1faca4ca822cd65b5b9f7dba1a0137023f7ec66788eaa5c658025bae19e8`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 2,302,464 bytes, SHA-256
+  `68d17ff7b5bfce0507347cb84edb06223974cf9d69dc7ea980608d6e0d128383`
+
+[Patch, tests and build record](licenses/oversized-skinning/leftover-edges/README.md)
+
 ## Separate profiles and water on 28 December 2026
 
 Both fixes clients include the [FSR quality change](licenses/oversized-skinning/fsr-quality/README.md)
@@ -57,7 +71,7 @@ The twenty-seventh patch, `skybox-room`, follows `lua-safety`
 took the sealed room of a map's 3D skybox with it. Over gm_construct that room kept the sun off the ground while the Sun
 was high, and its miniature city hung in the sky. The module finds the room in the map's file at the map's start and
 leaves its leafs out of what a view draws, unless the view stands in the room. `rtx_patch_hide_skybox_room` 0 draws it
-again. The part ships:
+again. The builds it shipped (replaced since):
 
 - `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,978,368 bytes, SHA-256
   `7e926e10e98e4a9b626cde4a2a277a86f4cf1bb8ccda7438d421479411a4d436`

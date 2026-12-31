@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Support timing on `codex/character-support-timing`.**
+Measure [the platform's travel](decisions/0772-translation-over-game-ticks.md)
+across game ticks, including a path that reports zero velocity. Check both
+20 ms and 15 ms tick intervals in the game.
+
 **2026-12-31 UTC · Character effects on `codex/character-rendering`.**
 The renderer shares its choice with the game. Impacts keep one colour and
 wet prints share the receiving surface. Test the combined package with both

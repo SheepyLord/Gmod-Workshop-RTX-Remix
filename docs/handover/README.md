@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Timing on moving supports** on
+  `codex/character-support-timing` above `codex/character-visuals`.
+  The [three-tick comparison](../decisions/0772-translation-over-game-ticks.md)
+  fixed the lead on the public build's 50 Hz test course. The motion harness
+  includes a retired physics object that rejects comparison. Recheck the
+  same tracks at the standard tick rate as well as at 50 Hz.
+
 - **2026-12-31 UTC · Codex · Character visuals for review** on
   `codex/character-visuals`, based on `codex/character-sandbox`.
   The [measured changes](../RESEARCH.md#character-effects-and-water-31-december-2026)

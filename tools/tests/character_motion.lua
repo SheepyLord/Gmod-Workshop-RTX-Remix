@@ -8,6 +8,7 @@ local function scene(dt,drive)
  w.ground=0
  w.set('mmdhl_active_ragdoll',1)
  engine.TickInterval=function() return dt end
+ engine.TickCount=function() return math.floor(w.now/dt+.5) end
  local A=w.M
  local rag=w.ragdoll()
  assert(A.Wake(rag,NULL))
@@ -104,6 +105,98 @@ local function platform(dt)
  w.gone=true
  for i=1,4 do w.advance(.09) if A.Support.Blocked(st,st.support,w.now) then break end end
  assert(st.support.checkStep>w.now+.5)
+ finish(w)
+end
+
+-- A kinematic receiver can advance on a shorter clock. Three generated
+-- displacement samples average 16 in/s. The last substep speeds do not.
+local function shadow(dt)
+ local w,A,st,rag=scene(dt)
+ local deck=w.prop(500)
+ function deck:GetMoveType() return MOVETYPE_PUSH end
+ local speed=0
+ local function attach()
+  local ph=deck.phys
+  ph.pos=Vector()
+  function ph:GetEntity() return deck end
+  function ph:GetVelocityAtPoint(at) return Vector(speed-at.y*.2,0,0) end
+  for _,i in ipairs({14,17}) do
+   rag.bodies[i].contacts={{Other=ph,NormalForce=200,ContactPoint=Vector(0,i==14 and -3 or 3,0),
+    Normal=Vector(0,0,-1),FrictionCoefficient=.8}}
+  end
+ end
+ attach()
+ local velocity=0
+ local function read(measured,reported,elapsed)
+  speed=reported
+  deck.phys.pos.x=deck.phys.pos.x+measured*dt
+  for i=0,17 do rag.bodies[i].vel=Vector(velocity,0,0) end
+  w.advance(elapsed or dt)
+  assert(A.Drive.Before(st,w.now))
+  local frame=w.last('Sync')[11]
+  if frame then assert(math.abs(frame-velocity)<=.55*600*dt+.00001) end
+  velocity=frame or 0
+  return frame
+ end
+ assert(not read(0,0))
+ local history=st.support.ride
+ if dt==.015 then
+  -- A coherent deck retains exactly the current input, including acceleration.
+  for i=1,96 do
+   local target=20*math.sin(i*.12)
+   near(read(target,target),target)
+   assert(not history.shiftX)
+  end
+ else
+  local advance,last={9.875,19.4,18.725},{19.75,25.875,7.5}
+  for n=1,72 do
+   local j=(n-1)%3+1
+   local x=read(advance[j],last[j])
+   if n>3 then
+    near(x,16)
+    local s=st.support
+    near(s.left.v.x,16.6) near(s.right.v.x,15.4)
+    near(s.left.slip,.6) near(s.right.slip,.6)
+    near(s.v.x,16)
+    assert(s.ride==history)
+   end
+  end
+  -- Some path controllers report no translation at all.
+  for i=1,16 do read(-11,0) end
+  near(velocity,-11)
+  for i=1,5 do read(0,0) end
+  near(velocity,0)
+  -- A teleport or missed tick must never become transport.
+  assert(not read(1000,14) and st.support.discontinuous)
+  assert(not read(0,0))
+  assert(not read(12,12,dt*3) and st.support.discontinuous)
+  deck.phys=w.prop(800).phys
+  assert(not read(5,5) and st.support.discontinuous,'stale physics object')
+  attach()
+  assert(not read(0,0))
+  for i=1,7 do read(11,0) end
+  near(velocity,11)
+  -- A valid mover can replace its physics shadow between two readings.
+  -- The engine rejects an equality comparison against the previous one.
+  local function validEquality(a,b)
+   assert(a.valid and b.valid,'comparison with retired physics shadow')
+   return rawequal(a,b)
+  end
+  local checked={__eq=validEquality}
+  local previous=setmetatable(deck.phys,checked)
+  deck.phys=setmetatable(w.prop(900).phys,checked)
+  previous.valid=false
+  attach()
+  assert(not read(6,6) and st.support.discontinuous,'replaced but still standing on the same mover')
+  for i=1,7 do read(11,0) end
+  near(velocity,11)
+  rag.bodies[14].contacts=nil w.gone=true
+  assert(not read(11,0) and not st.support.ride.phys)
+  attach() w.gone=false
+  read(0,0)
+  assert(not history.shiftX and math.abs(velocity)<=.6,'only rotation survives a fresh contact')
+  near(st.support.left.v.x,.6) near(st.support.right.v.x,-.6)
+ end
  finish(w)
 end
 
@@ -383,6 +476,8 @@ for _,dt in ipairs({1/120,.015,.025}) do
  for _,body in ipairs({2,6,16}) do grip(dt,body) end
 end
 wall()
+shadow(.015)
+shadow(.020)
 moment()
 for _,drive in ipairs({true,false}) do for _,turn in ipairs({-90,90,78}) do rise(drive,turn) end end
 freeze()

@@ -11,6 +11,10 @@ calf pivots, live leg contact changes, partial support, rotation, release and bu
 They also check clearance from three poses in either drive mode, interruption by a new obstacle,
 pre-existing freezes, the velocity on a staged handoff and replacement of a client interpolation record.
 Removing the last contact during a crawl or a push away from a wall must leave every velocity unchanged.
+The moving-platform fixture also covers coherent 15 ms inputs, 20 ms observations with uneven physics
+substeps, a path that reports no velocity, point rotation, stopping, losing a foot, a missed tick,
+replacement of the receiver's physics object and a teleport. A retired
+physics object raises on comparison, including during a same-entity swap.
 
 The script prints `PASS character motion` and exits zero on success. An assertion stops the script and
 returns a nonzero code. The fixture replaces the game and native module with test doubles. The hosted

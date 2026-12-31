@@ -1,5 +1,16 @@
 # Research notes
 
+## Moving platforms with 20 ms game ticks, 31 December 2026
+
+The same three bodies that followed a moving support at 15 ms led it by
+0.495–0.513 m at 20 ms. `active_support.lua` admitted 157 of 159 ticks.
+One cycle of the physical plate's motion measured 18.73, 9.87 and 19.40
+inches per second over successive ticks. The last physics substep reported
+7.49, 19.75 and 25.87. Repeated acceleration limiting biased that second
+sequence up to a mean 21.63 on a 16 inch per second course. A different
+scripted path measured 1.195 m of travel while reporting zero speed.
+See [0772](decisions/0772-translation-over-game-ticks.md) for the trials.
+
 ## Character effects and water, 31 December 2026
 
 The public copy ran at 1920 × 1080. Under a clear, stationary noon sky

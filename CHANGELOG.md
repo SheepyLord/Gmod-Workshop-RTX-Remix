@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Moving supports (2026-12-31)
+
+- A character riding a moving platform can stay with it when the game
+  and the physics engine take different time steps. Stepping off the edge
+  or losing the floor still breaks contact.
+
 ### Character effects, water and rendering (2026-12-31)
 
 - **Alt+X and the spawn menu switch the whole scene together.** Raytracing

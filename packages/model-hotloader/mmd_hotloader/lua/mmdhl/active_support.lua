@@ -4,6 +4,7 @@ local M=mmdhl.active if not (M and SERVER) then return end
 local S={} M.Support=S
 local abs,sqrt,min,max,exp=math.abs,math.sqrt,math.min,math.max,math.exp
 local inch=.0254
+local maxSpeed2=(10/inch)^2
 local soles={14,17}
 local hands={7,11}
 local onGround={7,11,14,17,6,10,13,16,2,0}
@@ -46,11 +47,70 @@ end
 local function set(f,kind,at,n,gap,ent,p,friction)
  f.kind,f.gap=kind,gap
  f.entity=IsValid(ent) and not ent:IsWorld() and ent or nil
+ f.phys=p
  f.point:Set(at) f.normal:Set(n)
  if f.normal.z<0 then f.normal:Mul(-1) end
  f.v:Set(S.Velocity(f.entity,p,at))
  f.dynamic=f.entity and f.entity:GetMoveType()==MOVETYPE_VPHYSICS and IsValid(p) and p:IsMotionEnabled()
  f.friction=finite(friction) and max(0,friction) or .55
+end
+
+-- A kinematic physics shadow can report only its last substep's velocity.
+-- Compare translation over whole game ticks before limiting acceleration.
+-- Correct the common motion alone, retaining rotation at each contact.
+local function translation(s,dt)
+ local l,r,h=s.left,s.right,s.ride
+ local e=l.entity
+ if not (l.loaded and r.loaded and IsValid(e) and e==r.entity and e:GetMoveType()==MOVETYPE_PUSH) then
+  if h then h.phys,h.ent=nil,nil end
+  return
+ end
+ local p=e:GetPhysicsObject()
+ -- Never ask Source to compare a physics object it has already removed.
+ -- A brush that never had a shadow can still supply its entity velocity.
+ if not IsValid(p) then
+  s.discontinuous=IsValid(l.phys) or IsValid(r.phys) or h and h.phys~=nil
+  if h then h.phys,h.ent=nil,nil end
+  return
+ end
+ if not IsValid(l.phys) or not IsValid(r.phys) or p~=l.phys or p~=r.phys then
+  s.discontinuous=true
+  if h then h.phys,h.ent=nil,nil end
+  return
+ end
+ if not h then h={} s.ride=h end
+ local tick=engine.TickCount()
+ local same=IsValid(h.phys) and h.phys==p and h.ent==e and h.dt==dt
+ if same and h.tick==tick then
+  s.discontinuous=h.jump
+  return h.shiftX,h.shiftY
+ end
+ local pos=p:GetPos()
+ local reset=not same or h.tick+1~=tick
+ local jump=h.phys~=nil and reset
+ local x,y,z=pos.x,pos.y,pos.z
+ local dx,dy,dz=(x-(h.x or x))/dt,(y-(h.y or y))/dt,(z-(h.z or z))/dt
+ h.phys,h.ent,h.tick,h.dt=p,e,tick,dt
+ h.x,h.y,h.z,h.shiftX,h.shiftY=x,y,z,nil,nil
+ local speed2=dx*dx+dy*dy
+ if not reset and not (speed2+dz*dz<maxSpeed2) then jump=true end
+ h.jump,s.discontinuous=jump,jump
+ if reset or jump then
+  h.prevX,h.prevY,h.olderX,h.olderY,h.untilTick=nil,nil,nil,nil,nil
+  return
+ end
+ local v=S.Velocity(e,p,pos)
+ local ex,ey=dx-v.x,dy-v.y
+ -- Leave coherent velocities and stationary receivers alone. A mismatch
+ -- above one cm/s admits three intervals, including the current one.
+ if speed2>.0001 and ex*ex+ey*ey>(.01/inch)^2 then h.untilTick=tick+2 end
+ if h.untilTick and tick<=h.untilTick and s.v:LengthSqr()<maxSpeed2 then
+  local n=h.olderX and 3 or h.prevX and 2 or 1
+  h.shiftX=(dx+(h.prevX or 0)+(h.olderX or 0))/n-v.x
+  h.shiftY=(dy+(h.prevY or 0)+(h.olderY or 0))/n-v.y
+ end
+ h.olderX,h.olderY,h.prevX,h.prevY=h.prevX,h.prevY,dx,dy
+ return h.shiftX,h.shiftY
 end
 local function contact(st,p,f)
  local point=p:GetPos()
@@ -155,7 +215,7 @@ function S.Transport(st,s,dt)
   and not st.swim and not st.inWater and not st.rolling and not st.stay and not st.steadyUntil
   and l.loaded and r.loaded and l.entity and l.entity==r.entity and not l.dynamic and not r.dynamic
   and abs(l.gap)<.04/inch and abs(r.gap)<.04/inch and abs(l.vertical)<.38/inch and abs(r.vertical)<.38/inch
-  and l.friction>0 and r.friction>0 and s.v:LengthSqr()<(10/inch)^2
+  and not s.discontinuous and l.friction>0 and r.friction>0 and s.v:LengthSqr()<maxSpeed2
   and dx*dx+dy*dy<(.34/inch)^2 and (not s.platform or s.platform==l.entity)) then
   s.platform=nil v:Zero() return
  end
@@ -187,7 +247,7 @@ function S.Update(st,now,seen)
  local need=false
  for _,i in ipairs(soles) do
   local p,f=st.bodies[i],s[i]
-  f.kind,f.probed,f.gap,f.old,f.entity=nil,nil,math.huge,f.entity,nil
+  f.kind,f.probed,f.gap,f.old,f.entity,f.phys=nil,nil,math.huge,f.entity,nil,nil
   contact(st,p,f)
   if not f.kind then need=true end
  end
@@ -215,7 +275,7 @@ function S.Update(st,now,seen)
   if f.kind then
    local v=p.GetVelocityAtPoint and p:GetVelocityAtPoint(f.point) or p:GetVelocity()
    local x,y,z=v.x-f.v.x,v.y-f.v.y,v.z-f.v.z
-   f.slip,f.vertical=sqrt(x*x+y*y),z
+   f.slip,f.vertical,f.relX,f.relY=sqrt(x*x+y*y),z,x,y
    near=f.gap<=.04/inch+max(0,st.raised or 0) and abs(z)<48
   else f.v:Zero() f.slip=nil f.vertical=nil end
   if f.old~=f.entity then f.weight=0 end
@@ -229,6 +289,16 @@ function S.Update(st,now,seen)
   end
  end
  if total>0 then s.v:Mul(1/total) end
+ s.discontinuous=nil
+ local x,y=translation(s,dt)
+ if x then
+  s.v.x,s.v.y=s.v.x+x,s.v.y+y
+  for _,i in ipairs(soles) do
+   local f=s[i]
+   f.v.x,f.v.y=f.v.x+x,f.v.y+y
+   f.slip=sqrt((f.relX-x)^2+(f.relY-y)^2)
+  end
+ end
  if seen and st.centres then capture(st,s,seen) else s.margin=nil end
  if s.grounded then s.air=nil s.falling=nil st.releaseTerrain=nil
  elseif previous and st.onFeet and not st.held then

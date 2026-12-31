@@ -33,7 +33,9 @@ class SharedShaderTests(unittest.TestCase):
 
     def test_no_later_patch_drops_it(self):
         live = patches.live_added_lines()
-        self.assertTrue(any('inline const uint32_t {shared_name}[]' in line for line in live[WRITER]))
+        # Since patch 0264 the numbers are 32 or 64 bits long (ADR 0750); the array's name still comes from the shader.
+        self.assertTrue(any('_t {shared_name}[]' in line for line in live[WRITER]))
+        self.assertIn('f"spirv_packed_{digest}"', patches.added_lines(patches.read(patches.one_patch(264)), WRITER))
 
 
 if __name__ == '__main__':

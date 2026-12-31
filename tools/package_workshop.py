@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(1, str(Path(__file__).resolve().parent / 'lib'))
 import courtesy  # noqa: E402
+import pack_textures  # noqa: E402
 import recipe_inputs  # noqa: E402
 import windows_imports  # noqa: E402
 
@@ -260,7 +261,8 @@ def find_nlctl() -> Path | None:
 
 
 def combine(parts: list[Path], ident: str, version: str, name: str | None, addon: dict, out: Path | None, gma: Path | None,
-            force: bool = False, nlctl: Path | None = None, validate: bool = True, layout: str = package_layout.NATIVE) -> dict:
+            force: bool = False, nlctl: Path | None = None, validate: bool = True, layout: str = package_layout.NATIVE,
+            texture_cache: Path | None = None) -> dict:
     if len(parts) < 2:
         raise CombineError('give at least two parts')
     if not out and not gma:
@@ -320,6 +322,13 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
             with concurrent.futures.ThreadPoolExecutor(courtesy.jobs()[0]) as pool:
                 for done in [pool.submit(part.copy, rel, target, info, out is None) for part, rel, target, info in copies]:
                     done.result()
+            # ADR 0750: from here on the package has archives instead of the mods' textures and the sky's.
+            packed = None
+            if texture_cache:
+                try:
+                    packed = pack_textures.pack(folder, manifest, cache=texture_cache, log=lambda text: print(text, file=sys.stderr))
+                except pack_textures.TexturesError as error:
+                    raise CombineError(f'packing the textures: {error}') from None
             # ADR 0423: a native file with a static import of a function only Windows 11 has does not load on Windows 10,
             # nor does anything that links it (RTX IO 0.6.39557084's rtxio.dll took every Windows 10 player's RTX). A
             # delay-load one fails only when it is called, so it is reported.
@@ -364,6 +373,8 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                        'gma': None, 'layout': layout}
             if warnings:
                 summary['warnings'] = warnings
+            if packed:
+                summary['packed_textures'] = packed
             if gma:
                 gma.parent.mkdir(parents=True, exist_ok=True)
                 pack = [sys.executable, '-I', '-B', str(REPO / 'tools' / 'gmapack' / 'gmapack.py'), 'create', '--folder', str(folder),
@@ -415,6 +426,8 @@ def main(argv=None) -> int:
                         help="native: the package under native/, which every released loader reads (default); vanilla: "
                              "under data_static/native-loader-package/<id>/, which vanilla Garry's Mod mounts and loaders "
                              "with ADR 0391 read")
+    parser.add_argument('--pack-textures', type=Path, metavar='CACHE', dest='texture_cache',
+                        help="pack the textures of the Remix mods and of the sky into archives (ADR 0750); finished ones are kept in this folder")
     parser.add_argument('--nlctl', type=Path, help='nlctl.exe that validates the result (default: the built one, if any)')
     parser.add_argument('--no-validate', action='store_true', help='skip the nlctl check (tests with partial manifests)')
     parser.add_argument('--force', action='store_true', help='replace an earlier folder or archive')
@@ -425,7 +438,7 @@ def main(argv=None) -> int:
     addon = {'title': args.title, 'type': args.type, 'tags': args.tag, 'description': args.description}
     try:
         summary = combine(args.part, args.id, args.version, args.name, addon, args.out, args.gma, args.force, args.nlctl,
-                          not args.no_validate, args.layout)
+                          not args.no_validate, args.layout, args.texture_cache)
     except (CombineError, recipe_inputs.RecipeError, OSError) as error:
         print(f'package_workshop: {error}', file=sys.stderr)
         return 1

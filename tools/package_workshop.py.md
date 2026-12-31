@@ -32,6 +32,10 @@ python tools\package_workshop.py --part out\packages\m5\runtime-b.gma --part out
   limit (refused otherwise), and data past 4 GiB is a warning (vanilla Garry's Mod refuses to mount it; the loader
   still reads it); `gmapack` packs with `--strict`. The layout-2 folder and archive are checked by `nlctl`, which must
   be built with ADR 0391.
+- `--pack-textures CACHE` ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)): packs the textures of
+  the Remix mods and of the sky into archives, which a renderer with runtime patch 0265 reads
+  ([`pack_textures.py`](pack_textures.py.md)). `CACHE` is a folder where finished archives are kept for the next build. Without the option
+  every texture stays a file of its own.
 - `--nlctl`: the `nlctl.exe` that validates the result (default: the built one in `out\build`, if
   any): the combined folder, and the packed archive as the loader reads it. `--no-validate` skips that
   check, for tests with partial manifests.
@@ -78,11 +82,13 @@ runtime's `d3d9.dll` links, had taken every Windows 10 player's RTX on 2026-12-1
     and `name`, plus the Workshop metadata. Every file's SHA-256 is in that manifest, so two builds
     with the same digest deliver the same item. Layout 2 is part of the digest (layout 1's is the digest it
     always was), so switching the item to layout 2 is a change the publisher uploads.
+  - `packed_textures`, with `--pack-textures`: how many textures and bytes went into how many archives, what stayed a file and what was
+    left out because it is part of another file. The digest above counts the archives, not the files they were made from.
   - `layout` (`native` or `vanilla`), and `warnings` when there are any (they are also printed on stderr).
 - Scratch goes to `out\tmp` and is removed afterwards.
 
-Exit 0 on success, 1 when the parts cannot be combined, a file does not match, a native file imports a function
-only Windows 11 has, `gmapack` fails or `nlctl` refuses the result.
+Exit 0 on success, 1 when the parts cannot be combined, a file does not match, a texture cannot be packed or does not come back, a
+native file imports a function only Windows 11 has, `gmapack` fails or `nlctl` refuses the result.
 
 Tests: [`tests/test_package_workshop.py`](tests/test_package_workshop.py.md).
 

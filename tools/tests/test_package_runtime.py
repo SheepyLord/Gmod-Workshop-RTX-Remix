@@ -114,6 +114,17 @@ class PackageRuntimeTests(unittest.TestCase):
         self.assertRegex(version, r'^0\.0\.0-dev\.\d{12}\+[0-9a-f]{8}$')
         self.assertTrue(version.endswith('+' + digest[:8]))
 
+    def test_a_librarys_licence_lies_beside_the_dll(self):
+        text = self.write(self.root / 'zstd' / 'LICENSE', b'BSD License')
+        out = self.root / 'pkg'
+        self.build('--out', out, '--notice', 'zstd.txt', text)
+        self.assertEqual((out / 'native/payload/runtime/licenses/zstd.txt').read_bytes(), b'BSD License')
+        self.assertIn('native/payload/runtime/licenses/zstd.txt', self.manifest(out)['files'])
+        for bad in (['zstd.txt', self.root / 'gone'], ['zstd.txt', text, '--notice', 'zstd.txt', text]):
+            code, _, err = self.run_tool('--out', self.root / 'bad', '--notice', *bad)
+            self.assertEqual(code, 1)
+            self.assertIn('--notice', err)
+
     def test_pdbs_on_request_and_d3d9_from_another_build(self):
         newer = self.root / 'built-new'
         self.write(newer / 'd3d9.dll', b'MZ newer runtime')

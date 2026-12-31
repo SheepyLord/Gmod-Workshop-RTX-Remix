@@ -82,7 +82,7 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | **Graphics card** | NVIDIA GeForce RTX 3060 8 GB Laptop GPU / AMD Radeon RX 6700 XT 12 GB, or newer |
 | **Video memory** | 8 GB at least; 16 GB or more recommended. Smaller cards run on the low performance tier. |
 | **System memory** | 16 GB at least; 32 GB recommended |
-| **Disk space** | About 8.5 GB: the Workshop download (about 3.8 GB), the copy that the loader installs into the game folder (about 3.8 GB) and, after an update, the previous version of the files that changed (0.7 GB for the renderer) |
+| **Disk space** | About 5 GB: the Workshop download (about 2.3 GB), the copy that the loader installs into the game folder (about 2.3 GB) and, after an update, the previous version of the files that changed (0.1 GB for the renderer) |
 
 - **Extra Workshop enhancements.** With loader 1.1.1 and the matching RTX package, supported
   textures and packed character data are read directly from Steam's downloads. Keep those files
@@ -115,10 +115,10 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
    `C:\Program Files (x86)\Steam\steamapps\common\GarrysMod`. If Windows asks whether to merge the
    folders, say yes. This adds `bin\win64\winmm.dll`, `bin\win64\wsock32.dll` and `native-loader\config.json`.
 4. Subscribe to the [RTX Remix package](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
-   on the Steam Workshop (about 3.8 GB to download).
+   on the Steam Workshop (about 2.3 GB to download).
 5. Start the 64-bit game: on the default branch (**Properties → Betas**, Beta Participation **None**) that is
    `gmod_win64.exe` in your Garry's Mod folder. On the **x86-64** beta, start the game as before.
-6. The first start after a download, or after an update of the package, unpacks it (about 3.8 GB). That takes a minute
+6. The first start after a download, or after an update of the package, unpacks it (about 2.3 GB). That takes a minute
    or more, and the loader's window shows the progress until the game opens.
 
 > [!NOTE]
@@ -252,7 +252,7 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
     `gmsv_mmdhl_win64.dll`, `gmsv_nlengineguard_win64.dll`, `gmsv_nlfsaccel_win64.dll`, `gmsv_nlrtxclient_win64.dll`,
     `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`, and
     any other file that window lists;
-  - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (1 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
+  - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (0.7 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
     `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `nlglass_rtx`, `rtx_water`;
     `GarrysMod\garrysmod\data\remix_map_configs`, `GarrysMod\garrysmod\addons\nlfluid` and
     `GarrysMod\garrysmod\lua\bin\gmcl_nlfluid_win64.dll`;

@@ -36,6 +36,15 @@ bool texture_key(std::string_view path) noexcept {
   }
 }
 
+// A function of the module itself: a forwarded export is another module's.
+FARPROC own_export(HMODULE module, const char* name) noexcept {
+  const auto proc = GetProcAddress(module, name);
+  HMODULE owner{};
+  if (!proc || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   reinterpret_cast<LPCWSTR>(proc), &owner) || owner != module) return nullptr;
+  return proc;
+}
+
 FARPROC resolve(const std::filesystem::path& root, const char* name) noexcept {
   try {
     if (!root.is_absolute()) return nullptr;
@@ -44,11 +53,7 @@ FARPROC resolve(const std::filesystem::path& root, const char* name) noexcept {
     // export too. The bootstrap stays resident throughout the game process.
     HMODULE module{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, path.c_str(), &module)) return nullptr;
-    const auto proc = GetProcAddress(module, name);
-    HMODULE owner{};
-    if (!proc || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                     reinterpret_cast<LPCWSTR>(proc), &owner) || owner != module) return nullptr;
-    return proc;
+    return own_export(module, name);
   } catch (...) {
     return nullptr;
   }
@@ -62,6 +67,15 @@ Reader find(const std::filesystem::path& root) noexcept {
 
 DdsReader find_dds(const std::filesystem::path& root) noexcept {
   return reinterpret_cast<DdsReader>(resolve(root, "NativeLoaderReadDdsV1"));
+}
+
+DdsReader find_renderer_dds() noexcept {
+  const auto module = GetModuleHandleW(L"d3d9.dll");
+  return module ? reinterpret_cast<DdsReader>(own_export(module, "NativeLoaderReadPackedDdsV1")) : nullptr;
+}
+
+DdsReaders find_dds_readers(const std::filesystem::path& root) noexcept {
+  return {find_dds(root), find_renderer_dds()};
 }
 
 std::uint32_t read_dds(DdsReader reader, std::string_view path, double offset, double count, Chunk& output, DdsInfo& info) noexcept {
@@ -79,6 +93,11 @@ std::uint32_t read_dds(DdsReader reader, std::string_view path, double offset, d
   }
   const auto n = static_cast<std::uint32_t>(count);
   return reader(path.data(), length, static_cast<std::uint64_t>(offset), output.data(), n, nullptr, nullptr) == n ? n : 0;
+}
+
+std::uint32_t read_dds(const DdsReaders& readers, std::string_view path, double offset, double count, Chunk& output, DdsInfo& info) noexcept {
+  const auto got = read_dds(readers.loader, path, offset, count, output, info);
+  return got ? got : read_dds(readers.renderer, path, offset, count, output, info);
 }
 
 std::uint32_t read(Reader reader, std::string_view digest, double packed, double offset, double count, Chunk& output) noexcept {

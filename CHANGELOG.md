@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A smaller download (2026-12-30)
+
+- **The RTX package is 40 % smaller, with everything still in it: 2.3 GB instead of 3.9.** The renderer's shaders, the textures of the
+  built-in materials and the night sky are now stored packed, and the renderer unpacks what it needs. Nothing was taken out and the
+  picture is the same. On your disk it takes about 5 GB instead of 8.5, and updates of the renderer download about half as much
+  ([ADR 0750](docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)).
+- To change one of these textures, put a DDS file of the same name where it was, for example in
+  `rtx-remix\mods\!hl2_pbr_rtx_shipped_2k\textures`. Your file is used, and it stays there: until now the loader put the package's back.
+  The originals are in the `textures-1.usdz` of each mod, which any zip program that knows Zstandard opens.
+
 ### A dance camera that fits the dancer, and glass that falls through grass (2026-12-30)
 
 - **The camera of an imported dance fits the dancer's size.** "Auto camera height" filmed ordinary MMD characters from about 8 units too low. A

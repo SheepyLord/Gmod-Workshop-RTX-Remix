@@ -1,4 +1,5 @@
-// Test-only stand-in loaded under the exact isolated game root by writer_tests.
+// Test-only stand-in loaded under the exact isolated game root by writer_tests,
+// as the loader's winmm.dll and as the renderer's d3d9.dll.
 #include <Windows.h>
 #include <cstdint>
 #include <cstring>
@@ -42,4 +43,11 @@ extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadDdsV1(
     ++*chunks;
     std::memcpy(out, data + offset, count);
     return shortRead ? count - 1 : count;
+}
+
+// The renderer's reader of packed textures has the same form.
+extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadPackedDdsV1(
+    const char* path, std::uint32_t len, std::uint64_t offset, void* out,
+    std::uint32_t count, std::uint64_t* size, char* digest) {
+    return NativeLoaderReadDdsV1(path, len, offset, out, count, size, digest);
 }

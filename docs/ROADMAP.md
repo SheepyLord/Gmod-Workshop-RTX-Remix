@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-30 UTC · A package 40 % smaller with everything in it, on `claude/heuristic-feistel-209af1`**
+([0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). 3.87 to 2.32 GB: shaders, mod textures and sky are
+packed, and the renderer unpacks them. Open, both the owner's decision: a loader that unpacks the remaining files (about 650 MB), and
+optional content in Workshop items of its own.
+
 **2026-12-30 UTC · A shorter switch on maps with packed files, on `claude/frosty-dubinsky-6633fc`**
 ([0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
 gm_frutiger_aero stands still for 3 seconds instead of 14 to Source, and for 2 instead of 9 to RTX. Open: the first load of

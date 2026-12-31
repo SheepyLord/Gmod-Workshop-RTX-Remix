@@ -38,7 +38,8 @@ The build step for the shaders has to be the same in both trees, or nothing is t
 
 - a configured Release build with the fork's `compile_shaders.py`, and the last shader build of the other tree came to its
   end;
-- the same arguments in `build.ninja`, with the tree's own folder set aside, and the same Python;
+- the same arguments in `build.ninja`, with the tree's own folder set aside, and the same Python. Since patch 0264 Meson wraps the
+  step, because it needs a program of the build, and keeps its arguments in a file beside `build.ninja`; they are read from there;
 - the same bytes in each compiler with everything beside it (`slang.dll` and its libraries), in `compile_shaders.py` and in
   the scripts it names.
 
@@ -51,7 +52,9 @@ Then each shader is judged by the list of files its compiler wrote (`<shader>.d`
 - a file that only this tree has bears the name of an input: the compiler might find it first.
 
 A commit is not compared: trees of different commits share what is equal. The generated headers most shaders include
-(`numos_host`) are written first, by the step `build.ninja` has for them.
+(`numos_host`) are written first, by the step `build.ninja` has for them, and so is the program that packs the shaders for their
+headers (`spirv-pack`, [ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). It is each tree's own: its
+bytes are not compared, the headers it makes are.
 
 **The comparison.** While the files are copied beside the output folder, a few shaders of different source files are compiled
 here with the fork's own commands. Their code, their C++ header and their list of inputs must be the other tree's byte for

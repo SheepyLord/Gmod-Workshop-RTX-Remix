@@ -1,0 +1,1397 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:59:15 -0700
+Subject: [PATCH] Read packed textures from a mod's archives, and the sky's
+ from one beside the DLL
+
+A .usdz archive in a mod's folder may hold a DDS file as Zstandard frames: its
+header, frames of at most 4 MiB for each level from 64 KiB on, and one for the
+smaller levels. Any zip program that knows Zstandard unpacks it. The archive's
+directory repeats the header and the smallest levels, so a mod loads without
+reading a texture, and a level is unpacked alone when it is wanted, into staging
+memory, by the thread that would have read it. A loose file still wins. With
+live reload on, a packed texture waits for a file of its name, as a loose one
+does for a change, and comes back when that file goes.
+
+The night sky's images lie in such an archive beside the DLL. The low tier's
+"_4096" names, whose files were the large images without their largest level,
+now give just that. While a frame waits for the night, a few threads unpack.
+
+NativeLoaderReadPackedDdsV1 lets add-ons read a packed texture, as the loader's
+NativeLoaderReadDdsV1 does for the archives it serves.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/fork-touchpoints.md                      |  26 ++
+ src/dxvk/meson.build                          |   4 +
+ src/dxvk/rtx_render/rtx_asset_data.h          |  11 +
+ .../rtx_render/rtx_asset_data_manager.cpp     | 330 +++++++++++++++++-
+ src/dxvk/rtx_render/rtx_asset_data_manager.h  |  25 ++
+ src/dxvk/rtx_render/rtx_atmosphere.cpp        |  31 +-
+ src/dxvk/rtx_render/rtx_atmosphere.h          |   2 +-
+ src/dxvk/rtx_render/rtx_file_watch.cpp        |  25 +-
+ src/dxvk/rtx_render/rtx_night_sky_layers.h    |  14 +
+ src/dxvk/rtx_render/rtx_packed_texture.h      |  87 +++++
+ src/dxvk/rtx_render/rtx_texture_manager.cpp   |  20 +-
+ src/dxvk/rtx_render/rtx_usdz_archive.h        | 108 +++++-
+ tests/rtx/unit/meson.build                    |   8 +-
+ tests/rtx/unit/test_night_sky_layers.cpp      |   7 +
+ tests/rtx/unit/test_packed_texture.cpp        | 308 ++++++++++++++++
+ 15 files changed, 986 insertions(+), 20 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_packed_texture.h
+ create mode 100644 tests/rtx/unit/test_packed_texture.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index ae1d0a78b..d93f32877 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4772,6 +4772,32 @@ and unpacked where its code is needed. ADR 0750 of the GMod native loader projec
+ 
+ ---
+ 
++## Packed textures in a mod's archives and for the sky (GMod, 0265)
++
++A `.usdz` archive (0138) may hold a DDS file as Zstandard frames, one or more for each large level. The archive's directory has the
++header and the smallest levels, so a texture is made without reading its data. The night sky's images lie in such an archive beside
++the DLL, and the low tier's are the large ones without their largest level. ADR 0750 of the GMod native loader project.
++
++### Fork-owned files
++
++- `src/dxvk/rtx_render/rtx_packed_texture.h` — unpacks the frames that a range of a DDS file needs.
++- `src/dxvk/rtx_render/rtx_usdz_archive.h`, `rtx_night_sky_layers.h` — the archive's description of a packed texture, the low tier's names.
++
++### Upstream files touched
++
++- **`src/dxvk/rtx_render/rtx_asset_data.h`** — **inline**: `StoredRange::isPacked` and `unpackLevels`.
++- **`src/dxvk/rtx_render/rtx_asset_data_manager.h/.cpp`** — **block**: `PackedDdsTextureData`, `findOwnTexture`, `readPackedTexture`
++  and the export `NativeLoaderReadPackedDdsV1`; **inline** in `findAsset`: a packed member makes such a texture.
++- **`src/dxvk/rtx_render/rtx_texture_manager.cpp`** — **inline**: `fillStaging` unpacks into staging memory, the staging thread
++  also runs beside RTX IO, which opens files by name, and a packed texture is registered with the file watch as a loose one is. A
++  reload takes a file that is gone as gone, not as one that is still written, so the packed texture comes back.
++- **`src/dxvk/rtx_render/rtx_file_watch.cpp`** — **inline**: a packed texture waits for a file of its name, which need not be there yet, and
++  names are compared without regard to capitals.
++- **`src/dxvk/rtx_render/rtx_atmosphere.h/.cpp`** — **inline**: `findSkyImage`, and large levels are unpacked by a few threads while a
++  frame waits.
++
++---
++
+ ## The neural radiance cache's buffers live as long as their frames (GMod, 0263)
+ 
+ A setting that gives the library's buffers another size, as another quality preset does, freed the old ones while frames under
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index c668bbe08..cd774ebc1 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -832,6 +832,10 @@ dxvk_deps = [ thread_dep, vkcommon_dep, dxvk_extradep, usd_dep, lssUsd_dep, nrc_
+ dxvk_deps += numos_dep
+ # NV-DXVK end
+ 
++# NV-DXVK start: packed textures (GMod)
++dxvk_deps += zstd_decompress_dep
++# NV-DXVK end
++
+ if not dxvk_is_woa
+   dxvk_deps += xess_dep
+ endif
+diff --git a/src/dxvk/rtx_render/rtx_asset_data.h b/src/dxvk/rtx_render/rtx_asset_data.h
+index 57e28f893..aafee5280 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data.h
++++ b/src/dxvk/rtx_render/rtx_asset_data.h
+@@ -21,6 +21,7 @@
+ */
+ #pragma once
+ 
++#include <atomic>
+ #include <filesystem>
+ #include <vulkan/vulkan.h>
+ #include "../../util/thread.h"
+@@ -63,6 +64,7 @@ namespace dxvk {
+ 
+     const char* filename = nullptr;
+     bool mounted = false;  // Logical identifier only. data() reads a verified Workshop slice.
++    bool yieldsToFile = false; // Mounted, and a file of this name that appears in the mod's folder is taken instead (ADR 0750)
+ 
+     bool matches(const AssetInfo& other) const {
+       return other.mounted == mounted &&
+@@ -117,6 +119,7 @@ namespace dxvk {
+       uint64_t offset = 0;
+       size_t size = 0;
+       uint64_t minimumFileSize = 0; // A shorter file is not the one this asset was made from
++      bool isPacked = false;        // Only unpackLevels() can read them (ADR 0750)
+     };
+ 
+     // Where the levels [first, end) of a single 2D image lie in info().filename: whole, in order and without gaps, as an
+@@ -126,6 +129,14 @@ namespace dxvk {
+       return false;
+     }
+ 
++    // For levels that findStoredLevels() calls packed: writes them to `destination`, one behind the other. That may be memory
++    // which is slow to read. Threads can call this also while others use the asset. `helpers` more threads of the process's
++    // pool may join in, and a set isDropped ends it early. False: the levels are not all there.
++    virtual bool unpackLevels(uint32_t first, uint32_t end, void* destination, uint32_t helpers = 0,
++                              const std::atomic<bool>* isDropped = nullptr) const {
++      return false;
++    }
++
+     // A file-backed mip can go directly into a tightly packed staging slice.
+     // Return false to copy from the checked pointer returned by data(0, level).
+     virtual bool tryStageMappedMip(uint32_t, const void*, void*, size_t) const {
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+index b6b77fbd0..e975cb3a4 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+@@ -26,9 +26,12 @@
+ #include <unordered_set>
+ #include "rtx_options.h"
+ #include "rtx_asset_package.h"
++#include "rtx_packed_texture.h"
+ #include "rtx_file_watch.h"
+ #include "rtx_io.h"
+ #include "dxvk_scoped_annotation.h"
++#include "../../util/util_filesys.h"
++#include "../../util/util_run_together.h"
+ #include <gli/gli.hpp>
+ // NV-DXVK start: the partial loader's header reader, checked against the file (R19)
+ #include "rtx_dds_file_parser.h"
+@@ -178,8 +181,7 @@ namespace dxvk {
+ 
+     const void* data(int layer, int level) override {
+       // NV-DXVK start: the mod texture cache (ADR 0195): the smallest mips an earlier start kept, until uploaded
+-      if (layer == 0 && m_tail.firstLevel != UINT32_MAX && !m_tail.bytes.empty() && level >= 0 &&
+-          uint32_t(level) >= m_tail.firstLevel && level < m_levels) {
++      if (hasTail(layer, level)) {
+         return m_tail.bytes.data() + m_tailOffsets[size_t(level) - m_tail.firstLevel];
+       }
+       // NV-DXVK end
+@@ -399,6 +401,12 @@ namespace dxvk {
+     }
+ 
+     // NV-DXVK start: the mod texture cache (ADR 0195)
++    // Whether data() has this level in memory, among the smallest.
++    bool hasTail(int layer, int level) const {
++      return layer == 0 && m_tail.firstLevel != UINT32_MAX && !m_tail.bytes.empty() && level >= 0 &&
++             uint32_t(level) >= m_tail.firstLevel && level < m_levels;
++    }
++
+     // The bytes dmaCopyDataToStaging reads from data(0, level): whole blocks, every layer, tightly packed.
+     size_t stagingReadSize(int level) const {
+       const DxvkFormatInfo* formatInfo = imageFormatInfo(m_info.format);
+@@ -513,12 +521,203 @@ namespace dxvk {
+       }
+     }
+ 
++    // NV-DXVK start: the low performance tier's sky is the large images without their largest level (ADR 0750)
++    void skipLevels(uint32_t count, const std::string* identity) {
++      for (; count != 0 && m_levels > 1 && m_layers == 1 && m_faces == 1 && m_depth == 1; --count) {
++        m_dataOffset += m_levelSizes[0];
++        m_dataSize -= m_levelSizes[0];
++        m_sizeOfAllLevels -= m_levelSizes[0];
++        std::copy(m_levelSizes.begin() + 1, m_levelSizes.end(), m_levelSizes.begin());
++        m_levelSizes.back() = 0;
++        m_width = std::max(m_width / 2, 1u);
++        m_height = std::max(m_height / 2, 1u);
++        --m_levels;
++      }
++      setInfo(identity);
++    }
++    // NV-DXVK end
++
+   private:
+     DdsAssetTail m_tail;
+     std::vector<size_t> m_tailOffsets;
+     // NV-DXVK end
+   };
+ 
++  // NV-DXVK start: packed textures (ADR 0750)
++  // The archive, open for one load. Others may replace it meanwhile, which changes nothing here.
++  class OpenArchive {
++    HANDLE m_file = INVALID_HANDLE_VALUE;
++    const TextureArchive& m_archive;
++
++  public:
++    explicit OpenArchive(const TextureArchive& archive)
++      : m_archive(archive) {
++      if (!archive.source.file) {
++        m_file = CreateFileA(archive.archive.filename().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++      }
++    }
++    OpenArchive(const OpenArchive&) = delete;
++    OpenArchive& operator=(const OpenArchive&) = delete;
++    ~OpenArchive() {
++      if (m_file != INVALID_HANDLE_VALUE) {
++        CloseHandle(m_file);
++      }
++    }
++
++    const void* operator()(uint64_t offset, size_t bytes, void* buffer) const {
++      if (m_archive.source.file) {
++        return m_archive.view.data() + offset; // Mapped whole, and the directory's offsets were checked against it.
++      }
++      OVERLAPPED at = {};
++      at.Offset = DWORD(offset);
++      at.OffsetHigh = DWORD(offset >> 32);
++      DWORD got = 0;
++      return m_file != INVALID_HANDLE_VALUE && ReadFile(m_file, buffer, DWORD(bytes), &got, &at) && got == bytes ? buffer : nullptr;
++    }
++  };
++
++  // A texture packed in a mod's archive. Its header and its smallest levels come from the archive's directory, which is in
++  // memory: nothing is read before a larger level is wanted. Then only that level's frames are.
++  class PackedDdsTextureData final : public DdsTextureData {
++    std::shared_ptr<const TextureArchive> m_archive;
++    UsdzArchive::PackedTexture m_texture;
++    // The levels that data() was asked for, until they are evicted.
++    std::array<std::unique_ptr<uint8_t[]>, gli::detail::dds_max_levels> m_unpacked;
++
++  public:
++    // The path is where a loose file would lie. It names the texture, so both are the same asset to everything else.
++    bool load(const std::string& path, std::shared_ptr<const TextureArchive> archive, const UsdzArchive::Member& member, uint32_t levelsToSkip = 0) {
++      constexpr uint32_t kHeaderSize = 128, kLongHeaderSize = 148;
++      const auto isLong = [this](const char* fourCC) { return std::memcmp(m_texture.header + 84, fourCC, 4) == 0; };
++      if (!archive->archive.describe(member, m_texture) || m_texture.headerSize < kHeaderSize ||
++          (m_texture.headerSize < kLongHeaderSize && (isLong("DX10") || isLong("GLI1"))) ||
++          !parseMemory(path, m_texture.header, m_texture.size) || m_dataOffset != m_texture.headerSize) {
++        return false;
++      }
++      m_archive = std::move(archive);
++      m_info.mounted = true; // No reader can open it by its name.
++      m_info.yieldsToFile = !m_archive->source.file; // The folder of a mounted Workshop package need not be there.
++      if (m_archive->source.file) {
++        using FileTime = std::filesystem::file_time_type;
++        m_info.lastWriteTime = FileTime(FileTime::duration(int64_t(m_archive->source.mtime)));
++      } else {
++        std::error_code ec;
++        m_info.lastWriteTime = std::filesystem::last_write_time(m_archive->archive.filename(), ec);
++        if (ec) {
++          return false;
++        }
++      }
++      setInfo(nullptr);
++      skipLevels(levelsToSkip, nullptr);
++
++      // The smallest levels are the file's last bytes.
++      DdsAssetTail tail;
++      size_t wanted = 0;
++      tail.firstLevel = uint32_t(m_levels) - m_info.mininumLevelsToUpload;
++      for (uint32_t level = tail.firstLevel; level < uint32_t(m_levels); ++level) {
++        wanted += m_levelSizes[level];
++      }
++      if (wanted <= m_texture.tailSize && m_dataOffset + m_dataSize == m_texture.size) {
++        const uint8_t* pEnd = m_texture.tail + m_texture.tailSize;
++        tail.bytes.assign(pEnd - wanted, pEnd);
++        setTail(std::move(tail));
++      }
++      return true;
++    }
++
++    const void* data(int layer, int level) override {
++      if (hasTail(layer, level)) {
++        return DdsTextureData::data(layer, level);
++      }
++      uint64_t offset;
++      size_t size;
++      if (!getDataPlacement(layer, 0, level, offset, size)) {
++        return nullptr;
++      }
++      std::unique_ptr<uint8_t[]>& unpacked = m_unpacked[size_t(level)];
++      if (unpacked == nullptr) {
++        std::unique_ptr<uint8_t[]> bytes(new (std::nothrow) uint8_t[size]);
++        if (bytes == nullptr || !unpack(offset, size, bytes.get(), 0, nullptr)) {
++          return nullptr;
++        }
++        unpacked = std::move(bytes);
++      }
++      return unpacked.get();
++    }
++
++    bool findStoredLevels(uint32_t first, uint32_t end, StoredRange& range) const override {
++      uint64_t offset;
++      if (first >= end || end > uint32_t(m_levels) || !getLevelRun(0, 0, int(first), int(end), offset, range.size)) {
++        return false;
++      }
++      for (uint32_t level = first; level < end; ++level) {
++        if (m_levelSizes[level] == 0 || m_levelSizes[level] != stagingReadSize(int(level))) {
++          return false;
++        }
++      }
++      range.offset = 0;
++      range.minimumFileSize = 0;
++      range.isPacked = true;
++      return true;
++    }
++
++    bool unpackLevels(uint32_t first, uint32_t end, void* destination, uint32_t helpers, const std::atomic<bool>* isDropped) const override {
++      uint64_t offset;
++      size_t size;
++      return first < end && end <= uint32_t(m_levels) && getLevelRun(0, 0, int(first), int(end), offset, size) &&
++             unpack(offset, size, destination, helpers, isDropped);
++    }
++
++    bool tryStageMappedMip(uint32_t, const void*, void*, size_t) const override {
++      return false;
++    }
++
++    void evictCache(int layer, int level) override {
++      if (level >= 0 && level < m_levels) {
++        m_unpacked[size_t(level)].reset();
++      }
++      DdsTextureData::evictCache(layer, level);
++    }
++
++    void releaseSource() override {
++      for (std::unique_ptr<uint8_t[]>& unpacked : m_unpacked) {
++        unpacked.reset();
++      }
++      DdsTextureData::releaseSource();
++    }
++
++    void placement(int, int, int, uint64_t& offset, size_t& size) const override {
++      offset = 0;
++      size = 0;
++    }
++
++  private:
++    bool unpack(uint64_t offset, size_t size, void* out, uint32_t helpers, const std::atomic<bool>* isDropped) const {
++      ScopedCpuProfileZone();
++      const PackedTextureRange range(m_texture, offset, size);
++      const OpenArchive read(*m_archive);
++      std::atomic<bool> isWhole = { range.count() != 0 };
++      const auto unpackFrame = [&](uint32_t frame) {
++        if (isWhole && ((isDropped != nullptr && *isDropped) || !range.unpack(frame, out, read))) {
++          isWhole = false;
++        }
++      };
++      if (helpers != 0 && range.count() > 1) {
++        runTogether(range.count(), helpers, unpackFrame);
++      } else {
++        for (uint32_t frame = 0; frame < range.count(); ++frame) {
++          unpackFrame(frame);
++        }
++      }
++      if (!isWhole && (isDropped == nullptr || !*isDropped)) {
++        ONCE(Logger::warn(str::format("A packed texture cannot be read: ", m_filename)));
++      }
++      return isWhole;
++    }
++  };
++  // NV-DXVK end
++
+   // NV-DXVK start: the mod texture cache (ADR 0195)
+   Rc<AssetData> loadDdsAssetForCache(const std::string& filename, size_t maxTailBytes,
+                                      DdsAssetRecord& record, DdsAssetTail& tail) {
+@@ -1150,6 +1349,16 @@ namespace dxvk {
+     // NV-DXVK start: ADR 0340
+     }
+ 
++    // ADR 0750: a packed texture needs nothing of the archive yet
++    if (archive && member.isPacked()) {
++      Rc<PackedDdsTextureData> dds = new PackedDdsTextureData;
++      if (dds->load(archive->source.file ? logicalName : filename, archive, member)) {
++        return dds;
++      }
++      Logger::warn(str::format("A packed texture in ", archive->archive.filename(), " cannot be read: ", filename));
++      return nullptr;
++    }
++
+     if (archive) {
+       uint64_t offset = 0;
+       if (!archive->archive.dataOffset(member, offset)) {
+@@ -1213,8 +1422,125 @@ namespace dxvk {
+     return nullptr;
+   }
+ 
++  // NV-DXVK start: packed textures (ADR 0750)
++  Rc<AssetData> AssetDataManager::findOwnTexture(const std::string& path, uint32_t levelsToSkip) {
++    ScopedCpuProfileZone();
++    Rc<DdsTextureData> loose = new DdsTextureData;
++    if (loose->load(path)) {
++      loose->skipLevels(levelsToSkip, nullptr);
++      return loose;
++    }
++
++    const std::filesystem::path file(path);
++    const std::string folder = file.parent_path().string();
++    std::shared_ptr<const TextureArchive> archive;
++    {
++      std::lock_guard<std::mutex> lock(m_ownArchivesMutex);
++      const auto [entry, isNew] = m_ownArchives.try_emplace(folder);
++      if (isNew) {
++        const std::string name = (std::filesystem::path(folder) / "textures-1.usdz").string();
++        auto opened = std::make_shared<TextureArchive>();
++        if (opened->open(name, {})) {
++          Logger::info(str::format("Mounted a texture archive at: ", name, " (", opened->archive.size(), " files, ", opened->archive.skipped(), " left out)"));
++          entry->second = std::move(opened);
++        }
++      }
++      archive = entry->second;
++    }
++    const UsdzArchive::Member* member = archive != nullptr ? archive->archive.find(file.filename().string()) : nullptr;
++    if (member == nullptr) {
++      return nullptr;
++    }
++    Rc<PackedDdsTextureData> packed = new PackedDdsTextureData;
++    return packed->load(path, archive, *member, levelsToSkip) ? packed : nullptr;
++  }
++
++  uint32_t AssetDataManager::readPackedTexture(const std::string& gamePath, uint64_t offset, void* out, uint32_t count, uint64_t* size, char* digest) {
++    constexpr std::string_view kMods = "rtx-remix/mods/";
++    if (gamePath.compare(0, kMods.size(), kMods) != 0 || gamePath.find("..") != std::string::npos || (count == 0) != (out == nullptr)) {
++      return 0;
++    }
++    std::string path = (util::RtxFileSys::path(util::RtxFileSys::Mods) / gamePath.substr(kMods.size())).lexically_normal().make_preferred().string();
++    std::for_each(path.begin(), path.end(), [](char& c) { c = tolower(c); });
++
++    std::shared_ptr<const TextureArchive> archive;
++    UsdzArchive::PackedTexture texture;
++    {
++      std::lock_guard<std::mutex> lock(m_searchPathMutex);
++      for (auto entry = m_searchPaths.rbegin(); archive == nullptr && entry != m_searchPaths.rend(); ++entry) {
++        if (path.compare(0, entry->path.size(), entry->path) != 0) {
++          continue;
++        }
++        for (auto it = entry->archives.rbegin(); archive == nullptr && it != entry->archives.rend(); ++it) {
++          const UsdzArchive::Member* member = (*it)->archive.find(path.substr(entry->path.size()));
++          if (member != nullptr && (*it)->archive.describe(*member, texture)) {
++            archive = *it;
++          }
++        }
++      }
++    }
++    if (archive == nullptr || offset > texture.size || count > texture.size - offset) {
++      return 0;
++    }
++    if (size != nullptr) {
++      *size = texture.size;
++    }
++    if (digest != nullptr) {
++      for (int i = 0; i < 32; ++i) {
++        std::snprintf(digest + 2 * i, 3, "%02x", texture.sha256[i]);
++      }
++    }
++    if (count == 0) {
++      return offset == 0 ? 1 : 0;
++    }
++
++    // Add-ons read a file in small pieces, one after the other. The frame that the last piece came from is kept for the next.
++    std::lock_guard<std::mutex> lock(m_lastFrame.mutex);
++    uint64_t start = 0;
++    uint32_t written = 0;
++    for (uint32_t frame = 0; frame < texture.frameCount && written < count; start += texture.frameSize(frame), ++frame) {
++      const uint64_t at = offset + written;
++      const size_t size = texture.frameSize(frame);
++      if (at >= start + size) {
++        continue;
++      }
++      if (m_lastFrame.archive != archive || m_lastFrame.dataOffset != texture.dataOffset || m_lastFrame.start != start) {
++        m_lastFrame.archive = nullptr;
++        m_lastFrame.bytes.reset(new uint8_t[size]);
++        if (!PackedTextureRange(texture, start, size).unpack(0, m_lastFrame.bytes.get(), OpenArchive(*archive))) {
++          return 0;
++        }
++        m_lastFrame.archive = archive;
++        m_lastFrame.dataOffset = texture.dataOffset;
++        m_lastFrame.start = start;
++      }
++      const uint32_t part = uint32_t(std::min<uint64_t>(count - written, start + size - at));
++      std::memcpy(static_cast<uint8_t*>(out) + written, m_lastFrame.bytes.get() + (at - start), part);
++      written += part;
++    }
++    if (offset + count == texture.size) {
++      m_lastFrame.archive = nullptr;
++      m_lastFrame.bytes.reset();
++    }
++    return written == count ? count : 0;
++  }
++  // NV-DXVK end
++
+ } // namespace dxvk
+ 
++// NV-DXVK (ADR 0750): what the loader's NativeLoaderReadDdsV1 does for the textures of Workshop packages, for packed ones
++extern "C" REMIXAPI uint32_t REMIXAPI_CALL NativeLoaderReadPackedDdsV1(
++    const char* path, uint32_t length, uint64_t offset, void* out, uint32_t count, uint64_t* size, char* digest) {
++  try {
++    if (path == nullptr || length == 0 || length > 2048) {
++      return 0;
++    }
++    return dxvk::AssetDataManager::get().readPackedTexture(std::string(path, length), offset, out, count, size, digest);
++  } catch (...) {
++    return 0;
++  }
++}
++
+ extern "C" REMIXAPI int REMIXAPI_CALL NativeLoaderMountEnhancementsV1(
+     const wchar_t* gameRoot, const NativeLoaderEnhancementV1* entries, uint32_t count, uint32_t entrySize) {
+   try {
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.h b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+index 3aa587d8f..e7d7d7d86 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.h
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+@@ -111,6 +111,31 @@ namespace dxvk {
+      * \param [in] filename Asset file name
+      */
+     Rc<AssetData> findAsset(const std::string& filename, bool allowOnlyPartialDdsLoader = false);
++
++    // NV-DXVK start: packed textures (ADR 0750)
++    // A DDS file of the renderer's own by its full path: the file, or what the archive textures-1.usdz in its folder has under
++    // its name. levelsToSkip leaves out as many of the largest levels.
++    Rc<AssetData> findOwnTexture(const std::string& path, uint32_t levelsToSkip = 0);
++
++    // Bytes of a mod's packed texture for add-ons that show or copy it (the loader's NativeLoaderReadDdsV1 has the same form). The path is
++    // relative to the game's folder, in lower case with '/'. No bytes asked for: returns 1, with the DDS file's size and SHA-256.
++    // Returns how many bytes it wrote, all that were asked for or none. A loose file is not read: whoever asks looks for that first.
++    uint32_t readPackedTexture(const std::string& gamePath, uint64_t offset, void* out, uint32_t count, uint64_t* size, char* digest);
++    // NV-DXVK end
++
++  private:
++    // NV-DXVK start: packed textures (ADR 0750)
++    std::map<std::string, std::shared_ptr<const TextureArchive>> m_ownArchives; // by folder. Null: there is none
++    std::mutex m_ownArchivesMutex;
++    // What readPackedTexture() unpacked last
++    struct {
++      std::mutex mutex;
++      std::shared_ptr<const TextureArchive> archive;
++      uint64_t dataOffset = 0;
++      uint64_t start = 0;
++      std::unique_ptr<uint8_t[]> bytes;
++    } m_lastFrame;
++    // NV-DXVK end
+   };
+ 
+   // NV-DXVK start: the mod texture cache (ADR 0195); both are defined in rtx_mod_texture_store.h
+diff --git a/src/dxvk/rtx_render/rtx_atmosphere.cpp b/src/dxvk/rtx_render/rtx_atmosphere.cpp
+index 642e35ba8..044e3cd50 100644
+--- a/src/dxvk/rtx_render/rtx_atmosphere.cpp
++++ b/src/dxvk/rtx_render/rtx_atmosphere.cpp
+@@ -24,6 +24,7 @@
+ #include "rtx_weather.h"  // WeatherSnapshot — weather override pointer
+ #include "rtx_utils.h"
+ #include "../../util/util_global_time.h"
++#include "../../util/util_run_together.h"
+ #include "dxvk_device.h"
+ #include "dxvk_context.h"
+ #include "rtx_options.h"
+@@ -811,6 +812,18 @@ namespace {
+     }
+     return path.lexically_normal().string();
+   }
++
++  // The image at this path, a file or packed beside the renderer (ADR 0750)
++  Rc<AssetData> findSkyImage(const std::string& path) {
++    AssetDataManager& assets = AssetDataManager::get();
++    Rc<AssetData> asset = assets.findOwnTexture(path);
++    if (asset == nullptr) {
++      const std::string large = nightsky::largeImagePath(path);
++      asset = large.empty() ? nullptr : assets.findOwnTexture(large, 1);
++    }
++    // An option may also name a texture of a mod.
++    return asset != nullptr ? asset : assets.findAsset(path);
++  }
+ } // anonymous namespace
+ 
+ void RtxAtmosphere::applyEclipses(AtmosphereArgs& args) const {
+@@ -913,7 +926,7 @@ bool RtxAtmosphere::loadSkyTexture(Rc<DxvkContext> ctx, SkyTexture& tex, const s
+     return false;
+   }
+ 
+-  Rc<AssetData> asset = AssetDataManager::get().findAsset(path);
++  Rc<AssetData> asset = findSkyImage(path);
+   if (asset == nullptr) {
+     Logger::warn(str::format("[RTX Atmosphere] ", what, " texture missing or unreadable, keeping the procedural sky: ", path));
+     return true;
+@@ -958,9 +971,9 @@ bool RtxAtmosphere::loadSkyTexture(Rc<DxvkContext> ctx, SkyTexture& tex, const s
+ }
+ 
+ RtxAtmosphere::SkyTextureFile RtxAtmosphere::readSkyTexture(
+-    DxvkDevice* pDevice, const std::string& path, const char* what, const std::atomic<bool>& isDropped) {
++    DxvkDevice* pDevice, const std::string& path, const char* what, const std::atomic<bool>& isDropped, uint32_t helpers) {
+   SkyTextureFile file;
+-  const Rc<AssetData> asset = AssetDataManager::get().findAsset(path);
++  const Rc<AssetData> asset = findSkyImage(path);
+   if (asset == nullptr) {
+     file.problem = "is missing or unreadable";
+     return file;
+@@ -994,6 +1007,14 @@ RtxAtmosphere::SkyTextureFile RtxAtmosphere::readSkyTexture(
+                                     DxvkMemoryStats::Category::AppBuffer, "sky texture file");
+ 
+   for (uint32_t level = 0; level < info.mipLevels; ++level) {
++    AssetData::StoredRange range;
++    if (asset->findStoredLevels(level, level + 1, range) && range.isPacked && range.size == sizes[level] &&
++        asset->unpackLevels(level, level + 1, file.data->mapPtr(file.levels[level].bufferOffset), helpers, &isDropped)) {
++      continue;
++    }
++    if (isDropped) {
++      return SkyTextureFile();
++    }
+     const char* pSource = static_cast<const char*>(asset->data(0, int(level)));
+     if (pSource == nullptr) {
+       file.problem = str::format("has an unreadable mip ", level);
+@@ -1139,7 +1160,9 @@ uint32_t RtxAtmosphere::loadNightImage(Rc<DxvkContext> ctx, bool enabled, float
+     if (!isVisible && (isReading || attempts != 0)) {
+       return;
+     }
+-    const auto read = [pDevice = m_device, path, name](const std::atomic<bool>& isDropped) { return readSkyTexture(pDevice, path, name, isDropped); };
++    const auto read = [pDevice = m_device, path, name, helpers = isVisible ? helperThreads() : 0](const std::atomic<bool>& isDropped) {
++      return readSkyTexture(pDevice, path, name, isDropped, helpers);
++    };
+     if (!m_nightImageRead.advance(path, isVisible || !starMapReadInBackground(), read)) {
+       isReading = true;
+       return;
+diff --git a/src/dxvk/rtx_render/rtx_atmosphere.h b/src/dxvk/rtx_render/rtx_atmosphere.h
+index d9e08cd7b..207ec7faf 100644
+--- a/src/dxvk/rtx_render/rtx_atmosphere.h
++++ b/src/dxvk/rtx_render/rtx_atmosphere.h
+@@ -1355,7 +1355,7 @@ private:
+     std::vector<VkBufferImageCopy> levels;
+   };
+   // Runs on the reading thread too, so it uses nothing of this object.
+-  static SkyTextureFile readSkyTexture(DxvkDevice* pDevice, const std::string& path, const char* what, const std::atomic<bool>& isDropped);
++  static SkyTextureFile readSkyTexture(DxvkDevice* pDevice, const std::string& path, const char* what, const std::atomic<bool>& isDropped, uint32_t helpers);
+   // Makes a read file the texture. The commands recorded after this may use it.
+   void useSkyTextureFile(DxvkContext* pContext, SkyTexture& tex, const std::string& path, const char* what, const SkyTextureFile& file);
+   void applyEclipses(AtmosphereArgs& args) const;
+diff --git a/src/dxvk/rtx_render/rtx_file_watch.cpp b/src/dxvk/rtx_render/rtx_file_watch.cpp
+index 516eb8d94..b12b5b169 100644
+--- a/src/dxvk/rtx_render/rtx_file_watch.cpp
++++ b/src/dxvk/rtx_render/rtx_file_watch.cpp
+@@ -58,6 +58,22 @@ namespace {
+     return rawPath.lexically_normal();
+   }
+ 
++  // NV-DXVK start: a packed texture waits for a file of its name (ADR 0750)
++  // The canonical path that a file will have which is not there yet, nor its folder perhaps.
++  inline std::filesystem::path makeFuturePath(const std::filesystem::path& rawPath) {
++    std::error_code ec{};
++    auto path = std::filesystem::weakly_canonical(rawPath, ec);
++    return ec ? std::filesystem::path() : path;
++  }
++
++  // Windows finds a file by any mix of capitals, and a new one need not have those that the mod names it with.
++  inline std::filesystem::path makeFileKey(const std::filesystem::path& canonicalPath) {
++    std::wstring key = canonicalPath.native();
++    CharLowerBuffW(key.data(), DWORD(key.size()));
++    return key;
++  }
++  // NV-DXVK end
++
+ 
+   struct CanonicalPathHash {
+     size_t operator()(const std::filesystem::path& value) const noexcept {
+@@ -343,13 +359,16 @@ namespace {
+       }
+ 
+       if (auto* textureToAdd = std::get_if<dxvk::AddTextureRequest>(&req)) {
+-        const auto filepath = makeCanonicalPath(textureToAdd->tex->m_assetData->info().filename);
++        // NV-DXVK start: a packed texture waits for a file of its name (ADR 0750)
++        const auto& info = textureToAdd->tex->m_assetData->info();
++        const auto filepath = info.yieldsToFile ? makeFuturePath(info.filename) : makeCanonicalPath(info.filename);
++        // NV-DXVK end
+         if (!filepath.empty()) {
+           if (WatchDir* parentDir = findParentWatchDir(watch, filepath)) {
+             // a single texture file may be referenced by multiple ManagedTexture-s,
+             // so keep a list: and if the file changes, reload all ManagedTexture-s that reference it
+             // NOTE: creates a new entry if doesn't exists
+-            parentDir->files[filepath].texturesReferencingFile.push_back(textureToAdd->tex);
++            parentDir->files[makeFileKey(filepath)].texturesReferencingFile.push_back(textureToAdd->tex);
+           }
+         }
+         continue;
+@@ -386,7 +405,7 @@ namespace {
+       fn(absFilepath);
+     }
+ 
+-    auto f = watchDir.files.find(absFilepath);
++    auto f = watchDir.files.find(makeFileKey(absFilepath));
+     if (f == watchDir.files.end()) {
+       return;
+     }
+diff --git a/src/dxvk/rtx_render/rtx_night_sky_layers.h b/src/dxvk/rtx_render/rtx_night_sky_layers.h
+index b518f303e..662dbea9c 100644
+--- a/src/dxvk/rtx_render/rtx_night_sky_layers.h
++++ b/src/dxvk/rtx_render/rtx_night_sky_layers.h
+@@ -118,5 +118,19 @@ namespace nightsky {
+     }
+     return stem + "_constellations.dds";
+   }
++
++  // "atmosphere/stars_4096.dds" names the image of "atmosphere/stars.dds" without its largest level, and "nebula_4096_constellations.dds"
++  // that of "nebula_constellations.dds": the low performance tier's names (ADR 0064), whose files were the large ones over
++  // again. The large image's path, or "" for any other name.
++  inline std::string largeImagePath(const std::string& path) {
++    constexpr char kMark[] = "_4096";
++    const size_t name = path.find_last_of("/\\") + 1; // 0 without a folder
++    const size_t at = path.find(kMark, name);
++    const size_t next = at == std::string::npos ? at : at + sizeof(kMark) - 1;
++    if (at == std::string::npos || at == name || next >= path.size() || (path[next] != '.' && path[next] != '_')) {
++      return std::string();
++    }
++    return path.substr(0, at) + path.substr(next);
++  }
+ } // namespace nightsky
+ } // namespace dxvk
+diff --git a/src/dxvk/rtx_render/rtx_packed_texture.h b/src/dxvk/rtx_render/rtx_packed_texture.h
+new file mode 100644
+index 000000000..803ed0be9
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_packed_texture.h
+@@ -0,0 +1,87 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#pragma once
++
++// NV-DXVK (ADR 0750 of the GMod native loader project): reads parts of a texture that lies packed in an archive
++// (UsdzArchive::PackedTexture). This file needs the standard library and Zstandard alone.
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <memory>
++#include <new>
++
++#include <zstd.h>
++
++#include "rtx_usdz_archive.h"
++
++namespace dxvk {
++
++  // The frames of a packed texture that have the bytes [offset, offset + size) of the DDS file.
++  class PackedTextureRange {
++  public:
++    PackedTextureRange(const UsdzArchive::PackedTexture& texture, uint64_t offset, size_t size)
++      : m_texture(texture), m_offset(offset), m_size(size) {
++      if (size == 0 || offset >= texture.size || size > texture.size - offset) {
++        return;
++      }
++      uint64_t raw = 0;
++      uint64_t packed = texture.dataOffset;
++      for (uint32_t frame = 0; frame < texture.frameCount && raw < offset + size; ++frame) {
++        const uint32_t frameSize = texture.frameSize(frame);
++        if (raw + frameSize > offset) {
++          m_first = m_count == 0 ? frame : m_first;
++          m_firstRaw = m_count == 0 ? raw : m_firstRaw;
++          m_firstPacked = m_count == 0 ? packed : m_firstPacked;
++          ++m_count;
++        }
++        raw += frameSize;
++        packed += texture.framePacked(frame);
++      }
++    }
++
++    // Zero for bytes that the DDS file does not have.
++    uint32_t count() const { return m_count; }
++
++    // Unpacks what the frame with this index has of the range to its place in `out`, which may be memory that is slow to
++    // read. Several threads can do so with one range. read(offset, bytes, buffer) gives a pointer to bytes of the archive,
++    // which it may have put into the buffer, or nullptr.
++    template<typename Read>
++    bool unpack(uint32_t index, void* out, const Read& read) const {
++      const uint32_t frame = m_first + index;
++      uint64_t raw = m_firstRaw;
++      uint64_t packed = m_firstPacked;
++      for (uint32_t before = m_first; before < frame; ++before) {
++        raw += m_texture.frameSize(before);
++        packed += m_texture.framePacked(before);
++      }
++      const size_t packedSize = m_texture.framePacked(frame);
++      const size_t frameSize = m_texture.frameSize(frame);
++      // Zstandard reads back what it has written, so it writes to ordinary memory first.
++      const std::unique_ptr<uint8_t[]> buffer(new (std::nothrow) uint8_t[packedSize + frameSize]);
++      if (buffer == nullptr) {
++        return false;
++      }
++      const void* pPacked = read(packed, packedSize, buffer.get());
++      uint8_t* pFrame = buffer.get() + packedSize;
++      if (pPacked == nullptr || ZSTD_decompress(pFrame, frameSize, pPacked, packedSize) != frameSize) {
++        return false;
++      }
++      const uint64_t begin = std::max(raw, m_offset);
++      const uint64_t end = std::min(raw + frameSize, m_offset + m_size);
++      std::memcpy(static_cast<uint8_t*>(out) + (begin - m_offset), pFrame + (begin - raw), size_t(end - begin));
++      return true;
++    }
++
++  private:
++    const UsdzArchive::PackedTexture m_texture;
++    const uint64_t m_offset;
++    const size_t m_size;
++    uint32_t m_first = 0;
++    uint32_t m_count = 0;
++    uint64_t m_firstRaw = 0;
++    uint64_t m_firstPacked = 0;
++  };
++
++} // namespace dxvk
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+index d193c2f88..60e8ed717 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+@@ -391,7 +391,8 @@ namespace dxvk {
+       AssetData::StoredRange range;
+       if (findStoredMips(asset, ready.mip_begin, ready.mip_end, range, ready.mips)) {
+         GiveWay giveWay { isAwaited };
+-        if (readStoredMips(asset.info().filename, range, ready.srcBuffer.mapPtr(0))) {
++        if (range.isPacked ? asset.unpackLevels(ready.mip_begin, ready.mip_end, ready.srcBuffer.mapPtr(0))
++                           : readStoredMips(asset.info().filename, range, ready.srcBuffer.mapPtr(0))) {
+           return;
+         }
+         // The asset's own reader tries again, and reports what is wrong with the file.
+@@ -1495,10 +1496,8 @@ namespace dxvk {
+     if (RtxIo::enabled()) {
+       m_asyncThread_rtxio = new AsyncRunner_RTXIO{ m_device };
+     }
+-    // RTX IO opens by filename. Mounted textures have only a verified GMA slice.
+-    if (!m_asyncThread_rtxio || AssetDataManager::get().hasEnhancements()) {
+-      m_asyncThread = new AsyncRunner{ m_device };
+-    }
++    // RTX IO opens by filename. Mounted textures have only a verified GMA slice, and packed ones a place in an archive.
++    m_asyncThread = new AsyncRunner{ m_device };
+   }
+ 
+   bool RtxTextureManager::useStaging(const AssetData& asset) const {
+@@ -2071,6 +2070,12 @@ namespace dxvk {
+           FILE_ATTRIBUTE_NORMAL,
+           nullptr
+         );
++        // NV-DXVK start: a file that is gone keeps nobody waiting: its texture may lie packed in an archive (ADR 0750)
++        if (m_handle == INVALID_HANDLE_VALUE) {
++          const DWORD error = GetLastError();
++          m_isGone = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
++        }
++        // NV-DXVK end
+       }
+       ~FileReadLock() {
+         if (m_handle && m_handle != INVALID_HANDLE_VALUE) {
+@@ -2078,10 +2083,11 @@ namespace dxvk {
+         }
+       }
+       bool otherProcessIsWriting() const {
+-        return !m_handle || m_handle == INVALID_HANDLE_VALUE;
++        return (!m_handle || m_handle == INVALID_HANDLE_VALUE) && !m_isGone;
+       }
+     private:
+       HANDLE m_handle{};
++      bool m_isGone = false;
+     };
+   }
+ 
+@@ -2629,7 +2635,7 @@ namespace dxvk {
+     }
+ 
+     {
+-      if (!assetData->info().mounted) {
++      if (!assetData->info().mounted || assetData->info().yieldsToFile) {
+         FileWatch::get().watchTexture(this, texture);
+       }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_usdz_archive.h b/src/dxvk/rtx_render/rtx_usdz_archive.h
+index 41efa525a..db12f4315 100644
+--- a/src/dxvk/rtx_render/rtx_usdz_archive.h
++++ b/src/dxvk/rtx_render/rtx_usdz_archive.h
+@@ -32,6 +32,12 @@
+ // 64 MiB of directory. A member that is compressed, encrypted, a folder, a second copy of a name, or
+ // whose bytes would run past the directory is left out and counted. This file depends on the
+ // standard library alone, so the repository's gate compiles its test without the rest of the runtime.
++//
++// One kind of compressed member is served too (ADR 0750): a DDS file that the native loader's texpack packed. Its data is a
++// run of Zstandard frames, which any zip program that knows Zstandard (method 93) unpacks to the DDS file. The first frame
++// has the DDS header, every large level has frames of its own, at most 4 MiB each, and the levels below 64 KiB share the
++// last one, so a level can be read alone. The member's directory entry has an extra field (kPackedId) with what the
++// renderer needs before it draws the texture: nothing else of the archive is read for that.
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -48,8 +54,34 @@ namespace dxvk {
+       // Where the member's local header starts, and its bytes (stored: as many as it holds).
+       uint64_t headerOffset = 0;
+       uint64_t size = 0;
++      // A packed texture's extra field among those the archive keeps (ADR 0750). Zero bytes: a stored member.
++      size_t packedInfo = 0;
++      size_t packedInfoSize = 0;
++
++      bool isPacked() const { return packedInfoSize != 0; }
+     };
+ 
++    // A packed texture, as its extra field describes it (ADR 0750). The pointers are good while the archive is.
++    struct PackedTexture {
++      uint64_t dataOffset = 0;         // where the first frame lies in the archive
++      uint64_t size = 0;               // of the DDS file
++      const uint8_t* sha256 = nullptr; // of the DDS file, 32 bytes
++      const uint8_t* header = nullptr; // the DDS file's first bytes, up to its largest level
++      uint32_t headerSize = 0;
++      const uint8_t* tail = nullptr;   // the DDS file's last bytes: its smallest levels
++      uint32_t tailSize = 0;
++      const uint8_t* frames = nullptr;
++      uint32_t frameCount = 0;
++
++      uint32_t framePacked(uint32_t frame) const { return u32(frames + 8 * size_t(frame)); }
++      uint32_t frameSize(uint32_t frame) const { return u32(frames + 8 * size_t(frame) + 4); }
++    };
++
++    // A member that find() gave. False for a stored one.
++    bool describe(const Member& member, PackedTexture& texture) const {
++      return member.isPacked() && parsePacked(&m_packedInfos[member.packedInfo], member.packedInfoSize, texture);
++    }
++
+     // The name a member is found by: lower case (ASCII), '/' between folders, without a leading "./"
+     // or '/', and without "./" segments inside.
+     static std::string key(const std::string& path) {
+@@ -161,6 +193,13 @@ namespace dxvk {
+     static constexpr size_t kLocalHeader = 30;
+     static constexpr uint32_t kLocalSignature = 0x04034b50u;
+     static constexpr uint64_t kMaxDirectoryBytes = uint64_t(64) << 20;
++    // ADR 0750: a packed texture's extra field, "NL": version, bytes of the DDS header, frames, bytes of the tail, data offset,
++    // SHA-256, then the frames ({ packed bytes, bytes } each), the header and the tail. tools/texpack writes it.
++    static constexpr uint16_t kZstandard = 93;
++    static constexpr uint16_t kPackedId = 0x4C4E;
++    static constexpr uint8_t kPackedVersion = 1;
++    static constexpr size_t kPackedFixed = 48;
++    static constexpr uint32_t kMaxFrameSize = 4u << 20;
+ 
+     static uint16_t u16(const uint8_t* p) {
+       return static_cast<uint16_t>(p[0] | (p[1] << 8));
+@@ -175,8 +214,68 @@ namespace dxvk {
+              file.read(reinterpret_cast<char*>(pOut), static_cast<std::streamsize>(bytes));
+     }
+ 
++    // Takes an extra field apart, without its id and length. False when it does not fit together.
++    static bool parsePacked(const uint8_t* pInfo, size_t bytes, PackedTexture& texture) {
++      if (bytes < kPackedFixed || pInfo[0] != kPackedVersion) {
++        return false;
++      }
++      texture.headerSize = pInfo[1];
++      texture.frameCount = u16(pInfo + 2);
++      texture.tailSize = u32(pInfo + 4);
++      texture.dataOffset = uint64_t(u32(pInfo + 8)) | uint64_t(u32(pInfo + 12)) << 32;
++      texture.sha256 = pInfo + 16;
++      texture.frames = pInfo + kPackedFixed;
++      texture.header = texture.frames + 8 * size_t(texture.frameCount);
++      texture.tail = texture.header + texture.headerSize;
++      if (bytes != kPackedFixed + 8 * size_t(texture.frameCount) + texture.headerSize + texture.tailSize) {
++        return false;
++      }
++      texture.size = 0;
++      for (uint32_t frame = 0; frame < texture.frameCount; ++frame) {
++        texture.size += texture.frameSize(frame);
++      }
++      return true;
++    }
++
++    // Keeps a packed texture's description when it agrees with its directory entry and stays inside the archive.
++    bool addPacked(const uint8_t* pExtra, size_t extraLength, uint64_t firstData, uint64_t packed, uint64_t size, Member& member) {
++      for (size_t at = 0; extraLength - at >= 4;) {
++        const size_t length = u16(pExtra + at + 2);
++        if (length > extraLength - at - 4) {
++          return false;
++        }
++        if (u16(pExtra + at) != kPackedId) {
++          at += 4 + length;
++          continue;
++        }
++        const uint8_t* pInfo = pExtra + at + 4;
++        PackedTexture texture;
++        if (!parsePacked(pInfo, length, texture) || texture.size != size || texture.frameCount < 2 ||
++            texture.frameSize(0) != texture.headerSize || texture.tailSize > size - texture.headerSize ||
++            texture.dataOffset < firstData || texture.dataOffset > m_dataEnd || packed > m_dataEnd - texture.dataOffset) {
++          return false;
++        }
++        uint64_t sum = 0;
++        for (uint32_t frame = 0; frame < texture.frameCount; ++frame) {
++          sum += texture.framePacked(frame);
++          if (texture.frameSize(frame) > kMaxFrameSize || texture.framePacked(frame) > 2 * kMaxFrameSize) {
++            return false;
++          }
++        }
++        if (sum != packed) {
++          return false;
++        }
++        member.packedInfo = m_packedInfos.size();
++        member.packedInfoSize = length;
++        m_packedInfos.insert(m_packedInfos.end(), pInfo, pInfo + length);
++        return true;
++      }
++      return false;
++    }
++
+     void reset() {
+       m_members.clear();
++      m_packedInfos.clear();
+       m_skipped = 0;
+       m_dataEnd = 0;
+       m_pBytes = nullptr;
+@@ -274,17 +373,22 @@ namespace dxvk {
+         const bool stored = (flags & 1u) == 0 && method == 0 && packed == size;
+         const bool inside = headerOffset != 0xFFFFFFFFu && size != 0xFFFFFFFFu &&
+                             uint64_t(headerOffset) + kLocalHeader + nameLength + size <= m_dataEnd;
+-        if (!stored || !inside || memberKey.empty() || m_members.count(memberKey) != 0) {
++        Member member { headerOffset, size };
++        const bool served = stored ? inside
++          : (flags & 1u) == 0 && method == kZstandard && headerOffset <= m_dataEnd &&
++            addPacked(entry + kDirectoryEntry + nameLength, extraLength, uint64_t(headerOffset) + kLocalHeader + nameLength, packed, size, member);
++        if (!served || memberKey.empty() || m_members.count(memberKey) != 0) {
+           ++m_skipped;
+           continue;
+         }
+-        m_members.emplace(memberKey, Member { headerOffset, size });
++        m_members.emplace(memberKey, member);
+       }
+       return true;
+     }
+ 
+     std::string m_filename;
+     std::unordered_map<std::string, Member> m_members;
++    std::vector<uint8_t> m_packedInfos;
+     size_t m_skipped = 0;
+     std::string m_error;
+     // Where the directory starts: no member's bytes go past it.
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index f3e514280..efc5837e1 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -602,7 +602,13 @@ exe = executable('test_usdz_archive', files('test_usdz_archive.cpp'),
+ test('test_usdz_archive', exe, args: [meson.current_build_dir() / 'usdz-fixture'])
+ tests += exe
+ 
+-# ADR 0750: packed shaders in d3d9.dll
++# ADR 0750: packed textures in them, and packed shaders in d3d9.dll
++exe = executable('test_packed_texture', files('test_packed_texture.cpp'),
++  include_directories: test_include_path, dependencies: zstd_compress_dep,
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_packed_texture', exe, args: [meson.current_build_dir() / 'packed-fixture'])
++tests += exe
++
+ exe = executable('test_spirv_packed', files('test_spirv_packed.cpp', '../../../src/spirv/spirv_packed.cpp'),
+   include_directories: test_include_path, dependencies: zstd_compress_dep,
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_night_sky_layers.cpp b/tests/rtx/unit/test_night_sky_layers.cpp
+index cf15e78bb..3a296a68f 100644
+--- a/tests/rtx/unit/test_night_sky_layers.cpp
++++ b/tests/rtx/unit/test_night_sky_layers.cpp
+@@ -111,6 +111,13 @@ int main() {
+   require(constellationTexturePath(".dds") == ".dds_constellations.dds", "only an extension");
+   require(constellationTexturePath("").empty(), "none for none");
+ 
++  // The low tier's names, for the large images without their largest level.
++  require(largeImagePath("atmosphere/stars_4096.dds") == "atmosphere/stars.dds", "the large image");
++  require(largeImagePath("C:\\sky_4096\\nebula_4096_constellations.dds") == "C:\\sky_4096\\nebula_constellations.dds", "the constellations'");
++  for (const char* name : { "atmosphere/stars.dds", "sky_4096/stars.dds", "a/_4096.dds", "a/stars_4096", "a/stars_40960.dds", "" }) {
++    require(largeImagePath(name).empty(), "no low tier's name");
++  }
++
+   std::printf("PASS night sky layers: %d checks\n", checks);
+   return 0;
+ }
+diff --git a/tests/rtx/unit/test_packed_texture.cpp b/tests/rtx/unit/test_packed_texture.cpp
+new file mode 100644
+index 000000000..bc267b3cf
+--- /dev/null
++++ b/tests/rtx/unit/test_packed_texture.cpp
+@@ -0,0 +1,308 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++
++// ADR 0750: textures packed in an archive. A crafted archive in memory and on disk: every range of a texture comes back, a
++// stored member beside it still does, and nothing that is damaged is served or leads out of the bytes. Standalone (the
++// standard library and Zstandard), so the native loader repository's gate compiles it too, against an archive of its packer:
++//   test_packed_texture [<folder> [<archive> <folder with the DDS files>]]
++
++#include "../../../src/dxvk/rtx_render/rtx_packed_texture.h"
++
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <iostream>
++#include <iterator>
++#include <random>
++#include <string>
++#include <vector>
++
++namespace {
++  using dxvk::PackedTextureRange;
++  using dxvk::UsdzArchive;
++  using Bytes = std::vector<uint8_t>;
++
++  int g_checks = 0;
++
++  void check(bool passed, const std::string& message) {
++    ++g_checks;
++    if (!passed) {
++      std::cerr << "FAILED: " << message << '\n';
++      std::exit(1);
++    }
++  }
++
++  void put(Bytes& out, uint64_t value, int bytes) {
++    for (int i = 0; i < bytes; ++i) {
++      out.push_back(uint8_t(value >> (8 * i)));
++    }
++  }
++
++  struct Member {
++    std::string name;
++    Bytes data;
++    std::vector<size_t> frames; // sizes. Empty: a stored member
++    size_t header = 128;
++    size_t tail = 0;
++  };
++
++  // What the tests may change
++  struct Built {
++    Bytes zip;
++    std::vector<size_t> infos; // where each packed member's extra field begins, behind its id and length
++  };
++
++  Built archive(const std::vector<Member>& members) {
++    Built built;
++    Bytes& zip = built.zip;
++    Bytes directory;
++    std::vector<size_t> infos;
++    for (const Member& member : members) {
++      Bytes packed = member.frames.empty() ? member.data : Bytes();
++      std::vector<size_t> sizes;
++      size_t at = 0;
++      for (const size_t frame : member.frames) {
++        Bytes one(ZSTD_compressBound(frame));
++        one.resize(ZSTD_compress(one.data(), one.size(), member.data.data() + at, frame, 3));
++        packed.insert(packed.end(), one.begin(), one.end());
++        sizes.push_back(one.size());
++        at += frame;
++      }
++      const uint32_t method = member.frames.empty() ? 0 : 93;
++      const size_t header = zip.size();
++      put(zip, 0x04034b50u, 4);
++      put(zip, 63, 2);
++      put(zip, 0, 2);
++      put(zip, method, 2);
++      put(zip, 0, 8); // time, date, checksum
++      put(zip, packed.size(), 4);
++      put(zip, member.data.size(), 4);
++      put(zip, member.name.size(), 2);
++      put(zip, 0, 2);
++      zip.insert(zip.end(), member.name.begin(), member.name.end());
++      const size_t data = zip.size();
++      zip.insert(zip.end(), packed.begin(), packed.end());
++
++      Bytes extra;
++      if (method != 0) {
++        put(extra, 0x9999, 2); // somebody else's field first
++        put(extra, 3, 2);
++        put(extra, 0, 3);
++        Bytes info;
++        put(info, 1, 1);
++        put(info, member.header, 1);
++        put(info, member.frames.size(), 2);
++        put(info, member.tail, 4);
++        put(info, data, 8);
++        for (int i = 0; i < 32; ++i) {
++          info.push_back(uint8_t(i));
++        }
++        for (size_t i = 0; i < sizes.size(); ++i) {
++          put(info, sizes[i], 4);
++          put(info, member.frames[i], 4);
++        }
++        info.insert(info.end(), member.data.begin(), member.data.begin() + std::ptrdiff_t(member.header));
++        info.insert(info.end(), member.data.end() - std::ptrdiff_t(member.tail), member.data.end());
++        put(extra, 0x4C4E, 2);
++        put(extra, info.size(), 2);
++        infos.push_back(directory.size() + 46 + member.name.size() + extra.size());
++        extra.insert(extra.end(), info.begin(), info.end());
++      }
++      put(directory, 0x02014b50u, 4);
++      put(directory, 63, 2);
++      put(directory, 63, 2);
++      put(directory, 0, 2);
++      put(directory, method, 2);
++      put(directory, 0, 8);
++      put(directory, packed.size(), 4);
++      put(directory, member.data.size(), 4);
++      put(directory, member.name.size(), 2);
++      put(directory, extra.size(), 2);
++      put(directory, 0, 10);
++      put(directory, header, 4);
++      directory.insert(directory.end(), member.name.begin(), member.name.end());
++      directory.insert(directory.end(), extra.begin(), extra.end());
++    }
++    const size_t start = zip.size();
++    for (const size_t info : infos) {
++      built.infos.push_back(start + info);
++    }
++    zip.insert(zip.end(), directory.begin(), directory.end());
++    put(zip, 0x06054b50u, 4);
++    put(zip, 0, 4);
++    put(zip, members.size(), 2);
++    put(zip, members.size(), 2);
++    put(zip, directory.size(), 4);
++    put(zip, start, 4);
++    put(zip, 0, 2);
++    return built;
++  }
++
++  Bytes pattern(size_t size, uint32_t seed) {
++    std::mt19937 random(seed);
++    Bytes bytes(size);
++    for (size_t i = 0; i < size; ++i) {
++      bytes[i] = uint8_t(i % 64 < 40 ? i / 64 : random());
++    }
++    return bytes;
++  }
++
++  // The bytes [offset, offset + size) of a texture, or none when a part of them cannot be read.
++  template<typename Read>
++  Bytes range(const UsdzArchive::PackedTexture& texture, uint64_t offset, size_t size, const Read& read) {
++    const PackedTextureRange frames(texture, offset, size);
++    Bytes out(size, 0xEE);
++    for (uint32_t frame = 0; frame < frames.count(); ++frame) {
++      if (!frames.unpack(frame, out.data(), read)) {
++        return {};
++      }
++    }
++    return frames.count() != 0 ? out : Bytes();
++  }
++
++  Bytes readFile(const std::filesystem::path& path) {
++    std::ifstream file(path, std::ios::binary);
++    return Bytes(std::istreambuf_iterator<char>(file), {});
++  }
++
++  auto fromMemory(const Bytes& zip) {
++    return [&zip](uint64_t offset, size_t bytes, void*) -> const void* {
++      return offset <= zip.size() && bytes <= zip.size() - offset ? zip.data() + offset : nullptr;
++    };
++  }
++
++  auto fromFile(const std::string& name) {
++    return [name](uint64_t offset, size_t bytes, void* buffer) -> const void* {
++      std::ifstream file(name, std::ios::binary);
++      return file.seekg(std::streamoff(offset)) && file.read(static_cast<char*>(buffer), std::streamsize(bytes)) ? buffer : nullptr;
++    };
++  }
++
++  void testRanges(const std::filesystem::path& folder) {
++    const Bytes large = pattern(128 + 200000 + 50000 + 700, 1);
++    const Bytes small = pattern(148 + 900, 2);
++    const Bytes stored = pattern(3000, 3);
++    const Built built = archive({ { "mod.usda", pattern(40, 4) }, { "textures/Large.dds", large, { 128, 131072, 68928, 50000, 700 }, 128, 85 },
++                                  { "textures/small.dds", small, { 148, 900 }, 148 }, { "stored.dds", stored } });
++    const std::string name = (folder / "a.usdz").string();
++    std::ofstream(name, std::ios::binary).write(reinterpret_cast<const char*>(built.zip.data()), std::streamsize(built.zip.size()));
++
++    UsdzArchive memory;
++    UsdzArchive disk;
++    check(memory.openMemory(built.zip.data(), built.zip.size()) && disk.open(name), "the archive was refused");
++    check(memory.size() == 4 && memory.skipped() == 0 && disk.size() == 4, "not all members are served");
++    UsdzArchive::PackedTexture texture;
++    const UsdzArchive::Member* member = memory.find("TEXTURES\\large.DDS");
++    check(member != nullptr && member->isPacked() && member->size == large.size() && memory.describe(*member, texture), "a packed texture");
++    check(texture.size == large.size() && texture.frameCount == 5 && texture.sha256[31] == 31, "its description");
++    check(texture.headerSize == 128 && std::memcmp(texture.header, large.data(), 128) == 0, "its header");
++    check(texture.tailSize == 85 && std::memcmp(texture.tail, large.data() + large.size() - 85, 85) == 0, "its smallest levels");
++
++    const auto wants = [&](uint64_t offset, size_t size) {
++      const Bytes expected(large.begin() + std::ptrdiff_t(offset), large.begin() + std::ptrdiff_t(offset + size));
++      return range(texture, offset, size, fromMemory(built.zip)) == expected && range(texture, offset, size, fromFile(name)) == expected;
++    };
++    check(wants(0, large.size()), "the whole file");
++    check(wants(128, 131072) && wants(128, 200000) && wants(128 + 200000, 50000) && wants(large.size() - 1, 1), "levels");
++    check(PackedTextureRange(texture, 128, 131072).count() == 1 && PackedTextureRange(texture, 128 + 200000, 50000).count() == 1,
++          "a level alone needs its own frame alone");
++    std::mt19937 random(5);
++    for (int i = 0; i < 200; ++i) {
++      const size_t offset = random() % large.size();
++      check(wants(offset, 1 + random() % (large.size() - offset)), "a range at " + std::to_string(offset));
++    }
++    check(PackedTextureRange(texture, 0, 0).count() == 0 && PackedTextureRange(texture, large.size(), 1).count() == 0 &&
++          PackedTextureRange(texture, 1, large.size()).count() == 0 && PackedTextureRange(texture, UINT64_MAX, 2).count() == 0, "ranges outside");
++    check(range(texture, 0, 128, [](uint64_t, size_t, void*) -> const void* { return nullptr; }).empty(), "an archive that is gone");
++
++    check(memory.describe(*memory.find("textures/small.dds"), texture) && range(texture, 0, small.size(), fromMemory(built.zip)) == small, "another");
++    uint64_t offset = 0;
++    member = memory.find("stored.dds");
++    check(member != nullptr && !member->isPacked() && !memory.describe(*member, texture) && memory.dataOffset(*member, offset) &&
++          std::equal(stored.begin(), stored.end(), built.zip.begin() + std::ptrdiff_t(offset)), "a stored member beside them");
++  }
++
++  void testDamage() {
++    const Bytes data = pattern(128 + 70000 + 100, 6);
++    const Built good = archive({ { "a.dds", data, { 128, 70000, 100 }, 128, 50 } });
++    const auto served = [](const Bytes& zip) {
++      UsdzArchive archive;
++      return archive.openMemory(zip.data(), zip.size()) && archive.find("a.dds") != nullptr;
++    };
++    check(served(good.zip), "the undamaged one");
++    const auto change = [&](size_t at, uint8_t value) {
++      Bytes zip = good.zip;
++      zip[good.infos[0] + at] = value;
++      return zip;
++    };
++    check(!served(change(0, 2)), "another version");
++    check(!served(change(1, 100)), "another header size");
++    check(!served(change(2, 2)), "fewer frames");
++    check(!served(change(4, 51)), "a longer tail");
++    check(!served(change(15, 1)), "data beyond 4 GiB");
++    check(!served(change(8, 0)), "data that begins in its header");
++    check(!served(change(48, 0xFF)), "a frame with another size");
++    check(!served(change(52, 129)), "a header frame that is longer than the header");
++    check(!served(change(63, 0x40)), "a frame of a gigabyte");
++
++    // Whatever is changed, nothing is read outside, and only the right bytes or none come back from an intact frame.
++    std::mt19937 random(7);
++    int refused = 0;
++    for (int i = 0; i < 3000; ++i) {
++      Bytes zip = good.zip;
++      for (uint32_t n = 1 + random() % 3; n != 0; --n) {
++        const bool inDirectory = random() % 2 != 0;
++        const size_t from = inDirectory ? good.infos[0] - 60 : 0;
++        zip[from + random() % (zip.size() - from)] = uint8_t(random());
++      }
++      UsdzArchive archive;
++      UsdzArchive::PackedTexture texture;
++      const UsdzArchive::Member* member = archive.openMemory(zip.data(), zip.size()) ? archive.find("a.dds") : nullptr;
++      if (member == nullptr || !archive.describe(*member, texture)) {
++        ++refused;
++        continue;
++      }
++      check(texture.size == data.size() && texture.dataOffset < zip.size(), "a damaged archive with another size");
++      range(texture, 0, data.size(), fromMemory(zip));
++    }
++    check(refused > 100, "damage is noticed");
++  }
++
++  // An archive of tools/texpack and the files it was made from
++  void testPacker(const std::string& name, const std::filesystem::path& folder) {
++    UsdzArchive archive;
++    check(archive.open(name), "the packer's archive was refused: " + archive.error());
++    check(archive.skipped() == 0, "a member of the packer's archive is left out");
++    size_t textures = 0;
++    for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
++      if (entry.path().extension() != ".dds") {
++        continue;
++      }
++      const std::string path = std::filesystem::relative(entry.path(), folder).generic_string();
++      const Bytes data = readFile(entry.path());
++      const UsdzArchive::Member* member = archive.find(path);
++      UsdzArchive::PackedTexture texture;
++      check(member != nullptr && archive.describe(*member, texture) && texture.size == data.size(), path + " is not served");
++      check(range(texture, 0, data.size(), fromFile(name)) == data, path + " does not come back");
++      check(std::equal(texture.header, texture.header + texture.headerSize, data.begin()) &&
++            std::equal(texture.tail, texture.tail + texture.tailSize, data.end() - std::ptrdiff_t(texture.tailSize)), path + ": its description");
++      ++textures;
++    }
++    check(textures + 1 == archive.size(), "textures and the layer");
++    std::cout << "packer's archive: " << textures << " textures equal\n";
++  }
++}
++
++int main(int argc, char** argv) {
++  const std::filesystem::path folder(argc > 1 ? argv[1] : "packed-fixture");
++  std::filesystem::remove_all(folder);
++  std::filesystem::create_directories(folder);
++  testRanges(folder);
++  testDamage();
++  if (argc > 3) {
++    testPacker(argv[2], argv[3]);
++  }
++  std::cout << "all checks passed: " << g_checks << "\n";
++  return 0;
++}

@@ -28,7 +28,8 @@ watch a window.
 ## Inputs and outputs
 
 - Reads: the CMake tree (`CMakeLists.txt`, `loader/**`).
-- Writes: `out\build\<preset>\` (git-ignored). `-Clean` deletes that one folder.
+- Writes: `out\build\<preset>\` (git-ignored). `-Clean` deletes that one folder. A Release build also builds the package's texture packer
+  into `out\build\texpack` ([`texpack\build.ps1`](texpack/build.ps1.md)), a project of its own so that no packaged module depends on it.
 - Points `TEMP`/`TMP` at `out\tmp` while it runs, so compiler and test scratch stays inside the
   repo (AGENTS.md rule 9).
 - The MSVC environment (`PATH`, `INCLUDE`, `LIB`, `VSCMD_*` and the rest) and `TEMP`/`TMP` hold only

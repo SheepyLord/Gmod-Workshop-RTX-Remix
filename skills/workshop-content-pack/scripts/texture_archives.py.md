@@ -25,6 +25,9 @@ python -I texture_archives.py list <archive> [--json]
   both loose and archived (the loose file wins) is reported. With `--against`, every file of the original mod must
   be there with the same SHA-256, loose or archived, and no archived texture may be one the mod does not have.
   Exit 1 on any problem.
+- **Packed members** ([ADR 0750](../../../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)): the RTX package's own
+  mods keep their textures compressed in such archives. This script neither writes nor reads those (`list` names them among what is left
+  out). A content pack keeps stored members: it is also for players whose runtime is older, and for the loader's reader of packages in place.
 - **`list`** prints an archive's members: data offset, size, CRC-32, name, and the members the runtime leaves out.
 
 ## The archives

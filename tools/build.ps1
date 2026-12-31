@@ -92,6 +92,10 @@ try {
     Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$trustOption",
                                           "-DCMAKE_PROJECT_native_loader_INCLUDE=$testLauncher")
     Invoke-Tool 'Build' cmake @('--build', '--preset', $preset, '--parallel', "$Jobs")
+    # The package's texture packer, a project of its own (ADR 0750).
+    if ($Config -eq 'Release') {
+        Invoke-Tool 'Build of texpack' powershell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'texpack\build.ps1'), '-Jobs', "$Jobs")
+    }
     if (-not $ReleaseTrust -and (Test-Path -LiteralPath $rehearsalMark)) { Remove-Item -LiteralPath $rehearsalMark -Force }
     if (-not $NoTests) {
         # CTest and every test it starts run on a desktop that is never shown (lib\hidden_desktop.py): no test

@@ -18,6 +18,8 @@ write their lists of inputs as `slangc` and `glslang` do, a generated header and
 - **Nothing at all is taken** and nothing is left behind when an argument, a compiler, a library beside it or a script
   differs, for a Debug build, an unconfigured, unknown, moved or unfinished tree, when the shaders compiled for comparison
   differ in one byte or do not compile.
+- **A step that packs the shaders:** a command that Meson wraps and keeps in a file of its own is read from there; the packer is built
+  first and packs the shaders of the comparison; nothing is taken when the file cannot be read or the packer is missing.
 - **`--undo`** deletes what is still the other tree's and keeps what was compiled here since. The command's output and exit
   codes.
 - **The build script:** the option without `-NoImport`, with `-Verify` or with a missing folder stops it at once; the order of

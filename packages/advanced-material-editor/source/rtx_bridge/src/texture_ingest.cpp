@@ -37,7 +37,8 @@ std::string Lowercase(std::string value) {
 
 // A mounted DDS is immutable for the lifetime of the loader's read-only registry.
 // Resolve only a validated member under the game root. Do not open the archive
-// from a user-supplied path or expose its filename to the editor.
+// from a user-supplied path or expose its filename to the editor. The renderer
+// serves the textures that lie packed in a mod's archive by the same rules.
 struct MountedDds {
     std::uint64_t size = 0;
     std::string digest;
@@ -104,23 +105,31 @@ bool FindMountedDds(const TextureImportConfig& config, const std::filesystem::pa
         if (current == source && present) return false;
     }
     const auto bootstrap = config.gameRoot / L"bin" / L"win64" / L"winmm.dll";
-    HMODULE library{}, owner{};
+    HMODULE loader{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            bootstrap.c_str(), &library)) return false;
-    const auto proc = GetProcAddress(library, "NativeLoaderReadDdsV1");
-    if (!proc || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                     reinterpret_cast<LPCWSTR>(proc), &owner) || owner != library) return false;
-    const auto reader = reinterpret_cast<MountedDds::Reader>(proc);
-    std::uint64_t size = 0;
-    std::array<char, 65> hash{};
-    if (reader(key.data(), static_cast<std::uint32_t>(key.size()), 0, nullptr, 0, &size, hash.data()) != 1 ||
-        !size || size > config.maxDdsBytes || hash[64] != 0 ||
-        std::string_view(hash.data(), 64).find_first_not_of("0123456789abcdef") != std::string_view::npos) return false;
-    result.reader = reader;
-    result.key = std::move(key);
-    result.size = size;
-    result.digest.assign(hash.data(), 64);
-    return true;
+                            bootstrap.c_str(), &loader)) loader = nullptr;
+    const std::pair<HMODULE, const char*> readers[] = {
+        {loader, "NativeLoaderReadDdsV1"},
+        {GetModuleHandleW(L"d3d9.dll"), "NativeLoaderReadPackedDdsV1"},
+    };
+    for (const auto& [library, name] : readers) {
+        const auto proc = library ? GetProcAddress(library, name) : nullptr;
+        HMODULE owner{};
+        if (!proc || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                         reinterpret_cast<LPCWSTR>(proc), &owner) || owner != library) continue;
+        const auto reader = reinterpret_cast<MountedDds::Reader>(proc);
+        std::uint64_t size = 0;
+        std::array<char, 65> hash{};
+        if (reader(key.data(), static_cast<std::uint32_t>(key.size()), 0, nullptr, 0, &size, hash.data()) != 1) continue;
+        if (!size || size > config.maxDdsBytes || hash[64] != 0 ||
+            std::string_view(hash.data(), 64).find_first_not_of("0123456789abcdef") != std::string_view::npos) return false;
+        result.reader = reader;
+        result.key = std::move(key);
+        result.size = size;
+        result.digest.assign(hash.data(), 64);
+        return true;
+    }
+    return false;
 #else
     (void)config; (void)requested; (void)source; (void)result;
     return false;

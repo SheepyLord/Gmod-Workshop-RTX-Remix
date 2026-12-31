@@ -293,14 +293,9 @@
    "imported": "2026-12-26T00:27:51+00:00"
   },
   "bin/gmcl_advmat_rtx_bridge_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\advmat53\\Release\\gmcl_advmat_rtx_bridge_win64.dll",
-   "git": {
-    "repository": "<repo>/out/worktrees/issue53",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "adcebb02c513e9db98f77ef52842dfd1901045b3",
-    "dirty": false
-   },
-   "imported": "2026-12-25T23:09:13+00:00"
+   "source": "<local>\\gmcl_advmat_rtx_bridge_win64.dll",
+   "git": null,
+   "imported": "2026-12-30T23:42:01+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_28_rtx_enhance.lua.md": {
    "source": "<repo>\\out\\worktrees\\issue57\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_28_rtx_enhance.lua.md",
@@ -311,6 +306,46 @@
     "dirty": true
    },
    "imported": "2026-12-26T00:27:51+00:00"
+  },
+  "source/rtx_bridge/src/texture_ingest.cpp": {
+   "source": "<repo>\\.claude\\worktrees\\heuristic-feistel-209af1\\packages\\advanced-material-editor\\source\\rtx_bridge\\src\\texture_ingest.cpp",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/heuristic-feistel-209af1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "455002b12c5dace55120adf302081e0dafe685c6",
+    "dirty": true
+   },
+   "imported": "2026-12-30T23:42:01+00:00"
+  },
+  "source/rtx_bridge/tests/writer_tests.cpp": {
+   "source": "<repo>\\.claude\\worktrees\\heuristic-feistel-209af1\\packages\\advanced-material-editor\\source\\rtx_bridge\\tests\\writer_tests.cpp",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/heuristic-feistel-209af1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "455002b12c5dace55120adf302081e0dafe685c6",
+    "dirty": true
+   },
+   "imported": "2026-12-30T23:42:01+00:00"
+  },
+  "source/rtx_bridge/tests/fake_mounted_dds.cpp": {
+   "source": "<repo>\\.claude\\worktrees\\heuristic-feistel-209af1\\packages\\advanced-material-editor\\source\\rtx_bridge\\tests\\fake_mounted_dds.cpp",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/heuristic-feistel-209af1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "455002b12c5dace55120adf302081e0dafe685c6",
+    "dirty": true
+   },
+   "imported": "2026-12-30T23:42:01+00:00"
+  },
+  "source/provenance.json": {
+   "source": "<repo>\\.claude\\worktrees\\heuristic-feistel-209af1\\packages\\advanced-material-editor\\source\\provenance.json",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/heuristic-feistel-209af1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "455002b12c5dace55120adf302081e0dafe685c6",
+    "dirty": true
+   },
+   "imported": "2026-12-31T00:10:40+00:00"
   }
  },
  "files": {
@@ -732,16 +767,16 @@
   },
   "bin/gmcl_advmat_rtx_bridge_win64.dll": {
    "size": 333312,
-   "sha256": "8a416a5622aa284521f866916068bfa9717742adb399ce9eb148d7bf9821edfe",
-   "mtime_ns": 1798238786730722500,
+   "sha256": "d379a2445d7ec4a902a01d4efb4f8abd5eae0a6b9b1500c455402974fa9cfd9a",
+   "mtime_ns": 1798673928708541600,
    "stored": "xz",
-   "stored_size": 121724,
-   "stored_sha256": "683cb3f232320186710ac9dfb02af59bfc4e4a6ed8363709a5494f4869ef1740"
+   "stored_size": 121752,
+   "stored_sha256": "405804400c4fa1ce9a7c1cde116f3c0264aa77e2c2d74e2f88f83b875b55a2c3"
   },
   "source/provenance.json": {
-   "size": 6154,
-   "sha256": "1186f0680f8b534af640ed41b3b07b2d2189c83b63f38f32d1f74bce4a93a0f1",
-   "mtime_ns": 1798239056508443000,
+   "size": 6949,
+   "sha256": "4964c60f2f8e3f215781eba83681b753f316a158e68e9cd8eabd5719667088e8",
+   "mtime_ns": 1798675828476868000,
    "stored": "plain"
   },
   "source/rtx_bridge/CMakeLists.txt": {
@@ -799,9 +834,9 @@
    "stored": "plain"
   },
   "source/rtx_bridge/src/texture_ingest.cpp": {
-   "size": 49960,
-   "sha256": "7341f9d7950e94b6a62e35993c0518baee8134792f6299672a19319ede4426bb",
-   "mtime_ns": 1798238662800535200,
+   "size": 50390,
+   "sha256": "e9e25098af368e2b38b7027b21e0aa64b9821e68af3256a07b53f34488cc28f4",
+   "mtime_ns": 1798673878540483000,
    "stored": "plain"
   },
   "source/rtx_bridge/src/usda_writer.cpp": {
@@ -811,9 +846,9 @@
    "stored": "plain"
   },
   "source/rtx_bridge/tests/fake_mounted_dds.cpp": {
-   "size": 1354,
-   "sha256": "2ee02884c03a7b58ec464ce939210bf89c3cd8660fb4c9f56179a105be418166",
-   "mtime_ns": 1798238730687393300,
+   "size": 1779,
+   "sha256": "0d6c92fdf33edac5a550e306c1f89f7ea699e8da8c19e4481f532095b197e048",
+   "mtime_ns": 1798673912777772000,
    "stored": "plain"
   },
   "source/rtx_bridge/tests/lua_binding_tests.cpp": {
@@ -823,9 +858,9 @@
    "stored": "plain"
   },
   "source/rtx_bridge/tests/writer_tests.cpp": {
-   "size": 105870,
-   "sha256": "81a301cfb47a2d9f9190d53fbaf805cacd45367c83f31829ceb1d92c8f9b1300",
-   "mtime_ns": 1798238730696402700,
+   "size": 106785,
+   "sha256": "b5d8f6b0ddb055c7b61b45914161a393962c3c55d357b9cc9d5dc5a15f2ddbe7",
+   "mtime_ns": 1798673912773263100,
    "stored": "plain"
   },
   "source/Source.md": {

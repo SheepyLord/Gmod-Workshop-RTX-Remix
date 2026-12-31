@@ -20,6 +20,7 @@ import collections
 import hashlib
 import json
 import os
+import pickle
 import random
 import re
 import shutil
@@ -38,7 +39,8 @@ HOST_HEADERS = 'src/dxvk/_numos_host_headers.txt'  # the step that writes header
 SCRIPT = 'compile_shaders.py'
 MARK = 'seeded_shaders.json'                     # in the build folder: which shaders came from another tree
 PROGRAMS = ('-glslang', '-slangc', '-spirvval')
-WITH_VALUE = (*PROGRAMS, '-input', '-I', '-include', '-output')
+PACKER = '-packer'                               # packs the shaders for their C++ headers (ADR 0750). Each tree builds its own
+WITH_VALUE = (*PROGRAMS, PACKER, '-input', '-I', '-include', '-output')
 EXIT_NOTHING = 3
 SETTLE = 5                                       # seconds an output of the other tree has to have been left alone
 CLOCK_LAG = 0.02                                 # seconds that the times of files can be behind the clock (Windows)
@@ -138,6 +140,7 @@ class Tree:
         if any(len(values[option]) != 1 for option in ('-output', *PROGRAMS)):
             raise NothingTaken(f'{rules}: the shader step does not name its compilers and its output folder once')
         self.output, self.programs = values['-output'][0], {option: values[option][0] for option in PROGRAMS}
+        self.packer = values[PACKER][0] if values[PACKER] else None
         self.includes = [*values['-I'], *values['-include'], *values['-input']]
         if self.inside(self.output) != f'{build}/{SHADERS}':
             raise NothingTaken(f'{rules}: the shaders go to {self.output}, not to {SHADERS}')
@@ -151,7 +154,15 @@ class Tree:
         if not line:
             return None
         text = re.sub(r'\$([$: ])', r'\1', line[1])     # Ninja's own escapes
-        return [quoted or bare for quoted, bare in re.findall(r'"([^"]*)"|(\S+)', text)]
+        words = [quoted or bare for quoted, bare in re.findall(r'"([^"]*)"|(\S+)', text)]
+        if '--unpickle' not in words:
+            return words
+        # A step that needs a program of the build runs through Meson, which has the command in a file of its own.
+        try:
+            with open(words[words.index('--unpickle') + 1], 'rb') as handle:
+                return list(pickle.load(handle).cmd_args)
+        except (ImportError, AttributeError, IndexError, OSError, pickle.UnpicklingError) as error:
+            raise NothingTaken(f"Meson's file with the command for {output} cannot be read ({error!r})") from None
 
     def inside(self, name):
         """A name's place in the tree, with forward slashes, or None when it lies elsewhere."""
@@ -187,7 +198,7 @@ class Tree:
         folder = os.path.dirname(self.script)
         slangc = self.programs['-slangc']
         tools = [self.programs['-glslang'], slangc, os.path.join(os.path.dirname(slangc), 'slang.dll'), self.script,
-                 os.path.join(folder, 'shader_xxd.py')]
+                 os.path.join(folder, 'shader_xxd.py'), *([self.packer] if self.packer else [])]
         return max(os.stat(path).st_mtime_ns for path in tools if os.path.exists(path))
 
     def write_host_headers(self):
@@ -198,6 +209,21 @@ class Tree:
                                   errors='replace')
             if done.returncode:
                 raise NothingTaken(f'the step before the shaders failed here ({HOST_HEADERS}): {done.stdout[-500:]}')
+
+    def build_packer(self):
+        """The fork's script asks for the packer's age, and the sample is packed with it. It is this tree's own program, so
+        its bytes say nothing: the headers of the sample do."""
+        if not self.packer:
+            return
+        target = self.inside(self.packer)[len(self.build.name) + 1:]
+        try:
+            done = subprocess.run(['ninja', '-C', str(self.build), target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, errors='replace')
+            problem = done.stdout.strip()[-500:] if done.returncode else ''
+        except OSError as error:
+            problem = str(error)
+        if not os.path.isfile(self.packer):
+            raise NothingTaken(f'the program that packs the shaders is not built here ({target}): {problem}')
 
     def files_named(self, wanted, folders):
         """Every file below the include folders, and in the other `folders`, whose name is in `wanted`."""
@@ -441,6 +467,7 @@ def take(root, source, build, sample=8, jobs=8, chance=None, scratch=None, log=p
             pairs = [(a, b) for a, b in zip(here[what], there[what]) if a != b] or [(len(here[what]), len(there[what]))]
             raise NothingTaken(f'{what} of the shader step differ: {pairs[0][0]} here, {pairs[0][1]} there')
     tree.write_host_headers()
+    tree.build_packer()
     # From here on an edit in this tree is newer than what is taken over, so the build compiles that shader again. The
     # headers just written stay older.
     time.sleep(2 * CLOCK_LAG)

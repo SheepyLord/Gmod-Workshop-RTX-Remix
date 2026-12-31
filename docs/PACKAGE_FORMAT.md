@@ -267,7 +267,10 @@ Such a package may hold:
   .jpeg .tga .bmp .exr .hdr .mdl .json .txt`. Loaders up to 1.0.5 read a manifest of at most 1 MiB, which lists about
   6,600 textures (4 MiB from loader 1.1.0). A mod with more keeps them in `.usdz` archives at its top, which the
   runtime reads from patch 0138
-  ([ADR 0340](decisions/0340-textures-in-usdz-archives.md));
+  ([ADR 0340](decisions/0340-textures-in-usdz-archives.md)). Since patch 0265 their members may also be packed with Zstandard, as
+  [`texpack`](../tools/texpack/README.md) writes them ([ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). A
+  pack that anybody may subscribe to keeps its textures stored: an older runtime finds nothing in a packed one, and the loader's reader
+  of packages that stay in place takes only stored members;
 - root files under `garrysmod/addons/<add-on>/` that GMod's Workshop whitelist takes (the table in
   gmad, also in [`tools/gmapack`](../tools/gmapack/gmapack.py.md)), and `addon.json`.
   [`package_content.py`](../tools/package_content.py.md) filters add-ons that way already.

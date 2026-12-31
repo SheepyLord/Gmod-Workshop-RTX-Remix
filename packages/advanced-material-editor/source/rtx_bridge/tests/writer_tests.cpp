@@ -1970,6 +1970,20 @@ int main() {
         assert(loose.ok && ReadText(loose.importedTextures.front()) == ReadText(map));
         assert(probes == permitted);
         assert(FreeLibrary(loader));
+
+        // A texture that lies packed in the mod's archive: the renderer has it, no loader and no file do.
+        std::filesystem::remove(map);
+        assert(!writer.ApplyLegacyMaterial(edit).ok);
+        const auto d3d9 = game / "d3d9.dll";
+        std::filesystem::copy_file(ADVMAT_MOUNTED_FIXTURE, d3d9);
+        const HMODULE renderer = LoadLibraryExW(d3d9.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        assert(renderer && renderer == GetModuleHandleW(L"d3d9.dll"));
+        const auto setPacked = reinterpret_cast<SetFixture>(GetProcAddress(renderer, "SetFixtureDds"));
+        assert(setPacked);
+        setPacked(bytes.data(), bytes.size(), 'f', false, &probes, &chunks);
+        const auto packed = writer.ApplyLegacyMaterial(edit);
+        assert(packed.ok && ReadText(packed.importedTextures.front()) == bytes && probes == permitted + 1);
+        assert(FreeLibrary(renderer));
     }
 
     // Every preview re-sends each map, and an unchanged one is not read again:

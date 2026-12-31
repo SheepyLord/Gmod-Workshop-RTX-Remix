@@ -173,7 +173,7 @@
     "source": "packages/advanced-material-editor/source/rtx_bridge",
     "repository": "https://github.com/SheepyLord/-advanced_material_editor.git",
     "commit": "8ece14155d771f0465dfac32ff6dd6a0e1f8aa96",
-    "changes": "The copy includes R19-E (BR-02 and BR-03) and the Workshop DDS reader for issue 53. See r19_changes and issue53_changes in packages/advanced-material-editor/source/provenance.json."
+    "changes": "The copy includes R19-E (BR-02 and BR-03), the Workshop DDS reader for issue 53 and the reader of the renderer's packed textures (ADR 0750). See r19_changes, issue53_changes and adr0750_changes in packages/advanced-material-editor/source/provenance.json."
   },
   "hotloader": {
     "repository": "https://github.com/SheepyLord/Gmod-Model-Hotloader-with-Vulkan",
@@ -471,16 +471,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "57f75bf79350d2040069a2ff5cf3f5d641d5e025c5e17810f94ebc156b0c6a3e",
+        "sha256": "078b4da912144cb4c0befe3b05409c2dcb35dc17cffb0fe62a5d260c0a43c968",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "726c18ff0c51c66e250c9079241e198d9fbdc82e35fea56bbb48e635dcb7a3ba",
+          "engine_guard": "9b3069aa7063003826dd68845148828c4b898d423b2877a8a0998f4f3d331ddc",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "865e75c196b9895eec4fab173339ddb031b177b2",
+        "commit": "7a2747845e7f0a30d91f3e93565a4fb826b1f14e",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -502,18 +502,18 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "2819c1da71c1fbcfc5a74d5807b3ccd9aba47409f17a18d537ac1bd67eb2037c",
+        "sha256": "dd323696348836525fa38d781d318c76cba0e7e163b4db0a5aeb19c9bcf5090a",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "726c18ff0c51c66e250c9079241e198d9fbdc82e35fea56bbb48e635dcb7a3ba",
+          "engine_guard": "9b3069aa7063003826dd68845148828c4b898d423b2877a8a0998f4f3d331ddc",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "865e75c196b9895eec4fab173339ddb031b177b2",
+        "commit": "7a2747845e7f0a30d91f3e93565a4fb826b1f14e",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {

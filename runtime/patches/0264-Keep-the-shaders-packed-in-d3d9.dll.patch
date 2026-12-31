@@ -1,0 +1,1138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:59:14 -0700
+Subject: [PATCH] Keep the shaders packed in d3d9.dll
+
+713 MB of the 748 MB were SPIR-V. Its ids are ever new numbers, and that is
+what a compressor cannot shorten. Counted back from the id that was made last
+they are a few small numbers that repeat, and Zstandard packs the words to
+90 MB: an eighth, where the shaders as they are give a quarter.
+
+The script that writes a shader's header has the new spirv-pack do it, which
+unpacks and compares each one. The array is still named after the shader's own
+contents, so equal shaders are one array. The renderer unpacks a shader where
+it copied it before: when it is registered, and when a pipeline is made from
+it. All 532 of them take 0.7 s of one processor.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/fork-touchpoints.md                      |  22 ++
+ external-build/meson.build                    |  48 +++++
+ meson.build                                   |   7 +
+ scripts-common/compile_shaders.py             |   5 +
+ scripts-common/shader_xxd.py                  |  40 +++-
+ src/dxvk/dxvk_shader.cpp                      |   4 +-
+ src/dxvk/dxvk_shader.h                        |   2 +-
+ src/dxvk/meson.build                          |   2 +-
+ src/dxvk/rtx_render/rtx_shader_manager.cpp    |   4 +-
+ src/dxvk/rtx_render/rtx_shader_manager.h      |  13 +-
+ src/spirv/meson.build                         |   2 +
+ src/spirv/spirv_compression.cpp               |  32 ++-
+ src/spirv/spirv_compression.h                 |  51 ++++-
+ src/spirv/spirv_packed.cpp                    | 142 +++++++++++++
+ src/spirv/spirv_packed.h                      |  44 ++++
+ tests/rtx/unit/meson.build                    |  10 +
+ tests/rtx/unit/test_shader_header_sharing.cpp |  32 ++-
+ .../rtx/unit/test_shader_manager_sharing.cpp  |   2 +-
+ tests/rtx/unit/test_spirv_packed.cpp          | 100 +++++++++
+ tools/spirv-pack/meson.build                  |   5 +
+ tools/spirv-pack/spirv_pack.cpp               | 191 ++++++++++++++++++
+ 21 files changed, 724 insertions(+), 34 deletions(-)
+ create mode 100644 src/spirv/spirv_packed.cpp
+ create mode 100644 src/spirv/spirv_packed.h
+ create mode 100644 tests/rtx/unit/test_spirv_packed.cpp
+ create mode 100644 tools/spirv-pack/meson.build
+ create mode 100644 tools/spirv-pack/spirv_pack.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 6b6110453..ae1d0a78b 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4750,6 +4750,28 @@ network before. ADR 0461 of the GMod native loader project.
+ 
+ ---
+ 
++## The shaders lie packed in d3d9.dll (GMod, 0264)
++
++SPIR-V was 97 % of the DLL. Each shader is embedded as a Zstandard frame of its words with the ids counted back from the last one,
++and unpacked where its code is needed. ADR 0750 of the GMod native loader project.
++
++### Fork-owned files
++
++- `src/spirv/spirv_packed.h/.cpp` — the form, for the renderer and the packer. `tools/spirv-pack/` — the packer.
++- `submodules/zstd` — a source clone, as `submodules/numos` is.
++
++### Upstream files touched
++
++- **`scripts-common/shader_xxd.py`** — **inline**: with `--packer`, the header's array holds the packed shader as 64-bit numbers.
++- **`scripts-common/compile_shaders.py`** — **inline**: `-packer`, handed on to the script above; a newer packer rewrites the headers.
++- **`external-build/meson.build`, `meson.build`, `src/spirv/meson.build`, `src/dxvk/meson.build`** — **inline**: the library, the
++  packer and what depends on them.
++- **`src/spirv/spirv_compression.h/.cpp`** — **inline**: `SpirvProgramCode`, code in the program file as it is or packed.
++- **`src/dxvk/dxvk_shader.h/.cpp`, `src/dxvk/rtx_render/rtx_shader_manager.h/.cpp`** — **inline**: they pass that on instead of a
++  pointer and a size.
++
++---
++
+ ## The neural radiance cache's buffers live as long as their frames (GMod, 0263)
+ 
+ A setting that gives the library's buffers another size, as another quality preset does, freed the old ones while frames under
+diff --git a/external-build/meson.build b/external-build/meson.build
+index 4ada09469..5a0a700c1 100644
+--- a/external-build/meson.build
++++ b/external-build/meson.build
+@@ -189,6 +189,54 @@ dlss_dep = declare_dependency(
+   include_directories : dlss_include_dirs
+ )
+ 
++# ============================================================================
++# Zstandard (GMod: the shaders in d3d9.dll and the textures in a mod's archives are packed with it)
++# ============================================================================
++zstd_include_path = include_directories('../submodules/zstd/lib')
++zstd_c_args = [ '-DZSTD_LEGACY_SUPPORT=0' ]
++zstd_decompress_src = files(
++  '../submodules/zstd/lib/common/debug.c',
++  '../submodules/zstd/lib/common/entropy_common.c',
++  '../submodules/zstd/lib/common/error_private.c',
++  '../submodules/zstd/lib/common/fse_decompress.c',
++  '../submodules/zstd/lib/common/pool.c',
++  '../submodules/zstd/lib/common/threading.c',
++  '../submodules/zstd/lib/common/xxhash.c',
++  '../submodules/zstd/lib/common/zstd_common.c',
++  '../submodules/zstd/lib/decompress/huf_decompress.c',
++  '../submodules/zstd/lib/decompress/zstd_ddict.c',
++  '../submodules/zstd/lib/decompress/zstd_decompress.c',
++  '../submodules/zstd/lib/decompress/zstd_decompress_block.c'
++)
++# For the tools and tests that pack
++zstd_compress_src = files(
++  '../submodules/zstd/lib/compress/fse_compress.c',
++  '../submodules/zstd/lib/compress/hist.c',
++  '../submodules/zstd/lib/compress/huf_compress.c',
++  '../submodules/zstd/lib/compress/zstd_compress.c',
++  '../submodules/zstd/lib/compress/zstd_compress_literals.c',
++  '../submodules/zstd/lib/compress/zstd_compress_sequences.c',
++  '../submodules/zstd/lib/compress/zstd_compress_superblock.c',
++  '../submodules/zstd/lib/compress/zstd_double_fast.c',
++  '../submodules/zstd/lib/compress/zstd_fast.c',
++  '../submodules/zstd/lib/compress/zstd_lazy.c',
++  '../submodules/zstd/lib/compress/zstd_ldm.c',
++  '../submodules/zstd/lib/compress/zstd_opt.c',
++  '../submodules/zstd/lib/compress/zstd_preSplit.c',
++  '../submodules/zstd/lib/compress/zstdmt_compress.c'
++)
++zstd_decompress_lib = static_library('zstd_decompress', zstd_decompress_src,
++  include_directories : zstd_include_path,
++  c_args              : zstd_c_args,
++  override_options    : [ 'werror=false' ])
++zstd_compress_lib = static_library('zstd_compress', zstd_compress_src,
++  include_directories : zstd_include_path,
++  c_args              : zstd_c_args,
++  override_options    : [ 'werror=false' ],
++  build_by_default    : false)
++zstd_decompress_dep = declare_dependency(link_with : zstd_decompress_lib, include_directories : zstd_include_path)
++zstd_compress_dep = declare_dependency(link_with : [ zstd_compress_lib, zstd_decompress_lib ], include_directories : zstd_include_path)
++
+ # ============================================================================
+ # NVAPI
+ # ============================================================================
+diff --git a/meson.build b/meson.build
+index 301d9bd94..4fd2ff5c6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -580,6 +580,13 @@ add_project_arguments('-DVK_ENABLE_BETA_EXTENSIONS', language : 'cpp')
+ # (Reflex, NRD, NRC and XeSS are configured below)
+ subdir('external-build')
+ 
++# NV-DXVK start: the shaders lie packed in d3d9.dll (GMod). A build for another machine than this one embeds them as they are.
++if not meson.is_cross_build()
++  subdir('tools/spirv-pack')
++  rtx_shaders_command_arguments += [ '-packer', fs.as_posix(spirv_packer.full_path()) ]
++endif
++# NV-DXVK end
++
+ # This will be populated by the usd plugin builder
+ usd_plugins = []
+ usd_plugin_deps = []
+diff --git a/scripts-common/compile_shaders.py b/scripts-common/compile_shaders.py
+index b1732744a..1bffafabc 100644
+--- a/scripts-common/compile_shaders.py
++++ b/scripts-common/compile_shaders.py
+@@ -34,6 +34,7 @@ parser.add_argument('-parallel', action='store_true', dest='parallel')
+ parser.add_argument('-binary', action='store_true', dest='binary')
+ parser.add_argument('-debug', action='store_true', dest='debug')
+ parser.add_argument('-debuginfo', action='store_true', dest='debuginfo')
++parser.add_argument('-packer', required=False, type=str, dest='packer') # tools/spirv-pack: packs the shaders in the C headers
+ args = parser.parse_args()
+ 
+ # Set to True to generate Slang repro file when compiling shaders
+@@ -45,6 +46,8 @@ if not os.path.exists(slangDll):
+     slangDll = os.path.join(os.path.dirname(__file__), '..', 'external', 'slang', 'slang.dll')
+ 
+ tools = [args.glslang, args.slangc, slangDll, __file__, os.path.join(os.path.dirname(__file__), 'shader_xxd.py')]
++if args.packer:
++    tools.append(args.packer)
+ newestTool = max([os.path.getmtime(x) for x in tools])
+ 
+ # Note: -Os (Optimize Size) used here as while one might typically expect optimizing for size to comprimise speed optimizations,
+@@ -267,6 +270,8 @@ def createSlangTask(inputFile, variantSpec):
+         script_dir = os.path.dirname(os.path.realpath(__file__))
+         shader_xxd = os.path.join(script_dir, 'shader_xxd.py')
+         command2 = f'"{sys.executable}" {shader_xxd} -i {destFile} -o {headerFile}'
++        if args.packer:
++            command2 += f' -p {args.packer}'
+ 
+         task.commands = [command1, command2]
+ 
+diff --git a/scripts-common/shader_xxd.py b/scripts-common/shader_xxd.py
+index 2b4bba4a4..8c30324ee 100644
+--- a/scripts-common/shader_xxd.py
++++ b/scripts-common/shader_xxd.py
+@@ -1,12 +1,33 @@
+ import argparse
+ import hashlib
+ import os
++import struct
++import subprocess
+ 
+ parser = argparse.ArgumentParser(description = 'Convert SPV to C header')
+ parser.add_argument('--input', '-i', help = "Input SPV", required=True)
+ parser.add_argument('--output', '-o', help = "Output header", required=True)
++parser.add_argument('--packer', '-p', help = "tools/spirv-pack: the header gets the shader packed (src/spirv/spirv_packed.h)")
+ args = parser.parse_args()
+ 
++def pack(data, digest, output_filename):
++    # The packer unpacks what it wrote and compares it. Its head repeats the digest, so both have read the same shader.
++    packed_filename = output_filename + '.packed'
++    try:
++        done = subprocess.run([args.packer, 'pack', args.input, packed_filename], stderr=subprocess.PIPE, text=True)
++        if done.returncode != 0:
++            print(done.stderr.strip() or f"{args.packer} ended with {done.returncode}")
++            exit(1)
++        with open(packed_filename, 'rb') as file:
++            packed = file.read()
++    finally:
++        if os.path.exists(packed_filename):
++            os.remove(packed_filename)
++    if struct.unpack_from('<I', packed, 4)[0] * 4 != len(data) or packed[16:48].hex() != digest:
++        print(f"{args.packer} packed something else than {args.input}")
++        exit(1)
++    return packed
++
+ def xxd_c_array(data, output_filename):
+     # array name is the file name, extract filename without extension from basename
+     output_basename = os.path.basename(output_filename)
+@@ -20,17 +41,24 @@ def xxd_c_array(data, output_filename):
+     # Many shader variants compile to the same SPIR-V, and MSVC's linker does not fold constant data. So the array is named
+     # after its contents and the shader's own name refers to it: a translation unit skips an array it has already seen, and
+     # the linker merges inline variables of the same name.
+-    shared_name = f"spirv_{hashlib.sha256(data).hexdigest()}"
++    digest = hashlib.sha256(data).hexdigest()
++
++    # 32-bit numbers are the SPIR-V as it is, 64-bit ones are the packed shader: SpirvProgramCode tells them apart by that.
++    if args.packer:
++        shared_name, size = f"spirv_packed_{digest}", 8
++        data = pack(data, digest, output_filename)
++        data += b'\x00' * (-len(data) % size)
++    else:
++        shared_name, size = f"spirv_{digest}", 4
+ 
+     with open(output_filename, 'w', encoding='utf-8') as f:
+         f.write(f"#pragma once\n#ifndef {shared_name.upper()}\n#define {shared_name.upper()}\n")
+-        f.write(f"inline const uint32_t {shared_name}[] = {{")
++        f.write(f"inline const uint{8 * size}_t {shared_name}[] = {{")
+ 
+-        for i in range(0, len(data), 4):
+-            if (i // 4) % 8 == 0: # 8 columns
++        for i, val in enumerate(struct.unpack(f"<{len(data) // size}{'Q' if size == 8 else 'I'}", data)):
++            if i % (32 // size) == 0:
+                 f.write('\n    ')
+-            val = data[i] | (data[i+1] << 8) | (data[i+2] << 16) | (data[i+3] << 24)
+-            f.write(f'0x{val:08x}, ')
++            f.write(f'0x{val:0{2 * size}x}, ')
+ 
+         f.write("\n};\n#endif\n")
+         f.write(f"static constexpr const auto& {array_name} = {shared_name};\n\n")
+diff --git a/src/dxvk/dxvk_shader.cpp b/src/dxvk/dxvk_shader.cpp
+index fd1dfa93f..05764f731 100644
+--- a/src/dxvk/dxvk_shader.cpp
++++ b/src/dxvk/dxvk_shader.cpp
+@@ -119,8 +119,8 @@ namespace dxvk {
+           SpirvCodeBuffer         code,
+     const DxvkShaderOptions&      options,
+           DxvkShaderConstData&&   constData,
+-    const uint32_t*               programData) // NV-DXVK: code in the program file needs no copy in memory
+-  : m_stage(stage), m_code(programData ? SpirvCompressedBuffer(code.dwords(), programData) : SpirvCompressedBuffer(code)), m_interface(iface),
++    const SpirvProgramCode&       programCode) // NV-DXVK: code in the program file needs no copy in memory
++  : m_stage(stage), m_code(programCode.data() ? SpirvCompressedBuffer(programCode) : SpirvCompressedBuffer(code)), m_interface(iface),
+     m_options(options), m_constData(std::move(constData)), m_codeWords(code.dwords()) {
+     // Write back resource slot infos
+     for (uint32_t i = 0; i < slotCount; i++)
+diff --git a/src/dxvk/dxvk_shader.h b/src/dxvk/dxvk_shader.h
+index eb26ec08b..92fbf2ee8 100644
+--- a/src/dxvk/dxvk_shader.h
++++ b/src/dxvk/dxvk_shader.h
+@@ -148,7 +148,7 @@ namespace dxvk {
+             SpirvCodeBuffer         code,
+       const DxvkShaderOptions&      options,
+             DxvkShaderConstData&&   constData,
+-      const uint32_t*               programData = nullptr); // NV-DXVK: the same code in the program file, if it is there
++      const SpirvProgramCode&       programCode = {}); // NV-DXVK: the same code in the program file, if it is there
+     
+     ~DxvkShader();
+     
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index a6309e3b1..c668bbe08 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -743,7 +743,7 @@ rtx_shaders = custom_target(
+                       'shaders/rtx/pass/post_fx/fork_depth_of_field.comp.slang'),
+   # NV-DXVK end
+   command: [ python_interpreter ] + rtx_shaders_command_arguments,
+-  depends: [ numos_host_headers ] + rtx_shaders_depends
++  depends: [ numos_host_headers, meson.is_cross_build() ? [] : spirv_packer ] + rtx_shaders_depends
+ )
+ 
+ 
+diff --git a/src/dxvk/rtx_render/rtx_shader_manager.cpp b/src/dxvk/rtx_render/rtx_shader_manager.cpp
+index b13998da3..804896f7d 100644
+--- a/src/dxvk/rtx_render/rtx_shader_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_shader_manager.cpp
+@@ -109,7 +109,7 @@ namespace dxvk {
+ 
+     if (code.size()) {
+       info.m_staticCode = code;
+-      info.m_programCode = nullptr;
++      info.m_programCode = {};
+     } else {
+       Logger::warn(str::format("Shader file was empty: \"", spirvPath, "\""));
+     }
+@@ -611,7 +611,7 @@ namespace dxvk {
+           // Clearing the map entry's code would keep its allocation.
+           ShaderInfo reloadInfo = info;
+           reloadInfo.m_staticCode = code;
+-          reloadInfo.m_programCode = nullptr;
++          reloadInfo.m_programCode = {};
+           info.m_shader.push_back(findOrRegisterShader(createShader(reloadInfo), reloadInfo));
+ 
+           recreationSuccessful = true;
+diff --git a/src/dxvk/rtx_render/rtx_shader_manager.h b/src/dxvk/rtx_render/rtx_shader_manager.h
+index 89a957b86..83219bfc9 100644
+--- a/src/dxvk/rtx_render/rtx_shader_manager.h
++++ b/src/dxvk/rtx_render/rtx_shader_manager.h
+@@ -39,8 +39,7 @@
+ // Helper macros for managed shader
+ #define SHADER_SOURCE(className, stage, code) \
+ public: \
+-  static const uint32_t* getStaticCodeData() { return code; } \
+-  static size_t getStaticCodeSize() { return sizeof(code); } \
++  static SpirvProgramCode getStaticCode() { return SpirvProgramCode(code); } \
+   static const char* getName() { return #code; } \
+   static const VkShaderStageFlagBits getStage() { return stage; } \
+   static Rc<DxvkShader> getShader() { \
+@@ -53,7 +52,7 @@ public: \
+   className::Ctor className::ctor
+ 
+ #define GET_SHADER_VARIANT(stage, className, code) \
+-  ShaderManager::getInstance()->getShaderVariant<className>(stage, sizeof(code), code, #code)
++  ShaderManager::getInstance()->getShaderVariant<className>(stage, SpirvProgramCode(code), #code)
+ 
+ 
+ #define BINDLESS_ENABLED() static const bool requiresGlobalExtraLayout() { return true; }
+@@ -239,11 +238,11 @@ namespace dxvk {
+ 
+     template<typename T>
+     Rc<DxvkShader> getShader() {
+-      return getShaderVariant<T>(T::getStage(), T::getStaticCodeSize(), T::getStaticCodeData(), T::getName());
++      return getShaderVariant<T>(T::getStage(), T::getStaticCode(), T::getName());
+     }
+ 
+     template<typename T>
+-    Rc<DxvkShader> getShaderVariant(VkShaderStageFlagBits stage, size_t codeSize, const uint32_t* staticCode, const char* name) {
++    Rc<DxvkShader> getShaderVariant(VkShaderStageFlagBits stage, const SpirvProgramCode& staticCode, const char* name) {
+       std::string shaderName = name;
+       
+       m_shaderMapLock.lock();
+@@ -259,7 +258,7 @@ namespace dxvk {
+         info.m_pushBufferSize = T::getPushBufferSize();
+         info.m_requiresExtraLayout = T::requiresGlobalExtraLayout();
+         info.m_slots = T::getResourceSlots();
+-        info.m_staticCode = SpirvCodeBuffer(uint32_t(codeSize / sizeof(uint32_t)), staticCode);
++        info.m_staticCode = staticCode.load();
+         info.m_programCode = staticCode;
+         info.m_interfaceInputs = T::getInterfaceInputSlots();
+         info.m_interfaceOutputs = T::getInterfaceOutputSlots();
+@@ -314,7 +313,7 @@ namespace dxvk {
+       std::vector<Rc<DxvkShader>> m_shader;
+       std::vector<dxvk::DxvkResourceSlot> m_slots;
+       SpirvCodeBuffer m_staticCode;
+-      const uint32_t* m_programCode = nullptr; // m_staticCode where it lies in this DLL. Null for code from a file.
++      SpirvProgramCode m_programCode; // m_staticCode where it lies in this DLL. Empty for code from a file.
+       const char* m_name;
+       uint32_t m_pushBufferSize;
+       bool m_requiresExtraLayout;
+diff --git a/src/spirv/meson.build b/src/spirv/meson.build
+index 7c180f984..061999004 100644
+--- a/src/spirv/meson.build
++++ b/src/spirv/meson.build
+@@ -2,8 +2,10 @@ spirv_src = files([
+   'spirv_code_buffer.cpp',
+   'spirv_compression.cpp',
+   'spirv_module.cpp',
++  'spirv_packed.cpp',
+ ])
+ 
+ spirv_lib = static_library('spirv', spirv_src,
+   include_directories : [ dxvk_include_path ],
++  dependencies        : [ zstd_decompress_dep ],
+   override_options    : ['cpp_std='+dxvk_cpp_std])
+diff --git a/src/spirv/spirv_compression.cpp b/src/spirv/spirv_compression.cpp
+index 77db4a623..d766ba5c2 100644
+--- a/src/spirv/spirv_compression.cpp
++++ b/src/spirv/spirv_compression.cpp
+@@ -1,7 +1,30 @@
+ #include "spirv_compression.h"
+ 
++#include "spirv_packed.h"
++#include "../util/util_error.h"
++
+ namespace dxvk {
+ 
++  // NV-DXVK start: code in the program file needs no copy in memory
++  uint32_t SpirvProgramCode::readPackedSize(const void* packed, size_t bytes) {
++    const spirv_packed::Head* head = spirv_packed::findHead(packed, bytes);
++    return head != nullptr ? head->words : 0;
++  }
++
++
++  SpirvCodeBuffer SpirvProgramCode::load() const {
++    if (!m_isPacked)
++      return SpirvCodeBuffer(m_dwords, static_cast<const uint32_t*>(m_data));
++
++    SpirvCodeBuffer code(m_dwords);
++    if (!spirv_packed::unpack(m_data, m_bytes, code.data()))
++      throw DxvkError("A shader in the renderer's program file is damaged.");
++    return code;
++  }
++  // NV-DXVK end
++
++
++
+   SpirvCompressedBuffer::SpirvCompressedBuffer()
+   : m_size(0) {
+ 
+@@ -65,9 +88,8 @@ namespace dxvk {
+     
+   // NV-DXVK start: code in the program file needs no copy in memory
+   SpirvCompressedBuffer::SpirvCompressedBuffer(
+-          uint32_t          dwords,
+-    const uint32_t*         programData)
+-  : m_size(dwords), m_programData(programData) {
++    const SpirvProgramCode& programCode)
++  : m_size(programCode.dwords()), m_programCode(programCode) {
+ 
+   }
+   // NV-DXVK end
+@@ -80,8 +102,8 @@ namespace dxvk {
+ 
+   SpirvCodeBuffer SpirvCompressedBuffer::decompress() const {
+     // NV-DXVK start: code in the program file needs no copy in memory
+-    if (m_programData != nullptr)
+-      return SpirvCodeBuffer(m_size, m_programData);
++    if (m_programCode.data() != nullptr)
++      return m_programCode.load();
+     // NV-DXVK end
+ 
+     SpirvCodeBuffer code(m_size);
+diff --git a/src/spirv/spirv_compression.h b/src/spirv/spirv_compression.h
+index b4ceabf58..4be3ef95e 100644
+--- a/src/spirv/spirv_compression.h
++++ b/src/spirv/spirv_compression.h
+@@ -27,6 +27,49 @@
+ 
+ namespace dxvk {
+ 
++  // NV-DXVK start: code in the program file needs no copy in memory
++  /**
++   * \brief A shader in the program file
++   *
++   * The build writes a shader's code as an array of 32-bit words, or
++   * packed (spirv_packed.h) as one of 64-bit words. The array must stay
++   * where it is. Windows reads its pages when they are needed and may
++   * drop them again.
++   */
++  class SpirvProgramCode {
++  public:
++
++    SpirvProgramCode() = default;
++
++    template<size_t N>
++    SpirvProgramCode(const uint32_t (&code)[N])
++    : m_data(code), m_bytes(sizeof(code)), m_dwords(uint32_t(N)) { }
++
++    template<size_t N>
++    SpirvProgramCode(const uint64_t (&packed)[N])
++    : m_data(packed), m_bytes(sizeof(packed)), m_dwords(readPackedSize(packed, sizeof(packed))), m_isPacked(true) { }
++
++    const void* data() const { return m_data; }
++
++    // The size of the code, not of the array
++    uint32_t dwords() const { return m_dwords; }
++
++    // Throws when the program file is damaged.
++    SpirvCodeBuffer load() const;
++
++  private:
++
++    const void* m_data     = nullptr;
++    size_t      m_bytes    = 0;
++    uint32_t    m_dwords   = 0;
++    bool        m_isPacked = false;
++
++    static uint32_t readPackedSize(const void* packed, size_t bytes);
++
++  };
++  // NV-DXVK end
++
++
+   /**
+    * \brief Compressed SPIR-V code buffer
+    *
+@@ -43,10 +86,8 @@ namespace dxvk {
+       const SpirvCodeBuffer&  code);
+ 
+     // NV-DXVK start: code in the program file needs no copy in memory
+-    // The data must stay where it is. Windows reads its pages when they are needed and may drop them again.
+-    SpirvCompressedBuffer(
+-            uint32_t          dwords,
+-      const uint32_t*         programData);
++    explicit SpirvCompressedBuffer(
++      const SpirvProgramCode& programCode);
+     // NV-DXVK end
+     
+     ~SpirvCompressedBuffer();
+@@ -60,7 +101,7 @@ namespace dxvk {
+   private:
+ 
+     uint32_t              m_size;
+-    const uint32_t*       m_programData = nullptr; // NV-DXVK: code in the program file
++    SpirvProgramCode      m_programCode; // NV-DXVK: code in the program file
+     std::vector<uint64_t> m_mask;
+     std::vector<uint64_t> m_code;
+ 
+diff --git a/src/spirv/spirv_packed.cpp b/src/spirv/spirv_packed.cpp
+new file mode 100644
+index 000000000..47342e1dd
+--- /dev/null
++++ b/src/spirv/spirv_packed.cpp
+@@ -0,0 +1,142 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#include "spirv_packed.h"
++
++#include <zstd.h>
++
++namespace dxvk::spirv_packed {
++
++  namespace {
++    // Which words of an instruction are ids. The packed size depends on this and nothing else does: with any table every
++    // shader comes back.
++    struct Operands {
++      uint8_t  result;   // the word with the id that the instruction makes, 0: it makes none
++      uint8_t  firstId;  // the ids that it uses begin here, 0: it uses none
++      uint8_t  number;   // a number among them, 0: there is none
++      uint16_t endId;    // and end before this word
++    };
++
++    constexpr uint16_t kAll = 0xFFFF;
++
++    constexpr Operands operandsOf(uint32_t op) {
++      // Words count from the instruction's first, which has its length and its opcode.
++      switch (op) {
++      case 0: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 10: case 14: case 15: case 16: case 17: // names, text, modes
++      case 71: case 72: case 74: case 75: case 317: case 330: case 331: case 332: case 5632: case 5633: // decorations
++      case 56: case 218: case 219: case 252: case 253: case 255: // no operands
++        return { 0, 0, 0, 0 };
++      case 11: // OpExtInstImport
++        return { 1, 0, 0, 0 };
++      case 43: case 50: // OpConstant, OpSpecConstant
++        return { 2, 0, 0, 0 };
++      case 12: // OpExtInst
++        return { 2, 3, 4, kAll };
++      case 54: case 59: // OpFunction, OpVariable
++        return { 2, 4, 0, kAll };
++      case 61: case 81: // OpLoad, OpCompositeExtract
++        return { 2, 3, 0, 4 };
++      case 79: case 82: // OpVectorShuffle, OpCompositeInsert
++        return { 2, 3, 0, 5 };
++      case 87: case 88: case 91: case 92: case 95: case 98: // image reads: the mask of their options
++        return { 2, 3, 5, kAll };
++      case 89: case 90: case 93: case 94: case 96: case 97:
++        return { 2, 3, 6, kAll };
++      case 99: // OpImageWrite
++        return { 0, 1, 4, kAll };
++      case 62: case 246: // OpStore, OpLoopMerge
++        return { 0, 1, 0, 3 };
++      case 247: // OpSelectionMerge
++        return { 0, 1, 0, 2 };
++      case 250: // OpBranchConditional
++        return { 0, 1, 0, 4 };
++      case 39: case 63: case 64: case 220: case 221: case 224: case 225: case 228: case 249: case 251: case 254: case 256: case 257:
++      case 4445: case 4446: case 4473: case 4474: case 4475: case 4476: // rays
++      case 5249: case 5250: case 5251: case 5256: case 5259: case 5260: case 5261: case 5262: case 5263: case 5264: case 5279: case 5280:
++        return { 0, 1, 0, kAll };
++      case 73: case 248: case 4472: case 5281: case 5341: // OpDecorationGroup, OpLabel, types of rays
++        return { 1, 2, 0, kAll };
++      default:
++        if (op >= 19 && op <= 38) { // types
++          return { 1, 2, 0, kAll };
++        }
++        return { 2, 3, 0, kAll };
++      }
++    }
++
++    // Nearly every instruction has a small opcode.
++    constexpr uint32_t kTableSize = 512;
++    struct Table {
++      Operands at[kTableSize] = {};
++      constexpr Table() {
++        for (uint32_t op = 0; op < kTableSize; ++op) {
++          at[op] = operandsOf(op);
++        }
++      }
++    };
++    constexpr Table kTable;
++
++    // Brings the ids of `code` into the packed form, or back, in place. Any contents are fine, and none leads out of the array.
++    template<bool Back>
++    void turnIds(uint32_t* code, size_t words) {
++      constexpr size_t kModuleHead = 5;
++      uint32_t last = 0; // the id that was made last
++      for (size_t i = kModuleHead; i < words;) {
++        uint32_t* at = code + i;
++        const uint32_t op = at[0] & 0xFFFF;
++        const size_t length = at[0] >> 16;
++        if (length == 0 || length > words - i) {
++          return; // Not SPIR-V from here on: it stays as it is.
++        }
++        const Operands operands = op < kTableSize ? kTable.at[op] : operandsOf(op);
++        const uint32_t before = last;
++        if (operands.result != 0 && operands.result < length) {
++          uint32_t& id = at[operands.result];
++          if constexpr (Back) {
++            id += before;
++            last = id;
++          } else {
++            last = id;
++            id -= before;
++          }
++        }
++        if (operands.firstId != 0) {
++          const size_t end = length < operands.endId ? length : operands.endId;
++          for (size_t k = operands.firstId; k < end; ++k) {
++            if (k != operands.number || operands.number == 0) {
++              at[k] = before - at[k];
++            }
++          }
++        }
++        i += length;
++      }
++    }
++  }
++
++  const Head* findHead(const void* packed, size_t bytes) {
++    const Head* head = static_cast<const Head*>(packed);
++    if (packed == nullptr || bytes < sizeof(Head) || head->magic != kMagic || head->words == 0 || head->words > kMaxWords ||
++        head->frameBytes > bytes - sizeof(Head)) {
++      return nullptr;
++    }
++    return head;
++  }
++
++  bool unpack(const void* packed, size_t bytes, uint32_t* code) {
++    const Head* head = findHead(packed, bytes);
++    if (head == nullptr) {
++      return false;
++    }
++    const size_t size = size_t(head->words) * sizeof(uint32_t);
++    if (ZSTD_decompress(code, size, head + 1, head->frameBytes) != size) {
++      return false;
++    }
++    turnIds<true>(code, head->words);
++    return true;
++  }
++
++  void arrange(uint32_t* code, size_t words) {
++    turnIds<false>(code, words);
++  }
++
++} // namespace dxvk::spirv_packed
+diff --git a/src/spirv/spirv_packed.h b/src/spirv/spirv_packed.h
+new file mode 100644
+index 000000000..f785911ba
+--- /dev/null
++++ b/src/spirv/spirv_packed.h
+@@ -0,0 +1,44 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#pragma once
++
++// NV-DXVK: the renderer's shaders lie packed in d3d9.dll (ADR 0750 of the GMod native loader project). SPIR-V was 97 % of the
++// file. The build counts each shader's ids back from the last one that was made, which turns the numbers that differ in
++// every line into a few that repeat, and compresses the words with Zstandard. Every word comes back.
++//
++// scripts-common/shader_xxd.py writes a packed shader into its C++ header with tools/spirv-pack, which has unpacked and
++// compared it by then. The renderer unpacks a shader where it needs its code. This file and spirv_packed.cpp need the
++// standard library and Zstandard alone, and the packer is built from them too: both always know the same form.
++
++#include <cstddef>
++#include <cstdint>
++
++namespace dxvk::spirv_packed {
++
++  // "SPZ1": the form below, with the table of operands in spirv_packed.cpp. A change of either needs another number.
++  constexpr uint32_t kMagic = 0x315A5053u;
++
++  // What a packed shader begins with. The Zstandard frame follows.
++  struct Head {
++    uint32_t magic;
++    uint32_t words;       // of the SPIR-V
++    uint32_t frameBytes;
++    uint32_t reserved;
++    uint8_t  sha256[32];  // of the SPIR-V. Nothing asks for it at run time: spirv-pack check does.
++  };
++  static_assert(sizeof(Head) == 48);
++
++  // More than any shader has. A larger one is a damaged head.
++  constexpr uint32_t kMaxWords = 1u << 24;
++
++  // The head of a packed shader, or nullptr when these bytes are none.
++  const Head* findHead(const void* packed, size_t bytes);
++
++  // Writes the shader's words to `code`, which has room for all of the head's. False when the bytes are damaged.
++  bool unpack(const void* packed, size_t bytes, uint32_t* code);
++
++  // Brings a shader's words into the form that is compressed, in place. For the packer.
++  void arrange(uint32_t* code, size_t words);
++
++} // namespace dxvk::spirv_packed
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 04bc8112f..f3e514280 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -303,6 +303,9 @@ foreach name, contents : { 'shader_header_first' : camera_reprojection_test_spv,
+                            'shader_header_other' : files('camera_reprojection_test.comp.slang') }
+   shader_header_test_headers += custom_target(name, input : contents, output : name + '.h',
+     command : [python_interpreter, files('../../../scripts-common/shader_xxd.py'), '-i', '@INPUT@', '-o', '@OUTPUT@'])
++  # and as the renderer embeds them (ADR 0750)
++  shader_header_test_headers += custom_target(name + '_packed', input : contents, output : name + '_packed.h',
++    command : [python_interpreter, files('../../../scripts-common/shader_xxd.py'), '-i', '@INPUT@', '-o', '@OUTPUT@', '-p', spirv_packer])
+ endforeach
+ exe = executable('test_shader_header_sharing', files('test_shader_header_sharing.cpp'), shader_header_test_headers,
+   include_directories : test_include_path, dependencies : [ d3d9_dep, test_unit_deps ], link_with: [ dxvk_lib ], win_subsystem : 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+@@ -599,6 +602,13 @@ exe = executable('test_usdz_archive', files('test_usdz_archive.cpp'),
+ test('test_usdz_archive', exe, args: [meson.current_build_dir() / 'usdz-fixture'])
+ tests += exe
+ 
++# ADR 0750: packed shaders in d3d9.dll
++exe = executable('test_spirv_packed', files('test_spirv_packed.cpp', '../../../src/spirv/spirv_packed.cpp'),
++  include_directories: test_include_path, dependencies: zstd_compress_dep,
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_spirv_packed', exe)
++tests += exe
++
+ exe = executable('test_rtx_option_threads', files('test_rtx_option_threads.cpp'),
+   include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
+   link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_shader_header_sharing.cpp b/tests/rtx/unit/test_shader_header_sharing.cpp
+index 79aeff02b..61d241217 100644
+--- a/tests/rtx/unit/test_shader_header_sharing.cpp
++++ b/tests/rtx/unit/test_shader_header_sharing.cpp
+@@ -11,8 +11,12 @@
+ #include "shader_header_first.h"
+ #include "shader_header_same.h"
+ #include "shader_header_other.h"
++#include "shader_header_first_packed.h"
++#include "shader_header_same_packed.h"
++#include "shader_header_other_packed.h"
+ // A header may come in twice, by itself and through a variant matrix.
+ #include "shader_header_first.h"
++#include "shader_header_first_packed.h"
+ 
+ namespace dxvk {
+   Logger Logger::s_instance("test_shader_header_sharing.log");
+@@ -31,10 +35,17 @@ namespace {
+   TEST_SHADER(FirstShader, shader_header_first);
+   TEST_SHADER(SameShader, shader_header_same);
+   TEST_SHADER(OtherShader, shader_header_other);
++  // The same shaders as the renderer embeds them (ADR 0750 of the GMod native loader project)
++  TEST_SHADER(FirstPacked, shader_header_first_packed);
++  TEST_SHADER(SamePacked, shader_header_same_packed);
++  TEST_SHADER(OtherPacked, shader_header_other_packed);
+ 
+   static_assert(std::begin(shader_header_first) == std::begin(shader_header_same), "The same SPIR-V must be one array");
+   static_assert(std::begin(shader_header_first) != std::begin(shader_header_other), "Different contents must not share an array");
+   static_assert(sizeof(shader_header_same) == shader_header_same_sizeInBytes, "A shader's name must have its array's size");
++  static_assert(std::begin(shader_header_first_packed) == std::begin(shader_header_same_packed), "The same SPIR-V must be one packed array");
++  static_assert(sizeof(shader_header_first_packed) < sizeof(shader_header_first), "A packed shader must be smaller");
++  static_assert(shader_header_first_packed_sizeInBytes == shader_header_first_sizeInBytes, "The size is the shader's, packed or not");
+ 
+   int failures = 0;
+ 
+@@ -49,10 +60,23 @@ namespace {
+ int main() {
+   check(std::strcmp(FirstShader::getName(), "shader_header_first") == 0, "the first shader's name");
+   check(std::strcmp(SameShader::getName(), "shader_header_same") == 0, "the name of a shader that shares its array");
+-  check(FirstShader::getStaticCodeData() == SameShader::getStaticCodeData(), "one array for the same SPIR-V");
+-  check(FirstShader::getStaticCodeSize() == SameShader::getStaticCodeSize(), "one size for the same SPIR-V");
+-  check(FirstShader::getStaticCodeData()[0] == 0x07230203, "the SPIR-V's first word");
+-  check(OtherShader::getStaticCodeData() != FirstShader::getStaticCodeData(), "other contents have their own array");
++  check(FirstShader::getStaticCode().data() == SameShader::getStaticCode().data(), "one array for the same SPIR-V");
++  check(FirstShader::getStaticCode().dwords() == SameShader::getStaticCode().dwords(), "one size for the same SPIR-V");
++  check(FirstShader::getStaticCode().load().data()[0] == 0x07230203, "the SPIR-V's first word");
++  check(OtherShader::getStaticCode().data() != FirstShader::getStaticCode().data(), "other contents have their own array");
++
++  check(std::strcmp(SamePacked::getName(), "shader_header_same_packed") == 0, "the name of a packed shader");
++  check(FirstPacked::getStaticCode().data() == SamePacked::getStaticCode().data(), "one packed array for the same SPIR-V");
++  const auto isEqual = [] (const SpirvProgramCode& plain, const SpirvProgramCode& packed) {
++    const SpirvCodeBuffer code = packed.load();
++    return plain.dwords() == packed.dwords() && plain.data() != packed.data() && code.size() == plain.load().size() &&
++           std::memcmp(code.data(), plain.data(), code.size()) == 0;
++  };
++  check(isEqual(FirstShader::getStaticCode(), FirstPacked::getStaticCode()), "a packed shader comes back");
++  check(isEqual(OtherShader::getStaticCode(), OtherPacked::getStaticCode()), "other packed contents come back");
++  // What a shader object keeps of the program file, and what it makes a module from
++  check(std::memcmp(SpirvCompressedBuffer(FirstPacked::getStaticCode()).decompress().data(), FirstShader::getStaticCode().data(),
++                    size_t(FirstShader::getStaticCode().dwords()) * 4) == 0, "the shader object's code");
+ 
+   if (failures == 0) {
+     std::puts("All shader header sharing tests passed.");
+diff --git a/tests/rtx/unit/test_shader_manager_sharing.cpp b/tests/rtx/unit/test_shader_manager_sharing.cpp
+index 684c583ff..a76f4a1e3 100644
+--- a/tests/rtx/unit/test_shader_manager_sharing.cpp
++++ b/tests/rtx/unit/test_shader_manager_sharing.cpp
+@@ -95,7 +95,7 @@ namespace dxvk {
+ 
+     template<typename T, size_t N>
+     Rc<DxvkShader> getVariant(const std::array<uint32_t, N>& code, const char* pName) {
+-      return ShaderManager::getInstance()->getShaderVariant<T>(kCompute, sizeof(uint32_t) * N, code.data(), pName);
++      return ShaderManager::getInstance()->getShaderVariant<T>(kCompute, SpirvProgramCode(reinterpret_cast<const uint32_t(&)[N]>(*code.data())), pName);
+     }
+ 
+     void testIdenticalVariantsShareOneShader() {
+diff --git a/tests/rtx/unit/test_spirv_packed.cpp b/tests/rtx/unit/test_spirv_packed.cpp
+new file mode 100644
+index 000000000..827d3546b
+--- /dev/null
++++ b/tests/rtx/unit/test_spirv_packed.cpp
+@@ -0,0 +1,100 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++
++// ADR 0750: shaders packed in the program file. Any words come back as they were, SPIR-V or not, and damaged ones are refused
++// or give other words, but nothing is written outside.
++
++#include "../../../src/spirv/spirv_packed.h"
++
++#include <cstdio>
++#include <cstring>
++#include <random>
++#include <vector>
++
++#include <zstd.h>
++
++namespace {
++  using namespace dxvk;
++  using Words = std::vector<uint32_t>;
++
++  int failures = 0;
++
++  void check(bool condition, const char* message) {
++    if (!condition) {
++      std::fprintf(stderr, "FAILED: %s\n", message);
++      ++failures;
++    }
++  }
++
++  std::vector<uint8_t> pack(const Words& code) {
++    Words arranged = code;
++    spirv_packed::arrange(arranged.data(), arranged.size());
++    std::vector<uint8_t> packed(sizeof(spirv_packed::Head) + ZSTD_compressBound(code.size() * 4));
++    const size_t frame = ZSTD_compress(packed.data() + sizeof(spirv_packed::Head), packed.size() - sizeof(spirv_packed::Head), arranged.data(), code.size() * 4, 3);
++    const spirv_packed::Head head = { spirv_packed::kMagic, uint32_t(code.size()), uint32_t(frame), 0, {} };
++    std::memcpy(packed.data(), &head, sizeof(head));
++    packed.resize(sizeof(head) + frame);
++    return packed;
++  }
++
++  Words unpack(const std::vector<uint8_t>& packed, size_t words) {
++    constexpr uint32_t kGuard = 0xDEADBEEF;
++    Words code(words + 1, kGuard);
++    const bool isWhole = spirv_packed::unpack(packed.data(), packed.size(), code.data());
++    check(code.back() == kGuard, "words written outside");
++    code.pop_back();
++    return isWhole ? code : Words();
++  }
++
++  // Instructions as a compiler writes them, with every opcode there is and lengths that the table of operands does not expect.
++  Words module(std::mt19937& random, size_t instructions) {
++    Words code = { 0x07230203, 0x00010500, 0x00280000, 100000, 0 };
++    uint32_t id = 1;
++    for (size_t i = 0; i < instructions; ++i) {
++      const uint32_t op = random() % 4 != 0 ? random() % 440 : 4400 + random() % 1400;
++      const uint32_t length = 1 + random() % 9;
++      code.push_back(length << 16 | op);
++      for (uint32_t k = 1; k < length; ++k) {
++        code.push_back(k == 2 ? ++id : random() % 8 == 0 ? uint32_t(random()) : id - random() % (id < 200 ? id : 200));
++      }
++    }
++    return code;
++  }
++}
++
++int main() {
++  std::mt19937 random(750);
++  for (int i = 0; i < 300; ++i) {
++    const Words code = module(random, random() % 2000);
++    check(unpack(pack(code), code.size()) == code, "a module does not come back");
++  }
++  for (int i = 0; i < 300; ++i) {
++    Words code(1 + random() % 3000);
++    for (uint32_t& word : code) {
++      word = random() % 3 != 0 ? uint32_t(random()) : random() % 2 != 0 ? 0u : (1 + random() % 6) << 16 | random() % 400;
++    }
++    check(unpack(pack(code), code.size()) == code, "other words do not come back");
++  }
++
++  const Words code = module(random, 3000);
++  const std::vector<uint8_t> packed = pack(code);
++  check(spirv_packed::findHead(packed.data(), packed.size()) != nullptr, "the head");
++  check(spirv_packed::findHead(nullptr, 0) == nullptr && spirv_packed::findHead(packed.data(), 40) == nullptr, "no head in few bytes");
++  for (const size_t size : { size_t(0), size_t(47), sizeof(spirv_packed::Head), packed.size() - 1 }) {
++    check(unpack(std::vector<uint8_t>(packed.begin(), packed.begin() + std::ptrdiff_t(size)), code.size()).empty(), "a shortened shader was taken");
++  }
++  std::vector<uint8_t> other = packed;
++  other[4] ^= 1; // the number of words
++  check(unpack(other, code.size() + 1).empty(), "another number of words was taken");
++  for (int i = 0; i < 3000; ++i) {
++    other = packed;
++    other[sizeof(spirv_packed::Head) + random() % (other.size() - sizeof(spirv_packed::Head))] = uint8_t(random());
++    unpack(other, code.size());
++  }
++
++  if (failures == 0) {
++    std::puts("All packed shader tests passed.");
++  }
++  return failures;
++}
+diff --git a/tools/spirv-pack/meson.build b/tools/spirv-pack/meson.build
+new file mode 100644
+index 000000000..11513ef81
+--- /dev/null
++++ b/tools/spirv-pack/meson.build
+@@ -0,0 +1,5 @@
++# Packs the shaders of the build, see spirv_pack.cpp. The renderer unpacks them with the same spirv_packed.cpp.
++spirv_packer = executable('spirv-pack', files('spirv_pack.cpp', '../../src/spirv/spirv_packed.cpp'),
++  dependencies     : zstd_compress_dep,
++  win_subsystem    : 'console',
++  override_options : [ 'cpp_std='+dxvk_cpp_std ])
+diff --git a/tools/spirv-pack/spirv_pack.cpp b/tools/spirv-pack/spirv_pack.cpp
+new file mode 100644
+index 000000000..8dfc2ddd0
+--- /dev/null
++++ b/tools/spirv-pack/spirv_pack.cpp
+@@ -0,0 +1,191 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++
++// Packs a shader for d3d9.dll and proves that it comes back (src/spirv/spirv_packed.h).
++//
++//   spirv-pack pack <shader.spv> <packed file>   scripts-common/shader_xxd.py runs this for each shader of the build
++//   spirv-pack check <file> [<list>]             finds every packed shader in a file, such as a built d3d9.dll, unpacks it and
++//                                                compares its SHA-256. The list gets a line for each: digest, bytes, place
++//
++// Exit: 0 all is well; 1 a shader did not come back, or none was found; 2 wrong arguments or a file that cannot be used.
++
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <fstream>
++#include <iterator>
++#include <string>
++#include <vector>
++
++#include <zstd.h>
++
++#include "../../src/spirv/spirv_packed.h"
++
++using namespace dxvk;
++
++namespace {
++  constexpr int kLevel = 19; // Level 22 makes nothing smaller here.
++
++  struct Digest {
++    uint8_t bytes[32];
++  };
++
++  // FIPS 180-4
++  Digest sha256(const uint8_t* data, size_t size) {
++    static constexpr uint32_t k[64] = {
++      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
++      0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
++      0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85,
++      0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
++      0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
++      0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2 };
++    uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
++    const auto turn = [] (uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
++    const auto block = [&] (const uint8_t* p) {
++      uint32_t w[64];
++      for (int i = 0; i < 16; ++i) {
++        w[i] = uint32_t(p[4 * i]) << 24 | uint32_t(p[4 * i + 1]) << 16 | uint32_t(p[4 * i + 2]) << 8 | uint32_t(p[4 * i + 3]);
++      }
++      for (int i = 16; i < 64; ++i) {
++        w[i] = w[i - 16] + (turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ (w[i - 15] >> 3)) + w[i - 7] +
++               (turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ (w[i - 2] >> 10));
++      }
++      uint32_t v[8];
++      std::copy(h, h + 8, v);
++      for (int i = 0; i < 64; ++i) {
++        const uint32_t a = v[7] + (turn(v[4], 6) ^ turn(v[4], 11) ^ turn(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + k[i] + w[i];
++        const uint32_t b = (turn(v[0], 2) ^ turn(v[0], 13) ^ turn(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
++        std::copy_backward(v, v + 7, v + 8);
++        v[4] += a;
++        v[0] = a + b;
++      }
++      for (int i = 0; i < 8; ++i) {
++        h[i] += v[i];
++      }
++    };
++    size_t at = 0;
++    for (; at + 64 <= size; at += 64) {
++      block(data + at);
++    }
++    uint8_t rest[128] = {};
++    const size_t left = size - at;
++    std::copy(data + at, data + size, rest);
++    rest[left] = 0x80;
++    const size_t end = left < 56 ? 64 : 128;
++    for (int i = 0; i < 8; ++i) {
++      rest[end - 1 - i] = uint8_t(uint64_t(size) * 8 >> (8 * i));
++    }
++    block(rest);
++    if (end == 128) {
++      block(rest + 64);
++    }
++    Digest digest;
++    for (int i = 0; i < 32; ++i) {
++      digest.bytes[i] = uint8_t(h[i / 4] >> (24 - 8 * (i % 4)));
++    }
++    return digest;
++  }
++
++  std::string text(const uint8_t (&digest)[32]) {
++    std::string out;
++    for (const uint8_t byte : digest) {
++      char two[3];
++      std::snprintf(two, sizeof(two), "%02x", byte);
++      out += two;
++    }
++    return out;
++  }
++
++  bool read(const char* path, std::vector<uint8_t>& bytes) {
++    std::ifstream file(path, std::ios::binary | std::ios::ate);
++    const std::streamoff size = file ? std::streamoff(file.tellg()) : -1;
++    if (size < 0) {
++      return false;
++    }
++    bytes.resize(size_t(size));
++    file.seekg(0);
++    return bytes.empty() || bool(file.read(reinterpret_cast<char*>(bytes.data()), size));
++  }
++
++  int pack(const char* from, const char* to) {
++    std::vector<uint8_t> bytes;
++    if (!read(from, bytes) || bytes.empty() || bytes.size() > size_t(spirv_packed::kMaxWords) * 4) {
++      std::fprintf(stderr, "spirv-pack: %s cannot be read, is empty or is too large\n", from);
++      return 2;
++    }
++    bytes.resize((bytes.size() + 3) / 4 * 4);
++    std::vector<uint32_t> code(bytes.size() / 4);
++    std::memcpy(code.data(), bytes.data(), bytes.size());
++
++    std::vector<uint32_t> arranged = code;
++    spirv_packed::arrange(arranged.data(), arranged.size());
++    std::vector<uint8_t> packed(sizeof(spirv_packed::Head) + ZSTD_compressBound(bytes.size()));
++    const size_t frame = ZSTD_compress(packed.data() + sizeof(spirv_packed::Head), packed.size() - sizeof(spirv_packed::Head),
++                                       arranged.data(), bytes.size(), kLevel);
++    if (ZSTD_isError(frame)) {
++      std::fprintf(stderr, "spirv-pack: %s: %s\n", from, ZSTD_getErrorName(frame));
++      return 1;
++    }
++    spirv_packed::Head head = { spirv_packed::kMagic, uint32_t(code.size()), uint32_t(frame), 0, {} };
++    std::memcpy(head.sha256, sha256(bytes.data(), bytes.size()).bytes, sizeof(head.sha256));
++    std::memcpy(packed.data(), &head, sizeof(head));
++    packed.resize(sizeof(head) + frame);
++
++    std::vector<uint32_t> back(code.size());
++    if (!spirv_packed::unpack(packed.data(), packed.size(), back.data()) || back != code) {
++      std::fprintf(stderr, "spirv-pack: %s does not come back as it was\n", from);
++      return 1;
++    }
++    std::ofstream file(to, std::ios::binary | std::ios::trunc);
++    if (!file.write(reinterpret_cast<const char*>(packed.data()), std::streamsize(packed.size())) || !file.flush()) {
++      std::fprintf(stderr, "spirv-pack: %s cannot be written\n", to);
++      return 2;
++    }
++    return 0;
++  }
++
++  int check(const char* path, const char* list) {
++    std::vector<uint8_t> bytes;
++    if (!read(path, bytes)) {
++      std::fprintf(stderr, "spirv-pack: %s cannot be read\n", path);
++      return 2;
++    }
++    size_t shaders = 0, bad = 0, raw = 0, packed = 0;
++    std::string lines;
++    for (size_t at = 0; at + sizeof(spirv_packed::Head) <= bytes.size(); at += 8) {
++      uint32_t magic;
++      std::memcpy(&magic, bytes.data() + at, sizeof(magic));
++      const spirv_packed::Head* head = magic == spirv_packed::kMagic ? spirv_packed::findHead(bytes.data() + at, bytes.size() - at) : nullptr;
++      if (head == nullptr) {
++        continue; // The number also stands in the program's own code.
++      }
++      std::vector<uint32_t> code(head->words);
++      const bool isBack = spirv_packed::unpack(head, bytes.size() - at, code.data()) &&
++        std::memcmp(sha256(reinterpret_cast<const uint8_t*>(code.data()), code.size() * 4).bytes, head->sha256, sizeof(head->sha256)) == 0;
++      bad += !isBack;
++      ++shaders;
++      raw += code.size() * 4;
++      packed += sizeof(*head) + head->frameBytes;
++      lines += (isBack ? text(head->sha256) : "damaged") + " " + std::to_string(code.size() * 4) + " " + std::to_string(at) + "\n";
++    }
++    if (list != nullptr && !std::ofstream(list, std::ios::binary | std::ios::trunc).write(lines.data(), std::streamsize(lines.size()))) {
++      std::fprintf(stderr, "spirv-pack: %s cannot be written\n", list);
++      return 2;
++    }
++    std::printf("%zu shaders, %.1f MB packed to %.1f MB, %zu did not come back\n", shaders, raw / 1e6, packed / 1e6, bad);
++    return shaders != 0 && bad == 0 ? 0 : 1;
++  }
++}
++
++int main(int count, char** words) {
++  const std::string what = count > 1 ? words[1] : "";
++  if (what == "pack" && count == 4) {
++    return pack(words[2], words[3]);
++  }
++  if (what == "check" && (count == 3 || count == 4)) {
++    return check(words[2], count == 4 ? words[3] : nullptr);
++  }
++  std::fprintf(stderr, "spirv-pack pack <shader.spv> <packed file> | spirv-pack check <file> [<list>]\n");
++  return 2;
++}

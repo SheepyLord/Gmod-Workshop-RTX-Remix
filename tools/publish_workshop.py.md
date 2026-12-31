@@ -48,7 +48,7 @@ the package check counts when deciding whether to rebuild.
 | Key | What |
 |---|---|
 | `item` | The Workshop item id that is updated |
-| `package` | The combined package's `id` and `name`, and the Workshop `title`, `type`, `tags` and `description` written into the archive; `layout` ([ADR 0391](../docs/decisions/0391-two-package-layouts.md)), `"native"` when it is missing (layout 1, which every released loader reads) or `"vanilla"` (layout 2, which vanilla Garry's Mod mounts and only loaders with ADR 0391 read), passed to `package_workshop.py --layout`; any other value stops the run. The switch to `"vanilla"` is the user's to make: layout 2 is part of the content digest, so the next run uploads it, and players whose loader cannot read it keep what they deployed. The combiner's warnings (data past 4 GiB) go to the log |
+| `package` | The combined package's `id` and `name`, and the Workshop `title`, `type`, `tags` and `description` written into the archive; `layout` ([ADR 0391](../docs/decisions/0391-two-package-layouts.md)), `"native"` when it is missing (layout 1, which every released loader reads) or `"vanilla"` (layout 2, which vanilla Garry's Mod mounts and only loaders with ADR 0391 read), passed to `package_workshop.py --layout`; any other value stops the run. `pack_textures` (`true`: [ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)) has the combiner pack the mods' and the sky's textures with [`pack_textures.py`](pack_textures.py.md); finished archives are kept in `out\workshop\textures`, so unchanged textures are packed once. The switch to `"vanilla"` is the user's to make: layout 2 is part of the content digest, so the next run uploads it, and players whose loader cannot read it keep what they deployed. The combiner's warnings (data past 4 GiB) go to the log |
 | `parts` | The packages that go in, in order. Either `{"package": "<.gma or package folder>"}`, used as it is, or `{"build": "package_fixes"\|"package_runtime"\|"package_content"\|"package_reshade", "args": [...]}`, built afresh by that packager with those arguments. Relative paths are relative to this repository; every part reads `out/inputs/<part>/...`, unpacked from `packages/<part>/` |
 | `gmpublish` | The `gmpublish.exe` that uploads. It runs from its game root, which must hold `steam_appid.txt`. An upload takes this machine's path from `out\workshop\local.json` of the main checkout when that file names one (`{"gmpublish": "<path>"}`; git-ignored, so the tracked config holds no local path): since the PoC follows the public build ([ADR 0422](../docs/decisions/0422-the-poc-follows-the-public-build-every-day.md)), the reviewed build the Steam preflight fallback accepts is the x86-64 copy's, not the PoC's |
 
@@ -118,7 +118,7 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
    (exit 1, with the reason in the log). The build then checks again that `HEAD` is that commit.
 1. **Uncommitted changes.** It refuses when the packaging inputs in this repository (`REPO_INPUTS`)
    have uncommitted changes, which would otherwise go into the item: `companion/`, `packages/`,
-   `tools/inputs.py`, the four packagers, `package_workshop.py`, `package_layout.py`, `windows_imports.py` (it decides which native files a
+   `tools/inputs.py`, the four packagers, `package_workshop.py`, `package_layout.py`, `pack_textures.py` with `texpack` and `third_party/zstd`, `windows_imports.py` (it decides which native files a
    package may carry, ADR 0423), `gmapack.py`, `companion_i18n.py`
    (it builds the shipped `i18n_data.lua`), `third_party/reshade`, `LICENSE` and
    `third_party/gmod/LICENSE` (shipped as notices), `.gitattributes` (it sets the bytes a checkout
@@ -183,7 +183,7 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
 4. **Build.** It unpacks the `packages/` parts the config reads into `out\inputs\`
    ([`inputs.py`](inputs.py.md): every file checked against its index, its recorded time restored),
    builds the parts and combines them with [`package_workshop.py`](package_workshop.py.md) into
-   `out\workshop\<id>-<version>.gma`, keeping only the newest archive (about 1.8 GB). The version is
+   `out\workshop\<id>-<version>.gma`, keeping only the newest archive (about 2.3 GB). The version is
    `0.0.0-dev.<UTC time>+<fingerprint prefix>`. The packagers check each part, and
    `package_workshop.py` the combined manifest, with `nlctl.exe` from this checkout's `out\build`
    (`win64-release`, else `win64-debug`), so that build must know the manifest. After a change that

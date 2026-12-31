@@ -4,6 +4,7 @@ compilers of a few lines and five shaders."""
 import contextlib
 import io
 import os
+import pickle
 import random
 import re
 import shutil
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -33,7 +35,7 @@ def text(path):
     with open(path) as handle:
         return handle.read()
 parser = argparse.ArgumentParser()
-for name in ('glslang', 'slangc', 'spirvval', 'input', 'output'):
+for name in ('glslang', 'slangc', 'spirvval', 'input', 'output', 'packer'):
     parser.add_argument('-' + name)
 parser.add_argument('-I', '-include', action='append', dest='includes', default=[])
 for name in ('force', 'parallel', 'binary', 'debug'):
@@ -41,7 +43,7 @@ for name in ('force', 'parallel', 'binary', 'debug'):
 args = parser.parse_args()
 XXD = os.path.join(os.path.dirname(__file__), 'shader_xxd.py')
 slang = os.path.join(os.path.dirname(args.slangc), 'slang.dll')
-newest = max(os.path.getmtime(p) for p in (args.glslang, args.slangc, slang, __file__, XXD))
+newest = max(os.path.getmtime(p) for p in (args.glslang, args.slangc, slang, __file__, XXD, *([args.packer] if args.packer else [])))
 os.makedirs(args.output, exist_ok=True)
 def run(program, *what):
     space = {'__file__': program, '__name__': 'program'}
@@ -349,6 +351,49 @@ class SeedShadersTests(unittest.TestCase):
                 make(self.here)
                 change()
                 self.refused(words)
+
+    def pack(self, root):
+        """The shader step as Meson writes it when it needs a program of the build: wrapped, with the packer's path."""
+        rules, packer = root / BUILD / 'build.ninja', root / BUILD / 'tools' / 'spirv-pack.exe'
+        text = rules.read_text(encoding='utf-8')
+        plain = re.search(r'^build ' + re.escape(seed.STAMP) + r':.*\n COMMAND = (.*)$', text, re.M)
+        words = [word for word in re.findall(r'"([^"]*)"', plain[1])] + ['-packer', packer.as_posix()]
+        wrapped = root / BUILD / 'step.dat'
+        wrapped.write_bytes(pickle.dumps(types.SimpleNamespace(cmd_args=words)))
+        line = f'"{words[0]}" "-m" "mesonbuild.mesonmain" "--internal" "exe" "--unpickle" "{wrapped}"'
+        rules.write_text(text.replace(plain[1], line), encoding='utf-8', newline='\n')
+        return packer
+
+    def test_a_step_that_packs_the_shaders(self):
+        """Meson wraps it, and each tree has a packer of its own: the one here is built first, the one there may be any."""
+        for root in (self.here, self.there):
+            packer = self.pack(root)
+        packer.parent.mkdir()
+        packer.write_bytes(b'theirs')
+        os.utime(packer, (time.time() - 3600,) * 2)
+        asked, run = [], subprocess.run
+
+        def ninja(command, **options):
+            if command[0] != 'ninja':
+                return run(command, **options)
+            asked.append(command)
+            if len(asked) > 1:
+                (self.here / BUILD / 'tools').mkdir()
+                (self.here / BUILD / 'tools' / 'spirv-pack.exe').write_bytes(b'ours')
+            return subprocess.CompletedProcess(command, 0 if len(asked) > 1 else 1, 'no compiler here')
+        with mock.patch.object(seed.subprocess, 'run', ninja):
+            self.refused('packs the shaders is not built here .*no compiler here')
+            self.assertEqual(self.take(), len(EVERY))
+        self.assertEqual(asked[0], ['ninja', '-C', str(self.here / BUILD), 'tools/spirv-pack.exe'])
+        # A packer that is newer than the other tree's headers: they were made by another one.
+        os.utime(packer)
+        for path in (self.here / SHADERS).glob('*'):
+            path.unlink()
+        (self.here / BUILD / seed.MARK).unlink()
+        with mock.patch.object(seed.subprocess, 'run', ninja):
+            self.refused('no shader has the same inputs')
+        (self.here / BUILD / 'step.dat').write_bytes(b'something else')
+        self.refused("Meson's file with the command")
 
     def test_what_is_missing_is_compiled(self):
         (self.there / SHADERS / 'water.spv').unlink()

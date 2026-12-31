@@ -69,6 +69,39 @@ TEST_CASE("packed reader: only the already loaded bootstrap of this game can ser
     CHECK(!pr::read_dds(dds, std::string("rtx-remix/mods/q/") + '\0' + "a.dds", 0, 0, chunk, info));
   }
   CHECK(!pr::find(root));
+
+  // The renderer's reader of packed textures (ADR 0750): no other module's, and none while there is no renderer.
+  CHECK(!pr::find_renderer_dds());
+  CHECK(!pr::find_dds_readers(root));
+  const auto renderer = root / L"d3d9.dll";
+  fs::copy_file(NL_PACKED_READER_FIXTURE, renderer);
+  {
+    Image module{LoadLibraryExW(renderer.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)};
+    REQUIRE(module.handle && module.handle == GetModuleHandleW(L"d3d9.dll"));
+    const auto packed = pr::find_renderer_dds();
+    REQUIRE(packed);
+    pr::Chunk chunk{};
+    pr::DdsInfo info;
+    CHECK(pr::read_dds(packed, "rtx-remix/mods/test/textures/a.dds", 0, 0, chunk, info) == 1);
+    CHECK(info.size == 777 && pr::read_dds(packed, "rtx-remix/mods/test/textures/a.dds", 7, 770, chunk, info) == 770);
+
+    // A loader from before 1.1.1 has no reader: the renderer's alone serves.
+    const auto alone = pr::find_dds_readers(root);
+    REQUIRE(alone);
+    CHECK(!alone.loader && alone.renderer == packed);
+    CHECK(pr::read_dds(alone, "rtx-remix/mods/test/textures/a.dds", 0, 0, chunk, info) == 1 && info.size == 777);
+    CHECK(pr::read_dds(alone, "rtx-remix/mods/test/textures/a.dds", 7, 770, chunk, info) == 770);
+    CHECK(pr::find_dds_readers({}));
+
+    // With both, the loader comes first, and what it does not have is asked from the renderer.
+    Image bootstrap{LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)};
+    REQUIRE(bootstrap.handle);
+    const auto both = pr::find_dds_readers(root);
+    REQUIRE(both.loader && both.renderer == packed);
+    CHECK(pr::read_dds(both, "rtx-remix/mods/test/textures/a.dds", 0, 0, chunk, info) == 1 && info.size == 49153);
+    CHECK(pr::read_dds(both, "rtx-remix/mods/test/textures/only_packed.dds", 0, 0, chunk, info) == 1 && info.size == 777);
+  }
+  CHECK(!pr::find_renderer_dds());
   nl::test::remove_scratch(root);
 }
 

@@ -7,8 +7,8 @@
   "shipped_binary": {
     "file": "bin/gmcl_advmat_rtx_bridge_win64.dll",
     "size": 333312,
-    "sha256": "8a416a5622aa284521f866916068bfa9717742adb399ce9eb148d7bf9821edfe",
-    "note": "Issue 53. Built from this copy with Visual Studio 2022, MSVC 14.44 and the pinned garrysmod_common Lua headers. Both CTest targets passed."
+    "sha256": "d379a2445d7ec4a902a01d4efb4f8abd5eae0a6b9b1500c455402974fa9cfd9a",
+    "note": "ADR 0750. Built from this copy with Visual Studio 2022, MSVC 14.44 and the pinned garrysmod_common Lua headers. Both CTest targets passed."
   },
   "build": {
     "generator": "Visual Studio 17 2022",
@@ -50,6 +50,18 @@
       "CMakeLists.txt, tests/writer_tests.cpp and tests/fake_mounted_dds.cpp test direct reads, corruption, precedence, path policy and same-size changes."
     ]
   },
+  "adr0750_changes": {
+    "previous_binary": {
+      "file": "bin/gmcl_advmat_rtx_bridge_win64.dll",
+      "size": 333312,
+      "sha256": "8a416a5622aa284521f866916068bfa9717742adb399ce9eb148d7bf9821edfe",
+      "note": "Issue 53. Built from this copy with Visual Studio 2022, MSVC 14.44 and the pinned garrysmod_common Lua headers. Both CTest targets passed."
+    },
+    "changes": [
+      "src/texture_ingest.cpp: a mod texture that no file and no mounted enhancement gives is asked from the loaded renderer (NativeLoaderReadPackedDdsV1), which has the RTX package's own textures packed. The same checks and cache apply.",
+      "tests/writer_tests.cpp and tests/fake_mounted_dds.cpp test that the renderer is asked second and that its answer passes the same checks."
+    ]
+  },
   "files": {
     "CMakeLists.txt": {
       "size": 3663,
@@ -88,24 +100,24 @@
       "sha256": "164bd526eb74b954a7cb34bf63e7a906cc3247b1219b78948e66576f422ad6d1"
     },
     "src/texture_ingest.cpp": {
-      "size": 49960,
-      "sha256": "7341f9d7950e94b6a62e35993c0518baee8134792f6299672a19319ede4426bb"
+      "size": 50390,
+      "sha256": "e9e25098af368e2b38b7027b21e0aa64b9821e68af3256a07b53f34488cc28f4"
     },
     "src/usda_writer.cpp": {
       "size": 16259,
       "sha256": "aad83a96b7f462f12fe40e99eb0b1620a56d5147e4790b9018e21f4448e4c2f7"
     },
     "tests/fake_mounted_dds.cpp": {
-      "size": 1354,
-      "sha256": "2ee02884c03a7b58ec464ce939210bf89c3cd8660fb4c9f56179a105be418166"
+      "size": 1779,
+      "sha256": "0d6c92fdf33edac5a550e306c1f89f7ea699e8da8c19e4481f532095b197e048"
     },
     "tests/lua_binding_tests.cpp": {
       "size": 14137,
       "sha256": "f97ae2ac614b687cb80079a8646209ccbba1cf1f829d1ca6586b348304bfd8af"
     },
     "tests/writer_tests.cpp": {
-      "size": 105870,
-      "sha256": "81a301cfb47a2d9f9190d53fbaf805cacd45367c83f31829ceb1d92c8f9b1300"
+      "size": 106785,
+      "sha256": "b5d8f6b0ddb055c7b61b45914161a393962c3c55d357b9cc9d5dc5a15f2ddbe7"
     }
   }
 }

@@ -5,6 +5,7 @@
     "name": "RTX Remix for Garry's Mod",
     "title": "RTX Remix for Garry's Mod (native loader package)",
     "type": "effects",
+    "pack_textures": true,
     "tags": [
       "realism"
     ],
@@ -27,6 +28,9 @@
         "--tier-conf",
         "low",
         "out/inputs/runtime/layers/low.conf",
+        "--notice",
+        "zstd.txt",
+        "third_party/zstd/LICENSE",
         "--env",
         "DXVK_FORCE_WINDOWED=1",
         "--env",

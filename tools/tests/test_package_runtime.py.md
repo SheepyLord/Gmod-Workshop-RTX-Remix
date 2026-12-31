@@ -21,6 +21,9 @@ eventually installs the complete new package, and a persistent denial while repl
 package restores the old folder with no `.old-<pid>` left behind. These cover the package builder's
 real scratch-rename failure seen in the Release gate and during the server-invisibility candidate build.
 
+Notices: `--notice NAME FILE` puts a library's licence text at `runtime/licenses/NAME`, byte for byte; a missing file and a name that is
+taken are refused.
+
 R6 optional tiers: medium/low payload paths, hashes, copied and archived bytes, inventory presence,
 unchanged schema/loader requirement, and absence from the unconditional layer lists. Refuses an
 unknown or repeated tier, missing/non-conf input, non-UTF-8 text, empty tiers, non-rtx assignments,

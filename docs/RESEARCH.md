@@ -1,5 +1,75 @@
 # Research notes
 
+## The package with its shaders and textures packed, 30 December 2026
+
+For [ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md). Zstandard 1.6.0, level 19, unless a line says otherwise.
+
+- **Shaders in `d3d9.dll`** (runtime patch 0264): 532 different ones, 712.8 MB to 90.1 MB. All 761 compiled files of the build came back
+  equal, and all 532 in the built DLL unpack to their recorded SHA-256 (`spirv-pack check`). Unpacking them all takes 0.67 s of one
+  thread: 0.43 s Zstandard, 0.17 s the ids, the rest memory. The DLL is 125.0 MB instead of 747.7.
+- **What makes SPIR-V pack.** On every twelfth shader (62 MB), in % of the original:
+
+  | Form before Zstandard | Size |
+  |---|---:|
+  | as compiled | 23.9 |
+  | ids relative to the last one made, the four bytes of each word apart (the first trial) | 15.2 |
+  | the same, in pairs of bytes | 14.0 |
+  | **ids relative, words as they are** | **13.1** |
+  | the same with signs folded into the lowest bit | 13.3 |
+
+  Level 22 changes nothing. The smallest match length of 4 instead of 3 costs 0.4 points.
+- **Textures** (patch 0265, `tools/texpack`): 571 of the mods and 6 of the sky, 1,805 to 946 MB, each compared with its file. The
+  renderer's own reader, compiled from the patches, gives the same bytes for all 577 in the installed package.
+
+  | Mod | Textures | MB | Packed |
+  |---|---:|---:|---:|
+  | Half-Life 2 PBR | 281 | 1,034.3 | 678.5 |
+  | blood | 179 | 171.7 | 67.8 |
+  | Poolrooms | 16 | 149.6 | 77.9 |
+  | Linlong | 28 | 117.4 | 49.3 |
+  | base_mod | 48 | 34.5 | 3.7 |
+  | glass, without the crumbs | 14 | 23.6 | 7.9 |
+  | emissives | 5 | 1.4 | 0.1 |
+  | sky, without the four small copies (67 MB) | 6 | 272.6 | 60.7 |
+
+  By the size of a frame, on every sixth texture: a whole level 61.3 %, 4 MiB 61.5 %, 1 MiB 62.2 %, 256 KiB 63.2 %. One thread unpacks
+  about 900 MB of them a second.
+- **The package:** 2,316,973,593 bytes. With everything as it was it would be 3,865 MB. A renderer takes 100 MB of Git LFS instead of 127.
+- **An update over today's published package** (`nlctl apply` in a test copy): the loader takes out the 571 loose textures of the packed mods and the
+  sky's ten, and nothing is left beside an archive. A DDS file that a player puts there stays at the next starts and is what the renderer shows
+  (the battery's colours on the health kit). Until now the loader put the package's own file back.
+- **The material editor's way, in the game:** four packed textures of four mods read through `nlengineguard.ReadDdsV1` had the size and SHA-256 of the published
+  files, in 5 to 42 ms each; a name that is not there and one with `..` gave nothing. A Save's copy of a packed texture equals the published
+  file. The bridge takes such a texture by its path in the game folder, which the editor sends, and not by a full path; so it was for mounted
+  packs already. The same on loader 1.1.0, which has no `NativeLoaderReadDdsV1`: the renderer's reader alone serves.
+- **Live reload** (`rtx.texturemanager.hotReload`): `FileWatch` knows a texture by the canonical path of its file, which a file that is not there does not
+  have, and compares names with their capitals, which in `base_mod` are not those of its layers. A packed texture is therefore registered
+  under its future path, in small letters. `FileReadLock` took a file that is gone for one that is still written, and tried again in every
+  frame. In the game, with the folder made first and other capitals: a new file shows after a moment, the packed texture comes back when it
+  is removed, and a second one shows too.
+- **What Steam sends**, each MiB compressed by itself (an estimate): the package 1.70 GB instead of 1.87, `d3d9.dll` alone 100 MB instead
+  of 230. Steam had found much of it before.
+- **In the game** (public build, gm_construct at 3840 x 2160, RTX 5090, one start each after one to warm up, the owner's own game running
+  beside them). "Before" is `main`'s renderer with the same textures and sky as files:
+
+  | | Before | Packed |
+  |---|---:|---:|
+  | Renderer's start until the graphics options are settled | 1.23 s | 1.07 s |
+  | All ten mods loaded, first start and next | 143 and 110 ms | 131 and 121 ms |
+  | Renderer's start until the map is drawn | 10.2 s | 9.3 s |
+  | 32 models with new materials appear: longest frame | 87 ms | 90 ms |
+  | Frame time with them, median and 99 % | 11.4 and 14.2 ms | 11.0 and 13.9 ms |
+  | Memory: private, in RAM, video | 6,742, 2,827, 4,136 MiB | 6,651, 2,611, 4,104 MiB |
+  | The night's four images at once: in the first frames, later | 193 and 296, 219 ms | 230, 149 and 151 ms |
+
+  Albedo, normals and roughness of 32 packed materials differ between the two no more than two pictures of one session do: the mean
+  colour of a model's cell by at most 0.71 of 255, against 0.77. The low tier's images load as 4096 x 4096 with 13 levels from the large
+  ones and look the same.
+- **Meson wraps a build step that needs a program of the build** (`--internal exe --unpickle <file>`), to set the path. `build.ninja` then no
+  longer has the step's command; it is in that file. `runtime/seed_shaders.py` reads both.
+- **A root `CMakeLists.txt` line makes every packaged module stale** (`tools/ci/pins.json` counts it among their sources), so `texpack` is a
+  project of its own.
+
 ## The size of MMD's camera paths, 30 December 2026
 
 For [ADR 0742](decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md).

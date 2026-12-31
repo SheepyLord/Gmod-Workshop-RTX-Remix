@@ -5,6 +5,24 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Shaders and textures packed (0264, 0265), 30 December 2026
+
+[Patch 0264](patches/0264-Keep-the-shaders-packed-in-d3d9.dll.patch)
+keeps the shaders packed in `d3d9.dll`: 125 MB instead of 748 ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)).
+713 MB of it were SPIR-V. The script that writes a shader's C++ header has the build's own `spirv-pack` do it: ids are counted back from the
+last new one, Zstandard packs the words, and the program unpacks each shader and compares it before it writes anything. Equal shaders are still one
+array, named after the shader's own contents. The renderer unpacks a shader where it copied it before. `spirv-pack check <d3d9.dll>` unpacks
+every shader in a finished DLL and compares its SHA-256. Zstandard 1.6.0 is a clone in `submodules/zstd`, as `base.json` says; of its files the
+build takes the packing and unpacking parts.
+
+[Patch 0265](patches/0265-Read-packed-textures-from-a-mod-s-archives-and-the-s.patch)
+reads packed textures. The `.usdz` archives that patch 0138 finds in a mod's folder may have Zstandard members, a frame for each level of a
+texture from 64 KiB on and one for the smaller ones ([`texpack`](../tools/texpack/README.md) writes them); only the levels that are wanted are
+read and unpacked. A loose file still wins. The night sky's images come from such an archive in `atmosphere/` beside the DLL, and the `_4096` names of
+the low tier give the large images without their largest level. `NativeLoaderReadPackedDdsV1` lets add-ons read a packed texture as the loader's
+`NativeLoaderReadDdsV1` does for a mounted one. No shader changes in either patch, and the options are the same. Both are in the fork's
+`docs/fork-touchpoints.md`, with `test_spirv_packed` and `test_packed_texture`.
+
 ## The radiance cache's buffers and a changed preset (0263), 30 December 2026
 
 [Patch 0263](patches/0263-Keep-the-radiance-cache-s-buffers-while-frames-under.patch)

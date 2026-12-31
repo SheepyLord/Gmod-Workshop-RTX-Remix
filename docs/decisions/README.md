@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0750](0750-the-package-carries-its-shaders-and-textures-packed.md) | The package carries its shaders and textures packed: Zstandard in `d3d9.dll`, in an archive for each mod and for the sky, unpacked by the renderer; 3.87 to 2.32 GB, every byte comes back, no loader change (runtime patches 0264 and 0265) | Proposed 2026-12-30 |
 | [0743](0743-what-the-game-lets-through-holds-no-broken-glass.md) | Broken glass falls through what the game lets everything through: a thing whose model has no shape, a terrain patch that neither things nor people meet (issue 90) | Proposed 2026-12-30 |
 | [0742](0742-an-imported-camera-is-taken-as-large-as-the-dancer.md) | An imported camera path is taken as many times as large as the dancer is, round where the dancer stands, and not only lifted (issue 89) | Proposed 2026-12-30 |
 | [0741](0741-a-switch-computes-no-light-of-props-in-advance.md) | A switch computes no light of props in advance: the engine finds none during the reload, and the two console variables change right before it | Proposed 2026-12-30 |

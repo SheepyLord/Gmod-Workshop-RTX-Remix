@@ -57,6 +57,7 @@ review.
   `_CompRelease_x64\src\d3d9` hold only `d3d9.dll` and its PDB).
 - `--with-pdbs`: include `.pdb` files.
 - `--rtx-conf <file>`, `--dxvk-conf <file>` (repeatable): config layers, each a `.conf` file.
+- `--notice <name> <file>` (repeatable): the licence text of a library in `d3d9.dll`, packaged as `runtime/licenses/<name>`.
 - `--tier-conf medium|low <file>` (repeatable, each tier once): a UTF-8 `.conf` with only `rtx.*`
   assignments and `#` comments. Empty tiers, malformed assignments and duplicate keys are refused.
   These are ordinary schema-1 payloads under `config/dxvk-tiers/`, hashed and inventoried like every

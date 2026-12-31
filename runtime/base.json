@@ -30,11 +30,16 @@
    "url": "https://github.com/Kim2091/numos-sky.git",
    "commit": "41842c69e9281f197acff95263260a0149876007",
    "why": "The unmodified Enhanced sky renderer, its standalone shaders, night sky and licence notices (sky mode 2)."
+  },
+  "submodules/zstd": {
+   "url": "https://github.com/facebook/zstd.git",
+   "commit": "916e8e70b33317d469a41ee837e47317807815c8",
+   "why": "Zstandard 1.6.0 (BSD), which the shaders in d3d9.dll and the textures in the mods' archives are packed with (patches 0264 and 0265, ADR 0750)."
   }
  },
  "packaged": {
-  "d3d9.dll": "f6fd3d12c8dcc17a7104fb493a685f126b3eaf31e610367a94a4666eb68ca5a8",
-  "built_from": "HEAD -> claude/rt-preset 4e4c077ea (with what the rest of this record names)",
+  "d3d9.dll": "25928b241266eee951cec1704b7f66481f41f5f35221637d7623637512349fde",
+  "built_from": "HEAD -> claude/rt-pack 4417b49a0 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -61,6 +66,11 @@
     "url": "https://github.com/Kim2091/numos-sky.git",
     "commit": "41842c69e9281f197acff95263260a0149876007",
     "why": "The unmodified Enhanced sky renderer, its standalone shaders, night sky and licence notices (sky mode 2)."
+   },
+   "submodules/zstd": {
+    "url": "https://github.com/facebook/zstd.git",
+    "commit": "916e8e70b33317d469a41ee837e47317807815c8",
+    "why": "Zstandard 1.6.0 (BSD), which the shaders in d3d9.dll and the textures in the mods' archives are packed with (patches 0264 and 0265, ADR 0750)."
    }
   },
   "files": {
@@ -322,6 +332,8 @@
    "patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch": "102706502d5757d06e51f9a34634037de2dcffa875f1bbab5e9ef3c513b2a287",
    "patches/0262-Simulate-fire-smoke-steam-dust-and-explosions.patch": "2a71d7742a8a5d95619af06a8151332bc30dce9a2dc764cb5a7ed93f3ee2fbba",
    "patches/0263-Keep-the-radiance-cache-s-buffers-while-frames-under.patch": "5d37ba07e6fa04c164d0befdfb32cc519228cc07a0a83101ab06f3e7f7e28313",
+   "patches/0264-Keep-the-shaders-packed-in-d3d9.dll.patch": "8f391aaabdd56147901161b522995ce8ebebdc03ae33967cd42d5535a0c49cd9",
+   "patches/0265-Read-packed-textures-from-a-mod-s-archives-and-the-s.patch": "adb1569f07e3722d7601373cbf6aa012d4e68313ef43e9b0f6e931086e16b125",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

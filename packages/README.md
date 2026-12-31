@@ -27,6 +27,8 @@ tools\workflow.ps1 -Package                    # the same after the Release chec
 - **Every other file** is stored as `<name>.xz` (LZMA, preset 6) in Git LFS
   (`packages/**/*.xz filter=lfs`). The index also records the `.xz` file's size and SHA-256, the Git
   LFS oid, so `verify` checks a checkout without the LFS content too.
+- **Textures are files here.** The package build packs those of the Remix mods and of the night sky into archives, which the renderer reads
+  ([`pack_textures.py`](../tools/pack_textures.py.md), [ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)).
 - Beside the index a part may hold `README.md`, `LICENSE` (and `licenses\`, the licences of what it
   bundles). They are not part of the package.
 - Nothing else belongs in a part folder: `inputs.py verify` (and the tests) report any file the index

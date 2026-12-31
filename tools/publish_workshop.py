@@ -79,7 +79,7 @@ BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROC
 # ships LICENSE and third_party/gmod/LICENSE as notices; .gitattributes sets the bytes a checkout
 # gives some of these (/LICENSE, the guard).
 REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/loader_update_release.py', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py', 'tools/ci/classic_exports.py',
-               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/windows_imports.py', 'tools/package_reshade.py', 'third_party/reshade',
+               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/pack_textures.py', 'tools/texpack', 'third_party/zstd', 'tools/windows_imports.py', 'tools/package_reshade.py', 'third_party/reshade',
                'tools/gmapack/gmapack.py', 'tools/workshop.json', 'tools/companion_i18n.py', 'LICENSE',
                'third_party/gmod/LICENSE', 'third_party/remix/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE', 'fluid/addon',
                'fs_accel/addon', 'vr/addon', 'vr/input', 'third_party/openvr/LICENSE',
@@ -371,6 +371,8 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
         command += ['--nlctl', str(recipe_reader)]
     if package.get('layout', LAYOUTS[0]) != LAYOUTS[0]:
         command += ['--layout', package['layout']]  # ADR 0391: the item switched to the layout vanilla GMod mounts
+    if package.get('pack_textures'):
+        command += ['--pack-textures', str(STATE / 'textures')]  # ADR 0750: the renderer reads them from archives
     log('combining: ' + ' '.join(str(a) for a in command[1:]))
     done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if done.returncode:

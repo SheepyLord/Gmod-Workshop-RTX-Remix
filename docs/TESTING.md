@@ -15,6 +15,10 @@ is at the computer ([`courtesy.py`](../tools/lib/courtesy.py.md)): the user coul
 A new way for a test to read files (another interpreter, a program of its own) needs a look at
 [`suite_worker.py`](../tools/lib/suite_worker.py.md): what is not traced is taken from the names in the program's command and scripts.
 
+Packed shaders and textures ([ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)):
+`test_runtime_packed_shaders.py`, `test_runtime_packed_textures.py` and `test_pack_textures.py`. After a renderer build,
+`<tree>\_CompRelease_x64\tools\spirv-pack\spirv-pack.exe check <d3d9.dll>` unpacks every shader in the DLL and compares it.
+
 Shaders taken over from another renderer tree: `test_seed_shaders.py`; with `NL_RUNTIME_TREE=<built tree>` it also asks the fork's own script.
 
 ## RTX flashlight shadows

@@ -319,6 +319,11 @@ def build(args):
     dxvk_layers = layer_targets('dxvk', args.dxvk_conf)
     for rel, source in rtx_layers + dxvk_layers + tier_targets(args.tier_conf):
         files[rel] = source
+    for name, source in args.notice:
+        rel = 'runtime/licenses/' + name
+        if rel in files or not os.path.isfile(source):
+            raise PackageError('--notice %s %s: expected a new name and an existing file' % (name, source))
+        files[rel] = os.path.abspath(source)
     for rel in files:
         problem = path_problem('native/payload/' + rel)
         if problem:
@@ -455,6 +460,8 @@ def main(argv=None):
     ap.add_argument('--dxvk-conf', action='append', default=[], help='dxvk.conf layer, lowest first (repeatable)')
     ap.add_argument('--tier-conf', nargs=2, action='append', default=[], metavar=('TIER', 'FILE'),
                     help='optional rtx-only medium/low payload; selected by the loader (repeatable)')
+    ap.add_argument('--notice', nargs=2, action='append', default=[], metavar=('NAME', 'FILE'),
+                    help="the licence text of a library in d3d9.dll, as licenses/NAME beside it (repeatable)")
     ap.add_argument('--env', action='append', default=[], help='NAME=VALUE for the runtime (DXVK_*, RTX_*; repeatable)')
     ap.add_argument('--id', default=DEFAULT_ID, help='package id (default %s)' % DEFAULT_ID)
     ap.add_argument('--version', help='package version (default 0.0.0-dev.<d3d9 build time>+<d3d9 hash>)')

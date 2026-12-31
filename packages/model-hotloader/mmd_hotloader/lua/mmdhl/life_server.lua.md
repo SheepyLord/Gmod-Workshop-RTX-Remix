@@ -1,5 +1,12 @@
 # life_server.lua
 
+On restoration, a dying controller retained by the physics gun takes
+precedence over an older awake choice. A late terminal modifier releases
+any incompatible balancing agent while retaining an existing grip.
+Deliberate full revival clears the old controller health. Wake from a
+temporary rest keeps it. A hit already owned by Active cannot contribute
+to the loose ragdoll's mortality or passive counters during registration.
+
 The NPC hit group follows a single damage offer. When the game's Lua wrappers
 differ between hooks, the target, simulation time, physical point, attacker,
 inflictor, damage type and ammunition must match. A veto, new offer or

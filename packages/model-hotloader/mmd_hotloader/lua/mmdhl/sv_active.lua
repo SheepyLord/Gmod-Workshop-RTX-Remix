@@ -1825,6 +1825,68 @@ local function risen(st,keepGrip)
  say(st,'on its feet')
  return ok
 end
+-- The controller can be removed many times during one life. Keep its own
+-- health with the binding, independent of an NPC's Source health and Life's
+-- loose-body damage counters. No solver slot or tick is needed while idle.
+K.accounts=setmetatable({},{__mode='k'})
+K.modifier='MMDHLActiveHealth'
+function K.account(ent,create)
+ local q=K.accounts[ent]
+ if not q and not create then return end
+ local generation=ent:GetNW2Int('MMDHLGeneration',0)
+ local asset=ent:GetNW2String('MMDHLAsset','')
+ if asset=='' and mmdhl.GetAsset then asset=mmdhl.GetAsset(ent) or '' end
+ local model=asset=='' and ent:GetModel() or nil
+ if q and (q.generation~=generation or q.asset~=asset or q.model~=model) then K.accounts[ent]=nil q=nil end
+ if not q and create then
+  q={generation=generation,asset=asset,model=model}
+  K.accounts[ent]=q
+ end
+ return q
+end
+function M.ResetHealth(ent)
+ K.accounts[ent]=nil
+ if ent.EntityMods and ent.EntityMods[K.modifier] then
+  if duplicator and duplicator.ClearEntityModifier then duplicator.ClearEntityModifier(ent,K.modifier)
+  else ent.EntityMods[K.modifier]=nil end
+ end
+end
+function K.giveHealth(st,q)
+ local full=setting('health',100)
+ -- A host adjustment changes the scale at the next takeover. While the
+ -- host chooses invulnerability retain the old fraction unchanged.
+ st.account,st.full=q,full
+ st.health=not q.full and full or q.full==full and q.health or full*(q.health/q.full)
+end
+function K.savedLife(ent,q)
+ local d=ent.EntityMods and ent.EntityMods.MMDHLLife
+ if not istable(d) or d.version~=2 or type(d.asset)~='string' or q.asset~='' and d.asset~=q.asset then return end
+ return d
+end
+-- A switched-off Life layer has no live actor to receive a death or revival.
+-- Replace only that actor's saved choice and keep the stable preferences.
+function K.offLife(ent,q,rest)
+ local life=mmdhl.life
+ if not life or life.Person and life.Person(ent) or K.account(ent)~=q then return end
+ local d=K.savedLife(ent,q) or {}
+ local save={version=2,asset=q.asset~='' and q.asset or d.asset,rest=rest}
+ for _,key in ipairs({'seed','headHits','headRng'}) do
+  local v=d[key]
+  if type(v)=='number' and v>=0 and v<=2147483646 then save[key]=math.floor(v) end
+ end
+ for _,key in ipairs({'voice','temper'}) do
+  local v=d[key]
+  if type(v)=='string' and #v<=32 then save[key]=v end
+ end
+ if rest=='dead' then
+  for _,key in ipairs({'processed','harm','ache','sore','felt','wound','woundFor','tired','vigour','air'}) do
+   local v=d[key]
+   if type(v)=='number' and v>=0 and v<=1e8 then save[key]=v end
+  end
+ end
+ if life.rest and life.rest.Store then life.rest.Store(ent,save)
+ else ent.EntityMods=ent.EntityMods or {} ent.EntityMods.MMDHLLife=save end
+end
 function M.Wake(ent,ply)
  if not (M.active and not existing[ent] and M.Carrier(ent)) or not M.WakeNow() then return false end
  local life=mmdhl.life
@@ -1832,7 +1894,17 @@ function M.Wake(ent,ply)
  if p and p.kind=='ragdoll' and not p.driven and life.rest and life.rest.ResolveDamage
     and life.rest.ResolveDamage(p,CurTime()) and (p.m.plan or p.m.passive or p.m.state=='dead') then return false end
  if ent.MMDHLStandsIn or p and (p.kind~='ragdoll' or p.m.manualSleep or p.m.manualPassive or p.m.terminal or p.m.faint) then return false end
- if actors[ent] then return true end
+ local held=actors[ent]
+ if held then return not (held.dead or held.lifeRest=='kill') end
+ local q=K.account(ent,true)
+ local saved=not p and K.savedLife(ent,q)
+ if p and p.m.state=='awake' and p.rest~='lifeless' and q.health==0 then return false end
+ local revive=saved and (saved.terminal or saved.rest=='dead' or saved.rest=='lifeless') or q.health==0
+ if revive and not p then
+  -- Only the authorized Active-only Bring to life action can supersede
+  -- a dormant terminal choice. A normal Stand request cannot do this.
+  if not IsValid(ply) or M.ControllerOption(ent,ply)~='wake' or not M.MenuAllowed(ent,ply,'mmdhl_life') then return false end
+ end
  local st,why=take(ent,'dummy')
  if not st then
   if IsValid(ply) then ply:ChatPrint('[Model Hotloader] '..tostring(why)) end
@@ -1841,7 +1913,11 @@ function M.Wake(ent,ply)
  -- (Whatever killed her is over.)
  ent.MMDHLKilled=nil
  shape(st,ent)
- st.health=setting('health',100) st.full=st.health
+ if revive or p and (p.rest=='lifeless' or p.m.state=='dead' or p.m.plan) then
+  q.health,q.full=nil,nil
+  if not p then K.offLife(ent,q,'awake') end
+ end
+ K.giveHealth(st,q)
  -- One that lies on the ground gets up by the get-up motion at once; one that stands or hangs (posed, held up,
  -- dropped) is the balance's.
  local hips=st.bodies[0]:GetPos()
@@ -3473,7 +3549,7 @@ function M.DamageSource(ent,dmg)
  if not h and actors[ent] then h=actors[ent].offered end
  if h and h.at==CurTime() then
   if h.npc==ent then return h.confirmed and h.part or false,false end
-  if h.ent==ent and not h.candidate then return h.confirmed and h.part or false,h.npc~=nil end
+  if h.ent==ent and not h.candidate then return h.confirmed and h.part or false,h.npc~=nil,h.actor and h.actor.kind=='dummy' end
  end
 end
 function K.acceptBody(target,st,dmg)
@@ -3504,8 +3580,13 @@ function K.acceptBody(target,st,dmg)
   if st.full>0 then
    st.health=math.max(0,st.health-amount)
    if kind=='shot' and setting('headshots',1)~=0 and h.part==3 then st.health=0 end
+   if st.account then st.account.health,st.account.full=st.health,st.full end
    health=M.EngineHealth(st.health,st.full,setting('knockdown',35)/100)
-   if st.health==0 then st.dead=true st.lifeRest=nil A.Tell(st,'death',1) end
+   if st.health==0 then
+    st.dead=true st.lifeRest=nil
+    if st.account then K.offLife(target,st.account,'dead') end
+    A.Tell(st,'death',1)
+   end
   end
   if st.id and not st.lifeRest then react(st,kind,pos,dmg:GetDamageForce(),amount,dmg:GetAttacker(),health,shaped,dmg:GetDamageType(),ammoOf(dmg),dmg)
   elseif health<=0 then mark(target,nil) forget(st)
@@ -3909,6 +3990,30 @@ local function cleanCopy(ent,data)
  F.CopyOwn(ent,data,{st or false,c and c.hitFace or false,c and c.eyeControl or false})
 end
 M.CopiedAs,M.CleanCopy=copiedAs,cleanCopy
+function M.CopyHealth(ent,data)
+ local q=K.account(ent)
+ if not (q and q.full) and not (data.EntityMods and data.EntityMods[K.modifier]) then return end
+ local mods={}
+ for k,v in pairs(data.EntityMods or {}) do if k~=K.modifier then mods[k]=v end end
+ if q and q.full then
+  mods[K.modifier]={version=1,asset=q.asset,model=q.model,health=q.health,full=q.full}
+ end
+ data.EntityMods=mods
+end
+function K.restoreHealth(_,ent,data)
+ if not IsValid(ent) or not M.Carrier(ent) or ent.MMDHLStandsIn or ent.MMDHLCorpse
+    or ent:GetNW2Int('MMDHLFormerGeneration',0)>0 or not istable(data) or data.version~=1 then return end
+ local health,full=data.health,data.full
+ if not (type(full)=='number' and full>0 and full<=1000 and type(health)=='number' and health>=0 and health<=full) then return end
+ local q=K.account(ent,true)
+ if data.asset~=q.asset or data.model~=q.model then return end
+ q.health,q.full=health,full
+ local st=actors[ent]
+ if st and st.kind=='dummy' and not st.dead and st.lifeRest~='kill' then
+  if health==0 then M.HoldLife(ent,'kill') else K.giveHealth(st,q) end
+ end
+end
+if duplicator and duplicator.RegisterEntityModifier then duplicator.RegisterEntityModifier(K.modifier,K.restoreHealth) end
 -- Put in once (a reloaded file finds them in place); each call goes on to what this file has now. After the Model
 -- Hotloader's own (persistence.lua), so a copy has its state first.
 if istable(duplicator) and not M.duplicatorHooked then
@@ -3921,12 +4026,20 @@ if istable(duplicator) and not M.duplicatorHooked then
  duplicator.CopyEntTable=function(ent,...)
   local data=copy(ent,...)
   if M.CleanCopy and istable(data) and IsValid(ent) and (M.active or mmdhl.life and mmdhl.life.active) then M.CleanCopy(ent,data) end
+  if M.CopyHealth and istable(data) and IsValid(ent) then M.CopyHealth(ent,data) end
   return data
  end
 end
 
 -- The switch ------------------------------------------------------------------------------------------------------
 local HOOKS={
+ {'MMDHLLifeOwns',function(ent,owned)
+  local st=owned and actors[ent]
+  if not st or st.kind~='dummy' or st.dead or st.lifeRest=='kill' then return end
+  local life=mmdhl.life
+  local p=life and life.Person and life.Person(ent)
+  if p and p.m and p.m.terminal then M.HoldLife(ent,'kill') end
+ end},
  {'Tick',tick},{'EntityTakeDamage',takeDamage},{'PostEntityTakeDamage',tookDamage},{'OnNPCKilled',killed},
  {'EntityEmitSound',M.HiddenStep},{'EntityRemoved',removed},{'ShouldCollide',B.ShouldCollide},{'EntityFireBullets',fired},
  {'PhysgunPickup',physgun},{'OnPhysgunPickup',stockPickup},{'PhysgunDrop',stockDrop},{'OnPhysgunReload',reload},{'StartCommand',command},{'GravGunPunt',punt},

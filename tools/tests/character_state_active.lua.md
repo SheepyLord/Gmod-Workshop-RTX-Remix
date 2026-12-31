@@ -1,5 +1,10 @@
 # Active carrier scenes
 
+Controller health scenes cover Put down and Stand, a new host maximum,
+invulnerability, binding changes and validated save data. A separate case
+checks failed, denied and successful Active-only revival, then an ordinary
+fatal hit while held with Life disabled.
+
 An independent carrier held at the chest receives each rest choice followed by
 Put down. The fixture checks the physics body and controller registry after release.
 The same action must preserve a freeze. An assisted turn from rest must not issue

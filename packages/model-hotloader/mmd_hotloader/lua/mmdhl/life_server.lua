@@ -184,6 +184,16 @@ local function store(p)
  if npc and npc~=p.ent then R.Store(npc,data) end
 end
 Life.Store=store
+-- A late save modifier or a Life switch can arrive after the physical
+-- controller. A terminal mind and a live balancing agent cannot coexist.
+function R.EndController(p)
+ if p.kind~='ragdoll' or p.m.state~='dead' then return end
+ local a=mmdhl.active
+ local st=a and a.Driven and a.Driven()[p.ent]
+ if st and st.kind=='dummy' and not st.dead and st.lifeRest~='kill' and a.HoldLife then
+  a.HoldLife(p.ent,'kill')
+ end
+end
 if duplicator then
  duplicator.RegisterEntityModifier(Life.MODIFIER,function(_,ent,data)
   if not IsValid(ent) or not istable(data) then return end
@@ -204,6 +214,7 @@ if duplicator then
    Life.Dress(p)
    if p.kind=='ragdoll' then Life.SetRest(p,p.want.rest or p.rest,true) end
    R.Restore(p,CurTime()) p.want.saved=nil
+   R.EndController(p)
    Life.water.Rebind(p,CurTime(),true)
    p.selection=nil p.nextAt,p.nextStep=0,0 R.Publish(p)
   end
@@ -400,20 +411,19 @@ local function settle(ent,who)
   else
    p=put(newPerson(ent,who),ent,who)
    if who.kind=='ragdoll' then
-    -- The beam can keep a spent controller attached after a fatal hit.
-    -- A fresh controller can still revive an independent body.
+    -- A beam can retain a spent controller. A deliberate Active-only
+    -- revival has already replaced the saved state before registration.
     local saved=p.want.saved
-    local ended=false
-    if saved and saved.asset==p.asset and p.want.rest=='dead' then
-     local active=who.driven and mmdhl.active
-     local actor=active and active.Driven and active.Driven()[ent]
-     ended=saved.terminal==true or actor and actor.kind=='dummy' and actor.dead
-    end
+    local active=who.driven and mmdhl.active
+    local actor=active and active.Driven and active.Driven()[ent]
+    local ended=actor and actor.kind=='dummy' and actor.dead or
+     saved and saved.asset==p.asset and p.want.rest=='dead'
     local rest=ended and 'dead' or who.driven and 'awake' or p.want.rest or ({[0]='awake','asleep','lifeless'})[number('ragdoll_state')]
     Life.SetRest(p,rest or 'lifeless',true)
    end
    if who.kind=='ragdoll' or who.kind=='npc' or who.kind=='body' then
     R.Restore(p,now) p.want.saved=nil
+    R.EndController(p)
     Life.water.Rebind(p,now)
     if who.kind=='body' and IsValid(who.of) then away[who.of]=p end
    end
@@ -515,6 +525,8 @@ function Life.SetRest(p,rest,quiet)
   p.nextStep=0
   K.Revive(p.m,now,.6)
   if rest=='awake' and not quiet then
+   local active=mmdhl.active
+   if not p.driven and active and active.ResetHealth then active.ResetHealth(p.ent) end
    -- A revive can follow an impact before the last packed state reached the client.
    K.Do(p.m,now,{tag='resume'})
    -- Let the restored state reach the client before playing its first breath.
@@ -2595,9 +2607,12 @@ local function hurt(ent,dmg,took)
   return
  end
  local active=mmdhl.active
- local mapped,forwarded
- if active and active.DamageSource then mapped,forwarded=active.DamageSource(ent,dmg) end
+ local mapped,forwarded,activeHit
+ if active and active.DamageSource then mapped,forwarded,activeHit=active.DamageSource(ent,dmg) end
  if forwarded or ent:IsRagdoll() and (p.kind=='body' or ent.MMDHLStandsIn) then return end
+ -- The first physical hit may arrive before the character registry has
+ -- caught up. The controller owns that injury even across Lua wrappers.
+ local driven=p.driven or activeHit or p.kind=='ragdoll' and ent:GetNW2Bool('MMDHLActiveDriven',false)
  local by=dmg:GetAttacker()
  if IsValid(by) and by:IsPlayer() and ent.CPPICanDamage and ent:CPPICanDamage(by)==false then return end
  local now=CurTime()
@@ -2635,14 +2650,14 @@ local function hurt(ent,dmg,took)
   h.heads=h.heads or {}
   h.heads[#h.heads+1]=amount
  end
- if ent==p.ent and p.kind=='ragdoll' and not p.driven and not p.still and kind~='fall' and kind~='crush' then
+ if ent==p.ent and p.kind=='ragdoll' and not driven and not p.still and kind~='fall' and kind~='crush' then
   local weight=aimed and part=='head' and 3 or aimed and part and part:find('^[al][re][mg]') and .5 or 1
   h.harm=(h.harm or 0)+amount*weight
   if kind=='shot' and part=='head' and amount>=5 then h.critical=true end
  end
  -- Only an independent hit on this body counts. An NPC's lethal hit can be reported
  -- after its rig has changed into a corpse. Its fall is not another player action.
- if ent==p.ent and (p.kind=='ragdoll' or p.kind=='corpse') and not p.driven and
+ if ent==p.ent and (p.kind=='ragdoll' or p.kind=='corpse') and not driven and
     not p.still and not p.m.passive and p.m.state~='dead' and kind~='fall' and kind~='crush' and
     number('passive_after')>0 then
   h.processed=(h.processed or 0)+min(amount,max(.1,number('passive_cap')))

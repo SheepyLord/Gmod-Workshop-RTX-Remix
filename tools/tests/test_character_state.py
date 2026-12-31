@@ -86,6 +86,19 @@ class CharacterStateTests(unittest.TestCase):
     def test_accepted_selection_outlives_older_visual_events(self):
         self.play('late_state')
 
+    def test_put_down_preserves_health_and_current_host_scale(self):
+        self.play('controller_health', 'active')
+
+    def test_active_health_copies_are_bound_and_independent(self):
+        self.play('controller_copy', 'active')
+
+    def test_active_only_revival_and_held_death(self):
+        self.play('controller_dormant', 'active')
+
+    def test_one_owner_for_controller_damage_death_and_restoration(self):
+        self.play('controller_owner')
+        self.play('controller_terminal')
+
     def test_held_terminal_body_survives_layer_and_class_switches(self):
         self.play('held_terminal_return')
 

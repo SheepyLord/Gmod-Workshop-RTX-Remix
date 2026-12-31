@@ -1,5 +1,17 @@
 # sv_active.lua
 
+Independent ragdolls retain their remaining controller health through Put
+down and Stand. On the next takeover the current host maximum scales that
+fraction. A zero maximum suspends controller mortality without spending or
+refilling the previous reserve. The server stores no active agent in a copy.
+The `MMDHLActiveHealth` entity modifier carries validated numeric health and
+asset identity. A restored copy gets its own binding and health record.
+
+With Life or its ragdoll category disabled, a fatal injury records ordinary
+death. Only a successful authorized Bring to life may replace a saved
+terminal choice. An old controller still held by the beam cannot do so.
+See [ADR 0767](../../../../../docs/decisions/0767-controller-health-between-activations.md).
+
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller
 registered when the gun had retained a terminal body.

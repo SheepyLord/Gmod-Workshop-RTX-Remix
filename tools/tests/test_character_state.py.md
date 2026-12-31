@@ -1,5 +1,10 @@
 # Character state checks
 
+The controller health cases compare current and copied bodies across
+controller release, host setting changes, explicit revival, disabled
+Life and a retained beam. The tests check health and both Life damage
+counters separately.
+
 The damage test supplies a distinct wrapper for each of the three game callbacks.
 Only a matching, accepted offer can cause a head response.
 

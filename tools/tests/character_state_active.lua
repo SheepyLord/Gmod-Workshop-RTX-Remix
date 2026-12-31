@@ -174,6 +174,137 @@ function scenarios.still_turn()
  check(lands==0,'a stationary recovery is not an impact')
 end
 
+local function healthFixture()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1) w.ground=0
+ local A,ply=w.M,w.player()
+ local function fresh(serial)
+  local e=w.ragdoll({pos=Vector(160*serial,0,0)})
+  e:SetNW2Int('MMDHLGeneration',serial)
+  e:SetNW2String('MMDHLAsset','test-asset')
+  return e
+ end
+ local function stand(e,expected)
+  check(A.Wake(e,ply),'stand')
+  local st=A.Driven()[e]
+  near(st.health,expected,1e-6,'remembered controller health')
+  return st
+ end
+ local function released(e)
+  for i=1,360 do w.advance(1/66) w.tick() if not A.Has(e) then break end end
+  check(not A.Has(e) and not w.errors,w.errors or 'release')
+ end
+ local function down(e)
+  check(A.Rest(e),'put down') released(e)
+ end
+ return w,A,ply,fresh,stand,down,released
+end
+
+function scenarios.controller_health()
+ local w,A,ply,fresh,stand,down=healthFixture()
+ local e=fresh(5)
+ local initial=stand(e,100)
+ local d=w.damage(38)
+ e:TakeDamageInfo(d)
+ w.hooks.PostEntityTakeDamage['MMDHL.Active'](e,d,true)
+ check(initial.health==62,'duplicate report')
+ down(e)
+ local again=stand(e,62)
+ check(initial~=again and again.full==100,'a new controller, the same character')
+ down(e)
+ w.set('mmdhl_active_ragdoll_health',0)
+ local free=stand(e,0)
+ e:TakeDamageInfo(w.damage(150))
+ check(not free.dead and free.full==0,'zero still disables mortality')
+ down(e)
+ w.set('mmdhl_active_ragdoll_health',200)
+ check(stand(e,124).full==200,'scale the fraction to the new maximum')
+ e:TakeDamageInfo(w.damage(12))
+ down(e) stand(e,112) down(e)
+ e:SetNW2Int('MMDHLGeneration',6)
+ stand(e,200)
+ e:TakeDamageInfo(w.damage(30)) down(e)
+ e:SetNW2String('MMDHLAsset','different')
+ stand(e,200) down(e)
+ local other=fresh(6) other.index=e.index
+ stand(other,200)
+end
+
+function scenarios.controller_copy()
+ local w,A,ply,fresh,stand,down=healthFixture()
+ local e,twin=fresh(1),fresh(2)
+ stand(e,100)
+ e:TakeDamageInfo(w.damage(38))
+ local first=duplicator.CopyEntTable(e).EntityMods
+ check(first.MMDHLNative and first.MMDHLActiveHealth.health==62,'copy live health and preserve appearance')
+ e:TakeDamageInfo(w.damage(7))
+ check(first.MMDHLActiveHealth.health==62,'copy has no shared controller reference')
+ down(e)
+ local second=duplicator.CopyEntTable(e).EntityMods.MMDHLActiveHealth
+ check(second.health==55 and not second.generation,'loose copy carries no binding')
+ A.server.restoreHealth(ply,twin,first.MMDHLActiveHealth)
+ stand(twin,62) down(twin)
+ stand(e,55) down(e)
+ for _,bad in ipairs({0/0,math.huge,-1,101}) do
+  local record=table.Copy(second) record.health=bad
+  A.server.restoreHealth(ply,twin,record)
+ end
+ local stale=table.Copy(second) stale.asset='different'
+ A.server.restoreHealth(ply,twin,stale)
+ local current=stand(twin,62)
+ A.server.restoreHealth(ply,twin,second)
+ check(current.health==55,'late modifier replaces the provisional value')
+ down(twin)
+ A.ResetHealth(twin)
+ check(not duplicator.CopyEntTable(twin).EntityMods.MMDHLActiveHealth,'fresh revival has no prior injury')
+ stand(twin,100)
+end
+
+function scenarios.controller_dormant()
+ local w,A,ply,fresh,stand,down,released=healthFixture()
+ local e=fresh(1)
+ local function dormant()
+  mmdhl.life={active=false,Serves=function() return false end,Person=function() end,Happen=function() return false end}
+ end
+ dormant()
+ e.EntityMods={other={keep=1},MMDHLLife={version=2,rest='lifeless',seed=582,asset='test-asset',temper='shy',voice='one'}}
+ stand(e,100)
+ check(e.EntityMods.MMDHLLife.rest=='awake','initial activation of a lifeless body')
+ e:TakeDamageInfo(w.damage(38)) down(e) stand(e,62) down(e)
+ local saved=e.EntityMods.MMDHLLife
+ saved.rest,saved.terminal,saved.harm='dead',true,25
+ check(not A.Wake(e,NULL),'no external revival of a saved terminal body')
+ e.CPPICanTool=function(_,who,property) return property~='mmdhl_life' end
+ check(not A.Wake(e,ply) and saved.terminal,'respect protection on both controls')
+ e.CPPICanTool=nil
+ w.set('mmdhl_active_ragdoll_max',1)
+ local busy=fresh(2) stand(busy,100)
+ check(not A.Wake(e,ply) and saved.terminal and e.EntityMods.MMDHLLife==saved,'no revival on failed admission')
+ down(busy)
+ local live=stand(e,100)
+ saved=e.EntityMods.MMDHLLife
+ check(saved.rest=='awake' and not saved.terminal and not saved.harm and saved.seed==582 and saved.voice=='one'
+  and saved.temper=='shy' and e.EntityMods.other.keep==1,'authorized revival retains preferences only')
+ mmdhl.life={Person=function() return {ent=e,kind='ragdoll',m={terminal=true,state='dead'}} end}
+ hook.Run('MMDHLLifeOwns',e,true)
+ check(not live.id and not A.Has(e),'an incompatible terminal claim stops balancing')
+ dormant()
+ local held=stand(e,100)
+ local gun=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+ gun.trace={Entity=e,PhysicsBone=2,HitPos=e.bodies[2]:GetPos()}
+ w.hooks.PhysgunPickup['MMDHL.Active'](gun,e)
+ check(held.drag,'a held body')
+ e:TakeDamageInfo(w.damage(150))
+ saved=e.EntityMods.MMDHLLife
+ check(held.dead and held.health==0 and saved.rest=='dead' and not saved.terminal,'natural death while Life is off')
+ check(not A.Wake(e,ply) and held.dead and held.health==0,'the spent beam owner cannot stand')
+ gun.keys[IN_ATTACK]=nil
+ released(e)
+ check(e.EntityMods.MMDHLLife.rest=='dead','physical release cannot revive the actor')
+ stand(e,100)
+ check(e.EntityMods.MMDHLLife.rest=='awake','a later authorized revival can start a fresh life')
+end
+
 function scenarios.takeover_gate()
  local w=game('server',true,{drive=true})
  w.set('mmdhl_active_ragdoll',1)

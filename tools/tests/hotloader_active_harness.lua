@@ -1301,9 +1301,12 @@ function scenarios.switch()
  w=game('server',true)
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==true and w.required==1 and w.called('Open')==1 and w.globals.MMDHLActiveStatus=='on','on')
- check(w.hookCount('MMDHL.Active')==21,'21 hooks, got '..w.hookCount('MMDHL.Active'))
- for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','MMDHLActorCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
-  'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown','EntityFireBullets'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
+ local expected={'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated',
+  'MMDHLActorCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
+  'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown',
+  'EntityFireBullets','EntityEmitSound','MMDHLDrown','MMDHLLifeOwns'}
+ check(w.hookCount('MMDHL.Active')==#expected,#expected..' hooks, got '..w.hookCount('MMDHL.Active'))
+ for _,event in ipairs(expected) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.Active']==nil,'no frame hook')
  check(w.sents.mmdhl_active_part and w.registered==1,'the shapes\' class')
  check(w.net[1][1]=='mmdhl_active' and w.net[1][2]==true,'the clients are told')

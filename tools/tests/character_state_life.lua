@@ -384,6 +384,60 @@ function S.late_state()
  check(r.state=='asleep' and not r.ahead,'sleep remains until the accepted choice changes')
 end
 
+function S.controller_owner()
+ waterWorld()
+ local life,host,e,p,request=stateActors()
+ local actor={ent=e,phase='react',id=11,kind='dummy'}
+ local resets,holds=0,0
+ mmdhl.active={Driven=function() return {[e]=actor} end,Has=function() return true end,
+  HoldLife=function(_,kind) actor.lifeRest=kind holds=holds+1 return true end,
+  ResetHealth=function(target) check(target==e) resets=resets+1 end,
+  DamageSource=function() return false,false,true end}
+ RunConsoleCommand('mmdhl_life_passive_after','15')
+ local d=damage(38,DMG_BULLET,host,{pos=Vector(0,0,45)})
+ hook.Run('EntityTakeDamage',e,d) hook.Run('PostEntityTakeDamage',e,d,true)
+ e:SetNW2Bool('MMDHLActiveDriven',true) changes(e,{driven=true}) settle()
+ check(not p.m.harm and not p.processed,'the controller already charged the first hit')
+ for _,switch in ipairs({'mmdhl_life','mmdhl_life_ragdolls'}) do
+  RunConsoleCommand(switch,'0') pass(.2)
+  actor.dead,actor.phase,actor.held=true,'limp',true
+  check(not life.Happen(e,'death',1),'the disabled layer remains silent')
+  RunConsoleCommand(switch,'1') pass(.2)
+  p=life.cast[e]
+  check(life.Stage(e)==4 and p.rest=='dead' and not p.m.terminal and holds==0,'a spent controller overrides stale awake data')
+  e:SetNW2Bool('MMDHLActiveDriven',false) changes(e,{driven=false}) pass(.2)
+  check(life.Stage(e)==4 and e.EntityMods.MMDHLLife.rest=='dead','ordinary release preserves the natural death')
+  actor.dead,actor.phase,actor.held=nil,'react',nil
+  local old=resets
+  check(request('awake') and resets==old+1,'explicit revival resets Active health')
+  check(request('sleep') and request('wake') and resets==old+1,'an ordinary Wake cannot reset health')
+  e:SetNW2Bool('MMDHLActiveDriven',true) changes(e,{driven=true}) pass(.2)
+ end
+end
+
+function S.controller_terminal()
+ waterWorld()
+ local life,host,e,p,request=stateActors()
+ check(request('kill'))
+ local snapshot=life.rest.Snapshot(p,CurTime())
+ RunConsoleCommand('mmdhl_life','0') pass(.2)
+ local actor={ent=e,phase='react',id=11,kind='dummy',host=true}
+ local holds=0
+ mmdhl.active={Driven=function() return {[actor.ent]=actor} end,Has=function() return true end,
+  HoldLife=function(_,kind) actor.lifeRest=kind holds=holds+1 return true end}
+ e:SetNW2Bool('MMDHLActiveDriven',true) changes(e,{driven=true})
+ RunConsoleCommand('mmdhl_life','1') pass(.2)
+ check(life.Selection(e).terminal and actor.lifeRest=='kill' and holds==1,'restored terminal stops a conflicting controller')
+ local copy=ragdoll({rig=rig})
+ actor.ent,actor.lifeRest=copy,nil
+ comes(copy,'ragdoll') pass(.2)
+ copy:SetNW2Bool('MMDHLActiveDriven',true) changes(copy,{driven=true})
+ duplicator.f(host,copy,snapshot) pass(.2)
+ check(life.Stage(copy)==4 and actor.lifeRest=='kill' and holds==2,'late terminal modifier stops a provisional controller')
+ duplicator.f(host,copy,snapshot) pass(.2)
+ check(holds==2,'a retained grip has already yielded')
+end
+
 function S.held_terminal_return()
  waterWorld()
  local life,_,ent,p,request=stateActors()

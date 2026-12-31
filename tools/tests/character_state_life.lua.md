@@ -1,5 +1,10 @@
 # Life state scenes
 
+The controller cases switch Life and the ragdoll class independently.
+They exercise the first hit before registration, a death while the layer
+is unavailable, an ordinary Wake, full revival, and a late terminal save
+that arrives after a new controller starts.
+
 One case gives the group, offer and completion independent damage objects. It
 changes position, attacker, time and acceptance to test the association.
 

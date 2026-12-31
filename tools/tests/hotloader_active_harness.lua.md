@@ -1,5 +1,9 @@
 # hotloader_active_harness.lua
 
+The switch fixture checks every active hook by name, including the server's
+handoff of Life ownership, sound and water events. The active count must
+match the list. The inactive controller must release those hooks.
+
 The NPC and dummy damage fixtures separate the offer from the game’s final damage
 decision. They cover rejection with and without a post callback, a later genuine
 hit, and two reports of the same accepted hit.

@@ -1671,7 +1671,26 @@ local function bearing(now)
   local loose=(p.driven or p.kind=='body') and active and active.LooseLife and active.LooseLife(ent)
   if not loose and (p.driven or p.kind~='ragdoll' and p.kind~='corpse') then p.leans=nil
   elseif p.leans and p.leans>now then Life.Burden(ent)
-  elseif now>=(p.loadAt or 0) then p.leans=nil p.loadAt=now+1.1+.05*(p.m.seed%9) local root=p.m.state=='dead' and rootOf(p) if root and root:IsAsleep() then p.loadAt=now+5 end local load=Life.burdens[ent] if (p.nearest or 1e9)<Life.LAID and not (load and load.by~=nil) then Life.Burden(ent) end end
+  elseif now>=(p.loadAt or 0) then
+   p.leans=nil p.loadAt=now+1.1+.05*(p.m.seed%9)
+   local load=Life.burdens[ent]
+   if not (load and load.by) then
+    local near=(p.nearest or 1e9)<Life.LAID
+    -- Passive bodies skip gather, so their last viewer may be absent or
+    -- stale. Only an awake physical carrier needs a new proximity check.
+    if p.m.state=='dead' or p.m.passive and not p.m.plan then
+     local root=rootOf(p)
+     if root and not root:IsAsleep() then
+      local eye,distance2=watcher(p,root:GetPos())
+      near=eye and distance2<Life.LAID^2
+     else
+      near=false
+      if p.m.state=='dead' then p.loadAt=now+5 end
+     end
+    end
+    if near then Life.Burden(ent) end
+   end
+  end
  end
 end
 local function turn()

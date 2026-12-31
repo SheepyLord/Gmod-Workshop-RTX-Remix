@@ -166,6 +166,9 @@ All take an entity, answer `false` for one the layer does not have, and may be c
 An awake, free ragdoll can adjust a free arm during a brief series of attempts. Joint targets
 start at the measured pose and diminish under sustained load. A standing player keeps their own movement
 and view. A new person taking over the same pressure does not repeatedly empty the lungs.
+A passive character can feel a softly placed load before ever looking at a player.
+The existing slow check uses current viewer distance when the physical body is awake.
+Sleeping, unloaded passive bodies skip the proximity query and friction snapshots.
 A retained NPC carrier takes part in the same contact sampling even with active control off.
 It checks for a quiet new obstruction before a faint can end, including away from observers.
 [Physical support](life_pairs.lua.md) uses a single hand for one partner at a time. The active controller

@@ -173,6 +173,9 @@ including on scenery-only bodies. `Life.Water` starts a plain ragdoll's strokes 
 `MMDHL.LifeSwim` while eligible. A grip, heavy load or exhausted reserve stops them.
 The driven controller draws on the same reserve and only one path may push at a time.
 The server checks the airway and current support before accepting Use on the chest.
+A Life toggle reconciles the live swim reserve before storing the returning actor.
+An explicit duplicator restore uses the saved reserve and replaces provisional work.
+Carrier or generation changes release the old head and both local attachment offsets.
 
 `Life.Crash(at, mass, fast, thing, wet)`: something heavy comes down beside somebody, into the water (the game's `OnEntityWaterLevelChanged`) or on the floor
 (the sound of a hard blow). By its momentum; one look at those near for each; the nearest four start, each with a pause of some seconds. The strength of

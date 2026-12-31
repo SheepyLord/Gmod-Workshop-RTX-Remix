@@ -848,6 +848,47 @@ function S.water()
  end
  for _=1,3 do hook.Run('KeyPress',ply,IN_USE) pass(.4) end pass(1.2) check(told(Life,function(e) return e.ev=='spit' end),'she coughs up water') check(told(Life,function(e) return e.v=='cough' end),'and one hears it') pass(9) check(p.m.state=='awake' and p.m.vigour<.6,'and comes to: '..p.m.state)
  goes(d) convars.mmdhl_life_drown:SetString('0') WATER=90 local e=ragdoll({rig=rig}) comes(e,'ragdoll') pass(60) check(Life.cast[e].m.state=='awake','switched off nobody drowns: '..Life.cast[e].m.state) goes(e) WATER=nil
+ -- The old serialized amount must not overwrite later live work. Keep
+ -- both control paths on the same record even before the next stroke.
+ util.TraceLine=trace convars.mmdhl_life_drown:SetString('1')
+ local actor=ragdoll({rig=rig,pos=Vector(0,0,200)})
+ for i=0,17 do
+  local pos=actor.pos+Vector(0,0,HEIGHT[i+1])
+  actor.bodies[i].GetPos=function() return pos end
+ end
+ local function driver(id)
+  return {ent=actor,phase='react',id=id,kind='dummy',host=true,swim={to=Vector(1,0,0),lift=1,right=1}}
+ end
+ local st=driver(11)
+ mmdhl.active={Driven=function() return {[actor]=st} end,Has=function() return true end}
+ actor:SetNW2Bool('MMDHLActiveDriven',true)
+ comes(actor,'ragdoll',{driven=true}) WATER=258
+ local function swim(seconds)
+  for _=1,seconds*10 do pass(.1) Life.water.Controller(st,CurTime(),true) end
+ end
+ swim(8)
+ local q=st.swimReserve
+ RunConsoleCommand('mmdhl_life','0')
+ local saved=actor.EntityMods.MMDHLLife
+ swim(30)
+ local paid=q.reserve
+ check(paid<saved.water.reserve-.4,'active control must pay without Life')
+ RunConsoleCommand('mmdhl_life','1')
+ check(Life.cast[actor].m.swim==q and st.swimMind.swim==q and actor.EntityMods.MMDHLLife.water.reserve==paid,
+  'live work was lost on re-registration')
+ swim(1)
+ check(q.reserve<paid and st.swimReserve==q,'returning swimmer used an old snapshot')
+ RunConsoleCommand('mmdhl_life_ragdolls','0')
+ swim(3) RunConsoleCommand('mmdhl_life_ragdolls','1')
+ check(st.swimReserve==q and Life.cast[actor].m.swim==q,'group toggle refilled reserve')
+ local clone=ragdoll({rig=rig})
+ comes(clone,'ragdoll') duplicator.f(ply,clone,saved)
+ check(Life.cast[clone].m.swim~=q and Life.cast[clone].m.swim.reserve==saved.water.reserve,'copy lost its own scalar reserve')
+ goes(clone)
+ q.reserve=0 q.empty=true
+ st=driver(12) changes(actor,{asset=OTHER,generation=2})
+ check(Life.water.Controller(st,CurTime(),true)>0 and st.swimReserve~=q,'new asset took the exhausted record')
+ goes(actor) WATER=nil mmdhl.active=nil
 end
 -- A ragdoll of the library: what kills her and what does not, who treads on her, and back to life.
 function S.killed()

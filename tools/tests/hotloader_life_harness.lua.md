@@ -33,7 +33,7 @@ luajit tools\tests\hotloader_life_harness.lua <scenario> <lua\mmdhl folder> [hot
 | `killed` | a ragdoll of the library: what kills her and what does not, reactions on and off, copies and saves, back to life; whose foot treads on a corpse |
 | `drown` | twenty-one times under water: held under for good, out in time, unconscious and brought back, pressed on the chest, carried about, unconscious from the start; what goes over the wire |
 | `shore` | how she gets her face out: up within three seconds whatever she weighs in the water, tired in deep water, never where she could kneel; swimming, crawling, landed |
-| `water` | the mouth counts, not the eyes; who is told how it goes; the hint, the use key, the switch |
+| `water` | the mouth counts, not the eyes; who is told how it goes; the hint, the use key, toggling Life in mid-swim, copies and a new actor on the same entity |
 | `faint` | Replays 60 temporary faints twice and steps 80 complete lives. Checks awareness, motion and timing during release, ten pulse sequences, wake-up, interruption, submersion, quick endings, the zero setting and eventual quiet. |
 | `stages` | the four stages by the clock with the settings as they are made: how long somebody is down and then without a will, what she does and says meanwhile and what not, how long nothing happens |
 | `strikes` | on the server: the stages others are told of, a hit on somebody down takes its share and a second deadly one ends it, face, limb and air for a blow on stage 3 and 4, one breath for a volley after its last shot, the slider, a sleeper who is hit |

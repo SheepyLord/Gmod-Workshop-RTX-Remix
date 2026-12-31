@@ -298,6 +298,7 @@ local function disengage(st)
   if IsValid(st.ent) and mmdhl.life and mmdhl.life.Float then mmdhl.life.Float(st.ent,false) end
   D.End(st)
  end
+ if st.swim or st.wade then W.EndWork(st,CurTime()) end
  st.swim,st.wade=nil,nil
  st.externalPin=nil st.externalGrip=nil st.placedGrip=nil
  if st.id then if N then N.Free(st.id) end st.id=nil driven=math.max(driven-1,0) end
@@ -3809,7 +3810,8 @@ function M.HoldLife(ent,reason)
  st.lifeRest=reason
  if reason=='passive' then st.fainted,st.drowns,st.coughs=nil,nil,nil end
  st.quietAt,st.standNow,st.stirUntil,st.stir,st.looseHit=nil,nil,nil,nil,nil
- st.swim,st.swimming,st.goal,st.fights,st.braceUntil=nil,nil,nil,nil,nil
+ if st.swim or st.wade then W.EndWork(st,now) end
+ st.swim,st.wade,st.swimming,st.goal,st.fights,st.braceUntil=nil,nil,nil,nil,nil,nil
  st.look,st.faceHitAt,st.hitHeadPoint=nil,nil,nil
  A.Forget(st)
  R.Together(st)

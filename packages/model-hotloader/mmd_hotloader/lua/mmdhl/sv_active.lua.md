@@ -64,5 +64,7 @@ handoff in active_ways.lua. The clearance, speed and injury checks still apply.
 [Landing decisions](life_landing.lua.md) share the current character’s contact measurements. The damage hook identifies a matching Source verdict and preserves independent prop hits.
 
 The controller releases its per-part water settings around a mass handoff.
+Releasing a controller or imposing a manual rest ends any swim or wade demand
+at that simulation time. Time spent without the motor cannot count as strokes.
 An exhausted carrier remains down until the shared reserve permits movement.
 See [active_world.lua](active_world.lua.md) and [life_water.lua](life_water.lua.md).

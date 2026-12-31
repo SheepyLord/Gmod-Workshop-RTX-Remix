@@ -204,6 +204,7 @@ if duplicator then
    Life.Dress(p)
    if p.kind=='ragdoll' then Life.SetRest(p,p.want.rest or p.rest,true) end
    R.Restore(p,CurTime()) p.want.saved=nil
+   Life.water.Rebind(p,CurTime(),true)
    p.selection=nil p.nextAt,p.nextStep=0,0 R.Publish(p)
   end
  end)
@@ -232,6 +233,7 @@ local function undress(ent,p)
  -- A hidden actor can return on the very same entity. Invalidating just the
  -- networked fields would leave their cached values suppressing the next send.
  p.sentA,p.sentB,p.sentLook,p.sentAt,p.sentWho,p.boneOf,p.selection,p.sentAir=nil,nil,nil,nil,nil,nil,nil,nil
+ p.mouthOn,p.mouthAt,p.eyesOn,p.eyesAt,p.eyesTo=nil,nil,nil,nil,nil
  if Life.ForgetBurden then Life.ForgetBurden(ent) end
  if not IsValid(ent) then return end
  for _,name in ipairs({Life.A,Life.B,Life.LOOK,Life.WHO,Life.CHOICE,Life.AIR}) do if ent:GetNW2Int(name,0)~=0 then ent:SetNW2Int(name,0) end end
@@ -278,6 +280,7 @@ local function put(p,ent,who)
 end
 local function leave(ent,keep)
  local p=cast[ent] if not p then return end
+ if Life.switching and not keep then Life.water.Park(p,CurTime()) end
  cast[ent]=nil
  if p.heldBy or p.movedBy or p.b.gripped then endGrip(p) end
  if not keep then R.ClearContacts(p) end
@@ -370,7 +373,10 @@ local function settle(ent,who)
   return
  end
  local now=CurTime()
- if p and p.generation~=who.generation then R.ClearContacts(p) end
+ if p and p.generation~=who.generation then
+  R.ClearContacts(p)
+  p.mouthOn,p.mouthAt,p.eyesOn,p.eyesAt,p.eyesTo=nil,nil,nil,nil,nil
+ end
  if p and p.asset~=who.asset or p and who.kind=='player' and p.generation and p.generation~=who.generation then leave(ent) p=nil end
  if p and p.generation~=who.generation and (p.heldBy or p.movedBy or p.b.gripped) then endGrip(p) end
  if not p then
@@ -405,6 +411,7 @@ local function settle(ent,who)
    end
    if who.kind=='ragdoll' or who.kind=='npc' or who.kind=='body' then
     R.Restore(p,now) p.want.saved=nil
+    Life.water.Rebind(p,now)
     if who.kind=='body' and IsValid(who.of) then away[who.of]=p end
    end
    -- Store the resolved choice. A later default change must affect only future spawns, never this

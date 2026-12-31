@@ -27,8 +27,10 @@ function L.Speed(data)
  -- Some map contacts have a null entity and no support sample. A prop
  -- removed during this step may still supply its pre-impact velocities.
  local valid=IsValid(other)
- local world=valid and other:IsWorld() or not valid and (not other or other==NULL)
-    and not data.TheirOldVelocity and not data.TheirOldAngularVelocity
+ -- The engine world itself can fail IsValid.
+ local world=valid and other:IsWorld() or not valid and (
+    other and game.GetWorld and other==game.GetWorld() or
+    (not other or other==NULL) and not data.TheirOldVelocity and not data.TheirOldAngularVelocity)
  -- Older contact providers can omit the point. Preserve local feedback,
  -- but without a reliable orientation they cannot request damage.
  if pos==nil and good(data.OurOldVelocity) and world then
@@ -299,7 +301,9 @@ local function finish(f,hit,settling)
     'first',hit.first,'part',hit.index,'surface',hit.surface,'gain',hit.factor,'amount',actual,'before',health,'after',after,
     'contacts',hit.count,'origin',hit.origin,'tangent',hit.tangent,'requested',amount,'generation',hit.generation)
  end
- return actual>0
+ -- A snapshot still needs the original actor's head decision. A takeover
+ -- can only make that decision once its new carrier has been registered.
+ return actual>0,settling and actual>0 and hit.index==3 and actual or nil
 end
 
 -- Close only an already accepted loose-body landing at an ownership or

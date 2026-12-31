@@ -589,6 +589,9 @@ function S.impact_retired_support()
  check(near(L.Speed(row),190),'partial closing motion survives removal')
  row.HitEntity=game.GetWorld()
  check(near(L.Speed(row),680),'an explicit world surface still has zero velocity')
+ row.HitEntity.valid=false
+ row.TheirOldVelocity=nil
+ check(near(L.Speed(row),680),'the engine world need not pass IsValid')
  row.HitEntity,row.TheirOldVelocity=NULL,nil
  check(near(L.Speed(row),680),'legacy map contact')
 end
@@ -614,4 +617,46 @@ function S.impact_retired_body()
  check(#q.calls==1 and near(p.m.harm,M.FallDamage(640,100,1)),'one real request')
  row.PhysObject.valid=false
  check(not L.Plain(p,row),'reject a retired callback target')
+end
+
+function S.impact_admission_heads()
+ local q,M,L,life=dropScene()
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do
+  for _,mode in ipairs({'normal','copy','handoff','off','group','veto'}) do
+   local e,p=q.make()
+   e.bodies[0].v=Vector(0,0,-660)
+   q.touch(e,3,660)
+   report(e,kind,12,q.player,mode~='veto')
+   local holds=0
+   local label=mode..' / '..kind
+   if mode=='copy' or mode=='veto' then
+    local d=life.rest.Snapshot(p,CurTime())
+    if mode=='copy' then
+     check(d.faint and d.headHits==1 and d.harm>0,label..' captures the decision')
+     check(life.rest.Snapshot(p,CurTime()).headHits==1,label..' cannot reroll')
+    else check(not d.harm and not d.faint and not d.headHits,label..' refuses the decision') end
+   elseif mode=='handoff' then
+    q.drive(e)
+    function M.HoldLife(ent)
+     check(ent==e and p.driven,'the current carrier owns this reaction')
+     holds=holds+1 return true
+    end
+    e:SetNW2Bool('MMDHLActiveDriven',true)
+    changes(e,{driven=true})
+   elseif mode=='off' or mode=='group' then
+    local name=mode=='off' and 'mmdhl_life' or 'mmdhl_life_ragdolls'
+    RunConsoleCommand(name,'0') RunConsoleCommand(name,'1')
+    p=life.cast[e]
+   end
+   pass(.12)
+   local quiet=mode=='veto' or mode=='off' or mode=='group'
+   check((p.m.headHits or 0)==(quiet and 0 or 1) and p.m.state==(quiet and 'awake' or 'out'),label..' head outcome')
+   check(holds==(mode=='handoff' and 1 or 0) and #q.calls==0,label..' no extra owner or request')
+   local amount=kind==DMG_FALL and 12 or M.FallDamage(660,100,1)*1.16
+   check(near(p.m.harm or 0,mode=='veto' and 0 or amount),label..' exact injury')
+   goes(e)
+  end
+ end
 end

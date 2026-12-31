@@ -15,6 +15,8 @@ a measured landing, then advance the clock to detect stale cues and
 duplicate damage. Removed support cases use the recorded velocities
 from the physics step. The physics handle fixture raises on a comparison
 with an invalid slot and still requires a real torso response.
+Head cases exercise the real Life decision on copy and active handoff,
+then confirm a silent shutdown and veto.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

@@ -75,3 +75,6 @@ class LandingTests(unittest.TestCase):
 
     def test_retired_physics_handles_do_not_hide_valid_contacts(self):
         self.run_case('retired_body')
+
+    def test_snapshot_keeps_the_single_eligible_head_response(self):
+        self.run_case('admission_heads')

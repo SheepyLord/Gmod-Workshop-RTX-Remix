@@ -23,6 +23,8 @@ also settles a measured loose-body landing with a matching accepted
 game report. The original mind receives its injury once. A pickup and
 release perform the same check before retiring a pending contact.
 Local contact feedback uses the same validated body index lookup.
+An eligible head contact still gets one decision before copying, or after
+the same actor's controller registers. Shutdown suppresses that decision.
 
 The server retains the actor, mind and generation that queued each action.
 Before selecting recipients it drops superseded actions, releases their

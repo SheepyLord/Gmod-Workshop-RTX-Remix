@@ -2574,8 +2574,15 @@ end
 -- At a save or handoff settle both sources of accepted injury. A normal
 -- per-tick volley must leave the landing window open for the next limb.
 function R.ResolveDamage(p,now,registering,stopping)
- local landed=p.landing and mmdhl.Landing.SettleAccepted(p)
+ local landed,head
+ if p.landing then landed,head=mmdhl.Landing.SettleAccepted(p) end
  local resolved,heads=R.ResolveHits(p,now,registering,stopping)
+ if head and not stopping and not p.m.plan and p.m.state=='awake' then
+  if registering then
+   heads=heads or {}
+   heads[#heads+1]=head
+  else Life.HeadFaint(p,now,head) end
+ end
  return landed or resolved,heads
 end
 local function feelHits()

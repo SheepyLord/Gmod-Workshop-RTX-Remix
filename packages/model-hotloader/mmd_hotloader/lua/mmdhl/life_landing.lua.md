@@ -53,8 +53,9 @@ binding and physics handles need not survive the transfer.
 loose-body owner is about to change state, transfer control, save or
 release a grip. It requires a matching positive game verdict. It consumes
 the pending group before applying harm, so a save during a fatal decision
-is safe. It cannot issue another damage request, start a head decision
-or schedule a delayed landing response. See
+is safe. It returns the accepted amount of a head contact for the original
+actor's single decision on copy or takeover. It cannot issue another damage
+request or schedule a delayed landing response. See
 [ADR 0774](../../../../../docs/decisions/0774-preserve-accepted-landing-injuries.md).
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the

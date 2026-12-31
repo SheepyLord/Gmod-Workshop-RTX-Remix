@@ -240,7 +240,8 @@ end
 function P.Target(ent,now)
  local h=P.of[ent]
  if not h or h.a~=ent or not h.hand then return end
- if now>=h.till or not valid(h.p,h.a,h.ga) or not valid(h.q,h.b,h.gb) or not aware(h.p) then release(h) return end
+ if now>=h.till or not valid(h.p,h.a,h.ga) or not valid(h.q,h.b,h.gb) or not aware(h.p)
+    or not IsValid(h.pa) or not IsValid(h.pb) then release(h) return end
  return h
 end
 

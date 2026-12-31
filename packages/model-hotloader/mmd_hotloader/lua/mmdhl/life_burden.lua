@@ -59,7 +59,7 @@ local function source(load,e,kind)
    -- A standing player has priority even when a pile was already full.
    if kind=='player' then
     for old,entry in pairs(load.items) do
-     if entry.sample~=load.sample and not entry.column then
+     if entry.scan~=load.scan and not entry.column then
       load.items[old]=nil load.count=load.count-1 break
      end
     end
@@ -69,8 +69,8 @@ local function source(load,e,kind)
   s={kind=kind,shares={},force={},bodies={},above={}}
   load.items[e]=s load.count=load.count+1
  end
- if s.sample~=load.sample then
-  s.sample,s.body=load.sample,nil
+ if s.scan~=load.scan then
+  s.scan,s.body=load.scan,nil
   clear(s.shares) clear(s.force) clear(s.bodies) clear(s.above)
   s.support,s.forceKg,s.contactMass,s.fixed=0,0,0,nil
   s.x,s.y,s.z=0,0,0
@@ -300,15 +300,19 @@ local function tell(ent,load)
  if not ok then ErrorNoHalt('[Model Hotloader] MMDHLBurden: '..tostring(err)..'\n') end
 end
 local function update(ent,load,now)
+ -- A removed representative can trigger a second scan at this same
+ -- simulation time. Keep elapsed time for smoothing, and use a distinct
+ -- sequence for scratch contacts so a retired body is never read again.
+ load.scan=(load.scan or 0)+1
  load.sample,load.full=now,nil
  scan(ent,load)
  -- Split an estimated top load among the distinct supports under it.
  for e,s in pairs(load.items) do
-  if s.sample==now and not s.column and s.forceKg<=.01 then above(ent,e,s,load) end
+  if s.scan==load.scan and not s.column and s.forceKg<=.01 then above(ent,e,s,load) end
  end
  local who,best,retained=nil,-1,nil
  for e,s in pairs(load.items) do
-  if IsValid(e) and s.sample==now then finish(e,s,load)
+  if IsValid(e) and s.scan==load.scan then finish(e,s,load)
   elseif IsValid(e) and resting(e,s) then
    -- Player movement can change the support while the prop itself sleeps.
    local rider=load.on[e]
@@ -316,10 +320,10 @@ local function update(ent,load,now)
     s.kg=min(MAX_MASS,max(s.contactMass,s.kg-(s.rider or 0))+(rider or 0))
     s.rider=rider
    end
-   s.seen=now
+   s.seen,s.scan=now,load.scan
   elseif IsValid(e) and now-s.seen<Life.BURDEN_KEEPS then retained=true
   else load.items[e]=nil load.count=load.count-1 end
-  if s.seen==now and load.items[e] then
+  if s.scan==load.scan and load.items[e] then
    local score=s.kg*(e==load.by and 1.2 or 1)
    if score>best then best,who=score,e end
   end
@@ -330,7 +334,7 @@ local function update(ent,load,now)
  if not who and retained and load.by and load.items[load.by] then load.live=false return end
  clear(load.regions) clear(load.fixed) clear(load.limbs) clear(load.pinned)
  load.mass,load.compression,load.blocked,load.frozen,load.player=0,0,false,nil,nil
- for _,s in pairs(load.items) do if s.seen==now then add(load,s) end end
+ for _,s in pairs(load.items) do if s.scan==load.scan then add(load,s) end end
  local scale=load.weight/70
  load.compression=min(1,load.compression/(85*scale))
  for k=1,4 do

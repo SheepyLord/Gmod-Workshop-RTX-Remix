@@ -14,3 +14,5 @@ a transient loss of support, a changed actor binding, the single retry and idle 
 or network writes.
 
 The fixture retires a physics object between two reports and checks a pin with a missing opposing face.
+
+Additional cases retire a prop before the next simulation tick and a support before the next arm update.

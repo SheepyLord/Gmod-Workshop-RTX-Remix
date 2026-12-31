@@ -31,3 +31,5 @@ physical support can still be noticed, but cannot initiate a brace.
 and [joint and contact cases](../../../../../tools/tests/character_loads.lua.md).
 
 The candidate list drops retired physics handles before comparing refreshed contact points.
+
+Reading a current target also checks both contact handles, including between controller turns.

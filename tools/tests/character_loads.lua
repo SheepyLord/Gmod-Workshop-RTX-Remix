@@ -478,3 +478,29 @@ do
  local load=sample(a)
  assert(not load or not load.blocked)
 end
+
+-- If a representative disappears before the simulation clock advances,
+-- re-read the remaining manifold, including an unchanged sleeping support.
+do
+ local a=actor(0)
+ local fallen,shifted,still=box(70),box(8),box(5)
+ local chest,arm=a.bodies[2],a.bodies[6]
+ chest.contacts={hit(fallen),hit(shifted),hit(still)}
+ near(sample(a).mass,83)
+ function fallen.phys:GetFrictionSnapshot() error('retired prop read twice') end
+ fallen.phys.valid,fallen.valid=false,false
+ still.phys.asleep=true
+ chest.contacts={} arm.contacts={hit(shifted)}
+ local remaining=assert(life.Burden(a))
+ near(remaining.mass,13) near(remaining.regions[2],5) near(remaining.regions[6],8)
+ assert(remaining.by==shifted and not remaining.blocked)
+end
+
+-- A hand target can be read before the next 50 ms contact check.
+do
+ local a,b=actor(0),actor(2,'out')
+ touch(a,b) advance(.06)
+ local h=assert(P.Target(a,w.now))
+ h.pb.valid=false
+ assert(not P.Target(a,w.now+.01) and not P.of[b],'no hand on a retired support')
+end

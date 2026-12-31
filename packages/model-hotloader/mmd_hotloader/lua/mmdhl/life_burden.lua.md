@@ -39,3 +39,5 @@ read cached restrictions and normalized local pressure without sampling again.
 and [generated fixtures](../../../../../tools/tests/character_loads.lua.md).
 
 A retired object in a lateral contact sample cannot oppose a live support.
+
+If a prop disappears in the same tick as a sample, the fresh scan keeps valid sleeping supports and discards contact data from the earlier scan.

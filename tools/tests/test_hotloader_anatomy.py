@@ -31,6 +31,12 @@ class AnatomyTests(unittest.TestCase):
     def test_supported_arm_local_load_and_sensitivity_overrides(self):
         self.run_lua('strain_arms')
 
+    def test_only_the_gesturing_wrist_defers_an_unloaded_excursion(self):
+        self.run_lua('strain_gesture')
+
+    def test_a_get_up_clip_or_brief_look_yields_to_real_obstruction(self):
+        self.run_lua('strain_motion')
+
     def test_posture_duration_hysteresis_and_duplicated_observations(self):
         self.run_lua('strain_time')
 

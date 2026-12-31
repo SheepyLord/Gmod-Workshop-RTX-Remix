@@ -25,6 +25,17 @@ change controllers without losing its exposure. A replacement body or binding st
 with its own sample. Disabling the joints clears the contribution. No health, restraints,
 physical velocity, strength or damage counters are written by this file.
 
+## Short active movements
+
+When the active controller moves a free joint it can cross the passive range
+briefly. The observation still records the resolved axis, angle and resistance.
+During the actual get-up clip, the brush of the brow and its return, or a brief
+idle look, that movement can let an old ache fade without starting a new one.
+The grace period ends with the motion or its time limit. A load on the joint,
+a pin, a grip or an obstructed rise takes priority. The resting Source body
+keeps its ordinary exposure even when it still has an active actor record.
+See ADR 0771.
+
 ## Diagnostics
 
 The developer readout calls `Life.StrainReport(ent)` on demand. The returned ASCII text

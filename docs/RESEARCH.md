@@ -2,6 +2,22 @@
 
 ## Character motion, contact and sound, 31 December 2026
 
+In the public test copy, a 14-point chest hit took a driven ragdoll from
+100 to 86 health. Put down and Stand left 86. Copying the sleeping character
+with the game's duplicator gave the copy a different binding, the same
+health and the same sleep choice. Waking the copy left the original asleep.
+We also followed one NPC through repeated sleep, faint and passive handoffs.
+All 678 samples had a current actor. The NPC returned to 40 of 40 health
+without taking damage during the trial.
+
+On a previously comfortable stationary body a timed gesture brought the
+right wrist to 34.1 degrees of deviation. The measured passive moment
+reached 18.47 Nm in magnitude and posture pain reached 0.71 without an
+external load. See [0771](decisions/0771-brief-active-joint-motion.md).
+With an elbow frozen at 140 degrees the score was 0.74, fell to zero
+with anatomy disabled and reached 0.74 again with all three movement
+limits at one. Releasing that arm reduced it to 0.01 without an injury.
+
 In six public build grip trials at 15 ms ticks, the chest, both forearms and
 both lower legs retained the chosen local point. The largest measured tracking
 error while paused was 0.57 game units. The largest transient reached 8.91.

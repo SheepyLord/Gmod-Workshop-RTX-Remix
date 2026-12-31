@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Active gesture and posture** on `codex/character-sandbox`.
+  [0771](../decisions/0771-brief-active-joint-motion.md) covers a wrist excursion
+  found on the standing controller. The angle and passive moment remain visible.
+  The gesture, grip, anatomy and Life checks passed. Recheck the same brow
+  movement and the independent pinned-arm control in the integrated game.
+
 - **2026-12-31 UTC · Codex · Controller lifetime** on `codex/character-sandbox`.
   [Late actions](../decisions/0766-retire-unsent-actions-on-rebinding.md) and
   [controller health](../decisions/0767-controller-health-between-activations.md)

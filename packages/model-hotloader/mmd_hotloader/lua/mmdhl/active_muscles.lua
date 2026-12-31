@@ -152,6 +152,7 @@ end
 -- What the bodies do now, read for one step.
 local function read(st,o)
  o.now=CurTime()
+ if o==st.reading then o.brow=st.gesture and st.gesture.what=='brow' end
  for i=0,17 do
   local b=st.bodies[i]
   if not IsValid(b) then return false end
@@ -201,10 +202,11 @@ local function weighs(o,i,x,y,z)
  return qrot(q[1],q[2],q[3],q[4],x*n[1],y*n[2],z*n[3])
 end
 -- Turns body i, and what hangs on it, by dx, dy, dz (world) about its joint; the trunk takes the push.
+local handOnly={[7]={7},[11]={11}}
 local function swing(o,i,dx,dy,dz)
  local j=o.p[i]
  local t=o.middle
- for _,k in ipairs(CHAIN[i]) do
+ for _,k in ipairs(CHAIN[i] or handOnly[i]) do
   local c,m=o.c[k],o.im[k]
   local rx,ry,rz=c[1]-j[1],c[2]-j[2],c[3]-j[3]
   local vx,vy,vz=(dy*rz-dz*ry)*RAD,(dz*rx-dx*rz)*RAD,(dx*ry-dy*rx)*RAD
@@ -500,6 +502,22 @@ local function carried(o,i,at)
  w[4],w[5],w[6]=w[4]-dy*rx*m,w[5]+(s-dy*ry)*m,w[6]-dy*rz*m
  w[7],w[8],w[9]=w[7]-dz*rx*m,w[8]-dz*ry*m,w[9]+(s-dz*rz)*m
 end
+-- A brief brush of the brow carries the hand with its forearm. The two
+-- earlier turns add the same world spin to both. Blend only the remaining
+-- relative command toward a relaxed wrist, inside the actual carrier limits.
+-- Use the ordinary hand power and include its change in the chest reaction.
+local function wrist(o,limb,j,cmd,weight,strength,dt)
+ local i,p=limb.e,limb.b
+ local q,b=o.q[i],o.q[p]
+ local gx,gy,gz,gw=qmul(b[1],b[2],b[3],b[4],j.rx,j.ry,j.rz,j.rw)
+ gx,gy,gz,gw=V.Within(b[1],b[2],b[3],b[4],j,gx,gy,gz,gw)
+ local rx,ry,rz=against(o,i)
+ local x,y,z=V.Turn(q[1],q[2],q[3],q[4],gx,gy,gz,gw,rx,ry,rz,U.GAIN.hand,U.MOST.hand,U.HARD.hand*strength,dt)
+ local h,f=i*7,p*7
+ x,y,z=qrot(q[1],q[2],q[3],q[4],rx+x-cmd[h+4],ry+y-cmd[h+5],rz+z-cmd[h+6])
+ local u,v,w=qrot(b[1],b[2],b[3],b[4],cmd[f+4],cmd[f+5],cmd[f+6])
+ swing(o,i,(x+u)*weight,(y+v)*weight,(z+w)*weight)
+end
 -- head: the spin the head is to have (a vector, its own axes), or nil.
 function U.Arms(o,joints,cmd,dt,motors,head)
  -- All turns are about the middle of the whole body.
@@ -514,6 +532,9 @@ function U.Arms(o,joints,cmd,dt,motors,head)
  for k=1,2 do
   local l,limb=o.limbs[k],V.LIMBS[k]
   local w=l.x and min(1,(l.k or 0)*1.15) or 0
+  -- Keep the same wrist through the lowering phase, until the hand is
+  -- released or another owner (including an external grip) takes it.
+  if not l.ended or not l.x then l.brow=o.brow and l.x~=nil or nil end
   if w>.03 and cmd[limb.a*7+7]==0 and cmd[limb.b*7+7]==0 and cmd[limb.e*7+7]==0 then
    any=true
    local gx,gy,gz,gw,bend=aimed(o,joints,k,dt)
@@ -529,6 +550,7 @@ function U.Arms(o,joints,cmd,dt,motors,head)
     swing(o,i,(x-a[1])*w,(y-a[2])*w,(z-a[3])*w)
     i=limb.b
    end
+   if l.brow then wrist(o,limb,joints[limb.e],cmd,w,l.k,dt) end
    for i=limb.a,limb.e do
     local a,q,n=add[i],o.q[i],i*7
     local x,y,z=qrot(-q[1],-q[2],-q[3],q[4],a[1],a[2],a[3])

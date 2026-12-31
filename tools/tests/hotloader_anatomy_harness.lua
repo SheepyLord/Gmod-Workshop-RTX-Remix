@@ -2044,6 +2044,77 @@ function scenarios.strain_arms()
  check(s.pain>.1 and s.discomfort>.2,'long relief')
 end
 
+-- A request from Active is not a load. Replay the controller's measured
+-- wrist excursion, the same angle held by a tool, and the opposite arm.
+local function motorActor()
+ local w,p,st,Life=actor()
+ local ent=p.ent
+ w.A.Untrack(ent)
+ ent.MMDHLActive=true p.driven=true
+ local body={host=true,id=1,sync=true,onFeet=true,phase='react',
+  reading={limbs={{},{}}},bodies=st.bodies}
+ local drivers={[ent]=body}
+ mmdhl.active={Driven=function() return drivers end}
+ local function joint(q,id,axis,angle)
+  local j=st.plan.jointOf[id] local e=j.byId[axis]
+  if e.kind=='twist' then return turn(q,id,rotate(q[id],{1,0,0}),angle*e.sign) end
+  return turn(q,id,rotate(q[j.parent],e.axis),angle)
+ end
+ local function place(id,axis,angle,also)
+  local q=joint(neutral(st.plan),id,axis,angle)
+  if also then joint(q,also,axis,angle) end
+  poseBodies(ent,q)
+ end
+ return w,p,body,Life,place
+end
+function scenarios.strain_gesture()
+ local w,p,st,Life,place=motorActor()
+ st.over=true
+ local l=st.reading.limbs[2]
+ l.brow,l.x,l.k=true,3,.6
+ local s
+ for _,angle in ipairs({23.65,31.73,17,24.42,27.14,26.48,28.15,29.37,23.86,34.08,23.94,23.24,25.42}) do
+  place(11,'dev',angle)
+  s=w.pass(.15,.15)
+  check(s.pain==0 and s.discomfort==0,'a free gesture never starts a pain response')
+ end
+ check(s.reason=='brow' and s.measured==11 and s.moment<0 and s.hi==20,'raw right wrist and shoulder range retained '..Life.StrainReport(p.ent))
+ place(11,'dev',34.08,7)
+ s=w.pass(.6,.1)
+ check(s.child==7 and s.pain>.6 and p.jointRead.sites[11].p==0,'the other arm can still hurt')
+ w.loads={[11]=.64}
+ w.pass(.7)
+ check(p.jointRead.sites[11].p>.6,'a real load overrides the gesture')
+ local prior=p.jointRead.sites[11].p
+ w.loads=nil w.pass(.2)
+ check(p.jointRead.sites[11].p>0 and p.jointRead.sites[11].p<prior,'prior pain fades rather than disappearing')
+ w.pass(4)
+ check(p.jointRead.sites[11].p>.7,'a motion flag cannot hide a prolonged hold')
+end
+function scenarios.strain_motion()
+ for _,mode in ipairs({'rise','look','torso','grip','pin','obstruction','pressure'}) do
+  local w,p,st,Life,place=motorActor()
+  if mode=='look' then st.idleLook=true place(3,'side',48.5)
+  elseif mode=='torso' then st.idleTorso=true place(1,'turn',10)
+  else
+   st.phase,st.clip,st.sync,st.phaseAt,st.riseFor='rise',true,false,0,3
+   place(5,'rot',-88.87)
+   if mode=='grip' then st.drag={body=5}
+   elseif mode=='pin' then st.externalPin=true p.pins=1
+   elseif mode=='obstruction' then st.blockedAt=0
+   elseif mode=='pressure' then w.loads={[5]=.5} end
+  end
+  local s=w.pass(1.5)
+  if mode=='rise' or mode=='look' or mode=='torso' then
+   check(s.discomfort==0 and s.pain==0 and not p.m.look,'brief '..mode..' '..Life.StrainReport(p.ent))
+   if mode=='torso' then st.idleTorso=false else st.phase,st.clip,st.idleLook='react',nil,nil end
+   w.pass(1.2)
+   check(s.discomfort>.1,'unassisted hold follows '..mode)
+   if mode~='torso' then check(s.pain>.25,'sustained pain after '..mode) end
+  else check(s.child==5 and s.pain>.7,'real '..mode..' overrides the motion') end
+ end
+end
+
 function scenarios.strain_time()
  local function run(dt)
   local w,p,st,Life=actor()

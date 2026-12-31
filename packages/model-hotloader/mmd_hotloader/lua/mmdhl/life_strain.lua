@@ -13,8 +13,14 @@ end
 -- One history per joint. Local load can deepen an existing resistance,
 -- but a load, frozen body or beam alone has no score. Each new direction
 -- needs its own uninterrupted onset. The earlier ache may still be fading.
-local function advance(site,r,now,dt,load,lasts)
- local s=r.score*(1+.62*load)
+local function advance(site,r,now,dt,load,lasts,motion,window)
+ local raw=r.score*(1+.62*load)
+ -- Time in a commanded excursion does not count toward a subsequent
+ -- obstruction. Keep the measured score and let an existing ache fade.
+ if raw<.51 or load>0 or dt>3.5 then motion=nil end
+ if site.motion~=motion then site.motion,site.began=motion,motion and now or nil end
+ site.skipped=motion and now-site.began<window and motion or nil
+ local s=site.skipped and 0 or raw
  local changed=r.axis~=site.axis or r.angle*(site.angle or 0)<0
  if changed or dt>3.5 then site.start,site.hard=nil,nil end
  local held=s>=.68 or site.start and s>=.51
@@ -36,7 +42,7 @@ local function advance(site,r,now,dt,load,lasts)
  else site.d=toward(site.d,0,dt,1.7*lasts) end
  if painUp>0 then site.p=toward(site.p,.06+.77*severe,min(dt,painUp),.84-.59*severe)
  else site.p=toward(site.p,0,dt,1.05*lasts) end
- site.duration,site.load,site.score=min(age,60),load,s
+ site.duration,site.load,site.score=min(age,60),load,raw
  return max(site.p,site.d)
 end
 
@@ -45,7 +51,30 @@ end
 local function chain(child)
  return child<5 and 1 or child<9 and 2 or child<12 and 3 or child<15 and 4 or 5
 end
-local function collect(ctx,pose,now,lasts)
+-- The active engine can request a brief excursion the passive springs
+-- would resist. Recognize the actual clip or motor, never infer a motion
+-- from being upright, a low pelvis speed or the controller's presence.
+local function controller(p)
+ local a=mmdhl.active
+ if not (a and a.Driven and (p.driven or p.ent.MMDHLActive)) then return end
+ local st=a.Driven()[p.ent]
+ if not st or not st.id or st.held or st.drag or st.externalGrip or st.externalPin or st.frozen or
+    st.blockedAt or st.lifeRest or p.still or p.posed or p.heldBy or p.movedBy or
+    st.host and (p.pins or 0)>0 then return end
+ return st
+end
+local function excursion(st,i,now)
+ if not st then return end
+ if st.phase=='rise' and st.clip and now-(st.phaseAt or now)<min(st.riseFor or 6,6) then
+  return 'rise',6
+ end
+ if st.phase~='react' or not st.onFeet or not st.sync then return end
+ if i==3 and st.idleLook or i<3 and st.idleTorso then return 'look',1.8 end
+ local k=i>=5 and i<=7 and 1 or i>=9 and i<=11 and 2
+ local hand=k and st.over and st.reading and st.reading.limbs[k]
+ if hand and hand.brow and hand.x and hand.k>.02 then return 'brow',2.6 end
+end
+local function collect(ctx,pose,now,lasts,st)
  local sample,sites,groups=ctx.sample,ctx.sites,ctx.groups
  local dt=now-(pose.at or now)
  local best,second,nearest,peak,other=nil,nil,nil,0,0
@@ -59,7 +88,8 @@ local function collect(ctx,pose,now,lasts)
   elseif r.score>=.3 or site then
    local load=r.score>=.3 and Life.JointLoad and Life.JointLoad(ctx.ent,i) or 0
    if not site then site={p=0,d=0} sites[i]=site end
-   local weight=advance(site,r,now,dt,unit(load),lasts)
+   local motion,window=excursion(st,i,now)
+   local weight=advance(site,r,now,dt,unit(load),lasts,motion,window)
    site.weight,site.index=weight,n
    if weight>0 then
     local group=chain(i)
@@ -102,7 +132,8 @@ local function collect(ctx,pose,now,lasts)
   pose.moment,pose.slope=r.moment,r.slope
   pose.flex,pose.flexLo,pose.flexHi=r.flex,r.flexLo,r.flexHi
  end
- pose.reason=not best and 'comfortable' or pose.recovering and 'recovering' or
+ local observed=r and sites[r.child]
+ pose.reason=not best and (observed and observed.skipped or 'comfortable') or pose.recovering and 'recovering' or
   peak==0 and 'onset' or pose.pain>0 and 'overstrain' or 'awkward'
 end
 
@@ -170,7 +201,7 @@ function S.Update(p,now)
  end
  ctx.rig=sample.rig
  local lasts=min(3,max(.25,(Life.Number('lasting') or 100)/100))
- collect(ctx,pose,now,lasts)
+ collect(ctx,pose,now,lasts,controller(p))
  p.jointReason=nil
  if p.still or p.posedEyes or p.posedFace or pose.recovering or not pose.child or
     ctx.cued~=pose.child or ctx.driven~=p.driven then letLookGo(m,now) end

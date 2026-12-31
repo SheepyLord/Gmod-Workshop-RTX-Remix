@@ -76,6 +76,8 @@ One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>
 | `strain_pose` | Neutral, seated and brief positions stay quiet. A held thigh builds discomfort and then localized pain. Release preserves other causes. |
 | `strain_coupling` | A straight and a bent knee change hip resistance on two generated rigs. Both sides and a rotated body agree. The plan can be reused. |
 | `strain_arms` | An ordinary reach, supported elbow, sideways bend and forearm twist exercise local signs, pressure, damping, stiffness and the lifetime slider. |
+| `strain_gesture` | The measured brow excursion on one wrist remains legible without raising pain. The opposite side, a real local load and a sustained hold still respond. |
+| `strain_motion` | A brief look and a get-up clip allow joint travel. An obstruction, load, grip, pin or sustained pose still counts. |
 | `strain_time` | Compare several update intervals, hysteresis, duplicate reads and an interruption. |
 | `strain_driver` | The driver records once before muscular effort, with no extra solve. Active takeover and release keep exposure. |
 | `strain_freeze` | A sleeping body requires one pose read. A frozen or manually posed one can use only a free face. The test fails on any wake or torque. |

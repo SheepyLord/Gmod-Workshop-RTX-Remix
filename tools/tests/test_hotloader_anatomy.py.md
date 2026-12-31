@@ -8,7 +8,9 @@ Unit tests of the Model Hotloader's dynamic ragdoll collision joints, the realis
 The [posture scenarios](../../docs/decisions/0755-posture-from-passive-joint-moments.md) also load
 `life_model.lua`, `life_body.lua` and `life_strain.lua`. They check passive measurements, local
 loading, sensitivity, time, controller changes, suppression and relief. A mass handoff case checks
-that current buoyancy survives weighing and grip changes.
+that current buoyancy survives weighing and grip changes. The controlled-motion cases check an
+ordinary wrist gesture, its lowering, an idle turn and the get-up clip against matched loaded,
+held, pinned and blocked positions. The tests exercise the actual passive solver at those angles.
 
 ```powershell
 python tools\tests\test_hotloader_anatomy.py

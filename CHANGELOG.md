@@ -18,6 +18,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - **Put down keeps the character's remaining health.** Taking control again or
   making a copy respects injuries the game already accepted. A swimmer keeps
   the effort spent while Life was off. Wake explains when rescue is needed.
+- A character can brush a hand across the forehead, look around or get up
+  without a brief movement causing a pain reaction. Pinning or loading
+  the joint still matters.
 - **Feet follow a moving support.** A character can step, use a reachable wall or fall
   when the floor disappears. The Physics Gun keeps its grip while other limbs hang or
   find support. A low ceiling or a pinned limb can delay standing up.

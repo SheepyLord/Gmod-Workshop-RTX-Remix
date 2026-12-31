@@ -5,6 +5,7 @@
 #include "fake_source.h"
 #include "material_mode.h"
 #include "nl_test.h"
+#include "prop_light.h"
 #include "raster_mode.h"
 #include "read_ahead.h"
 #include "source_marker.h"
@@ -138,6 +139,9 @@ struct Game {
   // The next start of the same game: nothing is installed.
   void restart() const {
     mode::reset_for_test();
+    // The game keeps one engine.dll as long as it runs. Here each case loads its own, and now and then Windows puts it
+    // elsewhere: the place of the list of props in the one before is not there any more.
+    (void)nl::engine_guard::prop_light::prepare(nullptr, nullptr);
     mode::use_for_test({&queue, &flush, &threading, &world_lists, note.native()});
   }
   void device(int level, bool programs, bool sm3) const { function<void (*)(int, bool, bool)>(api, "nl_device")(level, programs, sm3); }

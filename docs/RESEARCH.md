@@ -18481,3 +18481,16 @@ of x86-64 differs only in registers. `audio/native/device.h` holds the parts tha
   damping by walls did not show for this one.
 - **Panning:** each side gets `1 - (angle / 180)^1.5`; towards the zenith both go to 0.9. A power of 0.9 on the average; height and behind sound like in front.
 - `find`-like checks by the offsets a function uses work: exactly one function of each engine uses 0xac, 0xb0, 0xb8, 0xe4, 0xe8, 0xf4, 0x100, 0x104, 0x108, 0x10c, 0x118, 0x12a and 0x13c.
+
+## A library that is loaded again can lie elsewhere (31 December 2026)
+
+`nl_engine_guard_material_tests` loads and frees stand-ins of the game's libraries once for each of its 31 cases. Windows puts a library back where it was as long as it
+keeps the image in memory, so an address inside the old one stays good by chance. Now and then the image goes and comes back at another address: 7 of about
+1,600 runs beside other work crashed, mostly two processes in the same second, always in `prop_light::During` (`engine_guard/prop_light.cpp:158`), which reads the place of the
+engine's list of props that `prepare` had found in the `engine.dll` of an earlier case.
+
+- **In the game it cannot happen:** `engine.dll` stays loaded as long as the process lives, and `prepare` runs once. `reset_for_test` forgot everything but this address.
+- **Proof:** with the old place of `engine.dll` reserved as soon as it was free (`LdrRegisterDllNotification` and `VirtualAlloc`), 6 of 6 runs crashed; with the
+  address forgotten at each start (`Game::restart` in `engine_guard/tests/test_material_mode.cpp`) 8 of 8 passed.
+- **A test that dies without a line of output** has crashed: what it had printed was still in its buffer. CTest's log shows neither the exit code nor that. A copy of the
+  program linked with an unhandled exception filter that calls `MiniDumpWriteDump` showed the place in the first dump; of 680 runs under the debug API none crashed.

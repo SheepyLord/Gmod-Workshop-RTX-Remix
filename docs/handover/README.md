@@ -7,6 +7,16 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Claude · The round of 30 December on the Workshop**: item 3829070317 holds `main` at `1805292bb`, pull requests 75, 76, 78 to 84, 86 to 88,
+  91 and 92 (version `0.0.0-dev.20261231043649+ef8d7281`, 2.32 GB instead of 3.84). **Checked with exactly this file:** the complete suite in Release (4,198 Python
+  tests; all native tests, two of them after a second look, below); an update over the last package in the public build's copy with gm_construct, a change to
+  gm_mall and a server with Nova Defender; the same server and gm_construct on the dev branch (build 27327625 of 30 December) and on x86-64: no script
+  error, nothing found by the anti-cheat but its own control command; Windows Defender on the package and its 2,313 unpacked files. **Not run:** a second
+  player with this package, an 8 GB card, AMD, Proton.
+  **The second look:** two tests of the engine guard's renderer switch crashed in the first run and in 7 of about 1,600 runs after it. The crash was the test
+  program's own ([RESEARCH](../RESEARCH.md#a-library-that-is-loaded-again-can-lie-elsewhere-31-december-2026)); `claude/material-tests-new-engine` repairs it, and the
+  module that ships is unchanged. **Next:** what players report about the new parts.
+
 - **2026-12-31 UTC · Claude · [A second surface network](../decisions/0674-a-second-network-that-knows-weapons-and-props.md)** on
   `claude/surface-network-2` (pull request 83). `rtx_surface_net.dat` brings the network and its own twenty-one numbers. It was trained three times: with
   three filters nobody had asked for, without them, and once more for metal, after the statistics that ship turned out not to be those that

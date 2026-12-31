@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Landing transfer on `codex/character-support-timing`.**
+An immediate change of controller now retains the first contact without
+using a rebound to count it again. Compare further drops across a range
+of release heights.
+
 **2026-12-31 UTC · NPC transfer on `codex/character-support-timing`.**
 Nine unforced transfers across three rigs returned control without a fall
 after [setting the carrier owner at creation](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).

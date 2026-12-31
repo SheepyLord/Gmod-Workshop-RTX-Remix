@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Landing during a control change** on
+  `codex/character-support-timing`. A physical drop and its replay
+  exposed [a second charge](../decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+  The impact harness covers the measured reversal and a later approach.
+  Recheck the physical drops alongside the combined NPC and tool scenes.
+
 - **2026-12-31 UTC · Codex · NPC transfer** on `codex/character-support-timing`.
   [One earlier owner assignment](../decisions/0777-set-the-npc-owner-before-spawning-its-body.md)
   keeps an NPC and its own new ragdoll out of Source's separation solver.

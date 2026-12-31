@@ -17,6 +17,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - An injury the game accepted on landing now follows the character through
   an immediate copy, pickup or change of state. A lift removed during
   contact keeps the velocity it had when the character landed.
+- Switching to active control as the feet land no longer lets a short
+  bounce charge the same fall twice. A later genuine fall can still hurt.
 - Changing a limb or support leaves the remaining contacts working. A
   sleeping body stops reporting strain from a missing joint. Muting body
   sounds keeps the effects of a fast turn on the character.

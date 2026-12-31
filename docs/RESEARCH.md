@@ -1,5 +1,16 @@
 # Research notes
 
+## Landing during a switch to Active, 31 December 2026
+
+The server received four foot and shin contacts in one tick of a free
+drop. The controller took over 15 ms later. In `life_landing.lua`,
+`Travel` let the outward part of a rebound authorize `Surface` to
+report the preceding inward velocity. The replay changed controller
+health from 100 to 75.81 in addition to 25.57 points of Life harm.
+Checking the time of the approach left controller health at 100 with
+the same 25.57 Life harm on the original and the copy. See
+[0778](decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+
 ## An NPC and its own body, 31 December 2026
 
 At the `takeNPC` call in `sv_active.lua`, the temporary ragdoll and

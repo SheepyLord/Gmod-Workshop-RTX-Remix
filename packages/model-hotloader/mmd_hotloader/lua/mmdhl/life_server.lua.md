@@ -5,6 +5,11 @@ differ between hooks, the target, simulation time, physical point, attacker,
 inflictor, damage type and ammunition must match. A veto, new offer or
 replacement actor retires the association. Damage can change during scaling.
 
+An accepted hit waiting for this tick's callback counts before disabling
+Life or its character class. The stopped actor keeps the injury without
+starting another hit cue, head-faint takeover or social response. Duplicate
+requests use the ordinary active path before taking their snapshot.
+
 The server retains the actor, mind and generation that queued each action.
 Before selecting recipients it drops superseded actions, releases their
 voice reservations and marks the rest with the current selection. A head

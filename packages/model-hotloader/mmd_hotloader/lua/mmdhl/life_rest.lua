@@ -87,7 +87,10 @@ end
 -- can supply arbitrary data. Never copy a callback, helper, entity, absolute
 -- clock, gesture, transient posture, controller, token or damage object.
 local reserves={'tired','vigour','sore','wound','felt','ache','effort','air'}
-function R.Snapshot(p,now)
+function R.Snapshot(p,now,internal)
+ -- A real copy can be requested before this tick's damage callback.
+ -- Internal saves also happen inside damage resolution.
+ if not internal and R.ResolveDamage then R.ResolveDamage(p,now) end
  local m=p.m
  local d={version=2,seed=m.seed,asset=p.asset,temper=p.ownTemper,voice=p.ownVoice,rest=p.rest,
   manualSleep=m.manualSleep,manualPassive=m.manualPassive,terminal=m.terminal,

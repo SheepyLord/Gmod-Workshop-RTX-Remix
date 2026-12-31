@@ -32,5 +32,8 @@ Another case replaces the asset, the generation and the engine binding in
 turn between queuing a hit and handing it to two kinds of listeners.
 The client snapshot test changes rescue eligibility, mouth coverage and
 compression independently. It checks chest motion before and after rescue.
+The injury boundary test switches the layer, switches the body class and
+takes a copy before this tick's accepted hit resolves. It compares the
+saved processed amount, decaying harm, mortality and late traffic.
 The runner prints the seeded count and each failing assertion. No game,
 setting, save or asset is changed. An assertion failure exits LuaJIT nonzero.

@@ -405,6 +405,50 @@ function S.held_terminal_return()
  check(p.m.terminal and life.Stage(ent)==4 and ent.EntityMods.MMDHLLife.rest=='dead')
 end
 
+function S.accepted_boundary()
+ waterWorld()
+ local life,host,ent,p=stateActors()
+ RunConsoleCommand('mmdhl_life_headshot','0')
+ RunConsoleCommand('mmdhl_life_head_faint','0')
+ RunConsoleCommand('mmdhl_life_mortal','80')
+ RunConsoleCommand('mmdhl_life_passive_after','60')
+ RunConsoleCommand('mmdhl_life_passive_cap','30')
+ local function accepted(n)
+  local d=damage(n,DMG_BULLET,host,{pos=Vector(0,0,45)})
+  hook.Run('EntityTakeDamage',ent,d)
+  hook.Run('PostEntityTakeDamage',ent,d,true)
+ end
+ local function dead(d,why)
+  check(d and d.rest=='dead' and d.harm>123 and d.harm<=125 and d.processed==55,why)
+ end
+ for _,key in ipairs({'mmdhl_life','mmdhl_life_ragdolls','copy'}) do
+  accepted(25) settle() pass(.2)
+  check(p.processed==25 and p.m.harm<=25 and p.m.harm>24,'fresh controls')
+  sent={}
+  accepted(100)
+  if key=='copy' then
+   local snap=life.rest.Snapshot(p,CurTime())
+   dead(snap,'the copy lost a confirmed injury')
+   settle() pass(.2)
+   dead(life.rest.Snapshot(p,CurTime()),'duplicate harm on the source')
+   local copy=ragdoll({rig=rig})
+   comes(copy,'ragdoll') pass(.2)
+   duplicator.f(host,copy,snap) pass(.2)
+   dead(life.rest.Snapshot(life.cast[copy],CurTime()),'restoring a copy lost the injury')
+  else
+   RunConsoleCommand(key,'0')
+   dead(ent.EntityMods.MMDHLLife,'the switch lost a confirmed injury: '..key)
+   settle()
+   check(#messages(life.NET)==0 and #messages(life.NET_EPISODE)==0,'a stopped layer sent late reactions')
+   RunConsoleCommand(key,'1') pass(.2)
+   p=life.cast[ent]
+   dead(life.rest.Snapshot(p,CurTime()),'duplicate harm on restart')
+   check(p.m.state=='dead')
+   check(life.SetRest(p,'awake')) pass(.2)
+  end
+ end
+end
+
 function S.withdrawn_events()
  waterWorld()
  local life,host,e,p=stateActors()

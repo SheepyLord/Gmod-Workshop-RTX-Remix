@@ -21,4 +21,6 @@ Two plain-body cases check physical pickup and handoff, and expiry of a
 release when the joint controller never supplies its physics step.
 The same suite checks that a spent grip cannot undo a fatal hit and that
 unsent actions retire on rebinding for old and new clients alike.
+The injury boundary case disables either layer or copies the character
+between accepted engine damage and the pending reaction callback.
 There are no fixture files to restore.

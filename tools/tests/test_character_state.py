@@ -95,6 +95,9 @@ class CharacterStateTests(unittest.TestCase):
     def test_unsent_cues_belong_to_the_actor_that_queued_them(self):
         self.play('withdrawn_events')
 
+    def test_accepted_injury_precedes_switch_and_copy(self):
+        self.play('accepted_boundary')
+
     def test_a_fatal_hit_cannot_be_undone_by_restarting_life_during_a_grip(self):
         self.play('held_mortal_return')
 

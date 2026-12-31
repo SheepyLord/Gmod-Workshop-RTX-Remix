@@ -178,7 +178,7 @@ function R.Store(ent,data)
 end
 local function store(p)
  if not duplicator or not IsValid(p.ent) then return end
- local data=R.Snapshot(p,CurTime())
+ local data=R.Snapshot(p,CurTime(),true)
  R.Store(p.ent,data)
  local npc=R.NPC(p)
  if npc and npc~=p.ent then R.Store(npc,data) end
@@ -367,7 +367,10 @@ local function settle(ent,who)
  local p=cast[ent]
  if not serve then
   if p then
-   if not who.hidden and (p.kind=='ragdoll' or p.kind=='npc' or p.kind=='body') then store(p) end
+   if not who.hidden and (p.kind=='ragdoll' or p.kind=='npc' or p.kind=='body') then
+    R.ResolveDamage(p,CurTime(),false,true)
+    store(p)
+   end
    leave(ent,who.hidden) Life.Tell(ent,false)
   end
   return
@@ -2482,7 +2485,7 @@ local blastAt=0
 function R.RollHeads(p,now,amounts)
  for _,accepted in ipairs(amounts) do if Life.HeadFaint(p,now,accepted) then break end end
 end
-function R.ResolveDamage(p,now,registering)
+function R.ResolveDamage(p,now,registering,stopping)
  local h=hurting[p]
  if h then
   hurting[p]=nil
@@ -2501,12 +2504,14 @@ function R.ResolveDamage(p,now,registering)
    local s=clamp(max(share*2.2,min(1,amount/45)*.72),.06,1)
    if h.kind=='fire' then s=min(s,.42) elseif h.kind=='shock' then s=max(s,.4) end
    -- Falling and being crushed hurt through the landing (Impact); here only what is left of it.
-   if h.kind=='crush' or h.kind=='fall' then if s>.1 then Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil}) end
-   elseif h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
-    if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
-    Life.Happen(p.ent,'hit',s,{dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
+   if not stopping then
+    if h.kind=='crush' or h.kind=='fall' then if s>.1 then Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil}) end
+    elseif h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
+     if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
+     Life.Happen(p.ent,'hit',s,{dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
+    end
+    if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    end
-   if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    -- A ragdoll of the library has no health: what she takes adds up. (A fall or a throw knocks her out, no more.)
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
    local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
@@ -2523,7 +2528,7 @@ function R.ResolveDamage(p,now,registering)
      if sum>=mortal or number('headshot')~=0 and h.critical then Life.Kill(p) end
     end
    end
-   if h.heads and not p.m.plan then
+   if h.heads and not p.m.plan and not stopping then
     -- If the engine has already taken the body, its new binding must
     -- own an eligible faint. The damage still belongs to the old one.
     if registering then return true,h.heads end
@@ -3204,6 +3209,9 @@ Life.parts[#Life.parts+1]={
  end,
  off=function()
   for event in pairs(hooks) do hook.Remove(event,'MMDHL.Life') end
+  -- Resolve accepted injuries before Rest discards the pending batch.
+  -- Do not start a hit reaction or a new carrier while shutting down.
+  for p in pairs(hurting) do R.ResolveDamage(p,CurTime(),false,true) end
   Life.Rest()
   for ent,p in pairs(cast) do
    if p.kind=='ragdoll' or p.kind=='npc' or p.kind=='body' then store(p) end

@@ -7,6 +7,12 @@ The counter in the upper bits of the accepted choice runs from 1 through
 It operates on the current person's mind and physical ownership. It registers
 no timer or additional network receiver. Calls return success or failure.
 
+`Snapshot(p,now)` finishes the current owner's accepted damage before making
+a copy. The internal modifier writer passes a third argument of `true` because
+it can run during that same damage decision. A snapshot contains scalar state
+only. Taking a copy neither repeats the original impact nor schedules another
+injury on the copy.
+
 `Life.HeadFaint(p,now,amount)` takes the actual damage of one accepted hit
 or landing. A standing NPC's takeover minimum applies to that amount alone.
 A missing, nonpositive or nonfinite amount cannot consume a draw.

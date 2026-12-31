@@ -1,11 +1,12 @@
 # merge.py
 
-Averages the judgements of two teachers ([`teach.py`](teach.py.md) with two models or seeds) into the one the student
-learns from. Two that agree are right more often than either; where they differ about roughness the result is less sure.
+Averages the judgements of several teachers ([`teach.py`](teach.py.md) with other models or seeds,
+[`pieces.py`](pieces.py.md)) into the one the student learns from. Teachers that agree are right more often than each of
+them; where they differ about roughness the result is less sure.
 
 ```
-python merge.py softA.pt softB.pt soft.pt
+python merge.py softA.pt softB.pt ... --out soft.pt
 ```
 
-Reads two files `teach.py --soft` wrote, writes the third argument and prints how often each and both name the held-out
-game pictures right. Needs PyTorch. Exit code 0, or a Python error.
+Reads files of the same pictures and writes `--out`. For the game pictures it prints how often each and all together
+name the held-out ones right. Needs PyTorch. Exit code 0; 1 or a Python error if something is wrong; 2 wrong arguments.

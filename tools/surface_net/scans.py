@@ -190,6 +190,11 @@ def wanted(metadata):
     return not re.search('ambient ?cg|poly ?haven', (metadata.get('source') or '').lower())
 
 
+def whole(path):
+    """Whether this material is here already, all of it."""
+    return os.path.exists(path) and os.path.getsize(path) == 128 + S * S * 7
+
+
 def read_shard(k, out):
     """One try at one file of the dataset: an entry for every material kept, and errors as text."""
     import fsspec
@@ -197,28 +202,34 @@ def read_shard(k, out):
 
     found = []
     try:
-        f = fsspec.open(MATSYNTH + k, 'rb', block_size=2**25).open()
+        # one lookup: the address behind it serves every piece, and lookups are limited
+        r = requests.get(MATSYNTH + k, headers=dict(UA, Range='bytes=0-0'), timeout=60)
+        f = fsspec.filesystem('http').open(r.url, 'rb', block_size=2**25,
+                                           size=int(r.headers['Content-Range'].split('/')[1]))
         p = pq.ParquetFile(f)
         for g in range(p.num_row_groups):
             t = p.read_row_group(g, columns=['name', 'category', 'metadata']).to_pylist()
             keep = [i for i, r in enumerate(t) if wanted(r['metadata'])]
             if not keep:
                 continue
-            m = p.read_row_group(g, columns=['basecolor', 'metallic', 'normal', 'roughness'])
+            m = None
             for i in keep:
                 try:
                     r = t[i]
-                    q = m.slice(i, 1).to_pylist()[0]
-                    o = np.zeros((S, S, 7), np.uint8)
-                    o[..., :3] = matsynth_img(q['basecolor'], 'RGB')
-                    n = matsynth_img(q['normal'], 'RGB') / 127.5 - 1
-                    z = np.maximum(n[..., 2], .1)
-                    o[..., 3] = np.clip(n[..., 0] / z * 42.5 + 127.5, 0, 255)
-                    o[..., 4] = np.clip(-n[..., 1] / z * 42.5 + 127.5, 0, 255)
-                    o[..., 5] = matsynth_img(q['roughness'], 'L')
-                    o[..., 6] = matsynth_img(q['metallic'], 'L')
                     name = 'ms_' + re.sub(r'\W', '_', r['name'])[:80]
-                    np.save('%s/%s.npy' % (out, name), o)
+                    if not whole('%s/%s.npy' % (out, name)):
+                        if m is None:
+                            m = p.read_row_group(g, columns=['basecolor', 'metallic', 'normal', 'roughness'])
+                        q = m.slice(i, 1).to_pylist()[0]
+                        o = np.zeros((S, S, 7), np.uint8)
+                        o[..., :3] = matsynth_img(q['basecolor'], 'RGB')
+                        n = matsynth_img(q['normal'], 'RGB') / 127.5 - 1
+                        z = np.maximum(n[..., 2], .1)
+                        o[..., 3] = np.clip(n[..., 0] / z * 42.5 + 127.5, 0, 255)
+                        o[..., 4] = np.clip(-n[..., 1] / z * 42.5 + 127.5, 0, 255)
+                        o[..., 5] = matsynth_img(q['roughness'], 'L')
+                        o[..., 6] = matsynth_img(q['metallic'], 'L')
+                        np.save('%s/%s.npy' % (out, name), o)
                     d = r['metadata']
                     cat = str(d.get('category') or r['category']) + '|' + '|'.join((d.get('tags') or [])[:12])
                     found.append(dict(name=name, cat=cat, kind='tex', rough=True, nor=True, metal=True,

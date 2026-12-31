@@ -1,19 +1,23 @@
-"""One judgement out of two teachers': the mean of what they say, unsure where they differ."""
+"""One judgement out of several teachers': the mean of what they say, unsure where they differ."""
 import argparse
 
 import torch
 
 
-def merge(a, b):
-    """The mean of two files teach.py wrote. Where they differ about roughness, its uncertainty grows by that much."""
-    out = dict(a)
-    out['P'] = (a['P'].float() + b['P'].float()) / 2
-    logs = [torch.log_softmax(s['f'].float(), 1) for s in (a, b)]
-    out['f'] = torch.logsumexp(torch.stack(logs), 0).half()
-    out['m'] = ((a['m'].float() + b['m'].float()) / 2).half()
-    out['r'] = ((a['r'].float() + b['r'].float()) / 2).half()
-    apart = (a['r'].float() - b['r'].float()).abs()
-    out['v'] = (torch.maximum(a['v'].float(), b['v'].float()) + apart).half()
+def merge(all_):
+    """The mean of files teach.py or pieces.py wrote. Where they differ about roughness, its uncertainty grows by that
+    much.
+    """
+    def each(k):
+        return torch.stack([s[k].float() for s in all_])
+
+    out = dict(all_[0])
+    out['P'] = each('P').mean(0)
+    out['f'] = torch.logsumexp(torch.stack([torch.log_softmax(s['f'].float(), 1) for s in all_]), 0).half()
+    out['m'] = each('m').mean(0).half()
+    r = each('r')
+    out['r'] = r.mean(0).half()
+    out['v'] = (each('v').amax(0) + r.amax(0) - r.amin(0)).half()
     return out
 
 
@@ -28,13 +32,13 @@ def report(name, soft):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description="Merge two teachers' judgements.")
-    parser.add_argument('first')
-    parser.add_argument('second')
-    parser.add_argument('out')
+    parser = argparse.ArgumentParser(description="Merge teachers' judgements of the same pictures.")
+    parser.add_argument('judgements', nargs='+')
+    parser.add_argument('--out', required=True, help='the merged judgement, written')
     args = parser.parse_args()
-    first, second = torch.load(args.first), torch.load(args.second)
-    both = merge(first, second)
-    for name, soft in (('first', first), ('second', second), ('both', both)):
-        report(name, soft)
-    torch.save(both, args.out)
+    judgements = [torch.load(p) for p in args.judgements]
+    merged = merge(judgements)
+    if 'te' in merged:  # the pieces of materials have no reviewed family
+        for name, soft in zip(args.judgements + ['together'], judgements + [merged]):
+            report(name, soft)
+    torch.save(merged, args.out)

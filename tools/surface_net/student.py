@@ -109,7 +109,7 @@ class Net2(nn.Module):
         return o[:, :K], o[:, K], o[:, K + 1], o[:, K + 2], s.cls(s.drop(g))
 
     def pretrained(s, path):
-        """Takes the way down from timm's RepVGG-A0 (.safetensors)."""
+        """Takes the way down from timm's RepVGG-A0 (.safetensors), or from A1 for its widths."""
         with open(path, 'rb') as fh:
             b = fh.read()
         n = struct.unpack('<Q', b[:8])[0]
@@ -156,9 +156,16 @@ class Net2(nn.Module):
 GROUPS = ('scans', 'props', 'weapons', 'add-ons')
 
 
-def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, N=64, NO=44, NW=28, NG=168):
+def mean(nets):
+    """The mean of networks' weights: of some use only where one went on from the other."""
+    return {k: torch.stack([n[k].float() for n in nets]).mean(0).to(v.dtype) for k, v in nets[0].items()}
+
+
+def main(minutes, out, last_stage, rate, init, soft_path, weights, width, paths, seed, pieces, pieces_soft, together, N=64,
+         NO=44, NW=28, NG=168, NP=100):
     """last_stage: blocks of the lowest level. Of a step: N materials with a family, NO atlases of models, NW add-on
-    textures, NG game pictures.
+    textures, NG game pictures and, where pieces names them, NP pieces of materials the teachers judged. together: all
+    of them share the statistics of game pictures, the only ones that ship.
     """
     dev = common.dev
     DT, SC = common.half_precision()
@@ -167,10 +174,26 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
     Y = Y.to(dev)
     soft = torch.load(soft_path)
     assert len(soft['P']) == len(Y)
+    games = len(Y)
+    if pieces:
+        more = torch.load(pieces)
+        judged = torch.load(pieces_soft)
+        assert len(judged['P']) == len(more['Y'])
+        n = len(more['Y'])
+        soft = {k: torch.cat([soft[k], judged[k]]) for k in 'Pfmrv'}
+        Y = torch.cat([Y, more['Y'].to(dev)])
+        # their family is known through the teachers alone
+        yf = torch.cat([yf, torch.full((n,), -1, device=dev)])
+        wt = torch.cat([wt, torch.zeros(n, device=dev)])
+        te = torch.cat([te, torch.zeros(n, dtype=torch.bool, device=dev)])
+        del more, judged
+    else:
+        NP = 0
     P = soft['P'].to(dev).float()
     fT, mT, rT, vT = [soft[k].to(dev) for k in 'fmrv']
-    print('materials', len(X), torch.bincount(grp).tolist(), 'pictures', len(Y), torch.bincount(kind).tolist(),
-          flush=True)
+    del soft
+    print('materials', len(X), torch.bincount(grp).tolist(), 'pictures', games, torch.bincount(kind).tolist(),
+          'pieces', len(Y) - games, flush=True)
 
     # The batches of materials are read ahead by three threads, each with its own generator.
     F_, G_, H_ = fam.cpu(), grp.cpu(), hold.cpu()
@@ -198,16 +221,16 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
         threading.Thread(target=feed, args=(k,), daemon=True).start()
 
     # game pictures: families the teachers name rarely are drawn more often, weapons more often
-    gt = torch.nonzero(~te)[:, 0]
+    gt = torch.nonzero(~te[:games])[:, 0]
     top = P[gt].argmax(1)
     gc = torch.bincount(top, minlength=K).float().clamp_min(20)
     kw = torch.tensor([1., 1., 1.8], device=dev)
     gw = gc[top]**-.4 * kw[kind[gt]]
     torch.manual_seed(seed)
     torch.backends.cudnn.benchmark = True
-    net = Net2(deep=(1, 3, last_stage)).pretrained(weights).to(dev, memory_format=torch.channels_last)
+    net = Net2(width, (1, 3, last_stage)).pretrained(weights).to(dev, memory_format=torch.channels_last)
     if init:
-        net.load_state_dict(torch.load(init, map_location=dev)['sd'])
+        net.load_state_dict(mean([torch.load(p, map_location=dev)['sd'] for p in init]))
     ema = {k: v.detach().clone() for k, v in net.state_dict().items()}
     # the way down, which knows something already, learns at a lower rate
     back = [p for m in (net.a, net.c1, net.c2, net.d1, net.d2, net.e1, net.e2) for p in m.parameters()]
@@ -235,7 +258,9 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
     examM = {n: hasM[torch.nonzero(H_ & (G_ == k))[:320, 0].to(dev)] for k, n in enumerate(GROUPS)}
 
     def test(sd):
-        """Measurements of the weights sd on the held-out pictures and materials."""
+        """Measurements of the weights sd on the held-out pictures and materials, all with the statistics of game
+        pictures: export.py keeps no others.
+        """
         old = {k: v.clone() for k, v in net.state_dict().items()}
         net.load_state_dict(sd)
         net.eval()
@@ -269,7 +294,6 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
             st, on_card = torch.get_rng_state(), torch.cuda.get_rng_state()
             for n, E in exams.items():
                 torch.manual_seed(1)
-                DOM[0] = int(n == 'add-ons')
                 errors = []
                 Z = torch.zeros(3, device=dev)
                 for i in range(0, len(E), 32):
@@ -295,6 +319,8 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
     def save():
         torch.save(dict(kind=2, w=net.w, deep=net.deep, sd=ema, fam=FAM), out)
 
+    if init:
+        print('before', test(ema), flush=True)
     while True:
         q = (time.time() - t0) / 60 / minutes
         if q >= 1:
@@ -328,15 +354,18 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
 
         # game pictures: cut and mirrored, the teachers' planes with them
         gi = gt[torch.multinomial(gw, NG, True)]
+        if NP:
+            gi = torch.cat([gi, torch.randint(games, len(Y), (NP,), device=dev)])[torch.randperm(NG + NP, device=dev)]
+        n = len(gi)
         y = Y[gi].float().permute(0, 3, 1, 2) / 255
-        sc = torch.empty(NG, device=dev).uniform_(.5, 1)
-        sc = torch.where(torch.rand(NG, device=dev) < .35, torch.ones_like(sc), sc)
-        fl = torch.randint(0, 2, (NG,), device=dev) * 2 - 1.
-        tx, ty = [(1 - sc) * torch.empty(NG, device=dev).uniform_(-1, 1) for _ in range(2)]
+        sc = torch.empty(n, device=dev).uniform_(.5, 1)
+        sc = torch.where(torch.rand(n, device=dev) < .35, torch.ones_like(sc), sc)
+        fl = torch.randint(0, 2, (n,), device=dev) * 2 - 1.
+        tx, ty = [(1 - sc) * torch.empty(n, device=dev).uniform_(-1, 1) for _ in range(2)]
         A = torch.stack([torch.stack([sc * fl, 0 * sc, tx], 1), torch.stack([0 * sc, sc, ty], 1)], 1)
-        grid = F.affine_grid(A, (NG, 3, 256, 256), align_corners=False)
+        grid = F.affine_grid(A, (n, 3, 256, 256), align_corners=False)
         y = F.grid_sample(y, grid, mode='bilinear', padding_mode='border', align_corners=False)
-        G3 = F.affine_grid(A, (NG, 1, 32, 32), align_corners=False)
+        G3 = F.affine_grid(A, (n, 1, 32, 32), align_corners=False)
 
         def at(t):
             planes = t[gi].float() if t.ndim == 4 else t[gi][:, None].float()
@@ -350,7 +379,7 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
         y = tone(y)
 
         # half of the pictures get a piece of another, and so do their lessons
-        h = NG // 2
+        h = n // 2
         w_, h_ = g.randint(8, 26), g.randint(8, 26)
         x0, y0 = g.randint(0, 32 - w_), g.randint(0, 32 - h_)
         j = torch.randperm(h, device=dev)
@@ -373,10 +402,15 @@ def main(minutes, out, last_stage, rate, init, soft_path, weights, paths, seed, 
         k = torch.cat([k[:h] * 0, k[h:] * 2])
 
         with torch.autocast('cuda', dtype=DT):
-            DOM[0] = 0
-            o1 = net(feat(x1).contiguous(memory_format=torch.channels_last))
-            DOM[0] = 1
-            o2 = net(feat(torch.cat([w, y])).contiguous(memory_format=torch.channels_last))
+            if together:
+                DOM[0] = 1
+                o = net(feat(torch.cat([x1, w, y])).contiguous(memory_format=torch.channels_last))
+                o1, o2 = [t[:L] for t in o], [t[L:] for t in o]
+            else:
+                DOM[0] = 0
+                o1 = net(feat(x1).contiguous(memory_format=torch.channels_last))
+                DOM[0] = 1
+                o2 = net(feat(torch.cat([w, y])).contiguous(memory_format=torch.channels_last))
 
         # the materials' loss; the add-on textures went through with the game's statistics
         f_ = o1[0].float()
@@ -443,10 +477,16 @@ if __name__ == '__main__':
     parser.add_argument('out', help='the network, .pt')
     parser.add_argument('blocks', type=int, help='blocks of the lowest level')
     parser.add_argument('rate', type=float, help='the highest learning rate')
-    parser.add_argument('init', nargs='?', help='a network to go on from, .pt')
+    parser.add_argument('init', nargs='*', help='a network to go on from, .pt; of several the mean of their weights')
     lessons.add_paths(parser)
     parser.add_argument('--soft', default='/content/soft.pt', help="the teachers' judgement")
-    parser.add_argument('--weights', default='/content/pre/a0.safetensors', help="timm's RepVGG-A0")
+    parser.add_argument('--pieces', help='pieces of the materials, as pieces.py cut them')
+    parser.add_argument('--pieces-soft', help="the teachers' judgement of them")
+    parser.add_argument('--together', action='store_true', help='the materials learn with the statistics that ship')
+    parser.add_argument('--weights', default='/content/pre/a0.safetensors', help="timm's RepVGG-A0, or A1")
+    parser.add_argument('--width', type=int, nargs=4, default=(48, 48, 96, 192),
+                        help='channels at the four sizes; 64 64 128 256 for A1')
     parser.add_argument('--seed', type=int, default=6)
     args = parser.parse_args()
-    main(args.minutes, args.out, args.blocks, args.rate, args.init, args.soft, args.weights, args, args.seed)
+    main(args.minutes, args.out, args.blocks, args.rate, args.init, args.soft, args.weights, tuple(args.width), args,
+         args.seed, args.pieces, args.pieces_soft, args.together)

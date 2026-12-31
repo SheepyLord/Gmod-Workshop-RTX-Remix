@@ -17,8 +17,9 @@ fails is left out; the first failures are printed.
 whose source names ambientCG or Poly Haven is left out, because `cc0` has it. That is decided from the metadata, before
 the pictures are read; a row group that also holds a material to take is downloaded as a whole, and the
 others in it are not opened. Out: `<out>/ms_*.npy` and `<out>/ms.json`, with licence, authors, source and link of every
-one. A file that cannot be read is tried eight times. Needs pyarrow and fsspec.
+one. A file that cannot be read is tried eight times; a material that is here already is
+not fetched again, so the step can be started again after a break. Needs pyarrow and fsspec.
 
-Both need NumPy, Pillow and requests. Side effects: network downloads; files of the same name are overwritten.
+Both need NumPy, Pillow and requests. Side effects: network downloads; `cc0` overwrites files of the same name.
 
 Exit codes: 0 done; 1 an error; 2 wrong arguments.

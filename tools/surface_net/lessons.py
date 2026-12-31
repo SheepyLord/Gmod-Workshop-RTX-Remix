@@ -54,7 +54,7 @@ class Mats:
 def workshop_pbr(archive, folder):
     """Unpacks the add-ons' maps once into the materials' seven channels.
 
-    Returns the files, the kinds of thing they are on, and whether each metal mask says something.
+    Returns the files, whether each is kept out of training, and whether its metal mask says something.
     """
     d = folder + '/ws'
     os.makedirs(d, exist_ok=True)
@@ -94,7 +94,9 @@ def workshop_pbr(archive, folder):
 
     with ThreadPoolExecutor(32) as ex:
         H = list(ex.map(says, F))
-    return F, [v['kind'] for v in index.values()], H
+    # those kept out of training: marked in the archive, or one in twelve
+    held = [v.get('held', int(k) % 12 == 0) for k, v in index.items()]
+    return F, held, H
 
 
 def held_by_name(name, one_in):
@@ -169,10 +171,10 @@ def materials(paths):
         take('%s/%s.npy' % (paths.pbr, m['name']), -1, not (t[2] < 5 and 20 < t[1] < 235),
              held_by_name(m['name'], 40), 2 if m['cat'] == 'weapons-military' else 1)
 
-    F, kinds, H = workshop_pbr(paths.workshop_pbr, paths.pbr)
+    F, held, H = workshop_pbr(paths.workshop_pbr, paths.pbr)
     print('add-ons own maps', len(F), 'with a metal mask that says something', sum(H), flush=True)
-    for f, k in zip(F, H):
-        take(f, -1, k, int(os.path.basename(f)[:-4]) % 12 == 0, 3)
+    for f, k, h in zip(F, H, held):
+        take(f, -1, k, h, 3)
 
     def t(x):
         return torch.tensor(x, device=common.dev)
@@ -224,7 +226,7 @@ def games(paths):
     y += [ID.get(RULE.get(v['cls']), -1) if v['frm'] in plain else -1 for v in W]
     w += [.4 if v['world'] else .3 for v in W]
     te += [False] * len(W)
-    kind += [dict(map=0, prop=1, weapon=2, vehicle=1)[v['kind']] for v in W]
+    kind += [dict(map=0, prop=1, weapon=2, vehicle=1, character=1)[v['kind']] for v in W]
 
     def t(x):
         return torch.tensor(x, device=common.dev)

@@ -8,7 +8,7 @@ python lessons.py [--scans DIR] [--scan-list FILE] [--pbr DIR] [--reviewed ZIP] 
                   [--workshop-pbr ZIP]
 ```
 
-The same options, with the same defaults, are taken by the three scripts above.
+The same options, with the same defaults, are taken by the three scripts above and by [`pieces.py`](pieces.py.md).
 
 In:
 
@@ -18,8 +18,8 @@ In:
 - the four picture archives ([README](README.md#the-picture-archives)).
 
 Held out of training: of the scans and MatSynth a tenth by name, of the models' atlases one in 40, of the add-ons' own
-maps one in 12, of the reviewed textures those marked `held`. A Workshop picture that looks like a held-out one is left
-out.
+maps those marked `held` (without marks one in 12), of the reviewed textures those marked `held`. A Workshop picture
+that looks like a held-out one is left out.
 
 Out: the counts on the screen. Side effects: `<pbr>/ws/*.npy` (the add-ons' maps unpacked, once) and
 `<pbr>/obstat.json` (a cache of figures on the atlases). Remove both after changing those inputs. Needs PyTorch and a

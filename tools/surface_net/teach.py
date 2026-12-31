@@ -43,6 +43,48 @@ class Teacher(nn.Module):
         return p[:, :K], p[:, K], p[:, K + 1], p[:, K + 2], s.c(torch.cat([g, t.mean(1)], 1))
 
 
+def load(path):
+    """A teacher this script saved, ready to go on or to judge."""
+    ck = torch.load(path, map_location='cpu')
+    net = Teacher(ck['name'])
+    net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ck['sd'].items()})
+    return net.to(common.dev)
+
+
+def judge(net, Y):
+    """What net says of the pictures Y (uint8, n x 256 x 256 x 3): the five answers of its forward."""
+    DT, _ = common.half_precision()
+    r = []
+    with torch.no_grad(), torch.autocast('cuda', dtype=DT):
+        for b in Y.split(64):
+            r.append([t.float() for t in net(b.to(common.dev).float().permute(0, 3, 1, 2) / 255)])
+    return [torch.cat(t) for t in zip(*r)]
+
+
+def judgement(net, Y, mirrored):
+    """What the student learns of the pictures Y: families of the whole (P) and of every spot (f), metal, roughness
+    and its uncertainty (m, r, v). mirrored: what net says of the mirrored picture counts as much.
+    """
+    net.eval()
+
+    def both(a, b):
+        """The mean of two answers given as logits."""
+        return torch.logit(((torch.sigmoid(a) + torch.sigmoid(b)) / 2).clamp(1e-4, 1 - 1e-4))
+
+    out = []
+    for part in Y.split(4096):
+        f, m, r, v, c = judge(net, part)
+        P = torch.softmax(c + f.mean((2, 3)), 1)
+        f = torch.log_softmax(f, 1)
+        if mirrored:
+            f2, m2, r2, v2, c2 = [t.flip(-1) if t.ndim > 2 else t for t in judge(net, part.flip(2))]
+            P = (P + torch.softmax(c2 + f2.mean((2, 3)), 1)) / 2
+            f = torch.logsumexp(torch.stack([f, torch.log_softmax(f2, 1)]), 0)
+            m, r, v = both(m, m2), both(r, r2), torch.maximum(v, v2)
+        out.append([t.half().cpu() for t in (P, f, torch.sigmoid(m), torch.sigmoid(r), v)])
+    return dict(zip('Pfmrv', [torch.cat(t) for t in zip(*out)]))
+
+
 def draw(X, pool, weights, n, g):
     """n materials of a pool: their numbers, pictures, slopes, roughness and metal."""
     ids = pool[torch.multinomial(weights, n, True)]
@@ -71,10 +113,7 @@ def main(minutes, src, out, soft_path, paths, tuned, N, NO, NW, NG, seed):
     Q = Call(X)
     print('materials', len(X), torch.bincount(grp).tolist(), 'pictures', len(Y), torch.bincount(kind).tolist(),
           'with a family', int((yf >= 0).sum()), flush=True)
-    ck = torch.load(src, map_location='cpu')
-    net = Teacher(ck['name'])
-    net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ck['sd'].items()})
-    net = net.to(dev)
+    net = load(src)
     blocks = len(net.v.blocks)
     for p in net.v.parameters():
         p.requires_grad = False
@@ -109,19 +148,11 @@ def main(minutes, src, out, soft_path, paths, tuned, N, NO, NW, NG, seed):
     it = 0
     last = t0
 
-    def judge(ids):
-        r = []
-        with torch.no_grad(), torch.autocast('cuda', dtype=DT):
-            for i in range(0, len(ids), 64):
-                batch = Y[ids[i:i + 64].cpu()].to(dev).float().permute(0, 3, 1, 2) / 255
-                r.append([t.float() for t in net(batch)])
-        return [torch.cat(t) for t in zip(*r)]
-
     def test():
         """One line of measurements on the held-out game pictures and materials."""
         net.eval()
         ti = torch.nonzero(te & (yf >= 0))[:, 0]
-        f_, m_, r_, v_, c_ = judge(ti)
+        f_, m_, r_, v_, c_ = judge(net, Y[ti.cpu()])
         P = torch.softmax(c_ + f_.mean((2, 3)), 1)
         p, k = P.max(1)
         ok = k == yf[ti]
@@ -251,33 +282,9 @@ def main(minutes, src, out, soft_path, paths, tuned, N, NO, NW, NG, seed):
             print(it, '%.0f s' % (last - t0), 'loss %.3f' % float(l.detach()), test(), flush=True)
 
     print('END', it, test(), flush=True)
-    net.eval()
-    f_, m_, r_, v_, c_ = judge(torch.arange(len(Y), device=dev))
     # what it says of the mirrored picture counts as much
-    Y = Y.flip(2)
-    b = [t.flip(-1) if t.ndim > 2 else t for t in judge(torch.arange(len(Y), device=dev))]
-    Y = Y.flip(2)
-
-    def both(a, b):
-        """The mean of two answers given as logits."""
-        return torch.logit(((torch.sigmoid(a) + torch.sigmoid(b)) / 2).clamp(1e-4, 1 - 1e-4))
-
-    P2 = (torch.softmax(c_ + f_.mean((2, 3)), 1) + torch.softmax(b[4] + b[0].mean((2, 3)), 1)) / 2
-    f_ = torch.logsumexp(torch.stack([torch.log_softmax(f_, 1), torch.log_softmax(b[0], 1)]), 0)
-    m_ = both(m_, b[1])
-    r_ = both(r_, b[2])
-    v_ = torch.maximum(v_, b[3])
-    torch.save(dict(P=P2.half().cpu(),
-                    f=f_.half().cpu(),
-                    m=torch.sigmoid(m_).half().cpu(),
-                    r=torch.sigmoid(r_).half().cpu(),
-                    v=v_.half().cpu(),
-                    y=yf.cpu(),
-                    w=wt.cpu(),
-                    te=te.cpu(),
-                    kind=kind.cpu(),
-                    nrev=nrev),
-               soft_path)
+    soft = judgement(net, Y, mirrored=True)
+    torch.save(dict(soft, y=yf.cpu(), w=wt.cpu(), te=te.cpu(), kind=kind.cpu(), nrev=nrev), soft_path)
     half = {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()}
     torch.save(dict(name=net.name, sd=half), out)
     print('SAVED', flush=True)

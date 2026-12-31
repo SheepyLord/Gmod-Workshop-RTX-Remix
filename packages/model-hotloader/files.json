@@ -2666,20 +2666,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "1dd5a87d8f14721823aa2455ebc93f5d0bf81eab",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:23+00:00"
+   "imported": "2026-12-31T10:50:28+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua.md": {
    "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_muscles.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "1dd5a87d8f14721823aa2455ebc93f5d0bf81eab",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:23+00:00"
+   "imported": "2026-12-31T10:50:28+00:00"
   },
   "source/LIFE.md": {
    "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\source\\LIFE.md",
@@ -3376,20 +3376,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "1dd5a87d8f14721823aa2455ebc93f5d0bf81eab",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:23+00:00"
+   "imported": "2026-12-31T10:50:28+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_strain.lua.md": {
    "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_strain.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "1dd5a87d8f14721823aa2455ebc93f5d0bf81eab",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:23+00:00"
+   "imported": "2026-12-31T10:50:28+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_water.lua": {
    "source": "<repo>\\out\\worktrees\\cp\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_water.lua",
@@ -3862,15 +3862,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua": {
-   "size": 64543,
-   "sha256": "efb4c898c919536e17f7c5e0c02022d520391bf7dc99c5d2fa26238bc68fb6dc",
-   "mtime_ns": 1798704515844256000,
+   "size": 65824,
+   "sha256": "4808499bfd6a1c7f1006f09386c5f26000c83d86c11e22fa90ed1d59bb6aa3c4",
+   "mtime_ns": 1798714120636209700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_muscles.lua.md": {
-   "size": 6527,
-   "sha256": "c1ba23e61cbf327deecd80f29711575b1eadbb867df2f8dacbd8fea29030f2be",
-   "mtime_ns": 1798704515844256000,
+   "size": 6897,
+   "sha256": "979136894b6cfb9f37074b5a400f5acb0f55b45e37466f1c884ad0edd8acb79f",
+   "mtime_ns": 1798714120649399900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_support.lua": {
@@ -4342,15 +4342,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_strain.lua": {
-   "size": 10297,
-   "sha256": "832252fd511bacd4153252c1d6410bf37d742e9c4e7fcb01401daf56bde38f0b",
-   "mtime_ns": 1798703952800499600,
+   "size": 11974,
+   "sha256": "b9c86a0cb7c2b97dfeb9283bc9c983eba14d5e97823ddce68251efc9c11028ee",
+   "mtime_ns": 1798714120633698100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_strain.lua.md": {
-   "size": 2557,
-   "sha256": "60af6306011f0f4360584dd156dd943bc2acc93e191c365673d2fa183d85256f",
-   "mtime_ns": 1798703952800499600,
+   "size": 3143,
+   "sha256": "0dfb11c2e42143724f9c0219b0ab65b968566babfdf8afa1b5ade586f639a952",
+   "mtime_ns": 1798714120634203900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_trace.lua": {

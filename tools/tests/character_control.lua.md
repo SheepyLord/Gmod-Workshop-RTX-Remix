@@ -17,6 +17,10 @@ Additional cases exercise Wake through first observation, rejected NPC takeover,
 to the bridge's numeric format and collision against thighs in both leg solvers. The NPC
 fixture checks that a tight shoulder stops short of an impossible clearance goal.
 
+Prisms with four, six and eight corners check the number of face planes and
+perimeter edges, outward normals, a collinear first triple, clearance and
+invalid indices past the third corner.
+
 The checks also verify the fitted skeleton, rotations through a change of world yaw and the
 unchanged bind pose. No files, game settings or actual physics objects are changed.
 Success prints `PASS generated stance` and exits 0. A failed assertion stops LuaJIT with an error.

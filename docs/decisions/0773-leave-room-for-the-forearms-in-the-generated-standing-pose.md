@@ -59,6 +59,15 @@ A coarse outward trial can exceed the shoulder's range while a smaller turn
 already leaves room for the hand. Locate the legal boundary before rejecting
 that interval. An incomplete range supplies no evidence for a wider stance.
 
+## Collision geometry
+
+The [fitter](../../packages/model-hotloader/source/mmdhl/native/fitter.cpp)
+writes ordered polygons. A triangle-only check rejected every pelvis and
+spine tested. That missed a forearm reaching 0.05 inches inside the pelvis
+despite already clearing the thigh. Validate the whole ring, sum its oriented
+areas for an outward plane and keep all perimeter edges, including the closing
+edge. This preserves the same clearance target and shoulder limits.
+
 ## Checks
 
 [The generated carrier cases](../../tools/tests/character_control.lua.md) exercise

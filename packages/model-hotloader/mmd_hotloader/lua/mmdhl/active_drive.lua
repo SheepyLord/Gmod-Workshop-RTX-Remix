@@ -520,37 +520,43 @@ local function convexMesh(h)
  if h.planes then return end
  h.planes={} h.edges={}
  if not istable(h.faces) or #h.faces<4 then return end
- -- A partial set of planes can give a false penetration. Build none if a
- -- triangle has a missing corner or its zero-based index is out of range.
+ -- The fitter emits polygon rings. Validate every index before publishing
+ -- planes, including later corners on a quad or an eight-sided face.
+ local used={}
  for i=1,#h.faces do
   local face=h.faces[i]
-  if not istable(face) or #face~=3 then return end
-  for k=1,3 do
+  if not istable(face) or #face<3 or #face>#h.points then return end
+  for k=1,#face do
    local n=face[k]
-   if type(n)~='number' or not (n>=0 and n<#h.points and n%1==0) then return end
+   if type(n)~='number' or not (n>=0 and n<#h.points and n%1==0) or used[n]==i then return end
+   used[n]=i
   end
  end
  local centre=Vector()
  for _,v in ipairs(h.points) do centre:Add(v) end
  centre:Mul(1/#h.points)
- local edges={}
+ local planes,edges,seen={},{},{}
  for _,face in ipairs(h.faces) do
-  local i,j,k=face[1]+1,face[2]+1,face[3]+1
-  local a,b,c=h.points[i],h.points[j],h.points[k]
-  if a and b and c then
-   local n=(b-a):Cross(c-a)
-   if n:LengthSqr()>.000001 then
-    n:Normalize()
-    if n:Dot(centre-a)>0 then n=-n end
-    h.planes[#h.planes+1]={n,n:Dot(a)}
-    for _,pair in ipairs({{i,j},{j,k},{k,i}}) do
-     local lo,hi=math.min(pair[1],pair[2]),math.max(pair[1],pair[2])
-     local key=lo*(#h.points+1)+hi
-     if not edges[key] then h.edges[#h.edges+1]=pair edges[key]=true end
-    end
-   end
+  -- Sum the oriented areas of the fan. The first three points may line up.
+  local a=h.points[face[1]+1]
+  local n=Vector()
+  for k=2,#face-1 do
+   local b,c=h.points[face[k]+1],h.points[face[k+1]+1]
+   n:Add((b-a):Cross(c-a))
+  end
+  local length=n:LengthSqr()
+  if not (length>1e-12 and length<math.huge) then return end
+  n:Normalize()
+  if n:Dot(centre-a)>0 then n=-n end
+  planes[#planes+1]={n,n:Dot(a)}
+  -- Only perimeter segments can enter another hull. Fan diagonals cannot.
+  for k=1,#face do
+   local i,j=face[k]+1,face[k%#face+1]+1
+   local key=math.min(i,j)*(#h.points+1)+math.max(i,j)
+   if not seen[key] then edges[#edges+1]={i,j} seen[key]=true end
   end
  end
+ h.planes,h.edges=planes,edges
 end
 -- A hull's corners, edges and planes as plain numbers, made once for a shape; and where a body is: its place, and its turn
 -- as a quaternion. A look at a pair is arithmetic on these alone. (Asked of the game corner by corner and plane by plane, as

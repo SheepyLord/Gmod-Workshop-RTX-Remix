@@ -75,6 +75,52 @@ missing.bodies[6].upper=nil
 assert(not M.Bind(missing).armOut[5],'no range information for the shoulder')
 assert(not M.Bind(carrier('too-wide',30)).armOut,'no reachable placement')
 
+-- The fitter can return polygon faces. Use a closed prism, including a
+-- six-sided ring with three collinear leading vertices. Each cap has one
+-- plane and no interior diagonal belongs to the hull's edge list.
+local function prism(ring)
+ local hull,faces={},{{},{}}
+ local n=#ring
+ for k,p in ipairs(ring) do
+  hull[k]={p[1],p[2],-5}
+  hull[k+n]={p[1],p[2],5}
+  faces[1][k]=k-1
+  faces[2][k]=k+n-1
+  faces[k+2]={k-1,k%n,k%n+n,k-1+n}
+ end
+ return hull,faces
+end
+local rings={
+ {{-3,-4.65},{3,-4.65},{3,4.65},{-3,4.65}},
+ {{-3,-4.65},{0,-4.65},{3,-4.65},{3,4.65},{0,4.65},{-3,4.65}},
+ {{-2,-4.65},{2,-4.65},{3,-4},{3,4},{2,4.65},{-2,4.65},{-3,4},{-3,-4}},
+}
+for _,ring in ipairs(rings) do
+ local r=carrier('polygon'..#ring,4.65)
+ r.bodies[3].hull,r.bodies[3].faces=prism(ring)
+ local b=assert(M.Bind(r))
+ local hull=M.Bodies.Shapes(r)[2]
+ assert(#hull.planes==#ring+2 and #hull.edges==3*#ring)
+ for _,plane in ipairs(hull.planes) do
+  near(plane[1]:Length(),1)
+  for _,point in ipairs(hull.points) do assert(plane[1]:Dot(point)<=plane[2]+1e-5) end
+ end
+ assert(b.armOut and b.armOut[5] and b.armOut[9])
+ local pose=M.Stand(b)
+ assert(M.Drive.ArmIntersects({rig=r},6,usual) and not M.Drive.ArmIntersects({rig=r},6,pose))
+ assert(width(pose)>width(usual) and b.armOut[5]<.23)
+ if #ring==4 then near(width(pose),width(fitted)) end
+end
+for i,bad in ipairs({99,-1,1.5,'x',0}) do
+ local r=carrier('malformed-polygon'..i,4.65)
+ r.bodies[3].hull,r.bodies[3].faces=prism(rings[3])
+ r.bodies[3].faces[1][8]=bad
+ assert(not M.Bind(r).armOut,'invalid final corner must invalidate the hull')
+ local hull=M.Bodies.Shapes(r)[2]
+ assert(#hull.planes==0 and #hull.edges==0)
+end
+
+
 -- Narrow legal intervals must not be skipped between two sampled slopes.
 for _,case in ipairs({{4.65,43},{4.7,41},{4.74,41},{4.8,41}}) do
  local r=carrier('bounded'..case[1],case[1])

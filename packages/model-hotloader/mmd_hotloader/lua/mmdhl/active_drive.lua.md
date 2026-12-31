@@ -22,6 +22,11 @@ that clears an overlap within the authored shoulder range. It leaves clear arms 
 the actual bodies alone. The separate `FitSpawnArms` step still checks newly created
 NPC carriers. See [ADR 0773](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
 
+The fitter supplies ordered polygons, including quadrilaterals and larger faces.
+Clearance uses one outward plane per polygon and its perimeter edges. Every
+zero-based index must be valid. A collinear first triple does not discard a
+face with area, and an invalid face cannot leave a partially usable hull.
+
 Both leg solvers can receive a Source pose with the arm already inside the thigh.
 Only explicit Leg Off or the authored contact rules exclude those pairs from consideration.
 `CollisionProfile` checks the pair list before admission. Repeated arm checks share a lookup.

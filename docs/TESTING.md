@@ -5829,6 +5829,21 @@ from NikNaks' public methods or from their own reader.
   the debug agent's health report says `MapSource` `reader`. `rtx_map_source reader` (archived: put the install's
   `cfg\client.vdf` back afterwards) makes the next start use the reader with NikNaks loaded.
 
+## Maps with edges no face uses (the fixes' patch `leftover-edges`, ADR 0512)
+
+- **Offline:** [`tools/tests/test_leftover_edges.py`](../tools/tests/test_leftover_edges.py.md) (the reader's regression),
+  [`test_lua_safety.py`](../tools/tests/test_lua_safety.py.md) (the Lua table's) and
+  [`test_rtx_map.py`](../tools/tests/test_rtx_map.py.md) (the interface's).
+- **In a game without NikNaks** (a test copy has none), on gm_brmovie_complete (Workshop 3761466972) or another map of the
+  [list](RESEARCH.md#what-the-rtx-fixes-map-reader-refuses-and-which-real-maps-that-hits): the console has "Reading the map
+  with the RTX fixes' own reader", no "could not read", and "[Light2RTX] All batches complete. 3308 lights created." (the
+  number is revision 3206's; 0 when the reader refuses the map); `RTXMap.Ready()` is true, `RTXMap.Source()` "reader". Then a
+  map that could be read before, gm_construct, for the same (137 lights). `RTXMapReader.TraceFaces` along rays from the
+  player's eye must meet the world where `util.TraceLine` with `MASK_SOLID_BRUSHONLY` does. The two modules laid over a
+  deployed package ([`overlay.py`](../tools/steam/overlay.py.md)) are enough; no package has to be built.
+- **After a change of the reader's checks,** read all maps of the disk with the reader before and after, and compare what they
+  answer. A program of 150 lines that includes `map_reader.cpp` did it in 4 seconds for 597 files.
+
 ## Account switches and re-checks (ADR 0392)
 
 - **Unit tests:** `test_deploy.cpp`'s cases marked ADR 0392 switch between two allowlisted sets of root-files packages,

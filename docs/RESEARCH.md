@@ -18494,3 +18494,32 @@ engine's list of props that `prepare` had found in the `engine.dll` of an earlie
   address forgotten at each start (`Game::restart` in `engine_guard/tests/test_material_mode.cpp`) 8 of 8 passed.
 - **A test that dies without a line of output** has crashed: what it had printed was still in its buffer. CTest's log shows neither the exit code nor that. A copy of the
   program linked with an unhandled exception filter that calls `MiniDumpWriteDump` showed the place in the first dump; of 680 runs under the debug API none crashed.
+
+## What the RTX fixes' map reader refuses, and which real maps that hits
+
+2026-12-23, repeated on 2026-12-31 with the reader of `main` and the one of [ADR 0512](decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md).
+Read offline: every map of the maintainer's four Steam libraries (those in `.gma` files read in place), 597 files, with the reader
+compiled into a small program. Twelve are no maps (eleven files that servers sent under the name `.bsp`, one empty file of
+Half-Life 2). Of the 585 map files the reader before ADR 0512 read 518, and now reads 525; the 518 give the same answers.
+
+- **Edges without a vertex are VBSP++'s.** Seven files, five maps: gm_brmovie_complete (13 of 107,777 edges in revision 3206; 12 in
+  3059 and 3111), gm_gmall_2 (12 of 112,201), gm_br_pitfalls (2 of 72,798), rx_site19_cn_beta_final (1 of 106,496) and
+  rx_site19_cn_gamma_final (2 of 114,481), the last two there twice. One or both ends name the vertex 65535. Edge 0 is one of them in each, where
+  all 518 others have 0, 0. No face uses one: none of 25,005 to 44,699 faces a map.
+- **How to tell such a map:** `bsp_compiler` in the worldspawn says VBSP++, and the lump of the original faces (27) is empty.
+  Eight more VBSP++ maps have that lump filled and no such edge; gm_flux2 and siege_out among them are of the same build of
+  the compiler (Oct 26 2026) as gm_brmovie_complete and gm_br_pitfalls. So it goes with a setting. Which one is not known.
+- **Left 4 Dead 2's maps have longer light records.** World lights of lump version 1 (BSP version 21) are 100 bytes long: after
+  the normal comes one more vector, the shadow's offset. The reader takes every version from 1 on for 88 bytes. It refuses 59
+  of the game's 62 maps ("invalid world light lump") and reads the lights of two wrong, whose lump happens to divide by 88 too
+  (c4m5_milltown_escape, c13m2_southpinestream). Read as 100 bytes, 3,856 of 3,856 point and spot lights stand at a light entity
+  of their map, as 88 bytes 212; and with that change alone the reader takes all 62. Not done yet. Alien Swarm, Portal 2 and
+  CS:GO write version 1 as well, by Valve's published headers; none of their maps were here.
+- **ep1_citadel_00_demo** (Episode One) is refused for "a lump lies outside the map file": five entries of lumps the reader
+  never reads hold rubbish. With that check loosened the next one refuses it, for names of textures outside their lump.
+- **What else costs a whole map**, none of it seen in the 585. Records are checked whether anything uses them or not, so a
+  compiler's leftovers could trip these the same way: a face's plane and range of surfedges, a leaf's ranges, the entries of
+  the leaf-face and leaf-brush lists, a brush's sides and their planes, one static prop's model or range of leafs. An entity
+  value with a brace outside quotation marks, static props of a version above 12, and more than 256 MiB of lumps are refused
+  too; the largest map here has 22.5 MiB (gm_vvmall). The checks of nodes and leafs have to stay: a walk down the tree relies
+  on them.

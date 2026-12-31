@@ -7,6 +7,21 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Claude · Maps whose compiler left edges unused are read** ([0512](../decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)),
+  on `claude/friendly-bun-f2ac0c`. Where NikNaks is not loaded, the RTX fixes' map reader refused a whole map for one edge that names no vertex; VBSP++
+  leaves such edges, and no face uses them. The fix was finished on 23 December and never pushed. It is now the thirty-fourth native patch,
+  [`leftover-edges`](../../packages/fixes/licenses/oversized-skinning/leftover-edges/README.md), line for line the same change, and both modules are built from it.
+  No Lua, loader or renderer change.
+  **Evidence:** 597 map files read with `main`'s reader and this one: the same 518 answer the same, seven more are read
+  ([RESEARCH](../RESEARCH.md#what-the-rtx-fixes-map-reader-refuses-and-which-real-maps-that-hits)). Two hidden starts of the public build without NikNaks, the
+  two modules laid over the published package (`overlay.py`): gm_brmovie_complete makes 3,308 lights of its lamps (0 before), with 38,285 faces, 185,471
+  corners, 239 displacements and 2,645 props as offline, and 60 of 60 rays from the player's eye meet the world where the engine's trace does; gm_construct
+  as before (137 lights, 9,460 faces, 110 displacements, 182 props, 52 of 52 rays). No Lua error. The readers inside both built modules, the x86-64
+  one too, called by a small program, read gm_brmovie_complete, gm_gmall_2 and gm_construct with the offline numbers. In December 346,400 maps damaged
+  at random were read with an address sanitizer without a read out of bounds.
+  **Not run:** the complete `tools\test.ps1`, a package build, a server, the x86-64 and dev branches of the game, the other maps of the list in a game.
+  **Next:** the owner's merge. Left 4 Dead 2's light records are a change of their own: 59 of its 62 maps are still refused.
+
 - **2026-12-31 UTC · Claude · The round of 30 December on the Workshop**: item 3829070317 holds `main` at `1805292bb`, pull requests 75, 76, 78 to 84, 86 to 88,
   91 and 92 (version `0.0.0-dev.20261231043649+ef8d7281`, 2.32 GB instead of 3.84). **Checked with exactly this file:** the complete suite in Release (4,198 Python
   tests; all native tests, two of them after a second look, below); an update over the last package in the public build's copy with gm_construct, a change to

@@ -19,8 +19,7 @@ PATCH = FOLDER / 'draw-cost.patch'
 SCRATCH = REPO / 'out/tmp'
 BEFORE = '743f46b018f19a6b5f8b4507b789ce5f7f4ee7c2'
 # The source tree with this patch the last one, by the patch before it.
-TREES = {'skybox-room': 'a14a41c3f413880abd684ccca8b2580a16681b45',
-         'leftover-edges': 'd1d2ba3121c346b748f262566926273dfea4f112'}
+TREES = {'skybox-room': 'a14a41c3f413880abd684ccca8b2580a16681b45'}
 TRACKER = 'source/d3d9_texture_tracker.cpp'
 # What the tracker is built from here; the rest of the module, the SDK and the engine are tests/tracker_world's.
 SOURCES = [TRACKER, 'source/d3d9_texture_tracker.h', 'source/bind_decision_cache.h', 'source/bind_console_controls.h',

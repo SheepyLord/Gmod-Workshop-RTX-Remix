@@ -25,6 +25,9 @@ removed before delivery of a collision callback. A retired physics slot
 must not hide a real contact on another body.
 The head case compares normal delay, early copies, activation, shutdown
 and vetoes for fall and crush reports.
+The rebound cases check the health of both owners after a measured
+four-contact landing. They also verify a genuine later fall and an
+unrelated actor's simultaneous contact.
 The runner sends the fixture to LuaJIT in memory. It uses no game data and
 changes no game configuration. The test process exits zero on success and
 nonzero on failure. Without LuaJIT the cases are skipped.

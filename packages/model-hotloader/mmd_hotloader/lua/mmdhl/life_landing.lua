@@ -61,6 +61,8 @@ if not SERVER then return L end
 local M=mmdhl.active
 if M then M.Landing=L end
 L.GROUP=.045
+-- Late callbacks can still belong to the same landing for this long.
+local TAIL,LIMB_ALLOWANCE=.24,1.12
 
 local function person(ent)
  local life=mmdhl.life
@@ -105,10 +107,15 @@ function L.Release(st,p,ply)
  local f=flight(st,p)
  f.released=CurTime() throwers[f]=ply
  f.v,f.air,f.pending,f.report,f.left=nil,nil,nil,nil,true
+ f.departedAt=nil
 end
 
--- The current measured velocity and the last support. Keep only one sample.
--- A new flight after a rebound can arm a second landing right away.
+-- A recoil can briefly lift the pelvis while the limbs finish landing.
+-- During that interval require a later whole-body approach fast enough
+-- to hurt, including the same allowance used for measured limb speeds.
+local function returning(f,now,closing)
+ return f.departedAt and now>f.departedAt and closing*LIMB_ALLOWANCE>M.FALL_SPEED
+end
 function L.Travel(st,p,v,now,pos,grounded)
  if not M or not good(v) or not good(pos) then return end
  local ent=st and st.ent or p.ent
@@ -117,21 +124,28 @@ function L.Travel(st,p,v,now,pos,grounded)
  p=p or person(ent)
  local f=flight(st,p)
  local was=f.v
+ -- Eligibility belongs to the sample being tested. This tick's reversal
+ -- cannot use the speed of an earlier, already charged descent (ADR 0778).
+ local traceable=not f.landed or f.left or f.at and f.at-f.landed>=TAIL
  local dt=now-(f.at or now)
  if f.pos and dt>=0 and dt<.4 and pos:Distance(f.pos)>36+dt*max(v:Length(),was and was:Length() or 0)*1.6 then
   f.invalid=now+.06
  end
  f.at,f.pos=now,pos
- if blocked(st,p,ent) or now<(f.invalid or 0) then f.v,f.air=nil,nil return end
+ if blocked(st,p,ent) or now<(f.invalid or 0) then f.v,f.air,f.departedAt=nil,nil,nil return end
+ if f.normal and f.landed and not f.left and now-f.landed<TAIL then
+  local away=v:Dot(f.normal)-(f.support or 0)
+  if not grounded and away>90 then f.departedAt=now
+  elseif returning(f,now,-away) then f.left=true end
+ end
  if fast and not grounded then
   f.air=f.air or now
-  if f.normal and v:Dot(f.normal)-(f.support or 0)>90 then f.left=true end
  else
   f.air=nil
   if grounded then f.supportAt=now end
  end
  f.v=fast and v or nil
- if was and dt>=0 and dt<.16 and not f.pending and was:LengthSqr()>M.FALL_SPEED^2
+ if traceable and was and dt>=0 and dt<.16 and not f.pending and was:LengthSqr()>M.FALL_SPEED^2
     and was:Dot(was-v)>80*was:Length() then return was end
 end
 
@@ -282,7 +296,7 @@ local function finish(f,hit,settling)
  end
  f.outcome,f.amount=outcome,actual
  if settling then report.settled=true end
- f.point,f.part,f.speed,f.support=hit.pos,hit.index,hit.speed,hit.support
+ f.point,f.part,f.speed,f.support,f.normal=hit.pos,hit.index,hit.speed,hit.support,hit.normal
  -- Keep the public Active hook, but only at a real touchdown. Dispatch
  -- the Life contact through its usual region-aware path below, once.
  if st and M.server and M.server.ask and IsValid(ent) and actor(ent)==st then
@@ -320,7 +334,7 @@ end
 
 -- Coalesce only this actor's contacts, and let a measured contact outrank
 -- the controller's surface estimate. No damage or rig changes inside physics.
-local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,support,origin)
+local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,support,origin,incoming)
  local now=CurTime()
  local f=flight(st,p)
  if blocked(st,p,ent) or now<(f.invalid or 0) or now-(p and p.born or st and st.born or 0)<.06 then return false end
@@ -329,8 +343,10 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
   hit,f.pending,f.landed,f.report=nil,nil,nil,nil
  end
  if not hit then
-  if f.landed and not f.left and now-f.landed<.24 then return true end
+  if f.landed and not f.left and now-f.landed<TAIL
+     and not (incoming and speed>M.FALL_SPEED and returning(f,now,incoming)) then return true end
   f.landed,f.normal,f.left,f.supportAt=now,n,nil,now
+  f.departedAt,f.support=nil,support
   f.id=f.id+1
   hit={st=st,p=p,mind=p and p.m,generation=p and p.generation,body=ent,first=index,at=now,count=0,scale=M.Setting('impact',100)/100}
   hit.bound,hit.episode,hit.created=p~=nil,p and p.episode,ent.GetCreationID and ent:GetCreationID()
@@ -375,14 +391,18 @@ local function contact(st,p,ent,data,index)
  local f=st and st.landing or p and p.landing
  local hips=st and st.bodies[0] or ent:GetPhysicsObjectNum(0)
  local bulk=index<=2 and -v:Dot(n)+support or 0
- if IsValid(hips) then bulk=max(bulk,-hips:GetVelocity():Dot(n)+support) end
+ local root=IsValid(hips) and -hips:GetVelocity():Dot(n)+support or 0
+ bulk=max(bulk,root)
  if f and f.v and CurTime()-f.at<.08 then bulk=max(bulk,-f.v:Dot(n)+support) end
  local s=st and st.support
  if s and s.margin~=nil and s.at and CurTime()-s.at<.06 and good(s.velocity) then bulk=max(bulk,-s.velocity:Dot(n)+support) end
  -- A swinging ankle cannot supply a whole body's momentum.
- speed=min(speed,max(0,bulk)*1.12)
+ speed=min(speed,max(0,bulk)*LIMB_ALLOWANCE)
  if speed<150 then return true,speed end
- local accepted=queue(st,p,ent,index,speed,tangent,n,data.HitPos,other,object,data.TheirSurfaceProps,support,'contact')
+ -- A real collision can precede the next controller sample. The pelvis
+ -- itself also has an incoming velocity in its own collision callback.
+ local incoming=index==0 and -v:Dot(n)+support or root
+ local accepted=queue(st,p,ent,index,speed,tangent,n,data.HitPos,other,object,data.TheirSurfaceProps,support,'contact',incoming)
  return true,speed,accepted
 end
 function L.Contact(st,data,index)

@@ -39,8 +39,13 @@ sudden stop against the controller’s [sampled world](active_world.lua.md).
 
 One record follows each actor. A significant approach starts one deferred
 45 ms decision. The strongest measured contact wins. An isolated limb swing
-is limited by the closing speed of the torso. A measured departure can rearm
-the next landing during the 240 ms allowance for late callbacks. A pickup,
+is limited by the closing speed of the torso. During the 240 ms allowance
+for late callbacks a rebound needs a subsequent approach by the whole
+body before another landing can hurt. A real contact can confirm the
+return before the controller's next sample. A floor trace cannot reuse
+the velocity from before the rebound, including over a change of owner
+([ADR 0778](../../../../../docs/decisions/0778-only-a-new-approach-can-cause-a-second-landing.md)).
+A pickup,
 fixed joint, authored pose, abrupt repositioning or superseded owner can
 invalidate a pending request.
 

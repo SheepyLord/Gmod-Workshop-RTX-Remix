@@ -78,3 +78,9 @@ class LandingTests(unittest.TestCase):
 
     def test_snapshot_keeps_the_single_eligible_head_response(self):
         self.run_case('admission_heads')
+
+    def test_rebound_does_not_reuse_motion_from_before_separation(self):
+        self.run_case('transfer_stop')
+
+    def test_new_flight_rearms_contact_and_trace_independently(self):
+        self.run_case('return_flight')

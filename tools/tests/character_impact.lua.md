@@ -17,6 +17,10 @@ from the physics step. The physics handle fixture raises on a comparison
 with an invalid slot and still requires a real torso response.
 Head cases exercise the real Life decision on copy and active handoff,
 then confirm a silent shutdown and veto.
+The transfer case replays the ordered foot and shin reports, incoming
+velocity and small rebound measured across a takeover. The return cases
+distinguish a new approach, a physical root or foot contact, a fresh
+release and a moving support.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

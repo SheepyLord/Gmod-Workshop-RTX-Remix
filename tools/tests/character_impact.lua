@@ -660,3 +660,116 @@ function S.impact_admission_heads()
   end
  end
 end
+
+-- Reproduce the incoming samples around a 66 Hz loose-to-Active handoff.
+-- Life has settled the first four contacts. There is no new impact after
+-- the hips reverse direction, even though the feet are still near the floor.
+function S.impact_transfer_stop()
+ local q,M,L,life=dropScene()
+ local e,p=q.make()
+ local started=CurTime()
+ local function step(i) pass(started+i*.015-CurTime(),.015) end
+ e.bodies[0].v=Vector(0,0,-600.09)
+ for _,x in ipairs({{14,599.73},{17,598.54},{13,599.32},{16,597.76}}) do
+  q.touch(e,x[1],x[2])
+  report(e,DMG_CRUSH,50,NULL)
+ end
+ check(p.landing.pending.count==4,'all four limb reports reached the group')
+ step(1)
+ local st=q.drive(e)
+ st.upright=.55
+ L.Hit=function(ent,d)
+  st.health=st.health-d:GetDamage()
+  ent:TakeDamageInfo(d)
+ end
+ e:SetNW2Bool('MMDHLActiveDriven',true)
+ changes(e,{driven=true})
+ local first=M.FallDamage(599.32,100,1)*.94
+ check(near(p.m.harm,first) and p.landing.id==1,'the outgoing owner accepted one contact')
+ local function travel(i,z,vz,ground)
+  step(i)
+  local v=Vector(0,0,vz)
+  e.bodies[0].v=v
+  local fast=L.Travel(st,nil,v,CurTime(),Vector(0,0,z),ground)
+  if fast then L.Surface(st,fast,Vector(),vector_up,game.GetWorld(),1,17) end
+  return fast
+ end
+ travel(1,34.32,-600.09,false)
+ q.touch(e,17,155.69) q.touch(e,14,174.15)
+ travel(2,25.37,-601.63,true)
+ local stale=travel(3,26.8,90.92,false)
+ travel(4,27.6,59.86,false)
+ travel(5,29.02,104.92,false)
+ travel(6,30.44,110.28,false)
+ travel(7,31.99,116.81,false)
+ step(8)
+ check(not stale and st.landing==p.landing and p.landing.id==1 and not p.landing.pending and
+       near(st.health,100) and near(p.m.harm,first) and #q.calls==0,
+       'outgoing speed cannot revive an older approach: '..st.health..' / '..p.landing.id)
+ -- A late fast torso callback while the root is still rising is another
+ -- observation of the same landing. A second actor has an independent fall.
+ q.touch(e,2,650)
+ local other,person=q.make()
+ q.touch(other,0,620) pass(.065)
+ check(st.health==100 and p.landing.id==1 and near(person.m.harm,M.FallDamage(620,100,1)) and #q.calls==1,
+       'late joint recoil stays local to the first collision')
+end
+
+function S.impact_return_flight()
+ local q,M,L,life=dropScene()
+ for _,kind in ipairs({'estimate','physical','pelvis','carried','short','platform','expired'}) do
+  local e,p=q.make()
+  local lift=kind=='platform' and q.platform(500)
+  local moving=lift and Vector(0,0,230)
+  q.touch(e,2,600,lift,moving) report(e,DMG_FALL,12,q.player)
+  life.rest.Snapshot(p,CurTime())
+  local st=q.drive(e)
+  L.Hit=function(ent,d) st.health=st.health-d:GetDamage() ent:TakeDamageInfo(d) end
+  local calls=#q.calls
+  local function sample(z,vz)
+   pass(.015,.015)
+   e.bodies[0].v=Vector(0,0,vz)
+   return L.Travel(st,nil,e.bodies[0].v,CurTime(),Vector(0,0,z),false)
+  end
+  if kind=='expired' then pass(.209,.015) end
+  sample(20,-625)
+  local stale=sample(22,kind=='short' and 95 or 230)
+  check(not stale,kind..' rebound reused the first descent')
+  if kind=='estimate' then
+   sample(21,-580)
+   local fast=sample(14,0)
+   check(fast and near(fast.z,-580),'a new approach may be confirmed by a trace')
+   L.Surface(st,fast,Vector(),vector_up,game.GetWorld(),1,2)
+  elseif kind=='physical' then
+   pass(.015,.015)
+   e.bodies[0].v=Vector(0,0,-580)
+   q.touch(e,14,580)
+  elseif kind=='pelvis' then
+   pass(.015,.015)
+   e.bodies[0].v=Vector()
+   q.touch(e,0,580)
+  elseif kind=='carried' then
+   L.Release(st,nil,q.player)
+   q.touch(e,0,580)
+  elseif kind=='short' then
+   sample(22,-260)
+   q.touch(e,2,600)
+  elseif kind=='expired' then
+   -- The earlier stop sample was still within this landing's interval.
+   -- New physical motion after expiry remains eligible.
+   pass(.025,.025)
+   q.touch(e,2,600)
+  else
+   -- A support already moving at the same speed has not been left.
+   sample(23,230)
+   sample(22,-600)
+   q.touch(e,14,600,lift,moving)
+  end
+  pass(.07)
+  local newFlight=kind~='short' and kind~='platform'
+  check(#q.calls==calls+(newFlight and 1 or 0) and p.landing.id==(newFlight and 2 or 1) and near(p.m.harm,12),
+        kind..' wrong decision count '..(#q.calls-calls))
+  check((st.health<100)==newFlight,kind..' charge belongs to the later flight only')
+  goes(e)
+ end
+end

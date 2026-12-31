@@ -19,8 +19,9 @@ motors and writes no files. It is available when the Life switch is off.
 A player's ground entity is authoritative. Other loads use friction snapshots. The hidden NPC is excluded, and its visible physics carrier can press and receive support. Contacts on
 several bones share a single estimate for that counterpart. Normal forces projected on gravity
 include indirect weight on the bottom object. Where no positive force is available, one additional
-level of upper contacts supplies a bounded estimate, shared across supports. A sleeping contact
-survives while its two anchors still coincide. A supporting surface underneath is excluded.
+level of upper contacts supplies a bounded estimate, shared across supports. A sleeping or newly frozen contact
+survives while its two anchors still coincide. The sampler rechecks motion on the cached
+contact bodies, so a freeze or thaw can change the restriction without waking the island. A supporting surface underneath is excluded.
 Opposed fixed surfaces can pin a limb sideways.
 
 The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.

@@ -17,6 +17,7 @@ class CharacterLoads(unittest.TestCase):
     def test_faint_and_handoff_recheck_actual_pressure(self):
         for actor, scenario, modes, dispatch in (
             ('life', 'loaded_faint', ('active', 'parked', 'late'), 'STUB=arg[3]'),
+            ('life', 'loaded_passive', ('near',), 'STUB=arg[3]'),
             ('active', 'loaded_resume', ('active', 'parked', 'removed'), 'local run=scenarios[scenario]'),
         ):
             harness = (HERE / f'hotloader_{actor}_harness.lua').read_text(encoding='utf-8')

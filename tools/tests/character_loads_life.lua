@@ -70,3 +70,49 @@ function S.loaded_faint()
  pass(.1)
  check(not next(life.cast) and not created['MMDHL.Life'],'no recurring work after the last carrier')
 end
+
+function S.loaded_passive()
+ waterWorld()
+ local life,owner=serverSide(),you()
+ local e=ragdoll({rig=rig})
+ comes(e,'ragdoll')
+ local p=life.cast[e]
+ check(life.Asked(owner,e,'passive','',life.Selection(e).token),'passive before the first mind update')
+ local chest,box=e.bodies[2],E.new('prop_physics',{pos=Vector(0,0,20)})
+ local block=body(false) box.bodies[0]=block
+ function box:GetMoveType() return MOVETYPE_VPHYSICS end
+ function box:GetPhysicsObjectCount() return 1 end
+ function box:IsVehicle() return false end
+ function box:GetParent() return NULL end
+ function box:WorldToLocal(v) return v-self.pos end
+ function box:LocalToWorld(v) return self.pos+v end
+ function block:GetPos() return box.pos end
+ function block:GetMass() return 85 end
+ function block:GetEntity() return box end
+ local samples,snapshots=0,0
+ local read=life.Burden
+ life.Burden=function(actor,...)
+  if actor==e then samples=samples+1 end
+  return read(actor,...)
+ end
+ function chest:GetFrictionSnapshot()
+  snapshots=snapshots+1
+  return {{Other=block,Normal=Vector(0,0,1),ContactPoint=Vector(0,0,10),NormalForce=51000}}
+ end
+ pass(6)
+ check(not p.nearest and samples==0 and snapshots==0,'no idle burden scan')
+ owner.pos=Vector(1700,0,0) chest.asleep=false e.bodies[0].asleep=false
+ pass(2)
+ check(samples==0,'no need to inspect a distant passive body')
+ owner.pos=Vector(200,0,0)
+ pass(1.65)
+ check(life.Blocked(e) and snapshots>0,'nearby passive body with a quiet load')
+ local l=life.burdens[e]
+ check(l.compression>.8 and p.m.manualPassive and not p.m.faint,'pressure without waking')
+ pass(4)
+ check(p.m.lungs and p.m.lungs.compression>.5,'the breathing record receives the load')
+ box.valid=false
+ pass(1.6)
+ check(not life.Blocked(e) and p.m.manualPassive,'load removed, still passive')
+ goes(e)
+end

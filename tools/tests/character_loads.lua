@@ -132,6 +132,23 @@ chest.contacts={} l=sample(a) near(l.mass,85)
 ply.ground=nil
 assert(sample(a).live==false and life.JointLoad(a,2)==0,'a step keeps the episode but drops the live target')
 assert(not sample(a,.5) and not life.Blocked(a))
+-- A previously mobile prop can freeze and thaw without a new friction
+-- snapshot. Its cached weight remains tied to the original anchors.
+local quiet=box(4)
+arm.contacts={hit(quiet)}
+l=sample(a)
+assert(l and not l.frozen and not l.blocked)
+arm.contacts={} quiet.phys.asleep=true quiet.phys.motion=false
+l=sample(a,.6)
+assert(l and l.frozen and l.blocked and l.pinned[1],'asleep prop frozen after contact')
+quiet.phys.motion=true
+l=sample(a,.6)
+assert(l and not l.frozen and not l.blocked and not l.pinned[1],'thaw while still supported')
+quiet.phys.asleep=false quiet.phys.motion=false
+l=sample(a,.6)
+assert(l and l.frozen and life.JointLoad(a,6)==1,'silent fixed contact while physics updates')
+quiet.phys.pos.x=quiet.phys.pos.x+17
+assert(not sample(a,.6),'fixed but moved clear')
 -- Tiny frozen and welded contacts both block. A sleeping snapshot must
 -- persist only while the two original contact anchors still coincide.
 fixed.phys.motion=false arm.contacts={hit(fixed)}

@@ -264,9 +264,18 @@ local function finish(e,s,load)
  if sensed then shares,total=s.force,s.forceKg end
  for i,v in pairs(s.shares) do s.shares[i]=(shares[i] or 0)/total end
 end
-local function sleeping(s)
- if s.column or not (IsValid(s.ph) and IsValid(s.other) and s.other:IsAsleep()) then return false end
- return place(s.ph,s.here):DistToSqr(place(s.other,s.there))<=3.5^2
+-- Freezing can empty the manifold before the island reports sleep. Keep
+-- only an observed contact whose two anchors still coincide. Motion can
+-- change in either direction without a new collision or a physics wake.
+local function resting(e,s)
+ if s.column or not (IsValid(s.ph) and IsValid(s.other)) then return false end
+ if s.other:IsMotionEnabled() and not s.other:IsAsleep() then return false end
+ if place(s.ph,s.here):DistToSqr(place(s.other,s.there))>3.5^2 then return false end
+ s.fixed=s.weld or e:IsVehicle() or IsValid(e:GetParent())
+ for ph in pairs(s.bodies) do
+  if IsValid(ph) and not ph:IsMotionEnabled() then s.fixed=true break end
+ end
+ return true
 end
 local function add(load,s)
  local kg=s.kg
@@ -300,7 +309,7 @@ local function update(ent,load,now)
  local who,best,retained=nil,-1,nil
  for e,s in pairs(load.items) do
   if IsValid(e) and s.sample==now then finish(e,s,load)
-  elseif IsValid(e) and sleeping(s) then
+  elseif IsValid(e) and resting(e,s) then
    -- Player movement can change the support while the prop itself sleeps.
    local rider=load.on[e]
    if rider~=s.rider then

@@ -4,7 +4,7 @@ Runs [character_loads.lua](character_loads.lua.md) against the packaged Lua sour
 The fixtures provide friction snapshots, body poses, contact windows and controller states.
 The test checks termination and the completion markers for loads, pairs and driven arms.
 The [Life](character_loads_life.lua.md) and [Active](character_loads_active.lua.md) scenarios
-also exercise loaded NPC carriers through the integrated character-state harnesses.
+also exercise a passive body with no cached viewer and loaded NPC carriers through the integrated character-state harnesses.
 They use the same simulated clock and actor identity throughout the handoff.
 
 ```powershell

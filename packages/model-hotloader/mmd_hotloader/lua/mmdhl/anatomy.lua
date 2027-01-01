@@ -391,7 +391,9 @@ end
 function A.Drive(st,phys,dt)
  if not (dt and dt>0) then return nil end
  local bodies=st.bodies local i
- for k=0,17 do if bodies[k]==phys then i=k break end end
+ -- (A retired PhysObj cannot be compared, and an error here would end her joints for good.)
+ if not IsValid(phys) then return nil end
+ for k=0,17 do if IsValid(bodies[k]) and bodies[k]==phys then i=k break end end
  if not i then return nil end
  local accel=st.accel
  if not accel or st.served[i]==st.batch then

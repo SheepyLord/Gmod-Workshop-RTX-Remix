@@ -211,6 +211,9 @@ class AnatomyTests(unittest.TestCase):
     def test_the_joints_act_inside_the_physics_step(self):
         self.run_lua('driver')
 
+    def test_a_body_retired_within_a_physics_step_does_not_end_the_joints(self):
+        self.run_lua('driver_retired')
+
 
 if __name__ == '__main__':
     unittest.main()

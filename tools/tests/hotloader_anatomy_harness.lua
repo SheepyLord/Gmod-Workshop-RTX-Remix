@@ -1893,6 +1893,50 @@ function scenarios.driver()
  w.set('0')
 end
 
+-- A support that swaps a part can retire one body between two calls of the
+-- same physics step. The game raises an error on any comparison with it.
+function scenarios.driver_retired()
+ local w=game('server') driverGame(w)
+ local errors={} ErrorNoHalt=function(t) errors[#errors+1]=t end
+ local ent=ragdoll(w,makeRig()) w.entities={ent}
+ local mt={__eq=function(a,b)
+  if not (IsValid(a) and IsValid(b)) then error('Tried to use a NULL physics object!') end
+  return rawequal(a,b)
+ end}
+ for i=0,17 do setmetatable(ent:GetPhysicsObjectNum(i),mt) end
+ w.set('1')
+ local st=w.A.Tracked()[ent] local d=st.driver
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local function push(i) local a,_,kind=d:PhysicsSimulate(ent:GetPhysicsObjectNum(i),1/66) return kind==SIM_LOCAL_ACCELERATION and a or nil end
+ tick()
+ local whole,pushed={},0
+ for i=0,17 do whole[i]=push(i) if whole[i] then pushed=pushed+1 end end
+ check(pushed>2,'an intact step pushes')
+ -- The first call of a step works it out. Body 3 goes before the others ask.
+ whole[0]=push(0)
+ local old,original=ent:GetPhysicsObjectNum(3),ent.GetPhysicsObjectNum
+ old.valid=false
+ for i=17,1,-1 do
+  if i~=3 then
+   local a=push(i)
+   check((a==nil)==(whole[i]==nil),'body '..i..' keeps its part of the step '..tostring(st.failed))
+   if a then for _,c in ipairs({'x','y','z'}) do near(a[c],whole[i][c],1e-9*(1+math.abs(a[c])),'body '..i..' '..c) end end
+  end
+ end
+ check(push(3)==nil and push(9)==nil and not st.failed,'the next step waits for a whole body '..tostring(st.failed))
+ tick()
+ check(#errors==0 and not ent.MMDHLAnatomyFailed and w.A.Tracked()[ent]==nil and not d.valid,'let go without a fault')
+ -- A new part in that slot, and the sweep takes her again.
+ local fresh=setmetatable({},{__index=old,__eq=mt.__eq}) fresh.valid=true
+ ent.GetPhysicsObjectNum=function(e,i) if i==3 then return fresh end return original(e,i) end
+ w.timers['MMDHL.AnatomySweep']() w.later()
+ st=w.A.Tracked()[ent] d=st and st.driver
+ check(d and d.valid,'taken again')
+ tick()
+ local again=0 for i=0,17 do if push(i) then again=again+1 end end
+ check(again==pushed and not st.failed,'and pushed as before ('..again..' of '..pushed..')')
+end
+
 -- The measured pose belongs to the actor, even when two actors share a
 -- plan. No mock score here: turn a complete limb in its anatomical frame.
 local function neutral(p)

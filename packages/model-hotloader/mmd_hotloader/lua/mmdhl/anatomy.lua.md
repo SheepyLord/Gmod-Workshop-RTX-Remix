@@ -54,7 +54,8 @@ includes this file in both realms after `physics_editor.lua`.
   returns its impulse turned to its own frame over its inertia per second of the step (`A.Drive`,
   `SIM_LOCAL_ACCELERATION`: the speed change `ApplyTorqueCenter`'s impulse gives). The tick only says whether the step
   applies (`st.apply`: not while the ragdoll sleeps or rests settled). A step that fails inside the engine's call returns
-  nothing for every body; the tick then drops the ragdoll with one message. A removed driver lets the ragdoll go and the
+  nothing for every body; the tick then drops the ragdoll with one message. A body retired between two calls of a step is no
+  such failure: it is never compared, and the tick lets the ragdoll go until the sweep. A removed driver lets the ragdoll go and the
   sweep takes it again; untracking (`A.Untrack`, `active.lua`'s takeover), the switch off and a ragdoll that is no longer
   the Hotloader's remove the driver (`A.DropDriver`); drivers nothing tracks (this file loaded again by Lua's refresh)
   are removed when the joints go on. Where no driver can be made (no entity left), and on a client for

@@ -126,15 +126,15 @@ function L.Release(st,p,ply)
  if not available(ply) or not available(st and st.ent or p and p.ent) then return false end
  p=p or person(st.ent)
  if p and p.landing and p.landing.settling or st and st.landing and st.landing.settling then return false end
- if p and not p.driven and p.landing and p.landing.pending then
+ local rest=mmdhl.life and mmdhl.life.rest
+ if p and not p.driven and (p.landing and p.landing.pending or rest and rest.PendingDamage and rest.PendingDamage(p)) then
   local ent,mind,gen,serial,f=p.ent,p.m,p.generation,p.gripSerial,p.landing
   local active=actor(ent)
-  local rest=mmdhl.life and mmdhl.life.rest
   if rest and rest.ResolveDamage then rest.ResolveDamage(p,CurTime()) else L.SettleAccepted(p) end
   -- Resolving damage can faint the same actor or replace the binding.
   -- Only the original body and grip may carry this release forward.
   if not available(ply) or not available(ent) or person(ent)~=p or p.ent~=ent or p.m~=mind or p.generation~=gen
-     or p.driven or actor(ent)~=active or p.gripSerial~=serial or p.landing~=f
+     or p.driven or actor(ent)~=active or p.gripSerial~=serial or f and p.landing~=f
      or rest and rest.Bound and not rest.Bound(p) then return false end
  end
  local f=flight(st,p)
@@ -302,7 +302,10 @@ function L.Observed(ent,dmg,took,st,p)
   if previous then
    -- A veto may precede its limb. Only its measured rank can tell us
    -- whether it rejected a new winner or just an incidental contact.
-   hit.beforeVeto=not separated and not accepted and not hit.waiting and not hit.awaitingWinner and previous or nil
+   -- A second refusal leaves the strongest approved report where it is.
+   local kept=hit.beforeVeto
+   if separated or accepted or hit.waiting or hit.awaitingWinner then hit.beforeVeto=nil
+   elseif not (kept and kept.actual>previous.actual) then hit.beforeVeto=previous end
    report=combine(previous,report,hit.awaitingWinner or not hit.waiting)
   end
   -- The pelvis has left the support, but a new approach has not yet
@@ -503,7 +506,13 @@ local function finish(f,hit,settling)
  local paid,head=decide(f,hit,settling,report)
  -- The return was confirmed after Life's damage tick. Its response can
  -- now run outside physics on the first timer, after the prior injury.
- if not settling and hit.closed and hit.deferred then
+ if not settling and hit.deferred and not hit.closed then
+  -- No return came. What it added belongs to the landing that a copy had
+  -- settled without a word: its first response (ADR 0792).
+  local rest=mmdhl.life and mmdhl.life.rest
+  if paid and not (hit.report and hit.report.responded) and rest and rest.ReturnResponse then rest.ReturnResponse(hit,true) end
+  hit.deferred=nil
+ elseif not settling and hit.closed and hit.deferred then
   local nextReport=newer and newer.closed and newer.report or f.report
   if nextReport and nextReport.pendingReturn==hit then
    nextReport.pendingReturn=nil

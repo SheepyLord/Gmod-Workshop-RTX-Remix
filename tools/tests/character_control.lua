@@ -297,6 +297,73 @@ do
  assert(not w.errors,w.errors)
 end
 
+-- The weapon, the shapes, the taken marker and the fall come after the pair is
+-- registered. Each can run a hook that removes one of the two, at once or at the
+-- end of the tick. The other one is as it was and nobody hears of a takeover.
+local function midway(stage,late,source)
+ local label=stage..(source and ' NPC' or ' carrier')..(late and ' queued' or ' at once')
+ -- Only a body that the engine places gets shapes of its own here.
+ local w=launch('server',true,{drive=false})
+ w.set('mmdhl_active_ragdoll',1)
+ local M,make=w.M,ents.Create
+ local npc=w.char({asset='asset',health=40,full=40})
+ local gun=w.entity('weapon_pistol',{owner=npc,parent=npc})
+ local original=function() end
+ npc.weapon,npc.OnEntityCopyTableFinish=gun,original
+ local carrier,removed,later
+ local function strike()
+  if removed then return end
+  removed=source and npc or carrier
+  if not late then removed:Remove() return end
+  function removed:IsMarkedForDeletion() return true end
+  later=function() removed.IsMarkedForDeletion=nil removed:Remove() end
+ end
+ ents.Create=function(class)
+  local e=make(class)
+  if class=='prop_ragdoll' then carrier=e
+  elseif stage=='shape' and class==M.Bodies.CLASS then
+   local spawn=e.Spawn
+   function e:Spawn() spawn(self) strike() end
+  end
+  return e
+ end
+ function gun:SetParent(to)
+  self.parent=to
+  if stage=='weapon' and to==carrier then strike() end
+ end
+ local network=npc.SetNW2Bool
+ function npc:SetNW2Bool(key,value)
+  network(self,key,value)
+  if stage=='marker' and key=='MMDHLActiveTaken' and value then strike() end
+ end
+ local taken=0
+ hook.Add('MMDHLActiveTaken','midway',function() taken=taken+1 end)
+ hook.Add('MMDHLActiveWeaponDropped','midway',function() if stage=='fall' then strike() end end)
+ local ok,result=pcall(stage=='fall' and M.HoldLife or M.TakeNPC,npc,'sleep')
+ ents.Create=make
+ assert(removed,label..' was never reached')
+ assert(ok and not result and not w.errors,label..': '..tostring(ok and w.errors or result))
+ assert(taken==0 and not M.Waiting(npc) and not M.Driven()[carrier],label..' was announced or kept')
+ if later then later() end
+ w.advance(1.2)
+ assert(not IsValid(carrier) and IsValid(npc)==not source,label..' ended the wrong one')
+ assert(w.called('Spawn')==w.called('Free'),label..' leaked an agent')
+ for _,part in ipairs(w.parts) do assert(not part.valid,label..' left a shape') end
+ if not source then
+  assert(npc:IsSolid() and npc:GetMoveType()==MOVETYPE_STEP and not npc:GetNoDraw()
+   and not npc:GetNW2Bool('MMDHLActiveTaken'),label..' changed the original')
+  assert(npc.OnEntityCopyTableFinish==original and (stage=='fall' or gun.parent==npc),label..' kept what is its own')
+ end
+ w.set('mmdhl_active_ragdoll',0)
+ assert(not w.errors,w.errors)
+end
+for _,stage in ipairs({'weapon','shape','marker','fall'}) do
+ for _,late in ipairs({false,true}) do
+  midway(stage,late,false) midway(stage,late,true)
+ end
+end
+io.write('PASS removal during takeover\n')
+
 -- ResolveDamage has taken the volley off its queue before it tells pain
 -- listeners. A nested request cannot stand up ahead of that fatal verdict.
 do
@@ -679,3 +746,186 @@ w.set('mmdhl_active_ragdoll',0)
 assert(w.called('Body')==w.called('FreeBody'))
 assert(not w.errors,w.errors)
 io.write('PASS generated stance\n')
+do return end
+
+-- From here on the text belongs to the Life harness: test_character_control.py puts it
+-- there, behind the landing and state fixtures. What a hook can do from inside a verdict.
+local function bullet(ent,amount,group)
+ local d=damage(amount,DMG_BULLET,NULL,{pos=Vector(0,0,44)})
+ if group then hook.Run('ScaleNPCDamage',ent,group,d) end
+ hook.Run('EntityTakeDamage',ent,d)
+ hook.Run('PostEntityTakeDamage',ent,d,true)
+end
+
+-- The change of stage and the blow to somebody who feels nothing are told inside the
+-- verdict. Both find the injury paid, and neither can get her out of a fatal one.
+function S.verdict_hooks()
+ local life,host,first=stateActors()
+ goes(first)
+ local R=life.rest
+ for _,event in ipairs({'MMDHLLifeStage','MMDHLLifeBlow'}) do
+  for _,fatal in ipairs({true,false}) do
+   local label=event..(fatal and ' fatal' or ' harmless')
+   RunConsoleCommand('mmdhl_life_mortal',fatal and '15' or '100')
+   RunConsoleCommand('mmdhl_life_passive_after',event=='MMDHLLifeStage' and '5' or '0')
+   RunConsoleCommand('mmdhl_life_passive_cap','50')
+   local ent=ragdoll({rig=rig})
+   comes(ent,'ragdoll') pass(.2)
+   local p=life.cast[ent]
+   if event=='MMDHLLifeBlow' then check(R.Change(p,'passive',clock),label..' passive first') pass(.2) end
+   local calls,seen=0,{}
+   hook.Add(event,'Verdict',function(body)
+    if body~=ent or calls>0 then return end
+    calls=calls+1
+    seen.deciding,seen.harm=R.Deciding(p),R.Snapshot(p,clock).harm
+    seen.lifeless=fatal and life.Asked(host,ent,'lifeless','',p.selection)
+    seen.wake=R.Change(p,'wake',clock)
+   end)
+   bullet(ent,20) settle()
+   hook.Remove(event,'Verdict')
+   check(calls==1 and near(seen.harm or 0,20),label..' heard '..calls..' time(s), harm '..tostring(seen.harm))
+   check(seen.deciding==fatal and not R.Deciding(p),label..' decision lifetime')
+   if fatal then
+    check(not seen.wake and not seen.lifeless and p.m.plan and p.rest=='dead',label..' was evaded')
+    pass(150) check(p.m.state=='dead',label..' never ended')
+   else check(seen.wake and not p.m.plan and not p.m.passive,label..' blocked an ordinary choice') end
+   goes(ent)
+  end
+ end
+end
+
+-- A drop ends its own grip, also when no flight can begin: in the middle of a landing's
+-- verdict, or when the settlement changes who drives the body. Never a newer one.
+function S.verdict_grip()
+ local q,_,_,life=dropScene()
+ local R=life.rest
+ local function pick(ent,bone)
+  q.player.trace={Entity=ent,PhysicsBone=bone}
+  hook.Run('OnPhysgunPickup',q.player,ent)
+ end
+ for _,mode in ipairs({'settling','driven','newer'}) do
+  local ent,p=q.make()
+  pick(ent,6)
+  check(p.heldBy==q.player and p.movedBy==q.player and p.heldBody==6,mode..' pickup')
+  p.landing={id=1,settling=mode=='settling' or nil,pending=mode~='settling' and {} or nil}
+  local resolve=R.ResolveDamage
+  function R.ResolveDamage()
+   p.landing.pending=nil
+   if mode=='driven' then p.driven=true else pick(ent,10) end
+  end
+  hook.Run('PhysgunDrop',q.player,ent)
+  R.ResolveDamage,p.driven,p.landing=resolve,nil,nil
+  if mode=='newer' then check(p.heldBy==q.player and p.heldBody==10 and p.b.gripped,'the drop ended a newer grip')
+  else check(not p.heldBy and not p.movedBy and not p.heldBody and not p.b.gripped,mode..' left the grip behind') end
+  goes(ent)
+ end
+end
+
+-- Pending harm is more than a landing. A shot of the same tick is worked out before the
+-- hand closes or opens, so nobody is lifted or let go as if she were awake.
+function S.verdict_pickup()
+ local q,_,_,life=dropScene()
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_headshot','0')
+ local happen,awake=life.Happen,0
+ function life.Happen(ent,kind,...)
+  local p=life.cast[ent]
+  if (kind=='lift' or kind=='release' or kind=='drop') and p and p.m.state=='awake' and not p.m.plan then awake=awake+1 end
+  return happen(ent,kind,...)
+ end
+ for _,drop in ipairs({false,true}) do
+  for _,fatal in ipairs({true,false}) do
+   local label=(drop and 'drop ' or 'pickup ')..(fatal and 'fatal' or 'head')
+   RunConsoleCommand('mmdhl_life_mortal',fatal and '5' or '250')
+   RunConsoleCommand('mmdhl_life_head_faint',fatal and '0' or '100')
+   local ent,p=q.make()
+   q.player.trace={Entity=ent,PhysicsBone=6}
+   if drop then hook.Run('OnPhysgunPickup',q.player,ent) pass(.2) end
+   awake=0
+   bullet(ent,20,1)
+   check(not p.m.plan and not p.m.faint,label..' waits for the end of the tick')
+   hook.Run(drop and 'PhysgunDrop' or 'OnPhysgunPickup',q.player,ent)
+   if fatal then check(p.m.plan,label..' is not dying') else check(p.m.state=='out' and p.cause=='head',label..' did not faint') end
+   check((p.heldBy==q.player)==not drop and (p.movedBy==q.player)==not drop,label..' grip')
+   settle() pass(.1)
+   check(awake==0 and (p.m.headHits or 0)==(fatal and 0 or 1),label..' reacted as if awake, or twice')
+   goes(ent)
+  end
+ end
+end
+
+-- Several reports of one landing. Two refusals ahead of a weaker limb leave the amount that
+-- was approved before them. A part settled by a copy without a word, raised while the
+-- pelvis recoils, still gets its one response, although no second flight follows.
+function S.verdict_reports()
+ local q,_,L,life=dropScene()
+ local happen,care=life.Happen,life.Care
+ local land,witness=0,0
+ function life.Happen(ent,kind,...)
+  if kind=='land' then land=land+1 end
+  return happen(ent,kind,...)
+ end
+ function life.Care(...) witness=witness+1 return care(...) end
+ for refusals=1,3 do
+  local ent,p=q.make()
+  ent.bodies[0].v=Vector(0,0,-730)
+  q.touch(ent,2,690)
+  report(ent,DMG_FALL,23,NULL)
+  for _=1,refusals do report(ent,DMG_FALL,35,NULL,false) end
+  q.touch(ent,14,500)
+  pass(.15,.015)
+  check(near(p.m.harm or 0,23,.025) and #q.calls==0,refusals..' refusals left '..tostring(p.m.harm))
+  goes(ent)
+ end
+ for _,raised in ipairs({35,10}) do
+  local ent,p=q.make()
+  land,witness=0,0
+  ent.bodies[0].v=Vector(0,0,-600)
+  q.touch(ent,2,600) report(ent,DMG_FALL,12,NULL)
+  life.rest.Snapshot(p,clock)
+  pass(.008,.008)
+  check(land==0 and near(p.m.harm,12,.025),'the copy settled the first part without a word')
+  ent.bodies[0].v=Vector(0,0,230)
+  L.Travel(nil,p,ent.bodies[0].v,clock,Vector(0,0,23),false)
+  pass(.008,.008)
+  report(ent,DMG_FALL,10,NULL) pass(.006,.006)
+  report(ent,DMG_FALL,raised,NULL) pass(.006,.006)
+  pass(.12,.015)
+  local once=raised>12 and 1 or 0
+  check(near(p.m.harm,math.max(raised,12),.025) and #q.calls==0,raised..' charge '..p.m.harm)
+  check(land==once and witness==once,raised..' responses '..land..' / '..witness)
+  goes(ent)
+ end
+end
+
+-- A head hit decides something only where somebody can faint from one.
+function S.verdict_chance()
+ local life,host,first=stateActors()
+ goes(first)
+ local R=life.rest
+ RunConsoleCommand('mmdhl_life_headshot','0')
+ for _,chance in ipairs({0,100}) do
+  RunConsoleCommand('mmdhl_life_head_faint',tostring(chance))
+  local ent=ragdoll({rig=rig})
+  comes(ent,'ragdoll') pass(.2)
+  local p=life.cast[ent]
+  local deciding,slept
+  hook.Add('MMDHLLifeFeeling','Chance',function(body,kind)
+   if body~=ent or kind~='pain' then return end
+   deciding,slept=R.Deciding(p),R.Change(p,'sleep',clock)
+  end)
+  bullet(ent,20,1) settle()
+  hook.Remove('MMDHLLifeFeeling','Chance')
+  check(deciding==(chance>0) and slept==(chance==0),chance..' percent: '..tostring(deciding)..', '..tostring(slept))
+  check((p.m.headHits or 0)==(chance>0 and 1 or 0),chance..' percent: '..tostring(p.m.headHits)..' decisions')
+  goes(ent)
+ end
+ local player=you({host=false}) comes(player,'player') pass(.1)
+ local p=life.cast[player]
+ p.notifyingHit,p.notifyingAt=R.Contact(p,{heads={20}}),CurTime()
+ check(not R.Deciding(p),'a player cannot faint from a head hit')
+ p.notifyingHit.lethal=true
+ check(R.Deciding(p),'a fatal one is still decided first')
+ p.notifyingHit=nil
+ goes(player)
+end

@@ -41,7 +41,8 @@ covers the changes.
 - `H.Controller` supplies power to [active_world.lua](active_world.lua.md).
   `H.Stroke` applies a free ragdoll's lift and steering at the belly, ribs and head.
   A new obstacle interrupts the pull. Deliberate revival invalidates any prior reserve
-  still held by the controller. `H.Fatal` offers a single ordinary drowning
+  still held by the controller. `H.Retire(ent)` does that for a body revived without a
+  Life actor. `H.Fatal` offers a single ordinary drowning
   damage event to the game for a linked NPC. `H.Publish` updates `Life.AIR` only on change.
   Bits 0–3 hold restriction, bit 4 means a covered airway and bit 5 marks a rescue
   still in progress. The latter remains set after emergence until Wake is eligible.

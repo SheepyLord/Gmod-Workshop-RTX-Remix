@@ -57,7 +57,10 @@ The copy fixture models merged modifiers. Damage cases include a late
 replay, a new offer reusing a damage object, and a competing menu action.
 The recovery fixture checks a negative support report and a fresh pin.
 The rest fixture holds an external reference to swim effort through Wake
-and checks that only deliberate revival retires that reference.
+and checks that only deliberate revival retires that reference. It also
+chooses Passive for a fatally injured character: the clock stays, Wake is
+refused and the death completes. The drowned copy restores an unconscious
+NPC and a ragdoll from a save without a faint, sleep or passive flag.
 The hit-group fixture reuses one damage object after a veto, a zero amount
 and a missing post callback. It also compares two small head hits with
 qualifying individual hits. The takeover fixture requests a driver between

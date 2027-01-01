@@ -22,6 +22,13 @@ rejected, failed and repeated damage callbacks, disabled control, genuine game
 death and removal. A forearm grip keeps its selected part through a faint
 in both drive modes. An NPC waiting after controller shutdown returns only
 after the pin is released and the floor is near.
+Woken with the engine off, it can be hit on the way up. It drops, waits with its own
+hooks and gets up at the next request. Switching the engine on during the blend leaves
+one owner, and a body the engine cannot fit keeps the waiting hooks without counting a
+hit twice. The refusal table calls `Wake` for passive, dying, dead, spent, lifeless and
+doomed actors, with an ordinary and a freshly spawned lifeless one as controls. Further
+cases run a hit against a retired physics handle that throws when compared, and the
+health modifier before the character, before a second binding and for another asset.
 The takeover fixture models a pending fatal decision and checks that it
 is resolved before the controller can create a new balancing agent.
 Each success prints a pass marker. An assertion failure

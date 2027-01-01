@@ -21,8 +21,11 @@ listener. A listener can select rest during an ordinary hit. The contact
 reaches its original listeners once, the new state saves the injury and an
 older request must pass validation again. While a fatal or head decision
 is pending, `Life.rest.Deciding(p)` prevents a callback from interrupting
-that decision. The guard ends when the notification returns. It also
-covers the permission check for an unfinished physical landing.
+that decision. The guard covers every hook of the verdict (the change of
+stage, the blow and the feeling) and ends before the outcome is applied.
+It also covers the permission check for an unfinished physical landing.
+A head hit waits for a decision only where a faint can follow. A player
+has none, nor anybody while `mmdhl_life_head_faint` is zero.
 
 Multiple game reports for one landing can increase its injury. The
 server records the first landing response before calling listeners.
@@ -33,7 +36,9 @@ An approval during recoil can arrive before the physics sample that
 confirms another approach. The original landing timer keeps at most one
 candidate response. On a proven return, `ReturnResponse` checks the actor,
 episode, grip and report again before notifying listeners. It never applies
-damage. Without another approach there is no extra contact or witness cue.
+damage. Without another approach there is no extra contact or witness cue,
+unless the report raised a part that a copy had settled silently. That
+landing then gives its first response at the deadline.
 
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
@@ -57,13 +62,15 @@ Before changing the health owner or saving the actor, `ResolveDamage`
 also settles a measured loose-body landing with a matching accepted
 game report. The original mind receives its injury once. A pickup and
 release finish that injury and any eligible head decision before changing
-the grip. A faint or death still permits a physical hold. A callback that
+the grip, and a shot or blow accepted in the same tick (`PendingDamage`).
+A faint or death still permits a physical hold. A callback that
 changes the actor, generation or grip supersedes the original operation.
 A body queued for deletion cannot receive a new grip or rest choice,
 including during the frame before the game invalidates the entity.
 Pickup requires a live holder. On a loose NPC carrier the same source
 and controller must still be linked. If either end retires during a hold,
-the matching drop clears its chain without recording a new throw.
+the matching drop clears its chain without recording a new throw. So does
+a drop in the middle of a landing's verdict or of a change of controller.
 Local contact feedback uses the same validated body index lookup. With
 body sound disabled, the world contact filter still admits a rotating
 limb or moving support for the usual point speed and whole-body checks.

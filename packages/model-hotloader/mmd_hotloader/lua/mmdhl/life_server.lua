@@ -474,9 +474,7 @@ local function passive(p,now,quiet)
  local m=p.m
  if m.passive or m.state=='dead' or p.rest=='lifeless' and not quiet then return end
  local plan=m.plan
- if plan then
-  plan.stage,plan.t2,plan.t3='lets',min(plan.t2,now),min(plan.t3,now)
-  plan.nerve,plan.stiffAt,plan.release,plan.twitch,plan.awake=nil,nil,nil,0,0
+ if plan then R.LetGo(plan,now)
  else
   p.rest='passive'
   if not quiet then store(p) end
@@ -2551,10 +2549,11 @@ local function landResponse(p,h,s)
  if s>.16 and p.m==h.mind and R.Bound(p) and p.m.state~='dead' then Life.Care(p,s,h.from) end
  return true
 end
-function R.ReturnResponse(hit)
+-- increased: no return came, and what was held back raised a landing that had been settled without a word.
+function R.ReturnResponse(hit,increased)
  local d=hit.deferred
  hit.deferred=nil
- if not (d and hit.closed) then return end
+ if not (d and (hit.closed or increased)) then return end
  local p,h=d.p,d.contact
  local report=h.landing
  if not (report and report.actual>0 and R.CurrentContact(p,h) and R.Selectable(p.ent))
@@ -2570,14 +2569,6 @@ function R.ResolveHits(p,now,deferHeads,stopping)
   hurting[p]=nil
   if R.CurrentContact(p,h) and p.rest~='lifeless' then
    local amount=0 for _,v in pairs(h.by) do amount=max(amount,v) end
-   -- Processed damage has no decay and counts each pellet up to the EEER-compatible
-   -- per-hit cap. It does not inherit the mortality model's body-part multipliers.
-   local threshold=number('passive_after')
-   if threshold>0 and h.processed and not p.driven and not p.still and p.m.state~='dead' and not p.m.passive
-      and (p.kind=='ragdoll' or p.kind=='corpse') and not p.m.water then
-    p.processed=(p.processed or 0)+h.processed
-    if p.processed>=threshold and not p.m.manualSleep then passive(p,now) publish(p,now) end
-   end
    -- A pain listener can immediately request a different rest state or a
    -- copy. The old owner must have paid for this hit before that callback.
    if p.kind=='ragdoll' and not p.driven and not p.still and h.harm then
@@ -2587,6 +2578,17 @@ function R.ResolveHits(p,now,deferHeads,stopping)
      local sum=K.Harm(p.m,now,h.harm)
      h.lethal=sum>=mortal or number('headshot')~=0 and h.critical
     end
+   end
+   -- Whoever hears of this hit from here on, of the stage it brings too, finds the verdict open (R.Deciding).
+   local previous=p.notifyingHit
+   p.notifyingHit,p.notifyingAt=h,CurTime()
+   -- Processed damage has no decay and counts each pellet up to the EEER-compatible
+   -- per-hit cap. It does not inherit the mortality model's body-part multipliers.
+   local threshold=number('passive_after')
+   if threshold>0 and h.processed and not p.driven and not p.still and p.m.state~='dead' and not p.m.passive
+      and (p.kind=='ragdoll' or p.kind=='corpse') and not p.m.water then
+    p.processed=(p.processed or 0)+h.processed
+    if p.processed>=threshold and not p.m.manualSleep then passive(p,now) publish(p,now) end
    end
    local full=h.full
    local share=full>0 and amount/full or amount/110
@@ -2604,6 +2606,7 @@ function R.ResolveHits(p,now,deferHeads,stopping)
      if s>.16 and p.m==h.mind and R.Bound(p) and p.m.state~='dead' then Life.Care(p,s,h.from) end
     end
    end
+   p.notifyingHit=previous
    if not R.CurrentContact(p,h) then return true end
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
    local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
@@ -2641,12 +2644,18 @@ function R.ResolveDamage(p,now,deferHeads,stopping)
  end
  return landed or resolved,heads
 end
+-- Accepted harm that has not been worked out yet, a shot or a blow as well as a landing.
+function R.PendingDamage(p)
+ return hurting[p]~=nil or p.landing~=nil and p.landing.pending~=nil
+end
 -- A callback must not start a controller or discard an accepted fatal
 -- injury while its outcome or an eligible head decision is still pending.
 function R.Deciding(p)
  if p.landing and p.landing.settling then return true end
  local hit=p.notifyingHit
- return hit and (hit.lethal or hit.heads~=nil) and R.CurrentContact(p,hit) or false
+ if not hit or p.notifyingAt~=CurTime() or not R.CurrentContact(p,hit) then return false end
+ -- A player, or anybody with the chance at zero, has no faint to wait for.
+ return hit.lethal==true or hit.heads~=nil and p.kind~='player' and number('head_faint')>0
 end
 -- A direct rest change and a menu choice must both respect a faint or
 -- fatal decision made while finishing the outgoing actor's injuries.
@@ -3003,14 +3012,14 @@ local function grab(ply,ent)
  if not B.Chain(body) then body=nil end
  if p.heldBy==ply and p.movedBy==ply and p.heldBody==body and p.touchedAt==CurTime() then return end
  local flight=p.landing
- if not p.driven and flight and flight.pending then
-  if flight.settling then return end
+ if not p.driven and R.PendingDamage(p) then
+  if flight and flight.settling then return end
   local mind,gen,serial=p.m,p.generation,p.gripSerial
   R.ResolveDamage(p,CurTime())
   -- A faint or death still permits a physical hold. A callback that
   -- rebound the actor or installed a newer grip owns the result instead.
   if not R.Selectable(ply) or p.ent~=ent or p.m~=mind or p.generation~=gen or p.driven
-     or p.gripSerial~=serial or p.landing~=flight or not R.Current(p) then return end
+     or p.gripSerial~=serial or flight and p.landing~=flight or not R.Current(p) then return end
  end
  if p.heldBy or p.movedBy or p.b.gripped then endGrip(p) end
  p.gripSerial=(p.gripSerial or 0)+1
@@ -3037,12 +3046,13 @@ local function letGo(ply,ent)
   return
  end
  if p.movedBy==ply then
-  -- A retired holder or NPC cannot start a flight. Clear only the chain
-  -- that belonged to this drop, including after a damage callback.
+  -- A retired holder or NPC cannot start a flight, nor a landing that is
+  -- just being decided. Clear only the chain that belonged to this drop,
+  -- including after a damage callback.
   if not liveGrip(p,ply) then endGrip(p) return end
   local serial=p.gripSerial
   if mmdhl.Landing.Release(nil,p,ply)==false then
-   if p.gripSerial==serial and p.movedBy==ply and not liveGrip(p,ply) then endGrip(p) end
+   if p.gripSerial==serial and p.movedBy==ply then endGrip(p) end
    return
   end
   p.touchedAt=CurTime() p.setDown=p.touchedAt+.12 p.toolsAt=0

@@ -39,6 +39,9 @@ fraction. A zero maximum suspends controller mortality without spending or
 refilling the previous reserve. The server stores no active agent in a copy.
 The `MMDHLActiveHealth` entity modifier carries validated numeric health and
 asset identity. A restored copy gets its own binding and health record.
+The modifier can run before the carrier has its character or before that
+character is bound again. The record waits for its first controller. Later
+bindings start with the full amount.
 
 With Life or its ragdoll category disabled, a fatal injury records ordinary
 death. Only a successful authorized Bring to life may replace a saved
@@ -53,6 +56,10 @@ describes the handoff and trusted server calls.
 If an add-on calls `Wake` while Life is still deciding a fatal injury,
 head faint or landing, the request fails before a controller is created.
 A later explicit revival can still stand the actor up.
+`Wake` also refuses a body queued for removal, a passive, dying or dead
+mind, a spent health record and somebody a listener made lifeless in that
+same call. A library ragdoll that has been lifeless since its spawn can be
+woken. An authorized revival with Life off also ends the old swim reserve.
 
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller
@@ -72,11 +79,18 @@ the body and its original NPC are still linked and neither is queued for
 removal. This applies whichever entity receives the request. It rechecks
 the pair after callbacks such as a weapon drop or a load check. The normal
 removal hook still owns cleanup.
+A hook that removes the NPC or its body while a takeover hands over the
+weapon, the shapes or the taken marker ends that takeover. The NPC's own
+state is recorded before the pair is linked. Whoever is left gets it back,
+and `MMDHLActiveTaken` is not called.
 `AtRest`, `LooseLife` and `LinkedNPC` identify restrictions, physical ownership
 and the NPC whose game health still applies. `ResumeLife` restores ordinary
 recovery eligibility after the condition clears. Switching Active off frees
 native agents. A retained NPC has only Source physics and lifecycle callbacks
 until recovery, genuine death or removal. The last removal releases those hooks.
+A hit during that recovery drops the body, which waits again until Life asks
+for it. The hooks stay while any body waits, and leave the work to the engine's
+own hooks while it is awake.
 `RestHeld` checks the retained gun pivot or stock hold before automatic recovery.
 An Active face cannot begin tracking a player while the character is at rest.
 

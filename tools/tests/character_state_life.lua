@@ -522,7 +522,14 @@ function S.explicit_rest()
  check(m.swim==previous and not previous.retired,'wake retains the current swim reserve')
  check(life.Kill(p) and m.plan)
  pass(.2)
- check(request('passive'),'manual passive cancels a prior plan')
+ local fatal,ends=m.plan,m.plan.t4
+ check(request('passive'),'manual passive lets go of a fatal injury')
+ check(m.plan==fatal and fatal.t4==ends and m.dieAt==ends and fatal.stage=='lets','the injury keeps its clock')
+ check(m.passive and not m.manualPassive and m.state=='going' and p.rest=='dead' and life.Selection(ent).declining)
+ check(not request('wake') and not request('passive') and not life.rest.Change(p,'wake',clock) and m.plan==fatal,'no way back by Wake')
+ check(life.rest.Snapshot(p,clock).rest=='dead','a copy is of a dying character')
+ pass(ends-clock+.3) check(m.state=='dead' and not request('wake'),'the death completes')
+ check(request('awake') and not m.plan and not m.passive and request('passive') and m.manualPassive,'revived on purpose')
  pass(180) check(m.state=='going' and not m.plan and not m.dieAt,'no stale scheduled death')
  check(request('kill') and m.terminal and life.Stage(ent)==4 and not m.plan,'terminal state')
  check(not request('wake') and not request('lifeless') and not request('sleep') and not request('passive'),'no unintentional revival')
@@ -707,6 +714,36 @@ function S.rest_copy()
  changes(ent,{asset=OTHER,generation=3})
  check(life.cast[ent].m~=p.m and not life.cast[ent].m.manualPassive and life.cast[ent].m.ache==0,'another actor')
  goes(ent) goes(bad)
+end
+
+-- Somebody who drowned lies there unconscious after a load as well: nothing she was up to goes on,
+-- and an NPC gets the loose body she had.
+function S.drowned_copy()
+ local life,host,ent,p=stateActors()
+ local held={}
+ mmdhl.active={HoldLife=function(e,reason) held[#held+1]=reason return true end,ResumeLife=function() return true end,LinkedNPC=function() end}
+ p.m.state,p.m.air='out',0
+ p.m.water={since=clock-20,at=clock,hold=15,gone=clock-5,next=clock+9}
+ p.m.lungs={at=clock,v=0,full=1,water=.3,compression=0}
+ local data=life.rest.Snapshot(p,clock)
+ check(data.water.gone and not data.faint and not data.manualSleep and not data.manualPassive,'only the drowning is saved')
+ goes(ent)
+ for _,kind in ipairs({'npc','ragdoll'}) do
+  local e=kind=='npc' and E.new('npc_citizen',{rig=rig,health=70}) or ragdoll({rig=rig})
+  e.EntityMods={MMDHLLife=data}
+  held={}
+  local come=life.water.Rebind
+  local seen
+  function life.water.Rebind(q,...) seen={carrier=q.restoreCarrier,acts=#q.m.queue,look=q.m.look} return come(q,...) end
+  comes(e,kind)
+  life.water.Rebind=come
+  local q=life.cast[e]
+  check(q.m.state=='out' and q.m.water and q.m.water.gone,kind..' is unconscious')
+  check(seen.carrier==(kind=='npc' or nil) and seen.acts==0 and q.m.awake==0,kind..' carrier '..tostring(seen.carrier)..', acts '..seen.acts)
+  pass(.6)
+  check(#held==(kind=='npc' and 1 or 0) and (held[1]=='restore' or kind~='npc'),kind..' body')
+  goes(e)
+ end
 end
 
 function S.head_decision()

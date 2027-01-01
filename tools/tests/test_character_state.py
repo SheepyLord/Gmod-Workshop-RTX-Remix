@@ -72,6 +72,9 @@ class CharacterStateTests(unittest.TestCase):
     def test_save_copy_switch_and_new_binding(self):
         self.play('rest_copy')
 
+    def test_a_drowned_character_is_restored_unconscious_with_her_carrier(self):
+        self.play('drowned_copy')
+
     def test_accepted_head_decisions_have_their_own_stream(self):
         print(self.play('head_decision').strip())
 
@@ -99,6 +102,21 @@ class CharacterStateTests(unittest.TestCase):
 
     def test_parked_wake_respects_a_pin_and_absent_support(self):
         self.play('parked_recovery', 'active')
+
+    def test_a_hit_on_the_way_up_counts_while_the_engine_is_off(self):
+        self.play('parked_hit', 'active')
+
+    def test_switching_on_again_keeps_one_owner_and_the_waiting_hooks(self):
+        self.play('parked_switch', 'active')
+
+    def test_wake_refuses_the_passive_the_spent_and_the_removed(self):
+        self.play('wake_refusals', 'active')
+
+    def test_a_retired_physics_handle_does_not_stop_a_hit(self):
+        self.play('retired_handle', 'active')
+
+    def test_saved_health_waits_for_the_character(self):
+        self.play('controller_order', 'active')
 
     def test_put_down_after_ending_a_held_body_releases_the_carrier(self):
         self.play('held_end', 'active')

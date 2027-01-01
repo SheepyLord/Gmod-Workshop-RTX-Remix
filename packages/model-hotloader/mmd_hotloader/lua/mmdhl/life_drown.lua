@@ -404,7 +404,8 @@ function D.Restore(m,s,now)
  if reserve then m.swim={at=now,reserve=reserve,empty=reserve==0 or s.empty==true and reserve<D.RETRY} end
  m.air=num(s.air,0,1) or 1
  local l={at=now,compression=num(s.compression,0,1) or 0,covered=s.covered==true,
-  v=num(s.v,0,1) or 0,water=num(s.water,0,1) or 0,full=1}
+  -- (A save without a volume had no lungs of its own yet: full, as a fresh chest is, but for somebody who drowned.)
+  v=num(s.v,0,1) or (s.gone and 0 or 1),water=num(s.water,0,1) or 0,full=1}
  m.lungs=l
  D.Lungs(m,now)
  local hold=num(s.hold,3,120)

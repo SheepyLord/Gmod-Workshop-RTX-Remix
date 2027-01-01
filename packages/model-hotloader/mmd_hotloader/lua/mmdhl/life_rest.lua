@@ -3,7 +3,7 @@
 local Life=mmdhl.life
 local K,B,D=Life.model,Life.body,Life.drown
 local R={} Life.rest=R
-local max,floor=math.max,math.floor
+local max,min,floor=math.max,math.min,math.floor
 local function finite(x,lo,hi)
  if type(x)=='number' and x==x and x>=lo and x<=hi then return x end
 end
@@ -143,6 +143,8 @@ function R.Restore(p,now)
    K.SetState(m,now,'out') m.outTill=now+faint
    m.faint={settled=true,at=now-1,span=1,awake=0,interest=0}
   else K.SetState(m,now,'asleep') m.drowsy=1 end
+ -- Somebody who had drowned is unconscious as well (D.Restore), and lies in her carrier until she comes round.
+ elseif m.water and m.water.gone then m.awake=0
  else return end
  K.Drop(m) K.LookAway(m,now,0)
  if p.kind=='npc' or p.kind=='body' or p.driven then p.restoreCarrier=true end
@@ -167,7 +169,9 @@ end
 local function interrupt(p,now,action,trigger)
  local m=p.m
  if R.Cancel then R.Cancel(p,trigger) end
- m.plan,m.dieAt,m.faint,m.outTill,m.puff,m.ongoingAt,m.ongoing,m.ongoingN=nil,nil,nil,nil,nil,nil,nil,nil
+ -- Passive ends what she still wants to do, never the clock of a fatal injury.
+ if action~='passive' then m.plan,m.dieAt=nil,nil end
+ m.faint,m.outTill,m.puff,m.ongoingAt,m.ongoing,m.ongoingN=nil,nil,nil,nil,nil,nil
  m.spokeAt,m.spokeTill,m.spokeRank,m.spokeMoment=-100,-100,-1,nil
  m.fading,m.passive,m.manualPassive=0,nil,nil
  m.soundAgain,m.moveAgain=nil,nil
@@ -186,6 +190,12 @@ local function interrupt(p,now,action,trigger)
  end
  p.episode,p.cause=(p.episode or 0)+1,trigger or action
  p.nextAt,p.nextStep,p.sentWho=0,0,nil
+end
+
+-- Whoever is dying lets go now, by choice as by the damage threshold: no more acts of her own, the same end.
+function R.LetGo(plan,now)
+ plan.stage,plan.t2,plan.t3='lets',min(plan.t2,now),min(plan.t3,now)
+ plan.nerve,plan.stiffAt,plan.release,plan.twitch,plan.awake=nil,nil,nil,0,0
 end
 
 function R.Change(p,action,now,trigger)
@@ -211,7 +221,7 @@ function R.Change(p,action,now,trigger)
   R.Resume(p)
  elseif action=='sleep' or action=='faint' or action=='passive' then
   if m.state=='dead' or p.rest=='lifeless' or m.plan and action~='passive' then return false end
-  if action=='sleep' and m.manualSleep and m.state=='asleep' or action=='passive' and m.manualPassive then return false end
+  if action=='sleep' and m.manualSleep and m.state=='asleep' or action=='passive' and (m.manualPassive or m.plan and m.passive) then return false end
   if action=='faint' and (m.passive or m.state=='out' or m.state=='going' or m.state=='dying') then return false end
   if not R.Hold(p,trigger or action) then return false end
   interrupt(p,now,action,trigger)
@@ -219,12 +229,13 @@ function R.Change(p,action,now,trigger)
    m.manualSleep,m.drowsy=true,1 p.rest='asleep'
    K.SetState(m,now,'asleep')
   elseif action=='passive' then
-   m.manualSleep,m.manualPassive,m.passive=nil,true,true
+   m.manualSleep,m.passive=nil,true
+   if m.plan then R.LetGo(m.plan,now) else m.manualPassive,p.rest=true,'passive' end
    -- Cancel the old rescue clock. The air, displaced volume and swim
    -- reserve are still this actor's when active movement is restored.
    m.water,m.held,m.underFor=nil,0,0
    if p.drowns then p.drowns=nil Life.Told('MMDHLDrown',ent,nil,0) end
-   m.awake,m.fading=0,.7 p.rest='passive'
+   m.awake,m.fading=0,.7
    K.SetState(m,now,'going')
   else
    K.Happen(m,now,'faint',.7)

@@ -105,6 +105,136 @@ function scenarios.parked_recovery()
  check(w.hookCount('MMDHL.RestingNPC')==0 and not w.errors,w.errors)
 end
 
+-- Woken with the engine off, one is hit on its way up. It falls where it is and waits as
+-- before, and Life asks for it once more. Without Life nobody would: then it goes on.
+function scenarios.parked_hit()
+ local w,n,e,st,A=restingActor()
+ local p={ent=e}
+ w.set('mmdhl_active_ragdoll',0)
+ mmdhl.life={Person=function(ent) return ent==e and p or nil end}
+ check(A.ResumeLife(e) and st.phase=='cross' and A.Ways.list[st] and not A.AtRest(st),'on its way up')
+ w.advance(.1) w.hooks.Tick['MMDHL.ActiveWays']()
+ check(not e.bodies[0]:IsMotionEnabled(),'its picture is led')
+ e:TakeDamageInfo(w.damage(5))
+ check(n.health==95 and not A.Ways.list[st] and st.phase=='down' and e.bodies[0]:IsMotionEnabled(),'a hit drops it: '..tostring(st.phase))
+ check(st.parked and A.AtRest(st) and A.LooseLife(e) and p.resumeCarrier and A.Waiting(n),'and it waits again')
+ check(w.hookCount('MMDHL.RestingNPC')>0 and not A.Awake() and not st.collide,'heard of by its own hooks')
+ e:TakeDamageInfo(w.damage(5))
+ check(n.health==90 and st.phase=='down','hit as it lies')
+ for i=0,17 do e.bodies[i].vel=Vector() end
+ check(A.ResumeLife(e) and w.home(n,4) and not A.Waiting(n),'up at the second try')
+ check(w.hookCount('MMDHL.RestingNPC')==0 and not w.errors,w.errors)
+ w,n,e,st,A=restingActor()
+ w.set('mmdhl_active_ragdoll',0)
+ check(A.ResumeLife(e))
+ e:TakeDamageInfo(w.damage(5))
+ check(n.health==95 and st.phase=='cross' and w.home(n,4) and not A.Waiting(n),'nobody else to ask: it gets up')
+ check(w.hookCount('MMDHL.RestingNPC')==0 and not w.errors,w.errors)
+end
+
+-- Switched on again: the one on its way up keeps its own tick alone, and the one that the
+-- engine has no body for keeps the hooks it waits with. Every hit still counts once.
+function scenarios.parked_switch()
+ local w,n,e,st,A=restingActor()
+ w.set('mmdhl_active_ragdoll',0)
+ check(A.ResumeLife(e) and st.phase=='cross')
+ w.set('mmdhl_active_ragdoll',1)
+ check(A.Ways.list[st] and st.phase=='cross' and not st.collide and not st.parked,'not watched as well')
+ check(w.hookCount('MMDHL.RestingNPC')==0,'the engine hears of it')
+ e:TakeDamageInfo(w.damage(5))
+ check(n.health==95 and st.phase=='down' and st.collide and not A.Ways.list[st],'a hit gives it to the watch')
+ w,n,e,st,A=restingActor()
+ local n2=w.char({asset='asset',health=100,full=100,pos=Vector(220,20,0)})
+ check(A.HoldLife(n2,'passive'))
+ local e2=w.created[#w.created]
+ local st2=A.Driven()[e2]
+ w.set('mmdhl_active_ragdoll',0)
+ check(st.parked and st2.parked)
+ local rig=st2.rig
+ st2.rig={key='unfit',bones={}}
+ w.set('mmdhl_active_ragdoll',1)
+ check(not st.parked and st.collide and st2.parked and not st2.collide,'one is the engine\'s again')
+ check(w.errors and w.errors:find('unfit',1,true),'said so') w.errors=nil
+ check(w.hookCount('MMDHL.RestingNPC')>0,'the other still waits with its hooks')
+ e:TakeDamageInfo(w.damage(5)) e2:TakeDamageInfo(w.damage(5))
+ check(n.health==95 and n2.health==95,'a hit counted '..(100-n.health)/5+(100-n2.health)/5 ..' times for two')
+ w.set('mmdhl_active_ragdoll',0)
+ check(st.parked and st2.parked and w.hookCount('MMDHL.RestingNPC')>0)
+ st2.rig=rig
+ w.set('mmdhl_active_ragdoll',1)
+ check(not st2.parked and st2.collide and w.hookCount('MMDHL.RestingNPC')==0,'the last one takes them away')
+ check(not w.errors,w.errors)
+end
+
+-- What an ordinary Wake may not stand up, whoever asks: a mind that is passive, dying or dead,
+-- a spent body in any state, one that a listener just made lifeless, one that is being removed.
+function scenarios.wake_refusals()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M
+ local function try(label,m,o,expected)
+  local e=w.ragdoll()
+  local p={ent=e,kind='ragdoll',m=m,rest=o.rest or 'awake'}
+  if o.spent then local q=A.server.account(e,true) q.health,q.full=0,100 end
+  if o.before then o.before(e,p) end
+  mmdhl.life={Person=function(ent) return ent==e and p or nil end,rest={ResolveDamage=function() if o.during then o.during(e,p) end end}}
+  local spawned,woken=w.called('Spawn'),0
+  hook.Add('MMDHLActiveWoken','refusal',function() woken=woken+1 end)
+  local stands=A.Wake(e,NULL)
+  hook.Remove('MMDHLActiveWoken','refusal')
+  check(stands==expected and A.Has(e)==expected,label..': '..tostring(stands))
+  check(w.called('Spawn')-spawned==(expected and 1 or 0) and woken==(expected and 1 or 0),label..' engine or event')
+  if expected then A.Release(e,'fixture') end
+  mmdhl.life=nil
+ end
+ local function doomed(e) function e:IsMarkedForDeletion() return true end end
+ try('awake',{state='awake'},{},true)
+ try('passive by the threshold',{state='going',passive=true},{},false)
+ try('dying',{state='dying',plan={}},{},false)
+ try('dying in this tick',{state='awake'},{during=function(_,p) p.m.state,p.m.plan='dying',{} end},false)
+ try('dead',{state='dead'},{},false)
+ try('made lifeless by a listener',{state='awake'},{during=function(_,p) p.rest='lifeless' end},false)
+ -- The library's ragdolls are lifeless until something wakes them.
+ try('lifeless since its spawn',{state='awake'},{rest='lifeless'},true)
+ for _,state in ipairs({'awake','out','under','asleep','going','dying'}) do
+  try('spent and '..state,{state=state},{spent=true},false)
+ end
+ try('spent and lifeless',{state='dead'},{spent=true,rest='lifeless'},true)
+ try('queued for removal',{state='awake'},{before=doomed},false)
+ try('queued by a listener',{state='awake'},{during=doomed},false)
+ local e=w.ragdoll() doomed(e)
+ check(not A.Wake(e,NULL) and not A.Has(e),'without Life as well')
+ check(not w.errors,w.errors)
+end
+
+-- A retired physics handle throws from its comparison. A late hit still finds its part.
+function scenarios.retired_handle()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local e=w.ragdoll()
+ check(w.M.Wake(e,NULL))
+ local st=w.M.Driven()[e]
+ local meta={__eq=function(a,b) if not (a.valid and b.valid) then error('a retired handle was compared') end return rawequal(a,b) end}
+ for i=0,17 do setmetatable(e.bodies[i],meta) end
+ local gone=setmetatable({valid=false},meta)
+ st.bodies[2]=gone
+ local trace,bone=util.TraceLine,5
+ util.TraceLine=function(t) if t.ignoreworld then return {Hit=true,Entity=e,PhysicsBone=bone} end return trace(t) end
+ local offer=w.hooks.EntityTakeDamage['MMDHL.Active']
+ local function hit()
+  local d=w.damage(5)
+  local ok,why=pcall(offer,e,d)
+  check(ok,why)
+  return w.M.server.damage[d].part
+ end
+ check(hit()==5,'the struck arm')
+ local was=e.bodies[5]
+ e.bodies[5]=gone
+ hit() -- (a retired handle from the trace itself)
+ e.bodies[5]=was
+ util.TraceLine=trace
+end
+
 function scenarios.resting_grip()
  for _,drive in ipairs({false,true}) do
   local w=game('server',true,{drive=drive})
@@ -260,6 +390,46 @@ function scenarios.controller_copy()
  stand(twin,100)
 end
 
+-- A save or a copy can hand over the health before the carrier has its character, or before
+-- the character is bound once more. It waits for that character's first controller.
+function scenarios.controller_order()
+ local w,A,ply,fresh,stand,down=healthFixture()
+ local restore=A.server.restoreHealth
+ local function saved(asset,health) return {version=1,asset=asset or 'test-asset',health=health or 62,full=100} end
+ local function copied(e) local m=duplicator.CopyEntTable(e).EntityMods m=m and m.MMDHLActiveHealth return m and m.health end
+ local late=w.ragdoll({pos=Vector(160,0,0)})
+ late.asset=nil
+ restore(ply,late,saved())
+ check(copied(late)==62,'a copy made meanwhile keeps it')
+ late.asset='asset'
+ late:SetNW2String('MMDHLAsset','test-asset') late:SetNW2Int('MMDHLGeneration',3)
+ stand(late,62) down(late)
+ local twice=fresh(2)
+ restore(ply,twice,saved())
+ twice:SetNW2Int('MMDHLGeneration',9)
+ check(copied(twice)==62,'bound again')
+ stand(twice,62)
+ twice:TakeDamageInfo(w.damage(12)) down(twice) stand(twice,50) down(twice)
+ twice:SetNW2Int('MMDHLGeneration',10)
+ stand(twice,100) down(twice)
+ local other=fresh(3)
+ restore(ply,other,saved('different'))
+ stand(other,100) down(other)
+ local healed=fresh(4)
+ restore(ply,healed,saved()) A.ResetHealth(healed)
+ healed:SetNW2Int('MMDHLGeneration',11)
+ stand(healed,100) down(healed)
+ local spent=fresh(5)
+ restore(ply,spent,saved(nil,0))
+ spent:SetNW2Int('MMDHLGeneration',12)
+ check(not A.Wake(spent,NULL),'a spent body stays so')
+ for _,mark in ipairs({'MMDHLStandsIn','MMDHLCorpse'}) do
+  local body=fresh(6) body[mark]=true
+  restore(ply,body,saved()) body[mark]=nil
+  check(copied(body)==nil,mark)
+ end
+end
+
 function scenarios.controller_dormant()
  local w,A,ply,fresh,stand,down,released=healthFixture()
  local e=fresh(1)
@@ -267,10 +437,14 @@ function scenarios.controller_dormant()
   mmdhl.life={active=false,Serves=function() return false end,Person=function() end,Happen=function() return false end}
  end
  dormant()
+ local retired=0
+ mmdhl.life.water={Retire=function(ent) check(ent==e) retired=retired+1 end}
  e.EntityMods={other={keep=1},MMDHLLife={version=2,rest='lifeless',seed=582,asset='test-asset',temper='shy',voice='one'}}
  stand(e,100)
  check(e.EntityMods.MMDHLLife.rest=='awake','initial activation of a lifeless body')
+ check(retired==1,'a new life has a new swimmer\'s reserve')
  e:TakeDamageInfo(w.damage(38)) down(e) stand(e,62) down(e)
+ check(retired==1,'an ordinary Stand keeps the spent one')
  local saved=e.EntityMods.MMDHLLife
  saved.rest,saved.terminal,saved.harm='dead',true,25
  check(not A.Wake(e,NULL),'no external revival of a saved terminal body')

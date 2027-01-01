@@ -31,6 +31,12 @@ a weapon drop and the physical load check. It verifies that a rejected request
 on an already queued pair leaves the current phase and native agent alone
 until the removal hook runs.
 
+Removal can also strike after the pair is linked: as the weapon changes hands,
+while the shapes are created, with the taken marker and as the weapon drops in a
+resting takeover. Each runs at once and as a queued deletion, for both halves. No
+error, no `MMDHLActiveTaken`, no agent or shape is left, and a surviving NPC has its
+own solidity, movement, weapon and copy handler. Prints `PASS removal during takeover`.
+
 The simulated fatal damage callback tries to invoke `Wake` both as a
 server caller and for a player. Neither can settle the same hit twice or
 take a controller slot. An ordinary takeover after revival still succeeds.
@@ -55,6 +61,16 @@ fixture checks that a tight shoulder stops short of an impossible clearance goal
 Prisms with four, six and eight corners check the number of face planes and
 perimeter edges, outward normals, a collinear first triple, clearance and
 invalid indices past the third corner.
+
+The text after the line `do return end` belongs to the [Life harness](hotloader_life_harness.lua.md).
+The Python test puts it there behind the [landing](character_impact.lua.md) and
+[state](character_state_life.lua.md) fixtures. `verdict_hooks` asks for a copy, Wake and
+lifeless from `MMDHLLifeStage` and `MMDHLLifeBlow` during fatal and harmless hits.
+`verdict_grip` drops a body in the middle of a settlement, with a change of controller and
+with a newer grip. `verdict_pickup` picks up and drops in the tick of a fatal or head shot.
+`verdict_reports` refuses a landing up to three times before a weaker limb, and raises a
+silently settled one during recoil. `verdict_chance` compares a head-faint chance of 0 and
+100 percent and a player.
 
 The checks also verify the fitted skeleton, rotations through a change of world yaw and the
 unchanged bind pose. No files, game settings or actual physics objects are changed.

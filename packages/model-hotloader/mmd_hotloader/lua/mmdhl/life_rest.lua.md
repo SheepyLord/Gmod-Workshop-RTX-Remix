@@ -56,5 +56,9 @@ Durations are relative to the copy instant. The recipient owns a fresh
 binding and queue, with no copied entity reference or pending speech.
 Entering Passive cancels a water rescue clock without replenishing air or
 swim reserves. A later Wake permits a new exposure to use those reserves.
+On somebody with a fatal injury Passive ends the voluntary acts and keeps
+that injury's clock (`LetGo`, shared with the damage threshold). Wake stays
+refused. A restored drowned character is unconscious and asks for its
+carrier, as a faint does.
 [ADR 0751](../../../../../docs/decisions/0751-character-state-and-recovery.md)
 describes the wire and physical handoff.

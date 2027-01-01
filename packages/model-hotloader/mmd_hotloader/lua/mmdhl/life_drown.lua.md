@@ -25,6 +25,7 @@ server's decisions. No hooks, timers, entities or files are created here.
 - `D.Save(m,now)` and `D.Restore(m,data,now)` transfer bounded values and elapsed exposure.
   A restore retains no entity references, absolute timestamps or scheduled gestures.
   An older in-memory episode with only the gulp time keeps its original deadline and no air.
+  A save without a lung volume gets a resting chest, and an empty one for somebody who drowned.
 - `D.Pause(m,now)` advances the observation time of a fully frozen picture without
   spending its air or rescue window. A partial tool pose uses `D.Step` on the same
   clock as an ordinary character. Releasing the pose cannot charge that interval twice.

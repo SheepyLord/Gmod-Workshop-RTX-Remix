@@ -13,6 +13,9 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 -- A normal menu already owns the panels and the opt-in preset replay. The
 -- late client scripts have separate hook ids, so registering again stacks them.
 if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderRemixMenuReady then return end
+-- An older host's menu does not say that it is ready, but its hook is there. (One in the server view has no Remix to set.)
+local host = NATIVELOADER_VERIFIED_MULTIPLAYER and (hook.GetTable().PopulateToolMenu or {}).nativeloader_menu
+if host and getfenv(host) == getfenv(0) then return end
 local i18n = include("nativeloader/i18n.lua")
 local L, N = i18n.L, i18n.N
 

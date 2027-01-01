@@ -4,6 +4,9 @@ The guest tests also run the alpha controller, supplied in place of the
 outline controller for those cases. The fixture shares the runtime texture
 settings across both hook sets and verifies discovery of a client-only
 model and all 64 alpha entries. Neither set may repeat the other's work.
+The `older_*` cases start with a host's copy that does not say it is ready. In
+the `viewed_*` cases that copy has globals of its own, as in the server view,
+and the local one starts.
 
 GPU-free client fixture for the shipped outline module. Called by
 [test_model_layers.py](test_model_layers.py.md) with the production Lua path, a scenario and a mode:

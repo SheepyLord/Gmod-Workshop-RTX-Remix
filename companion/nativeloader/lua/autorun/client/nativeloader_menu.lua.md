@@ -211,7 +211,9 @@ this page's saved choices for the next map start and leaves the global replay sw
 
 A completed start sets `NativeLoaderRemixMenuReady`. On a server with a
 matching menu, the private client replay leaves that menu, its option
-wrapper and its saved-value callbacks intact. A guest without the host
+wrapper and its saved-value callbacks intact. A host from before this mark
+is told by its `PopulateToolMenu` hook, unless that menu runs in the server
+view, where it cannot reach Remix. A guest without the host
 menu still creates its local tab. See [ADR 0784](../../../../../docs/decisions/0784-one-audio-controller-per-listener.md).
 
 Common Remix settings separates the persistent Vanilla (Source) controls from the existing RTX overrides. The Source selector, quality and frame generation lists and their reset use the [renderer controller](nativeloader_renderer.lua.md). The RTX list also exposes the five standard FSR quality levels. Clearing one set leaves the other intact. The help under the Source lists says what Follow RTX does: DLSS or FSR when RTX uses it, and no upscaler or anti-aliasing with any other choice there.

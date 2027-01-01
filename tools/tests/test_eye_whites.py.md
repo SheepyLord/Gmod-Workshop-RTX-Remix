@@ -1,6 +1,6 @@
 # test_eye_whites.py
 
-Runs 56 cases, including early and late guest replay, a guest without a host controller,
+Runs 57 cases, including early and late guest replay, a guest without a host controller or its rules,
 six generated soft-material lifecycle scenarios, manual mark/unmark,
 explicit false/true precedence, restart/map reload, same-asset re-import, full asset isolation,
 reset, damaged/externally changed persistence, saved-choice bounds, paged UI toggle/reset/thumbnail,

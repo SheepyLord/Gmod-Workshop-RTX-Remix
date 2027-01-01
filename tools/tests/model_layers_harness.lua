@@ -118,7 +118,8 @@ end
 
 -- A late local replay has separate hooks but writes the same runtime options.
 -- No second creation event is sent for a client-only entity.
-if scenario:match("^guest_") or scenario:match("^verified_") then
+local older, viewed = scenario:match("^older_") ~= nil, scenario:match("^viewed_") ~= nil
+if scenario:match("^guest_") or scenario:match("^verified_") or older or viewed then
     local alpha = scenario:match("_alpha$") ~= nil
     local option = alpha and "rtx.gmod.mmdAlphaTexturesForSession" or LIST
     if alpha then
@@ -144,11 +145,21 @@ if scenario:match("^guest_") or scenario:match("^verified_") then
     end
     local extra = {}
     local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true,
-        hook = {Add = function(event, _, fn) extra[event] = fn end}}, {__index = _G})
+        hook = {Add = function(event, _, fn) extra[event] = fn end, GetTable = function()
+            return {Think = {[alpha and "nativeloader_mmd_alpha" or "nativeloader_model_layers"] = hooks.Think}}
+        end}}, {__index = _G})
     local replay = setfenv(assert(loadfile(source)), guest)
+    if older or viewed then
+        -- Before pull request 100 a host's copy did not say that it is ready. In the server view it has globals of its own.
+        local file = assert(io.open(source, "rb"))
+        local text, said = file:read("*a"):gsub("\nNativeLoader%w+Ready = true", "")
+        file:close()
+        assert(said == 1)
+        setfenv(assert(loadstring(text)), viewed and setmetatable({}, {__index = _G}) or _G)()
+    end
     if scenario:match("^guest_") then
         assert(loadfile(source))()
-    else
+    elseif not older then
         replay()
         hooks, extra = extra, {}
     end
@@ -157,7 +168,7 @@ if scenario:match("^guest_") or scenario:match("^verified_") then
     local value = assert(accepted[option])
     if alpha then assert(select(2, value:gsub("0x", "")) == 64) else assert(value == "0x3") end
     local hashes, changes = calls.hashes, attempts(option)
-    if scenario:match("^guest_") then replay() end
+    if scenario:match("^guest_") or older then replay() end
     advance(hooks, extra)
     assert(accepted[option] == value, "lost an outline after local startup")
     assert(calls.hashes == hashes and attempts(option) == changes, "repeated the material scan or replaced the registry")

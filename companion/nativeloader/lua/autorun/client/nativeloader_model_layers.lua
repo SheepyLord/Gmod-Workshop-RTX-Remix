@@ -15,6 +15,9 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 -- A second guest scanner would miss client entities created before this
 -- replay and publish their outline list without them.
 if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderModelLayersReady then return end
+-- An older host's scanner does not say that it is ready, but its hook is there. (One in the server view has no Remix.)
+local host = NATIVELOADER_VERIFIED_MULTIPLAYER and (hook.GetTable().Think or {}).nativeloader_model_layers
+if host and getfenv(host) == getfenv(0) then return end
 local names_enabled = CreateClientConVar("nativeloader_ignore_outlines", "1", true, false,
     "Hide the outline materials of loaded models (rtx.gmod.ignoredOutlineTextures)")
 local shells_enabled = CreateClientConVar("nativeloader_ignore_outline_shells", "0", true, false,

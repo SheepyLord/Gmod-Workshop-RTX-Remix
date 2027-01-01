@@ -290,12 +290,28 @@ if scenario ~= "late_soft" then makeSoft() end
 
 local controller = base .. "autorun/client/nativeloader_imported_parts.lua"
 local replay = {}
-if scenario ~= "verified_only" then dofile(controller) end
-if scenario == "verified_only" or scenario == "matching_guest" then
+if scenario == "older_host" or scenario == "viewed_host" then
+    -- Before pull request 100 a host's copy did not say that it is ready. In the server view it has globals of its own.
+    local file = assert(io.open(controller, "rb"))
+    local text, said = file:read("*a"):gsub("\nNativeLoaderImportedPartsReady = true", "")
+    file:close()
+    assert(said == 1)
+    setfenv(assert(loadstring(text)), scenario == "viewed_host" and setmetatable({}, {__index = _G}) or _G)()
+elseif scenario == "no_rules" then
+    local sent = include
+    include = function() end -- the host did not send the rules
+    dofile(controller)
+    include = sent
+    assert(not NativeLoaderImportedPartsReady and not next(hooks), "a copy without its rules took the work")
+elseif scenario ~= "verified_only" then dofile(controller) end
+local late = scenario == "verified_only" or scenario == "viewed_host" or scenario == "no_rules"
+if late or scenario == "matching_guest" or scenario == "older_host" then
     local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true,
-        hook = {Add = function(event, name, fn) replay[event .. ":" .. name] = fn end}}, {__index = _G})
+        hook = {Add = function(event, name, fn) replay[event .. ":" .. name] = fn end,
+            GetTable = function() return {Think = {nativeloader_imported_parts = hooks["Think:nativeloader_imported_parts"]}} end}},
+        {__index = _G})
     setfenv(assert(loadfile(controller)), guest)()
-    if scenario == "verified_only" then hooks, replay = replay, {} end
+    if late then hooks, replay = replay, {} end
 end
 local think = hooks["Think:nativeloader_imported_parts"]
 assert(think and commands.nativeloader_imported_parts_status and hooks["ShutDown:nativeloader_imported_parts"])
@@ -344,7 +360,7 @@ if scenario == "big_manifest" then
     assert(text:find("texture paths: manifest size", 1, true), text)
     pass()
 end
-if scenario == "solid" or scenario == "late_soft" or scenario == "verified_only" or scenario == "matching_guest" then
+if scenario == "solid" or scenario == "late_soft" or late or scenario == "matching_guest" or scenario == "older_host" then
     run(3)
     assert(bit.band(flags(laevHair), ALPHATEST) == 0, "public material still alpha-tested")
     assert(laevHair.params["$allowalphatocoverage"] == 0)

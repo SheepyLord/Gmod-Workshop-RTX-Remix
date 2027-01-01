@@ -1,6 +1,7 @@
 # nativeloader_eye_whites.lua
 
 An already active guest keeps the eye texture bindings and the corresponding runtime aliases across verified replay. Only the original controller owns their restoration.
+A copy whose server did not send the two rule files stops before it takes the work, and the verified scripts start with their own.
 See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
 
 The user's request of 2026-12-14 gives the eye-white settings a page of their own: **Steady eye whites for

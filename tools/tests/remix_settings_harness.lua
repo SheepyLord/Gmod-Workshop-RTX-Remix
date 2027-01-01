@@ -14,7 +14,8 @@ if scenario == "legacy" then
     archive[prefix .. "graphics_preset"] = "3"
     archive[prefix .. "fog"] = "heavyFog"
 end
-local guest = scenario == "matching guest" or scenario == "verified only"
+local older = scenario == "older host" or scenario == "viewed host"
+local guest = scenario == "matching guest" or scenario == "verified only" or older
 if scenario == "replay" or guest then
     archive[prefix .. "reapply"] = "1"
     archive[prefix .. "colour_purity_enabled"] = "1"
@@ -77,12 +78,24 @@ local function boot()
     -- The RTX fixes create rtx_pseudoplayer first (autorun/cl_rtx.lua includes cl_rtx_misc.lua before
     -- GMod runs autorun/client), so the menu runs with their default, as in the game.
     CreateClientConVar("rtx_pseudoplayer", assert(body_default, "the fixes' rtx_pseudoplayer default"), true, false)
-    if scenario ~= "verified only" then dofile(menu) end
+    if older then
+        -- Before pull request 100 the menu did not say that it is ready. In the server view it has globals of its own.
+        local file = assert(io.open(menu, "rb"))
+        local text, said = file:read("*a"):gsub("\nNativeLoaderRemixMenuReady = true", "")
+        file:close()
+        assert(said == 1)
+        setfenv(assert(loadstring(text)), scenario == "viewed host" and setmetatable({}, { __index = _G }) or _G)()
+    elseif scenario ~= "verified only" then dofile(menu) end
     if guest then
         -- The verified replay can see the normal menu. Its hooks have their own ids.
         local env = setmetatable({ NATIVELOADER_VERIFIED_MULTIPLAYER = true }, { __index = _G })
-        env.hook = { Add = function(event, name, fn) hook.Add(event, "verified." .. name, fn) end }
+        env.hook = { GetTable = function() return hooks end, Add = function(event, name, fn) hook.Add(event, "verified." .. name, fn) end }
         setfenv(assert(loadfile(menu)), env)()
+    end
+    if scenario == "viewed host" then
+        assert(hooks.PopulateToolMenu["verified.nativeloader_menu"], "a menu that cannot reach Remix kept the working one out")
+        print("PASS " .. scenario)
+        os.exit(0)
     end
     for _, fn in pairs(hooks.PopulateToolMenu) do fn() end
     for _, fn in pairs(hooks.InitPostEntity) do fn() end

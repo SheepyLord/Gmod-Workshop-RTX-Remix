@@ -281,7 +281,13 @@ if scenario == "bounded" then
     for i = 2, 4096 do info.materials[i] = {name = "白目", path = "mmd/1234567890abcdef/part" .. i} end
 end
 local entry = base .. "autorun/client/nativeloader_eye_whites.lua"
-if scenario ~= "guest_only" then dofile(entry) end
+if scenario == "guest_no_rules" then
+    local sent = include
+    include = function() end -- the host did not send the rules
+    dofile(entry)
+    include = sent
+    assert(not NATIVELOADER_EYE_WHITES and not next(hooks), "a copy without its rules took the work")
+elseif scenario ~= "guest_only" then dofile(entry) end
 local extra = {}
 if scenario == "disabled" then cvs.nativeloader_eye_whites.value = "0" end
 if scenario:match("^strips") then mmdhl.native = {FeedPictureFile = strips} end
@@ -299,11 +305,12 @@ local function frames(n)
     end
 end
 if scenario:match("^guest_") then
-    if scenario ~= "guest_only" then frames(scenario == "guest_bound" and 50 or 2) end
+    local only = scenario == "guest_only" or scenario == "guest_no_rules"
+    if not only then frames(scenario == "guest_bound" and 50 or 2) end
     local private = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true,
         hook = {Add = function(event, _, fn) extra[event] = fn end}}, {__index = _G})
     setfenv(assert(loadfile(entry)), private)()
-    if scenario == "guest_only" then
+    if only then
         assert(private.NATIVELOADER_EYE_WHITES and not NATIVELOADER_EYE_WHITES)
         hooks, extra = extra, {}
     end

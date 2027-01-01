@@ -10,6 +10,7 @@ if NATIVELOADER_VERIFIED_MULTIPLAYER and istable(NATIVELOADER_EYE_WHITES) and
     isfunction(NATIVELOADER_EYE_WHITES.Open) then return end
 local matcher = include("nativeloader/eye_white_names.lua")
 local vtf = include("nativeloader/eye_white_vtf.lua")
+if not (matcher and vtf) then return end  -- A server may send this file without its rules. The verified copy has them.
 local enabled = CreateClientConVar("nativeloader_eye_whites", "1", true, false,
     "Steady eye whites for imported characters without a PBR replacement")
 local brightness = CreateClientConVar("nativeloader_eye_white_brightness", "100", true, false,

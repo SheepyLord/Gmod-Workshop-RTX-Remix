@@ -1,6 +1,7 @@
 # nativeloader_model_layers.lua
 
 A guest retains the normal outline registry across late verified startup, including client-only entities reported through the creation hook.
+A host from before the mark `NativeLoaderModelLayersReady` is told by its `Think` hook, unless it runs in the server view, where it cannot reach Remix.
 See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
 
 RTX-only client outline suppression ([ADR 0047](../../../../../docs/decisions/0047-ignore-incompatible-model-outlines.md),

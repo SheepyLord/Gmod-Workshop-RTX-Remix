@@ -7,6 +7,9 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 -- A guest's incremental discovery must not replace a complete list with
 -- just the materials that fit in the first frame of a second scan.
 if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderMMDAlphaReady then return end
+-- An older host's scanner does not say that it is ready, but its hook is there. (One in the server view has no Remix.)
+local host = NATIVELOADER_VERIFIED_MULTIPLAYER and (hook.GetTable().Think or {}).nativeloader_mmd_alpha
+if host and getfenv(host) == getfenv(0) then return end
 local OPTION = "rtx.gmod.mmdAlphaTexturesForSession"
 local DISCOVER, LOOKUPS = 128, 16 -- maximum asset slots and material/hash lookups per frame
 local SWEEP, POLL = 1, 0.1

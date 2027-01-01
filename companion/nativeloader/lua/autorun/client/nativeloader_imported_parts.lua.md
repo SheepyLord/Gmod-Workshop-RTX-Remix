@@ -1,6 +1,8 @@
 # nativeloader_imported_parts.lua
 
 A guest keeps one material processor when the verified scripts run after normal startup. It retains the existing frame budget and handles later imported characters.
+A host from before the mark `NativeLoaderImportedPartsReady` is told by its `Think` hook, unless it runs in the server view, where it cannot reach Remix.
+A copy whose server did not send the two rule files stops before it takes the work, and the verified scripts start with their own.
 See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
 
 R15 ([ADR 0104](../../../../../docs/decisions/0104-painted-shadows-and-solid-hair.md)). Client autorun

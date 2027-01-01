@@ -152,13 +152,16 @@ local function contact(ent,load,i,ph,e,other,c,up,g,pin)
   s.body,s.ph,s.other=i,ph,other
  end
 end
--- Older carriers may expose only the counterparty's snapshot, as does a bone
--- that sleeps or is frozen. Never combine this path with a bone's own
--- observations. A snapshot's handle equals the bone but is no table key.
+-- Older carriers may expose only the counterparty's snapshot, and the own one
+-- of a bone that sleeps or is frozen is left unread. Never combine this path
+-- with a bone's own observations. A snapshot's handle equals the bone but is
+-- no table key. A load asleep since before the first look still lists what it
+-- touches. Once it is known its anchors keep it, without another reading.
 local function fromOther(ent,load,e,up,g)
+ local known=load.items[e]
  for k=0,min(e:GetPhysicsObjectCount(),18)-1 do
   local ph=e:GetPhysicsObjectNum(k)
-  if IsValid(ph) and ph.GetFrictionSnapshot and not ph:IsAsleep() then
+  if IsValid(ph) and ph.GetFrictionSnapshot and not (known and ph:IsAsleep()) then
    local hits=ph:GetFrictionSnapshot() or {}
    for j=1,min(#hits,MAX_CONTACTS) do
     local c=hits[j]

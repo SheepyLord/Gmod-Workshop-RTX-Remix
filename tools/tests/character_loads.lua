@@ -350,8 +350,8 @@ for _,allFixed in ipairs({false,true}) do
 end
 io.write('PASS loads\n')
 
--- A frozen or sleeping bone has no snapshot of its own, the prop on it still
--- has one. As in the game each snapshot hands out a new handle of the bone,
+-- The snapshot of a frozen or sleeping bone is not read, that of the prop on
+-- it is. As in the game each snapshot hands out a new handle of the bone,
 -- equal to the one the ragdoll gives but never the same table key.
 do
  local real={}
@@ -396,6 +396,25 @@ do
  for i=1,10 do l=sample(ent) end
  assert(l.by==crate and crate.phys.read==read,'a settled pile costs no snapshots')
  near(l.mass,80)
+ -- Both can sleep before anybody looks, for instance under a crate laid down
+ -- from far away. In the game its contacts stay listed then. They are read
+ -- once, those of every part of the load.
+ life.ForgetBurden(ent)
+ crate.phys.contacts={on(chest,600*80)}
+ l=sample(ent)
+ assert(l and l.by==crate and crate.phys.read==read+1,'a load that sleeps since before the first look')
+ near(l.mass,80)
+ for i=1,10 do l=sample(ent) end
+ assert(l.by==crate and crate.phys.read==read+1,'found once, its anchors keep it')
+ near(l.mass,80)
+ life.ForgetBurden(ent)
+ local pair,second=box(20),box(12).phys
+ part(pair,second) pair.phys.asleep,second.asleep=true,true
+ function pair:GetPhysicsObjectCount() return 2 end
+ function pair:GetPhysicsObjectNum(i) return i==0 and self.phys or second end
+ pair.phys.contacts,second.contacts={on(chest,600*20)},{on(fore,600*12)} nearby={pair}
+ l=sample(ent)
+ near(l.mass,32) near(l.regions[2],20) near(l.regions[6],12)
  nearby={} life.ForgetBurden(ent)
 end
 io.write('PASS sleepers\n')

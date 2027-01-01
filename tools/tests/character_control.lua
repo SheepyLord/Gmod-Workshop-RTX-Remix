@@ -86,6 +86,158 @@ do
  takeover('count',true)
  takeover('agent',false)
  takeover('death',true)
+ -- Remove queues an entity for the next tick. Both entities still pass
+ -- IsValid during the call that requested removal and in later callbacks.
+ local function queued(stage,source,resting)
+  local label=stage..(source and ' NPC' or ' carrier')..(resting and ' resting' or ' active')
+  local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  local queue,carrier,marked,later={},nil,nil,nil
+  local votes,taken=0,0
+  local function defer(e)
+   local remove=e.Remove
+   function e:IsMarkedForDeletion() return self.queued==true end
+   function e:Remove()
+    assert(not self.queued,label..' removed twice')
+    self.queued=true
+    queue[#queue+1]=function() self.Remove=remove remove(self) end
+   end
+  end
+  local function visit(where)
+   if marked then later=later or where return end
+   if stage~=where then return end
+   marked=source and npc or carrier
+   marked:Remove()
+   assert(IsValid(marked) and marked:IsMarkedForDeletion(),label)
+  end
+  defer(npc)
+  hook.Add('MMDHLActiveCanTake','queue.vote',function(e)
+   if e==npc then votes=votes+1 visit('permission') end
+  end)
+  hook.Add('MMDHLActiveTaken','queue.taken',function(e)
+   if e==npc then taken=taken+1 end
+  end)
+  local inherit,begin=mmdhl.InheritCorpse,M.Drive.Begin
+  mmdhl.InheritCorpse=function(e,r)
+   inherit(e,r)
+   if r==carrier then visit('inherit') end
+  end
+  M.Drive.Begin=function(st)
+   local ok,why=begin(st)
+   if st.ent==carrier then visit('drive') end
+   return ok,why
+  end
+  function npc:CPPIGetOwner() visit('get protection') return protected end
+  function npc:GetCreator() visit('get creator') return creator end
+  ents.Create=function(class)
+   local e=make(class)
+   if class=='prop_ragdoll' then
+    carrier=e defer(e)
+    local spawn,activate,owner,get,network=e.Spawn,e.Activate,e.SetOwner,e.GetOwner,e.SetNW2Bool
+    function e:GetOwner()
+     if self.spawned then visit('get owner') end
+     return get(self)
+    end
+    function e:SetOwner(who) owner(self,who) visit(self.spawned and 'restore' or 'owner') end
+    function e:Spawn() spawn(self) visit('spawn') end
+    function e:Activate() activate(self) visit('activate') end
+    function e:SetCreator(ply) self.creator=ply visit('set creator') end
+    function e:CPPISetOwner(ply)
+     self.owner=ply
+     if stage=='refuse' then visit('refuse') return false end
+     visit('set protection')
+    end
+    function e:SetNW2Bool(key,value)
+     network(self,key,value)
+     if key=='MMDHLActiveDriven' and value then
+      assert(not M.HoldLife(self,'sleep'),'an NPC carrier cannot rest before its link is complete')
+      visit('publish')
+     end
+    end
+    visit('create')
+   end
+   return e
+  end
+  local spawned,freed=w.called('Spawn'),w.called('Free')
+  local ok
+  if resting then ok=M.HoldLife(npc,'sleep') else ok=M.TakeNPC(npc) end
+  ents.Create,mmdhl.InheritCorpse,M.Drive.Begin=make,inherit,begin
+  hook.Remove('MMDHLActiveCanTake','queue.vote')
+  hook.Remove('MMDHLActiveTaken','queue.taken')
+  assert(marked and not ok and not M.Waiting(npc) and taken==0,label..' taken despite pending removal')
+  assert(votes==1 and not later,label..' reached '..tostring(later))
+  assert(npc:IsSolid() and npc:GetMoveType()==MOVETYPE_STEP and not npc:GetNW2Bool('MMDHLActiveTaken'),label)
+  assert((not carrier)==(stage=='permission'),label)
+  if carrier then
+   assert(carrier:IsMarkedForDeletion() and not M.Driven()[carrier],label..' orphaned carrier')
+   assert(not carrier:GetNW2Bool('MMDHLActiveDriven'),label)
+  end
+  local allocated=w.called('Spawn')-spawned
+  local expected=not resting and (stage=='drive' or stage=='publish') and 1 or 0
+  assert(allocated==expected and w.called('Free')-freed==allocated,label..' leaked agent')
+  for _,remove in ipairs(queue) do remove() end
+  w.advance(.15)
+  assert(not IsValid(carrier) and not M.Waiting(npc) and not npc.MMDHLHidden,label..' stale callback')
+  assert(IsValid(npc)~=source,label..' affected the wrong entity')
+  if not source then
+   assert(not npc:IsMarkedForDeletion() and npc:IsSolid() and npc:GetMoveType()==MOVETYPE_STEP,label)
+   npc:Remove() queue[#queue]()
+  end
+ end
+ queued('permission',true,true)
+ for _,where in ipairs({'create','owner','spawn','activate','get creator','set creator','get protection',
+     'set protection','refuse','get owner','restore','inherit','drive','publish'}) do
+  queued(where,false,false)
+  queued(where,true,false)
+ end
+ queued('spawn',false,true)
+ queued('set protection',true,true)
+ queued('publish',false,true)
+ -- A request can address either half of a pair that was taken earlier.
+ -- Only the removal hook should retire an agent that is already queued.
+ for _,which in ipairs({'live','npc','carrier','drop','load','taken'}) do
+  local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  local freed=w.called('Free')
+  local function mark(e)
+   assert(IsValid(e))
+   function e:IsMarkedForDeletion() return true end
+  end
+  if which=='taken' then
+   hook.Add('MMDHLActiveTaken','queue.link',function(e) if e==npc then mark(e) end end)
+   assert(not M.HoldLife(npc,'sleep'),'removed by the takeover callback')
+   hook.Remove('MMDHLActiveTaken','queue.link')
+  else
+   if which=='drop' then npc.weapon=w.entity('weapon_pistol',{owner=npc,parent=npc}) end
+   assert(M.TakeNPC(npc))
+  end
+  local rag=w.created[#w.created]
+  local st=assert(M.Driven()[rag])
+  assert(M.LinkedNPC(rag)==npc)
+  if which=='live' then
+   assert(M.HoldLife(npc,'sleep') and M.ResumeLife(rag))
+   assert(M.HoldLife(rag,'passive') and M.ResumeLife(npc))
+  elseif which=='npc' or which=='carrier' then
+   local id,phase=st.id,st.phase
+   mark(which=='npc' and npc or rag)
+   assert(not M.HoldLife(rag,'sleep') and not M.HoldLife(npc,'passive'),which..' already queued')
+   assert(st.id==id and st.phase==phase and not st.lifeRest and w.called('Free')==freed,which)
+  elseif which=='drop' then
+   hook.Add('MMDHLActiveWeaponDropped','queue.link',function(e,_,r) if e==npc and r==rag then mark(e) end end)
+   assert(not M.HoldLife(rag,'sleep') and npc:IsMarkedForDeletion(),'removed while dropping a weapon')
+   hook.Remove('MMDHLActiveWeaponDropped','queue.link')
+  elseif which=='load' then
+   assert(M.HoldLife(rag,'sleep'))
+   local load=M.Burden.Load
+   M.Burden.Load=function() mark(npc) end
+   assert(not M.ResumeLife(rag) and st.lifeRest=='sleep','removed during the load check')
+   M.Burden.Load=load
+   assert(not M.ResumeLife(npc) and not M.HoldLife(rag,'passive') and st.lifeRest=='sleep')
+  end
+  if which=='carrier' then rag:Remove() end
+  if IsValid(npc) then npc:Remove() end
+  w.advance(.15)
+  assert(not M.Waiting(npc) and not M.Driven()[rag] and not IsValid(rag),which)
+  assert(w.called('Free')-freed==(which=='taken' and 0 or 1),which..' agent count')
+ end
  for _,change in ipairs({'remove','stop','generation','dance','veto'}) do
   w.set('mmdhl_active_ragdoll_npcs',2)
   local npc=w.char({asset='asset',health=40,full=40,creator=creator})

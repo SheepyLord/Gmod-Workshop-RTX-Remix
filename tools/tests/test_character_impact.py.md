@@ -42,6 +42,14 @@ after callbacks, a veto in either order, and a head contact that shares
 the preceding foot's simulation time. See
 [ADR 0779](../../docs/decisions/0779-keep-the-landing-window-open.md).
 
+The permission tests include a nested copy, a throwing permission
+provider and a repaired retry, a blocked nested release, and queued
+removals before and during approval. They distinguish a retired
+carrier from the current NPC health owner. Additional cases check
+release-time head decisions, witness and landing feedback on a
+stronger approved report, and angular contacts at low linear speed
+on loose and controlled bodies.
+
 The runner sends the fixture to LuaJIT in memory. It uses no game data and
 changes no game configuration. The test process exits zero on success and
 nonzero on failure. Without LuaJIT the cases are skipped.

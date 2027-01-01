@@ -5,6 +5,17 @@ current actor, requester, owner and tool permissions. It repeats these
 checks after damage callbacks. A denied request leaves the accepted injury
 in place. See [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md).
 
+The requester must still be addressing the same actor after the first
+property check. A replacement NPC needs a fresh selection even if the
+carrier survived. This also protects voice and temperament changes.
+
+An accepted hit or landing reaches listeners under its injury episode
+before the final permission check. This delivery selects only the affected
+actor's physical cues. A successful rest change can still cancel unsent
+gestures and delayed responses. A refused change leaves the ordinary
+reaction in effect. A copy taken from inside a damage permission callback
+cannot consume the pending fall report or trigger its contact cue.
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.
@@ -26,8 +37,14 @@ The ordinary zero-timer volley leaves the 45 ms landing window open.
 Before changing the health owner or saving the actor, `ResolveDamage`
 also settles a measured loose-body landing with a matching accepted
 game report. The original mind receives its injury once. A pickup and
-release perform the same check before retiring a pending contact.
-Local contact feedback uses the same validated body index lookup.
+release finish that injury and any eligible head decision before changing
+the grip. A faint or death still permits a physical hold. A callback that
+changes the actor, generation or grip supersedes the original operation.
+A body queued for deletion cannot receive a new grip or rest choice,
+including during the frame before the game invalidates the entity.
+Local contact feedback uses the same validated body index lookup. With
+body sound disabled, the world contact filter still admits a rotating
+limb or moving support for the usual point speed and whole-body checks.
 Each eligible head landing gets one decision before copying, or after
 the same actor's controller registers. When a second flight precedes the
 first landing timer, `ResolveDamage` passes the ordered amounts to

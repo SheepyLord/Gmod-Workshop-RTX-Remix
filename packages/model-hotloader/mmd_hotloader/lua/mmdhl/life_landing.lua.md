@@ -21,6 +21,13 @@ converted from degrees per second into world radians per second. A separating
 contact has zero approach speed. Positionless legacy floor reports can still
 supply local feedback. They cannot authorize injury.
 
+On a fixed surface, the server uses `Quiet(data)` to skip unneeded point
+calculations. A low reported speed and slow linear motion qualify only
+if the support is stationary and both angular speeds are below the
+0.1 degree/s threshold used by the point calculation. Invalid vector
+components are rejected before they can enter the speed calculation.
+A fast spinning limb still needs a matching approach by the torso.
+
 A support can disappear between the physics step and the callback. Its
 recorded velocity still counts. A removed prop without enough point motion
 data cannot authorize a fall. Explicit world surfaces and old null map
@@ -62,6 +69,20 @@ It makes no damage request and schedules no response. See
 [ADR 0774](../../../../../docs/decisions/0774-preserve-accepted-landing-injuries.md)
 and [ADR 0779](../../../../../docs/decisions/0779-keep-the-landing-window-open.md).
 
+An ownership check can itself request a snapshot. While the check runs,
+a nested copy sees only the injury already committed to this actor.
+Other actors can still settle. A permission callback error clears the
+guard and propagates to the caller. The pending landing can be checked
+again before its ordinary deadline. After a callback the current body,
+controller and health owner must still match and be available. An entity
+queued for removal can already be unavailable while still passing
+`IsValid`. A retired former carrier does not block an established handoff.
+
+`Release(st,p,ply)` resolves pending loose-body damage and its eligible
+head decisions before recording the thrower. A nested release during
+settlement returns false. A superseded player, grip or actor also cancels
+the release. A faint on the same body keeps the physical release valid.
+
 Copying leaves the original deadline intact. A stronger contact can
 increase this landing’s total once the corresponding owner approves it.
 Life accounts for the decay of its earlier contribution. A controller
@@ -87,6 +108,10 @@ Between a stronger contact and its verdict a copy can include only the
 earlier confirmed measurement. This also applies to a head decision
 when both callbacks share a simulation time. A veto prevents any
 increase. Pending contacts and support masks expire with their groups.
+An accepted game fall larger than the saved amount can cause one fresh
+landing and witness response. Equal, smaller and vetoed reports leave
+the original response suppressed. Another early copy settles the new
+report before it can trigger a delayed cue.
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the
 host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid

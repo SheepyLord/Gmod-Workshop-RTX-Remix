@@ -1222,3 +1222,236 @@ function S.impact_window_heads()
   end
  end
 end
+
+-- A protection provider can inspect the duplicator while deciding whether
+-- this particular attacker may hurt the body. Bound the failure explicitly
+-- so the test cannot exhaust the stack on an unguarded implementation.
+function S.impact_permission_snapshot()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'allow','deny','error','fall','fall-veto'}) do
+  local fall=mode=='fall' or mode=='fall-veto'
+  local veto=mode=='deny' or mode=='fall-veto'
+  local e,p=q.make()
+  local other,r=q.make()
+  e.bodies[0].v=Vector(0,0,-620)
+  q.touch(e,3,620) report(e,fall and DMG_FALL or DMG_CRUSH,10,q.player)
+  q.touch(other,2,640) report(other,DMG_FALL,17,NULL)
+  local calls,heads=0,q.heads
+  local function copy(owner) return life.rest.Snapshot(owner,CurTime()) end
+  function e:CPPICanDamage(attacker)
+   calls=calls+1
+   check(attacker==q.player and calls==1,'recursive permission call')
+   check(not copy(p).harm,'permission still pending')
+   check(near(copy(r).harm,17),'another actor can settle in a nested copy')
+   if mode=='error' then error('permission fixture',0) end
+   return not veto
+  end
+  if mode=='error' then
+   local ok,err=pcall(copy,p)
+   check(not ok and err=='permission fixture' and not p.m.harm,'permission error must unwind')
+   e.CPPICanDamage=nil
+  end
+  local expected=veto and 0 or fall and 10 or M.FallDamage(620,100,1)*1.16
+  for _=1,2 do check(near(copy(p).harm or 0,expected),mode..' early decision') end
+  pass(.12)
+  check(calls==1 and #q.calls==0 and near(p.m.harm or 0,expected),mode..' duplicate request')
+  check(q.heads-heads==(veto and 0 or 1) and near(r.m.harm,17),mode..' head or nested injury')
+  goes(e) goes(other)
+ end
+end
+
+function S.impact_permission_transfer()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'release','takeover','binding','remove','queued','stronger'}) do
+  local e,p=q.make()
+  local n=q.heads
+  e.bodies[0].v=Vector(0,0,-620)
+  q.touch(e,3,620) report(e,DMG_CRUSH,10,q.player)
+  local st
+  function e:CPPICanDamage()
+   self.CPPICanDamage=nil
+   if mode=='release' then
+    check(L.Release(nil,p,q.player)==false and not p.landing.released,'nested release replaced the pending decision')
+   elseif mode=='takeover' then st=takeOver(q,L,e)
+   elseif mode=='binding' then changes(e,{generation=3})
+   elseif mode=='queued' then function e:IsMarkedForDeletion() return true end
+   elseif mode=='stronger' then q.touch(e,2,690) report(e,DMG_CRUSH,17,q.player)
+   else goes(e) end
+   return true
+  end
+  local saved=life.rest.Snapshot(p,CurTime())
+  pass(.1)
+  local expected=mode=='release' and M.FallDamage(620,100,1)*1.16 or 0
+  local final=mode=='stronger' and M.FallDamage(690,100,1) or expected
+  check(near(saved.harm or 0,expected) and near(p.m.harm or 0,final),mode..' changed the original injury')
+  check((not st or st.health==100) and #q.calls==0 and q.heads-n==(mode=='release' and 1 or 0),
+        mode..' stale request or head decision')
+  if mode~='remove' then goes(e) end
+ end
+end
+
+function S.impact_pending_removal()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'live','queued','carrier','owner','ownerhook'}) do
+  local e,p=q.make()
+  local st=q.drive(e)
+  local npc=E.new('npc_citizen',{rig=rig,health=100})
+  st.npc=npc
+  p.kind,p.npc,p.driven='body',npc,true
+  local requests,checks=0,0
+  function e:IsMarkedForDeletion() return self.removing end
+  function npc:IsMarkedForDeletion() return self.removing end
+  function e:CPPICanDamage()
+   if mode=='carrier' then self.removing=true elseif mode=='owner' then npc.removing=true end
+   return true
+  end
+  function npc:CPPICanDamage()
+   checks=checks+1
+   if mode=='ownerhook' then self.removing=true end
+   return true
+  end
+  L.Hit=function(target,d)
+   requests=requests+1
+   npc.health=npc.health-d:GetDamage()
+   L.Observed(npc,d,true,st)
+  end
+  L.Release(st,nil,q.player)
+  q.touch(e,2,620)
+  if mode=='queued' then e.removing=true end
+  pass(.1)
+  local loss=mode=='live' and M.FallDamage(620,100,1) or 0
+  check(IsValid(e) and IsValid(npc),'queued entities are still valid this tick')
+  check(near(npc.health,100-loss) and requests==(mode=='live' and 1 or 0),mode..' invalid recipient')
+  check(checks==((mode=='ownerhook' or mode=='live') and 1 or 0),mode..' stale owner permission')
+  goes(e)
+ end
+ -- A retired former carrier does not invalidate a genuine handoff of the
+ -- same mind to a new body. The original NPC still owns the health.
+ local npc=E.new('npc_citizen',{rig=rig,health=100})
+ comes(npc,'npc') pass(.1)
+ local old=ragdoll({rig=rig})
+ comes(old,'body',{of=npc,driven=true,generation=31})
+ changes(npc,{hidden=true})
+ local prior=q.drive(old) prior.npc=npc
+ local p=life.cast[old]
+ L.Release(prior,nil,q.player)
+ q.touch(old,2,620)
+ local current=ragdoll({rig=rig})
+ comes(current,'body',{of=npc,driven=true,generation=32})
+ local active=q.drive(current) active.npc=npc
+ function old:IsMarkedForDeletion() return true end
+ check(life.cast[current]==p and p.landing.pending,'physical handoff retained the mind')
+ local requests=0
+ L.Hit=function(target,d)
+  check(target==current and d:GetAttacker()==q.player,'current carrier and original thrower')
+  requests=requests+1
+  npc.health=npc.health-d:GetDamage()
+  L.Observed(npc,d,true,active)
+ end
+ pass(.1)
+ check(requests==1 and near(npc.health,100-M.FallDamage(620,100,1)),'retired former body blocked the real owner')
+end
+
+function S.impact_release_owner()
+ local q,M,L,life=dropScene()
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ for _,mode in ipairs({'head','grip','generation','removed','queued','takeover'}) do
+  local e,p=q.make()
+  local ply=you()
+  e.bodies[0].v=Vector(0,0,-620)
+  q.touch(e,mode=='head' and 3 or 2,620)
+  report(e,DMG_CRUSH,10,q.player)
+  local f=p.landing
+  function e:CPPICanDamage()
+   if mode=='grip' then p.gripSerial=(p.gripSerial or 0)+1
+   elseif mode=='generation' then p.generation=p.generation+1
+   elseif mode=='takeover' then takeOver(q,L,e)
+   elseif mode=='queued' then function e:IsMarkedForDeletion() return true end
+   elseif mode=='removed' then ply.valid=false end
+   return true
+  end
+  local ok=L.Release(nil,p,ply)
+  if mode=='head' then
+   check(ok and f.released and p.m.state=='out' and p.m.headHits==1,'release keeps the head decision')
+  else check(ok==false and not f.released,mode..' superseded thrower') end
+  pass(.09)
+  check(#q.calls==0 and (p.m.headHits or 0)==(mode=='head' and 1 or 0),mode..' release replay')
+  goes(e)
+ end
+end
+
+function S.impact_upgrade_feedback()
+ local q,M,L,life=dropScene()
+ local lands,care=0,0
+ local happen,notice=life.Happen,life.Care
+ function life.Happen(ent,kind,...)
+  if kind=='land' then lands=lands+1 end
+  return happen(ent,kind,...)
+ end
+ function life.Care(...)
+  care=care+1
+  return notice(...)
+ end
+ for _,mode in ipairs({'contact','report','same','weaker','veto','secondcopy'}) do
+  local e,p=q.make()
+  local before,seen=lands,care
+  e.bodies[0].v=Vector(0,0,-690)
+  q.touch(e,14,500) report(e,DMG_FALL,12,NULL)
+  local first=p.landing.report
+  check(near(life.rest.Snapshot(p,CurTime()).harm,12) and first.settled,'first injury recorded')
+  pass(.015,.015)
+  check(lands==before and care==seen,'first injury stayed quiet')
+  if mode~='report' then q.touch(e,2,690) end
+  local amount=mode=='same' and 12 or mode=='weaker' and 9 or 23
+  report(e,DMG_FALL,amount,NULL,mode~='veto')
+  if mode=='report' then q.touch(e,2,690) end
+  if mode=='secondcopy' then check(near(life.rest.Snapshot(p,CurTime()).harm,23),'second injury recorded') end
+  pass(.12)
+  local fresh=mode=='contact' or mode=='report'
+  local responses=fresh and 1 or 0
+  check(lands-before==responses and care-seen==responses,mode..' landing and witness response')
+  check(near(p.m.harm,(fresh or mode=='secondcopy') and 23 or 12) and #q.calls==0,mode..' accepted difference')
+  check(first.settled,mode..' earlier receipt changed')
+  goes(e)
+ end
+end
+
+function S.impact_rotating_contact()
+ local q,M,L,life=dropScene()
+ local body=q.make()
+ local spin=q.row(body,14,60)
+ spin.HitPos=spin.PhysObject:GetPos()+Vector(12,0,-1)
+ for _=1,128 do
+  spin.OurOldAngularVelocity=Vector(0,0/0,0)
+  check(L.Quiet(spin) and L.Speed(spin)==0,'invalid spin')
+  spin.OurOldAngularVelocity=Vector(0,math.deg(50),0)
+  check(not L.Quiet(spin) and near(L.Speed(spin),660),'valid spin after a malformed sample')
+ end
+ goes(body)
+ for _,owner in ipairs({'loose','active'}) do
+  for _,mode in ipairs({'map','alias','fixed','isolated','outward','invalid','still'}) do
+   local e,p=q.make()
+   local st=owner=='active' and takeOver(q,L,e) or nil
+   local before=#q.calls
+   local floor=mode=='fixed' and q.platform() or nil
+   if floor then floor.bodies[0].moves=false end
+   local d=q.row(e,14,60,floor,floor and Vector())
+   if mode=='alias' then d.HitEntity=NULL end
+   d.HitPos=d.PhysObject:GetPos()+Vector(12,0,-1)
+   local spin=mode=='outward' and -50 or mode=='invalid' and 0/0 or mode=='still' and 0 or 50
+   d.OurOldAngularVelocity=Vector(0,math.deg(spin),0)
+   e.bodies[0].v=mode=='isolated' and Vector() or Vector(0,0,-640)
+   local speed=L.Speed(d)
+   local eligible=mode=='map' or mode=='alias' or mode=='fixed'
+   if eligible then check(near(speed,660),mode..' closing speed') end
+   if st then L.Contact(st,d,14)
+   elseif speed>=life.FALLS then life.Impact(e,d.PhysObject,speed,d.HitEntity,d) end
+   pass(.1)
+   local expected=eligible and M.FallDamage(660,100,1)*(st and .76 or .87) or 0
+   local paid=st and 100-st.health or p.m.harm or 0
+   check(near(paid,expected) and #q.calls-before==(eligible and 1 or 0),owner..' / '..mode..' angular landing')
+   goes(e)
+  end
+ end
+end

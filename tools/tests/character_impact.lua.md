@@ -45,6 +45,19 @@ between a head contact and its verdict during the same simulation step.
 The seeded two-head case uses the
 real decision function and checks the order through copying, takeover
 and shutdown.
+
+The permission cases bound recursion explicitly and perform nested copies
+of the same actor and another actor. A provider can deny damage, fail,
+hand control to another owner or queue removal of a still-valid entity.
+The NPC case also retires a former carrier after a genuine handoff.
+The release cases check a head decision and invalidation of the grip,
+player, generation or controller while resolving the hit.
+
+Fall upgrades count landing and witness callbacks separately from damage.
+The rotation cases use a 12-unit contact radius and a 50 radian/s spin,
+then reverse the spin, remove the torso's approach or provide invalid
+motion. The fixture alternates invalid and valid samples in a hot loop
+to check both the quiet-contact shortcut and the full point calculation.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

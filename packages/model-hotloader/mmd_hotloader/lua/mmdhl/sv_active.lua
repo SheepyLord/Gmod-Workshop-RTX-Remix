@@ -2450,7 +2450,11 @@ local function stockPickup(ply,ent)
  if claimedPress[ply]==ent then claimedPress[ply]=nil end
  D.EndSettling(ent)
  local st=actors[ent]
- if st then st.stockHolder=ply st.stockReleasedAt=nil st.quietAt=nil end
+ if st then
+  st.stockHolder=ply st.stockReleasedAt=nil st.quietAt=nil
+  -- A pickup and release can both precede the next physics sample.
+  if st.support then st.support.seat=nil end
+ end
 end
 local function stockDrop(ply,ent)
  local st=actors[ent]

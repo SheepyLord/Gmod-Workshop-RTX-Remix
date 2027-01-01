@@ -64,11 +64,11 @@ local function seating(dt)
   assert(A.Drive.Before(st,w.now))
   return w.last('Sync')[14]
  end
- local function settle()
+ local function settle(contactsOnly)
   st.quietAt=w.now
   for _=1,math.ceil((A.SETTLE_TIME+.1)/dt) do sample(deck,deck) end
   assert(sample(deck,deck)==true,'two stationary soles after the quiet interval')
-  assert(sample(nil,nil)==false,'two floor rays with no foot contacts')
+  if not contactsOnly then assert(sample(nil,nil)==false,'two floor rays with no foot contacts') end
  end
  for _=1,math.floor(.5/dt) do assert(sample(deck,deck)==nil) end
  assert(sample(nil,nil)==nil,'omit during initial calibration')
@@ -89,6 +89,11 @@ local function seating(dt)
  left.GetFrictionSnapshot=function() return {{Other=NULL}} end
  assert(sample(nil,nil)==nil,'retired or incomplete snapshot')
  left.GetFrictionSnapshot=snaps
+ settle()
+ local retired=platform()
+ retired.valid=false
+ assert(IsValid(retired.phys) and sample(retired,nil)==nil and not st.support.left.checked,
+  'a still-valid collider on a retired owner leaves the sample incomplete')
  settle()
  left.GetFrictionSnapshot=function()
   local rows={}
@@ -113,6 +118,27 @@ local function seating(dt)
  assert(sample(nil,nil)==nil,'moving receivers use the previous calculation')
  deck.phys.vel=Vector()
  assert(sample(nil,nil)==nil)
+ -- Stale zero velocities are possible on the substep following a move.
+ settle(true)
+ deck.phys.pos.z=deck.phys.pos.z-.5
+ w.ground=-.9
+ assert(sample(nil,nil)==nil,'a silent vertical move invalidates the old surface')
+ w.ground=-.4
+ settle()
+ left.pos.z=left.pos.z+2 right.pos.z=right.pos.z+2
+ deck.phys.pos.x=deck.phys.pos.x+.5
+ assert(sample(nil,nil)==nil and not st.support.grounded,'travel while both feet are up')
+ left.pos.z=left.pos.z-2 right.pos.z=right.pos.z-2
+ settle()
+ deck.phys.ang.y=deck.phys.ang.y+5
+ assert(sample(deck,deck)==nil,'the plate rotated without reporting angular motion')
+ deck.GetMoveType=function() return MOVETYPE_VPHYSICS end
+ deck.phys.motion=false
+ settle(true)
+ deck.phys.pos.z=deck.phys.pos.z-.5
+ w.ground=-.9
+ assert(sample(nil,nil)==nil,'a repositioned frozen prop cannot retain the calibration')
+ w.ground=-.4
  settle()
  local other=platform()
  w.groundEntity=other
@@ -137,6 +163,12 @@ local function seating(dt)
   assert(sample(nil,nil)==nil,'recalibrate after '..field)
   settle()
  end
+ local ply=w.player()
+ hook.Run('OnPhysgunPickup',ply,rag)
+ assert(st.stockHolder==ply)
+ hook.Run('PhysgunDrop',ply,rag)
+ assert(not st.stockHolder and sample(nil,nil)==nil,'stock hold and release in one tick')
+ settle()
  A.Drive.Grip(st,7)
  A.Drive.Ungrip(st)
  assert(sample(nil,nil)==nil,'a grip acquired and thrown between samples')
@@ -175,6 +207,16 @@ local function seating(dt)
  deck.world=true
  w.groundEntity=deck
  settle()
+ w.ground=-.65
+ assert(sample(nil,nil)==nil,'a later ray differs from the first measured floor')
+ settle()
+ assert(sample(nil,nil)==false,'allow the measured skin between contact point and first ray')
+ w.gone=true
+ assert(sample(nil,nil)==nil)
+ w.gone=nil
+ settle(true)
+ w.ground=-4
+ assert(sample(nil,nil)==nil,'even the first ray must reject a lower stair on the same world')
  finish(w)
 end
 

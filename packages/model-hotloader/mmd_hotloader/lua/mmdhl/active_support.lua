@@ -135,10 +135,13 @@ local function contact(st,p,f)
  for i,h in ipairs(snapshot) do
   if i>12 then return false end
   local q,at,n=h.Other,h.ContactPoint,h.Normal
-  local e=IsValid(q) and q.GetEntity and q:GetEntity()
-  if not IsValid(q) or not usable(n) or not usable(at) then
+  local valid=IsValid(q)
+  local e=valid and q.GetEntity and q:GetEntity()
+  local floor=valid and surface(e,st,true)
+  if not e or (not floor and not IsValid(e)) then complete=false end
+  if not valid or not usable(n) or not usable(at) then
    complete=false
-  elseif surface(e,st,true) and abs(n.z)>=.7 and at.z<=point.z+.5 then
+  elseif floor and abs(n.z)>=.7 and at.z<=point.z+.5 then
    local force=(tonumber(h.NormalForce) or 0)*abs(n.z)
    if force>best then
     best=force
@@ -249,6 +252,39 @@ function S.Transport(st,s,dt)
  return v
 end
 
+-- The velocity can be silent on a moving shadow or a frozen prop the
+-- player repositioned. Compare with the calibrated transform even while
+-- a step has unloaded the feet and transport has dropped its history.
+local function stationary(q,p,ride)
+ local x,y,z
+ if ride and IsValid(ride.phys) and ride.phys==p then
+  x,y,z=ride.x,ride.y,ride.z
+ else
+  local at=p:GetPos()
+  x,y,z=at.x,at.y,at.z
+ end
+ local turn=p:GetAngles()
+ if not q.x then
+  q.x,q.y,q.z=x,y,z
+  q.pitch,q.yaw,q.roll=turn.p,turn.y,turn.r
+ end
+ return (x-q.x)^2+(y-q.y)^2+(z-q.z)^2<=.01^2
+  and abs(math.AngleDifference(turn.p,q.pitch))<=.05
+  and abs(math.AngleDifference(turn.y,q.yaw))<=.05
+  and abs(math.AngleDifference(turn.r,q.roll))<=.05
+end
+
+-- Contact points in the plate trials were .43 to .67 inches above
+-- the traced surface. Allow that difference on the first ray only.
+local function sameLevel(q,f)
+ local z=f.point.z
+ if f.kind=='contact' then return abs(z-q.contactZ)<=.5 end
+ if q.rayZ then return abs(z-q.rayZ)<=.1 end
+ if z>q.contactZ+.1 or z<q.contactZ-.8 then return false end
+ q.rayZ=z
+ return true
+end
+
 -- A ray identifies the nearby floor. A friction snapshot identifies
 -- actual contact. First establish a steady stance on that receiver.
 -- During a recovery step, false prevents a new seating increase and nil
@@ -283,12 +319,16 @@ function S.SeatContact(st,s,now,dt,frame)
  local both=a.kind=='contact' and b.kind=='contact' and abs(a.vertical)<.38/inch and abs(b.vertical)<.38/inch
  if not q then
   if not both then return end
-  q={entity=e,phys=p,dt=dt,since=now} s.seat=q
+  q={entity=e,phys=p,dt=dt,since=now,contactZ=(a.point.z+b.point.z)*.5} s.seat=q
+ end
+ if (p and not stationary(q,p,s.ride)) or not sameLevel(q,a) or not sameLevel(q,b) then
+  s.seat=nil return
  end
  q.last=now
  if not q.ready then
   q.both=both and (q.both or now) or nil
   if not q.both or now-q.both<.08 or not st.quietAt or now-max(st.quietAt,q.since)<M.SETTLE_TIME then return end
+  q.contactZ=(a.point.z+b.point.z)*.5
   q.ready=true
  end
  return a.kind=='contact' or b.kind=='contact'

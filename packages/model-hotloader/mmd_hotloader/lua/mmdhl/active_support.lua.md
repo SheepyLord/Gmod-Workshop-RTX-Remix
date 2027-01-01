@@ -22,6 +22,12 @@ The functions return observations and decisions to the caller. There is no proce
 - `SeatContact` uses those same snapshots and rays on a free ragdoll with internal leg contacts.
   After 0.7 seconds quiet on one stationary flat receiver and 80 ms with both feet touching,
   either sole contact returns true. Two clear rays and no physical contact return false.
+  The calibration retains the receiver's origin and orientation even during a step.
+  Travel, a change of floor level or rotation invalidates it even when reported
+  speed is zero. Measured contact points were 0.43 to 0.67 inches above the traced
+  plate. The first ray can read up to 0.8 inches below the contact level. Later
+  rays must stay within 0.1 inches of the traced floor. A snapshot whose owner
+  disappeared is incomplete even if the physics object is still valid.
   Missing or incomplete samples, moving supports and other controllers return nil.
   This check uses no additional trace. [ADR 0783](../../../../../docs/decisions/0783-require-sole-contact-before-adding-height.md)
   describes the recovery step that motivated it.

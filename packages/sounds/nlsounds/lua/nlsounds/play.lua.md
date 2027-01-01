@@ -16,8 +16,9 @@ not write files or send network messages.
 - `Loop(group, entity[, dice, replace, choose])` returns a live patch wrapper
   or nil and a reason. The optional selection number rotates the take. A new
   patch must start successfully before the previous patch fades. At capacity
-  the optional callback receives the current loop set and incoming entity and
-  may identify a lower-priority victim.
+  the optional callback receives the current loops without the replaced one and
+  the incoming entity and may identify a lower-priority victim. After the limit
+  was lowered it is asked until the loops keep to it.
 - `GameLoop(path, entity, level)` restores a displaced game scrape. Up to
   eight original loops have a separate allowance from the eight custom ones.
   Both use the same half-second timeout.

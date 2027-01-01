@@ -220,6 +220,23 @@ elseif scenario == "loops" then
     check(nextLoop:Playing() and drag.gone and drag.patch.faded,"one crossfade")
     nextLoop.patch.playing=false now=now+.2 timers["NLSounds.Loops"]()
     check(nextLoop.gone and not next(timers),"lost patch gives back the slot")
+    -- The limit was lowered while loops play. What is replaced ends anyway, so a chooser that names it is asked for others.
+    local limit=S.LOOPS
+    for _,fewer in ipairs({limit-1,3}) do
+        S.LOOPS=limit
+        local old
+        for i=1,limit do old=S.Loop("water.pour",entity(80+i)) end
+        S.LOOPS=fewer
+        local function first(pool) return pool[old] and old or next(pool) end
+        reject=true same(S.Loop("water.drag",old.ent,0,old,first),nil) reject=false
+        local n=0 for _ in pairs(S.loops) do n=n+1 end same(n,limit,"a failed start ends nothing")
+        local new=S.Loop("water.drag",old.ent,0,old,first)
+        n=0 for _ in pairs(S.loops) do n=n+1 end
+        check(new and new:Playing() and old.gone,"the replacement plays")
+        check(n<=S.LOOPS,n.." loops where "..S.LOOPS.." may play")
+        for loop in pairs(S.loops) do loop:Stop(0) end
+    end
+    S.LOOPS=limit
 elseif scenario == "ahead" then
     local simple, handed, cost = {}, {}, .001
     timer.Simple = function(wait, f) simple[#simple + 1] = {at = now + wait, f = f} end

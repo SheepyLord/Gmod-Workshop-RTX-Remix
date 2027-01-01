@@ -19,3 +19,6 @@ including reversed and translated labels. A missing panel or an unrelated catego
 
 The post scenario verifies all post-processing switches and slider limits, no writes
 on open, reuse of the master controls and reset without clearing unrelated preferences.
+
+Two guest startup cases check registration, rebuild and opt-in settings
+replay with and without a matching normal menu.

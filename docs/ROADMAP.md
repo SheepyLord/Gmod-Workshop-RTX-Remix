@@ -1,5 +1,11 @@
 # Roadmap
 
+**2027-01-01 UTC · Listen-server sound on `codex/character-listen-audio`.**
+Restore the [3D controller](decisions/0784-one-audio-controller-per-listener.md)
+on a listen host and keep one instance on a guest. The normal, fallback and
+repeated startup checks pass, including one opt-in preset replay per
+guest. Check the two Sound pages on a fresh join.
+
 **2027-01-01 UTC · Foot contact on `codex/character-contact-refinement`.**
 Test [unsupported foot motion](decisions/0783-require-sole-contact-before-adding-height.md)
 with the standing controller. Check both rates, the limits of a moving

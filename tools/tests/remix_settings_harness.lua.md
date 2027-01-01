@@ -34,3 +34,7 @@ The post scenario verifies all post-processing switches and slider limits, no wr
 on open, reuse of the master controls and reset without clearing unrelated preferences.
 
 The invalid-choice case writes all five legitimate FSR levels and rejects an out-of-range or custom tier.
+
+The `matching guest` and `verified only` cases run the guest menu under a
+separate hook namespace. They require one Start here entry at initialization
+and after a menu rebuild and one replay of each checked preference.

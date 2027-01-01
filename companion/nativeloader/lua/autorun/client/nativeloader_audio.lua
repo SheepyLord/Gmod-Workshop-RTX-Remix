@@ -1,8 +1,12 @@
 -- The page "3D audio" of the RTX Remix tab, and the start of it (ADR 0690). The work is in nativeloader/audio.lua and the module nlaudio.
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- A matching server has already started this client's controller. The verified
+-- replay has its own hooks, but both controllers would feed the same map job.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderAudio then return end
 local i18n = include("nativeloader/i18n.lua")
 local L, N = i18n.L, i18n.N
 local A = include("nativeloader/audio.lua")
+if not A then return end  -- An older server may send the page without its controller.
 NativeLoaderAudio = A
 
 local OUTPUTS = { headphones = N("Headphones"), stereo = N("Loudspeakers"), quad = "4.0", five = "5.1" }

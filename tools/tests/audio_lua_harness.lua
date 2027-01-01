@@ -69,6 +69,77 @@ local module = { Version = function() return 1 end, Close = function() log.shut 
     Playing = function() return { { entity = 7, channel = 2, own = false } } end, Stats = function() return { test = -1 } end }
 require = function(name) assert(name == "nlaudio") log.required = true nlaudio = module end
 
+-- A matching host sends the Lua includes. A verified client can also run its
+-- own scripts in a private environment with separate hook identifiers.
+local multiplayer = { listen = true, ["matching guest"] = true, ["verified only"] = true,
+    ["old sender"] = true, ["listen missing"] = true }
+if multiplayer[scenario] then
+    local function execute(path, env)
+        return setfenv(assert(loadfile(arg[3] .. "/" .. path)), env)()
+    end
+    local sent, calls = {}, { menus = 0, controllers = 0, Open = 0, MapOpen = 0, Close = 0 }
+    execute("autorun/nativeloader_i18n.lua", setmetatable({
+        SERVER = true, util = { AddNetworkString = function() end },
+        file = { Exists = function() return true end, Find = function() return {} end },
+        AddCSLuaFile = function(path) sent[path] = true end
+    }, { __index = _G }))
+    for _, name in ipairs({"Open", "MapOpen", "Close"}) do
+        local real = module[name]
+        module[name] = function(...)
+            calls[name] = calls[name] + 1
+            return real(...)
+        end
+    end
+    if scenario == "listen missing" then file.Exists = function() return false end end
+    if scenario == "old sender" then sent["nativeloader/audio.lua"] = nil end
+    local clients = {}
+    local function client(private)
+        local env = private and setmetatable({ NATIVELOADER_VERIFIED_MULTIPLAYER = true }, { __index = _G }) or _G
+        local handlers = {}
+        clients[#clients + 1] = handlers
+        env.hook = { Add = function(event, id, fn) handlers[event] = fn end }
+        env.spawnmenu = { AddToolMenuOption = function() calls.menus = calls.menus + 1 end }
+        env.include = function(path)
+            if not private and not sent[path] then return nil end
+            if path == "nativeloader/i18n.lua" then
+                local function label(key) return key end
+                return { L = label, N = label }
+            end
+            assert(path == "nativeloader/audio.lua")
+            calls.controllers = calls.controllers + 1
+            return execute(path, env)
+        end
+        execute("autorun/client/nativeloader_audio.lua", env)
+        if handlers.InitPostEntity then handlers.InitPostEntity() end
+        if handlers.PopulateToolMenu then handlers.PopulateToolMenu() end
+        if handlers.Think then handlers.Think() end
+        return env.NativeLoaderAudio
+    end
+    local controller
+    if scenario ~= "verified only" then
+        controller = client(false)
+        if scenario == "old sender" then
+            assert(not controller and calls.menus == 0, "menu without a controller")
+        else
+            assert(controller and convars.rtx_audio, "host did not send the sound controller")
+        end
+    end
+    if scenario ~= "listen" and scenario ~= "listen missing" then
+        local own = client(true)
+        assert(own and (not controller or own == controller), "verified replay replaced the controller")
+        controller = own
+    end
+    for _, h in ipairs(clients) do if h.ShutDown then h.ShutDown() end end
+    assert(calls.controllers == 1 and calls.menus == 1)
+    local missing = scenario == "listen missing"
+    assert(controller.state == (missing and "missing" or "running"))
+    for _, name in ipairs({"Open", "MapOpen", "Close"}) do
+        assert(calls[name] == (missing and 0 or 1), name .. " called " .. calls[name] .. " times")
+    end
+    print("ok " .. scenario)
+    return
+end
+
 local A = dofile(arg[1])
 local function change(name, value) convars[name].value = value callbacks[name]() end
 if scenario == "off" then convars.rtx_audio.value = 0 end

@@ -1,5 +1,28 @@
 # Research notes
 
+## A sound page without a listener, 1 January 2027
+
+In a public listen host and dev guest session on `gm_construct`, both
+clients reported a missing include at
+`companion/nativeloader/lua/autorun/client/nativeloader_audio.lua:5`
+on revision `110cdea42`. The host lacked the `rtx_audio` variable.
+The guest had it. Both received all three voice patches. At local voice
+levels 80 and 32, the first gains were 0.61442 and 0.24577 and both lip
+deadlines matched the corresponding clips. These observations establish
+voice playback on the normal sound path. They cannot establish that the
+3D mixer ran.
+
+The list in `companion/nativeloader/lua/autorun/nativeloader_i18n.lua:17`
+omitted the file. A verified replay runs in the private environment set
+up in `loader/client/bootstrap.lua:161`. In a LuaJIT fixture with distinct
+hook tables, adding the file alone opened the same map job twice. With
+[one controller](decisions/0784-one-audio-controller-per-listener.md),
+normal plus verified startup and verified-only startup each open one job.
+With both hook sets, the main tab also registered Start here twice on
+each rebuild. The startup timer at `autorun/client/nativeloader_menu.lua:197`
+on the same revision replayed selected settings twice. The matching guest
+fixture now checks a single registration and a single write per option.
+
 ## A rising foot and the height of the floor, 1 January 2027
 
 In `delirium/native/src/bridge.rs`, the vertical seating estimate can

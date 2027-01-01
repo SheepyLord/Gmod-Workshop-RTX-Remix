@@ -72,8 +72,11 @@ or support can. The original fall verdict still takes precedence.
 
 An actual departure and return can start a second landing before the
 first timer runs. Each keeps its own verdict and deadline. The first
-verdict can arrive up to 20 ms past the contact window if the timer is
-still pending. The first matching verdict belongs to the measured
+verdict for a winning contact can arrive up to 20 ms past the contact
+window if the timer is still pending. This includes a stronger contact
+admitted inside the 45 ms window after an earlier approval or veto.
+Equal, weaker and late contacts cannot reopen the decision.
+The first matching verdict belongs to the measured
 impact even during upward recoil. A later report after separation can
 precede either a returning body or another limb of this landing.
 A measured return gives the report to the new flight. A limb that

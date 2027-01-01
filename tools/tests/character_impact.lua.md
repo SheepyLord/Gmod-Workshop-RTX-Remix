@@ -31,7 +31,12 @@ the effect of changing controller. A separate floor remains eligible.
 Two measured approaches within 40 ms exercise overlapping timers and
 both orders of the return contact and its verdict. One case takes a
 copy between those callbacks. Another delays a due timer while the
-first post-damage verdict arrives. The recoil case delivers the first
+first post-damage verdict arrives. The timing matrix moves a stronger
+contact from the initial step to 40 ms and delays its verdict until
+just before the timer. It checks both verdicts in either direction,
+same-strength and weaker contacts, an answered winner, upward recoil,
+shutdown, the 45 ms ranking limit and the 65 ms report limit.
+The recoil case delivers the first
 fall or crush verdict during upward motion and checks a copy, takeover,
 shutdown and veto before the timer. The late-limb case checks both
 report orders and all four combinations of acceptance and refusal for

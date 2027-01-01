@@ -1006,6 +1006,67 @@ function S.impact_window_verdict()
  end
 end
 
+-- The best contact arrived before the deadline, but the post-damage
+-- verdict shares the next simulation step with a late timer.
+function S.impact_window_peak()
+ local q,M,L,life=dropScene()
+ for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do
+  for _,phase in ipairs({'same','later','weak','equal','expired','settled','peakthenweak','recoil','recoilexpired'}) do
+   for _,mode in ipairs({'normal','copy','off'}) do
+    for _,first in ipairs({true,false}) do
+     for _,second in ipairs({true,false}) do
+      local e,p=q.make()
+      local label=kind..' / '..phase..' / '..mode..' / '..tostring(first)..' to '..tostring(second)
+      local start=CurTime()
+      e.bodies[0].v=Vector(0,0,-690)
+      q.touch(e,phase=='equal' and 17 or 14,500) report(e,kind,12,NULL,first)
+      if mode=='copy' then life.rest.Snapshot(p,start) end
+      local expired=phase=='expired' or phase=='recoilexpired'
+      if phase=='recoilexpired' then
+       clock=start+.015
+       e.bodies[0].v=Vector(0,0,100)
+       L.Travel(nil,p,e.bodies[0].v,clock,Vector(0,0,21),false)
+      end
+      clock=start+(phase=='same' and 0 or expired and .045001 or .04)
+      if phase=='equal' then q.touch(e,14,500) else q.touch(e,2,phase=='weak' and 480 or 690) end
+      if phase=='settled' then report(e,kind,23,NULL,first)
+      elseif phase=='peakthenweak' then q.touch(e,1,480)
+      elseif phase=='recoil' then
+       clock=start+.041
+       e.bodies[0].v=Vector(0,0,100)
+       L.Travel(nil,p,e.bodies[0].v,clock,Vector(0,0,21),false)
+      end
+      clock=start+(mode=='off' and .045001 or .06)
+      report(e,kind,23,NULL,second)
+      if mode=='off' then
+       RunConsoleCommand('mmdhl_life','0') RunConsoleCommand('mmdhl_life','1')
+       p=life.cast[e]
+      end
+      settle() pass(.09,.015)
+      local foot=first and (kind==DMG_FALL and 12 or M.FallDamage(500,100,1)*.87) or 0
+      local torso=kind==DMG_FALL and 23 or M.FallDamage(690,100,1)
+      local expected=second and torso or mode=='copy' and foot or 0
+      if phase=='weak' or phase=='equal' or expired then expected=foot
+      elseif phase=='settled' then expected=first and torso or 0 end
+      check(near(p.m.harm or 0,expected,.005) and #q.calls==0,label..' got '..tostring(p.m.harm)..' expected '..expected)
+      goes(e)
+     end
+    end
+   end
+  end
+  local e,p=q.make()
+  e.bodies[0].v=Vector(0,0,-690)
+  q.touch(e,14,500) report(e,kind,12,NULL,false)
+  clock=clock+.04
+  q.touch(e,2,690)
+  clock=clock+.026
+  report(e,kind,23,NULL,true)
+  settle() pass(.09,.015)
+  check((p.m.harm or 0)==0 and #q.calls==0,'a report after 65 ms cannot undo the veto')
+  goes(e)
+ end
+end
+
 function S.impact_window_recoil()
  local q,M,L,life=dropScene()
  for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do

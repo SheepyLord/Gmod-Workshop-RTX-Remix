@@ -226,15 +226,17 @@ function L.Observed(ent,dmg,took,st,p)
  -- The first matching verdict can arrive while the body is still rising.
  -- Only a subsequent report needs separating until a new approach is
  -- confirmed. Life's queued reaction follows the newly observed report.
- local separated=hit and f.departedAt and now>f.departedAt
+ local separated=hit and not hit.awaitingWinner and f.departedAt and now>f.departedAt
     and (hit.split or (not hit.waiting or hit.waiting<=f.departedAt) and matched(f.report,hit,hit.p))
  if separated and not hit.split then hit.split,hit.report,f.report=true,f.report,nil end
  local report=f.report
  local recent=report and now-report.at<L.GROUP+.02 and sameOwner(report,p)
  local matches=hit and (not by or by==hit.other)
- -- A late physics step can deliver the verdict before the timer fires.
- -- Keep the existing tolerance for that first verdict, including a veto.
- if hit and not separated and now-hit.at>=L.GROUP and (now-hit.at>L.GROUP+.02 or matched(report,hit,p)) then
+ -- After ranking closes, the winning contact can still receive its first
+ -- verdict before a late timer runs. An earlier limb's approval or refusal
+ -- cannot stand in for the new winner's post-damage callback.
+ if hit and not separated and now-hit.at>=L.GROUP
+    and (now-hit.at>L.GROUP+.02 or not hit.awaitingWinner and matched(report,hit,p)) then
   return automatic and (not by or matches)
  end
  if not recent or kind=='fall' or report.automatic and (not automatic or matches or report.by==by) then
@@ -248,7 +250,7 @@ function L.Observed(ent,dmg,took,st,p)
   if hit and not separated and (report.fall or matches) then
    -- A second report can precede another limb in the same physics step.
    hit.ahead=not hit.waiting and now or nil
-   hit.waiting,hit.confirmed=nil,nil
+   hit.waiting,hit.confirmed,hit.awaitingWinner=nil,nil,nil
    if not st and report.fall and report.actual>(hit.paid or 0) then hit.settled=nil end
   end
  end
@@ -300,7 +302,9 @@ end
 local function verdict(f,hit,settling)
  -- A copy between the verdict and second contact can include only the
  -- first measured injury. The next callback may yet prove a return.
- if hit.closed or hit.split and settling then return hit.report end
+ -- Keep a provisional report past the ranking deadline available for a
+ -- genuine return. It cannot replace the completed group's own verdict.
+ if hit.closed or hit.split and (settling or f.report and f.report.at-hit.at>=L.GROUP) then return hit.report end
  -- Without a confirmed second approach, a late verdict still belongs to
  -- this landing. An automatic joint report cannot replace an explicit fall.
  if hit.report and hit.report.fall and not (f.report and f.report.fall) then return hit.report end
@@ -482,6 +486,7 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
  if ahead then
   f.report=verdict(f,hit,false)
   hit.split,hit.report,hit.waiting,hit.confirmed,hit.ahead=nil,nil,nil,nil,nil
+  hit.awaitingWinner=nil
  elseif hit.origin or not f.report then hit.waiting=now end
  local k=factor(index,st,other,object,surface)
  local rank=M.FallDamage(speed,100,1)*k
@@ -493,6 +498,7 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
    hit.confirmed={index=hit.index,speed=hit.speed,factor=hit.factor,other=hit.other,normal=hit.normal,
       pos=hit.pos,support=hit.support,surface=hit.surface,origin=hit.origin,tangent=hit.tangent,settled=hit.settled}
   end
+  if hit.origin and not ahead and (hit.origin~=origin or rank>hit.rank) then hit.awaitingWinner=true end
   hit.settled,hit.receiver=nil,st
   hit.origin,hit.rank,hit.factor,hit.index=origin,rank,k,index
   hit.speed,hit.tangent,hit.normal,hit.pos=speed,tangent,Vector(n),Vector(pos)

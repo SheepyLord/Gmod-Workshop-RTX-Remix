@@ -34,7 +34,10 @@ and an immediate transfer. They check the saved injury, health scale,
 permissions, vetoes, one head response per landing and the original
 deadline. They also reproduce a repeated foot after takeover, separate
 approaches at 100 Hz and a first verdict during recoil or just before
-a late timer. The late-limb cases include copies before, between and
+a late timer. A delayed verdict for a stronger contact inside the
+window must still apply, including a veto. The timing cases check
+the original deadlines and exclude weaker and late contacts.
+The late-limb cases include copies before, between and
 after callbacks, a veto in either order, and a head contact that shares
 the preceding foot's simulation time. See
 [ADR 0779](../../docs/decisions/0779-keep-the-landing-window-open.md).

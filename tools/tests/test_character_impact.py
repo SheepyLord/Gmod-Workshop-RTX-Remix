@@ -103,6 +103,9 @@ class LandingTests(unittest.TestCase):
     def test_first_post_damage_verdict_just_before_a_late_timer(self):
         self.run_case('window_verdict')
 
+    def test_outstanding_winner_gets_one_verdict_before_a_late_timer(self):
+        self.run_case('window_peak')
+
     def test_first_post_damage_verdict_while_still_recoiling(self):
         self.run_case('window_recoil')
 

@@ -21,6 +21,10 @@ constexpr unsigned kMostPools = 160;     // beads, runs and wet spots on surface
 constexpr unsigned kMostTrail = 24;      // places of a run that its film remembers
 constexpr unsigned kMostStreams = 8;
 constexpr unsigned kMostColours = 32;
+constexpr std::uint32_t colour_bit(unsigned colour) {
+  static_assert(kMostColours == 32);
+  return std::uint32_t{1} << (colour & (kMostColours - 1));
+}
 constexpr unsigned kMostLandings = 16;   // told at a time; the others wait a picture
 constexpr float kDrying = 2.6f;          // seconds in which what has lain long enough sinks into its stain
 constexpr float kMostCoordinate = 131072;
@@ -189,6 +193,8 @@ class Blood {
   // What lies on this thing comes off: it moved, or it is gone.
   void let_go(std::uint32_t thing, Vec velocity);
   void clear();
+  // After processing the game's replies, retire selected colours before the next simulation step.
+  void retire(std::uint32_t mask);
 
   // One picture's time. Steps are fixed; what is left over is `owed`, and everything is drawn that much ahead.
   void step(float seconds);
@@ -196,6 +202,7 @@ class Blood {
   bool flies() const { return count_ > 0 || !waiting_.empty(); }
   bool busy() const;       // something moves, or wants to be drawn anew
   float rests() const;     // else: in how many seconds something will
+  std::uint32_t colours() const;  // colours still referenced, including pending contacts and wet surfaces
 
   // What it wants to know of the map, the most urgent first.
   unsigned plan(unsigned most);

@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-31 UTC · Character effects on `codex/character-rendering`.**
+The renderer shares its choice with the game. Impacts keep one colour and
+wet prints share the receiving surface. Test the combined package with both
+renderers, a second client and a return to the earlier deployment.
+
 **2026-12-31 UTC · Character handoffs under review on `codex/character-sandbox`.**
 Keep injuries, the remaining swimming effort and explicit choices with the
 current actor through a change of controller. See the

@@ -407,10 +407,12 @@ elseif scenario == "scattering" then
     RemixConfig.SetConfigVariable = function(key, value) set[key] = value if key == "rtx.gmod.water.scattering" then writes = writes + 1 end return false end
     material("water/pool", 0, "water/normal", "water/normal") material("water/pool_beneath", 0, "water/normal", "water/normal") material("water/entity", 0, "water/normal", "water/normal")
     W.Start()
-    eq(set["rtx.gmod.water.scattering"], "0.600", "a lake") eq(writes, 1, "once, also where the renderer does not know it")
+    eq(set["rtx.gmod.water.scattering"], "0.170", "a lake") eq(writes, 1, "once, also where the renderer does not know it")
     RunConsoleCommand("rtx_water_type", "muddy") W.Refresh() eq(set["rtx.gmod.water.scattering"], "15.000", "mud")
     RunConsoleCommand("rtx_water_type", "pool") W.Refresh() eq(set["rtx.gmod.water.scattering"], "0.050", "a pool")
     W.Native.cvCustom, W.Native.cvClarity = CreateClientConVar("rtx_water_custom", "1"), CreateClientConVar("rtx_water_clarity", "700")
+    W.Refresh() eq(set["rtx.gmod.water.scattering"], "0.050", "without native water the pool still uses its preset")
+    W.Native.Wanted = function() return true end
     W.Refresh() eq(set["rtx.gmod.water.scattering"], "0.080", "a look of one's own")
     -- The page's slider for the light in the water: at 100 RTX Remix's own is left alone, also at the next change of another setting.
     local LIGHT = "rtx.gmod.water.lightInWater"

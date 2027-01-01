@@ -131,10 +131,12 @@ class Lua final : public GarrysMod::Lua::ILuaBase {
     Pop(2);
   }
   int PCall(int args, int results, int handler) override {
-    if (args || results || handler || at(-1).type != Type::Function || !at(-1).call) unexpected();
-    const auto call = at(-1).call;
-    Pop(1);
-    const auto before = stack.size();
+    const bool decal = args == 3 && results == 1;
+    if ((!decal && (args || results)) || handler || at(-1-args).type != Type::Function || !at(-1-args).call) unexpected();
+    if (decal && (at(-3).type != Type::Vector || at(-2).type != Type::Number || at(-1).type != Type::Number)) unexpected();
+    const auto call = at(-1-args).call;
+    Remove(-1-args);
+    const auto before = stack.size() - static_cast<std::size_t>(args);
     try {
       (*call)();
     } catch (const std::exception& e) {
@@ -142,7 +144,10 @@ class Lua final : public GarrysMod::Lua::ILuaBase {
       stack.push_back(Value::text(e.what()));
       return ++failed_calls, 2;
     }
+    Value answer;
+    if (decal && stack.size() > before + 3) answer = stack.back();
     stack.resize(before);
+    if (decal) stack.push_back(std::move(answer));
     return 0;
   }
   const char* GetString(int i = -1, unsigned* length = nullptr) override {

@@ -20,6 +20,7 @@ class Flow {
     bool busy = false;       // another picture is wanted
     float rests = 1e9f;      // else: in how many seconds something will stir
     unsigned drops = 0, triangles = 0, lying = 0;
+    std::uint32_t colours = 0;  // live slots as of the last completed picture, not including unsent orders
     std::vector<Landing> landings;
     std::vector<Ask> asks;
     double ms = 0;           // of the last picture, beside the game
@@ -31,10 +32,10 @@ class Flow {
   Flow& operator=(const Flow&) = delete;
 
   bool open(const char*& why);
-  void colour(unsigned number, Vec thin);
+  bool colour(unsigned number, Vec thin);
   void style(float rough, float deep, float through);
 
-  unsigned hit(const Hit& what);  // how many drops there will be; 0: there is no room
+  unsigned hit(const Hit& what);  // maximum admitted for this throw, zero if there is no room
   bool fling(Vec at, Vec velocity, float radius, std::uint8_t colour);
   bool stream(std::uint32_t id, const Stream& says);
   void end(std::uint32_t id);
@@ -48,6 +49,7 @@ class Flow {
 
   // At once, and nothing of it is left in the picture.
   void clear();
+  void retire(std::uint32_t mask);  // order for the next picture, even when the ordinary queue is full
   Stats stats();
   View::Stats view_stats();
 
@@ -66,7 +68,7 @@ class Flow {
   void wait();
   void work();
   void picture();
-  void obey(const Order& o);
+  void obey(const Order& o, std::uint32_t& repaint);
   bool give(const Order& o);
 
   std::unique_ptr<Blood> blood_;
@@ -76,8 +78,9 @@ class Flow {
   Report report_;
   std::vector<Order> orders_, taken_;
   // How many drops there are, for the game's thread, which asks at any time: the thread writes report_ meanwhile. Those of the picture before, those handed
-  // over since, and those of hits that wait among the orders.
+  // over since, and the admitted hits and single drops that wait among the orders.
   unsigned drops_ = 0, coming_ = 0;
+  std::uint32_t pending_retirement_ = 0, retiring_ = 0;
   float seconds_ = 0;
   Look look_;
   unsigned most_ = 0;

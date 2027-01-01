@@ -1,5 +1,8 @@
 # r20_blood_harness.lua
 
+The interrupted landing also checks that an expired projection releases its
+permanent stain slot without allowing another attempt inside the rate limit.
+
 The server-delivery scenario checks that both the private screen marker and panel adapter are sent
 before a multiplayer client tests their presence. This prevents a second Utilities shortcut.
 
@@ -10,6 +13,22 @@ in the PoC; the reference model is a conservative transport check, not an engine
 Ragdoll scenarios preserve native forwarding and previous Lua effects, retain source blood colour,
 infer flesh/alien surfaces, reject metal/bloodless bodies, handle client-only rays and deduplicate
 cross-name events while retaining pellets. A world-landing case uses HitWorld with an invalid entity.
+The `multi_hit` case checks overlapping sources, distinct nearby actors, changed creation ID, ray
+origin, expiry, cleanup and an imported carrier with matching and stale source generations.
+`owners` and `foreign` check reentrant queries, add-on registration,
+rejected sprite creation and intentional culling. `opt_out` checks the game's filters, no-blood
+codes and Source pass-through. `callbacks` verifies that switching and disabling invalidate late marks.
+The `model_mark` case pairs an entity-less burst with the native bullet call and checks model tint,
+normal and mode restoration. Controls cover a different point, stale frame, replaced actor, metal,
+no blood, custom mode, engine error, unavailable material, model decals disabled and Source.
+The `reported` case follows an anonymous burst through each dispatch order for claims,
+fallbacks, full budgets, exceptions and successes. It checks one surface call per observation,
+retention of the original decision and distinct actors, families, frames and pellets.
+The `donor` case checks missing engine colour, explicit opt-out, metal and unknown surfaces.
+The `emitter` case throws in construction, the first or third addition, a setter, cleanup and
+the mist after an accepted liquid hit. It verifies exact charges and at most one stock
+fallback. The `window` case delivers up to 160 simultaneous bursts followed by the surface
+reports in the same order. All match and only the first 80 reach the provider.
 
 LuaJIT harness for the real R20-C bootstrap, core, impact and menu files. Invoked by
 `test_r20_blood.py <repo> <scenario>`: rolling budgets, exact stock forwarding, palette/quality
@@ -19,7 +38,7 @@ time and normal effect data; no game is launched. Exit 0/PASS on success, nonzer
 
 `patterns_ahead`: an impact loads nothing in the middle of a frame; its patterns come one material at the end of each
 frame, a stain waits for its own and is dropped by a cleanup of the map; one on an entity does not wait. The drops of a
-colour share one material, the rainbow scheme has one for each pattern, and a change of colour reaches both.
+colour share one material. Rainbow chooses once per impact and a change of palette reaches both.
 
 `renderer`: RTX Remix and Source change places and every material is made anew, from the part's own `.vmt` files or from
 what Lua created it with. The companion's real `_nativeloader_material_writes.lua` runs beside the blood files, and each

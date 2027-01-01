@@ -4,7 +4,7 @@
     upAxis = "Z"
 )
 
-# The RTX package's copy: Clear spring absorbs as pure water does (ADR 0397); the fixes' presets.json has the older colour.
+# The RTX package adjusts Clear spring and Lake together with cl_data.lua (ADRs 0397 and 0761).
 
 over "RootNode"
 {
@@ -124,7 +124,7 @@ over "RootNode"
                 uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
                 bool inputs:preload_textures = 1
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.52, 0.8, 0.72)
+                color3f inputs:transmittance_color = (0.73, 0.82, 0.80)
                 float inputs:transmittance_measurement_distance = 100
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0
@@ -143,7 +143,7 @@ over "RootNode"
                 )
                 int inputs:encoding = 0
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.52, 0.8, 0.72)
+                color3f inputs:transmittance_color = (0.73, 0.82, 0.80)
                 float inputs:transmittance_measurement_distance = 100
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0
@@ -162,7 +162,7 @@ over "RootNode"
                 )
                 int inputs:encoding = 0
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.52, 0.8, 0.72)
+                color3f inputs:transmittance_color = (0.73, 0.82, 0.80)
                 float inputs:transmittance_measurement_distance = 100
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0

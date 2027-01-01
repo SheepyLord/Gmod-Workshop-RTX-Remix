@@ -129,6 +129,13 @@ local nextCheck, changedAt, dirty = 0, 0, false
 -- such change began and when it was complete. `before`: the same of the change before it.
 local accepted, asked, begun, finished = startSource, false, 0, nil
 local before = { asked = false, begun = 0 }
+local intent = shaders and not NLVR and nlengineguard.RendererIntentV1
+if type(intent) ~= "function" then intent = nil end
+-- Initial observation can run before this file finishes loading. Keep the
+-- native reply in table fields throughout the controller's lifetime.
+local reply = {}
+local pending, reflecting, firstTrace
+local stalled, stalledAt, stalledFrame, replayFailed
 
 -- With RTX on nothing runs from frame to frame. A change of a setting wakes the poll, and it goes away again once the
 -- traced view has settled. The change can come from another Think hook, so a timer adds the poll.
@@ -143,7 +150,30 @@ local function sleep()
     awake = false
     hook.Remove("Think", ID)
 end
+-- The checkbox in Remix never changes a renderer itself. A new ticket selects an absolute
+-- cvar value on this thread. Reflecting that choice must not publish it as a second click.
+local function reflect(source)
+    if enabled:GetBool() ~= source then return end
+    reflecting = true
+    enabled:SetBool(not source)
+    reflecting = false
+end
+local function observe(number, want, state, good, scene)
+    if not number or state == "offline" then
+        intent, pending = nil, false
+        return
+    end
+    pending, reply.effective, reply.submitted = state == "pending", good, scene
+    if number == reply.ticket then
+        if firstTrace and scene and pending then wake() end
+        return
+    end
+    reply.ticket, stalled, reply.failure, firstTrace = number, nil, nil, nil
+    reflect(want)
+    if pending then wake() end
+end
 local function schedule()
+    if intent and not reflecting and not leaving then observe(intent("choose", not enabled:GetBool())) end
     changedAt = RealTime() + 0.12
     nextCheck = 0
     wake()
@@ -152,6 +182,7 @@ cvars.AddChangeCallback("nativeloader_rtx", schedule, ID)
 -- Other Lua can reach RasterV1 as well. Take back a view nobody asked this controller for.
 timer.Create(ID, 1, 0, function()
     if awake or leaving then return end
+    if intent then observe(intent()) end
     local active, requested = control()
     if active or requested then wake() end
 end)
@@ -256,6 +287,11 @@ if startSource and profile and shaders then
     local _, requested = control(true)
     if requested then NativeLoaderRasterActive = true end
 end
+if intent then
+    observe(intent("open", not enabled:GetBool()))
+    -- No player has asked for a switch yet. A first trace can wait minutes for shaders.
+    if pending and enabled:GetBool() then firstTrace = true sleep() end
+end
 
 -- The engine makes its materials anew at the start of a picture, after Think, and what Lua had written on them is gone
 -- then. PreRender is the first to run after that: the render guard writes the values again there
@@ -274,15 +310,20 @@ local function mirrorView(traced)
     net.SendToServer()
 end
 local function look()
-    local now = shaders() == true
+    local now = shaders()
+    if now == nil then return end
     if now == source then return end
     source, watching = now, false
+    -- The result belongs to this material reload, even if the user changes their
+    -- choice twice before the next Think. Only a fresh family can replace it.
+    replayFailed = false
     hook.Remove("PreRender", ID)
     NativeLoaderDX9Active = now
     local guard = NativeLoaderRenderGuard
     if guard and guard.ReplayMaterials then
         local ok, result, failed = pcall(guard.ReplayMaterials, not now)
         if not ok or (tonumber(failed) or 0) > 0 then
+            replayFailed = true
             MsgN("[nativeloader] material restore: " .. (ok and (tostring(failed) .. " failed writes") or tostring(result)))
         end
     end
@@ -360,30 +401,97 @@ local function pause(now)
     if IsValid(me) and me:IsListenServerHost() then return 0 end
     return math.max(0, (finished or begun) + PAUSE - now)
 end
+local faults = {
+    frame = "no world frame from the selected renderer",
+    shaders = "the engine did not load the selected shaders",
+    replay = "the render guard could not restore material values",
+}
+local function rollback(good)
+    accepted, returning, resumeAt, resumeFrame = good, nil, nil, nil
+    -- The failed attempt may have turned shadows off while Source's materials stayed in place.
+    if good and saved and source then
+        NativeLoaderDX9Active = true
+        shadowsAt, shadowsFrame = RealTime() + 0.55, FrameNumber() + 4
+    end
+end
+local function reject(reason)
+    if not pending then return end
+    local number, want, state, good, scene = intent(reason, reply.ticket)
+    if number ~= reply.ticket or state ~= reason then
+        observe(number, want, state, good, scene)
+        return
+    end
+    pending, stalled, reply.failure = false, nil, reason
+    rollback(good)
+    reflect(good)
+    MsgN("[nativeloader] renderer switch failed: " .. faults[reason] .. ". Returning to " ..
+        (good and "Source" or "RTX") .. ".")
+end
+-- Count only a handoff that has actually begun. Neither a long blocking reload nor the
+-- server pause, a remaster start, a map load or a poster alone can exhaust the deadline.
+local function blocked(reason, now)
+    if not pending then return end
+    if gui and gui.IsGameUIVisible and gui.IsGameUIVisible() then stalled = nil return end
+    if stalled ~= reason then
+        stalled, stalledAt, stalledFrame = reason, now, FrameNumber()
+    elseif now - stalledAt >= 6 and FrameNumber() - stalledFrame >= 8 then
+        reject(reason)
+    end
+end
+local function confirm(mode, now)
+    if not pending then return true end
+    if firstTrace and not reply.submitted then sleep() return false end
+    -- The current view is confirmed and the opposite choice still waits for its server pause.
+    if reply.effective == mode and enabled:GetBool() == mode then return true end
+    if not reply.submitted then blocked("frame", now) return false end
+    local old = reply.ticket
+    observe(intent("confirm", old, mode))
+    if reply.ticket ~= old then return false end
+    -- Another batch can have taken over between the read and the acknowledgement.
+    if not reply.submitted or reply.effective ~= mode or (pending and enabled:GetBool() ~= mode) then
+        blocked("frame", now)
+        return false
+    end
+    stalled = nil
+    return true
+end
+local function requestTraced()
+    local _, stillSource = control(false)
+    if stillSource ~= false then reject("frame") end
+end
 update = function()
     if leaving then return end
     local now = RealTime()
+    if intent and now >= nextCheck then observe(intent()) end
     if shaders and now >= nextCheck then look() end
     if told ~= source then tell(now) end
+    if replayFailed and pending then
+        if enabled:GetBool() ~= source then reject("replay") return end
+        -- The newer ticket asks for the last good family already. Reinstall it now
+        -- even on a guest, and keep the normal pause before the next change.
+        if source ~= reply.effective and accepted == source then rollback(reply.effective) end
+    end
     if now < nextCheck or now < changedAt then return end
     nextCheck = now + 0.1
     if dirty then publish() end
     if not ready or CurTime() < ready then return end
     local active, requested = control()
-    if active == nil then sleep() return end
+    if active == nil then reject("frame") sleep() return end
     -- Once a return has begun, finish it even if a click or a renderer hook has
     -- changed the user's choice. The fixed water and lighting commands must run
     -- before tracing. Do not begin another reload on the old raster presentation.
     if resumeAt then
         if now < resumeAt or FrameNumber() < resumeFrame then return end
-        if requested then control(false) return end
-        if active then return end
+        if requested then requestTraced() return end
+        if active then blocked("frame", now) return end
+        if not confirm(false, now) then return end
         resumeAt, resumeFrame = nil, nil
         finished = finished or now
         return
     end
     local want = not returning and not enabled:GetBool()
     if want and (NLVR or postering()) then
+        stalled = nil
         if NLVR then enabled:SetBool(true) end
         return
     end
@@ -394,14 +502,19 @@ update = function()
         elseif pause(now) == 0 then
             before.asked, before.begun, before.finished = asked, begun, finished
             accepted, asked, begun, finished = want, true, now, nil
+            stalled = nil
         end
     end
     if accepted then
-        if not saved and remasterStarts() then return end
+        if not saved and remasterStarts() then stalled = nil return end
         -- The rasterised picture is up from the frame that answers the request. Say so in the next one.
         if not requested or not active then
             nextCheck = 0
-            if not requested then control(true) end
+            if not requested then
+                local _, sent = control(true)
+                if not sent then reject("frame") return end
+            end
+            blocked("frame", now)
             return
         end
         if not saved then enter() end
@@ -410,7 +523,8 @@ update = function()
             -- releasing the traced water before asking for a new vertex layout.
             if FrameNumber() == enterFrame then return end
             local installed, observed = ask(true)
-            if not installed then nextCheck = 0 return end
+            if installed == nil and pending then reject("shaders") return end
+            if not installed then nextCheck = 0 blocked("shaders", now) return end
             -- Screen effects need the stock DX9 family. A particular material
             -- can use an older shader even on a device that supports model 3.
             NativeLoaderSM3Active = observed == true
@@ -421,11 +535,13 @@ update = function()
                 end
             end
         end
-        finished = finished or now
+        if not pending then finished = finished or now end
         if shadowsAt and now >= shadowsAt and FrameNumber() >= shadowsFrame then
             shadowsAt = nil
             if saved.r_shadows == "0" then RunConsoleCommand("r_shadows", "1") end
+            return
         end
+        if not shadowsAt and told and confirm(true, now) then finished = finished or now end
         return
     end
     if saved or NativeLoaderRasterActive then
@@ -437,15 +553,18 @@ update = function()
                 NativeLoaderDX9Active, NativeLoaderSM3Active = false, false
                 if saved.r_shadows == "0" then RunConsoleCommand("r_shadows", "0") end
             end
-            if ask(false) then nextCheck = 0 return end
+            local installed = ask(false)
+            if installed == nil and pending then reject("shaders") return end
+            if installed then nextCheck = 0 blocked("shaders", now) return end
         end
         restore()
         -- Let queued cvars and the water materials reach the engine before tracing any world draws.
         resumeAt, resumeFrame = RealTime() + 0.2, FrameNumber() + 1
         return
     end
-    if requested then control(false) return end
-    if active then return end
+    if requested then requestTraced() return end
+    if active then blocked("frame", now) return end
+    if not confirm(false, now) then return end
     finished = finished or now
     if enabled:GetBool() then sleep() else nextCheck = now + 0.25 end
 end
@@ -462,7 +581,7 @@ hook.Add("ShutDown", ID, function()
     hook.Remove("PreRender", ID)
     -- A choice that still waits (for the pause on a server, for a poster) holds for the next map.
     local want = not enabled:GetBool() and not NLVR
-    if want ~= accepted then control(want) end
+    if not intent and want ~= accepted then control(want) end
     if shaders then shaders(false) end
     restore()
     control(false, true)
@@ -475,10 +594,12 @@ concommand.Add("nativeloader_rtx_toggle", toggle)
 -- Why the player's choice has not taken effect, for the panel: "server" and the seconds left, "poster", or nothing.
 local function waiting()
     local want = not enabled:GetBool()
-    if want == accepted then return end
-    if want and postering() then return "poster" end
-    local left = finished and pause(RealTime()) or 0
-    if left > 0 then return "server", math.ceil(left) end
+    if want ~= accepted then
+        if want and postering() then return "poster" end
+        local left = finished and pause(RealTime()) or 0
+        if left > 0 then return "server", math.ceil(left) end
+    end
+    if pending then return "switch" end
 end
 -- Whether MSAA keeps the chosen Source upscaler or frame generator from working, which need single samples.
 local function msaa()
@@ -491,4 +612,5 @@ local function msaa()
     -- Source follows DLSS (1) and FSR (5) only. With another RTX upscaler it draws without one.
     return up == 0 and (rtx.upscaler == 1 or rtx.upscaler == 5) or fg == 0 and rtx.frame_generation ~= 0
 end
-NativeLoaderRenderer = { toggle = toggle, status = control, profiles = profile ~= nil, waiting = waiting, msaa = msaa }
+NativeLoaderRenderer = { toggle = toggle, status = control, profiles = profile ~= nil, waiting = waiting, msaa = msaa,
+    failure = function() return reply.failure end }

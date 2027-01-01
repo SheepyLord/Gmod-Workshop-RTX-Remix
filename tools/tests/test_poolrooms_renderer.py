@@ -39,6 +39,9 @@ class PoolroomsRendererTests(unittest.TestCase):
     def test_a_session_that_never_switches_is_as_it_was(self):
         self.run_lua('traced')
 
+    def test_floors_follow_individual_pool_settings_and_their_overrides(self):
+        self.run_lua('per_body')
+
     def test_source_has_the_maps_look_and_the_way_back_the_remasters_at_once(self):
         self.run_lua('visit')
 

@@ -38,6 +38,20 @@ function BO.Colour(code, index)
 end
 BO.Family = function(code) return FAMILIES[code] end
 BO.StockColour = function(code) return STOCK[code] end
+-- One palette index per impact. A flat palette still allows different stain silhouettes.
+function BO.DropColour(code, index)
+    return cv.droplets:GetBool() and BO.Colour(code, index) or STOCK[code]
+end
+function BO.ImpactSample(code)
+    if not FAMILIES[code] then return end
+    local varies = BO.ColourVaries(code)
+    local variety = cv.variety:GetBool()
+    local index = varies and variety and math.random(#BO.Shapes) or 1
+    return { code = code, index = index, colour = BO.DropColour(code, index), mixed = variety and not varies }
+end
+function BO.SourceActive()
+    return NativeLoaderRasterActive == true or NativeLoaderDX9Active == true
+end
 local cached, originals = {}, {}
 local function remember(mat, model)
     -- Separate Lua userdata can refer to the same engine material. Key by its canonical name.
@@ -80,9 +94,13 @@ function BO.Pattern(code, index)
         local natural = code == 0 and cv.scheme:GetString() == "realistic"
         local tex = "decals/bloodoverhaul/tex/" .. shape.key .. (natural and "" or "_n")
         cached[name] = paint(name, tex, natural and color_white or col)
-        paint(name .. "_model", tex, natural and color_white or col, true)
+        cached[name .. "_model"] = paint(name .. "_model", tex, natural and color_white or col, true)
     end
     return cached[name]
+end
+function BO.ModelPattern(code, index)
+    local mat = BO.Pattern(code, index)
+    if mat and cached["decals/bloodoverhaul/" .. FAMILIES[code] .. "/" .. BO.Shapes[index].key .. "_model"] then return mat end
 end
 -- A pattern is two materials and a texture of 1.4 MB. Loaded at the first landing of a drop of it, in the middle of a
 -- frame, it held that frame up for some 25 ms, and the first fights of a map had 26 such frames. An impact knows the
@@ -154,6 +172,21 @@ local function apply_stock()
         paint(entry.model, texture, colour, true)
     end
 end
+-- A different add-on may win the same path with a shared Subrect or replace the
+-- texture later. Only the neutral tintable material painted here can be mixed.
+function BO.StockWorld(code, index)
+    local name = (code == 0 and "decals/blood" or "decals/yblood") .. index .. "_subrect"
+    local original = originals[name]
+    local mat = original and original.mat
+    if not mat or mat:IsError() then return false end
+    local shader = string.lower(mat:GetShader())
+    if shader ~= "lightmappedgeneric" and not shader:match("^lightmappedgeneric_dx%d+$") then return false end
+    local tint, expected = mat:GetVector("$color"), BO.Colour(code, index)
+    if not tint or not expected or math.abs(tint.x - expected.r / 255) > .0001
+        or math.abs(tint.y - expected.g / 255) > .0001 or math.abs(tint.z - expected.b / 255) > .0001 then return false end
+    local texture = mat:GetTexture("$basetexture")
+    return texture and string.lower(texture:GetName()) == TEX .. "bo_blood" .. index .. "_n"
+end
 function BO.Apply()
     local previous = cached
     cached = {}
@@ -185,7 +218,7 @@ local original_decal = util.DecalEx
 BO.OrigDecalEx = original_decal
 function util.DecalEx(mat, ent, pos, normal, colour, w, h)
     local entry = mat and incoming[string.lower(mat:GetName())]
-    if cv.enable:GetBool() and entry then
+    if entry and cv.enable:GetBool() and not BO.SourceActive() then
         local index = cv.variety:GetBool() and math.random(#BO.Shapes) or ((entry[2] - 1) % #BO.Shapes + 1)
         local replacement = BO.Pattern(entry[1], index)
         if replacement then
@@ -203,12 +236,13 @@ if emitter_meta and emitter_meta.Add then
     emitter_meta.Add = function(self, mat, pos, ...)
         local name = type(mat) == "string" and mat or (mat and mat:GetName())
         local entry = name and incoming[string.lower(name)]
-        if entry and cv.enable:GetBool() and cv.droplets:GetBool() and BO.ParticleMaterial then
+        if entry and cv.enable:GetBool() and cv.droplets:GetBool() and BO.ParticleMaterial and not BO.SourceActive() then
             local index = cv.variety:GetBool() and math.random(#BO.Shapes) or 1
             local particle = original_add(self, mat, pos, ...)
             -- Standard SetMaterial also lets generic observers see the final material when they
             -- wrap Add outside this mixer. No per-add-on RTX registration is needed.
-            if particle then particle:SetMaterial(BO.ParticleMaterial(entry[1], index, false)) end
+            local replacement = particle and BO.ParticleMaterial(entry[1], index, false)
+            if replacement then particle:SetMaterial(replacement) end
             return particle
         end
         return original_add(self, mat, pos, ...)

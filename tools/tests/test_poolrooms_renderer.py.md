@@ -18,6 +18,7 @@ remaster's hook before RTX Water's, and after it). Skipped without LuaJIT.
 | Test | Scenario |
 |---|---|
 | `test_a_session_that_never_switches_is_as_it_was` | `traced`; it passes with the remaster of before the switch too |
+| `test_floors_follow_individual_pool_settings_and_their_overrides` | `per_body` |
 | `test_source_has_the_maps_look_and_the_way_back_the_remasters_at_once` | `visit` |
 | `test_a_map_started_in_source_gets_the_remaster_with_the_first_traced_view` | `source_start` |
 | `test_the_curved_tiles_keep_their_size_where_source_has_only_the_fixed_shaders` | `fixed_only` |
@@ -32,5 +33,5 @@ remaster's hook before RTX Water's, and after it). Skipped without LuaJIT.
 | `test_the_maps_water_without_rtx_water` | `own_water` |
 | `test_a_guests_own_copy_takes_over_from_the_hosts` | `guest`, `guest_late` |
 
-**Inputs:** the add-on's Lua and its two mesh files. **Writes:** the temporary folder, removed afterwards.
+**Inputs:** the add-on's Lua, its two mesh files and RTX Water's `cl_surface.lua` and `cl_kinds.lua`. **Writes:** the temporary folder, removed afterwards.
 **Exit:** unittest's. What the map looks like in either renderer only a game shows.

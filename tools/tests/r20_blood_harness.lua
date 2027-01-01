@@ -46,7 +46,7 @@ end
 hook = {
     Add=function(event,id,fn) hooks[event]=hooks[event] or {} hooks[event][id]=fn end,
     Remove=function(event,id) if hooks[event] then hooks[event][id]=nil end end,
-    Run=function(event,...) for _,fn in pairs(hooks[event] or {}) do fn(...) end end,
+    Run=function(event,...) for _,fn in pairs(hooks[event] or {}) do local r=fn(...) if r~=nil then return r end end end,
 }
 concommand = {Add=function(name,fn) commands[name]=fn end}
 local mats = {}
@@ -170,6 +170,7 @@ function ParticleEmitter()
     if calls.fail_emitter then return end
     return {
         Add=function(self,mat,pos)
+            if calls.reject then return end
             local p={material=mat,position=pos,props={}}
             setmetatable(p,{__index=function(_,key) return function(s,...) s.props[key]={...} end end})
             added[#added+1]=p return p
@@ -294,12 +295,18 @@ else
             helper=17,
         } end end
     end
+    if scenario=='foreign' then
+        local foreign={ Init=function() calls.foreign=true end }
+        effects.Register(foreign,'BloodImpact')
+        effects.Create=function(name) return registrations[name] end
+    end
     include('nlblood/schemes.lua') include('nativeloader/blood_core.lua') include('nativeloader/blood_impacts.lua')
     local BO=BloodOverhaul
     local data={GetColor=function() return 0 end,GetOrigin=function() return Vector() end,
                 GetNormal=function() return Vector(1,0,0) end,GetScale=function() return 2 end}
     local function hit() registered:Init(data) end
-    if scenario=='ragdolls' or scenario=='previous_impact' then
+    if scenario=='ragdolls' or scenario=='previous_impact' or scenario=='multi_hit' or scenario=='foreign'
+        or scenario=='reported' or scenario=='donor' or scenario=='emitter' or scenario=='window' then
         function EffectData()
             local d={}
             for _,key in ipairs({'Origin','Normal','Color','Scale'}) do
@@ -318,7 +325,201 @@ else
         data.GetDamageType=function() return 2 end
         data.GetSurfaceProp=function() return 39 end
         data.GetScale=function() return 1 end
-        if scenario=='previous_impact' then
+        if scenario=='emitter' then
+            local original,stats=ParticleEmitter,BO.ImpactStats
+            for _,mode in ipairs({"constructor","first","two","setter","finish","liquid"}) do
+                clock=clock+2
+                local finish,attempts,flows=0,0,0
+                local base,charged=stats.particles,BO.ImpactBudgets.particles.total
+                calls.effects={}
+                if mode=="liquid" then BO.Liquid={Ready=function() return true end,Hit=function() flows=flows+1 return true end} end
+                ParticleEmitter=function(...)
+                    if mode=="constructor" then error("no emitter") end
+                    local emitter=original(...)
+                    local add=emitter.Add
+                    function emitter:Add(...)
+                        attempts=attempts+1
+                        if mode=="first" or mode=="liquid" or mode=="two" and attempts>2 then error("broken Add") end
+                        local p=add(self,...)
+                        if mode=="setter" then p.SetVelocity=function() error("broken setter") end end
+                        return p
+                    end
+                    function emitter:Finish()
+                        finish=finish+1
+                        if mode=="finish" then error("broken Finish") end
+                    end
+                    return emitter
+                end
+                victim=nil hit()
+                victim=rag ParticleEmitter=original BO.Liquid=nil
+                registrations.Impact.Init({},data)
+                local expected=mode=="two" and 2 or mode=="finish" and BO.ImpactPlan(1,100,1) or 0
+                local fallback=expected==0 and mode~="liquid"
+                assert(#calls.effects==(fallback and 2 or 1) and calls.effects[#calls.effects][1]=="Impact",mode.." surface forwarding")
+                if fallback then assert(calls.effects[1][1]=="BloodImpact" and calls.effects[1][3]==false) end
+                assert(stats.particles-base==expected and flows==(mode=="liquid" and 1 or 0),mode.." admitted once")
+                assert(BO.ImpactBudgets.particles.total-charged==(mode=="liquid" and 12 or expected),mode.." charge")
+                assert(finish==(mode=="constructor" and 0 or 1),mode.." finish")
+                if mode=="setter" then assert(added[#added].props.SetDieTime[1]==0,"unfinished particle retired") end
+            end
+        elseif scenario=='window' then
+            local point,stats,queries=Vector(),BO.ImpactStats,0
+            data.GetOrigin=function() return point end
+            data.GetStart=function() return point-Vector(100,0,0) end
+            hook.Add("NativeLoaderBloodImpact","crowd",function() queries=queries+1 return true end)
+            for _,n in ipairs({64,65,75,80,120,160}) do
+                clock=clock+2
+                local base,dups,culls,asks=stats.accepted,stats.duplicates,stats.culled,queries
+                victim=nil
+                for i=1,n do point=Vector(i*2,0,0) hit() end
+                victim=rag
+                for i=1,n do point=Vector(i*2,0,0) registrations.Impact.Init({},data) end
+                local accepted=math.min(n,80)
+                assert(stats.accepted-base==accepted and queries-asks==accepted and stats.duplicates-dups==n and stats.culled-culls==n-accepted,
+                    "window must hold all outstanding surface matches including culls: "..n)
+            end
+        elseif scenario=='reported' then
+            local stats,queries=BO.ImpactStats,0
+            local function burst() victim=nil hit() victim=rag end
+            local function impact(name)
+                local before=calls.effects and #calls.effects or 0
+                registrations[name].Init({},data)
+                local call=calls.effects[before+1]
+                assert(#calls.effects==before+1 and call[1]==name and call[2]==data and call[3]==false, "one original surface dispatch")
+            end
+            local function series(kind,first)
+                clock=clock+2
+                local base,old,stock,denied=stats.accepted,#added,stats.stock,stats.culled
+                queries=0
+                hook.Add("NativeLoaderBloodImpact","once",function()
+                    queries=queries+1
+                    if kind=="exception" then error("query failed") end
+                    if kind=="claim" then return queries==1 end
+                end)
+                if kind=="full" then BO.ImpactBudgets.particles:TakeMany(clock,1,512) end
+                if kind=="liquid" then BO.Liquid={Ready=function() return true end,Hit=function() error("module failed") end} end
+                calls.reject=kind=="fail"
+                burst()
+                calls.reject=false
+                BO.Liquid=nil
+                if kind=="full" then BO.ImpactBudgets.particles:Reset() end
+                impact(first)
+                for _,name in ipairs({"Impact","Impact_GMOD","RagdollImpact"}) do if name~=first then impact(name) end end
+                hook.Remove("NativeLoaderBloodImpact","once")
+                assert(queries==1,kind.." / "..first.." repeated query")
+                assert(stats.accepted-base==((kind=="fail" or kind=="full") and 0 or 1))
+                assert(stats.stock-stock==(kind=="fail" and 1 or 0))
+                assert(stats.culled-denied==(kind=="full" and 1 or 0))
+                local drawn=kind=="normal" or kind=="exception" or kind=="liquid"
+                assert(#added-old==(drawn and BO.ImpactPlan(1,100,1) or 0),kind.." second spray")
+            end
+            for _,name in ipairs({"Impact","Impact_GMOD","RagdollImpact"}) do
+                for _,kind in ipairs({"claim","fail","full","normal","exception","liquid"}) do series(kind,name) end
+            end
+            assert(stats.query_errors==3 and stats.liquid_errors==3,"a provider failure uses the remaining providers")
+            clock=clock+2
+            local accepted=stats.accepted
+            burst() burst()
+            impact("RagdollImpact") impact("RagdollImpact")
+            impact("Impact_GMOD") impact("Impact") impact("Impact_GMOD") impact("Impact")
+            assert(stats.accepted==accepted+2,"each name belongs to each pellet once")
+            impact("Impact")
+            assert(stats.accepted==accepted+3,"next coincident pellet")
+            clock=clock+2
+            burst() impact("Impact_GMOD")
+            victim=setmetatable({},{__index=rag})
+            impact("RagdollImpact")
+            assert(stats.accepted==accepted+5,"one unbound report cannot claim two actors")
+            clock=clock+2
+            burst() clock=clock+.01 impact("Impact")
+            assert(stats.accepted==accepted+7,"unbound reports cannot cross frames")
+            clock=clock+2
+            hook.Run("CreateClientsideRagdoll",{},rag)
+            util.TraceLine=function(t) assert(t.hitclientonly) return {Hit=true,Entity=rag,HitPos=Vector(),MatType=70} end
+            burst() victim=nil impact("RagdollImpact")
+            assert(stats.accepted==accepted+8,"a traced client body also consumes the anonymous report")
+            clock=clock+2
+            victim=rag
+            local stock=stats.stock
+            calls.reject=true impact("Impact_GMOD") calls.reject=false
+            hit() impact("Impact")
+            assert(stats.accepted==accepted+8 and stats.stock==stock+1,"a failed surface observation can forward the later real BloodImpact once")
+            clock=clock+2
+            local code=0
+            data.GetColor=function() return code end
+            victim=nil code=1 hit()
+            victim=rag impact("Impact")
+            assert(stats.accepted==accepted+10,"a different family cannot claim the next actor")
+            clock=clock+2
+            data.GetOrigin=function() return Vector(5000,0,0) end
+            code=0 burst()
+            local count=stats.culled
+            impact("RagdollImpact")
+            assert(stats.culled==count and stats.accepted==accepted+10,"a distance cull covers the entire event")
+        elseif scenario=='donor' then
+            local stats=BO.ImpactStats
+            hook.Run("CreateClientsideRagdoll",{GetBloodColor=function() return 6 end},rag)
+            local function fire(kind)
+                clock=clock+2
+                surface=kind
+                registrations.Impact.Init({},data)
+            end
+            fire(77) fire(nil)
+            assert(stats.accepted==0 and #added==0,"known donor must not turn metal or missing surfaces into flesh")
+            fire(70)
+            assert(stats.accepted==1 and stats.last_colour==6,"absent engine code retains the donor colour")
+            rag.GetBloodColor=function() return -1 end
+            fire(70) victim=rag hit()
+            assert(stats.accepted==1 and #calls.effects==4,"current no-blood outranks donor on both routes")
+            rag.GetBloodColor=function() return 3 end
+            fire(70) assert(stats.accepted==1 and #calls.effects==5,"mechanical recipient")
+            rag.GetBloodColor=function() return 2 end
+            fire(70) assert(stats.accepted==2 and stats.last_colour==2,"current recipient colour")
+        elseif scenario=='foreign' then
+            hit() assert(calls.foreign and #added==0)
+            registrations.Impact.Init({},data)
+            assert(#added==0 and #calls.effects==1 and calls.effects[1][1]=='Impact')
+        elseif scenario=='multi_hit' then
+            local point,start=Vector(),Vector(-100,0,0)
+            data.GetOrigin=function() return point end
+            data.GetStart=function() return start end
+            local id=9
+            rag.GetCreationID=function() return id end
+            local function fire(name) registrations[name].Init({},data) end
+            fire("Impact") fire("Impact_GMOD") fire("RagdollImpact") hit()
+            assert(BO.ImpactStats.accepted==1 and BO.ImpactStats.duplicates==3 and #calls.effects==3)
+            fire("Impact_GMOD") fire("Impact_GMOD") fire("Impact") fire("Impact")
+            assert(BO.ImpactStats.accepted==3 and #calls.effects==7, "one match per observed pellet and effect name")
+            point=Vector(.5,0,0) fire("RagdollImpact")
+            start=Vector(-120,0,0) fire("Impact")
+            id=10 fire("Impact_GMOD")
+            victim=setmetatable({},{__index=rag}) fire("Impact")
+            assert(BO.ImpactStats.accepted==7, "nearby contact, new ray, recycled id and second actor")
+            clock=.04 fire("RagdollImpact")
+            assert(BO.ImpactStats.accepted==8, "the duplicate window expired")
+            hook.Run("PostCleanupMap") fire("Impact")
+            assert(BO.ImpactStats.accepted==9, "map change revoked previous observations")
+            NativeLoaderRasterActive=true fire("Impact")
+            assert(BO.ImpactStats.accepted==9 and #calls.effects==14, "Source keeps the complete ordinary Impact")
+            NativeLoaderRasterActive=false
+            effects.Create=function(name) if name=='BloodImpact' then return {Init=function() end} end end
+            fire("Impact") assert(BO.ImpactStats.accepted==9 and #calls.effects==15, "late add-on owns the next hit")
+            effects.Create=function() end
+            local former={code=6,actor=41}
+            function former:GetBloodColor() return self.code end
+            function former:GetNW2Int(key) assert(key=="MMDHLGeneration") return self.actor end
+            local current=42
+            function victim:GetNW2Entity(key) assert(key=="MMDHLFormerActor") return former end
+            function victim:GetNW2Int(key) return key=="MMDHLGeneration" and current or 41 end
+            fire("Impact_GMOD")
+            assert(BO.ImpactStats.accepted==10 and BO.ImpactStats.last_colour==6,"existing active body inherited the donor palette")
+            former.code=-1
+            fire("Impact")
+            assert(BO.ImpactStats.accepted==10,"a bloodless actor stays dry on its new body")
+            current,former.actor=43,44
+            fire("Impact")
+            assert(BO.ImpactStats.accepted==11 and BO.ImpactStats.last_colour==0,"fresh binding and stale donor")
+        elseif scenario=='previous_impact' then
             victim={IsRagdoll=function() return false end,GetClass=function() return 'prop_physics' end,IsWorld=function() return false end}
             local self={}
             registrations.Impact.Init(self,data)
@@ -343,6 +544,148 @@ else
             n=#added RunConsoleCommand('nativeloader_blood_impacts','0')
             registrations.Impact.Init({},data) assert(#added==n and calls.effects[#calls.effects][3]==false)
         end
+    elseif scenario=='model_mark' then
+        RENDERMODE_NORMAL,RENDERMODE_TRANSALPHA=0,4
+        local ent={mode=0,code=0,id=71}
+        function ent:IsNPC() return true end
+        function ent:IsRagdoll() return false end
+        function ent:IsWorld() return false end
+        function ent:GetClass() return "npc_citizen" end
+        function ent:GetBloodColor() return self.code end
+        function ent:GetRenderMode() return self.mode end
+        function ent:SetRenderMode(value) self.mode=value end
+        function ent:GetCreationID() return self.id end
+        local kind,impact_point,fail,subject=70,Vector(),false,nil
+        util.GetSurfaceData=function() return {material=kind} end
+        local modes={}
+        util.Effect=function(name,d,override)
+            assert((name=="Impact" or name=="Impact_GMOD" or name=="RagdollImpact") and not override and d:GetEntity()==ent)
+            modes[#modes+1]=ent.mode
+            if fail then error("simulated engine failure") end
+        end
+        data.GetEntity=function() return subject end
+        local tr={GetDamageType=function() return 2 end,GetSurfaceProp=function() return 39 end,
+            GetStart=function() return Vector(-100,0,0) end,GetOrigin=function() return impact_point end,
+            GetEntity=function() return ent end,GetScale=function() return 1 end}
+        local function impact() registrations.Impact.Init({},tr) end
+        RunConsoleCommand("bloodoverhaul_scheme","rainbow")
+        math.random=function() return 8 end
+        hit() impact()
+        assert(modes[1]==4 and ent.mode==0 and #calls.decals==1 and BO.ImpactStats.model_marks==1)
+        assert(calls.decals[1][1]:GetName()=="decals/bloodoverhaul/red/bo_blood8")
+        assert(calls.decals[1][1]["$color"].x==added[1].material["$color"].x and calls.decals[1][4].x==-1)
+        impact() assert(modes[2]==0 and #calls.decals==1,"one projection for one burst")
+        hit() impact_point=Vector(0,.5,0) impact()
+        assert(modes[3]==0 and #calls.decals==1,"another point remains ordinary")
+        impact_point=Vector() clock=.02 impact()
+        assert(modes[4]==0 and #calls.decals==1,"a stale burst cannot claim the next bullet")
+        subject=ent hit() ent.id=72 impact()
+        assert(modes[5]==0 and #calls.decals==1,"the actor was replaced")
+        subject=nil hit() kind=77 impact()
+        assert(modes[6]==0 and #calls.decals==1,"a metal impact on the same actor")
+        kind=70 ent.code=-1 impact()
+        assert(modes[7]==4 and ent.mode==0 and #calls.decals==1 and BO.ImpactStats.model_hidden==1)
+        ent.code=0 ent.mode=1 hit() impact()
+        assert(modes[8]==1 and ent.mode==1 and #calls.decals==1,"a custom render mode remains untouched")
+        ent.mode=0 hit() fail=true
+        local ok=pcall(impact)
+        assert(not ok and modes[9]==4 and ent.mode==0 and #calls.decals==2,"even an error restores the model")
+        fail=false
+        local draw=CreateClientConVar("r_drawmodeldecals","0")
+        hit() impact() assert(modes[10]==0 and #calls.decals==2)
+        draw.value="1"
+        local previous=BO.ModelPattern
+        BO.ModelPattern=function() return nil end
+        hit() impact() assert(modes[11]==0 and #calls.decals==2,"missing model pattern uses native")
+        BO.ModelPattern=previous
+        NativeLoaderDX9Active=true ent.code=-1 impact()
+        assert(modes[12]==0 and ent.mode==0 and #calls.decals==2,"Source retains complete native handling")
+        NativeLoaderDX9Active=false ent.code=0
+        RunConsoleCommand("bloodoverhaul_scheme","blue") hit() impact()
+        assert(modes[13]==0 and #calls.decals==2,"a matching single-colour stock material stays in use")
+        RunConsoleCommand("bloodoverhaul_scheme","rainbow")
+        ent.IsRagdoll=function() return true end
+        local accepted=BO.ImpactStats.accepted
+        impact()
+        assert(BO.ImpactStats.accepted==accepted+1 and modes[14]==4 and #calls.decals==3)
+        hit() impact()
+        assert(BO.ImpactStats.accepted==accepted+2 and modes[15]==4 and #calls.decals==4,"one pellet reported by two routes")
+        clock=clock+1
+        hit() registrations.Impact_GMOD.Init({},tr) registrations.RagdollImpact.Init({},tr) impact()
+        assert(BO.ImpactStats.accepted==accepted+3 and modes[16]==0 and modes[17]==0 and modes[18]==4 and #calls.decals==5,
+            "intermediate reports retain one sample for the native model mark")
+        clock=clock+1
+        hook.Add("NativeLoaderBloodImpact","owner",function() return true end)
+        hit() impact()
+        assert(BO.ImpactStats.accepted==accepted+4 and modes[19]==0 and #calls.decals==5,"an external owner is never assigned a model mark")
+    elseif scenario=='owners' then
+        local stats=BO.ImpactStats
+        local asked=0
+        hook.Add("NativeLoaderBloodImpact","owner",function(_,_,_,rgb)
+            asked=asked+1
+            assert(asked==1,"recursive colour query")
+            rgb.r=0
+            hit()
+            return true
+        end)
+        hit()
+        assert(stats.claimed==1 and stats.duplicates==1 and stats.impacts==1 and stats.accepted==1 and #added==0 and not calls.effects)
+        assert(BO.StockColour(0).r==150,"query may not mutate the user's palette")
+        hook.Remove("NativeLoaderBloodImpact","owner")
+        calls.reject=true hit()
+        assert(stats.failed==1 and stats.stock==1 and stats.accepted==1 and BO.ImpactBudgets.particles.total==0)
+        calls.reject=false
+        data.GetOrigin=function() return Vector(5000,0,0) end
+        hit() assert(stats.culled==1 and stats.stock==1 and #added==0)
+        data.GetOrigin=function() return Vector() end
+        for i=1,100 do hit() end
+        assert(stats.stock==1 and stats.suppressed>=100 and #calls.effects==1,"over-budget hits stay culled")
+    elseif scenario=='opt_out' then
+        local h=CreateClientConVar("violence_hblood","0")
+        local a=CreateClientConVar("violence_ablood","1")
+        local r=CreateClientConVar("r_drawparticles","1")
+        local code=0
+        data.GetColor=function() return code end
+        hit() code=-1 hit() code=255 hit()
+        local npc={IsRagdoll=function() return false end,GetClass=function() return "npc_citizen" end,GetBloodColor=function() return -1 end}
+        code=1 data.GetEntity=function() return npc end hit()
+        assert(#added==0 and not calls.effects and BO.ImpactStats.disabled==4)
+        data.GetEntity=nil hit()
+        local n=#added assert(n>0)
+        a.value="0" hit()
+        h.value,code,r.value="1",0,"0" hit()
+        assert(#added==n and not calls.effects)
+        r.value,code="1",3 hit()
+        assert(#calls.effects==1 and calls.effects[1][2]==data and #added==n,"mechanical effect forwarded")
+        code=0 NativeLoaderDX9Active=true hit()
+        assert(#calls.effects==2 and #added==n)
+        local ext=emitter_meta.Add({},'decals/blood1',Vector(),99)
+        assert(ext.mat=='decals/blood1' and ext.extra[1]==99 and not ext.material_changed)
+        local m=Material('decals/blood1')
+        util.DecalEx(m,'ent','pos','normal','colour',1,1)
+        assert(calls.decals[1][1]==m)
+        NativeLoaderDX9Active=false hit()
+        assert(#added>n and BO.ImpactStats.provider=="sprites")
+    elseif scenario=='callbacks' then
+        util.TraceLine=function(t) return {Hit=true,HitWorld=true,HitPos=t.start,HitNormal=Vector(0,0,1)} end
+        hit()
+        local first,second=added[1],added[2]
+        first.props.SetCollideCallback[1](first,Vector(),Vector(0,0,1))
+        assert(BO.ImpactBudgets.stains.total==1 and not calls.decals)
+        hook.Run("NativeLoaderShaderChanged",true)
+        hook.Run("NativeLoaderShaderChanged",false)
+        second.props.SetCollideCallback[1](second,Vector(),Vector(0,0,1))
+        for _=1,80 do hook.Run("PostRender") end
+        assert(not calls.decals and BO.ImpactStats.landings==1 and second.props.SetDieTime[1]==0)
+        local stains=BO.ImpactBudgets.stains
+        assert(stains.total==0 and #stains.live==0 and #stains.recent==1,
+            "cancelling a deferred mark returns the permanent reservation only")
+        local before=#added
+        hit()
+        RunConsoleCommand("nativeloader_blood_impacts","0") RunConsoleCommand("nativeloader_blood_impacts","1")
+        local p=added[before+1]
+        p.props.SetCollideCallback[1](p,Vector(),Vector(0,0,1))
+        assert(not calls.decals and BO.ImpactStats.landings==1)
     elseif scenario=='world_landing' then
         util.TraceLine=function(t) return {Hit=true,HitWorld=true,Entity=false,HitPos=t.start,HitNormal=Vector(0,0,1)} end
         hit()
@@ -406,13 +749,16 @@ else
         hook.Run('PostCleanupMap')
         for _=1,80 do hook.Run('PostRender') end
         assert(#calls.decals==3,'no stain appears after the map was cleaned up')
-        -- The rainbow has a colour for every pattern, so a material for each.
+        -- Rainbow keeps the same sample across all of one hit, and varies across hits.
         RunConsoleCommand('bloodoverhaul_scheme','rainbow')
         clock=5 first=#added+1 hit() used,kinds={},0
         for i=first,#added do used[added[i].material:GetName()]=true end
         for _ in pairs(used) do kinds=kinds+1 end
-        assert(kinds>6,'rainbow: '..kinds)
-        local one,two=added[first].material,added[first+1].material
+        assert(kinds==2,'rainbow: '..kinds)
+        local one=added[first].material
+        assert(added[first+1].material==one and added[first+4].material['$color'].x==one['$color'].x)
+        first=#added+1 hit()
+        local two=added[first].material
         assert(one~=two and (one['$color'].x~=two['$color'].x or one['$color'].y~=two['$color'].y))
         RunConsoleCommand('bloodoverhaul_scheme','blue')
         assert(one['$color'].z==232/255 and two['$color'].z==232/255,'a change of the colours reaches the drops in the air')

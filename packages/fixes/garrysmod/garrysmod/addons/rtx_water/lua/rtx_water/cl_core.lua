@@ -246,9 +246,9 @@ end
 
 -- How much light the water itself throws back, a metre: next to none in a spring, all of it in mud (a renderer that knows
 -- rtx.gmod.water; another refuses the option). For a look of one's own the renderer goes by its clarity itself.
-local SCATTERING = { pool = 0.05, clear = 0.05, ocean = 0.2, lake = 0.6, murky = 3, muddy = 15 }
+local SCATTERING = { pool = 0.05, clear = 0.05, ocean = 0.2, lake = 0.17, murky = 3, muddy = 15 }
 local function scattering(s)
-	local own = W.Native and W.Native.cvCustom and W.Native.cvCustom:GetBool()
+	local own = s.native and W.Native and W.Native.cvCustom and W.Native.cvCustom:GetBool()
 	return not own and SCATTERING[s.type] or 0.08
 end
 

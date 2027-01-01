@@ -69,7 +69,8 @@ local gravity = GetConVar("sv_gravity")
 Q.queue = {}
 Q.held = {}                -- the game's own splashes that wait whether ours sounds there
 Q.played, Q.windowAt = 0, 0
-Q.lately, Q.latelyAt = {}, 0 -- where ours sounded last: x, y, when
+Q.lately, Q.latelyAt = {}, 0 -- admitted splash positions and times
+Q.reportsHits = true
 Q.loops = {}
 
 local ear = Vector()
@@ -90,7 +91,8 @@ function Q.Ready()
 end
 
 -- Plays one clip of a kind at (x, y, z). size: units across what made it; strength: 0 to 1.
-function Q.Play(kind, x, y, z, size, strength)
+local SPLASH = { plop = true, blast = true, belly = true }
+function Q.Play(kind, x, y, z, size, strength, hit)
 	if strength <= 0 then return false end
 	local now = CurTime()
 	if now - Q.windowAt >= WINDOW or now < Q.windowAt then Q.windowAt, Q.played = now, 0 end
@@ -98,9 +100,6 @@ function Q.Play(kind, x, y, z, size, strength)
 	local e = EyePos()
 	if (x - e.x) ^ 2 + (y - e.y) ^ 2 + (z - e.z) ^ 2 > HEAR * HEAR then return false end
 	Q.played = Q.played + 1
-	local l = Q.lately
-	local i = Q.latelyAt % 8 * 3
-	l[i + 1], l[i + 2], l[i + 3], Q.latelyAt = x, y, now, Q.latelyAt + 1
 	strength = min(strength, 1)
 	local all = W.Share("sounds")
 	local pitch = pitchOf(kind, size)
@@ -109,8 +108,7 @@ function Q.Play(kind, x, y, z, size, strength)
 	local ours, name = NLSounds, "water." .. kind
 	local played
 	if ours and ours.Has(name) then
-		ours.Play(name, AT, strength, math.Clamp(100 * pitch, 70, 145), min(all, 1))
-		played = true -- (or it said why not: too far, too many)
+		played = ours.Play(name, AT, strength, math.Clamp(100 * pitch, 70, 145), min(all, 1))
 	else
 		local k = Q.stock[kind]
 		if k then
@@ -125,7 +123,13 @@ function Q.Play(kind, x, y, z, size, strength)
 		end
 	end
 	Q.mine = false
-	return played == true
+	if not played then return false end
+	if hit or SPLASH[kind] then
+		local l, i = Q.lately, Q.latelyAt % 32 * 4
+		l[i + 1], l[i + 2], l[i + 3], l[i + 4], Q.latelyAt = x, y, z, now, Q.latelyAt + 1
+		if hit then hook.Run("RTXWater_Sounded", hit.ent, kind, x, y, z, hit.now) end
+	end
+	return true
 end
 
 -- The same in `delay` seconds.
@@ -154,30 +158,32 @@ local function share(v, from, to) return math.Clamp((v - from) / (to - from), 0,
 -- Parts of a body hit the water (h: cl_contacts.lua's C.hit).
 function Q.Hit(h)
 	if not on() then return end
+	if not h.thing and hook.Run("RTXWater_HitTaken", h.ent, h.now) == true then return end
 	local st, x, y, z, v, now = h.st, h.x, h.y, h.plane.z, h.speed, h.now
 	local size = sqrt(h.area)
 	local B = W.Bodies
 	if h.thing then
 		if size < 10 then
-			if again(st, "plop", now, 0.1) then Q.Play("plop", x, y, z, size, share(v, 60, 600) + 0.06) end
+			if again(st, "plop", now, 0.1) then Q.Play("plop", x, y, z, size, share(v, 60, 600) + 0.06, h) end
 			return
 		end
 	elseif h.count <= 2 and (h.kind == B.FOOT or h.kind == B.HAND) then
 		if h.ent:IsPlayer() and h.kind == B.FOOT then return end -- the game has a player's steps in water
 		local kind = h.kind == B.FOOT and "foot" or "hand"
-		if now - (st.bodyHeard or -9) > 0.15 and again(st, kind, now, 0.12) then Q.Play(kind, x, y, z, size, share(v, 30, 450) + 0.05) end
+		if now - (st.bodyHeard or -9) > 0.15 and again(st, kind, now, 0.12) then Q.Play(kind, x, y, z, size, share(v, 30, 450) + 0.05, h) end
 		return
 	elseif h.count <= 3 and size < 15 then
-		if now - (st.bodyHeard or -9) > 0.15 and again(st, "limb", now, 0.12) then Q.Play("limb", x, y, z, size, share(v, 30, 450) + 0.05) end
+		if now - (st.bodyHeard or -9) > 0.15 and again(st, "limb", now, 0.12) then Q.Play("limb", x, y, z, size, share(v, 30, 450) + 0.05, h) end
 		return
 	end
 	if not again(st, "body", now, 0.18) then return end
-	st.bodyHeard = now
+	local kind, extra = "body", 0.05
+	if h.thing then kind = "crate"
+	elseif v > 280 and h.flat > 0.55 and size > 18 then kind, extra = "belly", 0
+	elseif v > 280 and size < 13 then kind, extra = "dive", 0 end
 	local strength = share(v, 60, 700)
-	if h.thing then Q.Play("crate", x, y, z, size, strength + 0.05)
-	elseif v > 280 and h.flat > 0.55 and size > 18 then Q.Play("belly", x, y, z, size, strength)
-	elseif v > 280 and size < 13 then Q.Play("dive", x, y, z, size, strength)
-	else Q.Play("body", x, y, z, size, strength + 0.05) end
+	if not Q.Play(kind, x, y, z, size, strength + extra, h) then return end
+	st.bodyHeard = now
 	if W.Native and W.Native.inWater then Q.Play("under", x, y, z - 20, size, strength) end
 	-- what was thrown up comes down again
 	if v > 120 then
@@ -315,15 +321,17 @@ end
 function Q.Stop()
 	for i = #Q.loops, 1, -1 do stopLoop(i) end
 	Q.queue, Q.held = {}, {}
+	Q.lately, Q.latelyAt = {}, 0
 	hook.Remove("Think", "RTXWater_Sounds")
 	hook.Remove("EntityEmitSound", "RTXWater_Sounds")
 end
 
--- Did one of ours sound within 64 units of (x, y) since `since`?
-local function soundedAt(x, y, since)
+-- Did we play a splash near the same waterline in this short window?
+local function soundedAt(x, y, z, since)
 	local l = Q.lately
-	for i = 1, #l, 3 do
-		if l[i + 2] >= since and (l[i] - x) ^ 2 + (l[i + 1] - y) ^ 2 < 64 * 64 then return true end
+	for i = 1, #l, 4 do
+		if l[i + 3] >= since and l[i + 3] <= since + 2 * HOLD and math.abs(l[i + 2] - z) <= 32
+			and (l[i] - x) ^ 2 + (l[i + 1] - y) ^ 2 < 64 * 64 then return true end
 	end
 	return false
 end
@@ -347,7 +355,7 @@ function Q.Think()
 		if now >= s.t or now < s.t - 5 then
 			held[i] = held[#held]
 			held[#held] = nil
-			if now < s.t + 1 and not soundedAt(s.x, s.y, s.t - 2 * HOLD) then
+			if now < s.t + 1 and not soundedAt(s.x, s.y, s.z, s.t - 2 * HOLD) then
 				Q.mine = true
 				AT:SetUnpacked(s.x, s.y, s.z)
 				sound.Play(s.name, AT, s.level, s.pitch, s.volume)
@@ -394,9 +402,8 @@ function Q.Heard(d)
 		local pos = d.Pos
 		if W.source and pos then W.Ripples.Splashed(pos) end
 		if not pos or not on() or not W.Surface.PlaneAt(pos.x, pos.y, pos.z - 32, pos.z + 32) then return end
-		-- a body that RTX Water has at this place is heard from it
-		if W.Ripples.HotNear(pos.x, pos.y, 48) then return false end
-		-- a shot, or something it does not know: it waits a moment whether one of ours sounds there
+		-- A body here may have made no sound, e.g. when the bank had no free channel.
+		if soundedAt(pos.x, pos.y, pos.z, CurTime() - HOLD) then return false end
 		if #Q.held < 16 then
 			Q.held[#Q.held + 1] = { t = CurTime() + HOLD, name = name, x = pos.x, y = pos.y, z = pos.z,
 				level = d.SoundLevel or 75, pitch = d.Pitch or 100, volume = d.Volume or 1 }

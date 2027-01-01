@@ -11,6 +11,35 @@ older package it registers nothing.
 - **A switch stops the game for a few seconds, longer with many add-ons**: the engine reads every material again
   ([ADR 0599](../../../../../docs/decisions/0599-source-materials-on-the-live-device.md)).
 
+## The two checkboxes
+
+With the [renderer intent bridge](../../../../../engine_guard/README.md#renderer-intent),
+**Raytracing Enabled** under **Alt+X > Rendering > General** changes the same choice as **RTX
+path tracing** in the spawn menu. Opening either panel leaves the renderer alone. A selection from
+either panel replaces the previous selection. Both show the desired mode while it waits. The overlay
+also shows which view last completed. Neither checkbox writes a Remix option or saves a file.
+
+The runtime accepts an absolute selection with a new request number. The client reads it on the
+same timer and active polls as the renderer flags. Reflecting the selection to the cvar produces no
+second request. The client confirms only that number after a matching world scene, the material
+replay and the shader event. In Source it also waits for the shadow delay. A second click during a
+return still waits for the return to finish. Leaving the map retains the latest selection, including
+a click that Lua has yet to read.
+
+A refused switch, failed replay or a missing shader family or world frame sends both controls back
+to the last confirmed choice. The console names the cause. A new choice retries. A stalled handoff
+cannot be confirmed by a frame from the opposite renderer. Replay failure follows the installed
+material family until a reload. A reversal to the last good view before the next `Think` restores
+it immediately on a guest too. Its next switch observes the usual pause. A timeout
+needs six seconds and at least eight frames without progress. Loading, a covering menu, a poster
+and the guest cooldown have separate waits. Slow shader compilation during a normal RTX start
+can delay the first view without a timeout. Only the one-second timer checks that wait.
+See [ADR 0762](../../../../../docs/decisions/0762-one-renderer-choice.md).
+
+Without the bridge the spawn menu keeps the older behaviour. In the new GMod runtime the Remix
+checkbox stays disabled until a client with the bridge takes charge. Fixed-only and VR starts keep
+their respective restrictions.
+
 ## Cost with RTX on
 
 Nothing runs from frame to frame. A change of a setting wakes the poll (`Think`, ten looks a second), and it goes away again
@@ -77,8 +106,8 @@ shader family change. It asks to withhold the extra mirror view only while this 
 cooldown sends nothing. Single-player, the host, a server without this channel and the private multiplayer loader
 do not send the message. The corresponding server script updates only the reporting player.
 
-The controller reports failed material writes after each reload. An error in the replay itself is also logged, and
-the renderer handoff continues.
+The controller reports failed material writes after each reload. A controller without the bridge
+continues the handoff on a replay error.
 
 A server can run console commands on a player's computer, and each switch stops the game for seconds. On another player's
 server a further switch waits until the last one has been complete for 20 seconds. One that does not come to an end holds the
@@ -124,9 +153,13 @@ Nothing is written on a material while a map closes.
 
 ## Interface
 
+The initial read and later acknowledgements share one reply table.
+This keeps callback writes safe while the module is loading in LuaJIT.
+
 `NativeLoaderRenderer` has `toggle()`, `status()` (the guard's `RasterV1`: drawn, asked for, the input's width and height,
 upscaler, generator), `profiles` (whether Source has its own choices), `waiting()` (`"server"` and the seconds left,
-`"poster"`, or nothing) and `msaa()` (whether MSAA keeps the upscaler or the generator chosen for Source from working).
+`"poster"`, `"switch"`, or nothing), `failure()` (`"frame"`, `"shaders"`, `"replay"`, or nil)
+and `msaa()` (whether MSAA keeps the upscaler or the generator chosen for Source from working).
 
 It writes no file and has no exit code. Checks: [offline](../../../../../tools/tests/test_renderer_switch.py.md), in the game
 [the switch](../../../../../tools/qa/renderer_switch_probe.lua.md),

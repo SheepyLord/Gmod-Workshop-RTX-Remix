@@ -23,6 +23,7 @@ ILuaBase* owner = nullptr;
 lua_State* state = nullptr;  // the client's own, not one of its coroutines
 Renderer renderer;
 int told = -1;  // the function that is called when something blew up
+int mark = -1;  // optional confirmation of an owned world blood decal
 const char* events_why = "not asked for";
 const char* entities_why = nullptr;
 
@@ -296,6 +297,49 @@ LUA_FUNCTION_STATIC(Stats) {
   });
 }
 
+// Only a recognised blood material reaches Lua. An error, absent listener or anything but
+// an explicit true leaves this decal to the game. No engine or Lua table pointer crosses the call.
+bool world_blood(Vec at, int index) noexcept {
+  auto* const l = owner;
+  if (!l || mark < 0) return false;
+  const int ordinal = entity_vars::blood_decal(index);
+  if (!ordinal) return false;
+  auto* const before = l->GetState();
+  l->SetState(state);
+  l->ReferencePush(mark);
+  push(l, at);
+  l->PushNumber(ordinal < 0 ? 1 : 0);
+  l->PushNumber(std::abs(ordinal));
+  const bool placed = l->PCall(3, 1, 0) == 0 && l->IsType(-1, Type::Bool) && l->GetBool(-1);
+  l->Pop();
+  l->SetState(before);
+  return placed;
+}
+void stop_world_blood() {
+  const char* why = nullptr;
+  net_events::on_world_blood(nullptr, nullptr, why);
+  if (mark >= 0 && owner) owner->ReferenceFree(mark);
+  mark = -1;
+}
+LUA_FUNCTION_STATIC(OnBloodDecal) {
+  return guarded(LUA, [&] {
+    const bool wanted = LUA->Top() >= 1 && !LUA->IsType(1, Type::Nil);
+    need(!wanted || LUA->IsType(1, Type::Function), "expected a function");
+    if (!wanted) stop_world_blood();
+    else {
+      const char* why = nullptr;
+      if (mark < 0 && !net_events::on_world_blood(GetModuleHandleW(L"client.dll"), &world_blood, why))
+        return refused(LUA, why ? why : "world decals unavailable");
+      LUA->Push(1);
+      const int ref = LUA->ReferenceCreate();
+      if (mark >= 0) owner->ReferenceFree(mark);
+      mark = ref;
+    }
+    LUA->PushBool(true);
+    return 1;
+  });
+}
+
 // Something blew up: the function that Lua gave is called now, from within the engine's handling of it, as Lua's own effects are.
 void arrived() noexcept {
   auto* const l = owner;
@@ -418,7 +462,7 @@ GMOD_MODULE_OPEN() {
   const std::pair<const char*, GarrysMod::Lua::CFunc> functions[]{
       {"State", State},           {"SetSource", SetSource}, {"EndSource", EndSource}, {"SourceState", SourceState}, {"Explode", Explode},
       {"SetBodies", SetBodies},   {"SetSprites", SetSprites}, {"Clear", Clear}, {"TimeScale", TimeScale},       {"Stats", Stats},             {"OnEvent", OnEvent},
-      {"Events", Events},         {"EntityVars", EntityVars}};
+      {"Events", Events},         {"EntityVars", EntityVars}, {"OnBloodDecal", OnBloodDecal}};
   for (const auto& [name, function] : functions) {
     LUA->PushCFunction(function);
     set(LUA, name);
@@ -434,6 +478,7 @@ GMOD_MODULE_OPEN() {
 GMOD_MODULE_CLOSE() {
   if (LUA != owner) return 0;
   close_blood();
+  stop_world_blood();
   quiet();
   entity_vars::close();
   if (renderer.clear) renderer.clear();

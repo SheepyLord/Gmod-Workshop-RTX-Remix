@@ -1,0 +1,468 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Native Loader contributors <noreply@example.invalid>
+Date: Thu, 31 Dec 2026 01:23:53 -0700
+Subject: [PATCH] Blend open water into the actual bank
+
+Keep the depth and slope of open water in the spare cover channel. Let long waves, foam, reflection and the wet edge follow the ground. Leave decal candidates reached only beyond the water to the ray that sees the bed.
+---
+ docs/Water.md                                 | 14 +++++++
+ docs/fork-touchpoints.md                      | 14 +++++++
+ .../rtx/algorithm/geometry_resolver.slangh    | 17 ++++++++-
+ src/dxvk/shaders/rtx/algorithm/resolve.slangh | 12 ++++++
+ ...lucent_surface_material_interaction.slangh | 21 ++++++++--
+ .../rtx/pass/water/water_cover.comp.slang     | 29 +++++++++++++-
+ .../shaders/rtx/pass/water/water_optics.h     | 20 ++++++++++
+ .../shaders/rtx/pass/water/water_shore.slangh | 38 ++++++++++++++-----
+ .../pass/water/water_surface_detail.slangh    |  5 ++-
+ tests/rtx/unit/test_water_optics.cpp          | 34 +++++++++++++++++
+ 10 files changed, 187 insertions(+), 17 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index 47e468791..ab0a1f771 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -110,12 +110,21 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+ - **Thrown water** is as white as the game says in its vertices: a torn, opaque lace (`water_foam_lace.slangh`).
+ - **Rings.** Every drop leaves a ring, worked out for each pixel, for a second. Rain rings everywhere under the open sky.
+ - **Wind** (`rtx.gmod.water.wind`, off) lays wind waves on the mesh. The light under water then follows the same waves.
++- **Sloping banks.** The cover grid samples the height of the ground beneath open water. Where terrain rises
++  gently through the last 12 units of depth, long waves flatten, foam thins and more of the bed shows through.
++  The index of refraction, the underwater view, rings of drops and the mesh that bodies move keep their usual
++  behaviour. A pool, a roof or a vertical step gets no beach.
+ - **The wet edge** (`rtx.gmod.water.shoreReach`) darkens a little what does not move just above the water, within two steps of water that has
+   air over it: maps often let their water run on under the ground. It takes away the dullness but no more, so that wet sand is nowhere
+   brighter than dry sand, not even where the sun mirrors. Ground that a map lays as decals over an older one stays dry.
+ 
+ ## What is seen through the surface
+ 
++The search for decals normally extends 0.1% beyond a hit. At a bank, that can bring a thin layer of
++sand onto the water as a second bright film. If every candidate lies behind the water, the camera ray
++leaves them for the refracted ray. A candidate in front, an earlier segment or an incomplete search
++keeps the usual projection.
++
+ The bend at the surface changes with the camera, so a pool's ground moves over the screen neither as the surface does nor as a point on
+ the straight view ray would. The virtual motion of the first hit beyond a level surface is that of the point as seen through the surface
+ (`water_refraction.slangh`). DLSS Ray Reconstruction, frame generation, NRD, the reservoirs and motion blur all use it.
+@@ -131,6 +140,11 @@ White water costs something only while there is any or while waves run. Its node
+ MiB, which are given back ten seconds after the last of it is gone, the pattern when the water is out of reach. `foamQuality` 1 leaves out the bed and
+ its rays, 0 everything but the application's own splashes.
+ 
++Bank depth uses the spare channel of the existing cover grid. It updates eight of its 128 rows each frame,
++all rows at the start and after a jump. Each updated open-water cell casts one 20-unit ray down from
++eight units above the surface. Only cells that meet ground cast two more to check the slope. The texture
++stays aligned with the world and its influence fades out before its wrap boundary.
++
+ Half a minute without water in reach has the shaders compiled without the water's code (`WaterArgs::enableWater`; both versions are kept).
+ That is for NVIDIA cards, which compile options in; others run the general shaders, whose first pass has 6 % more code for the water. Ten
+ seconds without water in reach give the memory back: about 75 MiB with maps of 1024 texels and 30 MiB with 512.
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index d93f32877..e3a9dc730 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5300,6 +5300,20 @@ Which bodies of water are pools the game says, one place for each of them ([docs
+   does not take the normal map.
+ - **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**, **`RtxOptions.md`**.
+ 
++## The sloping edge of open water
++
++The spare cover channel follows a bank in world units. It softens the wet edge and the transition to
++deep water. The grid, sampler, pipeline variants and application interface stay the same.
++
++- `src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang` samples depth and local slope.
++  `water_optics.h` and `tests/rtx/unit/test_water_optics.cpp` share the bank profile.
++- `water_shore.slangh` applies the wet edge and fades the cover before its wrap boundary.
++  `water_surface_detail.slangh` limits wind slopes on the bank.
++- The upstream `src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh`
++  reads the bank influence for open water, softening the normal map, foam and near-normal reflection.
++- The upstream `src/dxvk/shaders/rtx/algorithm/resolve.slangh` and `geometry_resolver.slangh` leave
++  decals found only beyond the first water hit for the ray that continues through the water.
++
+ ## Light through glass (caustics)
+ 
+ Lenses, prisms and mirrors throw the light of the sun and of lamps onto what stands around them, with the colors of the spectrum. The
+diff --git a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+index 76fbcc9a9..8a81db78f 100644
+--- a/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/geometry_resolver.slangh
+@@ -2456,6 +2456,9 @@ void geometryResolverVertex(
+ 
+   float opacityTransmittance = 1.0f;
+   float backgroundTransmittance = 1.0f;
++  // NV-DXVK start (GMod): distance in this segment, before any overrun for coplanar decals.
++  float nearestDecal = 0.0f;
++  // NV-DXVK end
+ 
+   // Unordered geometry contributes attenuation and emissive radiance, and the lean variant writes neither.
+   // Skipping it keeps a second traversal off every pixel, which is the point of running a lean variant at all.
+@@ -2476,7 +2479,9 @@ void geometryResolverVertex(
+       geometryResolverState.pixelCoordinate,
+       geometryResolverState.accumulatedRotation, geometryResolverState.accumulatedHitDistance, 1.0f,
+       radianceAttenuation, emissiveRadiance,
+-      numUnorderedInteractions, surfaceIndex, decalCandidateSeen, backgroundTransmittance);
++      // NV-DXVK start (GMod): keep the nearest decal distance until the ordered hit is known.
++      numUnorderedInteractions, surfaceIndex, decalCandidateSeen, nearestDecal, backgroundTransmittance);
++      // NV-DXVK end
+ 
+     geometryResolverState.decalCandidateSeen = decalCandidateSeen;
+   }
+@@ -2842,6 +2847,16 @@ void geometryResolverVertex(
+     (pomEnablePSR || !geometryResolverState.pomOpaqueSurfaceEncountered) &&
+     !(GBUFFER_FEATURE_LEAN && rayInteraction.materialType == surfaceMaterialTypeOpaque);
+   
++  // NV-DXVK start (GMod): a displacement's blended layer can fall in the extra 0.1% of the decal ray.
++  // Only the refracted ray should see that layer. The water would turn it into a bright diffuse film.
++  if (cb.waterArgs.enableWater && geometryResolverState.decalCandidateSeen && surface.isAnimatedWater &&
++      rayInteraction.materialType == surfaceMaterialTypeTranslucent && nearestDecal > rayInteraction.hitDistance)
++  {
++    geometryResolverState.decalCandidateSeen = false;
++    geometryResolverState.firstHitDecalsResolved = true;
++  }
++  // NV-DXVK end
++
+   // Check if the first hit surface is eligible for PSRR or PSTR by sampling it
+ 
+ #if GBUFFER_FEATURE_INLINE_PSR_SAMPLING
+diff --git a/src/dxvk/shaders/rtx/algorithm/resolve.slangh b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+index 781372a04..36b13a1db 100644
+--- a/src/dxvk/shaders/rtx/algorithm/resolve.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/resolve.slangh
+@@ -1094,9 +1094,15 @@ float resolveVertexUnorderedParticles<
+   out uint numInteractions,
+   out int surfaceIndex,
+   inout bool decalCandidateSeen,
++  // NV-DXVK start (GMod): the primary water hit distinguishes a decal in front from one on the bed.
++  out float nearestDecal,
++  // NV-DXVK end
+   out float backgroundTransmittance)
+ {
+   surfaceIndex = -1;
++  // NV-DXVK start (GMod): an earlier segment may already have crossed a decal.
++  nearestDecal = decalCandidateSeen ? 0.0f : floatMax;
++  // NV-DXVK end
+ 
+   // Additive layers add light without blocking the background, so they are left out of this product.
+   backgroundTransmittance = 1.0f;
+@@ -1275,6 +1281,9 @@ float resolveVertexUnorderedParticles<
+     if (isTriangle && surfaceIsDecal(surface))
+     {
+       decalCandidateSeen = true;
++      // NV-DXVK start (GMod): kUnorderedResolveRayLengthening can reach through the water.
++      nearestDecal = min(nearestDecal, rayHitInfo.hitDistance);
++      // NV-DXVK end
+       continue;
+     }
+ 
+@@ -1397,6 +1406,9 @@ float resolveVertexUnorderedParticles<
+   if (step == kMaxUnorderedResolveSteps)
+   {
+     decalCandidateSeen = true;
++    // NV-DXVK start (GMod): preserve the conservative path when traversal was incomplete.
++    nearestDecal = 0.0f;
++    // NV-DXVK end
+   }
+ 
+   if (numInteractions == 0)
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+index f304b16c8..a271702a3 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+@@ -205,10 +205,17 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+ 
+   // NV-DXVK start (GMod): a pool lies still, whatever waves the pattern of the map's water has (water_surface_tiles.slangh)
+   uint waterKind = 0;
++  float bank = 0.0f;
+ #ifdef WATER_SIM_SAMPLE
+   if (cb.waterArgs.enableWater && surface.isAnimatedWater)
+   {
+     waterKind = waterLoadKind(surfaceInteraction.position.xy);
++    // Only the upper surface of open water can lap onto a beach. Keep the underwater window and vertical walls.
++    if (cb.waterArgs.surfaceDetail && waterKind == 0 && surfaceInteraction.geometryNormal.z > 0.5f &&
++        cb.startInMediumMaterialIndex == SURFACE_INDEX_INVALID)
++    {
++      bank = waterEvalBank(surfaceInteraction.position);
++    }
+   }
+ #endif
+   if (normalLoaded && (waterKind & WATER_KIND_CALM) == 0)
+@@ -225,6 +232,9 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+ 
+       tangentNormal = normalBlendRNM(tangentNormal2, tangentNormal);
+     }
++    // NV-DXVK start (GMod): the long waves die out on a bank. Rings and the moving mesh keep their own slopes.
++    tangentNormal.xy *= 1.0f - 0.8f * bank;
++    // NV-DXVK end
+     normal = normalize(mul(tangentToWorld, tangentNormal));
+   }
+   if (waterSimDetail)
+@@ -241,7 +251,7 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+   if (cb.waterArgs.enableWater && (cb.waterArgs.surfaceDetail & WATER_SURFACE_DETAIL_SLOPES) && surface.isAnimatedWater)
+   {
+     const vec3 waterDetail = waterEvalDetail(
+-      surfaceInteraction.position, minimalRayInteraction.viewDirection, minimalRayInteraction.coneRadius, waterKind);
++      surfaceInteraction.position, minimalRayInteraction.viewDirection, minimalRayInteraction.coneRadius, waterKind, bank);
+     normal = waterTiltNormal(normal, waterDetail.xy);
+     waterWhitecaps = waterDetail.z;
+   }
+@@ -287,9 +297,10 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+                                          minimalRayInteraction.viewDirection, minimalRayInteraction.coneRadius, waterWhitecaps);
+     if (film.share > 0.0f)
+     {
+-      diffuseOpacity = film.share;
++      const float retention = 1.0f - 0.72f * bank;
++      diffuseOpacity = film.share * retention;
+       diffuseColor = film.shade * waterFilmColor();
+-      normal = waterTiltNormal(normal, film.slopes);
++      normal = waterTiltNormal(normal, film.slopes * retention);
+       isFoam = true;
+     }
+   }
+@@ -327,7 +338,9 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+   }
+   // NV-DXVK end
+   translucentSurfaceMaterialInteraction.normalDetail = float(1.0 - dot(float3(translucentSurfaceMaterialInteraction.shadingNormal), float3(surfaceInteraction.geometryNormal)));
+-  translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity;
++  // NV-DXVK start (GMod): in shallows, more of the bed shows through the film. Grazing Fresnel and IOR still apply.
++  translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity * (1.0f - 0.7f * bank);
++  // NV-DXVK end
+   translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
+ 
+   translucentSurfaceMaterialInteraction.transmittanceColor = transmittanceColor;
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+index 431a27fb0..b35cae498 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+@@ -21,7 +21,7 @@ layout(binding = WATER_LIGHT_BINDING_TILES)
+ StructuredBuffer<uint> WaterTiles;
+ 
+ // Whether the sky is open straight up (x), the share of the sky that is seen (y), and whether there is air over the water, for water
+-// brushes often run on under the ground (z).
++// brushes often run on under the ground (z). The spare channel holds the influence of a sloping bank (w).
+ layout(binding = WATER_LIGHT_BINDING_COVER_OUTPUT, rgba8)
+ RWTexture2D<unorm float4> CoverOutput;
+ 
+@@ -32,6 +32,21 @@ layout(push_constant)
+ ConstantBuffer<WaterCoverArgs> push;
+ 
+ #include "rtx/pass/water/water_surface_tiles.slangh"
++#include "rtx/pass/water/water_tile_kinds.slangh"
++#include "rtx/pass/water/water_optics.h"
++
++float traceBankDepth(vec2 position, float height)
++{
++  RayDesc ray;
++  ray.Origin = vec3(position, height + kWaterBankAbove);
++  ray.Direction = vec3(0.0f, 0.0f, -1.0f);
++  ray.TMin = 0.0f;
++  ray.TMax = kWaterBankAbove + kWaterBankBelow;
++  RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
++  query.TraceRayInline(topLevelAS, RAY_FLAG_FORCE_OPAQUE, OBJECT_MASK_OPAQUE, ray);
++  query.Proceed();
++  return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? query.CommittedRayT() - kWaterBankAbove : kWaterBankBelow;
++}
+ 
+ float traceSky(vec3 origin, vec3 direction, float distance = 65536.0f)
+ {
+@@ -60,6 +75,7 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+   vec2 position = middle;
+   float height;
+   bool hasWater = waterLoadPlane(position, height);
++  const bool openWater = hasWater && waterLoadKind(position) == 0;
+   for (int i = 0; !hasWater && i < 9; ++i)
+   {
+     position = middle + vec2(i % 3 - 1, i / 3 - 1) * float(WATER_COVER_SQUARE);
+@@ -83,6 +99,17 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+     }
+     open.y = 0.3f * open.x + 0.175f * sum;
+     open.z = open.x > 0.0f ? 1.0f : traceSky(origin, vec3(0.0f, 0.0f, 1.0f), kLeastAir);
++    if (openWater)
++    {
++      const float depth = traceBankDepth(position, height);
++      if (depth < kWaterBankBelow)
++      {
++        const float spacing = float(WATER_TILE_SIZE) / float(WATER_TILE_NODES);
++        const float east = traceBankDepth(position + vec2(spacing, 0.0f), height);
++        const float north = traceBankDepth(position + vec2(0.0f, spacing), height);
++        open.w = waterBankWeight(depth, east, north, spacing);
++      }
++    }
+   }
+ 
+   CoverOutput[square & (WATER_COVER_SIZE - 1)] = open;
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_optics.h b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+index cc69a2d1a..99f3f3e53 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_optics.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+@@ -49,6 +49,26 @@ inline float waterCalcSteeperLook(float down) {
+   return steeper > 0.97f ? 0.97f : steeper;
+ }
+ 
++// The cover grid measures the bed on both sides of the waterline. Distances are game units.
++static const float kWaterBankAbove = 8.0f;
++static const float kWaterBankBelow = 12.0f;
++
++inline float waterBankRamp(float x) {
++  const float t = x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
++  return t * t * (3.0f - 2.0f * t);
++}
++
++// A level floor, a sudden step and a wall must not get a beach. Samples of the rising ground just above
++// the water keep the interpolation continuous up to the actual intersection.
++inline float waterBankWeight(float depth, float east, float north, float step) {
++  const float x = (east - depth) / step;
++  const float y = (north - depth) / step;
++  const float slope = sqrt(x * x + y * y);
++  const float ramp = waterBankRamp((slope - 0.02f) / 0.05f) * waterBankRamp((0.9f - slope) / 0.35f);
++  return ramp * waterBankRamp((depth + kWaterBankAbove) / (0.5f * kWaterBankAbove)) *
++    waterBankRamp(1.0f - depth / kWaterBankBelow);
++}
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+index 113e0cba6..4701f9753 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_shore.slangh
+@@ -12,6 +12,26 @@
+ #include "rtx/concept/camera/camera.slangh"
+ #include "rtx/pass/water/water_foam_lace.slangh"
+ #include "rtx/pass/water/water_surface_tiles.slangh"
++#include "rtx/pass/water/water_tile_kinds.slangh"
++
++// The cover wraps after half a grid in each direction. Fade well before it repeats.
++float waterBankWindow(vec2 position)
++{
++  const vec2 fromEye = abs(position - cameraGetWorldPosition(cb.camera).xy);
++  const float radius = 0.5f * float(WATER_COVER_SIZE * WATER_COVER_SQUARE);
++  return 1.0f - smoothstep(0.70f * radius, 0.90f * radius, max(fromEye.x, fromEye.y));
++}
++
++float waterEvalBank(vec3 position)
++{
++  float height;
++  if (!waterLoadPlane(position.xy, height) || abs(position.z - height) > 8.0f)
++  {
++    return 0.0f;
++  }
++  const float influence = WaterCover.SampleLevel(position.xy / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f).w;
++  return influence * waterBankWindow(position.xy);
++}
+ 
+ // Returns how wet the water keeps a place that does not move, from 0 to 1.
+ float waterEvalShore(vec3 position, vec3 normal)
+@@ -29,7 +49,7 @@ float waterEvalShore(vec3 position, vec3 normal)
+     return 0.0f;
+   }
+   const float above = position.z - height;
+-  if (above > 1.6f * reach || above < -1.5f)
++  if (above > 1.6f * reach || above < -7.5f)
+   {
+     return 0.0f;
+   }
+@@ -37,25 +57,25 @@ float waterEvalShore(vec3 position, vec3 normal)
+   // Water brushes often run on under the ground, which is dry there. A shore has open water within two steps.
+   const vec2 coverUv = position.xy / float(WATER_COVER_SIZE * WATER_COVER_SQUARE);
+   const float2 aside = float2(28.0f / float(WATER_COVER_SIZE * WATER_COVER_SQUARE), 0.0f);
+-  const float air = max(WaterCover.SampleLevel(coverUv, 0.0f).z, max(
++  const vec4 cover = WaterCover.SampleLevel(coverUv, 0.0f);
++  const float air = max(cover.z, max(
+     max(WaterCover.SampleLevel(coverUv + aside.xy, 0.0f).z, WaterCover.SampleLevel(coverUv - aside.xy, 0.0f).z),
+     max(WaterCover.SampleLevel(coverUv + aside.yx, 0.0f).z, WaterCover.SampleLevel(coverUv - aside.yx, 0.0f).z)));
+-  // The map ends 1024 units from the camera, and repeats there.
+-  const vec2 fromEye = abs(position.xy - cameraGetWorldPosition(cb.camera).xy);
+-  const float isShore = max(fromEye.x, fromEye.y) < 960.0f ? saturate(3.0f * air) : 1.0f;
++  const float window = waterBankWindow(position.xy);
++  const float isShore = lerp(1.0f, saturate(3.0f * air), window);
+   if (isShore < 0.05f)
+   {
+     return 0.0f;
+   }
+ 
+-  // The edge is as uneven as the waves that made it. Under water the look of the ground stays that of the map.
++  // Keep wet sand continuous through the waterline. A vertical face keeps its narrow edge.
++  const float bank = waterLoadKind(position.xy) == 0 ? cover.w * window * smoothstep(0.6f, 0.85f, normal.z) : 0.0f;
+   const vec2 along = abs(normal.z) > 0.6f ? position.xy : vec2(position.x + position.y, 0.35f * position.z);
+   const float uneven = 0.65f * waterFoamNoise(along / 13.0f) + 0.35f * waterFoamNoise(along / 3.7f + 7.0f);
+   const float line = reach * (0.45f + 1.1f * uneven);
+ 
+-  // On the scale of wetApply, which has a thing soaked from 0.62 on: damp from the line down, soaked at 0.55 of it, and with a film of water
+-  // on top below that. Its own curve makes this soft, so no other one belongs here.
+-  return saturate(0.62f * (line - above) / (0.45f * line)) * saturate(1.0f + above / 1.5f) * isShore;
++  const float wet = saturate(0.62f * (line - above) / (lerp(0.45f, 0.90f, bank) * line));
++  return wet * saturate(1.0f + above / lerp(1.5f, 7.5f, bank)) * isShore;
+ }
+ 
+ #endif
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh b/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
+index 3864b102a..c1f442629 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
++++ b/src/dxvk/shaders/rtx/pass/water/water_surface_detail.slangh
+@@ -13,13 +13,14 @@
+ #include "rtx/pass/water/water_foam_lace.slangh"
+ #include "rtx/pass/water/water_foam_look.h"
+ #include "rtx/pass/water/water_rings.slangh"
++#include "rtx/pass/water/water_shore.slangh"
+ #include "rtx/pass/water/water_tile_kinds.slangh"
+ #include "rtx/pass/water_sim/water_sim_detail.slangh"
+ 
+ // Returns the slopes that the wind, drops and rain add to the water at a hit (xy), and the whitecaps of the wind there (z). Only open water, of
+ // `kind` 0, has a wind. The textures are read
+ // whatever the values are: a fetch in divergent control flow broke the G-buffer's kernel.
+-vec3 waterEvalDetail(vec3 position, vec3 viewDirection, float coneRadius, uint kind)
++vec3 waterEvalDetail(vec3 position, vec3 viewDirection, float coneRadius, uint kind, float bank)
+ {
+   // Axes of the pixel's footprint on the level surface.
+   const float viewOnPlaneLength = length(viewDirection.xy);
+@@ -39,7 +40,7 @@ vec3 waterEvalDetail(vec3 position, vec3 viewDirection, float coneRadius, uint k
+     waterSimDetailRotate(footprintAlong * scale1, cb.waterArgs.windRotation1),
+     waterSimDetailRotate(footprintAcross * scale1, cb.waterArgs.windRotation1)).yzw;
+ 
+-  const float wind = kind == 0 ? 1.0f : 0.0f;
++  const float wind = kind == 0 ? 1.0f - 0.8f * bank : 0.0f;
+   vec2 slopes = wind * cb.waterArgs.windSlope *
+     (waterSimDetailUnrotate(wind0.xy, cb.waterArgs.windRotation0) + waterSimDetailUnrotate(wind1.xy, cb.waterArgs.windRotation1));
+ 
+diff --git a/tests/rtx/unit/test_water_optics.cpp b/tests/rtx/unit/test_water_optics.cpp
+index 685ed1a9f..beb51e29f 100644
+--- a/tests/rtx/unit/test_water_optics.cpp
++++ b/tests/rtx/unit/test_water_optics.cpp
+@@ -73,5 +73,39 @@ int main() {
+   check(isApart, "looks beside each other stay apart");
+   check(dxvk::waterCalcSteeperLook(1.f) == 0.f, "nothing is steeper than straight down");
+ 
++  // Two normalized rises typical of sloping sand. The same gradient in any horizontal direction gives the same response.
++  for (const float slope : { 0.117f, 0.314f }) {
++    const float step = 4.f;
++    const float rise = slope * step;
++    const float diagonal = rise * std::sqrt(0.5f);
++    float before = 1.f;
++    for (int i = 0; i <= 240; ++i) {
++      const float d = float(i) * 0.05f;
++      const float weight = dxvk::waterBankWeight(d, d + rise, d, step);
++      check(weight >= 0.f && weight <= before && before - weight < 0.007f, "continuous shallows");
++      check(std::abs(weight - dxvk::waterBankWeight(d, d - diagonal, d + diagonal, step)) < 1e-5f, "direction independent");
++      before = weight;
++    }
++    check(before == 0.f && dxvk::waterBankWeight(0.f, rise, 0.f, step) == 1.f, "from wet sand to open water");
++    check(dxvk::waterBankWeight(-8.f, rise - 8.f, -8.f, step) == 0.f, "dry land");
++
++    // The actual cover channel is UNORM8 with linear sampling on a 16-unit grid. Check every
++    // subcell phase of the waterline between two adjacent columns.
++    const auto texel = [=](float d) {
++      return std::round(255.f * dxvk::waterBankWeight(d, d + rise, d, step)) / 255.f;
++    };
++    for (int i = 0; i <= 128; ++i) {
++      const float t = float(i) / 128.f;
++      const float below = 16.f * t * slope;
++      const auto filtered = [=](float depth) {
++        return (1.f - t) * texel(depth - below) + t * texel(depth + 16.f * slope - below);
++      };
++      check(filtered(0.f) > 0.90f, "bank does not disappear between texels");
++      check(filtered(16.f) < 0.02f, "open water keeps its waves");
++    }
++  }
++  check(dxvk::waterBankWeight(0.f, 0.f, 0.f, 4.f) == 0.f, "flat floor");
++  check(dxvk::waterBankWeight(1.f, 8.f, 1.f, 4.f) == 0.f, "steep edge");
++
+   return failures == 0 ? 0 : 1;
+ }

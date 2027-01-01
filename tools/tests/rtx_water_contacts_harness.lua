@@ -25,7 +25,7 @@ setmetatable(_G, {__index = function(_, name)
 end})
 CLIENT, SERVER = true, false
 OBS_MODE_NONE, MOVETYPE_VPHYSICS, MOVETYPE_FLYGRAVITY = 0, 6, 5
-CONTENTS_SLIME, CONTENTS_WATER = 0x10, 0x20
+CONTENTS_SOLID, CONTENTS_SLIME, CONTENTS_WATER = 1, 0x10, 0x20
 MATERIAL_TRIANGLES, MATERIAL_QUADS, MATERIAL_TRIANGLE_STRIP = 2, 7, 5
 bit = require("bit")
 function istable(v) return type(v) == "table" end
@@ -95,10 +95,16 @@ LOOPS = 0
 function CreateSound() LOOPS = LOOPS + 1 return {SetSoundLevel = function() end, PlayEx = function() end, Stop = function() LOOPS = LOOPS - 1 end, ChangeVolume = function(_, v) LOUDEST = math.max(LOUDEST or 0, v) end, ChangePitch = function() end} end
 GROUND, TRACED = 0, 0
 util = {TraceLine = function(t) TRACED = TRACED + 1 local r, z = t.output, GROUND r.Hit, r.StartSolid, r.HitSky = t.start.z > z and t.endpos.z <= z, t.start.z <= z, false r.HitPos, r.HitNormal = Vector(t.start.x, t.start.y, z), Vector(0, 0, 1) end,
+    TraceHull = function(t)
+        TRACED = TRACED + 1
+        t.output.Hit = math.min(t.start.z,t.endpos.z) + t.mins.z <= GROUND
+        t.output.StartSolid = t.start.z + t.mins.z <= GROUND
+    end,
     NetworkStringToID = function() return 1 end, -- (water where RTX Water's planes are, as deep as one likes)
     PointContents = function(p)
-        for _, q in ipairs(RTXWater and RTXWater.Surface and RTXWater.Surface.planes or {}) do if p.z < q.z and RTXWater.Surface.PlaneContains(q, p.x, p.y) then return 32 end end
-        return 0
+        local floor = p.z < GROUND and CONTENTS_SOLID or 0
+        for _, q in ipairs(RTXWater and RTXWater.Surface and RTXWater.Surface.planes or {}) do if p.z < q.z and RTXWater.Surface.PlaneContains(q, p.x, p.y) then return floor + 32 end end
+        return floor
     end}
 local me = {valid = true, Alive = function() return true end, ShouldDrawLocalPlayer = function() return true end} me.GetViewEntity = function() return me end
 function LocalPlayer() return me end
@@ -833,11 +839,47 @@ S.mute = function()
     -- a shot that is ours, told of a moment later: ours alone
     SOUNDS = {} eq(heard_(100, 4), false, "it waits") run(.05) W.Ripples.Shot(plane, 100, 0, {x = 0, y = 0, z = -1}, 1) run(.4) eq(heard("water_splash"), 0, "one sound for a shot, ours") assert(#SOUNDS > 0, "and it is there")
     configure({splashes = false}) SOUNDS = {} heard_(400, 4) W.Ripples.Shot(plane, 400, 0, {x = 0, y = 0, z = -1}, 1) run(.4) eq(heard("water_splash"), 0, "with splashes off too") assert(#SOUNDS > 0, "it is heard") configure()
-    -- a body at the water is heard from RTX Water
-    local p = Thing(40, 40, 40) p:place(-600, 0, 10) hook.Run("OnEntityCreated", p) run(.2) SOUNDS = {} eq(heard_(-600, 0), false, "a crate at the water") run(.4) eq(heard("water_splash"), 0, "is heard from ours")
+    -- A crate at rest beside a new splash cannot replace its sound.
+    local p = Thing(40, 40, 40) p:place(-600, 0, 10) hook.Run("OnEntityCreated", p) run(.2) SOUNDS = {} eq(heard_(-600, 0), false, "a crate at the water") run(.4) eq(heard("water_splash"), 1, "no recent sound from the crate")
     GetConVar("rtx_water_sounds"):SetString("0") eq(heard_(0, 4), nil, "without ours it does") GetConVar("rtx_water_sounds"):SetString("1")
     -- switched off, nothing listens any more and the core is let alone
     W.Ripples.Stop() W.Sounds.Stop() eq(hooks.EntityEmitSound.RTXWater_Sounds, nil, "no hook stays") IMPULSES = {} W.Ripples.BlastAt(Vector(0, 0, 0)) eq(#IMPULSES, 0, "nor a call into the core")
+end
+S.admission = function()
+    Core(6) configure()
+    local e, q, busy, submitted, notices = Ragdoll(), W.Sounds, true, 0, 0
+    assert(q.reportsHits)
+    local function hit()
+        q.Hit({ent=e, st={}, area=150, count=6, speed=150, x=12, y=0, flat=0, now=NOW, plane=plane})
+    end
+    local function original()
+        eq(q.Heard({SoundName="ambient/water/water_splash2.wav", Pos=Vector(12, 0, 3)}), false)
+    end
+    NLSounds = {Has=function() return true end, Play=function()
+        if busy then return nil, "busy" end
+        submitted = submitted + 1
+        return .8
+    end}
+    local taken = false
+    hook.Run = function(event, who, kind, x, y, z, now)
+        if event == "RTXWater_HitTaken" then eq(who, e) eq(kind, NOW) return taken end
+        if event == "RTXWater_Sounded" then
+            eq(who, e) eq(kind, "body") eq(x, 12) eq(y, 0) eq(z, 0) eq(now, NOW)
+            notices = notices + 1
+        end
+    end
+    original() hit() NOW = NOW + .2 q.Think()
+    eq(#SOUNDS, 1, "busy bank leaves engine splash") eq(notices, 0) eq(#q.queue, 0)
+    busy = false
+    original() hit() NOW = NOW + .2 q.Think()
+    eq(notices, 1, "only the primary hit is reported") eq(submitted, 1) eq(#SOUNDS, 1)
+    taken = true hit() eq(submitted, 1, "already taken") eq(notices, 1)
+    q.Stop() eq(#q.lately, 0, "no history after clear")
+    taken = false
+    q.Play("plop", 12, 0, 96, 2, 1)
+    q.Play("drip", 12, 0, 3, 2, 1)
+    original() NOW = NOW + .2 q.Think() eq(#SOUNDS, 2, "a splash upstairs or a drip cannot replace it")
+    NLSounds = nil hit() eq(notices, 2, "a game clip submitted through RTX Water") eq(#SOUNDS, 3)
 end
 -- Settings: who still has the old first-run values gets the new ones once; what a player chose stays.
 local function moved(values, version)
@@ -1295,6 +1337,46 @@ local function gone(e) e.valid = false hook.Run("EntityRemoved", e) for i, x in 
 -- What was drawn: how many, by view and texture.
 local function drawnIn(view, texture) local n = 0 for _, m in ipairs(G.meshes) do if m.view == view and (not texture or m.bound == texture) then n = n + 1 end end return n end
 local SPRAY_, AIR_, WET_ = "rtx_water/source/spray", "rtx_water/source/air", "rtx_water/source/wet"
+
+-- Observe the material actually submitted, the native cache key and the separate scattering option.
+S.palette = function()
+    string.Trim = function(v) return v:match("^%s*(.-)%s*$") end
+    W.BuiltinProfiles.gm_test = {type="lake"}
+    staged()
+    local n, sends, fog, mat = W.Native, 0
+    local input = "0.984 0.988 1.000"
+    RTXWaterNative.SetMaterial = function(m) mat=m sends=sends+1 end
+    RemixConfig.SetConfigVariable = function(k,v)
+        if k=="rtx.gmod.water.scattering" then fog=v end
+        return true
+    end
+    local key = n.materialKey
+    local function check(t, count, scatter)
+        W.Refresh()
+        eq(W.state.type, t) eq(sends, count) eq(tonumber(fog), scatter)
+    end
+    n.cvColor:SetString(input) n.cvClarity:SetString("2000")
+    check("lake", 0, .17)
+    eq(key, "0.73|0.82|0.8|100|1.333|||false", "native initial lake")
+    n.cvColor:SetString("0.35 0.13 1.0") n.cvClarity:SetString("30")
+    check("lake", 0, .17) eq(n.materialKey, key, "unchanged while custom off")
+    n.cvColor:SetString(input) n.cvClarity:SetString("2000") n.cvCustom:SetBool(true)
+    check("lake", 1, .08)
+    eq(mat.color[1], .984) eq(mat.color[2], .988) eq(mat.color[3], 1)
+    eq(mat.distance, 2000) eq(mat.ior, 1.333)
+    n.cvClarity:SetString("150") check("lake", 2, .08) eq(mat.distance, 150)
+    n.cvColor:SetString("0.988 0.988 0.988") check("lake", 3, .08)
+    eq(mat.color[1], mat.color[3], "neutral control")
+    n.cvColor:SetString(input) n.cvClarity:SetString("2000") check("lake", 4, .08)
+    n.cvCustom:SetBool(false) check("lake", 5, .17)
+    eq(n.materialKey, key, "preset restored") eq(mat.distance, 100)
+    eq(n.cvColor:GetString(), input) eq(n.cvClarity:GetString(), "2000")
+    toSource() toRTX() check("lake", 5, .17)
+    W.profile = {type="ocean"} check("ocean", 6, .2)
+    W.cv.type:SetString("pool") check("pool", 7, .05)
+    n.cvCustom:SetBool(true) W.cv.mesh:SetBool(false)
+    check("pool", 7, .05) eq(W.state.native, false, "custom has no effect without the native material")
+end
 
 -- Whoever stands over the lake in Source is not under water, though the first view of the frame, the mirror, has its eye in the lake: no dull sound of
 -- what falls in, no drops off the head at the switch back, the core told of the player's own eye, once a frame. Under water he is, in both.

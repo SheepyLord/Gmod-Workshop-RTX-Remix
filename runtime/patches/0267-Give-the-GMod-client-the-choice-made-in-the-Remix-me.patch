@@ -1,0 +1,744 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Native Loader contributors <noreply@example.invalid>
+Date: Thu, 31 Dec 2026 01:46:27 -0700
+Subject: [PATCH] Give the GMod client the choice made in the Remix menu
+
+Keep a process-local choice and only acknowledge a real world frame after the client restores its materials. Preserve existing raw file values while leaving this profile's transient rendering changes out of saves.
+---
+ docs/fork-touchpoints.md                   |  13 +++
+ i18n/fr.po                                 |  25 +++++
+ i18n/ja.po                                 |  25 +++++
+ i18n/ko.po                                 |  25 +++++
+ i18n/remix.pot                             |  25 +++++
+ i18n/ru.po                                 |  25 +++++
+ i18n/zh-CN.po                              |  25 +++++
+ i18n/zh-TW.po                              |  25 +++++
+ src/dxvk/imgui/dxvk_imgui.cpp              |  34 ++++++-
+ src/dxvk/meson.build                       |   1 +
+ src/dxvk/rtx_render/rtx_context.cpp        |   6 ++
+ src/dxvk/rtx_render/rtx_context.h          |   1 +
+ src/dxvk/rtx_render/rtx_gmod_intent.h      | 102 +++++++++++++++++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp    |  27 +++++-
+ src/dxvk/rtx_render/rtx_gmod_raster.h      |   5 +
+ src/dxvk/rtx_render/rtx_option.cpp         |   7 ++
+ src/dxvk/rtx_render/rtx_option_manager.cpp |  13 +++
+ tests/rtx/unit/meson.build                 |   5 +
+ tests/rtx/unit/test_gmod_intent.cpp        |  68 ++++++++++++++
+ 19 files changed, 455 insertions(+), 2 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_intent.h
+ create mode 100644 tests/rtx/unit/test_gmod_intent.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index e3a9dc730..73d135fd7 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5388,3 +5388,16 @@ and rays look only at the part of a box that was measured to hold matter.
+   (`rtx_context.cpp`). So their loops are not in the shaders of a scene that has only glass, wet things or lit sprites.
+ - **`src/dxvk/rtx_render/rtx_instance_manager.cpp`** — sprites that the matter stands in for are hidden (`RtxFluid::replacesSprite`).
+ - **`dxvk_objects.h`**, **`dxvk_device.cpp`** — `metaFluid`. **`src/d3d9/d3d9.def`**, **`d3d9_rtx_shim.cpp`** — the exports.
++
++## GMod renderer intent
++
++The GMod profile with `d3d9.gmodSourceShaders` keeps its choice in the game process.
++`rtx_option_manager.cpp` marks the raw ray tracing option unsaved after the device layers
++are known. `rtx_option.cpp` preserves old file values without applying them. An API
++interruption such as spawn-icon generation still belongs to the derived layer.
++`dxvk_imgui.cpp` sends an absolute choice through `rtx_gmod_intent.h` when the checkbox
++changes. The client owns the switch, using a private extension of `NativeLoaderRasterV1`
++in `rtx_gmod_raster.cpp`. Only the client can confirm the latest ticket after the
++matching Source scene or a completed trace in `rtx_context.cpp`. The original switch
++operations keep their existing responses. `test_gmod_intent.cpp` tests both directions,
++a stale reply, a map change and concurrent input without starting a graphics device.
+diff --git a/i18n/fr.po b/i18n/fr.po
+index c6adbb567..57ef0c431 100644
+--- a/i18n/fr.po
++++ b/i18n/fr.po
+@@ -1791,6 +1791,31 @@ msgstr "Général"
+ msgid "Raytracing Enabled"
+ msgstr "Ray tracing activé"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "Le changement de moteur de rendu nécessite une carte et un client GMod compatibles."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "Changement de moteur en cours. Dernier rendu confirmé avec %s."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "Échec du changement. Aucune scène reçue. Réessayez."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "Échec du chargement des shaders. Réessayez."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "Échec de la restauration des matériaux. Réessayez."
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "Échelle de résolution"
+diff --git a/i18n/ja.po b/i18n/ja.po
+index bc1688431..57d74a47d 100644
+--- a/i18n/ja.po
++++ b/i18n/ja.po
+@@ -1791,6 +1791,31 @@ msgstr "全般"
+ msgid "Raytracing Enabled"
+ msgstr "レイトレーシング有効"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "切り替えには対応する GMod のマップとクライアントが必要です。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "レンダラーを切り替えています。直前の表示は %s です。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "シーンが送信されず切り替えに失敗しました。もう一度お試しください。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "シェーダーを読み込めませんでした。もう一度お試しください。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "マテリアルを復元できませんでした。もう一度お試しください。"
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "解像度スケール"
+diff --git a/i18n/ko.po b/i18n/ko.po
+index 7fe14026d..87e9f5c60 100644
+--- a/i18n/ko.po
++++ b/i18n/ko.po
+@@ -1791,6 +1791,31 @@ msgstr "일반"
+ msgid "Raytracing Enabled"
+ msgstr "레이 트레이싱 활성화됨"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "렌더러를 전환하려면 지원되는 GMod 맵과 클라이언트가 필요합니다."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "렌더러 전환 중입니다. 마지막으로 확인한 화면은 %s입니다."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "장면이 전송되지 않아 전환에 실패했습니다. 다시 시도하세요."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "셰이더를 불러오지 못했습니다. 다시 시도하세요."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "재질을 복원하지 못했습니다. 다시 시도하세요."
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "해상도 배율"
+diff --git a/i18n/remix.pot b/i18n/remix.pot
+index 8b91be14e..68821b012 100644
+--- a/i18n/remix.pot
++++ b/i18n/remix.pot
+@@ -1720,6 +1720,31 @@ msgstr ""
+ msgid "Raytracing Enabled"
+ msgstr ""
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr ""
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr ""
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr ""
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr ""
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr ""
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr ""
+diff --git a/i18n/ru.po b/i18n/ru.po
+index fb8f0c2a6..c612be8e3 100644
+--- a/i18n/ru.po
++++ b/i18n/ru.po
+@@ -1791,6 +1791,31 @@ msgstr "Общие"
+ msgid "Raytracing Enabled"
+ msgstr "Трассировка лучей включена"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "Для переключения нужны совместимая карта и клиент GMod."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "Идёт переключение. Последний подтверждённый режим — %s."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "Не удалось переключиться. Сцена не передана. Повторите попытку."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "Не удалось загрузить шейдеры. Повторите попытку."
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "Не удалось восстановить материалы. Повторите попытку."
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "Масштаб разрешения"
+diff --git a/i18n/zh-CN.po b/i18n/zh-CN.po
+index 96c714095..a15f98378 100644
+--- a/i18n/zh-CN.po
++++ b/i18n/zh-CN.po
+@@ -1791,6 +1791,31 @@ msgstr "常规"
+ msgid "Raytracing Enabled"
+ msgstr "启用光线追踪"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "切换渲染器需要受支持的 GMod 地图和客户端。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "正在切换渲染器。上次确认的画面来自 %s。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "切换失败。未提交场景，请重试。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "切换失败。着色器未能加载，请重试。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "切换失败。未能恢复材质，请重试。"
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "分辨率缩放"
+diff --git a/i18n/zh-TW.po b/i18n/zh-TW.po
+index 8812d0f20..bf9551b9a 100644
+--- a/i18n/zh-TW.po
++++ b/i18n/zh-TW.po
+@@ -1791,6 +1791,31 @@ msgstr "一般"
+ msgid "Raytracing Enabled"
+ msgstr "啟用光線追蹤"
+ 
++#: src/dxvk/imgui/dxvk_imgui.cpp:3611
++#, c-format
++msgid "The renderer switch needs a supported GMod map and client."
++msgstr "切換算繪器需要支援的 GMod 地圖和用戶端。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3614
++#, c-format
++msgid "Switching renderer. Last confirmed view: %s"
++msgstr "正在切換算繪器。上次確認的畫面來自 %s。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3617
++#, c-format
++msgid "Switch failed. No scene was submitted. Try again."
++msgstr "切換失敗。尚未提交場景，請再試一次。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3620
++#, c-format
++msgid "Switch failed. The shaders did not load. Try again."
++msgstr "切換失敗。無法載入著色器，請再試一次。"
++
++#: src/dxvk/imgui/dxvk_imgui.cpp:3623
++#, c-format
++msgid "Switch failed. The materials could not be restored. Try again."
++msgstr "切換失敗。無法還原材質，請再試一次。"
++
+ #: src/dxvk/imgui/dxvk_imgui.cpp:3623 src/dxvk/imgui/dxvk_imgui.cpp:3642
+ msgid "Resolution scale"
+ msgstr "解析度縮放"
+diff --git a/src/dxvk/imgui/dxvk_imgui.cpp b/src/dxvk/imgui/dxvk_imgui.cpp
+index bb3e2fa31..d3df62f4b 100644
+--- a/src/dxvk/imgui/dxvk_imgui.cpp
++++ b/src/dxvk/imgui/dxvk_imgui.cpp
+@@ -56,6 +56,7 @@
+ #include "rtx_render/rtx_utils.h"
+ #include "rtx_render/rtx_camera.h"
+ #include "rtx_render/rtx_context.h"
++#include "rtx_render/rtx_gmod_raster.h"
+ #include "rtx_render/rtx_pathtracer_gbuffer.h"
+ #include "rtx_render/rtx_options.h"
+ #include "rtx_render/rtx_terrain_baker.h"
+@@ -3595,7 +3596,38 @@ namespace dxvk {
+       ImGui::Indent();
+ 
+       if (RtxOptions::showRaytracingOption()) {
+-        RemixGui::Checkbox("Raytracing Enabled", &RtxOptions::enableRaytracingObject());
++        if (GmodRaster::coordinated()) {
++          using State = gmod::RendererIntent::State;
++          const auto view = GmodRaster::intent.read();
++          const bool offline = view.state == State::Offline;
++          bool tracing = offline ? !GmodRaster::requested() && RtxOptions::enableRaytracing() : !view.source;
++          ImGui::BeginDisabled(offline);
++          if (RemixGui::Checkbox("Raytracing Enabled", &tracing)) {
++            GmodRaster::intent.click(view.ticket, !tracing);
++          }
++          ImGui::EndDisabled();
++          switch (view.state) {
++          case State::Offline:
++            ImGui::TextWrapped("The renderer switch needs a supported GMod map and client.");
++            break;
++          case State::Pending:
++            ImGui::TextWrapped("Switching renderer. Last confirmed view: %s", view.effective ? "Source" : "RTX");
++            break;
++          case State::NoFrame:
++            ImGui::TextWrapped("Switch failed. No scene was submitted. Try again.");
++            break;
++          case State::NoShaders:
++            ImGui::TextWrapped("Switch failed. The shaders did not load. Try again.");
++            break;
++          case State::NoReplay:
++            ImGui::TextWrapped("Switch failed. The materials could not be restored. Try again.");
++            break;
++          case State::Ready:
++            break;
++          }
++        } else {
++          RemixGui::Checkbox("Raytracing Enabled", &RtxOptions::enableRaytracingObject());
++        }
+ 
+         renderPassGBufferRaytraceModeCombo.getKey(&RtxOptions::renderPassGBufferRaytraceModeObject());
+         renderPassIntegrateDirectRaytraceModeCombo.getKey(&RtxOptions::renderPassIntegrateDirectRaytraceModeObject());
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index cd774ebc1..ca6cc2ed6 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -265,6 +265,7 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_fsr.cpp',
+   # NV-DXVK start: GMod's raster view
+   'rtx_render/rtx_gmod_fsr.h',
++  'rtx_render/rtx_gmod_intent.h',
+   'rtx_render/rtx_gmod_raster.cpp',
+   'rtx_render/rtx_gmod_raster.h',
+   'rtx_render/rtx_gmod_raster_images.h',
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index b8f7b0021..50805ada4 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -479,6 +479,7 @@ namespace dxvk {
+     // the request for a reset. While the view still jumps, as it does where the first frame takes the camera of the map's
+     // own sky for it, the next frame belongs to the return as well.
+     const bool mapLeft = GmodRaster::leftMap();
++    m_reportTracedScene |= mapLeft;
+     const bool sameMap = !mapLeft && (m_returnsFromSource || m_viewSettles);
+     m_resetHistory = m_resetHistory || mapLeft || m_returnsFromSource;
+     m_common->metaNeuralRadianceCache().setOnlyTheViewJumped(sameMap || (viewJumped && !m_resetHistory), sameMap);
+@@ -1096,6 +1097,11 @@ namespace dxvk {
+         }
+ 
+         raytracedThisFrame = true;
++        // A change of batches alone says nothing about camera or shader readiness.
++        if (m_reportTracedScene) {
++          GmodRaster::traced();
++          m_reportTracedScene = false;
++        }
+       }
+ 
+       m_framesWithoutValidScene = 0;
+diff --git a/src/dxvk/rtx_render/rtx_context.h b/src/dxvk/rtx_render/rtx_context.h
+index 715fc5808..10db98bf8 100644
+--- a/src/dxvk/rtx_render/rtx_context.h
++++ b/src/dxvk/rtx_render/rtx_context.h
+@@ -333,6 +333,7 @@ namespace dxvk {
+     // The command stream owns the switch, independently of user settings.
+     friend class GmodRaster;
+     bool m_gmodRaster = false;
++    bool m_reportTracedScene = true;
+     bool m_resetHistory = true;    // Discards use of temporal data in passes
+     bool m_returnsFromSource = false; // NV-DXVK (GMod): the next traced frame is the first after a visit to Source
+     bool m_viewSettles = false;       // NV-DXVK (GMod): the view jumped in the frame before, which belonged to a return
+diff --git a/src/dxvk/rtx_render/rtx_gmod_intent.h b/src/dxvk/rtx_render/rtx_gmod_intent.h
+new file mode 100644
+index 000000000..cfad4e2b3
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_intent.h
+@@ -0,0 +1,102 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++#include <mutex>
++
++namespace dxvk::gmod {
++  // Private NativeLoaderRasterV1 extension. The legacy reply uses only its low 48 bits.
++  class RendererIntent {
++  public:
++    enum class Action : uint32_t {
++      Read = 0xc0, OpenRtx, OpenSource, ChooseRtx, ChooseSource, ConfirmRtx, ConfirmSource, NoFrame, NoShaders, NoReplay
++    };
++    enum class State : uint32_t { Offline, Pending, Ready, NoFrame, NoShaders, NoReplay };
++    static constexpr uint64_t kSignature = 0x5256000000000000ull;
++    static constexpr uint32_t kTicket = 0x00ffffffu;
++
++    struct View {
++      uint32_t ticket = 0;
++      State state = State::Offline;
++      bool source = false;
++      bool effective = false;
++
++      uint64_t pack(bool submitted) const {
++        return kSignature | ticket | (uint64_t(state) << 24) | (uint64_t(source) << 32) |
++          (uint64_t(effective) << 33) | (uint64_t(submitted) << 34);
++      }
++    };
++
++    View read() {
++      std::lock_guard lock(m_mutex);
++      return m_view;
++    }
++
++    // A click belongs to the map and choice that were displayed when the widget was drawn.
++    void click(uint32_t ticket, bool source) {
++      std::lock_guard lock(m_mutex);
++      if (m_view.ticket == ticket) {
++        choose(source);
++      }
++    }
++
++    bool close(bool previous) {
++      std::lock_guard lock(m_mutex);
++      const bool next = m_view.state == State::Offline ? previous : m_view.source;
++      m_view.state = State::Offline;
++      return next;
++    }
++
++    uint64_t exchange(uint32_t word, bool active, bool submitted) {
++      const auto action = Action(word >> 24);
++      const auto ticket = word & kTicket;
++      std::lock_guard lock(m_mutex);
++      if (action == Action::Read && !ticket) {
++        return m_view.pack(submitted);
++      }
++      if (action == Action::OpenRtx || action == Action::OpenSource) {
++        if (!ticket && m_view.state == State::Offline) {
++          advance();
++          m_view.source = action == Action::OpenSource;
++          m_view.effective = false;
++          m_view.state = !m_view.source && !active && submitted ? State::Ready : State::Pending;
++        }
++      } else if (action == Action::ChooseRtx || action == Action::ChooseSource) {
++        if (!ticket) {
++          choose(action == Action::ChooseSource);
++        }
++      } else if (ticket && ticket == m_view.ticket && m_view.state == State::Pending) {
++        if (action == Action::ConfirmRtx || action == Action::ConfirmSource) {
++          // An interim return can finish during the cooldown of a later choice.
++          if (submitted && active == (action == Action::ConfirmSource)) {
++            m_view.effective = active;
++            if (active == m_view.source) {
++              m_view.state = State::Ready;
++            }
++          }
++        } else if (action == Action::NoFrame || action == Action::NoShaders || action == Action::NoReplay) {
++          m_view.source = m_view.effective;
++          m_view.state = action == Action::NoFrame ? State::NoFrame
++                       : action == Action::NoShaders ? State::NoShaders : State::NoReplay;
++        }
++      }
++      return m_view.pack(submitted);
++    }
++
++  private:
++    void advance() {
++      m_view.ticket = m_view.ticket == kTicket ? 1 : m_view.ticket + 1;
++    }
++
++    void choose(bool source) {
++      if (m_view.state != State::Offline && source != m_view.source) {
++        advance();
++        m_view.source = source;
++        m_view.state = State::Pending;
++      }
++    }
++
++    std::mutex m_mutex;
++    View m_view;
++  };
++}
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index f166ea988..bb5576257 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -53,6 +53,7 @@ namespace dxvk {
+     constexpr uint64_t kRequested = 32, kPreferRaster = 64, kObservedSm3 = 128;
+     // The menu must know before the first reconstructed frame, even with an MSAA back buffer.
+     constexpr uint64_t kNeedsSingleSample = 256;
++    constexpr uint64_t kWorld = 512;
+ 
+     class GmodRasterPrepare : public ManagedShader {
+       SHADER_SOURCE(GmodRasterPrepare, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_prepare)
+@@ -162,19 +163,39 @@ namespace dxvk {
+   // that Source's materials follow a request in this session.
+   // Bits 0..7 report the render path, bit 8 its single-sample requirement, bits 16..31 and 32..47 the real input size.
+   extern "C" uint64_t __cdecl NativeLoaderRasterV1(uint32_t action) {
++    if ((action >> 28) == 0xc) {
++      if (!GmodRaster::coordinated() || !GmodRaster::materialsFollow()) {
++        return 0;
++      }
++      const uint64_t status = s_status.load();
++      const bool active = (status & kActive) != 0;
++      const bool submitted = (status & kWorld) && active == s_request.load();
++      return GmodRaster::intent.exchange(action, active, submitted);
++    }
+     if (action == 1 || action == 2) {
+       const bool want = action == 2 && !s_exclusive.load();
+       s_preferRaster.store(want);
+       s_request.store(want);
+     } else if (action == 3) {
++      // The last click can arrive after Lua's final look and before its realm closes.
++      s_preferRaster.store(GmodRaster::intent.close(s_preferRaster.load()));
+       s_leftMap.store(true);
+       s_request.store(false);
++      s_status.fetch_and(~kWorld);
+     } else if (action == 4 || action == 5) {
+       s_preferRaster.store(action == 5 && !s_exclusive.load());
+     } else if (action == 6) {
+       s_materialsFollow.store(true);
+     }
+-    return s_status.load() | (s_request.load() ? kRequested : 0) | (s_preferRaster.load() ? kPreferRaster : 0);
++    return (s_status.load() & ~kWorld) | (s_request.load() ? kRequested : 0) | (s_preferRaster.load() ? kPreferRaster : 0);
++  }
++
++  bool GmodRaster::coordinated() {
++    return (RtxOptions::enableRaytracing.getFlags() & RtxOptionFlags::NoSave) != 0;
++  }
++
++  void GmodRaster::traced() {
++    s_status.store(kWorld);
+   }
+ 
+   extern "C" uint32_t __cdecl NativeLoaderSourceProfileV1(uint32_t value) {
+@@ -227,6 +248,7 @@ namespace dxvk {
+     for (auto& slot : s_submitted) slot.store(0);
+     s_confirmed.store(0);
+     ctx.m_gmodRaster = raster;
++    ctx.m_reportTracedScene = !raster;
+     s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
+     s_generatesFrames.store(raster && (ctx.isDLFGEnabled() || ctx.isFSRFGEnabled()));
+     ctx.m_resetHistory = true;
+@@ -559,6 +581,9 @@ namespace dxvk {
+     const uint32_t id = device->getCurrentFrameId();
+     uint64_t status = kActive | (uint64_t(input[0]) << 16) | (uint64_t(input[1]) << 32);
+     if (frame.observedSm3) status |= kObservedSm3;
++    if (frame.programmable) {
++      status |= kWorld;
++    }
+     auto& dlss = common->metaDLSS();
+     auto& fsr = common->metaFSR();
+     const gmod::Profile profile{ s_profile.load() };
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index a1541237f..0e36c58a2 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -5,6 +5,7 @@
+ 
+ #include "../dxvk_image.h"
+ #include "../../util/util_matrix.h"
++#include "rtx_gmod_intent.h"
+ 
+ #include <atomic>
+ #include <memory>
+@@ -38,6 +39,10 @@ namespace dxvk {
+     ~GmodRaster();
+ 
+     static bool requested();
++    // Like the process preference, the overlay choice survives the destruction of the raster pass.
++    inline static gmod::RendererIntent intent;
++    static bool coordinated();
++    static void traced();
+     // Whether Source's own materials follow a request in this session. The loader's engine guard says so.
+     static bool materialsFollow();
+     // Whether a map was left since the last call, which every traced frame makes.
+diff --git a/src/dxvk/rtx_render/rtx_option.cpp b/src/dxvk/rtx_render/rtx_option.cpp
+index 8ae5d94cc..b751d9136 100644
+--- a/src/dxvk/rtx_render/rtx_option.cpp
++++ b/src/dxvk/rtx_render/rtx_option.cpp
+@@ -705,6 +705,13 @@ namespace dxvk {
+     const std::string fullName = getFullName();
+     // Only insert into queue when the option can be found in the config of option layer
+     if (optionLayer.getConfig().findOption(fullName.c_str())) {
++      // Old raw toggles stay in their files on Save, but cannot start a GMod map
++      // without either its path tracer or the coordinated Source handoff.
++      if (fullName == "rtx.enableRaytracing" && (getFlags() & RtxOptionFlags::NoSave) && optionLayer.hasSaveableConfigFile()) {
++        optionLayer.setKeyRejected(fullName, true);
++        disableLayerValue(&optionLayer);
++        return;
++      }
+       // NV-DXVK start: a layer a mod's Remix Logic graph acquired applies only rendering options (rtx_mod_layer_policy.h, GMod)
+       if (optionLayer.isModLayer() && !allowedInModLayer()) {
+         optionLayer.setKeyRejected(fullName, true);
+diff --git a/src/dxvk/rtx_render/rtx_option_manager.cpp b/src/dxvk/rtx_render/rtx_option_manager.cpp
+index a5548a659..83b5328c5 100644
+--- a/src/dxvk/rtx_render/rtx_option_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_option_manager.cpp
+@@ -25,6 +25,7 @@
+ #include "../util/log/log.h"
+ // NV-DXVK start: a mod's option layer (GMod)
+ #include "rtx_mod_layer_policy.h"
++#include "../../util/util_env.h"
+ #include "../../util/util_filesys.h"
+ #include <filesystem>
+ // NV-DXVK end
+@@ -401,6 +402,18 @@ namespace dxvk {
+     }
+ 
+     std::lock_guard<std::mutex> lock(RtxOptionImpl::getUpdateMutex());
++    // Only now are all of the device settings known. Temporary API interruptions go to
++    // the derived layer, so a settings save during spawn-icon generation cannot persist one.
++    if (env::isGarrysMod() && RtxOptionLayer::getMergedConfig().getOption<bool>("d3d9.gmodSourceShaders", false)) {
++      if (auto* option = RtxOptionImpl::getOptionByFullName("rtx.enableRaytracing")) {
++        option->m_flags.fetch_or(RtxOptionFlags::NoSave);
++        for (const auto& entry : getLayerRegistry()) {
++          if (entry.second->hasSaveableConfigFile()) {
++            option->readOptionLayer(*entry.second);
++          }
++        }
++      }
++    }
+     const auto globalRtxOptions = RtxOptionImpl::getGlobalOptionMap();
+     bool headerPrinted = false;
+     
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index efc5837e1..778351230 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -886,6 +886,11 @@ exe = executable('test_source_constants', files('test_source_constants.cpp'),
+ test('test_source_constants', exe)
+ tests += exe
+ 
++exe = executable('test_gmod_intent', files('test_gmod_intent.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_gmod_intent', exe)
++tests += exe
++
+ exe = executable('test_source_marker', files('test_source_marker.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_source_marker', exe)
+diff --git a/tests/rtx/unit/test_gmod_intent.cpp b/tests/rtx/unit/test_gmod_intent.cpp
+new file mode 100644
+index 000000000..a1e0c1024
+--- /dev/null
++++ b/tests/rtx/unit/test_gmod_intent.cpp
+@@ -0,0 +1,68 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#include <cstdio>
++#include <thread>
++
++#include "../../../src/dxvk/rtx_render/rtx_gmod_intent.h"
++
++using Intent = dxvk::gmod::RendererIntent;
++using Action = Intent::Action;
++using State = Intent::State;
++#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
++
++int main() {
++  Intent intent;
++  auto send = [&](Action action, uint32_t ticket, bool active = false, bool submitted = true) {
++    return intent.exchange((uint32_t(action) << 24) | ticket, active, submitted);
++  };
++  CHECK(send(Action::Read, 0) == 0x5256000400000000ull);
++  intent.click(0, true);
++  CHECK(intent.read().state == State::Offline);
++  CHECK(send(Action::OpenRtx, 0) == 0x5256000402000001ull);
++  CHECK(send(Action::OpenSource, 0) == 0x5256000402000001ull);
++  intent.click(1, true);
++  CHECK(send(Action::Read, 0) == 0x5256000501000002ull);
++  CHECK(send(Action::ChooseSource, 0) == 0x5256000501000002ull);
++  CHECK(send(Action::ConfirmSource, 2, true, false) == 0x5256000101000002ull);
++  CHECK(send(Action::ConfirmSource, 2, false) == 0x5256000501000002ull);
++  CHECK(send(Action::ConfirmSource, 2, true) == 0x5256000702000002ull);
++  intent.click(1, false);
++  CHECK(intent.read().source);
++
++  send(Action::ChooseRtx, 0);
++  send(Action::ConfirmRtx, 2);
++  send(Action::NoFrame, 2);
++  CHECK(!intent.read().source && intent.read().state == State::Pending && intent.read().effective);
++  send(Action::NoShaders, 3);
++  CHECK(intent.read().source && intent.read().state == State::NoShaders && intent.read().effective);
++  send(Action::ChooseRtx, 0);
++  send(Action::ConfirmRtx, 4);
++  CHECK(!intent.read().source && intent.read().state == State::Ready && !intent.read().effective);
++
++  intent.click(4, true);
++  CHECK(intent.close(false));
++  CHECK(!intent.close(false));
++  send(Action::OpenSource, 0, false, false);
++  intent.click(5, false);
++  send(Action::ConfirmSource, 5, true);
++  CHECK(intent.read().ticket == 6 && intent.read().state == State::Pending && intent.read().source);
++  send(Action::NoReplay, 6);
++  CHECK(!intent.read().source && intent.read().state == State::NoReplay);
++  send(Action::ChooseSource, 0);
++  send(Action::NoFrame, 7);
++  CHECK(!intent.read().source && intent.read().state == State::NoFrame);
++
++  // Race the stale acknowledgement with an opposite click. Either ordering leaves
++  // the new request pending, with exactly one new ticket.
++  for (int trial = 0; trial < 128; ++trial) {
++    send(Action::ChooseSource, 0);
++    const auto ticket = intent.read().ticket;
++    std::thread overlay([&]() { intent.click(ticket, false); });
++    send(Action::ConfirmSource, ticket, true);
++    overlay.join();
++    const auto now = intent.read();
++    CHECK(now.ticket == ticket + 1 && !now.source && now.state == State::Pending);
++    send(Action::ConfirmRtx, now.ticket);
++  }
++  std::puts("GMod renderer intent passed");
++  return 0;
++}

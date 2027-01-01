@@ -310,6 +310,123 @@ TEST_CASE("fluid: a Lua error in the function that is called ends there") {
   CHECK(drawn(fake::kExplosion) == before + 1);
   CHECK(m.call("Events").size() == 1);
 }
+TEST_CASE("world blood and blast listeners coexist in either order and leave unknown material names alone") {
+  const auto client = game_client();
+  const auto fire = get<fake::Fire>(client, "nl_fire");
+  const auto drawn = get<fake::Count>(client, "nl_drawn");
+  const auto function = get<fake::Function>(client, "nl_function");
+  auto* const original = function(fake::kWorldDecal, nullptr);
+  auto* const blast = function(fake::kExplosion, nullptr);
+  const auto bang = explosion(10, 20, 30);
+  for (bool first : {false, true}) {
+    Module m;
+    int marks = 0, blasts = 0;
+    const auto events = Value::function([&] { ++blasts; });
+    const auto listener = Value::function([&] {
+      ++marks;
+      CHECK(is(m.lua.at(-3), 12, 23, 34));
+      CHECK((m.lua.at(-2).n == 0 && m.lua.at(-1).n == 4) || (m.lua.at(-2).n == 1 && m.lua.at(-1).n == 6));
+      m.lua.PushBool(true);
+    });
+    CHECK(refused(m.call("OnBloodDecal", {num(1)}), "function"));
+    if (first) REQUIRE(good(m.call("OnBloodDecal", {listener})));
+    REQUIRE(good(m.call("OnEvent", {events})));
+    REQUIRE(fire(fake::kExplosion, &bang, sizeof(bang)) == 1);
+    if (!first) REQUIRE(good(m.call("OnBloodDecal", {listener})));
+    CHECK(m.call("Events").size() == 1);  // attaching never discards a pending event
+    REQUIRE(fire(fake::kExplosion, &bang, sizeof(bang)) == 1);
+    CHECK(blasts == 2 && function(fake::kExplosion, nullptr) != blast);
+    const int before = drawn(fake::kWorldDecal);
+    fake::WorldDecal d{{}, {12, 23, 34}, 0};
+    for (int i = 0; i < 10; ++i) {
+      d.index = i;
+      CHECK(fire(fake::kWorldDecal, &d, sizeof(d)) == 1);
+    }
+    CHECK(marks == 2 && drawn(fake::kWorldDecal) == before + 8);
+    d.index = 1;
+    d.origin[2] = std::numeric_limits<float>::infinity();
+    CHECK(fire(fake::kWorldDecal, &d, sizeof(d)) == 1);
+    CHECK(marks == 2 && drawn(fake::kWorldDecal) == before + 9);
+    d.origin[2] = 34;
+    CHECK(good(m.call("OnEvent")));
+    CHECK(function(fake::kExplosion, nullptr) == blast);
+    CHECK(fire(fake::kWorldDecal, &d, sizeof(d)) == 1 && marks == 3);
+    for (const auto& refusal : {Value::function([&] { m.lua.PushBool(false); }), Value::function([&] { m.lua.PushNumber(1); }),
+                                 Value::function([] { throw std::runtime_error("callback failed"); })}) {
+      CHECK(good(m.call("OnBloodDecal", {refusal})));
+      CHECK(fire(fake::kWorldDecal, &d, sizeof(d)) == 1);
+    }
+    CHECK(m.lua.failed_calls == 1 && drawn(fake::kWorldDecal) == before + 12);
+    CHECK(good(m.call("OnBloodDecal")));
+    CHECK(function(fake::kWorldDecal, nullptr) == original && m.lua.references.empty());
+  }
+}
+
+TEST_CASE("a later world decal owner keeps the mark while the explosion callback stays active") {
+  const auto client = game_client();
+  const auto fire = get<fake::Fire>(client, "nl_fire");
+  const auto drawn = get<fake::Count>(client, "nl_drawn");
+  const auto function = get<fake::Function>(client, "nl_function");
+  auto* const original = function(fake::kWorldDecal, nullptr);
+  auto* const blast = function(fake::kExplosion, nullptr);
+  const auto bang = explosion(4, 5, 6);
+  const fake::WorldDecal decal{{}, {12, 23, 34}, 1};
+  using Create = nl::fluid::Networkable* (*)();
+  static Create delegate = nullptr;
+  struct Other {
+    static nl::fluid::Networkable* create() { return delegate(); }
+  };
+  auto* const other = reinterpret_cast<void*>(&Other::create);
+  Module m;
+  int marks = 0, blasts = 0;
+  const auto listener = Value::function([&] { ++marks; m.lua.PushBool(true); });
+  REQUIRE(good(m.call("OnEvent", {Value::function([&] { ++blasts; })})));
+  REQUIRE(good(m.call("OnBloodDecal", {listener})));
+  const int before = drawn(fake::kWorldDecal);
+  REQUIRE(fire(fake::kWorldDecal, &decal, sizeof(decal)) == 1);
+  REQUIRE(marks == 1 && drawn(fake::kWorldDecal) == before);
+  delegate = reinterpret_cast<Create>(function(fake::kWorldDecal, other));
+  CHECK(fire(fake::kWorldDecal, &decal, sizeof(decal)) == 1);
+  CHECK(marks == 1 && drawn(fake::kWorldDecal) == before + 1);
+  CHECK(fire(fake::kExplosion, &bang, sizeof(bang)) == 1 && blasts == 1);
+  CHECK(good(m.call("OnBloodDecal")));
+  CHECK(function(fake::kWorldDecal, nullptr) == other);
+  CHECK(fire(fake::kWorldDecal, &decal, sizeof(decal)) == 1);
+  CHECK(marks == 1 && drawn(fake::kWorldDecal) == before + 2);
+  CHECK(fire(fake::kExplosion, &bang, sizeof(bang)) == 1 && blasts == 2);
+  CHECK(function(fake::kWorldDecal, reinterpret_cast<void*>(delegate)) == other);
+  CHECK(good(m.call("OnBloodDecal", {listener})));
+  CHECK(fire(fake::kWorldDecal, &decal, sizeof(decal)) == 1);
+  CHECK(marks == 2 && drawn(fake::kWorldDecal) == before + 2);
+  const auto events = m.call("Events");
+  REQUIRE(events.size() == 1);
+  CHECK(is(events[0].at(1).at("position"), 4, 5, 6));
+  CHECK(is(events[0].at(2).at("position"), 4, 5, 6));
+  CHECK(events[0].at(3).type == Type::Nil);
+  CHECK(good(m.call("OnBloodDecal")));
+  CHECK(function(fake::kWorldDecal, nullptr) == original);
+  CHECK(good(m.call("OnEvent")));
+  CHECK(function(fake::kExplosion, nullptr) == blast);
+}
+
+TEST_CASE("a foreign class in the chain rejects world registration without losing an explosion relay") {
+  const auto client = game_client();
+  const auto function = get<fake::Function>(client, "nl_function");
+  const auto fire = get<fake::Fire>(client, "nl_fire");
+  Module m;
+  int blasts = 0;
+  REQUIRE(good(m.call("OnEvent", {Value::function([&] { ++blasts; })})));
+  auto* const own = function(fake::kExplosion, nullptr);
+  auto* const world = function(fake::kWorldDecal, nullptr);
+  auto* const other = reinterpret_cast<void*>(&game_client);
+  auto* const dust = function(fake::kDust, other);
+  const auto result = m.call("OnBloodDecal", {Value::function([] {})});
+  CHECK(function(fake::kDust, dust) == other);
+  CHECK(refused(result, "list of classes"));
+  CHECK(function(fake::kWorldDecal, nullptr) == world && function(fake::kExplosion, nullptr) == own);
+  const auto bang = explosion(0, 0, 0);
+  CHECK(fire(fake::kExplosion, &bang, sizeof(bang)) == 1 && blasts == 1);
+}
 TEST_CASE("fluid: somebody who puts his own function after ours keeps it, and ours hands on") {
   const auto client = game_client();
   const auto fire = get<fake::Fire>(client, "nl_fire");

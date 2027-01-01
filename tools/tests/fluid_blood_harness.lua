@@ -69,10 +69,10 @@ function Material(name)
     function mat:GetName() return self.name end
     function mat:IsError() return false end
     function mat:GetShader() return self.name:find("_model", 1, true) and "VertexLitGeneric" or "LightmappedGeneric" end
-    function mat:GetTexture() return { GetName = function() return name end } end
-    function mat:GetVector() return Vector(1, 1, 1) end
-    function mat:SetTexture() end
-    function mat:SetVector() end
+    function mat:GetTexture(key) return { GetName = function() return self[key] or name end } end
+    function mat:GetVector(key) return self[key] or Vector(1, 1, 1) end
+    function mat:SetTexture(key, value) self[key] = value end
+    function mat:SetVector(key, value) self[key] = value end
     mats[name] = mat
     return mat
 end
@@ -149,8 +149,11 @@ local module = {
     BloodOpen = tell("open", function() if native.opens then return true end return false, "the renderer is an older one" end),
     BloodColour = tell("colour"), BloodAnswer = tell("answer"), BloodLanded = tell("landed"), BloodMissed = tell("missed"), BloodLetGo = tell("let_go"),
     BloodClear = tell("clear"), BloodStream = tell("stream"), BloodEnd = tell("end"),
-    BloodHit = tell("hit", function(_, _, _, _, _, _, _, drops) return native.full and 0 or drops end),
-    BloodStep = function() return native.busy, #native.landings, #native.asks, native.rests end, BloodGo = tell("go"),
+    BloodHit = tell("hit", function(_, _, _, _, _, _, _, drops) return native.full and 0 or native.limit or drops end),
+    BloodStep = function()
+        if native.mask then return native.busy, #native.landings, #native.asks, native.rests, native.mask end
+        return native.busy, #native.landings, #native.asks, native.rests -- installed module before live-slot reporting
+    end, BloodGo = tell("go"),
     BloodAsk = function(i) return unpack(native.asks[i]) end,
     BloodLanding = function(i) return unpack(native.landings[i]) end,
     BloodStats = function() return { hits = 1, drops = 2, pools = 3, triangles = 4, lying = 5, ms = .1 } end,
@@ -196,10 +199,15 @@ if scenario == "fallback" then
         { "under water", function() wet = 32 end, function() wet = 0 end },
         { "far away", function() eye = Vector(-1600, 0, 50) end, function() eye = Vector(-100, 0, 50) end },
         { "no room", function() native.full = true end, function() native.full = false end } }) do
-        case[2]() clock, sprites = clock + 5, {}
+        case[2]() clock, sprites, calls.effects = clock + 5, {}, {}
         hit()
-        assert(#sprites >= 1 and (#sprites == without or case[1] == "far away") and not flows(), case[1])
-        assert(sprites[1]._SetCollideCallback, case[1] .. ": the drops of before")
+        if case[1]:find("Source") then
+            assert(#sprites == 0 and #calls.effects == 1 and calls.effects[1][1] == "BloodImpact" and calls.effects[1][2] == data
+                and calls.effects[1][3] == false and not flows() and BO.ImpactStats.provider == "source", case[1])
+        else
+            assert(#sprites >= 1 and (#sprites == without or case[1] == "far away") and not flows() and #calls.effects == 0, case[1])
+            assert(sprites[1]._SetCollideCallback, case[1] .. ": the drops of before")
+        end
         case[3]()
     end
     clock, sprites = clock + 5, {}
@@ -381,22 +389,409 @@ elseif scenario == "colours" then
     RunConsoleCommand("bloodoverhaul_scheme", "blue")
     c = told("colour")
     assert(#c == 2 and c[1][5] > .7 and c[2][5] > .7, "what is in the air changes its colour with the scheme")
-    -- The rainbow: a hit has four of its patterns' colours, and each drop's mark is the pattern of its own.
-    clock, native.told = clock + 5, {}
+    -- A single sample owns the whole rainbow hit, including the retained mist, query and model pattern.
+    clock, native.told, sprites = clock + 5, {}, {}
     local turn = 0
-    math.random = function(a, b) if b then return a end if not a then return 0 end turn = turn + 1 return (turn - 1) % a + 1 end
+    math.random = function(a, b) if b then return a end if not a then return 0 end turn = turn + 1 return (turn + 1) % a + 1 end
     RunConsoleCommand("bloodoverhaul_scheme", "rainbow")
+    local query
+    hook.Add("NativeLoaderBloodImpact", "colour", function(_, _, _, c) query = c end)
     code = 0 hit()
     local h = told("hit")
-    assert(#h == 4 and h[1][10] ~= h[2][10] and h[2][10] ~= h[3][10])
-    native.landings = { { 1, h[3][10], .2, 0, 0, 0, 0, 0, 1, 200, 0, -100, 0, .05 } }
+    assert(#h == 1 and turn == 1 and #sprites == math.floor(without / 5))
+    local sample = BO.Colour(code, 3)
+    local expected = ((sample.r / 255 + .055) / 1.055)^2.4
+    assert(near(query.r, sample.r) and near(told("colour")[3][3], expected))
+    for _, s in ipairs(sprites) do assert(near(s.material["$color"].x, query.r / 255)) end
+    native.landings = { { 1, h[1][10], .2, 0, 0, 0, 0, 0, 1, 200, 0, -100, 0, .05 } }
     picture()
     for _ = 1, 160 do hook.Run("PostRender") end
     assert(calls.decals[1].mat == "decals/bloodoverhaul/red/" .. BO.Shapes[3].key, calls.decals[1].mat)
-    -- There are 32 numbers: with more colours the one that rested longest is given again.
+    assert(near(mats[calls.decals[1].mat]["$color"].x, query.r / 255))
+    assert(near(mats[calls.decals[1].mat .. "_model"]["$color2"].x, query.r / 255))
+    -- The same sample with a refused liquid and with no mixture.
+    native.full, sprites, turn = true, {}, 0
+    hit()
+    assert(#sprites == without and turn == 1)
+    for _, s in ipairs(sprites) do assert(near(s.material["$color"].x, query.r / 255)) end
+    RunConsoleCommand("bloodoverhaul_variety", "0")
+    native.full, sprites, turn = false, {}, 0
+    hit()
+    assert(turn == 0 and near(query.r, BO.Colour(code, 1).r))
+    RunConsoleCommand("bloodoverhaul_droplets", "0")
+    hit()
+    assert(query.r == BO.StockColour(0).r and near(sprites[#sprites].material["$color"].x, query.r / 255))
+elseif scenario == "pressure" or scenario == "old_module" then
+    fluid() RTXFluidNative = module
+    RunConsoleCommand("bloodoverhaul_scheme", "rainbow")
+    local chosen
+    math.random = function(a, b) return b and a or a and chosen or 0 end
+    local function fire(family, index)
+        code, chosen, sprites, clock = family, index, {}, clock + 2
+        hit()
+    end
+    for i = 1, 26 do fire(0, i) end
+    for i = 1, 6 do fire(1, i) end
+    assert(#told("colour") == 32 and #told("hit") == 32 and told("hit")[32][10] == 31)
+    if scenario == "pressure" then native.mask = 0 end
+    picture() -- worker knows none of the 32 outstanding submissions yet
+    fire(2, 7)
+    assert(#sprites == without and #told("colour") == 32 and #told("hit") == 32 and RTXFluidBlood.pressure == 1)
+    assert(#calls.effects == 0 and BO.ImpactStats.provider == "sprites")
+    -- A delayed landing of the very first hit still has that hit's pattern and family.
+    native.landings = { drop(.2, 0, 0, 0, 0, 0, -300) }
+    if scenario == "pressure" then native.mask = 4294967295 end
+    picture()
+    for _ = 1, 90 do hook.Run("PostRender") end
+    assert(calls.decals[1].mat == "decals/bloodoverhaul/red/bo_blood1")
     native.landings = {}
-    for _, kind in ipairs({ 0, 1, 2, 6 }) do for _ = 1, 8 do code, clock = kind, clock + 1 hit() end end
-    for _, t in ipairs(told("hit")) do assert(t[10] >= 0 and t[10] < 32) end
+    fire(4, 6) -- yellow and antlion use the same palette, reusing slot 31 even under pressure
+    assert(#told("hit") == 33 and #told("colour") == 32 and told("hit")[33][10] == 31)
+    if scenario == "pressure" then
+        native.mask = 2147483647 -- pending hit still owns the high bit, despite this old report
+        picture()
+        fire(2, 7) assert(#sprites == without and #told("hit") == 33)
+        picture() -- no pending reference any more
+        fire(2, 7)
+        assert(told("hit")[34][10] == 31 and #told("colour") == 33)
+    else
+        native.busy, native.rests = false, 30
+        picture() -- no movement, still wet patches
+        fire(2, 7) assert(#sprites == without and #told("hit") == 33)
+        native.rests = 1e9
+        timers["RTXFluid.Blood"].fn() picture() picture()
+        fire(2, 7)
+        assert(told("hit")[34][10] == 0 and #told("colour") == 33)
+    end
+    commands.bloodoverhaul_clear()
+    assert(not flows() and RTXFluidBlood.Status():find("colours=0/32", 1, true))
+    fire(6, 4)
+    assert(told("hit")[35][10] == 0)
+elseif scenario == "samples" then
+    fluid() RTXFluidNative = module
+    local sample
+    hook.Add("NativeLoaderBloodImpact", "observe", function(_, _, _, c) sample = c end)
+    local function linear(x)
+        return x <= 10 and x / 3294.6 or ((x / 255 + .055) / 1.055)^2.4
+    end
+    RunConsoleCommand("bloodoverhaul_red_r", "10")
+    RunConsoleCommand("bloodoverhaul_red_g", "11")
+    RunConsoleCommand("bloodoverhaul_red_b", "255")
+    for _, scheme in ipairs(BO.Schemes) do
+        RunConsoleCommand("bloodoverhaul_scheme", scheme.id)
+        for _, kind in ipairs({ 0, 1, 2, 4, 5, 6 }) do
+            commands.bloodoverhaul_clear()
+            code, native.told, sprites = kind, {}, {}
+            hit()
+            local c = told("colour")
+            assert(#c == 1 and #told("hit") == 1 and sample and #sprites > 0)
+            local tint = sprites[1].material["$color"]
+            assert(near(tint.x, sample.r / 255) and near(tint.y, sample.g / 255) and near(tint.z, sample.b / 255))
+            assert(near(c[1][3], linear(sample.r)) and near(c[1][4], linear(sample.g)) and near(c[1][5], linear(sample.b)))
+        end
+    end
+    native.busy, native.rests = false, 33
+    picture() picture() assert(not flows())
+    RunConsoleCommand("bloodoverhaul_scheme", "gold")
+    assert(flows() and not timers["RTXFluid.Blood"], "a resting wet spot needs one refresh with the new colour")
+    picture() picture() assert(not flows(), "palette update returns to rest")
+elseif scenario == "limits" then
+    fluid() RTXFluidNative = module
+    local fn = module.BloodColour
+    module.BloodColour = nil
+    hit()
+    assert(#sprites == without and #told("hit") == 0 and RTXFluidBlood.reason:find("BloodColour"))
+    real, module.BloodColour, clock = 11, fn, clock + 2
+    native.full = true
+    hit()
+    assert(RTXFluidBlood.Status():find("colours=0/32", 1, true), "rejected hit must release its provisional slot")
+    clock, native.full, native.limit, sprites = clock + 2, false, 9, {}
+    hit()
+    assert(#BO.ImpactBudgets.particles.live == 2 + math.floor(without / 5) and #sprites == math.floor(without / 5),
+        "only the two accepted sprite equivalents and the mist count")
+    local n = #told("hit")
+    BO.ImpactBudgets.particles:TakeMany(clock, 1, 512 - #BO.ImpactBudgets.particles.live)
+    ParticleEmitter = function() return nil end
+    hit()
+    assert(BO.ImpactStats.provider == "culled" and #calls.effects == 0 and #told("hit") == n)
+    clock = clock + 2 hit()
+    assert(BO.ImpactStats.provider == "liquid" and #calls.effects == 0, "missing mist cannot undo a liquid hit")
+    RunConsoleCommand("nativeloader_blood_amount", "0")
+    assert(not BO.Liquid.Stream(7, place, way, .8, 1, 0), "an external stream must respect Off")
+elseif scenario == "receivers" then
+    fluid() RTXFluidNative = module
+    hit()
+    local function land()
+        calls.traces = {}
+        picture()
+        for _ = 1, 80 do hook.Run("PostRender") end
+    end
+    native.landings = { drop(.2, 0, 0, .05, 300, 0, -100) }
+    map = function(t)
+        local r = ground(t)
+        if not t.output then r.HitWorld, r.Entity = false, {} end
+        return r
+    end
+    land()
+    assert(#calls.decals == 1 and calls.decals[1].ent == "the map" and not calls.decals[1].mat:find("long_swipe"))
+    map = function(t)
+        local r = ground(t)
+        if not t.output then r.HitPos.z = -1 end -- a second parallel receiver
+        return r
+    end
+    land() assert(#calls.decals == 2 and calls.decals[2].at.z == 0)
+    for _, normal in ipairs({ Vector(0, 0, -1), Vector() }) do
+        map = function(t) local r = ground(t) r.HitNormal = normal return r end
+        land()
+    end
+    assert(#calls.decals == 2 and #told("missed") == 2, "back faces and degenerate normals")
+    map = function(t)
+        local r = ground(t)
+        if t.start.x < -3 then r.StartSolid = true end
+        return r
+    end
+    for i = 1, 16 do native.landings[i] = drop(.2, 0, 0, .05, 300, 0, -100) end
+    for i = 1, 40 do native.asks[i] = { i, 0, 50, i, 0, -10 } end
+    land()
+    assert(#calls.traces <= 40 and #told("landed") == 18, "retry and projected-offset traces share the full budget")
+    local prop = { EntIndex = function() return 7 end, IsRagdoll = function() return false end, IsPlayer = function() return false end,
+        IsNPC = function() return false end, GetVelocity = function() return Vector() end, GetPos = function() return Vector() end,
+        GetAngles = function() return {p=0,y=0,r=0} end,
+        generation = 1, GetCreationID = function(self) return self.generation end }
+    map = function(t) local r = ground(t) r.HitWorld, r.Entity = false, prop return r end
+    native.landings, native.asks = { drop(.2, 0, 0, 0, 0, 0, -300) }, {}
+    land()
+    prop.generation = 2
+    land()
+    assert(#told("let_go") == 1 and told("let_go")[1][2] == 7)
+elseif scenario == "world" then
+    GetConVar = function(key) return cvs[key] end
+    MASK_SOLID_BRUSHONLY, CONTENTS_GRATE = 16395, 8
+    RENDERMODE_NORMAL, RENDERMODE_TRANSALPHA = 0, 4
+    local frame, chosen, listener, installs = 1, 19, nil, 0
+    FrameNumber = function() return frame end
+    math.random = function(a,b) return b and a or (a == #BO.Shapes and chosen or 1) end
+    module.OnBloodDecal = function(fn) listener = fn if fn then installs = installs + 1 end return true end
+    fluid() RTXFluidNative = module
+    local npc = { code = 0, mode = 0, id = 10 }
+    function npc:IsRagdoll() return false end
+    function npc:IsNPC() return true end
+    function npc:IsWorld() return false end
+    function npc:GetClass() return "npc_citizen" end
+    function npc:GetBloodColor() return self.code end
+    function npc:GetRenderMode() return self.mode end
+    function npc:SetRenderMode(m) self.mode = m end
+    function npc:GetCreationID() return self.id end
+    local tr = { GetDamageType = function() return 2 end, GetStart = function() return place - Vector(100,0,0) end,
+        GetEntity = function() return npc end, GetOrigin = function() return place end, GetSurfaceProp = function() return 39 end,
+        GetScale = function() return 1 end }
+    local function impact() all_effects.Impact.Init({}, tr) end
+    local function step() frame, clock = frame + 1, clock + 2 end
+    local function pair() step() hit() impact() end
+    local world, obstruction, sky = true, 0, false
+    map = function(t)
+        assert(t.mask == bit.band(MASK_SOLID_BRUSHONLY, bit.bnot(CONTENTS_GRATE)))
+        local dir = (t.endpos - t.start):GetNormalized()
+        return {Hit=true, HitWorld=world, HitSky=sky, HitPos=t.endpos-dir*(2+obstruction), HitNormal=Vector(-1,0,0)}
+    end
+    BO.Apply()
+    pair()
+    assert(not listener, "the matching stock red palette needs no observer")
+    RunConsoleCommand("bloodoverhaul_scheme", "rainbow")
+    Material("decals/blood4_subrect").GetShader = function() return "LightmappedGeneric_DX6" end
+    pair()
+    assert(listener and installs == 1 and npc.mode == 0 and #calls.effects == 2)
+    local at, second = place + Vector(50,7,-2), place + Vector(50,7,-8)
+    local projected = #calls.decals
+    assert(listener(at,0,6) and listener(second,0,4), "two independently chosen marks from the same hit")
+    assert(BO.ImpactStats.world_marks == 2 and #calls.decals == projected + 2)
+    local mark = calls.decals[#calls.decals]
+    assert(mark.ent == "the map" and mark.mat == "decals/bloodoverhaul/red/mist_cloud")
+    assert(near(mark.w, BO.Shapes[4].units / BO.Shapes[19].units) and near(mats[mark.mat]["$color"].x, BO.Colour(0,19).r/255))
+    assert(not listener(at,1,1) and not listener(place + Vector(-50,0,0),0,1) and not listener(place + Vector(173,0,0),0,1))
+    assert(not listener(place + Vector(40,20,0),0,1), "another direction")
+    obstruction=1 assert(not listener(at,0,1), "parallel faces") obstruction=0
+    sky=true assert(not listener(at,0,1), "sky") sky=false
+    world=false assert(not listener(at,0,1), "moving prop") world=true
+    npc.id=11 assert(not listener(at,0,1), "recycled entity")
+    frame=frame+1 assert(not listener(at,0,1), "same simulation time, different frame")
+    step() hit() frame=frame+1 impact()
+    assert(not listener(at,0,4), "the burst and the surface must also share a frame")
+    step() chosen=3 hit() frame=frame+1 chosen=19 hit() impact()
+    assert(listener(at,0,4) and calls.decals[#calls.decals].mat:find("mist_cloud",1,true),
+        "an anonymous burst cannot consume a later frame's matched surface")
+    data.GetEntity=function() return npc end
+    step() chosen=3 hit() frame=frame+1 chosen=19 hit() impact()
+    assert(listener(at,0,4) and calls.decals[#calls.decals].mat:find("mist_cloud",1,true),
+        "a prior frame's identified NPC also cannot own this surface")
+    data.GetEntity=nil
+    pair() hit() impact()
+    assert(not listener(at,0,4) and BO.ImpactStats.world_ambiguous == 1, "ambiguous coincident pellets keep the native visual")
+    pair()
+    place = Vector(0,120,50)
+    hit() impact()
+    assert(listener(at,0,4) and listener(place + Vector(50,0,0),0,4), "non-overlapping shots in one frame")
+    place = Vector(0,0,50)
+    step() hit()
+    assert(not listener(at,0,1), "missing actor confirmation")
+    step() impact()
+    assert(not listener(at,0,1), "missing burst")
+    hook.Add("NativeLoaderBloodImpact","foreign",function() return true end)
+    pair() assert(not listener(at,0,1), "external claim") hook.Remove("NativeLoaderBloodImpact","foreign")
+    pair()
+    local draw = CreateClientConVar("r_decals","0")
+    assert(not listener(at,0,1)) draw.value="1"
+    local blood = CreateClientConVar("violence_hblood","0")
+    assert(not listener(at,0,1)) blood.value="1"
+    npc.code=-1 assert(not listener(at,0,1)) npc.code=0
+    local old=util.DecalEx
+    local budget=BO.ImpactBudgets.stains
+    local live,total,attempts=#budget.live,budget.total,#budget.recent
+    util.DecalEx=function() return false end
+    assert(not listener(at,0,1), "rejected projection")
+    util.DecalEx=function() error("test refusal") end
+    assert(not listener(at,0,1), "throwing projection")
+    util.DecalEx=old
+    assert(#budget.live==live and budget.total==total and #budget.recent==attempts+2,
+        "refused projections use rate allowance without occupying live slots")
+    local foreign=Material("decals/blood1_subrect")
+    local oldColour=foreign:GetVector("$color")
+    foreign:SetVector("$color",Vector(.09,.81,.9))
+    assert(not listener(at,0,1), "a later material tint owns this mark")
+    foreign:SetVector("$color",oldColour)
+    foreign:SetTexture("$basetexture","some_other_material")
+    assert(not listener(at,0,1), "foreign material") BO.Apply()
+    foreign.GetShader=function() return "Subrect" end
+    assert(not listener(at,0,1), "foreign shared shader")
+    foreign.GetShader=function() return "LightmappedGeneric_DX6" end
+    local name = "decals/bloodoverhaul/red/mist_cloud"
+    local prior = BO.Pattern
+    BO.Pattern = function() return nil end
+    assert(not listener(at,0,1), "missing projection material") BO.Pattern = prior
+    assert(mats[name] and listener(at,0,1))
+    pair()
+    for i=1,4 do assert(listener(place + Vector(50,i,0),0,1)) end
+    assert(not listener(place + Vector(50,5,0),0,1), "bounded number of compatible marks per shot")
+    chosen=4
+    pair() assert(not listener(at,0,4), "native already has the correct colour")
+    chosen=19
+    local alien=CreateClientConVar("violence_ablood","0")
+    local alienGibs=CreateClientConVar("violence_agibs","0")
+    pair() assert(listener(at,0,4), "alien choices cannot disable a human colour")
+    alien.value="1" alienGibs.value="1"
+    code,npc.code=6,6
+    pair() assert(not listener(at,0,4) and listener(at,1,4), "only compatible alien materials")
+    local humanGibs=CreateClientConVar("violence_hgibs","0")
+    blood.value="0"
+    pair() assert(listener(at,1,4), "human choices cannot disable an alien colour")
+    blood.value="1" humanGibs.value="1"
+    code,npc.code=0,0
+    NativeLoaderRasterActive=true assert(not listener(at,0,1)) NativeLoaderRasterActive=false
+    local old_listener=listener
+    hook.Run("NativeLoaderRendererChanged",false)
+    assert(not listener and not old_listener(at,0,1))
+    RunConsoleCommand("rtx_fluid_blood","0")
+    pair() assert(listener and listener(at,0,4) and BO.ImpactStats.provider=="sprites", "sprite provider retains the colour")
+    BO.ImpactBudgets.stains:TakeMany(clock,math.huge,48)
+    assert(not listener(at,0,1) and BO.ImpactStats.world_denied>0, "no room leaves the original decal")
+    commands.bloodoverhaul_clear()
+    assert(not listener and not old_listener(at,0,4))
+    module.OnBloodDecal=nil
+    pair() assert(not listener and BO.ImpactStats.provider=="sprites", "older module")
+elseif scenario == "live_off" then
+    GetConVar = function(key) return cvs[key] end
+    for _,key in ipairs({"violence_hblood", "violence_ablood", "r_drawparticles"}) do CreateClientConVar(key, "1") end
+    fluid() RTXFluidNative = module
+    module.BloodRetire = tell("retire")
+    native.mask = 1
+    hit()
+    assert(BO.Liquid.Stream(7, place, way, .8, 45, 0))
+    picture()
+    RunConsoleCommand("violence_hblood", "0")
+    for i = 1, 8 do picture(.1) end
+    assert(not flows() and #told("clear") == 1 and #told("go") == 1 and not BO.BloodEnabled(0))
+    RunConsoleCommand("violence_hblood", "1")
+    native.mask, sprites, code = 3, {}, 0
+    hit()
+    local red = sprites[1]
+    code, sprites = 2, {}
+    hit()
+    local green = sprites[1]
+    assert(BO.Liquid.Stream(8, place, way, .8, 45, 2))
+    picture()
+    RunConsoleCommand("violence_hblood", "0")
+    assert(told("retire")[1][2] == 1 and #told("clear") == 1 and flows() and BO.BloodEnabled(2))
+    assert(red._SetDieTime[1] == 0 and green._SetDieTime[1] > 0)
+    native.landings = { drop(.2, 0, 0, 0, 0, 0, -300) }
+    picture()
+    assert(#told("landed") == 0, "an old landing of the disabled colour makes no mark")
+    native.landings, native.mask = {}, 2
+    picture()
+    RunConsoleCommand("violence_hblood", "1")
+    code = 0 hit()
+    assert(told("hit")[4][10] == 0, "slot can be re-used after retirement")
+    RunConsoleCommand("violence_ablood", "0")
+    assert(told("retire")[2][2] == 2 and green._SetDieTime[1] == 0 and BO.BloodEnabled(0))
+    RunConsoleCommand("r_drawparticles", "0")
+    assert(not flows() and #told("clear") == 2 and not BO.BloodEnabled(0))
+    -- Older native modules do not accept a mask. Clear the entire pool instead of leaving a disabled stream.
+    RunConsoleCommand("r_drawparticles", "1") RunConsoleCommand("violence_ablood", "1")
+    module.BloodRetire = nil
+    hit() code = 6 hit()
+    RunConsoleCommand("violence_ablood", "0")
+    assert(not flows() and #told("clear") == 3 and BO.BloodEnabled(0))
+elseif scenario == "retry" then
+    fluid() RTXFluidNative = module
+    native.mask = 1
+    hit() picture()
+    local normal = module.BloodColour
+    module.BloodColour = function() return false, "queue full" end
+    RunConsoleCommand("bloodoverhaul_scheme", "blue")
+    clock, sprites = clock + 2, {}
+    hit()
+    assert(#told("hit") == 1 and #sprites == without, "a refused colour cannot submit stale liquid")
+    assert(near(sprites[1].material["$color"].z, 232 / 255))
+    module.BloodColour = normal
+    picture()
+    local c = told("colour")
+    assert(#c == 2 and c[2][2] == 0 and near(c[2][5], .80695226), "active frame retries the missed blue")
+    clock = clock + 2 hit()
+    assert(#told("hit") == 2 and #told("colour") == 2, "no redundant colour upload")
+    module.BloodColour = function() return false, "queue full" end
+    RunConsoleCommand("bloodoverhaul_scheme", "gold")
+    module.BloodColour = normal
+    hit()
+    assert(#told("hit") == 3 and near(told("colour")[3][3], .80695226), "the next admission can also retry before a step")
+elseif scenario == "filters" then
+    fluid() RTXFluidNative = module
+    local function actor(id)
+        return { GetClass = function() return "prop_ragdoll" end, IsRagdoll = function() return true end,
+            IsWorld = function() return false end, GetCreationID = function(self) return self.id end,
+            GetBloodColor = function() return 0 end, id = id }
+    end
+    local a, b = actor(7), actor(8)
+    local subject = a
+    data.GetEntity = function() return subject end
+    hit()
+    subject, place = b, Vector(110, 0, 50)
+    hit()
+    subject, place = nil, Vector(60, 0, 50)
+    hit()
+    native.asks = { {0,0,50,10,0,51}, {110,0,50,120,0,51}, {-.3,0,50,10,0,51}, {110.3,0,50,120,0,51},
+        {0,.3,50,10,0,51}, {60,0,50,65,0,51} }
+    picture()
+    assert(calls.traces[1].filter == a and calls.traces[2].filter == b, "simultaneous sources should not overwrite one another")
+    assert(calls.traces[3].filter == a and calls.traces[4].filter == b, "thread axes use their own 0.3 unit start offset")
+    assert(not calls.traces[5].filter and not calls.traces[6].filter, "a different direction and a fresh world impact remain visible")
+    a.id, calls.traces = 9, {}
+    picture()
+    assert(not calls.traces[1].filter and calls.traces[2].filter == b, "recycled body")
+    subject, place, calls.traces = a, Vector(110, 0, 50), {}
+    hit() picture()
+    assert(not calls.traces[2].filter, "coincident sources leave an ambiguous ray alone")
+    calls.traces = {}
+    picture(.3)
+    for _, tr in ipairs(calls.traces) do assert(not tr.filter, "no stale filter on subsequent flights") end
 elseif scenario == "clear" then
     fluid() RTXFluidNative = module
     local function gone(what, how)
@@ -437,6 +832,7 @@ elseif scenario == "stream" then
     native.asks, calls.traces = { { 0, 0, 50, 5, 0, 50 } }, {}
     picture() assert(calls.traces[1].filter == rag)
     native.busy = false picture() native.busy = true
+    data.GetEntity = nil
     clock = clock + 5 hit() calls.traces = {} picture() assert(calls.traces[1].filter == nil, "only while its blood flies")
 else
     error("unknown scenario " .. tostring(scenario))

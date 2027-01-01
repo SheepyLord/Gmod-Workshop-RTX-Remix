@@ -21,42 +21,80 @@ local start
 -- ---- Colours ----
 -- The simulation knows 32 colours by number. A drop has its hit's, so its stain can have the same.
 local MOST = 32
-local slots, numbered, used = {}, {}, 0
+local slots, numbered, pending, dirty = {}, {}, 0, false
 local function linear(c)
     c = math.Clamp(c / 255, 0, 1)
     return c <= .04045 and c / 12.92 or ((c + .055) / 1.055) ^ 2.4
 end
-local function tell(slot)
-    local c = BO.ConVars.droplets:GetBool() and BO.Colour(slot.code, slot.index) or BO.StockColour(slot.code)
-    if api and c then api.BloodColour(slot.number, linear(c.r), linear(c.g), linear(c.b)) end
-end
-local function slot_of(code, index)
-    local key = code * 64 + index
-    local slot = slots[key]
-    if not slot then
-        local number = used
-        if used < MOST then
-            used = used + 1
-        else -- the one that has not been used for longest
-            local oldest
-            for k, s in pairs(slots) do
-                if not oldest or s.at < slots[oldest].at or s.at == slots[oldest].at and k < oldest then oldest = k end
-            end
-            number = slots[oldest].number
-            slots[oldest] = nil
-        end
-        slot = { code = code, index = index, number = number }
-        slots[key], numbered[number] = slot, slot
-        tell(slot)
+local function tell(slot, colour)
+    local c = colour or BO.DropColour(slot.code, slot.index)
+    if not api or not c then return false end
+    slot.dirty = nil
+    if c.r == slot.r and c.g == slot.g and c.b == slot.b then return true end
+    if api.BloodColour(slot.number, linear(c.r), linear(c.g), linear(c.b)) == false then
+        slot.dirty, dirty = true, true
+        return false
     end
-    slot.at = CurTime()
-    return slot
+    slot.r, slot.g, slot.b = c.r, c.g, c.b
+    return true
+end
+local function release(slot)
+    slots[slot.key], numbered[slot.number] = nil, nil
+end
+-- BloodStep describes the last completed worker frame. Hits accepted since it was started are still in
+-- the queue. An old module has no mask, so wait until even the last resting pool has gone.
+local function retire(mask, busy, rests)
+    if type(mask) ~= "number" then
+        if busy or not rests or rests < 1e6 then return end
+        mask = 0
+    end
+    mask = bit.bor(mask, pending)
+    for number, slot in pairs(numbered) do
+        if bit.band(mask, bit.lshift(1, number)) == 0 then release(slot) end
+    end
+end
+local function slot_of(code, index, colour)
+    local key = BO.Family(code) .. index
+    local slot = slots[key]
+    if slot then
+        if not slot.retiring and tell(slot, colour) then return slot end
+        return -- never admit another hit on an old tint or a retiring slot
+    end
+    for number = 0, MOST - 1 do
+        if not numbered[number] then
+            slot = { code = code, index = index, key = key, number = number }
+            if not tell(slot, colour) then return end
+            slots[key], numbered[number] = slot, slot
+            return slot, true
+        end
+    end
+    B.pressure = (B.pressure or 0) + 1 -- let the same hit use sprites, never steal a live colour
 end
 hook.Add("NativeLoaderBloodColoursChanged", HOOK, function()
-    for _, slot in pairs(slots) do tell(slot) end
+    for _, slot in pairs(slots) do
+        local r, g, b = slot.r, slot.g, slot.b
+        if not slot.retiring and (not tell(slot) or r ~= slot.r or g ~= slot.g or b ~= slot.b) then start() end
+    end
 end)
 
 -- ---- Marks ----
+local extra = 0 -- traces left after reserving a contact and one possible solid-start retry per landing
+local function surface(tr)
+    return tr and tr.Hit and not tr.StartSolid and not tr.AllSolid and tr.HitPos and tr.HitNormal and tr.HitNormal:LengthSqr() > .01
+end
+-- Never move an elongated stain to another receiver or through a thin wall. A failed projection leaves
+-- the ordinary mark at the contact. This trace has its own result, preserving the contact in 'hit'.
+local function project(at, normal, world, entity)
+    B.questions = B.questions + 1
+    local tr = util.TraceLine({ start = at + normal * 2, endpos = at - normal * 3, mask = MASK })
+    if not surface(tr) or tr.HitSky or bit.band(tr.Contents or 0, WATER) ~= 0 then return end
+    if world and not tr.HitWorld or not world and (tr.HitWorld or not IsValid(entity) or tr.Entity ~= entity) then return end
+    if tr.HitNormal:Dot(normal) < .95 or math.abs((tr.HitPos - at):Dot(normal)) > .25 then return end
+    return tr
+end
+local function stamp(...)
+    if BO.Stamp(...) then B.marks = B.marks + 1 end
+end
 -- Of the part's patterns those that can be one drop's: they have a core, which takes this share of their width. The others are the spatter of a whole
 -- wound; as small as the mark of one drop they are a few faint dots. The long ones lie across their picture, their body so many times as long as it is
 -- wide: down to the right (turn 1) or up to the right (-1).
@@ -86,23 +124,25 @@ local function mark(slot, radius, speed, into, along, tr)
     local longer = math.Clamp(speed / math.max(into, 1), 1, 6)
     local mix = mixed(slot)
     local shape = mix and (slot.round or round[1]) or alone(slot)
-    B.marks = B.marks + 1
     local flat = mix and longer >= 1.8 and long[longer >= 2.8 and "long_swipe" or "directional_spray"]
-    if flat then
+    if flat and extra > 0 and along:LengthSqr() > .01 then
         local axis = (along + tr.HitNormal:Cross(along) * flat.turn):GetNormalized()
         local length = math.Clamp(wide * longer, 1, 14)
         -- Its thick end is where the drop came down. Where there is no surface so far on, the round one below stays at that place.
-        if BO.Stamp(slot.code, flat.index, length / flat.body, tr.HitPos + along * (length * .28), tr.HitNormal, nil, axis, 1) ~= false then return end
+        extra = extra - 1
+        local shifted = project(tr.HitPos + along * (length * .28), tr.HitNormal, tr.HitWorld, tr.Entity)
+        if shifted then return stamp(slot.code, flat.index, length / flat.body, shifted.HitPos, tr.HitNormal, shifted, axis, 1) end
     end
-    BO.Stamp(slot.code, shape.index, math.Clamp(wide / shape.core, .5, 8), tr.HitPos, tr.HitNormal, tr, longer > 1.15 and along or nil, math.min(longer, 2.5))
+    stamp(slot.code, shape.index, math.Clamp(wide / shape.core, .5, 8), tr.HitPos, tr.HitNormal, tr, longer > 1.15 and along or nil, math.min(longer, 2.5))
 end
 
 -- ---- Things that may move ----
 -- Blood lies on a prop or a door as on the map until that stirs; then it comes off.
 local things, carried = {}, 0
+local function generation(ent) return ent.GetCreationID and ent:GetCreationID() end
 local function still(thing)
     local ent = thing.ent
-    if not IsValid(ent) then return false end
+    if not IsValid(ent) or generation(ent) ~= thing.id then return false end
     local p, a, b = ent:GetPos(), ent:GetAngles(), thing.ang
     local turned = math.abs(math.AngleDifference(a.p, b.p)) + math.abs(math.AngleDifference(a.y, b.y)) + math.abs(math.AngleDifference(a.r, b.r))
     if p:DistToSqr(thing.pos) < .04 and turned < 1.5 then return true end
@@ -130,9 +170,13 @@ local function thing_of(ent)
     if number <= 0 or ent:IsRagdoll() or ent:IsPlayer() or ent:IsNPC() or ent.IsNextBot and ent:IsNextBot() then return end
     if ent:GetVelocity():LengthSqr() > 16 then return end -- it has its mark, and nothing stays on it
     local thing = things[number]
-    if not thing or thing.ent ~= ent then
-        if not thing then carried = carried + 1 end
-        thing = { ent = ent }
+    if not thing or thing.ent ~= ent or not still(thing) then
+        if thing then
+            -- The same index can receive a new landing before the next motion check.
+            api.BloodLetGo(number, 0, 0, 0)
+            B.let_go = B.let_go + 1
+        else carried = carried + 1 end
+        thing = { ent = ent, id = generation(ent) }
         things[number] = thing
         timer.Create(THINGS, .1, 0, look_after)
     end
@@ -141,37 +185,60 @@ local function thing_of(ent)
 end
 
 -- ---- A picture ----
-local function trace(x, y, z, u, v, w)
+-- First flight paths start at the wound or 0.3 units along its axis (Blood::torn). Only those
+-- rays should ignore the body that emitted them. Contacts and subsequent flights see everyone.
+local wounds = {}
+local function binding(ent) return ent.GetNW2Int and ent:GetNW2Int("MMDHLGeneration", 0) or 0 end
+local function exclude(origin)
+    local found
+    for _, w in ipairs(wounds) do
+        if origin:DistToSqr(w.at) < .001 or origin:DistToSqr(w.front) < .001 or origin:DistToSqr(w.back) < .001 then
+            if not w.body or (found and found ~= w.body) then return end -- ambiguous source
+            found = w.body
+        end
+    end
+    return found
+end
+local function trace(x, y, z, u, v, w, flight)
     from:SetUnpacked(x, y, z)
     to:SetUnpacked(u, v, w)
+    ray.filter = flight and wounds[1] and exclude(from) or nil
     B.questions = B.questions + 1
     util.TraceLine(ray)
     return hit
 end
 -- A piece of a run, or its end: one long mark where it went.
-local function ran(slot, radius, at, normal, way)
+local function ran(slot, radius, at, normal, way, number)
+    local thing = things[number]
+    if number > 0 and (not thing or not still(thing)) then return end
+    local tr = project(at - way * .5, normal, number == 0, thing and thing.ent)
+    if not tr then return end
     local length, shape = way:Length(), mixed(slot) and run or alone(slot)
     local wide = math.Clamp(radius * 1.7 / shape.core, .4, 5)
-    B.marks = B.marks + 1
-    BO.Stamp(slot.code, shape.index, wide, at - way * .5, normal, nil, way:GetNormalized(), math.Clamp(length * 1.3 / wide, 1, 24))
+    stamp(slot.code, shape.index, wide, tr.HitPos, normal, tr, way:GetNormalized(), math.Clamp(length * 1.3 / wide, 1, 24))
 end
--- What came down: whether there is something after all, what it is, and the mark. Answers whether it asked the map.
+-- What came down: whether there is something after all, what it is, and the mark.
 local function come_down(i)
-    local kind, number, radius, x, y, z, nx, ny, nz, vx, vy, vz, _, since = api.BloodLanding(i)
-    if type(number) ~= "number" then return false end
+    local kind, number, radius, x, y, z, nx, ny, nz, vx, vy, vz, thingNumber, since = api.BloodLanding(i)
+    if type(number) ~= "number" then return end
     local slot = numbered[number]
+    if slot and slot.retiring then return end
     if kind == 2 then
-        if slot then ran(slot, radius, Vector(x, y, z), Vector(nx, ny, nz), Vector(vx, vy, vz)) end
-        return true
+        extra = extra + 1
+        if slot then ran(slot, radius, Vector(x, y, z), Vector(nx, ny, nz), Vector(vx, vy, vz), thingNumber) end
+        return
     end
     -- Along its own last stretch: drops share their paths, and near a corner one may meet something else than the others.
     local on = 3 / math.max(-(vx * nx + vy * ny + vz * nz), 60)
     local tr = trace(x - vx * since, y - vy * since, z - vz * since, x + vx * on, y + vy * on, z + vz * on)
-    if tr.StartSolid then tr = trace(x + nx * 2, y + ny * 2, z + nz * 2, x - nx * 3, y - ny * 3, z - nz * 3) end
-    if not tr.Hit or tr.StartSolid then
+    if tr.StartSolid then
+        tr = trace(x + nx * 2, y + ny * 2, z + nz * 2, x - nx * 3, y - ny * 3, z - nz * 3)
+    else extra = extra + 1 end
+    local n = tr.HitNormal
+    if not surface(tr) or vx * n.x + vy * n.y + vz * n.z >= 0 then
         B.missed = B.missed + 1
         api.BloodMissed(i)
-        return true
+        return
     end
     local at, normal, world, ent = tr.HitPos, tr.HitNormal, tr.HitWorld, tr.Entity
     local wet = bit.band(tr.Contents or 0, WATER) ~= 0
@@ -182,11 +249,10 @@ local function come_down(i)
     -- RTX Water makes a ring where something small falls in, some twenty a second for all who ask.
     if wet and radius > .09 and RTXWater and RTXWater.Touch then RTXWater.Touch(at * 1, radius, math.sqrt(vx * vx + vy * vy + vz * vz)) end
     -- The small ones leave a mark now and then: a hit has more of them than the map has stains to give.
-    if not lands or not slot or radius < .12 and math.random() > (radius / .12) ^ 3 then return true end
+    if not lands or not slot or radius < .12 and math.random() > (radius / .12) ^ 3 then return end
     local velocity = Vector(vx, vy, vz)
     local into = -velocity:Dot(normal)
     mark(slot, radius, velocity:Length(), into, (velocity + normal * into):GetNormalized(), tr)
-    return true
 end
 local function pixels() -- how many a unit takes that is one unit away
     local me = LocalPlayer()
@@ -196,6 +262,7 @@ end
 local function stop(rests)
     if not running then return end
     running, ray.filter = false, nil
+    wounds = {}
     hook.Remove("Think", HOOK)
     if rests and rests < 1e6 then timer.Create(HOOK, rests + .05, 1, start) end -- what lies dries one day
 end
@@ -204,30 +271,47 @@ local function frame()
     local now = CurTime()
     local passed = now - last
     if passed <= 0 then return end -- the game stands still
-    local busy, landings, asks, rests = api.BloodStep()
+    local busy, landings, asks, rests, mask = api.BloodStep()
     if type(landings) ~= "number" or not asks then
         B.reason = landings
-        return stop()
+        return B.Clear()
+    end
+    retire(mask, busy, rests)
+    if dirty then
+        dirty = false
+        for _, slot in pairs(slots) do
+            if slot.dirty and not slot.retiring and tell(slot) then woken = true end
+        end
     end
     if not busy and not woken then return stop(rests) end
     last, woken = now, false
-    local left = B.ASKS
-    for i = 1, landings do if come_down(i) then left = left - 1 end end
+    local before = B.questions
+    extra = B.ASKS - 2 * landings -- native hands over at most 16
+    for i = 1, landings do come_down(i) end
+    for i = #wounds, 1, -1 do
+        local w = wounds[i]
+        if now > w.untilTime or w.body and (not IsValid(w.body) or generation(w.body) ~= w.id or binding(w.body) ~= w.actor) then
+            table.remove(wounds, i)
+        end
+    end
+    local left = B.ASKS - (B.questions - before)
     local began = SysTime()
     for i = 1, math.min(asks, left) do
         if i % 4 == 0 and SysTime() - began > B.TIME then break end -- (the others are asked again)
-        local tr = trace(api.BloodAsk(i))
+        local x, y, z, u, v, w = api.BloodAsk(i)
+        local tr = trace(x, y, z, u, v, w, true)
         local n = tr.HitNormal
         if tr.StartSolid then api.BloodAnswer(i, -1)
-        elseif tr.Hit then api.BloodAnswer(i, tr.Fraction, n.x, n.y, n.z)
+        elseif surface(tr) then api.BloodAnswer(i, tr.Fraction, n.x, n.y, n.z)
         else api.BloodAnswer(i, 1) end
     end
     local eye = EyePos()
     local ok, why = api.BloodGo(passed, eye.x, eye.y, eye.z, pixels(), B.ASKS)
     if ok ~= true then
         B.reason = why
-        stop()
+        return B.Clear()
     end
+    pending = 0
 end
 function start()
     if running or not api then return end
@@ -242,10 +326,13 @@ local function open()
     if RTXFluid and RTXFluid.Open then RTXFluid.Open() end
     local native = RTXFluidNative
     if type(native) ~= "table" or type(native.BloodOpen) ~= "function" then return false, "the fluid module is not there" end
+    for _, name in ipairs({ "BloodColour", "BloodHit", "BloodStep", "BloodAsk", "BloodAnswer", "BloodLanding", "BloodLanded",
+        "BloodMissed", "BloodLetGo", "BloodGo", "BloodStats", "BloodClear", "BloodStream", "BloodEnd" }) do
+        if type(native[name]) ~= "function" then return false, "the fluid module lacks " .. name end
+    end
     local ok, why = native.BloodOpen()
     if ok ~= true then return false, why end
     api = native
-    for _, slot in pairs(slots) do tell(slot) end
     return true
 end
 -- Whether a hit here is drawn as a liquid. Else it is as before: in Vanilla (Source), with an older renderer, switched off, far away, or under water, where
@@ -267,47 +354,88 @@ function B.Ready(origin, distance)
 end
 -- count: how many of the sprites' drops it stands for. body: what was hit, where that is solid itself and in its own blood's way. Answers false when there
 -- is no room for it.
-function B.Hit(origin, direction, gain, count, code, body)
-    if not api then return false end
-    local varies = BO.ColourVaries(code)
-    local parts, made = varies and count >= 12 and 4 or 1, 0 -- where every pattern has a colour a hit has some of them
-    for _ = 1, parts do
-        local slot = slot_of(code, varies and math.random(#BO.Shapes) or 1)
-        prepare(slot)
-        local n = api.BloodHit(origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, gain, math.floor(count * B.DROPS / parts), slot.number,
-            math.random(1, 2147483646))
-        if type(n) == "number" then made = made + n end
+function B.Hit(origin, direction, gain, count, code, body, sample)
+    if not api or not want:GetBool() or not BO.BloodEnabled(code) then return false end
+    sample = sample or BO.ImpactSample(code)
+    local slot, fresh = slot_of(code, sample.index, sample.colour)
+    if not slot then return false end
+    local made = api.BloodHit(origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, gain, count * B.DROPS, slot.number,
+        math.random(1, 2147483646))
+    if type(made) ~= "number" or made <= 0 then
+        if fresh then release(slot) end
+        return false
     end
-    if made <= 0 then return false end
-    if IsValid(body) then ray.filter = body end -- (the last one alone: a filter of many makes every trace dearer)
+    pending = bit.bor(pending, bit.lshift(1, slot.number))
+    prepare(slot)
+    if not IsValid(body) then body = nil end
+    if body or wounds[1] then
+        if #wounds >= 16 then table.remove(wounds, 1) end
+        wounds[#wounds + 1] = { at = origin * 1, front = origin + direction * .3, back = origin - direction * .3,
+            body = body, id = body and generation(body), actor = body and binding(body), human = code == 0, untilTime = CurTime() + .25 }
+    end
     start()
-    return true
+    return true, math.ceil(made / B.DROPS)
 end
 -- A hit that goes on for some seconds, as an artery or a thing that bleeds. id: a number of the caller's, not 0; told again it goes on from its new place.
 function B.Stream(id, origin, direction, strength, seconds, code, beat)
-    if not BO.Family(code) or not B.Ready(origin, EyePos():Distance(origin)) then return false end
+    if not BO.BloodEnabled(code) or not B.Ready(origin, EyePos():Distance(origin)) then return false end
     local way = direction:GetNormalized()
-    local slot = slot_of(code, BO.ColourVaries(code) and id % #BO.Shapes + 1 or 1)
-    prepare(slot)
+    local slot, fresh = slot_of(code, BO.ColourVaries(code) and BO.ConVars.variety:GetBool() and id % #BO.Shapes + 1 or 1)
+    if not slot then return false end
     local ok = api.BloodStream(id, origin.x, origin.y, origin.z, way.x, way.y, way.z, strength, seconds, beat or 1.6, slot.number, id % 2147483646 + 1)
-    if ok == true then start() end
+    if ok == true then
+        pending = bit.bor(pending, bit.lshift(1, slot.number))
+        prepare(slot)
+        start()
+    elseif fresh then release(slot) end
     return ok == true
 end
 function B.End(id) if api then api.BloodEnd(id) end end
+-- World marks also accompany sprite hits. Subscribe on the first accepted hit that
+-- could disagree with the game's own palette, independently of fire and smoke.
+local world, retry = nil, 0
+function B.WatchWorld(callback)
+    if world or SysTime() < retry or BO.SourceActive() then return end
+    retry = SysTime() + 10
+    local native = RTXFluidNative or (RTXFluid and RTXFluid.Open and RTXFluid.Open())
+    if type(native) ~= "table" or type(native.OnBloodDecal) ~= "function" then return end
+    local ok, why = native.OnBloodDecal(callback)
+    if ok == true then world, retry = native, 0 end
+    B.worldReason = why
+end
+-- Stop the affected streams and material only. An older module can clear its whole pool only.
+function B.Retire(human)
+    local mask, other = 0, false
+    for _, slot in pairs(slots) do
+        if (slot.code == 0) == human then
+            slot.retiring = true
+            mask = bit.bor(mask, bit.lshift(1, slot.number))
+        elseif not slot.retiring then other = true end
+    end
+    if mask == 0 then return end
+    for i = #wounds, 1, -1 do if wounds[i].human == human then table.remove(wounds, i) end end
+    if not other or not api.BloodRetire or api.BloodRetire(mask < 0 and mask + 4294967296 or mask) ~= true then return B.Clear() end
+    pending = bit.bor(pending, mask)
+    start()
+end
 -- All of it goes at once: a cleanup of the map, a switch that was turned, Source draws.
 function B.Clear()
+    if world then world.OnBloodDecal() world = nil end
     if not api then return end
     stop()
     timer.Remove(HOOK)
     timer.Remove(THINGS)
     things, carried, last = {}, 0, CurTime()
+    slots, numbered, pending, dirty = {}, {}, 0, false
     api.BloodClear()
 end
 function B.Status()
     local s = api and api.BloodStats()
     if type(s) ~= "table" then return "liquid=off" .. (B.reason and " (" .. tostring(B.reason) .. ")" or "") end
-    return string.format("liquid=%s hits=%d drops=%d/1500 pools=%d/160 triangles=%d lying=%d landed=%d missed=%d marks=%d questions=%d ms=%.2f",
-        running and "flows" or "rests", s.hits, s.drops, s.pools, s.triangles, s.lying, B.landed, B.missed, B.marks, B.questions, s.ms)
+    local held = 0
+    for _ in pairs(slots) do held = held + 1 end
+    return string.format("liquid=%s hits=%d drops=%d/1500 pools=%d/160 triangles=%d lying=%d landed=%d missed=%d marks=%d questions=%d ms=%.2f colours=%d/32 full=%d",
+        running and "flows" or "rests", s.hits, s.drops, s.pools, s.triangles, s.lying, B.landed, B.missed, B.marks, B.questions, s.ms, held, B.pressure or 0)
 end
 cvars.AddChangeCallback("rtx_fluid_blood", function(_, _, new) if tonumber(new) == 0 then B.Clear() end end, HOOK)
 hook.Add("NativeLoaderRendererChanged", HOOK, function(traced) if not traced then B.Clear() end end)

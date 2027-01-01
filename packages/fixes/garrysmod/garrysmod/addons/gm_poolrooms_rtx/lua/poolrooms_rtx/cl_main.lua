@@ -265,24 +265,66 @@ end
 -- the moving web shows where window and panel light falls without hiding the tiles.
 local CAUSTIC_DATA = "data_static/poolrooms_rtx/caustic_mesh.txt"
 
-function P.BuildCaustics()
+-- Global waves can be on while every pool is flat. Wait for the current discovery, and
+-- retain the original behaviour with older water clients that only know global waves.
+local function causticMask()
+	if not RTXWater or not RTXWater.GetState or RTXWater.IsCalm() then return end
+	local kinds = RTXWater.Kinds
+	if not kinds or not kinds.Still then return "all" end
+	if not kinds.bodies then return end
+	local mask, active = {}, 0
+	for i, body in ipairs(kinds.bodies) do
+		local still = kinds.Still(body)
+		mask[i] = still and "0" or "1"
+		if not still then active = active + 1 end
+	end
+	if active == 0 then return end
+	if active == #mask then return "all" end
+	return table.concat(mask), kinds.bodies
+end
+
+-- A pool can lie over another. The planes are sorted from low to high. Use the first
+-- actual face over the centre of the floor cell, including faces around holes or walls.
+local function movingFloor(mask, bodies)
+	local moving, surface = {}, RTXWater.Surface
+	for i, body in ipairs(bodies) do
+		local enabled = mask:sub(i, i) == "1"
+		for _, poly in ipairs(body.polys) do moving[poly] = enabled end
+	end
+	return function(x, y, z)
+		for _, plane in ipairs(surface.planes) do
+			if plane.z >= z then
+				local poly = surface.FaceAt(plane, x, y)
+				if poly then return moving[poly] end
+			end
+		end
+	end
+end
+
+function P.BuildCaustics(mask, bodies)
 	P.DestroyCaustics()
+	if not mask then mask, bodies = causticMask() end
+	if not mask then return end
+	local moving = bodies and movingFloor(mask, bodies)
 	local txt = file.Read(CAUSTIC_DATA, "GAME")
 	if not txt then log("missing %s; no caustics", CAUSTIC_DATA) return end
 	local byClass = {}
 	for line in string.gmatch(txt, "[^\n]+") do
 		local parts = string.Explode(" ; ", line)
 		local cls = parts[1]
-		local vs = {}
+		local vs, x, y, z = {}, 0, 0, 0
 		for i = 2, #parts do
 			local c = string.Explode(" ", parts[i])
-			vs[#vs + 1] = { Vector(tonumber(c[1]), tonumber(c[2]), tonumber(c[3])), tonumber(c[4]), tonumber(c[5]) }
+			local px, py, pz = tonumber(c[1]), tonumber(c[2]), tonumber(c[3])
+			x, y, z = x + px, y + py, z + pz
+			vs[#vs + 1] = { Vector(px, py, pz), tonumber(c[4]), tonumber(c[5]) }
 		end
+		if moving and not moving(x / #vs, y / #vs, z / #vs) then continue end
 		local list = byClass[cls] or {}
 		byClass[cls] = list
 		for i = 2, #vs - 1 do list[#list + 1] = { vs[1], vs[i], vs[i + 1] } end
 	end
-	P.caustics = {}
+	P.caustics, P.causticMask, P.causticBodies = {}, mask, bodies
 	local up = Vector(0, 0, 1)
 	for cls, tris in pairs(byClass) do
 		local mat = CreateMaterial("PoolRTX_Caustic_" .. cls, "UnlitGeneric", {
@@ -307,6 +349,7 @@ function P.BuildCaustics()
 			P.caustics[#P.caustics + 1] = { mat = mat, mesh = m, n = last - first + 1 }
 		end
 	end
+	if #P.caustics == 0 then return end
 	addDraw("PoolRTX_Caustics", function(depth, sky)
 		if sky or depth then return end
 		for _, c in ipairs(P.caustics) do
@@ -320,22 +363,24 @@ end
 function P.DestroyCaustics()
 	removeDraw("PoolRTX_Caustics")
 	for _, c in ipairs(P.caustics or {}) do c.mesh:Destroy() end
-	P.caustics = nil
+	P.caustics, P.causticMask, P.causticBodies = nil, nil, nil
 end
 
 -- Caustics come from a rippled surface: none while the water is calm (the map's
 -- default), back when the RTX Water addon's waves are turned on.
 function P.UpdateCaustics()
 	if not P.traced then return end -- asked again when the path tracer is back
-	local wavy = RTXWater and RTXWater.GetState and not RTXWater.IsCalm()
-	if wavy and not P.caustics then
-		P.BuildCaustics()
-	elseif not wavy and P.caustics then
+	local mask, bodies = causticMask()
+	if mask and (not P.caustics or mask ~= P.causticMask or bodies ~= P.causticBodies) then
+		P.BuildCaustics(mask, bodies)
+	elseif not mask and P.caustics then
 		P.DestroyCaustics()
 	end
 end
 
-hook.Add("RTXWater_StateChanged", "PoolRTX_Caustics", function() if P.started then P.UpdateCaustics() end end)
+local function waterChanged() if P.started then P.UpdateCaustics() end end
+hook.Add("RTXWater_StateChanged", "PoolRTX_Caustics", waterChanged)
+hook.Add("RTXWater_PoolRulesChanged", "PoolRTX_Caustics", waterChanged)
 
 ---------------------------------------------------------------- map fixes
 

@@ -3315,7 +3315,11 @@ function Life.MayAsk(ply,ent)
  return gamemode.Call('CanProperty',ply,'mmdhl_life',ent)~=false and (not ent.CPPICanTool or ent:CPPICanTool(ply,'mmdhl_life')~=false)
 end
 local function allowedNow(p,ply,ent,token)
- return p.ent==ent and R.Current(p,token) and Life.MayAsk(ply,ent) and (ent:IsPlayer() or R.MayChange(p,ply))
+ -- The first property check can already have handed this carrier to a
+ -- different NPC. Never authorize that replacement with the old request.
+ local selection=p.selection
+ return p.ent==ent and R.Current(p,token) and Life.MayAsk(ply,ent)
+    and p.ent==ent and p.selection==selection and R.Selectable(ent) and (ent:IsPlayer() or R.MayChange(p,ply))
 end
 local function asked(ply,ent,what,value,token)
  local p=cast[ent]

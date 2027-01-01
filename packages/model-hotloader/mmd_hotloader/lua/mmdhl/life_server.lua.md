@@ -5,6 +5,10 @@ current actor, requester, owner and tool permissions. It repeats these
 checks after damage callbacks. A denied request leaves the accepted injury
 in place. See [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md).
 
+The requester must still be addressing the same actor after the first
+property check. A replacement NPC needs a fresh selection even if the
+carrier survived. This also protects voice and temperament changes.
+
 An accepted hit or landing reaches listeners under its injury episode
 before the final permission check. This delivery selects only the affected
 actor's physical cues. A successful rest change can still cancel unsent

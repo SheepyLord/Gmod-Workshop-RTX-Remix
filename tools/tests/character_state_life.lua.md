@@ -7,6 +7,11 @@ permission and grip cases also queue removal while the actor remains
 valid and registered. Each accepted injury counts once, including when
 the subsequent action is refused.
 
+The linked NPC cases exercise Sleep, temperament and voice for a guest
+and the host. They change the carrier, source generation or Active link
+during a permission check and queue removal of either entity. A fresh
+selection works after the same carrier receives a new NPC.
+
 The cue case reads event packets before and after the damage timer. An
 accepted hit keeps its episode, a refused hit sends nothing, and an old
 gesture disappears when the state changes. The landing cases use measured

@@ -401,6 +401,61 @@ function S.explicit_rest()
  goes(ent)
 end
 
+local function linkedPermissions(life,host)
+ for _,by in ipairs({host,you({host=false})}) do
+  for _,action in ipairs({'sleep','temper','voice'}) do
+   for _,mode in ipairs({'clean','queued','npc','carrier','replaced','detached','generation','rebound'}) do
+    local npc=E.new('npc_citizen',{rig=rig,health=70})
+    local rag=ragdoll({rig=rig})
+    delayedRemoval(npc) delayedRemoval(rag)
+    local linked,holds=npc,0
+    mmdhl.active={HoldLife=function() holds=holds+1 return true end,
+     LinkedNPC=function(ent) if ent==rag then return linked end end}
+    comes(npc,'npc')
+    npc:SetNW2Int('MMDHLGeneration',1)
+    rag:SetNW2Int('MMDHLFormerGeneration',1)
+    comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(.2)
+    local p=life.cast[rag]
+    local function current()
+     if action=='sleep' then return p.m.state end
+     if by==host then return life.ChoiceOf(ASSET)[action] end
+     return p.want[action]
+    end
+    local before=current()
+    if mode=='queued' then npc:Remove() end
+    function rag:CPPICanTool()
+     if mode=='rebound' and linked==npc then
+      linked=E.new('npc_citizen',{rig=rig,health=70})
+      linked:SetNW2Int('MMDHLGeneration',1)
+      changes(rag,{of=linked})
+     end
+     return true
+    end
+    function npc:CPPICanTool(_,property)
+     if property=='mmdhl_active' then
+      if mode=='npc' then self:Remove()
+      elseif mode=='carrier' then rag:Remove()
+      elseif mode=='replaced' then linked=E.new('npc_citizen',{rig=rig,health=70})
+      elseif mode=='detached' then linked=nil
+      elseif mode=='generation' then self:SetNW2Int('MMDHLGeneration',2) end
+     end
+     return true
+    end
+    local value=action=='temper' and (before=='brave' and 'shy' or 'brave') or action=='voice' and (before=='none' and '' or 'none') or ''
+    local original=p.selection
+    local ok=life.Asked(by,rag,action,value,original)
+    local label=(by==host and 'host ' or 'guest ')..action..' '..mode
+    check(ok==(mode=='clean') and (before~=current())==ok,label..' choice')
+    check(holds==(ok and action=='sleep' and 1 or 0),label..' hold count')
+    if mode=='rebound' then
+     check(p.selection~=original and life.Asked(by,rag,action,value,p.selection),label..' new selection')
+    elseif mode~='clean' then check(not life.rest.Change(p,'sleep',clock),label..' direct hold') end
+    goes(rag) goes(npc)
+   end
+  end
+ end
+end
+
 function S.linked_actor()
  local life,host,rag,unused=stateActors()
  goes(rag)
@@ -429,6 +484,7 @@ function S.linked_actor()
  hook.Run('OnNPCKilled',npc) changes(rag,{kind='corpse',driven=false})
  check(who.m.plan and not who.m.terminal and not who.m.manualPassive,'real game death')
  goes(npc) goes(rag)
+ linkedPermissions(life,host)
 end
 
 function S.rest_copy()

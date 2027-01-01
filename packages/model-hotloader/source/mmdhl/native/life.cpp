@@ -290,7 +290,7 @@ void InstanceLife::speak(std::string track, float rate, uint32_t seed, Voice v, 
 void InstanceLife::clear() {
     std::fill(turned_.begin(), turned_.end(), uint8_t(0));
     anyTurn_ = plant_ = hold_[0] = hold_[1] = false; eyeShare_ = 0; swellShown_ = Swell{}; shift_ = lift_ = {0, 0, 0};
-    shown_.fill(0); worn_ = Wants{}; reach_[0] = reach_[1] = Reaching{}; faceVersion_ = nextFace();
+    shown_.fill(0); worn_ = hitWorn_ = Wants{}; reach_[0] = reach_[1] = Reaching{}; faceVersion_ = nextFace();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1109,11 +1109,17 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
         const uint8_t style = requested ? uint8_t(requested - 1) :
             hitFace(facial(), s, temper_[Timid], want_[Strain], want_[Fear], lastFace_, priorFace_, roll);
         priorFace_ = lastFace_; lastFace_ = style;
-        const bool interrupted = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Hit && a.age > 0; });
+        // What an earlier hit has on the face goes over into this one. A hit that came in the same frame was
+        // never seen: it hands on what it took over itself, and on a calm face that is nothing.
+        float previousLid = -1;
+        for (const auto& a : acts_) if (a.kind == Event::Hit) {
+            previousLid = a.age > 0 ? actBlink_ : a.previousLid;
+            if (a.age > 0) hitWorn_ = worn_;
+        }
         const float length = living ? .95f + 1.1f * s : 1.9f + 1.5f * s + chance(.12f, .58f);
         auto& a = begin(kind, s, length + (style == 3 ? .25f : 0.f) + pref.hitHold);
         a.style = style; a.requested = requested; a.initial = a.length; a.base = a.initial - pref.hitHold;
-        if (interrupted) a.previousLid = actBlink_;
+        a.previousLid = previousLid;
         // Favour the struck side, then the incoming direction across her face.
         // A centred impact keeps the seeded asymmetry from begin().
         if (way.length2() > 1e-6f) {
@@ -1742,9 +1748,9 @@ void InstanceLife::acting(Wants& f, float dt) {
     }
     // Keep the last jaw articulation until the new one arrives. Only the
     // nonverbal cry consumes these three values. It keeps its own sound clock.
-    worn_.grit = f.grit = mix(worn_.grit, f.grit, hitBlend_);
-    worn_.wince = f.wince = mix(worn_.wince, f.wince, hitBlend_);
-    worn_.rounded = f.rounded = mix(worn_.rounded, f.rounded, hitBlend_);
+    worn_.grit = f.grit = mix(hitWorn_.grit, f.grit, hitBlend_);
+    worn_.wince = f.wince = mix(hitWorn_.wince, f.wince, hitBlend_);
+    worn_.rounded = f.rounded = mix(hitWorn_.rounded, f.rounded, hitBlend_);
     // Nobody makes a face who is not there.
     const float awake = smooth(mood_[Awake]), gain = expression();
     const float left = 1 - .75f * unit(held) * awake * std::min(gain, 1.f);
@@ -2161,12 +2167,12 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
     const float lids = (1 - taken_[0]) * presence_, brows = (1 - taken_[1]) * presence_, lips = (1 - taken_[2]) * presence_, lidsOn = lids * share_[1];
     // Brows and lips are flesh and lag a little behind what moves them; lids have a curve of their own.
     for (int s = 0; s < 2; ++s) {
-        auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l;
+        auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l; const auto& from = s ? hitWorn_.r : hitWorn_.l;
         for (size_t k = 0; k < WantCount; ++k) {
             const float rate = k < WantShut ? 32.f : k == WantPupil ? 9.f : 38.f;
             const bool speech = k >= WantA && !track_.empty() && voice_ != Voice::Cry;
             if (fresh_) w[k] = v[k];
-            else if (k == WantShut || k == WantSmile) w[k] = mix(w[k], v[k], hitBlend_);
+            else if (k == WantShut || k == WantSmile) w[k] = mix(from[k], v[k], hitBlend_);
             else w[k] = approach(w[k], v[k], rate * (speech ? 1.f : hitBlend_), dt);
         }
     }
@@ -2598,7 +2604,6 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     feel(f, dt); hurtFace(f, dt); acting(f, elapsed); subtle(f, dt);
     const float emotion = expression();
     for (auto* s : {&f.l, &f.r}) for (auto& v : *s) v *= share_[0];
-    actBlink_ *= std::min(1.f, emotion);
     for (auto& side : actWink_) side *= std::min(1.f, emotion);
     if (close && !holds) {
         bends(dt, body);
@@ -2636,7 +2641,7 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
     const float gap = std::max({std::fabs(to.ribs - before.ribs), std::fabs(to.belly - before.belly), std::fabs(to.rise - before.rise)});
     sinceShown_ += dt; drapes_ = !resting() || body_ == Body::Living || distance_ < (drapes_ ? 220.f : 180.f);
     if (!resting() || air <= 0 || gap > .16f || (sinceShown_ >= every && gap > std::clamp(.46f / pixels, .006f, .058f))) { swellShown_ = to; sinceShown_ = 0; grain_ = resting() && body_ != Body::Living ? std::clamp(.35f / pixels, .003f, .04f) : 0.f; }
-    const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_)), dt) || !(swellShown_ == before);
+    const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_ * std::min(1.f, emotion))), dt) || !(swellShown_ == before);
     if (endOfGaze() && close && !holds) endpointUntil_ = -1;
     fresh_ = false;
     bool idle = !changed && track_.empty() && !bent_ && !stirs() && release_.age < 0; for (const auto& one : acts_) idle = idle && one.kind == Event::Count; for (const auto& r : reach_) idle = idle && r.bone < 0;

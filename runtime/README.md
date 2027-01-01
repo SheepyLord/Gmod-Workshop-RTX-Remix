@@ -5,6 +5,16 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The bank where the water of a map ends (0270), 1 January 2027
+
+[Patch 0270](patches/0270-Measure-the-bank-where-the-water-of-a-map-ends.patch)
+completes the bank of 0266. Where a map's water ends at the waterline, as beside slopes built of brushes,
+the first cell of the beach has no water and had no bank, so half of it was missing at the waterline. That
+cell now measures its own ground against the water beside it. Terrain that rises past eight units above the
+water beside a lower cell read as deep water and took that cell's bank away. A slope ray that meets
+nothing beside ground more than four units above the water now starts once more, a step over that ground.
+`test_water_optics` and [the check of the shader](../tools/tests/test_runtime_water_bank.py.md) cover both.
+
 ## Water at the bank and close to the eye (0266 and 0269), 31 December 2026
 
 [Patch 0269](patches/0269-Keep-fine-detail-on-broad-water-faces.patch)

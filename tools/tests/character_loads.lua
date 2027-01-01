@@ -350,6 +350,83 @@ for _,allFixed in ipairs({false,true}) do
 end
 io.write('PASS loads\n')
 
+-- A frozen or sleeping bone has no snapshot of its own, the prop on it still
+-- has one. As in the game each snapshot hands out a new handle of the bone,
+-- equal to the one the ragdoll gives but never the same table key.
+do
+ local real={}
+ local mt={__index=function(h,k) return real[h][k] end,__newindex=function(h,k,v) real[h][k]=v end}
+ mt.__eq=function(x,y)
+  assert(IsValid(x) and IsValid(y),'retired physics comparison')
+  return rawequal(real[x] or x,real[y] or y)
+ end
+ local function on(ph,force)
+  setmetatable(ph,{__eq=mt.__eq})
+  local h=setmetatable({},mt) real[h]=ph
+  return {Other=h,NormalForce=force,ContactPoint=Vector(0,0,49),Normal=Vector(0,0,-1)}
+ end
+ local ent=actor(0)
+ local chest,fore=ent.bodies[2],ent.bodies[6]
+ local crate=box(80)
+ crate.phys.contacts={on(fore,600*80),on(floor.phys,600*5)} nearby={crate}
+ chest.contacts,fore.contacts={},{}
+ assert(not sample(ent) and not crate.phys.read,'an awake body reports for itself')
+ fore.motion,fore.asleep=false,true
+ local l=sample(ent)
+ assert(l and l.by==crate and l.live and l.body==6 and l.pinned[1] and l.blocked,'a prop on the frozen limb of an awake body')
+ near(l.mass,80) near(l.regions[6],80)
+ -- Across an awake chest and that forearm one plank is seen from both sides.
+ -- Each contact counts once.
+ life.ForgetBurden(ent)
+ local plank=box(20)
+ chest.contacts={hit(plank,600*12)}
+ plank.phys.contacts={on(chest,600*12),on(fore,600*8)} nearby={plank}
+ l=sample(ent)
+ near(l.mass,20) near(l.regions[2],12) near(l.regions[6],8)
+ -- A whole body at rest under the crate, and a part that is retired in between.
+ life.ForgetBurden(ent)
+ for i=0,17 do ent.bodies[i].asleep=true end
+ local gone=on(box(9).phys) gone.Other.valid=false
+ crate.phys.contacts={gone,on(chest,600*80)} nearby={crate}
+ l=sample(ent)
+ near(l.mass,80) assert(l.regions[2]==l.mass and l.compression>.9,'a prop on a sleeping body')
+ -- Once the crate sleeps too there is nothing to read. The anchors keep it.
+ crate.phys.asleep=true crate.phys.contacts={}
+ local read=crate.phys.read
+ for i=1,10 do l=sample(ent) end
+ assert(l.by==crate and crate.phys.read==read,'a settled pile costs no snapshots')
+ near(l.mass,80)
+ nearby={} life.ForgetBurden(ent)
+end
+io.write('PASS sleepers\n')
+
+-- A weld can come and go while the prop lies still, without a new contact.
+-- Looking for one copies every constraint of the prop, so it stays limited.
+do
+ local ent=actor(0) local fore=ent.bodies[6]
+ local items,welded,finds={},{},0
+ constraint={FindConstraint=function(e,name) finds=finds+1 return name=='Weld' and welded[e] and {} or nil end}
+ fore.contacts={}
+ for i=1,12 do items[i]=box(.5) fore.contacts[i]=hit(items[i]) end
+ local l=sample(ent)
+ assert(l.count==12 and not l.frozen and not l.blocked)
+ for _,e in ipairs(items) do e.phys.asleep=true end
+ fore.contacts={}
+ sample(ent)
+ welded[items[7]]=true
+ for i=1,5 do l=sample(ent) end
+ assert(l.frozen and l.blocked and l.pinned[1] and life.JointLoad(ent,6)==1,'welded while it sleeps')
+ near(l.mass,6)
+ welded[items[7]]=nil
+ for i=1,5 do l=sample(ent) end
+ assert(not l.frozen and not l.blocked and not l.pinned[1],'cut loose while it sleeps')
+ finds=0
+ for i=1,264 do w.now=w.now+1/66 life.Burden(ent) end
+ assert(finds>=12 and finds<=12*10,'bounded weld lookups in four seconds: '..finds)
+ constraint=nil life.ForgetBurden(ent)
+end
+io.write('PASS welds\n')
+
 -- A contact arrives twice, with opposite observers. Only one eligible
 -- hand can act. The responder remains free to fall, sleep or be lifted.
 local function touch(a,b)

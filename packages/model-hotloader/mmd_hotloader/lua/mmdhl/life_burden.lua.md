@@ -23,12 +23,14 @@ several bones share a single estimate for that counterpart. Normal forces projec
 include indirect weight on the bottom object. Where no positive force is available, one additional
 level of upper contacts supplies a bounded estimate, shared across supports. A sleeping or newly frozen contact
 survives while its two anchors still coincide. The sampler rechecks motion on the cached
-contact bodies, so a freeze or thaw can change the restriction without waking the island. A supporting surface underneath is excluded.
+contact bodies, so a freeze or thaw can change the restriction without waking the island. It looks
+for a weld at most once every 0.4 seconds per source, asleep or not. A supporting surface underneath is excluded.
 Opposed fixed surfaces can pin a limb sideways.
 
 The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.
-It checks up to 32 local candidates for grounded NPCs or the fallback on carriers without
-body snapshots. When all 12 slots are occupied, the sampler first reclaims absent contacts.
+It checks up to 32 local candidates for grounded NPCs or the fallback for bones without a
+snapshot of their own (asleep, frozen or an older carrier), which reads the awake counterpart's.
+When all 12 slots are occupied, the sampler first reclaims absent contacts.
 A source observed later in the same scan keeps its smoothing history. A sleeping or frozen
 support with matching anchors keeps its slot. A direct player can take the lightest movable
 support's place in the total while standing there. All anchors and fixed restrictions stay intact

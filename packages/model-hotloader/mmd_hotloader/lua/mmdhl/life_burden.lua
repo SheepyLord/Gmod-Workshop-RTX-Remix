@@ -152,16 +152,21 @@ local function contact(ent,load,i,ph,e,other,c,up,g,pin)
   s.body,s.ph,s.other=i,ph,other
  end
 end
--- Older carriers may expose only the counterparty's snapshot. Never
--- combine this path with the ragdoll's own observations.
+-- Older carriers may expose only the counterparty's snapshot, as does a bone
+-- that sleeps or is frozen. Never combine this path with a bone's own
+-- observations. A snapshot's handle equals the bone but is no table key.
 local function fromOther(ent,load,e,up,g)
  for k=0,min(e:GetPhysicsObjectCount(),18)-1 do
   local ph=e:GetPhysicsObjectNum(k)
-  if IsValid(ph) and ph.GetFrictionSnapshot then
+  if IsValid(ph) and ph.GetFrictionSnapshot and not ph:IsAsleep() then
    local hits=ph:GetFrictionSnapshot() or {}
    for j=1,min(#hits,MAX_CONTACTS) do
-    local c=hits[j] local i=load.ids[c.Other]
-    if i then contact(ent,load,i,c.Other,e,ph,c,up,g) end
+    local c=hits[j]
+    if IsValid(c.Other) and c.Other:GetEntity()==ent then
+     for i,bone in pairs(load.ids) do
+      if bone==c.Other then contact(ent,load,i,c.Other,e,ph,c,up,g) break end
+     end
+    end
    end
   end
  end
@@ -186,13 +191,13 @@ local function scan(ent,load)
  for _,ply in ipairs(player.GetAll()) do
   if ply:Alive() then standing(ent,load,ply,'player',85) end
  end
- local lo,hi,read=nil,nil,false
+ local lo,hi
  clear(load.ids)
  local kg=0
  for i=0,min(ent:GetPhysicsObjectCount(),18)-1 do
   local ph=ent:GetPhysicsObjectNum(i)
   if IsValid(ph) then
-   load.ids[ph]=i
+   load.ids[i]=ph
    local p=ph:GetPos()
    kg=kg+(ph.GetMass and ph:GetMass() or 4)
    if not lo then lo,hi=Vector(p),Vector(p)
@@ -201,9 +206,8 @@ local function scan(ent,load)
     hi.x,hi.y,hi.z=max(hi.x,p.x),max(hi.y,p.y),max(hi.z,p.z)
    end
    if ph.GetFrictionSnapshot then
-    read=true
     local hits=not ph:IsAsleep() and ph:GetFrictionSnapshot() or nil
-    if hits then for j=1,min(#hits,MAX_CONTACTS) do
+    if hits then load.ids[i]=nil for j=1,min(#hits,MAX_CONTACTS) do
      local c=hits[j] local other=c.Other local e=IsValid(other) and other:GetEntity()
      if accepts(ent,e) then contact(ent,load,i,ph,e,other,c,up,g,lateral(hits,c,up,g)) end
     end end
@@ -217,7 +221,7 @@ local function scan(ent,load)
   local e=near[j]
   if IsValid(e) and e~=ent and not e:IsPlayer() and not e:GetNW2Bool('MMDHLActiveTaken',false) then
    if e:IsNPC() or e.IsNextBot and e:IsNextBot() then standing(ent,load,e,'npc',60)
-   elseif not read and accepts(ent,e) then fromOther(ent,load,e,up,g) end
+   elseif next(load.ids) and accepts(ent,e) then fromOther(ent,load,e,up,g) end
   end
  end
  clear(load.ids)
@@ -277,13 +281,13 @@ local function finish(e,s,load)
  for i,v in pairs(s.shares) do s.shares[i]=(shares[i] or 0)/total end
 end
 -- Freezing can empty the manifold before the island reports sleep. Keep
--- only an observed contact whose two anchors still coincide. Motion can
--- change in either direction without a new collision or a physics wake.
-local function resting(e,s)
+-- only an observed contact whose two anchors still coincide. Motion and
+-- welds can change either way without a new collision or a physics wake.
+local function resting(e,s,now)
  if s.column or not (IsValid(s.ph) and IsValid(s.other)) then return false end
  if s.other:IsMotionEnabled() and not s.other:IsAsleep() then return false end
  if place(s.ph,s.here):DistToSqr(place(s.other,s.there))>3.5^2 then return false end
- s.fixed=s.weld or e:IsVehicle() or IsValid(e:GetParent())
+ s.fixed=fixed(e,s.other,s,now)
  for ph in pairs(s.bodies) do
   if IsValid(ph) and not ph:IsMotionEnabled() then s.fixed=true break end
  end
@@ -297,7 +301,7 @@ reclaim=function(load)
  for e,s in pairs(load.items) do
   if s.scan~=load.scan then
    local valid=IsValid(e)
-   if valid and resting(e,s) then
+   if valid and resting(e,s,load.sample) then
     s.anchored=load.scan
    else
     if valid and (s.column or IsValid(s.other)) then
@@ -346,7 +350,7 @@ local function update(ent,load,now)
  local who,best,retained=load.standing,load.standing and load.foot.kg or -1,nil
  for e,s in pairs(load.items) do
   if IsValid(e) and s.scan==load.scan then finish(e,s,load)
-  elseif IsValid(e) and (s.anchored==load.scan or resting(e,s)) then
+  elseif IsValid(e) and (s.anchored==load.scan or resting(e,s,now)) then
    -- Player movement can change the support while the prop itself sleeps.
    local rider=load.on[e]
    if rider~=s.rider then

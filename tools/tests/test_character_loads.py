@@ -40,7 +40,7 @@ class CharacterLoads(unittest.TestCase):
              str(HERE / 'hotloader_active_harness.lua')],
             cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for scenario in ('loads', 'pairs', 'driven'):
+        for scenario in ('loads', 'sleepers', 'welds', 'pairs', 'driven'):
             with self.subTest(scenario=scenario):
                 self.assertIn('PASS ' + scenario, result.stdout)
 

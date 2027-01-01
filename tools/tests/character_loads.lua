@@ -482,9 +482,9 @@ do
  fore.contacts={}
  for n=1,8 do
   -- Nothing measured, and too little measured under a prop that is held.
-  for _,mode in ipairs({'free','frozen','welded'}) do
+  for _,mode in ipairs({'free','frozen','welded','vehicle'}) do
    local crate=box(20)
-   crate.phys.motion=mode~='frozen'
+   crate.phys.motion,crate.vehicle=mode~='frozen',mode=='vehicle'
    if mode=='welded' then constraint={FindConstraint=function(e) return e==crate and {} or nil end} end
    chest.contacts=points(crate,n,mode~='free' and 600*.5 or nil)
    local l=sample(ent)
@@ -514,8 +514,8 @@ do
  near(settled().mass,395,.1)
  chest.contacts=points(plate,6,600*2)
  near(settled().mass,12,.1)
- -- A player on it adds their weight once. When the plate sleeps or is frozen
- -- and they step off, it weighs what it did, not six plates.
+ -- A player on it adds their weight once. When they step off while the plate
+ -- sleeps, one plate is left, not six.
  ply.ground=plate near(settled().mass,130,.1)
  plate.phys.asleep=true chest.contacts={}
  near(sample(ent).mass,130,.1)

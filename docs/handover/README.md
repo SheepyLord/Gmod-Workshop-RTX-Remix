@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Claude · The weight of a load counts once** on `claude/load-mass-once`, after `bcaf34d27`. The
+  load sampler added a prop's own mass once per contact point, the first of the three points that the entry below left
+  open. It now compares the touching bodies and adds each of them once. The fixture had hidden this, because it gave
+  every contact the same table. Its contacts now name a body by a handle of their own, as in the game, and the cases
+  for the weight fail on the code before. Checked in the game, before and after in one session: a plate that lies loose, is
+  welded, is frozen, and has a player step on it and off again
+  ([numbers](../RESEARCH.md#a-loads-own-weight-1-january-2027)). Next: `active_drive.lua:1410` makes the same mistake
+  for leg contacts under `mmdhl_active_ragdoll_leg_self_collision 1`, which is not the default. It is left as it is.
+
 - **2027-01-01 UTC · Claude · Repairs after the review of pull requests 96 to 103** on
   `claude/character-review-fixes`. All 45 findings are repaired, each with a test that fails on the code before. The
   pull request lists them with their lines. `main` had received only pull request 96, because the others were merged

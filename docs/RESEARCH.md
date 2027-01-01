@@ -1,5 +1,30 @@
 # Research notes
 
+## A load's own weight, 1 January 2027
+
+A friction snapshot names the touching body by a new handle at every contact
+point. A table keyed by those handles therefore holds one body many times, and
+the load sampler (`life_burden.lua`) added the prop's mass for each of them.
+One 45 kg plate on a lying character, read in turns by the sampler of
+`bcaf34d27` and by the repaired one (gm_construct, single-player):
+
+| The plate | Points | Before | Now |
+|---|---|---|---|
+| loose | 7 | 42.8 kg | 42.8 kg |
+| welded to the world | 5 | 225 kg | 45 kg |
+| loose, a player stands on it | 8 to 11 | 534 kg | 159 kg |
+| 0.3 s after the player stepped off | 10 | 146 kg | 56 kg |
+
+- The measured force bounds a loose load, so that one was right before. The
+  error showed where the prop's own mass is a bound: fixed and welded props,
+  vehicles, and props with a player on them.
+- A plate that was frozen on her kept a single point, so both read 45 kg.
+- `active_drive.lua:1410` looks a snapshot's handle up in a table of her bones
+  (`st.bodyNumbers`). With `mmdhl_active_ragdoll_leg_self_collision 1`, which
+  is not the default, her legs touched 1,848 times in nine seconds. Every one
+  of those bodies equalled a bone of hers and the lookup found none, so the
+  correction of such a contact never acts.
+
 ## Bodies, floors and slots that go, 1 January 2027
 
 Measured in the game (single-player, public build, 66 ticks) for the

@@ -24,7 +24,8 @@ frozen bone and a crate on a sleeping body, also one that slept before the first
 sleeping parts. Two bodies at rest against each other start no gesture, and sleeping neighbours are not
 read.
 Each contact point names its body by a handle of its own, equal to the others but no table key, as in the game.
-The point cases rest a free, frozen and welded prop on one to eight points, a plank across two bones, a plate
-with a measured load and a player who steps on and off it, and two parts of another body. Each part's own mass counts once.
+The point cases rest a free, frozen and welded prop and a vehicle on one to eight points, a plank across two
+bones, a plate with a measured load and a player who steps on and off it, and two parts of another body. Each
+of these bodies counts its own mass once.
 The weld cases tie and cut a prop that lies still and count the lookups over four seconds.
 A pair that touches while one of them is held starts no quiet interval and can brace once let go.

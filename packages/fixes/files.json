@@ -1816,14 +1816,14 @@
    "imported": "2026-12-29T10:36:22+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_prints.lua": {
-   "source": "<repo>\\out\\worktrees\\cp\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_prints.lua",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_prints.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/cp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4c68b979af496f244257b9c0ae18693f6e04da5a",
-    "dirty": true
+    "commit": "90b85b50e2abff4aed5fb9ce3e02289993142bec",
+    "dirty": false
    },
-   "imported": "2026-12-31T11:04:46+00:00"
+   "imported": "2027-01-01T13:02:59+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_lens.lua": {
    "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_lens.lua",
@@ -2171,14 +2171,14 @@
    "imported": "2026-12-29T10:36:22+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_prints.lua.md": {
-   "source": "<repo>\\out\\worktrees\\cp\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_prints.lua.md",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_prints.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/cp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4c68b979af496f244257b9c0ae18693f6e04da5a",
-    "dirty": true
+    "commit": "90b85b50e2abff4aed5fb9ce3e02289993142bec",
+    "dirty": false
    },
-   "imported": "2026-12-31T11:04:46+00:00"
+   "imported": "2027-01-01T13:02:59+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/materials/debug/env_cubemap_model.vmt": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\materials\\debug\\env_cubemap_model.vmt",
@@ -4047,15 +4047,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_prints.lua": {
-   "size": 28045,
-   "sha256": "fd90e4694ac55dadc05553098be6b52785883280b63079ab375e9bff7c647090",
-   "mtime_ns": 1798715041193744400,
+   "size": 28284,
+   "sha256": "08afc38313e07664f7b7815aec9b0dcd465371acb855428dc00c0d81d94620ec",
+   "mtime_ns": 1798808378481655900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_prints.lua.md": {
-   "size": 3105,
-   "sha256": "254cc3300d2e9c5d77fb66ceb65d6f181f452a8d95a37a90a75b08a780713ab5",
-   "mtime_ns": 1798715041193744400,
+   "size": 3245,
+   "sha256": "1794b9758b461394f3cd8665d7ac7661fd6d0a967611985c42b4e58e7cd83803",
+   "mtime_ns": 1798808378482653700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_reach.lua": {

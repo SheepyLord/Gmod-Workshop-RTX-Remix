@@ -193,9 +193,9 @@ local function sameOwner(row,p)
  return row.episode==p.episode or row.headDone and p.cause=='head' and p.m.faint
     and p.episode==(row.episode or 0)+1
 end
-local function matched(report,hit,p)
+local function matched(report,hit,p,sample)
  return report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02
-    and (report.fall or not report.by or report.by==hit.other)
+    and (report.fall or not report.by or report.by==(sample or hit).other)
 end
 function L.Observed(ent,dmg,took,st,p)
  if not (M and M.Kind) or not (p or st or sending) then return end
@@ -226,7 +226,8 @@ function L.Observed(ent,dmg,took,st,p)
  -- The first matching verdict can arrive while the body is still rising.
  -- Only a subsequent report needs separating until a new approach is
  -- confirmed. Life's queued reaction follows the newly observed report.
- local separated=hit and f.departedAt and now>f.departedAt and (hit.split or matched(f.report,hit,hit.p))
+ local separated=hit and f.departedAt and now>f.departedAt
+    and (hit.split or (not hit.waiting or hit.waiting<=f.departedAt) and matched(f.report,hit,hit.p))
  if separated and not hit.split then hit.split,hit.report,f.report=true,f.report,nil end
  local report=f.report
  local recent=report and now-report.at<L.GROUP+.02 and sameOwner(report,p)
@@ -244,7 +245,12 @@ function L.Observed(ent,dmg,took,st,p)
   report.bound,report.mind,report.episode=p~=nil,p and p.m,p and p.episode
   report.body,report.generation=p and p.ent,p and p.generation
   f.report=report
-  if hit and not separated and not st and report.fall and report.actual>(hit.paid or 0) then hit.settled=nil end
+  if hit and not separated and (report.fall or matches) then
+   -- A second report can precede another limb in the same physics step.
+   hit.ahead=not hit.waiting and now or nil
+   hit.waiting,hit.confirmed=nil,nil
+   if not st and report.fall and report.actual>(hit.paid or 0) then hit.settled=nil end
+  end
  end
  if automatic and (not by or matches) then return true end
 end
@@ -266,12 +272,12 @@ local function request(hit,st,ent,owner,amount)
 end
 -- A library ragdoll has virtual health. Only an accepted, measured landing
 -- adds to its mortal damage. Its passive movement threshold remains separate.
-local function harm(life,p,hit,amount,now)
+local function harm(life,p,hit,index,amount,now)
  local m=p.m
  local mortal=life.Number('mortal')
  if mortal<=0 or p.kind~='ragdoll' or p.driven or p.still or p.rest=='lifeless' or m.terminal or m.state=='dead'
     or m.state=='dying' or m.state=='going' and m.plan then return end
- p.lastBone,p.lastBy,p.lastKind=p.ent:TranslatePhysBoneToBone(hit.index),hit.attacker,'fall'
+ p.lastBone,p.lastBy,p.lastKind=p.ent:TranslatePhysBoneToBone(index),hit.attacker,'fall'
  p.lastAmount,p.lastAt,p.lastShare,p.lastHead,p.lastBlast=amount,now,amount/mortal,false,false
  -- Revalue just this group's earlier contribution at the current time.
  -- Other injuries retain their own decay, as if no copy had intervened.
@@ -313,7 +319,8 @@ local function finish(f,hit,settling)
  end
  -- The original timer is the only deadline. An identical observation
  -- after a snapshot cannot spend health, start a cue or roll again.
- if hit.settled then return end
+ local sample=settling and hit.confirmed or hit
+ if sample.settled then return end
  local prior=hit.paid or 0
  local now=CurTime()
  local st,p=hit.st,hit.p
@@ -335,8 +342,8 @@ local function finish(f,hit,settling)
  local owner=st and IsValid(st.npc) and st.npc or ent
  local full=owner~=ent and owner:GetMaxHealth() or st and st.full or 100
  local scale=min(hit.scale,M.Setting('impact',100)/100)
- local amount=M.FallDamage(hit.speed,full,scale)*hit.factor
- local source=matched(report,hit,p)
+ local amount=M.FallDamage(sample.speed,full,scale)*sample.factor
+ local source=matched(report,hit,p,sample)
  if source and report.receiver and report.receiver~=st then return end
  local credit=prior*full/100
  local due=max(0,amount-credit)
@@ -362,17 +369,17 @@ local function finish(f,hit,settling)
   end
   if accepted<=0 then outcome='veto' end
  end
- local head=accepted>0 and hit.index==3 and not hit.headDone
+ local head=accepted>0 and sample.index==3 and not hit.headDone
  if settling then
   -- Early credit survives a new winner. Only the current winner is
   -- settled, and a real return closes the group to further contacts.
-  hit.early,hit.settled=true,true
+  hit.early,sample.settled=true,true
   report.settled=true
   if head then hit.headDone,report.headDone=true,true end
  end
  if f.id==hit.id then
   f.outcome,f.amount=outcome,credit+actual
-  f.point,f.part,f.speed,f.support,f.normal=hit.pos,hit.index,hit.speed,hit.support,hit.normal
+  f.point,f.part,f.speed,f.support,f.normal=sample.pos,sample.index,sample.speed,sample.support,sample.normal
  end
  -- Keep the public Active hook, but only at a real touchdown. Dispatch
  -- the Life contact through its usual region-aware path below, once.
@@ -381,7 +388,7 @@ local function finish(f,hit,settling)
  end
  local life=mmdhl.life
  if p and IsValid(ent) and person(ent)==p and matches(hit,p,ent) then
-  if actual>0 and not st then harm(life,p,hit,prior+actual,now) end
+  if actual>0 and not st then harm(life,p,hit,sample.index,prior+actual,now) end
   if not settling and head and p.m.state=='awake' and not (st and (st.dead or st.corpse))
      and life.HeadFaint then life.HeadFaint(p,now,accepted) end
   if not settling and (not hit.early or actual>0) and (not source or report.automatic) and life.Impact then
@@ -390,9 +397,9 @@ local function finish(f,hit,settling)
  end
  if life and life.Trace then
   local after=owner~=ent and IsValid(owner) and owner:Health() or st and st.health or p and (p.m.harm or 0)
-  life.Trace(ent,'landing','impact',outcome,'episode',hit.id,'speed',hit.speed,'normal',hit.normal.z,'support',hit.support,
-    'first',hit.first,'part',hit.index,'surface',hit.surface,'gain',hit.factor,'amount',actual,'before',health,'after',after,
-    'contacts',hit.count,'origin',hit.origin,'tangent',hit.tangent,'requested',due,'generation',hit.generation)
+  life.Trace(ent,'landing','impact',outcome,'episode',hit.id,'speed',sample.speed,'normal',sample.normal.z,'support',sample.support,
+    'first',hit.first,'part',sample.index,'surface',sample.surface,'gain',sample.factor,'amount',actual,'before',health,'after',after,
+    'contacts',hit.count,'origin',sample.origin,'tangent',sample.tangent,'requested',due,'generation',hit.generation)
  end
  -- A snapshot still needs the original actor's head decision. A takeover
  -- can only make that decision once its new carrier has been registered.
@@ -405,7 +412,8 @@ local function settleAccepted(f,hit,p)
  local paid,heads
  if hit.previous then paid,heads=settleAccepted(f,hit.previous,p) end
  local report=verdict(f,hit,true)
- if not hit.settled and not hit.st and not hit.receiver and hit.p==p and hit.body==p.ent and matched(report,hit,p)
+ local sample=hit.confirmed or hit
+ if not sample.settled and not hit.st and not hit.receiver and hit.p==p and hit.body==p.ent and matched(report,hit,p,sample)
     and report.bound and report.body==p.ent and report.actual>0 then
   local applied,amount=finish(f,hit,true)
   paid=paid or applied
@@ -467,9 +475,24 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
  hit.count=hit.count+1
  if origin=='trace' and hit.origin=='contact' then return true end
  if origin=='contact' and repeated(hit,st,index,other) then return true end
+ -- This contact did not prove a return. If a post-recoil verdict came
+ -- first, it belongs to this same group. Otherwise leave the limb waiting
+ -- for its report so a refusal cannot be mistaken for a different flight.
+ local ahead=hit.split or hit.ahead==now
+ if ahead then
+  f.report=verdict(f,hit,false)
+  hit.split,hit.report,hit.waiting,hit.confirmed,hit.ahead=nil,nil,nil,nil,nil
+ elseif hit.origin or not f.report then hit.waiting=now end
  local k=factor(index,st,other,object,surface)
  local rank=M.FallDamage(speed,100,1)*k
  if hit.origin~=origin or rank>hit.rank or rank==hit.rank and (speed>hit.speed or speed==hit.speed and index<hit.index) then
+  -- A copy can fall between the stronger limb and its verdict. Keep the
+  -- prior measurement available for early settlement only. The ordinary
+  -- deadline still considers every eligible contact in the group.
+  if not st and hit.origin and not ahead and not hit.confirmed and matched(f.report,hit,p) and f.report.actual>0 then
+   hit.confirmed={index=hit.index,speed=hit.speed,factor=hit.factor,other=hit.other,normal=hit.normal,
+      pos=hit.pos,support=hit.support,surface=hit.surface,origin=hit.origin,tangent=hit.tangent,settled=hit.settled}
+  end
   hit.settled,hit.receiver=nil,st
   hit.origin,hit.rank,hit.factor,hit.index=origin,rank,k,index
   hit.speed,hit.tangent,hit.normal,hit.pos=speed,tangent,Vector(n),Vector(pos)

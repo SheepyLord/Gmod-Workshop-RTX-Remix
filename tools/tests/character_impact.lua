@@ -1038,6 +1038,71 @@ function S.impact_window_recoil()
  end
 end
 
+-- A limb can still be coming down while the pelvis rebounds. It belongs
+-- to this landing, even if its damage verdict precedes its collision.
+function S.impact_window_limb_verdict()
+ local q,M,L,life=dropScene()
+ for _,kind in ipairs({DMG_CRUSH,DMG_FALL}) do
+  for _,order in ipairs({'contact','report'}) do
+   for _,reject in ipairs({'neither','first','second','both'}) do
+    for _,mode in ipairs({'ordinary','before','between','after','repeat','takeover','off'}) do
+     local e,p=q.make()
+     local label=kind..' / '..order..' / '..reject..' / '..mode
+     local first=reject~='first' and reject~='both'
+     local second=reject~='second' and reject~='both'
+     local foot=first and (kind==DMG_FALL and 12 or M.FallDamage(500,100,1)*.87) or 0
+     local torso=kind==DMG_FALL and 23 or M.FallDamage(690,100,1)
+     local function copy(amount)
+      local d=life.rest.Snapshot(p,CurTime())
+      check(near(d.harm or 0,amount,.005),label..' copy got '..tostring(d.harm)..' expected '..amount)
+     end
+     e.bodies[0].v=Vector(0,0,-690)
+     q.touch(e,14,500) report(e,kind,12,NULL,first)
+     if mode=='before' or mode=='repeat' then copy(foot) end
+     pass(.015,.015)
+     e.bodies[0].v=Vector(0,0,100)
+     L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,21),false)
+     pass(.015,.015)
+     if order=='contact' then q.touch(e,2,690) else report(e,kind,23,NULL,second) end
+     if mode=='between' or mode=='repeat' then copy(foot) end
+     if mode=='repeat' then pass(.005,.005) end
+     if order=='contact' then report(e,kind,23,NULL,second) else q.touch(e,2,690) end
+     local early=mode=='before' or mode=='between' or mode=='repeat'
+     local expected=second and torso or early and foot or 0
+     local st
+     if mode=='after' or mode=='repeat' then copy(expected)
+     elseif mode=='takeover' then st=takeOver(q,L,e)
+     elseif mode=='off' then
+      RunConsoleCommand('mmdhl_life','0') RunConsoleCommand('mmdhl_life','1')
+      p=life.cast[e]
+     end
+     pass(.12,.015)
+     check(near(p.m.harm or 0,expected,.005) and #q.calls==0 and (not st or st.health==100),label..' final amount')
+     check(mode=='off' or p.landing.id==1,label..' recoil became a flight')
+     goes(e)
+    end
+   end
+  end
+ end
+ -- Multiple contacts can also share a clock value. Only a matching
+ -- report can confirm a stronger measurement for an immediate copy.
+ for _,accepted in ipairs({true,false}) do
+  local e,p=q.make()
+  local foot=M.FallDamage(500,100,1)*.87
+  e.bodies[0].v=Vector(0,0,-690)
+  q.touch(e,14,500) report(e,DMG_CRUSH,5,NULL)
+  q.touch(e,3,690)
+  local heads=q.heads
+  check(near(life.rest.Snapshot(p,CurTime()).harm,foot) and q.heads==heads,'same-tick unconfirmed head')
+  report(e,DMG_CRUSH,50,NULL,accepted)
+  local result=accepted and M.FallDamage(690,100,1)*1.16 or foot
+  check(near(life.rest.Snapshot(p,CurTime()).harm,result),'same-tick verdict')
+  pass(.09)
+  check(q.heads-heads==(accepted and 1 or 0) and near(p.m.harm,result) and #q.calls==0,'same-tick head roll')
+  goes(e)
+ end
+end
+
 function S.impact_window_order()
  local q,M,L,life=dropScene()
  for _,mode in ipairs({'contact','report','sample','between','early'}) do

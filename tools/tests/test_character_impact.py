@@ -106,6 +106,9 @@ class LandingTests(unittest.TestCase):
     def test_first_post_damage_verdict_while_still_recoiling(self):
         self.run_case('window_recoil')
 
+    def test_a_late_limb_and_its_verdict_can_arrive_in_either_order(self):
+        self.run_case('window_limb_verdict')
+
     def test_a_return_verdict_can_arrive_before_its_physics_callback(self):
         self.run_case('window_order')
 

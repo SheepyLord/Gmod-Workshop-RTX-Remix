@@ -7,6 +7,16 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Actions during contact callbacks** on
+  `codex/character-support-timing`, after `e9284ea26`. A pending NPC
+  [removal](../decisions/0790-stop-a-takeover-on-pending-removal.md)
+  could outlive its permission check. A nested copy or grip could consume
+  a [landing](../decisions/0789-settle-each-approved-landing-once.md).
+  A [rotating limb](../decisions/0791-include-rotation-in-quiet-contact-checks.md)
+  could skip contact measurement. The focused character tests cover the
+  callback order, delayed removal, response and ownership. Repeat the
+  public-game pickup, setup and handback cases on the combined build.
+
 - **2027-01-01 UTC · Codex · Late contact in a landing** on
   `codex/character-support-timing`. The [original deadline](../decisions/0779-keep-the-landing-window-open.md)
   now survives an early copy. The fixtures include a stronger new part,

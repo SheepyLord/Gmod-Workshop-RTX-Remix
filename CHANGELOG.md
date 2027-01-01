@@ -8,6 +8,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Character access after a hit (2027-01-01)
 
+- Picking up a character as its head hits the ground keeps the chance
+  of a faint. Changing state after a hit keeps the contact cue. If a
+  second part lands harder after a copy, the original can react to the
+  stronger landing without paying twice for the first.
+- A spinning limb can contribute to a hard landing even if its centre
+  is moving slowly. Swinging a limb on a resting body still cannot
+  turn that movement alone into a damaging fall.
+- An add-on that removes a temporary body during setup no longer takes
+  the original NPC with it. A body awaiting removal stops accepting
+  new commands. Copies made during prop protection checks leave the
+  original landing decision with its current owner.
 - A pending hit can change who controls a character. If you click a
   state or standing action just as that happens, the server checks your
   access again. The hit still counts if the action is refused.

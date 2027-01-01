@@ -10,6 +10,31 @@ between them used to limit the original injury to 3.70 points. The
 health can receive one request for the remaining 48.06 points. A veto
 leaves only the original accepted amount.
 
+## A late change of control, 1 January 2027
+
+In a single-player server at a 15 ms tick, a temporary body could still
+pass `IsValid` after `Remove()`. `IsMarkedForDeletion()` was true at
+the same point. Eleven controlled removals and two during drive setup
+all reached the old takeover notification. In the five first-series
+cases that removed only the temporary body, the NPC had also disappeared
+at the next check. An ordinary handback with AI running returned a
+visible, solid NPC with 40 health. See the
+[deferred-removal cases](../tools/tests/character_control.lua.md).
+
+On the same server, an accepted 12-point head landing followed on the
+same tick by Life's pickup callback kept the injury but lost the roll
+even at 100 percent. A 20-point hit followed by Sleep or Passive kept
+the injury but sent no hit event. A copy requested inside the permission
+callback reached the same decision twice before a test limit intervened.
+The [state cases](../tools/tests/character_state_life.lua.md) exercise
+these timing boundaries with the game clock under test control.
+
+With a downward body speed of 640 units/s, both linear and rotating
+contact probes measured a 660 units/s closing speed. Only the rotating
+case with a low reported centre speed missed its 37.826-point request.
+These were controlled collision inputs on real physics objects.
+See the [point-speed checks](decisions/0791-include-rotation-in-quiet-contact-checks.md).
+
 ## Replacing a full contact set, 1 January 2027
 
 In the server fixture, twelve 0.5 kg supports occupied every entry of

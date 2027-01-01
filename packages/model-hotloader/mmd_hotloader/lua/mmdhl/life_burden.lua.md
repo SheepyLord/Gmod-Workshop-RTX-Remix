@@ -2,8 +2,10 @@
 
 The server samples the weight carried by a ragdoll. Both controllers use `mmdhl.life.Burden(ent)`.
 It returns nil or a cached record belonging to this ragdoll. Read it before the next call.
-Each query is valid for 90 ms of simulation time. A recovery check passes true as the second argument to sample again if the result came from a previous tick. The module registers no timer, runs no
-motors and writes no files. It is available when the Life switch is off.
+Ordinary queries share one sample for 90 ms of simulation time. A recovery check passes
+true as the second argument. The first such check in a tick takes a fresh sample, even
+if ordinary maintenance ran earlier in that tick. The module registers no timer, runs
+no motors and writes no files. It is available when the Life switch is off.
 
 | Field | Meaning |
 |---|---|
@@ -26,8 +28,13 @@ Opposed fixed surfaces can pin a limb sideways.
 
 The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.
 It checks up to 32 local candidates for grounded NPCs or the fallback on carriers without
-body snapshots. Overflow blocks recovery conservatively. Weight estimates are smoothed.
-Changing the main contact leaves the original effort clock intact.
+body snapshots. When all 12 slots are occupied, the sampler first reclaims absent contacts.
+A source observed later in the same scan keeps its smoothing history. A sleeping or frozen
+support with matching anchors keeps its slot. A direct player can take the lightest movable
+support's place in the total while standing there. All anchors and fixed restrictions stay intact
+even if every support is frozen.
+A genuine overflow blocks recovery. Changing the main contact leaves the original effort clock
+intact. See [decision 0782](../../../../../docs/decisions/0782-current-contacts-at-the-load-limit.md).
 
 The hook `MMDHLBurden(ent, load)` reports onset, a change of representative or new torso pressure.
 The second argument is nil on release. The Life listener uses `fresh` to suppress duplicate

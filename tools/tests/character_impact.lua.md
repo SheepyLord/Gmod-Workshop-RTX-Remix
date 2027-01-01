@@ -31,7 +31,9 @@ the effect of changing controller. A separate floor remains eligible.
 Two measured approaches within 40 ms exercise overlapping timers and
 both orders of the return contact and its verdict. One case takes a
 copy between those callbacks. Another delays a due timer while the
-first post-damage verdict arrives. The seeded two-head case uses the
+first post-damage verdict arrives. The recoil case delivers the first
+fall or crush verdict during upward motion and checks a copy, takeover,
+shutdown and veto before the timer. The seeded two-head case uses the
 real decision function and checks the order through copying, takeover
 and shutdown.
 No files or game settings change.

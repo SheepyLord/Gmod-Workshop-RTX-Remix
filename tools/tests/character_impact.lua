@@ -1006,6 +1006,38 @@ function S.impact_window_verdict()
  end
 end
 
+function S.impact_window_recoil()
+ local q,M,L,life=dropScene()
+ for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do
+  for _,mode in ipairs({'ordinary','copy','takeover','off','veto'}) do
+   local e,p=q.make()
+   e.bodies[0].v=Vector(0,0,-600)
+   q.touch(e,2,600)
+   pass(.015,.015)
+   e.bodies[0].v=Vector(0,0,100)
+   L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,21),false)
+   pass(.015,.015)
+   -- The first report arrives while the root is still rising. There
+   -- has been no new approach to attach that verdict to.
+   report(e,kind,12,q.player,mode~='veto')
+   local saved,st
+   if mode=='takeover' then st=takeOver(q,L,e)
+   elseif mode=='off' then
+    RunConsoleCommand('mmdhl_life','0')
+    saved=e.EntityMods.MMDHLLife
+    RunConsoleCommand('mmdhl_life','1')
+    p=life.cast[e]
+   elseif mode~='ordinary' then saved=life.rest.Snapshot(p,CurTime()) end
+   local amount=mode=='veto' and 0 or kind==DMG_FALL and 12 or M.FallDamage(600,100,1)
+   check(not saved or near(saved.harm or 0,amount),mode..' missed the first verdict')
+   if st then check(near(p.m.harm or 0,amount),mode..' outgoing injury') end
+   pass(.12,.015)
+   check(near(p.m.harm or 0,amount) and #q.calls==0 and (not st or st.health==100),mode..' wrong recoil total')
+   goes(e)
+  end
+ end
+end
+
 function S.impact_window_order()
  local q,M,L,life=dropScene()
  for _,mode in ipairs({'contact','report','sample','between','early'}) do

@@ -73,9 +73,10 @@ or support can. The original fall verdict still takes precedence.
 An actual departure and return can start a second landing before the
 first timer runs. Each keeps its own verdict and deadline. The first
 verdict can arrive up to 20 ms past the contact window if the timer is
-still pending. A report after separation waits for evidence of the
-return before a copy can credit it as another injury. The pending
-contacts and support masks expire with their groups.
+still pending. The first matching verdict belongs to the measured
+impact even during upward recoil. A further report after separation
+waits for evidence of the return before a copy can credit it as another
+injury. Pending contacts and support masks expire with their groups.
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the
 host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid

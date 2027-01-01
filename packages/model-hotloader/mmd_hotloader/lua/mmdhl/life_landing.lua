@@ -223,10 +223,10 @@ function L.Observed(ent,dmg,took,st,p)
  local automatic=not st and kind=='crush'
  local hit=f.pending
  if hit and hit.closed then hit=nil end
- -- A verdict can arrive before the returning pelvis's collision callback.
- -- Reserve the first verdict until the next approach distinguishes the
- -- flights. Life's queued reaction follows the newly observed report.
- local separated=hit and f.departedAt and now>f.departedAt
+ -- The first matching verdict can arrive while the body is still rising.
+ -- Only a subsequent report needs separating until a new approach is
+ -- confirmed. Life's queued reaction follows the newly observed report.
+ local separated=hit and f.departedAt and now>f.departedAt and (hit.split or matched(f.report,hit,hit.p))
  if separated and not hit.split then hit.split,hit.report,f.report=true,f.report,nil end
  local report=f.report
  local recent=report and now-report.at<L.GROUP+.02 and sameOwner(report,p)

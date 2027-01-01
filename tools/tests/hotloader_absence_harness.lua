@@ -96,10 +96,10 @@ sent(her, false) frames(40) sent(her, true) frames(1) sent(her, false) frames(40
 her.server_hides = true frames(.1) same(2, 2, "hidden by the server") her.server_hides = false frames(1) same(3, 2, "shown again")
 sent(her, false) her.server_hides = true frames(.1) same(3, 3, "hidden while it is away") her.server_hides = false sent(her, true) frames(1) same(4, 3, "shown again") heard("Gone 1, Appeared 1, Gone 1, Appeared 1", "hidden and shown twice")
 -- Removed while he does not see it: the world goes with the character.
-sent(her, false) frames(5) for _, fn in ipairs(her.removed) do fn(her) end her.valid = false frames(.1) same(4, 4, "removed out of sight") heard("Gone 1", "removed out of sight")
+sent(her, false) frames(5) hooks.EntityRemoved(her, false) for _, fn in ipairs(her.removed) do fn(her) end her.valid = false frames(.1) same(4, 4, "removed out of sight") heard("Gone 1", "removed out of sight")
 -- A hide on this computer alone keeps its five seconds. They begin again after an absence: an add-on that hides what is far away hides whoever comes back.
 local him = character() sent(him, true) frames(1) same(5, 4, "another one") him.nodraw = true frames(3) sent(him, false) frames(30) sent(him, true) frames(4) same(5, 4, "four seconds")
-frames(2) same(5, 5, "six seconds") him.nodraw = false frames(1) him.valid = false for _, fn in ipairs(him.removed) do fn(him) end same(6, 6, "gone") frames(.1) heard("Appeared 2, Gone 2, Appeared 2, Gone 2", "another one")
+frames(2) same(5, 5, "six seconds") him.nodraw = false frames(1) him.valid = false hooks.EntityRemoved(him, false) for _, fn in ipairs(him.removed) do fn(him) end same(6, 6, "gone") frames(.1) heard("Appeared 2, Gone 2, Appeared 2, Gone 2", "another one")
 
 -- Six people in a room he leaves, one after the other out of his sight. For ten seconds all of them keep their worlds, then only the four he saw last.
 local room = {} for i = 1, 6 do room[i] = character("person " .. i) sent(room[i], true) end frames(1) same(12, 6, "a room of six")
@@ -130,7 +130,13 @@ body.stands_in = "npc" check(not mmdhl.TransferPresentation(room[5], body), "tak
 check(mmdhl.TransferPresentation(room[5], body), "not handed over") room[5].valid = false body.stands_in = nil frames(.1) change = heard("Changed 9, Gone 7", "a second hand-over")[1]
 check(change.who.from == room[5] and change.who.instance == mine and change.was.instance ~= mine, "it is not told whose world came second") same(18, 13, "a second hand-over")
 -- A full update takes everybody away and brings them back as they were.
-mmdhl.DropCharacter(body, true) heard("", "a full update") frames(.1) heard("", "still there after a full update")
+body.GetCreationID=function() return 99 end
+body.GetNW2Int=function(_,name) return name=="MMDHLGeneration" and 1 or 0 end
+frames(.1) heard("Changed 9", "first binding generation")
+local held=body.MMDHLClientInstance
+mmdhl.DropCharacter(body, true) hooks.EntityRemoved(body, true)
+heard("", "a full update") frames(.1) heard("", "still there after a full update")
+check(held==body.MMDHLClientInstance, "one world through a full update")
 -- The map is cleaned while some of them are away.
 sent(room[1], false) sent(room[2], false) frames(1) hooks.PostCleanupMap() check(next(alive) == nil, "something is left after the map was cleaned")
 heard("", "a cleaned map") mmdhl.SettleCharacters() check(#told == 5 and not mmdhl.AnyCharacter(), "after the map was cleaned " .. #told .. " were told of") for _, t in ipairs(told) do check(t:find("^Gone"), t) end told, whos = {}, {}

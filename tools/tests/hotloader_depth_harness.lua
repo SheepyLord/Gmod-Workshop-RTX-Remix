@@ -6,6 +6,11 @@ function FrameNumber()return FRAME end
 function Vector(...)return {...}end
 function IsValid(v)return v~=nil and v~=false end
 function LocalPlayer()return nil end
+local cleanup={}
+hook={Add=function(event,id,fn)
+ assert(id=='MMDHL.NativeShadows' and (event=='PostCleanupMap' or event=='ShutDown'))
+ cleanup[event]=fn
+end}
 CreateClientConVar=function()return {GetBool=function()return true end}end
 cvars={AddChangeCallback=function()end}
 file={Exists=function()return false end}
@@ -159,4 +164,6 @@ do
  while coroutine.status(job)~='dead'do assert(coroutine.resume(job))end
  assert(mmdhl.softMaterials.middle==first,'the list was replaced under a character that uses it')
 end
+cleanup.PostCleanupMap()
+cleanup.ShutDown()
 print('PASS: '..arg[2]..' depth shader routing, initialization, material readiness and draw state')

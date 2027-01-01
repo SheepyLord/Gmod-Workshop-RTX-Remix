@@ -1,5 +1,9 @@
 # hotloader_absence_harness.lua
 
+The simulated client reports real removal and full updates separately.
+The refresh case keeps the same creation and binding, then checks that
+the character registry and native world both remain unchanged.
+
 Runs the Model Hotloader's shipped `GetInstance`, `PresentationSuppressed`, `PresentationReleased` and the character hooks
 (cut out of `mmdhl/carrier.lua`) with the whole `mmdhl/instances.lua` under LuaJIT, with natives that count the worlds they make and
 destroy, and lets characters go out of the player's sight and come back.

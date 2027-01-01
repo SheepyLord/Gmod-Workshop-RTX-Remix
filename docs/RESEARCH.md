@@ -1,5 +1,47 @@
 # Research notes
 
+## Sleeping breaths and the Source mixer, 1 January 2027
+
+Under a real 72 kg load, the client in `mmdhl/life_voice.lua:675` on
+`8634f5a65` reported two-thirds restriction. Four quiet sleeping strokes
+were requested at half the resting gain. No matching channels appeared.
+Resting and recovery breaths were present. The same actor, 15 ms step
+and fixed 19-unit listener were used with the 5.1 and headphone outputs.
+
+With headphones, a fixed 1.344 s take at level 54 and pitch 100 first
+appeared in the sampled mixer at 0.016 directly ahead and 0.020 to
+the side at 19 units. Requests at 0.014 and 0.018 respectively did
+not appear. At six units 0.012 reached the mixer. These are observed
+sampled levels, not a guarantee across devices or positions.
+
+An isolated actor comparison under load admitted two of three requests
+with a cubic pressure curve. With the [fourth power](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+the mixer reported all four. Its measured peaks ranged from 0.0101 to
+0.0127, overlapping the resting mix. All five deliberately muted
+strokes stayed silent. The peak chest restriction was unchanged.
+
+## A native character instance lost on a renderer switch, 1 January 2027
+
+In a two-player game on `8634f5a65`, changing the host's graphics through
+the spawn menu or console kept the same server actor. On two successive
+changes from the console, the host received `EntityRemoved` with
+`fullUpdate=true` one frame after the shader notification. In each case
+the same entity was transmitted in that frame. Its creation ID, generation,
+Sleep selection and Life table remained the same. Its native instance
+changed from 8 to 9 and then 10. The guest's instance stayed at 10.
+
+The game's `lua/includes/extensions/entity.lua:149` passes only the
+entity and saved arguments to removal callbacks. At the observed
+revision `mmdhl/instances.lua:167` registered unconditional release,
+and `mmdhl/native_render.lua:457` did the same for the visual proxy.
+Retaining the instance only during a full update kept handle 10 through
+both directions but lost the original proxy. Retaining both kept the
+same instance, its binding and its original valid proxy. Normal cleanup
+left no live character, proxy, loop or voice on either client.
+
+The [new ownership check](decisions/0787-keep-a-character-through-a-client-refresh.md)
+uses the update flag and validates the actual attachment.
+
 ## A guest's second material scan, 1 January 2027
 
 With normal and verified hooks active, the eye processor on `c33c1fbaf`

@@ -1,5 +1,9 @@
 # hotloader_handover_harness.lua
 
+Server removals deliver the ordinary client `EntityRemoved` notification
+and the entity's named callbacks. The watchdog cases use the public
+presentation release function to model loss while the owner is still alive.
+
 Who shows a character while its NPC and the body that stands in for it (the Dynamic Active Ragdoll) change places: the shipped
 client side of the Model Hotloader, `mmdhl/instances.lua` whole and out of `mmdhl/carrier.lua` the rules of who is shown and
 whose world is let go, on a made-up game. That one knows what the server has of an entity, what this client was last sent of

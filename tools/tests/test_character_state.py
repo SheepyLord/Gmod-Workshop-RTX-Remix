@@ -76,7 +76,7 @@ class CharacterStateTests(unittest.TestCase):
         self.play('drowned_copy')
 
     def test_accepted_head_decisions_have_their_own_stream(self):
-        print(self.play('head_decision').strip())
+        self.play('head_decision')
 
     def test_hit_groups_and_minimum_damage_belong_to_one_offer(self):
         self.play('head_ownership')

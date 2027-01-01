@@ -117,6 +117,12 @@ local function accepts(ent,e)
   and (e:GetMoveType()==MOVETYPE_VPHYSICS or e:IsVehicle() or e:IsRagdoll())
   and not e:GetNW2Bool('MMDHLActiveTaken',false)
 end
+-- Each contact point names the body by a handle of its own. Two handles of
+-- one body are equal but never the same table key, so compare them.
+local function counted(s,ph)
+ for _,known in ipairs(s.bodies) do if known==ph then return true end end
+ s.bodies[#s.bodies+1]=ph
+end
 -- Sample just one side of the manifold. Normal signs differ between the
 -- two sides, so use the mass centre above the contact to decide who bears it.
 local function contact(ent,load,i,ph,e,other,c,up,g,pin)
@@ -136,8 +142,7 @@ local function contact(ent,load,i,ph,e,other,c,up,g,pin)
  end
  local s=source(load,e,e:IsVehicle() and 'vehicle' or 'thing') if not s then return end
  local force=tonumber(c.NormalForce)
- if not s.bodies[other] then
-  s.bodies[other]=true
+ if not counted(s,other) then
   s.contactMass=s.contactMass+other:GetMass()
   s.fixed=s.fixed or pin or fixed(e,other,s,load.sample)
  end
@@ -294,7 +299,7 @@ local function resting(e,s,now)
  if s.other:IsMotionEnabled() and not s.other:IsAsleep() then return false end
  if place(s.ph,s.here):DistToSqr(place(s.other,s.there))>3.5^2 then return false end
  s.fixed=fixed(e,s.other,s,now)
- for ph in pairs(s.bodies) do
+ for _,ph in ipairs(s.bodies) do
   if IsValid(ph) and not ph:IsMotionEnabled() then s.fixed=true break end
  end
  return true

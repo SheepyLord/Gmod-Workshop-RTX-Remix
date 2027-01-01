@@ -19,7 +19,8 @@ no motors and writes no files. It is available when the Life switch is off.
 | `count`, `full` | Counterparts retained, including short gaps, and whether the contact limit was reached. |
 
 A player's ground entity is authoritative. Other loads use friction snapshots. The hidden NPC is excluded, and its visible physics carrier can press and receive support. Contacts on
-several bones share a single estimate for that counterpart. Normal forces projected on gravity
+several bones share a single estimate for that counterpart. Each physics body of it adds its own mass
+once, at however many points it touches. Normal forces projected on gravity
 include indirect weight on the bottom object. Where no positive force is available, one additional
 level of upper contacts supplies a bounded estimate, shared across supports. A sleeping or newly frozen contact
 survives while its two anchors still coincide. The sampler rechecks motion on the cached

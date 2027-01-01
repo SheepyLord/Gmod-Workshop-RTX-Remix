@@ -76,8 +76,21 @@ local function box(kg,z)
  function e:GetPhysicsObjectNum() return self.phys end
  return e
 end
+-- As in the game each contact point names a body by a new handle. It equals
+-- every other handle of that body, but is never the same table key.
+local real={}
+local mt={__index=function(h,k) return real[h][k] end,__newindex=function(h,k,v) real[h][k]=v end}
+mt.__eq=function(x,y)
+ assert(IsValid(x) and IsValid(y),'retired physics comparison')
+ return rawequal(real[x] or x,real[y] or y)
+end
+local function handle(ph)
+ setmetatable(ph,{__eq=mt.__eq})
+ local h=setmetatable({},mt) real[h]=ph
+ return h
+end
 local function hit(e,force,z,n)
- return {Other=e.phys,NormalForce=force,ContactPoint=Vector(0,0,z or 49),Normal=n or Vector(0,0,1)}
+ return {Other=handle(e.phys),NormalForce=force,ContactPoint=Vector(0,0,z or 49),Normal=n or Vector(0,0,1)}
 end
 local function sample(ent,dt)
  w.now=w.now+(dt or .1)
@@ -351,19 +364,10 @@ end
 io.write('PASS loads\n')
 
 -- The snapshot of a frozen or sleeping bone is not read, that of the prop on
--- it is. As in the game each snapshot hands out a new handle of the bone,
--- equal to the one the ragdoll gives but never the same table key.
+-- it is.
 do
- local real={}
- local mt={__index=function(h,k) return real[h][k] end,__newindex=function(h,k,v) real[h][k]=v end}
- mt.__eq=function(x,y)
-  assert(IsValid(x) and IsValid(y),'retired physics comparison')
-  return rawequal(real[x] or x,real[y] or y)
- end
  local function on(ph,force)
-  setmetatable(ph,{__eq=mt.__eq})
-  local h=setmetatable({},mt) real[h]=ph
-  return {Other=h,NormalForce=force,ContactPoint=Vector(0,0,49),Normal=Vector(0,0,-1)}
+  return {Other=handle(ph),NormalForce=force,ContactPoint=Vector(0,0,49),Normal=Vector(0,0,-1)}
  end
  local ent=actor(0)
  local chest,fore=ent.bodies[2],ent.bodies[6]
@@ -466,6 +470,76 @@ do
  constraint=nil life.ForgetBurden(ent)
 end
 io.write('PASS welds\n')
+
+-- A flat prop rests on several points at once. Its own mass counts once,
+-- however many there are. What lies or stands on it comes on top.
+do
+ local ent=actor(0) local chest,fore=ent.bodies[2],ent.bodies[6]
+ local function points(e,n,force)
+  local list={} for i=1,n do list[i]=hit(e,force) end return list
+ end
+ local function settled() local l for i=1,24 do l=sample(ent) end return l end
+ fore.contacts={}
+ for n=1,8 do
+  -- Nothing measured, and too little measured under a prop that is held.
+  for _,mode in ipairs({'free','frozen','welded','vehicle'}) do
+   local crate=box(20)
+   crate.phys.motion,crate.vehicle=mode~='frozen',mode=='vehicle'
+   if mode=='welded' then constraint={FindConstraint=function(e) return e==crate and {} or nil end} end
+   chest.contacts=points(crate,n,mode~='free' and 600*.5 or nil)
+   local l=sample(ent)
+   near(l.mass,20) near(l.regions[2],20) near(l.compression,20/85)
+   assert(l.by==crate and (l.frozen==true)==(mode~='free'),mode..' on '..n..' points')
+   near(settled().mass,20)
+   constraint=nil life.ForgetBurden(ent)
+  end
+ end
+ -- On two bones too, where one of them may be read from the prop's side.
+ local plank=box(20) plank.phys.motion=false
+ chest.contacts,fore.contacts=points(plank,3),points(plank,3)
+ near(sample(ent).mass,20)
+ life.ForgetBurden(ent)
+ fore.asleep=true
+ plank.phys.contacts={{Other=handle(fore),ContactPoint=Vector(0,0,49),Normal=Vector(0,0,-1)}}
+ fore.contacts={} nearby={plank}
+ local l=sample(ent)
+ near(l.mass,20) assert(l.regions[2]>l.regions[6] and l.regions[6]>0,'read from both sides')
+ fore.asleep,nearby=false,{} life.ForgetBurden(ent)
+ -- A measured load starts at the prop's own weight and stays within 350 kg of
+ -- it. Twelve kilograms on six points remain twelve.
+ local plate=box(45)
+ chest.contacts=points(plate,6,600*100/6)
+ near(sample(ent).mass,45) near(settled().mass,100,.1)
+ chest.contacts=points(plate,6,600*1000)
+ near(settled().mass,395,.1)
+ chest.contacts=points(plate,6,600*2)
+ near(settled().mass,12,.1)
+ -- A player on it adds their weight once. When they step off while the plate
+ -- sleeps, one plate is left, not six.
+ ply.ground=plate near(settled().mass,130,.1)
+ plate.phys.asleep=true chest.contacts={}
+ near(sample(ent).mass,130,.1)
+ ply.ground=nil near(sample(ent).mass,45,.1)
+ ply.ground=plate near(sample(ent).mass,130,.1)
+ ply.ground=nil near(sample(ent).mass,45,.1)
+ life.ForgetBurden(ent)
+ -- Each part of another body counts, and each of them once.
+ local friend=actor(4)
+ local arm,hand=friend.bodies[5],friend.bodies[7]
+ arm.pos,hand.pos=Vector(0,0,54),Vector(0,0,54) arm.mass,hand.mass=6,3
+ chest.contacts={} for i=1,8 do chest.contacts[i]=hit({phys=i%2==0 and arm or hand}) end
+ l=sample(ent)
+ near(l.mass,9) assert(l.by==friend and not l.frozen)
+ -- Held after both fell asleep, whichever of the two parts it is.
+ chest.contacts={} arm.asleep,hand.asleep=true,true
+ for _,ph in ipairs({arm,hand}) do
+  ph.motion=false assert(sample(ent).frozen,'one held part is enough')
+  ph.motion=true assert(not sample(ent).frozen)
+ end
+ near(sample(ent).mass,9)
+ life.ForgetBurden(ent)
+end
+io.write('PASS points\n')
 
 -- A contact arrives twice, with opposite observers. Only one eligible
 -- hand can act. The responder remains free to fall, sleep or be lifted.

@@ -36,6 +36,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
   or removed later is noticed. Joints keep working after a part of the body
   was replaced. The arm that does not touch the forehead keeps its own
   wrist, and the joint readout says "awkward" only when it shows a number.
+- **What a load weighs.** A prop that is welded in place, a vehicle and a
+  prop with a player on it now press on a character with their own weight.
+  Before, that weight was added again for every point they touched: a welded
+  45 kg plate on five points pressed with 225 kg and squeezed the breath to
+  match. Loose props were already right.
 - **Faces and voices.** A pained face passes into the next one at the same
   pace at every frame rate, and the lids no longer jerk open at a reduced
   expression strength. A body keeps its own voice and lips when its NPC is

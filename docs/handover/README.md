@@ -7,6 +7,75 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Actions during contact callbacks** on
+  `codex/character-support-timing`, after `e9284ea26`. A pending NPC
+  [removal](../decisions/0790-stop-a-takeover-on-pending-removal.md)
+  could outlive its permission check. A nested copy or grip could consume
+  a [landing](../decisions/0789-settle-each-approved-landing-once.md).
+  A [rotating limb](../decisions/0791-include-rotation-in-quiet-contact-checks.md)
+  could skip contact measurement. The focused character tests cover the
+  callback order, delayed removal, response and ownership. Repeat the
+  public-game pickup, setup and handback cases on the combined build.
+
+- **2027-01-01 UTC · Codex · Late contact in a landing** on
+  `codex/character-support-timing`. The [original deadline](../decisions/0779-keep-the-landing-window-open.md)
+  now survives an early copy. The fixtures include a stronger new part,
+  another contact at the same foot and a second flight at 100 Hz. The
+  NPC checks also cover removal during the permission callback. Compare
+  the real landing groups on both sides of a change to Active control.
+
+- **2027-01-01 UTC · Codex · Full load cache and interrupted takeover**
+  on `codex/character-support-timing`. New loads displaced old contact
+  data on the first scan in all four [replacement cases](../decisions/0782-current-contacts-at-the-load-limit.md).
+  The controller fixture stopped a handoff if the NPC acquired a parent,
+  started dancing, died or lost control eligibility during a callback.
+  Recheck physical contacts, load release and character actions in game.
+
+- **2027-01-01 UTC · Codex · Character permissions** on
+  `codex/character-support-timing`. [Recheck after damage](../decisions/0781-recheck-permissions-after-damage.md)
+  covers a change of owner during a request. The server fixtures refused
+  both Sleep and Fully kill after access changed. They also refused Stand
+  after a change of actor, generation, selection or controller status.
+  Verify the same ownership rules through both ends of a listen session.
+
+- **2026-12-31 UTC · Codex · Prop protection during takeover** on
+  `codex/character-support-timing`. A regression test reset the engine owner
+  and another mirrored a different player into it. Both now preserve
+  [the NPC link](../decisions/0780-keep-the-npc-link-through-spawn-hooks.md).
+  Verify a real guest's state actions against the separate creator record.
+
+- **2026-12-31 UTC · Codex · Landing during a control change** on
+  `codex/character-support-timing`. A physical drop and its replay
+  exposed [a second charge](../decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+  The impact harness covers the measured reversal and a later approach.
+  Recheck the physical drops alongside the combined NPC and tool scenes.
+
+- **2026-12-31 UTC · Codex · NPC transfer** on `codex/character-support-timing`.
+  [One earlier owner assignment](../decisions/0777-set-the-npc-owner-before-spawning-its-body.md)
+  keeps an NPC and its own new ragdoll out of Source's separation solver.
+  The game comparison includes a placement with the same initial pose
+  and an independent animated NPC. Recheck the creator, physics tool
+  and state controls on a listen host and a guest.
+
+- **2026-12-31 UTC · Codex · Contacts across control changes** on
+  `codex/character-support-timing`. The public copy passed the travelling
+  support comparison at [both tick rates](../RESEARCH.md#physical-contacts-and-controller-transfers-31-december-2026).
+  Check [landing ownership](../decisions/0774-preserve-accepted-landing-injuries.md),
+  [sleeping joints](../decisions/0775-validate-sleeping-joint-inputs.md) and
+  [contact reports](../decisions/0776-contact-samples-survive-a-part-change.md)
+  together when changing a character's state. Recheck a stationary NPC
+  separately from the generated stand.
+
+- **2026-12-31 UTC · Codex · Timing on moving supports** on
+  `codex/character-support-timing` above `codex/character-visuals`.
+  The [three-tick comparison](../decisions/0772-translation-over-game-ticks.md)
+  fixed the lead on the public build's 50 Hz test course. The motion harness
+  includes a retired physics object that rejects comparison. Recheck the
+  same tracks at the standard tick rate as well as at 50 Hz.
+  The generated stand also needs [forearm clearance](../decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+  The physical probe compares a narrow placement with an untouched rig and
+  normal controller startup. Check both collision pairs and the shoulder limits.
+
 - **2026-12-31 UTC · Codex · Character visuals for review** on
   `codex/character-visuals`, based on `codex/character-sandbox`.
   The [measured changes](../RESEARCH.md#character-effects-and-water-31-december-2026)

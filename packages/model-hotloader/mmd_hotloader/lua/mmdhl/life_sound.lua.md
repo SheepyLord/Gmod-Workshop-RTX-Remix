@@ -172,3 +172,8 @@ world-space stroke at its original mouth. With no argument it clears the
 single local breathing source. No recording or user file is changed.
 Fallback take selection draws from the same private stream as contact detail.
 The breath adapter also rejects a stroke while the native chest is held still.
+
+The contact callback ignores an invalid physics handle. Its body lookup
+skips retired slots before comparing a live limb with the reported one.
+
+A rotating limb still reports a gameplay contact while body sounds are disabled.

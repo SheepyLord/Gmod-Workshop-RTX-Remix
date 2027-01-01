@@ -81,6 +81,7 @@ One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>
 | `strain_time` | Compare several update intervals, hysteresis, duplicate reads and an interruption. |
 | `strain_driver` | The driver records once before muscular effort, with no extra solve. Active takeover and release keep exposure. |
 | `strain_freeze` | A sleeping body requires one pose read. A frozen or manually posed one can use only a free face. The test fails on any wake or torque. |
+| `strain_sleep_mapping` | Retire a joint, its parent or a coupled neighbour during sleep. Replace a slot with and without invalidating the old handle. Check prompt relief, safe comparisons, no extra angle reads or solves, no wake and a fresh onset when the mapping returns. |
 | `strain_awareness` | Suppress unavailable states, switch off, rebind, omit a body or mapping and remove an actor. |
 | `strain_load` | Pressure at one joint, its removal, and the smaller effect of a second site. |
 | `buoyancy_handoff` | Mass changes keep current finite buoyancy through a grip and release. |

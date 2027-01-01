@@ -27,8 +27,10 @@ function V.Joints(bind,rig)
  local f=bind.frames
  local out={}
  local ranges={}
- for _,b in ipairs(rig.bodies or {}) do
-  for i=1,17 do if b.name=='ValveBiped.Bip01_'..M.BODIES[i] and type(b.lower)=='table' and type(b.upper)=='table' then ranges[i]=b end end
+ for _,b in ipairs(type(rig.bodies)=='table' and rig.bodies or {}) do
+  if M.KnownLimits(b) then
+   for i=1,17 do if b.name=='ValveBiped.Bip01_'..M.BODIES[i] then ranges[i]=b break end end
+  end
  end
  local ends={[4]=5,[5]=6,[6]=7,[8]=9,[9]=10,[10]=11,[12]=13,[13]=14,[15]=16,[16]=17,[1]=2,[2]=3}
  for i=1,17 do

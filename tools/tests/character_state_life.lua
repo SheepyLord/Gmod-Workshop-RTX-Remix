@@ -60,6 +60,230 @@ function S.bound_actions()
  goes(player) goes(other)
 end
 
+-- Source queues removal until the end of the frame. During the callbacks
+-- below the entity is still valid, registered and using the same generation.
+local function delayedRemoval(e)
+ function e:Remove() self.removing=true end
+ function e:IsMarkedForDeletion() return self.removing==true end
+end
+
+function S.settlement_authority()
+ local life,host,first=stateActors()
+ goes(first)
+ local guest,other=you({host=false}),you({host=false})
+ local home=guest.pos
+ for _,verb in ipairs({'sleep','kill','lifeless'}) do
+  for _,mode in ipairs({'allowed','pre','owner','tool','distance','queued','permission'}) do
+   local e=ragdoll({rig=rig})
+   delayedRemoval(e)
+   comes(e,'ragdoll') pass(.2)
+   local p,token=life.cast[e],life.Selection(e).token
+   local owner,tool,notified=guest,mode~='pre',0
+   mmdhl.OwnsEntity=function(who,body) return body~=e or who==owner end
+   function e:CPPICanTool()
+    if mode=='permission' and notified>0 then self:Remove() end
+    return tool
+   end
+   hook.Add('MMDHLLifeFeeling','StateAuthority',function(body,feeling)
+    if body~=e or feeling~='pain' then return end
+    notified=notified+1
+    if mode=='owner' then owner=other
+    elseif mode=='tool' then tool=false
+    elseif mode=='queued' then e:Remove()
+    elseif mode=='distance' then guest.pos=Vector(4000,0,0) end
+   end)
+   local d=damage(20,DMG_BULLET,host,{pos=Vector(0,0,44)})
+   hook.Run('EntityTakeDamage',e,d)
+   hook.Run('PostEntityTakeDamage',e,d,true)
+   local ok=life.Asked(guest,e,verb,'',token)
+   local label=verb..' '..mode
+   check(notified==(mode=='pre' and 0 or 1),label..' callback order')
+   if mode=='queued' or mode=='permission' then
+    check(IsValid(e) and e:IsMarkedForDeletion(),label)
+    check(not life.SetRest(p,'lifeless'),label..' direct rest after removal')
+    guest.trace={Entity=e,PhysicsBone=6}
+    hook.Run('OnPhysgunPickup',guest,e)
+    check(not p.heldBy,label..' pickup after removal')
+   end
+   check(ok==(mode=='allowed'),label..' permission')
+   if ok and verb=='lifeless' then check(p.rest=='lifeless',label)
+   elseif ok then check(p.m.state==(verb=='kill' and 'dead' or 'asleep'),label)
+   else check(p.m.state=='awake' and life.Selection(e).token==token,label..' stale change') end
+   hook.Remove('MMDHLLifeFeeling','StateAuthority')
+   guest.pos=home
+   settle()
+   check(near(p.m.harm,20),label..' the accepted injury must count exactly once')
+   goes(e)
+  end
+ end
+end
+
+function S.settlement_cue()
+ local life,host,first=stateActors()
+ goes(first)
+ life.rest.listeners[host]=true
+ for _,verb in ipairs({'sleep','faint','passive','kill','lifeless','revoked','veto'}) do
+  local ent=ragdoll({rig=rig})
+  comes(ent,'ragdoll') pass(.2)
+  local p,token=life.cast[ent],life.Selection(ent).token
+  local tool=true
+  function ent:CPPICanTool() return tool end
+  hook.Add('MMDHLLifeFeeling','CuePermission',function(body,kind)
+   if body==ent and kind=='pain' and verb=='revoked' then tool=false end
+  end)
+  sent={}
+  -- This unsent gesture belongs to the outgoing plan, unlike the injury.
+  life.Show(p,{ev='wink',s=.4},CurTime())
+  local d=damage(20,DMG_BULLET,host,{pos=Vector(0,0,44)})
+  hook.Run('EntityTakeDamage',ent,d)
+  hook.Run('PostEntityTakeDamage',ent,d,verb~='veto')
+  local action=(verb=='revoked' or verb=='veto') and 'sleep' or verb
+  local changed=life.Asked(host,ent,action,'',token)
+  check(changed==(verb~='revoked'),verb..' permission')
+  hook.Remove('MMDHLLifeFeeling','CuePermission')
+  local function events()
+   local hits=0
+   for _,message in ipairs(messages(life.NET_EPISODE)) do
+    sent.reading=message.data at=1
+    for _=1,net.ReadUInt(5) do
+     local e=life.ReadEvent()
+     local episode=net.ReadUInt(23)
+     if e.index==ent:EntIndex() then
+      if e.ev=='hit' then
+       hits=hits+1
+       check(episode==math.floor(token/256),verb..' wrong episode')
+      end
+      check(not changed or e.ev~='wink',verb..' obsolete intent')
+     end
+    end
+   end
+   check(hits==(verb=='veto' and 0 or 1),verb..' hits '..hits)
+  end
+  events() settle() pass(.18) events()
+  check(near(p.m.harm or 0,verb=='veto' and 0 or 20),verb..' damage')
+  goes(ent)
+ end
+end
+
+function S.settlement_head()
+ local q,M,L,life=dropScene()
+ life.HeadFaint=q.headDecision
+ for _,chance in ipairs({100,0}) do
+  RunConsoleCommand('mmdhl_life_head_faint',tostring(chance))
+  for _,kind in ipairs({DMG_FALL,DMG_CRUSH}) do
+   for _,mode in ipairs({'pickup','release','change','manual','lifeless','menu','veto','fatal'}) do
+    local ent,p=q.make()
+    local label=mode..' / '..chance..' / '..kind
+    RunConsoleCommand('mmdhl_life_mortal',mode=='fatal' and '5' or '250')
+    ent.bodies[0].v=Vector(0,0,-610)
+    q.touch(ent,3,610)
+    report(ent,kind,12,q.player,mode~='veto')
+    check(p.landing.pending,label..' no pending contact')
+    local eligible=mode~='veto' and mode~='fatal'
+    local faint=eligible and chance==100
+    if mode=='release' then L.Release(nil,p,q.player)
+    elseif mode=='change' then check(life.rest.Change(p,'sleep',clock)==(not faint),label..' stale direct change')
+    elseif mode=='manual' then check(life.SetRest(p,'passive')==(not faint),label..' stale rest')
+    elseif mode=='lifeless' then check(life.SetRest(p,'lifeless')==(not faint),label..' stale removal')
+    elseif mode=='menu' then check(life.Asked(q.player,ent,'sleep','',p.selection)==(not faint),label..' stale request')
+    else
+     q.player.trace={Entity=ent,PhysicsBone=6}
+     hook.Run('OnPhysgunPickup',q.player,ent)
+     check(p.heldBy==q.player and p.heldBody==6,label..' physical grip')
+     hook.Run('PhysgunDrop',q.player,ent)
+    end
+    local expected=mode=='veto' and 0 or kind==DMG_FALL and 12 or M.FallDamage(610,100,1)*1.16
+    for _,wait in ipairs({0,.13}) do
+     if wait>0 then pass(wait,.015) end
+     check((p.m.headHits or 0)==(eligible and 1 or 0),label..' head decisions')
+     check(near(p.m.harm or 0,expected) and #q.calls==0,label..' charge')
+     if mode=='fatal' then check(p.m.plan and not p.m.faint,label..' death')
+     elseif faint then check(p.m.state=='out' and p.cause=='head',label..' head faint') end
+    end
+    goes(ent)
+   end
+  end
+ end
+end
+
+function S.settlement_grip()
+ local q,_,_,life=dropScene()
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ for _,mode in ipairs({'generation','removed','queued','newer','drop'}) do
+  local ent,p=q.make()
+  delayedRemoval(ent)
+  ent.bodies[0].v=Vector(0,0,-610)
+  q.touch(ent,3,610)
+  report(ent,DMG_FALL,12,q.player)
+  local function pickup(i)
+   q.player.trace={Entity=ent,PhysicsBone=i}
+   hook.Run('OnPhysgunPickup',q.player,ent)
+  end
+  hook.Add('MMDHLLifeFeeling','ReplaceGrip',function(body,kind)
+   if body~=ent or kind~='faint' then return end
+   if mode=='generation' then changes(ent,{generation=2})
+   elseif mode=='removed' then goes(ent)
+   elseif mode=='queued' then ent:Remove()
+   else pickup(10) end
+  end)
+  if mode=='drop' then
+   -- The outgoing mover's drop must not end a grip taken by the callback.
+   p.movedBy=q.player
+   hook.Run('PhysgunDrop',q.player,ent)
+  else pickup(6) end
+  hook.Remove('MMDHLLifeFeeling','ReplaceGrip')
+  if mode=='queued' then check(IsValid(ent) and ent:IsMarkedForDeletion(),mode) end
+  check(p.m.headHits==1 and near(p.m.harm,12),mode..' one accepted decision')
+  check(p.heldBody==((mode=='newer' or mode=='drop') and 10 or nil),mode..' stale pickup')
+  if mode~='removed' then goes(ent) end
+ end
+end
+
+function S.settlement_snapshot()
+ local q,_,_,life=dropScene()
+ for _,allow in ipairs({false,true}) do
+  local ent,p=q.make()
+  ent.bodies[0].v=Vector(0,0,-610)
+  q.touch(ent,2,610)
+  report(ent,DMG_FALL,12,q.player)
+  local requests=0
+  function ent:CPPICanDamage()
+   requests=requests+1
+   check(requests==1,'recursive request')
+   local nested=life.rest.Snapshot(p,clock)
+   check(not nested.harm and not p.m.last.land,'a nested copy consumed the pending response')
+   return allow
+  end
+  local saved=life.rest.Snapshot(p,clock)
+  pass(.12)
+  check(requests==1 and near(saved.harm or 0,allow and 12 or 0),'outer decision')
+  check(not p.m.last.land and #q.calls==0,'a delayed response escaped the verdict')
+  goes(ent)
+ end
+end
+
+function S.settlement_spin()
+ local q,M,L,life=dropScene()
+ local ent,p=q.make()
+ check(not mmdhl.bodySound)
+ ent.bodies[0].v=Vector(0,0,-610)
+ local row=q.row(ent,3,0)
+ row.HitPos=Vector(10,0,0)
+ life.Collided(ent,row)
+ for _,w in ipairs({{},'invalid',Vector(0,0/0,0),Vector(0,.05,0)}) do
+  row.OurOldAngularVelocity=w
+  life.Collided(ent,row)
+ end
+ check(not (p.landing and p.landing.pending),'missing or invalid spin')
+ row.OurOldAngularVelocity=Vector(0,math.deg(61),0)
+ check(near(L.Speed(row),610),'point speed')
+ life.Collided(ent,row)
+ check(p.landing and p.landing.pending,'angular world contact')
+ pass(.13)
+ check(#q.calls==1 and near(p.m.harm,M.FallDamage(610,100,1)*1.16),'one angular injury')
+end
+
 function S.loose_grip()
  waterWorld()
  local life,owner,ent,p,request=stateActors()
@@ -177,6 +401,61 @@ function S.explicit_rest()
  goes(ent)
 end
 
+local function linkedPermissions(life,host)
+ for _,by in ipairs({host,you({host=false})}) do
+  for _,action in ipairs({'sleep','temper','voice'}) do
+   for _,mode in ipairs({'clean','queued','npc','carrier','replaced','detached','generation','rebound'}) do
+    local npc=E.new('npc_citizen',{rig=rig,health=70})
+    local rag=ragdoll({rig=rig})
+    delayedRemoval(npc) delayedRemoval(rag)
+    local linked,holds=npc,0
+    mmdhl.active={HoldLife=function() holds=holds+1 return true end,
+     LinkedNPC=function(ent) if ent==rag then return linked end end}
+    comes(npc,'npc')
+    npc:SetNW2Int('MMDHLGeneration',1)
+    rag:SetNW2Int('MMDHLFormerGeneration',1)
+    comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(.2)
+    local p=life.cast[rag]
+    local function current()
+     if action=='sleep' then return p.m.state end
+     if by==host then return life.ChoiceOf(ASSET)[action] end
+     return p.want[action]
+    end
+    local before=current()
+    if mode=='queued' then npc:Remove() end
+    function rag:CPPICanTool()
+     if mode=='rebound' and linked==npc then
+      linked=E.new('npc_citizen',{rig=rig,health=70})
+      linked:SetNW2Int('MMDHLGeneration',1)
+      changes(rag,{of=linked})
+     end
+     return true
+    end
+    function npc:CPPICanTool(_,property)
+     if property=='mmdhl_active' then
+      if mode=='npc' then self:Remove()
+      elseif mode=='carrier' then rag:Remove()
+      elseif mode=='replaced' then linked=E.new('npc_citizen',{rig=rig,health=70})
+      elseif mode=='detached' then linked=nil
+      elseif mode=='generation' then self:SetNW2Int('MMDHLGeneration',2) end
+     end
+     return true
+    end
+    local value=action=='temper' and (before=='brave' and 'shy' or 'brave') or action=='voice' and (before=='none' and '' or 'none') or ''
+    local original=p.selection
+    local ok=life.Asked(by,rag,action,value,original)
+    local label=(by==host and 'host ' or 'guest ')..action..' '..mode
+    check(ok==(mode=='clean') and (before~=current())==ok,label..' choice')
+    check(holds==(ok and action=='sleep' and 1 or 0),label..' hold count')
+    if mode=='rebound' then
+     check(p.selection~=original and life.Asked(by,rag,action,value,p.selection),label..' new selection')
+    elseif mode~='clean' then check(not life.rest.Change(p,'sleep',clock),label..' direct hold') end
+    goes(rag) goes(npc)
+   end
+  end
+ end
+end
+
 function S.linked_actor()
  local life,host,rag,unused=stateActors()
  goes(rag)
@@ -205,6 +484,7 @@ function S.linked_actor()
  hook.Run('OnNPCKilled',npc) changes(rag,{kind='corpse',driven=false})
  check(who.m.plan and not who.m.terminal and not who.m.manualPassive,'real game death')
  goes(npc) goes(rag)
+ linkedPermissions(life,host)
 end
 
 function S.rest_copy()

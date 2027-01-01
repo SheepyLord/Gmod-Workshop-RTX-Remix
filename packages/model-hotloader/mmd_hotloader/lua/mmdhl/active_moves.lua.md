@@ -19,6 +19,9 @@ degrees, quaternions x, y, z, w; body i (0 to 17) is the ragdoll's PhysObj i.
 | `V.Turn(...)` | what a muscle does in one step: the change of a bone's spin against its parent's toward a goal, no faster and no harder than it is given |
 | `V.Smooth`, `V.Swell`, `V.Wander`, `V.Share` | curves: a soft start and end; a movement that comes fast and goes slowly; a slow wander that does not repeat; the share of the way gone at a rate |
 
+`V.Joints` distinguishes a complete, finite, ordered range from its nominal fallback.
+Only a known range can justify moving a shoulder to clear a generated standing pose.
+
 A muscle's hardness is an acceleration (degrees a second, a second). An arm held out level needs about 3,000 against its
 own weight, a forearm alone about 5,000: a tired limb, given less, sinks by itself.
 

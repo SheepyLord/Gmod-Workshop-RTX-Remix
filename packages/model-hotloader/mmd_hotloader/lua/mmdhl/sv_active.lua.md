@@ -1,5 +1,35 @@
 # sv_active.lua
 
+At takeover the NPC owns the temporary ragdoll before it spawns.
+This keeps Source from separating the two bodies while they overlap.
+The normal creator and prop protection hooks still apply. If a hook
+clears or replaces the engine owner, the controller restores the link
+to the NPC, preserving the creator and the separate CPPI player record.
+If a protection hook fails, refuses the player or removes the carrier,
+takeover stops before registration. The same applies if the active
+controller stops or the NPC changes generation during setup.
+The final check also respects a scene, dance, parent, death or loss
+of Life's NPC control mode that started during the callbacks. It does
+not call the public takeover hook twice.
+The same identity and eligibility check runs immediately after the
+permission callback, before a caller can use a retired NPC record.
+[Removal](https://wiki.facepunch.com/gmod/Entity:Remove) is deferred until
+the next tick. The controller checks for [pending deletion](https://wiki.facepunch.com/gmod/Entity:IsMarkedForDeletion)
+on both entities after creation, spawn, activation, creator and protection
+callbacks and appearance transfer. It rechecks the pair before registration
+and before the NPC hands over control. A failed attempt frees any provisional
+agent and removes the new body only if removal is not already pending.
+The NPC keeps its movement and collision settings.
+A lethal hit clears its owner when it becomes a corpse.
+See [ADR 0777](../../../../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+
+The body cache distinguishes three [standing fits](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
+per rig. A placed body needs no contact clearance. Both leg solvers share the fit with thigh
+clearance. Explicit Leg Off leaves those pairs out. An invalid pair list or missing carrier
+key is rejected before allocating an agent or a temporary NPC body. A new agent takes the current fit,
+including when a retained body resumes after sleep. A change of setting leaves live agents
+and their grips intact. Switching Active off releases every cached variant.
+
 Independent ragdolls retain their remaining controller health through Put
 down and Stand. On the next takeover the current host maximum scales that
 fraction. A zero maximum suspends controller mortality without spending or
@@ -11,6 +41,12 @@ With Life or its ragdoll category disabled, a fatal injury records ordinary
 death. Only a successful authorized Bring to life may replace a saved
 terminal choice. An old controller still held by the beam cannot do so.
 See [ADR 0767](../../../../../docs/decisions/0767-controller-health-between-activations.md).
+
+Before Stand up acquires a ragdoll, pending damage can invoke another
+add-on. Check the same entity generation, person and mind after those
+callbacks. For a player request, also verify the original selection and
+the current property permissions. [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md)
+describes the handoff and trusted server calls.
 
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller
@@ -25,6 +61,11 @@ disappears and checks clearance again before a blocked rise can resume.
 See [support](active_support.lua.md) for the moving frame and release rules.
 
 `HoldLife` can keep the existing downed carrier of a resting character.
+Before changing an existing hold or resuming recovery, the controller checks
+the body and its original NPC are still linked and neither is queued for
+removal. This applies whichever entity receives the request. It rechecks
+the pair after callbacks such as a weapon drop or a load check. The normal
+removal hook still owns cleanup.
 `AtRest`, `LooseLife` and `LinkedNPC` identify restrictions, physical ownership
 and the NPC whose game health still applies. `ResumeLife` restores ordinary
 recovery eligibility after the condition clears. Switching Active off frees

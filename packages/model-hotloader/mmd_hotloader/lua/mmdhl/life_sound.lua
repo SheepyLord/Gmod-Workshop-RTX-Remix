@@ -198,7 +198,12 @@ local struck,strucks={},0
 local flush,tread,tap
 local function indexOf(st,phys)
  local index=phys.GetIndex and phys:GetIndex() or -1
- if index<0 then for i=0,17 do if st.phys[i]==phys then return i end end end
+ if index<0 then
+  for i=0,17 do
+   local ph=st.phys[i]
+   if IsValid(ph) and ph==phys then return i end
+  end
+ end
  return index
 end
 -- The normal in a PhysicsCollide callback points out of our part. When the
@@ -220,10 +225,14 @@ local function contact(ent,data)
   -- A moving or rotating support can supply most of the closing speed.
   -- Cheap component reads leave a quiet floor free of engine calls.
   local t,w,u=data.TheirOldVelocity,data.TheirOldAngularVelocity,data.OurOldVelocity
+  -- Older providers may expose optional geometry through an expensive lookup.
+  local a=type(data)=="table" and rawget(data,"OurOldAngularVelocity")
   if (not t or t.x==0 and t.y==0 and t.z==0) and (not w or w.x==0 and w.y==0 and w.z==0)
+     and (not a or a.x==0 and a.y==0 and a.z==0)
      and (not u or u.x*u.x+u.y*u.y+u.z*u.z<80*80) then return end
  end
  local ours,other=data.PhysObject,data.HitEntity
+ if not IsValid(ours) then return end
  local into,along=speeds(data)
  if not (into and into>=0 and into<math.huge) then return end
  local Life=mmdhl.life

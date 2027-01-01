@@ -16,6 +16,25 @@ limbs. Turning the setting off or ending a hold ends the associated grip ownersh
 
 `mmdhl_active_ragdoll_leg_self_collision` selects Delirium’s internal leg contacts (`2`, default), Source pairs (`1`), or Off (`0`). A live change preserves the held bone and its pose. The drive waits for intersecting hulls to clear before enabling Source pairs and refreshes colliders after transferring a touching pair back to Delirium. A level upper-body grip allows the native step to rise, then limits excess common upward velocity. A suspended or frozen character keeps neck support as its limbs tire.
 
+`StandingRoom` checks generated arm targets once per driven bind. It tests the configured
+contact pairs and actual convex hulls in model space, then finds a small outward turn
+that clears an overlap within the authored shoulder range. It leaves clear arms and
+the actual bodies alone. The separate `FitSpawnArms` step still checks newly created
+NPC carriers. See [ADR 0773](../../../../../docs/decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+
+The fitter supplies ordered polygons, including quadrilaterals and larger faces.
+Clearance uses one outward plane per polygon and its perimeter edges. Every
+zero-based index must be valid. A collinear first triple does not discard a
+face with area, and an invalid face cannot leave a partially usable hull.
+
+Both leg solvers can receive a Source pose with the arm already inside the thigh.
+Only explicit Leg Off or the authored contact rules exclude those pairs from consideration.
+`CollisionProfile` checks the pair list before admission. Repeated arm checks share a lookup.
+The search checks for a legal window between samples, even with both samples beyond opposite
+stops. An unknown shoulder range leaves the generated target alone. The incoming NPC's
+actual swing uses the available range and preserves existing velocities. If it cannot
+clear, the joint stops at the available bound and collision remains enabled.
+
 The driven body of the Dynamic Active Ragdoll
 ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)):
 on by default since ADR 0578. The server's alone: [active.lua](active.lua.md) includes it past its client part and
@@ -127,3 +146,6 @@ Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../..
 
 `D.Pending()`: whether anything is still to be put right on a body that nobody drives any more (its speeds for half a second after it was let go, its
 legs' and arms' collisions): active.lua does not sleep before that is over.
+
+The contact callback ignores an invalid physics handle. Its body lookup
+skips retired slots before comparing a live limb with the reported one.

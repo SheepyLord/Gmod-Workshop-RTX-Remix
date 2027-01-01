@@ -50,27 +50,21 @@ local function footOf(who,ent,body)
  return best or at
 end
 
+local reclaim
 -- Keep the scratch tables for a source only while it is nearby. A single
 -- crate can touch many bones. Never assign its mass once per bone.
 local function source(load,e,kind)
  local s=load.items[e]
  if not s then
   if load.count>=MAX_SOURCES then
-   -- A standing player has priority even when a pile was already full.
-   if kind=='player' then
-    for old,entry in pairs(load.items) do
-     if entry.sample~=load.sample and not entry.column then
-      load.items[old]=nil load.count=load.count-1 break
-     end
-    end
-   end
+   if load.reclaimed~=load.scan then reclaim(load) end
    if load.count>=MAX_SOURCES then load.full=true return end
   end
-  s={kind=kind,shares={},force={},bodies={},above={}}
+  s=load.previous and load.previous[e] or {kind=kind,shares={},force={},bodies={},above={}}
   load.items[e]=s load.count=load.count+1
  end
- if s.sample~=load.sample then
-  s.sample,s.body=load.sample,nil
+ if s.scan~=load.scan then
+  s.scan,s.body=load.scan,nil
   clear(s.shares) clear(s.force) clear(s.bodies) clear(s.above)
   s.support,s.forceKg,s.contactMass,s.fixed=0,0,0,nil
   s.x,s.y,s.z=0,0,0
@@ -85,7 +79,25 @@ local function standing(ent,load,e,kind,kg)
   end
   return
  end
- local s=source(load,e,kind) if not s then return end
+ local s=source(load,e,kind)
+ if not s then
+  -- Direct players are sampled first. At true overflow only, a sleeping
+  -- support can yield its weight for one scan while keeping its anchors.
+  -- Prefer a mobile support over any fixed obstruction.
+  if kind~='player' or load.standing then return end
+  local movable,fixed
+  for _,old in pairs(load.items) do
+   if old.anchored==load.scan then
+    if old.fixed then
+     if not fixed or old.kg<fixed.kg then fixed=old end
+    elseif not movable or old.kg<movable.kg then movable=old end
+   end
+  end
+  if not (movable or fixed) then return end
+  load.standing,load.omit=e,movable or fixed
+  s=load.foot or {kind='player',shares={}}
+  load.foot=s clear(s.shares)
+ end
  local i=bodyAt(ent,e:GetPos(),e)
  s.support,s.shares[i],s.kg,s.body=1,1,min(MAX_MASS,max(kg,weight(e))),i
  s.since=s.since or load.sample
@@ -160,7 +172,7 @@ local function lateral(hits,c,up,g)
  if not (c.Normal and abs(c.Normal:Dot(up))<.32 and not c.Other:IsMotionEnabled()) then return false end
  for j=1,min(#hits,MAX_CONTACTS) do
   local d=hits[j]
-  if d.Other~=c.Other and d.Normal and d.Normal:Dot(c.Normal)<-.8 and IsValid(d.Other)
+  if IsValid(d.Other) and d.Other~=c.Other and d.Normal and d.Normal:Dot(c.Normal)<-.8
      and not d.Other:IsMotionEnabled() and max(d.NormalForce or 0,c.NormalForce or 0)>g*.5 then return true end
  end
  return false
@@ -277,8 +289,28 @@ local function resting(e,s)
  end
  return true
 end
-local function add(load,s)
- local kg=s.kg
+-- Only at capacity, make room for real contacts before applying the
+-- short interruption allowance. A source not seen yet may arrive later
+-- in this scan, so keep its smoothing history until collection ends.
+reclaim=function(load)
+ load.reclaimed=load.scan
+ for e,s in pairs(load.items) do
+  if s.scan~=load.scan then
+   local valid=IsValid(e)
+   if valid and resting(e,s) then
+    s.anchored=load.scan
+   else
+    if valid and (s.column or IsValid(s.other)) then
+     load.previous=load.previous or {}
+     load.previous[e]=s
+    end
+    load.items[e]=nil load.count=load.count-1
+   end
+  end
+ end
+end
+local function add(load,s,restrictionsOnly)
+ local kg=restrictionsOnly and 0 or s.kg
  load.mass=load.mass+kg
  if s.fixed then load.frozen=true end
  if s.kind=='player' or s.rider then load.player=true end
@@ -300,26 +332,32 @@ local function tell(ent,load)
  if not ok then ErrorNoHalt('[Model Hotloader] MMDHLBurden: '..tostring(err)..'\n') end
 end
 local function update(ent,load,now)
+ -- A removed representative can trigger a second scan at this same
+ -- simulation time. Keep elapsed time for smoothing, and use a distinct
+ -- sequence for scratch contacts so a retired body is never read again.
+ load.scan=(load.scan or 0)+1
  load.sample,load.full=now,nil
  scan(ent,load)
+ if load.previous and load.reclaimed==load.scan then clear(load.previous) end
  -- Split an estimated top load among the distinct supports under it.
  for e,s in pairs(load.items) do
-  if s.sample==now and not s.column and s.forceKg<=.01 then above(ent,e,s,load) end
+  if s.scan==load.scan and not s.column and s.forceKg<=.01 then above(ent,e,s,load) end
  end
- local who,best,retained=nil,-1,nil
+ local who,best,retained=load.standing,load.standing and load.foot.kg or -1,nil
  for e,s in pairs(load.items) do
-  if IsValid(e) and s.sample==now then finish(e,s,load)
-  elseif IsValid(e) and resting(e,s) then
+  if IsValid(e) and s.scan==load.scan then finish(e,s,load)
+  elseif IsValid(e) and (s.anchored==load.scan or resting(e,s)) then
    -- Player movement can change the support while the prop itself sleeps.
    local rider=load.on[e]
    if rider~=s.rider then
     s.kg=min(MAX_MASS,max(s.contactMass,s.kg-(s.rider or 0))+(rider or 0))
     s.rider=rider
    end
-   s.seen=now
+   s.seen,s.scan=now,load.scan
   elseif IsValid(e) and now-s.seen<Life.BURDEN_KEEPS then retained=true
   else load.items[e]=nil load.count=load.count-1 end
-  if s.seen==now and load.items[e] then
+  if s==load.omit then s.scan=nil end
+  if s.scan==load.scan and load.items[e] then
    local score=s.kg*(e==load.by and 1.2 or 1)
    if score>best then best,who=score,e end
   end
@@ -327,10 +365,20 @@ local function update(ent,load,now)
  clear(load.ids) clear(load.on)
  -- Across a short interruption keep the episode, but never keep driving
  -- toward a stale point. A departed member of a stack contributes nothing.
- if not who and retained and load.by and load.items[load.by] then load.live=false return end
+ if not who and retained and load.by and load.items[load.by] then
+  load.live=false
+  if load.full then load.blocked=true end
+  return
+ end
  clear(load.regions) clear(load.fixed) clear(load.limbs) clear(load.pinned)
  load.mass,load.compression,load.blocked,load.frozen,load.player=0,0,false,nil,nil
- for _,s in pairs(load.items) do if s.seen==now then add(load,s) end end
+ if load.standing then
+  add(load,load.foot)
+  -- Even if every support is fixed, no pin becomes a free limb.
+  if load.omit.fixed then add(load,load.omit,true) end
+  load.standing,load.omit=nil,nil
+ end
+ for _,s in pairs(load.items) do if s.scan==load.scan then add(load,s) end end
  local scale=load.weight/70
  load.compression=min(1,load.compression/(85*scale))
  for k=1,4 do
@@ -340,7 +388,7 @@ local function update(ent,load,now)
  load.blocked=load.blocked or load.full==true or load.mass>=20*scale
  if load.mass<Life.BURDEN_LEAST*(load.by and .65 or 1) and not load.blocked then who=nil end
  if who then
-  local s=load.items[who]
+  local s=load.items[who] or load.foot
   load.since=load.since or now
   load.new=who~=load.by
   load.onset=not load.pressure and load.compression>=.08
@@ -367,15 +415,15 @@ function Life.Burden(ent,recheck)
   load={next=0,items={},count=0,ids={},on={},regions={},fixed={},limbs={},pinned={}}
   loads[ent]=load
  end
- -- A recovery decision can fall between maintenance samples. Never reuse
- -- a clear result from a previous tick when giving control back.
- if now>=load.next or recheck and load.sample~=now or load.by and not IsValid(load.by) then
-  load.next=now+Life.BURDEN_EVERY
+ -- A player can step onto a body after ordinary maintenance, even in
+ -- the same tick. Only the first recovery decision needs a fresh scan.
+ if now>=load.next or recheck and load.confirmed~=now or load.by and not IsValid(load.by) then
+  load.next,load.confirmed=now+Life.BURDEN_EVERY,recheck and now or nil
   update(ent,load,now)
  end
  if not load.by then return end
  local s=load.items[load.by]
- if s.column then load.at=footOf(load.by,ent,load.body)
+ if load.kind=='player' or load.kind=='npc' then load.at=footOf(load.by,ent,load.body)
  elseif IsValid(s.other) then load.at=place(s.other,s.there)
  else load.at=load.by:LocalToWorld(load.localAt) end
  if load.new or load.onset then load.new,load.onset=nil,nil tell(ent,load) end
@@ -388,7 +436,7 @@ function Life.JointLoad(ent,index)
 end
 function Life.Blocked(ent)
  local load=loads[ent]
- return load and load.by~=nil and load.blocked or false
+ return load and (load.full or load.by~=nil and load.blocked) or false
 end
 function Life.ForgetBurden(ent)
  if ent==nil then return end

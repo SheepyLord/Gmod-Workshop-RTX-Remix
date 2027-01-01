@@ -1,5 +1,27 @@
 # Life state scenes
 
+The permission case uses the real injury and feeling callbacks. A guest
+tries Sleep, Fully kill and Lifeless while another add-on can reassign
+the body, revoke a tool permission or move the guest out of range. The
+permission and grip cases also queue removal while the actor remains
+valid and registered. Each accepted injury counts once, including when
+the subsequent action is refused.
+
+The linked NPC cases exercise Sleep, temperament and voice for a guest
+and the host. They change the carrier, source generation or Active link
+during a permission check and queue removal of either entity. A fresh
+selection works after the same carrier receives a new NPC.
+
+The cue case reads event packets before and after the damage timer. An
+accepted hit keeps its episode, a refused hit sends nothing, and an old
+gesture disappears when the state changes. The landing cases use measured
+head impacts with explicit fall and crush reports, both endpoint settings
+for fainting, a veto and a fatal amount. They check direct choices, pickup,
+release and a grip replaced during the faint callback. A nested copy from
+the permission check leaves the original report for its owner. A world
+contact with a rotating head checks the server path without body audio,
+including absent, invalid and negligible angular velocities.
+
 The controller cases switch Life and the ragdoll class independently.
 They exercise the first hit before registration, a death while the layer
 is unavailable, an ordinary Wake, full revival, and a late terminal save

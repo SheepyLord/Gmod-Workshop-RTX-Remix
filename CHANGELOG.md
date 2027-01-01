@@ -6,6 +6,56 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Character access after a hit (2027-01-01)
+
+- Picking up a character as its head hits the ground keeps the chance
+  of a faint. Changing state after a hit keeps the contact cue. If a
+  second part lands harder after a copy, the original can react to the
+  stronger landing without paying twice for the first.
+- A spinning limb can contribute to a hard landing even if its centre
+  is moving slowly. Swinging a limb on a resting body still cannot
+  turn that movement alone into a damaging fall.
+- An add-on that removes a temporary body during setup no longer takes
+  the original NPC with it. A body awaiting removal stops accepting
+  new commands. Copies made during prop protection checks leave the
+  original landing decision with its current owner.
+- A pending hit can change who controls a character. If you click a
+  state or standing action just as that happens, the server checks your
+  access again. The hit still counts if the action is refused.
+- A character that enters a scene, starts a dance or gets attached to
+  something during setup keeps its animation. A cancelled takeover
+  discards its temporary body. Removing the NPC during a permission
+  check also cancels the request.
+- If an object lands on a crowded pile as other objects leave, its weight
+  can keep a character down immediately. A standing player still counts
+  when all the contact slots are occupied.
+- Copying a character as one foot hits the floor keeps the injury so far.
+  If the torso then lands harder, the original character still feels the
+  difference. Repeated contact with the same planted foot stays one impact.
+
+### Moving supports (2026-12-31)
+
+- A character riding a moving platform can stay with it when the game
+  and the physics engine take different time steps. Stepping off the edge
+  or losing the floor still breaks contact.
+- Generated standing poses leave room for the forearms and hands. An arm
+  that started inside the torso could swing out violently on the first step.
+  A pose you made with the tools remains yours.
+- An injury the game accepted on landing now follows the character through
+  an immediate copy, pickup or change of state. A lift removed during
+  contact keeps the velocity it had when the character landed.
+- Switching to active control as the feet land no longer lets a short
+  bounce charge the same fall twice. A later genuine fall can still hurt.
+- Changing a limb or support leaves the remaining contacts working. A
+  sleeping body stops reporting strain from a missing joint. Muting body
+  sounds keeps the effects of a fast turn on the character.
+- An NPC can switch from animation to physics without the game pushing it
+  away from its own body. A stationary character can regain control on
+  the spot, and an actual impact still moves it.
+- If a prop protection hook fails or refuses the temporary body during
+  setup, the NPC stays in control. Resetting the collision owner keeps
+  the original player permissions.
+
 ### Character effects, water and rendering (2026-12-31)
 
 - **Alt+X and the spawn menu switch the whole scene together.** Raytracing

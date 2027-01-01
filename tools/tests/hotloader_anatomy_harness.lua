@@ -2231,6 +2231,58 @@ function scenarios.strain_freeze()
  check(s.discomfort==0 and s.pain==0 and not p.m.look and #p.m.queue==0 and #w.torques==0 and not ent.pushed,'no deferred impulse on release')
 end
 
+-- A sleeping pelvis can outlive a retired limb. The body count and pose
+-- metadata can remain unchanged even if that slot has a different object.
+function scenarios.strain_sleep_mapping()
+ for _,case in ipairs({{12,'child'},{13,'coupled'},{5,'parent'},{12,'replaced'},{12,'retired'}}) do
+  local w,p,st,Life=actor()
+  local ent,index,why=p.ent,case[1],case[2]
+  local reads,solves=0,0
+  local passive=w.A.Passive
+  w.A.Passive=function(...) solves=solves+1 return passive(...) end
+  for i=0,17 do
+   local ph=ent:GetPhysicsObjectNum(i)
+   local read=ph.GetAngles
+   ph.GetAngles=function(...) reads=reads+1 return read(...) end
+   ph.Wake=function() error('validation woke the sleeping island') end
+   ent.asleep[i]=true
+  end
+  poseBodies(ent,why=='parent' and turn(neutral(st.plan),6,FWD,20) or leg(st.plan,90))
+  local tick=w.hooks.Tick['MMDHL.Anatomy']
+  tick()
+  local s=w.pass(4)
+  check(st.asleep and s.child==(why=='parent' and 6 or 12) and s.pain>.7,why..' first establishes real pressure')
+  local ph=st.bodies[index]
+  local original=ent.GetPhysicsObjectNum
+  local mt={__eq=function(a,b)
+   check(IsValid(a) and IsValid(b),'never compare a retired physics object')
+   return rawequal(a,b)
+  end}
+  setmetatable(ph,mt)
+  local replacement=setmetatable({valid=true},mt)
+  ent.GetPhysicsObjectNum=function(e,i)
+   if i==index and (why=='replaced' or why=='retired') then return replacement end
+   return original(e,i)
+  end
+  if why~='replaced' then ph.valid=false end
+  p.m.pain,p.m.injuryPain=s.pain,.19
+  tick()
+  check(ent:GetPhysicsObjectCount()==18 and ent.asleep[0],'same body count and sleeping root')
+  check(not w.pass(.1) and Life.StrainReport(ent)=='reason=missing_body',why..' rejected before reusing exposure')
+  check(not w.pass(5) and not p.jointRead and not p.m.look and not st.sleepPose,why..' leaves no stale exposure')
+  check(p.m.pain==.19 and #w.torques==0 and reads==18 and solves==1,why..' preserves other pain without waking or solving')
+  ph.valid=true ent.GetPhysicsObjectNum=original
+  s=w.pass(.1)
+  check(s and s.duration==0 and s.pain==0,'returning mapping earns a fresh onset')
+  poseBodies(ent,neutral(st.plan))
+  p.touchedAt=w.now
+  w.pass(.1)
+  ent.GetPhysicsObjectNum=function() error('a neutral sleeping pose needs no slot scan') end
+  w.pass(1)
+  ent.GetPhysicsObjectNum=original
+ end
+end
+
 function scenarios.strain_awareness()
  local w,p,st,Life,S=actor()
  local m,ent=p.m,p.ent

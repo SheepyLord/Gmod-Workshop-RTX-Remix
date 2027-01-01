@@ -31,18 +31,38 @@ function S.loaded_faint()
  function phys:GetMass() return 200 end
  function phys:GetEntity() return box end
  local torso=ent.bodies[2] torso.asleep=false
- local reads,contact=0,false
+ local reads,contact,previous=0,false,nil
  function torso:GetFrictionSnapshot()
   reads=reads+1
+  if previous then return previous end
   if not contact then return {} end
   return {{Other=phys,Normal=Vector(0,0,1),ContactPoint=Vector(0,0,10),NormalForce=120000}}
  end
- if late then
+ if late or arg[4]=='capacity' then
   -- Last clear sample was less than 90 ms ago and no observer sees this
   -- actor. A softly placed obstruction still blocks the actual transition.
   owner.pos=Vector(5000,0,0)
   p.nearest=nil p.loadAt=clock+100
-  check(life.Burden(ent)==nil)
+  if late then
+   check(life.Burden(ent)==nil)
+  else
+   previous={}
+   for i=1,12 do
+    local item=E.new('prop_physics',{pos=Vector(0,0,20)})
+    local ph=body(false)
+    item.bodies[0]=ph
+    for _,method in ipairs({'GetMoveType','GetPhysicsObjectCount','IsVehicle','GetParent','WorldToLocal','LocalToWorld'}) do
+     item[method]=box[method]
+    end
+    function ph:GetPos() return item.pos end
+    function ph:GetMass() return .5 end
+    function ph:GetEntity() return item end
+    previous[i]={Other=ph,Normal=Vector(0,0,1),ContactPoint=Vector(0,0,10),NormalForce=300}
+   end
+   local before=life.Burden(ent,true)
+   check(before and before.mass==6 and not before.blocked,'safe light contacts before the deadline')
+   previous=nil
+  end
   p.m.outTill=clock+.01 p.nextAt,p.nextStep=0,0
   contact=true
   pass(.075)

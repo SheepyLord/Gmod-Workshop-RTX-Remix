@@ -46,6 +46,9 @@ class AnatomyTests(unittest.TestCase):
     def test_a_pinned_or_sleeping_body_feels_the_pose_without_a_wake(self):
         self.run_lua('strain_freeze')
 
+    def test_a_sleeping_pose_requires_its_original_joint_inputs(self):
+        self.run_lua('strain_sleep_mapping')
+
     def test_stage_switches_missing_joints_and_disabled_features(self):
         self.run_lua('strain_awareness')
 

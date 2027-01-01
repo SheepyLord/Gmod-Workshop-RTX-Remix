@@ -12,3 +12,10 @@ the real sampler. Contact, awareness, reach, hand ownership, a third participant
 active arm requests. Reversed and dense contact reports exercise priority, the three-point limit,
 a transient loss of support, a changed actor binding, the single retry and idle cost. Output is one PASS marker per group and exit 0 on success. A Lua error exits nonzero. No game, disk
 or network writes.
+
+The fixture retires a physics object between two reports and checks a pin with a missing opposing face.
+
+Additional cases retire a prop before the next simulation tick and a support before the next arm update.
+The capacity cases replace a full set of light props, preserve sleeping supports and smoothing across
+different report orders, exercise genuine overflow, retain a frozen wrist when one or all props
+are fixed and recheck a standing player before recovery.

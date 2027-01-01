@@ -499,6 +499,7 @@ function Life.SetRest(p,rest,quiet)
   if rest=='asleep' then return R.Change(p,'sleep',CurTime()) end
   if rest=='wake' or rest=='faint' or rest=='passive' or rest=='kill' then return R.Change(p,rest,CurTime()) end
   if rest=='awake' and (p.m.manualSleep or p.m.manualPassive or p.m.faint) then return R.Change(p,'wake',CurTime()) end
+  if not R.SettleChoice(p,CurTime()) then return false end
  end
  if not R.Independent(p) then return false end
  if rest=='passive' then passive(p,CurTime(),quiet) return true end
@@ -912,7 +913,7 @@ function Delivery.bound(e)
  local p=e.origin
  return p.ent==e.ent and p.m==e.mind and p.generation==e.generation and R.Bound(p)
 end
-local function flush()
+function Delivery.send(out)
  local n=#out if n==0 then return end
  -- Stamp the accepted turn once, before selecting recipients. A contact
  -- can be flushed before the periodic mood sample runs.
@@ -960,7 +961,21 @@ local function flush()
   out[i]=nil
  end
 end
+local function flush() Delivery.send(out) end
 Life.Flush=flush
+-- Deliver the accepted contact before changing the selection. Leave
+-- unrelated actors and cancellable gestures in their ordinary queue.
+function Delivery.injury(p)
+ if #out==0 then return end
+ local batch,kept={},0
+ for i=1,#out do
+  local e=out[i]
+  if e.origin==p and (e.ev=='hit' or e.ev=='land') then batch[#batch+1]=e
+  else kept=kept+1 out[kept]=e end
+ end
+ for i=#out,kept+1,-1 do out[i]=nil end
+ Delivery.send(batch)
+end
 function R.Cancel(p,trigger)
  R.ClearContacts(p)
  turning[p]=nil
@@ -2516,7 +2531,7 @@ local blastAt=0
 function R.RollHeads(p,now,amounts)
  for _,accepted in ipairs(amounts) do if Life.HeadFaint(p,now,accepted) then break end end
 end
-function R.ResolveDamage(p,now,registering,stopping)
+function R.ResolveHits(p,now,deferHeads,stopping)
  local h=hurting[p]
  if h then
   hurting[p]=nil
@@ -2535,7 +2550,7 @@ function R.ResolveDamage(p,now,registering,stopping)
    local s=clamp(max(share*2.2,min(1,amount/45)*.72),.06,1)
    if h.kind=='fire' then s=min(s,.42) elseif h.kind=='shock' then s=max(s,.4) end
    -- Falling and being crushed hurt through the landing (Impact); here only what is left of it.
-   if not stopping then
+   if not stopping and not (h.landing and h.landing.settled) then
     if h.kind=='crush' or h.kind=='fall' then if s>.1 then Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil}) end
     elseif h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
      if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
@@ -2543,7 +2558,7 @@ function R.ResolveDamage(p,now,registering,stopping)
     end
     if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    end
-   -- A ragdoll of the library has no health: what she takes adds up. (A fall or a throw knocks her out, no more.)
+   -- Life adds ordinary injury here. A measured landing owns its own harm.
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
    local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
    -- (A second deadly hit ends it, any other takes its share of what is left.)
@@ -2562,7 +2577,7 @@ function R.ResolveDamage(p,now,registering,stopping)
    if h.heads and not p.m.plan and not stopping then
     -- If the engine has already taken the body, its new binding must
     -- own an eligible faint. The damage still belongs to the old one.
-    if registering then return true,h.heads end
+    if deferHeads then return true,h.heads end
     if mmdhl.SettleCharacters then mmdhl.SettleCharacters() end
     R.RollHeads(p,now,h.heads)
    end
@@ -2570,9 +2585,37 @@ function R.ResolveDamage(p,now,registering,stopping)
   end
  end
 end
+-- At a save or handoff settle both sources of accepted injury. A normal
+-- per-tick volley must leave the landing window open for the next limb.
+function R.ResolveDamage(p,now,deferHeads,stopping)
+ -- A damage permission callback can itself take a snapshot. The outer
+ -- verdict still owns the corresponding fall report and its feedback.
+ if p.landing and p.landing.settling then return end
+ local landed,landings
+ if p.landing then landed,landings=mmdhl.Landing.SettleAccepted(p) end
+ local resolved,heads=R.ResolveHits(p,now,deferHeads,stopping)
+ if landings and not stopping and not p.m.plan and p.m.state=='awake' then
+  if deferHeads then
+   heads=heads or {}
+   for _,amount in ipairs(landings) do heads[#heads+1]=amount end
+  else R.RollHeads(p,now,landings) end
+ end
+ return landed or resolved,heads
+end
+-- A direct rest change and a menu choice must both respect a faint or
+-- fatal decision made while finishing the outgoing actor's injuries.
+function R.SettleChoice(p,now,head)
+ if not (hurting[p] or p.landing and p.landing.pending) then return R.Selectable(p.ent) end
+ if p.landing and p.landing.settling then return false end
+ local ent,mind,gen,token=p.ent,p.m,p.generation,p.selection
+ -- The first successful head roll ends the sequence. A second flight
+ -- may already have paid for more damage, but cannot cause another faint.
+ if R.ResolveDamage(p,now,head) and not head then Delivery.injury(p) end
+ return p.ent==ent and p.m==mind and p.generation==gen and R.Current(p,token)
+end
 local function feelHits()
  local now=CurTime()
- for p in pairs(hurting) do R.ResolveDamage(p,now) end
+ for p in pairs(hurting) do R.ResolveHits(p,now) end
  flush()
 end
 -- How fast somebody goes along the ground.
@@ -2664,6 +2707,9 @@ local function hurt(ent,dmg,took)
  end
  if not (h.worst and h.worst>=amount) then
   h.worst=amount h.kind=kind
+  -- If an approved physical landing is settled at an earlier boundary,
+  -- its zero-timer report must not start a new response afterwards.
+  h.landing=kind=='fall' and p.landing and p.landing.report or nil
   local who=dmg:GetAttacker() h.from=IsValid(who) and who~=ent and who~=p.ent and (who:IsPlayer() or who:IsNPC()) and who or nil
   local thing=dmg.GetInflictor and dmg:GetInflictor() h.own=(kind=='crush' or kind=='fall') and not (IsValid(thing) and not thing:IsWorld() and thing~=ent) or nil
   h.dir,h.bone=dir,bone
@@ -2864,7 +2910,7 @@ local function land()
 end
 function Life.Impact(ent,phys,speed,other,data)
  local p=cast[ent]
- if not p or other==ent then return end
+ if not p or other==ent or phys~=nil and not IsValid(phys) then return end
  -- (Something has come against her that may stay and lie on her: that is asked for the next two seconds; bearing.)
  if IsValid(other) and not other:IsWorld() and not other:IsPlayer() then p.leans=CurTime()+2 end
  if data and speed>=150 and mmdhl.Landing.Plain(p,data) then return end
@@ -2881,19 +2927,13 @@ function Life.Impact(ent,phys,speed,other,data)
   hit=R.Contact(p,{s=-1}) struck[p]=hit
  end
  if s>hit.s then
-  hit.s,hit.by,hit.index=s,other,nil
-  if IsValid(phys) and ent:IsRagdoll() then
-   for i=0,ent:GetPhysicsObjectCount()-1 do
-    if ent:GetPhysicsObjectNum(i)==phys then hit.index=i break end
-   end
-  end
+  hit.s,hit.by,hit.index=s,other,ent:IsRagdoll() and mmdhl.Landing.Index(ent,phys) or nil
  end
 end
 function Life.Collided(ent,data)
  local other=data.HitEntity
  if other==ent then return end
- if (data.Speed or 0)<Life.FALLS and (not IsValid(other) or other:IsWorld())
-    and (not data.OurOldVelocity or data.OurOldVelocity:LengthSqr()<Life.FALLS^2) then return end
+ if (not IsValid(other) or other:IsWorld()) and mmdhl.Landing.Quiet(data) then return end
  local into=mmdhl.Landing.Speed(data)
  if into>=Life.FALLS then Life.Impact(ent,data.PhysObject,into,other,data) end
 end
@@ -2906,6 +2946,16 @@ local function grab(ply,ent)
  local body=tr and tr.Entity==ent and ent:IsRagdoll() and tr.PhysicsBone or nil
  if not B.Chain(body) then body=nil end
  if p.heldBy==ply and p.movedBy==ply and p.heldBody==body and p.touchedAt==CurTime() then return end
+ local flight=p.landing
+ if not p.driven and flight and flight.pending then
+  if flight.settling then return end
+  local mind,gen,serial=p.m,p.generation,p.gripSerial
+  R.ResolveDamage(p,CurTime())
+  -- A faint or death still permits a physical hold. A callback that
+  -- rebound the actor or installed a newer grip owns the result instead.
+  if not IsValid(ply) or p.ent~=ent or p.m~=mind or p.generation~=gen or p.driven
+     or p.gripSerial~=serial or p.landing~=flight or not R.Current(p) then return end
+ elseif not R.Selectable(ent) then return end
  if p.heldBy or p.movedBy or p.b.gripped then endGrip(p) end
  p.gripSerial=(p.gripSerial or 0)+1
  p.heldBody,p.facts.gripped=body,B.LIMB[body]
@@ -2931,7 +2981,7 @@ local function letGo(ply,ent)
   return
  end
  if p.movedBy==ply then
-  mmdhl.Landing.Release(nil,p,ply)
+  if mmdhl.Landing.Release(nil,p,ply)==false then return end
   p.touchedAt=CurTime() p.setDown=p.touchedAt+.12 p.toolsAt=0
  elseif p.heldBy~=ply then return end
  local silent,chain=p.heldBy~=ply or K.Absent(p.m),B.Chain(p.heldBody)
@@ -3245,7 +3295,9 @@ Life.parts[#Life.parts+1]={
   for event in pairs(hooks) do hook.Remove(event,'MMDHL.Life') end
   -- Resolve accepted injuries before Rest discards the pending batch.
   -- Do not start a hit reaction or a new carrier while shutting down.
-  for p in pairs(hurting) do R.ResolveDamage(p,CurTime(),false,true) end
+  for _,p in pairs(cast) do
+   if hurting[p] or p.landing and p.landing.pending then R.ResolveDamage(p,CurTime(),false,true) end
+  end
   Life.Rest()
   for ent,p in pairs(cast) do
    if p.kind=='ragdoll' or p.kind=='npc' or p.kind=='body' then store(p) end
@@ -3262,15 +3314,20 @@ function Life.MayAsk(ply,ent)
  if ent:IsPlayer() or ply:EyePos():Distance(ent:WorldSpaceCenter())>1600 then return false end
  return gamemode.Call('CanProperty',ply,'mmdhl_life',ent)~=false and (not ent.CPPICanTool or ent:CPPICanTool(ply,'mmdhl_life')~=false)
 end
+local function allowedNow(p,ply,ent,token)
+ -- The first property check can already have handed this carrier to a
+ -- different NPC. Never authorize that replacement with the old request.
+ local selection=p.selection
+ return p.ent==ent and R.Current(p,token) and Life.MayAsk(ply,ent)
+    and p.ent==ent and p.selection==selection and R.Selectable(ent) and (ent:IsPlayer() or R.MayChange(p,ply))
+end
 local function asked(ply,ent,what,value,token)
  local p=cast[ent]
- if not (p and Life.ASK_AT[what] and R.Current(p,token) and Life.MayAsk(ply,ent)) then return false end
- if not ent:IsPlayer() and not R.MayChange(p,ply) then return false end
- if hurting[p] then
-  -- Resolve accepted damage before a new menu episode cancels the old cues.
-  -- A fatal decision or a transfer can invalidate this exact selection.
-  feelHits()
-  if not R.Current(p,token) or p.ent~=ent then return false end
+ if not (p and Life.ASK_AT[what] and allowedNow(p,ply,ent,token)) then return false end
+ if hurting[p] or p.landing and p.landing.pending then
+  -- Damage callbacks can change ownership or tool permission without
+  -- changing the selection. Keep the injury, then check the request anew.
+  if not R.SettleChoice(p,CurTime()) or not allowedNow(p,ply,ent,token) then return false end
  end
  local now=CurTime()
  local by=ent~=ply and ply or nil

@@ -1,5 +1,120 @@
 # Research notes
 
+## One landing in two stages, 1 January 2027
+
+In `tools/tests/character_impact.lua` a foot arrived at 500 units per
+second, followed by a torso at 690 units per second after 15 ms. A copy
+between them used to limit the original injury to 3.70 points. The
+[revised settlement](decisions/0779-keep-the-landing-window-open.md) keeps
+3.70 on the copy and 51.76 on the original. A new controller with 100
+health can receive one request for the remaining 48.06 points. A veto
+leaves only the original accepted amount.
+
+## A late change of control, 1 January 2027
+
+In a single-player server at a 15 ms tick, a temporary body could still
+pass `IsValid` after `Remove()`. `IsMarkedForDeletion()` was true at
+the same point. Eleven controlled removals and two during drive setup
+all reached the old takeover notification. In the five first-series
+cases that removed only the temporary body, the NPC had also disappeared
+at the next check. An ordinary handback with AI running returned a
+visible, solid NPC with 40 health. See the
+[deferred-removal cases](../tools/tests/character_control.lua.md).
+
+On the same server, an accepted 12-point head landing followed on the
+same tick by Life's pickup callback kept the injury but lost the roll
+even at 100 percent. A 20-point hit followed by Sleep or Passive kept
+the injury but sent no hit event. A copy requested inside the permission
+callback reached the same decision twice before a test limit intervened.
+The [state cases](../tools/tests/character_state_life.lua.md) exercise
+these timing boundaries with the game clock under test control.
+
+With a downward body speed of 640 units/s, both linear and rotating
+contact probes measured a 660 units/s closing speed. Only the rotating
+case with a low reported centre speed missed its 37.826-point request.
+These were controlled collision inputs on real physics objects.
+See the [point-speed checks](decisions/0791-include-rotation-in-quiet-contact-checks.md).
+
+## Replacing a full contact set, 1 January 2027
+
+In the server fixture, twelve 0.5 kg supports occupied every entry of
+`life_burden.lua`'s short-lived source list. After a swap the chest
+sample still reported 6 kg, even with a single 80 kg object present.
+The first recovery check now measures the replacement immediately.
+In a second case, keeping the anchored contacts and reserving a share
+for the standing player gave 90.5 kg and full chest compression. The
+fixed arm kept its restriction. See [0782](decisions/0782-current-contacts-at-the-load-limit.md).
+
+## Landing during a switch to Active, 31 December 2026
+
+The server received four foot and shin contacts in one tick of a free
+drop. The controller took over 15 ms later. In `life_landing.lua`,
+`Travel` let the outward part of a rebound authorize `Surface` to
+report the preceding inward velocity. The replay changed controller
+health from 100 to 75.81 in addition to 25.57 points of Life harm.
+Checking the time of the approach left controller health at 100 with
+the same 25.57 Life harm on the original and the copy. See
+[0778](decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+
+## An NPC and its own body, 31 December 2026
+
+At the `takeNPC` call in `sv_active.lua`, the temporary ragdoll and
+the animated citizen initially occupy the same place. A control copied
+the NPC's 18 physical transforms to a free ragdoll. The largest angular
+difference was 0.000031 degrees. The copy stayed within 1.69 inches of
+its starting position over eight seconds. The NPC moved 4.16 metres
+before losing its footing in one unforced trial.
+
+The game created a `physics_npc_solver` on the same tick as the carrier.
+Its two handles identified that NPC and that ragdoll. Changing the
+NPC's shadow collision flag after the switch left the separation force
+in place. Setting the existing owner before spawning the new body
+prevented that solver in [the matched trial](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+The normal foot control, stagger limit and collision flags were retained.
+
+## Physical contacts and controller transfers, 31 December 2026
+
+In the public game the three rigs ran on the same platform in both
+directions. With 20 ms ticks and a 60 fps cap the median stance speed
+relative to the platform across six paired runs fell from 0.3082 to
+0.0862 m/s. With 15 ms ticks and a 300 fps cap it fell from 0.3092 to
+0.0121 m/s. Measured stance time across both feet changed from 37.92
+to 37.78 s and from 37.98 to 37.98 s respectively. Neither set had
+an unforced fall on the travelling platform. The separate no-hit NPC
+handover exposed a stagger after 3.87 s in one stationary trial.
+
+In the generated contact case, `life_sound.lua` skipped the turning
+body when sounds were off. At a ten-unit offset a 20 rad/s turn added
+200 units/s along the normal to a 60 units/s linear approach. All three
+reports now give 260 units/s across an on, off, on sequence. See
+[0776](decisions/0776-contact-samples-survive-a-part-change.md).
+
+## Moving platforms with 20 ms game ticks, 31 December 2026
+
+The same three bodies that followed a moving support at 15 ms led it by
+0.495–0.513 m at 20 ms. `active_support.lua` admitted 157 of 159 ticks.
+One cycle of the physical plate's motion measured 18.73, 9.87 and 19.40
+inches per second over successive ticks. The last physics substep reported
+7.49, 19.75 and 25.87. Repeated acceleration limiting biased that second
+sequence up to a mean 21.63 on a 16 inch per second course. A different
+scripted path measured 1.195 m of travel while reporting zero speed.
+See [0772](decisions/0772-translation-over-game-ticks.md) for the trials.
+
+The paired unmodified 50 Hz runs kept both feet supported for 99.37 percent
+of the travel sample. The three final position errors were 1.160, 1.167
+and 1.173 m. A synthetic path which stopped moving but kept reporting
+16 inches per second also exposed the need to sample the stationary ticks
+at the end of a trip.
+
+The same standing trials exposed a separate discrepancy at the first
+physics step. The observed hand speed reached 12.96 m/s even though the
+controller had requested 0.124 m/s. An unpowered placement still reached
+4.99 m/s within 45 ms. Opening the generated arm span from 0.332 m to
+0.388 m with the existing NPC clearance check reduced the largest early
+rendered hand step from 0.170 m to 0.003 m at a 60 fps limit. A normal
+unposed spawn was already much quieter than the narrow test pose.
+See [0773](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+
 ## Character effects and water, 31 December 2026
 
 The public copy ran at 1920 × 1080. Under a clear, stationary noon sky

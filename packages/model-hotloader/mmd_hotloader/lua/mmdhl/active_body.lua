@@ -177,6 +177,7 @@ end
 -- far the part reaches toward a thing it meets side on).
 local shapes={}
 function B.Shapes(rig)
+ if not istable(rig) or not rig.key then return end
  local key=rig.key
  local known=shapes[key]
  if known~=nil then return known or nil end
@@ -184,13 +185,15 @@ function B.Shapes(rig)
  local out={}
  for _,body in ipairs(istable(rig.bodies) and rig.bodies or {}) do
   for i=0,17 do
-   if not out[i] and body.name=='ValveBiped.Bip01_'..M.BODIES[i] and istable(body.hull) and #body.hull>=4 then
+   if not out[i] and istable(body) and body.name=='ValveBiped.Bip01_'..M.BODIES[i] and istable(body.hull) and #body.hull>=4 then
     local points,mins,maxs={},Vector(math.huge,math.huge,math.huge),Vector(-math.huge,-math.huge,-math.huge)
     for k,h in ipairs(body.hull) do
-     local v=Vector(tonumber(h[1]) or 0,tonumber(h[2]) or 0,tonumber(h[3]) or 0) points[k]=v
+     if not M.RigTriple(h) then return nil,'invalid hull point for '..M.BODIES[i] end
+     local v=Vector(tonumber(h[1]),tonumber(h[2]),tonumber(h[3])) points[k]=v
      mins.x,mins.y,mins.z=math.min(mins.x,v.x),math.min(mins.y,v.y),math.min(mins.z,v.z)
      maxs.x,maxs.y,maxs.z=math.max(maxs.x,v.x),math.max(maxs.y,v.y),math.max(maxs.z,v.z)
     end
+    if #points~=#body.hull then return nil,'incomplete hull for '..M.BODIES[i] end
     local half={(maxs.x-mins.x)*.5,(maxs.y-mins.y)*.5,(maxs.z-mins.z)*.5}
     table.sort(half)
     out[i]={points=points,faces=body.faces,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}

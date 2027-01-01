@@ -1,5 +1,48 @@
 # Roadmap
 
+**2027-01-01 UTC · Landing groups on `codex/character-support-timing`.**
+Preserve the [original contact window](decisions/0779-keep-the-landing-window-open.md)
+when a copy or change of controller settles an early injury. Check
+repeated contacts on a single support and independent second falls.
+
+**2027-01-01 UTC · Actions during a callback on `codex/character-support-timing`.**
+Recheck [queued removals](decisions/0790-stop-a-takeover-on-pending-removal.md)
+at each transfer. Keep an [accepted hit](decisions/0789-settle-each-approved-landing-once.md)
+through a grip or state choice and account for [rotation](decisions/0791-include-rotation-in-quiet-contact-checks.md)
+when measuring a landing. Repeat the affected in-game scenes on the
+assembled package.
+
+**2027-01-01 UTC · Crowded supports on `codex/character-support-timing`.**
+Check [new loads at the contact limit](decisions/0782-current-contacts-at-the-load-limit.md)
+before a faint ends. The sampler keeps the same limit of twelve sources.
+
+**2027-01-01 UTC · Character permissions on `codex/character-support-timing`.**
+The controller and Life [check the current player and target](decisions/0781-recheck-permissions-after-damage.md)
+after notifying other add-ons about an injury. Exercise both a host and
+a non-owner watching the same character.
+
+**2026-12-31 UTC · Landing transfer on `codex/character-support-timing`.**
+An immediate change of controller now retains the first contact without
+using a rebound to count it again. Compare further drops across a range
+of release heights.
+
+**2026-12-31 UTC · NPC transfer on `codex/character-support-timing`.**
+Nine unforced transfers across three rigs returned control without a fall
+after [setting the carrier owner at creation](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+Recheck the combined build with real impacts, tools and a second player.
+
+**2026-12-31 UTC · Contact checks on `codex/character-support-timing`.**
+Both tick rates passed the travelling platform checks. Check the initial
+balance of a stationary NPC separately. Keep accepted injuries through an
+immediate state change and retire invalid joint and contact inputs.
+
+**2026-12-31 UTC · Support timing on `codex/character-support-timing`.**
+Measure [the platform's travel](decisions/0772-translation-over-game-ticks.md)
+across game ticks, including a path that reports zero velocity. Check both
+20 ms and 15 ms tick intervals in the game.
+Check [forearm clearance](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
+at the start of each trial and during an NPC handoff.
+
 **2026-12-31 UTC · Character effects on `codex/character-rendering`.**
 The renderer shares its choice with the game. Impacts keep one colour and
 wet prints share the receiving surface. Test the combined package with both

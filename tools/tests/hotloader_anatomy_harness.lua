@@ -2058,6 +2058,32 @@ function scenarios.strain_readout()
  poseBodies(p.ent,neutral(st.plan)) w.pass(.1)
  poseBodies(p.ent,leg(st.plan,90)) s=w.pass(.1)
  check(s.pain>.4 and s.reason=='onset','the earlier ache cannot confirm a new excursion')
+
+ -- A sharp fold of a moment leaves a trace of pain. The milder hold after it
+ -- is no awkward one before its own discomfort can be read.
+ local function until_read(why)
+  local site=p.jointRead.sites[12]
+  for _=1,200 do
+   local zero=Life.StrainReport(p.ent):find(' discomfort=0.00 ',1,true)
+   check(s.reason==(zero and 'onset' or 'awkward') and (site.d>=.005)==not zero,why..' '..Life.StrainReport(p.ent))
+   if not zero then return end
+   s=w.sample(w.now+.01)
+  end
+  check(false,why..' never begins')
+ end
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,90)) w.pass(.1) w.sample(w.now+.165)
+ poseBodies(p.ent,leg(st.plan,66)) s=w.sample(w.now+.05)
+ local site=p.jointRead.sites[12]
+ check(site.start and not site.hard and site.p>0 and site.p<=.03 and site.d==0,'a mild hold with a trace of pain')
+ until_read('after a sharp fold')
+ -- The rest of an old discomfort does not name a hold the other way either.
+ w.pass(1) poseBodies(p.ent,neutral(st.plan))
+ repeat s=w.sample(w.now+.1) until site.d<.005
+ check(site.d>0,'the last of it')
+ poseBodies(p.ent,leg(st.plan,-16)) s=w.sample(w.now+.01)
+ check(s.child==12 and s.angle<0 and site.start and not site.hard and site.d>0,'held the other way')
+ until_read('in the other direction')
 end
 
 function scenarios.strain_coupling()

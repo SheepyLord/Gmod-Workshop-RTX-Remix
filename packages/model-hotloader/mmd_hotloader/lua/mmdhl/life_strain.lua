@@ -134,12 +134,12 @@ local function collect(ctx,pose,now,lasts,st)
   pose.flex,pose.flexLo,pose.flexHi=r.flex,r.flexLo,r.flexHi
  end
  -- The label describes this joint. The combined pain and recovery
- -- signals above still govern the response. Pain displays to two decimals.
+ -- signals above still govern the response. Both display to two decimals.
  local observed=r and sites[r.child]
  if not best then pose.reason=observed and observed.skipped or 'comfortable'
  elseif not best.start or not best.hard and best.p>.03 then pose.reason='recovering'
  elseif best.hard then pose.reason=best.painOn and best.p>=.005 and 'overstrain' or 'onset'
- else pose.reason=peak==0 and 'onset' or 'awkward' end
+ else pose.reason=best.d>=.005 and 'awkward' or 'onset' end
 end
 
 local function unavailable(p)

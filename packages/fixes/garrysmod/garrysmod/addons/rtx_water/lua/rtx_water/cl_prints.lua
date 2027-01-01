@@ -383,6 +383,11 @@ local function stamp(pos, normal, dx, dy, a, b, cell, alpha, source)
 		local refresh = other.covered and (cell < 2 or alpha ~= other.alpha or now - other.checked >= .5)
 		serial = serial + 1
 		other.alpha, other.t0, other.order = alpha, now, serial
+		if other.covered and not refresh then
+			-- The last drip before a pause may come inside that half second. Clip again at its end.
+			other.crossAt = min(other.crossAt, other.checked + .5)
+			K.fadeAt = min(K.fadeAt, other.crossAt)
+		end
 		if previous ~= other.a or refresh then
 			changed(other)
 		elseif abs(alpha - (other.shown or 0)) > 2 + alpha / (dry * REFRESH) then

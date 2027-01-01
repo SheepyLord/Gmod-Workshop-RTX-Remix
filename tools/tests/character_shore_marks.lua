@@ -376,6 +376,35 @@ function tests.pool()
     assert(visible(5.7,1.75).cell==3)
     assert(calls+hulls<=math.ceil((now-100)*12)+2)
 end
+function tests.rewet()
+    -- Which mark the floor at x shows. The mesh holds the marks' triangles one after the other.
+    local function owner(x)
+        local corner,n=assert(visible(x,.13),"dry between two puddles"),0
+        for _,m in ipairs(K.marks) do for _=1,m.triangles do
+            n=n+1
+            if triangles[n][1]==corner then return m end
+        end end
+    end
+    for i=1,300 do now=now+.11 drop(actor1,i%2*22,0) view() end
+    local right,left=K.marks[1],K.marks[2]
+    assert(K.count==2 and left.a==16 and right.a==16 and left.alpha==235 and right.alpha==235,"two full puddles")
+    now=now+.6 drop(actor1,0,0)
+    now=now+.2 drop(actor1,22,0)
+    now=now+.21 view()
+    assert(left.alpha==235 and right.alpha==235 and owner(11.1)==right,"the fresher puddle has the floor they share")
+    now=now+.1 drop(actor1,0,0) view()
+    assert(owner(11.1)==right,"one drip clipped both again at once")
+    now=now+.6 view()
+    assert(owner(11.1)==left and right.covered,"the last drip's puddle stays cut out under the drier one")
+    -- Drips that go on, now here and now there, still clip the pair twice a second at most.
+    local before=builds
+    for i=1,600 do
+        now=now+1/120
+        if i%13==0 then drop(actor1,i%2*22,0) end
+        view()
+    end
+    assert(builds-before<=11,"reclipped rapid drips "..builds-before.." times in five seconds")
+end
 function tests.platform_budget()
     for i=0,420 do now=100+i/120 drop(actor1,0,0) view() end
     platform={x=50,y=0,z=1,id=7,turn=0,GetCreationID=function(s) return s.id end,

@@ -42,6 +42,9 @@ class WetMarks(unittest.TestCase):
     def test_fading_soles_cannot_cut_a_rectangle_out_of_a_full_pool(self):
         self.check('pool')
 
+    def test_the_last_drip_gives_a_covered_puddle_its_floor_back(self):
+        self.check('rewet')
+
     def test_steady_drips_leave_room_to_confirm_moving_footprints(self):
         self.check('platform_budget')
 

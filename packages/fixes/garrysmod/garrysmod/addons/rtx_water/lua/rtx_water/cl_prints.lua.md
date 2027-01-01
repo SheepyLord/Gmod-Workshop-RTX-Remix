@@ -9,7 +9,9 @@ own coordinates. World geometry shares one mesh. Check the receiver and generati
 
 Only overlapping drops or repeated matching soles on the same plane and surface can merge. A new
 drop refreshes a full puddle too. A 48-unit grid finds crossed marks. The wetter one covers
-each shared area. Refreshing a lower mark can put it on top. When their drying rates differ,
+each shared area. Refreshing a lower mark can put it on top. A full puddle under another is
+clipped again at most every half second while drips go on. A drip in between counts at the
+end of that time. When their drying rates differ,
 the client checks again at the predicted crossing on its existing refresh clock. The clipping
 outlines enclose the atlas ink and omit clear corners and margins. A wet sole therefore cannot
 cut a rectangular hole in a full puddle. Only the affected neighbours need new clipping. A mark

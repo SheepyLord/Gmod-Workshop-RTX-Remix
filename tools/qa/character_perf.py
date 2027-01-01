@@ -15,6 +15,7 @@ MIB = 1024 ** 2
 PDH_FMT_LARGE = 0x400
 PDH_FMT_DOUBLE = 0x200
 PDH_MORE_DATA = 0x800007D2
+STILL_ACTIVE = 259
 
 
 class Memory(C.Structure):
@@ -117,6 +118,7 @@ def process_rows(pid, seconds, interval, engines=False):
     closed = bind(kernel, 'CloseHandle', W.BOOL, W.HANDLE)
     memory = bind(kernel, 'K32GetProcessMemoryInfo', W.BOOL, W.HANDLE, C.POINTER(Memory), W.DWORD)
     times = bind(kernel, 'GetProcessTimes', W.BOOL, W.HANDLE, *([C.POINTER(C.c_uint64)] * 4))
+    exit_code = bind(kernel, 'GetExitCodeProcess', W.BOOL, W.HANDLE, C.POINTER(W.DWORD))
     handle = checked(opened(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
     gpu = busy = None
     problem = None
@@ -135,7 +137,10 @@ def process_rows(pid, seconds, interval, engines=False):
         while True:
             stamps = [C.c_uint64() for _ in range(4)]
             checked(times(handle, *(C.byref(t) for t in stamps)))
-            if stamps[1].value:
+            # The exit time in stamps[1] means nothing while the process runs. Its exit code tells whether it does.
+            code = W.DWORD()
+            checked(exit_code(handle, C.byref(code)))
+            if code.value != STILL_ACTIVE:
                 raise OSError('process exited during the sample')
             m = Memory(size=C.sizeof(Memory))
             checked(memory(handle, C.byref(m), m.size))
@@ -145,6 +150,7 @@ def process_rows(pid, seconds, interval, engines=False):
             if gpu:
                 try:
                     row['dedicated'] = dedicated_bytes(gpu.rows(), pid)
+                    problem = None
                 except OSError as e:
                     problem = str(e)
             if row['dedicated'] is None:
@@ -158,7 +164,7 @@ def process_rows(pid, seconds, interval, engines=False):
             if at - start >= seconds:
                 return
             step = max(step + 1, math.ceil((time.perf_counter() - start) / interval))
-            time.sleep(max(0., start + step * interval - time.perf_counter()))
+            time.sleep(max(0., start + min(step * interval, seconds) - time.perf_counter()))
     finally:
         if gpu:
             gpu.close()

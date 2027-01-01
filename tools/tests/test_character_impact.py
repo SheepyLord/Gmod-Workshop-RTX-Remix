@@ -117,3 +117,21 @@ class LandingTests(unittest.TestCase):
 
     def test_two_separate_head_contacts_keep_their_order_during_a_copy(self):
         self.run_case('window_heads')
+
+    def test_permission_callback_can_take_a_nested_snapshot(self):
+        self.run_case('permission_snapshot')
+
+    def test_permission_callback_cannot_transfer_an_unfinished_landing(self):
+        self.run_case('permission_transfer')
+
+    def test_queued_removal_invalidates_carrier_and_owner_permissions(self):
+        self.run_case('pending_removal')
+
+    def test_release_settles_head_and_rechecks_grip_and_owner(self):
+        self.run_case('release_owner')
+
+    def test_stronger_source_verdict_retains_its_own_feedback(self):
+        self.run_case('upgrade_feedback')
+
+    def test_low_linear_speed_keeps_angular_contact_motion(self):
+        self.run_case('rotating_contact')

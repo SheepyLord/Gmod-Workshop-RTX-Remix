@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Multiplayer identity** on
+  `codex/character-identity-on-reuse`, after `fd42e39c7`. The listen host
+  missed a repeated citizen and the guest kept a prior NPC role on a new
+  ragdoll. The [identity change](../decisions/0794-send-the-current-character-on-slot-reuse.md)
+  covers omitted identity fields and neutral control values. Check both
+  actors before a renderer refresh can conceal the problem.
+
 - **2027-01-01 UTC · Codex · Overlapping contacts** on
   `codex/character-contact-series`, after `d16c024f7`. Two-contact
   tests passed, but the game exposed a [third report](../decisions/0792-keep-one-response-per-landing.md)

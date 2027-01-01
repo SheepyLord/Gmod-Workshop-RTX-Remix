@@ -72,7 +72,7 @@ calls they made before the first change. Then a change taken back at once, of wh
 tells: the shadow of a player who has shadows on under RTX is registered again, with the material of its cut-out part.
 The legacy ragdolls' materials are prepared anew after each change.
 
-## Repeated multiplayer ragdolls
+## Repeated multiplayer ragdolls and NPCs
 
 The `identity` case keeps the existing entity index and fresh generation test
 separate from the current model, full key and creation ID checks. It exercises
@@ -80,3 +80,11 @@ missing and cleared fields, simultaneous bodies, malformed records, a change
 from a prior model, an ordinary replacement and delayed delivery. The
 `server_identity` case checks initial publication, changes, cleanup and no
 extra sends for unrelated actors, single-player or unchanged bodies.
+
+The same cases exercise both stock NPC classes with a missing asset, rig,
+role and count. They check the class tag, late role, held NPC, immediate
+dummy, genuine corpse and removal guards. Reusing a former NPC carrier
+must reset its controller fields once while retaining the live presentation.
+The client loads the real corpse hook from `actors.lua` to test a delayed
+rig, a legacy source and rejection of an inconsistent manifest. A legacy
+descriptor with just the wrong asset or just the wrong rig must fail too.

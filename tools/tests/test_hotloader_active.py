@@ -85,7 +85,7 @@ class ActiveTests(unittest.TestCase):
     def test_a_hostile_character_wants_the_player_all_the_while(self):
         self.run_lua('hostile_will')
 
-    def test_whoever_stands_on_one_that_lives_is_thrown_off(self):
+    def test_a_standing_player_stays_in_control_while_a_loaded_body_yields(self):
         self.run_lua('stood_on')
 
     def test_what_one_does_on_the_ground_that_wants_something(self):

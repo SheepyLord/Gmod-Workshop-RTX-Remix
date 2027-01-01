@@ -1,5 +1,19 @@
 # life.lua
 
+When both peers support `MMDHL.LifeEpisode1`, a client opts into events
+with a 23-bit counter. Older peers continue to use the original event format.
+
+`MMDHLLifeBlow` reports the strongest compression in a volley. The reserve
+keeps any intervening loss of air and the listener hears a single release.
+
+The host sets `mmdhl_life_head_faint` from 0 to 100 percent, initially 15.
+`Life.Selection(ent)` reads the server's accepted state and selection token.
+One additional NW2 integer changes with binding or state. The original seven
+presentation states, four public stages and event widths are unchanged.
+The `passive` field covers a reversible damage threshold as well as a menu
+selection. `manualPassive` records only the explicit choice.
+See [state controls](life_rest.lua.md).
+
 Life and feelings of Model Hotloader characters
 (ADR 0531): they breathe, blink, look at things and
 people, feel what happens to them and have a voice. It does for this add-on's characters what Enhanced Entity Animation and Expression
@@ -16,7 +30,9 @@ Both realms: the add-on's autorun sends it to clients and includes it after [act
 | [life_last.lua](life_last.lua.md) | The last moments and what is left of her afterwards: stages, twitches, reflexes. Arithmetic only | both |
 | `life.lua` | Settings, who is served, whose a character is, what goes over the net | both |
 | [life_drown.lua](life_drown.lua.md) | Under water: air, waves of fighting for it, the last gulp, coming back. Arithmetic only | both |
+| [life_strain.lua](life_strain.lua.md) | Joint resistance, its exposure over time and the affected side | server |
 | [life_burden.lua](life_burden.lua.md) | What bears on a ragdoll: somebody who stands on her, a crate | server |
+| [life_pairs.lua](life_pairs.lua.md) | Shared contact, arm ownership and brief support | server |
 | [life_server.lua](life_server.lua.md) | The facts (hits, noises, hands, water, people), the minds, what is told to clients | server |
 | [life_client.lua](life_client.lua.md) | Feelings, looks and events to the natives, which draw them | client |
 | [life_voice.lua](life_voice.lua.md) | Whose voice says what, lips, breaths one hears | client |
@@ -165,3 +181,9 @@ Occasional muscle reflexes (`mmdhl_life_reflex`), brief tension before an ordina
 (`mmdhl_life_death_stiff`) and stumbling before a fall (`mmdhl_life_death_motion`)
 start enabled. Each can be switched off independently. The shared table drives new
 profiles and resets. Saved settings take precedence. See [0611](0611-movement-and-damage.md).
+
+Both realms include [life_landing.lua](life_landing.lua.md) for point-relative contact speeds. Only the server can submit a damage request.
+
+[Water support](life_water.lua.md) runs only on the server. One additional NW2 integer,
+`MMDHLLifeAir`, carries a covered-airway flag and four bits of chest restriction.
+`Life.Struck` consults the same mechanical gas reserve as pressure and immersion.

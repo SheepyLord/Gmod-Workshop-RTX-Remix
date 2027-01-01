@@ -15,6 +15,16 @@ Voice.WIND_FADES,Voice.WIND_ENDS=3.5,10 -- seconds: how fast that goes, and when
 local playing={}      -- record that emitted a clip -> its moment
 local stopClip
 local function table_() return mmdhl.lifeVoices end
+local fallback=2903
+local function draw()
+ if NLSounds and NLSounds.Variation then return NLSounds.Variation() end
+ fallback=fallback*16807%2147483647
+ return fallback/2147483647
+end
+local function stopBreath(r)
+ local v=table_()
+ if v and v.StopBreath then v.StopBreath(r) end
+end
 function Voice.Names() local v=table_() return v and v.List and v.List() or {} end
 -- Lips for a line of the game's, whose sound only the engine has: syllables by a seed, as long as the line. One byte is
 -- how far the mouth is open (bits 0-3) and its shape (4-6: 1 a, 2 i, 3 u, 4 e, 5 o, 6 lips shut), 50 a second.
@@ -51,6 +61,7 @@ local function lips(r,moment,env,rate,seed,kind,now)
 end
 function Voice.Words(r,steps,seed)
  if not r.on or r.state~='awake' or r.kind=='posed' then return end
+ stopBreath(r)
  if r.clip then stopClip(r) end
  if number('lips')==0 or steps<5 or not native.LifeSpeak or r.locked then return end
  lips(r,'words',Voice.Babble(min(steps,2000),seed or 0),50,seed or 0,'lips',CurTime())
@@ -66,7 +77,7 @@ local function talk()
    any=true
    if not r.locked and r.kind~='posed' and r.state=='awake' then
     local open=math.floor(clamp(ply:VoiceVolume()*1.7,0,1)^.7*13+.5)
-    if now>=(r.vowelAt or 0) then r.vowel=math.random(1,5) r.vowelAt=now+math.Rand(.11,.24) end
+    if now>=(r.vowelAt or 0) then r.vowel=1+math.floor(draw()*5) r.vowelAt=now+.11+.13*draw() end
     -- (A little longer than the timer's turn: the next piece takes over before this one ends.)
     lips(r,'chat',string.rep(string.char((open>0 and r.vowel or 6)*16+open),9),50,0,'lips',now)
    end
@@ -76,6 +87,7 @@ local function talk()
 end
 function Voice.Talks(ply,on)
  talking[ply]=on and true or nil
+ if on and Life.here[ply] then stopBreath(Life.here[ply]) end
  if on and Life.here[ply] and Life.here[ply].clip then Voice.Hush(Life.here[ply]) end
  if on and Life.here[ply] and native.LifeSpeak and number('lips')~=0 and not timer.Exists('MMDHL.LifeTalk') then
   timer.Create('MMDHL.LifeTalk',.1,0,talk)
@@ -114,6 +126,8 @@ function Voice.Dress(r,at)
  local v=Voice.Names()[at or 0]
  local id=v and v.id or nil
  if id~=r.voice then
+  r.pendingAir=nil
+  stopBreath(r)
   if r.clip or r.patch then stopClip(r) end
   if r.lipMoment and r.lipMoment~='words' and r.lipMoment~='chat' then
    r.lipMoment,r.lipTill=nil,nil
@@ -135,23 +149,48 @@ local function speaker(r)
  end
  return r
 end
+-- A patch has to outlive its fade. One short, shared timer owns interrupted
+-- tails and releases them, including on map shutdown. Reusing a path takes
+-- the old handle out of the queue before it can stop a new utterance.
+local tails={}
+local FADE='MMDHL.LifeFade'
+local function finish(all,ent,path)
+ local now=CurTime()
+ for patch,tail in pairs(tails) do
+  if all or now>=tail.till or not IsValid(tail.ent) or tail.ent==ent and tail.path==path then
+   pcall(patch.Stop,patch)
+   tails[patch]=nil
+  end
+ end
+ if not next(tails) then timer.Remove(FADE) end
+end
+local function fade(o)
+ local patch=o.patch
+ if not (patch.FadeOut and IsValid(o.ent) and pcall(patch.FadeOut,patch,.07)) then
+  pcall(patch.Stop,patch)
+  return
+ end
+ tails[patch]={ent=o.ent,path=o.clip,till=CurTime()+.08}
+ if not timer.Exists(FADE) then timer.Create(FADE,.04,0,finish) end
+end
 stopClip=function(r,started,patch)
  local o=speaker(r)
  if o.patch then
-  if o.patch~=patch then pcall(o.patch.Stop,o.patch) end
+  if o.patch~=patch and (o.ent~=r.ent or o.clip~=started) then fade(o) end
   o.patch=nil
  elseif o.clip and IsValid(o.ent) and CurTime()<(o.clipTill or 0) and (o.ent~=r.ent or o.clip~=started) then o.ent:StopSound(o.clip) end
  o.clip,o.clipTill,o.clipLevel,o.clipGain,playing[o]=nil,nil,nil,nil,nil
  r.clip,r.clipTill=nil,nil
 end
 function Voice.Hush(r)
- r.lipMoment,r.lipTill=nil,nil
+ r.lipMoment,r.lipTill,r.pendingAir=nil,nil,nil
+ stopBreath(r)
  stopClip(r)
  forgetBreath(r)
  if r.on and native and native.LifeSpeak then pcall(native.LifeSpeak,r.instance) end
 end
 -- Which take of a sound: every take has its turn before one comes again (lane sound's bag), else any.
-function Voice.Dice(id,moment,actor) local v=table_() return id and v and v.Dice and v.Dice(id,moment,actor) or math.random(0,4095) end
+function Voice.Dice(id,moment,actor) local v=table_() return id and v and v.Dice and v.Dice(id,moment,actor) or math.floor(draw()*4096) end
 -- A restored mix changes only voiced responses. The release coefficients are still in
 -- the recording table. Rest, exertion breaths, displaced air and the last breath retain them.
 local STROKE={in1=true,out1=true,in2=true,out2=true,in3=true,out3=true}
@@ -211,26 +250,40 @@ end
 -- The last release of air and air displaced by a real impact are unvoiced. Coughing up water is its own act.
 local function allowed(r,moment,state)
  if r.kind=='posed' or not r.on or r.failed then return false end
+ if r.covered or state=='under' then return not r.terminal and moment=='gulp' end
+ if r.stillChest and (STROKE[moment] or moment=='tired' or moment=='winded' or moment=='air') then return false end
+ if r.terminal then return Voice.AIR[moment] end
+ if r.manualPassive or r.manualSleep or state=='asleep' then
+  return Voice.AIR[moment] or Life.model.COMES[moment] or moment=='press'
+ end
  if moment=='winded' then return state=='awake' and r.kind~='dance' end
  if state=='dead' or r.kind=='dead' then return Voice.AIR[moment] or moment=='last' end
  if state=='going' or state=='out' then
   return Life.model.WITHOUT[moment] or Life.model.COMES[moment] or state=='out' and moment=='in3' and native.LifeBreath~=nil
  end
- if state=='under' then return moment=='gulp' or moment=='air' end
  return true
+end
+local function clearMouth(r)
+ return IsValid(r.ent) and bit.band(util.PointContents(Voice.Mouth(r)),CONTENTS_WATER)==0
 end
 -- Normally the last vocal cue ends before the release. A second hit may advance the clock
 -- all at once. Check only the current speaker, and keep any air event that arrived first.
 function Voice.State(r)
  local prior,state=r.voiceState,r.state
- r.voiceState=state
+ local passive=r.manualPassive or r.manualSleep or r.terminal
+ local changed=prior~=state or r.voiceCovered~=r.covered or r.voicePassive~=passive or r.voiceTerminal~=r.terminal or r.voiceHeld~=r.stillChest
+ if not changed then return end
+ r.voiceState,r.voiceCovered,r.voicePassive,r.voiceTerminal=state,r.covered,passive,r.terminal
+ r.voiceHeld=r.stillChest
  if not r.on then return end
- local back=state=='awake' and (prior=='dead' or prior=='going' or prior=='dying' or prior=='out')
- if not back and state~='dead' and state~='going' and state~='out' and state~='under' and state~='dying' then return end
+ local back=state=='awake' and (prior=='dead' or prior=='going' or prior=='dying' or prior=='out' or prior=='asleep')
+ if r.covered or r.stillChest or state=='under' or state=='dead' or r.terminal then stopBreath(r) forgetBreath(r) end
  r.accent=nil
  local function stale(moment)
   if not moment then return false end
-  if back then return Voice.AIR[moment] or moment=='last' end
+  if back and (Voice.AIR[moment] or moment=='last') then return true end
+  if moment=='gulp' and not r.covered and state~='under' then return true end
+  if moment=='words' or moment=='chat' then return state~='awake' or passive end
   return not allowed(r,moment,state)
  end
  local now=CurTime()
@@ -241,6 +294,18 @@ function Voice.State(r)
   r.lipMoment,r.lipTill=nil,nil
  end
  if back then forgetBreath(r) end
+ -- The reliable gasp may arrive while the state and airway fields still
+ -- describe the last submerged sample. Confirm both on this exact binding.
+ local held=r.pendingAir
+ if held then
+  if passive or r.failed or Life.here[r.ent]~=r or held.instance~=r.instance or held.seed~=r.seed or held.voice~=r.voice or
+     now<held.at or now-held.at>.2 or state~='under' and state~='awake' or not clearMouth(r) then
+   r.pendingAir=nil
+  elseif state=='awake' and not r.covered then
+   r.pendingAir=nil
+   if not r.stillChest then Voice.Play(r,'air',held.strength,held.dice) end
+  end
+ end
 end
 -- A hand catching the floor is quieter than a hard landing. During a long decline the soft vocal cues
 -- lose projection with the effort behind them. A fresh cry and the involuntary puffs keep their own mix.
@@ -275,6 +340,24 @@ local function live(patch) return patch:IsPlaying() end
 local function heldPatch(o)
  local ok,active=pcall(live,o.patch)
  return ok and active
+end
+-- Called by the existing client watch for an actual cue only. Releasing a
+-- stolen channel must also release its lip track on the current carrier.
+function Voice.Check(r)
+ local now=CurTime()
+ local o=speaker(r)
+ local moment=playing[o]
+ if now>=(o.clipTill or 0) then
+  o.clip,o.clipTill,o.patch,o.clipLevel,o.clipGain,playing[o]=nil,nil,nil,nil,nil,nil
+  r.clip,r.clipTill=nil,nil
+ elseif moment and (not IsValid(o.ent) or o.patch and not heldPatch(o)) then
+  if Life.Trace then Life.Trace(r.ent,'voice',moment,'interrupted') end
+  Voice.Hush(r)
+ elseif moment and Voice.Volume(moment)<=0 then
+  -- Intentional silence still allows the already timed mouth envelope.
+  stopClip(r)
+ end
+ if r.lipTill and now>=r.lipTill then r.lipMoment,r.lipTill=nil,nil end
 end
 local function limit(value)
  return clamp(math.floor(tonumber(value) or number('voice_count')),1,12)
@@ -358,10 +441,29 @@ local function beginPatch(patch,level,pitch,gain)
  patch:PlayEx(gain,pitch)
  return patch:IsPlaying()
 end
+-- CreateSound on a plain file uses the automatic channel and the centre
+-- of an NPC. A voice script lets Source attach the patch at the head. Keep
+-- game dialogue on its own channel. Register lazily, once per actual take.
+local function script(clip)
+ if clip.patchName then return clip.patchName end
+ if not (sound and sound.Add and CHAN_VOICE2) then return clip.path end
+ local actor,take=clip.path:match('^nlsounds/v2/([%w_]+)/([%w_]+)%.wav$')
+ if not actor then return clip.path end
+ local name='MMDHL.LifeVoice.'..actor..'.'..take
+ local prior=sound.GetProperties and sound.GetProperties(name)
+ if prior then
+  if prior.channel~=CHAN_VOICE2 or prior.sound~=clip.path then return clip.path end
+ elseif not pcall(sound.Add,{name=name,channel=CHAN_VOICE2,level=clip.level or 75,volume=1,pitch=100,sound=clip.path}) then
+  return clip.path
+ end
+ clip.patchName=name
+ return name
+end
 local function start(r,clip,level,pitch,volume,confirm)
  local ok,issued
+ if next(tails) then finish(false,r.ent,clip.path) end
  if confirm then
-  local created,patch=pcall(CreateSound,r.ent,clip.path)
+  local created,patch=pcall(CreateSound,r.ent,script(clip))
   if not created or not patch then return false end
   ok,issued=pcall(beginPatch,patch,level,pitch,volume)
   if not ok or not issued then
@@ -410,9 +512,16 @@ function Voice.Play(r,moment,strength,dice,stock,reuse)
  local state=r.mind and r.mind.state or r.state
  if not v then return reject(r,moment,'no_bank') end
  if not r.voice then return reject(r,moment,'no_voice') end
+ if moment=='air' and (state=='under' or state=='awake' and r.covered) and not stock and not r.mind and r.on and not r.failed and
+    not r.manualSleep and not r.manualPassive and not r.terminal and r.kind~='posed' and
+    Life.here[r.ent]==r and clearMouth(r) then
+  r.pendingAir={at=CurTime(),strength=strength,dice=dice,instance=r.instance,seed=r.seed,voice=r.voice}
+  return reject(r,moment,'awaiting_airway')
+ end
  if not IsValid(r.ent) or not allowed(r,moment,state) then return reject(r,moment,'stage') end
  if talking[r.ent] and state=='awake' then return reject(r,moment,'voice_chat') end
  if quietPlayer(r.ent,moment) then return reject(r,moment,'player_mix') end
+ r.pendingAir=nil
  if (Voice.AIR[moment] or moment=='last') and bit.band(util.PointContents(Voice.Mouth(r)),CONTENTS_WATER)~=0 then return reject(r,moment,'water') end
  local now=CurTime()
  local prior=speaker(r)
@@ -465,15 +574,16 @@ function Voice.Play(r,moment,strength,dice,stock,reuse)
    if not v.Breathe(r.ent,r.voice,cue:sub(1,-2),.35+.3*s,cue:sub(-1)=='3' and 1 or 0,s,seconds) then return reject(r,moment,'breath_skipped') end
   else
    local ok
-   -- Only a networked actor's injury can subsequently cover a stock pain sound.
-   -- Client-only corpses and installations without sound patches keep the normal route.
-   local confirm=stock or not r.mind and Life.model.PAIN[cue] and CreateSound and number('stock_injury')==1
+   -- Prefer a cancellable channel. An ordinary new cue may still use the
+   -- older emitter. A stock offer needs proof before replacing the original.
+   local confirm=stock or CreateSound~=nil
    ok,patch=start(r,clip,level,pitch,volume,confirm)
    if not ok and confirm and not stock then ok,patch=start(r,clip,level,pitch,volume,false) end
    if not ok then return reject(r,moment,'start_failed') end
    started=clip.path
   end
   -- A muted request or failed start must not steal this or anybody else's channel.
+  if not STROKE[cue] then stopBreath(r) end
   stopClip(r,started,patch)
   if replace then
    if Life.Trace then Life.Trace(replace.ent,'voice',playing[replace],'preempted','active',count,'limit',number('voice_count')) end
@@ -528,7 +638,7 @@ end
 local whose,looksAt
 local function breathing(r)
  return r.on and not r.failed and r.voice and r.moods and IsValid(r.ent) and Life.here[r.ent]==r and
-  r.kind~='dead' and r.kind~='posed' and r.state~='dead' and r.state~='under' and
+  not r.covered and not r.stillChest and not r.terminal and r.kind~='dead' and r.kind~='posed' and r.state~='dead' and r.state~='under' and
   -- Leave the last wire step to the final exhale on the voice channel.
   not (r.state=='going' and (r.moods.fading or 0)>=.999)
 end
@@ -538,9 +648,10 @@ end
 -- Wind, hurt (2 selects the shallow takes), gain and reach. The breath of someone on the floor has
 -- to reach a standing listener at first. It recedes to the face as she loses strength. A temporary
 -- faint can still recover; a final decline loses even the sound between the longer pauses.
-local function tone(r,now)
+local function condition(r,now)
  local m,state=r.moods,r.state
  local awake=r.awake or 0
+ if r.manualSleep or state=='asleep' then return 0,0,.68,0 end
  if state=='going' then
   local left=clamp((1-(m.fading or 0))/.3,0,1)
   return 0,2,.27+.59*left,.12+.31*left
@@ -561,6 +672,12 @@ local function tone(r,now)
  if r.accent and now<r.accentTill then reach=max(reach,.58) end
  return wind,hurt,1,reach
 end
+local function tone(r,now)
+ local wind,hurt,gain,reach=condition(r,now)
+ -- The simulation already accounts for the restricted expansion. Let the
+ -- air sound die away as the chest fills less, without advancing its phase.
+ return wind,hurt,gain*(1-.75*clamp(r.restriction or 0,0,1)),reach
+end
 -- Whose breath is heard now: the nearest who is near enough for hers. One's own character is heard after an effort only, and
 -- only while one sees it: with the ear in her own head she would be the nearest for ever, and nobody else would be heard.
 local function nearest(now,air,master)
@@ -570,7 +687,7 @@ local function nearest(now,air,master)
  local best,bestD
  for ent,r in pairs(Life.here) do
   if breathing(r) then
-   local down=r.state=='dying' or r.state=='going' or r.state=='out'
+   local down=r.state=='dying' or r.state=='going' or r.state=='out' or r.manualSleep or r.manualPassive
    -- The injury has its own recovery curve. Treating its fall as the end of a run made it peak twice.
    if down or wounded(r) then r.wind,r.windFell,r.windPeak=0,nil,nil else r.wind=Voice.Wind(r,now) end
    local speaking=now<(r.clipTill or 0) or talking[ent] or r.lipMoment=='words' and now<(r.lipTill or 0)
@@ -611,7 +728,7 @@ local function breaths()
  local now=CurTime()
  if now>=(looksAt or 0) or looksAt>now+1 then looksAt=now+Voice.LOOKS whose=nearest(now,v.AIR,master) end
  local r=whose
- if not r or not breathing(r) or now<(r.clipTill or 0) then return end
+ if not r or not breathing(r) or now<(r.clipTill or 0) or talking[r.ent] or r.lipMoment=='words' and now<(r.lipTill or 0) then return end
  local rate,depth,inhale,exhale,inSeconds,outSeconds=native.LifeBreath(r.instance)
  if not rate or rate<=0 or depth<=.05 or not inhale or not exhale then r.heardAt=nil return end
  local elapsed=r.heardAt and now-r.heardAt or 0
@@ -646,6 +763,7 @@ Voice.Breaths=breaths
 -- (With the breath's volume at 0 nobody listens for one.)
 local function listens()
  if number('breath_sound')<=0 or not (native and native.LifeBreath) then
+  stopBreath()
   if whose then whose.heardAt,whose.accent=nil,nil end
   whose,looksAt=nil,nil
   timer.Remove('MMDHL.LifeBreaths')
@@ -670,8 +788,10 @@ function Voice.Go()
 end
 function Voice.Rest()
  Voice.going,whose,looksAt,priorRate=nil,nil,nil,nil
+ stopBreath()
  timer.Remove('MMDHL.LifeBreaths') timer.Remove('MMDHL.LifeTalk')
  hook.Remove('PlayerStartVoice','MMDHL.Life') hook.Remove('PlayerEndVoice','MMDHL.Life')
  for ply in pairs(talking) do talking[ply]=nil end
  for r in pairs(playing) do stopClip(r) playing[r]=nil end
+ if next(tails) then finish(true) end
 end

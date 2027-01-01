@@ -1,6 +1,8 @@
 # test_companion_guide_labels.py
 
-The guide checks all three spawn states, Face Poser and its resume button. The Life and Feelings submenu and the separate command for standing up use different localization keys for the same English label.
+The guide checks all three spawn states, Face Poser and its resume button. It checks the Character
+submenus, including the distinct labels for Wake, Bring to life, Stand up and Put down. A separate
+fallback label keeps the balance controller available when Life is disabled.
 
 The in-game guide tells people what to click. This test holds those words to the add-ons' own: for the page **Things to try** (`try`),
 the sections Remix settings and Water and glass of the tab's page, the sections about importing, spawning, Life and Feelings, falling and getting up, and falls and bullet holes of

@@ -22,6 +22,35 @@ local RAD=math.pi/180
 local qmul,qrot=M.QMul,M.QRot
 local rand=math.Rand
 
+local function mind(st)
+ local life=mmdhl.life
+ local actor=life and life.cast and (life.cast[st.ent] or life.cast[st.npc])
+ return actor and actor.m
+end
+-- One independent movement sequence on the character. The look, a nearby
+-- listener and other actors' physics never choose the next knee or pause.
+local function movement(st)
+ local m=mind(st)
+ if not (m and m.seed) then return rand end
+ local owner=st.char or st
+ if not owner.motorDraw or owner.motorSeed~=m.seed then
+  local seed=(m.seed*48271+19171)%2147483646+1
+  owner.motorSeed=m.seed
+  owner.motorDraw=function(a,b)
+   seed=seed*16807%2147483647
+   return a+(b-a)*((seed-1)/2147483646)
+  end
+ end
+ return owner.motorDraw
+end
+local function freeLimb(st,k)
+ if M.Support and M.Support.Free and not M.Support.Free(st,k) then return false end
+ if not (M.Support and M.Support.Free) and M.Burden and M.Burden.Pinned and M.Burden.Pinned(st,k) then return false end
+ local m=mind(st)
+ local body=m and mmdhl.life.body
+ return not (body and body.Free) or body.Free(m,k)
+end
+
 -- What a muscle can do at full strength: how fast a bone's spin changes (degrees a second, a second), the share of the
 -- way it goes a second, the fastest it turns. An arm held out level needs about 3,000 against its own weight, a forearm
 -- alone 5,000: a tired limb sinks by itself.
@@ -43,8 +72,8 @@ local CHAIN={[5]={5,6,7},[6]={6,7},[9]={9,10,11},[10]={10,11},[12]={12,13,14},[1
 local TRUNK={0,1,2,3,4,8}
 
 -- A body is this file's from now on: what it needs to know of it is read once. kind: 'held', 'lie', 'die'.
-function U.New()
- local o={limbs={{},{},{},{}},seed=rand(0,1),q={},p={},w={},v={},c={},im={},turn={},at0={},middle={0,0,0}}
+function U.New(draw)
+ local o={limbs={{},{},{},{}},seed=(draw or rand)(0,1),q={},p={},w={},v={},c={},im={},turn={},at0={},middle={0,0,0}}
  for i=0,17 do o.q[i],o.p[i],o.w[i],o.v[i],o.c[i]={0,0,0,1},{0,0,0},{0,0,0},{0,0,0},{0,0,0} end
  return o
 end
@@ -52,8 +81,9 @@ function U.Begin(st,kind,now)
  local o=st.muscle
  if o and o.kind==kind then return o end
  local fresh=o==nil
- o=o or U.New()
+ o=o or U.New(movement(st))
  o.kind,o.at,o.next,o.state=kind,now,nil,nil
+ o.lost,o.standAt=nil,nil
  for k=1,4 do local l=o.limbs[k] l.k,l.x,l.swivel,l.flat,l.soft,l.flex=0,nil,nil,nil,nil,nil end o.ground=nil
  o.trunk,o.anchored,o.plan,o.quiet,o.gaze,o.jolt=0,nil,nil,nil,nil,nil
  st.muscle=o
@@ -103,7 +133,7 @@ function U.End(st,plain)
   local p,a=b:GetPos(),b:GetAngles() local k=i*6
   pose[k+1],pose[k+2],pose[k+3],pose[k+4],pose[k+5],pose[k+6]=p.x,p.y,p.z,a.p,a.y,a.r
  end
- if ok and N.Renew(st.id,pose,rand(0,1)) then
+ if ok and N.Renew(st.id,pose,movement(st)(0,1)) then
   M.Afresh(st)
   if st.host then st.sync=false D.Sync(st,true) end
  end
@@ -122,6 +152,7 @@ end
 -- What the bodies do now, read for one step.
 local function read(st,o)
  o.now=CurTime()
+ if o==st.reading then o.brow=st.gesture and st.gesture.what=='brow' end
  for i=0,17 do
   local b=st.bodies[i]
   if not IsValid(b) then return false end
@@ -171,10 +202,11 @@ local function weighs(o,i,x,y,z)
  return qrot(q[1],q[2],q[3],q[4],x*n[1],y*n[2],z*n[3])
 end
 -- Turns body i, and what hangs on it, by dx, dy, dz (world) about its joint; the trunk takes the push.
+local handOnly={[7]={7},[11]={11}}
 local function swing(o,i,dx,dy,dz)
  local j=o.p[i]
  local t=o.middle
- for _,k in ipairs(CHAIN[i]) do
+ for _,k in ipairs(CHAIN[i] or handOnly[i]) do
   local c,m=o.c[k],o.im[k]
   local rx,ry,rz=c[1]-j[1],c[2]-j[2],c[3]-j[3]
   local vx,vy,vz=(dy*rz-dz*ry)*RAD,(dz*rx-dx*rz)*RAD,(dx*ry-dy*rx)*RAD
@@ -348,6 +380,9 @@ function U.Loose(o,k,dt,strength)
  l.k=(l.k or 0)+((strength or 0)-(l.k or 0))*V.Share(4,dt)
  if l.k<.02 then l.x,l.swivel=nil,nil end
 end
+local function disengage(l)
+ l.k,l.x,l.swivel,l.flex,l.snap,l.soft=0,nil,nil,nil,nil,nil
+end
 
 local spine={0,0,0,0,0,0}
 local function spineOf(o)
@@ -401,7 +436,10 @@ local function work(st,o,dt)
    -- (A limb at rest, l.soft: it sinks where its weight takes it, but slowly, as flesh does; a pendulum it is not.)
    local soft=l.soft or 0
    local hard=U.HARD[kind]*max(l.k,.55*soft) local most=U.MOST[kind]*(1-.72*soft)
-   if o.kind=='lie' and not arm then hard=hard*U.KNEE end
+   if o.kind=='lie' then
+    if not arm then hard=hard*U.KNEE end
+    hard=hard*min(1,l.k/.20)
+   end
    local gain=U.GAIN[kind]*(.5+.5*l.k)*(1-.65*soft)
    -- (An elbow and a knee are far stronger for what they move than the shoulder and the hip: U.FAR.)
    local far=o.kind=='held' and hard*U.FAR or hard
@@ -464,6 +502,22 @@ local function carried(o,i,at)
  w[4],w[5],w[6]=w[4]-dy*rx*m,w[5]+(s-dy*ry)*m,w[6]-dy*rz*m
  w[7],w[8],w[9]=w[7]-dz*rx*m,w[8]-dz*ry*m,w[9]+(s-dz*rz)*m
 end
+-- A brief brush of the brow carries the hand with its forearm. The two
+-- earlier turns add the same world spin to both. Blend only the remaining
+-- relative command toward a relaxed wrist, inside the actual carrier limits.
+-- Use the ordinary hand power and include its change in the chest reaction.
+local function wrist(o,limb,j,cmd,weight,strength,dt)
+ local i,p=limb.e,limb.b
+ local q,b=o.q[i],o.q[p]
+ local gx,gy,gz,gw=qmul(b[1],b[2],b[3],b[4],j.rx,j.ry,j.rz,j.rw)
+ gx,gy,gz,gw=V.Within(b[1],b[2],b[3],b[4],j,gx,gy,gz,gw)
+ local rx,ry,rz=against(o,i)
+ local x,y,z=V.Turn(q[1],q[2],q[3],q[4],gx,gy,gz,gw,rx,ry,rz,U.GAIN.hand,U.MOST.hand,U.HARD.hand*strength,dt)
+ local h,f=i*7,p*7
+ x,y,z=qrot(q[1],q[2],q[3],q[4],rx+x-cmd[h+4],ry+y-cmd[h+5],rz+z-cmd[h+6])
+ local u,v,w=qrot(b[1],b[2],b[3],b[4],cmd[f+4],cmd[f+5],cmd[f+6])
+ swing(o,i,(x+u)*weight,(y+v)*weight,(z+w)*weight)
+end
 -- head: the spin the head is to have (a vector, its own axes), or nil.
 function U.Arms(o,joints,cmd,dt,motors,head)
  -- All turns are about the middle of the whole body.
@@ -478,6 +532,9 @@ function U.Arms(o,joints,cmd,dt,motors,head)
  for k=1,2 do
   local l,limb=o.limbs[k],V.LIMBS[k]
   local w=l.x and min(1,(l.k or 0)*1.15) or 0
+  -- Keep the same wrist through the lowering phase, until the hand is
+  -- released or another owner (including an external grip) takes it.
+  if not l.ended or not l.x then l.brow=o.brow and l.x~=nil or nil end
   if w>.03 and cmd[limb.a*7+7]==0 and cmd[limb.b*7+7]==0 and cmd[limb.e*7+7]==0 then
    any=true
    local gx,gy,gz,gw,bend=aimed(o,joints,k,dt)
@@ -493,6 +550,7 @@ function U.Arms(o,joints,cmd,dt,motors,head)
     swing(o,i,(x-a[1])*w,(y-a[2])*w,(z-a[3])*w)
     i=limb.b
    end
+   if l.brow then wrist(o,limb,joints[limb.e],cmd,w,l.k,dt) end
    for i=limb.a,limb.e do
     local a,q,n=add[i],o.q[i],i*7
     local x,y,z=qrot(-q[1],-q[2],-q[3],q[4],a[1],a[2],a[3])
@@ -590,6 +648,7 @@ U.FAR=2.4
 -- What a second of struggling or pulling wears, what a second of hanging gives back, and the most of it.
 U.WEAR={.19,.012,.74}
 local function heldNext(st,o,now,tired,struggle)
+ local rand=movement(st)
  local s=o.state
  local share=struggle*(1-tired)
  if s==nil then o.state,o.till,o.power='caught',now+U.CAUGHT*rand(.9,1.25),1
@@ -645,19 +704,6 @@ local function calm(st,o,grip,dt)
   local f=min(max((grip.z-c[3])/30,0),1)
   g[1],g[2]=g[1]-d*RAD*(c[2]-grip.y)+x*f,g[2]+d*RAD*(c[1]-grip.x)+y*f moved[i]=true
  end
-end
--- Held by an arm she draws herself up by it: all of her but that arm gets a little more than her weight toward the grip for
--- a moment, and what holds the hand holds that too. (Bent by its own muscles between a hand that cannot move and a body
--- that hangs on it, the arm was thrown about at 4,300 degrees a second.) first: the arm's upper bone; k: 0 to 1.
-U.RAISE=1.22
-local function raised(st,o,first,grip,k,dt)
- if k<=.01 then return end
- local p=o.p[2]
- local x,y,z=grip.x-p[1],grip.y-p[2],grip.z-p[3]
- local l=sqrt(x*x+y*y+z*z)
- if l<1 or z<0 then return end
- local v=physenv.GetGravity():Length()*dt*U.RAISE*k/l
- for i=0,17 do if i<first or i>first+2 then local g=go[i] g[1],g[2],g[3]=g[1]+x*v,g[2]+y*v,g[3]+z*v moved[i]=true end end
 end
 -- A hand goes to what holds her, no further than its shoulder has it easy: in lengths of the arm from the shoulder at
 -- least so far forward, at most so far across and up. (Straight across to an arm she hangs by is the end of the range,
@@ -718,11 +764,12 @@ function U.Held(st,now,dt)
  local tired=max(st.fatigue or 0,o.worn)
  local struggle=K.setting('struggle',60)/100
  -- Unconscious (active_drown.lua) she hangs as a thing does.
- if st.fainted then
-  o.state,o.since,o.till,o.trunk,o.gaze='hang',now,now+.2,0,nil
-  for k=1,4 do U.Loose(o,k,dt,0) o.limbs[k].flex=nil end
-  work(st,o,dt) return true
+ if st.fainted or st.swimReserve and st.swimReserve.empty and st.inWater or M.AtRest and M.AtRest(st) then
+  o.state,o.since,o.till,o.trunk,o.gaze,o.power='hang',now,now+.2,0,nil,0
+  for k=1,4 do disengage(o.limbs[k]) end
+  return true
  end
+ local rand=movement(st)
  if not o.state or now>=o.till then heldNext(st,o,now,tired,struggle) end
  -- Held under water she fights for air, tired or not, whatever the setting for a struggle in the beam says.
  local air=M.Drown and M.Drown.Fights(st)
@@ -733,6 +780,7 @@ function U.Held(st,now,dt)
  end
  local t=now-o.since
  local power=(o.power or 0)*(1-.75*tired)
+ if st.inWater and st.swimReserve and st.swimReserve.reserve then power=power*sqrt(max(0,st.swimReserve.reserve)) end
  local seed=o.seed
  -- Which way up she hangs, and how high over the ground her feet are.
  local _,_,up=way(o,joints,2,0,0,1)
@@ -741,7 +789,7 @@ function U.Held(st,now,dt)
  if now>=(o.look or 0) then o.look=now+.1 ground=M.World.GroundUnder(o.p[0][1],o.p[0][2],o.p[0][3]) st.heldGround=ground end
  local over=ground and low-ground-st.bind.ankle or 99
  local sinking=st.bodies[0]:GetVelocity().z<-6
- local landing=up>.55 and over<16 and over>-4 and sinking
+ local landing=up>.55 and (over<16 and over>-4 and sinking or st.support and st.support.grounded)
  local own=M.LIMB_OF_BODY[body]
  local grip=st.bodies[body]:LocalToWorld(d and d.at or vector_origin)
  local held=grip
@@ -758,7 +806,7 @@ function U.Held(st,now,dt)
   local hurt=(st.hurt and st.hurt[limb.name] or 0)
   local able=(1-tired)*(1-.7*hurt)
   local n=V.Wander(now-o.at,seed+k)
-  if own==limb.name then U.Loose(o,k,dt,0)
+  if own==limb.name or not freeLimb(st,k) then disengage(o.limbs[k])
   elseif up<-.15 then limbTo(o,joints,k,ARM.down,.05*n,.1*n,0,.55*able,5,dt)
   elseif landing then limbTo(o,joints,k,ARM.out,.05*n,-.15,.05*n,.6*able,8,dt,1)
   elseif o.state=='caught' then
@@ -792,7 +840,7 @@ function U.Held(st,now,dt)
   local lead=k==(o.lead or 3)
   local n=V.Wander(now-o.at,seed*3+k)
   local l=o.limbs[k]
-  if own==limb.name then U.Loose(o,k,dt,0)
+  if own==limb.name or not freeLimb(st,k) then disengage(l)
   elseif landing then limbTo(o,joints,k,LEG.floor,lead and .05 or -.03,0,0,.75*able+.1,9,dt,1) l.flex=8
   elseif o.state=='caught' then
    -- (Against her own body, not the world: her hips tip as the legs come up, and a goal hung in the world chased them.)
@@ -824,7 +872,8 @@ function U.Held(st,now,dt)
  o.twist=o.state=='bout' and 9*sin(t*2.3+seed*11)*power or 1.5*V.Wander(now-o.at,seed)
  o.trunk=.35+.4*(1-tired)
  calm(st,o,held,dt)
- if o.state=='test' and tired<.9 and (own=='ul' or own=='ur') then raised(st,o,own=='ul' and 5 or 9,held,V.Swell(min(t/max(o.till-o.since,.1),.999),.4)*power,dt) end
+ -- A pull moves the free arm and curls the trunk. Only the tool or a
+ -- supporting contact can lift the whole body.
  work(st,o,dt)
  -- Where she looks (U.GazeAt): who has her, mostly; what holds her when she pulls at it; up, the chin in the air, for a
  -- moment in the middle of a hard struggle; and hanging, now and then down at the floor or somewhere aside, once for a while.
@@ -899,6 +948,8 @@ local function woundAt(st,o)
 end
 -- What she will do in the time she lies there: {what, limb, from, to, how strong}, seconds from now. left: how long.
 local function lieplan(st,o,joints,left,share)
+ local rand=movement(st)
+ local m=mind(st)
  local how,upper=lies(o,joints)
  o.how,o.upper=how,upper
  local plan={}
@@ -911,7 +962,7 @@ local function lieplan(st,o,joints,left,share)
   local best
   for k=1,2 do
    local limb=V.LIMBS[k]
-   if own~=limb.name and (hurt[limb.name] or 0)<.7 and not (how=='side' and upper~=0 and limb.side~=upper) then
+   if freeLimb(st,k) and own~=limb.name and (hurt[limb.name] or 0)<.7 and not (how=='side' and upper~=0 and limb.side~=upper) then
     local s=o.p[limb.a]
     local d=sqrt((x-s[1])^2+(y-s[2])^2+(z-s[3])^2)
     d=d/(joints[limb.a].len+joints[limb.b].len)
@@ -921,22 +972,27 @@ local function lieplan(st,o,joints,left,share)
    end
   end
  end
- local at=rand(.35,.7)
+ local at=rand(.35,.7)*(1.27-.54*(m and m.anticipation or .5))
  if hand then plan[#plan+1]={what='wound',k=hand,from=at,to=left-.55,s=rand(.62,.8)} at=at+rand(.35,.7) end
  if left>1.5 then plan[#plan+1]={what='look',from=at,to=at+rand(.9,1.5)} at=at+rand(.5,1.1) end
  -- One knee: the leg on top, or the sound one. It is drawn up slowly and stays up for a while.
  local legs={3,4}
  if (upper~=0 and V.LIMBS[4].side==upper) or (upper==0 and rand(0,1)<.5) then legs={4,3} end
- if (hurt[V.LIMBS[legs[1]].name] or 0)>.5 then legs={legs[2],legs[1]} end
- if left>1.2 then plan[#plan+1]={what='knee',k=legs[1],from=at,to=min(left,at+rand(3.4,7)),s=rand(.5,.66)} at=at+rand(.8,1.7) end
+ if (hurt[V.LIMBS[legs[1]].name] or 0)>.5 or not freeLimb(st,legs[1]) then legs={legs[2],legs[1]} end
+ -- A bent shin above a prone body can settle with the release of tone.
+ -- Do not make a flat one lift just to play the ordinary supine knee act.
+ if how~='front' and left>1.2 and freeLimb(st,legs[1]) then
+  plan[#plan+1]={what='knee',k=legs[1],from=at,to=min(left,at+rand(3.4,7)),s=rand(.5,.66)}
+  at=at+rand(.8,1.7)
+ end
  local other=hand==1 and 2 or hand==2 and 1 or (rand(0,1)<.5 and 1 or 2)
- local free=not (how=='side' and upper~=0 and V.LIMBS[other].side~=upper) and own~=V.LIMBS[other].name
+ local free=freeLimb(st,other) and not (how=='side' and upper~=0 and V.LIMBS[other].side~=upper) and own~=V.LIMBS[other].name
  if free then plan[#plan+1]={what='arm',k=other,from=at,to=left-.5,s=rand(.4,.55)} end
  -- Longer on the ground: one slow shift every four to nine seconds, never the same thing twice on end, no leg a second time
  -- but the other one once; three or four of them, and then she rests. (A knee that went up and down three times in ten
  -- seconds looked like a machine.)
  at=max(at,1.5)+rand(3.5,6.5)
- local last,n,second='arm',0,true
+ local last,n,second='arm',0,how~='front' and freeLimb(st,legs[2])
  while at<left-2 and n<4 do
   -- What there is to do now, but for what she did last; nothing left: she rests.
   local kinds={}
@@ -948,7 +1004,7 @@ local function lieplan(st,o,joints,left,share)
   if what=='leg' then second=nil plan[#plan+1]={what='knee',k=legs[2],from=at,to=min(left-.6,at+rand(4,8)),s=rand(.36,.5),share=rand(.45,.75)}
   elseif what=='look' then plan[#plan+1]={what='look',from=at,to=at+rand(1,1.9)}
   else plan[#plan+1]={what='arm',k=other,from=at,to=min(left-.6,at+rand(4,8)),s=rand(.36,.5),df=rand(-.16,.16),dl=rand(-.10,.22)} end
-  last=what n=n+1 at=at+rand(4,9)
+  last=what n=n+1 at=at+rand(4,9)*(.8+.4*(m and m.economy or .5))
  end
  -- And before she gets up she gets her arms and knees under her.
  if not o.stays then plan[#plan+1]={what='gather',from=left-.6,to=left+.5,s=.75*(.6+.4*share)} end
@@ -963,6 +1019,7 @@ end
 -- has.
 function U.Lie(st,now,dt,left,share)
  local o=st.muscle if not (o and o.kind=='lie') then return end
+ if M.AtRest and M.AtRest(st) then return end
  local will=K.setting('ground_writhe',55)/55
  -- (Whatever moved her trunk, a shot from the ground, a hand at an ankle, a fit of coughing, is over: it lies still again.)
  if not o.takes then o.gaze=nil M.Drive.Loosen(st,false) end
@@ -1014,7 +1071,11 @@ function U.Lie(st,now,dt,left,share)
   local hurt=1-.6*(st.hurt and st.hurt[limb.name] or 0)
   l.flat=not arm and sole or nil
   local jolt=o.jolt and max(0,1-(now-o.jolt)/.5) or 0
-  if o.takes==2 and k==4 then
+  if not freeLimb(st,k) then
+   -- Do not leave a waiting target behind a frozen or occupied joint.
+   disengage(l)
+   if e and e.what~='gather' then e.to=t end
+  elseif o.takes==2 and k==4 then
    -- (The knee beside the arm that points is down, out of its way.)
    limbTo(o,joints,k,how.low,.05,.18,.02,.4*weak*hurt,4,dt,0,.3) l.flex=0
   elseif e then
@@ -1046,6 +1107,7 @@ function U.Lie(st,now,dt,left,share)
   elseif jolt>0 and l.x==nil and t<.5 then
    -- The jerk of a hit: every limb a little in.
    limbTo(o,joints,k,arm and how.arm or how.knee,0,0,0,.45*jolt*weak*hurt,9,dt,0,.2) did=true
+  elseif arm and M.Burden and M.Burden.Brace and M.Burden.Brace(st,now,o,joints,k,dt) then did=true
   elseif l.x then U.Loose(o,k,dt,0) did=true end
   end
  end
@@ -1060,7 +1122,8 @@ end
 -- freely as one without legs (hips 32 units down in 0.38 s, free fall 0.33).
 local function bear(st,o,kl,kr,dt)
  local g=physenv.GetGravity():Length()*dt*.5
- if not o.stand then
+ if not o.stand or o.now>=(o.standAt or 0) then
+  o.standAt=o.now+.085
   o.stand={}
   for i=14,17,3 do local f=o.p[i] o.stand[i]=M.World.GroundUnder(f[1],f[2],f[3]) or false end
  end
@@ -1068,7 +1131,7 @@ local function bear(st,o,kl,kr,dt)
  for i=14,17,3 do
   local k,f,h=i==14 and kl or kr,o.p[i],o.p[i-2]
   local ground=o.stand[i]
-  if k>0 and ground and f[3]-ground<st.bind.ankle+3 then
+  if k>0 and ground and f[3]-ground<st.bind.ankle+3 and not o.lost[i==14 and 3 or 4] then
    local dx,dy,dz=h[1]-f[1],h[2]-f[2],h[3]-f[3]
    local l=sqrt(dx*dx+dy*dy+dz*dz)
    -- (A leg folded under her, or lying, carries nothing.)
@@ -1111,6 +1174,7 @@ U.DYING=DYING
 U.BEAR={.62,1.0}
 -- How much of its strength the limb of body i has, by its wounds.
 local function sound(hurt,i) local limb=M.LIMB_OF_BODY[i] return hurt and limb and 1-.6*(hurt[limb] or 0) or 1 end
+local chainOf={ul=1,ur=2,ll=3,lr=4}
 function U.Die(st,now,dt,how)
  local o=st.muscle
  if not (o and o.kind=='die') then o=U.Begin(st,'die',now) o.pose,o.stand=nil,nil end
@@ -1121,14 +1185,23 @@ function U.Die(st,now,dt,how)
  local running=t<runs
  t=max(t-runs,0)
  if t>1.5*quick or not read(st,o) then return false end
+ o.lost=o.lost or {}
+ for k=1,4 do
+  if not o.lost[k] and not freeLimb(st,k) then o.lost[k]=true end
+ end
+ if o.lost[3] or o.lost[4] then st.runsFor=nil running=false end
  if not o.pose then
+  local rand=movement(st)
   o.pose={}
-  for i in pairs(DYING) do
+  for i=1,17 do if DYING[i] then
    local q,p=o.q[i],o.q[V.PARENT[i]]
    o.pose[i]={qmul(-p[1],-p[2],-p[3],p[4],q[1],q[2],q[3],q[4])}
    -- No two deaths alike: each muscle has its own time.
-   o.pose[i][5]=rand(.8,1.25)
-  end
+   local x,y,z=against(o,i)
+   local speed=sqrt(x*x+y*y+z*z)
+   o.pose[i][5]=rand(.8,1.25)*(1-.52*min(1,speed/225))
+   o.pose[i][6]=1-.83*min(1,speed/225)
+  end end
   local last=rand(U.BEAR[1],U.BEAR[2])
   local first=last*rand(.6,.85)
   if rand(0,1)<.5 then o.bearl,o.bearr=first,last else o.bearl,o.bearr=last,first end
@@ -1141,7 +1214,7 @@ function U.Die(st,now,dt,how)
     for k=1,2 do
      local limb=V.LIMBS[k] local s=o.p[limb.a]
      local d=sqrt((x-s[1])^2+(y-s[2])^2+(z-s[3])^2)/(joints[limb.a].len+joints[limb.b].len)
-     if d<.98 and (st.hurt and st.hurt[limb.name] or 0)<.6 and (not best or d<best) then best=d o.clutch={k=k,from=rand(.04,.2),to=rand(.8,1.25)} end
+     if not o.lost[k] and d<.98 and (st.hurt and st.hurt[limb.name] or 0)<.6 and (not best or d<best) then best=d o.clutch={k=k,from=rand(.04,.2),to=rand(.8,1.25)} end
     end
    end
   end
@@ -1175,7 +1248,7 @@ function U.Die(st,now,dt,how)
     turn(st,o,limb.b,gx,gy,gz,gw,14,760,16000,dt)
    end
    for i in pairs(DYING) do
-    if i<12 then
+    if i<12 and not o.lost[chainOf[M.LIMB_OF_BODY[i]]] then
      local r,p=o.pose[i],o.q[V.PARENT[i]]
      local gx,gy,gz,gw=qmul(p[1],p[2],p[3],p[4],r[1],r[2],r[3],r[4])
      turn(st,o,i,gx,gy,gz,gw,7,160,DYING[i][2],dt)
@@ -1198,7 +1271,7 @@ function U.Die(st,now,dt,how)
    return true
   end
  end
- if o.clutch and t>=o.clutch.from and t<o.clutch.to then
+ if o.clutch and not o.lost[o.clutch.k] and t>=o.clutch.from and t<o.clutch.to then
   local x,y,z=woundAt(st,o)
   if x then
    local c=o.clutch local limb,l=V.LIMBS[c.k],o.limbs[c.k] local joints=V.Joints(st.bind,st.rig)
@@ -1216,12 +1289,12 @@ function U.Die(st,now,dt,how)
   end
  end
  for i,d in pairs(DYING) do
-  if not (held and (i==held+1 or i==held+2)) then
+  if not o.lost[chainOf[M.LIMB_OF_BODY[i]]] and not (held and (i==held+1 or i==held+2)) then
   local k=1-t/(d[1]*o.pose[i][5]*quick*sound(hurt,i))
   if k>0 then
    local r,p=o.pose[i],o.q[V.PARENT[i]]
    local gx,gy,gz,gw=qmul(p[1],p[2],p[3],p[4],r[1],r[2],r[3],r[4])
-   turn(st,o,i,gx,gy,gz,gw,7,160,d[2]*k*k,dt)
+     turn(st,o,i,gx,gy,gz,gw,7,160,d[2]*k*k*r[6],dt)
   end
   end
  end

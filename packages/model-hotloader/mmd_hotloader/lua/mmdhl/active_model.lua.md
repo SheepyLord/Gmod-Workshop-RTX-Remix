@@ -119,9 +119,12 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
 - `M.Decide`: a phase `floor` that ends in `floor_done` after `st.floorFor`; a swimming body (`st.swim`) is neither
   put down nor handed back; a hand-back waits for `st.linger` and never comes for a character that stays down
   (`st.stay`); a get-up that is blocked says `rise_blocked`.
-- `M.FallDamage(speed)` with `M.FALL_SPEED` (460; 580 until the fifth round) and `M.FALL_FATAL` (860; 1024): what a
-  trunk that met the map that fast, falling or thrown at a wall, is hurt by; a player's own fall hurts from 526 and
-  kills at 922; `M.FALL_AGAIN`, `M.MET_LEAST`.
+- `M.FallDamage(speed,full,scale)` starts smoothly above 460 Source units/s and reaches full health at
+  860 on a hard torso landing at the default scale. [Landing decisions](life_landing.lua.md) measure
+  contact speed and apply the support and body part factors.
+- `M.SupportGap` gives the ground callback a fifth argument, the physics body index. Its first three
+  results are the overall and individual foot gaps. The remaining four identify the body and world
+  coordinates of the hull point with the least clearance.
 - `M.RISE_BLOCKED`, `M.RISE_BLOCKED_FOR`, `M.RISE_AGAIN`, `M.RISE_TRIES` (8 units, 0.25 s, 1.5 s, 3): a get-up
   that makes no way.
 - `M.Linger(seconds, amount, share)`: how long a character stays in the engine's hands after a hit of `amount` with

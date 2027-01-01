@@ -1,9 +1,60 @@
 # sv_active.lua
 
+Independent ragdolls retain their remaining controller health through Put
+down and Stand. On the next takeover the current host maximum scales that
+fraction. A zero maximum suspends controller mortality without spending or
+refilling the previous reserve. The server stores no active agent in a copy.
+The `MMDHLActiveHealth` entity modifier carries validated numeric health and
+asset identity. A restored copy gets its own binding and health record.
+
+With Life or its ragdoll category disabled, a fatal injury records ordinary
+death. Only a successful authorized Bring to life may replace a saved
+terminal choice. An old controller still held by the beam cannot do so.
+See [ADR 0767](../../../../../docs/decisions/0767-controller-health-between-activations.md).
+
+Put down releases an independent resting carrier directly. It keeps a
+physically frozen joint frozen and avoids leaving a dormant controller
+registered when the gun had retained a terminal body.
+
+Starting a floor task alone no longer sends a landing. A stationary turn or
+assisted recovery does not consume air, reduce energy or start a contact sound.
+
+The active host measures the selected pivot in the held part's local frame.
+It consults both feet before taking a step, keeps momentum when a support
+disappears and checks clearance again before a blocked rise can resume.
+See [support](active_support.lua.md) for the moving frame and release rules.
+
+`HoldLife` can keep the existing downed carrier of a resting character.
+`AtRest`, `LooseLife` and `LinkedNPC` identify restrictions, physical ownership
+and the NPC whose game health still applies. `ResumeLife` restores ordinary
+recovery eligibility after the condition clears. Switching Active off frees
+native agents. A retained NPC has only Source physics and lifecycle callbacks
+until recovery, genuine death or removal. The last removal releases those hooks.
+`RestHeld` checks the retained gun pivot or stock hold before automatic recovery.
+An Active face cannot begin tracking a player while the character is at rest.
+
+A new Active session leaves existing NPCs and ragdolls outside its scope. The activation pass
+publishes their creation ID on imported characters for the menu. A retained NPC and its stand-in
+clear that marker together when the controller resumes. The server always consults the original
+entity set. A rejected attempt to take a standing NPC does not start the engine.
+
+The pre-damage callback records the contact, including whether it was a
+physical trace. For nonlethal offers the final damage callback decides
+whether to take the NPC, apply dummy health loss or forward a proxy hit.
+The NPC still has the original death and corpse hooks.
+An automatic head faint that needs a new NPC body uses the normal hit
+permission. A manual state request uses the existing general takeover hook.
+Before starting a dummy agent, `Wake` resolves the loose body's pending
+damage. An injury that has already ended voluntary control prevents takeover.
+
 [active.lua](active.lua.md) includes the server controller after its shared settings and properties are ready.
 It hooks character creation, hits, the physics gun and cleanup, drives the native simulation and hands the
 body back to Source. The server loads the controller locally. It never sends this file to joining clients.
 Its settings, inputs, state transitions and shutdown are described in the shared file's guide.
+
+A retained NPC rechecks physical load before resuming, with active control on or off.
+Removing an unregistered carrier also releases its cached physical contacts.
+A loaded loose carrier stays with Source. It releases arm targets and settles before another rise can be considered.
 
 The removal timer and crowd cleanup check both the actual held limb and the selected Face Poser target. A stored snapshot on its own cannot keep a corpse forever.
 
@@ -21,3 +72,11 @@ does not end a free body's get-up while its torso follows the clip.
 
 An upright, supported actor whose limb is still far from its target uses the staged
 handoff in active_ways.lua. The clearance, speed and injury checks still apply.
+
+[Landing decisions](life_landing.lua.md) share the current character’s contact measurements. The damage hook identifies a matching Source verdict and preserves independent prop hits.
+
+The controller releases its per-part water settings around a mass handoff.
+Releasing a controller or imposing a manual rest ends any swim or wade demand
+at that simulation time. Time spent without the motor cannot count as strokes.
+An exhausted carrier remains down until the shared reserve permits movement.
+See [active_world.lua](active_world.lua.md) and [life_water.lua](life_water.lua.md).

@@ -8,9 +8,15 @@ Usage: `luajit tools/tests/hotloader_body_sound_harness.lua <scenario> <lua/mmdh
 | Scenario | It checks that |
 |---|---|
 | `surfaces` | every surface of the game has a ground, words in unknown names count, silent ones stay silent |
-| `contact` | a quiet contact costs one look at its speed and no engine call; a hard one tells the life layer its speed along the normal; against herself only a slap is heard; glancing, silent and wet contacts |
+| `contact` | a quiet stationary contact costs no engine calls. A hard contact reports closing speed. Also covers self, brush, silent and wet contacts. |
+| `closing` | contact relative to a moving support, common landing measurement and gameplay with audio off |
+| `drag` | moving floor, reversal, hysteresis, freeze, invalid force and a new material |
+| `fallback` | one numeric original offer, channel denial, unavailable bank and an early game effect |
+| `two_listeners` | independent levels, loss and recovery of a scrape, stale creation and binding checks |
+| `entry` | successful water audio, expired ownership, cancellation on actor removal |
+| `stop_breath` | one actual release of an interrupted stroke and blocked dry breath |
 | `choose` | of a body that lands flat three limbs are heard, the heaviest first, in one message; what is too soon is left out; nothing is kept |
-| `mute` | the game's flesh thud is silenced within a unit of where one of ours struck in the last second, also of thirty that land together, and nobody else's; a flesh sound that names her is somebody's own; nothing is silenced while a guest has no sounds |
+| `mute` | matching thuds within one unit of an admitted impact, thirty simultaneous landings, unrelated effects and missing listeners |
 | `slide` | a loop is told when it starts, changes, and ends; not asleep, not far away; ten bodies share the turns |
 | `steps` | the physical-sound hook leaves stock speech to the Life server, including sentences. Active feet, heels and bare feet still work |
 | `splash` | a body that falls into water is heard once, at the surface, unless RTX Water says it itself |

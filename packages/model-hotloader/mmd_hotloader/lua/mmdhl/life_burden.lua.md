@@ -1,24 +1,39 @@
 # life_burden.lua
 
-What bears on a ragdoll of the Model Hotloader: somebody who stands on her, a crate, a car, another body. One answer for everybody who
-wants to know, whether her own muscles, the Dynamic Active Ragdoll or nobody moves her, alive or dead (ADR 0564). Server only.
+The server samples the weight carried by a ragdoll. Both controllers use `mmdhl.life.Burden(ent)`.
+It returns nil or a cached record belonging to this ragdoll. Read it before the next call.
+Each query is valid for 90 ms of simulation time. A recovery check passes true as the second argument to sample again if the result came from a previous tick. The module registers no timer, runs no
+motors and writes no files. It is available when the Life switch is off.
 
-`mmdhl.life.Burden(ent)` returns nil, or a table that is hers until the next call:
-
-| Field | What |
+| Field | Meaning |
 |---|---|
-| `by`, `kind` | who or what: `'player'`, `'npc'`, `'thing'`, `'vehicle'` |
-| `body` | her physics body (0 to 17) it is on |
-| `mass` | kg; `frozen` is true for a thing that cannot be moved |
-| `since` | `CurTime()` when it began; a step or a hop of 0.4 s is still the same visit |
-| `at` | the middle of the foot, or of where the thing touches her, in the world, new at each call |
+| `by`, `kind`, `body`, `at` | Representative counterpart, its kind (`player`, `npc`, `thing`, `vehicle`), the contacted bone and world position. Comparable weights favour the previous representative. |
+| `since`, `live` | Start of the continuous load episode and presence of an actual support. A gap shorter than 0.4 seconds can keep the clock while suspending effort. |
+| `mass`, `weight` | Estimated total carried kilograms and the actor mass used for scaling. |
+| `regions`, `limbs` | Carried kilograms by physics bone 0 to 17, and by left arm, right arm, left leg, right leg numbered 1 to 4. |
+| `pinned`, `fixed` | Limb restrictions, and individual physics bones touching a fixed load. |
+| `compression`, `blocked` | Normalized torso pressure and an immobilizing obstruction. |
+| `player`, `frozen` | A player stands on the body or a supported prop, or there is a fixed obstruction. |
+| `count`, `full` | Counterparts retained, including short gaps, and whether the contact limit was reached. |
 
-Under two she has the heavier one; of two alike the one that was there first. Things under 10 kg are not felt, nor what she lies on.
-A thing that has fallen asleep on her says no more of what it touches: it still lies there until one of them wakes.
+A player's ground entity is authoritative. Other loads use friction snapshots. The hidden NPC is excluded, and its visible physics carrier can press and receive support. Contacts on
+several bones share a single estimate for that counterpart. Normal forces projected on gravity
+include indirect weight on the bottom object. Where no positive force is available, one additional
+level of upper contacts supplies a bounded estimate, shared across supports. A sleeping or newly frozen contact
+survives while its two anchors still coincide. The sampler rechecks motion on the cached
+contact bodies, so a freeze or thaw can change the restriction without waking the island. A supporting surface underneath is excluded.
+Opposed fixed surfaces can pin a limb sideways.
 
-Hook `MMDHLBurden(ent, burden)` when it begins, with nil when it is over.
+The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.
+It checks up to 32 local candidates for grounded NPCs or the fallback on carriers without
+body snapshots. Overflow blocks recovery conservatively. Weight estimates are smoothed.
+Changing the main contact leaves the original effort clock intact.
 
-Nothing runs by itself here, and it does not ask for the layer's switch: an answer is good for a tenth of a second, and whoever asks
-keeps it going. With the layer on, [life_server.lua](life_server.lua.md) asks for whoever a player stands on, and for two seconds for whoever something of ten kilograms or more
-has come against (her body's own collisions tell). An answer costs one look
-at each player and one search of the space she lies in; the contacts are read only of a heavy thing found there.
+The hook `MMDHLBurden(ent, load)` reports onset, a change of representative or new torso pressure.
+The second argument is nil on release. The Life listener uses `fresh` to suppress duplicate
+physical reactions during a continuous press. `Life.Blocked(ent)` and `Life.JointLoad(ent, index)`
+read cached restrictions and normalized local pressure without sampling again.
+`Life.ForgetBurden(ent)` releases the cache and any [contact claim](life_pairs.lua.md) on handoff.
+
+[Decision 0754](../../../../../docs/decisions/0754-loads-and-brief-support.md)
+and [generated fixtures](../../../../../tools/tests/character_loads.lua.md).

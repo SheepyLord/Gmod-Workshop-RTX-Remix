@@ -278,7 +278,7 @@ function M.SupportGap(bind,rig,pose,ground,group)
   end
   bind.support=groups
  end
- local lowest,left,right
+ local lowest,left,right,which,px,py,pz
  for _,g in ipairs(bind.support) do
   if group==nil or (group==true and g.foot) or (group=='trunk' and g.i<=3) then
    local k=g.i*6
@@ -289,16 +289,18 @@ function M.SupportGap(bind,rig,pose,ground,group)
     if not z or c<z then x,y,z=a,b,c end
    end
    local bottom=z+pose[k+3]
-   local floor=ground(x+pose[k+1],y+pose[k+2],bottom,8)
+   local floor=ground(x+pose[k+1],y+pose[k+2],bottom,8,g.i)
    if floor then
     local gap=bottom-floor
-    if not lowest or gap<lowest then lowest=gap end
+    if not lowest or gap<lowest then
+     lowest,which,px,py,pz=gap,g.i,x+pose[k+1],y+pose[k+2],bottom
+    end
     if g.i==14 and (not left or gap<left) then left=gap end
     if g.i==17 and (not right or gap<right) then right=gap end
    end
   end
  end
- return lowest,left,right
+ return lowest,left,right,which,px,py,pz
 end
 function M.SeatRise(bind,rig,pose,ground,weight)
  local gap=M.SupportGap(bind,rig,pose,ground)
@@ -1041,13 +1043,8 @@ end
 -- a stagger; big: it takes two, and the engine's body has only the one on it. By the weapon's class, else by how the
 -- game says it is held, else by its length (inches).
 -- Round four (ADR 0310) -------------------------------------------------------------------------------------------
--- A long fall. A body the game's physics moves meets the ground as fast as it fell: at M.FALL_SPEED inches a second
--- (the speed the game begins to hurt a player at) nothing, at M.FALL_FATAL (the speed that kills one) all the health
--- a character has when whole. speed: how fast the part met the ground; full: its health when whole; scale: the
--- impact setting.
--- (580 and 1024 until the fifth round: a body thrown against a wall or dropped from a roof was hardly hurt. A
--- player's own fall hurts from 526 and kills at 922.)
-M.FALL_SPEED,M.FALL_FATAL,M.FALL_AGAIN=460,860,.5
+-- Reference speeds in Source units/s for an unbraced torso on a rigid support (ADR 0757).
+M.FALL_SPEED,M.FALL_FATAL=460,860
 -- The shapes of a living character that runs (active.lua's idle). The server makes an NPC's bones when the NPC
 -- thinks, ten times a second, and by the next time a running one is a tenth of a second further on: shapes put at
 -- its bones trailed it by up to a pace (the third round's report). M.ShapeLead: how far the NPC has moved since its
@@ -1116,9 +1113,12 @@ end
 M.WADE_SOON,M.WADE_UP,M.RISE_WET=6,.5,2.5
 
 function M.FallDamage(speed,full,scale)
- speed=tonumber(speed) or 0
- if speed<=M.FALL_SPEED then return 0 end
- return (speed-M.FALL_SPEED)/(M.FALL_FATAL-M.FALL_SPEED)*max(tonumber(full) or 0,1)*(tonumber(scale) or 1)
+ speed,full,scale=tonumber(speed) or 0,tonumber(full) or 0,tonumber(scale) or 1
+ if not (speed>M.FALL_SPEED and speed<math.huge and full>0 and full<math.huge and scale>0 and scale<math.huge) then return 0 end
+ -- Zero slope at the safe speed. The curve passes through one full health bar
+ -- at the reference speed, then grows almost linearly at high speed.
+ local t=(speed-M.FALL_SPEED)/(M.FALL_FATAL-M.FALL_SPEED)
+ return t*t/(.15+.85*t)*full*scale
 end
 -- The least a thing takes from or gives to a driven body (newton seconds) to count as a touch: the character is
 -- the engine's a while longer.

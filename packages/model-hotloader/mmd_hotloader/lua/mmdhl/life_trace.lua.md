@@ -1,5 +1,9 @@
 # Local Life diagnostics
 
+Host reports include binding generation, selection token, accepted head hit
+count, most recent rest cause, rest flags, discomfort and faint deadline. The state events
+show the hit draw and its result. The bounded trace stays opt-in.
+
 Garry’s Mod loads this module in both realms after the Life controller. There is no capture until the
 local console asks for one. Only the host or server console can run the server command.
 

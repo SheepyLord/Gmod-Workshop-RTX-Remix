@@ -28,7 +28,7 @@ of the ticks it did before, a lying one in 13 %, a hanging one in 12 %.
   the body is (a get-up, an agent that stands it), or nobody asks again (a corpse).
 - **Carried (`U.Held`)**: `caught` for half a second (knees up, hands up, a look at the floor), then `bout`s of struggling
   (hands at what holds it; a knee comes up with the shin hanging from it, the foot treads down, then the other), `test`s of
-  the hold (one pull with both hands; held by an arm it draws itself up by it) and `hang`s between them (one hand holds on,
+  the hold (a pull with the free limbs and trunk) and `hang`s between them (one hand holds on,
   the other sinks, breath; never twice on end while it is fresh). How long and how strong is drawn each time. It wears
   itself out (`U.WEAR`), whether or not the player lets held bodies tire; exhausted, nothing is left but the neck. Limbs
   are steered by its own body, not by the world: a goal hung in the world tipped the light hips and both legs swung like
@@ -42,7 +42,10 @@ of the ticks it did before, a lying one in 13 %, a hanging one in 12 %.
   Setting `mmdhl_active_ragdoll_struggle` (60 %; 0: it only hangs and looks).
 - **Over the engine's balance (`U.Arms`)**: the motors for the arms' gestures and the head's look, and the turn the chest gets
   about its joint with the belly so that the body as a whole is not turned (exact, a 3 by 3 solve; at most `U.BRACE`
-  degrees a second a step). The test adds it up again from the motors alone.
+  degrees a second a step). During a brush of the brow and its lowering, the free hand also eases toward
+  its bind rotation on the forearm, projected into the carrier's own wrist limits. This uses the regular
+  hand motor's strength, speed and acceleration limits. Its contribution enters the same chest reaction.
+  The test adds it up again from the motors alone. See [ADR 0771](../../../../../docs/decisions/0771-brief-active-joint-motion.md).
 - **Lying (`U.Lie`)**: first nothing, the breath is out of it; then, from a plan drawn once, a hand to where it hurts, the
   head lifted to see who did it, one knee drawn up slowly that stays up, the other arm drawn in; later one slow shift every
   four to nine seconds, each time of something else, and rest; before it gets up it gathers itself. **The trunk is never moved** (the user's word of 2026-12-03 on a body that "keeps rolling"): what a limb pushes,
@@ -56,3 +59,18 @@ Tests: `tools/tests/test_hotloader_active.py` (scenarios `muscles`, `carried_str
 `small_floor_writhe`).
 
 A disabled wound response also releases the arm of a prone Life character. Other poses still use contact and support.
+
+## Ownership during a release
+
+A character with a Life seed uses an independent movement sequence for its pauses,
+which side moves and the timing of the final release. Anticipation and economy of
+movement affect the timing of a grounded plan. A prone body no longer draws up a flat
+leg as part of its ordinary rest. An available hand may accept the contact module's
+brace when no higher-priority action uses it.
+
+`U.Held` discards goals on a limb claimed by the beam. A pull no longer adds upward
+velocity to the rest of the body. Each foot can find support as the body is lowered.
+In water, remaining reserve scales effort. Exhaustion clears the current targets.
+`U.Die` reads relative spin and starts from the current joint rotations. It rechecks
+support below the feet and stops using a limb that becomes occupied. This only changes
+the existing muscle step and adds no background work.

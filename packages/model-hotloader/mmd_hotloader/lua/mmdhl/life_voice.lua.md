@@ -15,7 +15,7 @@ cannot interrupt the current sound or take another character's channel.
   A networked actor's injury can precede a stock line about the same hit. In replacement
   mode that first injury also requests a checked patch when available. Reuse requires a
   live patch. A stopped channel or an unconfirmed emission prompts a verified retry
-  with the original sound as fallback. Client-only bodies keep the ordinary route.
+  with the original sound as fallback. Ordinary cues can use the legacy emitter when a patch is unavailable.
   Diagnostics distinguish requests, confirmed starts, reuse and failed checks.
 - **Breaths** (`MMDHL.LifeBreaths`, 0.05 s, only while a character's world is here): the natives say when the next one begins, so what
   one hears goes with the chest. Here is decided whose and when, in `mmdhl.lifeVoices.Breathe` (life_sound.lua) how it sounds.
@@ -82,3 +82,30 @@ the crosshair have priority over bystanders. The existing bank estimate
 accounts for level, gain and distance. It affects ranking only. A free
 channel can still play a faint take. A crowd trace reports the comparison.
 A muted lip track has a duration even when there was no playback.
+
+## Airway, placement and interruption
+
+The client registers each selected package path once as a secondary voice
+sound script. This places a checked patch at a speaking NPC's head and keeps
+the game's own speech channel separate. `Voice.Check(record)` runs from the
+existing Life watch only for an active clip or mouth deadline. A stolen patch
+releases its envelope. Muting a category retains the independent envelope.
+The `MMDHL.LifeFade` timer holds interrupted patches for a 70 ms fade, ends
+their handles and removes itself. Stopping Life also clears these tails.
+
+The caller invokes `Voice.State` on airway and manual choice changes as well
+as ordinary phase changes. Covered actors can use the underwater gulp.
+Mechanical air released by a contact is independent of active breathing.
+An explicitly sleeping actor uses quiet strokes, and compression reduces the
+gain without changing timing. A terminal command stops all active breath.
+These are listener decisions. No health, reaction timing or lung reserve is
+written. See [0759](../../../../../docs/decisions/0759-character-sound-follows-contact-and-airway.md).
+
+Voice chat vowels and fallback take numbers use the bank's private random
+stream or a local fallback when the bank is absent.
+
+If an `air` cue reaches a dry mouth before the replicated state catches
+up, the existing snapshot callback has 200 ms to confirm a clear airway
+and an awake actor. Hold only one cue on the current record. Re-entry,
+replacement, removal or an expired deadline drops it. The check adds no
+timer. A chest held motionless cannot start another breathing stroke.

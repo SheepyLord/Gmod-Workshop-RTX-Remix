@@ -141,15 +141,30 @@ local function things(eye)
 end
 
 -- The game hears everything at an entity's origin: a voice between the feet, a shot at the shooter's boots, a door at its hinge.
-local function place(ent, channel)
+local function place(ent, channel, name)
     local origin = ent:GetPos()
+    local bodyVoice = channel == 7 and name and name:lower():match("^nlsounds[/\\]v2[/\\]")
     if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() then
+        -- Source already places the package's secondary voice patches at
+        -- the head. Another eye offset puts them a body length too high.
+        if bodyVoice and ent:IsNPC() then return nil end
         if channel == 2 or channel == 7 or channel == 1 then
             local eyes = ent:EyePos()
             if channel == 1 then eyes = eyes - Vector(0, 0, 10) end
             return eyes - origin
         end
         return nil
+    end
+    -- The same script on a prop_ragdoll starts at the pelvis. Use the
+    -- current rig's actual mouth when available. Other models keep their
+    -- normal centre and there is no dependency on the character add-on.
+    if bodyVoice and ent:IsRagdoll() then
+        local life = mmdhl and mmdhl.life
+        local actor = life and life.here and life.here[ent]
+        if actor and actor.on and not actor.failed and life.voice and life.voice.Mouth then
+            local ok, mouth = pcall(life.voice.Mouth, actor)
+            if ok and isvector(mouth) then return mouth - origin end
+        end
     end
     if ent:IsWeapon() then
         local owner = ent:GetOwner()
@@ -166,7 +181,7 @@ local function places(playing)
         local ent = p.entity > 0 and not p.own and not seen[key] and Entity(p.entity)
         if ent and IsValid(ent) then
             seen[key] = true
-            local offset = place(ent, p.channel)
+            local offset = place(ent, p.channel, p.name)
             if offset then rows[#rows + 1] = { p.entity, p.channel, offset.x, offset.y, offset.z } end
         end
     end

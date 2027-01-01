@@ -862,7 +862,9 @@ function S.motion_dispatch()
  pass(.15)
  send({{ev='press',phase='going',v='sink2',vs=.9,dice=3751,bone=3,air=.5}})
  heard(3,'press',3)
- check(voiceCalls[1][1]=='sink2' and voiceCalls[1][2]==3751 and events[3].seconds==.73,'combined pressure and lips retain the chosen take')
+ -- A seed of 3751 applies 102% pitch to this 730 ms clip.
+ check(voiceCalls[1][1]=='sink2' and voiceCalls[1][2]==3751 and math.abs(events[3].seconds-73/102)<1e-6,
+  'combined pressure and lips retain the chosen take and follow its playback duration')
  e.nw[Life.A]=outA pass(.11)
  send({{ev='land',phase='dead',v='slump2',vs=.8,dice=511,bone=3,air=.5}})
  heard(4,'land',4)

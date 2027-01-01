@@ -60,22 +60,29 @@ local function world(server)
  env.include=function() end
  env.NLSounds={}
  local defaults={mmdhl_life_body_sounds='1',mmdhl_life_body_volume='100'}
- env.mmdhl={life={DEFAULTS=defaults,parts={},Number=function(n) return tonumber(vars['mmdhl_life_'..n].value) end,Impact=function(e,ph,s,o) landed[#landed+1]={e,ph,s,o} end},Characters=function() return characters end,
+ env.mmdhl={life={DEFAULTS=defaults,parts={},Number=function(n) return tonumber(vars['mmdhl_life_'..n].value) end,Impact=function(e,ph,s,o,data) landed[#landed+1]={e,ph,s,o,data} end},Characters=function() return characters end,
   GetAsset=function(e) return e.asset end,GetRig=function(e) return e.rig end}
  return env
 end
 local function load(env) local f=assert(loadfile(folder..'/life_sound.lua')) setfenv(f,env)() return env.mmdhl.bodySound end
 local SV=world(true) local B=load(SV)
+local function ready(ply,version)
+ reading={at=1,version or 1}
+ receivers[true][B.NET_HERE](2,ply)
+end
 -- A ragdoll of 18 bodies.
 local BODY={} BODY.__index=BODY
 function BODY:GetPos() calls=calls+1 return self.pos end function BODY:GetIndex() calls=calls+1 return self.index end
 function BODY:IsAsleep() calls=calls+1 return self.asleep==true end function BODY:GetVelocity() calls=calls+1 return self.vel or vec() end function BODY:GetMass() calls=calls+1 return 5 end
 function BODY:GetFrictionSnapshot() calls=calls+1 return self.friction or {} end function BODY:GetVelocityAtPoint() calls=calls+1 return self.vel or vec() end function BODY:IsMoveable() return false end
+function BODY:IsMotionEnabled() return not self.frozen end
 local function flag(self,k,default) return k=='MMDHLActiveTaken' and self.taken or default end
 local function ragdoll(index)
  local e={valid=true,index=index,class='prop_ragdoll',bodies={},callbacks={}}
  for i=0,17 do e.bodies[i]=setmetatable({valid=true,index=i,pos=vec(i*8,0,10)},BODY) end
  function e:EntIndex() return index end function e:GetClass() return self.class end function e:GetPhysicsObjectCount() return 18 end function e:GetPhysicsObjectNum(i) return self.bodies[i] end
+ function e:GetCreationID() return self.created or 23 end
+ function e:GetNW2Int(name,fallback) return name=='MMDHLGeneration' and self.generation or fallback end
  function e:GetModel() return self.model or 'models/mmd/0123456789abcdef/somebody.mdl' end function e:GetPos() return vec(0,0,10) end function e:IsRagdoll() return true end function e:IsPlayer() return false end function e:IsNPC() return false end function e:IsNextBot() return false end function e:WorldSpaceCenter() return vec(0,0,10) end
  function e:AddCallback(name,f) check(name=='PhysicsCollide',name) self.callbacks[#self.callbacks+1]=f return #self.callbacks end
  function e:RemoveCallback(name,id) check(self.callbacks[id],'no callback '..tostring(id)) self.callbacks[id]=false end
@@ -91,7 +98,170 @@ local function hit(e,i,speed,o)
 end
 files.surfaces={[1]='concrete',[2]='wood',[3]='gmod_silent',[4]='carpet'}
 
-if scenario=='surfaces' then
+if scenario=='closing' then
+ local e=ragdoll(5) come(e,'ragdoll')
+ local prop=ragdoll(2)
+ hit(e,0,550,{vel=vec(480,0,-250),theirs=vec(480,0,-250),other=prop})
+ SV.settle() same(#wire,0,'riding a moving floor') same(#landed,0)
+ hit(e,0,550,{vel=vec(0,0,300)})
+ SV.settle() same(#wire,0,'separating') same(#landed,0)
+ -- Landing and the sound consume the same sample even with a muted listener.
+ SV.mmdhl.Landing={Speed=function(data) return 137,40 end}
+ clock=clock+1 hit(e,2,550) SV.settle()
+ same(landed[1][3],137,'closing speed') same(landed[1][5].PhysObject,e.bodies[2])
+ same(wire[1][5],34,'only the normal drives the transient')
+ set('mmdhl_life_body_sounds',0) SV.settle() clock=clock+1 hit(e,2,550)
+ same(#landed,2) same(landed[2][3],137,'still tells gameplay')
+ clock=clock+1 hit(e,2,3,{theirs=vec(0,0,138),other=prop})
+ same(#landed,3,'a fast support can hit a nearly stationary body with sound off')
+elseif scenario=='drag' then
+ local e=ragdoll(5) come(e,'ragdoll')
+ local t=SV.timers['MMDHL.BodySlide']
+ local function sample() clock=clock+.13 t.f() end
+ local b=e.bodies[0]
+ local floor={valid=true,GetEntity=function() return nil end,GetVelocityAtPoint=function() return vec(68,0,0) end,IsMoveable=function() return false end}
+ local c={ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=3000,MaterialOther=1,Other=floor}
+ b.friction={c} b.vel=vec(68,0,0)
+ sample() same(#wire,0,'the surface moves with the body')
+ b.vel=vec(140,0,0) sample() same(wire[1][4],4,'point-relative speed')
+ c.Other={valid=false}
+ b.vel=vec(12,0,0) sample() same(wire[#wire][2],1,'coast below onset')
+ b.vel=vec(-100,0,0) sample() same(wire[#wire][2],1,'reversal keeps the scrape')
+ b.friction[2]={ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=3100,MaterialOther=2,Other=c.Other}
+ sample() same(wire[#wire][2],1,'a small load change keeps the current surface')
+ b.friction[2].NormalForce=6000 sample() same(wire[#wire][2],3,'a genuine crossing changes the surface')
+ b.frozen=true sample() same(wire[#wire][2],0,'freeze releases the loop')
+ b.frozen=nil b.friction[2]=nil c.NormalForce=0/0 sample() same(wire[#wire][2],0,'invalid load cannot start a scrape')
+elseif scenario=='fallback' then
+ local e=ragdoll(5) come(e,'ragdoll')
+ local stock='physics/body/body_medium_impact_hard1.wav'
+ local d={Entity={valid=false},SoundName=stock,Pos=e.bodies[0]:GetPos(),Volume=.7,SoundLevel=77,Pitch=91}
+ local custom,original=0,0
+ local CL=world(false)
+ local allow=true
+ CL.NLSounds={Open=function() return true end,Emit=function() if allow then custom=custom+1 return true end return nil,'busy' end,Play=function() end}
+ CL.EmitSound=function(name,at,entity,channel,volume,level,flags,pitch)
+  same(name,stock) same(at,d.Pos) same(pitch,91) same(level,77) check(math.abs(volume-.7)<.005)
+  original=original+1
+ end
+ local C=load(CL)
+ local function fall()
+  clock=clock+1 CL.nextFrame() hit(e,0,320) SV.settle()
+  same(SV.run('EntityEmitSound',d),false,'an offer for this landing')
+  same(SV.run('EntityEmitSound',d),false,'one offer even after a duplicate')
+  deliver()
+ end
+ fall() same(custom,1) same(original,0)
+ allow=false fall() same(custom,1) same(original,1,'busy listener keeps the original')
+ allow=true set('mmdhl_life_body_volume',0) fall() same(custom,1) same(original,2,'opt out')
+ set('mmdhl_life_body_volume',100) CL.NLSounds=nil fall() same(original,3,'bank unavailable')
+ clock=clock+1 hit(e,0,320)
+ same(SV.run('EntityEmitSound',d),nil,'stock arriving before selection stays stock')
+ SV.settle() same(#wire,0,'late custom would double it')
+ clock=clock+1 hit(e,0,320,{surface=3}) SV.settle()
+ same(SV.run('EntityEmitSound',d),nil,'a silent material made no claim')
+elseif scenario=='two_listeners' then
+ local e=ragdoll(5) local who=come(e,'ragdoll',{generation=4})
+ e.generation=4
+ local function listener(gain)
+  local cl=world(false)
+  local l={gain=gain,issued=0,original=0,read={},traces={}}
+  local function patch(path)
+   local p={file=path}
+   function p:Set(strength,pitch,fade,volume) self.strength,self.gain=strength,volume end
+   function p:Playing() return not self.gone end
+   function p:Stop() self.gone=true end
+   return p
+  end
+  cl.NLSounds={Open=function()return true end,
+   Loop=function(name,ent,dice)
+    if l.denied then return nil,'busy' end
+    l.loop=patch(name) l.dice=dice return l.loop
+   end,
+   GameLoop=function(path,ent,level)
+    if l.game and not l.game.gone then return l.game end
+    l.game=patch(path) l.starts=(l.starts or 0)+1 return l.game
+   end,
+   Emit=function()l.issued=l.issued+1 return true end}
+  cl.EmitSound=function()l.original=l.original+1 end
+  cl.mmdhl.life.Trace=function(_,domain,what,result) l.traces[result]=(l.traces[result] or 0)+1 end
+  l.C=load(cl) l.C.Volume=function()return l.gain end
+  for name,f in pairs(receivers[false]) do l.read[name]=f end
+  cl.run('MMDHLCharacterAppeared',e,who)
+  l.cl=cl
+  return l
+ end
+ local close,quiet=listener(1.5),listener(0)
+ local function both()
+  for i=1,#wire do
+   local m=wire[i]
+   for _,l in ipairs({close,quiet}) do
+    m.at=1 reading=m l.read[m.name](m.bits) same(m.at,#m+1,'complete packet')
+   end
+  end
+  wire={}
+ end
+ local function fall()
+  clock=clock+1 hit(e,3,400) SV.settle()
+  same(SV.run('EntityEmitSound',{Entity={valid=false},SoundName='physics/body/body_medium_impact_soft1.wav',Pos=e.bodies[3]:GetPos()}),false)
+ end
+ fall() both()
+ same(close.issued,1) same(close.original,0) same(quiet.issued,0) same(quiet.original,1)
+ same(close.traces.accepted,2) same(quiet.traces.rejected,1) same(quiet.traces.restored,1)
+ local b=e.bodies[0] b.vel=vec(165,0,0)
+ b.friction={{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=3000,MaterialOther=1,Other={valid=false}}}
+ local function sample() clock=clock+.4 SV.timers['MMDHL.BodySlide'].f() end
+ sample()
+ local scrape='physics/body/body_medium_scrape_rough_loop1.wav'
+ same(SV.run('EntityEmitSound',{Entity=e,SoundName=scrape,Volume=.6,Pitch=92}),false)
+ both()
+ check(close.loop and close.loop.gain==1.5 and not close.game,'strong local gain kept')
+ check(not quiet.loop and quiet.game and quiet.game.file==scrape,'quiet listener keeps real Source scrape')
+ same(quiet.game.gain,.6)
+ close.loop.gone=true close.denied=true sample() both()
+ check(close.game and close.game.file==scrape,'channel loss restores original')
+ sample() both() same(close.starts,1) same(quiet.starts,1)
+ close.denied=false sample() both()
+ check(close.game.gone and not close.loop.gone,'a recovered custom channel replaces stock')
+ local old=close.loop
+ sample() e.generation=5 who.generation=5
+ close.cl.run('MMDHLCharacterChanged',e,who) quiet.cl.run('MMDHLCharacterChanged',e,who)
+ check(old.gone and quiet.game.gone,'release a prior binding on the same entity')
+ both() same(close.loop,old,'obsolete slide cannot restart on a new binding')
+ fall() e.created=24 both()
+ same(close.issued,1,'an old contact is never played as the new entity')
+ same(close.original,1,'the original at the fixed point remains available')
+elseif scenario=='entry' then
+ local e=ragdoll(5) come(e,'ragdoll')
+ local CL=world(false) local count=0
+ CL.NLSounds={Open=function() return true end,Play=function() count=count+1 return 1 end}
+ CL.RTXWater={Sounds={reportsHits=true,On=function() return true end}}
+ local C=load(CL)
+ CL.run('MMDHLCharacterAppeared',e,characters[e])
+ C.Splash(340,vec(),e)
+ CL.run('RTXWater_Sounded',e,'body',0,0,0,clock)
+ clock=clock+.1 CL.settle() same(count,0,'one owner on close entry')
+ clock=clock+1 C.Splash(340,vec(),e)
+ clock=clock+.1 CL.settle() same(count,1,'an enabled but silent renderer cannot steal the entry')
+ same(CL.run('RTXWater_HitTaken',e,clock),true,'a late second observer stays quiet')
+ CL.run('MMDHLCharacterGone',e) clock=clock+1 CL.settle()
+ same(count,1,'no late tail on removal')
+elseif scenario=='stop_breath' then
+ local CL=world(false) local me=ragdoll(1) local n,stopped=0,0
+ CL.LocalPlayer=function() return me end function me:ShouldDrawLocalPlayer() return true end
+ CL.NLSounds={Voices={Takes=function()return {{path='air',seconds=.34}} end}}
+ CL.EmitSound=function(path,at,index,channel,vol,level,flags)
+  if flags==4 then stopped=stopped+1 else n=n+1 end
+ end
+ load(CL)
+ local r={instance=3,ent=me}
+ CL.mmdhl.life.here={[me]=r}
+ local V=CL.mmdhl.lifeVoices
+ local function play() return V.Breathe(me,'mio','in',1,0,1,.5,vec()) end
+ check(play()) same(n,1) V.StopBreath(r) V.StopBreath(r) same(stopped,1,'retire the actual stroke once')
+ clock=clock+1 r.covered=true check(not play(),'no breath under water')
+ r.covered=false r.terminal=true check(not play(),'no breath on a terminal body')
+elseif scenario=='surfaces' then
  local all=[[default solidmetal metal_box metal metal_bouncy slipperymetal metalgrate metalvent metalpanel dirt mud slipperyslime grass tile wood wood_lowdensity wood_box wood_crate wood_plank wood_solid wood_furniture
   wood_panel water slime quicksand wade ladder woodladder glass computer concrete rock porcelain boulder gravel brick concrete_block chainlink chain flesh bloodyflesh alienflesh armorflesh watermelon snow ice carpet plaster cardboard
   plastic_barrel plastic_box plastic item floatingstandable sand rubber rubbertire jeeptire slidingrubbertire brakingrubbertire glassbottle pottery grenade canister metal_barrel popcan paintcan paper papercup ceiling_tile weapon player foliage
@@ -103,19 +273,19 @@ if scenario=='surfaces' then
 elseif scenario=='contact' then
  local e=ragdoll(7) come(e,'ragdoll') same(e:told(),1,'one callback')
  calls=0 local looked=0
- local quiet=setmetatable({},{__index=function(_,k) looked=looked+1 return k=='Speed' and 40 or error('a quiet contact was asked for '..k) end})
+ local quiet=setmetatable({OurOldVelocity=vec(0,0,-40),TheirOldVelocity=vec(),TheirOldAngularVelocity=vec()},{__index=function(_,k) looked=looked+1 return k=='Speed' and 40 or error('a quiet contact was asked for '..k) end})
  for i=1,100 do e.callbacks[1](e,quiet) end
- same(looked,100,'one look at a quiet contact') same(calls,0,'no engine call for a quiet contact')
- -- under ours, over the game's: only remembered, for the thud
- hit(e,0,80) same(SV.settle(),0,'nothing to choose') same(#landed,0)
+ same(looked,100,'no geometry queried on a quiet floor') same(calls,0,'no engine call for a quiet contact')
+ -- Movement needs slower contacts before a custom sound becomes suitable.
+ hit(e,0,80) same(SV.settle(),0,'nothing to choose') same(#landed,1,'gameplay first') landed={}
  hit(e,0,300) same(#landed,1,'the landing is told') same(landed[1][3],300,'its speed along the normal') same(landed[1][2],e.bodies[0])
- same(SV.settle(),1) same(#wire,1) check(wire[1].unreliable,'a sound may be lost') same(wire[1][1],7) same(wire[1][2],1) same(wire[1][3],0) same(wire[1][4],B.MATERIAL_AT.concrete) same(wire[1][5],75) same(wire[1][6],false) same(wire[1][7],false)
- check(wire[1].bits<=112,wire[1].bits..' bits')
+ same(SV.settle(),1) same(#wire,1) check(not wire[1].unreliable,'an original may follow') same(wire[1][1],7) same(wire[1][2],1) same(wire[1][3],0) same(wire[1][4],B.MATERIAL_AT.concrete) same(wire[1][5],75) same(wire[1][6],false) same(wire[1][7],false)
+ check(wire[1].bits<=183,wire[1].bits..' bits')
  -- against herself: only a real slap, and no landing
  wire[1]=nil clock=clock+1 hit(e,6,150,{other=e}) same(SV.settle(),0) hit(e,6,200,{other=e}) SV.settle() same(#landed,1,'herself is no landing') same(wire[1][4],B.MATERIAL_AT.flesh) same(wire[1][6],true)
  -- a silent surface, a glancing blow, something that comes at her
  wire[1]=nil clock=clock+1 hit(e,0,300,{surface=3}) SV.settle() same(#wire,0,'a silent surface')
- clock=clock+1 hit(e,0,400,{vel=vec(400,0,-10)}) SV.settle() same(#wire,1) same(wire[1][5],math.floor((10+.25*400)/4),'a glancing blow is quieter') same(#landed,2,'... and no landing')
+ clock=clock+1 hit(e,0,400,{vel=vec(400,0,-10)}) SV.settle() same(#wire,1) check(wire[1][5]*4<B.THUD,'a brush never carries impact weight') same(#landed,2,'... and no landing')
  wire[1]=nil clock=clock+1 local crate={valid=true,IsPlayer=function() end,IsNPC=function() end,IsNextBot=function() end,IsRagdoll=function() return false end}
  hit(e,1,500,{vel=vec(),theirs=vec(0,0,500),other=crate,surface=2}) SV.settle() same(wire[1][4],B.MATERIAL_AT.wood) same(wire[1][5],125) same(landed[3][4],crate,'who it was')
  -- into the shallows, and deep under water
@@ -156,7 +326,7 @@ elseif scenario=='handoff' then
   end
   same(e:told(),1,'owner on at spawn')
   same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),nil,'undriven scrape')
-  clock=clock+1 hit(e,0,245)
+  clock=clock+1 hit(e,0,245) SV.settle()
   same(emit(sound),false,'our own game thud')
   for _,name in ipairs({'custom/physics/body/body_medium_impact_hard1.wav',
     'physics/body/body_medium_impact_hard1.wav.ogg','physics/body/body_medium_impact_hard99.wav',
@@ -184,6 +354,8 @@ elseif scenario=='handoff' then
  local function ply(host) return {valid=true,IsListenServerHost=function()return host end,EyePos=function()return vec() end} end
  local host,guest=ply(true),ply(false)
  files.players={host};clock=clock+2
+ same(B.Everybody(),false,'host must also confirm')
+ ready(host)
  same(B.Everybody(),true)
  files.players[2]=guest;SV.run('PlayerInitialSpawn',guest)
  same(B.Everybody(),false,'admission invalidated cached all-ready answer')
@@ -192,7 +364,8 @@ elseif scenario=='handoff' then
  same(#wire,0,'stock for everyone while a copy is missing')
  same(#landed,before+1,'still passed to movement')
  same(SV.run('EntityEmitSound',{Entity={valid=false},SoundName='physics/body/body_medium_impact_soft1.wav',Pos=e.bodies[2]:GetPos()}),nil)
- receivers[true][B.NET_HERE](0,guest)
+ receivers[true][B.NET_HERE](0,guest) same(B.Everybody(),false,'legacy ack cannot promise replay')
+ ready(guest)
  clock=clock+.15 hit(e,2,300) SV.settle()
  same(#wire,1,'custom cue after confirmed availability') same(wire[1].name,B.NET_HIT)
  wire[1]=nil
@@ -245,29 +418,35 @@ elseif scenario=='mute' then
  local function emit(name,at,ent) return SV.run('EntityEmitSound',{SoundName=name,Pos=at,Entity=ent or {valid=false}}) end
  local thud='physics/body/body_medium_impact_hard3.wav'
  same(emit(thud,vec(16,0,10)),nil,'nothing struck yet')
- hit(e,2,75) -- slower than ours are heard, but the game's thud begins here
+ hit(e,2,75) same(emit(thud,vec(16,0,10)),nil,'an unclaimed thud stays audible')
+ hit(e,2,120) SV.settle()
  same(emit(thud,vec(16,0,10)),false,'the thud where she struck') same(emit(thud,vec(16,0,10.8)),false) same(emit(thud,vec(16,0,12)),nil,'somebody else two units away') same(emit('physics/concrete/concrete_impact_hard1.wav',vec(16,0,10)),nil,'another sound')
  same(emit('physics/flesh/flesh_impact_bullet2.wav',vec(16,0,10)),nil,'a bullet') clock=clock+1.1 same(emit(thud,vec(16,0,10)),nil,'a second later')
  same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,e),nil,'no slide replacement started') same(emit(thud,vec(16,0,10),e),nil,'a kick by somebody else\'s add-on, that names her') same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,other),nil,'not another ragdoll\'s')
- for i=1,200 do hit(e,i%18,100) end same(emit(thud,vec(16,0,10)),false,'many places are kept in a ring') same(#({}),0)
+ for i=1,200 do hit(e,i%18,100) end SV.settle() same(emit(thud,vec(16,0,10)),false,'many places are kept in a ring')
  -- thirty of them land in one tick
  local heap={} for i=1,30 do heap[i]=ragdoll(100+i) for k=0,17 do heap[i].bodies[k].pos=vec(k*8,i*50,10) end come(heap[i],'ragdoll') end clock=clock+2 for i=1,30 do for k=0,17 do hit(heap[i],k,200) end end SV.settle()
  local left=0 for i=1,30 do for k=0,17 do if emit(thud,vec(k*8,i*50,10))~=false then left=left+1 end end end same(left,0,'thuds of the game left of a heap of thirty') same(B.PLACES,24*31) for i=1,30 do characters[heap[i]]=nil SV.run('MMDHLCharacterGone',heap[i],{}) end
  for i=1,3000 do emit('x/'..i..'.wav',vec()) end -- names are kept, but not without end
- clock=clock+2 hit(e,2,75)
+ clock=clock+2 hit(e,2,120) SV.settle()
  same(emit(thud,vec(16,0,10)),false,'... and then learnt again')
  -- With guests: while one of them has no sounds the game's stay, for everybody.
  local host,guest={valid=true,IsListenServerHost=function() return true end},{valid=true,IsListenServerHost=function() return false end} files.players={host,guest} for _,ply in ipairs(files.players) do function ply:EyePos() return vec() end end
- local function strike() clock=clock+1.1 hit(e,2,75) end
- strike() same(emit(thud,vec(16,0,10)),nil,'a guest without the sounds') receivers[true][B.NET_HERE](0,guest) same(emit(thud,vec(16,0,10)),false,'who has them') files.players={host} strike() same(emit(thud,vec(16,0,10)),false,'the host alone')
+ local function strike() clock=clock+1.1 hit(e,2,120) SV.settle() end
+ ready(host)
+ strike() same(emit(thud,vec(16,0,10)),nil,'a guest without the sounds')
+ ready(guest) same(emit(thud,vec(16,0,10)),nil,'late acknowledgement cannot change a prior decision')
+ strike() same(emit(thud,vec(16,0,10)),false,'who has them') files.players={host} strike() same(emit(thud,vec(16,0,10)),false,'the host alone')
  files.players[2]={valid=true,IsListenServerHost=function() return false end,EyePos=guest.EyePos} same(emit(thud,vec(16,0,10)),false,'(asked once a second)') strike() same(emit(thud,vec(16,0,10)),nil,'another guest')
 elseif scenario=='slide' then
  local e=ragdoll(5) come(e,'ragdoll') local t=SV.timers['MMDHL.BodySlide'] check(t,'the timer runs')
  local function rounds(n) for _=1,n do clock=clock+t.every t.f() end end
  rounds(8) same(#wire,0,'at rest nothing is said')
  local function drag(speed,surface) for _,i in ipairs({0,2}) do local b=e.bodies[i] b.vel=vec(speed,0,0) b.friction=speed>0 and {{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=5*600,MaterialOther=surface or 1,Other={valid=false}}} or nil end end
- files.ear=vec(100,0,0) drag(200) rounds(4) same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),false,'the game scrape while our loop plays') same(#wire,1,'said once') local m=wire[1] same(m[1],5) same(m[2],B.MATERIAL_AT.concrete) check(m[3]>8,'strength '..m[3]) same(m[4],12)
- rounds(8) same(#wire,1,'the same is not said again at once') rounds(8) same(#wire,2,'... but now and then')
+ files.ear=vec(100,0,0) drag(200) rounds(4) same(#wire,1,'said once') local m=wire[1] same(m[1],5) same(m[2],B.MATERIAL_AT.concrete) check(m[3]>8,'strength '..m[3]) same(m[4],12)
+ same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),false,'the game scrape while our loop plays')
+ same(#wire,2,'the original is offered once')
+ rounds(8) same(#wire,2,'the same is not said again at once') rounds(8) same(#wire,3,'... but now and then')
  drag(200,2) rounds(4) same(wire[#wire][2],B.MATERIAL_AT.wood,'another ground') local n=#wire
  drag(0) rounds(8) same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),nil,'the game scrape once our loop ends') same(#wire,n+1,'its end') same(wire[#wire][2],0) rounds(40) same(#wire,n+1,'and no more')
  drag(200) e.bodies[0].asleep=true rounds(8) same(#wire,n+1,'asleep') e.bodies[0].asleep=false files.ear=vec(5000,0,0) clock=clock+1 rounds(8) same(#wire,n+1,'nobody near')
@@ -300,8 +479,8 @@ elseif scenario=='small' then
  clock=clock+.3 hit(e,17,65) SV.settle() same(#wire,1,'not one after the other') clock=clock+.6 hit(e,17,65) SV.settle() same(#wire,2,'later a foot')
  clock=clock+2 hit(e,0,65) hit(e,2,60) hit(e,3,66) SV.settle() same(#wire,2,'hips, chest and head settle in silence') clock=clock+2 hit(e,11,44) SV.settle() same(#wire,2,'too soft') hit(e,11,60,{other=e}) SV.settle() same(#wire,2,'against herself')
  clock=clock+2 files.ear=vec(600,0,0) hit(e,11,60) SV.settle() same(#wire,2,'nobody near') files.ear=vec(60,0,40) clock=clock+2 hit(e,0,300) SV.settle() same(#wire,3) clock=clock+.3 hit(e,11,60) SV.settle() same(#wire,3,'what settles after a fall belongs to the fall')
- -- the bodies the active ragdolls' engine moves tread instead
- local driven=ragdoll(8) come(driven,'body',{driven=true}) clock=clock+2 hit(driven,11,60) SV.settle() same(#wire,3)
+ -- Driven feet retain tread ownership. Driven hands can touch a support too.
+ local driven=ragdoll(8) come(driven,'body',{driven=true}) clock=clock+2 hit(driven,11,60) SV.settle() same(#wire,4) same(wire[4][3],11)
  for i=#wire,1,-1 do wire[i]=nil end
  local t=SV.timers['MMDHL.BodySlide'] local function rounds(n) for _=1,n do clock=clock+t.every t.f() end end
  local heel=e.bodies[14] heel.GetMass=function() return 1.6 end heel.vel=vec(38,0,0) heel.friction={{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=1.6*600,MaterialOther=1,Other={valid=false}}}

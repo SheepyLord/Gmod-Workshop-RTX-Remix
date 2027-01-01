@@ -301,6 +301,22 @@
         "to": "    pub fn external_self_parts(&mut self, build: &Build, mask: u32) -> usize {\n        if self.external_self_parts != mask {\n            self.external_self_parts = mask;\n            self.refresh_self_pairs(build, true);\n        }\n        self.doll.pairs.len()\n    }\n\n    pub fn set_leg_self_collision(&mut self, build: &Build, enabled: bool) -> usize {\n        if self.leg_self_collision != enabled {\n            self.leg_self_collision = enabled;\n            self.refresh_self_pairs(build, true);\n        }\n        self.doll.pairs.len()\n    }\n\n    fn refresh_self_pairs(&mut self, build: &Build, force: bool) {\n        if let Some(pairs) = crate::nmrs::SELF[build.nm].get().filter(|_| build.parts.len() == delirium_data::nm_asset::PARTS.len()) {\n            let legs = self.balance.as_ref().and_then(|b| b.dbm.as_ref()).is_some_and(|d| d.held);\n            let hands = self.nm_fl.hands_off;\n            let mask = self.external_self_parts;\n            let on = |p: &(usize, usize)| {\n                let hosted = mask & (1u32 << p.0) != 0 && mask & (1u32 << p.1) != 0;\n                let leg = (1..=6).contains(&p.0) || (1..=6).contains(&p.1);\n                !hosted && (self.leg_self_collision || !leg) && pair_on(*p, legs, hands) && !self.apart.contains(p) && !self.apart.contains(&(p.1, p.0))\n            };\n            if force || self.doll.pairs.len() != pairs.iter().filter(|p| on(p)).count() {\n                self.doll.pairs = game_pairs(pairs.iter().copied().filter(on));\n            }\n        }\n    }\n\n    pub fn limp_rage(&self) -> Vec<crate::ragdoll::Rigid> {"
       },
       {
+        "name": "release-terrain",
+        "why": "A vanished support leaves stationary contacts in the old world. Forget just the named part's cached terrain contacts when the host confirms the loss.",
+        "file": "crates/delirium/src/ragdoll.rs",
+        "count": 1,
+        "from": "    pub fn held_world(&self, i: usize)",
+        "to": "    pub fn release_terrain(&mut self, part: usize) -> usize {\n        let Some(contacts) = self.held.get_mut(part) else { return 0 };\n        let previous = contacts.len();\n        contacts.clear();\n        previous\n    }\n\n    pub fn held_world(&self, i: usize)"
+      },
+      {
+        "name": "release-terrain-sdk",
+        "why": "The host calls this Rust helper for each foot after the measured floor has disappeared and its replacement is ready.",
+        "file": "crates/delirium-sdk/src/lib.rs",
+        "count": 1,
+        "from": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_get_part_contact(",
+        "to": "/// Discard cached terrain contacts for one part without changing its pose or velocity.\n/// # Safety\n/// The caller must exclusively hold a live agent throughout the call.\npub unsafe fn release_terrain(a: *mut NmAgent, part: usize) -> i32 {\n    let a = agent!(a);\n    a.agent.doll.release_terrain(part) as i32\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_get_part_contact("
+      },
+      {
         "name": "host-contact-sdk",
         "why": "Let the host hand a set of self-contact parts to its own solver and restore the current engine pairs on release.",
         "file": "crates/delirium-sdk/src/lib.rs",
@@ -324,8 +340,8 @@
       ]
     },
     "packaged": {
-      "sha256": "004ee0e011a2441d9c28f3358f8f1a93d983be080f2d0d21f398f6cd12243b3d",
-      "built_from": "07e934ca5f377c196c736aca4c7d1d08d888f2415fc46881bbd006ecf18c046a"
+      "sha256": "9a93a12393355ee988d9ad9bebbca697edc0dfe1096f739aff806417a93c9770",
+      "built_from": "242f501a812db7eec2f0338540d1d89cfdc959adabe15c3a641a081d17036248"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

@@ -21,6 +21,12 @@ function G.Share(t)
 end
 local function build(ent,count)
  local g=list[ent] if not g then return end
+ local who=mmdhl.Characters and mmdhl.Characters()[ent]
+ if g.ended then return end
+ if g.generation and (not who or g.generation~=who.generation or g.instance~=who.instance)
+    or ent:IsDormant() or g.origin and ent:GetPos():DistToSqr(g.origin)>G.MOST^2 then
+  g.ended=true return
+ end
  local share=G.Share(CurTime()-g.at)
  if share<=0 then return end
  move:SetUnpacked(g.x*share,g.y*share,g.z*share)
@@ -54,16 +60,33 @@ local function lastSeen(ent)
 end
 -- from: the NPC whose place this one takes. Returns whether there was anything between the two.
 function G.Begin(ent,from)
- if not (IsValid(ent) and IsValid(from)) or from:IsDormant() then return false end
+ if not IsValid(ent) then return false end
  over(ent)
+ if not IsValid(from) or from:IsDormant() then return false end
  local a,b=lastSeen(from),pelvis(ent)
  if not a or not b then return false end
  local x,y,z=a.x-b.x,a.y-b.y,a.z-b.z
  local far=x*x+y*y+z*z
  if far<G.LEAST^2 or far>G.MOST^2 then return false end
- list[ent]={x=x,y=y,z=z,at=CurTime(),id=ent:AddCallback('BuildBonePositions',build)}
+ -- The new body already has its feet on the floor. A shorter or crouched
+ -- source pose may lag behind it horizontally, but must not sink both soles.
+ if z<0 then
+  for _,name in ipairs({'L_Foot','R_Foot'}) do
+   local foot=ent:LookupBone('ValveBiped.Bip01_'..name)
+   local m=foot and ent:GetBoneMatrix(foot)
+   if m then
+    local at=m:GetTranslation()
+    local tr=util.TraceLine({start=at,endpos=at+Vector(0,0,z-4),mask=MASK_SOLID,filter={ent,from},output={}})
+    if tr.Hit then z=math.max(z,math.min(0,tr.HitPos.z+4-at.z)) end
+   end
+  end
+ end
+ if x*x+y*y+z*z<G.LEAST^2 then return false end
+ local who=mmdhl.Characters and mmdhl.Characters()[ent]
+ local g={x=x,y=y,z=z,at=CurTime(),origin=ent.GetPos and ent:GetPos(),generation=who and who.generation,instance=who and who.instance}
+ g.id=ent:AddCallback('BuildBonePositions',build) list[ent]=g
  ent:InvalidateBoneCache()
- timer.Simple(G.LASTS+.05,function() over(ent) end)
+ timer.Simple(G.LASTS+.05,function() if list[ent]==g then over(ent) end end)
  return true
 end
 hook.Add('MMDHLCharacterAppeared','MMDHL.Glide',function(ent,who)

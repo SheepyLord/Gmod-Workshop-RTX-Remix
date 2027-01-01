@@ -1,0 +1,65 @@
+# life_landing.lua
+
+Only the accepted amount of this landing enters a head-faint decision.
+Earlier and later contacts cannot be added to reach a damage threshold.
+Active listeners receive the landing hook once for measured contact.
+Floor animations and assistance alone do not generate a landing.
+
+[ADR 0757](../../../../../docs/decisions/0757-one-injury-per-landing.md)
+covers damage from falling and throwing a character against a surface.
+The active controller and Life load the same module. It has no console
+command, persistent timer, network message or disk output.
+
+## Contact measurements
+
+`mmdhl.Landing.Speed(data)` accepts a [PhysicsCollide record](https://wiki.facepunch.com/gmod/Structures/CollisionData).
+It returns approach and sliding speeds in Source units per second, the normal
+toward the body and the two pre-impact point velocities. The linear component
+comes from each old velocity. The rotational component uses the radius from
+the centre of mass and the [local angular velocity](https://wiki.facepunch.com/gmod/PhysObj:GetAngleVelocity)
+converted from degrees per second into world radians per second. A separating
+contact has zero approach speed. Positionless legacy floor reports can still
+supply local feedback. They cannot authorize injury.
+
+The sound callback forwards eligible contacts to `Life.Impact` regardless
+of the selected bank. Without that callback, `Life.Collided` forwards them.
+The active controller reports its own physical contacts through `Contact`.
+It keeps incoming props on their existing damage path. `Travel` reuses
+the controller and Life movement samples. `Surface` handles a confirmed
+sudden stop against the controller’s [sampled world](active_world.lua.md).
+
+## Server decisions
+
+One record follows each actor. A significant approach starts one deferred
+45 ms decision. The strongest measured contact wins. An isolated limb swing
+is limited by the closing speed of the torso. A measured departure can rearm
+the next landing during the 240 ms allowance for late callbacks. A pickup,
+fixed joint, authored pose, abrupt repositioning or superseded owner can
+invalidate a pending request.
+
+A different Life actor cannot inherit a pending impact or a game damage
+verdict, even when the same active controller still holds the physical
+entity. A genuine transfer retains the mind and episode. The original
+binding and physics handles need not survive the transfer.
+
+[FallDamage](active_model.lua.md) takes approach speed, reference health and the
+host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid
+torso at a scale of one, 600 units/s costs about 27% of full health. The
+head factor is 1.16. A foot gives a factor of 0.87, or 0.76 for an upright
+controlled brace. Known soft materials and supports free to move absorb a
+share of the impact.
+
+The server checks the [post-damage verdict](https://wiki.facepunch.com/gmod/GM:PostEntityTakeDamage).
+A linked NPC owns its health, including while the active controller is off and
+Life retains its sleeping or passive carrier. A driven library ragdoll uses the controller’s
+health. A living undriven ragdoll adds accepted injury to Life harm on a
+100-point reference scale. `mmdhl_life_mortal` sets that actor’s fatal
+threshold. `mmdhl_active_ragdoll_impact` scales requested landing injury for
+all three. The passive response threshold excludes landing injury.
+
+The optional Life trace reports `landing` / `impact` events with episode,
+first and selected body index, speed, sliding speed, support speed along
+the normal, gain, requested damage, amount and outcome. The before and after
+fields describe health for an active actor and cumulative harm for a free
+ragdoll. [Tests](../../../../../tools/tests/test_character_impact.py.md)
+use the game’s Lua interfaces with generated bodies.

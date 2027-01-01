@@ -62,6 +62,13 @@ local function step(st,now)
   st.crossRead=true
   if K.poseOf(st,st.crossTo) and st.fitEnd then fitted(st,1,st.fitEnd) end
  end
+ -- Keep a bracket of actual samples. A hit between two pictures releases
+ -- the limbs with their movement through this blend.
+ if st.crossOut[1] then
+  local nextPose=st.crossPrior~=st.crossFrom and st.crossPrior or {}
+  st.crossPrior,st.crossOut=st.crossOut,nextPose
+ end
+ st.crossDelta,st.crossSample=now-st.crossSample,now
  local pose=landingPose(st,k)
  for i=0,17 do
   local p=st.bodies[i]
@@ -109,6 +116,7 @@ function X.Begin(st,why,landing)
  local now=CurTime()
  st.phase='cross' st.phaseAt=now st.why=why
  st.crossFrom,st.crossTo,st.crossOut=from,to,{}
+ st.crossPrior,st.crossSample,st.crossDelta=from,now,nil
  st.fitStart,st.fitEnd=nil,nil
  if landing then st.fitStart,st.fitEnd=fitted(st,0,{}),fitted(st,1,{}) end
  st.crossAt,st.crossFor,st.crossRead=now,min(max(far/X.PACE,X.LEAST),X.MOST),false
@@ -117,11 +125,37 @@ function X.Begin(st,why,landing)
  K.say(st,'its picture goes over to its animation in %.2f s, without the engine (%s; %.0f units)',st.crossFor,tostring(why),far)
  return true
 end
+local function limited(v,most)
+ local speed=v:Length()
+ if speed>most then v:Mul(most/speed) end
+ return v
+end
+local function centre(pose,n,offset)
+ local x,y,z,w=M.AngleQuat(pose[n+4],pose[n+5],pose[n+6])
+ local dx,dy,dz=M.QRot(x,y,z,w,offset.x,offset.y,offset.z)
+ return Vector(pose[n+1]+dx,pose[n+2]+dy,pose[n+3]+dz)
+end
 -- One that is hit or killed on the way over is the game's ragdoll again, where it is.
 function X.Drop(st)
  if not X.list[st] then return false end
  X.list[st]=nil
- for i=0,17 do local p=st.bodies[i] if IsValid(p) then p:EnableCollisions(true) p:EnableMotion(true) p:Wake() end end
+ local dt=st.crossDelta
+ local fresh=dt and dt>.0001 and dt<=.08 and CurTime()-st.crossSample<=.08
+ local a,b=st.crossPrior,st.crossOut
+ for i=0,17 do
+  local p=st.bodies[i]
+  if IsValid(p) then
+   p:EnableCollisions(true) p:EnableMotion(true)
+   if fresh then
+    local n,offset=i*6,p:GetMassCenter()
+    local u,v=Angle(a[n+4],a[n+5],a[n+6]),Angle(b[n+4],b[n+5],b[n+6])
+    p:SetVelocityInstantaneous(limited((centre(b,n,offset)-centre(a,n,offset))/dt,M.Drive.TRACK_V))
+    p:SetAngleVelocityInstantaneous(limited(Vector(M.GunSpin(u,v))/dt,M.Drive.TRACK_W))
+   end
+   p:Wake()
+  end
+ end
+ st.crossPrior,st.crossOut,st.crossSample,st.crossDelta=nil,nil,nil,nil
  return true
 end
 -- Everybody who is still on the way is there now (the map ends).

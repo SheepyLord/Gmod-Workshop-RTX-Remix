@@ -1,5 +1,9 @@
 # test_lua_hook_returns.py
 
+`RTXWater_HitTaken` is a query for an already played body splash.
+The positive answer from `life_sound.lua` keeps that exact contact from
+playing twice. The separate `RTXWater_Sounded` notification returns nothing.
+
 No hook of ours returns a value by accident. The first hook that returns anything but nil ends the call: no other add-on's hook
 for that event runs after it, and neither does the gamemode's own function. A listing of the Model Hotloader did that to
 `InitPostEntity` in development on 2026-12-23, through a harmless looking `return rows()`.

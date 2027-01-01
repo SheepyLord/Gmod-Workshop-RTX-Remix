@@ -30,8 +30,8 @@ includes this file in both realms after `physics_editor.lua`.
   (`A.OLD_DEFAULTS`, compared as numbers: the switch 0, limpness 100, weights 0, ranges 0) moves to the new one, since the
   game writes every archived value, changed or not; what is set after that stays. `A.CLIENT_SETTINGS`, each player's own: `_fingers`
   (1), `_finger_curl` (100) and `_finger_contact` (0 since ADR 0436, 1 before), and the physical fingers'
-  `mmdhl_physical_fingers_quality` (2), `_range` (400), `_count` (4) and `_view` (0). `A.Options` reads the server's
-  once a tick into the factors `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
+  `mmdhl_physical_fingers_quality` (2), `_range` (400), `_count` (4) and `_view` (0). `A.Options(out)` reads the server's
+  settings into the factors `A.Step` takes. The observation path uses a separate buffer. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
 - **Experimental finger settings ([ADR 0436](../../../../../docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)):**
   `A.EXPERIMENTAL` names finger contact and the physical fingers' settings, which `anatomy_ui.lua` shows on a tab of
   their own; `A.ExperimentalShown()` says whether that tab shows: this player's `mmdhl_experimental_fingers` (archived,
@@ -64,6 +64,14 @@ includes this file in both realms after `physics_editor.lua`.
   (`MMDHL.AnatomySweep`), which also plans a tracked
   ragdoll again when a body's mass changed in place (the Weight tool), so the impulses always use the inertias the
   bodies have (the ragdoll editor replaces the ragdoll instead). Frozen bodies are never pushed.
+  Mass changes for weighing, bearing a limb or handing the carrier back preserve the current buoyancy
+  ratio when the physics object can supply it, including zero.
+- **Pose observation** ([ADR 0755](../../../../../docs/decisions/0755-posture-from-passive-joint-moments.md)).
+  [Life](life_strain.lua.md) can ask `A.Observe(ent, sample, when)` for a single passive measurement shortly before
+  its next turn. A fresh step supplies this sample before muscular effort. `A.PoseSample` uses that observation
+  once or reads VPhysics orientations and calls `A.Passive` directly. Active bodies remain under the active
+  controller. The last observed sleeping pose survives until a wake, touch, edit, plan or setting change.
+  Reading a pose never wakes a body. A carried-over muscle request skips frozen physics objects.
 - **Muscles (ADR 0532):** `A.Simulate` asks the life layer (`mmdhl.life.Muscles(ent)`, [life_server.lua](life_server.lua.md)
   on the server, [life_client.lua](life_client.lua.md) for a client's own corpses) what this ragdoll's muscles want; nil
   most of the time, and then everything is as without it. While they want something they pull inside the same step

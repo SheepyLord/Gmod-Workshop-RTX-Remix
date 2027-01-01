@@ -10,6 +10,8 @@ The tests of the Model Hotloader's Dynamic Active Ragdoll
 python tools\tests\test_hotloader_active.py
 ```
 
+The load regression verifies that a standing player keeps control and the body stays solid throughout a bounded attempt.
+
 - **`ActiveTests`** runs every scenario of [`hotloader_active_harness.lua`](hotloader_active_harness.lua.md) under
   LuaJIT (`luajit` on `PATH`, or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`); skipped when LuaJIT is not
   installed. On Windows, [the worker lifetime fixture](hotloader_worker_lifetime.lua.md) also runs the packaged module in isolated child processes. One test checks that every scenario the harness has is run here.

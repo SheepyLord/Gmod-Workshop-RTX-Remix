@@ -13,6 +13,9 @@ run prints `PASS` and a check count. A failed run exits nonzero. No persistent w
 
 | Scenario | What it checks |
 |---|---|
+| airway | Covered, sleeping, manually passive and terminal states. A pressure change softens breath without changing its clock. |
+| breach | A dry mouth can receive an early recovery event. A late event or a change in binding, pressure or coverage cannot start a stale gasp. |
+| reclaim | A stolen patch, a fade on mute, pitch-adjusted cleanup and reuse of a checked secondary voice script. |
 | stock | Both hook orders, unknown speech, soldiers, metrocops, custom NPCs, players, an unavailable clip and an incomplete guest |
 | replacement | Reliable numeric message, exact fallback after several types of failure, no double playback on damage and stock sound in either order, permission to mute |
 | transit | A stock sound between selection and flush, two listeners, success and failed starts, unavailable guest and denied send. The real wire retains impact, hand, stage and other actors' events. |
@@ -36,3 +39,7 @@ The priority scenario loads the sound bank's real range function and
 checks the actual playback call at five occupied channels. The reference
 is the same performance alone. It also checks the matching level, lip
 duration, bystander priority, distant hums and a live budget reduction.
+
+The replacement scenario also checks that a cooldown does not consume a
+take, failed transmission releases social timing, and a covered airway
+prevents reuse of dry speech.

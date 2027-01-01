@@ -27,6 +27,7 @@
 local M=mmdhl.active if not (M and SERVER) then return end
 local K=M.server
 local D=M.Drive or {} M.Drive=D
+local S=include('mmdhl/active_support.lua')
 
 -- The fastest the hips are sent (inches a second) and a body is turned (degrees a second); the fastest a joint the
 -- game has let come apart is drawn together and the hips are put right (inches a second); and the fastest a body
@@ -238,6 +239,9 @@ function D.Collide(st,data)
  -- A foot can land first or swing fast on a stationary character. Only the former carries the
  -- body's momentum. Project on the contact normal so a glancing scrape is not a wall hit.
  local normal=data.HitNormal
+ if M.Burden and M.Burden.Contact then M.Burden.Contact(st,data,index,world,other,theirs) end
+ local landing,relative
+ if M.Landing then landing,relative=M.Landing.Contact(st,data,index,world,other,theirs) end
  local function closing(v)
   if not v then return 0 end
   local relative=was and v-was or v
@@ -247,9 +251,9 @@ function D.Collide(st,data)
  local speed=math.max(closing(st.travel),IsValid(hips) and closing(hips:GetVelocity()) or 0,index<=3 and closing(own) or 0)
  local still=world or (IsValid(theirs) and not theirs:IsMotionEnabled())
  -- Rest contacts from the first actor must not exhaust the queue before another actor lands.
- if still and speed<=M.FALL_SPEED then return end
+ if still and (landing or speed<=M.FALL_SPEED) then return end
  local touch={st=st,index=index,other=other,world=world,still=still,mass=(not world and IsValid(theirs)) and theirs:GetMass() or 0,
-  speed=data.Speed or 0,own=speed,floor=not normal or math.abs(normal.z)>.6,
+  speed=relative or data.Speed or 0,landing=landing,own=speed,floor=not normal or math.abs(normal.z)>.6,
   pos=Vector(data.HitPos),was=was and Vector(was) or Vector(),now=now and Vector(now) or (was and Vector(was) or Vector())}
  if still then
   if not st.contact or touch.own>st.contact.own then st.contact=touch end
@@ -263,6 +267,11 @@ function D.Unwatch(st)
  st.collide=nil st.contact=nil
 end
 
+-- Source can reset a custom buoyancy ratio on SetMass, even on dry ground.
+local function massOf(p,m,ratio)
+ p:SetMass(m)
+ if ratio and ratio>=0 and ratio<math.huge and p.SetBuoyancyRatio then p:SetBuoyancyRatio(ratio) end
+end
 -- The game's physics has the body from here on. Returns true, or false and why.
 function D.Begin(st)
  local N=K.N
@@ -299,21 +308,25 @@ function D.Begin(st)
   if IsValid(p) then
    if not keep[i] then
     local linear,angular=p:GetDamping()
-    keep[i]={mass=p:GetMass(),inertia=p:GetInertia(),gravity=p:IsGravityEnabled(),linear=linear or 0,angular=angular or 0,self=p:HasGameFlag(D.NO_SELF)}
+    keep[i]={mass=p:GetMass(),inertia=p:GetInertia(),gravity=p:IsGravityEnabled(),buoyancy=p.GetBuoyancyRatio and p:GetBuoyancyRatio(),
+     linear=linear or 0,angular=angular or 0,self=p:HasGameFlag(D.NO_SELF)}
    end
-   p:EnableMotion(true) p:EnableCollisions(true) p:EnableGravity(false) p:SetDamping(0,0)
+   -- A newly created NPC is temporarily fixed for placement. A frozen
+   -- joint on an existing ragdoll still belongs to the player's tool.
+   if st.kind~='dummy' then p:EnableMotion(true) end
+   p:EnableCollisions(true) p:EnableGravity(false) p:SetDamping(0,0)
    if st.noSelf or (i>=12 and st.legEnabled==false) or bit.band(mask,2^M.PART_OF_BODY[i])==0 then p:AddGameFlag(D.NO_SELF)
    else p:ClearGameFlag(D.NO_SELF) end
    p:RecheckCollisionFilter()
    local mass=masses and tonumber(masses[i+1])
-   if mass then p:SetMass(math.Clamp(mass,.5,500)) end
+   if mass then massOf(p,math.Clamp(mass,.5,500),keep[i].buoyancy) end
    p:Wake()
    local c=p:GetMassCenter()
    centres[i*3+1],centres[i*3+2],centres[i*3+3]=c.x,c.y,c.z
   end
  end
  N.Centres(st.id,centres)
- st.host=true st.sync=true st.syncAt=nil
+ st.host=true st.sync=true st.syncAt=nil st.support=nil st.releaseTerrain=nil
  D.Watch(st)
  -- Which pairs with it collide is asked of active_body.lua's ShouldCollide (a pane of glass is the engine's wall, a
  -- weapon on the ground is not kicked about).
@@ -333,7 +346,7 @@ function D.End(st)
  for i=0,17 do
   local p,k=st.bodies[i],keep and keep[i]
   if IsValid(p) and k then
-   p:SetMass(k.mass)
+   massOf(p,k.mass,k.buoyancy)
    if k.inertia then p:SetInertia(k.inertia) end
    p:EnableGravity(k.gravity) p:SetDamping(k.linear,k.angular)
    if i<12 or not st.legOriginal then
@@ -358,7 +371,7 @@ function D.End(st)
   ent.MMDHLHosted=nil
   ent:SetCustomCollisionCheck(false) ent:CollisionRulesChanged()
  end
- st.collide=nil
+ st.collide=nil st.support=nil st.releaseTerrain=nil st.traction=nil
 end
 -- Whether the engine has its parts from the game's bodies each tick (D.Sync): it has while it moves the body with its
 -- own physics, and has not while it holds every part on a motion of its own (a get-up's clip) or while the body is
@@ -990,7 +1003,7 @@ function D.Before(st,now)
  if st.first then recall(st,now) end
  -- (And while a gesture has them: hands over the head, on a wound, round herself would push her own body about.)
  -- (And carried: a hand that takes hold of the arm she hangs by struck it again and again.)
- D.FreeArms(st,st.phase=='rise' and st.clip==true or st.over~=nil or st.muscle~=nil and st.muscle.kind=='held')
+ D.FreeArms(st,st.phase=='rise' and st.clip==true or st.over==true or st.muscle~=nil and st.muscle.kind=='held')
  if st.legRefilterAt and now>=st.legRefilterAt then
   -- VPhysics can retain a touching pair after its self-collision flag changes.
   -- Rebuild the enabled leg colliders after the filter change has reached
@@ -1007,16 +1020,24 @@ function D.Before(st,now)
  end
  if st.syncAt and now>=st.syncAt then D.Sync(st,true) end
  -- (A body moved by its own muscles meanwhile: the engine leaves it out of its steps, active_muscles.lua.)
- if st.muscle then st.gameFelt,st.gameWhich,st.gameFar=0,-1,0 return true end
+ if st.muscle then
+  if st.drag then S.Update(st,now) else st.support=nil st.releaseTerrain=nil end
+  st.gameFelt,st.gameWhich,st.gameFar=0,-1,0 return true
+ end
  if st.sync and not st.dead and st.kind~='corpse' then footContact(st,now) end
  if not D.Read(st,seen) then return false,'missing physics object' end
+ local support=S.Update(st,now,seen)
+ if support and S.Lost(st,support,now) then K.N.CatchFall(st.id) end
  if st.sync and (st.supported or st.observeOnce) then
+  if support then support.platform=nil support.frame:Zero() end
   st.observeOnce=nil
   st.gameFelt,st.gameWhich,st.gameFar=0,-1,0
   local ok,why=K.N.Observe(st.id,seen)
   return ok,why
  end
- local felt,which,far=K.N.Sync(st.id,seen,st.sync and 1 or 0,D.GATE_V,D.GATE_W,D.SAME_PLACE,D.SAME_TURN,st.externalMotors or 0,st.angularMotors or 0)
+ local frame=support and S.Transport(st,support,engine.TickInterval())
+ local felt,which,far=K.N.Sync(st.id,seen,st.sync and 1 or 0,D.GATE_V,D.GATE_W,D.SAME_PLACE,D.SAME_TURN,
+  st.externalMotors or 0,st.angularMotors or 0,frame and frame.x,frame and frame.y,frame and frame.z)
  if felt==false then K.say(st,'sync: %s',tostring(which)) return true end
  st.gameFelt,st.gameWhich,st.gameFar=felt or 0,which or -1,far or 0
  return true
@@ -1240,7 +1261,9 @@ local function contactMotion(st,out,now)
     local s=k*7
     if not ph:IsMotionEnabled() or out[s+7]~=0 then return ph:GetVelocityAtPoint(at):Dot(n),0,vector_origin,0 end
     local inv=1/math.max(.001,ph:GetMass());local inertia=ph:GetInertia()
-    local rot=Vector(lever.x/math.max(.001,inertia.x),lever.y/math.max(.001,inertia.y),lever.z/math.max(.001,inertia.z))
+    -- Lever and linear impulse are in inches, inertia in kg m². Convert
+    -- both length factors before mixing the rotational and inverse mass terms.
+    local rot=Vector(lever.x/math.max(.001,inertia.x),lever.y/math.max(.001,inertia.y),lever.z/math.max(.001,inertia.z))*(.0254*.0254)
     local speed=out[s+1]*n.x+out[s+2]*n.y+out[s+3]*n.z+math.rad(out[s+4]*lever.x+out[s+5]*lever.y+out[s+6]*lever.z)
     return speed,inv,rot,inv+lever:Dot(rot)
    end
@@ -1278,6 +1301,11 @@ end
 -- After it: each body is given its motion for the game's next step. target: a pose to take the bodies to instead
 -- of the engine's own (108 numbers), or nil. Returns false when the engine has no word.
 function D.After(st,dt,target)
+ if st.held and not st.dead and st.kind~='corpse' and M.AtRest and M.AtRest(st) then
+  D.Support(st,true)
+  if st.drag then D.Hold(st,dt) end
+  return true
+ end
  if st.phase=='limp' and st.supported and (st.dead or st.kind=='corpse') then
   if st.drag or not st.held then M.Muscles.Die(st,CurTime(),dt,st.woundBody==3 and 'head' or nil) end
   if st.drag then D.Hold(st,dt) end
@@ -1320,7 +1348,7 @@ function D.After(st,dt,target)
   if not M.Muscles.Held(st,now,dt) then return false end
   D.Neck(st,dt)
   local d=st.drag
-  if d then d.lift=0 D.Hold(st,engine.TickInterval()) end
+  if d then d.lift=0 D.Hold(st,dt) end
   return true
  end
  local taken=target~=nil or not st.sync
@@ -1342,7 +1370,7 @@ function D.After(st,dt,target)
   -- What her arms do of their own (Gesture) starts from what the engine would do with them.
   -- And where she looks.
   local head=own and neck and D.NeckWant(st,dt) or nil
-  over=own and (head or st.gesture or st.over) and M.Acts.Arms(st,cmd,CurTime(),dt,head)
+  over=own and (head or st.gesture or st.over or M.Burden.Paired and M.Burden.Paired(st)) and M.Acts.Arms(st,cmd,CurTime(),dt,head)
   if over and not K.N.Lead(st.id,cmd,step,target,most,turn,D.CLOSE_V,D.SETTLE_W,over) then return false end
   local freeDrive=st.sync and not target and not st.supported
   local adjusted=freeDrive and boundContactLift(st,cmd,CurTime()) or false
@@ -1442,7 +1470,8 @@ function D.Hold(st,dt)
  local p=d and d.body and d.to and st.bodies[d.body]
  if p and IsValid(p) and p:IsMotionEnabled() then
   local point=p:LocalToWorld(d.at)
-  local v=(d.to-point)*D.HOLD_RATE
+  local pull=K.setting('pull',100)/100
+  local v=(d.to-point)*math.min(D.HOLD_RATE*math.sqrt(pull),.7/dt)
   local load,weight=1,0
   if st.supported then load,weight=supportedLoad(st,p) end
   local spin
@@ -1458,7 +1487,15 @@ function D.Hold(st,dt)
    -- The beam holds the point clicked, which can be offset from the centre of mass.
    local qx,qy,qz,qw=M.AngleQuat(a.p,a.y,a.r)
    local omega=Vector(M.QRot(qx,qy,qz,qw,spin.x,spin.y,spin.z))*(math.pi/180)
-   v=v+omega:Cross(p:LocalToWorld(p:GetMassCenter())-point)
+   local arm=p:LocalToWorld(p:GetMassCenter())-point
+   local rate=omega:Length()
+   if st.supported and rate*dt>.01 then
+    -- Move along the chord of the actual turn about the selected point.
+    -- A tangent approximation at the centre makes an offset pivot walk away.
+    local half=rate*dt*.5 local s=math.sin(half)/rate
+    local turn=Vector(M.QRot(omega.x*s,omega.y*s,omega.z*s,math.cos(half),arm.x,arm.y,arm.z))
+    v:Add((turn-arm)/dt)
+   else v:Add(omega:Cross(arm)) end
   else spin=p:GetAngleVelocity()*D.HOLD_SPIN end
   local freeZ=d.free and not st.supported
   if freeZ then v.z=0 end
@@ -1478,9 +1515,9 @@ function D.Hold(st,dt)
    local was=p:GetVelocity()
    local dv=v-was
    local length=dv:Length()
-   local changeMax=D.CARRY_ACCEL*dt*load
+   local changeMax=D.CARRY_ACCEL*dt*load*math.sqrt(pull)
    if length>changeMax then v=was+dv*(changeMax/length) end
-   if weight>0 then v=v-physenv.GetGravity()*(dt*weight) end
+   if weight>0 then v=v-physenv.GetGravity()*(dt*weight*(1-S.Borne(st,point))) end
   end
   if p:IsAsleep() then p:Wake() end
   p:SetVelocityInstantaneous(v)
@@ -1552,16 +1589,17 @@ function D.SettleTick(now)
  end
 end
 function D.Grip(st,body)
+ if st.grip and st.grip.body==body then return end
  D.Ungrip(st)
  local p,masses=st.bodies[body],st.bind and st.bind.masses
  if not (IsValid(p) and masses) then return end
  local total=0 for i=1,18 do total=total+(tonumber(masses[i]) or 0) end
- if not p:IsMotionEnabled() then p:EnableMotion(true) end
+ if not p:IsMotionEnabled() then return end
  p:Wake()
  local own=p:GetMass()
- st.grip={body=body,mass=own,inertia=p:GetInertia()}
+ st.grip={body=body,mass=own,inertia=p:GetInertia(),buoyancy=p.GetBuoyancyRatio and p:GetBuoyancyRatio()}
  local heavy=math.Clamp(math.max(own,total*D.GRIP_SHARE),.5,500)
- if heavy>own then p:SetMass(heavy) end
+ if heavy>own then massOf(p,heavy,st.grip.buoyancy) end
  -- A forearm's long axis has very little inertia. Give the held joint enough
  -- rotational leverage for the hanging mass, using half the fitted leg height
  -- as its radius in metres. The other joints keep their own inertia and motion.
@@ -1590,7 +1628,7 @@ function D.Ungrip(st)
  local p=g and st.bodies[g.body]
  if g and g.chain then for i,v in pairs(g.chain) do local q=st.bodies[i] if IsValid(q) then q:SetInertia(v) end end end
  if IsValid(p) then
-  p:SetMass(g.mass)
+  massOf(p,g.mass,g.buoyancy)
   if g.inertia then p:SetInertia(g.inertia) end
   M.Muscles.Weigh(st)
  end

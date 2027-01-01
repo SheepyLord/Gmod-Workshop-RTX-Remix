@@ -21,7 +21,7 @@ after `anatomy.lua`.
 - **The switch:** the server's `mmdhl_active_ragdoll` (1 by default since ADR 0578, archived, replicated). While it is 0 nothing
   here runs: no hook (but a client's one-off read of the value at its first entity), no timer, no net message, no
   entity class, the module is not loaded, and no ragdoll, NPC or bone is touched. On, it sleeps until there is somebody it could
-  move: two server hooks (`MMDHLActorCreated`, `OnEntityCreated`), the right-click entries, nothing else, and the module is still not
+  move: two server hooks (`MMDHLActorCreated`, `OnEntityCreated`), the controller properties, nothing else, and the module is still not
   loaded. The first character known to it (`manage`) wakes it (`M.WakeSoon`): 0.05 s after her spawn the module's file is loaded, in the
   next frame `K.wake` opens the engine and puts the hooks in place, so neither the spawn nor the first hit pays for it (offline: 0.5 to 3 ms
   for the file, 0.6 to 10 ms to open). `M.Wake` on a ragdoll wakes it at once (`M.WakeNow`). Half a minute (`M.SLEEPS`) after the last
@@ -34,7 +34,7 @@ after `anatomy.lua`.
   (`Tick`, `EntityTakeDamage`, `PostEntityTakeDamage`, `OnNPCKilled`, `EntityRemoved`, `OnEntityCreated`,
   `ShouldCollide`, `PhysgunPickup`, `OnPhysgunReload`, `StartCommand`, `GravGunPunt`, `GravGunPickupAllowed`,
   `AllowPlayerPickup`, `PreCleanupMap`, `ShutDown`, and from the third round `EntityFireBullets`), registers the two
-  right-click entries and tells the clients (`mmdhl_active`, two bools: on, and awake; the global bool `MMDHLActiveAwake` for whoever joins later).
+  property transports and tells the clients (`mmdhl_active`, two bools: on, and awake; the global bool `MMDHLActiveAwake` for whoever joins later).
   A client has its own hooks (the physics gun's view and beam, `PlayerBindPress` for the wheel during a pull, the fingers' `Think`,
   `MMDHL.ActiveHands`) only while the server is awake. The
   server's word on how that went is the global string `MMDHLActiveStatus`: `on`, `off`, `no_module`, or the reason
@@ -51,16 +51,18 @@ after `anatomy.lua`.
   extra reactions as bits), `_debug` (0), and from the second round `_shapes` (8 living characters, the nearest to
   a player, carry body shapes), `_shape_range` (1500 units), `_touch` (15 N s: what a prop must lose to a
   character's shapes to start a reaction), `_shove` (250 units a second: how fast a player must run into it),
-  `_impact` (100 %: what a thing that hits its shapes costs it in health), `_physgun` (1), `_pull` (100 %) and
+  `_impact` (100 %: damage from falls and active body collisions), `_physgun` (1), `_pull` (100 %) and
   `_blend` (0.35 s back to its animation for poses a usual step apart; nearer ones take less, further ones more),
   and from the third round `_walls` (1: walls stop a body), `_glass` (100 %: how hard a body hits what breaks),
   `_variety` (1: reactions by the weapon, the character and the moment), `_near_miss` (1: a body the engine moves
   flinches at shots that pass it; 2 also takes a living NPC a player shoots past; 0 nothing), `_weapons` (1: a held
   weapon is kept or dropped by its size; 0 always kept, 2 always dropped), `_aim` (1: a kept gun is pointed at who
   hit it; 2 also fired; 0 it looks at no one) and `_fingers` (1). `_hostile` (1: [active_will.lua](active_will.lua.md)) and
-  `_push` (100 %: what a player feels of somebody he stands on, [active_burden.lua](active_burden.lua.md)).
+  `_push` (100 %: movement, view sway and slowdown during a nearby hostile ground attack).
 - **Asked by others:** `M.Has(ent)` (a body is this file's in any way, until it is left as a corpse), `M.Hostile(ent)`, `M.Shove(player,
-  direction, strength)`, `M.HandBack(npc, why)`. A body whose NPC was killed carries `MMDHLKilled` = {`at`, `by`, `part` (0 to 17),
+  direction, strength)`, `M.HandBack(npc, why)`. A hostile ground attack can use `M.Shove` on a nearby
+  player. Setting `_push` to zero suppresses its movement effects and leaves combat damage unchanged.
+  Standing on a body never triggers a forced shove or a collision bypass. A body whose NPC was killed carries `MMDHLKilled` = {`at`, `by`, `part` (0 to 17),
   `amount`, `head`, `blast`, `speed`, `running`, and, once it lies, `left`: whether the hand on the wound is her left one}; it goes when nothing has moved or touched it for `_corpse_time` seconds, by the life
   layer's `Still` where that has it, and never before that layer's `Stage` says that she is dead (4): one who lies there and has not died is
   not tidied away. A body that stands in for a living NPC carries `MMDHLStandsIn`, which the game's quick save keeps: after a quick load nobody knows it any more,
@@ -90,7 +92,7 @@ after `anatomy.lua`.
 - **Whose characters:** only the citizens and Combine soldiers spawned while the switch is on are the engine's to
   take (the user's limit for the second round): `OnEntityCreated` looks at each new NPC 0.3 and 1.5 seconds later,
   once the Hotloader has made it its own, and keeps a record of it (`M.Characters()`). What stood in the map before
-  stays as the game has it. A ragdoll is brought to life by its right-click entry, whenever it was spawned.
+  stays as the game has it. An eligible independent ragdoll can request balance from Character → Physics.
 - **A body in the engine:** `bodyFor` makes one per carrier (rig key): `M.Bind`, the skeleton with its arms hanging
   (`M.StandSkeleton`), and the module's `Body`, tried again with the fit's ankles lower or higher until the
   engine's soles are the model's (`M.NextDrop`; with debug on the console says by how much), and what each of the
@@ -221,9 +223,16 @@ after `anatomy.lua`.
   game's traces (`rag:SetOwner(npc)`, as its shapes are): the server sets an NPC's feet on what is under them, and
   the waiting NPC had stepped onto the body that stands in for it (a foot 16 units up in its pose, the round's
   fifth PoC run). A corpse is nobody's.
-- **Ragdolls:** the right-click entries `mmdhl_active_wake` (Bring to life) and `mmdhl_active_rest` (Put down),
-  shown only while the server says the engine runs, on a carrier's 18-body `prop_ragdoll` (`M.Carrier`; `M.Wake`,
-  `M.Rest`). A ragdoll brought to life (`dummy`) has the health of the setting and shapes of its own; one that
+- **Ragdolls** use Character → Physics → Stand up or Put down on a compatible 18-body `prop_ragdoll`.
+  The [character menu](life_ui.lua.md) uses `mmdhl_active_wake` and `mmdhl_active_rest` as property transports.
+  The server rechecks ownership, property and tool permission, carrier and operation. It compares the
+  32-bit binding generation and 32-bit Life selection after the entity against the current actor.
+  The selection is zero with Life off. An older entity-only message cannot identify a binding.
+  On activation the server records which entities already existed. The menu uses their creation ID
+  in `MMDHLActiveExisting` to disable a new takeover. A new binding on the same entity keeps that
+  limit. A different occupant of the same index ignores a stale marker. The server checks its own
+  membership table before accepting any request.
+  A ragdoll brought to life (`dummy`) has the health of the setting and shapes of its own; one that
   lies on the ground gets up at once, one that stands or hangs is the balance's. A shot to its head kills it when
   the setting says so; put down or dead it goes limp and is let go when it lies slow.
 - **Getting up** (`lying`, `rise`, `risen`): a living character that has lain slow and unheld for its get-up wait
@@ -418,3 +427,11 @@ if Source omits an unchanged count. Server checks still read its physics objects
 While the controller is awake, both realms suppress stock step sounds from an NPC that
 has handed control to a body. This also works with Life sounds off. Other NPCs, voice
 sounds and body impacts pass through.
+
+
+## Developer diagnostics
+
+`mmdhl_character_report` answers an authorized host or admin on request. The request names an entity,
+its generation, the Life selection and a 16-bit request number. The reply echoes the number with at most
+220 bytes from `Life.StrainReport`. The client discards stale replies. Requests share the controller
+properties' per-player quarter-second interval. This channel has no idle timer or automatic traffic.

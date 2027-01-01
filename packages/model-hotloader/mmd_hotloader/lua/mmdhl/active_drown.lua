@@ -5,7 +5,7 @@
 --
 --  * Lying in the shallows she pushes herself up until her mouth is out, and is on her feet as soon as she can.
 --  * In deep water she swims (active_world.lua): at once, not after lying about for a while.
---  * Held under by the physics gun she fights at once and in waves, tired or not: both hands at what holds her, the legs kicking.
+--  * Held under by the physics gun she fights in waves while able. A grip gives no free recovery.
 --  * After the gulp she hangs and drifts as she is; nobody gets up. Laid down out of the water she coughs with her whole trunk, and is
 --    weak for a while.
 local M=mmdhl.active if not (M and SERVER) then return end
@@ -21,28 +21,41 @@ Z.PROPS,Z.COUGHS,Z.WEAK=17,{4.5,7},25
 -- Whether she fights for air now, and how hard (0 to 1).
 function Z.Fights(st)
  local u=st.drowns
- if not u or st.fainted then return nil end
- return u.stage=='struggle' and .7+.3*min(u.x or 0,1) or u.stage=='hold' and .62 or nil
+ local q=st.swimReserve
+ if not u or st.fainted or st.dead or st.kind=='corpse' or q and q.empty or M.AtRest and M.AtRest(st) then return nil end
+ local life=mmdhl.life
+ local p=life and life.cast and life.cast[st.ent]
+ if p and life.drown and not life.drown.Willing(p.m) then return nil end
+ local base=u.stage=='struggle' and .7+.3*min(u.x or 0,1) or u.stage=='hold' and .62 or nil
+ return base and base*math.sqrt(q and q.reserve or 1) or nil
 end
 function Z.Hear(ent,stage,x)
  local st=M.Driven()[ent] if not st or st.dead or st.kind=='corpse' then return end
  local now=CurTime()
- if stage==nil then st.drowns=nil return end
+ if stage==nil then
+  if st.drowns and (st.drowns.stage=='back' or st.drowns.stage=='out') then st.fainted=nil end
+  st.drowns,st.coughs,st.coughNext,st.coughAt=nil,nil,nil,nil
+  return
+ end
  local u=st.drowns if not u then u={} st.drowns=u end
- if u.stage~=stage then u.since=now K.say(st,'under water: %s',tostring(stage)) end
+ if u.stage~=stage then u.since=now K.say(st,'under water: %s',tostring(stage))
+ elseif stage~='struggle' then return end
  u.stage,u.x=stage,tonumber(x) or 0
- if stage=='gulp' then
+ if stage~='back' then st.coughs,st.coughNext,st.coughAt=nil,nil,nil end
+ if stage=='gulp' or stage=='out' then
   -- She lets go: the game's ragdoll, drifting, or hanging in the beam as a thing.
   st.fainted=now st.getup=nil
   if st.id and not st.held and not st.drag and st.phase~='down' then K.down(st,now) end
  elseif stage=='back' then
+  if M.AtRest and M.AtRest(st) then return end
   st.fainted=nil st.coughs=now st.coughsFor=rand(Z.COUGHS[1],Z.COUGHS[2]) st.weakTill=now+Z.WEAK
   if not st.held and st.phase=='down' then st.quietAt=nil K.stir(st,now,st.coughsFor+rand(.5,2)) end
  elseif stage=='gone' then
   st.fainted=st.fainted or now
   -- (The layer has decided: her character dies of it, by the hand that held her there.)
   local npc=st.npc
-  if IsValid(npc) and npc:Health()>0 then
+  local p=mmdhl.life and mmdhl.life.cast and mmdhl.life.cast[st.ent]
+  if IsValid(npc) and npc:Health()>0 and not (p and p.m.water and p.m.water.attempted) then
    local by=st.drag and st.drag.ply or st.stockHolder
    local d=DamageInfo() d:SetDamage(npc:Health()+100) d:SetDamageType(DMG_DROWN or 16384) d:SetAttacker(IsValid(by) and by or game.GetWorld()) d:SetInflictor(game.GetWorld()) d:SetDamagePosition(npc:GetPos())
    npc:TakeDamageInfo(d)
@@ -56,7 +69,9 @@ function Z.Wakes(st,now)
  if now<(st.asksAt or 0) then return end st.asksAt=now+1
  local life,u=mmdhl.life,st.drowns
  local told=life and life.Drowning and life.Drowning(st.ent) or nil
- if told or u and u.stage=='gone' then st.aloneAt=nil return end
+ local p=life and life.cast and life.cast[st.ent]
+ if told or u and u.stage=='gone' or M.AtRest and M.AtRest(st) or
+  p and (p.m.faint or p.m.manualSleep or p.m.manualPassive or p.m.terminal or p.m.water) then st.aloneAt=nil return end
  st.aloneAt=st.aloneAt or now
  if now-st.aloneAt>=Z.ALONE then st.aloneAt=nil Z.Hear(st.ent,'back',0) st.drowns=nil end
 end
@@ -69,14 +84,23 @@ function Z.FaceOut(st,o,now,dt,share)
  local head=o.p[3]
  local top=M.World.Surface(head[1],head[2],head[3])
  o.anchored=true o.trunk=0 o.plan=nil o.quiet=now o.press=nil
- local floor=M.World.GroundUnder(o.p[2][1],o.p[2][2],o.p[2][3],4) or o.ground or head[3]-3
+ local floor=M.World.GroundUnder(o.p[2][1],o.p[2][2],o.p[2][3],4) or o.ground
+ if not floor then return false end
+ if o.p[2][3]-floor>Z.PROPS+6 then
+  -- The hips may already be over the feet. Let the normal standing check
+  -- decide. No arm motor tries to reach through empty water.
+  if o.p[2][3]-floor<st.bind.hips+st.bind.ankle+Z.PROPS then
+   st.floorFor=min(st.floorFor or 1e9,now-st.phaseAt+.7)
+  end
+  return false
+ end
  o.ground=floor
  M.Drive.Loosen(st,true)
  local able=fights*(.55+.45*share)
  -- As high as her mouth has to come, and a hand's breadth; as high as her arms are long at most.
  local want=min((top or head[3])-floor+5,Z.PROPS)
  local _,_,fz=U.Way(o,joints,2,1,0,0)
- U.Prop(o,want*(.6+.4*able),dt,st.bodies[2]:GetVelocity().z)
+ U.Prop(o,want*able,dt,st.bodies[2]:GetVelocity().z)
  for k=1,2 do
   local limb,l=V.LIMBS[k],o.limbs[k]
   local s=o.p[limb.a] local len=joints[limb.a].len+joints[limb.b].len
@@ -86,7 +110,7 @@ function Z.FaceOut(st,o,now,dt,share)
   local ax,ay=U.Way(o,joints,2,0,0,1)
   local back=fz>0 and -.05 or .35
   local kx,ky,kz=U.Way(o,joints,2,fz>0 and -.6 or .1,.8*limb.side,0)
-  U.Aim(o,k,s[1]+lx*len*.3+ax*len*back,s[2]+ly*len*.3+ay*len*back,floor+1.4,kx,ky,kz,min(1,able+.2),9,dt,0)
+  U.Aim(o,k,s[1]+lx*len*.3+ax*len*back,s[2]+ly*len*.3+ay*len*back,floor+1.4,kx,ky,kz,min(1,able*1.25),9,dt,0)
  end
  for k=3,4 do U.LimbTo(o,joints,k,U.LIE[fz>0 and 'back' or 'front'].knee,.1*sin(now*7+k*2)*able,0,.08*sin(now*7+k*2)*able,.6*able,8,dt,0,.1) o.limbs[k].flat=nil end
  o.gaze='load' o.sees=o.sees or Vector() o.sees:SetUnpacked(head[1],head[2],(top or head[3])+60)
@@ -103,7 +127,13 @@ function Z.Cough(st,o,now,dt,share)
  if not U.Read(st,o) then return false end
  local joints=V.Joints(st.bind,st.rig)
  o.anchored=true o.plan=nil o.quiet=now
- if now>=(st.coughNext or 0) then
+ local p=mmdhl.life and mmdhl.life.cast and mmdhl.life.cast[st.ent]
+ if p then
+  local w=p.m.water
+  if not (w and w.coughs) or w.limp and p.m.manualSleep or st.held or st.drag then st.coughs=nil return false end
+  -- The same release already told the face and the listeners.
+  st.coughAt,st.coughSize=w.coughAt,w.coughSize
+ elseif now>=(st.coughNext or 0) then
   -- In fits of two to four, a breath between them.
   st.coughLeft=(st.coughLeft or 0)-1
   if st.coughLeft<=0 then st.coughLeft=math.random(2,4) st.coughNext=now+rand(.8,1.5) else st.coughNext=now+rand(.32,.5) end

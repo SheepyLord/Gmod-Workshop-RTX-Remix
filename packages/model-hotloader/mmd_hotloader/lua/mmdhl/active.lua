@@ -16,7 +16,7 @@
 --    Steady on its feet again, its picture goes over to the pose its animation has and the NPC is put back; gone
 --    down, it lies as the game's own ragdoll until it is helped back up; killed (hits on the body are the NPC's), the
 --    body plays out its fall and is the game's ragdoll for good;
---  * a Model Hotloader ragdoll a player picks Bring to life on (its right-click menu) stands up, keeps its balance
+--  * a Model Hotloader ragdoll a player picks Stand up on (Character > Physics) stands up, keeps its balance
 --    and reacts the same way until it is put down or killed.
 -- The engine moves a body with its own physics, on a patch of ground sampled round the body with traces and between
 -- boxes laid on the walls, the frozen props and the glass round it (active_world.lua). The ragdoll
@@ -50,7 +50,7 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_shape_range','1500',100,10000,'Active ragdolls: how far from a player a living character still carries body shapes, units'},
  {'mmdhl_active_ragdoll_touch','15',0,500,'Active ragdolls: how hard a prop must push a living character\'s body shapes to start a reaction, newton seconds (0: never)'},
  {'mmdhl_active_ragdoll_shove','250',0,2000,'Active ragdolls: how fast a player must run into a living character to shove it, units a second (0: never)'},
- {'mmdhl_active_ragdoll_impact','100',0,500,'Active ragdolls: how much things that hit a character\'s body shapes hurt it, percent (0: not at all)'},
+ {'mmdhl_active_ragdoll_impact','100',0,500,'Damage from falls and active body collisions, percent (0 disables this damage)'},
  {'mmdhl_active_ragdoll_physgun','1',0,1,'Active ragdolls: 1 has the physics gun pull a living character by the part aimed at; 0 leaves the gun as the game has it'},
  {'mmdhl_active_ragdoll_pull','100',10,500,'Active ragdolls: how hard the physics gun pulls, percent'},
  {'mmdhl_active_ragdoll_blend','0.35',0,2,'Active ragdolls: how long a character\'s picture takes from the engine\'s pose back to its animation when the two are a usual step apart, seconds; nearer poses take less, further ones more (0: at once)'},
@@ -69,7 +69,7 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_drive','1',0,1,'Active ragdolls: 1 has the game\'s own physics move a body the engine drives, so the map, props and the physics gun meet it as they meet any ragdoll; 0 places it where the engine has it, as before'},
  {'mmdhl_active_ragdoll_leg_self_collision','2',0,2,'Leg contacts use 0 for off, 1 for Source collision pairs, and 2 for the Delirium balance solver'},
  {'mmdhl_active_ragdoll_hostile','1',0,1,'Active ragdolls: 1 has a hostile character want the nearest player from the moment it is there until one of the two is dead (it remembers him, closes in, attacks, is soon up again); 0 leaves it to the game\'s own AI'},
- {'mmdhl_active_ragdoll_push','100',0,100,'How much a player who stands on a ragdoll that is awake feels of its struggle, percent: small shoves of the ground, a sway of the view, a stumble off to the side (0: nothing; it gets free all the same). For the plain ragdolls of the life layer too'},
+ {'mmdhl_active_ragdoll_push','100',0,100,'Movement, view sway and slowdown from nearby hostile ground attacks, percent (0 disables these effects, damage unchanged)'},
  {'mmdhl_active_ragdoll_struggle','60',0,100,'How much a character struggles while the physics gun carries it, percent (0: it only hangs)'},
  {'mmdhl_active_ragdoll_fatigue_delay','3',0,60,'Seconds before a held limb or a suspended or pinned body starts to tire'},
  {'mmdhl_active_ragdoll_fatigue_time','5',0,60,'Seconds for loaded limbs to relax while grounded legs keep stepping (zero disables fatigue)'},
@@ -146,22 +146,131 @@ function M.Carrier(ent)
   and (SERVER and ent:GetPhysicsObjectCount() or (mmdhl.CarrierBodyCount and mmdhl.CarrierBodyCount(ent) or ent:GetNW2Int('MMDHLNativeBodyCount',0)))==18
   and not ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) and not ent:GetNW2Bool('MMDHLPhysicsModelPreview',false)
 end
--- The right-click menu's entries. Their filters read the switch, so nothing shows while it is off.
+-- One character menu (life_ui.lua). The property IDs remain the transport for
+-- the two controller operations. A Life request has its own receiver.
+local function target(ent,ply)
+ if not IsValid(ent) or ent:IsPlayer() or ent:EntIndex()<=0 or not mmdhl.IsMMD(ent)
+  or ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) or ent:GetNW2Bool('MMDHLPhysicsModelPreview',false)
+  or ent:GetNW2Bool('MMDHLActiveTaken',false) or ent:GetNW2Bool('MMDHLNoDraw',false)
+  or ent:GetNW2Bool('MMDVMDNPCDancing',false) then return end
+ if properties.CanBeTargeted and not properties.CanBeTargeted(ent,ply) then return end
+ local kind
+ if mmdhl.CharacterKind then kind=mmdhl.CharacterKind(ent) elseif ent:IsRagdoll() then kind='ragdoll' end
+ if kind=='npc' or kind=='body' or kind=='ragdoll' or kind=='corpse' then return kind end
+end
+M.MenuTarget=target
+local function allowed(ent,ply,key)
+ if SERVER and (not IsValid(ply) or mmdhl.OwnsEntity and not mmdhl.OwnsEntity(ply,ent)) then return false end
+ if ent.CPPICanTool and ent:CPPICanTool(ply,key)==false then return false end
+ if mmdhl.CanEdit then return mmdhl.CanEdit(ply,ent,key) end
+ return gamemode.Call('CanProperty',ply,key,ent)~=false
+end
+M.MenuAllowed=allowed
+function M.MenuRunning()
+ if SERVER then return M.active end
+ return GetGlobal2String('MMDHLActiveStatus','')=='on'
+end
+-- The controller admits entities spawned after activation. A creation ID
+-- describes that lifetime even if the same entity changes its model.
+M.MENU_EXISTING='MMDHLActiveExisting'
+function M.BeforeActivation(ent)
+ if SERVER then return M.Existing and M.Existing(ent) or false end
+ local created=ent:GetNW2Int(M.MENU_EXISTING,-1)
+ return created>=0 and created==ent:GetCreationID()
+end
+local function selection(ent)
+ local life=mmdhl.life
+ return life and life.active and life.Selection and life.Selection(ent) or nil
+end
+-- A server record can change before the next network publication. Compare the
+-- live actor as well as the last selection, including its NPC if it has one.
+local function accepted(ent,ply,s,independent)
+ local life=mmdhl.life
+ local p=life.cast and life.cast[ent]
+ local rest=life.rest
+ return p and rest and rest.Current(p,s.token) and life.MayAsk(ply,ent)
+  and (not independent or rest.Independent(p)) and rest.MayChange(p,ply)
+end
+function M.ControllerOption(ent,ply)
+ if not M.MenuRunning() then return nil,'off' end
+ if target(ent,ply)~='ragdoll' or not M.Carrier(ent) then return nil,'rig' end
+ if ent.MMDHLStandsIn or ent.MMDHLCorpse or ent:GetNW2Int('MMDHLFormerGeneration',0)>0
+  or SERVER and M.LinkedNPC and IsValid(M.LinkedNPC(ent)) then return nil,'rig' end
+ local role=ent:GetNW2String('MMDHLActiveKind','')
+ local driven=ent:GetNW2Bool('MMDHLActiveDriven',false)
+ if role~=(driven and 'dummy' or '') then return nil,'rig' end
+ local s,life=selection(ent),mmdhl.life
+ if s and s.npc or not s and life and life.Serves and life.Serves('ragdoll') then return nil,'wait' end
+ if not allowed(ent,ply,'mmdhl_active') or s and (CLIENT and not allowed(ent,ply,'mmdhl_life')
+  or SERVER and not accepted(ent,ply,s,true)) then return nil,'denied' end
+ if driven then return 'rest' end
+ if M.BeforeActivation(ent) then return nil,'existing' end
+ if s and s.state~='awake' then return nil,'wake' end
+ return 'wake'
+end
+local nextUse=setmetatable({},{__mode='k'})
+local function ready(ply)
+ if not IsValid(ply) or (nextUse[ply] or 0)>CurTime() then return false end
+ nextUse[ply]=CurTime()+.25
+ return true
+end
 function M.RegisterProperties()
  if M.propertiesRegistered or not properties then return end
  M.propertiesRegistered=true
  local L=mmdhl.L or function(k) return k end
- -- The server's own word that the engine runs (the switch may be on with no engine installed).
- local function running() if SERVER then return M.active end return GetGlobal2String('MMDHLActiveStatus','')=='on' end
- local function may(ent,ply) return running() and M.Carrier(ent) and gamemode.Call('CanProperty',ply,'mmdhl_active',ent)~=false end
- properties.Add('mmdhl_active_wake',{MenuLabel=CLIENT and L'active.property.wake' or 'Bring to life',Order=1451,MenuIcon='icon16/user_go.png',
-  Filter=function(_,ent,ply) return may(ent,ply) and not ent:GetNW2Bool('MMDHLActiveDriven',false) end,
-  Action=function(self,ent) self:MsgStart() net.WriteEntity(ent) self:MsgEnd() end,
-  Receive=function(_,_,ply) local ent=net.ReadEntity() if may(ent,ply) and M.Wake then M.Wake(ent,ply) end end})
- properties.Add('mmdhl_active_rest',{MenuLabel=CLIENT and L'active.property.rest' or 'Put down',Order=1452,MenuIcon='icon16/user_delete.png',
-  Filter=function(_,ent,ply) return may(ent,ply) and ent:GetNW2Bool('MMDHLActiveDriven',false) and ent:GetNW2String('MMDHLActiveKind','')=='dummy' end,
-  Action=function(self,ent) self:MsgStart() net.WriteEntity(ent) self:MsgEnd() end,
-  Receive=function(_,_,ply) local ent=net.ReadEntity() if may(ent,ply) and M.Rest then M.Rest(ent) end end})
+ local function register(verb,label,icon,order)
+  local id='mmdhl_active_'..verb
+  local property={MenuLabel=label,Order=order,MenuIcon='icon16/'..icon..'.png'}
+  function property:Filter(ent,ply)
+   -- The fallback applies only when the character menu is absent.
+   return not M.HasCharacterMenu and M.ControllerOption(ent,ply)==verb
+  end
+  function property:Action(ent)
+   if M.HasCharacterMenu or not self:Filter(ent,LocalPlayer()) then return end
+   local s=selection(ent)
+   M.RequestController(ent,verb,ent:GetNW2Int('MMDHLGeneration',0),s and s.token or 0)
+  end
+  function property:Receive(bits,ply)
+   -- GMod passes the length of the whole property message, including its name.
+   -- The old entity-only message cannot identify a binding.
+   if bits~=(#id+1)*8+MAX_EDICT_BITS+64 or not ready(ply) then return end
+   local ent,generation,token=net.ReadEntity(),net.ReadUInt(32),net.ReadUInt(32)
+   if generation==0 or not IsValid(ent) or generation~=ent:GetNW2Int('MMDHLGeneration',0)
+    or M.ControllerOption(ent,ply)~=verb then return end
+   local s=selection(ent)
+   if token~=(s and s.token or 0) then return end
+   if verb=='wake' then M.Wake(ent,ply) else M.Rest(ent) end
+  end
+  properties.Add(id,property)
+  return property
+ end
+ local wake=register('wake',CLIENT and L'active.property.wake' or 'Bring to life','user_go',1451)
+ local rest=register('rest',CLIENT and L'active.property.rest' or 'Put down','user_delete',1452)
+ function M.RequestController(ent,verb,generation,token)
+  if not CLIENT or (verb~='wake' and verb~='rest') or not IsValid(ent) or generation~=ent:GetNW2Int('MMDHLGeneration',0)
+   or M.ControllerOption(ent,LocalPlayer())~=verb then return end
+  local s=selection(ent)
+  if token~=(s and s.token or 0) then return end
+  local property=verb=='wake' and wake or rest
+  property:MsgStart() net.WriteEntity(ent) net.WriteUInt(generation,32) net.WriteUInt(token,32) property:MsgEnd()
+ end
+end
+
+-- Only requested by a developer opening Diagnostics. The reply contains a
+-- short joint readout, never an arbitrary query or a command for the client.
+M.MENU_REPORT='mmdhl_character_report'
+if SERVER then
+ util.AddNetworkString(M.MENU_REPORT)
+ net.Receive(M.MENU_REPORT,function(bits,ply)
+  if bits~=MAX_EDICT_BITS+80 or not ready(ply) or not (ply:IsListenServerHost() or ply:IsAdmin() or game.SinglePlayer()) then return end
+  local ent,generation,token,serial=net.ReadEntity(),net.ReadUInt(32),net.ReadUInt(32),net.ReadUInt(16)
+  if generation==0 or not target(ent,ply) or generation~=ent:GetNW2Int('MMDHLGeneration',0) then return end
+  local s,life=selection(ent),mmdhl.life
+  if not s or token==0 or token~=s.token or not accepted(ent,ply,s,false) then return end
+  local report=life.StrainReport and life.StrainReport(ent)
+  net.Start(M.MENU_REPORT) net.WriteUInt(serial,16)
+  net.WriteString(type(report)=='string' and report:sub(1,220) or '') net.Send(ply)
+ end)
 end
 -- The waiting NPC follows its body so that AI can still aim at it. Moving
 -- that invisible actor can fire animation events in either realm, even with

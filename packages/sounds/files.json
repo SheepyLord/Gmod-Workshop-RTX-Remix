@@ -33,24 +33,24 @@
    "imported": "2026-12-27T13:26:55+00:00"
   },
   "nlsounds/lua/nlsounds/pick.lua": {
-   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\pick.lua",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\pick.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
-   },
-   "imported": "2026-12-27T13:57:14+00:00"
-  },
-  "nlsounds/lua/nlsounds/play.lua": {
-   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "aee0e7c755fdbdf47bfb455d59bdc982cb4e7b94",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
     "dirty": false
    },
-   "imported": "2026-12-25T07:08:42+00:00"
+   "imported": "2026-12-31T08:29:39+00:00"
+  },
+  "nlsounds/lua/nlsounds/play.lua": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:39+00:00"
   },
   "nlsounds/lua/nlsounds/voices.lua": {
    "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices.lua",
@@ -113,14 +113,14 @@
    "imported": "2026-12-28T01:04:05+00:00"
   },
   "nlsounds/lua/nlsounds/pick.lua.md": {
-   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\pick.lua.md",
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\pick.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9a81092eebe219106efc7cfe953e7c1057c0c543",
-    "dirty": true
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
    },
-   "imported": "2026-12-28T01:04:05+00:00"
+   "imported": "2026-12-31T08:29:39+00:00"
   },
   "nlsounds/lua/nlsounds/voices.lua.md": {
    "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices.lua.md",
@@ -171,6 +171,16 @@
     "dirty": true
    },
    "imported": "2026-12-28T01:04:05+00:00"
+  },
+  "nlsounds/lua/nlsounds/play.lua.md": {
+   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/cp",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "dirty": false
+   },
+   "imported": "2026-12-31T08:29:39+00:00"
   }
  },
  "files": {
@@ -199,21 +209,27 @@
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/pick.lua": {
-   "size": 11085,
-   "sha256": "9b04fc27bc40ad7d92d75869544626979683e76b4a60303380378aa1c2e8f8d0",
-   "mtime_ns": 1798378790170869300,
+   "size": 11583,
+   "sha256": "dcb760b44cdf2045c9d2635df9ff2f86585d5bc484713e992ac99446e18cc270",
+   "mtime_ns": 1798705018489262700,
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/pick.lua.md": {
-   "size": 755,
-   "sha256": "d6c3487f3aea3cd2b58ab3d50a0167174566c5ab15b86ade4f6a772ebcf2508d",
-   "mtime_ns": 1798419824905304900,
+   "size": 1041,
+   "sha256": "eff02c76dc58e29632fdf268fe2d5d9e7711c7c724ff27ebfec6c5bbe4740efd",
+   "mtime_ns": 1798705018489262700,
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/play.lua": {
-   "size": 12752,
-   "sha256": "d16c174b9e679aff9c2e68536e434859646cd43f2e256eaed329df90ab1efe0f",
-   "mtime_ns": 1798173441561547600,
+   "size": 15134,
+   "sha256": "a868b2098215ddc32e22fca9354c7b711882f106f7ae504679f28543cd535a1e",
+   "mtime_ns": 1798705018489262700,
+   "stored": "plain"
+  },
+  "nlsounds/lua/nlsounds/play.lua.md": {
+   "size": 1855,
+   "sha256": "0d8e8e982a26092b9a02576927694067e257e9b7d371fd305e7bba91bae600f1",
+   "mtime_ns": 1798705018489914300,
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/voices.lua": {

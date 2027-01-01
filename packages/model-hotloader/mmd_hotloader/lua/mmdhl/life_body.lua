@@ -32,6 +32,29 @@ B.AT={} for i,c in ipairs(B.CHANNELS) do B.AT[c[1]]=i end
 -- Which side of the body a carrier's bone belongs to and what part it is. (Bone order of every carrier: hotloader's
 -- physics bones by name; the server gives the physics body, 0..17.)
 B.PART={[0]='belly','belly','chest','head','armL','armL','armL','armL','armR','armR','armR','armR','legL','legL','legL','legR','legR','legR'}
+B.LIMB={[4]=1,[5]=1,[6]=1,[7]=1,[8]=2,[9]=2,[10]=2,[11]=2,
+ [12]=3,[13]=3,[14]=3,[15]=4,[16]=4,[17]=4}
+-- Four limb groups, the trunk (0) and the head (5). In particular, a
+-- forearm grip owns the whole arm, including its shoulder and wrist.
+function B.Chain(body)
+ if body==3 then return 5 end
+ if body==0 or body==1 or body==2 then return 0 end
+ return B.LIMB[body]
+end
+local limbOf,chainOf={},{}
+for c,ch in ipairs(B.CHANNELS) do limbOf[c],chainOf[c]=B.LIMB[ch[2]],B.Chain(ch[2]) end
+
+-- Hands and feet use the same order as active_moves and the burden reader.
+-- An affected limb rests until the measured load is gone. Other discomfort
+-- and a posture that is already recovering do not take a hand away.
+function B.Free(m,k)
+ if not (m and k) then return true end
+ local f,p=m.f,m.posture
+ local pinned=f and (f.pinnedLimbs or type(f.pinned)=='table' and f.pinned)
+ if pinned and pinned[k] or f and f.gripped==k then return false end
+ return not (p and not p.recovering and B.LIMB[p.child]==k and
+  ((p.pain or 0)>.06 or (p.discomfort or 0)>.24))
+end
 
 -- Poses. Angles by channel; what is not named is left alone. rise, hold, fall: seconds; give: how much of the strength.
 B.POSES={
@@ -134,6 +157,8 @@ function B.Rest(b)
  for i=#b.layers,1,-1 do b.layers[i]=nil end
  if b.head then b.head[4]=0 end
  b.on,b.stands,b.twitch,b.nerved,b.again=false,false,nil,nil,nil
+ b.releasing,b.pinned,b.deferred,b.relaxing=nil,nil,nil,nil
+ b.restingLimb=nil
 end
 -- A wish that has not changed for this long (seconds) stands: the ragdoll may come to rest with it, and a body that sleeps keeps
 -- the pose the muscles gave it (anatomy.lua). It is woken when the wish changes.
@@ -167,6 +192,7 @@ function B.Play(b,now,name,o)
  else
   if #layers>=B.MOST_LAYERS then
    if layers[1]==b.twitch then b.twitch=nil end
+   if layers[1]==b.releasing then b.releasing=nil end
    table.remove(layers,1)
   end
   layer={name=name} layers[#layers+1]=layer b.stands=false
@@ -180,6 +206,7 @@ function B.Play(b,now,name,o)
  layer.at=now-layer.rise*unsmooth(from)
  layer.angles=angles layer.lead=o and o.lead and o.base~=nil or nil layer.base=(name=='flinch' or o and (o.angles or o.lead)) and o and o.base or nil
  layer.leading=o and o.leading or nil
+ layer.release,layer.retired,layer.except=nil,nil,o and o.except
  layer.went,layer.wants,layer.recoil=0,o and o.wants or nil,o and o.recoil or nil
  layer.shake=o and o.shake or nil layer.back=o and o.back or nil layer.stiff=o and o.stiff or nil layer.over=o and o.over or nil
  b.on=true
@@ -213,7 +240,12 @@ end
 -- last visible target, retaining the independent recoil and other involuntary motions.
 local REMAINS={flinch=true,jerk=true,pressed=true,shocked=true,nerve=true,stretch=true,
  releasepose=true,roll=true,stiff=true,fence=true,sinks=true,pumped=true,cough=true}
-function B.ReleaseIntent(b,now)
+function B.ReleaseIntent(b,now,from,m)
+ if from and b.on and not b.releasing then
+  for _,l in ipairs(b.layers) do
+   if not REMAINS[l.name] then return B.ReleasePose(b,now,m,from,.28,'cut') end
+  end
+ end
  for _,l in ipairs(b.layers) do
   if not REMAINS[l.name] and (l.rise>0 or l.hold>0) then
    if l.lead and now<l.at+l.rise then
@@ -234,6 +266,7 @@ end
 function B.Renew(b,now,name) for i=1,#b.layers do local l=b.layers[i] if l.name==name then l.at=min(l.at,now-l.rise) if now-l.at>l.rise+l.hold then l.at=now-l.rise-l.hold*.5 end return true end end return false end
 -- A wish that stands as long as it is renewed: where the head should be (degrees of the neck), how strongly.
 function B.Head(b,flex,side,turn,give)
+ if b.gripped==5 then return end
  b.head=b.head or {0,0,0,0}
  local h=b.head
  if abs(h[4]-give)>.07 or give>.05 and (abs(h[1]-flex)>4 or abs(h[2]-side)>4 or abs(h[3]-turn)>4) then b.stands=false end
@@ -290,12 +323,206 @@ function B.HeadAngles(A,st,x,y,z)
 end
 -- Where her joints are now, by channel (degrees); nil without a body. A: mmdhl.anatomy, st: its record of the ragdoll.
 local q={} for i=0,17 do q[i]={0,0,0,1} end
-function B.Angles(A,st)
+function B.Angles(A,st,release)
  for i=0,17 do local ph=st.bodies[i] if not IsValid(ph) then return nil end local a=ph:GetAngles() local t=q[i] t[1],t[2],t[3],t[4]=A.AngleQuat(a.p,a.y,a.r) end
  A.Angles(st.plan,q)
  local out={}
  for c,ch in ipairs(B.CHANNELS) do local j=st.plan.jointOf[ch[2]] local e=j and j.byId[ch[3]] out[c]=e and j.angle[e.index] or 0 end
+ if release then
+  -- One snapshot per handoff. Relative spin is in degrees per second, in
+  -- world axes for both sides of the joint. Keep no physics object or vector.
+  local bodies=st.bodies
+  out.speed,out.contact,out.raised,out.fixed={},{},{},{}
+  out.settled=bodies[0].IsAsleep and bodies[0]:IsAsleep()
+  local function spin(i)
+   local ph,r=bodies[i],q[i]
+   if not ph.GetAngleVelocity then return 0,0,0 end
+   local w=ph:GetAngleVelocity()
+   return A.QRot(r[1],r[2],r[3],r[4],w.x,w.y,w.z)
+  end
+  for _,j in ipairs(st.plan.joints or {}) do
+   local i=j.child
+   local x,y,z=spin(i)
+   local vx,vy,vz=spin(j.parent)
+   out.speed[i]=math.sqrt((x-vx)^2+(y-vy)^2+(z-vz)^2)
+   local ph,limb=bodies[i],B.LIMB[i]
+   if ph.IsMotionEnabled and not ph:IsMotionEnabled() then out.fixed[B.Chain(i)]=true end
+   if i==7 or i==11 or i==14 or i==17 then
+    local at,parent=ph:GetPos(),bodies[j.parent]:GetPos()
+    out.raised[limb]=at.z-parent.z>.12*max(1,at:Distance(parent))
+    -- A wall, the ground, another body or the character's own chest can
+    -- already carry this end of the chain. In that case just relax the grip.
+    if ph.GetFrictionSnapshot then
+     for _,c in ipairs(ph:GetFrictionSnapshot() or {}) do
+      if c.ContactPoint and (tonumber(c.NormalForce) or 1)>0 then out.contact[limb]=true break end
+     end
+    end
+   end
+  end
+ end
  return out
+end
+function B.ResolvedPose(ent)
+ local A=mmdhl.anatomy
+ local st=A and A.active and A.Tracked and A.Tracked()[ent]
+ if st and st.plan and st.bodies then return B.Angles(A,st,true) end
+end
+
+-- Time to lose support, effort at handoff, stiffness and yield angle. An
+-- elbow can still carry the forearm after the wrist has gone soft. The
+-- shoulder gives first when it was taking the load of the whole arm.
+local RELEASE={
+ [1]={.65,.34,1.4,7},[2]={.80,.37,1.5,7},[3]={.90,.35,1.6,8},
+ [5]={.92,.64,2.8,12},[6]={.74,.58,2.9,14},[7]={.48,.38,2.3,16},
+ [12]={.70,.43,1.7,10},[13]={1,.70,3.3,13},[14]={.54,.25,1.8,10},
+}
+for i=5,7 do RELEASE[i+4]=RELEASE[i] end
+for i=12,14 do RELEASE[i+3]=RELEASE[i] end
+-- A voluntary reach becomes one short episode of residual tone. All
+-- requests start at the measured joint angles, including a change partway
+-- through an earlier release. No world goal, reset of speed or extra force.
+function B.ReleasePose(b,now,m,from,seconds,kind,act)
+ local moving=b.on
+ if not from then
+  -- A driver can hand off before the anatomy tracker has attached. Sample
+  -- once it appears, only while part of the original release is still due.
+  if kind=='sleep' or kind=='faint' or kind=='passive' then
+   B.Rest(b)
+   local A=mmdhl.anatomy
+   if A and A.active and A.Tracked and seconds>0 and not (m and m.terminal) then
+    b.deferred={ends=now+seconds,kind=kind}
+    b.on=true
+   end
+  else B.ReleaseIntent(b,now) end
+  return false
+ end
+ b.deferred,b.releasing=nil,nil
+ for i=#b.layers,1,-1 do
+  local l=b.layers[i]
+  if not REMAINS[l.name] or l.name=='releasepose' or l.name=='roll' or
+     (kind=='sleep' or kind=='passive') and not (l.name=='jerk' or l.name=='pressed') then
+   if l==b.twitch then b.twitch=nil end
+   table.remove(b.layers,i)
+  end
+ end
+ b.on,b.stands=#b.layers>0,false
+ if b.head then b.head[4]=0 end
+ if seconds<=0 or from.settled and not moving or m and (m.terminal or m.f and m.f.held) then return false end
+ local vigorous=m and m.vigour or 1
+ local reserve=(.56+.44*vigorous)*(1-.38*(m and m.tired or 0))
+ local seed=(m and m.seed or 1)%2147483646+1
+ -- This draw belongs to the episode. Neither the order of table iteration
+ -- nor how often the player sees the body changes a later gameplay draw.
+ local phase=m and (m.faint or m.plan)
+ local entropy=phase and phase.at or m and m.stateAt or 0
+ seed=(seed*48271+math.floor(entropy*1000))%2147483646+1
+ local side=act and act.left==false and 'R' or 'L'
+ local goals,profile={},{}
+ local selected=act and act.style
+ local normal=kind=='release' and act and not (m and (m.manualPassive or m.manualSleep))
+ for i,ch in ipairs(B.CHANNELS) do
+  local name,j,limb=ch[1],ch[2],limbOf[i]
+  local r=RELEASE[j]
+  local had=moving and (b.share[i] or 0) or 0
+  local contacted=limb and from.contact and from.contact[limb]
+  local raised=limb and from.raised and from.raised[limb]
+  local speed=from.speed and from.speed[j] or 0
+  local free=b.gripped~=chainOf[i] and not (from.fixed and from.fixed[chainOf[i]]) and B.Free(m,limb)
+  if (j==5 or j==9) then
+   local ac,oc=j==5 and B.AT.armL or B.AT.armR,j==5 and B.AT.outL or B.AT.outR
+   if (from[ac] or 0)^2+(from[oc] or 0)^2>B.ARM_REACH^2 then free=false end
+  end
+  local knee=j==13 or j==16
+  local bent=knee and (from[i] or 0)>24 and (raised or not from.raised)
+  local arm=limb and limb<=2
+  local leg=limb and limb>2
+  -- Never manufacture a knee bend or raise an arm that was resting flat.
+  -- A selected leg which is already down can simply stay there.
+  if r and free and from[i] and speed<235 and
+     (not limb or had>.01 or arm and (raised or contacted or not from.raised) or leg and (bent or raised)) then
+   local angle=from[i]
+   local goal=angle
+   if normal and not contacted and speed<75 then
+    if bent and angle<129 then
+     goal=angle-min(6,(angle-24)*.17)
+    elseif name=='arm'..side and selected=='elbow' then goal=angle+clamp(-angle,-7,7)
+    elseif name=='elbow'..side and selected~='heel' then goal=angle-clamp(angle-24,0,12)
+    elseif name=='wrist'..side and selected~='heel' then goal=angle+clamp(-angle,-9,9) end
+   end
+   local quick=clamp(speed/210,0,1)
+   local effort=(r[2]*.80+had*.20)*reserve*(1-.85*quick)
+   local share=r[1]
+   if contacted then effort=effort*.55 share=share*(arm and (j==5 or j==9) and .55 or .82) end
+   if kind=='sleep' then effort=effort*.52 end
+   local jitter=(seed*(j+19)*16807%2147483647)/2147483647
+   local span=seconds*min(1,share*(.85+.15*jitter)*(1-.38*quick)*(.85+.15*reserve))
+   goals[name]=goal
+   profile[i]={span=max(.01,span),wait=bent and .28 or .09+.1*jitter,
+    effort=effort,stiff=r[3],limit=r[4],remaining=1}
+  end
+ end
+ if not next(goals) then return false end
+ local layer=B.Play(b,now,'releasepose',{base=from,angles=goals,lead=true,rise=0,hold=seconds,fall=0})
+ layer.release,layer.releaseAt=profile,now b.releasing=layer
+ return layer
+end
+
+-- A disabled or missing driver has no physics callback. The ordinary
+-- server turn and budget ranking also expire this bounded handoff.
+function B.Expire(b,now,m,cancel)
+ local pending,l=b.deferred,b.releasing
+ if not (pending or l) then return end
+ local A=mmdhl.anatomy
+ if not (A and A.active and A.Tracked) then B.Rest(b) return end
+ local stop=cancel or m.terminal or m.state=='awake'
+ if pending and (stop or now>=pending.ends) then
+  b.deferred=nil
+  b.on=#b.layers>0 or b.head and b.head[4]>.004 or false
+ end
+ if l and (stop or now>=l.at+l.rise+l.hold+l.fall) then
+  for i=#b.layers,1,-1 do if b.layers[i]==l then table.remove(b.layers,i) break end end
+  b.releasing,b.relaxing=nil,nil
+  B.Step(b,now)
+ end
+end
+
+function B.Deferred(b,now,m,ent)
+ B.Expire(b,now,m)
+ local pending=b.deferred
+ if not pending then return end
+ local from=B.ResolvedPose(ent)
+ if from then
+  b.on=#b.layers>0
+  B.ReleasePose(b,now,m,from,pending.ends-now,pending.kind)
+ end
+end
+
+-- Retire a blocked chain for the lifetime of each current request. Removing
+-- the restraint later cannot replay a target sampled on the other side of it.
+local function retire(b,k)
+ for _,l in ipairs(b.layers) do
+  l.retired=l.retired or {}
+  l.retired[k]=true
+ end
+ for c=1,B.COUNT do if chainOf[c]==k then b.share[c],b.want[c]=0,0 end end
+ if k==5 and b.head then b.head[4]=0 end
+end
+-- Capture and release are both edges. A request can arrive between the last
+-- physics step and the drop. Retire it too, without touching the other limbs
+-- of a mixed reaction or any of the anatomy solver's passive moments.
+local HANDLING={tuck=true,carry=true,reach=true,pull=true,upside=true,search=true,search2=true}
+function B.Grip(b,body)
+ local chain=B.Chain(body)
+ if chain==b.gripped then return end
+ if b.gripped~=nil then
+  retire(b,b.gripped)
+  for i=#b.layers,1,-1 do
+   if HANDLING[b.layers[i].name] then table.remove(b.layers,i) end
+  end
+  b.on=b.deferred~=nil or #b.layers>0 or b.head and b.head[4]>.004 or false
+ end
+ if chain~=nil then retire(b,chain) end
+ b.gripped,b.stands,b.again=chain,false,nil
 end
 -- Which way a joint's angle has to go for the part behind it to rise: 1 to -1 (near 0: neither way), or nil. a, b: the orientations of
 -- the two bodies the joint lies between. (A hand that lies palm down cannot close, the ground is there; it can lift.)
@@ -315,9 +542,14 @@ end
 -- The wish as moments of the joints: called by A.Step between the passive moments and the step (anatomy_model.lua). A
 -- muscle pulls toward its angle like a spring with a most it can give; past that most it does not stiffen the joint.
 -- (b.ease: 0 to 1, how much of them the joints let through, after a ragdoll was let go of: anatomy.lua.)
-function B.Moments(plan,b)
+function B.Moments(plan,b,frozen)
  local ease=b.ease or 1
- if ease<=0 then return end
+ if ease<=0 or b.on==false then return end
+ if frozen then
+  for i=0,17 do
+   if frozen[i] then retire(b,B.Chain(i)) end
+  end
+ end
  for i=1,B.COUNT do
   local s=b.share[i] if s then s=s*ease end
   if s and s>.002 then
@@ -325,6 +557,13 @@ function B.Moments(plan,b)
    local j=plan.jointOf[c[2]] local e=j and j.byId[c[3]]
    if e then
     local n=e.index
+    local release=b.relaxing and b.relaxing[i]
+    if release then
+     -- When weight or a strong shove is already winning, give up the
+     -- stretched part of the spring. It cannot snap back on unloading.
+     release.remaining=min(release.remaining,clamp(2-abs(b.want[i]-j.angle[n])/release.limit,0,1))
+     s=s*release.remaining
+    end
     local k,most=c[4]*s*(b.stiff[i] or 1),c[5]*s*(b.over[i] or 1)
     local pull=k*(b.want[i]-j.angle[n])
     if pull>most then pull=most k=k*.15 elseif pull<-most then pull=-most k=k*.15 end
@@ -354,8 +593,15 @@ end
 function B.Step(b,now)
  local want,share,layers=b.want,b.share,b.layers
  local stiff,over=b.stiff,b.over
+ if b.pinned then for k=1,4 do if b.pinned[k] then retire(b,k) end end end
+ if b.restingLimb then retire(b,b.restingLimb) end
+ if b.releasing then
+  b.relaxing=b.relaxing or {}
+  for i=1,B.COUNT do b.relaxing[i]=nil end
+ else b.relaxing=nil end
+ if b.deferred and now>=b.deferred.ends then b.deferred=nil end
  for i=1,B.COUNT do want[i],share[i],stiff[i],over[i]=0,0,1,1 end
- local any,shakes=false,false
+ local any,shakes=b.deferred~=nil,false
  for i=#layers,1,-1 do
   local l=layers[i]
   local e=B.Envelope(l,now)
@@ -366,14 +612,15 @@ function B.Step(b,now)
    -- A longer recoil must not pull a settling body back to the exact pose it had before the blow.
    if l.recoil and now>l.at+l.rise+l.hold then e=e*(.14+.86*far) end
   end
-  if l.lead and now-l.at<l.rise+l.hold then far=smooth((now-l.at)/max(.01,l.rise)) e=min(1,(now-l.at)/.1+.2) end
+  if l.lead and not l.release and now-l.at<l.rise+l.hold then far=smooth((now-l.at)/max(.01,l.rise)) e=min(1,(now-l.at)/.1+.2) end
   e=e*l.give
   if e<=.004 and now-l.at>l.rise then
    table.remove(layers,i)
    if l.wants then b.nerved=l end
    if b.twitch==l then b.twitch=nil end
+   if b.releasing==l then b.releasing=nil end
   else
-   any=true
+   local active=false
    local shake,hard=l.shake,l.stiff
    -- A local recoil reaches the struck joints first. The rest starts two simulation ticks
    -- later. All channels keep one envelope and one release deadline.
@@ -383,14 +630,37 @@ function B.Step(b,now)
    end
    for name,angle in pairs(l.angles) do
     local c=B.AT[name]
-    if hard and hard>stiff[c] then stiff[c]=hard end
-    if l.over and l.over>over[c] then over[c]=l.over end
-    local progress=following and not l.leading[name] and following or far
-    local to=l.lead and (l.base[c] or 0)+(angle-(l.base[c] or 0))*progress or l.base and (l.base[c] or 0)+angle*progress or angle
-    if shake and SHAKES[c] then to=to+shake*SHAKES[c]*sin(now*B.SHAKE+c*2.1)*min(1,e*4) shakes=true end
-    -- The stronger wish counts more: the mean, weighed by the square of each one's strength.
-    local w=e*e
-    want[c]=want[c]+to*w share[c]=share[c]+w
+    local effort,progress=e,following and not l.leading[name] and following or far
+    local r=l.release and l.release[c]
+    if r then
+     local t=(now-l.releaseAt)/r.span
+     local loss=smooth((t-r.wait)/(1-r.wait))
+     -- An optional few degrees of yielding early, then gravity and
+     -- whatever the limb actually touches complete the movement.
+     progress=smooth((t-.03)/.46)
+     effort=e*r.effort*(1-loss)
+     hard=1+(r.stiff-1)*(1-loss)
+    end
+    local chain=chainOf[c]
+    local available=chain~=b.gripped and chain~=l.except and not (l.retired and l.retired[chain])
+    if available and not r then active=true end
+    if available and effort>.002 and (not r or r.remaining>0) then
+     active=true
+     if hard and hard>stiff[c] then stiff[c]=hard end
+     if l.over and l.over>over[c] then over[c]=l.over end
+     local to=l.lead and (l.base[c] or 0)+(angle-(l.base[c] or 0))*progress or l.base and (l.base[c] or 0)+angle*progress or angle
+     if shake and SHAKES[c] then to=to+shake*SHAKES[c]*sin(now*B.SHAKE+c*2.1)*min(1,e*4) shakes=true end
+     -- The stronger wish counts more: the mean, weighed by the square of each one's strength.
+     local w=effort*effort
+     if b.relaxing then b.relaxing[c]=share[c]==0 and r or nil end
+     want[c]=want[c]+to*w share[c]=share[c]+w
+    end
+   end
+   if active then any=true
+   else
+    table.remove(layers,i)
+    if b.releasing==l then b.releasing=nil end
+    if b.twitch==l then b.twitch=nil end
    end
   end
  end
@@ -398,7 +668,7 @@ function B.Step(b,now)
  shoulder(want,B.AT.armL,B.AT.outL)
  shoulder(want,B.AT.armR,B.AT.outR)
  local h=b.head
- if h and h[4]>.004 then
+ if h and h[4]>.004 and b.gripped~=5 then
   any=true
   for k=1,3 do
    local c=B.AT[k==1 and 'neck' or k==2 and 'neckSide' or 'neckTurn']
@@ -414,7 +684,7 @@ function B.Step(b,now)
   if abs(s-ws)>.07 or s>.05 and abs(v-wv)>4 then same=false break end
  end
  if not same then for i=1,B.COUNT do was[i],was[-i]=share[i],want[i] end b.changedAt=now end
- b.stands=not shakes and now-(b.changedAt or now)>=B.STANDS
+ b.stands=not shakes and not b.releasing and now-(b.changedAt or now)>=B.STANDS
  local k=b.strength or 1
  if k~=1 then for i=1,B.COUNT do share[i]=share[i]*k end end
  return any

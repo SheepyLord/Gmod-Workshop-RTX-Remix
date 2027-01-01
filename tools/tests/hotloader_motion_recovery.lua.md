@@ -1,5 +1,8 @@
 # hotloader_motion_recovery.lua
 
+The delivery case checks a displaced-air clip at 102% pitch. The mouth
+uses the resulting playback duration while the take number stays intact.
+
 These scenarios use the [Life harness](hotloader_life_harness.lua.md) with real movement, server,
 settings and joint code. Run them with [the Python test](test_hotloader_motion_recovery.py.md).
 Each scene starts with an empty game simulation. Inputs are the simulated events, saved modifiers,

@@ -687,6 +687,7 @@ lua/mmdhl/active_hands.lua
 lua/mmdhl/active_model.lua
 lua/mmdhl/active_moves.lua
 lua/mmdhl/active_muscles.lua
+lua/mmdhl/active_support.lua
 lua/mmdhl/active_ui.lua
 lua/mmdhl/active_ways.lua
 lua/mmdhl/active_weapon.lua
@@ -727,12 +728,17 @@ lua/mmdhl/life_burden.lua
 lua/mmdhl/life_client.lua
 lua/mmdhl/life_drown.lua
 lua/mmdhl/life_eeer.lua
+lua/mmdhl/life_landing.lua
 lua/mmdhl/life_last.lua
 lua/mmdhl/life_model.lua
+lua/mmdhl/life_pairs.lua
+lua/mmdhl/life_rest.lua
 lua/mmdhl/life_server.lua
+lua/mmdhl/life_strain.lua
 lua/mmdhl/life_trace.lua
 lua/mmdhl/life_ui.lua
 lua/mmdhl/life_voice.lua
+lua/mmdhl/life_water.lua
 lua/mmdhl/materials.lua
 lua/mmdhl/menu.lua
 lua/mmdhl/names.lua

@@ -1,5 +1,9 @@
 # active_ways.lua
 
+The staged handoff keeps its last two pose samples. `Drop` derives each centre's velocity
+and shortest-arc local spin from those samples, bounded by the normal clip tracking rates.
+A stale bracket is discarded after 80 ms. No extrapolation is performed.
+
 Server part of the Dynamic Active Ragdoll ([active.lua](active.lua.md)), included by it as `mmdhl.active.Ways`: the ways out of a
 body. What one sees of a character never jumps (ADR 0562): the NPC is not put back standing, from one tick to the next, where
 its body lay or leant.

@@ -1,5 +1,8 @@
 # test_lua_safety.py
 
+The Hotloader source comparison first reverses the expression patch, then
+the earlier patches in their documented order.
+
 Checks the security review's fixes of 2026-12-21
 ([ADR 0454](../../docs/decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)) in the RTX fixes' module, the
 debug module and the Model Hotloader's natives: no native function holds a pointer into its module's state while Lua may

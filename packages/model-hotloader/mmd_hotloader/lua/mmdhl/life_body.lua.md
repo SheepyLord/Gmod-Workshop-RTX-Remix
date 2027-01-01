@@ -55,7 +55,42 @@ The nominal target can therefore be larger than the motion the player sees again
 an expired movement or a switch of ownership can relinquish the motors without moving a physics
 object or applying a corrective force. The next request samples the new pose.
 
-`B.ReleaseIntent(body, now)` handles an abruptly shortened stage. A reach still in
-progress stops at the last target and relaxes within 280 milliseconds. Current recoil, pulses
-and an existing release continue on their own clocks. The joint checks in
+`B.ReleaseIntent(body, now, from, mind)` handles an abruptly shortened stage. A reach still in
+progress relaxes within 280 milliseconds. It takes its starting angle from the observed pose
+when available. Current recoil, pulses and an existing release continue on their own clocks. The joint checks in
 [the recovery tests](../../../../../tools/tests/hotloader_motion_recovery.lua.md) exercise this code.
+
+## Releasing a supported limb
+
+`B.ResolvedPose(ent)` asks the current anatomy tracker for a single sample.
+`B.Angles(A, st, true)` returns joint angles in degrees, relative spin in degrees per second,
+the height of each hand and foot relative to the preceding segment, and whether it already
+has a friction contact. The record contains numbers and flags only.
+
+`B.ReleasePose(body, now, mind, from, seconds, kind, act)` replaces a purposeful target with
+short-lived support at those angles. Each joint has a separate duration and stiffness.
+A bent, elevated knee can yield a few degrees before its strength runs out. An arm already
+in contact loses some shoulder support sooner and the elbow can keep supporting it.
+The solver supplies damping from the declining spring slope. A large displacement spends
+the remaining resistance instead of storing a stronger pull. The limb falls against the
+physical support it actually encounters. A fixed limb, a rapidly swinging joint and a
+flat resting knee get no new target.
+
+Manual sleep, faint and passive requests use a brief hold without a new movement.
+`B.Deferred` allows a newly attached tracker to sample within the original deadline.
+`B.Moments(plan, body, frozen)` retires a frozen chain for the rest of the current
+request. The optional frozen table is indexed by physics body. A pinned or sore limb
+also retires its targets. A new eligible event can use that limb after release.
+The functions return the active layer or a false result when no new effort is possible.
+They add no timer or independent physics step.
+
+`B.Grip(body, index)` reserves the selected chain and invalidates its cached
+motor shares immediately. Passing nil gives up the grip and retires requests
+made while held. The other limbs of a mixed reaction continue. The head and
+trunk have independent groups. A matching drop can exclude that chain from
+the one release pose through the `except` option of `B.Play`.
+
+No pending release starts while the anatomy controller is off. When a tracker
+has not attached yet, `B.Expire(body, now, mind, cancel)` can withdraw the
+request on the ordinary turn or when Wake interrupts it. A tracker that does
+arrive can only use the time left on the original clock.

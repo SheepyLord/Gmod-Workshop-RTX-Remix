@@ -1,5 +1,26 @@
 # life_client.lua
 
+The first displayed network actor requests tagged events when supported.
+Older counters expire immediately. The bounded contact queue holds a newer
+one for at most one second, until the same actor's selection arrives.
+An accepted rest choice takes precedence over tentative visual stages.
+
+An actor with the same instance can carry its current expression and its sound owner.
+Changing the instance or the seed releases the old voice. The listener checks cancellation
+on a state change and while a clip is playing. Displaced air follows the chosen clip's pitch.
+
+The low four bits of `Life.AIR` carry chest compression. Bit 4 means the
+mouth is covered. The rescue flag in bit 5 affects the menu independently
+so the chest can move as the airway clears.
+
+Menu callers capture `Life.Selection(ent).token` and pass that number as
+argument four of `Life.Ask`. A changed token cancels the request locally.
+The server makes the final decision. The client continues to show the last
+accepted selection until the replacement arrives. Its existing observer
+reads manual flags and releases incompatible hand and reach cues.
+An early contact queued before the first visible instance keeps its
+selection token. A superseding choice discards that pending contact.
+
 This screen's half of life and feelings ([life.lua](life.lua.md)): what the server says of a character goes to the Hotloader's natives
 (`source/mmdhl/native/life.hpp`), which make breath, blinks, looks, faces, hands and lips of it. The client has no frame hook of its own. The existing hand controllers sample finger motion while a gesture is in progress.
 
@@ -8,13 +29,17 @@ This screen's half of life and feelings ([life.lua](life.lua.md)): what the serv
 - **At once:** each event of a `MMDHL.Life` message (`LifeEvent`, `LifeHands`, and the voice).
 - **Twice a second:** the settings the natives take for all characters (`LifeSettings`); a server's setting runs no callback on a client.
 - **What a tool holds stays:** a posed face keeps the layer's moods out, posed eyes its looks; she still blinks and her lips still speak.
-  A character whose bones a tool posed moves nothing by itself.
+  A posed ragdoll with the eyes reserved and a free face may show [joint strain](life_strain.lua.md)
+  through the mood, eyelid and mouth channels. It has no body or gaze channel in this mode.
 - **A player's head** goes where the player looks: the layer leaves it alone.
 - **Hands** go back to what the character holds after a gesture (`K.GRIPS`), and to a wound, to her own arm, her hair, her cheek, her neck or her heart (`LifeReach`, where the natives have it).
 - **An instance that goes on** to somebody else (an NPC's to its corpse) takes its layer with it: only what differs is said.
 - **Corpses of this game alone** (their index is below zero; the server cannot speak for them) keep a small mind of their own here for
   their last seconds, from what was known of them, and with the dynamic joints on the muscles for it (`Life.Muscles`, which
   [anatomy.lua](anatomy.lua.md) asks each step).
+  Their movement checks the same remaining time and available limbs as the
+  server. Each kind of event has its own visual sequence. A release samples
+  the observed pose of the local body and leaves its motion to the solver.
 - **For the page:** `Life.Ask(ent, what, value)`, `Life.Aimed()` (the character in front of this player, else
   the player's own), `Life.Count()` (how many live
   here and what a frame costs).
@@ -154,3 +179,8 @@ priority comparison used for server bodies.
 When a reduction in the movement or passive limit displaces active
 contacts, the controller ranks them using the current aim. A stable
 limit causes no extra aim sampling.
+
+The server's `MMDHLLifeAir` update refreshes the breath mask and local voice state
+even when both mood numbers stay constant. A conscious swimmer can hold a breath.
+Submerged unconscious characters and fully restricted chests lose the ordinary
+breath channel until the condition clears.

@@ -23,7 +23,15 @@ function SysTime() return now end
 local map = "gm_somewhere"
 util = {CRC = function(text) local n = 7 for i = 1, #text do n = (n * 31 + text:byte(i)) % 4294967296 end return string.format("%.0f", n) end}
 function FrameNumber() return frame end
-file = {Exists = function(path, where) if where == "MOD" then return there end return there and mounts[path] == true end}
+local missing, reject = false, false
+file = {Exists = function(path, where)
+    if where == "MOD" then return there end
+    if missing then return false end
+    if mounts[path] then return true end
+    -- Mounted archives contain the ordinary takes as well as each probe.
+    for _, a in pairs(NLSounds.bank.archives) do if path == "sound/" .. a.probe then return false end end
+    return there and #mounts > 0
+end}
 local PROBES = {}
 game = {GetMap = function() return map end, MountGMA = function(path) mounts[#mounts + 1] = path for _, a in pairs(NLSounds.bank.archives) do if a.paths[1] == path then mounts["sound/" .. a.probe] = true end end return true end}
 FCVAR_ARCHIVE, FCVAR_REPLICATED = 128, 8192
@@ -44,7 +52,8 @@ local patches = {}
 function CreateSound(ent, path)
     local p = {ent = ent, path = path, volume = 0}
     function p:SetSoundLevel(l) self.level = l end
-    function p:PlayEx(v) self.volume, self.playing = v, true end
+    function p:PlayEx(v) self.volume, self.playing = v, not reject end
+    function p:IsPlaying() return self.playing end
     function p:ChangeVolume(v) check(self.playing, "changed after its end") self.volume, self.changes = v, (self.changes or 0) + 1 end
     function p:ChangePitch(v) self.pitch = v end
     function p:FadeOut() self.playing, self.faded = false, true end
@@ -56,6 +65,12 @@ if scenario == "tables" then SERVER, CLIENT = true, false end
 if scenario == "absent" then there = false end
 dofile(folder .. "/autorun/nlsounds.lua")
 local S = NLSounds
+
+-- A cue, its pitch and the shuffled voice bags must not change the next
+-- random number a gameplay script will see.
+math.randomseed(19037)
+local expected = math.random()
+math.randomseed(19037)
 
 if scenario == "tables" then
     for _, name in ipairs({"bank", "voices", "pick", "play"}) do check(sent["nlsounds/" .. name .. ".lua"], name .. " is sent") end
@@ -177,13 +192,34 @@ elseif scenario == "loops" then
     local e = entity(5) local loop = S.Loop("water.pour", e) check(loop) check(timers["NLSounds.Loops"]) same(S.Loop("water.body", e), nil, "no loop") same(S.Loop("water.pour", {valid = false}), nil)
     loop:Set(1) local p = patches[1] check(p.volume > .9) local changes = p.changes for _ = 1, 50 do loop:Set(1) end same(p.changes, changes, "the same said again costs nothing") loop:Set(0) same(p.volume, 0)
     for _ = 1, 20 do now = now + .1 loop:Set(.5) timers["NLSounds.Loops"]() end check(p.playing, "a loop that is talked to goes on")
-    now = now + .6 timers["NLSounds.Loops"]() check(not p.playing, "a forgotten one ends") check(loop.gone) loop:Set(1) timers["NLSounds.Loops"] = timers["NLSounds.Loops"] if timers["NLSounds.Loops"] then timers["NLSounds.Loops"]() end same(next(timers), nil, "and its timer")
+    now = now + .6 timers["NLSounds.Loops"]() check(not p.playing, "a forgotten one ends") check(loop.gone) loop:Set(1)
+    now = now + .3 timers["NLSounds.Loops"]() check(p.stopped, "the fade releases its handle") same(next(timers), nil, "and its timer")
     local other = S.Loop("glass.scrape", e) e.valid = false timers["NLSounds.Loops"]() check(not patches[2].playing, "it goes with its entity") same(next(timers), nil)
     -- one patch of a file on an entity: handed back while it runs, ended where it still fades
     patches = {} local who = entity(3) local first = S.Loop("water.pour", who) first:Set(.8) same(S.Loop("water.pour", who), first, "the one that runs") same(#patches, 1)
     first:Stop(.2) check(patches[1].faded and not patches[1].stopped, "it fades") local second = S.Loop("water.pour", who) check(second ~= first) same(#patches, 2) check(patches[1].stopped, "the fading one ends before the new one begins") second:Set(.5)
     second:Set(0) second:Stop(.2) check(patches[2].stopped and not patches[2].faded, "what is silent needs no fade") first = S.Loop("water.drag", who) first:Set(.5) first:Stop(.1) now = now + 1 S.Loop("water.pour", who):Stop(0) check(not patches[3].stopped, "another file, long faded, is left alone")
     local many = 0 for i = 1, 20 do if S.Loop("water.pour", entity(i)) then many = many + 1 end end same(many, S.LOOPS)
+    now=now+1 timers["NLSounds.Loops"]()
+    hooks["InitPostEntity/NLSounds"]()
+    local actor=entity(71)
+    missing=true
+    same(S.Loop("slide.c.wood",actor,0),nil,"a mounted bank can lack the selected take")
+    same(S.Play("step.heel.wood",actor,.7),nil,"a missing footstep must not replace the game")
+    missing=false
+    local drag=S.Loop("slide.c.wood",actor,0)
+    check(drag and drag:Playing())
+    drag:Set(.2,87,.1,.05)
+    check(drag.volume>0 and drag.volume<.02,"a low gain still starts")
+    drag:Set(1,98,.1,1.5) check(math.abs(drag.volume-.9)<.001,"gain after contact curve")
+    reject=true
+    same(S.Loop("slide.b.metal",actor,1,drag),nil,"a failed change cannot steal a loop")
+    check(drag:Playing())
+    reject=false
+    local nextLoop=S.Loop("slide.b.metal",actor,1,drag)
+    check(nextLoop:Playing() and drag.gone and drag.patch.faded,"one crossfade")
+    nextLoop.patch.playing=false now=now+.2 timers["NLSounds.Loops"]()
+    check(nextLoop.gone and not next(timers),"lost patch gives back the slot")
 elseif scenario == "ahead" then
     local simple, handed, cost = {}, {}, .001
     timer.Simple = function(wait, f) simple[#simple + 1] = {at = now + wait, f = f} end
@@ -244,4 +280,5 @@ elseif scenario == "beside" then
         table_.InitPostEntity["NLSounds.Muffler"]() same(table_.EntityEmitSound["!!SMEMuffler"], own, "left alone") same(GAMEMODE.EntityEmitSound, nil) same(table_.InitPostEntity["NLSounds.Muffler"], nil)
     end
 else error("no such scenario") end
+same(math.random(), expected, "sound selection consumed gameplay randomness")
 print("PASS " .. scenario)

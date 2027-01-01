@@ -97,17 +97,18 @@ function A.ExperimentalShown()
 end
 -- The settings as the model takes them (factors, 1 as measured), read once a tick.
 local opts={}
-function A.Options()
- opts.limpness=math.Clamp(setting('mmdhl_realistic_ragdoll_limpness',50)/100,0,1)
- opts.stiffness=math.Clamp(setting('mmdhl_realistic_ragdoll_stiffness',100)/100,0,2)
- opts.damping=math.Clamp(setting('mmdhl_realistic_ragdoll_damping',100)/100,0,3)
- opts.coupling=math.Clamp(setting('mmdhl_realistic_ragdoll_coupling',100)/100,0,1)
- opts.legs=math.Clamp(setting('mmdhl_realistic_ragdoll_legs',100)/100,0,2)
- opts.arms=math.Clamp(setting('mmdhl_realistic_ragdoll_arms',100)/100,0,2)
- opts.trunk=math.Clamp(setting('mmdhl_realistic_ragdoll_trunk',100)/100,0,2)
- opts.sleep=setting('mmdhl_realistic_ragdoll_sleep',1)~=0
- opts.weights=setting('mmdhl_realistic_ragdoll_weights',1)~=0
- return opts
+function A.Options(out)
+ out=out or opts
+ out.limpness=math.Clamp(setting('mmdhl_realistic_ragdoll_limpness',50)/100,0,1)
+ out.stiffness=math.Clamp(setting('mmdhl_realistic_ragdoll_stiffness',100)/100,0,2)
+ out.damping=math.Clamp(setting('mmdhl_realistic_ragdoll_damping',100)/100,0,3)
+ out.coupling=math.Clamp(setting('mmdhl_realistic_ragdoll_coupling',100)/100,0,1)
+ out.legs=math.Clamp(setting('mmdhl_realistic_ragdoll_legs',100)/100,0,2)
+ out.arms=math.Clamp(setting('mmdhl_realistic_ragdoll_arms',100)/100,0,2)
+ out.trunk=math.Clamp(setting('mmdhl_realistic_ragdoll_trunk',100)/100,0,2)
+ out.sleep=setting('mmdhl_realistic_ragdoll_sleep',1)~=0
+ out.weights=setting('mmdhl_realistic_ragdoll_weights',1)~=0
+ return out
 end
 -- Earth's gravity in the units a ragdoll's physics uses (inches): the moments follow the server's gravity.
 local function gravityScale() local g=gravity and gravity:GetFloat() or 600 return math.max(g,0)*IN/9.81 end
@@ -124,7 +125,7 @@ end
 
 -- One plan per carrier and body masses: the bind pose and the masses are all it depends on.
 local plans={}
-function A.PlanFor(ent)
+function A.PlanFor(ent,quiet)
  local rig=mmdhl.GetRig(ent) if not istable(rig) then return nil end
  local mass,own,com,sig={},{},{},{tostring(rig.key)}
  for i=0,17 do
@@ -136,7 +137,8 @@ function A.PlanFor(ent)
  local plan=plans[key]
  if plan==nil then
   local made,why=A.Setup(rig,mass,own,com)
-  if not made then ErrorNoHalt('[Model Hotloader anatomy] '..tostring(why)..'\n') end
+  if not made and not quiet then ErrorNoHalt('[Model Hotloader anatomy] '..tostring(why)..'\n') end
+  if made then made.rigKey=rig.key end
   plan=made or false plans[key]=plan
  end
  return plan or nil
@@ -183,6 +185,73 @@ local function readBodies(ent,bodies)
  return true
 end
 A.ReadBodies=readBodies
+
+-- Life asks for a single observation just before its next turn, never one
+-- per physics tick. It can miss (a stall, a sleeping root, no driver). The
+-- reader below can get the same values without applying the step (ADR 0755).
+function A.Observe(ent,sample,when)
+ local st=tracked[ent]
+ if not st or st.asleep or st.settled or st.failed then return end
+ st.observe,st.observeAt=sample,when-.035
+end
+local function requested(st)
+ local sample=st.observe
+ if not sample then return end
+ local now=CurTime()
+ if now<st.observeAt then return end
+ st.observe=nil
+ if now-st.observeAt>.17 or not mmdhl.life or not mmdhl.life.active then return end
+ sample.at,sample.plan,sample.source,sample.used=now,st.plan,'step',false
+ return sample
+end
+
+local poseQ,poseOpts={},{} for i=0,17 do poseQ[i]={0,0,0,1} end
+function A.PoseSample(ent,now,sample,editing,touched)
+ if not A.active then return nil,'off' end
+ if not (IsValid(ent) and ent:IsRagdoll() and mmdhl.IsMMD(ent)) or ent.MMDHLAnatomyFailed or ent:GetPhysicsObjectCount()~=18 then return nil,'no_mapping' end
+ local st=not ent.MMDHLActive and tracked[ent]
+ if st and st.failed then return nil,'no_mapping' end
+ local rig=mmdhl.GetRig(ent)
+ if not (rig and rig.key and rig.key~='') then return nil,'no_rig' end
+ local plan=st and st.plan
+ if not plan and ent.MMDHLActive then
+  -- Reuse the carrier plan. Delirium owns the physics and its current
+  -- VPhysics transforms, never ask it for its target pose.
+  if sample.source=='active' and sample.rig==rig then plan=sample.plan end
+  if not plan then
+   local ok,made=pcall(A.PlanFor,ent,true)
+   if not ok then return nil,'invalid_rig' end
+   plan=made
+  end
+ end
+ if not plan or plan.rigKey~=rig.key then return nil,'no_mapping' end
+ local opts=A.Options(poseOpts)
+ local scale=plan.scale*gravityScale()
+ if opts.stiffness<=0 or not (scale>0 and scale<math.huge) then return nil,'no_stiffness' end
+ local stable=st and st.asleep and not editing
+ local same=sample.plan==plan and sample.scale==scale and sample.stiffness==opts.stiffness and
+  sample.limpness==opts.limpness and sample.coupling==opts.coupling and
+  sample.legs==opts.legs and sample.arms==opts.arms and sample.trunk==opts.trunk
+ if same and st then
+  if stable and st.sleepPose==sample and sample.touched==touched then return sample end
+  if not stable and sample.source=='step' and not sample.used and now>=sample.at and now-sample.at<=.12 then
+   sample.used=true
+   return sample
+  end
+ end
+ for i=0,17 do
+  local ph=st and st.bodies[i] or ent:GetPhysicsObjectNum(i)
+  if not IsValid(ph) then return nil,'missing_body' end
+  local a=ph:GetAngles()
+  if not a or not (math.abs(a.p)<math.huge and math.abs(a.y)<math.huge and math.abs(a.r)<math.huge) then return nil,'invalid_pose' end
+  local t=poseQ[i] t[1],t[2],t[3],t[4]=A.AngleQuat(a.p,a.y,a.r)
+ end
+ A.Passive(plan,poseQ,opts,scale,sample)
+ sample.rig,sample.plan,sample.at,sample.touched=rig,plan,now,touched
+ sample.source=ent.MMDHLActive and 'active' or stable and 'asleep' or editing and 'pinned' or 'read'
+ if st then st.sleepPose=stable and sample or nil end
+ return sample
+end
 -- Watches how far the bodies go (q as readBodies left it): the largest turn of a heavy and of a light body (degrees)
 -- and the root's move (units) since the window began. Returns whether the last STILL_WINDOWS windows stayed within the
 -- limits, and whether this window has already gone past them. st.lastTurn, st.lastLight and st.lastMove keep the
@@ -292,7 +361,7 @@ function A.Drive(st,phys,dt)
  if not accel or st.served[i]==st.batch then
   st.batch=st.batch+1
   if not readBodies(st.ent,bodies) then st.apply=false return nil end
-  local out=A.Step(st.plan,q,w,frozen,dt,st.stepScale,st.out,st.options,st.muscles)
+  local out=A.Step(st.plan,q,w,frozen,dt,st.stepScale,st.out,st.options,st.muscles,requested(st))
   st.out=out accel=accel or {} st.accel=accel
   for k=0,17 do
    local o=out[k]
@@ -386,10 +455,17 @@ function A.Simulate(ent,st,dt,scale,options)
  if root:IsAsleep() then
   -- (A wish that stands keeps nobody awake: she sleeps in the pose it gave her, and wakes when it changes.)
   if not muscles or muscles.stands then st.asleep=true return true end
-  for i=0,17 do if IsValid(bodies[i]) then bodies[i]:Wake() end end
+  -- A controller handoff can precede Life's next refresh of tool locks.
+  -- A lingering wish must not wake the frozen bodies in that interval.
+  local woke=false
+  for i=0,17 do
+   local ph=bodies[i]
+   if IsValid(ph) and ph:IsMotionEnabled() then ph:Wake() woke=true end
+  end
+  if not woke then st.asleep=true return true end
  end
  -- Woken (touched, shot, picked up): simulated again, and watched for rest anew.
- if st.asleep then st.asleep=false st.settled=false st.mark=nil end
+ if st.asleep then st.asleep=false st.settled=false st.mark=nil st.sleepPose=nil end
  if not readBodies(ent,bodies) then return false end
  if st.weights then A.Bear(ent,st) end
  if st.calm then calm(st,dt) end
@@ -420,7 +496,7 @@ function A.Simulate(ent,st,dt,scale,options)
   st.stepScale,st.options,st.apply=st.scale*scale,options,true
   return true
  end
- local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses,options,muscles)
+ local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses,options,muscles,requested(st))
  impulses=out
  for i=0,17 do
   if not frozen[i] then
@@ -446,6 +522,13 @@ local function editedValue(profile,i,field)
  if field=='massBias' and profile.massMode=='volume' then return true end
  local b=istable(profile.bodies) and profile.bodies['ValveBiped.Bip01_'..A.BODIES[i]]
  return istable(b) and b[field]~=nil
+end
+-- A mass edit resets a custom buoyancy ratio. Keep the current ratio
+-- across both directions of a grip or controller handoff, including zero.
+local function setMass(p,mass)
+ local ratio=p.GetBuoyancyRatio and p:GetBuoyancyRatio()
+ p:SetMass(mass)
+ if type(ratio)=='number' and ratio>=0 and ratio<math.huge and p.SetBuoyancyRatio then p:SetBuoyancyRatio(ratio) end
 end
 function A.Weigh(ent,st)
  if st.weights then return true end
@@ -476,7 +559,7 @@ function A.Weigh(ent,st)
   if editedValue(profile,i,'inertia') then I=Vector(c.inertia.x*f,c.inertia.y*f,c.inertia.z*f) end
   if editedValue(profile,i,'damping') then lin=c.linear or lin end
   if editedValue(profile,i,'rotdamping') then ang=c.angular or ang end
-  p:SetMass(m) p:SetInertia(I) p:SetDamping(lin,ang)
+  setMass(p,m) p:SetInertia(I) p:SetDamping(lin,ang)
   -- (And what it has while a limb bears her: A.Bear.)
   local own=c.mass*heavier
   c.real,c.turns=m,I
@@ -505,7 +588,7 @@ function A.Bear(ent,st)
   local c,p=saved[i],st.bodies[i]
   if (c.borne or false)~=wants[i] and IsValid(p) then
    c.borne=wants[i]
-   if c.borne then p:SetMass(c.bears) p:SetInertia(c.bearing) else p:SetMass(c.real) p:SetInertia(c.turns) end
+   if c.borne then setMass(p,c.bears) p:SetInertia(c.bearing) else setMass(p,c.real) p:SetInertia(c.turns) end
   end
  end
  local plan=A.PlanFor(ent) if plan then st.plan,st.scale=plan,plan.scale end
@@ -515,7 +598,7 @@ function A.Unweigh(ent,st)
  st.weights=nil
  for i=0,17 do
   local p,s=st.bodies[i],saved[i]
-  if IsValid(p) and s then p:SetMass(s.mass) p:SetInertia(s.inertia) p:SetDamping(s.linear,s.angular) end
+  if IsValid(p) and s then setMass(p,s.mass) p:SetInertia(s.inertia) p:SetDamping(s.linear,s.angular) end
  end
 end
 function A.Track(ent)
@@ -908,7 +991,8 @@ end
 function A.SetActive(on)
  on=on==true
  if on==A.active then return end
- A.active=on
+ A.active=on A.revision=(A.revision or 0)+1
+ if not on and SERVER and mmdhl.life and mmdhl.life.strain then mmdhl.life.strain.Off() end
  if on then
   if SERVER then dropOrphans() end
   hook.Add('MMDHLCharacterAppeared','MMDHL.Anatomy',appeared) hook.Add('MMDHLCharacterChanged','MMDHL.Anatomy',appeared) hook.Add('MMDHLCharacterGone','MMDHL.Anatomy',gone)

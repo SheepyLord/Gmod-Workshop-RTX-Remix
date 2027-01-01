@@ -1,0 +1,65 @@
+"""Actor-local landing and contact regressions against the Lua implementation."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+TESTS = Path(__file__).resolve().parent
+FILES = TESTS.parents[1] / 'packages/model-hotloader/mmd_hotloader/lua/mmdhl'
+LUAJIT = shutil.which('luajit') or next((str(p) for p in [
+    Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
+] if p.is_file()), None)
+
+
+@unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
+class LandingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        harness = (TESTS / 'hotloader_life_harness.lua').read_text(encoding='utf-8')
+        extension = (TESTS / 'character_impact.lua').read_text(encoding='utf-8')
+        start = 'STUB=arg[3]'
+        if harness.count(start) != 1:
+            raise AssertionError('Life harness dispatch changed')
+        cls.program = harness.replace(start, extension + '\n' + start)
+
+    def run_case(self, name):
+        case = 'impact_' + name
+        done = subprocess.run([LUAJIT, '-', case, FILES.as_posix(), (TESTS / 'hotloader_life_stub.lua').as_posix()],
+                              input=self.program, capture_output=True, text=True, encoding='utf-8',
+                              errors='replace', timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('PASS ' + case, done.stdout)
+
+    def test_relative_motion_and_curve(self):
+        self.run_case('speed')
+
+    def test_grouping_throws_bounces_and_carrier_changes(self):
+        self.run_case('episode')
+
+    def test_support_region_and_mortality(self):
+        self.run_case('harm')
+
+    def test_source_veto_and_separate_pellets(self):
+        self.run_case('veto')
+
+    def test_rejects_manipulation_and_keeps_prop_impacts(self):
+        self.run_case('guard')
+
+    def test_twenty_simultaneous_landings(self):
+        self.run_case('batch')
+
+    def test_retained_npc_with_active_disabled(self):
+        self.run_case('parked')
+
+    def test_one_head_decision_after_a_physical_landing(self):
+        self.run_case('head')
+
+    def test_binding_changed_while_active_keeps_the_entity(self):
+        self.run_case('rebind')
+
+    def test_local_feedback_follows_only_a_real_handoff(self):
+        self.run_case('callbacks')
+
+    def test_released_grips_and_falling_trunk_have_no_stale_owner(self):
+        self.run_case('release')

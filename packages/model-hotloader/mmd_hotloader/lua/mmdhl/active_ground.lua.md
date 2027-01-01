@@ -1,5 +1,16 @@
 # active_ground.lua
 
+`CanRise` checks the first attempt and every retry. It verifies the actual hips and head, a
+usable hand or knee, a stable surface, the space for both feet, the final box and current
+restraints and loads. `CheckRise` repeats the clearance check during the clip. A blocked rise
+stops before another motor command, and `Wait` spaces out retries by up to three seconds.
+A placed clip can cross a ledge and is checked at its current ground height too. A hostile
+ankle grab releases anyone standing on a ragdoll.
+
+Crawling and pushing away from a wall require fresh support from below. The moving foot or hand
+shares the receiver's velocity. A planted palm follows its point in that receiver's frame.
+The available friction bounds each step. An unsupported body releases the goal immediately.
+
 Server part of the Dynamic Active Ragdoll ([active.lua](active.lua.md)), `mmdhl.active.Ground`: what one does on the ground that wants
 something, in the floor phase, before the ordinary lying there ([active_muscles.lua](active_muscles.lua.md), `U.Lie`) has the limbs.
 

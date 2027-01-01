@@ -4,7 +4,8 @@
 -- sounds. So nothing starts that could not be heard where the player is, and no more than S.A_SECOND in a second and S.A_FRAME in a
 -- frame (voices come from life_voice.lua, which counts for itself). Walls (10 dB), distance and side are the engine's own work.
 local S = NLSounds
-local min, max, floor, random, log10 = math.min, math.max, math.floor, math.random, math.log10
+local min, max, floor, log10 = math.min, math.max, math.floor, math.log10
+local random = S.Variation or function() return .5 end -- unchanged pitch with an older picker
 S.A_SECOND, S.A_FRAME = 40, 10
 S.LOOPS = 8          -- loops at a time
 S.FORGOTTEN = .5     -- seconds without a word after which a loop goes quiet by itself
@@ -15,7 +16,7 @@ S.count = {played = 0, far = 0, busy = 0}
 
 -- The archives. They are mounted while a map loads (some 7 millionths of a second a clip); one that was not is mounted when the first
 -- of its clips is wanted. The game keeps what it has mounted to its end, over map changes too: then there is nothing to do.
-local open = {}
+local open, present = {}, {}
 function S.Open(name)
     local state = open[name]
     if state ~= nil then return state end
@@ -39,6 +40,12 @@ end)
 function S.Has(name)
     local g = isstring(name) and name ~= "archives" and S.bank[name] or nil
     return g ~= nil and (g.a == nil or S.Open(g.a))
+end
+-- A probe proves that the archive mounted. A partial mount can still miss
+-- an individual take. Cache only successes so a remount can repair a miss.
+function S.Present(path)
+    if not present[path] then present[path] = file.Exists("sound/" .. path, "GAME") end
+    return present[path]
 end
 
 -- What distance takes, in dB, as the engine does it: nothing within 36 units at 60 dB (twice as far each 6 dB more), then 6 dB for each
@@ -84,11 +91,13 @@ function S.Emit(path, at, level, volume, pitch, channel, dsp)
     end
     if S.Loss(level, EyePos():Distance(place)) + 20 * log10(volume) < S.FAINT then S.count.far = S.count.far + 1 return nil, "far" end
     if not room() then S.count.busy = S.count.busy + 1 return nil, "busy" end
+    pitch = floor(min(255, max(20, pitch)) + .5)
+    local ok, issued
+    if place == at then ok, issued = pcall(EmitSound, path, at, 0, channel or CHAN_AUTO, min(1, volume), level, 0, pitch, dsp or 0)
+    else ok, issued = pcall(at.EmitSound, at, path, level, pitch, min(1, volume), channel or CHAN_AUTO, 0, dsp or 0) end
+    if not ok or issued == false then return nil, "failed" end
     S.count.played = S.count.played + 1
     soundedAt = RealTime()
-    pitch = floor(min(255, max(20, pitch)) + .5)
-    if isvector(at) then EmitSound(path, at, 0, channel or CHAN_AUTO, min(1, volume), level, 0, pitch, dsp or 0)
-    else at:EmitSound(path, level, pitch, min(1, volume), channel or CHAN_AUTO, 0, dsp or 0) end
     return true
 end
 
@@ -104,6 +113,7 @@ function S.Play(name, at, strength, pitch, volume, dice)
     local first = g.first and g.first[tier]
     local handed = first and S.Takes(g)[tier][first]
     if handed and S.Known(handed[1]) then take = handed else handed = nil end
+    if g.a and not S.Present(take[1]) then return nil, "none" end
     local turn = (pitch or 100) * (g.pitch or 1) * (1 + (random() * 2 - 1) * (g.turn or 3) / 100)
     local done, why = S.Emit(take[1], at, g.level, S.Loudness(g, strength) * (volume or 1), turn)
     if not done then return nil, why end
@@ -186,57 +196,97 @@ end
 local fading = {}
 local LOOP = {}
 LOOP.__index = LOOP
+function LOOP:Playing()
+    if self.gone then return false end
+    local ok, active = pcall(self.patch.IsPlaying, self.patch)
+    return ok and active == true
+end
 local function watch()
     local now, any = RealTime(), false
     for loop in pairs(loops) do
-        if not IsValid(loop.ent) then loop:Stop(0)
+        if not IsValid(loop.ent) or not loop:Playing() then loop:Stop(0)
         elseif now - loop.at > S.FORGOTTEN then loop:Stop(.25)
         else any = true end
     end
-    if not any then timer.Remove("NLSounds.Loops") end
+    for i = #fading, 1, -1 do
+        local old = fading[i]
+        if now >= old.till or not IsValid(old.ent) then
+            pcall(old.patch.Stop, old.patch)
+            fading[i] = fading[#fading]
+            fading[#fading] = nil
+        end
+    end
+    if not any and #fading == 0 then timer.Remove("NLSounds.Loops") end
 end
-function LOOP:Set(strength, pitch, fade)
+function LOOP:Set(strength, pitch, fade, gain)
     self.at = RealTime()
-    if self.gone then return end
-    local volume = min(1, S.Loudness(self.group, strength)) * (strength > 0 and 1 or 0)
+    if self.gone then return false end
+    local volume = strength > 0 and min(1, S.Loudness(self.group, strength) * (gain or 1)) or 0
     pitch = floor(min(255, max(20, pitch or 100)) + .5)
-    if math.abs(volume - self.volume) >= .02 or volume == 0 and self.volume ~= 0 then self.patch:ChangeVolume(volume, fade or .1) self.volume = volume end
+    if math.abs(volume - self.volume) >= min(.02, .12 * max(volume, self.volume)) and volume ~= self.volume then
+        self.patch:ChangeVolume(volume, fade or .1)
+        self.volume = volume
+    end
     if math.abs(pitch - self.pitch) >= 1 then self.patch:ChangePitch(pitch, fade or .1) self.pitch = pitch end
+    return true
 end
 function LOOP:Stop(fade)
     if self.gone then return end
     self.gone = true
     loops[self] = nil
     fade = fade or .2
-    if fade > 0 and self.volume > 0 and IsValid(self.ent) then
-        self.patch:FadeOut(fade)
+    if fade > 0 and self.volume > 0 and IsValid(self.ent) and pcall(self.patch.FadeOut, self.patch, fade) then
         self.till = RealTime() + fade
         fading[#fading + 1] = self
-    else self.patch:Stop() end
+    else pcall(self.patch.Stop, self.patch) end
 end
-function S.Loop(name, ent)
-    local g = isstring(name) and S.bank[name]
-    if not g or not g.loop or not IsValid(ent) or g.a and not S.Open(g.a) then return nil, "none" end
-    local take = S.Choose(g, .5, ent:EntIndex())
+local function begin(patch, level)
+    patch:SetSoundLevel(level)
+    patch:PlayEx(0, 100)
+    return patch:IsPlaying()
+end
+local function startLoop(g, ent, path, replace, choose)
     local n, now = 0, RealTime()
     for loop in pairs(loops) do
-        if loop.ent == ent and loop.file == take[1] then loop.at = now return loop end
-        n = n + 1
+        if loop.ent == ent and loop.file == path then
+            if loop:Playing() then loop.at = now return loop end
+            loop:Stop(0)
+        elseif loop.original == g.original and loop ~= replace then n = n + 1 end
     end
     for i = #fading, 1, -1 do
         local old = fading[i]
-        local same = old.ent == ent and old.file == take[1]
-        if same then old.patch:Stop() end
+        local same = old.ent == ent and old.file == path
+        if same then pcall(old.patch.Stop, old.patch) end
         if same or now >= old.till or not IsValid(old.ent) then fading[i] = fading[#fading] fading[#fading] = nil end
     end
-    if n >= S.LOOPS or g.crowd and crowded(g) then return nil, "busy" end
-    local patch = CreateSound(ent, take[1])
-    if not patch then return nil, "none" end
-    patch:SetSoundLevel(g.level)
-    patch:PlayEx(0, 100)
-    local loop = setmetatable({ent = ent, file = take[1], group = g, patch = patch, volume = 0, pitch = 100, at = now}, LOOP)
+    local victim = n >= S.LOOPS and choose and choose(loops, ent)
+    if n >= S.LOOPS and not (victim and loops[victim] and victim.original == g.original) or g.crowd and crowded(g) then return nil, "busy" end
+    local made, patch = pcall(CreateSound, ent, path)
+    if not made or not patch then return nil, "none" end
+    local ok, playing = pcall(begin, patch, g.level)
+    if not ok or not playing then
+        pcall(patch.Stop, patch)
+        return nil, "failed"
+    end
+    -- Start first. A missing or denied replacement cannot evict a live channel.
+    if victim then victim:Stop(.08) end
+    if replace and loops[replace] then replace:Stop(.13) end
+    local loop = setmetatable({ent = ent, file = path, group = g, original = g.original, patch = patch, volume = 0, pitch = 100, at = now}, LOOP)
     loops[loop] = true
     if not timer.Exists("NLSounds.Loops") then timer.Create("NLSounds.Loops", .1, 0, watch) end
     return loop
+end
+function S.Loop(name, ent, dice, replace, choose)
+    local g = isstring(name) and S.bank[name]
+    if not g or not g.loop or not IsValid(ent) or g.a and not S.Open(g.a) then return nil, "none" end
+    local take = S.Choose(g, .5, dice or ent:EntIndex())
+    if g.a and not S.Present(take[1]) then return nil, "none" end
+    return startLoop(g, ent, take[1], replace, choose)
+end
+-- A displaced engine scrape gets its original budget, independent of the
+-- replacement bank. Keep a hard ceiling and the same lost-update timeout.
+function S.GameLoop(path, ent, level)
+    if not IsValid(ent) then return nil, "none" end
+    return startLoop({level = level, original = true}, ent, path)
 end
 S.loops = loops

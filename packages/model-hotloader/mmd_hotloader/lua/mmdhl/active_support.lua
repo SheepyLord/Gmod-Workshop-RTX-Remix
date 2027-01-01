@@ -1,0 +1,319 @@
+-- Foot and hand support for a driven actor. Source units, world axes, simulation seconds.
+-- All samples belong to the current physical body. The actor owns the cache and loses it on handoff.
+local M=mmdhl.active if not (M and SERVER) then return end
+local S={} M.Support=S
+local abs,sqrt,min,max,exp=math.abs,math.sqrt,math.min,math.max,math.exp
+local inch=.0254
+local soles={14,17}
+local hands={7,11}
+local onGround={7,11,14,17,6,10,13,16,2,0}
+local function finite(x) return x and x==x and abs(x)<math.huge end
+local function usable(v) return v and finite(v.x) and finite(v.y) and finite(v.z) end
+
+-- A pose controller, a weapon, the gun, a constraint and a voluntary reach cannot own the same chain.
+function S.Free(st,k)
+ local limb=M.Moves.LIMBS[k]
+ if not limb or not st.bodies or st.externalGrip or IsValid(st.stockHolder) then return false end
+ if k<=2 and st.gun and st.gun.kept and (k==2 or st.gun.size=='big') then return false end
+ if M.Burden and M.Burden.Pinned and M.Burden.Pinned(st,k) then return false end
+ local actor=IsValid(st.npc) and st.npc or st.ent
+ if IsValid(actor) and (actor.MMDVMDNPCProxy or actor.GetNW2Bool and actor:GetNW2Bool('MMDVMDNPCDancing',false)) then return false end
+ local grip=st.drag and (st.drag.grab or st.drag.body)
+ for i=limb.root or limb.a,limb.e do
+  local p=st.bodies[i]
+  if i==grip or i==st.frozen or not IsValid(p) or ((st.host or not st.id) and not p:IsMotionEnabled()) then return false end
+ end
+ return true
+end
+
+-- Use the point velocity, including a rotating prop's tangential motion. A kinematic
+-- brush can report no physics velocity while the map is moving it.
+function S.Velocity(ent,phys,at)
+ if IsValid(phys) and phys.GetVelocityAtPoint then
+  local v=phys:GetVelocityAtPoint(at)
+  if usable(v) and (v:LengthSqr()>.0001 or not IsValid(ent) or ent:GetMoveType()~=MOVETYPE_PUSH) then return v end
+ end
+ local v=IsValid(ent) and ent:GetVelocity()
+ return usable(v) and v or vector_origin
+end
+local function surface(ent,st)
+ return not IsValid(ent) or ent:IsWorld() or
+  ent~=st.ent and ent~=st.npc and not (ent.MMDHLActivePart or ent:IsRagdoll() or ent:IsPlayer() or ent:IsNPC() or ent:IsWeapon())
+end
+local function foot()
+ return {point=Vector(),v=Vector(),normal=Vector(),weight=0,gap=math.huge}
+end
+local function set(f,kind,at,n,gap,ent,p,friction)
+ f.kind,f.gap=kind,gap
+ f.entity=IsValid(ent) and not ent:IsWorld() and ent or nil
+ f.point:Set(at) f.normal:Set(n)
+ if f.normal.z<0 then f.normal:Mul(-1) end
+ f.v:Set(S.Velocity(f.entity,p,at))
+ f.dynamic=f.entity and f.entity:GetMoveType()==MOVETYPE_VPHYSICS and IsValid(p) and p:IsMotionEnabled()
+ f.friction=finite(friction) and max(0,friction) or .55
+end
+local function contact(st,p,f)
+ local point=p:GetPos()
+ local best=-1
+ for i,h in ipairs(p:GetFrictionSnapshot() or {}) do
+  if i>12 then break end
+  local q,at,n=h.Other,h.ContactPoint,h.Normal
+  local e=IsValid(q) and q.GetEntity and q:GetEntity()
+  if IsValid(q) and surface(e,st) and usable(n) and usable(at) and abs(n.z)>=.7 and at.z<=point.z+.5 then
+   local force=(tonumber(h.NormalForce) or 0)*abs(n.z)
+   if force>best then
+    best=force
+    set(f,'contact',at,n,0,e,q,h.FrictionCoefficient)
+   end
+  end
+ end
+end
+-- Crawling and moving away from a wall need a real reaction from below.
+-- The old pose's ground height alone cannot carry the body over an edge.
+function S.Traction(st)
+ local measured=false
+ local f=st.traction or foot() st.traction=f
+ local gravity=abs(physenv.GetGravity().z)
+ for _,i in ipairs(onGround) do
+  local p=st.bodies[i]
+  if IsValid(p) and p.GetFrictionSnapshot then
+   measured=true f.kind=nil
+   contact(st,p,f)
+   if f.kind and not f.dynamic and f.friction>0 and abs(p:GetVelocity().z-f.v.z)<40 then
+    return f.point.z,min(.8,f.friction)*gravity*f.normal.z,f.v,f.entity
+   end
+  end
+ end
+ if measured then return end
+ local hip=st.bodies[0]:GetPos()
+ local z=M.World.GroundUnder(hip.x,hip.y,hip.z,4)
+ if z and abs(hip.z-z)<st.bind.hips*.4 then return z,.45*gravity,vector_origin end
+end
+local function new(st)
+ local s={left=foot(),right=foot(),v=Vector(),com=Vector(),velocity=Vector(),capture=Vector(),
+  frame=Vector(),pose={},mass={}}
+ s[14],s[17]=s.left,s.right
+ local line={start=Vector(),endpos=Vector(),mask=MASK_SOLID,filter={st.ent,st.npc},output={}}
+ -- SupportGap invokes this once per fitted heel and toe. No hit means a real edge.
+ function s.probe(x,y,z,_,i)
+  local f=s[i]
+  if not f or f.kind=='contact' then return end
+  f.probed=true
+  line.start:SetUnpacked(x,y,z+3)
+  line.endpos:SetUnpacked(x,y,z-s.reach)
+  local tr=util.TraceLine(line) or line.output
+  if not tr.Hit or tr.StartSolid or not usable(tr.HitNormal) or tr.HitNormal.z<.7 or not surface(tr.Entity,st) then return end
+  local gap=z-tr.HitPos.z
+  if gap< -2.5 or gap>=f.gap then return end
+  local e=tr.Entity
+  local phys=IsValid(e) and not e:IsWorld() and e:GetPhysicsObject()
+  local material=tr.SurfaceProps and util.GetSurfaceData and util.GetSurfaceData(tr.SurfaceProps)
+  set(f,'sole',tr.HitPos,tr.HitNormal,gap,e,phys,material and material.friction)
+ end
+ return s
+end
+
+-- Where the measured centre of mass is heading relative to the segment between
+-- the loaded feet. sqrt(height/g) is the time scale of an inverted pendulum.
+local function capture(st,s,seen)
+ local x,y,z,vx,vy,vz,total=0,0,0,0,0,0,0
+ local refresh=s.grip~=(st.grip or false)
+ local centres=st.centres
+ for i=0,17 do
+  local n,c=i*12,i*3
+  if refresh then s.mass[i]=st.bodies[i]:GetMass() end
+  local m=s.mass[i]
+  local qx,qy,qz,qw=M.AngleQuat(seen[n+4],seen[n+5],seen[n+6])
+  local dx,dy,dz=M.QRot(qx,qy,qz,qw,centres[c+1],centres[c+2],centres[c+3])
+  x,y,z=x+(seen[n+1]+dx)*m,y+(seen[n+2]+dy)*m,z+(seen[n+3]+dz)*m
+  vx,vy,vz=vx+seen[n+7]*m,vy+seen[n+8]*m,vz+seen[n+9]*m
+  total=total+m
+ end
+ s.grip=st.grip or false
+ s.com:SetUnpacked(x/total,y/total,z/total)
+ s.velocity:SetUnpacked(vx/total,vy/total,vz/total)
+ s.margin=nil
+ if not s.grounded then return end
+ local a,b=s.left.point,s.right.point
+ if not s.left.loaded then a=b elseif not s.right.loaded then b=a end
+ local height=math.Clamp(s.com.z-(a.z+b.z)*.5,1,st.bind.hips*1.5)
+ local time=sqrt(height/max(s.gravity,1))
+ x,y=s.com.x+(s.velocity.x-s.v.x)*time,s.com.y+(s.velocity.y-s.v.y)*time
+ local dx,dy=b.x-a.x,b.y-a.y
+ local alpha=math.Clamp(((x-a.x)*dx+(y-a.y)*dy)/max(.001,dx*dx+dy*dy),0,1)
+ local rx,ry=x-a.x-alpha*dx,y-a.y-alpha*dy
+ s.capture:SetUnpacked(x,y,a.z+(b.z-a.z)*alpha)
+ s.margin=height*.12-sqrt(rx*rx+ry*ry)
+end
+
+-- The solver takes exactly one relative step. Change the frame at most as fast
+-- as friction can carry the mass. A free prop transfers its own momentum.
+function S.Transport(st,s,dt)
+ local l,r,v=s.left,s.right,s.frame
+ local dx,dy=s.velocity.x-v.x,s.velocity.y-v.y
+ if not (st.sync and st.phase=='react' and st.onFeet and not st.held and not st.supported and not st.blendAt
+  and not st.swim and not st.inWater and not st.rolling and not st.stay and not st.steadyUntil
+  and l.loaded and r.loaded and l.entity and l.entity==r.entity and not l.dynamic and not r.dynamic
+  and abs(l.gap)<.04/inch and abs(r.gap)<.04/inch and abs(l.vertical)<.38/inch and abs(r.vertical)<.38/inch
+  and l.friction>0 and r.friction>0 and s.v:LengthSqr()<(10/inch)^2
+  and dx*dx+dy*dy<(.34/inch)^2 and (not s.platform or s.platform==l.entity)) then
+  s.platform=nil v:Zero() return
+ end
+ dx,dy=s.v.x-v.x,s.v.y-v.y
+ local speed=sqrt(dx*dx+dy*dy)
+ if speed<.001 and not s.platform and v:LengthSqr()<.0001 then return end
+ local step=min(.55,l.friction,r.friction)*s.gravity*dt
+ if speed>step then dx,dy=dx*step/speed,dy*step/speed end
+ v:SetUnpacked(v.x+dx,v.y+dy,0)
+ s.platform=v:LengthSqr()>.0001 and l.entity or nil
+ return v
+end
+
+function S.Update(st,now,seen)
+ if st.dead or st.kind=='corpse' or st.swim or not st.host or not st.bind or
+    not (st.phase=='react' or st.phase=='rise' or st.drag) then st.support=nil st.releaseTerrain=nil return end
+ local l,r=st.bodies[14],st.bodies[17]
+ if not (IsValid(l) and IsValid(r) and l.GetFrictionSnapshot and r.GetFrictionSnapshot) then
+  st.support=nil st.releaseTerrain=nil return
+ end
+ local s=st.support or new(st) st.support=s
+ if s.at==now and not seen then return s end
+ if not seen then s.platform=nil s.frame:Zero() end
+ local dt=engine.TickInterval()
+ local elapsed=s.at and min(.08,max(0,now-s.at)) or dt
+ local previous=s.grounded
+ s.reach=8+max(0,st.raised or 0)
+ s.gravity=abs(physenv.GetGravity().z)
+ local need=false
+ for _,i in ipairs(soles) do
+  local p,f=st.bodies[i],s[i]
+  f.kind,f.probed,f.gap,f.old,f.entity=nil,nil,math.huge,f.entity,nil
+  contact(st,p,f)
+  if not f.kind then need=true end
+ end
+ if need then
+  for _,i in ipairs(soles) do
+   local p=st.bodies[i]
+   local n=i*6
+   if seen then for j=1,6 do s.pose[n+j]=seen[i*12+j] end
+   else
+    local pos,a=p:GetPos(),p:GetAngles()
+    s.pose[n+1],s.pose[n+2],s.pose[n+3],s.pose[n+4],s.pose[n+5],s.pose[n+6]=pos.x,pos.y,pos.z,a.p,a.y,a.r
+   end
+  end
+  M.SupportGap(st.bind,st.rig,s.pose,s.probe,true)
+ end
+ s.grounded=false s.at=now s.v:Zero()
+ local total=0
+ for _,i in ipairs(soles) do
+  local f,p=s[i],st.bodies[i]
+  if not f.kind and not f.probed then
+   local at=p:GetPos()
+   s.probe(at.x,at.y,at.z-st.bind.ankle,3,i)
+  end
+  local near=false
+  if f.kind then
+   local v=p.GetVelocityAtPoint and p:GetVelocityAtPoint(f.point) or p:GetVelocity()
+   local x,y,z=v.x-f.v.x,v.y-f.v.y,v.z-f.v.z
+   f.slip,f.vertical=sqrt(x*x+y*y),z
+   near=f.gap<=.04/inch+max(0,st.raised or 0) and abs(z)<48
+  else f.v:Zero() f.slip=nil f.vertical=nil end
+  if f.old~=f.entity then f.weight=0 end
+  f.old=nil
+  f.weight=f.weight+((near and 1 or 0)-f.weight)*(1-exp(-(near and 30 or 18)*elapsed))
+  f.loaded=near and f.weight>=.2
+  if f.loaded then
+   s.grounded=true
+   s.v:Add(f.v*f.weight)
+   total=total+f.weight
+  end
+ end
+ if total>0 then s.v:Mul(1/total) end
+ if seen and st.centres then capture(st,s,seen) else s.margin=nil end
+ if s.grounded then s.air=nil s.falling=nil st.releaseTerrain=nil
+ elseif previous and st.onFeet and not st.held then
+  s.air=now
+ end
+ if s.air and not s.stale and now-s.air>.08 and not st.held and not s.left.kind and not s.right.kind and st.patch then
+  -- A frozen platform can have moved out from under an otherwise current terrain patch.
+  st.patch.broke=true s.stale=true st.releaseTerrain=true
+ elseif s.grounded then s.stale=nil end
+ return s
+end
+
+-- A still native foot can retain its old contacts after its heightfield has
+-- changed. Losing the entire floor is a physical fall even without a step limit.
+function S.Lost(st,s,now)
+ if not s.air or s.falling or s.grounded or s.left.kind or s.right.kind or now-s.air<.16 then return false end
+ if st.phase~='react' or not st.onFeet or st.held or st.swim or st.supported or st.blendAt then return false end
+ s.falling=true
+ return true
+end
+
+-- The native controller owns the ankles and the swing leg. Only challenge
+-- a continued step after the predicted centre has passed the loaded sole.
+-- A reachable landing needs a walkable patch and room to swing a foot there.
+local function room(st,s,dx,dy,side,tr)
+ if not S.Free(st,side) then return end
+ local i=side==3 and 14 or 17
+ local p=st.bodies[i]:GetPos()
+ local hip=st.bodies[side==3 and 12 or 15]:GetPos()
+ local height=st.bind.hips
+ local x,y=hip.x+dx,hip.y+dy
+ local z=s.capture.z
+ tr.start=Vector(x,y,z+height*.35)
+ tr.endpos=Vector(x,y,z-height*.34)
+ local h=util.TraceLine(tr) or tr.output
+ if not h.Hit or h.StartSolid or not h.HitNormal or h.HitNormal.z<.7 or not surface(h.Entity,st) then return end
+ local at=h.HitPos
+ if abs(at.z-z)>height*.29 or (p.x-x)^2+(p.y-y)^2>(height*.93)^2 then return end
+ local lift=max(z,at.z)+height*.15
+ local hit=util.TraceHull({start=Vector(p.x,p.y,lift),endpos=Vector(x,y,lift),filter=tr.filter,mask=MASK_SOLID,
+  mins=Vector(-1.5,-1.5,-1),maxs=Vector(1.5,1.5,1),output={}})
+ if not hit.StartSolid and not hit.Hit then return at end
+end
+function S.Blocked(st,s,now)
+ if now<(s.checkStep or 0) or st.held or st.dead or st.swim or st.steadyUntil or st.blendAt or st.rolling then return false end
+ s.checkStep=now+.08
+ local dx,dy=s.velocity.x-s.v.x,s.velocity.y-s.v.y
+ local speed=sqrt(dx*dx+dy*dy)
+ if not s.margin or s.margin> -st.bind.hips*.08 or speed<22 then
+  s.noStep=nil s.step=nil return false
+ end
+ local reach=min(st.bind.hips*.56,max(st.bind.hips*.2,speed*.19))
+ dx,dy=dx*reach/speed,dy*reach/speed
+ local tr={filter={st.ent,st.npc},mask=MASK_SOLID,output={}}
+ local first=s.left.weight<s.right.weight and 3 or 4
+ local at=room(st,s,dx,dy,first,tr) or room(st,s,dx,dy,7-first,tr)
+ if at then s.noStep=nil s.step=at return false end
+ s.step=nil
+ local g=st.gesture
+ if g and g.targets and next(g.targets) then s.noStep=nil return false end
+ s.noStep=s.noStep or now
+ if now-s.noStep<.18 then return false end
+ s.noStep=nil s.checkStep=now+.6
+ return true
+end
+
+-- Share the weight already borne by the floor. Only the selected object receives
+-- the gun's remaining lift. Moving the beam upward immediately restores full lift.
+function S.Borne(st,point)
+ local d,s=st.drag,st.support
+ if not s or not d or not d.to or d.to.z>point.z+3 or CurTime()-s.at>.08 then return 0 end
+ local t=max(0,(d.to.z-point.z)/3)
+ local load=0
+ for _,i in ipairs(soles) do
+  local f=s[i]
+  if f.loaded and f.gap<1 and f.vertical<8 then load=load+.32*f.weight end
+ end
+ for _,i in ipairs(hands) do
+  local p=st.bodies[i]
+  if i~=d.body and IsValid(p) and p.GetFrictionSnapshot then
+   local f=s.hand or foot() s.hand=f f.kind=nil
+   contact(st,p,f)
+   if f.kind then load=load+.14 end
+  end
+ end
+ return min(.85,load)*(1-t*t*(3-2*t))
+end
+return S

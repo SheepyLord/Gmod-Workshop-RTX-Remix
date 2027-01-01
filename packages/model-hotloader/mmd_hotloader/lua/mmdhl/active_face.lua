@@ -300,6 +300,38 @@ function F.FocusPoint(st,now)
  if liveTarget(look.by) then look.from=look.by:EyePos() end
  return look.from
 end
+-- Separate the old server writer's draws from the movement controller.
+-- The owner persists through a temporary body. A fixed comparison seed is
+-- honoured even when the native Life writer is unavailable for this model.
+local function faceSeed(owner)
+ if not owner.faceRng then
+  local life=mmdhl.life
+  local seed=life and life.Number and life.DEFAULTS and life.DEFAULTS.mmdhl_life_seed and life.Number('seed') or 0
+  if seed<=0 then seed=math.floor(math.Rand(1,65535)) end
+  owner.faceRng=(seed*48271+317)%2147483646+1
+ end
+ owner.faceSeed=owner.faceSeed or (owner.faceRng*48271%2147483647)/2147483647
+end
+local function faceRoll(owner)
+ faceSeed(owner)
+ owner.faceRng=owner.faceRng*16807%2147483647
+ return (owner.faceRng-1)/2147483646
+end
+local function styleFor(owner,keys,severity,kind,forced)
+ local roll=faceRoll(owner)
+ local style=M.ChooseHitFace(severity,kind,owner.lastHitFace,roll,forced,owner.timid)
+ if M.HIT_FACES[forced] or not keys then return style end
+ local eligible={keys.winceMouth or keys.tight or keys.worry or keys.blink,
+  keys.grit or keys.tight or keys.angry,keys.round or keys.surprised or keys.raised,
+  keys.shoutOpen or keys.open}
+ if eligible[style] and style~=owner.lastHitFace then return style end
+ local first=1+math.floor(4*faceRoll(owner))
+ for j=0,3 do
+  local i=(first+j-1)%4+1
+  if eligible[i] and i~=owner.lastHitFace then return i end
+ end
+ return owner.lastHitFace and eligible[owner.lastHitFace] and owner.lastHitFace or style
+end
 function F.Hit(st,now,amount,kind,attacker)
  if amount<=0 or st.dead or st.kind=='corpse' then return end
  local owner=st.char or st
@@ -326,9 +358,14 @@ function F.Hit(st,now,amount,kind,attacker)
   if life and life.Trace then life.Trace(st.ent,'face','hit','active_refresh','style',cue.style,'strength',cue.severity) end
   return
  end
- local style=M.ChooseHitFace(severity,kind,owner.lastHitFace,math.Rand(0,1),forced,owner.timid)
+ local style=styleFor(owner,keysOf(st.ent),severity,kind,forced)
  owner.lastHitFace=style
- st.faceCue={style=style,at=now,last=now,severity=severity,pace=math.Rand(.89,1.11)*(.9+.22*severity),forced=forced}
+ st.faceCue={style=style,at=now,last=now,severity=severity,pace=(.89+.22*faceRoll(owner))*(.9+.22*severity),forced=forced}
+ if cue and M.HitFaceEnvelope(cue,now)>0 and st.hitTargets then
+  local held={}
+  for key,v in pairs(st.hitTargets) do held[key]=v end
+  st.faceCue.before=held st.faceCue.beforeAlpha=M.HitFaceEnvelope(cue,now)
+ end
  local styleTime=M.HIT_FACES[style]
  st.faceCue.releaseAt=now+(styleTime.attack+styleTime.hold+hold)*st.faceCue.pace
  st.faceCue.firstRelease=st.faceCue.releaseAt
@@ -355,6 +392,10 @@ end
 function F.Tick(st,now,mood,p,fade)
  local rag,npc=st.ent,st.npc
  if not IsValid(rag) or now<(st.faceNext or 0) then return end
+ if rag.MMDHLBeforeFace or rag.GetNW2Bool and rag:GetNW2Bool('MMDHLFaceHeld',false) then
+  if st.faceOwn or st.faceCue then F.Release(st) end
+  return
+ end
  local dt=math.min(now-(st.faceAt or now),.25)
  st.faceAt,st.faceNext=now,now+M.FACE_EVERY
  local morphs=mmdhl.GetMorphs(rag)
@@ -422,7 +463,7 @@ function F.Tick(st,now,mood,p,fade)
   if yielded[i]~=nil and ((not mood and alpha==0) or math.abs(mmdhl.GetMorphWeight(rag,i) or 0)<.001) then yielded[i]=nil end
  end
  local owner=st.char or st
- owner.faceSeed=owner.faceSeed or math.Rand(0,1)
+ faceSeed(owner)
  st.faceSeed=owner.faceSeed
  local overall=enabled and (fade or 0)*M.Setting('face_strength',100)/100 or 0
  local soreness=M.Soreness(owner.soreness,now)
@@ -450,6 +491,17 @@ function F.Tick(st,now,mood,p,fade)
  if alpha>0 and pain>0 then
   M.HitFaceTargets(st.faceCue,now,hit)
   corners(keys,hit,st.faceCue.style==2 and (2*st.faceSeed-1)*.22 or 0)
+  local previous=st.faceCue.before
+  if previous then
+   local t=math.Clamp((now-st.faceCue.at)/.14,0,1)
+   if t>=1 then st.faceCue.before=nil
+   else
+    local mix=t*t*(3-2*t)
+    alpha=st.faceCue.beforeAlpha*(1-mix)+alpha*mix
+    for key,v in pairs(hit) do hit[key]=v*mix end
+    for key,v in pairs(previous) do hit[key]=(hit[key] or 0)+(1-mix)*v end
+   end
+  end
  else alpha=0 end
  local wanted=st.faceWanted or {} st.faceWanted=wanted
  for i in pairs(wanted) do wanted[i]=nil end
@@ -486,7 +538,10 @@ function F.Tick(st,now,mood,p,fade)
  if overall>0 and alpha>0 then
   for key,v in pairs(hit) do
    local i=slot(keys,key)
-   if i and v>0 then cueSlots[i]=math.max(cueSlots[i] or 0,v) mask=bit.bor(mask,regions[channels[key]]) end
+   if i and v>0 and yielded[i]==nil then
+    if (key=='grit' or key=='winceMouth') and not keys[key] and i==keys.open then v=v*.32 end
+    cueSlots[i]=math.max(cueSlots[i] or 0,v) mask=bit.bor(mask,regions[channels[key]])
+   end
   end
  end
  -- A bullet leaves an ache beneath EEER even when it leases the whole face. Add a

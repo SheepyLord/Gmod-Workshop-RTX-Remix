@@ -1,5 +1,129 @@
 # Research notes
 
+## Character motion, contact and sound, 31 December 2026
+
+In the public test copy, a 14-point chest hit took a driven ragdoll from
+100 to 86 health. Put down and Stand left 86. Copying the sleeping character
+with the game's duplicator gave the copy a different binding, the same
+health and the same sleep choice. Waking the copy left the original asleep.
+We also followed one NPC through repeated sleep, faint and passive handoffs.
+All 678 samples had a current actor. The NPC returned to 40 of 40 health
+without taking damage during the trial.
+
+On a previously comfortable stationary body a timed gesture brought the
+right wrist to 34.1 degrees of deviation. The measured passive moment
+reached 18.47 Nm in magnitude and posture pain reached 0.71 without an
+external load. See [0771](decisions/0771-brief-active-joint-motion.md).
+With an elbow frozen at 140 degrees the score was 0.74, fell to zero
+with anatomy disabled and reached 0.74 again with all three movement
+limits at one. Releasing that arm reduced it to 0.01 without an injury.
+
+In six public build grip trials at 15 ms ticks, the chest, both forearms and
+both lower legs retained the chosen local point. The largest measured tracking
+error while paused was 0.57 game units. The largest transient reached 8.91.
+Three slow set-downs and three free releases cleared the tool with health
+unchanged. From the front, back and side, an overhead plate delayed the first
+get-up. Two mid-rise interruptions stopped it. All three NPCs later moved
+55 units under a new order.
+
+The second turn from animation to a temporary body exposed a stale head
+reference in `life_water.lua`, in the mouth attachment comparison. An invalid
+Source physics object can raise an error on comparison. Three errors retired
+the NPC's Life updates. The new owner first checks the old object's validity.
+
+The `life_pairs.lua` sample that saw three contacts from an unsupported
+body missed a fourth within 0.74 arm lengths of the other actor's shoulder
+and 0.26 of its hand. The contact list now retains three by reach. On a
+separate load trial a stack of small boxes tipped onto the floor. A vertical
+guide kept real contact while allowing the load to rise. At the controller
+limit the measured peak was 156.54 kg. The player's view took no impulse.
+
+In a continuous default-length public build scene the standing character
+fell at 21.48 s. The body held a pose at 21.96 s, yielded at 69.96 s,
+entered the remaining reflex phase at 93.84 s and settled at 172.68 s.
+The observation continued to 305.43 s. Lifting the left hand 15.43 game
+units after rest left the action queue empty on release.
+
+Two more timing cases are reproducible without a game. In
+`life_server.lua`, looking up the character only in `flush` sent a hit
+from selection 1 as selection 2 when the model changed within a tick.
+In the controller handoff, the same ragdoll could come back awake
+after a fatal hit while its dead controller still had the grip.
+[0766](decisions/0766-retire-unsent-actions-on-rebinding.md) covers both cases.
+
+At a second tick interval of 20 ms in the public copy, three Lua callbacks
+for one four-point NPC bullet hit received three distinct damage wrappers.
+The confirmed group was 1. The scaled amount was 8. The point, type, ammunition,
+attacker and inflictor matched. Using only the first wrapper as the index lost
+the head decision on transfer. `life_server.lua` now consumes one matching
+offer. Missing or vetoed completions cannot supply a group to the next offer.
+
+An actual eight-kilogram block on a guided vertical slide bore on the extended
+right forearm for 6.72 s. A shelf took the weight in a matched control. Peak
+local pain was 0.40 versus zero, dropping to 0.12 after unloading and zero on
+wrist release. Neither run lost a pin or took damage. Separately, a 72 kg
+chest load registered 71.65 kg at peak with one onset. Compression settled
+back to zero after removal. On the natural bank a horizontal pull ended at
+19.86 s and the actor recovered at 27.78 s. A vertical wall gave 31 contact
+samples and no support.
+
+Public build 27128702, gm_construct, 15 ms ticks. The initial comparison used
+`70e879450` and the character package inputs at `123a7931e`. These are individual
+test-copy scenes, separate from the controlled performance runs.
+
+* **Support.** In `active_support.lua:148` the controller uses velocity at the soles.
+  A 1.198 m moving plate left three different characters behind by a median 1.186 m.
+  The change reduced that to 0.019 m. Across six runs including reversals, median
+  supported ankle travel per second fell from 0.309 to 0.017 m/s. Each build had
+  37.98 total seconds of measured foot contact. No extra falls. Removing the plate
+  used to leave the pelvis at nearly the same height (less than 6 mm of descent).
+  The changed bodies descended 1.2 m in a median 0.675 s. The fixture now explicitly
+  releases its temporary setup freeze before takeover, since takeover preserves a
+  player's freeze. See also the [offline trials](decisions/0764-test-balance-in-the-support-frame.md).
+* **Landing.** A 360-unit release on concrete gave a first vertical velocity of
+  -594 units/s and 13 raw damage callbacks. A 730-unit release produced 21.
+  The contact normal pointed down. `life_landing.lua:22` orients it toward the body
+  before comparing point velocities. An NPC can snap to the floor on spawn, so a
+  height trial must measure the released carrier's initial height.
+* **Posture.** With the hip bent 90 degrees and the knee bent 90 degrees, the
+  effective hip range ended near 127 degrees and posture pain was zero. Straightening
+  the knee reduced the edge to 60 degrees. Holding the hip at 66 degrees yielded
+  0.34 discomfort after four seconds and zero pain. At 90 degrees pain reached
+  0.83. On a second rig, the other side read 0.01 pain about four seconds after
+  relief. Both remained physically asleep with no injury. The face still changed.
+  `anatomy_model.lua:664` measures resistance and `life_strain.lua:149` applies exposure.
+* **Water.** In a 140-second uninterrupted trial, the driven swimmer spent its
+  reserve at 73.06 s and the plain swimmer at 94.51 s. No powered output was
+  observed in any complete interval after exhaustion. A separate unpowered control
+  settled 1.77 units below the surface and remained there for the full minute.
+* **Sound.** In the private mixer capture, a channel 7 NPC sound started near
+  the mouth and then jumped up by another 64 units. Removing the duplicate head
+  offset kept it near the mouth. Metal in a matched nearby drag measured -30.21
+  dBFS originally and -34.53 dBFS with the softer attack. Six 18-second passes
+  (close, distant and occluded with spatial audio on and off) had zero clipped
+  samples and no remaining slide or voice channels. Real contact on four fixed
+  plates selected concrete, wood, metal and mud both ways. A plate moved when
+  its material was changed after freezing. The fixture now sets the material
+  before the final freeze and checks the receiver and contact height.
+* **Test copies.** An unfiltered overlay inferred a game path for a native
+  source patch from a DLL's folder. The reader rejected the plan. Excluding that
+  build-only directory let the tool place and verify 77 files in 2.01 seconds.
+  The next undo returned all 77 files.
+
+## How far a free body sinks, 31 December 2026
+
+On the public build 27128702, gm_construct, 15 ms tick, float and weight at 100%, release a horizontal
+70 kg imported ragdoll from rest, 5.6 units above the lake. Sample the third physics body and the airway every
+100 ms. At `70e879450` the torso crossed depths of 128, 320 and 530 Source units in one, two and three
+seconds. It reached the floor by four seconds. Peak downward speed was 219.52 units/s. The 18 collision
+shapes displaced only 37.4 kg at a buoyancy ratio of one. The lifeless setting left that ratio on the chest
+(`mmdhl/life_server.lua:312,1323` at that revision).
+
+In a first experiment the chest ratio of 2.179 set at spawn was gone one tenth of a second later.
+Updating the ratios after the mass change gave 1.872 on the chest. In a second release nearby in the same
+lake, maximum depth was 10.85 units. After 20 seconds the torso lay 2.33 units below the surface with
+no vertical speed and no powered swim stroke. A stationary result alone says little about drag or a moving entry.
+
 ## The package with its shaders and textures packed, 30 December 2026
 
 For [ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packed.md). Zstandard 1.6.0, level 19, unless a line says otherwise.

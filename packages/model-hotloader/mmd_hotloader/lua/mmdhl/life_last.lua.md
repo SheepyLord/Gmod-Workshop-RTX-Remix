@@ -2,7 +2,7 @@
 
 The [life layer](life.lua.md) uses this module to choose and time movement on a downed character. The
 server runs it for the bodies it owns. A client runs it for a corpse visible only in that game. The module
-uses the character's own random sequence and game time. It touches no files, settings or game entities.
+uses the character's own random sequences and game time. It touches no files, settings or game entities.
 
 ## Timing
 
@@ -38,8 +38,9 @@ occurrence. At zero sustained reaction frequency, the cough motion remains. Thes
 at loss of consciousness. Each large effort records `workAt` and `work` for the matching
 expression and breath.
 
-Over roughly the final four seconds of normal awareness the current reach stops where it is.
-A blink interrupts the gaze. One wrist, elbow or heel gives way and the hands relax in sequence.
+Over roughly the final four seconds of normal awareness the current reach stops at the resolved
+pose. A blink interrupts the gaze. The shoulder, elbow, wrist, hip and knee lose effort at
+different times. The hands relax in sequence.
 The injury site biases the choice when both sides are free. The same limb can catch briefly
 as the gaze fades. The remaining awareness eases to zero within 1.45 seconds of the transition.
 A short stage shortens the movement. `L.Hurry`, `L.Fells` and `L.End` still shorten or interrupt the
@@ -112,3 +113,22 @@ the motor from a nearby direct contact. Automatic pulses still yield first.
 When a reduction in the movement or passive limit displaces active
 contacts, the controller ranks them using the current aim. A stable
 limit causes no extra aim sampling.
+
+## Choosing an available movement
+
+`L.Traits(temper, seed, out)` extends each of the seven existing profiles with
+anticipation, economy of movement, social attention and facial emphasis.
+`L.Expression(mind, moods)` applies these to the presented face while the character
+is aware. Measured discomfort can tighten the expression without an impact.
+`L.Side` uses the free side first and remembers the previous family and side.
+The gesture table also checks whether the planned action can use the arms and legs
+it needs. A hand that was on a wound stays there on transfer when possible.
+Without that contact the ordinary weighted choice, including rest, applies.
+`L.Allowed` checks an act again at dispatch, keeping hand releases available even
+when a delayed reach has expired. A late visit to the last pulse train skips
+expired groups.
+
+`L.CueSeed(mind, kind)` keeps an independent visual sequence for each kind of
+event. `L.VoiceDice(mind)` supplies a separate sequence for sound selection and
+timing. Neither consumes the random stream used for movement and stage deadlines.
+The existing compact messages, controls and hooks keep their meanings.

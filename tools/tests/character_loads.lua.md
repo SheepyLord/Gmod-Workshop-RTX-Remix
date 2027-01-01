@@ -1,0 +1,14 @@
+# character_loads.lua
+
+Use [test_character_loads.py](test_character_loads.py.md) or run this fixture on the hidden desktop.
+
+```powershell
+python tools/lib/hidden_desktop.py -- luajit tools/tests/character_loads.lua fixture packages/model-hotloader/mmd_hotloader/lua/mmdhl tools/tests/hotloader_active_harness.lua
+```
+
+The first argument selects the active harness's shared game fixture. The other arguments locate the add-on and harness.
+The synthetic carrier uses anatomically aligned bone frames and covers the visible body of a hidden NPC. Static, stacked, measured, frozen, thawed and supported loads exercise
+the real sampler. Contact, awareness, reach, hand ownership, a third participant and changing bindings exercise plain and
+active arm requests. Reversed and dense contact reports exercise priority, the three-point limit,
+a transient loss of support, a changed actor binding, the single retry and idle cost. Output is one PASS marker per group and exit 0 on success. A Lua error exits nonzero. No game, disk
+or network writes.

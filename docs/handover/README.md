@@ -7,6 +7,36 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Codex · Active gesture and posture** on `codex/character-sandbox`.
+  [0771](../decisions/0771-brief-active-joint-motion.md) covers a wrist excursion
+  found on the standing controller. The angle and passive moment remain visible.
+  The gesture, grip, anatomy and Life checks passed. Recheck the same brow
+  movement and the independent pinned-arm control in the integrated game.
+
+- **2026-12-31 UTC · Codex · Controller lifetime** on `codex/character-sandbox`.
+  [Late actions](../decisions/0766-retire-unsent-actions-on-rebinding.md) and
+  [controller health](../decisions/0767-controller-health-between-activations.md)
+  follow the character across a change of control. Tests cover switches inside
+  a damage callback window and a fresh controller after release. The public copy
+  confirmed six grips, three get-ups and a complete default-length sequence.
+  Recheck repeated NPC menu handoffs, pair contact and swimming in the combined build.
+
+- **2026-12-31 UTC · Codex · Character sandbox review** on `codex/character-sandbox` from
+  `fa171adea`. The [integration changes](character-physics.md) retain the map reader
+  update. The public copy ran the [contact and state cases](../RESEARCH.md#character-motion-contact-and-sound-31-december-2026)
+  at 50 Hz as well. Check the accepted head hit across the NPC handoff and the
+  combined renderer on the same build.
+
+- **2026-12-31 UTC · Codex · Character integration** on `codex/character-physics`.
+  [Measurements](../RESEARCH.md#character-motion-contact-and-sound-31-december-2026) cover
+  three rigs, two swimming controllers and six listening conditions on the public build.
+  Focused checks passed for 430 cases, including delayed commands, state restoration,
+  frozen limbs, pressure and release. The next check is the combined visual and renderer package.
+
+- **2026-12-31 UTC · Codex · [Character physics and rendering](character-physics.md)** on `codex/character-physics` from
+  `70e879450`. The public game reproduced [a free ragdoll sinking](../RESEARCH.md#how-far-a-free-body-sinks-31-december-2026).
+  Check handoffs, support and water first. Then compare the same scene after a renderer switch.
+
 - **2026-12-31 UTC · Claude · Maps whose compiler left edges unused are read** ([0512](../decisions/0512-an-edge-no-face-uses-does-not-cost-the-map.md)),
   on `claude/friendly-bun-f2ac0c`. Where NikNaks is not loaded, the RTX fixes' map reader refused a whole map for one edge that names no vertex; VBSP++
   leaves such edges, and no face uses them. The fix was finished on 23 December and never pushed. It is now the thirty-fourth native patch,

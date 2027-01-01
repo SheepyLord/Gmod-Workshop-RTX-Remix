@@ -1,5 +1,9 @@
 # active_glide.lua
 
+Each callback belongs to one binding and client instance. A replacement, teleport or dormancy ends
+the old shift. An earlier timer cannot cancel a newer glide on the same entity. On takeover,
+downward offsets respect the floor under the feet.
+
 Client part of the Dynamic Active Ragdoll ([active.lua](active.lua.md)), `mmdhl.active.Glide`, there with the switch on or off: somebody
 who is hit while running goes on where one sees it (ADR 0562).
 

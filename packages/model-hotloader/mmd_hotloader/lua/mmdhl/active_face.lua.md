@@ -64,3 +64,10 @@ selection from reinforcement of the current expression.
 The controller still yields to Life for imported characters it owns. The old writer
 cannot measure PMX vertices, so it continues to leave discrete artwork and full-face
 emotes to existing animations and manual poses.
+
+The server writer uses a separate sequence for the style and pace of each hit.
+Dynamic avoids the last style when the current rig has another usable expression.
+A forced style still wins. On a rig with only an open mouth, a clench or wince
+uses a smaller opening. Interrupting a held expression blends the previous
+weights into the new one over 140 milliseconds. A Face Poser snapshot releases
+the writer. None of these choices changes the host's repeat or extension limits.

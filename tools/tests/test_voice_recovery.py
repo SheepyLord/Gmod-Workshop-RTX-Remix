@@ -44,6 +44,9 @@ class VoiceRecoveryTests(unittest.TestCase):
     def test_nonverbal_levels_rotation_and_exertion(self):
         self.run_cases('mix', 'nonverbal', 'winded')
 
+    def test_state_and_airway_interruptions(self):
+        self.run_cases('airway', 'reclaim', 'breach')
+
 
 if __name__ == '__main__':
     unittest.main()

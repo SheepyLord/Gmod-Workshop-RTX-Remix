@@ -201,6 +201,9 @@ struct Actor {
     leg_self_collision: bool,
     synced: bool,
     span: f32,
+    /// Translation of the foot support in m/s. The second sample is for the next step only.
+    surface: V3,
+    next_surface: Option<V3>,
     /// What the last hosted step began with, as `sync` gave it: each body's spin and the hips' centre of mass's
     /// velocity (world). None when the step began from the engine's own state.
     into: Option<Box<([V3; BODIES], V3)>>,
@@ -912,6 +915,8 @@ impl Engine {
                 leg_self_collision: true,
                 synced: false,
                 span: 0.0,
+                surface: [0.0; 3],
+                next_surface: None,
                 into: None,
                 led: [None; BODIES],
                 held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
@@ -979,6 +984,8 @@ impl Engine {
             leg_self_collision: actor.leg_self_collision,
             synced: false,
             span: actor.span,
+            surface: [0.0; 3],
+            next_surface: None,
             into: None,
             led: [None; BODIES],
             held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
@@ -1112,6 +1119,20 @@ impl Engine {
         self.actors.get(&id).and_then(|a| a.ease.as_ref()).map_or((0.0, 0.0), |e| (e.span, (e.span - e.t).max(0.0)))
     }
 
+    /// The host verified that both soles lost their support and replaced the
+    /// terrain. Forget only those feet's contacts with the previous terrain.
+    pub fn release_terrain(&mut self, id: u32) -> Result<usize, String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        let mut removed = 0;
+        for foot in FEET {
+            removed += check(unsafe { nm::release_terrain(actor.agent, foot as usize) }, "releasing vanished floor")? as usize;
+        }
+        actor.feet = None;
+        actor.seat_hold = [0.0; 2];
+        actor.seat_off = 0;
+        Ok(removed)
+    }
+
     /// The world of an actor made again: a floor (x, y, z, half the side) and a patch of ground, either or both.
     /// The boxes it had (`set_boxes`) are the new world's too.
     pub fn set_world(&mut self, id: u32, floor: Option<[f32; 4]>, ground: Option<Ground>) -> Result<i32, String> {
@@ -1231,6 +1252,8 @@ impl Engine {
             // The time it was left out is not made up for.
             actor.bank = 0.0;
             actor.feet = None;
+            actor.surface = [0.0; 3];
+            actor.next_surface = None;
         }
         Ok(std::mem::replace(&mut actor.paused, on))
     }
@@ -1257,6 +1280,29 @@ impl Engine {
         finite(&out).then_some(out)
     }
 
+    /// After sync the caller can report a moving support for this step. Its acceleration
+    /// is bounded by available friction in the host. A missing sample releases the feet.
+    pub fn support_velocity(&mut self, id: u32, velocity: V3) -> Result<(), String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        if !actor.synced || !actor.hosted || actor.paused || !finite(&velocity) || length(velocity) > 10.0 {
+            return Err("expected a synced actor and a finite support velocity".into());
+        }
+        actor.next_surface = Some(velocity);
+        Ok(())
+    }
+
+    /// Change reference frame without changing any joint, spin or relative velocity.
+    fn transport(actor: &mut Actor, delta: V3, velocity: V3) -> bool {
+        let Some(mut states) = Self::states(actor) else { return false };
+        for part in states.chunks_exact_mut(13) {
+            for j in 0..3 {
+                part[j] += delta[j];
+                part[7 + j] += velocity[j];
+            }
+        }
+        finite(&states) && unsafe { nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32) } >= 0
+    }
+
     /// One step of a hosted actor: the game's tick, from the state the game's bodies gave it (`sync`; with none
     /// since the last step, from where the engine itself left it).
     fn advance_hosted(body: &Body, actor: &mut Actor) -> u32 {
@@ -1270,6 +1316,15 @@ impl Engine {
             }
         }
         actor.synced = false;
+        // Sync, the collision feedback and Lead retain world velocities. Only the
+        // balance step sees the previous support frame. Using the new velocity at
+        // both ends makes every acceleration of the support look like a new shove.
+        let surface = actor.next_surface.take();
+        let previous = std::mem::replace(&mut actor.surface, surface.unwrap_or([0.0; 3]));
+        if surface.is_some() && previous != [0.0; 3] && !Self::transport(actor, [0.0; 3], scale(previous, -1.0)) {
+            actor.broken = Some(format!("entering the support frame: {}", last_error()));
+            return 0;
+        }
         Self::pull(body, actor, dt);
         let code = unsafe { nm::nm_agent_step(actor.agent, actor.world, dt) };
         if code < 0 {
@@ -1278,6 +1333,19 @@ impl Engine {
         }
         actor.steps += 1;
         Self::plant(actor, dt);
+        if let Some(surface) = surface {
+            let delta = scale(surface, dt);
+            if surface != [0.0; 3] && !Self::transport(actor, delta, surface) {
+                actor.broken = Some(format!("leaving the support frame: {}", last_error()));
+                return 0;
+            }
+            if let Some(feet) = actor.feet.as_mut() {
+                for p in feet { *p = add(*p, delta); }
+            }
+            if let Some(into) = actor.into.as_mut() {
+                into.1 = add(into.1, sub(surface, previous));
+            }
+        }
         actor.ease = None;
         let next = Self::read(body, actor);
         if next.iter().any(|f| !finite(&f.0) || !finite(&f.1)) {
@@ -1805,6 +1873,8 @@ impl Engine {
         }
         actor.hosted = on;
         actor.synced = false;
+        actor.surface = [0.0; 3];
+        actor.next_surface = None;
         actor.bank = 0.0;
         actor.sent = [None; BODIES];
         actor.led = [None; BODIES];
@@ -1848,7 +1918,8 @@ impl Engine {
             return Err("expected a hosted actor and 18 finite body states".into());
         }
         let frames: Vec<_> = seen.iter().map(|s| (s.pos, qnorm(s.rot))).collect();
-        let bones = Self::flat(&Self::fill(body, &frames));
+        let now = Self::fill(body, &frames);
+        let bones = Self::flat(&now);
         unsafe {
             check(nm::rig::nm_rig_take(actor.rig, actor.agent, bones.as_ptr(), std::ptr::null(), 0.0), "the supported pose")?;
             let mut placed = [0.0; PARTS * 7];
@@ -1865,9 +1936,16 @@ impl Engine {
             }
             check(nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32), "the supported motion")?;
         }
+        // The first Lead after release needs the same correction budget as an
+        // ordinary Sync. A misaligned limb can otherwise turn to the solver's
+        // hinge in one tick and turn the resulting joint correction into a throw.
+        actor.into = Some(Box::new((std::array::from_fn(|i| seen[i].spin), seen[body.body_order[0]].vel)));
+        actor.cur = now;
+        actor.prev.clone_from(&actor.cur);
         actor.seen = seen;
         actor.synced = true;
-        actor.into = None;
+        actor.surface = [0.0; 3];
+        actor.next_surface = None;
         actor.led = [None; BODIES];
         actor.held = [([0.0; 3], 0, [0.0; 3], 0); BODIES];
         actor.feet = None;
@@ -1942,6 +2020,7 @@ impl Engine {
             return Err("unknown body in the observation mask".into());
         }
         let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
+        actor.next_surface = None;
         let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
         if seen.len() != BODIES || seen.iter().any(|s| !finite(&s.pos) || !finite(&s.rot) || !finite(&s.vel) || !finite(&s.spin)) {
             return Err("18 bodies that are numbers".into());

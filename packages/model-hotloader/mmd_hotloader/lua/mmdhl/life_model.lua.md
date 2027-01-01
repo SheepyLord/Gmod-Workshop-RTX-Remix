@@ -1,16 +1,34 @@
 # life_model.lua
 
+The voice selector has its own seeded sequence. Selecting a different take or
+muting a listener cannot consume the next head injury decision.
+
+`K.Step` integrates an ache from injury and sustained pressure. Posture can
+increase current discomfort without adding to cumulative damage. The result
+feeds the face, breathing effort, wound protection and recovery. A manually
+sleeping character ignores ordinary attempts to rouse it. Faint recovery
+waits while held, pinned, unsupported or immersed. A sleeper returns to sleep.
+An explicit negative support report takes precedence over a quiet physics
+object. A missing report preserves the existing support checks.
+`K.HeadRoll(m,percent)` uses an independent seeded stream for each actor.
+Only full revival retires the old swim reserve, including references kept
+by an earlier controller. Ordinary Wake preserves that same reserve.
+
 The mind of a character (`mmdhl.life.model`): arithmetic without one call into the game, so
 [hotloader_life_harness.lua](../../../../../tools/tests/hotloader_life_harness.lua.md) runs it under LuaJIT. Both realms load it: the
 server keeps the minds, a client only those of corpses no server knows. [life.lua](life.lua.md) says how the parts fit together.
 
 - **Who she is:** `K.TEMPERS` (balanced, cheerful, gentle, shy, brave, cool, sleepy) give five numbers (timid, lively, tempo, warm,
   tough), each moved a little by the character's own seed. `K.OwnTemper(K.Hash(asset))` is the temper of a model nobody chose one for.
+  [The movement layer](life_last.lua.md) extends these profiles with seeded anticipation,
+  movement economy, social attention and expression strength. `K.Moods` presents a
+  sore joint through the existing face channels. A separate sequence times voice cues.
 - **What she feels:** `K.Step(m, now, facts)`, a few times a second; the result does not depend on how often. Pain is two pains, a first
   that is gone in seconds and a second that comes a second later and lasts; then a soreness for a minute. Fear rises at once and
   leaves slowly, and leaves her wary; a threat that does nothing wears off. Strain tires. Breath takes half a minute to calm. When the
   worst is over she takes one deep breath (`K.Relief`). Alone, or lying in peace, she grows drowsy; eyes on her or anything that
   happens wake her. `scale` in the facts stretches how long it all lasts.
+- [Joint discomfort](life_strain.lua.md) can reach the strain expression without increasing the pull signal or starting a new movement. Overstrain contributes to pain independently of an injury.
 - **What happens to her:** `K.Happen(m, now, kind, strength, how)` with `kind` one of `K.HAPPEN` (hit, miss, startle, bang, lift,
   release, drop, land, cold, air, touch, bump, dazzle, greet, dance, notice, photo, friend, loss, heal, effort, rise, sigh, faint,
   wake). It returns what is
@@ -59,8 +77,9 @@ server keeps the minds, a client only those of corpses no server knows. [life.lu
 - **A wound is not forgotten at once:** in the half minute after a hit she looks at the place two or three times (`mild` acts: they wait for
   their moment some seconds and give way to whatever else holds her eyes).
 - **Nobody there** (`K.Absent`: unconscious, going, dead): `K.TOUCHES` alone reach her; the act's strength goes by the blow, her limb gives.
-- **The lungs** of such a one (`K.Lungs`, `K.Pressed`): a blow in the trunk, a foot or a fall pushes a share of what is there out; the ribs draw some in again
-  within seconds; the dead have less, after three minutes little.
+- **The lungs.** `K.Lungs` and `K.Pressed` delegate to [life_drown.lua](life_drown.lua.md).
+  A dry chest rebounds after a real contact. Pressure and water restrict what it can hold.
+  A submerged expansion adds no gas. The separate breathable reserve only recovers with air.
 - **On the wire:** `K.Pack`/`K.Unpack` (all feelings in two whole numbers of at most 31 bits, with a dead band so that nothing flickers
   over the net), `K.PackLook`, `K.PackWho` and their opposites. The existing breath field carries the effort of
   breathing while fading. Sampling the face consumes no random numbers and schedules no new events.

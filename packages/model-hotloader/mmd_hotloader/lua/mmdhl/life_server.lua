@@ -1850,8 +1850,10 @@ function Life.Happen(ent,kind,s,o)
  if strong=='pain' and (K.Absent(p.m) or p.m.manualSleep) then strong=nil end
  if strong and now>=(p.toldAt or 0) then
   p.toldAt=now+1
-  local ok,err=pcall(hook.Run,'MMDHLLifeFeeling',p.ent,strong,s or .5)
-  if not ok then ErrorNoHalt('[Model Hotloader] MMDHLLifeFeeling: '..tostring(err)..'\n') end
+  local previous=p.notifyingHit
+  if strong=='pain' and o and istable(o.injury) then p.notifyingHit=o.injury end
+  Life.Told('MMDHLLifeFeeling',p.ent,strong,s or .5)
+  p.notifyingHit=previous
  end
  return true
 end
@@ -2545,20 +2547,36 @@ function R.ResolveHits(p,now,deferHeads,stopping)
     p.processed=(p.processed or 0)+h.processed
     if p.processed>=threshold and not p.m.manualSleep then passive(p,now) publish(p,now) end
    end
+   -- A pain listener can immediately request a different rest state or a
+   -- copy. The old owner must have paid for this hit before that callback.
+   if p.kind=='ragdoll' and not p.driven and not p.still and h.harm then
+    local mortal=number('mortal')
+    if mortal>0 and (p.m.passive and not p.m.plan and p.m.state=='going' or
+       p.m.state~='dead' and p.m.state~='dying' and p.m.state~='going') then
+     local sum=K.Harm(p.m,now,h.harm)
+     h.lethal=sum>=mortal or number('headshot')~=0 and h.critical
+    end
+   end
    local full=h.full
    local share=full>0 and amount/full or amount/110
    local s=clamp(max(share*2.2,min(1,amount/45)*.72),.06,1)
    if h.kind=='fire' then s=min(s,.42) elseif h.kind=='shock' then s=max(s,.4) end
-   -- Falling and being crushed hurt through the landing (Impact); here only what is left of it.
-   if not stopping and not (h.landing and h.landing.settled) then
-    if h.kind=='crush' or h.kind=='fall' then if s>.1 then Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil}) end
+   -- A stronger report can increase the injury after the first response.
+   -- A quiet or refused report leaves room for the first real contact.
+   if not stopping and not (h.landing and (h.landing.settled or h.landing.responded)) then
+    if h.kind=='crush' or h.kind=='fall' then
+     if s>.1 then
+      if h.landing then h.landing.responded=true end
+      Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil})
+     end
     elseif h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
      if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
-     Life.Happen(p.ent,'hit',s,{dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
+     Life.Happen(p.ent,'hit',s,{injury=h,dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
     end
+    if p.m~=h.mind or not R.Bound(p) then return true end
     if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    end
-   -- Life adds ordinary injury here. A measured landing owns its own harm.
+   if not R.SameContact(p,h) then return true end
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
    local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
    -- (A second deadly hit ends it, any other takes its share of what is left.)
@@ -2566,14 +2584,7 @@ function R.ResolveHits(p,now,deferHeads,stopping)
     -- (One of the same burst, or of the same moment, is no second death.)
     if now-p.m.plan.at<L.BURST and number('out')>0 then L.Fells(p.m,now,number('out')) else L.End(p.m,now) end p.nextAt,p.nextStep=0,0
    elseif goes and not h.own then L.Hurry(p.m,now,amount/60) end
-   if p.kind=='ragdoll' and not p.driven and not p.still and h.harm then
-    local mortal=number('mortal')
-    if mortal>0 and (p.m.passive and not p.m.plan and p.m.state=='going' or
-       p.m.state~='dead' and p.m.state~='dying' and p.m.state~='going') then
-     local sum=K.Harm(p.m,now,h.harm)
-     if sum>=mortal or number('headshot')~=0 and h.critical then Life.Kill(p) end
-    end
-   end
+   if h.lethal then Life.Kill(p) end
    if h.heads and not p.m.plan and not stopping then
     -- If the engine has already taken the body, its new binding must
     -- own an eligible faint. The damage still belongs to the old one.
@@ -2602,11 +2613,22 @@ function R.ResolveDamage(p,now,deferHeads,stopping)
  end
  return landed or resolved,heads
 end
+-- A callback must not start a controller or discard an accepted fatal
+-- injury while its outcome or an eligible head decision is still pending.
+function R.Deciding(p)
+ if p.landing and p.landing.settling then return true end
+ local hit=p.notifyingHit
+ return hit and (hit.lethal or hit.heads~=nil) and R.CurrentContact(p,hit) or false
+end
 -- A direct rest change and a menu choice must both respect a faint or
 -- fatal decision made while finishing the outgoing actor's injuries.
 function R.SettleChoice(p,now,head)
+ if R.Deciding(p) then return false end
+ -- A synchronous listener can request rest before the outer call resumes.
+ -- Send the accepted hit while its original selection is still current.
+ local hit=p.notifyingHit
+ if hit and R.CurrentContact(p,hit) then Delivery.injury(p) end
  if not (hurting[p] or p.landing and p.landing.pending) then return R.Selectable(p.ent) end
- if p.landing and p.landing.settling then return false end
  local ent,mind,gen,token=p.ent,p.m,p.generation,p.selection
  -- The first successful head roll ends the sequence. A second flight
  -- may already have paid for more damage, but cannot cause another faint.

@@ -7,6 +7,14 @@ permission and grip cases also queue removal while the actor remains
 valid and registered. Each accepted injury counts once, including when
 the subsequent action is refused.
 
+A pain listener requests Sleep or Lifeless before the outer call returns.
+The fixture checks both the ordinary damage timer and a simultaneous
+Passive request. It reads the outgoing hit and saved injury, checks failed
+permissions and verifies that a pending fatal or head decision completes
+before deliberate revival or Wake. The landing case compares event and
+witness counts across three increasing reports, early and late copies,
+a quiet or vetoed first report and the next separate landing.
+
 The linked NPC cases exercise Sleep, temperament and voice for a guest
 and the host. They change the carrier, source generation or Active link
 during a permission check and queue removal of either entity. A fresh

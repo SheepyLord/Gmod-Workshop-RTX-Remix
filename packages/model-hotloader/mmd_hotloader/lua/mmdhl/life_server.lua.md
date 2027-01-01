@@ -16,6 +16,19 @@ gestures and delayed responses. A refused change leaves the ordinary
 reaction in effect. A copy taken from inside a damage permission callback
 cannot consume the pending fall report or trigger its contact cue.
 
+The server charges an accepted loose-body injury before notifying a pain
+listener. A listener can select rest during an ordinary hit. The contact
+reaches its original listeners once, the new state saves the injury and an
+older request must pass validation again. While a fatal or head decision
+is pending, `Life.rest.Deciding(p)` prevents a callback from interrupting
+that decision. The guard ends when the notification returns. It also
+covers the permission check for an unfinished physical landing.
+
+Multiple game reports for one landing can increase its injury. The
+server records the first landing response before calling listeners.
+Further reports in the same group produce no additional landing or
+witness response. A silent first report leaves the response available.
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.

@@ -1,5 +1,61 @@
 # Research notes
 
+## A guest's second material scan, 1 January 2027
+
+With normal and verified hooks active, the eye processor on `c33c1fbaf`
+could upload two textures in a frame during startup. Starting later,
+after the eye texture had changed, left the replacement in place but
+cleared the alias list at `nativeloader_eye_whites.lua:417`.
+The existing eye fixture reproduced both outcomes with a second hook set.
+
+In a client bootstrap fixture, the list for one client-only model fell
+from one outline texture to zero. The second scanner missed the creation
+event. A 64-material alpha list fell to 16 before returning to 64. Hair
+sampling took 260 reads instead of 130, with a peak of 66 instead of 33
+in one frame. See the [guest material decision](decisions/0786-keep-the-guests-material-registries.md)
+and the guest cases in `tools/tests/model_layers_harness.lua` and
+`tools/tests/imported_parts_harness.lua`.
+
+## Visible rain and a dry character on a guest, 1 January 2027
+
+On `41f48ecf7`, the second run of
+`companion/nativeloader/lua/autorun/nativeloader_sky.lua:1164` replaced
+the named timer. Its new sky table at line 1534 belonged to the private
+environment. The regular RTX Water reader in `rtx_water/cl_reach.lua:108`
+still asked the first sky for rain. A LuaJIT replay using the loader's
+client bootstrap and the normal water reader measured 0 outdoors against
+0.8 visible precipitation after 34 s of simulated rainstorm. This happened
+with both Standard and Enhanced skies. Keeping the first clock gave 0.8
+outdoors, 0 under cover and 0 again when the rain cleared.
+
+In the same fixture a guest-only Modern House add-on lost ownership when
+the whole second script simply returned. Answering the existing owner
+hook from the guest restored the name and one refresh per settings
+change, including after a reload. See [ADR 0785](decisions/0785-share-the-guests-weather-clock.md).
+
+## A sound page without a listener, 1 January 2027
+
+In a public listen host and dev guest session on `gm_construct`, both
+clients reported a missing include at
+`companion/nativeloader/lua/autorun/client/nativeloader_audio.lua:5`
+on revision `110cdea42`. The host lacked the `rtx_audio` variable.
+The guest had it. Both received all three voice patches. At local voice
+levels 80 and 32, the first gains were 0.61442 and 0.24577 and both lip
+deadlines matched the corresponding clips. These observations establish
+voice playback on the normal sound path. They cannot establish that the
+3D mixer ran.
+
+The list in `companion/nativeloader/lua/autorun/nativeloader_i18n.lua:17`
+omitted the file. A verified replay runs in the private environment set
+up in `loader/client/bootstrap.lua:161`. In a LuaJIT fixture with distinct
+hook tables, adding the file alone opened the same map job twice. With
+[one controller](decisions/0784-one-audio-controller-per-listener.md),
+normal plus verified startup and verified-only startup each open one job.
+With both hook sets, the main tab also registered Start here twice on
+each rebuild. The startup timer at `autorun/client/nativeloader_menu.lua:197`
+on the same revision replayed selected settings twice. The matching guest
+fixture now checks a single registration and a single write per option.
+
 ## A rising foot and the height of the floor, 1 January 2027
 
 In `delirium/native/src/bridge.rs`, the vertical seating estimate can

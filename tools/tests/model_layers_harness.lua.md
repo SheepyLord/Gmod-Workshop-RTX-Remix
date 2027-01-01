@@ -1,5 +1,10 @@
 # model_layers_harness.lua
 
+The guest tests also run the alpha controller, supplied in place of the
+outline controller for those cases. The fixture shares the runtime texture
+settings across both hook sets and verifies discovery of a client-only
+model and all 64 alpha entries. Neither set may repeat the other's work.
+
 GPU-free client fixture for the shipped outline module. Called by
 [test_model_layers.py](test_model_layers.py.md) with the production Lua path, a scenario and a mode:
 `default`, or `legacy` (`nativeloader_model_layers_revisit 0`, the rule before performance round 2:

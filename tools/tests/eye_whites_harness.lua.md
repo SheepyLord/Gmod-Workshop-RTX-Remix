@@ -1,5 +1,9 @@
 # eye_whites_harness.lua
 
+The guest scenarios provide a second set of client hooks around the real
+controller. They check the single upload budget, original texture restoration
+and the active alias after a late start and a renderer round trip.
+
 R12-D extends the real-controller fixture with a spawned entity list, strict full asset ownership,
 in-memory DATA/JSON round trips and a minimal Derma tree. Tests mark/unmark live bindings, saved true
 and false outranking names, exclusions overridden manually, source-independent full asset isolation,

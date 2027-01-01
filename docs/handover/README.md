@@ -7,6 +7,29 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Guest character materials** on
+  `codex/character-listen-audio`. Verified startup now keeps completed
+  [material controllers](../decisions/0786-keep-the-guests-material-registries.md).
+  Early and late eye starts, both outline revisit rates and guest hair
+  budgets passed. Check the rendered faces and renderer round trip with
+  two clients.
+
+- **2027-01-01 UTC · Codex · Guest rain** on `codex/character-listen-audio`.
+  The [normal clock](../decisions/0785-share-the-guests-weather-clock.md)
+  keeps the visible sky and character wetness together. The Standard and
+  Enhanced fixtures now agree, with one refresh when a guest-only map
+  add-on reapplies its settings. Recheck the two-client transition on
+  the assembled package.
+
+- **2027-01-01 UTC · Codex · Listen-server sound** on
+  `codex/character-listen-audio`, based on `codex/character-contact-refinement`.
+  A real two-player join exposed a missing [audio controller](../decisions/0784-one-audio-controller-per-listener.md)
+  even though voices and lips worked. Four startup cases failed before the
+  change. All ten sound harness scenarios now pass. One main menu per
+  guest also avoids a second preset replay. Recheck both clients' audio
+  state, map processing and menus on the assembled package.
+
+
 - **2027-01-01 UTC · Codex · Feet and diagnostic labels** on
   `codex/character-contact-refinement`, based on
   `codex/character-support-timing`. The [contact check](../decisions/0783-require-sole-contact-before-adding-height.md)

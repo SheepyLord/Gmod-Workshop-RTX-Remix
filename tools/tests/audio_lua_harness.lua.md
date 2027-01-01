@@ -7,3 +7,9 @@
 The on case also checks single placement of packaged NPC voices and the
 horizontal mouth offset of a prone character. A missing rig and an unrelated
 voice keep their usual placement. No file or audio device is changed.
+
+For `listen`, `matching guest`, `verified only`, `old sender` and `listen missing`,
+pass the companion Lua directory as the third argument. The harness runs the
+shared file sender and the actual sound autorun. Independent hook tables stand
+in for normal and verified scripts. It checks the menu, controller, device and
+map lifetimes, including a missing native module and an incomplete send list.

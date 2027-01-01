@@ -1,5 +1,21 @@
 # Roadmap
 
+**2027-01-01 UTC · Guest character materials on `codex/character-listen-audio`.**
+Keep [one processor per material feature](decisions/0786-keep-the-guests-material-registries.md).
+Bound eyes, client-only outlines, alpha lists and texture budgets passed
+the targeted checks. Inspect both rendered views on a fresh join.
+
+**2027-01-01 UTC · Guest weather on `codex/character-listen-audio`.**
+Keep the [guest's sky clock](decisions/0785-share-the-guests-weather-clock.md)
+in step with rain on characters. Standard, Enhanced and local map sky
+checks pass. Repeat the two-client shore and renderer test on the package.
+
+**2027-01-01 UTC · Listen-server sound on `codex/character-listen-audio`.**
+Restore the [3D controller](decisions/0784-one-audio-controller-per-listener.md)
+on a listen host and keep one instance on a guest. The normal, fallback and
+repeated startup checks pass, including one opt-in preset replay per
+guest. Check the two Sound pages on a fresh join.
+
 **2027-01-01 UTC · Foot contact on `codex/character-contact-refinement`.**
 Test [unsupported foot motion](decisions/0783-require-sole-contact-before-adding-height.md)
 with the standing controller. Check both rates, the limits of a moving

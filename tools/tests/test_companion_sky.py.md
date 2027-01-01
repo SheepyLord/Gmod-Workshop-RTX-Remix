@@ -1,5 +1,10 @@
 # test_companion_sky.py
 
+The multiplayer cases run a private replay after the normal sky. During
+rain and after clearing they compare the guest's public weather values
+with the precipitation sent to Remix. They also exercise a local Modern
+House add-on loaded before or after replay and replaced during the map.
+
 The ADR 0249 map-choice and Enhanced ownership cases also check the physical-sky ownership snapshot consumed by the issue 18 render guard.
 
 ADR 0333: a chosen weather is followed (the weather's look in the editor's controls, My own look off), so a first edit

@@ -1,5 +1,8 @@
 # nativeloader_mmd_alpha.lua
 
+On a guest, a completed normal startup keeps the current alpha list while the local scripts load. Only that scanner publishes the transient texture list.
+See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
+
 Registers Model Hotloader character base-texture hashes with the runtime's MMD alpha category
 ([ADR 0081](../../../../../docs/decisions/0081-mmd-alpha-texture-category.md)). Loaded `mmdhl.assets`
 provides the public `mmd/<16 hex digits>/<part>` material names. Soft copies, depth copies and

@@ -10,6 +10,9 @@
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- A normal menu already owns the panels and the opt-in preset replay. The
+-- late client scripts have separate hook ids, so registering again stacks them.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderRemixMenuReady then return end
 local i18n = include("nativeloader/i18n.lua")
 local L, N = i18n.L, i18n.N
 
@@ -548,3 +551,4 @@ hook.Add("PopulateToolMenu", "nativeloader_menu", function()
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_model_layers", L("Model outlines"), "", "", readable_panel(model_layers_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_eye_white_settings", L("Eye whites"), "", "", readable_panel(eye_white_settings))
 end)
+NativeLoaderRemixMenuReady = true

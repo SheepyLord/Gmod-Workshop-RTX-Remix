@@ -17,7 +17,7 @@ SCENARIOS = ('names', 'vtf', 'normal', 'strips', 'strips_refused', 'strips_endle
              'manual_reload', 'manual_reset', 'manual_corrupt', 'manual_external', 'manual_limit',
              'manual_asset_scope', 'manual_ui', 'manual_oversize', 'manual_write_fail', 'manual_missing_size_zero',
              'unspawned', 'preview', 'wrong_owner', 'despawn', 'steps', 'second_session', 'converter', 'torn',
-             'unwritable')
+             'unwritable', 'guest_early', 'guest_bound', 'guest_only')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

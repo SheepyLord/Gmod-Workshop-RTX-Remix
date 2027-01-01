@@ -24,7 +24,8 @@ A failed first reach gets one more look at fresh contact after at least 90 ms, w
 deadline from the first contact. No hand is reserved during that wait. An obstruction ends
 the attempt. An accepted arm request lasts at most 0.85 seconds. Separation, obstruction, pickup, freezing,
 a change of ownership or `Life.Pairs.Release(ent)` can end it earlier. Only its own hand and
-look are released. Further contact extends a 2.5 second quiet interval. An actor without
+look are released. Further contact extends a 2.5 second quiet interval. Contact while either
+body is held or posed neither starts nor extends it. An actor without
 physical support can still be noticed, but cannot initiate a brace.
 
 [Decision 0754](../../../../../docs/decisions/0754-loads-and-brief-support.md)

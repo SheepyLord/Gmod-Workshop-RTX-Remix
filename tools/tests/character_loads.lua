@@ -575,6 +575,24 @@ assert(not next(P.of),'two failed samples finish the attempt')
 p.facts.lying=true
 for i=1,12 do touch(a,b) advance(.25) end
 assert(not next(P.of),'continuing contact does not loop')
+-- A brush while somebody carries one of them is no contact of theirs. It
+-- starts no quiet interval and extends none, whichever of the two is held.
+for _,mode in ipairs({'beam','hand','other'}) do
+ a,p=actor(0) b,q=actor(2)
+ if mode=='hand' then function b:IsPlayerHolding() return self.carried end b.carried=true
+ elseif mode=='beam' then q.heldBy=ply else p.heldBy=ply end
+ for i=1,4 do touch(a,b) advance() end
+ assert(not next(P.of) and not p.braceAfter and not q.braceAfter,'no cooldown while held: '..mode)
+ p.heldBy,q.heldBy,b.carried=nil,nil,nil
+ touch(a,b) advance()
+ assert(P.of[a] and P.of[a].hand==1,'released at once, they can steady each other: '..mode)
+ P.Release(a)
+ local till=p.braceAfter
+ q.heldBy=ply advance(.5) touch(a,b)
+ assert(till>w.now and p.braceAfter==till and q.braceAfter==till,'a held touch leaves a running interval alone: '..mode)
+ q.heldBy=nil advance(.5) touch(a,b)
+ assert(not next(P.of) and p.braceAfter==w.now+2.5,'a free touch extends it: '..mode)
+end
 -- A dense manifold has bounded geometry collection and no visibility
 -- queries in a physics callback. Repeated reports for a single pair of
 -- bones can improve its point without retaining additional candidates.

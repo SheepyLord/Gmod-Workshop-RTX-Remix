@@ -143,11 +143,13 @@ function P.Touch(a,b,at,pa,pb,now)
   return
  end
  if not (aware(p) or aware(q)) then return end
+ -- A brush while somebody holds either of them is ignored altogether.
+ if held(p,driver(a)) or held(q,driver(b)) then return end
  -- Continued contact extends the quiet interval. No chain through a third
  -- actor, no reference to a previous partner on the persistent mind.
  local ready=now>=max(p.braceAfter or 0,q.braceAfter or 0)
  p.braceAfter,q.braceAfter=now+2.5,now+2.5
- if not ready or held(p,driver(a)) or held(q,driver(b)) then return end
+ if not ready then return end
  h={a=a,b=b,p=p,q=q,ga=p.generation,gb=q.generation,points={},since=now,till=now+.42}
  offer(h,at,pa,pb,now)
  P.of[a],P.of[b]=h,h

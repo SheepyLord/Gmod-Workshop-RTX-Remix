@@ -475,6 +475,9 @@ it back 3, 23, 43 and 63 s after the map starts.
 - Once the companion is in charge, its sky is put back every 10 s, and at once whenever the add-on sets
   its own again (below). The add-on's `ApplySettings` is wrapped from the sky's first tick after the
   add-on loaded (Modern House RTX loads after InitPostEntity), not only by the 10 s timer.
+- **An add-on that takes the sky after the map started** (on a guest's own computer, say) ends the
+  companion's weather with it: rain and snow, clouds and fog go back to Remix's own values at once, in
+  the Standard sky as in the Enhanced one.
 - **How the companion knows.** An add-on says so by answering the hook `NativeLoaderSkyOwner` with
   its name. Modern House RTX is recognised by its `MHRTX_Config` on `modern_house`.
 - **When the add-on sets its sky again**, it runs the hook `NativeLoaderSkySet`, and a sky the player

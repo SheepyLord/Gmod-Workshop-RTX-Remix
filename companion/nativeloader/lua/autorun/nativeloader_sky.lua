@@ -996,6 +996,8 @@ local function apply()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
+        -- What the weather set goes with the sky, or its rain would fall on under the add-on's.
+        if next(weatherSet) then releaseWeather() end
         return
     end
     pushSky()
@@ -1189,6 +1191,7 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     if not inCharge(r) then
         ownsSkyDraws = false
         muteMapSun(false)
+        if next(weatherSet) then releaseWeather() end
         return
     end
     local t = RealTime()
@@ -1230,6 +1233,7 @@ hook.Add("NativeLoaderSkySet", "nativeloader_sky", function()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
+        if next(weatherSet) then releaseWeather() end
     end
 end)
 

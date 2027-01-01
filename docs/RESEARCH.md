@@ -1,5 +1,42 @@
 # Research notes
 
+## A rising foot and the height of the floor, 1 January 2027
+
+In `delirium/native/src/bridge.rs`, the vertical seating estimate can
+rise when a foot moves upward faster than requested. Six pushes with
+the prior estimate and six with [the contact check](decisions/0783-require-sole-contact-before-adding-height.md)
+used one rig, a stationary plate, a 19 N s lateral impulse and 20 ms
+game ticks. Median new height with the feet clear fell from 10.12 mm
+to zero. The late mean gap across the two feet fell from a median
+21.40 mm to 10.69 mm. Peak horizontal hip excursion changed from
+0.329 to 0.328 m. The 20 mm stance test alone overstated the difference.
+Only one of the six corrected trials had a late friction contact.
+The push in the other direction and the 15 ms control trials
+had no unsupported increase to remove.
+
+The server's `active_support.lua` also checks the height under the
+feet. A lift can report zero velocity while moving 0.5 inches per tick.
+The support fixture checks its position, rotation and physical identity
+before permitting a correction. Sixty observations of the stationary
+plate used the same 120 contact snapshots and 120 line traces as the
+original. The check added one angle read per eligible turn on the plate.
+
+A separating shoe's last contact moved 1.08 inches above a stationary
+plate. A stricter first implementation treated that motion as a step
+in the floor. The revised check follows a calibrated prop's transform
+and the traced surface. In six further 20 ms trials the median
+unsupported increase fell from 11.93 mm to zero. One later step still
+had a 12.33 mm increase. Across six pushes on another rig the median
+pelvis excursion was 0.159 m before and 0.228 m after. Neither group
+fell. A clearance measurement alone cannot establish a weight-bearing
+contact.
+
+In `life_strain.lua`, pain can linger after a player releases a strained
+joint. A held elbow at 140 degrees reached 0.74 pain. After release it
+reached 35.15 degrees. The displayed pain rounded to 0.00, but a small
+residual caused an overstrain label. Choosing the label from the local
+site left all numeric responses unchanged across 600 replay samples.
+
 ## One landing in two stages, 1 January 2027
 
 In `tools/tests/character_impact.lua` a foot arrived at 500 units per

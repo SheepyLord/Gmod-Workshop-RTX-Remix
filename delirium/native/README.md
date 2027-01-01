@@ -164,6 +164,13 @@ goes `sync`, `step`, `lead` (Lua's `Sync`, `Step`, `Lead`).
   game taking from a foot's way down step after step: a foot on the engine's ground is not sent down. So while the
   body keeps its balance and that goes on, the engine has the body a little lower than the game has it (at most
   8 cm), and `pose` hands out the game's height. Lua's `Seated` reads it.
+  After a stable stance the host can report whether either sole actually touches the floor.
+  Pass false in slot 13 of `Sync` to veto a new height increase for that sample, leaving the
+  vertical feedback history, gradual decay and all physical impulses unchanged. True or nil
+  retains the original calculation. For a stationary support leave slots 10 through 12 nil.
+  The [hosted regression](tests/hosted.rs) checks the original and optional calls against
+  a swinging foot clear of the floor at 15 and 20 ms. See
+  [ADR 0783](../../docs/decisions/0783-require-sole-contact-before-adding-height.md).
 - On a moving platform `Sync` accepts three more numbers after the observation masks, the support velocity in inches
   per second. `support_velocity` and `transport` run the balance step in the translating frame and restore world
   positions and velocities before `Lead`. The host bounds the change by the contact friction. A final zero sample

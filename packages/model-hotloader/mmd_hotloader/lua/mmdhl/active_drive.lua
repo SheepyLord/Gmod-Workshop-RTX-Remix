@@ -124,6 +124,7 @@ end
 
 local restoringLegs={}
 function D.LegContacts(st,mode,contactRecovery)
+ if st.support then st.support.seat=nil end
  if mode~=M.LEG_SOURCE and not contactRecovery then
   st.separationNormal=nil st.separationUntil=nil st.separationMotion=nil
  end
@@ -384,6 +385,7 @@ end
 -- taken to a pose the picture is blended to. on: true, false, or a time from which it has.
 function D.Sync(st,on)
  if not st.host then return end
+ if st.support then st.support.seat=nil end
  if on==true then
   if not st.sync then local ok,why=K.N.Host(st.id,true,st.selfParts) if not ok then K.say(st,'host: %s',tostring(why)) return end end
   st.sync=true st.syncAt=nil
@@ -438,6 +440,7 @@ function D.Support(st,on,refresh)
  on=on==true
  if not st.host or (not refresh and (st.supported==true)==on) then return end
  if on and not st.sync then D.Sync(st,true) end
+ if st.support then st.support.seat=nil end
  st.supported=on or nil
  st.observeOnce=not on
  for i=0,17 do
@@ -1193,15 +1196,20 @@ function D.Before(st,now)
  local support=S.Update(st,now,seen)
  if support and S.Lost(st,support,now) then K.N.CatchFall(st.id) end
  if st.sync and (st.supported or st.observeOnce) then
-  if support then support.platform=nil support.frame:Zero() end
+  if support then support.platform=nil support.frame:Zero() support.seat=nil end
   st.observeOnce=nil
   st.gameFelt,st.gameWhich,st.gameFar=0,-1,0
   local ok,why=K.N.Observe(st.id,seen)
   return ok,why
  end
- local frame=support and S.Transport(st,support,engine.TickInterval())
+ local frame,contact
+ if support then
+  local dt=engine.TickInterval()
+  frame=S.Transport(st,support,dt)
+  contact=S.SeatContact(st,support,now,dt,frame)
+ end
  local felt,which,far=K.N.Sync(st.id,seen,st.sync and 1 or 0,D.GATE_V,D.GATE_W,D.SAME_PLACE,D.SAME_TURN,
-  st.externalMotors or 0,st.angularMotors or 0,frame and frame.x,frame and frame.y,frame and frame.z)
+  st.externalMotors or 0,st.angularMotors or 0,frame and frame.x,frame and frame.y,frame and frame.z,contact)
  if felt==false then K.say(st,'sync: %s',tostring(which)) return true end
  st.gameFelt,st.gameWhich,st.gameFar=felt or 0,which or -1,far or 0
  return true
@@ -1753,6 +1761,7 @@ function D.SettleTick(now)
  end
 end
 function D.Grip(st,body)
+ if st.support then st.support.seat=nil end
  if st.grip and st.grip.body==body then return end
  D.Ungrip(st)
  local p,masses=st.bodies[body],st.bind and st.bind.masses

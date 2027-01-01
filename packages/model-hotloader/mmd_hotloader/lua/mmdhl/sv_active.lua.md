@@ -1,5 +1,8 @@
 # sv_active.lua
 
+A stock physics gun pickup clears the [sole calibration](active_support.lua.md)
+immediately, including when the player releases the body before the next tick.
+
 At takeover the NPC owns the temporary ragdoll before it spawns.
 This keeps Source from separating the two bodies while they overlap.
 The normal creator and prop protection hooks still apply. If a hook

@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Feet after a step and the joint readout (2027-01-01)
+
+- A standing ragdoll that takes a recovery step can settle closer to
+  the floor. When both feet have left a flat, stationary support, their
+  upward swing no longer makes the controller raise its estimate of
+  the floor. The body keeps the momentum of the push. After a pickup
+  or a moving floor, the check waits for both feet to settle again.
+- The joint readout identifies overstrain from pain in the joint it
+  names. A recovering elbow with a mildly awkward angle no longer shows
+  overstrain because of a small residual or pain in another limb.
+
 ### Character access after a hit (2027-01-01)
 
 - Picking up a character as its head hits the ground keeps the chance

@@ -1968,6 +1968,54 @@ function scenarios.strain_pose()
  check(m.sore==.14 and m.acute==.23 and m.effort==.26 and m.wound==.31 and m.strain==.3 and m.harm==8,'other feelings and health survive')
 end
 
+-- The pose's pain is a blend. Its reason describes the displayed joint.
+function scenarios.strain_readout()
+ local w,p,st,Life=actor()
+ local j=st.plan.jointOf[10]
+ local a,b=j.byId.flex.axis,j.byId.side.axis
+ local function elbow(flex,side)
+  -- Project a single swing onto both of this rig's anatomical axes.
+  local c=dot(a,b)
+  local v=add(mul(a,(flex-c*side)/(1-c*c)),mul(b,(side-c*flex)/(1-c*c)))
+  local q=neutral(st.plan)
+  poseBodies(p.ent,turn(q,10,rotate(q[j.parent],v),math.sqrt(dot(v,v))))
+ end
+ elbow(140,0)
+ local s=w.pass(3.2)
+ check(s.reason=='overstrain' and s.pain>.7,'sustained painful flexion')
+ local before=s.pain
+ elbow(35.15,-10.34)
+ s=w.pass(.5)
+ check(s.reason=='recovering','substantial local pain is fading')
+ s=w.pass(5.5)
+ near(s.pain,before*math.exp(-6/1.05),1e-8,'release keeps the full precision of the pain signal')
+ local text=Life.StrainReport(p.ent)
+ check(s.child==10 and s.axis=='side' and s.discomfort>.2 and s.pain>0 and
+  text:find('pain=0.00 reason=awkward',1,true),'mild lateral resistance after release: '..text)
+
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,66)) w.pass(4)
+ poseBodies(p.ent,turn(leg(st.plan,66),15,LEFT,-90))
+ s=w.pass(.3)
+ local sites=p.jointRead.sites
+ check(s.child==12 and sites[12].p==0 and sites[15].p>.1,'the second hip contributes pain')
+ near(s.pain,.15*sites[15].p,1e-9,'the contribution survives unchanged')
+ check(s.reason=='awkward','only the second hip is overstrained')
+ s=w.sample(w.now+.05)
+ check(s.child==12 and s.recovering and s.reason=='awkward','the aggregate recovery flag still follows both sites')
+
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,90)) w.pass(.1)
+ s=w.sample(w.now+.161)
+ check(s.pain>0 and s.pain<.005 and s.reason=='onset','sub-resolution pain at onset')
+ s=w.sample(w.now+.01)
+ check(s.pain>.005 and s.reason=='overstrain','first visible local pain')
+ w.pass(1)
+ poseBodies(p.ent,neutral(st.plan)) w.pass(.1)
+ poseBodies(p.ent,leg(st.plan,90)) s=w.pass(.1)
+ check(s.pain>.4 and s.reason=='onset','the earlier ache cannot confirm a new excursion')
+end
+
 function scenarios.strain_coupling()
  local function measure(p,q,side,coupling)
   local sample=A.Passive(p,q,{coupling=coupling or 1,limpness=.5},p.scale,{})

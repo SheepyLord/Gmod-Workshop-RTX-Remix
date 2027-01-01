@@ -19,6 +19,24 @@ The functions return observations and decisions to the caller. There is no proce
   gives the receiver, friction, point and normal. With no suitable contact the fitted heel and toe query the
   floor independently. Missing hulls use ankle height. `loaded` requires current geometry as well as a
   short confidence ramp. Positions are in Source units, speeds in units per simulation second.
+- `SeatContact` uses those same snapshots and rays on a free ragdoll with internal leg contacts.
+  After 0.7 seconds quiet on one stationary flat receiver and 80 ms with both feet touching,
+  either sole contact returns true. Two clear rays and no physical contact return false.
+  The calibration retains the receiver's origin and orientation even during a step.
+  Travel, a change of floor level or rotation invalidates it even when reported
+  speed is zero. Measured contact points were 0.43 to 0.67 inches above the traced
+  plate. The first ray can read up to 0.8 inches below the contact level. Later
+  rays must stay within 0.1 inches of the traced floor.
+  On a calibrated rigid prop a lifting foot can retain a contact point
+  more than an inch above the surface. The prop's measured position and
+  orientation and the sole rays establish the floor level during that step.
+  Preserved contact still counts for seating. The two contact heights must
+  agree within 0.25 inches during calibration and on the world, where
+  separate stairs can have the same owner. A snapshot whose owner
+  disappeared is incomplete even if the physics object is still valid.
+  Missing or incomplete samples, moving supports and other controllers return nil.
+  This check uses no additional trace. [ADR 0783](../../../../../docs/decisions/0783-require-sole-contact-before-adding-height.md)
+  describes the recovery step that motivated it.
 - `v` is the velocity of the support at the feet. `com`, `velocity` and the predicted `capture` point
   come from the measured 18 bodies when the full drive sample is available.
   `margin` is positive inside the supported area and absent when a prediction cannot be made.

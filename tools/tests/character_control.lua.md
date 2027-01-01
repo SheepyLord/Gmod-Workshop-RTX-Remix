@@ -16,6 +16,14 @@ permission hook once, discards the carrier and leaves the original mobile.
 If the permission callback itself withdraws the actor, changes its generation,
 starts a dance, stops Active or returns a veto, no carrier can be spawned.
 
+The deferred-removal cases keep both entities valid until the simulated
+deletion queue drains. They request removal of the NPC or carrier during
+creation, ownership assignment, Spawn, Activate, creator transfer, protection,
+appearance transfer, drive setup and publication. The fixture checks the
+remaining callbacks are skipped, the original NPC is never hidden or frozen,
+the carrier is removed exactly once and no native slot leaks. It also exercises
+the initial permission callback and a sleeping takeover without an agent.
+
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace
 must start and end at a point the engine can represent.

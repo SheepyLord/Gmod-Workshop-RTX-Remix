@@ -13,7 +13,13 @@ of Life's NPC control mode that started during the callbacks. It does
 not call the public takeover hook twice.
 The same identity and eligibility check runs immediately after the
 permission callback, before a caller can use a retired NPC record.
-The actor's collision settings stay intact. A failed takeover removes the new body.
+[Removal](https://wiki.facepunch.com/gmod/Entity:Remove) is deferred until
+the next tick. The controller checks for [pending deletion](https://wiki.facepunch.com/gmod/Entity:IsMarkedForDeletion)
+on both entities after creation, spawn, activation, creator and protection
+callbacks and appearance transfer. It rechecks the pair before registration
+and before the NPC hands over control. A failed attempt frees any provisional
+agent and removes the new body only if removal is not already pending.
+The NPC keeps its movement and collision settings.
 A lethal hit clears its owner when it becomes a corpse.
 See [ADR 0777](../../../../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
 

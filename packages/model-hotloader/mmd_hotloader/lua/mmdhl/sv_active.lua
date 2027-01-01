@@ -515,8 +515,9 @@ local function shape(st,owner,existing)
 end
 
 -- Hands a ragdoll to the engine as it is now. kind: 'npc', 'dummy' or 'corpse'. lift: a living character's (M.Lift);
--- traits: its record (weak, timid, dodges). Returns its state or nil, reason.
-local function take(ent,kind,velocity,lift,traits,resting)
+-- traits: its record (weak, timid, dodges). ready: recheck an NPC takeover after setup.
+-- Returns its state or nil, reason.
+local function take(ent,kind,velocity,lift,traits,resting,ready)
  if actors[ent] then return actors[ent] end
  if not M.Carrier(ent) then return nil,'not a carrier' end
  local rig=mmdhl.GetRig(ent) if not istable(rig) then return nil,'no rig' end
@@ -532,6 +533,9 @@ local function take(ent,kind,velocity,lift,traits,resting)
   local ok,why=engage(st,velocity,lift)
   if not ok then return nil,why end
  end
+ -- Controller setup can call another add-on (for example, on claiming
+ -- the body). Unwind the provisional agent before publishing either link.
+ if ready and not ready() then forget(st) return nil,'NPC or carrier changed during setup' end
  actors[ent]=st
  mark(ent,kind)
  if st.id and setting('debug',0)~=0 and N.Pose(st.id,poseOut) then
@@ -1001,8 +1005,13 @@ local function created(ent)
  -- The Hotloader makes it its own a moment after the game made it.
  for _,wait in ipairs({.3,1.5}) do timer.Simple(wait,function() if M.active and IsValid(ent) then manage(ent) end end) end
 end
+-- Remove leaves the entity valid until the next tick. It can no longer
+-- participate in a takeover, even while its callbacks can still run.
+local function live(ent)
+ return IsValid(ent) and not (ent.IsMarkedForDeletion and ent:IsMarkedForDeletion())
+end
 function K.availableNPC(npc)
- if not (M.active and chars[npc] and IsValid(npc) and npc:IsNPC() and mmdhl.IsMMD(npc)) then return false end
+ if not (M.active and chars[npc] and live(npc) and npc:IsNPC() and mmdhl.IsMMD(npc)) then return false end
  -- (One that was just spawned and is not drawn yet waits: seen.lua.)
  if npc:Health()<=0 or byNPC[npc] or npc.MMDHLUnseen or IsValid(npc:GetParent()) then return false end
  -- (A map's own scene has her: taken out of it, the scene would wait for her for ever.)
@@ -1219,6 +1228,7 @@ function K.clock(spent,now)
  if late or K.over>=2 then K.thin(now) if late and rate<.8 then K.thin(now) end end
 end
 local function takeNPC(c,resting)
+ if not c or not live(c.npc) then return nil,'NPC removed before setup' end
  local npc=c.npc
  local generation=npc:GetNW2Int('MMDHLGeneration',0)
  local rig=mmdhl.GetRig(npc) if not istable(rig) then return nil,'no rig' end
@@ -1228,7 +1238,20 @@ local function takeNPC(c,resting)
  rig=B.NPCPhysics(c,visual)
  local body,bind=bodyFor(rig)
  if not body then return nil,'no body' end
- local rag=ents.Create('prop_ragdoll') if not IsValid(rag) then return nil,'no entity' end
+ local rag=ents.Create('prop_ragdoll')
+ local function discard(why)
+  if live(rag) and not actors[rag] then rag:Remove() end
+  return nil,why
+ end
+ local function pair()
+  return live(rag) and live(npc)
+ end
+ -- Recheck identity and eligibility without another public permission vote.
+ local function ready()
+  return live(rag) and chars[npc]==c and K.availableNPC(npc) and npc:GetNW2Int('MMDHLGeneration',0)==generation
+   and (not resting or setting('npcs',2)==2)
+ end
+ if not pair() then return discard('NPC or carrier removed during creation') end
  rag:SetModel(rig.model or npc:GetModel()) rag:SetPos(npc:GetPos()) rag:SetAngles(npc:GetAngles()) rag:SetSkin(npc:GetSkin())
  for _,g in ipairs(npc:GetBodyGroups() or {}) do rag:SetBodygroup(g.id,npc:GetBodygroup(g.id)) end
  rag.DoNotDuplicate=true rag.MMDHLStandsIn=true
@@ -1236,36 +1259,38 @@ local function takeNPC(c,resting)
  -- ownership first so it cannot queue a physics_npc_solver to push them
  -- apart. The owner's ground traces also skip its own carrier (ADR 0777).
  rag:SetOwner(npc)
+ if not pair() then return discard('NPC or carrier removed before spawning') end
  rag:Spawn()
- if not IsValid(rag) then return nil,'carrier removed while spawning' end
+ if not pair() then return discard('NPC or carrier removed while spawning') end
  rag:Activate()
- if not IsValid(rag) then return nil,'carrier removed while activating' end
- if not IsValid(npc) then rag:Remove() return nil,'NPC removed while spawning' end
+ if not pair() then return discard('NPC or carrier removed while activating') end
  -- (Whose she is, her body is: the tools and prop protection ask it.)
- local maker=npc:GetCreator() if IsValid(maker) then rag:SetCreator(maker) end
+ local maker=npc:GetCreator()
+ if not pair() then return discard('NPC or carrier removed while reading creator') end
+ if IsValid(maker) then
+  rag:SetCreator(maker)
+  if not pair() then return discard('NPC or carrier removed while setting creator') end
+ end
  if isfunction(npc.CPPIGetOwner) and isfunction(rag.CPPISetOwner) then
   local ok,owner=pcall(npc.CPPIGetOwner,npc)
-  if ok and IsValid(owner) and IsValid(rag) and IsValid(npc) then
+  if not pair() then return discard('NPC or carrier removed by protection') end
+  if ok and IsValid(owner) then
    local accepted
    ok,accepted=pcall(rag.CPPISetOwner,rag,owner)
    ok=ok and accepted~=false
   end
-  if not ok then
-   if IsValid(rag) then rag:Remove() end
-   return nil,'prop protection did not accept the carrier'
-  end
+  if not ok then return discard('prop protection did not accept the carrier') end
  end
  -- A spawn hook can clear the engine owner. Some protection add-ons
  -- mirror their player into it. Leave both player records alone.
- if not IsValid(rag) then return nil,'carrier removed by protection' end
- -- Spawn and the protection callback can have changed the original
- -- character. Recheck eligibility without sending another takeover request.
- if not M.active or not IsValid(npc) or chars[npc]~=c or npc:GetNW2Int('MMDHLGeneration',0)~=generation
-    or not K.availableNPC(npc) or resting and setting('npcs',2)~=2 then
-  rag:Remove() return nil,'NPC changed during setup'
+ if not ready() then return discard('NPC or carrier changed during setup') end
+ local owner=rag:GetOwner()
+ if not pair() then return discard('NPC or carrier removed while reading owner') end
+ if owner~=npc then
+  rag:SetOwner(npc)
+  if not pair() then return discard('NPC or carrier removed while restoring owner') end
  end
- if rag:GetOwner()~=npc then rag:SetOwner(npc) end
- if rag:GetPhysicsObjectCount()~=18 then rag:Remove() return nil,'not 18 bodies' end
+ if rag:GetPhysicsObjectCount()~=18 then return discard('not 18 bodies') end
  -- (Not in its own pose for a client yet: posed, below.)
  rag:SetNW2Bool('MMDHLUnposed',true)
  local velocity=K.pace(npc,c)
@@ -1292,6 +1317,7 @@ local function takeNPC(c,resting)
  if c.eyeControl then F.ReleaseEyes(c.eyeControl) c.eyeControl=nil end
  -- The character's look and its drawn model go to the body as they go to a corpse (actors.lua).
  if mmdhl.InheritCorpse then mmdhl.InheritCorpse(npc,rag) end
+ if not pair() then return discard('NPC or carrier removed while inheriting appearance') end
  rag:SetNW2Int('MMDHLCollisionFlags',npc:GetNW2Int('MMDHLCollisionFlags',mmdhl.CollideDefault or 0))
  rag:SetNW2String('MMDHLSecondaryBackend',npc:GetNW2String('MMDHLSecondaryBackend','reference'))
  rag:SetNW2Int('MMDHLNativeBodyCount',rag:GetPhysicsObjectCount())
@@ -1327,8 +1353,18 @@ local function takeNPC(c,resting)
   local amount=M.StanceLean((hips.x-(l.x+r.x)*.5)*fx+(hips.y-(l.y+r.y)*.5)*fy)
   c.lean=amount>0 and {amount=amount,x=fx,y=fy} or nil
  end
- local st,why=take(rag,'npc',velocity,lift,c,resting)
- if not st then rag:Remove() return nil,why end
+ if not ready() then return discard('NPC or carrier changed during setup') end
+ local st,why=take(rag,'npc',velocity,lift,c,resting,ready)
+ if not st then return discard(why) end
+ -- Publishing the active marker can itself run a network-variable callback.
+ -- Retire only this attempt before the NPC gives up its weapon or movement.
+ if actors[rag]~=st or not ready() then
+  if actors[rag]==st then
+   if IsValid(rag) then mark(rag,nil) end
+   forget(st)
+  end
+  return discard('NPC or carrier changed during registration')
+ end
  st.ran=velocity:Length() st.unposed=true
  if setting('debug',0)~=0 then
   local head,hips,foot=rag:GetPhysicsObjectNum(3):GetPos(),rag:GetPhysicsObjectNum(0):GetPos(),rag:GetPhysicsObjectNum(14):GetPos()

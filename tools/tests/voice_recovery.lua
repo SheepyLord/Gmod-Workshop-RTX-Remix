@@ -1230,6 +1230,87 @@ elseif scenario=='reclaim' then
     check(V.Play(r,'hurt1',1,3) and r.patch and created==count,'the same take uses its checked channel again')
     V.Rest()
     check(not r.patch and not r.clip and V.Budget()==0,'shutdown clears all cues')
+elseif scenario=='handover' then
+    -- An NPC goes on in a body while it speaks. The sound stays with the NPC that began it, the body's record has the clip and
+    -- the lips with the life (the fields life_client.lua carries over).
+    local source=assert(io.open(folder..'/life_client.lua','rb')) local text=source:read('*a') source:close()
+    local carried=loadstring('return '..assert(text:match('for _,k in ipairs%((%b{})%) do r%[k%]=old%[k%] end'),'the hand-over has moved'))()
+    local mouth={}
+    cl.mmdhl.native.LifeSpeak=function(instance,env) mouth[instance]=env or false return true end
+    local breathes
+    cl.mmdhl.native.LifeBreath=function(instance) breathes=instance return 12,1,0,1,1.3,1.8 end
+    local index=100
+    local function speaks(x)
+        index=index+10
+        local npc,_,r=make(index,'npc_citizen',x)
+        check(V.Play(r,'hurt3',1,4) and r.patch and r.patch:IsPlaying() and r.lipTill>clock,'fixture: an NPC speaks')
+        local body=actor(index+1,'prop_ragdoll',x)
+        local b={ent=body,kind='driven',state='awake',instance=r.instance,moods={}}
+        for _,k in ipairs(carried) do b[k]=r[k] end
+        C.here[npc],C.here[body]=nil,b
+        return npc,r,b,r.patch
+    end
+    local function others(n)
+        local list={}
+        for i=1,n do index=index+1 local _,_,r=make(index,'npc_citizen',200+i) V.Play(r,'hurt3',1,4) list[i]=r end
+        return list
+    end
+    local function goesOn(b,patch,why) check(patch:IsPlaying() and b.clip and b.clipTill>clock and b.lipTill and mouth[b.instance],why) end
+    local function ended(b,patch,why)
+        check(not patch:IsPlaying(),why..': it is still heard')
+        check(not b.clip and not b.clipTill,why..': the body waits for a clip that is over')
+        check(not b.lipMoment and not b.lipTill and mouth[b.instance]==false,why..': its mouth goes on')
+        for ent in pairs(C.here) do if C.here[ent]~=b then C.here[ent]=nil end end
+        clock=clock+.3 breathes=nil V.Breaths()
+        check(breathes==b.instance,why..': it does not breathe')
+    end
+    local function rest() V.Rest() for ent in pairs(C.here) do C.here[ent]=nil end clock=clock+20 end
+    -- While it is heard it goes on, whoever else speaks and whatever the budget is set to beyond it.
+    local npc,r,b,patch=speaks(10)
+    others(2) V.Check(b) cl.set('voice_count',4)
+    goesOn(b,patch,'a voice that goes on was cut')
+    -- The NPC is removed. Another character speaks before the body's record is looked at again.
+    npc.valid=false
+    others(1)
+    ended(b,patch,'the NPC is gone')
+    rest() cl.set('voice_count',5)
+    -- Fewer voices at once: the one of the body goes, whether the NPC's old record still counts as on or not.
+    for _,on in ipairs({true,false}) do
+        npc,r,b,patch=speaks(20)
+        r.on=on or nil
+        me.target=others(3)[1].ent
+        cl.set('voice_count',1)
+        ended(b,patch,'trimmed')
+        me.target=nil rest() cl.set('voice_count',5)
+    end
+    -- A more urgent cry takes its channel.
+    cl.set('voice_count',1)
+    npc,r,b,patch=speaks(20)
+    index=index+1 local target,_,urgent=make(index,'npc_citizen',30) me.target=target
+    check(V.Play(urgent,'hurt3',1,0),'fixture: the cry of the one looked at')
+    ended(b,patch,'preempted')
+    me.target=nil rest() cl.set('voice_count',5)
+elseif scenario=='solo_sleeper' then
+    -- Alone with a half closed chest, a sleeper is chosen whenever the stroke it would play is over the mixer's floor.
+    local _,_,r=make(11,'npc_citizen',12)
+    r.state,r.manualSleep,r.restriction='asleep',true,.5
+    local asked
+    cl.mmdhl.native.LifeBreath=function(i) asked=i return 12,1,0,1,1.3,1.8 end
+    local A=cl.mmdhl.lifeVoices.AIR
+    local heard,silent=0,0
+    for _,case in ipairs({{100,45},{44,45},{30,45},{24,45},{22,45},{18,45},{16,45},{15,45},{10,45},{100,19},{100,12},{100,10},{100,7},{100,6},{100,2},{0,45}}) do
+        local idle,master=unpack(case)
+        cl.options.breath_idle,cl.options.breath_sound=idle,master
+        clock=clock+10 asked=nil
+        local n=#clips
+        V.Breaths()
+        local loud=A.Loud(0,0,12,idle/100,1)*.68*(1-.75*.5^4)*master/A.DELIVERED
+        local expected=loud>.004
+        check((asked==11)==expected and #clips==n+(expected and 1 or 0),
+              ('idle %d, breath %d: %.4f at the ear, %s'):format(idle,master,loud,asked and 'chosen' or 'passed over'))
+        if expected then heard=heard+1 else silent=silent+1 end
+    end
+    check(heard>=8 and silent>=4,'the cases do not reach both sides of the floor')
 elseif scenario=='interruption' then
     local original,_,a=make(1)
     local contender,_,b=make(2)

@@ -34,6 +34,8 @@ run prints `PASS` and a check count. A failed run exits nonzero. No persistent w
 | lost_patch | Reuse only a verified live pain patch. A stopped channel retries or replays the original exactly once, including after an ordinary unconfirmed emission. |
 | audible_breath | A muted or speaking character yields to the nearest audible one. The selected actor alone gets a native breath-clock query. |
 | lip_failures | Native exceptions, explicit rejections or an error result leave the sound intact and clear the lip deadline |
+| handover | An NPC's life goes on in a body while it speaks, with the fields `life_client.lua` carries over. The voice goes on while it is heard. Removing the NPC, a smaller budget or a more urgent cry ends the clip, lips and breathing pause of the body too. |
+| solo_sleeper | Alone with a half closed chest, a sleeper is chosen exactly when the stroke it would play is over the audible floor, across both breath sliders. |
 
 The priority scenario loads the sound bank's real range function and
 checks the actual playback call at five occupied channels. The reference

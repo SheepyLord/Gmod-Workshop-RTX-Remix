@@ -187,10 +187,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d70b0f562b939db590ecaaf43920f840bf840fe0",
+    "commit": "8ea0db9e279cfb16958b88dcb962f745fbc2ecdb",
     "dirty": false
    },
-   "imported": "2027-01-01T10:22:12+00:00"
+   "imported": "2027-01-01T10:25:32+00:00"
   },
   "mmd_hotloader/lua/mmdhl/morph_geometry.lua": {
    "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\morph_geometry.lua",
@@ -1486,10 +1486,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d70b0f562b939db590ecaaf43920f840bf840fe0",
+    "commit": "8ea0db9e279cfb16958b88dcb962f745fbc2ecdb",
     "dirty": false
    },
-   "imported": "2027-01-01T10:22:12+00:00"
+   "imported": "2027-01-01T10:25:32+00:00"
   },
   "mmd_hotloader/lua/mmdhl/library.lua.md": {
    "source": "<repo>\\out\\worktrees\\turbo\\out\\lab\\int\\rec\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\library.lua.md",
@@ -3946,15 +3946,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
-   "size": 61182,
-   "sha256": "84abc4a4efd7515b8e69adaacc817fe4c0dbda8e63418983510c96907a8a9509",
-   "mtime_ns": 1798798895890516700,
+   "size": 61458,
+   "sha256": "e70219915999c9cd6d78c3a9eb334b132255a8fd2858735d72d39f650e1e7b94",
+   "mtime_ns": 1798799090088245100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua.md": {
-   "size": 4302,
-   "sha256": "b9bc0a2cec384fb8fdc15245a1223441f15aadd618a77c8ced0acc30b7cc5161",
-   "mtime_ns": 1798798895891516900,
+   "size": 4366,
+   "sha256": "4fa3e7852158fa205206fb71403ea5430998ad3b32f6724a3e6b46c547963f85",
+   "mtime_ns": 1798799090089252200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {

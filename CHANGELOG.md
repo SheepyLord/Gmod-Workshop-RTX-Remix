@@ -13,6 +13,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   per player. If the sound module is missing, the game still plays its sounds.
 - A guest who chose to reapply saved Remix settings applies them once.
   The spawn menu also registers each of those pages once when rebuilt.
+- Characters outside in the rain on another player's server follow the
+  weather the guest sees. A local Modern House sky can still take charge.
 
 ### Feet after a step and the joint readout (2027-01-01)
 

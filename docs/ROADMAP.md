@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Guest weather on `codex/character-listen-audio`.**
+Keep the [guest's sky clock](decisions/0785-share-the-guests-weather-clock.md)
+in step with rain on characters. Standard, Enhanced and local map sky
+checks pass. Repeat the two-client shore and renderer test on the package.
+
 **2027-01-01 UTC · Listen-server sound on `codex/character-listen-audio`.**
 Restore the [3D controller](decisions/0784-one-audio-controller-per-listener.md)
 on a listen host and keep one instance on a guest. The normal, fallback and

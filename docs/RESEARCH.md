@@ -1,5 +1,22 @@
 # Research notes
 
+## Visible rain and a dry character on a guest, 1 January 2027
+
+On `41f48ecf7`, the second run of
+`companion/nativeloader/lua/autorun/nativeloader_sky.lua:1164` replaced
+the named timer. Its new sky table at line 1534 belonged to the private
+environment. The regular RTX Water reader in `rtx_water/cl_reach.lua:108`
+still asked the first sky for rain. A LuaJIT replay using the loader's
+client bootstrap and the normal water reader measured 0 outdoors against
+0.8 visible precipitation after 34 s of simulated rainstorm. This happened
+with both Standard and Enhanced skies. Keeping the first clock gave 0.8
+outdoors, 0 under cover and 0 again when the rain cleared.
+
+In the same fixture a guest-only Modern House add-on lost ownership when
+the whole second script simply returned. Answering the existing owner
+hook from the guest restored the name and one refresh per settings
+change, including after a reload. See [ADR 0785](decisions/0785-share-the-guests-weather-clock.md).
+
 ## A sound page without a listener, 1 January 2027
 
 In a public listen host and dev guest session on `gm_construct`, both

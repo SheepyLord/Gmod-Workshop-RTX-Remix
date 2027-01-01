@@ -118,6 +118,70 @@ function S.settlement_authority()
  end
 end
 
+local function nestedInjury(life,host)
+ for _,mode in ipairs({'timer','request','denied','veto','fatal','head'}) do
+  local fatal,head=mode=='fatal',mode=='head'
+  RunConsoleCommand('mmdhl_life_mortal',fatal and '5' or '100')
+  if head then
+   RunConsoleCommand('mmdhl_life_headshot','0')
+   RunConsoleCommand('mmdhl_life_head_faint','100')
+  end
+  local ent=ragdoll({rig=rig})
+  comes(ent,'ragdoll') pass(.2)
+  local p=life.cast[ent]
+  local token=p.selection
+  local nested,outer,calls,deciding=nil,nil,0,false
+  hook.Add('MMDHLLifeFeeling','NestedInjury',function(body,kind)
+   if body~=ent or kind~='pain' then return end
+   calls=calls+1
+   deciding=life.rest.Deciding(p)
+   if mode=='denied' then ent.CPPICanTool=function() return false end end
+   nested=life.Asked(host,ent,fatal and 'lifeless' or 'sleep','',p.selection)
+   ent.CPPICanTool=nil
+  end)
+  sent={}
+  local d=damage(20,DMG_BULLET,host,{pos=Vector(0,0,44)})
+  if head then hook.Run('ScaleNPCDamage',ent,1,d) end
+  hook.Run('EntityTakeDamage',ent,d)
+  hook.Run('PostEntityTakeDamage',ent,d,mode~='veto')
+  if mode~='timer' then outer=life.Asked(host,ent,'passive','',token) end
+  settle() pass((fatal or head) and .15 or 1.5)
+  hook.Remove('MMDHLLifeFeeling','NestedInjury')
+  local hits=0
+  for _,message in ipairs(messages(life.NET_EPISODE)) do
+   sent.reading=message.data at=1
+   for _=1,net.ReadUInt(5) do
+    local event=life.ReadEvent()
+    local episode=net.ReadUInt(23)
+    if event.index==ent:EntIndex() then
+     if event.ev=='hit' then
+      hits=hits+1
+      check(episode==math.floor(((fatal or head) and p.selection or token)/256),mode..' stale episode')
+     end
+     check(fatal or not (event.v and event.v:find('^hurt')),mode..' late cry')
+    end
+   end
+  end
+  local accepted=mode~='veto'
+  local sleep=accepted and mode~='denied'
+  check(hits==(accepted and 1 or 0) and calls==hits,mode..' hit count '..hits)
+  local harm=head and 60 or accepted and 20 or 0
+  check(near(p.m.harm or 0,harm) and near(ent.EntityMods.MMDHLLife.harm or 0,harm),mode..' saved injury')
+  check(deciding==(fatal or head) and not life.rest.Deciding(p),mode..' decision lifetime')
+  if head then
+   check(not nested and not outer and p.m.headHits==1 and p.m.faint,'a listener bypassed the head decision')
+   check(life.Asked(host,ent,'wake','',p.selection) and p.m.harm==60,'authorized recovery')
+  elseif fatal then
+   check(not nested and not outer and p.rest=='dead' and p.m.plan,'a listener evaded mortality')
+   check(life.Asked(host,ent,'awake','',p.selection) and p.m.harm==0 and not p.m.plan,'deliberate revival')
+  else
+   check((not not nested)==sleep and (not outer)==sleep,mode..' request ownership')
+   check(p.episode==1 and p.m.state==(sleep and 'asleep' or 'going'),mode..' choice')
+  end
+  goes(ent)
+ end
+end
+
 function S.settlement_cue()
  local life,host,first=stateActors()
  goes(first)
@@ -163,6 +227,7 @@ function S.settlement_cue()
   check(near(p.m.harm or 0,verb=='veto' and 0 or 20),verb..' damage')
   goes(ent)
  end
+ nestedInjury(life,host)
 end
 
 function S.settlement_head()
@@ -259,6 +324,73 @@ function S.settlement_snapshot()
   pass(.12)
   check(requests==1 and near(saved.harm or 0,allow and 12 or 0),'outer decision')
   check(not p.m.last.land and #q.calls==0,'a delayed response escaped the verdict')
+  goes(ent)
+ end
+end
+
+function S.settlement_reports()
+ local q,_,L,life=dropScene()
+ local happen,care=life.Happen,life.Care
+ local land,witness=0,0
+ function life.Happen(ent,kind,...)
+  if kind=='land' then land=land+1 end
+  return happen(ent,kind,...)
+ end
+ function life.Care(...) witness=witness+1 return care(...) end
+ for _,mode in ipairs({'ordinary','early','late','small','veto','lower'}) do
+  local ent,p=q.make()
+  local function touch(part,speed,amount,took)
+   ent.bodies[0].v=Vector(0,0,-730)
+   q.touch(ent,part,speed)
+   report(ent,DMG_FALL,amount,NULL,took)
+  end
+  sent={} land,witness=0,0
+  touch(14,500,mode=='small' and 3 or 12,mode~='veto')
+  if mode=='early' then life.rest.Snapshot(p,clock) end
+  pass(.015,.015)
+  if mode=='late' then life.rest.Snapshot(p,clock) end
+  touch(2,690,23)
+  pass(.015,.015)
+  if mode=='lower' then touch(15,480,9) else touch(15,730,35) end
+  pass(.15,.015)
+  local wire=0
+  told(life,function(e) if e.index==ent:EntIndex() and e.ev=='land' then wire=wire+1 end end)
+  check(land==1 and witness==1 and wire==1,mode..' responses '..land..' / '..witness..' / '..wire)
+  check(near(p.m.harm,mode=='lower' and 23 or 35,.025) and #q.calls==0,mode..' amount')
+  pass(.6)
+  L.Release(nil,p,q.player)
+  touch(2,690,23) pass(.12)
+  check(land==2 and witness==2,mode..' next landing suppressed')
+  goes(ent)
+ end
+ -- The second approval's zero timer beats the physics sample proving
+ -- whether a rising pelvis has actually returned to the support.
+ for _,mode in ipairs({'recoil','return','stronger','veto','sleep','rebind'}) do
+  local ent,p=q.make()
+  sent={} land,witness=0,0
+  ent.bodies[0].v=Vector(0,0,-600)
+  q.touch(ent,2,600) report(ent,DMG_FALL,12,NULL)
+  pass(.008,.008)
+  ent.bodies[0].v=Vector(0,0,230)
+  L.Travel(nil,p,ent.bodies[0].v,clock,Vector(0,0,23),false)
+  pass(.008,.008)
+  report(ent,DMG_FALL,23,NULL,mode~='veto')
+  pass(.008,.008)
+  if mode=='stronger' then report(ent,DMG_FALL,35,NULL) pass(.006,.006) end
+  check(land==1 and witness==1,mode..' premature second response')
+  if mode~='recoil' then
+   ent.bodies[0].v=Vector(0,0,-630)
+   q.touch(ent,0,630)
+  end
+  if mode=='sleep' then check(life.SetRest(p,'asleep'))
+  elseif mode=='rebind' then changes(ent,{generation=2}) end
+  pass(.12,.015)
+  local expected=(mode=='return' or mode=='stronger') and 2 or 1
+  local wire=0
+  told(life,function(e) if e.index==ent:EntIndex() and e.ev=='land' then wire=wire+1 end end)
+  check(land==expected and witness==expected and wire==expected,mode..' deferred response')
+  local harm=({recoil=23,['return']=35,stronger=47,veto=12,sleep=35,rebind=0})[mode]
+  check(near(p.m.harm or 0,harm,.025) and #q.calls==0,mode..' deferred charge')
   goes(ent)
  end
 end
@@ -456,6 +588,40 @@ local function linkedPermissions(life,host)
  end
 end
 
+local function linkedGrip(life,host,rag,npc,who)
+ local linked=npc
+ local active=mmdhl.active
+ function active.LooseLife(body) return body==rag end
+ function active.LinkedNPC(body) if body==rag then return linked end end
+ delayedRemoval(host) delayedRemoval(rag) delayedRemoval(npc)
+ host.trace={Entity=rag,PhysicsBone=6}
+ local function pickup() hook.Run('OnPhysgunPickup',host,rag) end
+ local function drop()
+  hook.Run('PhysgunDrop',host,rag)
+  check(not who.heldBy and not who.movedBy and not who.b.gripped,'stale grip survived drop')
+ end
+ for _,mode in ipairs({'queued','missing','other','player','carrier'}) do
+  if mode=='queued' then npc:Remove()
+  elseif mode=='missing' then linked=nil
+  elseif mode=='other' then linked=E.new('npc_citizen',{rig=rig})
+  elseif mode=='player' then host:Remove()
+  else rag:Remove() end
+  pickup()
+  check(not who.heldBy,mode..' stale pickup')
+  drop()
+  linked=npc
+  host.removing,rag.removing,npc.removing=nil,nil,nil
+ end
+ for _,target in ipairs({npc,host}) do
+  pickup()
+  check(who.heldBy==host and who.heldBody==6,'live carrier pickup')
+  target:Remove() drop() target.removing=nil
+  check(not (who.landing and who.landing.released),'stale thrower')
+ end
+ pickup() drop()
+ check(who.landing and who.landing.released and who.m.manualSleep,'ordinary carrier release')
+end
+
 function S.linked_actor()
  local life,host,rag,unused=stateActors()
  goes(rag)
@@ -473,6 +639,7 @@ function S.linked_actor()
  local old=life.Selection(npc).token
  comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(.2)
  check(life.Person(npc)==life.Person(rag) and life.Person(rag)==who and life.Selection(rag).npc)
+ linkedGrip(life,host,rag,npc,who)
  check(not life.Asked(host,rag,'wake','',old) and not command(rag,'kill') and not life.Happen(rag,'death',1),'proxy bypass')
  npc.CPPICanTool=function() return false end
  check(not command(rag,'wake'),'the linked NPC has its own veto')

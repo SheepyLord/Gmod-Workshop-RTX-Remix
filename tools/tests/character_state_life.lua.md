@@ -7,10 +7,24 @@ permission and grip cases also queue removal while the actor remains
 valid and registered. Each accepted injury counts once, including when
 the subsequent action is refused.
 
+A pain listener requests Sleep or Lifeless before the outer call returns.
+The fixture checks both the ordinary damage timer and a simultaneous
+Passive request. It reads the outgoing hit and saved injury, checks failed
+permissions and verifies that a pending fatal or head decision completes
+before deliberate revival or Wake. The landing case compares event and
+witness counts across three increasing reports, early and late copies,
+a quiet or vetoed first report and the next separate landing.
+The recoil case runs the second report's ordinary timer before the next
+physics sample. Only a proven return earns another cue. It checks a
+stronger report, a veto, a state change and a replacement actor.
+
 The linked NPC cases exercise Sleep, temperament and voice for a guest
 and the host. They change the carrier, source generation or Active link
 during a permission check and queue removal of either entity. A fresh
 selection works after the same carrier receives a new NPC.
+The loose carrier case checks that a queued holder, a queued body and a
+missing or replaced NPC cannot take the grip. Removal during a hold still
+frees the chain. Only a valid release starts the next flight.
 
 The cue case reads event packets before and after the damage timer. An
 accepted hit keeps its episode, a refused hit sends nothing, and an old

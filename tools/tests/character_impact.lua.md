@@ -58,6 +58,16 @@ The rotation cases use a 12-unit contact radius and a 50 radian/s spin,
 then reverse the spin, remove the torso's approach or provide invalid
 motion. The fixture alternates invalid and valid samples in a hot loop
 to check both the quiet-contact shortcut and the full point calculation.
+
+The report series permutes all eight delivery orders for three contacts
+and copies after the first, second, both or neither. It compares the
+greatest approval, its attacker, a later veto on a weaker or stronger
+limb and a head response. Longer sequences include an earlier approval
+just before contact, rising and falling amounts, and unconfirmed recoil.
+Return cases check local responses, care and event writes on both sides
+of the damage tick. A softer return still goes through Life's ordinary
+reaction filter. The ankle case compares the same support, a step,
+another surface, a wall, an incoming prop and an expired group.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

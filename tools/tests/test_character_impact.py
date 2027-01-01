@@ -133,5 +133,17 @@ class LandingTests(unittest.TestCase):
     def test_stronger_source_verdict_retains_its_own_feedback(self):
         self.run_case('upgrade_feedback')
 
+    def test_multiple_explicit_verdicts_keep_the_highest_approved_fall(self):
+        self.run_case('fall_series')
+
+    def test_overlapping_fall_reports_retain_the_original_attacker(self):
+        self.run_case('fall_reports')
+
+    def test_separate_flights_keep_independent_landing_responses(self):
+        self.run_case('fall_responses')
+
+    def test_capped_limb_only_joins_the_same_open_support(self):
+        self.run_case('capped_limb')
+
     def test_low_linear_speed_keeps_angular_contact_motion(self):
         self.run_case('rotating_contact')

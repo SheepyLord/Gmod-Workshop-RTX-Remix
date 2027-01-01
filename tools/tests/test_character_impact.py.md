@@ -50,6 +50,13 @@ release-time head decisions, witness and landing feedback on a
 stronger approved report, and angular contacts at low linear speed
 on loose and controlled bodies.
 
+Three- and five-report cases preserve the strongest approved fall and
+its attacker. The response checks cover two flights inside one contact
+window, a verdict arriving before the return collision, an independent
+later report and a limited limb swing on the original support.
+The [state fixtures](test_character_state.py.md) also count the
+group's witness and landing responses through copies and recoil.
+
 The runner sends the fixture to LuaJIT in memory. It uses no game data and
 changes no game configuration. The test process exits zero on success and
 nonzero on failure. Without LuaJIT the cases are skipped.

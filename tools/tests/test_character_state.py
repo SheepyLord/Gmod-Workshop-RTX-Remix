@@ -48,6 +48,9 @@ class CharacterStateTests(unittest.TestCase):
     def test_a_nested_snapshot_cannot_consume_pending_fall_feedback(self):
         self.play('settlement_snapshot', landing=True)
 
+    def test_increasing_reports_share_one_landing_and_witness_response(self):
+        self.play('settlement_reports', landing=True)
+
     def test_angular_contact_reaches_life_without_body_audio(self):
         self.play('settlement_spin', landing=True)
 

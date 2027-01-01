@@ -16,6 +16,25 @@ gestures and delayed responses. A refused change leaves the ordinary
 reaction in effect. A copy taken from inside a damage permission callback
 cannot consume the pending fall report or trigger its contact cue.
 
+The server charges an accepted loose-body injury before notifying a pain
+listener. A listener can select rest during an ordinary hit. The contact
+reaches its original listeners once, the new state saves the injury and an
+older request must pass validation again. While a fatal or head decision
+is pending, `Life.rest.Deciding(p)` prevents a callback from interrupting
+that decision. The guard ends when the notification returns. It also
+covers the permission check for an unfinished physical landing.
+
+Multiple game reports for one landing can increase its injury. The
+server records the first landing response before calling listeners.
+Further reports in the same group produce no additional landing or
+witness response. A silent first report leaves the response available.
+
+An approval during recoil can arrive before the physics sample that
+confirms another approach. The original landing timer keeps at most one
+candidate response. On a proven return, `ReturnResponse` checks the actor,
+episode, grip and report again before notifying listeners. It never applies
+damage. Without another approach there is no extra contact or witness cue.
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.
@@ -42,6 +61,9 @@ the grip. A faint or death still permits a physical hold. A callback that
 changes the actor, generation or grip supersedes the original operation.
 A body queued for deletion cannot receive a new grip or rest choice,
 including during the frame before the game invalidates the entity.
+Pickup requires a live holder. On a loose NPC carrier the same source
+and controller must still be linked. If either end retires during a hold,
+the matching drop clears its chain without recording a new throw.
 Local contact feedback uses the same validated body index lookup. With
 body sound disabled, the world contact filter still admits a rotating
 limb or moving support for the usual point speed and whole-body checks.

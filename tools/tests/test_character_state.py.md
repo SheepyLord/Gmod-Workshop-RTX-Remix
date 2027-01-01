@@ -11,6 +11,10 @@ snapshot and the server's angular contact filter. The cue case counts the
 accepted hit on the wire and verifies its episode and cancellation of a
 superseded gesture.
 
+Nested listener requests are checked against the saved injury and original
+hit episode. The report case counts the server reaction, witness notification
+and transmitted landing independently, then starts a second flight.
+
 The controller health cases compare current and copied bodies across
 controller release, host setting changes, explicit revival, disabled
 Life and a retained beam. The tests check health and both Life damage

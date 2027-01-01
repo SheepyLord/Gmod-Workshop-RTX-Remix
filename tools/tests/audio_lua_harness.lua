@@ -68,6 +68,11 @@ local module = { Version = function() return 1 end, Close = function() log.shut 
     Own = function(list, first) log.own, log.first = list, first end, Places = function(rows) log.places = rows end,
     Playing = function() return { { entity = 7, channel = 2, own = false } } end, Stats = function() return { test = -1 } end }
 require = function(name) assert(name == "nlaudio") log.required = true nlaudio = module end
+-- The end of every scenario: whoever loaded the module, its table left the game's globals.
+local function finish()
+    assert(rawget(_G, "nlaudio") == nil, "a server's scripts would see the module's own name")
+    print("ok " .. scenario)
+end
 
 -- A matching host sends the Lua includes. A verified client can also run its
 -- own scripts in a private environment with separate hook identifiers.
@@ -94,10 +99,15 @@ if multiplayer[scenario] then
     if scenario == "old sender" then sent["nativeloader/audio.lua"] = nil end
     local clients = {}
     local function client(private)
-        local env = private and setmetatable({ NATIVELOADER_VERIFIED_MULTIPLAYER = true }, { __index = _G }) or _G
+        local env = _G
+        if private then  -- As loader/client/bootstrap.lua: globals of their own over the game's, also as their _G.
+            local own = setmetatable({}, { __index = _G })
+            own._G = own
+            env = setmetatable({ NATIVELOADER_VERIFIED_MULTIPLAYER = true }, { __index = own, __newindex = own })
+        end
         local handlers = {}
         clients[#clients + 1] = handlers
-        env.hook = { Add = function(event, id, fn) handlers[event] = fn end }
+        env.hook = { Add = function(event, id, fn) handlers[event] = fn end, Remove = function() end }
         env.spawnmenu = { AddToolMenuOption = function() calls.menus = calls.menus + 1 end }
         env.include = function(path)
             if not private and not sent[path] then return nil end
@@ -136,7 +146,74 @@ if multiplayer[scenario] then
     for _, name in ipairs({"Open", "MapOpen", "Close"}) do
         assert(calls[name] == (missing and 0 or 1), name .. " called " .. calls[name] .. " times")
     end
-    print("ok " .. scenario)
+    finish()
+    return
+end
+
+-- A host from before the page checked for its controller hooks the menu with a page that has none. The verified copy then
+-- starts through the loader's own initializer, whose hooks lie beside the game's.
+if scenario == "older host" then
+    local public, menu, controls = {}, {}, {}
+    hook = {
+        GetTable = function() return public end,
+        Add = function(event, id, fn) public[event] = public[event] or {} public[event][id] = fn end,
+        Remove = function(event, id) if public[event] then public[event][id] = nil end end,
+    }
+    local function call(event) for _, fn in pairs(public[event] or {}) do fn() end end
+    spawnmenu = {
+        AddToolMenuOption = function(_, _, id, _, _, _, build) menu[#menu + 1] = { id = id, build = build } end,
+        GetTools = function() return {} end,
+    }
+    local control = {}
+    for _, name in ipairs({ "CheckBox", "ControlHelp", "Help", "Button", "ComboBox", "NumSlider", "AddChoice", "SetText", "SetEnabled", "SizeToContentsY" }) do
+        control[name] = function()
+            controls[#controls + 1] = setmetatable({}, { __index = control })
+            return controls[#controls]
+        end
+    end
+    GetConVar = function(name) return { GetInt = function() return convars[name].value end } end
+    module.Stats = function() return { test = -1, output = "stereo", decay = 1 } end
+    local function source(path)
+        local f = assert(io.open(arg[3] .. "/" .. path, "rb"))
+        local text = f:read("*a")
+        f:close()
+        return text
+    end
+    local page, words = source("autorun/client/nativeloader_audio.lua"), "local function L(key) return key end return { L = L, N = L }"
+    local old, checks = page:gsub("\nif not A then return end[^\n]*", "")
+    assert(checks == 1, "the check for the controller")
+    include = function(path) if path == "nativeloader/i18n.lua" then return loadstring(words)() end end
+    assert(loadstring(old))()
+    assert(not NativeLoaderAudio and public.PopulateToolMenu.nativeloader_audio, "the older host's page")
+    hook.Add("PopulateToolMenu", "host_menu", function() end)
+
+    CLIENT_DLL, GAMEMODE = true, {}
+    CompileString = function(text, name) local chunk, why = loadstring(text, name) return chunk or why end
+    game.SinglePlayer = function() return false end
+    ConVarExists = function(name) return convars[name] ~= nil end
+    timer = { Simple = function() end }
+    local files, globals = { ["nativeloader/autorun/client/nativeloader_audio.lua"] = page, ["nativeloader/nativeloader/i18n.lua"] = words,
+        ["nativeloader/nativeloader/audio.lua"] = source("nativeloader/audio.lua") }, nil
+    __NATIVELOADER_CLIENT_API = {
+        private_hooks_probe = true, carrier_probe = true, mark_convar = function() end, read = function(key) return files[key] end,
+        list = function() local keys = {} for key in pairs(files) do keys[#keys + 1] = key end return keys end,
+        finish = function(loaded, errors, _, _, own) assert(loaded == 1 and errors == 0, log[#log]) globals = own end,
+    }
+    dofile(arg[3] .. "/../../../loader/client/bootstrap.lua")
+    assert(globals.NativeLoaderAudio.state == "running", "the verified controller")
+    -- The companion's menu and material scanners find an older host's hooks in the same table.
+    assert(getfenv(globals.NativeLoaderAudio.Update).hook.GetTable().PopulateToolMenu.host_menu, "the host's hooks are listed")
+    -- The player reloads the spawn menu and looks at every page of that name.
+    menu = {}
+    call("PopulateToolMenu")
+    for _, entry in ipairs(menu) do
+        entry.build(control)
+        for _, c in ipairs(controls) do if c.Think then c:Think() end end
+    end
+    assert(#menu == 1 and menu[1].id == "nativeloader_audio", #menu .. " pages for the 3D audio")
+    call("ShutDown")
+    assert(log.shut)
+    finish()
     return
 end
 
@@ -193,5 +270,4 @@ else
     hooks.ShutDown()
     assert(log.shut)
 end
-assert(rawget(_G, "nlaudio") == nil, "a server's scripts would see the module's own name")
-print("ok " .. scenario)
+finish()

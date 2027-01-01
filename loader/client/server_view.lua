@@ -52,7 +52,8 @@ local environment = {}
 local ownedWords = {"rtx", "remix", "nativeloader", "native-loader", "mmdhl", "advmat", "nlglass",
     "nlprivatecarrier_", "nlserverviewcarrier_", "nlserverviewsync"}
 local ownedExact = {materialpipeline = true, shaderfixes = true, hashcollisionfixer = true,
-    getforcestaticlighting = true, setforcestaticlighting = true, nlengineguard = true, nlfsaccel = true}
+    getforcestaticlighting = true, setforcestaticlighting = true, nlengineguard = true, nlfsaccel = true,
+    nlaudio = true}
 local ownedCache, ownedCount = {}, 0
 local function ownedName(value)
     if type(value) ~= "string" then return false end

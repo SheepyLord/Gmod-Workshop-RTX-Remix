@@ -13,7 +13,7 @@ class AudioLua(unittest.TestCase):
     @unittest.skipUnless(Path(LUAJIT).exists(), 'LuaJIT is not installed')
     def test_scenarios(self):
         for scenario in ('on', 'off', 'missing', 'unknown engine', 'no map',
-                         'listen', 'matching guest', 'verified only', 'old sender', 'listen missing'):
+                         'listen', 'matching guest', 'verified only', 'old sender', 'listen missing', 'older host'):
             with self.subTest(scenario):
                 run = subprocess.run([LUAJIT, str(Path(__file__).with_name('audio_lua_harness.lua')),
                                       str(REPO / 'companion/nativeloader/lua/nativeloader/audio.lua'), scenario,

@@ -13,3 +13,10 @@ pass the companion Lua directory as the third argument. The harness runs the
 shared file sender and the actual sound autorun. Independent hook tables stand
 in for normal and verified scripts. It checks the menu, controller, device and
 map lifetimes, including a missing native module and an incomplete send list.
+
+`older host` hooks the menu with the page of a host from before it checked for
+its controller, then runs the loader's own `loader/client/bootstrap.lua` with the
+verified scripts. After a menu reload one page is there, and it works.
+
+Every scenario ends with the same check: the module's table is no longer in the
+game's globals.

@@ -1,5 +1,50 @@
 # Research notes
 
+## Bodies, floors and slots that go, 1 January 2027
+
+Measured in the game (single-player, public build, 66 ticks) for the
+repairs of pull requests 96 to 103. "Before" is the code of 103.
+
+- **Handles.** `GetPhysicsObjectNum` and a friction snapshot hand out a new
+  userdata of the same body each time. The two are equal by `==`, but one
+  never finds the other as a table key.
+- **Removal.** After `Entity:Remove()` an entity stays valid until the end
+  of the tick and `IsMarkedForDeletion()` is true. `EntityRemoved` comes
+  later. `EntityNetworkedVarChanged` runs inside `SetNW2Bool`, so a hook can
+  remove one half of a pair in the middle of a takeover. Before, the
+  takeover then reported success, and a healthy NPC was lost with its body.
+- **Sleep.** A landing prop wakes all 18 parts of a body that is frozen and
+  asleep, so its weight was read before too. A plate and a body that have
+  fallen asleep by themselves keep their contact lists (the same four for a
+  whole minute). `PhysObj:Sleep()` from Lua empties them. A 45 kg plate that
+  slept before the first look weighed 0 kg before. It weighs 42.2 kg now on a
+  frozen body and 37.6 kg on a loose one. Reading her own 18 lists adds
+  22 µs to a look (26 µs before), and only while no load is known.
+- **Moving floor.** A standing character on a `MOVETYPE_PUSH` deck, 212 ticks:
+
+  | Deck | | Ticks carried | Largest error | Body's top speed |
+  |---|---|---|---|---|
+  | 40 in/s, undisturbed | before | 210 | 0.011 m | 1.05 m/s |
+  | | now | 210 | 0.015 m | 1.06 m/s |
+  | 40 in/s, back again | before | 178 | 0.037 m | 1.05 m/s |
+  | | now | 178 | 0.036 m | 1.05 m/s |
+  | 16 in/s, support dropped for a tick | before | 208 | 0.039 m | 0.59 m/s |
+  | | now | 209 | 0.025 m | 0.45 m/s |
+  | 40 in/s, support dropped for a tick | before | 159 | 0.327 m | 1.26 m/s |
+  | | now | 209 | 0.015 m | 1.06 m/s |
+
+  Undisturbed rides were sound before. The module's double count of a
+  platform's change did not show on these decks. In the module's own test
+  it was 0.11 m/s with full friction.
+- **Reused slots.** A new NPC and a new ragdoll took the slot of a hidden
+  former body at once after 1.4 s. The server writes the five neutral values
+  on them only where a second player can join, never in single-player.
+- **The bank of water.** Where a map's water ends at the waterline, the first
+  dry cell reported deep water and the bank at the edge came out at about
+  0.5. With patch 0270 it is 0.93 in `d1_canals_03`, 0.81 in `d1_canals_10`.
+  On 900 random slopes the number of wrong cells fell from 778 to 0, and
+  from 75 to 0 where the water runs on under the ground.
+
 ## A repeated citizen and a stale ragdoll role, 1 January 2027
 
 On a public listen host and a dev client, a newly spawned citizen at

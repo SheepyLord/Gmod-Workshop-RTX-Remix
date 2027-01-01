@@ -7,6 +7,19 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Claude · Repairs after the review of pull requests 96 to 103** on
+  `claude/character-review-fixes`. All 45 findings are repaired, each with a test that fails on the code before. The
+  pull request lists them with their lines. `main` had received only pull request 96, because the others were merged
+  into each other's branches. The branch therefore begins with the seven commits of 97 to 103, unchanged. Rebuilt and
+  stored: the Hotloader natives, the Delirium module, the RTX client module and the renderer's `d3d9.dll` (runtime patch
+  0270). Checked in the game on gm_construct, before and after: a fatal injury under Passive and Wake, a pair of which
+  one half is removed during a takeover, moving decks with a forced dropout, a load asleep at the first look, and
+  reused entity slots on a listen server ([numbers](../RESEARCH.md#bodies-floors-and-slots-that-go-1-january-2027)).
+  Next: two real clients for the reused slots and an older host. Three neighbouring points are left as they are: a prop
+  counts its weight once per contact point (`life_burden.lua`, `s.bodies` uses handles as keys), the outermost four
+  units of a shore off the grid can stay sharp (`waterEvalBank`), and the brow eases by frame. A second, independent
+  reading of the repairs found four gaps and a side effect, all closed here.
+
 - **2027-01-01 UTC · Codex · Multiplayer identity** on
   `codex/character-identity-on-reuse`, after `fd42e39c7`. The listen host
   missed a repeated citizen and the guest kept a prior NPC role on a new

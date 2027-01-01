@@ -6,6 +6,55 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Repairs after the review of the character round (2027-01-01)
+
+- **A fatal injury stays fatal.** Choosing Passive for a dying character
+  still lets go at once, but the end comes as it would have, and Wake opens
+  only after the character has been brought back to life. An add-on that
+  reacts to a blow or to a change of stage can no longer undo a death in
+  that moment.
+- **Lifts and trains.** A character that loses the floor of a fast lift for
+  a single step is carried again at once, without a shove. A platform that
+  starts or stops moves it once, not twice. It falls in the next tick when
+  its floor is taken away, and a stopped lift that still reports its old
+  speed no longer pushes it. Getting up waits until a slow lift has come to
+  rest, and nobody is raised above the floor on landing.
+- **Hands and grips.** Dropping a character with the Physics Gun always lets
+  go of it, even in the middle of a hard landing. A shot in the same instant
+  as the pickup counts first. Two characters steady each other as soon as
+  one of them is put down.
+- **Taking over an NPC.** When another add-on removes the NPC or its body
+  meanwhile, the other one is left as it was. A resting NPC that you wake
+  while the Dynamic Active Ragdoll is off falls again when it is hit, and
+  switching it on meanwhile works. A ragdoll that is already being removed is
+  not stood up.
+- **Saves and copies.** The health of a standing ragdoll survives any order
+  of loading. A drowned NPC comes back unconscious with its body. Bringing a
+  swimmer back to life gives it its strength back.
+- **Weight and joints.** A load that was laid on a character from far away
+  and already lies still when you come near now weighs on it. A weld added
+  or removed later is noticed. Joints keep working after a part of the body
+  was replaced. The arm that does not touch the forehead keeps its own
+  wrist, and the joint readout says "awkward" only when it shows a number.
+- **Faces and voices.** A pained face passes into the next one at the same
+  pace at every frame rate, and the lids no longer jerk open at a reduced
+  expression strength. A body keeps its own voice and lips when its NPC is
+  no longer sent to you, and both end when the voice is taken away. A single
+  sleeper under a load can be heard breathing. Body contact volume at 0 is
+  silence for dragging too.
+- **Multiplayer.** A new NPC on a reused entity number can no longer take the
+  model of a living character, and a new body is never left invisible. After
+  a graphics switch a changed character drops its old model before it is
+  drawn. Rain ends when your own map add-on takes over the Standard sky. On
+  a host with an older version you get one RTX menu, one material scan and a
+  working 3D audio page. A server's scripts cannot reach the 3D audio module.
+- **Water.** Waves and foam fade out at the bank where a map's water ends at
+  the waterline, as in the canals of Half-Life 2, and where a beach rises
+  steeply behind it. A full puddle that gets its last drip under another one
+  comes back to the top within half a second.
+- **For developers.** `overlay.py` leaves out every part's sources, and
+  `character_perf.py` samples for exactly the time asked.
+
 ### Reusing a character slot in multiplayer (2027-01-01)
 
 - An imported NPC can now appear on both players' screens when the game

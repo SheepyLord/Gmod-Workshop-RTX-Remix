@@ -21,6 +21,16 @@ before permitting a correction. Sixty observations of the stationary
 plate used the same 120 contact snapshots and 120 line traces as the
 original. The check added one angle read per eligible turn on the plate.
 
+A separating shoe's last contact moved 1.08 inches above a stationary
+plate. A stricter first implementation treated that motion as a step
+in the floor. The revised check follows a calibrated prop's transform
+and the traced surface. In six further 20 ms trials the median
+unsupported increase fell from 11.93 mm to zero. One later step still
+had a 12.33 mm increase. Across six pushes on another rig the median
+pelvis excursion was 0.159 m before and 0.228 m after. Neither group
+fell. A clearance measurement alone cannot establish a weight-bearing
+contact.
+
 In `life_strain.lua`, pain can linger after a player releases a strained
 joint. A held elbow at 140 degrees reached 0.74 pain. After release it
 reached 35.15 degrees. The displayed pain rounded to 0.00, but a small

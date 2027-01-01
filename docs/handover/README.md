@@ -14,6 +14,9 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   a rising foot keeps its impulse when the estimate stays unchanged.
   A lift test moved the floor without reporting any velocity. The
   calibration now ends on that move and on a stock Physics Gun pickup.
+  On a stationary prop, a final contact can move with the foot.
+  The [follow-up measurements](../RESEARCH.md#a-rising-foot-and-the-height-of-the-floor-1-january-2027)
+  separate this movement from a change of floor height.
   The joint harness also reproduced a mild elbow angle labelled as
   overstrain after release. Check both using the combined package.
 

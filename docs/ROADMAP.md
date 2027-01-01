@@ -4,6 +4,9 @@
 Test [unsupported foot motion](decisions/0783-require-sole-contact-before-adding-height.md)
 with the standing controller. Check both rates, the limits of a moving
 support and the local joint readout after releasing an elbow.
+Both rate checks ran. A separating foot can leave a contact report
+above a stationary prop. Check the calibrated surface through the
+next full package trial.
 
 **2027-01-01 UTC · Landing groups on `codex/character-support-timing`.**
 Preserve the [original contact window](decisions/0779-keep-the-landing-window-open.md)

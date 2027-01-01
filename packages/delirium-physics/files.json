@@ -7,10 +7,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/cp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "612ce7b9cf2fbc50cd0f267762c4eb45e1f197cb",
+    "commit": "75694811b365358ce2990322e6b66dc08fd87976",
     "dirty": false
    },
-   "imported": "2026-12-31T08:11:13+00:00"
+   "imported": "2027-01-01T02:07:39+00:00"
   },
   "bin/nldelirium-LICENSE.txt": {
    "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
@@ -36,11 +36,11 @@
  "files": {
   "bin/gmsv_nldelirium_win64.dll": {
    "size": 4435456,
-   "sha256": "9a93a12393355ee988d9ad9bebbca697edc0dfe1096f739aff806417a93c9770",
-   "mtime_ns": 1798704461250652200,
+   "sha256": "09daaa3c8514c4884e49b5e5ece2c0ec756742c49a8ed0aef450b80a847a2429",
+   "mtime_ns": 1798769216074758300,
    "stored": "xz",
-   "stored_size": 1459496,
-   "stored_sha256": "6ede4c8d575d58d5075cbf0c340b1855941e49aa32afd7dd1932ca577ef3b717"
+   "stored_size": 1460308,
+   "stored_sha256": "6785155ef102292a47a1b23c3e71fba32850dac79c0e8662919ab1a2789f9fae"
   },
   "bin/nldelirium-LICENSE.txt": {
    "size": 36233,

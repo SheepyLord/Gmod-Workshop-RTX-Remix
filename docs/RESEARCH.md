@@ -1,5 +1,25 @@
 # Research notes
 
+## A rising foot and the height of the floor, 1 January 2027
+
+In `delirium/native/src/bridge.rs`, the vertical seating estimate can
+rise when a foot moves upward faster than requested. Six pushes with
+the prior estimate and six with [the contact check](decisions/0783-require-sole-contact-before-adding-height.md)
+used one rig, a stationary plate, a 19 N s lateral impulse and 20 ms
+game ticks. Median new height with the feet clear fell from 10.12 mm
+to zero. The late mean gap across the two feet fell from a median
+21.40 mm to 10.69 mm. Peak horizontal hip excursion changed from
+0.329 to 0.328 m. The 20 mm stance test alone overstated the difference.
+Only one of the six corrected trials had a late friction contact.
+The push in the other direction and two sets of 15 ms control trials
+had no unsupported increase to remove.
+
+In `life_strain.lua`, pain can linger after a player releases a strained
+joint. A held elbow at 140 degrees reached 0.74 pain. After release it
+reached 35.15 degrees. The displayed pain rounded to 0.00, but a small
+residual caused an overstrain label. Choosing the label from the local
+site left all numeric responses unchanged across 600 replay samples.
+
 ## One landing in two stages, 1 January 2027
 
 In `tools/tests/character_impact.lua` a foot arrived at 500 units per

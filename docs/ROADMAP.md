@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Foot contact on `codex/character-contact-refinement`.**
+Test [unsupported foot motion](decisions/0783-require-sole-contact-before-adding-height.md)
+with the standing controller. Check both rates, the limits of a moving
+support and the local joint readout after releasing an elbow.
+
 **2027-01-01 UTC · Landing groups on `codex/character-support-timing`.**
 Preserve the [original contact window](decisions/0779-keep-the-landing-window-open.md)
 when a copy or change of controller settles an early injury. Check

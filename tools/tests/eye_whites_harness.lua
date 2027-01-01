@@ -280,19 +280,42 @@ if scenario == "foreign" then original.GetName = function() return "models/share
 if scenario == "bounded" then
     for i = 2, 4096 do info.materials[i] = {name = "白目", path = "mmd/1234567890abcdef/part" .. i} end
 end
-dofile(base .. "autorun/client/nativeloader_eye_whites.lua")
+local entry = base .. "autorun/client/nativeloader_eye_whites.lua"
+if scenario ~= "guest_only" then dofile(entry) end
+local extra = {}
 if scenario == "disabled" then cvs.nativeloader_eye_whites.value = "0" end
 if scenario:match("^strips") then mmdhl.native = {FeedPictureFile = strips} end
 local function frames(n)
     for _ = 1, n do
         now, frameLookups, uploads, moved = now + .1, 0, 0, 0
         hooks.Think()
+        if extra.Think then extra.Think() end
         hooks.PostRender()
+        if extra.PostRender then extra.PostRender() end
         maxLookups, mostMoved = math.max(maxLookups, frameLookups), math.max(mostMoved, moved)
         assert(uploads <= 1, "two textures in one frame")
         assert(uploads == 0 or moved == 0, "an upload and a file in one frame")
         if uploads > 0 or moved > 0 then busy = busy + 1 end
     end
+end
+if scenario:match("^guest_") then
+    if scenario ~= "guest_only" then frames(scenario == "guest_bound" and 50 or 2) end
+    local private = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true,
+        hook = {Add = function(event, _, fn) extra[event] = fn end}}, {__index = _G})
+    setfenv(assert(loadfile(entry)), private)()
+    if scenario == "guest_only" then
+        assert(private.NATIVELOADER_EYE_WHITES and not NATIVELOADER_EYE_WHITES)
+        hooks, extra = extra, {}
+    end
+    frames(60)
+    local alias = "0x0000000000000001=0x0000000000000002"
+    assert(eye.texture == proxy and writes["rtx.gmod.eyeWhiteAliases"] == alias, "lost active eye alias")
+    hooks.NativeLoaderRendererChanged(false)
+    assert(eye.texture == original)
+    hooks.NativeLoaderRendererChanged(true)
+    frames(20)
+    assert(eye.texture == proxy and writes["rtx.gmod.eyeWhiteAliases"] == alias)
+    assert(not next(extra), "another guest controller registered")
 end
 frames(60)
 if scenario == "strips_endless" then assert(eye.texture == original and askedFor == 0, "it did not wait") frames(80) end

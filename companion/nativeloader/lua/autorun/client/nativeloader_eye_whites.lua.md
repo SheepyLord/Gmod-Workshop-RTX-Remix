@@ -1,5 +1,8 @@
 # nativeloader_eye_whites.lua
 
+An already active guest keeps the eye texture bindings and the corresponding runtime aliases across verified replay. Only the original controller owns their restoration.
+See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
+
 The user's request of 2026-12-14 gives the eye-white settings a page of their own: **Steady eye whites for
 imported characters**, **Eye-white brightness** and **Choose eye-white materials** are in RTX Remix → Rendering →
 Eye whites, beside Model outlines, where they were before. Settings, defaults, the command and saved choices are

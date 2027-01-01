@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Guest character materials on `codex/character-listen-audio`.**
+Keep [one processor per material feature](decisions/0786-keep-the-guests-material-registries.md).
+Bound eyes, client-only outlines, alpha lists and texture budgets passed
+the targeted checks. Inspect both rendered views on a fresh join.
+
 **2027-01-01 UTC · Guest weather on `codex/character-listen-audio`.**
 Keep the [guest's sky clock](decisions/0785-share-the-guests-weather-clock.md)
 in step with rain on characters. Standard, Enhanced and local map sky

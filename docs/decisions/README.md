@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0786](0786-keep-the-guests-material-registries.md) | Give each character material registry a single writer on a guest | Proposed 2027-01-01 |
 | [0785](0785-share-the-guests-weather-clock.md) | Keep visible rain and character wetness on the same sky clock | Proposed 2027-01-01 |
 | [0784](0784-one-audio-controller-per-listener.md) | Send the sound page's Lua controller and start only one per listener | Proposed 2027-01-01 |
 | [0750](0750-the-package-carries-its-shaders-and-textures-packed.md) | The package carries its shaders and textures packed: Zstandard in `d3d9.dll`, in an archive for each mod and for the sky, unpacked by the renderer; 3.87 to 2.32 GB, every byte comes back, no loader change (runtime patches 0264 and 0265) | Proposed 2026-12-30 |

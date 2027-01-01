@@ -1,6 +1,7 @@
 # test_eye_whites.py
 
-Runs 45 cases, including six generated soft-material lifecycle scenarios, manual mark/unmark,
+Runs 56 cases, including early and late guest replay, a guest without a host controller,
+six generated soft-material lifecycle scenarios, manual mark/unmark,
 explicit false/true precedence, restart/map reload, same-asset re-import, full asset isolation,
 reset, damaged/externally changed persistence, saved-choice bounds, paged UI toggle/reset/thumbnail,
 no texture work for unspawned characters, previews or foreign paths, size rejection before reading,

@@ -1,5 +1,21 @@
 # Research notes
 
+## A guest's second material scan, 1 January 2027
+
+With normal and verified hooks active, the eye processor on `c33c1fbaf`
+could upload two textures in a frame during startup. Starting later,
+after the eye texture had changed, left the replacement in place but
+cleared the alias list at `nativeloader_eye_whites.lua:417`.
+The existing eye fixture reproduced both outcomes with a second hook set.
+
+In a client bootstrap fixture, the list for one client-only model fell
+from one outline texture to zero. The second scanner missed the creation
+event. A 64-material alpha list fell to 16 before returning to 64. Hair
+sampling took 260 reads instead of 130, with a peak of 66 instead of 33
+in one frame. See the [guest material decision](decisions/0786-keep-the-guests-material-registries.md)
+and the guest cases in `tools/tests/model_layers_harness.lua` and
+`tools/tests/imported_parts_harness.lua`.
+
 ## Visible rain and a dry character on a guest, 1 January 2027
 
 On `41f48ecf7`, the second run of

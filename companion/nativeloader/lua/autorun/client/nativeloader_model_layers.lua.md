@@ -1,5 +1,8 @@
 # nativeloader_model_layers.lua
 
+A guest retains the normal outline registry across late verified startup, including client-only entities reported through the creation hook.
+See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
+
 RTX-only client outline suppression ([ADR 0047](../../../../../docs/decisions/0047-ignore-incompatible-model-outlines.md),
 [ADR 0059](../../../../../docs/decisions/0059-outline-shell-rule-opt-in.md)). Layered facial cutouts are
 corrected in the runtime; this file only decides which outline geometry Remix hides. Two archived

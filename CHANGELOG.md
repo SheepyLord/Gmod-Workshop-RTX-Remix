@@ -15,6 +15,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   The spawn menu also registers each of those pages once when rebuilt.
 - Characters outside in the rain on another player's server follow the
   weather the guest sees. A local Modern House sky can still take charge.
+- A guest keeps steady eye whites, transparent details and hidden model
+  outlines when local scripts start. Imported hair and painted shadows
+  share the same per-frame work limit as in single-player.
 
 ### Feet after a step and the joint readout (2027-01-01)
 

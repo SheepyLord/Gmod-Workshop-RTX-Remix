@@ -10,7 +10,7 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
 SCENARIOS = ('shadows', 'hair_names', 'vtf', 'hidden', 'remix_off', 'big_manifest', 'solid', 'late_soft',
-             'reimport', 'despawn', 'renderer', 'hook')
+             'reimport', 'despawn', 'renderer', 'hook', 'matching_guest', 'verified_only')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

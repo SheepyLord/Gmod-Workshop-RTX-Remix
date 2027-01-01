@@ -4,6 +4,9 @@
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- A guest's incremental discovery must not replace a complete list with
+-- just the materials that fit in the first frame of a second scan.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderMMDAlphaReady then return end
 local OPTION = "rtx.gmod.mmdAlphaTexturesForSession"
 local DISCOVER, LOOKUPS = 128, 16 -- maximum asset slots and material/hash lookups per frame
 local SWEEP, POLL = 1, 0.1
@@ -182,3 +185,4 @@ hook.Add("Think", "nativeloader_mmd_alpha", sync)
 concommand.Add("nativeloader_mmd_alpha_status", function()
     print(string.format("[nativeloader] MMD alpha: %d materials; %s=%s", #list, OPTION, sent or "pending"))
 end)
+NativeLoaderMMDAlphaReady = true

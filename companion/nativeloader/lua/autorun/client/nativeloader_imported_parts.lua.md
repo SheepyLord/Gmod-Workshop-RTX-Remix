@@ -1,5 +1,8 @@
 # nativeloader_imported_parts.lua
 
+A guest keeps one material processor when the verified scripts run after normal startup. It retains the existing frame budget and handles later imported characters.
+See [ADR 0786](../../../../../docs/decisions/0786-keep-the-guests-material-registries.md).
+
 R15 ([ADR 0104](../../../../../docs/decisions/0104-painted-shadows-and-solid-hair.md)). Client autorun
 file that changes how two kinds of imported-character parts are drawn in RTX sessions, and nothing else.
 

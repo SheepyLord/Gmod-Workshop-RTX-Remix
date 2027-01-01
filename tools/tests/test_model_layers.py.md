@@ -1,7 +1,7 @@
 # test_model_layers.py
 
 Runs [model_layers_harness.lua](model_layers_harness.lua.md) under LuaJIT against the shipped module.
-Use `python -m unittest tools.tests.test_model_layers`. The test script also discovers it. Nineteen
+Use `python -m unittest tools.tests.test_model_layers`. The test script also discovers it. Twenty-four
 scenarios, each in two modes (the default revisit period and `legacy`, the rule before performance
 round 2), cover suffix normalization, late hashes, collisions, ordinary black materials, skin,
 submaterials, proxies, two entities of one skin with independent overrides, clientside entities, the separate opt-in shell rule

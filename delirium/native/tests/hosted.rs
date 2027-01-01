@@ -169,6 +169,37 @@ fn unsupported_foot_motion_cannot_raise_the_seat() {
 }
 
 #[test]
+fn a_foot_swung_up_in_the_air_brings_no_seat_to_its_landing() {
+    // Both soles are clear of the floor while the leg's joints throw one up: the estimate fills, the seat waits. Then the
+    // veto ends, by contact or because the host cannot say any more, and nothing holds the foot up.
+    for dt in [0.015, 0.020] {
+        for landed in [Some(true), None] {
+            let mut t = Trial::new();
+            let (actor, mut game, _) = t.actor(-0.04);
+            let mut tick = |up: f32, contact: Option<bool>| {
+                game.vel[14][2] += up;
+                t.engine.sync_foot_contact(actor, game.seen(), 1.0, 0.05 * INCH, 0.5f32.to_radians(), 0.02 * INCH, 0.1f32.to_radians(), 0, 0, contact).unwrap();
+                let (seat, held, steps, _) = t.engine.seated(actor).unwrap();
+                t.engine.step(dt);
+                let told = t.engine.lead(actor, dt, None, 1200.0 * INCH, 2400f32.to_radians(), 30.0 * INCH, 360f32.to_radians()).unwrap();
+                game.apply(&told);
+                game.step(dt);
+                (seat, held[0], steps)
+            };
+            tick(0.0, Some(false));
+            let swung: Vec<_> = (0..6).map(|_| tick(0.18, Some(false))).collect();
+            assert!(swung.iter().all(|s| s.0 == 0.0) && swung[5].1 > 0.1 && swung[5].2 >= 4, "{swung:?}");
+            for n in 0..8 {
+                assert_eq!(tick(0.0, landed).0, 0.0, "{dt} s, {landed:?}: seated on tick {n} of the landing by what it did in the air");
+            }
+            // A floor that does hold it up counts as ever, from its own fourth step on.
+            let held: Vec<f32> = (0..6).map(|_| tick(0.18, landed).0).collect();
+            assert!(held[2] == 0.0 && held[5] > 0.001, "{held:?}");
+        }
+    }
+}
+
+#[test]
 fn a_hosted_body_is_seated_on_a_floor_the_game_has_higher() {
     let mut t = Trial::new();
     for over in [0.01f32, 0.03] {

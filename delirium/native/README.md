@@ -167,9 +167,10 @@ goes `sync`, `step`, `lead` (Lua's `Sync`, `Step`, `Lead`).
   After a stable stance the host can report whether either sole actually touches the floor.
   Pass false in slot 13 of `Sync` to veto a new height increase for that sample, leaving the
   vertical feedback history, gradual decay and all physical impulses unchanged. True or nil
-  retains the original calculation. For a stationary support leave slots 10 through 12 nil.
-  The [hosted regression](tests/hosted.rs) checks the original and optional calls against
-  a swinging foot clear of the floor at 15 and 20 ms. See
+  retains the original calculation. The history of vetoed samples ends with the veto, so a swing
+  in the air does not raise the seat of the foot that lands. For a stationary support leave slots
+  10 through 12 nil. The [hosted regression](tests/hosted.rs) checks the original and optional
+  calls against a swinging foot clear of the floor at 15 and 20 ms, and its landing. See
   [ADR 0783](../../docs/decisions/0783-require-sole-contact-before-adding-height.md).
 - On a moving platform `Sync` accepts three more numbers after the observation masks, the support velocity in inches
   per second. `support_velocity` and `transport` run the balance step in the translating frame and restore world

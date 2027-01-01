@@ -220,6 +220,8 @@ struct Actor {
     seat: f32,
     seat_hold: [f32; 2],
     seat_off: u8,
+    /// Whether the last of those steps had both soles off the floor.
+    seat_air: bool,
 }
 
 /// What `lead` asked of one of the game's bodies: the velocity of its centre of mass and its spin (world), the
@@ -926,6 +928,7 @@ impl Engine {
                 seat: 0.0,
                 seat_hold: [0.0; 2],
                 seat_off: 0,
+                seat_air: false,
             };
             Self::ease_to(body, &mut actor, now);
             actor.cur = Self::read(body, &actor);
@@ -996,6 +999,7 @@ impl Engine {
             seat: 0.0,
             seat_hold: [0.0; 2],
             seat_off: 0,
+            seat_air: false,
         };
         let mut fresh = fresh;
         if !fresh.leg_self_collision {
@@ -2159,6 +2163,11 @@ impl Engine {
             // over the floor, steady, as the character they were taken from stood.
             let standing = unsafe { nm::nm_agent_is_balancing(actor.agent) > 0 && nm::nm_agent_has_fallen(actor.agent) <= 0 };
             let mut up = 0.0f32;
+            // What was taken from a foot in the air says nothing of the floor it comes down on.
+            let air = sole_contact == Some(false);
+            if std::mem::replace(&mut actor.seat_air, air) && !air {
+                (actor.seat_hold, actor.seat_off) = ([0.0; 2], 0);
+            }
             for (f, &foot) in FEET.iter().enumerate() {
                 let i = body.part_body[foot as usize];
                 let took = actor.led[i].filter(|l| l.own).map_or(0.0, |l| seen[i].vel[2] - (l.v[2] + l.dv[2]));

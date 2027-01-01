@@ -2016,6 +2016,13 @@ impl Engine {
     /// An angular-only host motor, such as the neck, still transmits a real
     /// bullet or kinematic pull on that body's centre of mass.
     pub fn sync_motors(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32, angular: u32) -> Result<(f32, i32, f32), String> {
+        self.sync_foot_contact(id, seen, weight, gate_v, gate_w, same_place, same_turn, observed, angular, None)
+    }
+
+    /// A verified absence of floor contact disqualifies the vertical
+    /// seating estimate. The physics feedback still uses all 18 bodies.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync_foot_contact(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32, angular: u32, sole_contact: Option<bool>) -> Result<(f32, i32, f32), String> {
         if (observed | angular) >> BODIES != 0 {
             return Err("unknown body in the observation mask".into());
         }
@@ -2119,7 +2126,9 @@ impl Engine {
             }
             actor.seat_off = if standing && up >= SEAT_HELD { actor.seat_off.saturating_add(1) } else { 0 };
             let was = actor.seat;
-            if actor.seat_off >= SEAT_AFTER {
+            // Joint forces can accelerate a swinging foot in midair. A
+            // confirmed gap under both soles cannot justify a higher seat.
+            if actor.seat_off >= SEAT_AFTER && sole_contact != Some(false) {
                 let span = if actor.span > 0.0 { actor.span } else { STEP };
                 actor.seat = (actor.seat + (up * span * SEAT_SHARE).min(SEAT_STEP)).min(SEAT_MOST);
             } else if standing && up < 0.5 * SEAT_HELD {

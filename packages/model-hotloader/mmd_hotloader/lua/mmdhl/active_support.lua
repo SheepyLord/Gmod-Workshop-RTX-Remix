@@ -51,10 +51,12 @@ end
 local function foot()
  return {point=Vector(),v=Vector(),normal=Vector(),weight=0,gap=math.huge}
 end
-local function set(f,kind,at,n,gap,ent,p,friction)
+local function set(f,kind,at,n,gap,ent,p,friction,world)
  f.kind,f.gap=kind,gap
  f.entity=IsValid(ent) and not ent:IsWorld() and ent or nil
  f.phys=p
+ -- surface() has already rejected retired snapshot owners.
+ f.world=world or (not f.entity and ent and (kind=='contact' or IsValid(ent)))
  f.point:Set(at) f.normal:Set(n)
  if f.normal.z<0 then f.normal:Mul(-1) end
  f.zero=nil
@@ -124,14 +126,19 @@ local function translation(s,dt)
  h.olderX,h.olderY,h.prevX,h.prevY=h.prevX,h.prevY,dx,dy
  return h.shiftX,h.shiftY
 end
+-- An incomplete snapshot can report a hit but cannot prove absence.
 local function contact(st,p,f)
  local point=p:GetPos()
- local best=-1
- for i,h in ipairs(p:GetFrictionSnapshot() or {}) do
-  if i>12 then break end
+ local best,complete=-1,true
+ local snapshot=p:GetFrictionSnapshot()
+ if not snapshot then return false end
+ for i,h in ipairs(snapshot) do
+  if i>12 then return false end
   local q,at,n=h.Other,h.ContactPoint,h.Normal
   local e=IsValid(q) and q.GetEntity and q:GetEntity()
-  if IsValid(q) and surface(e,st,true) and usable(n) and usable(at) and abs(n.z)>=.7 and at.z<=point.z+.5 then
+  if not IsValid(q) or not usable(n) or not usable(at) then
+   complete=false
+  elseif surface(e,st,true) and abs(n.z)>=.7 and at.z<=point.z+.5 then
    local force=(tonumber(h.NormalForce) or 0)*abs(n.z)
    if force>best then
     best=force
@@ -139,6 +146,7 @@ local function contact(st,p,f)
    end
   end
  end
+ return complete
 end
 -- Crawling and moving away from a wall need a real reaction from below.
 -- The old pose's ground height alone cannot carry the body over an edge.
@@ -180,7 +188,7 @@ local function new(st)
   local e=tr.Entity
   local phys=IsValid(e) and not e:IsWorld() and e:GetPhysicsObject()
   local material=tr.SurfaceProps and util.GetSurfaceData and util.GetSurfaceData(tr.SurfaceProps)
-  set(f,'sole',tr.HitPos,tr.HitNormal,gap,e,phys,material and material.friction)
+  set(f,'sole',tr.HitPos,tr.HitNormal,gap,e,phys,material and material.friction,tr.HitWorld)
  end
  return s
 end
@@ -241,6 +249,51 @@ function S.Transport(st,s,dt)
  return v
 end
 
+-- A ray identifies the nearby floor. A friction snapshot identifies
+-- actual contact. First establish a steady stance on that receiver.
+-- During a recovery step, false prevents a new seating increase and nil
+-- keeps the original estimate (ADR 0783).
+function S.SeatContact(st,s,now,dt,frame)
+ local a,b=s.left,s.right
+ if st.kind~='dummy' or st.legMode~=M.LEG_INTERNAL or st.noSelf or st.selfPairs
+  or not st.sync or st.phase~='react' or not st.onFeet or st.blendAt or st.rolling or st.inWater or st.stay
+  or st.held or st.drag or st.grip or st.frozen or st.externalGrip or st.externalPin or st.tie or IsValid(st.stockHolder)
+  or st.gesture or st.over or st.aiming or st.supported or st.muscle
+  or (st.externalMotors or 0)~=0 or (st.angularMotors or 0)~=0 or st.steadyUntil or st.shotMotion
+  or frame or s.discontinuous or not a.checked or not b.checked or not a.kind or not b.kind
+  or a.dynamic or b.dynamic or a.normal.z<.999 or b.normal.z<.999 or a.v:LengthSqr()>.01 or b.v:LengthSqr()>.01
+  or (a.kind==b.kind and abs(a.point.z-b.point.z)>.25)
+  or (a.kind=='sole' and b.kind=='sole' and min(a.gap,b.gap)<=0) then
+  s.seat=nil return
+ end
+ local e,p=a.entity,a.phys
+ if e or b.entity then
+  if not IsValid(e) or not IsValid(b.entity) or e~=b.entity or not IsValid(p) or not IsValid(b.phys) or p~=b.phys
+   or s.ride and s.ride.ent==e and s.ride.moved then s.seat=nil return end
+ else
+  if not (a.world and b.world) then s.seat=nil return end
+  p=nil
+ end
+ local q=s.seat
+ if q and ((q.entity and not IsValid(q.entity)) or q.entity~=e
+    or (q.phys and not IsValid(q.phys)) or q.phys~=p
+    or q.dt~=dt or now<q.last or now-q.last>dt*1.5) then
+  s.seat=nil q=nil
+ end
+ local both=a.kind=='contact' and b.kind=='contact' and abs(a.vertical)<.38/inch and abs(b.vertical)<.38/inch
+ if not q then
+  if not both then return end
+  q={entity=e,phys=p,dt=dt,since=now} s.seat=q
+ end
+ q.last=now
+ if not q.ready then
+  q.both=both and (q.both or now) or nil
+  if not q.both or now-q.both<.08 or not st.quietAt or now-max(st.quietAt,q.since)<M.SETTLE_TIME then return end
+  q.ready=true
+ end
+ return a.kind=='contact' or b.kind=='contact'
+end
+
 function S.Update(st,now,seen)
  if st.dead or st.kind=='corpse' or st.swim or not st.host or not st.bind or
     not (st.phase=='react' or st.phase=='rise' or st.drag) then st.support=nil st.releaseTerrain=nil return end
@@ -250,7 +303,7 @@ function S.Update(st,now,seen)
  end
  local s=st.support or new(st) st.support=s
  if s.at==now and not seen then return s end
- if not seen then s.platform=nil s.frame:Zero() end
+ if not seen then s.platform=nil s.frame:Zero() s.seat=nil end
  local dt=engine.TickInterval()
  local elapsed=s.at and min(.08,max(0,now-s.at)) or dt
  local previous=s.grounded
@@ -260,7 +313,7 @@ function S.Update(st,now,seen)
  for _,i in ipairs(soles) do
   local p,f=st.bodies[i],s[i]
   f.kind,f.probed,f.gap,f.old,f.entity,f.phys=nil,nil,math.huge,f.entity,nil,nil
-  contact(st,p,f)
+  f.checked=contact(st,p,f)
   if not f.kind then need=true end
  end
  if need then

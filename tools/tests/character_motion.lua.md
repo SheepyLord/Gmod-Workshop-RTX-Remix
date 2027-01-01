@@ -19,6 +19,12 @@ The moving-floor cases distinguish an actual pivot from an absent speed,
 one tick at rest from the end of a trip, and a contact that outlived its
 platform from a fresh trace of the world.
 
+The seating cases compare the optional observation at 15 and 20 ms.
+They distinguish a nearby floor from an actual sole contact and require
+fresh calibration on a different receiver or after a grip, throw, swim,
+leg policy change or lost observation. A missing snapshot retains the
+earlier behavior. See [ADR 0783](../../docs/decisions/0783-require-sole-contact-before-adding-height.md).
+
 The script prints `PASS character motion` and exits zero on success. An assertion stops the script and
 returns a nonzero code. The fixture replaces the game and native module with test doubles. The hosted
 Rust trials exercise the real solver separately.

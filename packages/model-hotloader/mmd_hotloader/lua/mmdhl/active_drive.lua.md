@@ -3,6 +3,10 @@
 [ADR 0753](../../../../../docs/decisions/0753-balance-in-the-support-frame.md) adds measured support
 and a bounded release. The server includes [active_support.lua](active_support.lua.md) here.
 `Before` passes the optional support velocity to `Sync` after the observation masks.
+For a calibrated free stance, the next argument reports whether either
+sole has an actual contact. A hold, observation, change of leg policy or
+transfer out of hosted control discards that calibration. See
+[ADR 0783](../../../../../docs/decisions/0783-require-sole-contact-before-adding-height.md).
 After both soles lose the floor it requests a fresh terrain sample and, on continued loss, a fall.
 `Collide` reports the individual physical contact to the burden and landing owners before the impact filter.
 The temporary masses preserve custom buoyancy ratios. A frozen joint on an existing ragdoll remains frozen.

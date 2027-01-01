@@ -122,6 +122,53 @@ fn a_hosted_body_that_falls_comes_to_rest() {
 }
 
 #[test]
+fn unsupported_foot_motion_cannot_raise_the_seat() {
+    // The physical floor starts below the engine's. Model the upward
+    // velocity change a leg joint can give the swinging foot. The game
+    // reports this change even though neither sole is touching the floor.
+    let trial = |contact: Option<bool>, legacy: bool, dt: f32| {
+        let mut t = Trial::new();
+        let (actor, mut game, _) = t.actor(-0.04);
+        let mut samples = Vec::new();
+        for i in 0..7 {
+            if i > 0 {
+                game.vel[14][2] += 0.18;
+            }
+            let seen = game.seen();
+            let result = if legacy {
+                t.engine.sync(actor, seen, 1.0, 0.05 * INCH, 0.5f32.to_radians(), 0.02 * INCH, 0.1f32.to_radians())
+            } else {
+                t.engine.sync_foot_contact(actor, seen, 1.0, 0.05 * INCH, 0.5f32.to_radians(), 0.02 * INCH, 0.1f32.to_radians(), 0, 0, contact)
+            };
+            let (felt, _, _) = result.unwrap();
+            let (offset, pressure, steps, _) = t.engine.seated(actor).unwrap();
+            samples.push((offset, felt, pressure, steps));
+            t.engine.step(dt);
+            let cmd = t.engine.lead(actor, dt, None, 1200.0 * INCH, 2400f32.to_radians(), 30.0 * INCH, 360f32.to_radians()).unwrap();
+            game.apply(&cmd);
+            game.step(dt);
+            assert!(game.lowest() > 0.01);
+        }
+        samples
+    };
+    for dt in [0.015, 0.020] {
+        let old = trial(None, true, dt);
+        assert_eq!(trial(None, false, dt), old);
+        assert_eq!(trial(Some(true), false, dt), old);
+        let airborne = trial(Some(false), false, dt);
+        assert!(old[6].0 > 0.001);
+        assert!(airborne.iter().all(|s| s.0 == 0.0));
+        // First seating adjustment. The witness must leave the impulse
+        // and measured pressure untouched, including this step.
+        let i = old.iter().position(|s| s.0 > 0.0).unwrap();
+        assert!(airborne[i].1 > 0.05);
+        assert_eq!(airborne[i].1, old[i].1);
+        assert_eq!(airborne[i].2, old[i].2);
+        assert_eq!(airborne[i].3, old[i].3);
+    }
+}
+
+#[test]
 fn a_hosted_body_is_seated_on_a_floor_the_game_has_higher() {
     let mut t = Trial::new();
     for over in [0.01f32, 0.03] {

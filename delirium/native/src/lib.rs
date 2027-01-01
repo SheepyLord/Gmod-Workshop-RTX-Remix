@@ -581,7 +581,9 @@ fn f_observe(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
-/// Sync(id, flat, weight, gate, turn gate, same place, same turn [, observed, angular, vx, vy, vz])
+/// Sync(id, flat, weight, gate, turn gate, same place, same turn [, observed, angular, vx, vy, vz, sole contact])
+/// A final false means that the host checked both soles and neither
+/// touched the floor. Omit it when the host cannot say.
 /// Optional support velocity in inches/s. An explicit final zero brakes with the
 /// support. Omitting it releases the feet without removing the body's velocity.
 /// Returns the changes of momentum the game's physics made
@@ -596,8 +598,9 @@ fn f_sync(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let observed = if s.given(8) { u32::try_from(s.int(8)?).map_err(|_| "negative body observation mask")? } else { 0 };
     let angular = if s.given(9) { u32::try_from(s.int(9)?).map_err(|_| "negative angular observation mask")? } else { 0 };
     let surface = if s.given(10) { Some(metres(s.vector(10)?)) } else { None };
-    let (total, which, far) = open(e)?.sync_motors(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
-                                              s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad, observed, angular)?;
+    let contact = s.given(13).then(|| s.flag(13));
+    let (total, which, far) = open(e)?.sync_foot_contact(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
+                                              s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad, observed, angular, contact)?;
     if let Some(v) = surface { open(e)?.support_velocity(id, v)?; }
     Ok(vec![Value::Number(total as f64), Value::Number(which as f64), Value::Number((far / INCH) as f64)])
 }

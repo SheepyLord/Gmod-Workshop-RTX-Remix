@@ -38,6 +38,146 @@ local function finish(w)
  assert(not w.errors,w.errors)
 end
 
+-- The height correction needs real contact after a settled stance. A
+-- neighbouring floor can guide a step without lifting a swinging foot.
+local function seating(dt)
+ local w,A,st,rag=scene(dt)
+ w.ground=-.4
+ local left,right=rag.bodies[14],rag.bodies[17]
+ local function platform()
+  local deck=w.prop(300)
+  function deck:GetMoveType() return MOVETYPE_PUSH end
+  function deck.phys:GetEntity() return deck end
+  function deck.phys:GetVelocityAtPoint() return self.vel end
+  return deck
+ end
+ local deck=platform()
+ w.groundEntity=deck
+ st.quietAt=w.now
+ local function contact(e,y)
+  if not e then return {} end
+  return {{Other=e.phys,ContactPoint=Vector(0,y,0),Normal=Vector(0,0,1),NormalForce=0,FrictionCoefficient=.8}}
+ end
+ local function sample(l,r)
+  left.contacts,right.contacts=contact(l,-3),contact(r,3)
+  w.advance(dt)
+  assert(A.Drive.Before(st,w.now))
+  return w.last('Sync')[14]
+ end
+ local function settle()
+  st.quietAt=w.now
+  for _=1,math.ceil((A.SETTLE_TIME+.1)/dt) do sample(deck,deck) end
+  assert(sample(deck,deck)==true,'two stationary soles after the quiet interval')
+  assert(sample(nil,nil)==false,'two floor rays with no foot contacts')
+ end
+ for _=1,math.floor(.5/dt) do assert(sample(deck,deck)==nil) end
+ assert(sample(nil,nil)==nil,'omit during initial calibration')
+ st.quietAt=w.now-2
+ assert(sample(deck,deck)==nil,'one new sample cannot calibrate')
+ settle()
+ st.quietAt=nil
+ assert(sample(deck,nil)==true and sample(nil,deck)==true,'either contact counts, even at zero normal force')
+ assert(sample(nil,nil)==false,'retain a known floor throughout the recovery step')
+ local snaps=left.GetFrictionSnapshot
+ left.GetFrictionSnapshot=function() return nil end
+ assert(sample(nil,nil)==nil,'missing contact observation')
+ left.GetFrictionSnapshot=nil
+ assert(sample(nil,nil)==nil,'legacy host with no snapshots')
+ left.GetFrictionSnapshot=snaps
+ assert(sample(nil,nil)==nil)
+ settle()
+ left.GetFrictionSnapshot=function() return {{Other=NULL}} end
+ assert(sample(nil,nil)==nil,'retired or incomplete snapshot')
+ left.GetFrictionSnapshot=snaps
+ settle()
+ left.GetFrictionSnapshot=function()
+  local rows={}
+  for i=1,13 do rows[i]={Other=deck.phys,ContactPoint=Vector(),Normal=Vector(1,0,0)} end
+  return rows
+ end
+ assert(sample(nil,nil)==nil,'the contact list exceeded the sampling budget')
+ left.GetFrictionSnapshot=snaps
+ settle()
+ w.advance(dt*3)
+ assert(sample(nil,nil)==nil,'a gap in observations ends the calibration')
+ settle()
+ w.ground=.2
+ assert(sample(nil,nil)==nil,'a ray that starts below the floor is inconclusive')
+ w.ground=-.4
+ settle()
+ w.slope=Vector(.17,0,.985)
+ assert(sample(nil,nil)==nil,'a grade is not a flat patch')
+ w.slope=nil
+ settle()
+ deck.phys.vel=Vector(21,0,0)
+ assert(sample(nil,nil)==nil,'moving receivers use the previous calculation')
+ deck.phys.vel=Vector()
+ assert(sample(nil,nil)==nil)
+ settle()
+ local other=platform()
+ w.groundEntity=other
+ assert(sample(nil,nil)==nil,'no carry-over to another plate')
+ w.groundEntity=deck
+ settle()
+ assert(sample(deck,other)==nil,'distinct receivers')
+ w.groundEntity=other
+ assert(sample(nil,nil)==nil)
+ deck=other
+ settle()
+ local old=deck.phys
+ old.valid=false
+ deck.phys=platform().phys
+ function deck.phys:GetEntity() return deck end
+ assert(sample(nil,nil)==nil,'the same entity has a new collider')
+ settle()
+ for _,field in ipairs({'held','drag','externalGrip','externalPin','inWater','swim','rolling','blendAt','gesture','shotMotion'}) do
+  st[field]=true
+  assert(sample(nil,nil)==nil,field)
+  st[field]=nil
+  assert(sample(nil,nil)==nil,'recalibrate after '..field)
+  settle()
+ end
+ A.Drive.Grip(st,7)
+ A.Drive.Ungrip(st)
+ assert(sample(nil,nil)==nil,'a grip acquired and thrown between samples')
+ settle()
+ A.Drive.Support(st,true)
+ sample(deck,deck)
+ A.Drive.Support(st,false)
+ local observed=w.called('Observe')
+ sample(nil,nil)
+ assert(w.called('Observe')==observed+1,'the release still observes the throw')
+ assert(sample(nil,nil)==nil)
+ settle()
+ for _,mode in ipairs({A.LEG_SOURCE,A.LEG_OFF}) do
+  A.Drive.LegContacts(st,mode)
+  assert(sample(deck,deck)==nil and sample(nil,nil)==nil)
+ end
+ A.Drive.LegContacts(st,A.LEG_INTERNAL)
+ assert(sample(nil,nil)==nil)
+ settle()
+ st.selfPairs={}
+ assert(sample(nil,nil)==nil,'authored collision policy')
+ st.selfPairs=nil
+ assert(sample(nil,nil)==nil)
+ settle()
+ A.Drive.Sync(st,false)
+ A.Drive.Sync(st,true)
+ assert(sample(nil,nil)==nil,'a new hosted interval starts uncalibrated')
+ settle()
+ st.kind='npc'
+ assert(sample(nil,nil)==nil,'a different owner uses the existing support path')
+ st.kind='dummy'
+ settle()
+ w.groundEntity=nil
+ assert(sample(nil,nil)==nil,'an unknown owner supplies no evidence')
+ deck=platform()
+ deck.world=true
+ w.groundEntity=deck
+ settle()
+ finish(w)
+end
+
 local function platform(dt)
  local w,A,st,rag=scene(dt)
  local deck=w.prop(300)
@@ -498,6 +638,8 @@ end
 wall()
 shadow(.015)
 shadow(.020)
+seating(.015)
+seating(.020)
 moment()
 for _,drive in ipairs({true,false}) do for _,turn in ipairs({-90,90,78}) do rise(drive,turn) end end
 freeze()

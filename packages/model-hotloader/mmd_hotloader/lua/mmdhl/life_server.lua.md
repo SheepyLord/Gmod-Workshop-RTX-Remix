@@ -23,6 +23,7 @@ older request must pass validation again. While a fatal or head decision
 is pending, `Life.rest.Deciding(p)` prevents a callback from interrupting
 that decision. The guard covers every hook of the verdict (the change of
 stage, the blow and the feeling) and ends before the outcome is applied.
+A lighter hit that a listener adds meanwhile does not take its place.
 It also covers the permission check for an unfinished physical landing.
 A head hit waits for a decision only where a faint can follow. A player
 has none, nor anybody while `mmdhl_life_head_faint` is zero.

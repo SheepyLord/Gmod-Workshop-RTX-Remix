@@ -63,8 +63,18 @@ local function build(panel)
     local reset = panel:Button(L("Reset to Defaults"))
     reset.DoClick = function() for _, s in ipairs(A.Settings) do RunConsoleCommand(s[1], s[2]) end end
 end
--- An older host hooked the menu without a controller, a page that only fails. The verified copy's own hook does not replace it.
-if NATIVELOADER_VERIFIED_MULTIPLAYER then hook.Remove("PopulateToolMenu", "nativeloader_audio") end
+-- An older host hooked the menu without a controller, a page that only fails. The verified copy's own hook does not replace it,
+-- nor the page in the menu that was built before. (The game looks a page up by its name when it is clicked.)
+if NATIVELOADER_VERIFIED_MULTIPLAYER then
+    hook.Remove("PopulateToolMenu", "nativeloader_audio")
+    for _, tab in ipairs(spawnmenu and spawnmenu.GetTools and spawnmenu.GetTools() or {}) do
+        for _, category in ipairs(tab.Items) do
+            for i = #category, 1, -1 do
+                if category[i].ItemName == "nativeloader_audio" then table.remove(category, i) end
+            end
+        end
+    end
+end
 hook.Add("PopulateToolMenu", "nativeloader_audio", function()
     spawnmenu.AddToolMenuOption("RTX Remix", N("Sound"), "nativeloader_audio", L("3D audio"), "", "", build)
 end)

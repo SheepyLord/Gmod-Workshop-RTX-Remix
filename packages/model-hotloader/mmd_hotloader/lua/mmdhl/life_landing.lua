@@ -498,7 +498,7 @@ local function finish(f,hit,settling)
  local current,newer=f.pending
  while current and current~=hit do newer,current=current,current.previous end
  if not current then return end
- local report=verdict(f,hit,settling)
+ local report,last=verdict(f,hit,settling),f.report
  if not settling then
   if newer then newer.previous=hit.previous else f.pending=hit.previous end
   if not hit.closed then f.report=nil end
@@ -508,9 +508,10 @@ local function finish(f,hit,settling)
  -- now run outside physics on the first timer, after the prior injury.
  if not settling and hit.deferred and not hit.closed then
   -- No return came. What it added belongs to the landing that a copy had
-  -- settled without a word: its first response (ADR 0792).
+  -- settled without a word: its first response (ADR 0792), unless a lighter
+  -- report of the same landing has given it meanwhile.
   local rest=mmdhl.life and mmdhl.life.rest
-  if paid and not (hit.report and hit.report.responded) and rest and rest.ReturnResponse then rest.ReturnResponse(hit,true) end
+  if paid and not (report and report.responded or last and last.responded) and rest and rest.ReturnResponse then rest.ReturnResponse(hit,true) end
   hit.deferred=nil
  elseif not settling and hit.closed and hit.deferred then
   local nextReport=newer and newer.closed and newer.report or f.report
@@ -614,7 +615,9 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
     f.report.pendingReturn=nil
     if f.report.fall and f.report.actual>(hit.paid or 0) then hit.settled=nil end
    end
-   hit.deferred=nil
+   -- What was held back is this landing's own now. It waits for the deadline
+   -- where a copy had settled the landing without a word, and else is over.
+   if not f.report or f.report.responded then hit.deferred=nil end
   end
   hit.beforeVeto=nil
   hit.split,hit.report,hit.waiting,hit.confirmed,hit.ahead=nil,nil,nil,nil,nil

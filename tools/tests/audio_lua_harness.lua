@@ -153,16 +153,24 @@ end
 -- A host from before the page checked for its controller hooks the menu with a page that has none. The verified copy then
 -- starts through the loader's own initializer, whose hooks lie beside the game's.
 if scenario == "older host" then
-    local public, menu, controls = {}, {}, {}
+    local public, tools, controls, later = {}, {}, {}, {}
     hook = {
         GetTable = function() return public end,
         Add = function(event, id, fn) public[event] = public[event] or {} public[event][id] = fn end,
         Remove = function(event, id) if public[event] then public[event][id] = nil end end,
     }
     local function call(event) for _, fn in pairs(public[event] or {}) do fn() end end
+    -- As in the game: one list of pages, entries of one name side by side. A click takes the first one of its name.
+    local function named(list, name)
+        for _, item in ipairs(list) do if item.Name == name or item.ItemName == name then return item end end
+        list[#list + 1] = { Name = name, ItemName = name, Items = {} }
+        return list[#list]
+    end
     spawnmenu = {
-        AddToolMenuOption = function(_, _, id, _, _, _, build) menu[#menu + 1] = { id = id, build = build } end,
-        GetTools = function() return {} end,
+        AddToolMenuOption = function(tab, category, id, _, _, _, build)
+            table.insert(named(named(tools, tab).Items, category), { ItemName = id, CPanelFunction = build })
+        end,
+        GetTools = function() return tools end,
     }
     local control = {}
     for _, name in ipairs({ "CheckBox", "ControlHelp", "Help", "Button", "ComboBox", "NumSlider", "AddChoice", "SetText", "SetEnabled", "SizeToContentsY" }) do
@@ -185,13 +193,14 @@ if scenario == "older host" then
     include = function(path) if path == "nativeloader/i18n.lua" then return loadstring(words)() end end
     assert(loadstring(old))()
     assert(not NativeLoaderAudio and public.PopulateToolMenu.nativeloader_audio, "the older host's page")
-    hook.Add("PopulateToolMenu", "host_menu", function() end)
+    hook.Add("PopulateToolMenu", "host_menu", function() spawnmenu.AddToolMenuOption("RTX Remix", "Sound", "host_page", "", "", "", function() end) end)
+    call("PopulateToolMenu")    -- the game builds its menu before the verified copy starts
 
     CLIENT_DLL, GAMEMODE = true, {}
     CompileString = function(text, name) local chunk, why = loadstring(text, name) return chunk or why end
     game.SinglePlayer = function() return false end
     ConVarExists = function(name) return convars[name] ~= nil end
-    timer = { Simple = function() end }
+    timer = { Simple = function(_, fn) later[#later + 1] = fn end }
     local files, globals = { ["nativeloader/autorun/client/nativeloader_audio.lua"] = page, ["nativeloader/nativeloader/i18n.lua"] = words,
         ["nativeloader/nativeloader/audio.lua"] = source("nativeloader/audio.lua") }, nil
     __NATIVELOADER_CLIENT_API = {
@@ -203,14 +212,27 @@ if scenario == "older host" then
     assert(globals.NativeLoaderAudio.state == "running", "the verified controller")
     -- The companion's menu and material scanners find an older host's hooks in the same table.
     assert(getfenv(globals.NativeLoaderAudio.Update).hook.GetTable().PopulateToolMenu.host_menu, "the host's hooks are listed")
-    -- The player reloads the spawn menu and looks at every page of that name.
-    menu = {}
-    call("PopulateToolMenu")
-    for _, entry in ipairs(menu) do
-        entry.build(control)
-        for _, c in ipairs(controls) do if c.Think then c:Think() end end
+    -- The player opens the menu that stands already, then reloads it, and looks at every page of that name.
+    local function pages(when)
+        local count, others = 0, 0
+        for _, category in ipairs(named(tools, "RTX Remix").Items) do
+            for _, entry in ipairs(category) do
+                if entry.ItemName == "nativeloader_audio" then
+                    count = count + 1
+                    entry.CPanelFunction(control)
+                    for _, c in ipairs(controls) do if c.Think then c:Think() end end
+                else others = others + 1 end
+            end
+        end
+        assert(count == 1 and others == 1, when .. ": " .. count .. " pages for the 3D audio, " .. others .. " of the host")
     end
-    assert(#menu == 1 and menu[1].id == "nativeloader_audio", #menu .. " pages for the 3D audio")
+    local first = later
+    later = {}
+    for _, fn in ipairs(first) do fn() end
+    pages("the first menu")
+    tools = {}
+    call("PopulateToolMenu")
+    pages("after a reload")
     call("ShutDown")
     assert(log.shut)
     finish()

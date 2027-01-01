@@ -959,8 +959,9 @@ print("calls " .. applied .. " " .. refreshed)
                 self.assertEqual(out['calls'], '2 2')
 
     def test_a_guests_own_map_sky_ends_the_standard_skys_rain(self):
-        # Modern House RTX on the guest's computer alone claims the sky after the map started: the rain, clouds and
-        # fog the Standard sky had set go back to Remix's own values, whichever way the normal sky notices first.
+        # Modern House RTX on the guest's computer alone claims the sky after the map started: the rain the Standard
+        # sky had set ends, whichever way the normal sky notices first. Haze and clouds are the add-on's from then on,
+        # also where it set them before the normal sky noticed.
         body = 'PRESET = { nativeloader_weather = "rainstorm" }\n' + SESSION_SETUP + r'''
 for _, fn in pairs(hooks.InitPostEntity or {}) do fn() end
 for i=1,3 do now=now+.1 timers.nativeloader_sky() end
@@ -971,14 +972,17 @@ local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER=true}, {__index=_G
 setfenv(assert(loadfile(LUA .. "/autorun/nativeloader_sky.lua")), guest)()
 guest.MHRTX_Config = {}
 local mode = value("rtx.skyMode")
+local own = { ["rtx.volumetrics.transmittanceMeasurementDistanceMeters"] = "77", ["rtx.atmosphere.cloudDensity"] = "0.123" }
+for option, text in pairs(own) do RemixConfig.SetConfigVariable(option, text) end
 if WAY == "tick" then now=now+.1 timers.nativeloader_sky()
 elseif WAY == "set" then hook.Run("NativeLoaderSkySet")
 else hook.Run("NativeLoaderRendererChanged", true) end
 assert(normal.owner() == "Modern House RTX" and not normal.ownsSkyDraws() and normal.rain() == 0)
 assert(value(rain) == presets.defaults[rain], "it rains on under the add-on's sky: " .. value(rain))
-for _, field in ipairs(presets.fields) do
+for _, field in ipairs(presets.fields) do if field.option:find("rtx.weather.", 1, true) then
   assert(value(field.option) == presets.defaults[field.option], "still the weather's: " .. field.option .. " " .. tostring(value(field.option)))
-end
+end end
+for option, text in pairs(own) do assert(value(option) == text, "the add-on's own " .. option .. " became " .. value(option)) end
 assert(value("rtx.skyMode") == mode, "the add-on's sky mode")
 local sent = #calls
 for i=1,20 do now=now+.1 timers.nativeloader_sky() end

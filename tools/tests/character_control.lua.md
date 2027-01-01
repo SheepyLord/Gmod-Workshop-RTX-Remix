@@ -65,11 +65,12 @@ invalid indices past the third corner.
 The text after the line `do return end` belongs to the [Life harness](hotloader_life_harness.lua.md).
 The Python test puts it there behind the [landing](character_impact.lua.md) and
 [state](character_state_life.lua.md) fixtures. `verdict_hooks` asks for a copy, Wake and
-lifeless from `MMDHLLifeStage` and `MMDHLLifeBlow` during fatal and harmless hits.
+lifeless from `MMDHLLifeStage` and `MMDHLLifeBlow` during fatal and harmless hits. A lighter hit
+that such a listener adds and has worked out at once does not hide the fatal one.
 `verdict_grip` drops a body in the middle of a settlement, with a change of controller and
 with a newer grip. `verdict_pickup` picks up and drops in the tick of a fatal or head shot.
 `verdict_reports` refuses a landing up to three times before a weaker limb, and raises a
-silently settled one during recoil. `verdict_chance` compares a head-faint chance of 0 and
+silently settled one during recoil, also with another limb and a report after it. `verdict_chance` compares a head-faint chance of 0 and
 100 percent and a player.
 
 The checks also verify the fitted skeleton, rotations through a change of world yaw and the

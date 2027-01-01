@@ -16,7 +16,8 @@ map lifetimes, including a missing native module and an incomplete send list.
 
 `older host` hooks the menu with the page of a host from before it checked for
 its controller, then runs the loader's own `loader/client/bootstrap.lua` with the
-verified scripts. After a menu reload one page is there, and it works.
+verified scripts. One page is there, and it works, in the menu that the game had built
+before and after a reload. The host's other page stays.
 
 Every scenario ends with the same check: the module's table is no longer in the
 game's globals.

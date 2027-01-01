@@ -2580,8 +2580,9 @@ function R.ResolveHits(p,now,deferHeads,stopping)
     end
    end
    -- Whoever hears of this hit from here on, of the stage it brings too, finds the verdict open (R.Deciding).
+   -- A hit that a listener adds meanwhile leaves one that is still to be decided in its place.
    local previous=p.notifyingHit
-   p.notifyingHit,p.notifyingAt=h,CurTime()
+   if not R.Deciding(p) then p.notifyingHit,p.notifyingAt=h,CurTime() end
    -- Processed damage has no decay and counts each pellet up to the EEER-compatible
    -- per-hit cap. It does not inherit the mortality model's body-part multipliers.
    local threshold=number('passive_after')

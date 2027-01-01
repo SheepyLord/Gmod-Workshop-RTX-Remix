@@ -58,8 +58,8 @@ head faint or landing, the request fails before a controller is created.
 A later explicit revival can still stand the actor up.
 `Wake` also refuses a body queued for removal, a passive, dying or dead
 mind, a spent health record and somebody a listener made lifeless in that
-same call. A library ragdoll that has been lifeless since its spawn can be
-woken. An authorized revival with Life off also ends the old swim reserve.
+same call. One that was lifeless before, as library ragdolls are by default,
+can be woken. An authorized revival with Life off also ends the old swim reserve.
 
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller

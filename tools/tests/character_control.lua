@@ -792,6 +792,32 @@ function S.verdict_hooks()
    goes(ent)
   end
  end
+ -- A listener strikes her once more and has that worked out at once. The lighter hit comes
+ -- and goes inside the fatal one and does not stand in for it.
+ RunConsoleCommand('mmdhl_life_mortal','100') RunConsoleCommand('mmdhl_life_headshot','1')
+ for _,event in ipairs({'MMDHLLifeStage','MMDHLLifeBlow'}) do
+  RunConsoleCommand('mmdhl_life_passive_after',event=='MMDHLLifeStage' and '5' or '0')
+  local ent=ragdoll({rig=rig})
+  comes(ent,'ragdoll') pass(.2)
+  local p=life.cast[ent]
+  if event=='MMDHLLifeBlow' then check(R.Change(p,'passive',clock),'nested: passive first') pass(.2) end
+  local before,within,after,wake
+  hook.Add(event,'Verdict',function(body)
+   if body~=ent or before~=nil then return end
+   before=R.Deciding(p) bullet(ent,1) R.Snapshot(p,clock) after=R.Deciding(p)
+  end)
+  hook.Add('MMDHLLifeBlow','Within',function(body)
+   if body==ent and before~=nil and after==nil then within,wake=R.Deciding(p),R.Change(p,'wake',clock) end
+  end)
+  bullet(ent,20,1) settle()
+  hook.Remove(event,'Verdict') hook.Remove('MMDHLLifeBlow','Within')
+  check(before and within and after,event..' nested: open '..tostring(before)..', '..tostring(within)..', '..tostring(after))
+  check(not wake and p.m.plan and p.rest=='dead' and not R.Deciding(p),event..' nested: the lighter hit hid the fatal one')
+  pass(150) check(p.m.state=='dead',event..' nested: never ended')
+  goes(ent)
+ end
+ RunConsoleCommand('mmdhl_life_passive_after','0')
+ RunConsoleCommand('mmdhl_life_headshot','0')
 end
 
 -- A drop ends its own grip, also when no flight can begin: in the middle of a landing's
@@ -894,6 +920,28 @@ function S.verdict_reports()
   local once=raised>12 and 1 or 0
   check(near(p.m.harm,math.max(raised,12),.025) and #q.calls==0,raised..' charge '..p.m.harm)
   check(land==once and witness==once,raised..' responses '..land..' / '..witness)
+  goes(ent)
+ end
+ -- One more limb comes down while the pelvis still rises. That is no second flight either, and
+ -- a report that follows it answers for the same landing: one response, whoever gives it.
+ for _,after in ipairs({0,9,40}) do
+  local ent,p=q.make()
+  land,witness=0,0
+  ent.bodies[0].v=Vector(0,0,-600)
+  q.touch(ent,2,600) report(ent,DMG_FALL,12,NULL)
+  life.rest.Snapshot(p,clock)
+  pass(.008,.008)
+  ent.bodies[0].v=Vector(0,0,230)
+  L.Travel(nil,p,ent.bodies[0].v,clock,Vector(0,0,23),false)
+  pass(.008,.008)
+  report(ent,DMG_FALL,10,NULL) pass(.006,.006)
+  report(ent,DMG_FALL,35,NULL) pass(.006,.006)
+  ent.bodies[2].v=Vector(0,0,-400)
+  q.touch(ent,2,400)
+  if after>0 then report(ent,DMG_FALL,after,NULL) end
+  pass(.006,.006) pass(.12,.015)
+  check(near(p.m.harm,math.max(after,35),.05) and #q.calls==0,'another limb, then '..after..': charge '..p.m.harm)
+  check(land==1 and witness==1,'another limb, then '..after..': responses '..land..' / '..witness)
   goes(ent)
  end
 end

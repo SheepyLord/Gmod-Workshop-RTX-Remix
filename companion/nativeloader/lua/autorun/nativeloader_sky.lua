@@ -605,6 +605,18 @@ local function releaseWeather()
     weatherSet = {}
 end
 
+-- Whoever takes the sky sets haze and clouds of its own, perhaps before this is noticed. Only what falls ends then.
+local function releaseRain()
+    if not ready() then return end
+    for option in pairs(weatherSet) do
+        if string.find(option, "rtx.weather.", 1, true) == 1 then
+            local text = remixValue(option)
+            if text then set(option, text) end
+            weatherSet[option] = nil
+        end
+    end
+end
+
 local function wander(values, t, name)
     local variation = VARIATION[name]
     if variation then
@@ -996,8 +1008,7 @@ local function apply()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
-        -- What the weather set goes with the sky, or its rain would fall on under the add-on's.
-        if next(weatherSet) then releaseWeather() end
+        releaseRain()
         return
     end
     pushSky()
@@ -1191,7 +1202,7 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     if not inCharge(r) then
         ownsSkyDraws = false
         muteMapSun(false)
-        if next(weatherSet) then releaseWeather() end
+        releaseRain()
         return
     end
     local t = RealTime()
@@ -1233,7 +1244,7 @@ hook.Add("NativeLoaderSkySet", "nativeloader_sky", function()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
-        if next(weatherSet) then releaseWeather() end
+        releaseRain()
     end
 end)
 

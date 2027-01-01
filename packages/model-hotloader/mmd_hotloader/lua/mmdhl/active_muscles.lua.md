@@ -42,7 +42,7 @@ of the ticks it did before, a lying one in 13 %, a hanging one in 12 %.
   Setting `mmdhl_active_ragdoll_struggle` (60 %; 0: it only hangs and looks).
 - **Over the engine's balance (`U.Arms`)**: the motors for the arms' gestures and the head's look, and the turn the chest gets
   about its joint with the belly so that the body as a whole is not turned (exact, a 3 by 3 solve; at most `U.BRACE`
-  degrees a second a step). During a brush of the brow and its lowering, the free hand also eases toward
+  degrees a second a step). During a brush of the brow and its lowering, that hand alone also eases toward
   its bind rotation on the forearm, projected into the carrier's own wrist limits. This uses the regular
   hand motor's strength, speed and acceleration limits. Its contribution enters the same chest reaction.
   The test adds it up again from the motors alone. See [ADR 0771](../../../../../docs/decisions/0771-brief-active-joint-motion.md).

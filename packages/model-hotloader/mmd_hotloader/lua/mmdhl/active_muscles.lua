@@ -152,7 +152,6 @@ end
 -- What the bodies do now, read for one step.
 local function read(st,o)
  o.now=CurTime()
- if o==st.reading then o.brow=st.gesture and st.gesture.what=='brow' end
  for i=0,17 do
   local b=st.bodies[i]
   if not IsValid(b) then return false end
@@ -534,7 +533,7 @@ function U.Arms(o,joints,cmd,dt,motors,head)
   local w=l.x and min(1,(l.k or 0)*1.15) or 0
   -- Keep the same wrist through the lowering phase, until the hand is
   -- released or another owner (including an external grip) takes it.
-  if not l.ended or not l.x then l.brow=o.brow and l.x~=nil or nil end
+  if not l.ended or not l.x then l.brow=o.brow==k and l.x~=nil or nil end
   if w>.03 and cmd[limb.a*7+7]==0 and cmd[limb.b*7+7]==0 and cmd[limb.e*7+7]==0 then
    any=true
    local gx,gy,gz,gw,bend=aimed(o,joints,k,dt)

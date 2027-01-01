@@ -27,7 +27,8 @@ runs by itself.
   stronger wins (`RANK`). `A.Over` gives the jolt's motors for a step's `Lead`; `A.Arms` those of the arms and the head for
   a second one, which starts from what the engine would have done with them ([active_muscles.lua](active_muscles.lua.md)'s
   `U.Arms`). While a gesture has them the arms pass the body. The hand that keeps a gun does no gesture (it may be pointing it), and
-  what takes one hand is the other's then. The guard, cover, rub and brow gestures bend the elbows more
+  what takes one hand is the other's then. While one hand brushes the brow the other arm may brace, and only
+  the first is marked as being at the brow. The guard, cover, rub and brow gestures bend the elbows more
   and meet the forehead from below. On the carrier fixture the 32 fixed arm targets keep at least 12 degrees
   clear of the new stops, with upper-arm elevation below 98 degrees (`arm_poses`). When its time is up
   a hand is brought down before the body (`A.LOWER`) and only then left to the engine.

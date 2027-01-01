@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Repeated NPCs on `codex/character-identity-on-reuse`.**
+Use the [current character record](decisions/0794-send-the-current-character-on-slot-reuse.md)
+for a new citizen or Combine. Check the host and guest after the same
+slot changes from an NPC carrier to a free ragdoll.
+
 **2027-01-01 UTC · Overlapping contacts on `codex/character-contact-series`.**
 Preserve the [strongest accepted landing](decisions/0792-keep-one-response-per-landing.md)
 and the outcome of a [hit during a callback](decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md).

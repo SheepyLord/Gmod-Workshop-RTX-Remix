@@ -1,5 +1,21 @@
 # Research notes
 
+## A repeated citizen and a stale ragdoll role, 1 January 2027
+
+On a public listen host and a dev client, a newly spawned citizen at
+index 90 had creation ID 2924 and generation 10 on both sides. On the
+host, the asset, rig, body count and role were all absent. The guest
+rendered the NPC. The host had no native instance or character menu
+until the next full client update.
+
+Index 170 had carried a temporary body for that NPC. Its next occupant,
+creation ID 2940 and generation 15, had 18 bodies and a valid identity.
+The guest still read `MMDHLActiveDriven=true`, `MMDHLActiveKind=npc`
+and `MMDHLFormerGeneration=10` while the server and host reported a
+loose ragdoll. Publishing the five neutral control and origin fields on
+that one entity corrected its menu eligibility. The instance stayed at
+9 throughout. See [the repeated identity decision](decisions/0794-send-the-current-character-on-slot-reuse.md).
+
 ## Three contacts and a nested choice, 1 January 2027
 
 On a real server with controlled collision samples, a foot at 500

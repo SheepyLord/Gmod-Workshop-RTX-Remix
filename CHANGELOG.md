@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Reusing a character slot in multiplayer (2027-01-01)
+
+- An imported NPC can now appear on both players' screens when the game
+  reuses an entity number. A new ragdoll keeps its own character menu
+  even if the same number belonged to an NPC's temporary body. Changing
+  graphics mode is no longer needed to recover the missing model or controls.
+
 ### Several contacts during one fall (2027-01-01)
 
 - When the chest and both feet hit in quick succession, a lighter

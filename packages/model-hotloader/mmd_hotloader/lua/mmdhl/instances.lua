@@ -35,7 +35,8 @@ local function cameOrWent(ent)
 end
 local function own(ent,handle,id,rig)
  attached[ent]={handle=handle,asset=id,rig=rig.key,model=rig.model,index=ent:EntIndex(),shadow=ent.MMDHLShadowIndex,
-  created=ent.GetCreationID and ent:GetCreationID(),generation=ent:GetNW2Int('MMDHLGeneration',0)}
+  created=ent.GetCreationID and ent:GetCreationID(),generation=ent:GetNW2Int('MMDHLGeneration',0),
+  fields=ent.GetTable and ent:GetTable()}
 end
 local function retireProxy(ent,proxy)
  if not IsValid(proxy) or proxy.MMDOwner~=ent then return end
@@ -61,13 +62,29 @@ function mmdhl.OwnPresentationProxy(ent,proxy)
  else return false end
  return true
 end
+local presentationFields={
+ 'MMDHLClientInstance','MMDHLAttachmentKey','MMDShadowAlpha','MMDVisibilitySent','MMDHLManualApplied','MMDHLManualRaw',
+ 'MMDRenderPose','MMDPresentationFrame','MMDPresentationStopped','MMDPhysicsLOD','MMDHLClientCollisionFlags',
+ 'MMDNamesSent','MMDOverrideFrame','MMDOverrideNext','MMDOverrideJson','MMDShadowSequence','MMDHLClientMorphs','MMDHLMorphBuffer',
+ 'MMDColorNamesSent','MMDNamesVersion','MMDNamesRetry','MMDShadowVersion','MMDShadowRetry',
+ 'MMDVisibilityNext','MMDHLBoundsSequence','MMDHLBatchEntry','MMDHLCaptureMatrices','MMDHLVisibilityCache',
+ 'MMDHLLightFrame','MMDHLLightOrigin','MMDHLLightBone','MMDHLVisual',
+}
 local function release(ent)
  if refreshing then refreshing[ent]=nil end
  local owner=attached[ent]
  local handle=owner and owner.handle
+ local fields=owner and owner.fields
+ if owner then owner.fields=nil end
  attached[ent]=nil
  if not IsValid(ent) then
-  -- The engine can discard the Lua table before running its callbacks.
+  -- A temporarily invalid owner can return with the original Lua table.
+  -- Invalidate only this handle's fields before any native consumer runs.
+  -- Never dereference the invalid entity or invoke a table's metamethods.
+  if istable(fields) and rawget(fields,'MMDHLClientInstance')==handle then
+   for i=1,#presentationFields do rawset(fields,presentationFields[i],nil) end
+   rawset(fields,'MMDHLAttachAfter',nil)
+  end
   if owner and owner.shadow then forgetShadow(owner.shadow,handle) end
   if handle then native.DestroyInstance(handle) end
   if owner then retireProxy(ent,owner.proxy) end
@@ -76,16 +93,9 @@ local function release(ent)
  end
  handle=handle or ent.MMDHLClientInstance
  if handle then forgetShadow(ent.MMDHLShadowIndex or math.max(0,ent:EntIndex()),handle) native.DestroyInstance(handle) end
- ent.MMDHLClientInstance=nil ent.MMDHLAttachmentKey=nil ent.MMDShadowAlpha=nil ent.MMDVisibilitySent=nil ent.MMDHLManualApplied=nil ent.MMDHLManualRaw=nil
- ent.MMDRenderPose=nil ent.MMDPresentationFrame=nil ent.MMDPresentationStopped=nil ent.MMDPhysicsLOD=nil ent.MMDHLClientCollisionFlags=nil
- ent.MMDNamesSent=nil ent.MMDOverrideFrame=nil ent.MMDOverrideNext=nil ent.MMDOverrideJson=nil ent.MMDShadowSequence=nil ent.MMDHLClientMorphs=nil ent.MMDHLMorphBuffer=nil
- ent.MMDColorNamesSent=nil ent.MMDNamesVersion=nil ent.MMDNamesRetry=nil ent.MMDShadowVersion=nil ent.MMDShadowRetry=nil
- ent.MMDVisibilityNext=nil ent.MMDHLBoundsSequence=nil ent.MMDHLBatchEntry=nil
- ent.MMDHLCaptureMatrices=nil ent.MMDHLVisibilityCache=nil
- ent.MMDHLLightFrame=nil ent.MMDHLLightOrigin=nil ent.MMDHLLightBone=nil
  retireProxy(ent,ent.MMDHLVisual)
  if owner and owner.proxy~=ent.MMDHLVisual then retireProxy(ent,owner.proxy) end
- ent.MMDHLVisual=nil
+ for i=1,#presentationFields do ent[presentationFields[i]]=nil end
  removeFallback(ent)
  mmdhl.NoteCharacter(ent) -- (carrier.lua: who is here)
 end
@@ -118,8 +128,7 @@ end
 hook.Add('EntityRemoved','MMDHL.ClientInstances',function(ent,fullUpdate)
  local owner=attached[ent]
  if not owner then return end
- if not fullUpdate or not IsValid(ent) or owner.index<=0 or owner.generation<=0
-    or not owner.created or owner.created<0 then release(ent) return end
+ if not fullUpdate then release(ent) return end
  if not refreshing then
   local batch={} refreshing=batch
   -- A hidden client might not render another frame. Do not keep a lost
@@ -128,6 +137,8 @@ hook.Add('EntityRemoved','MMDHL.ClientInstances',function(ent,fullUpdate)
    if refreshing==batch then drainRefresh() mmdhl.SettleCharacters() end
   end)
  end
+ if not IsValid(ent) or owner.index<=0 or owner.generation<=0
+    or not owner.created or owner.created<0 then release(ent) return end
  refreshing[ent]=owner
  -- Source drops its own shadow during the refresh. Reinstall it and
  -- publish bounds again even if the pose and shader family did not change.

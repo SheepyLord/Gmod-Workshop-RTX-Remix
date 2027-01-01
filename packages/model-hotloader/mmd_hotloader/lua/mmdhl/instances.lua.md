@@ -47,6 +47,12 @@ resources. A single 150 ms fallback per pending batch also drains character
 notifications when the client has stopped drawing. Ordinary dormancy and
 temporary NPC handoffs retain their own clocks.
 
+An invalid entity can no longer be queried. The attachment retains its
+original Lua storage until release. If that storage still names the retired
+handle, clear the cached presentation fields directly so a returning owner
+cannot submit the destroyed handle to the renderer. A reassigned table
+keeps the replacement's fields.
+
 The [refresh tests](../../../../../tools/tests/test_hotloader_refresh.py.md)
 cover both callback orders, disappearing owners, re-entry and index reuse.
 

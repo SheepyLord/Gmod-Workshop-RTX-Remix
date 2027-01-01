@@ -6,6 +6,7 @@ end
 function E:CallOnRemove(name,fn) self.removes=self.removes or {} self.removes[name]=fn end
 function ClientsideModel() return NULL end
 function E:GetCreationID() return self.created end
+function E:GetTable() return self end
 function Entity(index)
  for _,entry in ipairs(all) do if IsValid(entry) and entry.index==index then return entry end end
  return NULL
@@ -115,6 +116,42 @@ elseif scenario=='removed' then
  event(again,true,true)
  hook.Run('PostCleanupMap') hook.Run('ShutDown') passTime() passTime()
  check(not next(live) and freed==2 and not live[current] and not mmdhl.HasClientInstances(),'cleanup left an instance')
+elseif scenario=='invalid_return' or scenario=='expired_return' then
+ local teleports,bounds=0,0
+ mmdhl.MarkTeleport=function(ent)
+  if not live[ent.MMDHLClientInstance] then teleports=teleports+1 end
+ end
+ local get=n.GetBoundsValues
+ n.GetBoundsValues=function(handle)
+  if not live[handle] then bounds=bounds+1 end
+  return get(handle)
+ end
+ if scenario=='invalid_return' then
+  e.valid=false hook.Run('EntityRemoved',e,true)
+ else
+  event(e,true,true) e.valid=false passTime() passTime()
+ end
+ check(freed==1 and not live[h],'invalid owner retained the native resource')
+ -- The same Lua storage can return before a new network notification.
+ e.valid=true
+ mmdhl.UpdateNativeVisuals(true)
+ returnToView(e) picture() passTime()
+ check(teleports==0 and bounds==0,'used a destroyed handle on return')
+ check(made==2 and e.MMDHLClientInstance~=h and live[e.MMDHLClientInstance],'adopted a stale handle')
+ check(not IsValid(proxy) and IsValid(e.MMDHLVisual),'reused a retired proxy')
+ clean(e)
+ check(freed==2 and not next(live) and not next(shadow),'late return cleanup')
+elseif scenario=='replacement_fields' then
+ -- The old entity's captured storage may have been reassigned already.
+ local replacement=actor(171,2917,8)
+ picture()
+ local fresh,drawn=replacement.MMDHLClientInstance,replacement.MMDHLVisual
+ e.MMDHLClientInstance,e.MMDHLAttachmentKey,e.MMDHLVisual=fresh,'id1:8',drawn
+ e.valid=false hook.Run('EntityRemoved',e,true)
+ passTime() passTime()
+ check(freed==1 and not live[h] and live[fresh] and not IsValid(proxy),'old attachment survived')
+ check(e.MMDHLClientInstance==fresh and e.MMDHLAttachmentKey=='id1:8' and e.MMDHLVisual==drawn and IsValid(drawn),'retirement erased a replacement')
+ clean(replacement)
 elseif scenario=='replaced' then
  local stale=e.removes['MMDHL.NativeShadowRemove']
  event(e,true,true)

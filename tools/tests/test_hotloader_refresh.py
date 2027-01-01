@@ -53,6 +53,15 @@ class RefreshTests(unittest.TestCase):
     def test_removal_without_a_lua_entity_table(self):
         self.play('lost_table')
 
+    def test_invalid_owner_cannot_reuse_a_destroyed_handle(self):
+        self.play('invalid_return')
+
+    def test_retained_fields_after_timeout_do_not_reach_native_code(self):
+        self.play('expired_return')
+
+    def test_retiring_an_invalid_owner_leaves_reassigned_fields_alone(self):
+        self.play('replacement_fields')
+
     def test_same_frame_asset_and_rig_changes_precede_transfer(self):
         self.play('same_frame')
 

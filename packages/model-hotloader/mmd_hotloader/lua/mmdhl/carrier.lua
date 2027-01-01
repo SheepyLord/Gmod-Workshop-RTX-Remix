@@ -164,40 +164,83 @@ end
 -- omit the unchanged NW2 asset, rig and body count. Publish them together, once
 -- the server has settled the actual binding. No name, file path or request.
 local BODY_ID='MMDHLBodyID'
+-- These stock classes are the two NPC carriers created by actors.lua.
+-- Their class fixes the role even when AttachNative precedes MMDHLRole.
+local npcRoles={npc_citizen='citizen',npc_combine_s='combine'}
 local function bodyModel(model,key)
  return isstring(model) and model:match('^models/mmd/'..key:sub(1,16)..'/[^/]+%.mdl$')~=nil
 end
 if SERVER then
+ -- An omitted NW2 default can leave a guest with the previous occupant's
+ -- control flags. Fill absent values only on the first verified binding.
+ local function defaults(ent,who,role)
+  if who.hidden or ent.MMDHLHidden or ent:GetNW2Bool('MMDHLActiveTaken',false) or ent:GetNW2Bool('MMDHLNoDraw',false)
+     or ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) or ent:GetNW2Bool('MMDHLPhysicsModelPreview',false) then return end
+  if not role then
+   local kind=ent:GetNW2String('MMDHLActiveKind','')
+   local driven=ent:GetNW2Bool('MMDHLActiveDriven',false)
+   local former=ent:GetNW2Int('MMDHLFormerGeneration',0)
+   if who.kind=='ragdoll' and not ent.MMDHLStandsIn and not ent.MMDHLCorpse and former==0
+      and not IsValid(ent:GetNW2Entity('MMDHLFormerActor'))
+      and (kind=='dummy' and driven or kind=='' and not driven and not ent.MMDHLActive) then
+    -- A dummy can already be standing by the time the spawn settles.
+    if ent:GetNW2Int('MMDHLFormerGeneration',-1)==-1 then ent:SetNW2Int('MMDHLFormerGeneration',0) end
+    ent:SetNW2Entity('MMDHLFormerActor',NULL)
+   elseif not (former>0 and (who.kind=='corpse' or who.kind=='body')) then return end
+   -- Preserve a real corpse's donor and an active body's controller.
+   if not driven and kind=='' then
+    if ent:GetNW2Bool('MMDHLActiveDriven',true) then ent:SetNW2Bool('MMDHLActiveDriven',false) end
+    if ent:GetNW2String('MMDHLActiveKind','-')=='-' then ent:SetNW2String('MMDHLActiveKind','') end
+   end
+  end
+  if ent:GetNW2Bool('MMDHLActiveTaken',true) then ent:SetNW2Bool('MMDHLActiveTaken',false) end
+ end
  local function publish(ent,who)
-  if not IsValid(ent) or ent:GetClass()~='prop_ragdoll' or not ent.GetCreationID or game.SinglePlayer() then return end
+  if not IsValid(ent) or not ent.GetCreationID then return end
+  local class=ent:GetClass()
+  local role=npcRoles[class]
+  if class~='prop_ragdoll' and not role or game.SinglePlayer() or ent:EntIndex()<=0
+     or ent.IsMarkedForDeletion and ent:IsMarkedForDeletion() then return end
   local id,key,generation=who.asset,who.rig,who.generation
   local created,n,model=ent:GetCreationID(),ent:GetPhysicsObjectCount(),ent:GetModel()
   local text=''
   if created>0 and generation>0 and n>0 and n<=32 and hexKey(id) and #id==64 and hexKey(key) and bodyModel(model,key)
+    and (not role or who.kind=='npc' and ent:GetNW2String('MMDHLRole',role)==role and ent:GetNW2Int('MMDHLNativeBodyCount',-1)==n)
     and ent:GetNW2Int('MMDHLGeneration',0)==generation and ent:GetNW2String('MMDHLAsset','')==id and ent:GetNW2String('MMDHLRig','')==key then
    text=created..':'..generation..':'..n..':'..util.CRC(model)..':'..id..':'..key
+   if role then text=role..':'..text end
   end
-  if text~=ent:GetNW2String(BODY_ID,'') then ent:SetNW2String(BODY_ID,text) end
+  local old=ent:GetNW2String(BODY_ID,'')
+  if text==old then return end
+  if old=='' and text~='' then defaults(ent,who,role) end
+  ent:SetNW2String(BODY_ID,text)
  end
  hook.Add('MMDHLCharacterAppeared','MMDHL.BodyID',publish)
  hook.Add('MMDHLCharacterChanged','MMDHL.BodyID',publish)
  hook.Add('MMDHLCharacterGone','MMDHL.BodyID',function(ent)
-  if IsValid(ent) and ent:GetClass()=='prop_ragdoll' and ent:GetNW2String(BODY_ID,'')~='' then ent:SetNW2String(BODY_ID,'') end
+  if not IsValid(ent) then return end
+  local class=ent:GetClass()
+  if (class=='prop_ragdoll' or npcRoles[class]) and ent:GetNW2String(BODY_ID,'')~='' then ent:SetNW2String(BODY_ID,'') end
  end)
 end
 -- A client never writes networked data. A deliberate empty string is different
 -- from a value that never arrived. A new assignment always invalidates the record.
 local function bodyID(ent,class)
- if SERVER or (class or ent:GetClass())~='prop_ragdoll' or ent:EntIndex()<=0 or not ent.GetCreationID then return end
+ if SERVER then return end
+ class=class or ent:GetClass()
+ local role=npcRoles[class]
+ if class~='prop_ragdoll' and not role or ent:EntIndex()<=0 or not ent.GetCreationID then return end
  local text=ent:GetNW2String(BODY_ID,'')
- if not isstring(text) or #text<105 or #text>166 or game.SinglePlayer() then return end
+ local prefix=role and #role+1 or 0
+ if not isstring(text) or #text<105+prefix or #text>166+prefix or game.SinglePlayer() then return end
  local r=ent.MMDHLBodyIDRead
- if not r or r.text~=text then
-  local c,g,n,m,id,key=text:match('^(%d+):(%d+):(%d+):(%d+):([a-f0-9]+):([a-f0-9]+)$')
+ if not r or r.text~=text or r.role~=role then
+  if role and text:sub(1,prefix)~=role..':' then return end
+  local c,g,n,m,id,key=text:match('^(%d+):(%d+):(%d+):(%d+):([a-f0-9]+):([a-f0-9]+)$',prefix+1)
   if not id or #id~=64 or not hexKey(key) or #c>8 or #g>10 or #n>2 or #m>10 then return end
   c,g,n=tonumber(c),tonumber(g),tonumber(n)
   if c<1 or c>10000000 or g<1 or g>2147483647 or n<1 or n>32 then return end
-  r={text=text,created=c,generation=g,count=n,modelCRC=m,asset=id,key=key}
+  r={text=text,role=role,created=c,generation=g,count=n,modelCRC=m,asset=id,key=key}
   ent.MMDHLBodyIDRead=r
  end
  if ent:GetCreationID()~=r.created or ent:GetNW2Int('MMDHLGeneration',0)~=r.generation then return end
@@ -209,6 +252,7 @@ local function bodyID(ent,class)
  end
  local rig=mmdhl.rigs[r.key] or mmdhl.rigsByModel[model]
  if rig and (rig.key~=r.key or rig.model~=model or rig.asset~=r.asset) then return end
+ if role and (ent:GetNW2String('MMDHLRole',role)~=role or rig and rig.role and rig.role~=role) then return end
  local id,key,n=ent:GetNW2String('MMDHLAsset','-'),ent:GetNW2String('MMDHLRig','-'),ent:GetNW2Int('MMDHLNativeBodyCount',-1)
  if id~='-' and id~=r.asset or key~='-' and key~=r.key or n~=-1 and n~=r.count then return end
  return r
@@ -220,6 +264,7 @@ function mmdhl.CarrierBodyCount(ent,otherwise)
  return r and r.count or otherwise or 0
 end
 function mmdhl.CarrierRigKey(ent)
+ if CLIENT and ent.MMDHLCorpse and ent.MMDHLLocalRigKey and ent:EntIndex()<0 then return ent.MMDHLLocalRigKey end
  local key=ent:GetNW2String('MMDHLRig','')
  if key~='' or SERVER then return key end
  local r=bodyID(ent)
@@ -231,7 +276,7 @@ local function networkedAsset(ent,class)
  if ent.MMDHLAssetFrame~=frame then
   ent.MMDHLAssetFrame=frame
   local id=ent:GetNW2String('MMDHLAsset','')
-  if id=='' and (not class or class=='prop_ragdoll') then
+  if id=='' and (not class or class=='prop_ragdoll' or npcRoles[class]) then
    local r=bodyID(ent,class)
    if r then id=r.asset ent.MMDHLRigFrame,ent.MMDHLRigValue=frame,r.key end
   end
@@ -384,8 +429,11 @@ local function copyOf(who) local was={} for k,v in pairs(who) do was[k]=v end re
 -- Brings who up to date with now; what it was before, or nil when nothing changed.
 local function update(who,now,from)
  local was
- -- (Somebody who is not there any more stays named: a listener may still know them by it.)
- if now.of and now.of~=who.of then was=copyOf(who) who.of=now.of end
+ -- A corpse remembers its donor. A corrected independent body must
+ -- forget any donor the prior occupant of the same slot appeared to have.
+ if now.of~=who.of and (now.of or CLIENT and now.kind=='ragdoll' and not now.hidden and not game.SinglePlayer()) then
+  was=copyOf(who) who.of=now.of
+ end
  for _,k in ipairs(whoFields) do if now[k]~=who[k] then was=was or copyOf(who) who[k]=now[k] end end
  -- (A new native instance has come from nobody.)
  if was and from then who.from=from elseif was and was.instance~=who.instance then who.from=nil end
@@ -622,7 +670,10 @@ function mmdhl.GetRig(ent)
  if ent.MMDHLBoundRig and ent.MMDHLBoundRig.key==key then return ent.MMDHLBoundRig end
  -- A carrier that is not on this disk (yet) is looked for once a frame, not at every question of the frame.
  local now=RealTime() if absentRigs[key]==now and not mmdhl.rigs[key] then return nil end
- ent.MMDHLBoundRig=mmdhl.LoadRig(key) absentRigs[key]=not ent.MMDHLBoundRig and now or nil
+ local rig=mmdhl.LoadRig(key)
+ -- A client corpse outlives the actor that authenticated this key.
+ if CLIENT and rig and ent.MMDHLCorpse and ent.MMDHLLocalAsset and rig.asset~=ent.MMDHLLocalAsset then return end
+ ent.MMDHLBoundRig=rig absentRigs[key]=not rig and now or nil
  return ent.MMDHLBoundRig
 end
 function mmdhl.GetMetadata(ent) local info=mmdhl.assets and mmdhl.assets[mmdhl.GetAsset(ent)] if not info then info=mmdhl.Decode(native.AssetInfo(mmdhl.GetAsset(ent))) end return {asset=mmdhl.GetAsset(ent),rig=mmdhl.GetRig(ent),model=info} end

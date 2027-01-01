@@ -10,6 +10,9 @@ to a server running the Hotloader; it does not send an NPC-health userinfo value
 
 When a corpse inherits an actor's model, the host notes it in [the carrier list](carrier.lua.md)
 as soon as it has the identity. The hair and clothing physics can then find it in the same tick.
+For a local corpse the client copies the source's verified rig key even if its manifest
+is still arriving. Older helpers can use the original networked key. A manifest that
+names a different asset or key cannot supply the corpse's appearance.
 
 A player model's parts ([ADR 0438](../../../../../docs/decisions/0438-a-player-model-keeps-its-body-group-preset.md),
 GitHub issue 47): the server asks the player's client which preset its player model shows (`mmdhl.AskPlayerParts`,

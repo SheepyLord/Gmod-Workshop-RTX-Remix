@@ -102,10 +102,12 @@ and a write cut short never becomes the index. Nothing is mounted, spawned or at
 While somebody's physics gun holds a character, `MMDHLPhysgunHeld` (networked) says so, and on the server `ent.MMDHLGrabbed` is the
 physics body of the ragdoll its beam has hold of ([anatomy.lua](anatomy.lua.md): a light limb that bears her).
 
-## Repeated bodies in multiplayer
+## Repeated bodies and NPCs in multiplayer
 
 The server adds one `MMDHLBodyID` value when the existing character lifecycle reports
-a new or changed multiplayer `prop_ragdoll`. It carries the creation ID, generation,
+a new or changed multiplayer `prop_ragdoll`, `npc_citizen` or `npc_combine_s`.
+The ragdoll record keeps its original format. NPC records begin with `citizen:`
+or `combine:` so another class cannot borrow the binding. Each record carries the creation ID, generation,
 body count, model path checksum, full asset ID and full rig key. Names and paths stay
 local. The client uses the record only for missing fields on that exact body. A changed
 model or generation, conflicting key, explicit empty string or explicit zero body count
@@ -113,3 +115,18 @@ invalidates it. Cached parsing stays on the entity. No new scan, timer or reques
 Older clients keep the existing fields. Without the new record a new client uses those
 fields as before. `CarrierRigKey(ent)` and `CarrierBodyCount(ent, fallback)` give the
 same verified identity to the editor, collision preview and Active Ragdoll menu.
+
+The NPC class supplies the role when the role field has yet to arrive. A conflicting
+or cleared role or an incompatible cached manifest invalidates the fallback. A local
+corpse can retain the verified key for a delayed rig request. The arriving manifest
+must still match the inherited asset. Only the server's original fields authorize
+the binding. The extra record grants no permissions.
+
+On first publication a visible independent body also receives explicit neutral
+values for its driver, controller kind, former actor, former generation and taken
+flag. Otherwise a client may retain controller values from an earlier occupant
+of the same entity index. A new NPC receives only the neutral taken flag. A
+controller already running keeps its role and a real corpse keeps its donor.
+Correcting a stale client role to an independent body drops the obsolete donor
+on the same character record. No slot history is retained. Unchanged bindings,
+single-player games and unrelated entities incur no additional messages.

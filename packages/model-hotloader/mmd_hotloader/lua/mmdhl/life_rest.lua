@@ -42,23 +42,36 @@ end
 function R.Publish(p)
  local v=code(p)
  if p.selection and p.selection%256==v and p.selectedAt==p.generation
-    and p.selectedRole==p.kind and p.selectedDrive==p.driven then return end
+    and p.selectedRole==p.kind and p.selectedDrive==p.driven and p.selectedNPC==p.npc then return end
  Life.choiceNumber=(Life.choiceNumber or 0)%Life.EPISODES+1
  p.selection=Life.choiceNumber*256+v
- p.selectedAt,p.selectedRole,p.selectedDrive=p.generation,p.kind,p.driven
+ p.selectedAt,p.selectedRole,p.selectedDrive,p.selectedNPC=p.generation,p.kind,p.driven,p.npc
  p.ent:SetNW2Int(Life.CHOICE,p.selection)
+end
+-- Removal is deferred until the end of the frame. The old binding may
+-- still own its accepted injury, but it cannot take a new grip or choice.
+function R.Selectable(ent)
+ return IsValid(ent) and not (ent.IsMarkedForDeletion and ent:IsMarkedForDeletion())
 end
 function R.Current(p,token)
  local ent=p.ent
- if not (IsValid(ent) and Life.cast[ent]==p and Life.Serves(p.kind)) then return false end
+ if not (R.Selectable(ent) and Life.cast[ent]==p and Life.Serves(p.kind)) then return false end
  if token and (token~=p.selection or token%256~=code(p)) then return false end
  if p.generation and ent:GetNW2Int('MMDHLGeneration',p.generation)~=p.generation then return false end
  local asset=ent.MMDHLLocalAsset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
  if asset and asset~='' and asset~=p.asset then return false end
  if ent:GetNW2Bool('MMDHLActiveDriven',p.driven==true)~=(p.driven==true) then return false end
+ if p.kind=='body' then
+  -- A carrier's own generation can survive a change of its source.
+  -- A detached controller cannot fall back to the last registered NPC.
+  local npc,active=p.npc,mmdhl.active
+  if not R.Selectable(npc) or active and active.LinkedNPC and active.LinkedNPC(ent)~=npc then return false end
+  local source=ent:GetNW2Int('MMDHLFormerGeneration',0)
+  if source>0 and npc:GetNW2Int('MMDHLGeneration',0)~=source then return false end
+ end
  if mmdhl.CharacterKind then
-  local kind,_,hidden=mmdhl.CharacterKind(ent)
-  if kind~=p.kind or hidden then return false end
+  local kind,of,hidden=mmdhl.CharacterKind(ent)
+  if kind~=p.kind or hidden or kind=='body' and of~=p.npc then return false end
  end
  return true
 end
@@ -73,14 +86,15 @@ local function permitted(ply,ent,property)
  return not ent.CPPICanTool or ent:CPPICanTool(ply,property)~=false
 end
 function R.MayChange(p,ply)
- local ent,npc=p.ent,R.NPC(p)
+ local ent,npc,token=p.ent,R.NPC(p),p.selection
  if p.dancing or ent:IsPlayer() or ent:EntIndex()<=0 or ent:GetNW2Bool('MMDVMDNPCDancing',false)
    or ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) or ent:GetNW2Bool('MMDHLPhysicsModelPreview',false) then return false end
  if properties and properties.CanBeTargeted and not properties.CanBeTargeted(ent,ply) then return false end
  if not permitted(ply,ent,'mmdhl_life') then return false end
  if (npc or p.driven) and not permitted(ply,ent,'mmdhl_active') then return false end
  if npc and npc~=ent and (not permitted(ply,npc,'mmdhl_life') or not permitted(ply,npc,'mmdhl_active')) then return false end
- return true
+ -- A permission callback can remove or replace either half of the pair.
+ return p.ent==ent and R.Current(p,token) and R.NPC(p)==npc
 end
 
 -- Copies carry scalar reserves and remaining simulation time. The duplicator
@@ -176,7 +190,7 @@ end
 
 function R.Change(p,action,now,trigger)
  if not R.Current(p) or p.dancing then return false end
- if p.landing and mmdhl.Landing.SettleAccepted(p) and p.m.plan then return false end
+ if not R.SettleChoice(p,now,trigger=='head') then return false end
  local m,ent=p.m,p.ent
  local npc=R.NPC(p)
  local independent=R.Independent(p)

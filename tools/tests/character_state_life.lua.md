@@ -19,6 +19,9 @@ The linked NPC cases exercise Sleep, temperament and voice for a guest
 and the host. They change the carrier, source generation or Active link
 during a permission check and queue removal of either entity. A fresh
 selection works after the same carrier receives a new NPC.
+The loose carrier case checks that a queued holder, a queued body and a
+missing or replaced NPC cannot take the grip. Removal during a hold still
+frees the chain. Only a valid release starts the next flight.
 
 The cue case reads event packets before and after the damage timer. An
 accepted hit keeps its episode, a refused hit sends nothing, and an old

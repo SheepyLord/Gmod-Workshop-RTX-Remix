@@ -2959,11 +2959,17 @@ function Life.Collided(ent,data)
  local into=mmdhl.Landing.Speed(data)
  if into>=Life.FALLS then Life.Impact(ent,data.PhysObject,into,other,data) end
 end
+local function liveGrip(p,ply)
+ if not R.Selectable(ply) then return false end
+ if p.kind=='body' then return R.Current(p) end
+ return R.Selectable(p.ent)
+end
 local function grab(ply,ent)
  local p=cast[ent]
  if not p then Life.Notice({ent=ent,kind='thing',by=ply},2.5) return end
  local active=mmdhl.active
  if p.driven and not (active and active.LooseLife and active.LooseLife(ent)) then return end
+ if not liveGrip(p,ply) then return end
  local tr=ply:GetEyeTrace()
  local body=tr and tr.Entity==ent and ent:IsRagdoll() and tr.PhysicsBone or nil
  if not B.Chain(body) then body=nil end
@@ -2975,9 +2981,9 @@ local function grab(ply,ent)
   R.ResolveDamage(p,CurTime())
   -- A faint or death still permits a physical hold. A callback that
   -- rebound the actor or installed a newer grip owns the result instead.
-  if not IsValid(ply) or p.ent~=ent or p.m~=mind or p.generation~=gen or p.driven
+  if not R.Selectable(ply) or p.ent~=ent or p.m~=mind or p.generation~=gen or p.driven
      or p.gripSerial~=serial or p.landing~=flight or not R.Current(p) then return end
- elseif not R.Selectable(ent) then return end
+ end
  if p.heldBy or p.movedBy or p.b.gripped then endGrip(p) end
  p.gripSerial=(p.gripSerial or 0)+1
  p.heldBody,p.facts.gripped=body,B.LIMB[body]
@@ -3003,7 +3009,14 @@ local function letGo(ply,ent)
   return
  end
  if p.movedBy==ply then
-  if mmdhl.Landing.Release(nil,p,ply)==false then return end
+  -- A retired holder or NPC cannot start a flight. Clear only the chain
+  -- that belonged to this drop, including after a damage callback.
+  if not liveGrip(p,ply) then endGrip(p) return end
+  local serial=p.gripSerial
+  if mmdhl.Landing.Release(nil,p,ply)==false then
+   if p.gripSerial==serial and p.movedBy==ply and not liveGrip(p,ply) then endGrip(p) end
+   return
+  end
   p.touchedAt=CurTime() p.setDown=p.touchedAt+.12 p.toolsAt=0
  elseif p.heldBy~=ply then return end
  local silent,chain=p.heldBy~=ply or K.Absent(p.m),B.Chain(p.heldBody)

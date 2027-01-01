@@ -558,6 +558,40 @@ local function linkedPermissions(life,host)
  end
 end
 
+local function linkedGrip(life,host,rag,npc,who)
+ local linked=npc
+ local active=mmdhl.active
+ function active.LooseLife(body) return body==rag end
+ function active.LinkedNPC(body) if body==rag then return linked end end
+ delayedRemoval(host) delayedRemoval(rag) delayedRemoval(npc)
+ host.trace={Entity=rag,PhysicsBone=6}
+ local function pickup() hook.Run('OnPhysgunPickup',host,rag) end
+ local function drop()
+  hook.Run('PhysgunDrop',host,rag)
+  check(not who.heldBy and not who.movedBy and not who.b.gripped,'stale grip survived drop')
+ end
+ for _,mode in ipairs({'queued','missing','other','player','carrier'}) do
+  if mode=='queued' then npc:Remove()
+  elseif mode=='missing' then linked=nil
+  elseif mode=='other' then linked=E.new('npc_citizen',{rig=rig})
+  elseif mode=='player' then host:Remove()
+  else rag:Remove() end
+  pickup()
+  check(not who.heldBy,mode..' stale pickup')
+  drop()
+  linked=npc
+  host.removing,rag.removing,npc.removing=nil,nil,nil
+ end
+ for _,target in ipairs({npc,host}) do
+  pickup()
+  check(who.heldBy==host and who.heldBody==6,'live carrier pickup')
+  target:Remove() drop() target.removing=nil
+  check(not (who.landing and who.landing.released),'stale thrower')
+ end
+ pickup() drop()
+ check(who.landing and who.landing.released and who.m.manualSleep,'ordinary carrier release')
+end
+
 function S.linked_actor()
  local life,host,rag,unused=stateActors()
  goes(rag)
@@ -575,6 +609,7 @@ function S.linked_actor()
  local old=life.Selection(npc).token
  comes(rag,'body',{of=npc,driven=true}) changes(npc,{hidden=true}) pass(.2)
  check(life.Person(npc)==life.Person(rag) and life.Person(rag)==who and life.Selection(rag).npc)
+ linkedGrip(life,host,rag,npc,who)
  check(not life.Asked(host,rag,'wake','',old) and not command(rag,'kill') and not life.Happen(rag,'death',1),'proxy bypass')
  npc.CPPICanTool=function() return false end
  check(not command(rag,'wake'),'the linked NPC has its own veto')

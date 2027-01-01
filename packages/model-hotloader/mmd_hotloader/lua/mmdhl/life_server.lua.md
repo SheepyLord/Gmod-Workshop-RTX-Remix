@@ -55,6 +55,9 @@ the grip. A faint or death still permits a physical hold. A callback that
 changes the actor, generation or grip supersedes the original operation.
 A body queued for deletion cannot receive a new grip or rest choice,
 including during the frame before the game invalidates the entity.
+Pickup requires a live holder. On a loose NPC carrier the same source
+and controller must still be linked. If either end retires during a hold,
+the matching drop clears its chain without recording a new throw.
 Local contact feedback uses the same validated body index lookup. With
 body sound disabled, the world contact filter still admits a rotating
 limb or moving support for the usual point speed and whole-body checks.

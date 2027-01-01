@@ -1,5 +1,11 @@
 # Roadmap
 
+**2027-01-01 UTC · Overlapping contacts on `codex/character-contact-series`.**
+Preserve the [strongest accepted landing](decisions/0792-keep-one-response-per-landing.md)
+and the outcome of a [hit during a callback](decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md).
+Check real server notification order and controller handoff alongside
+the repeatable contact and recoil cases.
+
 **2027-01-01 UTC · Sleeping breath on `codex/character-refresh-continuity`.**
 Keep the [quiet mix](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
 through partial chest compression. The in-game comparison and the

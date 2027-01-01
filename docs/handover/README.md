@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Overlapping contacts** on
+  `codex/character-contact-series`, after `d16c024f7`. Two-contact
+  tests passed, but the game exposed a [third report](../decisions/0792-keep-one-response-per-landing.md)
+  that changed the amount twice. A [nested Wake](../decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md)
+  could also clear a fatal injury. The character suites cover response
+  counts, timing, authority and removal. Repeat the contact orderings
+  on a test copy before trying the full motion and renderer sequence.
+
 - **2027-01-01 UTC · Codex · Quiet breathing** on
   `codex/character-refresh-continuity`. A close listener missed every
   sleeping stroke during compression. A [pressure fade for sleep](../decisions/0788-keep-quiet-breaths-under-a-partial-load.md)

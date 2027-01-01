@@ -1,5 +1,24 @@
 # Research notes
 
+## Three contacts and a nested choice, 1 January 2027
+
+On a real server with controlled collision samples, a foot at 500
+units/s, chest at 690 and other foot at 480 arrived on consecutive
+15 ms ticks. The explicit verdicts were 12, 23 and 9. An immediate
+copy after the first contact preserved 12. In `d16c024f7`, the
+original also ended up at 12 in both orders of the final report and
+contact. With a final 35-point verdict and a 730-unit/s contact,
+the original kept 35 but told listeners twice. The
+[repeated-contact tests](decisions/0792-keep-one-response-per-landing.md)
+check the amount, the response, the witness callback and the event
+sent to listeners separately.
+
+On a separate body, a 20-point hit with the mortality threshold set
+to five produced a fatal plan. Calling Wake from inside the pain
+notification could instead leave the actor awake with zero harm
+after the next registration. Choosing Lifeless from the same callback
+left 20 harm with no plan. See the [decision on nested requests](decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md).
+
 ## Sleeping breaths and the Source mixer, 1 January 2027
 
 Under a real 72 kg load, the client in `mmdhl/life_voice.lua:675` on

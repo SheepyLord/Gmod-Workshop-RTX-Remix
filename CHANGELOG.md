@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Several contacts during one fall (2027-01-01)
+
+- When the chest and both feet hit in quick succession, a lighter
+  contact no longer erases the harder landing. The character and nearby
+  witnesses can react once. A genuine second fall still counts.
+- A character keeps the injury when an add-on changes its behaviour
+  during the pain response. Standing up at that instant cannot reset
+  a fatal injury. Deliberate revival remains available afterwards.
+- A Physics Gun release can no longer start a throw for a player or
+  an NPC that is already leaving the scene.
+
 ### Keep a character through a graphics switch (2027-01-01)
 
 - Switching between RTX and Source can refresh the game's whole view of

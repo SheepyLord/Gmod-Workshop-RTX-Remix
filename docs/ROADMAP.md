@@ -1,5 +1,14 @@
 # Roadmap
 
+**2027-01-01 UTC · Crowded supports on `codex/character-support-timing`.**
+Check [new loads at the contact limit](decisions/0782-current-contacts-at-the-load-limit.md)
+before a faint ends. The sampler keeps the same limit of twelve sources.
+
+**2027-01-01 UTC · Character permissions on `codex/character-support-timing`.**
+The controller and Life [check the current player and target](decisions/0781-recheck-permissions-after-damage.md)
+after notifying other add-ons about an injury. Exercise both a host and
+a non-owner watching the same character.
+
 **2026-12-31 UTC · Landing transfer on `codex/character-support-timing`.**
 An immediate change of controller now retains the first contact without
 using a rebound to count it again. Compare further drops across a range

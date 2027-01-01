@@ -1,5 +1,15 @@
 # Research notes
 
+## Replacing a full contact set, 1 January 2027
+
+In the server fixture, twelve 0.5 kg supports occupied every entry of
+`life_burden.lua`'s short-lived source list. After a swap the chest
+sample still reported 6 kg, even with a single 80 kg object present.
+The first recovery check now measures the replacement immediately.
+In a second case, keeping the anchored contacts and reserving a share
+for the standing player gave 90.5 kg and full chest compression. The
+fixed arm kept its restriction. See [0782](decisions/0782-current-contacts-at-the-load-limit.md).
+
 ## Landing during a switch to Active, 31 December 2026
 
 The server received four foot and shin contacts in one tick of a free

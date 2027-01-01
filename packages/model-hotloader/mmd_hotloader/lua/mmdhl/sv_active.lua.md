@@ -8,6 +8,9 @@ to the NPC, preserving the creator and the separate CPPI player record.
 If a protection hook fails, refuses the player or removes the carrier,
 takeover stops before registration. The same applies if the active
 controller stops or the NPC changes generation during setup.
+The final check also respects a scene, dance, parent, death or loss
+of Life's NPC control mode that started during the callbacks. It does
+not call the public takeover hook twice.
 The actor's collision settings stay intact. A failed takeover removes the new body.
 A lethal hit clears its owner when it becomes a corpse.
 See [ADR 0777](../../../../../docs/decisions/0777-set-the-npc-owner-before-spawning-its-body.md).

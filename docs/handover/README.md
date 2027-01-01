@@ -7,6 +7,20 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Full load cache and interrupted takeover**
+  on `codex/character-support-timing`. New loads displaced old contact
+  data on the first scan in all four [replacement cases](../decisions/0782-current-contacts-at-the-load-limit.md).
+  The controller fixture stopped a handoff if the NPC acquired a parent,
+  started dancing, died or lost control eligibility during a callback.
+  Recheck physical contacts, load release and character actions in game.
+
+- **2027-01-01 UTC · Codex · Character permissions** on
+  `codex/character-support-timing`. [Recheck after damage](../decisions/0781-recheck-permissions-after-damage.md)
+  covers a change of owner during a request. The server fixtures refused
+  both Sleep and Fully kill after access changed. They also refused Stand
+  after a change of actor, generation, selection or controller status.
+  Verify the same ownership rules through both ends of a listen session.
+
 - **2026-12-31 UTC · Codex · Prop protection during takeover** on
   `codex/character-support-timing`. A regression test reset the engine owner
   and another mirrored a different player into it. Both now preserve

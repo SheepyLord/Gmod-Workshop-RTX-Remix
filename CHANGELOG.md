@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Character access after a hit (2027-01-01)
+
+- A pending hit can change who controls a character. If you click a
+  state or standing action just as that happens, the server checks your
+  access again. The hit still counts if the action is refused.
+- A character that enters a scene, starts a dance or gets attached to
+  something during setup keeps its animation. A cancelled takeover
+  discards its temporary body.
+- If an object lands on a crowded pile as other objects leave, its weight
+  can keep a character down immediately. A standing player still counts
+  when all the contact slots are occupied.
+
 ### Moving supports (2026-12-31)
 
 - A character riding a moving platform can stay with it when the game

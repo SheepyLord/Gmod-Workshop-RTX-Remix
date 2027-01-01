@@ -1003,7 +1003,7 @@ local function created(ent)
 end
 -- why: what she would be taken for, told to whoever is asked (the hook MMDHLActiveCanTake(npc, why), false: not for that): 'gun', the
 -- physics gun; 'hit'; 'push', a thing or a player that runs into her; 'other'.
-local function takeable(npc,why)
+function K.availableNPC(npc)
  if not (chars[npc] and npc:IsNPC() and mmdhl.IsMMD(npc)) then return false end
  -- (One that was just spawned and is not drawn yet waits: seen.lua.)
  if npc:Health()<=0 or byNPC[npc] or npc.MMDHLUnseen or IsValid(npc:GetParent()) then return false end
@@ -1013,8 +1013,10 @@ local function takeable(npc,why)
  -- starts, its networked flag a tick later), and a character posed by hand stays posed.
  if npc:GetNW2Bool('MMDVMDNPCDancing',false) or npc.MMDVMDNPCProxy then return false end
  if MMDVMDNPC and istable(MMDVMDNPC.Playbacks) and MMDVMDNPC.Playbacks[npc] then return false end
- if ask('MMDHLActiveCanTake',npc,why or 'other')==false then return false end
  return true
+end
+local function takeable(npc,why)
+ return K.availableNPC(npc) and ask('MMDHLActiveCanTake',npc,why or 'other')~=false
 end
 -- Body shapes for a character that plays its own animation: shadows on its bones, and its box out of the physics
 -- (the box still answers traces, blocks players and moves the NPC).
@@ -1253,7 +1255,10 @@ local function takeNPC(c,resting)
  -- A spawn hook can clear the engine owner. Some protection add-ons
  -- mirror their player into it. Leave both player records alone.
  if not IsValid(rag) then return nil,'carrier removed by protection' end
- if not M.active or not IsValid(npc) or chars[npc]~=c or byNPC[npc] or npc:GetNW2Int('MMDHLGeneration',0)~=generation then
+ -- Spawn and the protection callback can have changed the original
+ -- character. Recheck eligibility without sending another takeover request.
+ if not M.active or not IsValid(npc) or chars[npc]~=c or npc:GetNW2Int('MMDHLGeneration',0)~=generation
+    or not K.availableNPC(npc) or resting and setting('npcs',2)~=2 then
   rag:Remove() return nil,'NPC changed during setup'
  end
  if rag:GetOwner()~=npc then rag:SetOwner(npc) end

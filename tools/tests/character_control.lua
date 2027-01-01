@@ -86,6 +86,37 @@ do
  takeover('count',true)
  takeover('agent',false)
  takeover('death',true)
+ -- A per-spawn add-on can change the source while the new body is being
+ -- prepared. A refusal cannot leave a second actor or a frozen original.
+ for _,change in ipairs({'parent','dance','death','disable'}) do
+  w.set('mmdhl_active_ragdoll_npcs',2)
+  local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  local carrier,votes=nil,0
+  hook.Add('MMDHLActiveCanTake','check.gate',function(e)
+   if e==npc then votes=votes+1 end
+  end)
+  ents.Create=function(class)
+   local e=make(class)
+   if class=='prop_ragdoll' then
+    carrier=e
+    local spawn=e.Spawn
+    function e:Spawn()
+     spawn(self)
+     if change=='parent' then function npc:GetParent() return creator end
+     elseif change=='dance' then npc:SetNW2Bool('MMDVMDNPCDancing',true)
+     elseif change=='death' then npc.health=0
+     else w.set('mmdhl_active_ragdoll_npcs',0) end
+    end
+   end
+   return e
+  end
+  local taken=M.HoldLife(npc,'sleep')
+  ents.Create=make
+  hook.Remove('MMDHLActiveCanTake','check.gate')
+  assert(not taken and carrier and not IsValid(carrier) and not M.Waiting(npc),change)
+  assert(votes==1 and npc:IsSolid() and npc:GetMoveType()==MOVETYPE_STEP,change)
+  npc:Remove()
+ end
  w.set('mmdhl_active_ragdoll',0)
  assert(not w.errors,w.errors)
 end

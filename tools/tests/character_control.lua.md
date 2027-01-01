@@ -10,6 +10,9 @@ Additional hooks clear the engine owner, mirror the prop protection owner
 or remove the carrier. The fixture checks the distinct creator and CPPI
 records, the NPC link on success and cleanup after removal, provider
 exceptions, refusal, generation changes and shutdown during setup.
+A spawn callback can also start a dance, parent the original, kill it or
+disable NPC control. Each case checks that the server asks the public
+permission hook once, discards the carrier and leaves the original mobile.
 
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace

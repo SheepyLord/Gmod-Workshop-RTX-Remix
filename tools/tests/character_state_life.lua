@@ -363,6 +363,36 @@ function S.settlement_reports()
   check(land==2 and witness==2,mode..' next landing suppressed')
   goes(ent)
  end
+ -- The second approval's zero timer beats the physics sample proving
+ -- whether a rising pelvis has actually returned to the support.
+ for _,mode in ipairs({'recoil','return','stronger','veto','sleep','rebind'}) do
+  local ent,p=q.make()
+  sent={} land,witness=0,0
+  ent.bodies[0].v=Vector(0,0,-600)
+  q.touch(ent,2,600) report(ent,DMG_FALL,12,NULL)
+  pass(.008,.008)
+  ent.bodies[0].v=Vector(0,0,230)
+  L.Travel(nil,p,ent.bodies[0].v,clock,Vector(0,0,23),false)
+  pass(.008,.008)
+  report(ent,DMG_FALL,23,NULL,mode~='veto')
+  pass(.008,.008)
+  if mode=='stronger' then report(ent,DMG_FALL,35,NULL) pass(.006,.006) end
+  check(land==1 and witness==1,mode..' premature second response')
+  if mode~='recoil' then
+   ent.bodies[0].v=Vector(0,0,-630)
+   q.touch(ent,0,630)
+  end
+  if mode=='sleep' then check(life.SetRest(p,'asleep'))
+  elseif mode=='rebind' then changes(ent,{generation=2}) end
+  pass(.12,.015)
+  local expected=(mode=='return' or mode=='stronger') and 2 or 1
+  local wire=0
+  told(life,function(e) if e.index==ent:EntIndex() and e.ev=='land' then wire=wire+1 end end)
+  check(land==expected and witness==expected and wire==expected,mode..' deferred response')
+  local harm=({recoil=23,['return']=35,stronger=47,veto=12,sleep=35,rebind=0})[mode]
+  check(near(p.m.harm or 0,harm,.025) and #q.calls==0,mode..' deferred charge')
+  goes(ent)
+ end
 end
 
 function S.settlement_spin()

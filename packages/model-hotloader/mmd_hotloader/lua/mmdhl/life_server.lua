@@ -2533,6 +2533,37 @@ local blastAt=0
 function R.RollHeads(p,now,amounts)
  for _,accepted in ipairs(amounts) do if Life.HeadFaint(p,now,accepted) then break end end
 end
+-- A report during recoil may still belong to the original landing.
+-- Keep only the strongest provisional cue on the existing group timer.
+local function landResponse(p,h,s)
+ if s<=.1 then return end
+ local report=h.landing
+ if report then
+  if report.settled or report.responded then return end
+  local pending=report.pendingReturn
+  if pending then
+   if not pending.deferred or pending.deferred.s<s then pending.deferred={p=p,contact=h,s=s} end
+   return
+  end
+  report.responded=true
+ end
+ Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil})
+ if s>.16 and p.m==h.mind and R.Bound(p) and p.m.state~='dead' then Life.Care(p,s,h.from) end
+ return true
+end
+function R.ReturnResponse(hit)
+ local d=hit.deferred
+ hit.deferred=nil
+ if not (d and hit.closed) then return end
+ local p,h=d.p,d.contact
+ local report=h.landing
+ if not (report and report.actual>0 and R.CurrentContact(p,h) and R.Selectable(p.ent))
+    or p.rest=='lifeless' or carried(p) or report.pendingReturn and report.pendingReturn~=hit then return end
+ report.pendingReturn=nil
+ if not landResponse(p,h,d.s) then return false end
+ Delivery.injury(p)
+ return true
+end
 function R.ResolveHits(p,now,deferHeads,stopping)
  local h=hurting[p]
  if h then
@@ -2563,20 +2594,17 @@ function R.ResolveHits(p,now,deferHeads,stopping)
    if h.kind=='fire' then s=min(s,.42) elseif h.kind=='shock' then s=max(s,.4) end
    -- A stronger report can increase the injury after the first response.
    -- A quiet or refused report leaves room for the first real contact.
-   if not stopping and not (h.landing and (h.landing.settled or h.landing.responded)) then
-    if h.kind=='crush' or h.kind=='fall' then
-     if s>.1 then
-      if h.landing then h.landing.responded=true end
-      Life.Happen(p.ent,'land',s,{dir=h.dir,bone=h.bone,by=h.kind=='crush' and h.from or nil})
+   if not stopping then
+    if h.kind=='crush' or h.kind=='fall' then landResponse(p,h,s)
+    else
+     if h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
+      if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
+      Life.Happen(p.ent,'hit',s,{injury=h,dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
      end
-    elseif h.kind~='fire' or now>=(p.burnAt or 0) and not K.Absent(p.m) then
-     if h.kind=='fire' then p.burnAt=now+math.Rand(1.1,1.9) end
-     Life.Happen(p.ent,'hit',s,{injury=h,dir=h.dir,bone=h.bone,by=h.from,kind=h.kind,blow=h.kind=='fire' and .1 or clamp(.27+amount/60,.25,1)})
+     if s>.16 and p.m==h.mind and R.Bound(p) and p.m.state~='dead' then Life.Care(p,s,h.from) end
     end
-    if p.m~=h.mind or not R.Bound(p) then return true end
-    if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    end
-   if not R.SameContact(p,h) then return true end
+   if not R.CurrentContact(p,h) then return true end
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
    local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
    -- (A second deadly hit ends it, any other takes its share of what is left.)

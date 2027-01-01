@@ -29,6 +29,12 @@ server records the first landing response before calling listeners.
 Further reports in the same group produce no additional landing or
 witness response. A silent first report leaves the response available.
 
+An approval during recoil can arrive before the physics sample that
+confirms another approach. The original landing timer keeps at most one
+candidate response. On a proven return, `ReturnResponse` checks the actor,
+episode, grip and report again before notifying listeners. It never applies
+damage. Without another approach there is no extra contact or witness cue.
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.

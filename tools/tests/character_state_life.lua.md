@@ -14,6 +14,9 @@ permissions and verifies that a pending fatal or head decision completes
 before deliberate revival or Wake. The landing case compares event and
 witness counts across three increasing reports, early and late copies,
 a quiet or vetoed first report and the next separate landing.
+The recoil case runs the second report's ordinary timer before the next
+physics sample. Only a proven return earns another cue. It checks a
+stronger report, a veto, a state change and a replacement actor.
 
 The linked NPC cases exercise Sleep, temperament and voice for a guest
 and the host. They change the carrier, source generation or Active link

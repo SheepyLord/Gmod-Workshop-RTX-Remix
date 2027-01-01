@@ -1,5 +1,25 @@
 # Research notes
 
+## Sleeping breaths and the Source mixer, 1 January 2027
+
+Under a real 72 kg load, the client in `mmdhl/life_voice.lua:675` on
+`8634f5a65` reported two-thirds restriction. Four quiet sleeping strokes
+were requested at half the resting gain. No matching channels appeared.
+Resting and recovery breaths were present. The same actor, 15 ms step
+and fixed 19-unit listener were used with the 5.1 and headphone outputs.
+
+With headphones, a fixed 1.344 s take at level 54 and pitch 100 first
+appeared in the sampled mixer at 0.016 directly ahead and 0.020 to
+the side at 19 units. Requests at 0.014 and 0.018 respectively did
+not appear. At six units 0.012 reached the mixer. These are observed
+sampled levels, not a guarantee across devices or positions.
+
+An isolated actor comparison under load admitted two of three requests
+with a cubic pressure curve. With the [fourth power](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+the mixer reported all four. Its measured peaks ranged from 0.0101 to
+0.0127, overlapping the resting mix. All five deliberately muted
+strokes stayed silent. The peak chest restriction was unchanged.
+
 ## A native character instance lost on a renderer switch, 1 January 2027
 
 In a two-player game on `8634f5a65`, changing the host's graphics through

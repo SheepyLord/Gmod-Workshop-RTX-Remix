@@ -43,3 +43,10 @@ duration, bystander priority, distant hums and a live budget reduction.
 The replacement scenario also checks that a cooldown does not consume a
 take, failed transmission releases social timing, and a covered airway
 prevents reuse of dry speech.
+
+The airway case checks the sleeping breath gain at rest, four degrees of
+restriction and release. It also checks a quiet forward-facing reference
+stroke against the observed Source mixer threshold. This is a numerical
+regression case. An in-game meter and listening pass cover actual playback.
+The audible-breath case checks that a closer sleeping actor at 20 percent
+idle volume leaves the slot to an audible character breathing after effort.

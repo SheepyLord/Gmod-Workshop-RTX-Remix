@@ -109,3 +109,10 @@ up, the existing snapshot callback has 200 ms to confirm a clear airway
 and an awake actor. Hold only one cue on the current record. Re-entry,
 replacement, removal or an expired deadline drops it. The check adds no
 timer. A chest held motionless cannot start another breathing stroke.
+
+For an asleep character with a moving chest, the restriction multiplier
+uses the fourth power of the restriction. This leaves more of the existing
+quiet level at partial load. It keeps the volume at rest, the final fade
+and the listener's sliders. The estimate used to choose the nearest speaker
+stays linear, so an inaudible low slider setting cannot displace another
+speaker through the new curve. See [ADR 0788](../../../../../docs/decisions/0788-keep-quiet-breaths-under-a-partial-load.md).

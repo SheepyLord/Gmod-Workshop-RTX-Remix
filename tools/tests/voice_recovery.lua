@@ -817,6 +817,13 @@ elseif scenario=='audible_breath' then
     farEnt.pos=vec(100)
     which,n=breath(200,200)
     check(not which and n==0,'the two hard distance limits stay unchanged')
+    closeEnt.pos,farEnt.pos=vec(19.3),vec(34)
+    idle.state,idle.manualSleep,idle.restriction='asleep',true,2/3
+    cl.mmdhl.native.LifeBreath=function(i) requested=i return 12,.74,0,1,1.3,1.8 end
+    which,n=breath(20,100)
+    check(which==12 and n==1,'a quiet sleeping stroke must not displace audible effort')
+    which,n=breath(100,100)
+    check(which==11 and n==1,'a nearby sleeper remains audible at ordinary levels')
 
 elseif scenario=='aliases' then
     -- A physical recording can serve several moments. Exercise the actual delayed
@@ -1128,9 +1135,29 @@ elseif scenario=='airway' then
     r.restriction=0 r.manualSleep=true r.state='asleep' V.State(r)
     local asleep=nextStroke()
     check(asleep and asleep.wind==0 and asleep.gain<awake.gain,'quiet sleep never sounds like swimming')
+    check(math.abs(asleep.gain-.68)<.00001,'ordinary sleep keeps its quiet level')
+    local last=asleep.gain
+    for _,load in ipairs({1/3,2/3,.8,1}) do
+        r.restriction=load
+        local gain=nextStroke().gain
+        check(gain>0 and gain<last,'sleeping breaths soften as chest restriction increases')
+        if load==2/3 then
+            -- Measured forward playback at 19.3 units, quietest variation,
+            -- 0.74 stroke depth and the existing default listener settings.
+            local level=.04*(31-19.3)/(31*.4)*(.6+.4*.74)*.86*gain
+            check(level>=.016,'ordinary loaded breaths should survive mixer quantization')
+        end
+        last=gain
+    end
+    check(math.abs(last-.17)<.00001,'full restriction still fades a moving chest')
+    r.restriction=0
+    check(nextStroke().gain==asleep.gain,'a released load has no residual attenuation')
+    local count=#measurements
+    r.stillChest=true V.State(r) nextStroke()
+    r.stillChest=false
     r.covered=true V.State(r) nextStroke()
     r.covered=false r.terminal=true V.State(r) nextStroke()
-    check(#measurements==3,'no active breath under water or after terminal state')
+    check(#measurements==count,'no active breath on a stopped chest, under water or after terminal state')
 elseif scenario=='breach' then
     local e,_,r=make(3)
     local wet=false

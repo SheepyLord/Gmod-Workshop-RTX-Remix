@@ -672,11 +672,21 @@ local function condition(r,now)
  if r.accent and now<r.accentTill then reach=max(reach,.58) end
  return wind,hurt,1,reach
 end
-local function tone(r,now)
+local function tone(r,now,playingStroke)
  local wind,hurt,gain,reach=condition(r,now)
  -- The simulation already accounts for the restricted expansion. Let the
  -- air sound die away as the chest fills less, without advancing its phase.
- return wind,hurt,gain*(1-.75*clamp(r.restriction or 0,0,1)),reach
+ local limit=clamp(r.restriction or 0,0,1)
+ -- A sleeper already has the quietest, shortest-range mix. A linear
+ -- reduction lost every stroke on a partly loaded chest in Source.
+ -- Keep the same endpoints and make most of the fade near full closure.
+ -- Only change playback. While choosing the nearest speaker the depth is
+ -- unknown, and the original estimate lets audible effort keep its turn.
+ if playingStroke and (r.manualSleep or r.state=='asleep') then
+  limit=limit*limit
+  limit=limit*limit
+ end
+ return wind,hurt,gain*(1-.75*limit),reach
 end
 -- Whose breath is heard now: the nearest who is near enough for hers. One's own character is heard after an effort only, and
 -- only while one sees it: with the ear in her own head she would be the nearest for ever, and nobody else would be heard.
@@ -743,7 +753,7 @@ local function breaths()
    -- A local corpse has the precise time as well as the quantized cue used by guests.
    local p=r.mind and r.mind.plan
    if r.state=='going' and p and p.t4 and seconds+.1>=p.t4-now then break end
-   local wind,hurt,gain=tone(r,now)
+   local wind,hurt,gain=tone(r,now,true)
    -- Fear accents the intake. In a sadder pose the quieter intake leaves the sigh more distinct.
    if r.state=='dying' or wounded(r) then
     gain=gain*(1-(k==1 and .19*(r.moods.sad or 0) or .15*(r.moods.fear or 0)))

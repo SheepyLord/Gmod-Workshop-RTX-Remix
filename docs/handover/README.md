@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Quiet breathing** on
+  `codex/character-refresh-continuity`. A close listener missed every
+  sleeping stroke during compression. A [pressure fade for sleep](../decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+  kept both original endpoints. The new airway check failed before the
+  change and passed after it. Verify actual mixer admission and relief
+  on the combined build.
+
 - **2027-01-01 UTC · Codex · Renderer and character lifetime** on
   `codex/character-refresh-continuity`, based on `codex/character-listen-audio`.
   A two-client run exposed an [instance replacement](../decisions/0787-keep-a-character-through-a-client-refresh.md)

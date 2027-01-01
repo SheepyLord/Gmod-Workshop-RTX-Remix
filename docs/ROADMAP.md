@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Sleeping breath on `codex/character-refresh-continuity`.**
+Keep the [quiet mix](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+through partial chest compression. The in-game comparison and the
+listener fixture passed. Repeat the comparison on the packaged code.
+
 **2027-01-01 UTC · Character continuity on `codex/character-refresh-continuity`.**
 Keep a matching character through a [full client refresh](decisions/0787-keep-a-character-through-a-client-refresh.md).
 The focused lifecycle cases passed. Repeat the two-viewer test on the

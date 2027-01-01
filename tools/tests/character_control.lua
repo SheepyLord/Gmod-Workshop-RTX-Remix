@@ -297,6 +297,34 @@ do
  assert(not w.errors,w.errors)
 end
 
+-- ResolveDamage has taken the volley off its queue before it tells pain
+-- listeners. A nested request cannot stand up ahead of that fatal verdict.
+do
+ local w=launch('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local e,ply,A=w.ragdoll(),w.player(),w.M
+ local p={ent=e,kind='ragdoll',m={state='awake'}}
+ local deciding,settled=false,false
+ local rest={}
+ mmdhl.life={Person=function(ent) if ent==e then return p end end,rest=rest}
+ function rest.Deciding(who) return who==p and deciding end
+ function rest.ResolveDamage()
+  if settled then return end
+  assert(not deciding,'an in-flight verdict cannot be resolved twice')
+  deciding=true
+  assert(not A.Wake(e,NULL) and not A.Wake(e,ply),'a pain callback took the dying body')
+  deciding,settled=false,true
+  p.m.state,p.m.plan='dying',{}
+  return true
+ end
+ assert(not A.Wake(e,NULL) and settled and w.called('Spawn')==0)
+ p.m.state,p.m.plan='awake',nil
+ assert(A.Wake(e,NULL) and w.called('Spawn')==1,'a later revival can stand')
+ mmdhl.life=nil
+ w.set('mmdhl_active_ragdoll',0)
+ assert(not w.errors,w.errors)
+end
+
 local w=launch('server',true,{drive=true})
 w.set('mmdhl_active_ragdoll',1)
 local M=w.M

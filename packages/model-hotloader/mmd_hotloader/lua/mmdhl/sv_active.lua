@@ -1973,6 +1973,9 @@ function M.Wake(ent,ply)
  local life=mmdhl.life
  local p=life and life.Person and life.Person(ent)
  if p and p.kind=='ragdoll' and not p.driven and life.rest and life.rest.ResolveDamage then
+  -- A pain listener can call Wake inside the verdict for a hit that
+  -- already left the queue. Wait for its current owner to finish.
+  if life.rest.Deciding and life.rest.Deciding(p) then return false end
   -- Resolving a hit can synchronously run other add-ons. Preserve the
   -- selected actor and recheck the player's authority before taking it.
   local generation,mind=ent:GetNW2Int('MMDHLGeneration',0),p.m

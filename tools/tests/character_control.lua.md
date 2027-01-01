@@ -31,6 +31,10 @@ a weapon drop and the physical load check. It verifies that a rejected request
 on an already queued pair leaves the current phase and native agent alone
 until the removal hook runs.
 
+The simulated fatal damage callback tries to invoke `Wake` both as a
+server caller and for a player. Neither can settle the same hit twice or
+take a controller slot. An ordinary takeover after revival still succeeds.
+
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace
 must start and end at a point the engine can represent.

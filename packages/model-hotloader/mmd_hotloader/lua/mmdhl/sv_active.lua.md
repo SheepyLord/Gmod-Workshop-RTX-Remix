@@ -50,6 +50,9 @@ add-on. Check the same entity generation, person and mind after those
 callbacks. For a player request, also verify the original selection and
 the current property permissions. [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md)
 describes the handoff and trusted server calls.
+If an add-on calls `Wake` while Life is still deciding a fatal injury,
+head faint or landing, the request fails before a controller is created.
+A later explicit revival can still stand the actor up.
 
 Put down releases an independent resting carrier directly. It keeps a
 physically frozen joint frozen and avoids leaving a dormant controller

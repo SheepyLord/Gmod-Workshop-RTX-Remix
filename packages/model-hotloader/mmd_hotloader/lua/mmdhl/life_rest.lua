@@ -48,9 +48,14 @@ function R.Publish(p)
  p.selectedAt,p.selectedRole,p.selectedDrive=p.generation,p.kind,p.driven
  p.ent:SetNW2Int(Life.CHOICE,p.selection)
 end
+-- Removal is deferred until the end of the frame. The old binding may
+-- still own its accepted injury, but it cannot take a new grip or choice.
+function R.Selectable(ent)
+ return IsValid(ent) and not (ent.IsMarkedForDeletion and ent:IsMarkedForDeletion())
+end
 function R.Current(p,token)
  local ent=p.ent
- if not (IsValid(ent) and Life.cast[ent]==p and Life.Serves(p.kind)) then return false end
+ if not (R.Selectable(ent) and Life.cast[ent]==p and Life.Serves(p.kind)) then return false end
  if token and (token~=p.selection or token%256~=code(p)) then return false end
  if p.generation and ent:GetNW2Int('MMDHLGeneration',p.generation)~=p.generation then return false end
  local asset=ent.MMDHLLocalAsset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
@@ -80,7 +85,8 @@ function R.MayChange(p,ply)
  if not permitted(ply,ent,'mmdhl_life') then return false end
  if (npc or p.driven) and not permitted(ply,ent,'mmdhl_active') then return false end
  if npc and npc~=ent and (not permitted(ply,npc,'mmdhl_life') or not permitted(ply,npc,'mmdhl_active')) then return false end
- return true
+ -- The last permission callback can itself queue removal.
+ return R.Selectable(ent)
 end
 
 -- Copies carry scalar reserves and remaining simulation time. The duplicator

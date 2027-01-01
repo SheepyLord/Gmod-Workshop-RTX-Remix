@@ -2605,7 +2605,7 @@ end
 -- A direct rest change and a menu choice must both respect a faint or
 -- fatal decision made while finishing the outgoing actor's injuries.
 function R.SettleChoice(p,now,head)
- if not (hurting[p] or p.landing and p.landing.pending) then return true end
+ if not (hurting[p] or p.landing and p.landing.pending) then return R.Selectable(p.ent) end
  if p.landing and p.landing.settling then return false end
  local ent,mind,gen,token=p.ent,p.m,p.generation,p.selection
  -- The first successful head roll ends the sequence. A second flight
@@ -2955,7 +2955,7 @@ local function grab(ply,ent)
   -- rebound the actor or installed a newer grip owns the result instead.
   if not IsValid(ply) or p.ent~=ent or p.m~=mind or p.generation~=gen or p.driven
      or p.gripSerial~=serial or p.landing~=flight or not R.Current(p) then return end
- end
+ elseif not R.Selectable(ent) then return end
  if p.heldBy or p.movedBy or p.b.gripped then endGrip(p) end
  p.gripSerial=(p.gripSerial or 0)+1
  p.heldBody,p.facts.gripped=body,B.LIMB[body]

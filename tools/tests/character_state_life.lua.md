@@ -1,9 +1,11 @@
 # Life state scenes
 
 The permission case uses the real injury and feeling callbacks. A guest
-tries Sleep and Fully kill while another add-on can reassign the body,
-revoke a tool permission or move the guest out of range. Each accepted
-injury counts once, including when the subsequent action is refused.
+tries Sleep, Fully kill and Lifeless while another add-on can reassign
+the body, revoke a tool permission or move the guest out of range. The
+permission and grip cases also queue removal while the actor remains
+valid and registered. Each accepted injury counts once, including when
+the subsequent action is refused.
 
 The cue case reads event packets before and after the damage timer. An
 accepted hit keeps its episode, a refused hit sends nothing, and an old

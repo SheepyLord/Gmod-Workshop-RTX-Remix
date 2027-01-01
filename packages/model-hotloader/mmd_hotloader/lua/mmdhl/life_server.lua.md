@@ -36,6 +36,8 @@ game report. The original mind receives its injury once. A pickup and
 release finish that injury and any eligible head decision before changing
 the grip. A faint or death still permits a physical hold. A callback that
 changes the actor, generation or grip supersedes the original operation.
+A body queued for deletion cannot receive a new grip or rest choice,
+including during the frame before the game invalidates the entity.
 Local contact feedback uses the same validated body index lookup. With
 body sound disabled, the world contact filter still admits a rotating
 limb or moving support for the usual point speed and whole-body checks.

@@ -20,6 +20,11 @@ a plan. A faint, death or changed binding can invalidate the requested
 change. Once a head roll has caused a faint, another accepted landing
 can still contribute its injury without a second roll.
 
+`Selectable` rejects an entity marked for deletion even while the game
+reports it as valid. The server checks again after permission callbacks.
+This guard applies to new actions. An existing damage owner can still
+finish an accepted injury during a controller handoff.
+
 `Life.HeadFaint(p,now,amount)` takes the actual damage of one accepted hit
 or landing. A standing NPC's takeover minimum applies to that amount alone.
 A missing, nonpositive or nonfinite amount cannot consume a draw.

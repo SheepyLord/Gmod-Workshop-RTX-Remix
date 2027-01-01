@@ -60,24 +60,36 @@ function S.bound_actions()
  goes(player) goes(other)
 end
 
+-- Source queues removal until the end of the frame. During the callbacks
+-- below the entity is still valid, registered and using the same generation.
+local function delayedRemoval(e)
+ function e:Remove() self.removing=true end
+ function e:IsMarkedForDeletion() return self.removing==true end
+end
+
 function S.settlement_authority()
  local life,host,first=stateActors()
  goes(first)
  local guest,other=you({host=false}),you({host=false})
  local home=guest.pos
- for _,verb in ipairs({'sleep','kill'}) do
-  for _,mode in ipairs({'allowed','pre','owner','tool','distance'}) do
+ for _,verb in ipairs({'sleep','kill','lifeless'}) do
+  for _,mode in ipairs({'allowed','pre','owner','tool','distance','queued','permission'}) do
    local e=ragdoll({rig=rig})
+   delayedRemoval(e)
    comes(e,'ragdoll') pass(.2)
    local p,token=life.cast[e],life.Selection(e).token
    local owner,tool,notified=guest,mode~='pre',0
    mmdhl.OwnsEntity=function(who,body) return body~=e or who==owner end
-   function e:CPPICanTool() return tool end
+   function e:CPPICanTool()
+    if mode=='permission' and notified>0 then self:Remove() end
+    return tool
+   end
    hook.Add('MMDHLLifeFeeling','StateAuthority',function(body,feeling)
     if body~=e or feeling~='pain' then return end
     notified=notified+1
     if mode=='owner' then owner=other
     elseif mode=='tool' then tool=false
+    elseif mode=='queued' then e:Remove()
     elseif mode=='distance' then guest.pos=Vector(4000,0,0) end
    end)
    local d=damage(20,DMG_BULLET,host,{pos=Vector(0,0,44)})
@@ -86,8 +98,16 @@ function S.settlement_authority()
    local ok=life.Asked(guest,e,verb,'',token)
    local label=verb..' '..mode
    check(notified==(mode=='pre' and 0 or 1),label..' callback order')
+   if mode=='queued' or mode=='permission' then
+    check(IsValid(e) and e:IsMarkedForDeletion(),label)
+    check(not life.SetRest(p,'lifeless'),label..' direct rest after removal')
+    guest.trace={Entity=e,PhysicsBone=6}
+    hook.Run('OnPhysgunPickup',guest,e)
+    check(not p.heldBy,label..' pickup after removal')
+   end
    check(ok==(mode=='allowed'),label..' permission')
-   if ok then check(p.m.state==(verb=='kill' and 'dead' or 'asleep'),label)
+   if ok and verb=='lifeless' then check(p.rest=='lifeless',label)
+   elseif ok then check(p.m.state==(verb=='kill' and 'dead' or 'asleep'),label)
    else check(p.m.state=='awake' and life.Selection(e).token==token,label..' stale change') end
    hook.Remove('MMDHLLifeFeeling','StateAuthority')
    guest.pos=home
@@ -190,8 +210,9 @@ function S.settlement_grip()
  local q,_,_,life=dropScene()
  life.HeadFaint=q.headDecision
  RunConsoleCommand('mmdhl_life_head_faint','100')
- for _,mode in ipairs({'generation','removed','newer','drop'}) do
+ for _,mode in ipairs({'generation','removed','queued','newer','drop'}) do
   local ent,p=q.make()
+  delayedRemoval(ent)
   ent.bodies[0].v=Vector(0,0,-610)
   q.touch(ent,3,610)
   report(ent,DMG_FALL,12,q.player)
@@ -203,6 +224,7 @@ function S.settlement_grip()
    if body~=ent or kind~='faint' then return end
    if mode=='generation' then changes(ent,{generation=2})
    elseif mode=='removed' then goes(ent)
+   elseif mode=='queued' then ent:Remove()
    else pickup(10) end
   end)
   if mode=='drop' then
@@ -211,6 +233,7 @@ function S.settlement_grip()
    hook.Run('PhysgunDrop',q.player,ent)
   else pickup(6) end
   hook.Remove('MMDHLLifeFeeling','ReplaceGrip')
+  if mode=='queued' then check(IsValid(ent) and ent:IsMarkedForDeletion(),mode) end
   check(p.m.headHits==1 and near(p.m.harm,12),mode..' one accepted decision')
   check(p.heldBody==((mode=='newer' or mode=='drop') and 10 or nil),mode..' stale pickup')
   if mode~='removed' then goes(ent) end

@@ -165,6 +165,12 @@ creation ID and 31-bit generation for each target. Receivers accept the
 former layout when no tail is present. The optional Life trace reports group,
 part, material, speed and listener admission.
 
+The listener's own `mmdhl_life_body_volume` at 0 is silence for a slide: no
+stock scrape stands in, and one that the engine began first is stopped. The
+slide is heard again with the next message after the slider goes up. Of a voice
+packet the visible body must be the one named. An NPC that is out of sight, gone
+or replaced only loses its place as the source of a replayed game line.
+
 While a body is present, the two client water hooks described in
 [0759](../../../../../docs/decisions/0759-character-sound-follows-contact-and-airway.md)
 arbitrate the entry on that actor. The `StopBreath(record)` adapter ends a

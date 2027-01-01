@@ -36,6 +36,7 @@ run prints `PASS` and a check count. A failed run exits nonzero. No persistent w
 | lip_failures | Native exceptions, explicit rejections or an error result leave the sound intact and clear the lip deadline |
 | handover | An NPC's life goes on in a body while it speaks, with the fields `life_client.lua` carries over. The voice goes on while it is heard. Removing the NPC, a smaller budget or a more urgent cry ends the clip, lips and breathing pause of the body too. |
 | solo_sleeper | Alone with a half closed chest, a sleeper is chosen exactly when the stroke it would play is over the audible floor, across both breath sliders. |
+| visible_body | An offer whose NPC is unknown to the client, removed or replaced still plays the body's own voice and lips. The line of the game names the NPC only when it is the same one. Another entity under the body's number gets neither. |
 
 The priority scenario loads the sound bank's real range function and
 checks the actual playback call at five occupied channels. The reference

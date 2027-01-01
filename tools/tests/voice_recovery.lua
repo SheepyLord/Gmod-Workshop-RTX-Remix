@@ -1311,6 +1311,47 @@ elseif scenario=='solo_sleeper' then
         if expected then heard=heard+1 else silent=silent+1 end
     end
     check(heard>=8 and silent>=4,'the cases do not reach both sides of the floor')
+elseif scenario=='visible_body' then
+    -- An NPC that waits hidden behind its body says a line. The client may not have that NPC any more, or another entity under
+    -- its number: the body speaks with its own voice all the same. Only the game's line, where it is needed, asks for the NPC.
+    local B=sv.mmdhl.bodySound
+    local line='vo/npc/female01/pain05.wav'
+    local index=40
+    local function offered(change)
+        index=index+2 clock=clock+10
+        local npc,body=actor(index,'npc_citizen',40),actor(index+1,'prop_ragdoll',40)
+        local r={ent=body,voice='sakura',on=true,state='awake',kind='driven',instance=index,moods={}}
+        C.here[body]=r
+        local d={Entity=npc,SoundName=line,SoundLevel=72,Pitch=103,Volume=.88}
+        local row,prefix,width,value=B.MatchStock(d)
+        check(B.Offer(d,body,row,prefix,width,value,'hurt2',7,.8,false),'fixture: no offer')
+        change(npc,body)
+        cl.lips=nil
+        cl.receive(table.remove(wire,1))
+        return r,clips[#clips],npc,body
+    end
+    local away={
+        known=function() end,
+        gone=function(npc) nodes[npc.index]=nil end,
+        removed=function(npc) npc.valid=false end,
+        replaced=function(npc) npc.born=991 end,
+    }
+    for _,how in ipairs({'known','gone','removed','replaced'}) do
+        local before=#clips
+        local r,clip,_,body=offered(away[how])
+        check(#clips==before+1 and clip.ent==body and clip.path:find('/hurt2_',1,true),'the NPC is '..how..': the body lost its own voice')
+        check(r.patch and r.patch:IsPlaying() and r.lipTill and r.lipTill>clock and cl.lips and cl.lips.env,'the NPC is '..how..': no lips')
+        -- Where its voice cannot start, the game's line is replayed: from the NPC if that is still the same one.
+        before=#clips
+        cl.audioFailure=true
+        local npc
+        r,clip,npc=offered(away[how])
+        cl.audioFailure=false
+        check(#clips==before+1 and clip.path==line and clip.index==(how=='known' and npc.index or 0),'the NPC is '..how..': the wrong source for the line of the game')
+    end
+    -- Another entity has the body's own number: it does not get the voice.
+    local r,clip,npc=offered(function(_,body) body.born=77 end)
+    check(not r.clip and not r.lipTill and clip.path==line and clip.index==npc.index,'an entity under the number of the body spoke for it')
 elseif scenario=='interruption' then
     local original,_,a=make(1)
     local contender,_,b=make(2)

@@ -15,7 +15,7 @@ class HotloaderBodySoundTests(unittest.TestCase):
     @unittest.skipUnless(Path(LUA).is_file(), 'LuaJIT unavailable')
     def test_scenarios(self):
         for scenario in ('surfaces', 'contact', 'choose', 'mute', 'handoff', 'clienthandoff', 'slide', 'steps', 'splash', 'rest', 'client', 'corpse', 'voices', 'pushed', 'breath', 'small', 'off',
-                         'closing', 'drag', 'fallback', 'two_listeners', 'entry', 'stop_breath'):
+                         'closing', 'drag', 'fallback', 'two_listeners', 'muted_slide', 'entry', 'stop_breath'):
             with self.subTest(scenario):
                 result = subprocess.run([LUA, str(REPO / 'tools/tests/hotloader_body_sound_harness.lua'), scenario, str(ADDON / 'mmdhl')],
                                         capture_output=True, text=True, encoding='utf-8', timeout=60)

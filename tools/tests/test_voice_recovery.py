@@ -38,8 +38,8 @@ class VoiceRecoveryTests(unittest.TestCase):
     def test_stock_voice_and_ownership(self):
         self.run_cases('stock', 'replacement', 'transit', 'unassigned', 'old_banks', 'selection', 'lip_failures', 'lost_patch', 'audible_breath')
 
-    def test_a_body_ends_the_voice_it_took_over_and_a_lone_sleeper_is_heard(self):
-        self.run_cases('handover', 'solo_sleeper')
+    def test_the_visible_body_has_the_voice_and_ends_with_it(self):
+        self.run_cases('visible_body', 'handover', 'solo_sleeper')
 
     def test_priorities_timing_and_cooldowns(self):
         self.run_cases('duration', 'priority', 'resize', 'repeat', 'cadence', 'live_rates', 'interruption', 'aliases')

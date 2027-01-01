@@ -13,6 +13,7 @@ Usage: `luajit tools/tests/hotloader_body_sound_harness.lua <scenario> <lua/mmdh
 | `drag` | moving floor, reversal, hysteresis, freeze, invalid force and a new material |
 | `fallback` | one numeric original offer, channel denial, unavailable bank and an early game effect |
 | `two_listeners` | independent levels, loss and recovery of a scrape, stale creation and binding checks |
+| `muted_slide` | with the listener's slider at 0 neither our loop nor the scrape of the game plays, also where ours had no channel, where the engine's began first and for a corpse of this game alone; the slide is heard again when the slider goes up |
 | `entry` | successful water audio, expired ownership, cancellation on actor removal |
 | `stop_breath` | one actual release of an interrupted stroke and blocked dry breath |
 | `choose` | of a body that lands flat three limbs are heard, the heaviest first, in one message; what is too soon is left out; nothing is kept |

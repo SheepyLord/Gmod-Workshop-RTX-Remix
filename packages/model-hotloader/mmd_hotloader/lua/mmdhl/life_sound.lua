@@ -636,7 +636,8 @@ else
   local sourceOk,current=true,true
   if stamped() then sourceOk,current=readOwner(emitter),readOwner(ent) end
   local Life=mmdhl.life
-  local r=current and sourceOk and Life and Life.here and Life.here[ent]
+  -- The body that is seen speaks, also when the NPC behind it is not sent any more or gone. Only the game's line is from the NPC.
+  local r=current and Life and Life.here and Life.here[ent]
   local moment=Life and Life.MOMENTS[cue]
   local voice=Life and Life.voice
   local why='no_owner'
@@ -1038,9 +1039,11 @@ if CLIENT then
  end
  cvars.AddChangeCallback('mmdhl_life_body_volume',function(_,_,value)
   if tonumber(value)==0 then
-   for ent,l in pairs(loops) do if not l.stock then release(ent,.09) end end
+   for ent in pairs(loops) do release(ent,.09) end
   end
  end,'MMDHL.BodyVolume')
+ -- The player's own slider at 0 is silence: then no scrape of the game stands in for ours either.
+ local function muted() return setting('body_volume',100)<=0 end
  -- The bank calls this only at capacity. Keep the body being handled,
  -- then prefer an audible nearby drag to a much more distant one.
  local function farthest(pool,ent)
@@ -1086,6 +1089,11 @@ if CLIENT then
    return
   end
   if ground=='water' and waterSpeaks() then release(ent,.1) return end
+  if muted() then
+   release(ent,.1)
+   if stock and stock.passed and ent.StopSound then replaying=true pcall(ent.StopSound,ent,effects[stock.code]) replaying=nil end
+   return
+  end
   local S=sounds()
   local gain=B.Volume()
   if not S or not S.Loop or gain<=0 or not B.Sounding() then return restoreSlide(ent,stock,l) end
@@ -1227,7 +1235,7 @@ if CLIENT then
    if not st then return end
    if bit.band(d.Flags or 0,36)~=0 then st.scrape=nil return end
    local l=loops[d.Entity]
-   local passed=not l or l.stock or l.quiet or not live(l.loop)
+   local passed=not muted() and (not l or l.stock or l.quiet or not live(l.loop))
    local s=st.scrape or {}
    s.code,s.passed,s.level,s.pitch,s.volume=code,passed,d.SoundLevel or 75,d.Pitch or 100,d.Volume or 1
    st.scrape=s

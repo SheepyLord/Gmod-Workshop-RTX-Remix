@@ -5,6 +5,16 @@ tries Sleep and Fully kill while another add-on can reassign the body,
 revoke a tool permission or move the guest out of range. Each accepted
 injury counts once, including when the subsequent action is refused.
 
+The cue case reads event packets before and after the damage timer. An
+accepted hit keeps its episode, a refused hit sends nothing, and an old
+gesture disappears when the state changes. The landing cases use measured
+head impacts with explicit fall and crush reports, both endpoint settings
+for fainting, a veto and a fatal amount. They check direct choices, pickup,
+release and a grip replaced during the faint callback. A nested copy from
+the permission check leaves the original report for its owner. A world
+contact with a rotating head checks the server path without body audio,
+including absent, invalid and negligible angular velocities.
+
 The controller cases switch Life and the ragdoll class independently.
 They exercise the first hit before registration, a death while the layer
 is unavailable, an ordinary Wake, full revival, and a late terminal save

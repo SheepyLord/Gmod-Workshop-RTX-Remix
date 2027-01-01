@@ -4,6 +4,13 @@ The callback cases run the Life request and Active property receiver.
 They compare an unchanged request, an initial refusal and permissions
 revoked while the game resolves pending damage.
 
+The landing and grip cases also load the [impact scenes](character_impact.lua.md)
+in memory for their simulated contacts and damage callbacks. They check
+immediate and delayed charges, head decisions, replaced grips, a nested
+snapshot and the server's angular contact filter. The cue case counts the
+accepted hit on the wire and verifies its episode and cancellation of a
+superseded gesture.
+
 The controller health cases compare current and copied bodies across
 controller release, host setting changes, explicit revival, disabled
 Life and a retained beam. The tests check health and both Life damage

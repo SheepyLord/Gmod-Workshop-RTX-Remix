@@ -15,7 +15,10 @@ injury on the copy.
 
 This includes [accepted landing injuries](life_landing.lua.md) still
 waiting for other limb contacts. A direct rest change also preserves
-that injury. A fatal decision can invalidate the requested change.
+that injury. `SettleChoice` finishes the accepted hits before interrupting
+a plan. A faint, death or changed binding can invalidate the requested
+change. Once a head roll has caused a faint, another accepted landing
+can still contribute its injury without a second roll.
 
 `Life.HeadFaint(p,now,amount)` takes the actual damage of one accepted hit
 or landing. A standing NPC's takeover minimum applies to that amount alone.

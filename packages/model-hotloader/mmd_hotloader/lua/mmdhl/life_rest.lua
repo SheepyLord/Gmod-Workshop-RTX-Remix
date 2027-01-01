@@ -176,7 +176,7 @@ end
 
 function R.Change(p,action,now,trigger)
  if not R.Current(p) or p.dancing then return false end
- if p.landing and mmdhl.Landing.SettleAccepted(p) and p.m.plan then return false end
+ if not R.SettleChoice(p,now,trigger=='head') then return false end
  local m,ent=p.m,p.ent
  local npc=R.NPC(p)
  local independent=R.Independent(p)

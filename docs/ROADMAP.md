@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Landing groups on `codex/character-support-timing`.**
+Preserve the [original contact window](decisions/0779-keep-the-landing-window-open.md)
+when a copy or change of controller settles an early injury. Check
+repeated contacts on a single support and independent second falls.
+
 **2027-01-01 UTC · Crowded supports on `codex/character-support-timing`.**
 Check [new loads at the contact limit](decisions/0782-current-contacts-at-the-load-limit.md)
 before a faint ends. The sampler keeps the same limit of twelve sources.

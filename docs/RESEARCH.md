@@ -1,5 +1,15 @@
 # Research notes
 
+## One landing in two stages, 1 January 2027
+
+In `tools/tests/character_impact.lua` a foot arrived at 500 units per
+second, followed by a torso at 690 units per second after 15 ms. A copy
+between them used to limit the original injury to 3.70 points. The
+[revised settlement](decisions/0779-keep-the-landing-window-open.md) keeps
+3.70 on the copy and 51.76 on the original. A new controller with 100
+health can receive one request for the remaining 48.06 points. A veto
+leaves only the original accepted amount.
+
 ## Replacing a full contact set, 1 January 2027
 
 In the server fixture, twelve 0.5 kg supports occupied every entry of

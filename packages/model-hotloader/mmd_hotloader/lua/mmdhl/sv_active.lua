@@ -1001,10 +1001,8 @@ local function created(ent)
  -- The Hotloader makes it its own a moment after the game made it.
  for _,wait in ipairs({.3,1.5}) do timer.Simple(wait,function() if M.active and IsValid(ent) then manage(ent) end end) end
 end
--- why: what she would be taken for, told to whoever is asked (the hook MMDHLActiveCanTake(npc, why), false: not for that): 'gun', the
--- physics gun; 'hit'; 'push', a thing or a player that runs into her; 'other'.
 function K.availableNPC(npc)
- if not (chars[npc] and npc:IsNPC() and mmdhl.IsMMD(npc)) then return false end
+ if not (M.active and chars[npc] and IsValid(npc) and npc:IsNPC() and mmdhl.IsMMD(npc)) then return false end
  -- (One that was just spawned and is not drawn yet waits: seen.lua.)
  if npc:Health()<=0 or byNPC[npc] or npc.MMDHLUnseen or IsValid(npc:GetParent()) then return false end
  -- (A map's own scene has her: taken out of it, the scene would wait for her for ever.)
@@ -1016,7 +1014,12 @@ function K.availableNPC(npc)
  return true
 end
 local function takeable(npc,why)
- return K.availableNPC(npc) and ask('MMDHLActiveCanTake',npc,why or 'other')~=false
+ if not K.availableNPC(npc) then return false end
+ -- Ask once for this gun, hit, push or other takeover. A listener can
+ -- withdraw the character without returning a veto.
+ local c,generation=chars[npc],npc:GetNW2Int('MMDHLGeneration',0)
+ if ask('MMDHLActiveCanTake',npc,why or 'other')==false then return false end
+ return chars[npc]==c and K.availableNPC(npc) and npc:GetNW2Int('MMDHLGeneration',0)==generation
 end
 -- Body shapes for a character that plays its own animation: shadows on its bones, and its box out of the physics
 -- (the box still answers traces, blocks players and moves the NPC).
@@ -3936,7 +3939,7 @@ function M.HoldLife(ent,reason)
  if not st and ent:IsNPC() then
   if existing[ent] or reason=='kill' or not (M.active and setting('npcs',2)==2 and M.WakeNow()) then return false end
   manage(ent)
-  if not takeable(ent,reason=='head' and 'hit' or 'other') then return false end
+  if not takeable(ent,reason=='head' and 'hit' or 'other') or setting('npcs',2)~=2 then return false end
   unflinch(chars[ent],ent)
   return takeNPC(chars[ent],reason)~=nil
  end

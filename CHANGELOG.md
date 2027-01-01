@@ -13,10 +13,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
   access again. The hit still counts if the action is refused.
 - A character that enters a scene, starts a dance or gets attached to
   something during setup keeps its animation. A cancelled takeover
-  discards its temporary body.
+  discards its temporary body. Removing the NPC during a permission
+  check also cancels the request.
 - If an object lands on a crowded pile as other objects leave, its weight
   can keep a character down immediately. A standing player still counts
   when all the contact slots are occupied.
+- Copying a character as one foot hits the floor keeps the injury so far.
+  If the torso then lands harder, the original character still feels the
+  difference. Repeated contact with the same planted foot stays one impact.
 
 ### Moving supports (2026-12-31)
 

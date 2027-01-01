@@ -13,6 +13,8 @@ exceptions, refusal, generation changes and shutdown during setup.
 A spawn callback can also start a dance, parent the original, kill it or
 disable NPC control. Each case checks that the server asks the public
 permission hook once, discards the carrier and leaves the original mobile.
+If the permission callback itself withdraws the actor, changes its generation,
+starts a dance, stops Active or returns a veto, no carrier can be spawned.
 
 The foot cases check the first physics step after takeover with a regular
 coordinate, an out-of-range value, infinity and a non-number. Every trace

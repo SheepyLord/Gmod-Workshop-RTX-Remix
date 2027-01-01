@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Late contact in a landing** on
+  `codex/character-support-timing`. The [original deadline](../decisions/0779-keep-the-landing-window-open.md)
+  now survives an early copy. The fixtures include a stronger new part,
+  another contact at the same foot and a second flight at 100 Hz. The
+  NPC checks also cover removal during the permission callback. Compare
+  the real landing groups on both sides of a change to Active control.
+
 - **2027-01-01 UTC · Codex · Full load cache and interrupted takeover**
   on `codex/character-support-timing`. New loads displaced old contact
   data on the first scan in all four [replacement cases](../decisions/0782-current-contacts-at-the-load-limit.md).

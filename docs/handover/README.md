@@ -12,6 +12,8 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   `codex/character-support-timing`. The [contact check](../decisions/0783-require-sole-contact-before-adding-height.md)
   uses the existing two foot samples. The hosted regression verifies that
   a rising foot keeps its impulse when the estimate stays unchanged.
+  A lift test moved the floor without reporting any velocity. The
+  calibration now ends on that move and on a stock Physics Gun pickup.
   The joint harness also reproduced a mild elbow angle labelled as
   overstrain after release. Check both using the combined package.
 

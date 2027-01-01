@@ -11,8 +11,15 @@ to zero. The late mean gap across the two feet fell from a median
 21.40 mm to 10.69 mm. Peak horizontal hip excursion changed from
 0.329 to 0.328 m. The 20 mm stance test alone overstated the difference.
 Only one of the six corrected trials had a late friction contact.
-The push in the other direction and two sets of 15 ms control trials
+The push in the other direction and the 15 ms control trials
 had no unsupported increase to remove.
+
+The server's `active_support.lua` also checks the height under the
+feet. A lift can report zero velocity while moving 0.5 inches per tick.
+The support fixture checks its position, rotation and physical identity
+before permitting a correction. Sixty observations of the stationary
+plate used the same 120 contact snapshots and 120 line traces as the
+original. The check added one angle read per eligible turn on the plate.
 
 In `life_strain.lua`, pain can linger after a player releases a strained
 joint. A held elbow at 140 degrees reached 0.74 pain. After release it

@@ -414,6 +414,55 @@ local function shadow(dt)
  finish(w)
 end
 
+-- One missed sample must not end a ride. By then the body has the deck's speed,
+-- which is over the limit for a body that has still to be carried along.
+local function missed(dt)
+ local w,A,st,rag=scene(dt)
+ local deck=w.prop(500)
+ function deck:GetMoveType() return MOVETYPE_PUSH end
+ function deck.phys:GetEntity() return deck end
+ local speed=Vector()
+ function deck.phys:GetVelocityAtPoint() return speed end
+ local rows={{Other=deck.phys,NormalForce=200,ContactPoint=Vector(),Normal=Vector(0,0,1),FrictionCoefficient=.8}}
+ local step=.55*600*dt
+ local function read(v,lost)
+  deck.phys.pos=deck.phys.pos+speed*dt
+  for i=0,17 do rag.bodies[i].vel=v end
+  for _,i in ipairs({14,17}) do rag.bodies[i].contacts=not lost and rows or nil end
+  w.gone=lost
+  w.advance(dt)
+  assert(A.Drive.Before(st,w.now))
+  local sync=w.last('Sync')
+  return sync[11] and Vector(sync[11],sync[12],sync[13])
+ end
+ local function is(frame,want) near(frame.x,want.x) near(frame.y,want.y) near(frame.z,0) end
+ for _,ride in ipairs({{Vector(1,0,0),16},{Vector(-.8,.6,0),40}}) do
+  local way,top=ride[1],ride[2]
+  speed=Vector() for n=1,20 do read(Vector()) end
+  speed=way*top
+  local v=Vector()
+  for n=1,math.ceil(top/step) do v=assert(read(v)) end
+  is(v,speed)
+  for _,later in ipairs({1,1,30}) do
+   for n=1,later do is(assert(read(speed)),speed) end
+   assert(not read(speed,true) and not st.support.platform)
+   is(assert(read(speed),'the ride goes on after one missed sample'),speed)
+  end
+  st.support.platform=nil st.support.frame:Zero()
+  is(assert(read(speed),'or when only the host lost the frame'),speed)
+  -- What the body has of the speed is not to be given to it again. The rest keeps its limit.
+  for _,has in ipairs({0,.5}) do
+   read(speed*has,true)
+   is(assert(read(speed*has)),way*math.min(top,top*has+step))
+  end
+  -- Its own pace on the deck is no reason to leave it behind. A run is.
+  local side=Vector(way.y,-way.x,0)
+  for _,pace in ipairs({way*10,side*10}) do read(speed+pace,true) is(assert(read(speed+pace)),speed) end
+  for _,pace in ipairs({way*14,side*14,way*(-top-14)}) do read(speed+pace,true) assert(not read(speed+pace)) end
+ end
+ finish(w)
+end
+
 local function moment()
  local w,A,st,rag=scene(.015)
  w.set('mmdhl_active_ragdoll_leg_self_collision',1)
@@ -758,6 +807,8 @@ end
 wall()
 shadow(.015)
 shadow(.020)
+missed(.015)
+missed(.020)
 seating(.015)
 seating(.020)
 moment()

@@ -233,6 +233,13 @@ end
 -- as friction can carry the mass. A free prop transfers its own momentum.
 function S.Transport(st,s,dt)
  local l,r,v=s.left,s.right,s.frame
+ -- A body can already move with the support it meets, or meets again after a missed sample.
+ -- Begin with the share of that velocity it has, and only hold back the rest.
+ if not s.platform then
+  local along=s.velocity.x*s.v.x+s.velocity.y*s.v.y
+  local share=along>0 and min(1,along/(s.v.x^2+s.v.y^2)) or 0
+  v:SetUnpacked(s.v.x*share,s.v.y*share,0)
+ end
  local dx,dy=s.velocity.x-v.x,s.velocity.y-v.y
  if not (st.sync and st.phase=='react' and st.onFeet and not st.held and not st.supported and not st.blendAt
   and not st.swim and not st.inWater and not st.rolling and not st.stay and not st.steadyUntil

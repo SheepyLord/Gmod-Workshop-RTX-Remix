@@ -20,7 +20,9 @@ replacement of the receiver's physics object and a teleport. A retired
 physics object raises on comparison, including during a same-entity swap.
 The moving-floor cases distinguish an actual pivot from an absent speed,
 one tick at rest from the end of a trip, and a contact that outlived its
-platform from a fresh trace of the world.
+platform from a fresh trace of the world. A ride at 16 or 40 inches per
+second goes on after one missed sample and after a later one, for a body
+with all, half or none of the speed or a pace of its own on the deck.
 
 The seating cases compare the optional observation at 15 and 20 ms.
 They distinguish a nearby floor from an actual sole contact and require

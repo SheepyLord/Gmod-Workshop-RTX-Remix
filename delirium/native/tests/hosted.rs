@@ -507,6 +507,109 @@ fn a_carried_body_set_down_stands_again_with_a_fresh_agent() {
     println!("set down with the agent it had, it stood in {alone} of 5");
 }
 
+/// One tick of a body on a support that moves. `given`: what the game's last step did to the whole body, by its contact
+/// friction or a push (the floor of this game has none of its own). `sample`: the support's velocity, if the host has
+/// one. Returns the velocity of the whole body afterwards, as `lead` asks for it.
+fn ride(t: &mut Trial, actor: u32, game: &mut Game, dt: f32, given: V3, sample: Option<V3>) -> V3 {
+    game.vel.iter_mut().for_each(|v| *v = add(*v, given));
+    t.engine.sync(actor, game.seen(), 1.0, 0.05 * INCH, 0.5f32.to_radians(), 0.02 * INCH, 0.1f32.to_radians()).unwrap();
+    if let Some(v) = sample {
+        t.engine.support_velocity(actor, v).unwrap();
+    }
+    t.engine.step(dt);
+    assert!(t.engine.broken(actor).is_none(), "{:?}", t.engine.broken(actor));
+    let told = t.engine.lead(actor, dt, None, 1200.0 * INCH, 2400f32.to_radians(), 30.0 * INCH, 360f32.to_radians()).unwrap();
+    game.apply(&told);
+    let sum = (0..BODIES).fold([0.0; 3], |a, i| add(a, scale(game.vel[i], game.mass[i])));
+    let floor = Surface { friction: 0.0, ..Surface::flat(game.floor) };
+    game.step_on(dt, |_| floor);
+    scale(sum, 1.0 / game.mass.iter().sum::<f32>())
+}
+
+/// The most the host lets a support's sample change in a tick (active_support.lua's S.Transport): 0.55 g.
+fn most(dt: f32) -> f32 {
+    0.55 * 600.0 * INCH * dt
+}
+
+/// A body on a support that starts, stops, starts askew and goes straight back (`speeds`), beside its twin on a still
+/// floor. Of each change the game's friction gives the body the share `friction`. `at_once`: the support changes its
+/// speed in one tick, as a lift does, and the samples follow. Once the first and the third speed are reached both
+/// bodies get a pace of their `own`. The one must move as the other does, and with its support.
+fn beside_its_twin(speeds: [V3; 4], dt: f32, friction: f32, at_once: bool, own: V3) {
+    let (mut still, mut moved) = (Trial::new(), Trial::new());
+    let (a, mut ga, _) = still.actor(0.0);
+    let (b, mut gb, _) = moved.actor(0.0);
+    for _ in 0..(0.9 / dt) as usize {
+        ride(&mut still, a, &mut ga, dt, [0.0; 3], None);
+        ride(&mut moved, b, &mut gb, dt, [0.0; 3], None);
+    }
+    let (mut speed, mut sample) = ([0.0; 3], [0.0; 3]);
+    for (k, to) in speeds.into_iter().enumerate() {
+        let (from, way) = (speed, unit(sub(to, speed)));
+        for n in 0..(0.45 / dt) as usize {
+            let (was, last) = (speed, sample);
+            sample = add(sample, capped(sub(to, sample), most(dt)));
+            speed = if at_once { to } else { sample };
+            let push = if k % 2 == 0 && n == (0.3 / dt) as usize { own } else { [0.0; 3] };
+            let alone = ride(&mut still, a, &mut ga, dt, push, None);
+            let sent = (sample != [0.0; 3] || last != [0.0; 3]).then_some(sample);
+            let v = ride(&mut moved, b, &mut gb, dt, add(push, scale(sub(speed, was), friction)), sent);
+            // It has what the friction gave it, or the sample where that is further.
+            let has = add(from, scale(way, (friction * length(sub(speed, from))).max(length(sub(sample, from)))));
+            let off = sub(sub(v, has), alone);
+            assert!(length(off) < 0.12, "{dt} s, friction {friction}, own pace {own:?}: {off:?} m/s off in tick {n} of stretch {k}, its support at {speed:?}");
+        }
+    }
+}
+
+const OWN: [V3; 3] = [[0.0; 3], [0.25, 0.0, 0.0], [-0.2, 0.15, 0.0]];
+
+#[test]
+fn a_body_is_given_each_change_of_its_support_once() {
+    for dt in [0.015, 0.020] {
+        for friction in [0.0, 0.4, 1.0] {
+            for own in OWN {
+                beside_its_twin([[0.5, 0.0, 0.0], [0.0; 3], [-0.3, 0.4, 0.0], [0.3, -0.4, 0.0]], dt, friction, false, own);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_support_that_starts_or_stops_at_once_is_neither_doubled_nor_reversed() {
+    for dt in [0.015, 0.020] {
+        for friction in [0.0, 0.4, 1.0] {
+            for own in OWN {
+                beside_its_twin([[0.4, 0.0, 0.0], [0.0; 3], [-0.12, 0.16, 0.0], [0.12, -0.16, 0.0]], dt, friction, true, own);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_body_that_already_rides_its_support_is_not_given_its_speed_again() {
+    // It has the speed before the first sample (taken over on a lift, or stepped onto it), and again after each of two
+    // missed ones. In a tick without a sample the engine brakes it against its own still ground.
+    for dt in [0.015, 0.020] {
+        for speed in [0.4064f32, 1.016] {
+            let (mut still, mut moved) = (Trial::new(), Trial::new());
+            let (a, mut ga, _) = still.actor(0.0);
+            let (b, mut gb, _) = moved.actor(0.0);
+            let u = [speed, 0.0, 0.0];
+            let ticks = (3.0 / dt) as usize;
+            for n in 0..ticks {
+                let alone = ride(&mut still, a, &mut ga, dt, [0.0; 3], None);
+                let missed = [(1.0 / dt) as usize, (1.8 / dt) as usize].contains(&n);
+                let v = ride(&mut moved, b, &mut gb, dt, if n == 0 { u } else { [0.0; 3] }, (!missed).then_some(u));
+                let over = v[0] - speed - alone[0];
+                assert!(over < 0.1, "{dt} s, {speed} m/s: {over} m/s faster than its support in tick {n}");
+            }
+            let behind = ga.pos[0][0] + speed * dt * ticks as f32 - gb.pos[0][0];
+            assert!(behind.abs() < 0.2, "{dt} s, {speed} m/s: {behind} m behind its place on the support");
+        }
+    }
+}
+
 #[test]
 fn an_externally_supported_body_uses_the_measured_velocity_at_a_foot_contact() {
     let mut trial = Trial::new();

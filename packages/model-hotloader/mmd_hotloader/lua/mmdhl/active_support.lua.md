@@ -47,7 +47,9 @@ The functions return observations and decisions to the caller. There is no proce
   over up to three consecutive game ticks. Missing contact, a changed physics object, skipped ticks or
   a jump beyond the existing speed bound discard the history. [ADR 0772](../../../../../docs/decisions/0772-translation-over-game-ticks.md)
   records the measurements and the small remaining relative motion.
-  The change is bounded by the measured friction and gravity. The host leaves loose props, held bodies
+  The change is bounded by the measured friction and gravity. On a support it has just met, also after a
+  missed sample, it begins with the share of the support's velocity the body already has.
+  The host leaves loose props, held bodies
   and static stance to their existing physics. `Blocked` checks reachable foot space during a stagger.
   `Lost` calls for a fall after verified loss of both supports, including with the step limit disabled.
 - `Free(st,k)` checks whether limb 1 to 4 is available for a voluntary target.

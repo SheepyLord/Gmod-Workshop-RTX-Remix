@@ -108,10 +108,36 @@ Between a stronger contact and its verdict a copy can include only the
 earlier confirmed measurement. This also applies to a head decision
 when both callbacks share a simulation time. A veto prevents any
 increase. Pending contacts and support masks expire with their groups.
-An accepted game fall larger than the saved amount can cause one fresh
-landing and witness response. Equal, smaller and vetoed reports leave
-the original response suppressed. Another early copy settles the new
-report before it can trigger a delayed cue.
+
+## Multiple game reports
+
+For explicit falls on one loose actor, keep the highest approved amount
+and its attacker together. Later equal or smaller approvals cannot
+reduce the charge or change who must pass the permission check. A
+refusal of a new winning contact blocks its pending injury. A refusal
+on a measured weaker limb leaves the earlier winner intact. A copy
+keeps the injury already recorded when it was taken.
+
+Life can start one landing and witness response for this group. If a
+copy silenced the first response, a larger approval can still produce
+it. Later increases can change the amount after delivery. During
+recoil, an ambiguous report can wait for the original timer to confirm
+a second flight before [Life](life_server.lua.md) delivers its response.
+That response still uses the usual actor, episode and strength checks.
+
+When the timer runs late, only the first matching verdict for an
+unanswered winner admitted within 45 ms can change a prior charge,
+up to 65 ms from first contact. After the timer has closed the group,
+a separate game fall can produce its own reaction. It cannot change
+the completed injury. A new measured approach has its own decision.
+
+A limb moving without the torso can still produce local sound. During
+an open measured landing, it cannot trigger another generic landing
+on the same support face. The support must match, the normals must
+have a dot product above 0.99, and the contact must be within two
+Source units of the support plane projected by its measured velocity.
+Other supports, walls, incoming props and later touches retain their
+local feedback.
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the
 host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid

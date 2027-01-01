@@ -1417,6 +1417,165 @@ function S.impact_upgrade_feedback()
  end
 end
 
+-- Interleaved engine callbacks can include several positive amounts
+-- before the timer charges the winning contact. The last joint need not
+-- be the one that supplied the strongest accepted fall.
+function S.impact_fall_series()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'weak','equal','increasing','deniedweak','deniedpeak','reportonly','simultaneous'}) do
+  for _,copied in ipairs({'never','foot','torso','both'}) do
+   for order=0,7 do
+    local e,p=q.make()
+    local requests,heads=#q.calls,q.heads
+    local label=mode..' / '..copied..' / '..order
+    local function observe(mask,index,speed,amount,took)
+     local first=bit.band(order,mask)~=0
+     if first then report(e,DMG_FALL,amount,NULL,took) end
+     if index then q.touch(e,index,speed) end
+     if not first then report(e,DMG_FALL,amount,NULL,took) end
+    end
+    local function nextStep()
+     if mode~='simultaneous' then pass(.015,.015) end
+    end
+    e.bodies[0].v=Vector(0,0,-750)
+    observe(1,14,500,12,true)
+    local foot=copied=='foot' or copied=='both'
+    local torso=copied=='torso' or copied=='both'
+    if foot then check(near(life.rest.Snapshot(p,CurTime()).harm,12),label..' foot copy') end
+    nextStep()
+    observe(2,2,690,23,true)
+    local approved=p.landing.report
+    if torso then check(near(life.rest.Snapshot(p,CurTime()).harm,23),label..' torso copy') end
+    nextStep()
+    local higher=mode=='increasing' or mode=='deniedpeak'
+    local part=higher and 3 or mode~='reportonly' and 17 or nil
+    observe(4,part,higher and 750 or 480,higher and 35 or mode=='equal' and 23 or 9,
+            mode~='deniedweak' and mode~='deniedpeak')
+    pass(.12,.015)
+    local expected=mode=='increasing' and 35 or mode=='deniedpeak' and (torso and 23 or foot and 12 or 0) or 23
+    check(near(p.m.harm or 0,expected) and near(p.landing.amount,expected),label..' got '..tostring(p.m.harm))
+    check(#q.calls==requests and p.landing.id==1 and q.heads-heads==(mode=='increasing' and 1 or 0),label..' duplicate')
+    if not higher then check(approved.actual==23 and p.landing.part==2,label..' weaker contact replaced the torso') end
+    goes(e)
+   end
+  end
+ end
+end
+
+function S.impact_fall_reports()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'earlier','protected','rising','alternating','recoil','recoilup'}) do
+  local e,p=q.make()
+  e.bodies[0].v=Vector(0,0,-730)
+  if mode=='earlier' then report(e,DMG_FALL,23,q.player) pass(.055,.055) end
+  q.touch(e,2,690)
+  if mode~='earlier' then report(e,DMG_FALL,23,q.player) end
+  local amounts=mode=='rising' and {25,29,35,42} or mode=='alternating' and {5,36,10,11} or {9,12,13,16}
+  if mode=='recoilup' then
+   check(near(life.rest.Snapshot(p,CurTime()).harm,23),'copied the first landing')
+   amounts={35}
+  end
+  if mode=='recoil' or mode=='recoilup' then
+   pass(.008,.008)
+   e.bodies[0].v=Vector(0,0,120)
+   L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,32),false)
+  end
+  for _,amount in ipairs(amounts) do
+   pass(.008,.008)
+   if mode~='recoil' and mode~='recoilup' then q.touch(e,14,490) end
+   report(e,DMG_FALL,amount,NULL)
+   if mode=='recoilup' then q.touch(e,1,480) end
+  end
+  if mode=='protected' then function e:CPPICanDamage(by) return by~=q.player end end
+  pass(.12,.015)
+  local expected=mode=='protected' and 0 or mode=='rising' and 42 or mode=='alternating' and 36 or mode=='recoilup' and 35 or 23
+  check(near(p.m.harm or 0,expected) and #q.calls==0,mode..' lost the strongest approved report or its attacker')
+  goes(e)
+ end
+end
+
+function S.impact_fall_responses()
+ local q,M,L,life=dropScene()
+ life.rest.listeners[q.player]=true
+ local lands,care,wires=0,0,0
+ local happen,notice,write=life.Happen,life.Care,life.WriteEvent
+ function life.Happen(ent,kind,...)
+  if kind=='land' then lands=lands+1 end
+  return happen(ent,kind,...)
+ end
+ function life.Care(...) care=care+1 return notice(...) end
+ function life.WriteEvent(row)
+  if row.ev=='land' then wires=wires+1 end
+  return write(row)
+ end
+ for _,mode in ipairs({'contact','report','sample','lower','delayed','aftertimer'}) do
+  local e,p=q.make()
+  local l,c,w=lands,care,wires
+  e.bodies[0].v=Vector(0,0,-600)
+  q.touch(e,2,600) report(e,DMG_FALL,mode=='lower' and 23 or 12,NULL)
+  pass(.015,.015)
+  if mode=='aftertimer' then
+   pass(.045,.015)
+  else
+   L.Travel(nil,p,Vector(0,0,230),CurTime(),Vector(0,0,23),false)
+   pass(.015,.015)
+   e.bodies[0].v=Vector(0,0,mode=='delayed' and 230 or -630)
+   if mode=='sample' then L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,21),false) end
+  end
+  if mode~='contact' then report(e,DMG_FALL,mode=='lower' and 12 or 23,NULL) end
+  if mode=='delayed' then
+   pass(.005,.005)
+   e.bodies[0].v=Vector(0,0,-630)
+  end
+  q.touch(e,0,630)
+  if mode=='contact' then report(e,DMG_FALL,23,NULL) end
+  pass(.12,.015)
+  local later=mode=='aftertimer'
+  check(near(p.m.harm,later and 12 or 35,.02) and p.landing.id==(later and 1 or 2),mode..' crossed flight boundary')
+  check(lands-l==2 and care-c==2 and #q.calls==0,mode..' missing second response')
+  -- The ordinary Life model filters a softer second reaction for half a
+  -- second. A stronger second flight can still send another event.
+  check(wires-w==(mode=='lower' and 1 or 2),mode..' wrong number of wire events '..(wires-w))
+  goes(e)
+ end
+end
+
+function S.impact_capped_limb()
+ local q,M,L,life=dropScene()
+ local lands,care=0,0
+ local happen,notice=life.Happen,life.Care
+ function life.Happen(ent,kind,...)
+  if kind=='land' then lands=lands+1 end
+  return happen(ent,kind,...)
+ end
+ function life.Care(...) care=care+1 return notice(...) end
+ for _,mode in ipairs({'same','alias','different','step','wall','prop','expired'}) do
+  local e,p=q.make()
+  local l,c=lands,care
+  e.bodies[0].v=Vector(0,0,-600)
+  q.touch(e,2,600) report(e,DMG_FALL,12,NULL)
+  pass(.008,.008)
+  e.bodies[0].v=Vector(0,0,230)
+  L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,23),false)
+  pass(mode=='expired' and .06 or .016,.008)
+  local d=q.row(e,14,470)
+  if mode=='alias' then d.HitEntity=NULL
+  elseif mode=='different' then d=q.row(e,14,470,q.platform(),Vector())
+  elseif mode=='step' then d.HitPos=Vector(0,0,-5)
+  elseif mode=='wall' then
+   d.HitPos=d.PhysObject:GetPos()+Vector(1,0,0)
+   d.HitNormal,d.OurOldVelocity=Vector(1,0,0),Vector(470,0,0)
+  elseif mode=='prop' then d=q.row(e,14,0,q.platform(),Vector(0,0,470)) end
+  check(near(L.Speed(d),470),mode..' local contact remains measurable')
+  life.Impact(e,d.PhysObject,470,d.HitEntity,d)
+  pass(.12,.015)
+  local expected=(mode=='same' or mode=='alias') and 1 or 2
+  check(lands-l==expected and care-c==expected,mode..' local response count '..(lands-l))
+  check(near(p.m.harm,12) and #q.calls==0 and p.landing.id==1,mode..' extra injury')
+  goes(e)
+ end
+end
+
 function S.impact_rotating_contact()
  local q,M,L,life=dropScene()
  local body=q.make()

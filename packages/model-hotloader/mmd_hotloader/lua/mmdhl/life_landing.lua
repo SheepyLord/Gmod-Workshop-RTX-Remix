@@ -158,7 +158,8 @@ local function rearm(f)
  local hit=f.pending
  if hit then
   hit.closed=true
-  if not hit.split then hit.report,f.report=f.report,nil end
+  if not hit.split then hit.report,f.report=f.report,nil
+  elseif f.report and not hit.deferred then f.report.pendingReturn=nil end
  end
 end
 function L.Travel(st,p,v,now,pos,grounded)
@@ -229,6 +230,19 @@ local function matched(report,hit,p,sample)
  return report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02
     and (report.fall or not report.by or report.by==(sample or hit).other)
 end
+-- Compare only reports known to belong to one landing. Keep the approval
+-- and attacker together. A refusal of a new winner still takes precedence.
+local function combine(previous,report,stronger)
+ if not previous or not report or previous==report then return report end
+ if previous.responded then report.responded=true end
+ if previous.pendingReturn then report.pendingReturn=previous.pendingReturn end
+ if previous.fall and report.fall and previous.actual>0 and
+    (report.actual>0 and report.actual<=previous.actual or report.actual<=0 and not stronger) then
+  report.settled=true
+  return previous
+ end
+ return report
+end
 function L.Observed(ent,dmg,took,st,p)
  if not (M and M.Kind) or not (p or st or sending) then return end
  local bits=dmg:GetDamageType()
@@ -272,15 +286,31 @@ function L.Observed(ent,dmg,took,st,p)
   return automatic and (not by or matches)
  end
  if not recent or kind=='fall' or report.automatic and (not automatic or matches or report.by==by) then
-  -- Life can still hold the first report for its zero-timer response.
-  -- Keep that decision quiet and give a larger fall its own receipt.
+  -- Life can still hold a previous report for its zero-timer response.
+  -- A new approval may change the injury after feedback already ran.
   local upgrade=hit and not separated and not st and kind=='fall' and accepted and amount>(hit.paid or 0)
-  if not recent or upgrade and report.settled then report=setmetatable({},weakValues) end
+  local previous=hit and not st and kind=='fall' and report and report.fall
+     and report.bound and not report.receiver and matched(report,hit,p) and report
+  if not recent or previous or upgrade and report.settled or not hit and report.responded then
+   report=setmetatable({},weakValues)
+  end
   report.at,report.by=now,by
   report.actual,report.attacker=accepted and amount or 0,dmg:GetAttacker()
   report.automatic,report.fall,report.receiver=automatic,kind=='fall',st
   report.bound,report.mind,report.episode=p~=nil,p and p.m,p and p.episode
   report.body,report.generation=p and p.ent,p and p.generation
+  if previous then
+   -- A veto may precede its limb. Only its measured rank can tell us
+   -- whether it rejected a new winner or just an incidental contact.
+   hit.beforeVeto=not separated and not accepted and not hit.waiting and not hit.awaitingWinner and previous or nil
+   report=combine(previous,report,hit.awaitingWinner or not hit.waiting)
+  end
+  -- The pelvis has left the support, but a new approach has not yet
+  -- been measured. Hold a possible duplicate response until it has.
+  if separated and report.fall and hit.report and
+     (hit.report.responded or hit.report.settled and report.actual<=(hit.paid or 0)) then
+   report.pendingReturn=hit
+  end
   f.report=report
   if hit and not separated and (report.fall or matches) then
    -- A second report can precede another limb in the same physics step.
@@ -343,24 +373,17 @@ local function verdict(f,hit,settling)
  -- Without a confirmed second approach, a late verdict still belongs to
  -- this landing. An automatic joint report cannot replace an explicit fall.
  if hit.report and hit.report.fall and not (f.report and f.report.fall) then return hit.report end
- return f.report
+ return combine(hit.report,f.report,true)
 end
-local function finish(f,hit,settling)
- -- Only a measured return can put two timers on the same actor. Unlink
- -- this group alone. Release or a replaced binding retires the whole list.
- local current,newer=f.pending
- while current and current~=hit do newer,current=current,current.previous end
- if not current then return end
- local report=verdict(f,hit,settling)
- if not settling then
-  if newer then newer.previous=hit.previous else f.pending=hit.previous end
-  if not hit.closed then f.report=nil end
- end
+local function decide(f,hit,settling,report)
  -- The original timer is the only deadline. An identical observation
  -- after a snapshot cannot spend health, start a cue or roll again.
  local sample=settling and hit.confirmed or hit
- if sample.settled then return end
  local prior=hit.paid or 0
+ -- A provisional report that never became a new approach can still
+ -- increase the amount on the original landing at its deadline.
+ if sample.settled and not (hit.split and not hit.closed and not settling and report~=hit.report
+    and report and report.fall and report.actual>prior) then return end
  local now=CurTime()
  local st,p=hit.st,hit.p
  local ent=hit.body
@@ -466,6 +489,33 @@ local function finish(f,hit,settling)
  return actual>0,settling and head and accepted or nil
 end
 
+local function finish(f,hit,settling)
+ -- Only a measured return can put two timers on the same actor. Unlink
+ -- this group alone. Release or a replaced binding retires the whole list.
+ local current,newer=f.pending
+ while current and current~=hit do newer,current=current,current.previous end
+ if not current then return end
+ local report=verdict(f,hit,settling)
+ if not settling then
+  if newer then newer.previous=hit.previous else f.pending=hit.previous end
+  if not hit.closed then f.report=nil end
+ end
+ local paid,head=decide(f,hit,settling,report)
+ -- The return was confirmed after Life's damage tick. Its response can
+ -- now run outside physics on the first timer, after the prior injury.
+ if not settling and hit.closed and hit.deferred then
+  local nextReport=newer and newer.closed and newer.report or f.report
+  if nextReport and nextReport.pendingReturn==hit then
+   nextReport.pendingReturn=nil
+   local rest=mmdhl.life and mmdhl.life.rest
+   if nextReport.actual>0 and not nextReport.settled and not nextReport.responded
+      and rest and rest.ReturnResponse and rest.ReturnResponse(hit) then nextReport.responded=true end
+  end
+  hit.deferred=nil
+ end
+ return paid,head
+end
+
 -- An early copy or takeover can record only the accepted injury so far.
 -- A stronger physical contact may still arrive before the original timer.
 local function settleAccepted(f,hit,p)
@@ -544,15 +594,24 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
  -- This contact did not prove a return. If a post-recoil verdict came
  -- first, it belongs to this same group. Otherwise leave the limb waiting
  -- for its report so a refusal cannot be mistaken for a different flight.
- local ahead=hit.split or hit.ahead==now
+ local k=factor(index,st,other,object,surface)
+ local rank=M.FallDamage(speed,100,1)*k
+ local stronger=hit.origin~=origin or rank>hit.rank
+ local ahead=hit.split or hit.ahead==now or hit.beforeVeto
  if ahead then
-  f.report=verdict(f,hit,false)
+  f.report=combine(hit.report or hit.beforeVeto,verdict(f,hit,false),stronger)
+  if hit.split then
+   if f.report then
+    f.report.pendingReturn=nil
+    if f.report.fall and f.report.actual>(hit.paid or 0) then hit.settled=nil end
+   end
+   hit.deferred=nil
+  end
+  hit.beforeVeto=nil
   hit.split,hit.report,hit.waiting,hit.confirmed,hit.ahead=nil,nil,nil,nil,nil
   hit.awaitingWinner=nil
  elseif hit.origin or not f.report then hit.waiting=now end
- local k=factor(index,st,other,object,surface)
- local rank=M.FallDamage(speed,100,1)*k
- if hit.origin~=origin or rank>hit.rank or rank==hit.rank and (speed>hit.speed or speed==hit.speed and index<hit.index) then
+ if stronger or rank==hit.rank and (speed>hit.speed or speed==hit.speed and index<hit.index) then
   -- A copy can fall between the stronger limb and its verdict. Keep the
   -- prior measurement available for early settlement only. The ordinary
   -- deadline still considers every eligible contact in the group.
@@ -560,7 +619,7 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
    hit.confirmed={index=hit.index,speed=hit.speed,factor=hit.factor,other=hit.other,normal=hit.normal,
       pos=hit.pos,support=hit.support,surface=hit.surface,origin=hit.origin,tangent=hit.tangent,settled=hit.settled}
   end
-  if hit.origin and not ahead and (hit.origin~=origin or rank>hit.rank) then hit.awaitingWinner=true end
+  if hit.origin and not ahead and stronger then hit.awaitingWinner=true end
   hit.settled,hit.receiver=nil,st
   hit.origin,hit.rank,hit.factor,hit.index=origin,rank,k,index
   hit.speed,hit.tangent,hit.normal,hit.pos=speed,tangent,Vector(n),Vector(pos)
@@ -597,11 +656,23 @@ local function contact(st,p,ent,data,index)
  if s and s.margin~=nil and s.at and CurTime()-s.at<.06 and good(s.velocity) then bulk=max(bulk,-s.velocity:Dot(n)+support) end
  -- A swinging ankle cannot supply a whole body's momentum.
  speed=min(speed,max(0,bulk)*LIMB_ALLOWANCE)
- if speed<150 then return true,speed end
+ if mapAlias(data) and game.GetWorld then other=game.GetWorld() end
+ if speed<150 then
+  -- Keep the local sound and contact speed. Avoid a second generic
+  -- touchdown only on the same face of the same measured support.
+  local hit=f and f.pending
+  if hit and not hit.closed and hit.origin=='contact' and hit.other==other and hit.normal:Dot(n)>.99
+     and matches(hit,p,ent) then
+   local dt=CurTime()-hit.at
+   if dt>=0 and dt<L.GROUP and abs((data.HitPos-hit.pos):Dot(hit.normal)-hit.support*dt)<2 then
+    return true,speed,true
+   end
+  end
+  return true,speed
+ end
  -- A real collision can precede the next controller sample. The pelvis
  -- itself also has an incoming velocity in its own collision callback.
  local incoming=index==0 and -v:Dot(n)+support or root
- if mapAlias(data) and game.GetWorld then other=game.GetWorld() end
  local accepted=queue(st,p,ent,index,speed,tangent,n,data.HitPos,other,object,data.TheirSurfaceProps,support,'contact',incoming)
  return true,speed,accepted
 end

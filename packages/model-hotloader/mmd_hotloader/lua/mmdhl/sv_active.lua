@@ -3973,20 +3973,20 @@ local function releaseAll(why)
 end
 function K.restHooks(on)
  local key='MMDHL.RestingNPC'
- -- (While the engine is awake its own hooks serve these bodies too. One hit counts once.)
  local function listen(event,fn)
-  if on then hook.Add(event,key,function(...) if not K.awake then return fn(...) end end) else hook.Remove(event,key) end
+  if on then hook.Add(event,key,fn) else hook.Remove(event,key) end
  end
+ -- (While the engine is awake its own hooks serve these bodies too. One hit counts once.)
  listen('EntityTakeDamage',function(ent,dmg)
-  if actors[ent] or byNPC[ent] then return takeDamage(ent,dmg) end
+  if not K.awake and (actors[ent] or byNPC[ent]) then return takeDamage(ent,dmg) end
  end)
  listen('PostEntityTakeDamage',function(ent,dmg,took)
-  if actors[ent] or byNPC[ent] then tookDamage(ent,dmg,took) end
+  if not K.awake and (actors[ent] or byNPC[ent]) then tookDamage(ent,dmg,took) end
  end)
- listen('OnNPCKilled',killed)
- listen('EntityRemoved',removed)
- listen('PreCleanupMap',function() releaseAll('cleanup') end)
- listen('ShutDown',function() releaseAll('shutdown') end)
+ listen('OnNPCKilled',function(...) if not K.awake then killed(...) end end)
+ listen('EntityRemoved',function(...) if not K.awake then removed(...) end end)
+ listen('PreCleanupMap',function() if not K.awake then releaseAll('cleanup') end end)
+ listen('ShutDown',function() if not K.awake then releaseAll('shutdown') end end)
 end
 M.ReleaseAll=releaseAll
 function M.Driven() return actors end

@@ -122,7 +122,8 @@ end
 local function contact(ent,load,i,ph,e,other,c,up,g,pin)
  local at,n=c.ContactPoint,c.Normal
  if not at or not IsValid(ph) then return end
- if e:IsRagdoll() and Life.Pairs then Life.Pairs.Touch(ent,e,at,ph,other,load.sample) end
+ -- Two that already rest against each other have not just met.
+ if e:IsRagdoll() and Life.Pairs and not (ph:IsAsleep() and other:IsAsleep()) then Life.Pairs.Touch(ent,e,at,ph,other,load.sample) end
  local above=(centre(other)-at):Dot(up)
  local vertical=n and min(1,abs(n:Dot(up))) or 1
  if pin then vertical=1
@@ -153,15 +154,13 @@ local function contact(ent,load,i,ph,e,other,c,up,g,pin)
  end
 end
 -- Older carriers may expose only the counterparty's snapshot, and the own one
--- of a bone that sleeps or is frozen is left unread. Never combine this path
--- with a bone's own observations. A snapshot's handle equals the bone but is
--- no table key. A load asleep since before the first look still lists what it
--- touches. Once it is known its anchors keep it, without another reading.
+-- of a bone that sleeps or is frozen may be left unread. Never combine this
+-- path with a bone's own observations. A snapshot's handle equals the bone
+-- but is no table key.
 local function fromOther(ent,load,e,up,g)
- local known=load.items[e]
  for k=0,min(e:GetPhysicsObjectCount(),18)-1 do
   local ph=e:GetPhysicsObjectNum(k)
-  if IsValid(ph) and ph.GetFrictionSnapshot and not (known and ph:IsAsleep()) then
+  if IsValid(ph) and ph.GetFrictionSnapshot and not ph:IsAsleep() then
    local hits=ph:GetFrictionSnapshot() or {}
    for j=1,min(#hits,MAX_CONTACTS) do
     local c=hits[j]
@@ -196,6 +195,9 @@ local function scan(ent,load)
  end
  local lo,hi
  clear(load.ids)
+ -- A sleeping bone can still list what it touches. That is read only while
+ -- no load is known: one can have come to rest before the first look.
+ local first=load.count==0
  local kg=0
  for i=0,min(ent:GetPhysicsObjectCount(),18)-1 do
   local ph=ent:GetPhysicsObjectNum(i)
@@ -209,8 +211,9 @@ local function scan(ent,load)
     hi.x,hi.y,hi.z=max(hi.x,p.x),max(hi.y,p.y),max(hi.z,p.z)
    end
    if ph.GetFrictionSnapshot then
-    local hits=not ph:IsAsleep() and ph:GetFrictionSnapshot() or nil
-    if hits then load.ids[i]=nil for j=1,min(#hits,MAX_CONTACTS) do
+    local asleep=ph:IsAsleep()
+    local hits=(first or not asleep) and ph:GetFrictionSnapshot() or nil
+    if hits and not (asleep and #hits==0) then load.ids[i]=nil for j=1,min(#hits,MAX_CONTACTS) do
      local c=hits[j] local other=c.Other local e=IsValid(other) and other:GetEntity()
      if accepts(ent,e) then contact(ent,load,i,ph,e,other,c,up,g,lateral(hits,c,up,g)) end
     end end

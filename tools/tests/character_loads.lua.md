@@ -21,6 +21,7 @@ different report orders, exercise genuine overflow, retain a frozen wrist when o
 are fixed and recheck a standing player before recovery.
 The sleeping-bone cases put a prop on a frozen forearm of an awake body, a plank across an awake and a
 frozen bone and a crate on a sleeping body, also one that slept before the first look, and a load of two
-sleeping parts. Each snapshot hands out its own handle of a bone, as in the game.
+sleeping parts. Two bodies at rest against each other start no gesture, and sleeping neighbours are not
+read. Each snapshot hands out its own handle of a bone, as in the game.
 The weld cases tie and cut a prop that lies still and count the lookups over four seconds.
 A pair that touches while one of them is held starts no quiet interval and can brace once let go.

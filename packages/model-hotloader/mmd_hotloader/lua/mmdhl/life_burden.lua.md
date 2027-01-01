@@ -29,8 +29,9 @@ Opposed fixed surfaces can pin a limb sideways.
 
 The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.
 It checks up to 32 local candidates for grounded NPCs or the fallback for bones whose own
-snapshot is not read (asleep, frozen or an older carrier), which reads the counterpart's. A
-counterpart that sleeps too is read only until it is a known load.
+snapshot is not read (asleep, frozen or an older carrier), which reads the awake counterpart's.
+The snapshot of a sleeping bone is read only while no load is known, for one that came to rest
+before the first look.
 When all 12 slots are occupied, the sampler first reclaims absent contacts.
 A source observed later in the same scan keeps its smoothing history. A sleeping or frozen
 support with matching anchors keeps its slot. A direct player can take the lightest movable

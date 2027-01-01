@@ -387,7 +387,7 @@ do
  life.ForgetBurden(ent)
  for i=0,17 do ent.bodies[i].asleep=true end
  local gone=on(box(9).phys) gone.Other.valid=false
- crate.phys.contacts={gone,on(chest,600*80)} nearby={crate}
+ crate.phys.contacts={gone,on(chest,600*80)} chest.contacts={} nearby={crate}
  l=sample(ent)
  near(l.mass,80) assert(l.regions[2]==l.mass and l.compression>.9,'a prop on a sleeping body')
  -- Once the crate sleeps too there is nothing to read. The anchors keep it.
@@ -397,24 +397,45 @@ do
  assert(l.by==crate and crate.phys.read==read,'a settled pile costs no snapshots')
  near(l.mass,80)
  -- Both can sleep before anybody looks, for instance under a crate laid down
- -- from far away. In the game its contacts stay listed then. They are read
- -- once, those of every part of the load.
+ -- from far away. In the game her bones still list their contacts then. They
+ -- are read until a load is known, those of every part of it.
  life.ForgetBurden(ent)
- crate.phys.contacts={on(chest,600*80)}
+ chest.contacts={hit(crate,600*80)}
+ local own=chest.read
  l=sample(ent)
- assert(l and l.by==crate and crate.phys.read==read+1,'a load that sleeps since before the first look')
+ assert(l and l.by==crate and chest.read==own+1 and crate.phys.read==read,'a load that sleeps since before the first look')
  near(l.mass,80)
  for i=1,10 do l=sample(ent) end
- assert(l.by==crate and crate.phys.read==read+1,'found once, its anchors keep it')
+ assert(l.by==crate and chest.read==own+1,'found once, its anchors keep it')
  near(l.mass,80)
  life.ForgetBurden(ent)
  local pair,second=box(20),box(12).phys
  part(pair,second) pair.phys.asleep,second.asleep=true,true
  function pair:GetPhysicsObjectCount() return 2 end
  function pair:GetPhysicsObjectNum(i) return i==0 and self.phys or second end
- pair.phys.contacts,second.contacts={on(chest,600*20)},{on(fore,600*12)} nearby={pair}
+ chest.contacts,fore.contacts={hit(pair,600*20)},{hit({phys=second},600*12)} nearby={pair}
  l=sample(ent)
  near(l.mass,32) near(l.regions[2],20) near(l.regions[6],12)
+ -- Two bodies that already rest against each other have not just met. That
+ -- starts neither a hand nor a look, but the weight counts.
+ life.ForgetBurden(ent)
+ local friend=actor(4)
+ for i=0,17 do friend.bodies[i].asleep=true end
+ local arm=friend.bodies[5] arm.pos=Vector(0,0,54)
+ chest.contacts,fore.contacts={hit({phys=arm},600*3)},{} nearby={friend}
+ local met,touch=0,life.Pairs.Touch
+ life.Pairs.Touch=function() met=met+1 end
+ l=sample(ent)
+ assert(l and l.by==friend and met==0,'two at rest met anew')
+ life.ForgetBurden(ent) chest.asleep,arm.asleep=false,false
+ sample(ent)
+ assert(met==1,'a touch of two that move is one')
+ life.Pairs.Touch=touch
+ chest.asleep=true chest.contacts={} life.ForgetBurden(ent)
+ -- What sleeps beside her is not read for it, however much there is.
+ nearby={} for i=1,20 do nearby[i]=box(5) nearby[i].phys.asleep=true end
+ for i=1,5 do assert(not sample(ent)) end
+ for _,e in ipairs(nearby) do assert(not e.phys.read,'a sleeping neighbour was read') end
  nearby={} life.ForgetBurden(ent)
 end
 io.write('PASS sleepers\n')

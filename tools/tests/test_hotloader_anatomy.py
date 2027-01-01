@@ -25,6 +25,9 @@ class AnatomyTests(unittest.TestCase):
     def test_sustained_passive_resistance_localizes_and_releases(self):
         self.run_lua('strain_pose')
 
+    def test_strain_reason_tracks_the_selected_joint_at_display_precision(self):
+        self.run_lua('strain_readout')
+
     def test_coupled_strain_is_body_relative_and_mirrors_with_the_limb(self):
         self.run_lua('strain_coupling')
 

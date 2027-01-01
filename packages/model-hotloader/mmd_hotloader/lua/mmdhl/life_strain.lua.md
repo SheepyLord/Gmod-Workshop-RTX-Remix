@@ -42,8 +42,11 @@ The developer readout calls `Life.StrainReport(ent)` on demand. The returned ASC
 is at most 220 bytes. The range is a soft range in degrees. `M` is the scaled restoring
 moment in N m, `K` its signed slope in N m per degree. `t` counts sustained seconds up to
 60. A separate flexion range appears when a coupled joint's strongest axis is different.
-`reason` describes onset, sustained resistance, recovery or suppression. `mode` identifies
-the source or a face restriction. A closed readout performs no formatting.
+The numeric pain and discomfort fields include the secondary region. `reason` describes the
+selected joint alone. It reports `overstrain` only once that joint has passed the onset delay
+and its own pain rounds to at least 0.01. Residual pain after release cannot establish a
+new overstrain. `mode` identifies the source or a face restriction. A closed readout performs
+no formatting.
 
 The observer follows the physical skeleton. Additional cosmetic bones in the Bone Pose
 window have no passive joint model. If an underlying physical limb is strained while a

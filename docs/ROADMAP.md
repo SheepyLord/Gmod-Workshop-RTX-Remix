@@ -1,5 +1,10 @@
 # Roadmap
 
+**2027-01-01 UTC · Character continuity on `codex/character-refresh-continuity`.**
+Keep a matching character through a [full client refresh](decisions/0787-keep-a-character-through-a-client-refresh.md).
+The focused lifecycle cases passed. Repeat the two-viewer test on the
+assembled package and check that a genuine removal still frees the model.
+
 **2027-01-01 UTC · Guest character materials on `codex/character-listen-audio`.**
 Keep [one processor per material feature](decisions/0786-keep-the-guests-material-registries.md).
 Bound eyes, client-only outlines, alpha lists and texture budgets passed

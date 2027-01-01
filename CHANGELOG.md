@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Keep a character through a graphics switch (2027-01-01)
+
+- Switching between RTX and Source can refresh the game's whole view of
+  the server. A character still there keeps its pose, moving hair and
+  facial expression. Its voice and contact sounds can continue. Removing
+  the character still releases its model and shadow.
+
 ### 3D audio on a listen server (2027-01-01)
 
 - A host and a guest can each use the Sound page and their own 3D audio

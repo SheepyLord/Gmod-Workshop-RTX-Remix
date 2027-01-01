@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Codex · Renderer and character lifetime** on
+  `codex/character-refresh-continuity`, based on `codex/character-listen-audio`.
+  A two-client run exposed an [instance replacement](../decisions/0787-keep-a-character-through-a-client-refresh.md)
+  after a shader switch. The controller now checks the previous owner
+  before release. The first replay failed three of four cases and the
+  expanded replay passed all twelve, including a temporarily invalid
+  actor returning with old Lua fields. Recheck both renderers, the visual proxy,
+  sounds and cleanup on the next assembled build.
+
 - **2027-01-01 UTC · Codex · Guest character materials** on
   `codex/character-listen-audio`. Verified startup now keeps completed
   [material controllers](../decisions/0786-keep-the-guests-material-registries.md).

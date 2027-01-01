@@ -222,6 +222,21 @@ function mmdhl.UsesRemixPreview()
  end
  return remixPreview
 end
+-- Source indexes shadows by renderable, but removes them by entity number.
+-- A late callback must forget only its own registration. Each live slot
+-- retains one ticket and no entity reference.
+local shadowsByIndex={}
+function mmdhl.RemovePresentationShadow(index,instance)
+ local ticket=shadowsByIndex[index]
+ if not ticket or ticket.instance~=instance then return end
+ shadowsByIndex[index]=nil
+ native.RemoveSourceShadow(index)
+end
+local function clearShadows()
+ for index,ticket in pairs(shadowsByIndex) do mmdhl.RemovePresentationShadow(index,ticket.instance) end
+end
+hook.Add('PostCleanupMap','MMDHL.NativeShadows',clearShadows)
+hook.Add('ShutDown','MMDHL.NativeShadows',clearShadows)
 local previewMaterials={}
 -- One shader DLL can no longer identify the current draw path. Source recreated
 -- the materials in place. Invalidate cached pass names, including soft alpha cores.
@@ -241,7 +256,8 @@ local function shadersChanged()
    ent.MMDNamesVersion=nil ent.MMDShadowVersion=nil ent.MMDSoftNamesSent=nil
    ent.MMDNamesRetry=nil ent.MMDShadowRetry=nil ent.MMDOverrideNext=nil
    if traced and ent.MMDShadowAlpha~=nil then
-    native.RemoveSourceShadow(mmdhl.ShadowKey(ent,mmdhl.GetInstance(ent))) ent.MMDShadowAlpha=nil ent.MMDShadowSequence=nil
+    local handle=mmdhl.GetInstance(ent)
+    mmdhl.RemovePresentationShadow(mmdhl.ShadowKey(ent,handle),handle) ent.MMDShadowAlpha=nil ent.MMDShadowSequence=nil
    end
   end
  end
@@ -451,10 +467,14 @@ function mmdhl.UpdateNativeVisuals(create)
  for _,ent in ipairs(mmdhl.Entities()) do
   -- Another addon's copy has no proxy, bounds or shadow of ours: that addon draws it.
   if not mmdhl.IsMMD(ent) or mmdhl.GetInstance(ent)<1 or mmdhl.PresentationSuppressed(ent) or ent.MMDHLCopyOf then continue end count=count+1
-  if not IsValid(ent.MMDHLVisual) then
+  if not IsValid(ent.MMDHLVisual) and not (mmdhl.OwnPresentationProxy and mmdhl.OwnPresentationProxy(ent)) then
    if not create then continue end -- Entity creation is illegal during rendering.
    local proxy=ents.CreateClientside('mmdhl_native_visual') proxy.MMDOwner=ent proxy:SetPos(ent:GetPos()) proxy:Spawn() ent.MMDHLVisual=proxy ent.MMDHLBoundsSequence=nil
-   ent:CallOnRemove('MMDHL.NativeVisualRemove',function(owner) if IsValid(proxy) and proxy.MMDOwner==owner then proxy:Remove() end end)
+   -- A managed world owns its proxy through full client updates. Legacy
+   -- ragdolls without an attachment still need their own removal callback.
+   if not (mmdhl.OwnPresentationProxy and mmdhl.OwnPresentationProxy(ent,proxy)) then
+    ent:CallOnRemove('MMDHL.NativeVisualRemove',function(owner) if IsValid(proxy) and proxy.MMDOwner==owner then proxy:Remove() end end)
+   end
   end
   -- Seven numbers instead of a JSON object; unchanged geometry keeps its bounds.
   local x0,y0,z0,x1,y1,z1,sequence=native.GetBoundsValues(mmdhl.GetInstance(ent))
@@ -480,9 +500,21 @@ function mmdhl.UpdateNativeVisuals(create)
    local names,err=shadowNames(id,info)
    if names then
     local ok
+    local previous=shadowsByIndex[index]
+    if previous and (previous.instance~=instance or ent.MMDShadowAlpha==nil) then
+     -- Remove the old renderable before registering another at this index.
+     mmdhl.RemovePresentationShadow(index,previous.instance) previous=nil
+    end
     ok,err=native.RegisterSourceShadow(ent:EntIndex()>=0 and ent:EntIndex() or ent:GetPhysicsObject(),instance,util.TableToJSON(names),alpha)
     if ok then
-     if ent.MMDShadowAlpha==nil then ent:CreateShadow() ent:CallOnRemove('MMDHL.NativeShadowRemove',function() native.RemoveSourceShadow(index) end) end
+     if not previous then
+      local ticket={instance=instance}
+      shadowsByIndex[index]=ticket
+      ent:CreateShadow()
+      ent:CallOnRemove('MMDHL.NativeShadowRemove',function()
+       if shadowsByIndex[index]==ticket then mmdhl.RemovePresentationShadow(index,instance) end
+      end)
+     end
      ent.MMDShadowAlpha=alpha ent.MMDShadowVersion=mmdhl.sourceTextureVersion ent.MMDShadowRetry=nil
     else ent.MMDShadowRetry=SysTime()+.25 mmdhl.renderError=err end
    else mmdhl.renderError=err end

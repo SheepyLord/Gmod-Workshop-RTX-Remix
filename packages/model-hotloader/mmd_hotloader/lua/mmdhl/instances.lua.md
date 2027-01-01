@@ -31,6 +31,25 @@ before. The body of somebody who died out of sight takes the kept world over in 
 A hide by the server, a removal, a cleaned map and the end of the map release at once, seen or not. A hide on this computer
 alone keeps its five seconds.
 
+## Full client updates
+
+Garry's Mod also reports `EntityRemoved` during a full client update.
+The named removal callbacks do not receive its second argument. The client
+therefore owns the presentation and its visual proxy together through the
+full-update-aware hook. A matching networked actor keeps the native handle
+and its animation, expressions and local effects during a renderer switch.
+
+Before a transfer or the next picture, recheck the affected entities against
+their original creation ID, generation, model, asset, rig and attachment.
+Read the current network fields even when a previous lookup occurred in
+this frame. A missing, mismatched or replaced binding releases its old
+resources. A single 150 ms fallback per pending batch also drains character
+notifications when the client has stopped drawing. Ordinary dormancy and
+temporary NPC handoffs retain their own clocks.
+
+The [refresh tests](../../../../../tools/tests/test_hotloader_refresh.py.md)
+cover both callback orders, disappearing owners, re-entry and index reuse.
+
 ## Whoever is alive and in sight is drawn
 
 An entity that gave its world away makes none of its own while whoever has it shows it (a corpse, or the body that stands in for

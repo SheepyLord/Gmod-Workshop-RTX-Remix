@@ -1,0 +1,10 @@
+# Full client update checks
+
+Run `tools/check.ps1 --jobs 1 --only test_hotloader_refresh`. The test
+extends the simulated client from the [idle frame harness](hotloader_idle_frames_harness.lua.md)
+in memory. LuaJIT loads the actual carrier, presentation and renderer hooks
+and runs [the event sequences](hotloader_refresh.lua.md).
+
+Each case must print a pass marker and exit successfully. A failed assertion
+exits nonzero. The runner skips these tests if LuaJIT is missing. It writes
+no game files and requires no renderer, game session or installed assets.

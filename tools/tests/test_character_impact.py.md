@@ -28,6 +28,15 @@ and vetoes for fall and crush reports.
 The rebound cases check the health of both owners after a measured
 four-contact landing. They also verify a genuine later fall and an
 unrelated actor's simultaneous contact.
+
+The landing window tests compare unchanged motion with early copies
+and an immediate transfer. They check the saved injury, health scale,
+permissions, vetoes, one head response per landing and the original
+deadline. They also reproduce a repeated foot after takeover, separate
+approaches at 100 Hz, a late first verdict and a copy while the second
+contact is still being reported. See
+[ADR 0779](../../docs/decisions/0779-keep-the-landing-window-open.md).
+
 The runner sends the fixture to LuaJIT in memory. It uses no game data and
 changes no game configuration. The test process exits zero on success and
 nonzero on failure. Without LuaJIT the cases are skipped.

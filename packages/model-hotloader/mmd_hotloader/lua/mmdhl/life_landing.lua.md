@@ -45,8 +45,7 @@ body before another landing can hurt. A real contact can confirm the
 return before the controller's next sample. A floor trace cannot reuse
 the velocity from before the rebound, including over a change of owner
 ([ADR 0778](../../../../../docs/decisions/0778-only-a-new-approach-can-cause-a-second-landing.md)).
-A pickup,
-fixed joint, authored pose, abrupt repositioning or superseded owner can
+A pickup, fixed joint, authored pose, abrupt repositioning or superseded owner can
 invalidate a pending request.
 
 A different Life actor cannot inherit a pending impact or a game damage
@@ -54,14 +53,29 @@ verdict, even when the same active controller still holds the physical
 entity. A genuine transfer retains the mind and episode. The original
 binding and physics handles need not survive the transfer.
 
-`SettleAccepted(p)` closes a measured landing early when its original
-loose-body owner is about to change state, transfer control, save or
-release a grip. It requires a matching positive game verdict. It consumes
-the pending group before applying harm, so a save during a fatal decision
-is safe. It returns the accepted amount of a head contact for the original
-actor's single decision on copy or takeover. It cannot issue another damage
-request or schedule a delayed landing response. See
-[ADR 0774](../../../../../docs/decisions/0774-preserve-accepted-landing-injuries.md).
+`SettleAccepted(p)` records the strongest confirmed injury so far before
+the loose body changes state, transfers control, saves or releases a grip.
+It requires a matching positive game verdict. Recording the decision before
+applying harm makes recursive saves safe. It returns whether damage was
+accepted and an optional list of eligible head injuries in landing order.
+It makes no damage request and schedules no response. See
+[ADR 0774](../../../../../docs/decisions/0774-preserve-accepted-landing-injuries.md)
+and [ADR 0779](../../../../../docs/decisions/0779-keep-the-landing-window-open.md).
+
+Copying leaves the original deadline intact. A stronger contact can
+increase this landing’s total once the corresponding owner approves it.
+Life accounts for the decay of its earlier contribution. A controller
+taking over the same actor can receive one request for the outstanding
+difference on its own health scale. A contact on the same joint and
+support after takeover cannot increase the injury. A different joint
+or support can. The original fall verdict still takes precedence.
+
+An actual departure and return can start a second landing before the
+first timer runs. Each keeps its own verdict and deadline. The first
+verdict can arrive up to 20 ms past the contact window if the timer is
+still pending. A report after separation waits for evidence of the
+return before a copy can credit it as another injury. The pending
+contacts and support masks expire with their groups.
 
 [FallDamage](active_model.lua.md) takes approach speed, reference health and the
 host’s impact scale. Its 460 to 860 range uses a smooth start. For a rigid
@@ -82,5 +96,7 @@ The optional Life trace reports `landing` / `impact` events with episode,
 first and selected body index, speed, sliding speed, support speed along
 the normal, gain, requested damage, amount and outcome. The before and after
 fields describe health for an active actor and cumulative harm for a free
-ragdoll. [Tests](../../../../../tools/tests/test_character_impact.py.md)
+ragdoll. An early decision and a later increase share the same episode.
+Each amount reports only that step’s contribution.
+[Tests](../../../../../tools/tests/test_character_impact.py.md)
 use the game’s Lua interfaces with generated bodies.

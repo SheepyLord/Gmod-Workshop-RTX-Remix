@@ -773,3 +773,294 @@ function S.impact_return_flight()
   goes(e)
  end
 end
+
+-- Mirror the host controller's accepted damage. The ordinary engine crush
+-- is suppressed on that body, so only an explicit request gets a post hook.
+local function takeOver(q,L,e,full)
+ local st=q.drive(e)
+ st.full,st.health,st.asked=full or 100,full or 100,0
+ L.Hit=function(body,d)
+  check(body==e,'only the current rig owns this request')
+  st.asked=st.asked+d:GetDamage()
+  body:TakeDamageInfo(d)
+  if not (q.veto or q.block) then st.health=st.health-d:GetDamage() end
+ end
+ e:SetNW2Bool('MMDHLActiveDriven',true)
+ changes(e,{driven=true})
+ return st
+end
+
+function S.impact_window_copy()
+ local q,M,L,life=dropScene()
+ local feedback,impact=0,life.Impact
+ life.Impact=function(e,phys,speed,other,data)
+  if not data then feedback=feedback+1 end
+  return impact(e,phys,speed,other,data)
+ end
+ for _,speed in ipairs({200,500,600}) do
+  for _,mode in ipairs({'ordinary','copy','repeat','onlyfirst'}) do
+   local e,p=q.make()
+   local label=mode..' / '..speed
+   local before,initial=feedback,M.FallDamage(speed,100,1)*.87
+   local final=M.FallDamage(690,100,1)
+   e.bodies[0].v=Vector(0,0,-690)
+   q.touch(e,14,speed)
+   report(e,DMG_CRUSH,5,NULL)
+   local saved=mode~='ordinary' and life.rest.Snapshot(p,CurTime())
+   pass(.015,.015)
+   q.touch(e,2,690)
+   if mode~='onlyfirst' then report(e,DMG_CRUSH,50,NULL) end
+   if mode=='repeat' then
+    for _=1,2 do check(near(life.rest.Snapshot(p,CurTime()).harm,final),label..' current copy') end
+   end
+   check(feedback==before and #q.calls==0,label..' early pulse')
+   pass(.032,.016)
+   check(not p.landing.pending and p.landing.part==2 and p.landing.id==1,label..' original deadline')
+   pass(.09)
+   check(not saved or near(saved.harm or 0,initial),label..' first copy changed')
+   check(near(p.m.harm,final) and #q.calls==0,label..' strongest measured contact once')
+   check(feedback-before==(mode=='repeat' and 0 or 1),label..' duplicate response')
+   goes(e)
+  end
+ end
+end
+
+function S.impact_window_guards()
+ local q,M,L,life=dropScene()
+ local first=M.FallDamage(500,100,1)*.87
+ local total=M.FallDamage(690,100,1)
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_head_faint','100')
+ for _,mode in ipairs({'fall','larger','firstveto','veto','protected','disabled','immortal','expired','generation','head','twoheads'}) do
+  local e,p=q.make()
+  local explicit=mode=='fall' or mode=='larger'
+  local kind=explicit and DMG_FALL or DMG_CRUSH
+  local head=mode=='head' or mode=='twoheads'
+  e.bodies[0].v=Vector(0,0,-690)
+  q.touch(e,mode=='twoheads' and 3 or 14,500)
+  report(e,kind,12,q.player,mode~='firstveto')
+  local d=life.rest.Snapshot(p,CurTime())
+  if mode=='protected' then function e:CPPICanDamage() return false end
+  elseif mode=='disabled' then q.scale=0
+  elseif mode=='immortal' then RunConsoleCommand('mmdhl_life_mortal','0')
+  elseif mode=='generation' then changes(e,{generation=3}) end
+  pass(mode=='expired' and .06 or .015,.015)
+  q.touch(e,head and 3 or 2,690)
+  report(e,kind,mode=='fall' and 12 or 50,q.player,mode~='veto')
+  pass(.1)
+  local expected=explicit and (mode=='fall' and 12 or 50) or head and total*1.16 or mode=='firstveto' and total or first
+  check(near(p.m.harm or 0,expected) and #q.calls==0,mode..' wrong credited amount')
+  check((p.m.headHits or 0)==(head and 1 or 0) and (not head or p.m.state=='out'),mode..' one real head decision')
+  check(not d.headHits or mode=='twoheads',mode..' premature head decision')
+  goes(e) q.scale=100
+  if mode=='immortal' then RunConsoleCommand('mmdhl_life_mortal','100') end
+ end
+end
+
+function S.impact_window_owner()
+ local q,M,L,life=dropScene()
+ local pulses=0
+ M.server={ask=function(event,ent,npc,kind)
+  if event=='MMDHLActiveFeeling' and kind=='land' then pulses=pulses+1 end
+ end}
+ local total=M.FallDamage(690,100,1)
+ for _,mode in ipairs({'safe','partial','double','half','veto','blocked','protected','disabled','held','weaker',
+                        'generation','expired','head','source','reported','refused','switchback','replaced'}) do
+  local e,p=q.make()
+  local requests,heads,events=#q.calls,q.heads,pulses
+  local first=mode=='safe' and 200 or 500
+  e.bodies[0].v=Vector(0,0,-690)
+  q.touch(e,14,first)
+  report(e,mode=='source' and DMG_FALL or DMG_CRUSH,12,q.player,mode~='refused')
+  local st=takeOver(q,L,e,mode=='double' and 200 or 100)
+  local paid=mode=='source' and 12 or mode=='refused' and 0 or M.FallDamage(first,100,1)*.87
+  check(near(p.m.harm or 0,paid) and st.health==st.full,mode..' early liability')
+  if mode=='protected' then function e:CPPICanDamage() return false end
+  elseif mode=='disabled' then q.scale=0
+  elseif mode=='held' then st.held=true
+  elseif mode=='generation' then changes(e,{generation=3})
+  elseif mode=='switchback' then
+   M.Driven()[e]=nil
+   e:SetNW2Bool('MMDHLActiveDriven',false)
+   changes(e,{driven=false})
+  end
+  q.half,q.veto,q.block=mode=='half',mode=='veto',mode=='blocked'
+  pass(mode=='expired' and .06 or .015,.015)
+  q.touch(e,mode=='head' and 3 or 2,mode=='weaker' and 480 or 690)
+  if mode=='reported' then
+   st.health=st.health-15
+   L.Observed(e,damage(15,DMG_FALL,q.player),true,st)
+  elseif mode=='switchback' then report(e,DMG_CRUSH,50,NULL)
+  elseif mode=='replaced' then q.drive(e) end
+  check(#q.calls==requests and pulses==events,mode..' early request or pulse')
+  pass(.12)
+  local ask=mode=='safe' or mode=='partial' or mode=='double' or mode=='half' or q.veto or q.block or mode=='head'
+  local due=ask and ((mode=='head' and total*1.16 or total)-paid)*st.full/100 or 0
+  local loss=mode=='reported' and 15 or (q.veto or q.block) and 0 or q.half and due/2 or due
+  check(near(st.health,st.full-loss) and near(st.asked,due),mode..' controller health or requested difference')
+  check(#q.calls-requests==(ask and 1 or 0) and near(p.m.harm or 0,mode=='switchback' and total or paid),mode..' prior owner')
+  -- An initial veto has no early settlement. It retains the ordinary
+  -- local touchdown signal, with no accepted injury or head decision.
+  check(q.heads-heads==(mode=='head' and 1 or 0) and pulses-events==((loss>0 or mode=='refused') and 1 or 0),mode..' feedback')
+  goes(e) q.scale,q.half,q.veto,q.block=100,nil,nil,nil
+ end
+end
+
+function S.impact_window_foot()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'ordinary','copy','active','unbraced','nonwinner','null','missing','newfloor'}) do
+  local e,p=q.make()
+  local count=#q.calls
+  e.bodies[0].v=Vector(0,0,-602.5)
+  local row=q.row(e,14,602.5)
+  if mode=='missing' then row.HitEntity=nil end
+  L.Plain(p,row)
+  q.touch(e,17,600.64)
+  report(e,DMG_CRUSH,50,NULL)
+  pass(.02,.02)
+  local st
+  if mode=='copy' then life.rest.Snapshot(p,CurTime())
+  elseif mode~='ordinary' then st=takeOver(q,L,e) end
+  if mode=='unbraced' then st.upright=.55 end
+  e.bodies[0].v=Vector(0,0,-591.24)
+  L.Travel(st,p,e.bodies[0].v,CurTime(),Vector(0,0,33),true)
+  if mode=='null' then
+   row=q.row(e,14,628.02) row.HitEntity=NULL L.Contact(st,row,14)
+  elseif mode=='newfloor' then
+   local floor=q.platform() floor.bodies[0].moves=false
+   q.touch(e,14,628.02,floor,Vector())
+  else q.touch(e,mode=='nonwinner' and 17 or 14,628.02) end
+  pass(.1)
+  local initial=M.FallDamage(602.5,100,1)*.87
+  local expected=st and initial or M.FallDamage(628.02,100,1)*.87
+  local due=mode=='newfloor' and M.FallDamage(628.02,100,1)*.76-initial or 0
+  check(near(p.m.harm,expected) and #q.calls-count==(due>0 and 1 or 0),mode..' support or limb mixup')
+  check(not st or near(st.health,100-due),mode..' repeat foot charged')
+  goes(e)
+ end
+end
+
+function S.impact_window_return()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'ordinary','copy','plus','both','veto','active','handoff','trace'}) do
+  local e,p=q.make()
+  local count=#q.calls
+  local st=mode=='active' and takeOver(q,L,e) or nil
+  e.bodies[0].v=Vector(0,0,-600)
+  q.touch(e,2,600)
+  if not st then report(e,DMG_CRUSH,50,NULL) end
+  if mode=='copy' or mode=='plus' then life.rest.Snapshot(p,CurTime()) end
+  if mode=='plus' then q.touch(e,1,605) end
+  if mode=='handoff' then st=takeOver(q,L,e) end
+  local function sample(v)
+   pass(.01,.01)
+   e.bodies[0].v=Vector(0,0,v)
+   return L.Travel(st,p,e.bodies[0].v,CurTime(),Vector(0,0,20),false)
+  end
+  sample(-600)
+  check(not sample(230),mode..' stop reused an old sample')
+  if mode=='trace' then
+   sample(-630)
+   local fast=sample(0)
+   check(fast and fast.z==-630,'return trace lost its fresh approach')
+   st=takeOver(q,L,e)
+   L.Surface(st,fast,Vector(),vector_up,game.GetWorld(),1,2)
+  else
+   sample(140)
+   if mode=='handoff' then pass(.01,.01) e.bodies[0].v=Vector(0,0,-630) else sample(-630) end
+   q.touch(e,2,630)
+   if not st then report(e,DMG_CRUSH,50,NULL,mode~='veto') end
+  end
+  local first=M.FallDamage(mode=='plus' and 605 or 600,100,1)
+  local second=mode=='veto' and 0 or M.FallDamage(630,100,1)
+  check(#q.calls==count and p.landing.id==2,mode..' missing flight at 40 ms')
+  if mode=='both' then check(near(life.rest.Snapshot(p,CurTime()).harm,first+second),'copy both pending groups') end
+  pass(.12,.01)
+  check(not p.landing.pending and #q.calls-count==(mode=='active' and 2 or st and 1 or 0),mode..' pending request count')
+  local harm=mode=='active' and 0 or st and first or first+second
+  check(near(p.m.harm or 0,harm,.025),mode..' separate loose injuries with natural decay')
+  check(not st or near(st.health,100-second-(mode=='active' and first or 0)),mode..' separate active injuries')
+  goes(e)
+ end
+end
+
+function S.impact_window_verdict()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'fall','veto','crush','active','refused'}) do
+  local e,p=q.make()
+  local st=(mode=='active' or mode=='refused') and takeOver(q,L,e) or nil
+  q.touch(e,2,610)
+  -- The next physics step can run before a due timer. Its first verdict
+  -- still counts even though the stronger limb missed the ranking window.
+  clock=clock+.06
+  q.touch(e,1,740)
+  local accepted=mode~='veto' and mode~='refused'
+  local d=damage(12,mode=='crush' and DMG_CRUSH or DMG_FALL,q.player)
+  if st and accepted then st.health=st.health-12 end
+  L.Observed(e,d,accepted,st,not st and p or nil)
+  settle() pass(.09)
+  local expected=mode=='crush' and M.FallDamage(610,100,1) or mode=='fall' and 12 or 0
+  check(near(p.m.harm or 0,expected) and #q.calls==0 and p.landing.part==2,mode..' late verdict')
+  check(not st or st.health==(accepted and 88 or 100),mode..' duplicate request')
+  goes(e)
+ end
+end
+
+function S.impact_window_order()
+ local q,M,L,life=dropScene()
+ for _,mode in ipairs({'contact','report','sample','between','early'}) do
+  for _,accepted in ipairs({true,false}) do
+   local e,p=q.make()
+   q.touch(e,2,600) report(e,DMG_FALL,12,q.player)
+   if mode=='early' then life.rest.Snapshot(p,CurTime()) end
+   pass(.02,.02)
+   L.Travel(nil,p,Vector(0,0,230),CurTime(),Vector(0,0,23),false)
+   pass(.02,.02)
+   e.bodies[0].v=Vector(0,0,-630)
+   if mode=='sample' then L.Travel(nil,p,e.bodies[0].v,CurTime(),Vector(0,0,21),false) end
+   if mode~='contact' then report(e,DMG_FALL,23,q.player,accepted) end
+   if mode=='between' then
+    check(near(life.rest.Snapshot(p,CurTime()).harm or 0,12),'only the first verdict has a matching contact')
+   end
+   q.touch(e,0,630)
+   if mode=='contact' then report(e,DMG_FALL,23,q.player,accepted) end
+   pass(.12,.02)
+   check(p.landing.id==2 and near(p.m.harm or 0,accepted and 35 or 12,.015) and #q.calls==0,mode..' return verdict')
+   if mode=='early' then check((p.m.last.land~=nil)==accepted,'the second touchdown retains its own response') end
+   goes(e)
+  end
+ end
+end
+
+function S.impact_window_heads()
+ local q,M,L,life=dropScene()
+ life.HeadFaint=q.headDecision
+ RunConsoleCommand('mmdhl_life_mortal','250')
+ for _,chance in ipairs({0,15,100}) do
+  RunConsoleCommand('mmdhl_life_head_faint',tostring(chance))
+  for _,mode in ipairs({'ordinary','copy','takeover','off'}) do
+   local e,p=q.make()
+   p.m.seed,p.m.headRng=4,nil -- At 15% the second decision causes a faint.
+   e.bodies[0].v=Vector(0,0,-600)
+   q.touch(e,3,600) report(e,DMG_CRUSH,50,NULL)
+   pass(.02,.02)
+   L.Travel(nil,p,Vector(0,0,230),CurTime(),Vector(0,0,23),false)
+   pass(.02,.02)
+   e.bodies[0].v=Vector(0,0,-630)
+   q.touch(e,3,630) report(e,DMG_CRUSH,50,NULL)
+   if mode=='copy' then life.rest.Snapshot(p,CurTime())
+   elseif mode=='takeover' then
+    function M.HoldLife(ent) return ent==e and p.driven end
+    takeOver(q,L,e)
+   elseif mode=='off' then
+    RunConsoleCommand('mmdhl_life','0') RunConsoleCommand('mmdhl_life','1')
+    p=life.cast[e]
+   end
+   pass(.12,.02)
+   local rolls=mode=='off' and 0 or chance==100 and 1 or 2
+   check((p.m.headHits or 0)==rolls and (p.m.state=='out')==(rolls>0 and chance>0),mode..' head sequence at '..chance)
+   check(#q.calls==0 and near(p.m.harm,(M.FallDamage(600,100,1)+M.FallDamage(630,100,1))*1.16,.02),mode..' head harm')
+   goes(e)
+  end
+ end
+end

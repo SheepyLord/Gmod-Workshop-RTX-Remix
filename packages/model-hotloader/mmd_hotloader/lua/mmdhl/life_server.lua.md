@@ -28,8 +28,12 @@ also settles a measured loose-body landing with a matching accepted
 game report. The original mind receives its injury once. A pickup and
 release perform the same check before retiring a pending contact.
 Local contact feedback uses the same validated body index lookup.
-An eligible head contact still gets one decision before copying, or after
-the same actor's controller registers. Shutdown suppresses that decision.
+Each eligible head landing gets one decision before copying, or after
+the same actor's controller registers. When a second flight precedes the
+first landing timer, `ResolveDamage` passes the ordered amounts to
+`RollHeads`. A successful faint stops the sequence. Shutdown suppresses
+the decisions. [Landing ownership](life_landing.lua.md) describes how a
+stronger limb can still change the amount after a copy.
 
 The server retains the actor, mind and generation that queued each action.
 Before selecting recipients it drops superseded actions, releases their

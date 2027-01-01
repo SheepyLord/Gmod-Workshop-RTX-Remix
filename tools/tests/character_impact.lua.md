@@ -21,6 +21,19 @@ The transfer case replays the ordered foot and shin reports, incoming
 velocity and small rebound measured across a takeover. The return cases
 distinguish a new approach, a physical root or foot contact, a fresh
 release and a moving support.
+
+The window cases put a copy or takeover between a foot and a harder
+torso or head contact. The simulated controller records the requested
+difference and the health change after the game accepts, scales or
+rejects it. A repeated foot on the same support checks map aliases and
+the effect of changing controller. A separate floor remains eligible.
+
+Two measured approaches within 40 ms exercise overlapping timers and
+both orders of the return contact and its verdict. One case takes a
+copy between those callbacks. Another delays a due timer while the
+first post-damage verdict arrives. The seeded two-head case uses the
+real decision function and checks the order through copying, takeover
+and shutdown.
 No files or game settings change.
 
 Each case advances a simulated clock and asserts the actor’s resulting

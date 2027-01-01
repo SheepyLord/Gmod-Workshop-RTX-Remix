@@ -19,6 +19,9 @@ local function point(phys,v,w,pos,origin)
  if not good(origin) or not phys.LocalToWorldVector then return end
  return v+phys:LocalToWorldVector(w):Cross(pos-origin)*(math.pi/180)
 end
+local function mapAlias(data)
+ return (not data.HitEntity or data.HitEntity==NULL) and not data.TheirOldVelocity and not data.TheirOldAngularVelocity
+end
 function L.Speed(data)
  local pos,n,other=data.HitPos,data.HitNormal,data.HitEntity
  if not good(n) then return 0,0 end
@@ -29,8 +32,7 @@ function L.Speed(data)
  local valid=IsValid(other)
  -- The engine world itself can fail IsValid.
  local world=valid and other:IsWorld() or not valid and (
-    other and game.GetWorld and other==game.GetWorld() or
-    (not other or other==NULL) and not data.TheirOldVelocity and not data.TheirOldAngularVelocity)
+    other and game.GetWorld and other==game.GetWorld() or mapAlias(data))
  -- Older contact providers can omit the point. Preserve local feedback,
  -- but without a reliable orientation they cannot request damage.
  if pos==nil and good(data.OurOldVelocity) and world then
@@ -116,6 +118,17 @@ end
 local function returning(f,now,closing)
  return f.departedAt and now>f.departedAt and closing*LIMB_ALLOWANCE>M.FALL_SPEED
 end
+local function rearm(f)
+ if f.left then return end
+ f.left=true
+ -- A proven return can precede the first timer. Seal the previous
+ -- evidence without making a damage request inside a physics callback.
+ local hit=f.pending
+ if hit then
+  hit.closed=true
+  if not hit.split then hit.report,f.report=f.report,nil end
+ end
+end
 function L.Travel(st,p,v,now,pos,grounded)
  if not M or not good(v) or not good(pos) then return end
  local ent=st and st.ent or p.ent
@@ -136,7 +149,7 @@ function L.Travel(st,p,v,now,pos,grounded)
  if f.normal and f.landed and not f.left and now-f.landed<TAIL then
   local away=v:Dot(f.normal)-(f.support or 0)
   if not grounded and away>90 then f.departedAt=now
-  elseif returning(f,now,-away) then f.left=true end
+  elseif returning(f,now,-away) then rearm(f) end
  end
  if fast and not grounded then
   f.air=f.air or now
@@ -145,7 +158,7 @@ function L.Travel(st,p,v,now,pos,grounded)
   if grounded then f.supportAt=now end
  end
  f.v=fast and v or nil
- if traceable and was and dt>=0 and dt<.16 and not f.pending and was:LengthSqr()>M.FALL_SPEED^2
+ if traceable and was and dt>=0 and dt<.16 and (not f.pending or f.pending.closed) and was:LengthSqr()>M.FALL_SPEED^2
     and was:Dot(was-v)>80*was:Length() then return was end
 end
 
@@ -173,8 +186,16 @@ end
 -- temporary carrier and its NPC. Only the health owner's verdict is final.
 local sending
 local function sameOwner(row,p)
- return not row.bound or p and row.mind==p.m and row.episode==p.episode
-    and (row.body~=p.ent or row.generation==p.generation)
+ if not row.bound then return true end
+ if not p or row.mind~=p.m or row.body==p.ent and row.generation~=p.generation then return false end
+ -- An early head decision can itself change the episode. No other
+ -- manual or automatic choice inherits this unfinished landing.
+ return row.episode==p.episode or row.headDone and p.cause=='head' and p.m.faint
+    and p.episode==(row.episode or 0)+1
+end
+local function matched(report,hit,p)
+ return report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02
+    and (report.fall or not report.by or report.by==hit.other)
 end
 function L.Observed(ent,dmg,took,st,p)
  if not (M and M.Kind) or not (p or st or sending) then return end
@@ -200,16 +221,30 @@ function L.Observed(ent,dmg,took,st,p)
  -- preset damage. A ragdoll has no health pool. Use the accepted contact as
  -- authorization for one measured Life injury, never the sum of those hits.
  local automatic=not st and kind=='crush'
- local report=f.report or setmetatable({},weakValues)
- local recent=report.at and now-report.at<L.GROUP+.02 and sameOwner(report,p)
- local matches=f.pending and (not by or by==f.pending.other)
+ local hit=f.pending
+ if hit and hit.closed then hit=nil end
+ -- A verdict can arrive before the returning pelvis's collision callback.
+ -- Reserve the first verdict until the next approach distinguishes the
+ -- flights. Life's queued reaction follows the newly observed report.
+ local separated=hit and f.departedAt and now>f.departedAt
+ if separated and not hit.split then hit.split,hit.report,f.report=true,f.report,nil end
+ local report=f.report
+ local recent=report and now-report.at<L.GROUP+.02 and sameOwner(report,p)
+ local matches=hit and (not by or by==hit.other)
+ -- A late physics step can deliver the verdict before the timer fires.
+ -- Keep the existing tolerance for that first verdict, including a veto.
+ if hit and not separated and now-hit.at>=L.GROUP and (now-hit.at>L.GROUP+.02 or matched(report,hit,p)) then
+  return automatic and (not by or matches)
+ end
  if not recent or kind=='fall' or report.automatic and (not automatic or matches or report.by==by) then
+  if not recent then report=setmetatable({},weakValues) end
   report.at,report.by=now,by
   report.actual,report.attacker=accepted and amount or 0,dmg:GetAttacker()
-  report.automatic,report.fall=automatic,kind=='fall'
+  report.automatic,report.fall,report.receiver=automatic,kind=='fall',st
   report.bound,report.mind,report.episode=p~=nil,p and p.m,p and p.episode
   report.body,report.generation=p and p.ent,p and p.generation
   f.report=report
+  if hit and not separated and not st and report.fall and report.actual>(hit.paid or 0) then hit.settled=nil end
  end
  if automatic and (not by or matches) then return true end
 end
@@ -238,7 +273,11 @@ local function harm(life,p,hit,amount,now)
     or m.state=='dying' or m.state=='going' and m.plan then return end
  p.lastBone,p.lastBy,p.lastKind=p.ent:TranslatePhysBoneToBone(hit.index),hit.attacker,'fall'
  p.lastAmount,p.lastAt,p.lastShare,p.lastHead,p.lastBlast=amount,now,amount/mortal,false,false
- if life.model.Harm(m,now,amount)>=mortal then life.Kill(p) end
+ -- Revalue just this group's earlier contribution at the current time.
+ -- Other injuries retain their own decay, as if no copy had intervened.
+ local prior=hit.paidAt and hit.paid*math.exp(-max(0,now-hit.paidAt)/life.model.HARM_FADES) or 0
+ hit.paid,hit.paidAt=amount,now
+ if life.model.Harm(m,now,max(0,amount-prior))>=mortal then life.Kill(p) end
 end
 local function permitted(attacker,ent)
  return not (IsValid(attacker) and attacker:IsPlayer() and isfunction(ent.CPPICanDamage)) or ent:CPPICanDamage(attacker)~=false
@@ -252,13 +291,30 @@ local function matches(hit,p,ent)
  local asset=ent.MMDHLLocalAsset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
  return not (asset and asset~='' and hit.asset and asset~=hit.asset)
 end
-local function matched(report,hit,p)
- return report and sameOwner(report,p) and abs(report.at-hit.at)<=L.GROUP+.02
-    and (report.fall or not report.by or report.by==hit.other)
+local function verdict(f,hit,settling)
+ -- A copy between the verdict and second contact can include only the
+ -- first measured injury. The next callback may yet prove a return.
+ if hit.closed or hit.split and settling then return hit.report end
+ -- Without a confirmed second approach, a late verdict still belongs to
+ -- this landing. An automatic joint report cannot replace an explicit fall.
+ if hit.report and hit.report.fall and not (f.report and f.report.fall) then return hit.report end
+ return f.report
 end
 local function finish(f,hit,settling)
- if f.pending~=hit then return end
- f.pending=nil
+ -- Only a measured return can put two timers on the same actor. Unlink
+ -- this group alone. Release or a replaced binding retires the whole list.
+ local current,newer=f.pending
+ while current and current~=hit do newer,current=current,current.previous end
+ if not current then return end
+ local report=verdict(f,hit,settling)
+ if not settling then
+  if newer then newer.previous=hit.previous else f.pending=hit.previous end
+  if not hit.closed then f.report=nil end
+ end
+ -- The original timer is the only deadline. An identical observation
+ -- after a snapshot cannot spend health, start a cue or roll again.
+ if hit.settled then return end
+ local prior=hit.paid or 0
  local now=CurTime()
  local st,p=hit.st,hit.p
  local ent=hit.body
@@ -274,62 +330,110 @@ local function finish(f,hit,settling)
  -- An accepted loose-body injury still belongs to the outgoing Life mind.
  if not settling then st=active end
  if not st and not (p and p.kind=='ragdoll' and p.rest~='lifeless' and not p.driven) then return end
+ if hit.early and (st~=hit.receiver or st and (not p or not p.driven or st.npc)) then return end
  if (not settling and blocked(st,p,ent)) or pinned(active,ent) then return end
  local owner=st and IsValid(st.npc) and st.npc or ent
  local full=owner~=ent and owner:GetMaxHealth() or st and st.full or 100
  local scale=min(hit.scale,M.Setting('impact',100)/100)
  local amount=M.FallDamage(hit.speed,full,scale)*hit.factor
- local report=f.report
- f.report=nil
  local source=matched(report,hit,p)
+ if source and report.receiver and report.receiver~=st then return end
+ local credit=prior*full/100
+ local due=max(0,amount-credit)
  local actual,outcome=0,'safe'
+ local accepted=0
  local health=owner~=ent and owner:Health() or st and st.health or p and (p.m.harm or 0)
  if amount>=1 then
   if source and IsValid(report.attacker) and report.attacker~=ent and not report.attacker:IsWorld() then hit.attacker=report.attacker end
   if not permitted(hit.attacker,ent) or owner~=ent and not permitted(hit.attacker,owner) then outcome='veto'
-  elseif source then
-   actual=report.actual
-   if report.automatic and actual>0 then actual=amount end
+  elseif source and report.actual<=0 then outcome='veto'
+  elseif source and not (hit.early and st and report.automatic) then
+   -- An explicit Source fall already governs this landing. A later
+   -- automatic crush authorizes the measured total on the loose body.
+   accepted=report.automatic and amount or report.actual
+   actual=st and report.receiver==st and accepted or max(0,accepted-prior)
    outcome=report.automatic and 'contact' or 'source'
-  elseif not settling then actual=request(hit,st,ent,owner,amount) outcome=st and 'active' or 'life' end
-  if actual<=0 then outcome='veto' end
+  elseif not settling and due>0 then
+   -- A new controller must approve its own part of a stronger impact.
+   -- Convert the loose health already paid to this owner's health scale.
+   actual=request(hit,st,ent,owner,due)
+   accepted=actual
+   outcome=st and 'active' or 'life'
+  end
+  if accepted<=0 then outcome='veto' end
  end
- f.outcome,f.amount=outcome,actual
- if settling then report.settled=true end
- f.point,f.part,f.speed,f.support,f.normal=hit.pos,hit.index,hit.speed,hit.support,hit.normal
+ local head=accepted>0 and hit.index==3 and not hit.headDone
+ if settling then
+  -- Early credit survives a new winner. Only the current winner is
+  -- settled, and a real return closes the group to further contacts.
+  hit.early,hit.settled=true,true
+  report.settled=true
+  if head then hit.headDone,report.headDone=true,true end
+ end
+ if f.id==hit.id then
+  f.outcome,f.amount=outcome,credit+actual
+  f.point,f.part,f.speed,f.support,f.normal=hit.pos,hit.index,hit.speed,hit.support,hit.normal
+ end
  -- Keep the public Active hook, but only at a real touchdown. Dispatch
  -- the Life contact through its usual region-aware path below, once.
- if st and M.server and M.server.ask and IsValid(ent) and actor(ent)==st then
+ if st and (not hit.early or actual>0) and M.server and M.server.ask and IsValid(ent) and actor(ent)==st then
   M.server.ask('MMDHLActiveFeeling',ent,IsValid(st.npc) and st.npc or NULL,'land',min(1,.25+.75*hit.speed/420))
  end
  local life=mmdhl.life
  if p and IsValid(ent) and person(ent)==p and matches(hit,p,ent) then
-  if actual>0 and not st then harm(life,p,hit,actual,now) end
-  if not settling and actual>0 and hit.index==3 and p.m.state=='awake' and not (st and (st.dead or st.corpse))
-     and life.HeadFaint then life.HeadFaint(p,now,actual) end
-  if not settling and (not source or report.automatic) and life.Impact then life.Impact(ent,ent:GetPhysicsObjectNum(hit.index),hit.speed,hit.other) end
+  if actual>0 and not st then harm(life,p,hit,prior+actual,now) end
+  if not settling and head and p.m.state=='awake' and not (st and (st.dead or st.corpse))
+     and life.HeadFaint then life.HeadFaint(p,now,accepted) end
+  if not settling and (not hit.early or actual>0) and (not source or report.automatic) and life.Impact then
+   life.Impact(ent,ent:GetPhysicsObjectNum(hit.index),hit.speed,hit.other)
+  end
  end
  if life and life.Trace then
   local after=owner~=ent and IsValid(owner) and owner:Health() or st and st.health or p and (p.m.harm or 0)
-  life.Trace(ent,'landing','impact',outcome,'episode',f.id,'speed',hit.speed,'normal',hit.normal.z,'support',hit.support,
+  life.Trace(ent,'landing','impact',outcome,'episode',hit.id,'speed',hit.speed,'normal',hit.normal.z,'support',hit.support,
     'first',hit.first,'part',hit.index,'surface',hit.surface,'gain',hit.factor,'amount',actual,'before',health,'after',after,
-    'contacts',hit.count,'origin',hit.origin,'tangent',hit.tangent,'requested',amount,'generation',hit.generation)
+    'contacts',hit.count,'origin',hit.origin,'tangent',hit.tangent,'requested',due,'generation',hit.generation)
  end
  -- A snapshot still needs the original actor's head decision. A takeover
  -- can only make that decision once its new carrier has been registered.
- return actual>0,settling and actual>0 and hit.index==3 and actual or nil
+ return actual>0,settling and head and accepted or nil
 end
 
--- Close only an already accepted loose-body landing at an ownership or
--- save boundary. A speculative contact retains its ordinary 45 ms window.
--- finish clears the pending entry before any recursive save or death hook.
+-- An early copy or takeover can record only the accepted injury so far.
+-- A stronger physical contact may still arrive before the original timer.
+local function settleAccepted(f,hit,p)
+ local paid,heads
+ if hit.previous then paid,heads=settleAccepted(f,hit.previous,p) end
+ local report=verdict(f,hit,true)
+ if not hit.settled and not hit.st and not hit.receiver and hit.p==p and hit.body==p.ent and matched(report,hit,p)
+    and report.bound and report.body==p.ent and report.actual>0 then
+  local applied,amount=finish(f,hit,true)
+  paid=paid or applied
+  if amount then
+   heads=heads or {}
+   heads[#heads+1]=amount
+  end
+ end
+ return paid,heads
+end
 function L.SettleAccepted(p)
  local f=p.landing
- local hit=f and f.pending
- if not hit or hit.st or hit.p~=p or hit.body~=p.ent or p.kind~='ragdoll' or p.driven or person(p.ent)~=p then return end
- local report=f.report
- if not matched(report,hit,p) or not report.bound or report.body~=p.ent or report.actual<=0 then return end
- return finish(f,hit,true)
+ if f and f.pending and p.kind=='ragdoll' and not p.driven and person(p.ent)==p then
+  return settleAccepted(f,f.pending,p)
+ end
+end
+
+-- The new controller can drive an already planted foot back into its
+-- support. Remember each contact, including those that lost the ranking.
+-- Only a change of controller filters repeats. A copy leaves motion alone.
+local function repeated(hit,st,index,other)
+ if hit.st then return false end
+ local key=other or NULL
+ local parts=hit.loose
+ local mask=bit.lshift(1,index)
+ if st then return hit.early and parts and bit.band(parts[key] or 0,mask)~=0 end
+ if not parts then parts={} hit.loose=parts end
+ parts[key]=bit.bor(parts[key] or 0,mask)
 end
 
 -- Coalesce only this actor's contacts, and let a measured contact outrank
@@ -338,17 +442,19 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
  local now=CurTime()
  local f=flight(st,p)
  if blocked(st,p,ent) or now<(f.invalid or 0) or now-(p and p.born or st and st.born or 0)<.06 then return false end
+ if incoming and speed>M.FALL_SPEED and returning(f,now,incoming) then rearm(f) end
  local hit=f.pending
  if hit and not matches(hit,p,ent) then
-  hit,f.pending,f.landed,f.report=nil,nil,nil,nil
+  if not hit.early then f.landed=nil end
+  hit,f.pending,f.report=nil,nil,nil
  end
- if not hit then
-  if f.landed and not f.left and now-f.landed<TAIL
-     and not (incoming and speed>M.FALL_SPEED and returning(f,now,incoming)) then return true end
+ if not hit or hit.closed then
+  if f.landed and not f.left and now-f.landed<TAIL then return true end
   f.landed,f.normal,f.left,f.supportAt=now,n,nil,now
   f.departedAt,f.support=nil,support
   f.id=f.id+1
-  hit={st=st,p=p,mind=p and p.m,generation=p and p.generation,body=ent,first=index,at=now,count=0,scale=M.Setting('impact',100)/100}
+  hit={previous=hit,id=f.id,st=st,p=p,mind=p and p.m,generation=p and p.generation,
+       body=ent,first=index,at=now,count=0,scale=M.Setting('impact',100)/100}
   hit.bound,hit.episode,hit.created=p~=nil,p and p.episode,ent.GetCreationID and ent:GetCreationID()
   if not p and ent.GetNW2Int then hit.generation=ent:GetNW2Int('MMDHLGeneration',0) end
   hit.asset=p and p.asset or ent.GetNW2String and ent:GetNW2String('MMDHLAsset','')
@@ -357,12 +463,14 @@ local function queue(st,p,ent,index,speed,tangent,n,pos,other,object,surface,sup
   hit.attacker=by
   f.pending=hit
   timer.Simple(L.GROUP,function() finish(f,hit) end)
- end
+ elseif now-hit.at>=L.GROUP then return true end
  hit.count=hit.count+1
  if origin=='trace' and hit.origin=='contact' then return true end
+ if origin=='contact' and repeated(hit,st,index,other) then return true end
  local k=factor(index,st,other,object,surface)
  local rank=M.FallDamage(speed,100,1)*k
  if hit.origin~=origin or rank>hit.rank or rank==hit.rank and (speed>hit.speed or speed==hit.speed and index<hit.index) then
+  hit.settled,hit.receiver=nil,st
   hit.origin,hit.rank,hit.factor,hit.index=origin,rank,k,index
   hit.speed,hit.tangent,hit.normal,hit.pos=speed,tangent,Vector(n),Vector(pos)
   hit.other,hit.surface,hit.support=other,surface,support
@@ -402,6 +510,7 @@ local function contact(st,p,ent,data,index)
  -- A real collision can precede the next controller sample. The pelvis
  -- itself also has an incoming velocity in its own collision callback.
  local incoming=index==0 and -v:Dot(n)+support or root
+ if mapAlias(data) and game.GetWorld then other=game.GetWorld() end
  local accepted=queue(st,p,ent,index,speed,tangent,n,data.HitPos,other,object,data.TheirSurfaceProps,support,'contact',incoming)
  return true,speed,accepted
 end

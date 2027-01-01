@@ -84,3 +84,27 @@ class LandingTests(unittest.TestCase):
 
     def test_new_flight_rearms_contact_and_trace_independently(self):
         self.run_case('return_flight')
+
+    def test_snapshot_keeps_stronger_contacts_until_the_original_deadline(self):
+        self.run_case('window_copy')
+
+    def test_later_reports_permissions_and_head_decisions(self):
+        self.run_case('window_guards')
+
+    def test_new_controller_approves_only_the_unpaid_difference(self):
+        self.run_case('window_owner')
+
+    def test_repeat_foot_and_support_after_a_change_of_controller(self):
+        self.run_case('window_foot')
+
+    def test_two_proven_flights_inside_one_timer_interval(self):
+        self.run_case('window_return')
+
+    def test_first_post_damage_verdict_just_before_a_late_timer(self):
+        self.run_case('window_verdict')
+
+    def test_a_return_verdict_can_arrive_before_its_physics_callback(self):
+        self.run_case('window_order')
+
+    def test_two_separate_head_contacts_keep_their_order_during_a_copy(self):
+        self.run_case('window_heads')

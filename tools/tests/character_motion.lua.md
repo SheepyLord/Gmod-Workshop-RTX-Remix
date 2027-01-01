@@ -10,6 +10,9 @@ two refreshes of the terrain, blocked steps, a moving wall, weapon and tool owne
 calf pivots, live leg contact changes, partial support, rotation, release and buoyancy restoration.
 They also check clearance from three poses in either drive mode, interruption by a new obstacle,
 pre-existing freezes, the velocity on a staged handoff and replacement of a client interpolation record.
+A lift that rises or sinks an inch between two checks stops a driven clip after two inches, and one that
+keeps moving stops each attempt. She gets up once it has stopped. A wavering floor trace stops none, and
+a placed clip goes along with its floor.
 Removing the last contact during a crawl or a push away from a wall must leave every velocity unchanged.
 The moving-platform fixture also covers coherent 15 ms inputs, 20 ms observations with uneven physics
 substeps, a path that reports no velocity, point rotation, stopping, losing a foot, a missed tick,

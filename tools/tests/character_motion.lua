@@ -644,7 +644,7 @@ local function grip(dt,body)
  finish(w)
 end
 
-local function rise(drive,turn)
+local function prone(drive,turn)
  local w,A,st,rag=scene(.015,drive)
  A.server.down(st,w.now)
  local hip=Vector(st.bodies[0].pos)
@@ -658,6 +658,10 @@ local function rise(drive,turn)
  end
  w.getUp={3,1}
  st.getup=.1 st.quietAt=w.now-1
+ return w,A,st,rag
+end
+local function rise(drive,turn)
+ local w,A,st=prone(drive,turn)
  w.sweepInside=true
  w.advance(.015) w.tick()
  assert(st.phase=='down' and st.riseReason=='overhead' and not w.last('GetUp'))
@@ -685,6 +689,68 @@ local function rise(drive,turn)
  finish(w)
 end
 
+-- A slow lift moves less than two inches between two checks of a clip. Add
+-- up its travel from where the attempt began, and start anew with the next.
+local function lift(drive,way)
+ local w,A,st=prone(drive,-90)
+ local N=A.Ground
+ local hull=util.TraceHull
+ util.TraceHull=function(t)
+  local r=hull(t)
+  if t.start.z+t.mins.z<w.ground then r.StartSolid=true end
+  return r
+ end
+ w.advance(.015) w.tick()
+ assert(st.phase=='rise' and st.clip and st.host==(drive or nil),w.errors or st.phase)
+ -- The trace may waver about the same floor for the whole clip.
+ for n=1,40 do
+  w.ground=(n%3-1)*.9
+  local clear,why=N.CanRise(st,w.now,true)
+  assert(clear,'floor noise: '..tostring(why))
+ end
+ w.ground=0
+ -- (A placed clip is seated on the floor as it is, and goes along.)
+ for inch=1,drive and 10 or 20 do
+  w.ground=w.ground+way
+  for i=0,17 do local p=st.bodies[i] p.pos=p.pos+Vector(0,0,way) end
+  local clear,why=N.CanRise(st,w.now,true)
+  if drive and inch>2 then assert(not clear and why=='moved',inch..' in travelled: '..tostring(why))
+  else assert(clear,inch..' in: '..tostring(why)) end
+ end
+ finish(w)
+end
+-- On a lift that keeps moving each attempt ends. Once it has stopped she
+-- gets up at that height.
+local function aboard(way)
+ local w,A,st=prone(true,-90)
+ w.set('mmdhl_active_ragdoll_variety',0) -- (the same wait after each attempt)
+ local deck=w.prop(200)
+ w.groundEntity=deck w.state={[A.S.rising]=1}
+ local function ride(seconds,speed)
+  deck.velocity=Vector(0,0,speed)
+  for n=1,math.floor(seconds/.015+.5) do
+   w.ground=w.ground+speed*.015
+   for i=0,17 do
+    -- The deck carries the body, and the clip is where the body is.
+    local p,k=st.bodies[i],i*6
+    p.pos,p.vel=p.pos+Vector(0,0,speed*.015),Vector(0,0,speed)
+    w.poseAt[k+1],w.poseAt[k+2],w.poseAt[k+3]=p.pos.x,p.pos.y,p.pos.z
+    w.poseAt[k+4],w.poseAt[k+5],w.poseAt[k+6]=p.ang.p,p.ang.y,p.ang.r
+   end
+   w.advance(.015) w.tick()
+   if st.phase=='rise' then assert(math.abs(w.ground-st.riseLanding.z)<3.2,'still rising on a moving lift') end
+  end
+ end
+ ride(.5,12*way)
+ assert(w.called('GetUp')==1 and w.called('GetUpStop')==1 and st.phase=='down' and st.riseReason=='moved',tostring(st.riseReason))
+ ride(6,12*way)
+ local tries=w.called('GetUp')
+ assert(tries==3 and w.called('GetUpStop')==3,'spaced retries: '..tries)
+ ride(3,0)
+ assert(w.called('GetUp')==4 and st.phase=='rise' and st.riseClear and st.riseLanding.z==w.ground,'up where the lift stopped: '..tostring(st.riseReason))
+ finish(w)
+end
+
 for _,dt in ipairs({1/120,.015,.025}) do
  platform(dt)
  for _,body in ipairs({2,6,16}) do grip(dt,body) end
@@ -696,6 +762,7 @@ seating(.015)
 seating(.020)
 moment()
 for _,drive in ipairs({true,false}) do for _,turn in ipairs({-90,90,78}) do rise(drive,turn) end end
+for _,way in ipairs({1,-1}) do lift(true,way) lift(false,way) aboard(way) end
 freeze()
 unsupported()
 cross()

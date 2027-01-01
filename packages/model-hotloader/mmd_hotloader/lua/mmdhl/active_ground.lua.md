@@ -4,7 +4,9 @@
 usable hand or knee, a stable surface, the space for both feet, the final box and current
 restraints and loads. `CheckRise` repeats the clearance check during the clip. A blocked rise
 stops before another motor command, and `Wait` spaces out retries by up to three seconds.
-A placed clip can cross a ledge and is checked at its current ground height too. A hostile
+A placed clip can cross a ledge and is checked at its current ground height too. A driven clip
+ends once its floor is more than two inches from where the attempt found it, however slowly a
+lift got there. The next attempt starts from the height at that time. A hostile
 ankle grab releases anyone standing on a ragdoll.
 
 Crawling and pushing away from a wall require fresh support from below. The moving foot or hand

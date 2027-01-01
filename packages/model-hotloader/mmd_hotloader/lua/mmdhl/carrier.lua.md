@@ -125,8 +125,12 @@ the binding. The extra record grants no permissions.
 On first publication a visible independent body also receives explicit neutral
 values for its driver, controller kind, former actor, former generation and taken
 flag. Otherwise a client may retain controller values from an earlier occupant
-of the same entity index. A new NPC receives only the neutral taken flag. A
-controller already running keeps its role and a real corpse keeps its donor.
+of the same entity index. A new NPC receives the same values. A corpse and the
+body of an active ragdoll never go through `AttachNative`, so they also say that
+they are shown (`MMDHLNoDraw`). Only absent values are written. A controller
+already running keeps its role, a real corpse its donor and a returned NPC the
+body it names. One that is hidden at its first publication receives them with
+the change that shows it.
 Correcting a stale client role to an independent body drops the obsolete donor
 on the same character record. No slot history is retained. Unchanged bindings,
 single-player games and unrelated entities incur no additional messages.

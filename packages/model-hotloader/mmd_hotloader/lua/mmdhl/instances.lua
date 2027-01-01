@@ -288,6 +288,9 @@ function mmdhl.TransferPresentation(source,corpse)
  -- (One who has just died still counts as Alive() when the corpse comes: with
  -- a world of its own beside the player's, the character was drawn twice.)
  if source:IsPlayer() and mmdhl.PlayerLives(source) then return false end
+ -- An NPC has its world back from the body that stood in for it. Another NPC it seems to come from was named by whoever had
+ -- its entity number before, and a new one can be here a packet before the server says that it comes from nobody.
+ if corpse:IsNPC() and source:IsNPC() then return false end
  -- A body that stands in for a living NPC (active.lua) has its world only while the NPC says so: one that is hidden already and
  -- has not heard of it would take back what it has just returned. A corpse has its dead one's at once: that one is still shown
  -- when the game says that this is its corpse. And nobody who is not shown is given one.

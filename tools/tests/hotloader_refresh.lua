@@ -84,6 +84,90 @@ local function orphans()
  end
  return left
 end
+-- The server beside this client: the add-on's own server half (carrier.lua, actors.lua) in an environment of its own. Under
+-- an entity number a guest keeps what it was told last. What the server leaves unsaid of whoever has the number now still
+-- holds from the one before.
+local function server()
+ local S=setmetatable({SERVER=true,CLIENT=false,FCVAR_NONE=0},{__index=function(_,name) return name:sub(1,6)=='CLASS_' and name or _G[name] end}) S._G=S
+ local listeners,due,told,everybody,born={},{},{},{},3000
+ S.hook={Add=function(name,id,fn) listeners[name]=listeners[name] or {} listeners[name][id]=fn end,Remove=noop,GetTable=function() return listeners end,
+  Run=function(name,...) for _,fn in pairs(listeners[name] or {}) do fn(...) end end}
+ S.timer={Simple=function(_,fn) due[#due+1]=fn end,Create=noop,Remove=noop}
+ S.ents={GetAll=function() return everybody end,FindByClass=function() return {} end}
+ game={SinglePlayer=function() return false end}
+ function util.CRC() return '3450391041' end
+ function table.Copy(from) local to={} for k,v in pairs(from or {}) do to[k]=v end return to end
+ function E:GetNoDraw() return self.nodraw==true end
+ E.GetPhysicsObjectCount=function(self) return self.class=='prop_ragdoll' and 18 or 1 end
+ E.GetMaterial,E.SetColor,E.SetMaterial,E.SetFlexScale=noop,noop,noop,noop
+ local key,asset=string.rep('b',32),string.rep('a',64)
+ local person={key=key,asset=asset,model='models/mmd/'..key:sub(1,16)..'/body.mdl',materialGma='asset.gma',gma='carrier.gma',version=1,generator=1,morphs={},bones=rig.bones}
+ mmdhl.rigs[key]=person mmdhl.sourceBlendMaterials[asset]={} mmdhl.shadowMaterials[asset]={}
+ local function yes() return true end
+ S.mmdhl={L=mmdhl.L,Localize=mmdhl.Localize,Decode=mmdhl.Decode,rigs={[key]=person},InCache=yes,MountPackage=yes,ClearAssetState=noop,ValidCollisionFlags=noop,
+  CaptureMaterialState=noop,ApplyMaterialState=noop,native={GetCapabilities=function() return {rigVersion=1,rigGenerator=1} end}}
+ for _,file in ipairs({'carrier','actors'}) do setfenv(assert(loadstring(glua(folder..'/'..file..'.lua'),'@server '..file)),S)() end
+ -- Its entities: a networked value is heard of before it changes, and written down as it is sent.
+ local T=setmetatable({},{__index=E}) T.__index=T
+ local function says(ent,name,value)
+  S.hook.Run('EntityNetworkedVarChanged',ent,name,ent.nw2[name],value)
+  ent.nw2[name]=value ent.said[name]=(ent.said[name] or 0)+1
+ end
+ T.SetNW2String,T.SetNW2Bool,T.SetNW2Int,T.SetNW2Float,T.SetNW2Entity=says,says,says,says,says
+ local function make(class,index)
+  born=born+1
+  local s=setmetatable({class=class,index=index,created=born,model=person.model,nw2={},said={},valid=true},T)
+  everybody[#everybody+1]=s S.hook.Run('OnEntityCreated',s) return s
+ end
+ local W={}
+ function W.npc(index)
+  local s=make('npc_citizen',index)
+  check(S.mmdhl.AttachNative(s,asset,{rigManifest=person}),'the server could not attach') s:SetNW2String('MMDHLRole','citizen')
+  return s
+ end
+ -- CreateEntityRagdoll of whoever it is.
+ function W.corpse(source,index) local s=make('prop_ragdoll',index) S.hook.Run('CreateEntityRagdoll',source,s) return s end
+ function W.nodraw(s,on) s:SetNW2Bool('MMDHLNoDraw',on) s.nodraw=on end -- (persistence.lua)
+ -- What sv_active.lua says of the two when a body stands in for an NPC, and when the NPC is itself again.
+ function W.take(npc,index)
+  local s=make('prop_ragdoll',index) s.MMDHLStandsIn=true
+  S.mmdhl.InheritCorpse(npc,s) s:SetNW2Int('MMDHLNativeBodyCount',18)
+  s:SetNW2Bool('MMDHLActiveDriven',true) s:SetNW2String('MMDHLActiveKind','npc') npc:SetNW2Bool('MMDHLActiveTaken',true)
+  return s
+ end
+ function W.giveBack(npc,s)
+  W.nodraw(npc,false) npc:SetNW2Bool('MMDHLActiveTaken',false)
+  s:SetNW2Entity('MMDHLFormerActor',NULL) W.nodraw(s,true)
+  npc:SetNW2Entity('MMDHLFormerActor',s) npc:SetNW2Int('MMDHLFormerGeneration',s.nw2.MMDHLGeneration)
+  s:SetNW2Bool('MMDHLActiveDriven',false) s:SetNW2String('MMDHLActiveKind','')
+ end
+ function W.settle() while due[1] do local list=due due={} for _,fn in ipairs(list) do fn() end end end
+ function W.remove(s)
+  S.hook.Run('EntityRemoved',s,false) s.valid=false
+  for i,o in ipairs(everybody) do if o==s then table.remove(everybody,i) break end end
+  local g=s.guest event(g,false,true) g.valid=false
+  for i,o in ipairs(all) do if o==g then table.remove(all,i) break end end
+  passTime()
+ end
+ -- The guest's next packet.
+ function W.send()
+  for _,s in ipairs(everybody) do
+   local g=s.guest
+   if not g then
+    g=spawn({class=s.class,index=s.index,created=s.created,model=s.model,nw2=table.Copy(told[s.index])}) s.guest=g
+   end
+   g.nodraw=s.nodraw
+   for name,value in pairs(s.nw2) do
+    if type(value)=='table' then value=value.guest or NULL end
+    if g.nw2[name]~=value then networked(g,name,value) end
+   end
+   told[s.index]=g.nw2
+  end
+ end
+ function W.frames(n) for _=1,n or 1 do picture() passTime() end end
+ function W.world(s) local handle=s.guest.MMDHLClientInstance return handle and live[handle] and not mmdhl.PresentationSuppressed(s.guest) and handle or nil end
+ return W
+end
 local e=actor(170,2914,7,(scenario=='handoff' or scenario=='transferred_proxy') and 'npc_citizen' or 'prop_ragdoll')
 picture()
 local h,proxy,who=e.MMDHLClientInstance,e.MMDHLVisual,mmdhl.Characters()[e]
@@ -352,6 +436,58 @@ elseif scenario=='transferred_proxy' then
   check(orphans()==0 and IsValid(body.MMDHLVisual) and body.MMDHLVisual.MMDOwner==body,why..': no proxy afterwards')
   clean(body) npc.nw2.MMDHLNoDraw=true clean(npc)
   check(orphans()==0 and not next(live),why..': something is left')
+ end
+elseif scenario=='reused_npc' then
+ -- Something makes a ragdoll of a living citizen and takes it away again. A new citizen of the same model gets its entity
+ -- number: under that the guest still has the living one as whose model this is, with the right life.
+ clean(e)
+ local W=server()
+ for round,when in ipairs({'with all that is said of it','a packet before the server has settled who it is'}) do
+  local living=W.npc(80*round) W.settle() W.send() W.frames()
+  check(W.world(living),'fixture: a citizen')
+  local doll=W.corpse(living,80*round+1) W.settle() W.send() W.frames()
+  check(W.world(doll) and not W.world(living),'fixture: its ragdoll shows it')
+  W.remove(doll) W.frames(30)
+  local own=W.world(living) check(own,'fixture: drawn by itself again')
+  local fresh=W.npc(80*round+1)
+  if round==2 then
+   W.send() check(fresh.guest.nw2.MMDHLFormerActor==living.guest and fresh.guest.nw2.MMDHLFormerGeneration==living.nw2.MMDHLGeneration,'fixture: what the slot says')
+   W.frames(3) check(W.world(living)==own,when..': the new citizen took the world of the living one')
+  end
+  W.settle() W.send() W.frames(3)
+  check(W.world(living)==own,when..': the new citizen took the world of the living one')
+  check(W.world(fresh) and W.world(fresh)~=own,when..': the new citizen is not drawn')
+  for name,value in pairs({MMDHLActiveDriven=false,MMDHLActiveKind='',MMDHLFormerActor=NULL,MMDHLFormerGeneration=0,MMDHLActiveTaken=false}) do
+   check(fresh.nw2[name]==value and fresh.guest.nw2[name]==value and fresh.said[name]==1,when..': the new citizen left '..name..' unsaid')
+  end
+  -- Taken over and given back it names its body, and nothing neutral is said over that.
+  local body=W.take(fresh,80*round+2) W.settle() W.send() W.frames(3)
+  check(W.world(body) and not W.world(fresh),when..': its body does not show it')
+  W.giveBack(fresh,body) W.settle() W.send() W.frames(3)
+  check(W.world(fresh) and fresh.nw2.MMDHLFormerActor==body and fresh.nw2.MMDHLFormerGeneration==body.nw2.MMDHLGeneration,when..': it lost the body its model comes back from')
+  W.remove(body) W.frames(30) check(W.world(fresh) and W.world(living)==own,when..': somebody is not drawn in the end')
+ end
+elseif scenario=='reused_body' then
+ -- A body that gave its NPC back goes hidden. Whoever gets its entity number without AttachNative, the next body and a
+ -- corpse, has to say that it is shown.
+ clean(e)
+ local W=server()
+ local npc=W.npc(80) W.settle() W.send() W.frames()
+ local first=W.take(npc,91) W.settle() W.send() W.frames(3)
+ check(W.world(first),'fixture: the first body')
+ for _,what in ipairs({'body','corpse'}) do
+  W.giveBack(npc,first) W.settle() W.send() W.frames(3)
+  check(W.world(npc) and first.guest.nw2.MMDHLNoDraw==true,'fixture: itself again, and its body hidden')
+  W.remove(first) W.frames(30)
+  local nextOne=what=='body' and W.take(npc,91) or W.corpse(npc,91)
+  W.settle() W.send()
+  check(nextOne.nw2.MMDHLNoDraw==false and nextOne.guest.nw2.MMDHLNoDraw==false,'the new '..what..' is not said to be shown')
+  W.frames(3)
+  check(W.world(nextOne) and not W.world(npc),'the new '..what..' is not drawn')
+  local corpse=what=='corpse'
+  check(nextOne.nw2.MMDHLFormerActor==npc and nextOne.nw2.MMDHLFormerGeneration==npc.nw2.MMDHLGeneration,'the new '..what..' lost whom it comes from')
+  check(nextOne.nw2.MMDHLActiveDriven==not corpse and nextOne.nw2.MMDHLActiveKind==(corpse and '' or 'npc'),'the new '..what..' has the wrong controller')
+  first=nextOne
  end
 end
 print('PASS '..scenario)

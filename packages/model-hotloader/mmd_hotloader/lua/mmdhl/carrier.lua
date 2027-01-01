@@ -172,28 +172,34 @@ local function bodyModel(model,key)
 end
 if SERVER then
  -- An omitted NW2 default can leave a guest with the previous occupant's
- -- control flags. Fill absent values only on the first verified binding.
+ -- control flags. Fill absent values only on the first verified binding,
+ -- once it is shown. True when nothing is left to fill.
  local function defaults(ent,who,role)
   if who.hidden or ent.MMDHLHidden or ent:GetNW2Bool('MMDHLActiveTaken',false) or ent:GetNW2Bool('MMDHLNoDraw',false)
      or ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) or ent:GetNW2Bool('MMDHLPhysicsModelPreview',false) then return end
-  if not role then
-   local kind=ent:GetNW2String('MMDHLActiveKind','')
-   local driven=ent:GetNW2Bool('MMDHLActiveDriven',false)
-   local former=ent:GetNW2Int('MMDHLFormerGeneration',0)
-   if who.kind=='ragdoll' and not ent.MMDHLStandsIn and not ent.MMDHLCorpse and former==0
-      and not IsValid(ent:GetNW2Entity('MMDHLFormerActor'))
-      and (kind=='dummy' and driven or kind=='' and not driven and not ent.MMDHLActive) then
-    -- A dummy can already be standing by the time the spawn settles.
-    if ent:GetNW2Int('MMDHLFormerGeneration',-1)==-1 then ent:SetNW2Int('MMDHLFormerGeneration',0) end
-    ent:SetNW2Entity('MMDHLFormerActor',NULL)
-   elseif not (former>0 and (who.kind=='corpse' or who.kind=='body')) then return end
-   -- Preserve a real corpse's donor and an active body's controller.
-   if not driven and kind=='' then
-    if ent:GetNW2Bool('MMDHLActiveDriven',true) then ent:SetNW2Bool('MMDHLActiveDriven',false) end
-    if ent:GetNW2String('MMDHLActiveKind','-')=='-' then ent:SetNW2String('MMDHLActiveKind','') end
+  local kind=ent:GetNW2String('MMDHLActiveKind','')
+  local driven=ent:GetNW2Bool('MMDHLActiveDriven',false)
+  local former=ent:GetNW2Int('MMDHLFormerGeneration',0)
+  if former==0 and not IsValid(ent:GetNW2Entity('MMDHLFormerActor'))
+     and (role or who.kind=='ragdoll' and not ent.MMDHLStandsIn and not ent.MMDHLCorpse
+     and (kind=='dummy' and driven or kind=='' and not driven and not ent.MMDHLActive)) then
+   -- A dummy can already be standing by the time the spawn settles.
+   if ent:GetNW2Int('MMDHLFormerGeneration',-1)==-1 then
+    ent:SetNW2Int('MMDHLFormerGeneration',0) ent:SetNW2Entity('MMDHLFormerActor',NULL)
    end
+  elseif not role and not (former>0 and (who.kind=='corpse' or who.kind=='body')) then return end
+  -- Preserve the donor of a real corpse or a returned NPC and an active
+  -- body's controller.
+  if not driven and kind=='' then
+   if ent:GetNW2Bool('MMDHLActiveDriven',true) then ent:SetNW2Bool('MMDHLActiveDriven',false) end
+   if ent:GetNW2String('MMDHLActiveKind','-')=='-' then ent:SetNW2String('MMDHLActiveKind','') end
   end
   if ent:GetNW2Bool('MMDHLActiveTaken',true) then ent:SetNW2Bool('MMDHLActiveTaken',false) end
+  -- Only AttachNative says whether its entity is drawn, and a corpse or a
+  -- body of the active ragdolls never goes through it.
+  if ent:GetNoDraw() or ent:IsEffectActive(EF_NODRAW) then return end
+  if ent:GetNW2Bool('MMDHLNoDraw',true) then ent:SetNW2Bool('MMDHLNoDraw',false) end
+  return true
  end
  local function publish(ent,who)
   if not IsValid(ent) or not ent.GetCreationID then return end
@@ -211,8 +217,9 @@ if SERVER then
    if role then text=role..':'..text end
   end
   local old=ent:GetNW2String(BODY_ID,'')
+  -- One that was hidden at first is told of by the change that shows it.
+  if text~='' and ent.MMDHLDefaultsSent~=generation and defaults(ent,who,role) then ent.MMDHLDefaultsSent=generation end
   if text==old then return end
-  if old=='' and text~='' then defaults(ent,who,role) end
   ent:SetNW2String(BODY_ID,text)
  end
  hook.Add('MMDHLCharacterAppeared','MMDHL.BodyID',publish)

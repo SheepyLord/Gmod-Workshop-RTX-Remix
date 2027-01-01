@@ -115,7 +115,7 @@ local most = 0 for _ = 1, 120 do local before = destroyed frames(.1) most = math
 for i = 1, 6 do sent(room[i], true) end frames(1) same(16, 10, "back again")
 -- One of them dies while he does not see it. Its body takes the world over and is carried to where it lies.
 sent(room[6], false) frames(2) local before = #marked told, whos = {}, {}
-local body = character("person 6") body.former = room[6] sent(body, true) frames(.1)
+local body = character("person 6") function body:IsRagdoll() return true end body.former = room[6] sent(body, true) frames(.1)
 check(body.MMDHLClientInstance and not room[6].MMDHLClientInstance and marked[#marked] == body and #marked == before + 1, "the body has no world, or a flung one") same(16, 10, "a death out of sight")
 local handed = heard("Appeared 9, Gone 8", "a death")
 local world = handed[1].who.instance check(handed[1].who.from == room[6] and world == body.MMDHLClientInstance and handed[2].who.instance == world, "it is not told whose world the body took over")
@@ -196,7 +196,7 @@ for _, where in ipairs({"here", "on the server"}) do
 end
 -- A world handed on twice in one frame (the active ragdoll gives an NPC back that dies at once: body to NPC to corpse): it comes from the body,
 -- the one who is known to have had it, and the body goes after it. Back and forth in a frame is nothing.
-frames(.1) told, whos = {}, {} local stood, between, left = character("a body's"), character("a body's"), character("a body's") between.nodraw, left.nodraw = true, true frames(.1) heard("Appeared " .. stood.index, "a body")
+frames(.1) told, whos = {}, {} local stood, between, left = character("a body's"), character("a body's"), character("a body's") stood.IsRagdoll, left.IsRagdoll = body.IsRagdoll, body.IsRagdoll between.nodraw, left.nodraw = true, true frames(.1) heard("Appeared " .. stood.index, "a body")
 local worn = stood.MMDHLClientInstance between.nodraw, left.nodraw = false, false
 check(mmdhl.TransferPresentation(stood, between) and mmdhl.TransferPresentation(between, left), "not handed on twice") stood.nodraw, between.nodraw = true, true frames(.02)
 local twice = heard(("Appeared %d, Gone %d"):format(left.index, stood.index), "handed on twice in a frame")[1] check(twice.who.from == stood and twice.who.instance == worn, "it does not come from the one who was known to have it")

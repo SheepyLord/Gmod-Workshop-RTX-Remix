@@ -51,7 +51,8 @@ before that picture: [native_render.lua](native_render.lua.md) asks
 
 One drawing proxy belongs to one world. A record that is made anew takes the
 live one along, and a transfer finds the giver's by its record and releases
-what the receiver still had.
+what the receiver still had. An NPC takes a world only from a ragdoll, never
+from another NPC that the former occupant of its entity index named.
 
 An invalid entity can no longer be queried. The attachment retains its
 original Lua storage until release. If that storage still names the retired

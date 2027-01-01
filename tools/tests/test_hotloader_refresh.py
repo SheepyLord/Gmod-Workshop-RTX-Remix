@@ -77,6 +77,12 @@ class RefreshTests(unittest.TestCase):
     def test_a_transfer_leaves_no_proxy_behind(self):
         self.play('transferred_proxy')
 
+    def test_a_new_npc_on_a_used_slot_takes_no_living_world(self):
+        self.play('reused_npc')
+
+    def test_a_new_body_or_corpse_on_a_hidden_slot_is_drawn(self):
+        self.play('reused_body')
+
 
 if __name__ == '__main__':
     unittest.main()

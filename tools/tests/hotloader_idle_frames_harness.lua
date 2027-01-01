@@ -264,6 +264,7 @@ if SERVER then
    MMDHLFormerGeneration=linked and 10 or nil})
   settle(e)
   check(e.nw2.MMDHLActiveDriven and e.nw2.MMDHLActiveKind==role and not e.nw2.MMDHLActiveTaken,role..' active marker')
+  check(e.nw2.MMDHLNoDraw==false,role..' body never said to be shown')
   if linked then check(e.nw2.MMDHLFormerActor==owner and e.nw2.MMDHLFormerGeneration==10,role..' source lost')
   else check(e.nw2.MMDHLFormerGeneration==0 and e.nw2.MMDHLFormerActor==NULL,'immediate dummy inherited a former NPC') end
   e:SetNW2Bool('MMDHLActiveDriven',false) e:SetNW2String('MMDHLActiveKind','') settle(e)
@@ -274,7 +275,30 @@ if SERVER then
  settle(corpse)
  check(corpse.nw2.MMDHLFormerActor==owner and corpse.nw2.MMDHLFormerGeneration==10,'lost corpse donor')
  check(corpse.nw2.MMDHLActiveKind=='' and corpse.nw2.MMDHLActiveDriven==false,'corpse inherited a live controller')
+ check(corpse.nw2.MMDHLNoDraw==false,'corpse never said to be shown')
  remove(corpse)
+ -- Published while it is hidden, a body says the same once, when it is shown.
+ local late,lateWrites
+ hook.Add('EntityNetworkedVarChanged','identity.late',function(ent,name) if ent==late and control[name]~=nil then lateWrites=lateWrites+1 end end)
+ for _,how in ipairs({'no-draw','taken','engine'}) do
+  local e=fresh({})
+  if how=='engine' then function e:GetNoDraw() return not self.shown end
+  else e.nw2[how=='taken' and 'MMDHLActiveTaken' or 'MMDHLNoDraw']=true end
+  late,lateWrites=e,0
+  settle(e)
+  check(e.nw2.MMDHLBodyID and e.nw2.MMDHLBodyID~='',how..': no binding published')
+  if how=='engine' then check(e.nw2.MMDHLNoDraw==nil,'a body the engine does not draw said to be shown')
+  else check(lateWrites==0,how..': control defaults while hidden') end
+  e.shown=true
+  if how=='engine' then H.NoteCharacter(e) e.nw2.MMDHLGeneration=16 else e:SetNW2Bool(how=='taken' and 'MMDHLActiveTaken' or 'MMDHLNoDraw',false) end
+  settle(e)
+  for k,v in pairs(control) do check(e.nw2[k]==v,how..': shown, but it omitted '..k) end
+  check(e.nw2.MMDHLNoDraw==false,how..': shown, but not said to be')
+  local once=lateWrites check(once==5,how..': '..once..' control defaults')
+  e:SetNW2Bool('MMDHLNoDraw',true) settle(e) e:SetNW2Bool('MMDHLNoDraw',false) settle(e) e:SetNW2Int('MMDHLGeneration',17) settle(e)
+  check(lateWrites==once,how..': control defaults repeated')
+  remove(e)
+ end
  for _,mode in ipairs({'corpse','transfer','queued','test','hidden'}) do
   local e=fresh({})
   if mode=='corpse' then e.MMDHLCorpse=true
@@ -299,7 +323,7 @@ if SERVER then
   local actor=npc(class,{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=10,MMDHLNativeBodyCount=1})
   settle(actor)
   check(actor.nw2.MMDHLBodyID==role..':'..stamp(rigs[1],2924,10,1),class..' missing binding before role')
-  check(actor.nw2.MMDHLActiveTaken==false and actor.nw2.MMDHLActiveKind==nil,class..' fresh NPC defaults')
+  for k,v in pairs(control) do check(actor.nw2[k]==v,class..' fresh NPC defaults: '..k) end
   actor:SetNW2String('MMDHLRole',role)
   for i=1,12 do step() settle(actor) end
   check(seen==before+1,class..' unchanged binding repeated')
@@ -312,6 +336,10 @@ if SERVER then
     MMDHLActiveTaken=true,MMDHLFormerActor=nextBody,MMDHLFormerGeneration=3})
   settle(hidden)
   check(hidden.nw2.MMDHLActiveTaken and hidden.nw2.MMDHLFormerActor==nextBody and hidden.nw2.MMDHLFormerGeneration==3,'waiting NPC lost its carrier')
+  check(hidden.nw2.MMDHLBodyID and hidden.nw2.MMDHLActiveKind==nil and hidden.nw2.MMDHLActiveDriven==nil,'waiting NPC received control defaults')
+  hidden:SetNW2Bool('MMDHLActiveTaken',false) settle(hidden)
+  check(hidden.nw2.MMDHLActiveKind=='' and hidden.nw2.MMDHLActiveDriven==false and hidden.nw2.MMDHLNoDraw==false,'returned NPC omitted its defaults')
+  check(hidden.nw2.MMDHLFormerActor==nextBody and hidden.nw2.MMDHLFormerGeneration==3,'returned NPC lost the body its model comes back from')
   remove(hidden)
  end
  game.SinglePlayer=function() return true end

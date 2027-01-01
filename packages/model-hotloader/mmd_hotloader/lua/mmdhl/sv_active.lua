@@ -3970,16 +3970,23 @@ function M.LooseLife(ent)
  local st=actors[ent]
  return st and M.AtRest(st) and not st.id and st.phase=='down' or false
 end
+-- A Life request can arrive through either entity. During publication or
+-- handback only one lookup may still exist. Leave cleanup to EntityRemoved.
+local function liveCarrier(st)
+ if not st or st.dead or not live(st.ent) or actors[st.ent]~=st then return false end
+ if st.kind=='npc' then return live(st.npc) and byNPC[st.npc]==st end
+ return st.kind=='dummy'
+end
 function M.HoldLife(ent,reason)
  local st=actors[ent] or byNPC[ent]
- if not st and ent:IsNPC() then
+ if not st and live(ent) and ent:IsNPC() then
   if existing[ent] or reason=='kill' or not (M.active and setting('npcs',2)==2 and M.WakeNow()) then return false end
   manage(ent)
   if not takeable(ent,reason=='head' and 'hit' or 'other') or setting('npcs',2)~=2 then return false end
   unflinch(chars[ent],ent)
-  return takeNPC(chars[ent],reason)~=nil
+  return liveCarrier(takeNPC(chars[ent],reason))
  end
- if not st or st.dead or st.kind=='corpse' then return false end
+ if not liveCarrier(st) then return false end
  if reason=='kill' and (st.npc or st.kind~='dummy') then return false end
  if st.npc and reason~='restore' and not M.active then return false end
  local now=CurTime()
@@ -3998,16 +4005,18 @@ function M.HoldLife(ent,reason)
   st.phase,st.phaseAt='limp',now
   if st.drag then st.drag.stand,st.drag.walking,st.drag.free=nil,nil,nil end
   if st.host then D.Support(st,true) end
- elseif reason=='kill' then release(st,'terminal')
+ elseif reason=='kill' then release(st,'terminal') return true
  elseif st.id then down(st,now)
  else U.End(st,true) A.Rests(st) end
- return true
+ -- Going down can drop a weapon and notify an add-on.
+ return liveCarrier(st)
 end
 function M.ResumeLife(ent)
  local st=actors[ent] or byNPC[ent]
  if not st or not st.lifeRest then return true end
+ if not liveCarrier(st) then return false end
  -- Check the actual body now. A parked NPC has no active tick to do so.
- if M.LooseLife(st.ent) and R.Load(st,CurTime(),true) then return false end
+ if M.LooseLife(st.ent) and (R.Load(st,CurTime(),true) or not liveCarrier(st)) then return false end
  if st.parked then
   -- Active was switched off during the hold. Use its usual physical handoff
   -- only after support, clearance and the player's restraints allow it.
@@ -4020,7 +4029,8 @@ function M.ResumeLife(ent)
   local at=hip:GetPos() local z=groundUnder(at.x,at.y,at.z)
   if not z or at.z-z>40 or hip:GetVelocity():Length()>50 then return false end
   local to={}
-  if not seat(st,to,true) or not X.Begin(st,'awake',to) then return false end
+  if not seat(st,to,true) or not liveCarrier(st) then return false end
+  if not X.Begin(st,'awake',to) or not liveCarrier(st) then return false end
  elseif st.id and (st.drag or st.tie) then
   -- An explicit Wake never tears down the existing gun constraint.
   return false

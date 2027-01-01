@@ -61,6 +61,11 @@ disappears and checks clearance again before a blocked rise can resume.
 See [support](active_support.lua.md) for the moving frame and release rules.
 
 `HoldLife` can keep the existing downed carrier of a resting character.
+Before changing an existing hold or resuming recovery, the controller checks
+the body and its original NPC are still linked and neither is queued for
+removal. This applies whichever entity receives the request. It rechecks
+the pair after callbacks such as a weapon drop or a load check. The normal
+removal hook still owns cleanup.
 `AtRest`, `LooseLife` and `LinkedNPC` identify restrictions, physical ownership
 and the NPC whose game health still applies. `ResumeLife` restores ordinary
 recovery eligibility after the condition clears. Switching Active off frees

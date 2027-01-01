@@ -148,7 +148,10 @@ do
     end
     function e:SetNW2Bool(key,value)
      network(self,key,value)
-     if key=='MMDHLActiveDriven' and value then visit('publish') end
+     if key=='MMDHLActiveDriven' and value then
+      assert(not M.HoldLife(self,'sleep'),'an NPC carrier cannot rest before its link is complete')
+      visit('publish')
+     end
     end
     visit('create')
    end
@@ -189,6 +192,52 @@ do
  queued('spawn',false,true)
  queued('set protection',true,true)
  queued('publish',false,true)
+ -- A request can address either half of a pair that was taken earlier.
+ -- Only the removal hook should retire an agent that is already queued.
+ for _,which in ipairs({'live','npc','carrier','drop','load','taken'}) do
+  local npc=w.char({asset='asset',health=40,full=40,creator=creator})
+  local freed=w.called('Free')
+  local function mark(e)
+   assert(IsValid(e))
+   function e:IsMarkedForDeletion() return true end
+  end
+  if which=='taken' then
+   hook.Add('MMDHLActiveTaken','queue.link',function(e) if e==npc then mark(e) end end)
+   assert(not M.HoldLife(npc,'sleep'),'removed by the takeover callback')
+   hook.Remove('MMDHLActiveTaken','queue.link')
+  else
+   if which=='drop' then npc.weapon=w.entity('weapon_pistol',{owner=npc,parent=npc}) end
+   assert(M.TakeNPC(npc))
+  end
+  local rag=w.created[#w.created]
+  local st=assert(M.Driven()[rag])
+  assert(M.LinkedNPC(rag)==npc)
+  if which=='live' then
+   assert(M.HoldLife(npc,'sleep') and M.ResumeLife(rag))
+   assert(M.HoldLife(rag,'passive') and M.ResumeLife(npc))
+  elseif which=='npc' or which=='carrier' then
+   local id,phase=st.id,st.phase
+   mark(which=='npc' and npc or rag)
+   assert(not M.HoldLife(rag,'sleep') and not M.HoldLife(npc,'passive'),which..' already queued')
+   assert(st.id==id and st.phase==phase and not st.lifeRest and w.called('Free')==freed,which)
+  elseif which=='drop' then
+   hook.Add('MMDHLActiveWeaponDropped','queue.link',function(e,_,r) if e==npc and r==rag then mark(e) end end)
+   assert(not M.HoldLife(rag,'sleep') and npc:IsMarkedForDeletion(),'removed while dropping a weapon')
+   hook.Remove('MMDHLActiveWeaponDropped','queue.link')
+  elseif which=='load' then
+   assert(M.HoldLife(rag,'sleep'))
+   local load=M.Burden.Load
+   M.Burden.Load=function() mark(npc) end
+   assert(not M.ResumeLife(rag) and st.lifeRest=='sleep','removed during the load check')
+   M.Burden.Load=load
+   assert(not M.ResumeLife(npc) and not M.HoldLife(rag,'passive') and st.lifeRest=='sleep')
+  end
+  if which=='carrier' then rag:Remove() end
+  if IsValid(npc) then npc:Remove() end
+  w.advance(.15)
+  assert(not M.Waiting(npc) and not M.Driven()[rag] and not IsValid(rag),which)
+  assert(w.called('Free')-freed==(which=='taken' and 0 or 1),which..' agent count')
+ end
  for _,change in ipairs({'remove','stop','generation','dance','veto'}) do
   w.set('mmdhl_active_ragdoll_npcs',2)
   local npc=w.char({asset='asset',health=40,full=40,creator=creator})

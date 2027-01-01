@@ -86,4 +86,5 @@ role and count. They check the class tag, late role, held NPC, immediate
 dummy, genuine corpse and removal guards. Reusing a former NPC carrier
 must reset its controller fields once while retaining the live presentation.
 The client loads the real corpse hook from `actors.lua` to test a delayed
-rig, a legacy source and rejection of an inconsistent manifest.
+rig, a legacy source and rejection of an inconsistent manifest. A legacy
+descriptor with just the wrong asset or just the wrong rig must fail too.

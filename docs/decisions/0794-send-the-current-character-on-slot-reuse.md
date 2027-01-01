@@ -25,7 +25,10 @@ to the supported citizen and Combine classes. Tag their records by role.
 Leave the ragdoll format in place. Pair the model checksum and keys with
 the creation ID, generation and body count. A conflicting supplied value
 or deliberate clear disqualifies the fallback. Recover a missing rig key
-on a client-created corpse through the same lookup.
+on a client-created corpse through the same lookup. An older face helper
+may have only the networked key and a list of morphs. Preserve its flex
+weights and scale, checking any identity fields it supplies. The current
+resolver still requires a complete match when a manifest is available.
 
 On first publication, give a new actor explicit neutral values where an
 omitted role could otherwise come from a previous occupant. Preserve

@@ -12,6 +12,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   reuses an entity number. A new ragdoll keeps its own character menu
   even if the same number belonged to an NPC's temporary body. Changing
   graphics mode is no longer needed to recover the missing model or controls.
+- A client-created ragdoll keeps the actor's face scale and flex weights
+  when an older face helper supplies only the expression data.
 
 ### Several contacts during one fall (2027-01-01)
 

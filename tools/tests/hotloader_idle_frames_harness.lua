@@ -493,6 +493,14 @@ else
  check(H.GetRig(legacy)==rigs[1],'legacy source missing')
  local resolve=H.CarrierRigKey H.CarrierRigKey=nil
  callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',legacy,older)
+ local realRig=H.GetRig
+ for _,provided in ipairs({{key=key2},{asset=asset2}}) do
+  H.GetRig=function(e) if e==legacy then return provided end return realRig(e) end
+  local wrong=entity({class='class C_ClientRagdoll',index=-1,model=model})
+  callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',legacy,wrong)
+  check(not wrong.MMDHLCorpse,'partial legacy identity conflict was ignored')
+ end
+ H.GetRig=realRig
  H.CarrierRigKey=resolve
  check(older.MMDHLLocalRigKey==key1 and H.GetRig(older)==rigs[1],'legacy corpse binding lost')
  remove(legacy)

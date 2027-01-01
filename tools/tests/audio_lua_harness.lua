@@ -68,6 +68,176 @@ local module = { Version = function() return 1 end, Close = function() log.shut 
     Own = function(list, first) log.own, log.first = list, first end, Places = function(rows) log.places = rows end,
     Playing = function() return { { entity = 7, channel = 2, own = false } } end, Stats = function() return { test = -1 } end }
 require = function(name) assert(name == "nlaudio") log.required = true nlaudio = module end
+-- The end of every scenario: whoever loaded the module, its table left the game's globals.
+local function finish()
+    assert(rawget(_G, "nlaudio") == nil, "a server's scripts would see the module's own name")
+    print("ok " .. scenario)
+end
+
+-- A matching host sends the Lua includes. A verified client can also run its
+-- own scripts in a private environment with separate hook identifiers.
+local multiplayer = { listen = true, ["matching guest"] = true, ["verified only"] = true,
+    ["old sender"] = true, ["listen missing"] = true }
+if multiplayer[scenario] then
+    local function execute(path, env)
+        return setfenv(assert(loadfile(arg[3] .. "/" .. path)), env)()
+    end
+    local sent, calls = {}, { menus = 0, controllers = 0, Open = 0, MapOpen = 0, Close = 0 }
+    execute("autorun/nativeloader_i18n.lua", setmetatable({
+        SERVER = true, util = { AddNetworkString = function() end },
+        file = { Exists = function() return true end, Find = function() return {} end },
+        AddCSLuaFile = function(path) sent[path] = true end
+    }, { __index = _G }))
+    for _, name in ipairs({"Open", "MapOpen", "Close"}) do
+        local real = module[name]
+        module[name] = function(...)
+            calls[name] = calls[name] + 1
+            return real(...)
+        end
+    end
+    if scenario == "listen missing" then file.Exists = function() return false end end
+    if scenario == "old sender" then sent["nativeloader/audio.lua"] = nil end
+    local clients = {}
+    local function client(private)
+        local env = _G
+        if private then  -- As loader/client/bootstrap.lua: globals of their own over the game's, also as their _G.
+            local own = setmetatable({}, { __index = _G })
+            own._G = own
+            env = setmetatable({ NATIVELOADER_VERIFIED_MULTIPLAYER = true }, { __index = own, __newindex = own })
+        end
+        local handlers = {}
+        clients[#clients + 1] = handlers
+        env.hook = { Add = function(event, id, fn) handlers[event] = fn end, Remove = function() end }
+        env.spawnmenu = { AddToolMenuOption = function() calls.menus = calls.menus + 1 end }
+        env.include = function(path)
+            if not private and not sent[path] then return nil end
+            if path == "nativeloader/i18n.lua" then
+                local function label(key) return key end
+                return { L = label, N = label }
+            end
+            assert(path == "nativeloader/audio.lua")
+            calls.controllers = calls.controllers + 1
+            return execute(path, env)
+        end
+        execute("autorun/client/nativeloader_audio.lua", env)
+        if handlers.InitPostEntity then handlers.InitPostEntity() end
+        if handlers.PopulateToolMenu then handlers.PopulateToolMenu() end
+        if handlers.Think then handlers.Think() end
+        return env.NativeLoaderAudio
+    end
+    local controller
+    if scenario ~= "verified only" then
+        controller = client(false)
+        if scenario == "old sender" then
+            assert(not controller and calls.menus == 0, "menu without a controller")
+        else
+            assert(controller and convars.rtx_audio, "host did not send the sound controller")
+        end
+    end
+    if scenario ~= "listen" and scenario ~= "listen missing" then
+        local own = client(true)
+        assert(own and (not controller or own == controller), "verified replay replaced the controller")
+        controller = own
+    end
+    for _, h in ipairs(clients) do if h.ShutDown then h.ShutDown() end end
+    assert(calls.controllers == 1 and calls.menus == 1)
+    local missing = scenario == "listen missing"
+    assert(controller.state == (missing and "missing" or "running"))
+    for _, name in ipairs({"Open", "MapOpen", "Close"}) do
+        assert(calls[name] == (missing and 0 or 1), name .. " called " .. calls[name] .. " times")
+    end
+    finish()
+    return
+end
+
+-- A host from before the page checked for its controller hooks the menu with a page that has none. The verified copy then
+-- starts through the loader's own initializer, whose hooks lie beside the game's.
+if scenario == "older host" then
+    local public, tools, controls, later = {}, {}, {}, {}
+    hook = {
+        GetTable = function() return public end,
+        Add = function(event, id, fn) public[event] = public[event] or {} public[event][id] = fn end,
+        Remove = function(event, id) if public[event] then public[event][id] = nil end end,
+    }
+    local function call(event) for _, fn in pairs(public[event] or {}) do fn() end end
+    -- As in the game: one list of pages, entries of one name side by side. A click takes the first one of its name.
+    local function named(list, name)
+        for _, item in ipairs(list) do if item.Name == name or item.ItemName == name then return item end end
+        list[#list + 1] = { Name = name, ItemName = name, Items = {} }
+        return list[#list]
+    end
+    spawnmenu = {
+        AddToolMenuOption = function(tab, category, id, _, _, _, build)
+            table.insert(named(named(tools, tab).Items, category), { ItemName = id, CPanelFunction = build })
+        end,
+        GetTools = function() return tools end,
+    }
+    local control = {}
+    for _, name in ipairs({ "CheckBox", "ControlHelp", "Help", "Button", "ComboBox", "NumSlider", "AddChoice", "SetText", "SetEnabled", "SizeToContentsY" }) do
+        control[name] = function()
+            controls[#controls + 1] = setmetatable({}, { __index = control })
+            return controls[#controls]
+        end
+    end
+    GetConVar = function(name) return { GetInt = function() return convars[name].value end } end
+    module.Stats = function() return { test = -1, output = "stereo", decay = 1 } end
+    local function source(path)
+        local f = assert(io.open(arg[3] .. "/" .. path, "rb"))
+        local text = f:read("*a")
+        f:close()
+        return text
+    end
+    local page, words = source("autorun/client/nativeloader_audio.lua"), "local function L(key) return key end return { L = L, N = L }"
+    local old, checks = page:gsub("\nif not A then return end[^\n]*", "")
+    assert(checks == 1, "the check for the controller")
+    include = function(path) if path == "nativeloader/i18n.lua" then return loadstring(words)() end end
+    assert(loadstring(old))()
+    assert(not NativeLoaderAudio and public.PopulateToolMenu.nativeloader_audio, "the older host's page")
+    hook.Add("PopulateToolMenu", "host_menu", function() spawnmenu.AddToolMenuOption("RTX Remix", "Sound", "host_page", "", "", "", function() end) end)
+    call("PopulateToolMenu")    -- the game builds its menu before the verified copy starts
+
+    CLIENT_DLL, GAMEMODE = true, {}
+    CompileString = function(text, name) local chunk, why = loadstring(text, name) return chunk or why end
+    game.SinglePlayer = function() return false end
+    ConVarExists = function(name) return convars[name] ~= nil end
+    timer = { Simple = function(_, fn) later[#later + 1] = fn end }
+    local files, globals = { ["nativeloader/autorun/client/nativeloader_audio.lua"] = page, ["nativeloader/nativeloader/i18n.lua"] = words,
+        ["nativeloader/nativeloader/audio.lua"] = source("nativeloader/audio.lua") }, nil
+    __NATIVELOADER_CLIENT_API = {
+        private_hooks_probe = true, carrier_probe = true, mark_convar = function() end, read = function(key) return files[key] end,
+        list = function() local keys = {} for key in pairs(files) do keys[#keys + 1] = key end return keys end,
+        finish = function(loaded, errors, _, _, own) assert(loaded == 1 and errors == 0, log[#log]) globals = own end,
+    }
+    dofile(arg[3] .. "/../../../loader/client/bootstrap.lua")
+    assert(globals.NativeLoaderAudio.state == "running", "the verified controller")
+    -- The companion's menu and material scanners find an older host's hooks in the same table.
+    assert(getfenv(globals.NativeLoaderAudio.Update).hook.GetTable().PopulateToolMenu.host_menu, "the host's hooks are listed")
+    -- The player opens the menu that stands already, then reloads it, and looks at every page of that name.
+    local function pages(when)
+        local count, others = 0, 0
+        for _, category in ipairs(named(tools, "RTX Remix").Items) do
+            for _, entry in ipairs(category) do
+                if entry.ItemName == "nativeloader_audio" then
+                    count = count + 1
+                    entry.CPanelFunction(control)
+                    for _, c in ipairs(controls) do if c.Think then c:Think() end end
+                else others = others + 1 end
+            end
+        end
+        assert(count == 1 and others == 1, when .. ": " .. count .. " pages for the 3D audio, " .. others .. " of the host")
+    end
+    local first = later
+    later = {}
+    for _, fn in ipairs(first) do fn() end
+    pages("the first menu")
+    tools = {}
+    call("PopulateToolMenu")
+    pages("after a reload")
+    call("ShutDown")
+    assert(log.shut)
+    finish()
+    return
+end
 
 local A = dofile(arg[1])
 local function change(name, value) convars[name].value = value callbacks[name]() end
@@ -122,5 +292,4 @@ else
     hooks.ShutDown()
     assert(log.shut)
 end
-assert(rawget(_G, "nlaudio") == nil, "a server's scripts would see the module's own name")
-print("ok " .. scenario)
+finish()

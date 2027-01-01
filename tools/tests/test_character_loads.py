@@ -16,7 +16,7 @@ LUAJIT = shutil.which('luajit') or (str(LOCAL) if LOCAL.is_file() else None)
 class CharacterLoads(unittest.TestCase):
     def test_faint_and_handoff_recheck_actual_pressure(self):
         for actor, scenario, modes, dispatch in (
-            ('life', 'loaded_faint', ('active', 'parked', 'late'), 'STUB=arg[3]'),
+            ('life', 'loaded_faint', ('active', 'parked', 'late', 'capacity'), 'STUB=arg[3]'),
             ('life', 'loaded_passive', ('near',), 'STUB=arg[3]'),
             ('active', 'loaded_resume', ('active', 'parked', 'removed'), 'local run=scenarios[scenario]'),
         ):
@@ -40,7 +40,7 @@ class CharacterLoads(unittest.TestCase):
              str(HERE / 'hotloader_active_harness.lua')],
             cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for scenario in ('loads', 'pairs', 'driven'):
+        for scenario in ('loads', 'sleepers', 'welds', 'pairs', 'driven'):
             with self.subTest(scenario=scenario):
                 self.assertIn('PASS ' + scenario, result.stdout)
 

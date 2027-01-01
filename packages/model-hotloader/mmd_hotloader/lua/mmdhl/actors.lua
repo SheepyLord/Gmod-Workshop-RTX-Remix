@@ -722,7 +722,17 @@ else
 if CLIENT then hook.Add('MMDHL.NamesTranslated','MMDHL.Actors',function() mmdhl.RepublishActors() end) end
  hook.Add('CreateClientsideRagdoll','MMDHL.ClientCorpse',function(source,corpse)
   if not mmdhl.IsMMD(source) or not IsValid(corpse) then return end
-  corpse.MMDHLLocalAsset=mmdhl.GetAsset(source) corpse.MMDHLLocalRigKey=source:GetNW2String('MMDHLRig') corpse.MMDHLLocalRig=mmdhl.GetRig(source) corpse.MMDHLCorpse=true
+  -- The source may disappear before the peer receives its manifest.
+  local resolve=mmdhl.CarrierRigKey
+  local key=source.MMDHLLocalRigKey or (resolve and resolve(source) or source:GetNW2String('MMDHLRig',''))
+  local asset,rig=mmdhl.GetAsset(source),mmdhl.GetRig(source)
+  if key=='' then return end
+  -- Legacy face-only descriptors can lack both identity members. Keep
+  -- their flex baseline while rejecting any conflicting supplied field.
+  if rig and ((resolve or rig.key~=nil) and rig.key~=key
+      or (resolve or rig.asset~=nil) and rig.asset~=asset) then return end
+  corpse.MMDHLLocalAsset,corpse.MMDHLLocalRigKey,corpse.MMDHLLocalRig=asset,key,rig
+  corpse.MMDHLCorpse=true
   if mmdhl.RegisterClientRagdoll then mmdhl.RegisterClientRagdoll(corpse) end
   corpse.MMDHLFormerGeneration=source:GetNW2Int('MMDHLGeneration',0)
   corpse.MMDHLFormerActor=source

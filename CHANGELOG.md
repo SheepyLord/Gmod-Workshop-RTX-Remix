@@ -6,6 +6,174 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Repairs after the review of the character round (2027-01-01)
+
+- **A fatal injury stays fatal.** Choosing Passive for a dying character
+  still lets go at once, but the end comes as it would have, and Wake opens
+  only after the character has been brought back to life. An add-on that
+  reacts to a blow or to a change of stage can no longer undo a death in
+  that moment.
+- **Lifts and trains.** A character that loses the floor of a fast lift for
+  a single step is carried again at once, without a shove. A platform that
+  starts or stops moves it once, not twice. It falls in the next tick when
+  its floor is taken away, and a stopped lift that still reports its old
+  speed no longer pushes it. Getting up waits until a slow lift has come to
+  rest, and nobody is raised above the floor on landing.
+- **Hands and grips.** Dropping a character with the Physics Gun always lets
+  go of it, even in the middle of a hard landing. A shot in the same instant
+  as the pickup counts first. Two characters steady each other as soon as
+  one of them is put down.
+- **Taking over an NPC.** When another add-on removes the NPC or its body
+  meanwhile, the other one is left as it was. A resting NPC that you wake
+  while the Dynamic Active Ragdoll is off falls again when it is hit, and
+  switching it on meanwhile works. A ragdoll that is already being removed is
+  not stood up.
+- **Saves and copies.** The health of a standing ragdoll survives any order
+  of loading. A drowned NPC comes back unconscious with its body. Bringing a
+  swimmer back to life gives it its strength back.
+- **Weight and joints.** A load that was laid on a character from far away
+  and already lies still when you come near now weighs on it. A weld added
+  or removed later is noticed. Joints keep working after a part of the body
+  was replaced. The arm that does not touch the forehead keeps its own
+  wrist, and the joint readout says "awkward" only when it shows a number.
+- **Faces and voices.** A pained face passes into the next one at the same
+  pace at every frame rate, and the lids no longer jerk open at a reduced
+  expression strength. A body keeps its own voice and lips when its NPC is
+  no longer sent to you, and both end when the voice is taken away. A single
+  sleeper under a load can be heard breathing. Body contact volume at 0 is
+  silence for dragging too.
+- **Multiplayer.** A new NPC on a reused entity number can no longer take the
+  model of a living character, and a new body is never left invisible. After
+  a graphics switch a changed character drops its old model before it is
+  drawn. Rain ends when your own map add-on takes over the Standard sky. On
+  a host with an older version you get one RTX menu, one material scan and a
+  working 3D audio page. A server's scripts cannot reach the 3D audio module.
+- **Water.** Waves and foam fade out at the bank where a map's water ends at
+  the waterline, as in the canals of Half-Life 2, and where a beach rises
+  steeply behind it. A full puddle that gets its last drip under another one
+  comes back to the top within half a second.
+- **For developers.** `overlay.py` leaves out every part's sources, and
+  `character_perf.py` samples for exactly the time asked.
+
+### Reusing a character slot in multiplayer (2027-01-01)
+
+- An imported NPC can now appear on both players' screens when the game
+  reuses an entity number. A new ragdoll keeps its own character menu
+  even if the same number belonged to an NPC's temporary body. Changing
+  graphics mode is no longer needed to recover the missing model or controls.
+- A client-created ragdoll keeps the actor's face scale and flex weights
+  when an older face helper supplies only the expression data.
+
+### Several contacts during one fall (2027-01-01)
+
+- When the chest and both feet hit in quick succession, a lighter
+  contact no longer erases the harder landing. The character and nearby
+  witnesses can react once. A genuine second fall still counts.
+- A character keeps the injury when an add-on changes its behaviour
+  during the pain response. Standing up at that instant cannot reset
+  a fatal injury. Deliberate revival remains available afterwards.
+- A Physics Gun release can no longer start a throw for a player or
+  an NPC that is already leaving the scene.
+
+### Keep a character through a graphics switch (2027-01-01)
+
+- Switching between RTX and Source can refresh the game's whole view of
+  the server. A character still there keeps its pose, moving hair and
+  facial expression. Its voice and contact sounds can continue. Removing
+  the character still releases its model and shadow.
+- Up close, a sleeping character can still breathe quietly under a partial
+  load. A stopped chest or submerged mouth stays silent. Resting volume
+  and the distance at which you can hear it are unchanged.
+
+### 3D audio on a listen server (2027-01-01)
+
+- A host and a guest can each use the Sound page and their own 3D audio
+  settings. Joining a host with the same package keeps one audio controller
+  per player. If the sound module is missing, the game still plays its sounds.
+- A guest who chose to reapply saved Remix settings applies them once.
+  The spawn menu also registers each of those pages once when rebuilt.
+- Characters outside in the rain on another player's server follow the
+  weather the guest sees. A local Modern House sky can still take charge.
+- A guest keeps steady eye whites, transparent details and hidden model
+  outlines when local scripts start. Imported hair and painted shadows
+  share the same per-frame work limit as in single-player.
+
+### Feet after a step and the joint readout (2027-01-01)
+
+- A standing ragdoll that takes a recovery step can settle closer to
+  the floor. When both feet have left a flat, stationary support, their
+  upward swing no longer makes the controller raise its estimate of
+  the floor. The body keeps the momentum of the push. After a pickup
+  or a moving floor, the check waits for both feet to settle again.
+- The joint readout identifies overstrain from pain in the joint it
+  names. A recovering elbow with a mildly awkward angle no longer shows
+  overstrain because of a small residual or pain in another limb.
+
+### Character access after a hit (2027-01-01)
+
+- Picking up a character as its head hits the ground keeps the chance
+  of a faint. Changing state after a hit keeps the contact cue. If a
+  second part lands harder after a copy, the original can react to the
+  stronger landing without paying twice for the first.
+- A spinning limb can contribute to a hard landing even if its centre
+  is moving slowly. Swinging a limb on a resting body still cannot
+  turn that movement alone into a damaging fall.
+- An add-on that removes a temporary body during setup no longer takes
+  the original NPC with it. A body awaiting removal stops accepting
+  new commands. Copies made during prop protection checks leave the
+  original landing decision with its current owner.
+- A pending hit can change who controls a character. If you click a
+  state or standing action just as that happens, the server checks your
+  access again. The hit still counts if the action is refused.
+- A character that enters a scene, starts a dance or gets attached to
+  something during setup keeps its animation. A cancelled takeover
+  discards its temporary body. Removing the NPC during a permission
+  check also cancels the request.
+- If an object lands on a crowded pile as other objects leave, its weight
+  can keep a character down immediately. A standing player still counts
+  when all the contact slots are occupied.
+- Copying a character as one foot hits the floor keeps the injury so far.
+  If the torso then lands harder, the original character still feels the
+  difference. Repeated contact with the same planted foot stays one impact.
+
+### Moving supports (2026-12-31)
+
+- A character riding a moving platform can stay with it when the game
+  and the physics engine take different time steps. Stepping off the edge
+  or losing the floor still breaks contact.
+- Generated standing poses leave room for the forearms and hands. An arm
+  that started inside the torso could swing out violently on the first step.
+  A pose you made with the tools remains yours.
+- An injury the game accepted on landing now follows the character through
+  an immediate copy, pickup or change of state. A lift removed during
+  contact keeps the velocity it had when the character landed.
+- Switching to active control as the feet land no longer lets a short
+  bounce charge the same fall twice. A later genuine fall can still hurt.
+- Changing a limb or support leaves the remaining contacts working. A
+  sleeping body stops reporting strain from a missing joint. Muting body
+  sounds keeps the effects of a fast turn on the character.
+- An NPC can switch from animation to physics without the game pushing it
+  away from its own body. A stationary character can regain control on
+  the spot, and an actual impact still moves it.
+- If a prop protection hook fails or refuses the temporary body during
+  setup, the NPC stays in control. Resetting the collision owner keeps
+  the original player permissions.
+
+### Character effects, water and rendering (2026-12-31)
+
+- **Alt+X and the spawn menu switch the whole scene together.** Raytracing
+  Enabled now waits for the game's materials and a rendered view. Both
+  controls show the result. The switch lasts for the current session.
+- **One impact keeps its colour.** Spray, mist, liquid and matching stains
+  share a palette choice. Separate pellets, other add-ons and the game's
+  surface sounds still work. Turning off a blood family stops its live flow.
+- **Wet shoes and drops share the ground.** Two characters can feed the
+  same puddle. Marks move with a platform, stop at edges and dry after
+  the character leaves.
+- **The lake has a gentler tint.** Shallow water blends into the bank.
+  Waves ease near shore, protected pools keep still floors and highlights
+  move more smoothly on large seas. Custom water choices stay available.
+
 ### Character physics and Life (2026-12-31)
 
 - **Right-click an imported character and open Character > State.** Sleep lasts until Wake.

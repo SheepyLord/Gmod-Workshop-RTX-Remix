@@ -73,6 +73,60 @@ for _,dt in ipairs({1/50,1/100}) do
   assert(not step(),'no motor replay when the hand is thawed')
  end
 end
+-- While one hand is at the brow the other arm can steady a neighbour. Only
+-- the gesture's own hand gets its wrist, and with it the grace from strain.
+for _,dt in ipairs({1/50,1/100}) do
+ for _,k in ipairs({1,2}) do
+  st.gesture,st.reading,st.over,st.hurt=nil,nil,nil,nil
+  stood(A,rag,st)
+  local pair={owner=st,strength=.4,till=math.huge}
+  local function side(n)
+   local limb=A.Moves.LIMBS[n]
+   local s,e=st.bodies[limb.a].pos,st.bodies[limb.e].pos
+   pair.hand,pair.target=n,s+(e-s)*.8
+  end
+  local function steadies(on)
+   mmdhl.life=on and {Pairs={of={[rag]=pair},Target=function() return pair end,Release=function() error('the brace is in reach') end}} or nil
+  end
+  local function step()
+   A.Acts.Arms(st,cmd,w.now,dt)
+   w.advance(dt)
+   return st.reading.limbs[k],st.reading.limbs[3-k]
+  end
+  side(3-k) steadies(true)
+  assert(A.Acts.Gesture(st,'brow',1.2))
+  st.gesture.seed=k==1 and .2 or .8
+  local own,other
+  for i=1,math.floor(.5/dt) do
+   own,other=step()
+   assert(own.x and own.brow and not own.ended,'the hand at the brow')
+   assert(other.x and other.pair==pair and not other.brow,'the arm that braces has no part in the gesture')
+  end
+  steadies(false)
+  for i=1,math.floor(.3/dt) do
+   own,other=step()
+   assert(own.brow and other.ended and not other.brow,'nor has it on the way down')
+  end
+  w.advance(.6)
+  own=step()
+  assert(own.ended and own.x and own.brow,'the gesture keeps its wrist through the lowering')
+  for i=1,math.floor(2.5/dt) do own,other=step() assert(not other.brow) end
+  assert(not own.x and own.brow==nil and not st.over,'and gives it up with the hand')
+  -- An arm too hurt for the gesture, which braces instead.
+  st.hurt={[A.Moves.LIMBS[k].name]=.9} side(k) steadies(true)
+  assert(A.Acts.Gesture(st,'brow',1))
+  st.gesture.seed=k==1 and .2 or .8
+  for i=1,math.floor(.2/dt) do own=step() assert(own.x and own.pair==pair and not own.brow,'a hurt arm is not at the brow') end
+  -- Taken away in the middle of the gesture.
+  st.hurt=nil steadies(false)
+  for i=1,math.floor(.2/dt) do own=step() end
+  assert(own.brow)
+  st.bodies[A.Moves.LIMBS[k].e].motion=false
+  own=step() assert(not own.x and own.brow==nil,'no flag on a frozen hand')
+  st.bodies[A.Moves.LIMBS[k].e].motion=true
+ end
+end
+st.hurt=nil
 w.set('mmdhl_active_ragdoll',0)
 assert(not w.errors,w.errors)
 io.write('PASS brow_wrist\n')

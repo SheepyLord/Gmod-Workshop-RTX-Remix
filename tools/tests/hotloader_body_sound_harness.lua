@@ -114,6 +114,33 @@ if scenario=='closing' then
  same(#landed,2) same(landed[2][3],137,'still tells gameplay')
  clock=clock+1 hit(e,2,3,{theirs=vec(0,0,138),other=prop})
  same(#landed,3,'a fast support can hit a nearly stationary body with sound off')
+ -- Angular motion can close quickly despite the low linear sample. A local
+ -- sound setting must not remove this movement callback.
+ SV.vector_origin=vec()
+ SV.isvector=function(v) return getmetatable(v)==V end
+ V.__unm=function(v) return vec(-v.x,-v.y,-v.z) end
+ V.__div=function(v,s) return v*(1/s) end
+ function V:Cross(v) return vec(self.y*v.z-self.z*v.y,self.z*v.x-self.x*v.z,self.x*v.y-self.y*v.x) end
+ local landing=assert(loadfile(folder..'/life_landing.lua'))
+ setfenv(landing,SV)()
+ local ph=e.bodies[2]
+ function ph:LocalToWorldVector(v) return v end
+ function ph:GetIndex() return -1 end
+ BODY.__eq=function(x,y)
+  assert(x.valid and y.valid,'retired physics comparison')
+  return rawequal(x,y)
+ end
+ e.bodies[0].valid=false
+ local data={Speed=60,PhysObject=ph,HitNormal=vec(0,0,-1),HitPos=ph:GetPos()+vec(10,0,-10),TheirSurfaceProps=1,
+  OurOldVelocity=vec(0,0,-60),OurOldAngularVelocity=vec(0,math.deg(20),0)}
+ for _,enabled in ipairs({1,0,1}) do
+  set('mmdhl_life_body_sounds',enabled) SV.settle() clock=clock+1
+  local before=#landed
+  B.Contact(e,data)
+  same(#landed,before+1,'one gameplay contact at either sound setting')
+  check(math.abs(landed[#landed][3]-260)<.001,'point closing speed')
+  SV.settle()
+ end
 elseif scenario=='drag' then
  local e=ragdoll(5) come(e,'ragdoll')
  local t=SV.timers['MMDHL.BodySlide']
@@ -231,6 +258,57 @@ elseif scenario=='two_listeners' then
  fall() e.created=24 both()
  same(close.issued,1,'an old contact is never played as the new entity')
  same(close.original,1,'the original at the fixed point remains available')
+elseif scenario=='muted_slide' then
+ -- The listener's own slider at 0 is silence for a body that slides: neither our loop nor the scrape of the game in its place.
+ -- Where ours cannot play for another reason the game's is right, and the sliding is heard again when the slider goes up.
+ local e=ragdoll(5) local who=come(e,'ragdoll')
+ local CL=world(false)
+ local ours,games,denied={},{},false
+ local function patch(path)
+  local p={file=path}
+  function p:Set(strength,pitch,fade,volume) self.strength,self.gain=strength,volume end
+  function p:Playing() return not self.gone end
+  function p:Stop() self.gone=true end
+  return p
+ end
+ CL.NLSounds={Open=function() return true end,
+  Loop=function(name) if denied then return nil,'busy' end ours[#ours+1]=patch(name) return ours[#ours] end,
+  GameLoop=function(path) local last=games[#games] if last and not last.gone then return last end games[#games+1]=patch(path) return games[#games] end}
+ load(CL)
+ CL.run('MMDHLCharacterAppeared',e,who)
+ local function playing(list) local n=0 for _,p in ipairs(list) do if not p.gone then n=n+1 end end return n end
+ local function heard(our,game,why) same(playing(ours),our,why..': our loops') same(playing(games),game,why..': loops of the game') end
+ local function volume(v) set('mmdhl_life_body_volume',v) end
+ local stopped=0 function e:StopSound() stopped=stopped+1 end
+ local b=e.bodies[0]
+ local function drag(speed) b.vel=vec(speed,0,0) b.friction=speed>0 and {{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=3000,MaterialOther=1,Other={valid=false}}} or nil end
+ local function rounds(n,every) for _=1,n do clock=clock+(every or .4) SV.timers['MMDHL.BodySlide'].f() deliver() end end
+ local scrape='physics/body/body_medium_scrape_rough_loop1.wav'
+ local function engine() return SV.run('EntityEmitSound',{Entity=e,SoundName=scrape,Volume=.6,Pitch=92}) end
+ drag(165) rounds(1) heard(1,0,'sliding')
+ same(engine(),false,'the scrape of the game while ours plays') deliver()
+ volume(0) heard(0,0,'the slider at 0')
+ rounds(3) heard(0,0,'sliding on at 0')
+ volume(100) rounds(1) heard(1,0,'the slider up again')
+ -- No channel for ours: the scrape of the game stands in, and goes with the slider too.
+ denied=true ours[#ours].gone=true rounds(1) heard(0,1,'no channel')
+ volume(0) heard(0,0,'the slider at 0 over the scrape of the game')
+ rounds(3) heard(0,0,'sliding on without a channel at 0')
+ volume(100) rounds(1) heard(0,1,'the slider up again without a channel')
+ denied=false rounds(1) heard(1,0,'a channel again')
+ -- The engine's own scrape can have begun before the slide is told of: that one is ended.
+ drag(0) rounds(2) for _,p in ipairs(ours) do p.gone=true end
+ volume(0) same(engine(),nil,'a scrape before its slide') stopped=0
+ drag(165) rounds(1,.13) heard(0,0,'a new slide at 0') same(stopped,1,'the scrape of the engine goes on at 0')
+ volume(100) rounds(1) heard(1,0,'and up again')
+ CL.run('MMDHLCharacterGone',e,who)
+ -- A corpse that only this game has: its scrape is this listener's alone, and is not let through at 0.
+ local corpse=ragdoll(-1) corpse.class='class C_ClientRagdoll' function corpse:WaterLevel() return 0 end
+ local dead={ent=corpse,kind='corpse'} characters[corpse]=dead CL.run('MMDHLCharacterAppeared',corpse,dead)
+ local function here() return CL.run('EntityEmitSound',{Entity=corpse,SoundName=scrape,Volume=.6,Pitch=92}) end
+ same(here(),nil,'the scrape of the game where nothing of ours plays')
+ volume(0) same(here(),false,'the scrape of a corpse at 0')
+ volume(100) same(here(),nil,'the scrape of a corpse again')
 elseif scenario=='entry' then
  local e=ragdoll(5) come(e,'ragdoll')
  local CL=world(false) local count=0

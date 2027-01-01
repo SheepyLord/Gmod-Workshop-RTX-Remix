@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 05:54:26 -0700
+Subject: [PATCH] Measure the bank where the water of a map ends
+
+The cover grid records how gently the ground rises beside open water. Two places
+kept it from doing so.
+
+The water of a map may end at the waterline instead of running on under the beach,
+as it does beside slopes that are built of brushes. The first cell of the beach has
+no water then. It took the sky's answers from the cell beside it, but what kind of
+water that is was asked before the look for it, so that the cell had no bank and the
+linear filter read half of it at the waterline. The kind is asked afterwards now, and
+the cell measures its own ground against the height of that water.
+
+One-sided terrain that rises past the top of the band beside a cell just under it lay
+over the start of the ray that looks for the slope. The ray met nothing, which reads
+as deep water, and the false step took the cell's bank away. Such a ray starts once
+more, a step over the cell's own ground. That happens only after a miss and only
+beside ground more than four units above the water. Deep water, quays, walls and decks
+read as before.
+---
+ docs/Water.md                                 |  9 ++-
+ .../rtx/pass/water/water_cover.comp.slang     | 29 +++++++---
+ .../shaders/rtx/pass/water/water_optics.h     |  7 +++
+ tests/rtx/unit/test_water_optics.cpp          | 55 +++++++++++++++++++
+ 4 files changed, 89 insertions(+), 11 deletions(-)
+
+diff --git a/docs/Water.md b/docs/Water.md
+index c4c0d18b0..3fd7bf56d 100644
+--- a/docs/Water.md
++++ b/docs/Water.md
+@@ -119,6 +119,7 @@ Only the G-buffer passes read these (`WATER_SIM_SAMPLE`); other rays see the mes
+   buffer and uses the existing tangent basis. It adds no mesh, pass, texture fetch or setting.
+ - **Sloping banks.** The cover grid samples the height of the ground beneath open water. Where terrain rises
+   gently through the last 12 units of depth, long waves flatten, foam thins and more of the bed shows through.
++  Where the water of a map ends at the waterline, the beach beside it is sampled too.
+   The index of refraction, the underwater view, rings of drops and the mesh that bodies move keep their usual
+   behaviour. A pool, a roof or a vertical step gets no beach.
+ - **The wet edge** (`rtx.gmod.water.shoreReach`) darkens a little what does not move just above the water, within two steps of water that has
+@@ -148,9 +149,11 @@ MiB, which are given back ten seconds after the last of it is gone, the pattern
+ its rays, 0 everything but the application's own splashes.
+ 
+ Bank depth uses the spare channel of the existing cover grid. It updates eight of its 128 rows each frame,
+-all rows at the start and after a jump. Each updated open-water cell casts one 20-unit ray down from
+-eight units above the surface. Only cells that meet ground cast two more to check the slope. The texture
+-stays aligned with the world and its influence fades out before its wrap boundary.
++all rows at the start and after a jump. Each updated cell with open water under it or beside it casts one
++20-unit ray down from eight units above the surface. Only cells that meet ground cast two more to check
++the slope. Beside ground more than four units above the water, one of those that meets nothing starts once
++more from higher up: terrain that rises past eight units lies over its first start. The texture stays
++aligned with the world and its influence fades out before its wrap boundary.
+ 
+ Half a minute without water in reach has the shaders compiled without the water's code (`WaterArgs::enableWater`; both versions are kept).
+ That is for NVIDIA cards, which compile options in; others run the general shaders, whose first pass has 6 % more code for the water. Ten
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+index b35cae498..cdd6fbcfe 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/water/water_cover.comp.slang
+@@ -35,17 +35,28 @@ ConstantBuffer<WaterCoverArgs> push;
+ #include "rtx/pass/water/water_tile_kinds.slangh"
+ #include "rtx/pass/water/water_optics.h"
+ 
+-float traceBankDepth(vec2 position, float height)
++float traceBankDepth(vec2 position, float height, float start = kWaterBankAbove)
+ {
+   RayDesc ray;
+-  ray.Origin = vec3(position, height + kWaterBankAbove);
++  ray.Origin = vec3(position, height + start);
+   ray.Direction = vec3(0.0f, 0.0f, -1.0f);
+   ray.TMin = 0.0f;
+-  ray.TMax = kWaterBankAbove + kWaterBankBelow;
++  ray.TMax = start + kWaterBankBelow;
+   RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+   query.TraceRayInline(topLevelAS, RAY_FLAG_FORCE_OPAQUE, OBJECT_MASK_OPAQUE, ray);
+   query.Proceed();
+-  return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? query.CommittedRayT() - kWaterBankAbove : kWaterBankBelow;
++  return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? query.CommittedRayT() - start : kWaterBankBelow;
++}
++
++// The ground beside a cell. Where a beach rises past the band, the first look starts under it and meets nothing, as over deep water.
++float traceBankBeside(vec2 position, float height, float higher)
++{
++  float depth = traceBankDepth(position, height);
++  if (higher > 0.0f && depth >= kWaterBankBelow)
++  {
++    depth = traceBankDepth(position, height, higher);
++  }
++  return depth;
+ }
+ 
+ float traceSky(vec3 origin, vec3 direction, float distance = 65536.0f)
+@@ -75,12 +86,13 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+   vec2 position = middle;
+   float height;
+   bool hasWater = waterLoadPlane(position, height);
+-  const bool openWater = hasWater && waterLoadKind(position) == 0;
+   for (int i = 0; !hasWater && i < 9; ++i)
+   {
+     position = middle + vec2(i % 3 - 1, i / 3 - 1) * float(WATER_COVER_SQUARE);
+     hasWater = waterLoadPlane(position, height);
+   }
++  // The water of a map may end at the waterline. The beach beside it then measures its own ground, or half of the bank is missing there.
++  const bool openWater = hasWater && waterLoadKind(position) == 0;
+ 
+   // The torus is read for places beyond it as well, so a square far from any water counts as open.
+   float4 open = float4(1.0f, 1.0f, 0.0f, 0.0f);
+@@ -101,12 +113,13 @@ void main(uint2 dispatchId : SV_DispatchThreadID)
+     open.z = open.x > 0.0f ? 1.0f : traceSky(origin, vec3(0.0f, 0.0f, 1.0f), kLeastAir);
+     if (openWater)
+     {
+-      const float depth = traceBankDepth(position, height);
++      const float depth = traceBankDepth(middle, height);
+       if (depth < kWaterBankBelow)
+       {
+         const float spacing = float(WATER_TILE_SIZE) / float(WATER_TILE_NODES);
+-        const float east = traceBankDepth(position + vec2(spacing, 0.0f), height);
+-        const float north = traceBankDepth(position + vec2(0.0f, spacing), height);
++        const float higher = waterCalcHigherLook(depth, spacing);
++        const float east = traceBankBeside(middle + vec2(spacing, 0.0f), height, higher);
++        const float north = traceBankBeside(middle + vec2(0.0f, spacing), height, higher);
+         open.w = waterBankWeight(depth, east, north, spacing);
+       }
+     }
+diff --git a/src/dxvk/shaders/rtx/pass/water/water_optics.h b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+index 2e9537717..7bfae140c 100644
+--- a/src/dxvk/shaders/rtx/pass/water/water_optics.h
++++ b/src/dxvk/shaders/rtx/pass/water/water_optics.h
+@@ -70,6 +70,13 @@ inline float waterBankWeight(float depth, float east, float north, float step) {
+     waterBankRamp(1.0f - depth / kWaterBankBelow);
+ }
+ 
++// Returns how high over the water to look again for the ground one step beside a cell, where a look down from the top of
++// the band met nothing, or 0 to take that for deep water. A beach that rises past the band is met from a step over the
++// cell's own ground.
++inline float waterCalcHigherLook(float depth, float step) {
++  return step - depth > kWaterBankAbove ? step - depth : 0.0f;
++}
++
+ // Packed hit weights on an 8192-unit water face advance in steps of 8192 / 65535.
+ static const float kWaterFlatHitStep = 0.125f;
+ static const float kWaterFlatHitRadius = 4.0f * kWaterFlatHitStep;
+diff --git a/tests/rtx/unit/test_water_optics.cpp b/tests/rtx/unit/test_water_optics.cpp
+index 6a4707c16..cf9c62256 100644
+--- a/tests/rtx/unit/test_water_optics.cpp
++++ b/tests/rtx/unit/test_water_optics.cpp
+@@ -4,6 +4,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <initializer_list>
+ #include <limits>
+ 
+ #include "../../../src/dxvk/shaders/rtx/pass/water/water_optics.h"
+@@ -108,6 +109,60 @@ int main() {
+   check(dxvk::waterBankWeight(0.f, 0.f, 0.f, 4.f) == 0.f, "flat floor");
+   check(dxvk::waterBankWeight(1.f, 8.f, 1.f, 4.f) == 0.f, "steep edge");
+ 
++  // What a ray of water_cover.comp.slang reads down from `start` over the water: the first of the faces under it, or deep
++  // water. Terrain has one face, so that a ray which starts under it meets nothing. A deck has two.
++  using Faces = std::initializer_list<float>;
++  const auto look = [](Faces faces, float start) {
++    float depth = dxvk::kWaterBankBelow;
++    for (const float face : faces) {
++      depth = face <= start ? std::min(depth, -face) : depth;
++    }
++    return depth;
++  };
++  // What the shader records for a cell, from the faces at its middle and 4 units to the east and to the north.
++  const auto cell = [=](Faces middle, Faces east, Faces north) {
++    const float depth = look(middle, dxvk::kWaterBankAbove);
++    const float higher = dxvk::waterCalcHigherLook(depth, 4.f);
++    const auto beside = [=](Faces faces) {
++      const float first = look(faces, dxvk::kWaterBankAbove);
++      return higher > 0.f && first >= dxvk::kWaterBankBelow ? look(faces, higher) : first;
++    };
++    return depth < dxvk::kWaterBankBelow ? dxvk::waterBankWeight(depth, beside(east), beside(north), 4.f) : 0.f;
++  };
++  for (const float slope : { 0.117f, 0.314f, 0.55f }) {
++    float off = 0.f;
++    for (int i = 0; i <= 160; ++i) {
++      const float ground = float(i) * 0.05f;
++      const float rise = ground + slope * 4.f;
++      const float expected = dxvk::waterBankWeight(-ground, -rise, -ground, 4.f);
++      off = std::max({ off, std::abs(cell({ ground }, { rise }, { ground }) - expected), std::abs(cell({ ground }, { ground }, { rise }) - expected) });
++    }
++    std::printf("beach of slope %.3f up to the top of the band: off by %.3f at most\n", slope, off);
++    check(off < 1e-4f, "a beach that rises past the band beside a cell is not deep water");
++  }
++  for (const float top : { -8.f, -4.f, 0.f, 4.5f, 5.5f, 6.5f, 7.5f }) {
++    const float higher = dxvk::waterCalcHigherLook(-top, 4.f);
++    check(higher == 0.f || (higher > dxvk::kWaterBankAbove && higher <= dxvk::kWaterBankAbove + 4.f), "the second look starts close over the band");
++    check(look({ -12.f }, higher) == dxvk::kWaterBankBelow && look({ -300.f }, higher) == dxvk::kWaterBankBelow, "deep water still reads deep");
++    check(cell({ top }, { -300.f }, { top }) == 0.f && cell({ top }, { top }, { -300.f }) == 0.f, "no beach on a quay or a shelf over deep water");
++  }
++  check(cell({ 6.f }, { 300.f }, { 6.f }) == 0.f && cell({ -3.f }, { -3.f }, { 300.f }) == 0.f, "no beach at the foot of a wall");
++  check(cell({ 9.f, 7.f }, { 9.f, 7.f }, { 9.f, 7.f }) == 0.f, "no beach on a deck that holds the top of the band");
++
++  // The water of a map that ends at the waterline, x = 0. The first cell of the beach has none of its own. It answers for the
++  // water beside it with its own ground, and the filter finds the whole bank at the waterline.
++  for (const float slope : { 0.117f, 0.314f }) {
++    const auto texel = [=](float middle) {
++      const bool hasWater = middle < 0.f || middle - 16.f < 0.f;
++      const float ground = slope * middle;
++      return hasWater ? std::round(255.f * cell({ ground }, { ground + slope * 4.f }, { ground })) / 255.f : 0.f;
++    };
++    for (int i = 0; i <= 128; ++i) {
++      const float t = float(i) / 128.f;
++      check((1.f - t) * texel(-16.f * t) + t * texel(16.f - 16.f * t) > 0.90f, "the bank goes on where the water of a map ends");
++    }
++  }
++
+   using dxvk::waterFlatHitWeight;
+   using dxvk::waterHasWideLevelFace;
+   check(!waterHasWideLevelFace(4096.f, 64.f, 0.f, 0.f, 1.f), "small water triangle");

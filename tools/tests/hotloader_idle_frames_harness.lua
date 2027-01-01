@@ -220,19 +220,32 @@ local function body(fields,idx,serial,mdl,class)
 end
 local stamp1=stamp(rigs[1],1460,2)
 local stamp2=stamp(rigs[2],1460,3)
+local npcRoles={npc_citizen='citizen',npc_combine_s='combine'}
+local function npc(class,fields,serial,mdl)
+ local e=body(fields,90,serial or 2924,mdl or model,class)
+ e.bodies=1
+ return e
+end
 if SERVER then
  local function settle(e)
   H.NoteCarrier(e) H.SettleCharacters() passTime()
  end
  local latest=body(full,163,1458)
+ local writes=0
+ local control={MMDHLActiveDriven=false,MMDHLActiveKind='',MMDHLActiveTaken=false,MMDHLFormerActor=NULL,MMDHLFormerGeneration=0}
+ hook.Add('EntityNetworkedVarChanged','identity.control',function(ent,name)
+  if ent==latest and control[name]~=nil then writes=writes+1 end
+ end)
  settle(latest)
  check(latest.nw2.MMDHLBodyID==stamp(rigs[1],1458,1),'no complete binding on server spawn')
+ for k,v in pairs(control) do check(latest.nw2[k]==v,'new independent body omitted '..k) end
  local seen=0
  hook.Add('EntityNetworkedVarChanged','identity.audit',function(_,key) if key=='MMDHLBodyID' then seen=seen+1 end end)
  for i=1,60 do step() settle(latest) end
  check(seen==0,'unchanged binding sent repeatedly')
  latest:SetNW2Int('MMDHLGeneration',2) settle(latest)
  check(latest.nw2.MMDHLBodyID==stamp(rigs[1],1458,2) and seen==1,'metadata refresh missing')
+ check(writes==5,'repeated controller defaults on a live body')
  latest:SetNW2String('MMDHLAsset','') settle(latest)
  check(latest.nw2.MMDHLBodyID=='','server left identity on a cleared prop')
  local nextBody=body({MMDHLAsset=asset2,MMDHLRig=key2,MMDHLNativeBodyCount=18,MMDHLGeneration=3},168,1460,model2)
@@ -240,6 +253,64 @@ if SERVER then
  check(nextBody.nw2.MMDHLBodyID==stamp2,'64-digit rig key was truncated')
  for i=1,20 do step() settle(nextBody) end
  check(seen==3,'unexpected duplicate sends')
+ local owner=entity({class='npc_citizen'})
+ local function fresh(data)
+  data.MMDHLAsset,data.MMDHLRig,data.MMDHLGeneration=asset1,key1,15
+  return body(data,170,2940)
+ end
+ for _,role in ipairs({'npc','dummy','corpse'}) do
+  local linked=role~='dummy'
+  local e=fresh({MMDHLActiveDriven=true,MMDHLActiveKind=role,MMDHLFormerActor=linked and owner or nil,
+   MMDHLFormerGeneration=linked and 10 or nil})
+  settle(e)
+  check(e.nw2.MMDHLActiveDriven and e.nw2.MMDHLActiveKind==role and not e.nw2.MMDHLActiveTaken,role..' active marker')
+  check(e.nw2.MMDHLNoDraw==false,role..' body never said to be shown')
+  if linked then check(e.nw2.MMDHLFormerActor==owner and e.nw2.MMDHLFormerGeneration==10,role..' source lost')
+  else check(e.nw2.MMDHLFormerGeneration==0 and e.nw2.MMDHLFormerActor==NULL,'immediate dummy inherited a former NPC') end
+  e:SetNW2Bool('MMDHLActiveDriven',false) e:SetNW2String('MMDHLActiveKind','') settle(e)
+  check(not e.nw2.MMDHLActiveDriven and e.nw2.MMDHLActiveKind=='','genuine controller release')
+  remove(e)
+ end
+ local corpse=fresh({MMDHLFormerActor=owner,MMDHLFormerGeneration=10})
+ settle(corpse)
+ check(corpse.nw2.MMDHLFormerActor==owner and corpse.nw2.MMDHLFormerGeneration==10,'lost corpse donor')
+ check(corpse.nw2.MMDHLActiveKind=='' and corpse.nw2.MMDHLActiveDriven==false,'corpse inherited a live controller')
+ check(corpse.nw2.MMDHLNoDraw==false,'corpse never said to be shown')
+ remove(corpse)
+ -- Published while it is hidden, a body says the same once, when it is shown.
+ local late,lateWrites
+ hook.Add('EntityNetworkedVarChanged','identity.late',function(ent,name) if ent==late and control[name]~=nil then lateWrites=lateWrites+1 end end)
+ for _,how in ipairs({'no-draw','taken','engine'}) do
+  local e=fresh({})
+  if how=='engine' then function e:GetNoDraw() return not self.shown end
+  else e.nw2[how=='taken' and 'MMDHLActiveTaken' or 'MMDHLNoDraw']=true end
+  late,lateWrites=e,0
+  settle(e)
+  check(e.nw2.MMDHLBodyID and e.nw2.MMDHLBodyID~='',how..': no binding published')
+  if how=='engine' then check(e.nw2.MMDHLNoDraw==nil,'a body the engine does not draw said to be shown')
+  else check(lateWrites==0,how..': control defaults while hidden') end
+  e.shown=true
+  if how=='engine' then H.NoteCharacter(e) e.nw2.MMDHLGeneration=16 else e:SetNW2Bool(how=='taken' and 'MMDHLActiveTaken' or 'MMDHLNoDraw',false) end
+  settle(e)
+  for k,v in pairs(control) do check(e.nw2[k]==v,how..': shown, but it omitted '..k) end
+  check(e.nw2.MMDHLNoDraw==false,how..': shown, but not said to be')
+  local once=lateWrites check(once==5,how..': '..once..' control defaults')
+  e:SetNW2Bool('MMDHLNoDraw',true) settle(e) e:SetNW2Bool('MMDHLNoDraw',false) settle(e) e:SetNW2Int('MMDHLGeneration',17) settle(e)
+  check(lateWrites==once,how..': control defaults repeated')
+  remove(e)
+ end
+ for _,mode in ipairs({'corpse','transfer','queued','test','hidden'}) do
+  local e=fresh({})
+  if mode=='corpse' then e.MMDHLCorpse=true
+  elseif mode=='transfer' then e.MMDHLStandsIn=true
+  elseif mode=='queued' then function e:IsMarkedForDeletion() return true end
+  elseif mode=='test' then e.nw2.MMDHLPhysicsTestCopy=true
+  else e.nw2.MMDHLNoDraw=true end
+  settle(e)
+  check(e.nw2.MMDHLActiveDriven==nil and e.nw2.MMDHLFormerGeneration==nil,mode..' body received control defaults')
+  if mode=='queued' then check(not e.nw2.MMDHLBodyID,'published a retired spawn') end
+  remove(e)
+ end
  local old=body({MMDHLGeneration=2,MMDHLBodyID=stamp1})
  check(not H.IsMMD(old),'server accepted its own auxiliary field as authority')
  for _,kind in ipairs({'player','npc_citizen','prop_physics'}) do
@@ -247,10 +318,37 @@ if SERVER then
   settle(unrelated)
   check(unrelated.nw2.MMDHLBodyID==nil,'published a field on '..kind)
  end
+ for class,role in pairs(npcRoles) do
+  local before=seen
+  local actor=npc(class,{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=10,MMDHLNativeBodyCount=1})
+  settle(actor)
+  check(actor.nw2.MMDHLBodyID==role..':'..stamp(rigs[1],2924,10,1),class..' missing binding before role')
+  for k,v in pairs(control) do check(actor.nw2[k]==v,class..' fresh NPC defaults: '..k) end
+  actor:SetNW2String('MMDHLRole',role)
+  for i=1,12 do step() settle(actor) end
+  check(seen==before+1,class..' unchanged binding repeated')
+  actor:SetNW2Int('MMDHLGeneration',11) settle(actor)
+  check(actor.nw2.MMDHLBodyID==role..':'..stamp(rigs[1],2924,11,1),class..' stale generation')
+  actor:SetNW2String('MMDHLAsset','') settle(actor)
+  check(actor.nw2.MMDHLBodyID=='',class..' stale server identity')
+  remove(actor)
+  local hidden=npc(class,{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=10,MMDHLNativeBodyCount=1,
+    MMDHLActiveTaken=true,MMDHLFormerActor=nextBody,MMDHLFormerGeneration=3})
+  settle(hidden)
+  check(hidden.nw2.MMDHLActiveTaken and hidden.nw2.MMDHLFormerActor==nextBody and hidden.nw2.MMDHLFormerGeneration==3,'waiting NPC lost its carrier')
+  check(hidden.nw2.MMDHLBodyID and hidden.nw2.MMDHLActiveKind==nil and hidden.nw2.MMDHLActiveDriven==nil,'waiting NPC received control defaults')
+  hidden:SetNW2Bool('MMDHLActiveTaken',false) settle(hidden)
+  check(hidden.nw2.MMDHLActiveKind=='' and hidden.nw2.MMDHLActiveDriven==false and hidden.nw2.MMDHLNoDraw==false,'returned NPC omitted its defaults')
+  check(hidden.nw2.MMDHLFormerActor==nextBody and hidden.nw2.MMDHLFormerGeneration==3,'returned NPC lost the body its model comes back from')
+  remove(hidden)
+ end
  game.SinglePlayer=function() return true end
  local single=body({MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=4},182,1490)
  settle(single)
- check(single.nw2.MMDHLBodyID==nil,'single-player network overhead')
+ check(single.nw2.MMDHLBodyID==nil and single.nw2.MMDHLActiveDriven==nil,'single-player network overhead')
+ local solo=npc('npc_citizen',{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLRole='citizen',MMDHLGeneration=10,MMDHLNativeBodyCount=1})
+ settle(solo)
+ check(solo.nw2.MMDHLBodyID==nil and solo.nw2.MMDHLActiveTaken==nil,'single-player NPC network overhead')
  print('server: appeared, changed, gone, no repeated sends or unrequested recipients',#stamp1,#stamp2)
 else
  H.IsCarrierModel=function(path) return isstring(path) and path:match('^models/mmd/[a-f0-9]+/[^/]+%.mdl$')~=nil end
@@ -341,6 +439,104 @@ else
  late:SetNW2String('MMDHLBodyID',stamp1) step()
  live(late,rigs[1],'after initial discovery window')
  remove(late)
+ local original=entity({class='npc_citizen'})
+ local reused=body({MMDHLGeneration=15,MMDHLBodyID=stamp(rigs[1],2940,15),MMDHLActiveDriven=true,
+   MMDHLActiveKind='npc',MMDHLFormerGeneration=10,MMDHLFormerActor=original},170,2940)
+ reused.MMDHLClientInstance=9
+ H.NoteCharacter(reused) H.SettleCharacters()
+ local same=H.Characters()[reused]
+ check(same.kind=='body' and same.driven and same.of==original,'stale role fixture')
+ reused:SetNW2Bool('MMDHLActiveDriven',false) reused:SetNW2String('MMDHLActiveKind','')
+ reused:SetNW2Int('MMDHLFormerGeneration',0) reused:SetNW2Entity('MMDHLFormerActor',NULL)
+ reused:SetNW2Bool('MMDHLActiveTaken',false)
+ step() H.SettleCharacters()
+ check(H.Characters()[reused]==same and same.kind=='ragdoll' and not same.of and not same.driven and same.instance==9,'late role reset replaced the presentation')
+ reused:SetNW2Entity('MMDHLFormerActor',original) reused:SetNW2Int('MMDHLFormerGeneration',10)
+ step() H.SettleCharacters()
+ reused:SetNW2Entity('MMDHLFormerActor',NULL)
+ step() H.SettleCharacters()
+ check(same.kind=='corpse' and same.of==original,'a real corpse forgot its former actor')
+ remove(reused)
+ for class,role in pairs(npcRoles) do
+  local key=role..':'..stamp(rigs[1],2924,10,1)
+  rigs[1].role=role
+  local prior=npc(class,{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLRole=role,MMDHLGeneration=9,MMDHLNativeBodyCount=1},2923)
+  check(listed(prior) and H.GetRig(prior)==rigs[1],class..' old server compatibility')
+  remove(prior)
+  local actor=npc(class,{MMDHLGeneration=10})
+  step(5)
+  check(not listed(actor),class..' trusted generation alone')
+  actor:SetNW2String('MMDHLBodyID',key) step()
+  local crc=crcCalls
+  for i=1,60 do
+   check(listed(actor) and H.GetAsset(actor)==asset1 and H.GetRig(actor)==rigs[1],class..' missing repeated binding')
+   check(H.CarrierRigKey(actor)==key1 and H.CarrierBodyCount(actor)==1,class..' missing peer lookup')
+   step()
+  end
+  check(crcCalls==crc+1 and not actor.nw2.MMDHLAsset and not actor.nw2.MMDHLRole,class..' client writes or repeated model checks')
+  actor.MMDHLClientInstance=31
+  H.NoteCharacter(actor) H.SettleCharacters()
+  local who=H.Characters()[actor]
+  check(who and who.kind=='npc' and who.rig==key1 and who.asset==asset1 and who.instance==31,class..' registry')
+  actor:SetNW2String('MMDHLRole',role) step()
+  check(listed(actor),class..' late role')
+  actor:SetNW2String('MMDHLRole','') step()
+  unknown(actor,class..' deliberate role clear')
+  for _,field in ipairs({'MMDHLAsset','MMDHLRig','MMDHLNativeBodyCount','MMDHLGeneration'}) do
+   local data={MMDHLGeneration=10,MMDHLBodyID=key}
+   data[field]=(field=='MMDHLAsset' or field=='MMDHLRig') and '' or 0
+   unknown(npc(class,data),class..' cleared '..field)
+  end
+  local data={MMDHLGeneration=10,MMDHLBodyID=key}
+  unknown(npc(class,data,2925),class..' different creation')
+  unknown(npc(class,data,nil,model2),class..' changed model')
+  unknown(npc(class=='npc_citizen' and 'npc_combine_s' or 'npc_citizen',data),class..' wrong NPC class')
+  unknown(npc('prop_ragdoll',data),class..' stamp on unrelated ragdoll')
+  rigs[1].role='player'
+  unknown(npc(class,data),class..' conflicting manifest role')
+  rigs[1].role=nil
+  game.SinglePlayer=function() return true end
+  unknown(npc(class,data),class..' non-network game')
+  game.SinglePlayer=function() return false end
+ end
+ -- The source may die while a peer is still waiting for the manifest.
+ H.native.GetCapabilities=function() return {} end
+ H.CaptureMaterialState,H.ApplyMaterialState=noop,noop
+ E.GetColor,E.GetMaterial,E.SetColor,E.SetMaterial,E.SetFlexScale=noop,noop,noop,noop,noop
+ run(folder..'/actors.lua')
+ local pending={key=string.rep('8',32),asset=asset1,model='models/mmd/'..string.rep('8',16)..'/npc.mdl',role='citizen'}
+ local source=npc('npc_citizen',{MMDHLGeneration=10,MMDHLBodyID='citizen:'..stamp(pending,2924,10,1)},2924,pending.model)
+ local remains=entity({class='class C_ClientRagdoll',index=-1,model=pending.model})
+ callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',source,remains)
+ check(remains.MMDHLLocalRigKey==pending.key and H.CarrierRigKey(remains)==pending.key and not H.GetRig(remains),'lost peer rig request')
+ source:SetNW2Int('MMDHLGeneration',11) step()
+ check(not H.IsMMD(source),'reused source inherited prior record')
+ H.rigs[pending.key]={key=pending.key,model=pending.model,asset=asset2,role=pending.role}
+ check(not H.GetRig(remains),'late manifest belongs to another asset')
+ H.rigs[pending.key]=pending
+ check(H.GetRig(remains)==pending and H.GetAsset(remains)==asset1,'late manifest was lost')
+ remove(source)
+ local legacy=npc('npc_citizen',{MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=12})
+ local older=entity({class='class C_ClientRagdoll',index=-1,model=model})
+ check(H.GetRig(legacy)==rigs[1],'legacy source missing')
+ local resolve=H.CarrierRigKey H.CarrierRigKey=nil
+ callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',legacy,older)
+ local realRig=H.GetRig
+ for _,provided in ipairs({{key=key2},{asset=asset2}}) do
+  H.GetRig=function(e) if e==legacy then return provided end return realRig(e) end
+  local wrong=entity({class='class C_ClientRagdoll',index=-1,model=model})
+  callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',legacy,wrong)
+  check(not wrong.MMDHLCorpse,'partial legacy identity conflict was ignored')
+ end
+ H.GetRig=realRig
+ H.CarrierRigKey=resolve
+ check(older.MMDHLLocalRigKey==key1 and H.GetRig(older)==rigs[1],'legacy corpse binding lost')
+ remove(legacy)
+ local conflict=npc('npc_citizen',{MMDHLAsset=asset1,MMDHLRig=key2,MMDHLGeneration=13})
+ local replacement=entity({class='class C_ClientRagdoll',index=-1,model=model})
+ callHook('CreateClientsideRagdoll','MMDHL.ClientCorpse',conflict,replacement)
+ check(not replacement.MMDHLCorpse and not replacement.MMDHLLocalRig,'copied a different asset from a mixed update')
+ remove(conflict)
  busyMap()
  for _=1,210 do runFrame() end
  previous=crcCalls

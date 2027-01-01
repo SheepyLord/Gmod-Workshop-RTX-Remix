@@ -14,6 +14,12 @@ Part of the RTX fixes, under the same licence as the rest of this part. The rema
 - tag textures for the map's openings, and for its water where RTX Water is missing, so that the Remix mod
   `rtx-remix/mods/gm_poolrooms_rtx` finds them, and the map's fake light shafts hidden.
 
+The moving light on a floor follows the water above it. With RTX Water's body rules, the remaster waits for discovery
+and makes no caustic mesh when all the pools stay flat. For mixed water it looks up the first water face over each
+floor cell's centre and keeps the cells under moving water. It uses the entire mesh if no pool is protected or if
+the water add-on only knows the global wave setting. `RTXWater_StateChanged` and `RTXWater_PoolRulesChanged` check
+the selection again. A repeated setting leaves the mesh in place.
+
 All but the settings and the lights stands in for the map under path tracing only. With the RTX path tracing box off
 (`NativeLoaderRasterActive`; the companion's `nativeloader_renderer.lua`) Source's own shaders light the map's tiles,
 openings and shafts as its author made them. `NativeLoaderRendererChanged(false)` therefore takes the draw hooks away,

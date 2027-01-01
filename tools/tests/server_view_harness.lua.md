@@ -5,7 +5,8 @@ LuaJIT harness for the server view, `loader/client/server_view.lua`
 GMod functions the view reads when it is built (`CompileString`, `CompileFile`, a stock-shaped hook library with its
 `Hooks` upvalue, `file`, `util`, `engine`, `concommand`, `cvars`, `render`, `vgui` with its `PanelFactory` upvalue,
 `string.EndsWith`, `FindMetaTable`/`RegisterMetaTable` on the registry, the convar functions, `Color` and `Player`
-metatables, a few key enums and `input.TranslateAlias`), two package functions (one from a chunk whose
+metatables, a few key enums and `input.TranslateAlias`), the 3D audio's module as `require` leaves it (`nlaudio`,
+`_MODULES`), two package functions (one from a chunk whose
 source names `nativeloader`, one compiled in an environment that carries `NATIVELOADER_VERIFIED_MULTIPLAYER`), and the
 module's natives (`__NATIVELOADER_VIEW_OWNED`, `_WORKSHOP`, `_CONVAR`, `_SERVER_LUA`, `_INCLUDE`, and `_NOTE_KEYS`
 and `_KEY_NAMED` with the key scan of `server_keys.cpp` in Lua). It loads the view

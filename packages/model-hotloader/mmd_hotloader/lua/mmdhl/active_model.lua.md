@@ -1,5 +1,8 @@
 # active_model.lua
 
+Both sole height and ground probes ignore incomplete hull points and
+coordinates that would become infinite on the way to the physics engine.
+
 The shared model contains the three leg-contact values and the time envelopes for acute expressions and lingering soreness. The hit envelope carries the peak into a gradual release. Repeated hits update the existing soreness, which can follow the character onto its next carrier.
 
 The data and the arithmetic of the Dynamic Active Ragdoll
@@ -33,6 +36,12 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
   frames into the world (the hips over a point, the model's sole at a height, facing a yaw), **`M.Facing`** reads
   the yaw a character faces from its hips' angles (nil on its back or its face), **`M.Blend`** is a pose between
   two.
+- In a driven server bind the [arm clearance check](active_drive.lua.md) supplies a separate
+  outward slope only for an overlapping forearm or hand. `M.StandArm` turns a copy of the three
+  original frames about the shoulder. The fit and the generated standing target use that same copy.
+- `M.RigTriple` checks three coordinates representable as finite single-precision values.
+  `M.ElbowLimits` converts accepted numeric strings before passing the six values to the native bridge. `M.KnownLimits` accepts a range
+  only when both triples are complete and each lower bound is at or below the upper bound.
 - **Damage:** `M.Kind` (the game's damage bits as `shot`, `blast`, `blow`, `shock`, `fire`, `crush`, `fall`, or nil
   for what muscles do not react to), `M.EngineHealth` (the engine's figure from 0 to 200: 100 and over staggers and
   stays up, under 100 goes down, 0 is a kill; a living character stays at 100 and over until its health falls

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <windows.h>
 
 namespace nl::engine_guard::raster {
@@ -21,6 +22,43 @@ inline Control control() noexcept {
   const auto library = GetModuleHandleW(L"d3d9.dll");
   return library ? reinterpret_cast<Control>(GetProcAddress(library, "NativeLoaderRasterV1")) : nullptr;
 }
+
+// Runtime patch 0267. Old runtimes answer an unrecognised action with their ordinary 48-bit frame status.
+namespace intent {
+constexpr std::uint32_t inspect = 0xc0000000U;
+constexpr std::uint32_t ticket_mask = 0xffffffU;
+
+constexpr std::uint32_t choice(std::string_view action, bool source) noexcept {
+  if (action == "open") return source ? 0xc2000000U : 0xc1000000U;
+  if (action == "choose") return source ? 0xc4000000U : 0xc3000000U;
+  return 0;
+}
+
+constexpr std::uint32_t reply(std::string_view action, double number, bool source = false) noexcept {
+  if (!(number >= 1 && number <= ticket_mask)) return 0;
+  const auto id = static_cast<std::uint32_t>(number);
+  if (number != id) return 0;
+  if (action == "confirm") return (source ? 0xc6000000U : 0xc5000000U) | id;
+  if (action == "frame") return 0xc7000000U | id;
+  if (action == "shaders") return 0xc8000000U | id;
+  if (action == "replay") return 0xc9000000U | id;
+  return 0;
+}
+
+struct Snapshot {
+  std::uint64_t bits;
+  constexpr std::uint32_t ticket() const noexcept { return static_cast<std::uint32_t>(bits & ticket_mask); }
+  constexpr bool source() const noexcept { return (bits & (1ULL << 32)) != 0; }
+  constexpr bool effective() const noexcept { return (bits & (1ULL << 33)) != 0; }
+  constexpr bool submitted() const noexcept { return (bits & (1ULL << 34)) != 0; }
+  constexpr const char* state() const noexcept {
+    constexpr const char* names[] = {"offline", "pending", "ready", "frame", "shaders", "replay"};
+    const auto index = (bits >> 24) & 0xff;
+    if ((bits >> 35) != (0x5256000000000000ULL >> 35) || index >= 6 || (index && !ticket())) return nullptr;
+    return names[index];
+  }
+};
+}  // namespace intent
 
 using Profile = std::uint32_t(__cdecl*)(std::uint32_t);
 inline Profile profile() noexcept {

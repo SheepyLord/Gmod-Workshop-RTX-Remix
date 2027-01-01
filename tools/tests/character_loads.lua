@@ -218,7 +218,254 @@ plain.bodies[6].contacts={}
 assert(not sample(plain,.55))
 P.Plain(person,w.now,1)
 assert(not person.bout and first.give==0,'release clears a plain joint target')
+-- A full set of small contacts is safe. A different, heavy contact in
+-- the next sample must not wait for any of those twelve records to expire.
+local function filled()
+ local ent=actor(0)
+ local chest=ent.bodies[2] local items={}
+ chest.contacts={}
+ for i=1,12 do
+  items[i]=box(.5)
+  chest.contacts[i]=hit(items[i])
+ end
+ local load=assert(sample(ent))
+ assert(load.mass==6 and not load.full and not life.Blocked(ent),'twelve real light sources are safe')
+ return ent,chest,items,load.since
+end
+for _,mode in ipairs({'moved','removed','same tick','retired'}) do
+ local ent,chest,items,since=filled()
+ for _,old in ipairs(items) do
+  if mode~='moved' then
+   old.valid=mode=='retired' old.phys.valid=false
+   function old.phys:IsAsleep() error('read a retired physics object') end
+  end
+ end
+ local heavy=box(80)
+ chest.contacts={hit(heavy)}
+ if mode~='same tick' then w.now=w.now+.1 end
+ local l=life.Burden(ent,true)
+ assert(l and l.by==heavy and l.live and l.blocked and life.Blocked(ent),'fresh obstruction: '..mode)
+ assert(l.mass==80 and l.regions[2]==80 and l.compression>.9 and l.count<=12 and not l.full)
+ assert(l.since==since,'changing pressure preserves the effort clock')
+ life.ForgetBurden(ent)
+end
+do
+ local ent,chest,items=filled()
+ -- A sleeping support can stay genuine even when absent from the
+ -- snapshot. Old moving contacts still yield room to new reports.
+ for i=1,10 do items[i].phys.asleep=true end
+ local light=box(2)
+ chest.contacts={hit(light),hit(items[11])}
+ local l=sample(ent)
+ near(l.mass,7.5)
+ assert(not l.blocked and not l.full and l.count==12,'a new light load is not overflow')
+ -- Order must not change the smoothing history on a source that is
+ -- observed again after the new contact has requested a slot.
+ local later=box(3)
+ chest.contacts={hit(later),hit(light,600*14)}
+ l=sample(ent)
+ near(l.mass,5+3+2+12*(1-math.exp(-.1/.2)))
+ assert(not l.full and not l.blocked and l.count==12)
+ local large=box(80) chest.contacts[3]=hit(large)
+ l=sample(ent)
+ assert(l.full and l.blocked and life.Blocked(ent) and l.count==12,'real overflow blocks recovery')
+ chest.contacts={}
+ l=sample(ent)
+ near(l.mass,5)
+ assert(not l.full and not life.Blocked(ent),'sleeping supports survive overflow')
+ life.ForgetBurden(ent)
+end
+do
+ local ent,chest,items=filled()
+ for _,old in ipairs(items) do old.phys.asleep=true end
+ chest.contacts={hit(box(80))}
+ local l=sample(ent)
+ assert(l.full and l.live and l.blocked and life.Blocked(ent),'overflow with sleeping supports')
+ items[1].phys.pos.x=items[1].phys.pos.x+20
+ l=sample(ent)
+ near(l.mass,85.5)
+ assert(not l.full and l.blocked,'moved sleeper releases its slot')
+ life.ForgetBurden(ent)
+end
+do
+ local ent,chest=filled()
+ chest.contacts={}
+ ply.ground=ent
+ local l=sample(ent)
+ assert(l.by==ply and l.player and l.blocked and l.mass==85,'a standing player cannot be crowded out')
+ ply.ground=nil
+ life.ForgetBurden(ent)
+end
+do
+ local ent,chest,items=filled()
+ for _,e in ipairs(items) do e.phys.asleep=true end
+ chest.contacts={}
+ ply.pos=Vector(chest.pos) ply.ground=ent
+ local l=sample(ent)
+ assert(l.full and l.player and l.by==ply and l.kind=='player' and life.Blocked(ent),'standing on a sleeping pile')
+ near(l.mass,90.5) near(l.compression,1)
+ -- The player uses one detail slot. Leaving it does not destroy the
+ -- silent support that shared it, even if this takes longer than a hop.
+ l=sample(ent,.7) near(l.mass,90.5)
+ ply.ground=nil l=sample(ent)
+ near(l.mass,6)
+ assert(l.count==12 and not l.full and not life.Blocked(ent) and not l.player,'all twelve sleepers survive')
+ life.ForgetBurden(ent)
+end
+do
+ -- The first recovery query can follow an ordinary observation in the
+ -- same tick. Repeated recovery queries share its result.
+ local ent,chest,items=filled()
+ for _,old in ipairs(items) do old.phys.asleep=true end
+ chest.contacts={} ply.pos=Vector(chest.pos) ply.ground=ent
+ local before=chest.read
+ local l=life.Burden(ent,true)
+ assert(l and l.by==ply and l.blocked and l.full,'recovery must see the newly grounded player')
+ for _=1,10 do assert(life.Burden(ent,true)==l) end
+ assert(chest.read==before+1,'exactly one recovery observation in a tick')
+ ply.ground=nil life.ForgetBurden(ent)
+end
+for _,allFixed in ipairs({false,true}) do
+ local ent,chest,items=filled()
+ local fore=ent.bodies[6]
+ local clamp=box(.1)
+ chest.contacts[12]=nil
+ fore.contacts={hit(clamp)}
+ for i=1,11 do items[i].phys.motion=not allFixed end
+ clamp.phys.motion=false
+ local l=sample(ent)
+ assert(l.pinned[1] and life.JointLoad(ent,6)==1,'wrist starts under the fixed prop')
+ for i=1,11 do items[i].phys.asleep=true end
+ chest.contacts={} fore.contacts={}
+ ply.pos=Vector(chest.pos) ply.ground=ent
+ l=sample(ent)
+ assert(l.by==ply and l.full and l.blocked and l.frozen and l.pinned[1] and not l.pinned[2])
+ assert(life.JointLoad(ent,6)==1,'standing cannot release a fixed wrist')
+ near(l.mass,allFixed and 90.5 or 90.1)
+ ply.ground=nil
+ l=sample(ent)
+ near(l.mass,5.6)
+ assert(l.pinned[1] and not l.full,'the same fixed wrist survives release')
+ life.ForgetBurden(ent)
+end
 io.write('PASS loads\n')
+
+-- The snapshot of a frozen or sleeping bone is not read, that of the prop on
+-- it is. As in the game each snapshot hands out a new handle of the bone,
+-- equal to the one the ragdoll gives but never the same table key.
+do
+ local real={}
+ local mt={__index=function(h,k) return real[h][k] end,__newindex=function(h,k,v) real[h][k]=v end}
+ mt.__eq=function(x,y)
+  assert(IsValid(x) and IsValid(y),'retired physics comparison')
+  return rawequal(real[x] or x,real[y] or y)
+ end
+ local function on(ph,force)
+  setmetatable(ph,{__eq=mt.__eq})
+  local h=setmetatable({},mt) real[h]=ph
+  return {Other=h,NormalForce=force,ContactPoint=Vector(0,0,49),Normal=Vector(0,0,-1)}
+ end
+ local ent=actor(0)
+ local chest,fore=ent.bodies[2],ent.bodies[6]
+ local crate=box(80)
+ crate.phys.contacts={on(fore,600*80),on(floor.phys,600*5)} nearby={crate}
+ chest.contacts,fore.contacts={},{}
+ assert(not sample(ent) and not crate.phys.read,'an awake body reports for itself')
+ fore.motion,fore.asleep=false,true
+ local l=sample(ent)
+ assert(l and l.by==crate and l.live and l.body==6 and l.pinned[1] and l.blocked,'a prop on the frozen limb of an awake body')
+ near(l.mass,80) near(l.regions[6],80)
+ -- Across an awake chest and that forearm one plank is seen from both sides.
+ -- Each contact counts once.
+ life.ForgetBurden(ent)
+ local plank=box(20)
+ chest.contacts={hit(plank,600*12)}
+ plank.phys.contacts={on(chest,600*12),on(fore,600*8)} nearby={plank}
+ l=sample(ent)
+ near(l.mass,20) near(l.regions[2],12) near(l.regions[6],8)
+ -- A whole body at rest under the crate, and a part that is retired in between.
+ life.ForgetBurden(ent)
+ for i=0,17 do ent.bodies[i].asleep=true end
+ local gone=on(box(9).phys) gone.Other.valid=false
+ crate.phys.contacts={gone,on(chest,600*80)} chest.contacts={} nearby={crate}
+ l=sample(ent)
+ near(l.mass,80) assert(l.regions[2]==l.mass and l.compression>.9,'a prop on a sleeping body')
+ -- Once the crate sleeps too there is nothing to read. The anchors keep it.
+ crate.phys.asleep=true crate.phys.contacts={}
+ local read=crate.phys.read
+ for i=1,10 do l=sample(ent) end
+ assert(l.by==crate and crate.phys.read==read,'a settled pile costs no snapshots')
+ near(l.mass,80)
+ -- Both can sleep before anybody looks, for instance under a crate laid down
+ -- from far away. In the game her bones still list their contacts then. They
+ -- are read until a load is known, those of every part of it.
+ life.ForgetBurden(ent)
+ chest.contacts={hit(crate,600*80)}
+ local own=chest.read
+ l=sample(ent)
+ assert(l and l.by==crate and chest.read==own+1 and crate.phys.read==read,'a load that sleeps since before the first look')
+ near(l.mass,80)
+ for i=1,10 do l=sample(ent) end
+ assert(l.by==crate and chest.read==own+1,'found once, its anchors keep it')
+ near(l.mass,80)
+ life.ForgetBurden(ent)
+ local pair,second=box(20),box(12).phys
+ part(pair,second) pair.phys.asleep,second.asleep=true,true
+ function pair:GetPhysicsObjectCount() return 2 end
+ function pair:GetPhysicsObjectNum(i) return i==0 and self.phys or second end
+ chest.contacts,fore.contacts={hit(pair,600*20)},{hit({phys=second},600*12)} nearby={pair}
+ l=sample(ent)
+ near(l.mass,32) near(l.regions[2],20) near(l.regions[6],12)
+ -- Two bodies that already rest against each other have not just met. That
+ -- starts neither a hand nor a look, but the weight counts.
+ life.ForgetBurden(ent)
+ local friend=actor(4)
+ for i=0,17 do friend.bodies[i].asleep=true end
+ local arm=friend.bodies[5] arm.pos=Vector(0,0,54)
+ chest.contacts,fore.contacts={hit({phys=arm},600*3)},{} nearby={friend}
+ local met,touch=0,life.Pairs.Touch
+ life.Pairs.Touch=function() met=met+1 end
+ l=sample(ent)
+ assert(l and l.by==friend and met==0,'two at rest met anew')
+ life.ForgetBurden(ent) chest.asleep,arm.asleep=false,false
+ sample(ent)
+ assert(met==1,'a touch of two that move is one')
+ life.Pairs.Touch=touch
+ chest.asleep=true chest.contacts={} life.ForgetBurden(ent)
+ -- What sleeps beside her is not read for it, however much there is.
+ nearby={} for i=1,20 do nearby[i]=box(5) nearby[i].phys.asleep=true end
+ for i=1,5 do assert(not sample(ent)) end
+ for _,e in ipairs(nearby) do assert(not e.phys.read,'a sleeping neighbour was read') end
+ nearby={} life.ForgetBurden(ent)
+end
+io.write('PASS sleepers\n')
+
+-- A weld can come and go while the prop lies still, without a new contact.
+-- Looking for one copies every constraint of the prop, so it stays limited.
+do
+ local ent=actor(0) local fore=ent.bodies[6]
+ local items,welded,finds={},{},0
+ constraint={FindConstraint=function(e,name) finds=finds+1 return name=='Weld' and welded[e] and {} or nil end}
+ fore.contacts={}
+ for i=1,12 do items[i]=box(.5) fore.contacts[i]=hit(items[i]) end
+ local l=sample(ent)
+ assert(l.count==12 and not l.frozen and not l.blocked)
+ for _,e in ipairs(items) do e.phys.asleep=true end
+ fore.contacts={}
+ sample(ent)
+ welded[items[7]]=true
+ for i=1,5 do l=sample(ent) end
+ assert(l.frozen and l.blocked and l.pinned[1] and life.JointLoad(ent,6)==1,'welded while it sleeps')
+ near(l.mass,6)
+ welded[items[7]]=nil
+ for i=1,5 do l=sample(ent) end
+ assert(not l.frozen and not l.blocked and not l.pinned[1],'cut loose while it sleeps')
+ finds=0
+ for i=1,264 do w.now=w.now+1/66 life.Burden(ent) end
+ assert(finds>=12 and finds<=12*10,'bounded weld lookups in four seconds: '..finds)
+ constraint=nil life.ForgetBurden(ent)
+end
+io.write('PASS welds\n')
 
 -- A contact arrives twice, with opposite observers. Only one eligible
 -- hand can act. The responder remains free to fall, sleep or be lifted.
@@ -368,6 +615,24 @@ assert(not next(P.of),'two failed samples finish the attempt')
 p.facts.lying=true
 for i=1,12 do touch(a,b) advance(.25) end
 assert(not next(P.of),'continuing contact does not loop')
+-- A brush while somebody carries one of them is no contact of theirs. It
+-- starts no quiet interval and extends none, whichever of the two is held.
+for _,mode in ipairs({'beam','hand','other'}) do
+ a,p=actor(0) b,q=actor(2)
+ if mode=='hand' then function b:IsPlayerHolding() return self.carried end b.carried=true
+ elseif mode=='beam' then q.heldBy=ply else p.heldBy=ply end
+ for i=1,4 do touch(a,b) advance() end
+ assert(not next(P.of) and not p.braceAfter and not q.braceAfter,'no cooldown while held: '..mode)
+ p.heldBy,q.heldBy,b.carried=nil,nil,nil
+ touch(a,b) advance()
+ assert(P.of[a] and P.of[a].hand==1,'released at once, they can steady each other: '..mode)
+ P.Release(a)
+ local till=p.braceAfter
+ q.heldBy=ply advance(.5) touch(a,b)
+ assert(till>w.now and p.braceAfter==till and q.braceAfter==till,'a held touch leaves a running interval alone: '..mode)
+ q.heldBy=nil advance(.5) touch(a,b)
+ assert(not next(P.of) and p.braceAfter==w.now+2.5,'a free touch extends it: '..mode)
+end
 -- A dense manifold has bounded geometry collection and no visibility
 -- queries in a physics callback. Repeated reports for a single pair of
 -- bones can improve its point without retaining additional candidates.
@@ -450,3 +715,57 @@ w.set('mmdhl_active_ragdoll_ground_writhe',0)
 active.Burden.Press(st,w.now,.015,held,1)
 assert(o.press.power==0,'writhe disabled')
 io.write('PASS driven\n')
+
+-- Rebuilding one supporting part between two nearby reports must not claim an
+-- old point, compare a retired physics object or invent a pin.
+do
+ local checked={__eq=function(x,y)
+  assert(x.valid and y.valid,'retired physics comparison')
+  return rawequal(x,y)
+ end}
+ local a,b=actor(0),actor(2)
+ local point=Vector(1,-13,42)
+ local torso=setmetatable(a.bodies[2],checked)
+ local old=setmetatable(b.bodies[2],checked)
+ P.Touch(a,b,point,torso,old,w.now)
+ local fresh=setmetatable(w.prop(8).phys,checked)
+ part(b,fresh)
+ b.bodies[2],old.valid=fresh,false
+ P.Touch(a,b,point,torso,fresh,w.now+.01)
+ assert(P.of[a] and #P.of[a].points==1 and P.of[a].points[1].pb==fresh)
+ P.Release(a)
+ local first,second=box(70),box(60)
+ first.phys.motion,second.phys.motion=false,false
+ setmetatable(first.phys,checked)
+ setmetatable(second.phys,checked)
+ second.phys.valid=false
+ torso.contacts={hit(first,1800,45,Vector(1,0,0)),hit(second,1300,45,Vector(-1,0,0))}
+ local load=sample(a)
+ assert(not load or not load.blocked)
+end
+
+-- If a representative disappears before the simulation clock advances,
+-- re-read the remaining manifold, including an unchanged sleeping support.
+do
+ local a=actor(0)
+ local fallen,shifted,still=box(70),box(8),box(5)
+ local chest,arm=a.bodies[2],a.bodies[6]
+ chest.contacts={hit(fallen),hit(shifted),hit(still)}
+ near(sample(a).mass,83)
+ function fallen.phys:GetFrictionSnapshot() error('retired prop read twice') end
+ fallen.phys.valid,fallen.valid=false,false
+ still.phys.asleep=true
+ chest.contacts={} arm.contacts={hit(shifted)}
+ local remaining=assert(life.Burden(a))
+ near(remaining.mass,13) near(remaining.regions[2],5) near(remaining.regions[6],8)
+ assert(remaining.by==shifted and not remaining.blocked)
+end
+
+-- A hand target can be read before the next 50 ms contact check.
+do
+ local a,b=actor(0),actor(2,'out')
+ touch(a,b) advance(.06)
+ local h=assert(P.Target(a,w.now))
+ h.pb.valid=false
+ assert(not P.Target(a,w.now+.01) and not P.of[b],'no hand on a retired support')
+end

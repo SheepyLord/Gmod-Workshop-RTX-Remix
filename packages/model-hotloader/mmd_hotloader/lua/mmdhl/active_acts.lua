@@ -244,6 +244,7 @@ function A.Arms(st,cmd,now,dt,head)
   if IsValid(b) and d.at then grip=b:LocalToWorld(d.at) else gesture=nil end
  end
  local busy
+ o.brow=nil -- (Which arm brushes the brow in this step. The other one may brace meanwhile.)
  for k=1,2 do
   local limb,l=V.LIMBS[k],o.limbs[k]
   local able=1-.75*(st.hurt and st.hurt[limb.name] or 0)
@@ -253,7 +254,7 @@ function A.Arms(st,cmd,now,dt,head)
   local what=free and gesture or nil
   if not free then
    if g and g.targets then g.targets[k]=nil end
-   l.x,l.k,l.swivel,l.ended=nil,0,nil,nil
+   l.x,l.k,l.swivel,l.ended,l.brow=nil,0,nil,nil,nil
   end
   if what=='guard' then
    -- Both before the face, one a little over the other.
@@ -274,7 +275,7 @@ function A.Arms(st,cmd,now,dt,head)
    if over then limbTo(o,joints,k,ARM.cover,0,0,(k==1)==(g.seed<.5) and .05 or -.02,.85*(g.how or 1)*able,13,dt) doing=true
    elseif k==one then limbTo(o,joints,k,ARM.rub,.05*sin(t*8.5),.05*cos(t*8.5),0,.7*able,8,dt) doing=true end
   elseif what=='brow' and k==one and able>.6 then
-   limbTo(o,joints,k,ARM.brow,.05*sin(t*7),.10*sin(t*5),.03*n,.6*able,6,dt) doing=true
+   limbTo(o,joints,k,ARM.brow,.05*sin(t*7),.10*sin(t*5),.03*n,.6*able,6,dt) doing=true o.brow=k
   elseif what=='grip' and t>.25+.2*k*g.seed and M.LIMB_OF_BODY[st.drag.body]~=limb.name then
    -- Hands to what holds her; the second one later, and not always.
    if k==one or (g.how or .6)>.45 then

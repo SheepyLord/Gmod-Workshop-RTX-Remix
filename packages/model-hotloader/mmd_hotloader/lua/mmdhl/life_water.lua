@@ -454,6 +454,11 @@ function H.Rebind(p,now,copy)
  if q then q.parkedAt=nil end
  bind(st,actor,m,q,asset,generation)
 end
+-- A new life on the same body, without a mind that could end the old one (K.Revive does, where there is one).
+function H.Retire(ent)
+ local q=reserves[ent]
+ if q then q.retired=true q.empty=nil reserves[ent]=nil end
+end
 function H.Controller(st,now,swimming)
  local p=Life.cast and Life.cast[st.ent]
  local f=p and p.facts

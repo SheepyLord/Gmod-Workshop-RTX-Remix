@@ -269,6 +269,15 @@ function cases.handoff()
  assert(b.state=='out' and #b.queue==0)
  D.Restore(b,{reserve=0/0,water=-9,air=32,v='bad',compression=1e9,gone=4},161)
  bounded(b)
+ -- A swimmer saved before she had lungs of her own comes back with a resting chest, not an empty one.
+ local fresh=K.New(9,1,162)
+ fresh.swim={at=162,reserve=.4}
+ local save=D.Save(fresh,162)
+ assert(save.v==nil and save.reserve==.4)
+ D.Restore(b,save,163)
+ near(b.lungs.v,1) near(b.swim.reserve,.4) assert(b.air==1 and not b.water)
+ D.Restore(b,{air=0,hold=15,gone=4},164)
+ near(b.lungs.v,0) assert(b.water.gone==160 and b.state=='out','somebody who drowned has no air')
 end
 local V={} V.__index=V
 function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
@@ -633,6 +642,14 @@ function cases.binding()
  q=st.swimReserve q.reserve=0 q.empty=true
  Life.cast[e2]=nil st.npc=second
  assert(H.Controller(st,6,true)>0 and st.swimReserve~=q,'different live owner')
+ -- Brought to life on purpose, with no mind to end the old one: the next controller of this body starts fresh.
+ q=st.swimReserve q.reserve=0 q.empty=true
+ local body=IsValid(st.npc) and st.npc or st.ent
+ assert(H.Controller(st,6,true)==0 and st.swimReserve==q,'still spent')
+ H.Retire({}) H.Retire(body)
+ assert(q.retired and not q.empty)
+ local next={ent=st.ent,npc=st.npc,id=1}
+ assert(H.Controller(next,6,true)>0 and next.swimReserve~=q and next.swimReserve.reserve>.9,'a revived swimmer sank again')
 end
 
 function cases.dry()

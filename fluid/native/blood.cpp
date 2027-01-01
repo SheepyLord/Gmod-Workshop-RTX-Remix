@@ -62,6 +62,29 @@ void Blood::clear() {
   baked_ = clock_ - 9;
 }
 
+void Blood::retire(std::uint32_t mask) {
+  const auto selected = [mask](unsigned colour) { return (mask & colour_bit(colour)) != 0; };
+  for (auto& s : springs_)
+    if (s.on && selected(s.says.colour)) s.on = false;
+  for (unsigned i = 0; i < count_; ++i)
+    if (selected(colour_[i])) drop(i);
+  sweep();
+  // Earlier replies still named entries of the old list. All have been processed by now.
+  if (offered_) waiting_.erase(waiting_.begin(), waiting_.begin() + offered_);
+  offered_ = 0;
+  std::erase_if(waiting_, [&](const Waiting& w) { return selected(w.landing.colour); });
+  awake_ = 0;
+  for (auto& p : *pools_) {
+    if (selected(p.colour)) {
+      p.state = Pool::Gone;
+      p.trail = 0;
+    }
+    awake_ += p.state != Pool::Gone && p.state != Pool::Lies;
+  }
+  changed_ = true;
+  baked_ = clock_ - 9;  // do not leave a hidden family's still mesh up until the normal bake
+}
+
 // ---- Drops ----
 
 void Blood::sized(unsigned i, float radius) {
@@ -617,6 +640,17 @@ bool Blood::busy() const {
   for (const auto& s : springs_)
     if (s.on) return true;
   return false;
+}
+
+std::uint32_t Blood::colours() const {
+  std::uint32_t mask = 0;
+  for (unsigned i = 0; i < count_; ++i) mask |= colour_bit(colour_[i]);
+  for (const auto& w : waiting_) mask |= colour_bit(w.landing.colour);
+  for (const auto& s : springs_)
+    if (s.on) mask |= colour_bit(s.says.colour);
+  for (const auto& p : *pools_)
+    if (p.state != Pool::Gone) mask |= colour_bit(p.colour);
+  return mask;
 }
 
 float Blood::rests() const {

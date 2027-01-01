@@ -19,6 +19,8 @@ struct Found {
 bool open(HMODULE client, HMODULE engine, const char*& why) noexcept;
 void close() noexcept;
 bool is_open() noexcept;
+// Exact installed game blood subrects only. Positive is human, negative is alien, zero is unknown.
+int blood_decal(int index) noexcept;
 // False: there is no such entity just now, it is one that the server never sent, or something about it is not as it should be (`why`).
 bool look(int index, Found& out, const char*& why) noexcept;
 

@@ -37,6 +37,7 @@ SpawnmenuIconMenuOpen Think Tick'''.split())
 # Hooks that answer on purpose, or whose answer the check cannot follow: '<file under lua/>:<event>', with the reason ('?': the
 # event's name is a variable there).
 KNOWN = {
+    'autorun/nativeloader_sky.lua:NativeLoaderSkyOwner': 'the guest may have the only copy of the Modern House sky',
     'autorun/client/nativeloader_menu.lua:NativeLoaderRemixFogOverride': 'our own question: whether a fog preset is active',
     'autorun/client/nativeloader_menu.lua:NativeLoaderRemixFogValues': "our own question: the preset's values",
     'autorun/poolrooms_rtx.lua:RTXWater_MapProfile': "RTX Water's question: this map's water profile",

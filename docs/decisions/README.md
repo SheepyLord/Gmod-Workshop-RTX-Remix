@@ -6,6 +6,11 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0788](0788-keep-quiet-breaths-under-a-partial-load.md) | Keep a sleeping breath audible at close range under a partial load | Proposed 2027-01-01 |
+| [0787](0787-keep-a-character-through-a-client-refresh.md) | Distinguish a full client refresh from a removed character | Proposed 2027-01-01 |
+| [0786](0786-keep-the-guests-material-registries.md) | Give each character material registry a single writer on a guest | Proposed 2027-01-01 |
+| [0785](0785-share-the-guests-weather-clock.md) | Keep visible rain and character wetness on the same sky clock | Proposed 2027-01-01 |
+| [0784](0784-one-audio-controller-per-listener.md) | Send the sound page's Lua controller and start only one per listener | Proposed 2027-01-01 |
 | [0750](0750-the-package-carries-its-shaders-and-textures-packed.md) | The package carries its shaders and textures packed: Zstandard in `d3d9.dll`, in an archive for each mod and for the sky, unpacked by the renderer; 3.87 to 2.32 GB, every byte comes back, no loader change (runtime patches 0264 and 0265) | Proposed 2026-12-30 |
 | [0743](0743-what-the-game-lets-through-holds-no-broken-glass.md) | Broken glass falls through what the game lets everything through: a thing whose model has no shape, a terrain patch that neither things nor people meet (issue 90) | Proposed 2026-12-30 |
 | [0742](0742-an-imported-camera-is-taken-as-large-as-the-dancer.md) | An imported camera path is taken as many times as large as the dancer is, round where the dancer stands, and not only lifted (issue 89) | Proposed 2026-12-30 |

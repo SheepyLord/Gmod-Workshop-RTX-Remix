@@ -1,5 +1,46 @@
 # life_server.lua
 
+Before a state request interrupts pending damage, the server checks the
+current actor, requester, owner and tool permissions. It repeats these
+checks after damage callbacks. A denied request leaves the accepted injury
+in place. See [ADR 0781](../../../../../docs/decisions/0781-recheck-permissions-after-damage.md).
+
+The requester must still be addressing the same actor after the first
+property check. A replacement NPC needs a fresh selection even if the
+carrier survived. This also protects voice and temperament changes.
+
+An accepted hit or landing reaches listeners under its injury episode
+before the final permission check. This delivery selects only the affected
+actor's physical cues. A successful rest change can still cancel unsent
+gestures and delayed responses. A refused change leaves the ordinary
+reaction in effect. A copy taken from inside a damage permission callback
+cannot consume the pending fall report or trigger its contact cue.
+
+The server charges an accepted loose-body injury before notifying a pain
+listener. A listener can select rest during an ordinary hit. The contact
+reaches its original listeners once, the new state saves the injury and an
+older request must pass validation again. While a fatal or head decision
+is pending, `Life.rest.Deciding(p)` prevents a callback from interrupting
+that decision. The guard covers every hook of the verdict (the change of
+stage, the blow and the feeling) and ends before the outcome is applied.
+A lighter hit that a listener adds meanwhile does not take its place.
+It also covers the permission check for an unfinished physical landing.
+A head hit waits for a decision only where a faint can follow. A player
+has none, nor anybody while `mmdhl_life_head_faint` is zero.
+
+Multiple game reports for one landing can increase its injury. The
+server records the first landing response before calling listeners.
+Further reports in the same group produce no additional landing or
+witness response. A silent first report leaves the response available.
+
+An approval during recoil can arrive before the physics sample that
+confirms another approach. The original landing timer keeps at most one
+candidate response. On a proven return, `ReturnResponse` checks the actor,
+episode, grip and report again before notifying listeners. It never applies
+damage. Without another approach there is no extra contact or witness cue,
+unless the report raised a part that a copy had settled silently. That
+landing then gives its first response at the deadline.
+
 On restoration, a dying controller retained by the physics gun takes
 precedence over an older awake choice. A late terminal modifier releases
 any incompatible balancing agent while retaining an existing grip.
@@ -16,6 +57,30 @@ An accepted hit waiting for this tick's callback counts before disabling
 Life or its character class. The stopped actor keeps the injury without
 starting another hit cue, head-faint takeover or social response. Duplicate
 requests use the ordinary active path before taking their snapshot.
+
+The ordinary zero-timer volley leaves the 45 ms landing window open.
+Before changing the health owner or saving the actor, `ResolveDamage`
+also settles a measured loose-body landing with a matching accepted
+game report. The original mind receives its injury once. A pickup and
+release finish that injury and any eligible head decision before changing
+the grip, and a shot or blow accepted in the same tick (`PendingDamage`).
+A faint or death still permits a physical hold. A callback that
+changes the actor, generation or grip supersedes the original operation.
+A body queued for deletion cannot receive a new grip or rest choice,
+including during the frame before the game invalidates the entity.
+Pickup requires a live holder. On a loose NPC carrier the same source
+and controller must still be linked. If either end retires during a hold,
+the matching drop clears its chain without recording a new throw. So does
+a drop in the middle of a landing's verdict or of a change of controller.
+Local contact feedback uses the same validated body index lookup. With
+body sound disabled, the world contact filter still admits a rotating
+limb or moving support for the usual point speed and whole-body checks.
+Each eligible head landing gets one decision before copying, or after
+the same actor's controller registers. When a second flight precedes the
+first landing timer, `ResolveDamage` passes the ordered amounts to
+`RollHeads`. A successful faint stops the sequence. Shutdown suppresses
+the decisions. [Landing ownership](life_landing.lua.md) describes how a
+stronger limb can still change the amount after a copy.
 
 The server retains the actor, mind and generation that queued each action.
 Before selecting recipients it drops superseded actions, releases their

@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -216,6 +217,29 @@ int other_question(void*) { return 1; }
 
 constexpr std::uint64_t kSource = nl::engine_guard::raster::active | nl::engine_guard::raster::requested;
 }  // namespace
+
+TEST_CASE("material switch: renderer intent does not accept old frame flags or invalid acknowledgements") {
+  namespace intent = nl::engine_guard::raster::intent;
+  CHECK(intent::Snapshot{0x0000ffffffffffffULL}.state() == nullptr);
+  CHECK(intent::Snapshot{0x5256000800000000ULL}.state() == nullptr);
+  CHECK(intent::Snapshot{0x5256000001000000ULL}.state() == nullptr);
+  CHECK(intent::Snapshot{0x52560000ff000001ULL}.state() == nullptr);
+  const intent::Snapshot pending{0x5256000501000002ULL};
+  CHECK(pending.ticket() == 2 && pending.source() && !pending.effective() && pending.submitted());
+  CHECK(std::string_view(pending.state()) == "pending");
+  CHECK(intent::choice("open", false) == 0xc1000000U);
+  CHECK(intent::choice("choose", true) == 0xc4000000U);
+  CHECK(intent::choice("toggle", true) == 0);
+  CHECK(intent::reply("confirm", 2, true) == 0xc6000002U);
+  CHECK(intent::reply("frame", 0xffffff) == 0xc7ffffffU);
+  CHECK(intent::reply("shaders", 4) == 0xc8000004U);
+  CHECK(intent::reply("replay", 5) == 0xc9000005U);
+  CHECK(intent::reply("choose", 7) == 0);
+  for (const double n : {0., -1., 1.5, 16777216., std::numeric_limits<double>::quiet_NaN(),
+                         std::numeric_limits<double>::infinity()}) {
+    CHECK(intent::reply("confirm", n) == 0);
+  }
+}
 
 TEST_CASE("material switch: a start without Source's shaders takes back a note that has no ground any more") {
   Game game;

@@ -11,6 +11,9 @@ Says what kind of water each body of water of the map is, once after the map's s
   it is a pool.
 - **Words.** `K.Of(body)`: the player's word (`K.Choose`, kept in `data/rtx_water/kinds/<map>.json`), then the map's
   (`kinds` of its `RTXWater_MapProfile`), then the judgement.
+- `K.Still(body)` says whether that choice and `rtx_water_pools_calm` protect the surface from waves. The roof flag
+  alone shelters the water from wind. `K.Tell()` runs `RTXWater_PoolRulesChanged(bodies)` on the first classification
+  and when that protection changes. A change made while Source draws waits until the renderer returns.
 - **The page** asks which water the player looks at (`K.Ask`); the answer comes with the next picture (`K.seen`), for only while it
   draws does the game say where the view is.
 - **The renderer** gets `rtx.gmod.water.kinds`: for each still or roofed body its flags (1 pool, 2 roof), a point and a box. An

@@ -198,7 +198,12 @@ local struck,strucks={},0
 local flush,tread,tap
 local function indexOf(st,phys)
  local index=phys.GetIndex and phys:GetIndex() or -1
- if index<0 then for i=0,17 do if st.phys[i]==phys then return i end end end
+ if index<0 then
+  for i=0,17 do
+   local ph=st.phys[i]
+   if IsValid(ph) and ph==phys then return i end
+  end
+ end
  return index
 end
 -- The normal in a PhysicsCollide callback points out of our part. When the
@@ -220,10 +225,14 @@ local function contact(ent,data)
   -- A moving or rotating support can supply most of the closing speed.
   -- Cheap component reads leave a quiet floor free of engine calls.
   local t,w,u=data.TheirOldVelocity,data.TheirOldAngularVelocity,data.OurOldVelocity
+  -- Older providers may expose optional geometry through an expensive lookup.
+  local a=type(data)=="table" and rawget(data,"OurOldAngularVelocity")
   if (not t or t.x==0 and t.y==0 and t.z==0) and (not w or w.x==0 and w.y==0 and w.z==0)
+     and (not a or a.x==0 and a.y==0 and a.z==0)
      and (not u or u.x*u.x+u.y*u.y+u.z*u.z<80*80) then return end
  end
  local ours,other=data.PhysObject,data.HitEntity
+ if not IsValid(ours) then return end
  local into,along=speeds(data)
  if not (into and into>=0 and into<math.huge) then return end
  local Life=mmdhl.life
@@ -627,7 +636,8 @@ else
   local sourceOk,current=true,true
   if stamped() then sourceOk,current=readOwner(emitter),readOwner(ent) end
   local Life=mmdhl.life
-  local r=current and sourceOk and Life and Life.here and Life.here[ent]
+  -- The body that is seen speaks, also when the NPC behind it is not sent any more or gone. Only the game's line is from the NPC.
+  local r=current and Life and Life.here and Life.here[ent]
   local moment=Life and Life.MOMENTS[cue]
   local voice=Life and Life.voice
   local why='no_owner'
@@ -1029,9 +1039,11 @@ if CLIENT then
  end
  cvars.AddChangeCallback('mmdhl_life_body_volume',function(_,_,value)
   if tonumber(value)==0 then
-   for ent,l in pairs(loops) do if not l.stock then release(ent,.09) end end
+   for ent in pairs(loops) do release(ent,.09) end
   end
  end,'MMDHL.BodyVolume')
+ -- The player's own slider at 0 is silence: then no scrape of the game stands in for ours either.
+ local function muted() return setting('body_volume',100)<=0 end
  -- The bank calls this only at capacity. Keep the body being handled,
  -- then prefer an audible nearby drag to a much more distant one.
  local function farthest(pool,ent)
@@ -1077,6 +1089,11 @@ if CLIENT then
    return
   end
   if ground=='water' and waterSpeaks() then release(ent,.1) return end
+  if muted() then
+   release(ent,.1)
+   if stock and stock.passed and ent.StopSound then replaying=true pcall(ent.StopSound,ent,effects[stock.code]) replaying=nil end
+   return
+  end
   local S=sounds()
   local gain=B.Volume()
   if not S or not S.Loop or gain<=0 or not B.Sounding() then return restoreSlide(ent,stock,l) end
@@ -1218,7 +1235,7 @@ if CLIENT then
    if not st then return end
    if bit.band(d.Flags or 0,36)~=0 then st.scrape=nil return end
    local l=loops[d.Entity]
-   local passed=not l or l.stock or l.quiet or not live(l.loop)
+   local passed=not muted() and (not l or l.stock or l.quiet or not live(l.loop))
    local s=st.scrape or {}
    s.code,s.passed,s.level,s.pitch,s.volume=code,passed,d.SoundLevel or 75,d.Pitch or 100,d.Volume or 1
    st.scrape=s

@@ -1,5 +1,20 @@
 # Character state checks
 
+The callback cases run the Life request and Active property receiver.
+They compare an unchanged request, an initial refusal and permissions
+revoked while the game resolves pending damage.
+
+The landing and grip cases also load the [impact scenes](character_impact.lua.md)
+in memory for their simulated contacts and damage callbacks. They check
+immediate and delayed charges, head decisions, replaced grips, a nested
+snapshot and the server's angular contact filter. The cue case counts the
+accepted hit on the wire and verifies its episode and cancellation of a
+superseded gesture.
+
+Nested listener requests are checked against the saved injury and original
+hit episode. The report case counts the server reaction, witness notification
+and transmitted landing independently, then starts a second flight.
+
 The controller health cases compare current and copied bodies across
 controller release, host setting changes, explicit revival, disabled
 Life and a retained beam. The tests check health and both Life damage
@@ -24,6 +39,7 @@ Damage regressions cover reused hit-group data, the minimum on each accepted
 head hit, and transfer of control before a queued injury has been processed.
 Two plain-body cases check physical pickup and handoff, and expiry of a
 release when the joint controller never supplies its physics step.
+Parked, refused, retired and saved-health cases run in the Active harness.
 The same suite checks that a spent grip cannot undo a fatal hit and that
 unsent actions retire on rebinding for old and new clients alike.
 The injury boundary case disables either layer or copies the character

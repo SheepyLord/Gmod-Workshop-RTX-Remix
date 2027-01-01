@@ -2,6 +2,9 @@
 
 `B.NPCPhysics(c, rig)` resolves the physical carrier used for an NPC takeover from the character’s saved fit. It is made in the background (`native.RequestAsset`, since the module fits only a model the server has at hand and nobody loads one for the NPC tab; then `native.RequestCarrierFit`), asked for as soon as a player is near the character, a part each time (its manifest, then its files) and once for all characters of a kind (`B.fits`); until it is there, and when it cannot be made, the body gets the character's own carrier. The second value is true while it is being made: shapes wait for it. Sandbox NPC entries created with an older rig can therefore use the same joint limits and collision profile as Bring to life. `B.Shapes` retains the convex faces used to check clearance before enabling a pair.
 
+The shape cache requires complete finite XYZ coordinates for every hull point.
+An unreadable point makes the hull unavailable to the controller.
+
 The joints of a character from the library are built at its spawn, for which [server.lua](server.lua.md) asks [anatomy.lua](anatomy.lua.md)'s `SpawnPhysics`. This file, loaded after it, adds the wide shoulders to that answer (`M.WithShoulders`, [active_model.lua](active_model.lua.md)) for the roles `citizen` and `combine` while the switch is on; a range the player set stays, and every other spawn gets exactly the answer it got before. `anatomy.WithoutHardLimits`, which the physics editor asks before it shows or saves a profile, takes these ranges off as well. A character spawned while the switch was off keeps its shoulders until it is spawned again.
 
 The Dynamic Active Ragdoll's body shapes

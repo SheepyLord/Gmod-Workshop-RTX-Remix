@@ -43,14 +43,14 @@
    "imported": "2026-12-31T08:29:39+00:00"
   },
   "nlsounds/lua/nlsounds/play.lua": {
-   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua",
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/cp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "90b85b50e2abff4aed5fb9ce3e02289993142bec",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:39+00:00"
+   "imported": "2027-01-01T13:03:13+00:00"
   },
   "nlsounds/lua/nlsounds/voices.lua": {
    "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\voices.lua",
@@ -173,14 +173,14 @@
    "imported": "2026-12-28T01:04:05+00:00"
   },
   "nlsounds/lua/nlsounds/play.lua.md": {
-   "source": "<repo>\\out\\worktrees\\cp\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua.md",
+   "source": "<repo>\\packages\\sounds\\nlsounds\\lua\\nlsounds\\play.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/cp",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7a55c4dbc59f38925495cbff35ed410e4723b09b",
+    "commit": "90b85b50e2abff4aed5fb9ce3e02289993142bec",
     "dirty": false
    },
-   "imported": "2026-12-31T08:29:39+00:00"
+   "imported": "2027-01-01T13:03:13+00:00"
   }
  },
  "files": {
@@ -221,15 +221,15 @@
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/play.lua": {
-   "size": 15134,
-   "sha256": "a868b2098215ddc32e22fca9354c7b711882f106f7ae504679f28543cd535a1e",
-   "mtime_ns": 1798705018489262700,
+   "size": 15475,
+   "sha256": "e096ac85e835b14ebbdf440a283294a71362206e0f881c18482642d8797b318c",
+   "mtime_ns": 1798808379091692300,
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/play.lua.md": {
-   "size": 1855,
-   "sha256": "0d8e8e982a26092b9a02576927694067e257e9b7d371fd305e7bba91bae600f1",
-   "mtime_ns": 1798705018489914300,
+   "size": 1951,
+   "sha256": "73b9ff8a847b8e42008bb2e185ab08850548f63dba349af4457010c4d91a6627",
+   "mtime_ns": 1798808379093196300,
    "stored": "plain"
   },
   "nlsounds/lua/nlsounds/voices.lua": {

@@ -12,8 +12,15 @@
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- A guest's normal and verified hook sets can both run on the same frame.
+-- Only one processor should spend the material budget on these characters.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderImportedPartsReady then return end
+-- An older host's processor does not say that it is ready, but its hook is there. (One in the server view has no Remix.)
+local host = NATIVELOADER_VERIFIED_MULTIPLAYER and (hook.GetTable().Think or {}).nativeloader_imported_parts
+if host and getfenv(host) == getfenv(0) then return end
 local shadows = include("nativeloader/painted_shadows.lua")
 local hair = include("nativeloader/solid_hair.lua")
+if not (shadows and hair) then return end  -- A server may send this file without its rules. The verified copy has them.
 local hide = CreateClientConVar("nativeloader_hide_painted_shadows", "1", true, false,
     "Leave imported characters' painted shadows (eye, hair and face shadows) out of the draw in RTX sessions")
 local solidHair = CreateClientConVar("nativeloader_solid_hair", "1", true, false,
@@ -306,3 +313,4 @@ concommand.Add("nativeloader_imported_parts_status", function()
         end
     end
 end)
+NativeLoaderImportedPartsReady = true

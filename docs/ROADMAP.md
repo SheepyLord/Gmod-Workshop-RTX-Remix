@@ -1,5 +1,98 @@
 # Roadmap
 
+**2027-01-01 UTC · Repeated NPCs on `codex/character-identity-on-reuse`.**
+Use the [current character record](decisions/0794-send-the-current-character-on-slot-reuse.md)
+for a new citizen or Combine. Check the host and guest after the same
+slot changes from an NPC carrier to a free ragdoll.
+
+**2027-01-01 UTC · Overlapping contacts on `codex/character-contact-series`.**
+Preserve the [strongest accepted landing](decisions/0792-keep-one-response-per-landing.md)
+and the outcome of a [hit during a callback](decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md).
+Check real server notification order and controller handoff alongside
+the repeatable contact and recoil cases.
+
+**2027-01-01 UTC · Sleeping breath on `codex/character-refresh-continuity`.**
+Keep the [quiet mix](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+through partial chest compression. The in-game comparison and the
+listener fixture passed. Repeat the comparison on the packaged code.
+
+**2027-01-01 UTC · Character continuity on `codex/character-refresh-continuity`.**
+Keep a matching character through a [full client refresh](decisions/0787-keep-a-character-through-a-client-refresh.md).
+The focused lifecycle cases passed. Repeat the two-viewer test on the
+assembled package and check that a genuine removal still frees the model.
+
+**2027-01-01 UTC · Guest character materials on `codex/character-listen-audio`.**
+Keep [one processor per material feature](decisions/0786-keep-the-guests-material-registries.md).
+Bound eyes, client-only outlines, alpha lists and texture budgets passed
+the targeted checks. Inspect both rendered views on a fresh join.
+
+**2027-01-01 UTC · Guest weather on `codex/character-listen-audio`.**
+Keep the [guest's sky clock](decisions/0785-share-the-guests-weather-clock.md)
+in step with rain on characters. Standard, Enhanced and local map sky
+checks pass. Repeat the two-client shore and renderer test on the package.
+
+**2027-01-01 UTC · Listen-server sound on `codex/character-listen-audio`.**
+Restore the [3D controller](decisions/0784-one-audio-controller-per-listener.md)
+on a listen host and keep one instance on a guest. The normal, fallback and
+repeated startup checks pass, including one opt-in preset replay per
+guest. Check the two Sound pages on a fresh join.
+
+**2027-01-01 UTC · Foot contact on `codex/character-contact-refinement`.**
+Test [unsupported foot motion](decisions/0783-require-sole-contact-before-adding-height.md)
+with the standing controller. Check both rates, the limits of a moving
+support and the local joint readout after releasing an elbow.
+Both rate checks ran. A separating foot can leave a contact report
+above a stationary prop. Check the calibrated surface through the
+next full package trial.
+
+**2027-01-01 UTC · Landing groups on `codex/character-support-timing`.**
+Preserve the [original contact window](decisions/0779-keep-the-landing-window-open.md)
+when a copy or change of controller settles an early injury. Check
+repeated contacts on a single support and independent second falls.
+
+**2027-01-01 UTC · Actions during a callback on `codex/character-support-timing`.**
+Recheck [queued removals](decisions/0790-stop-a-takeover-on-pending-removal.md)
+at each transfer. Keep an [accepted hit](decisions/0789-settle-each-approved-landing-once.md)
+through a grip or state choice and account for [rotation](decisions/0791-include-rotation-in-quiet-contact-checks.md)
+when measuring a landing. Repeat the affected in-game scenes on the
+assembled package.
+
+**2027-01-01 UTC · Crowded supports on `codex/character-support-timing`.**
+Check [new loads at the contact limit](decisions/0782-current-contacts-at-the-load-limit.md)
+before a faint ends. The sampler keeps the same limit of twelve sources.
+
+**2027-01-01 UTC · Character permissions on `codex/character-support-timing`.**
+The controller and Life [check the current player and target](decisions/0781-recheck-permissions-after-damage.md)
+after notifying other add-ons about an injury. Exercise both a host and
+a non-owner watching the same character.
+
+**2026-12-31 UTC · Landing transfer on `codex/character-support-timing`.**
+An immediate change of controller now retains the first contact without
+using a rebound to count it again. Compare further drops across a range
+of release heights.
+
+**2026-12-31 UTC · NPC transfer on `codex/character-support-timing`.**
+Nine unforced transfers across three rigs returned control without a fall
+after [setting the carrier owner at creation](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+Recheck the combined build with real impacts, tools and a second player.
+
+**2026-12-31 UTC · Contact checks on `codex/character-support-timing`.**
+Both tick rates passed the travelling platform checks. Check the initial
+balance of a stationary NPC separately. Keep accepted injuries through an
+immediate state change and retire invalid joint and contact inputs.
+
+**2026-12-31 UTC · Support timing on `codex/character-support-timing`.**
+Measure [the platform's travel](decisions/0772-translation-over-game-ticks.md)
+across game ticks, including a path that reports zero velocity. Check both
+20 ms and 15 ms tick intervals in the game.
+Check [forearm clearance](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md)
+at the start of each trial and during an NPC handoff.
+
+**2026-12-31 UTC · Character effects on `codex/character-rendering`.**
+The renderer shares its choice with the game. Impacts keep one colour and
+wet prints share the receiving surface. Test the combined package with both
+renderers, a second client and a return to the earlier deployment.
+
 **2026-12-31 UTC · Character handoffs under review on `codex/character-sandbox`.**
 Keep injuries, the remaining swimming effort and explicit choices with the
 current actor through a change of controller. See the

@@ -54,7 +54,8 @@ includes this file in both realms after `physics_editor.lua`.
   returns its impulse turned to its own frame over its inertia per second of the step (`A.Drive`,
   `SIM_LOCAL_ACCELERATION`: the speed change `ApplyTorqueCenter`'s impulse gives). The tick only says whether the step
   applies (`st.apply`: not while the ragdoll sleeps or rests settled). A step that fails inside the engine's call returns
-  nothing for every body; the tick then drops the ragdoll with one message. A removed driver lets the ragdoll go and the
+  nothing for every body; the tick then drops the ragdoll with one message. A body retired between two calls of a step is no
+  such failure: it is never compared, and the tick lets the ragdoll go until the sweep. A removed driver lets the ragdoll go and the
   sweep takes it again; untracking (`A.Untrack`, `active.lua`'s takeover), the switch off and a ragdoll that is no longer
   the Hotloader's remove the driver (`A.DropDriver`); drivers nothing tracks (this file loaded again by Lua's refresh)
   are removed when the joints go on. Where no driver can be made (no entity left), and on a client for
@@ -71,6 +72,10 @@ includes this file in both realms after `physics_editor.lua`.
   its next turn. A fresh step supplies this sample before muscular effort. `A.PoseSample` uses that observation
   once or reads VPhysics orientations and calls `A.Passive` directly. Active bodies remain under the active
   controller. The last observed sleeping pose survives until a wake, touch, edit, plan or setting change.
+  On the existing Life turn, a cached resistance also requires the original valid physics objects for
+  the affected chains, including parent and coupled joints. A missing or replaced object returns
+  `missing_body` and clears the observation. A neutral sleeper needs no extra slot checks.
+  [ADR 0775](../../../../../docs/decisions/0775-validate-sleeping-joint-inputs.md) describes the check.
   Reading a pose never wakes a body. A carried-over muscle request skips frozen physics objects.
 - **Muscles (ADR 0532):** `A.Simulate` asks the life layer (`mmdhl.life.Muscles(ent)`, [life_server.lua](life_server.lua.md)
   on the server, [life_client.lua](life_client.lua.md) for a client's own corpses) what this ragdoll's muscles want; nil

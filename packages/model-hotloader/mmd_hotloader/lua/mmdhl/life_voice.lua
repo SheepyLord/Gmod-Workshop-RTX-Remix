@@ -183,11 +183,21 @@ stopClip=function(r,started,patch)
  r.clip,r.clipTill=nil,nil
 end
 function Voice.Hush(r)
+ local clip,till=playing[r] and r.clip,r.clipTill
  r.lipMoment,r.lipTill,r.pendingAir=nil,nil,nil
  stopBreath(r)
  stopClip(r)
  forgetBreath(r)
  if r.on and native and native.LifeSpeak then pcall(native.LifeSpeak,r.instance) end
+ -- The record that emitted a clip can be that of an NPC whose life went on to a body (see speaker).
+ -- The clip and its lips end for the body as well, or it waits for them without a sound.
+ if not clip then return end
+ for _,o in pairs(Life.here) do
+  if o~=r and o.instance==r.instance and o.clip==clip and o.clipTill==till then
+   o.clip,o.clipTill,o.lipMoment,o.lipTill=nil,nil,nil,nil
+   if o.on and native and native.LifeSpeak then pcall(native.LifeSpeak,o.instance) end
+  end
+ end
 end
 -- Which take of a sound: every take has its turn before one comes again (lane sound's bag), else any.
 function Voice.Dice(id,moment,actor) local v=table_() return id and v and v.Dice and v.Dice(id,moment,actor) or math.floor(draw()*4096) end
@@ -391,8 +401,8 @@ end
 local function prune(now,verify)
  local n=0
  for o in pairs(playing) do
-  if now>=(o.clipTill or 0) or not IsValid(o.ent) then playing[o]=nil o.patch=nil
-  elseif verify and o.patch and not heldPatch(o) then Voice.Hush(o)
+  if now>=(o.clipTill or 0) then playing[o]=nil o.patch=nil
+  elseif not IsValid(o.ent) or verify and o.patch and not heldPatch(o) then Voice.Hush(o)
   else n=n+1 end
  end
  return n
@@ -672,11 +682,22 @@ local function condition(r,now)
  if r.accent and now<r.accentTill then reach=max(reach,.58) end
  return wind,hurt,1,reach
 end
-local function tone(r,now)
+local function tone(r,now,playingStroke)
  local wind,hurt,gain,reach=condition(r,now)
  -- The simulation already accounts for the restricted expansion. Let the
  -- air sound die away as the chest fills less, without advancing its phase.
- return wind,hurt,gain*(1-.75*clamp(r.restriction or 0,0,1)),reach
+ local limit=clamp(r.restriction or 0,0,1)
+ -- A sleeper already has the quietest, shortest-range mix. A linear
+ -- reduction lost every stroke on a partly loaded chest in Source.
+ -- Keep the same endpoints and make most of the fade near full closure.
+ -- Only change playback. While choosing the nearest speaker the depth is
+ -- unknown, and the original estimate lets audible effort keep its turn.
+ -- Only where nobody passes that does playback decide (see nearest).
+ if playingStroke and (r.manualSleep or r.state=='asleep') then
+  limit=limit*limit
+  limit=limit*limit
+ end
+ return wind,hurt,gain*(1-.75*limit),reach
 end
 -- Whose breath is heard now: the nearest who is near enough for hers. One's own character is heard after an effort only, and
 -- only while one sees it: with the ear in her own head she would be the nearest for ever, and nobody else would be heard.
@@ -684,7 +705,7 @@ local function nearest(now,air,master)
  local eye,me=EyePos(),LocalPlayer()
  local idle,effort=number('breath_idle')/100,number('breath_effort')/100
  local seen=IsValid(me) and me:ShouldDrawLocalPlayer()
- local best,bestD
+ local best,bestD,soft,softD
  for ent,r in pairs(Life.here) do
   if breathing(r) then
    local down=r.state=='dying' or r.state=='going' or r.state=='out' or r.manualSleep or r.manualPassive
@@ -704,15 +725,20 @@ local function nearest(now,air,master)
        wind=max(wind,.35+.3*r.accentStrength)
        if r.accent:sub(-1)=='3' then hurt=1 end
       end
-      if not air or not air.Loud or air.Loud(wind,hurt>1.5 and .8 or hurt,d,idle,effort)*gain*master/(air.DELIVERED or 45)>.004 then
+      local loud=air and air.Loud and air.Loud(wind,hurt>1.5 and .8 or hurt,d,idle,effort)
+      if not loud or loud*gain*master/(air.DELIVERED or 45)>.004 then
        best,bestD=r,d
+      elseif not soft or d<softD then
+       -- A lone sleeper whose stroke would be heard as it is played is not passed over.
+       local _,_,played=tone(r,now,true)
+       if loud*played*master/(air.DELIVERED or 45)>.004 then soft,softD=r,d end
       end
      end
     end
    end
   end
  end
- return best
+ return best or soft
 end
 local SIDES={'in','out'}
 -- At low frame rates a whole start can pass between two visits. If that happened on this visit,
@@ -743,7 +769,7 @@ local function breaths()
    -- A local corpse has the precise time as well as the quantized cue used by guests.
    local p=r.mind and r.mind.plan
    if r.state=='going' and p and p.t4 and seconds+.1>=p.t4-now then break end
-   local wind,hurt,gain=tone(r,now)
+   local wind,hurt,gain=tone(r,now,true)
    -- Fear accents the intake. In a sadder pose the quieter intake leaves the sigh more distinct.
    if r.state=='dying' or wounded(r) then
     gain=gain*(1-(k==1 and .19*(r.moods.sad or 0) or .15*(r.moods.fear or 0)))

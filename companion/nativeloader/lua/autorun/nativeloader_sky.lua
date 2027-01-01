@@ -27,6 +27,38 @@ if SERVER then
     return
 end
 
+-- A map's add-on that sets its sky again after the player took it over showed that sky until the
+-- timer below put the player's back. Modern House RTX does so 23, 43 and 63 s after the map starts:
+-- its afternoon sun came up for as long as 10 s in the middle of the player's night, and the daylight
+-- then lingered in the image's temporal history wherever the camera had looked, a haze over the
+-- stars with a straight edge where the view had turned (native loader review R5, 2026-10-31). An
+-- add-on that runs the hook NativeLoaderSkySet after setting the sky gets the player's sky back in
+-- the same tick; Modern House RTX's MHRTX.ApplySettings is wrapped to run it (again after a reload
+-- of that add-on's Lua replaced it).
+local function followMapAddon()
+    if not (istable(MHRTX) and isfunction(MHRTX.ApplySettings)) or MHRTX.ApplySettings == MHRTX.nativeLoaderApply then return end
+    local applySettings = MHRTX.ApplySettings
+    MHRTX.nativeLoaderApply = function(...)
+        applySettings(...)
+        hook.Run("NativeLoaderSkySet")
+    end
+    MHRTX.ApplySettings = MHRTX.nativeLoaderApply
+end
+
+-- RTX Water follows the normal sky. A second controller would replace its
+-- timer but leave the normal rain and clock readings frozen. A guest's own
+-- Modern House add-on may be visible only to this private script.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and istable(NATIVELOADER_SKY) and NATIVELOADER_SKY.buildEnhancedPanel then
+    if game.GetMap() == "modern_house" then
+        hook.Add("NativeLoaderSkyOwner", "nativeloader_guest_mhrtx", function()
+            followMapAddon()
+            if istable(MHRTX_Config) then return "Modern House RTX" end
+        end)
+        followMapAddon()
+    end
+    return
+end
+
 local model = include("nativeloader/sky_model.lua")
 local presets = include("nativeloader/weather_presets.lua")
 local mapSky = include("nativeloader/map_sky.lua")
@@ -573,6 +605,18 @@ local function releaseWeather()
     weatherSet = {}
 end
 
+-- Whoever takes the sky sets haze and clouds of its own, perhaps before this is noticed. Only what falls ends then.
+local function releaseRain()
+    if not ready() then return end
+    for option in pairs(weatherSet) do
+        if string.find(option, "rtx.weather.", 1, true) == 1 then
+            local text = remixValue(option)
+            if text then set(option, text) end
+            weatherSet[option] = nil
+        end
+    end
+end
+
 local function wander(values, t, name)
     local variation = VARIATION[name]
     if variation then
@@ -964,6 +1008,7 @@ local function apply()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
+        releaseRain()
         return
     end
     pushSky()
@@ -1116,24 +1161,6 @@ local function say()
     end
 end
 
--- A map's add-on that sets its sky again after the player took it over showed that sky until the
--- timer below put the player's back. Modern House RTX does so 23, 43 and 63 s after the map starts:
--- its afternoon sun came up for as long as 10 s in the middle of the player's night, and the daylight
--- then lingered in the image's temporal history wherever the camera had looked, a haze over the
--- stars with a straight edge where the view had turned (native loader review R5, 2026-10-31). An
--- add-on that runs the hook NativeLoaderSkySet after setting the sky gets the player's sky back in
--- the same tick; Modern House RTX's MHRTX.ApplySettings is wrapped to run it (again after a reload
--- of that add-on's Lua replaced it).
-local function followMapAddon()
-    if not (istable(MHRTX) and isfunction(MHRTX.ApplySettings)) or MHRTX.ApplySettings == MHRTX.nativeLoaderApply then return end
-    local applySettings = MHRTX.ApplySettings
-    MHRTX.nativeLoaderApply = function(...)
-        applySettings(...)
-        hook.Run("NativeLoaderSkySet")
-    end
-    MHRTX.ApplySettings = MHRTX.nativeLoaderApply
-end
-
 -- GMod's poster command under RTX (GitHub issue 3, ADR 0226): while the runtime renders a poster's tiles its own
 -- clock stands still, and the sky waits with it, so the sun, the moon and the weather are the same in every tile. The
 -- engine guard's read-only status, taken now: what a later script puts in the table changes nothing here.
@@ -1175,6 +1202,7 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     if not inCharge(r) then
         ownsSkyDraws = false
         muteMapSun(false)
+        releaseRain()
         return
     end
     local t = RealTime()
@@ -1216,6 +1244,7 @@ hook.Add("NativeLoaderSkySet", "nativeloader_sky", function()
     if not inCharge() then
         ownsSkyDraws = false
         muteMapSun(false)
+        releaseRain()
     end
 end)
 

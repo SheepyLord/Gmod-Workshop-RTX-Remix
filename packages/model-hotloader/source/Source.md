@@ -735,10 +735,13 @@ that never changes (nothing):
 `character-expression.patch` follows `renderer-change-20261228.patch`.
 `mmdhl/native/life.cpp` and `life.hpp` choose a fitted expression from recent hits,
 carry the visible pose through an interruption and use the remaining mouth shapes
-on a sparse rig. [The Life interface](LIFE.md) describes the fallback and the
+on a sparse rig. Since 2027-01-01 the next look comes in from the lids, smile and
+jaw worn when its hit began, so the 0.14 seconds are the same at every frame rate.
+Lids stay as far shut at a reduced strength and through two hits in one frame.
+[The Life interface](LIFE.md) describes the fallback and the
 estimate of space under the chin. `mmdhl/tests/life_tests.cpp` measures the
-moving vertices of generated mouths, changes style on a held face and advances
-its clock across missed frames.
+moving vertices of generated mouths, changes style on a held face, also at 30 and
+240 frames a second, and advances its clock across missed frames.
 
 ## Build
 

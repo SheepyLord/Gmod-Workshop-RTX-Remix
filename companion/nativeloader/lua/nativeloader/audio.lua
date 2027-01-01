@@ -229,6 +229,7 @@ local function load_module()
     -- (kept under a name of the package's, which a server's scripts do not see: loader/client/server_view.lua)
     local module = istable(nlaudio) and nlaudio or NativeLoaderAudioModule
     nlaudio, NativeLoaderAudioModule = nil, module
+    rawset(getfenv(0), "nlaudio", nil)  -- (the module sets the game's globals, and a guest's verified scripts have their own in front)
     if not ok or not istable(module) or module.Version() ~= 1 then return nil, "failed", tostring(why) end
     local opened, reason = module.Open(file.Read("data_static/nlaudio/heads.dat", "GAME") or "")
     if not opened then

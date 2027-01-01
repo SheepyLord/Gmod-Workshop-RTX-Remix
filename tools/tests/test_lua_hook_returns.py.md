@@ -1,5 +1,8 @@
 # test_lua_hook_returns.py
 
+`NativeLoaderSkyOwner` asks an add-on for the name of its sky. A guest
+with a local Modern House add-on can answer this question.
+
 `RTXWater_HitTaken` is a query for an already played body splash.
 The positive answer from `life_sound.lua` keeps that exact contact from
 playing twice. The separate `RTXWater_Sounded` notification returns nothing.

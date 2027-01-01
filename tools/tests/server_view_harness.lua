@@ -103,6 +103,8 @@ RegisterMetaTable('Player', PlayerMeta)
 SomeGlobal = 1
 RemixPackageGlobal = 'hidden'
 package.loaded.rtxfixes = {}
+nlaudio = {Version = function() return 1 end}  -- the 3D audio's binary module, as GMod's require leaves it
+_MODULES = {nlaudio = true, server_module = true}
 
 -- The package's functions: a bootstrap chunk's (its source names nativeloader) and a verified catalog script's
 -- (its environment says so).
@@ -171,6 +173,8 @@ if scenario == 'globals' then
         SomeGlobal = 2
         NewServerGlobal = 'server'
         assert(RemixPackageGlobal == nil, 'a package-named global is not there')
+        assert(nlaudio == nil and rawget(_G, 'nlaudio') == nil, 'the 3D audio module is not there')
+        assert(_MODULES.server_module and _MODULES.nlaudio == nil, 'nor in the list of loaded modules')
         RTXServerHud = 'mine'
         assert(RTXServerHud == 'mine', 'a server global of such a name stays readable to the server')
         assert(_G == _G._G, '_G is the view')
@@ -184,7 +188,7 @@ if scenario == 'globals' then
         rawset(_G, 'RawServerGlobal', 3)
         local names = 0
         for name in pairs(_G) do
-            assert(not name:lower():find('remix'), 'pairs(_G) leaves the package out: ' .. name)
+            assert(not name:lower():find('remix') and name ~= 'nlaudio', 'pairs(_G) leaves the package out: ' .. name)
             names = names + 1
         end
         assert(names > 10, 'pairs(_G) lists the real globals')

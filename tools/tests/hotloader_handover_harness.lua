@@ -106,6 +106,7 @@ local function frame(seconds)
     now = now + (seconds or 1 / 60)
     for _, e in ipairs(entities) do
         if e.valid and not e.server.exists then
+            for _, f in ipairs(hooks.EntityRemoved or {}) do f(e, false) end
             for _, f in pairs(e.removes) do f(e) end e.valid = false
         elseif e.valid then
             local sent = e.server.inview and not e.server.nodraw
@@ -292,12 +293,12 @@ function scenarios.watched()
     npc.MMDHLNotTransmitting = true frame() wrong("thought not to be sent") check(#said == 1, "said: " .. #said)
     npc.MMDHLNotTransmitting = true frame() wrong("once more") check(#said == 1, "but once")
     -- Its world is said to be with somebody who has one of his own.
-    local let = npc.removes["MMDHL.ClientInstance"] let(npc) npc.MMDHLTransferredGeneration, npc.MMDHLTransferredTo = "rig:1", stranger frame() wrong("given away to a stranger") check(#said == 2, "said: " .. #said)
+    local let = mmdhl.ReleasePresentation let(npc) npc.MMDHLTransferredGeneration, npc.MMDHLTransferredTo = "rig:1", stranger frame() wrong("given away to a stranger") check(#said == 2, "said: " .. #said)
     -- Told to wait for ever.
     let(npc) npc.MMDHLAttachAfter = now + 1000 frame() wrong("told to wait")
     -- Its body has no picture.
     local body = take(npc) frame() noDraw(npc, true) for _ = 1, 20 do frame() end check(drawn(body), "its body")
-    body.removes["MMDHL.ClientInstance"](body) body.MMDHLAttachAfter = now + 1000 frame() wrong("its body told to wait", body)
+    let(body) body.MMDHLAttachAfter = now + 1000 frame() wrong("its body told to wait", body)
     -- Nothing is made of whom the server hides, nor of whom is not sent.
     giveBack(npc) for _ = 1, 20 do frame() end body.server.exists = false for _ = 1, 20 do frame() end check(drawn(npc), "itself again")
     local before = made noDraw(npc, true) for _ = 1, 200 do frame() check(not drawn(npc), "hidden by the server") end npc.server.nw.MMDHLNoDraw = false noDraw(npc, false) for _ = 1, 5 do frame() end

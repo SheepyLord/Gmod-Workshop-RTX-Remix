@@ -276,7 +276,7 @@ function S.traced()
     settings("traced")
     for event in pairs(hooks) do
         assert(({ InitPostEntity = 1, RTXWater_MapProfile = 1, PopulateMenuBar = 1, NativeLoaderRendererChanged = 1,
-            RTXWater_StateChanged = 1, NetworkEntityCreated = 1, ShutDown = 1, PreDrawTranslucentRenderables = 1 })[event],
+            RTXWater_StateChanged = 1, RTXWater_PoolRulesChanged = 1, NetworkEntityCreated = 1, ShutDown = 1, PreDrawTranslucentRenderables = 1 })[event],
             "a listener for " .. event)
     end
     eq(listeners("PreDrawTranslucentRenderables"), 2, "draw hooks in calm water")
@@ -596,6 +596,108 @@ local function guest(after)
 end
 function S.guest() guest(0.2) end       -- the usual order: the own copy comes before the host's has started
 function S.guest_late() guest(4) end    -- and after it
+
+-- Run the real body resolver with two adjacent pools and one stacked above the first.
+-- The four caustic cells are under the first pool, its neighbour, the higher pool, and no known face.
+function S.per_body()
+    local W = RTXWater
+    W.running, W.source, W.cv = true, false, {}
+    local protected, changes, reads = true, 0, 0
+    W.cv.poolsCalm = {GetBool = function() return protected end}
+    W.SetOption = function(name) eq(name, "rtx.gmod.water.kinds") return true end
+    dofile(addon .. "/../rtx_water/lua/rtx_water/cl_surface.lua")
+    dofile(addon .. "/../rtx_water/lua/rtx_water/cl_kinds.lua")
+    local S, K = W.Surface, W.Kinds
+    local function face(x0, x1) return {x0, 0, x1, 0, x1, 40, x0, 40} end
+    local a, b, c, d = face(0, 40), face(48, 96), face(0, 40), face(150, 190)
+    local function plane(z, polys) return {z = z, grid = {[S.tileKey(0, 0)] = polys}} end
+    S.planes = {plane(0, {a, b, d}), plane(48, {c})}
+    local function basin(z, p)
+        return {kind = "pool", roof = true, x = (p[1] + p[3]) * 0.5, y = 20, z = z, polys = {p}, bounds = {p[1], 0, p[3], 40}}
+    end
+    local first, second, high, remote = basin(0, a), basin(0, b), basin(48, c), basin(0, d)
+    second.named = "pool"
+    second.kind = "lake"
+    hook.Add("RTXWater_PoolRulesChanged", "Count", function(bodies)
+        eq(bodies, K.bodies, "current discovery only")
+        changes = changes + 1
+    end)
+    local read = file.Read
+    local function patch(cls, x, z)
+        return string.format("%d ; %d 10 %d 0 0 ; %d 11 %d 0 1 ; %d 10 %d 1 0", cls, x, z, x, z, x + 1, z)
+    end
+    file.Read = function(path, where)
+        if path == "data_static/poolrooms_rtx/caustic_mesh.txt" then
+            reads = reads + 1
+            return table.concat({patch(1, 10, -24), patch(2, 60, -24), patch(3, 10, 20), patch(4, 130, -24)}, "\n")
+        end
+        return read(path, where)
+    end
+    file.CreateDir, file.Write, file.Delete = function() end, function() end, function() end
+    util = {TableToJSON = function() return "[]" end}
+    local function expect(cells, why)
+        local seen = frame()
+        for i = 1, 4 do
+            eq(seen["PoolRTX_Caustic_" .. i] or 0, cells:find(tostring(i), 1, true) and 3 or 0, why .. " cell " .. i)
+        end
+        eq(listeners("PreDrawTranslucentRenderables"), cells == "" and 2 or 3, why .. " draw hooks")
+    end
+    setWaves("swell")
+    start()
+    expect("", "still classifying")
+    K.bodies = {first, second, high, remote}
+    K.Tell()
+    expect("", "all pools protected")
+    eq(reads, 0, "no mesh parse for calm water")
+    eq(changes, 1)
+    K.Tell()
+    K.Choose(first, "pool")
+    eq(changes, 1, "unchanged effective rule")
+    K.Choose(second, "sea")
+    expect("2", "player overrides map")
+    eq(changes, 2)
+    local madeBefore = made
+    K.Choose(second, "river")
+    K.Tell()
+    setWaves("ripple")
+    eq(changes, 2, "still permits waves")
+    eq(made, madeBefore, "no duplicate build")
+    K.Choose(first, "lake")
+    expect("12", "lower floor follows the nearest surface above it")
+    K.Choose(second, "")
+    K.Choose(high, "sea")
+    expect("13", "map choice restored and high pool changed separately")
+    K.Choose(first, "")
+    expect("3", "only the higher pool is still moving")
+    protected = false
+    K.Tell()
+    expect("1234", "unrestricted global waves keep the authored overlay")
+    setWaves("calm")
+    expect("", "global calm")
+    setWaves("swell")
+    expect("1234", "global waves restored")
+    source()
+    W.source, protected = true, true
+    K.Tell()
+    local before = changes
+    K.Choose(high, "pool")
+    eq(changes, before, "wait for the renderer")
+    mapLook("no caustics through Source")
+    W.source = false
+    traced()
+    K.Tell()
+    expect("", "first return respects the new override")
+    eq(changes, before + 1, "one notification on return")
+    K.Choose(remote, "lake")
+    expect("", "no draw when the moving pool has no authored cells")
+    local beforeRefresh = reads
+    setWaves("ripple")
+    eq(reads, beforeRefresh, "empty selection also cached")
+    setWaves(nil)
+    expect("", "water off")
+    PoolRTX.Shutdown()
+    eq(alive, 0, "all meshes released")
+end
 
 assert(S[scenario], "no scenario " .. scenario)()
 eq(hidden(prop), "shown", "a prop that is no light shaft")

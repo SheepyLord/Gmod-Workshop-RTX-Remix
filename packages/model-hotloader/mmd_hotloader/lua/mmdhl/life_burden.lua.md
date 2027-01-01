@@ -2,8 +2,10 @@
 
 The server samples the weight carried by a ragdoll. Both controllers use `mmdhl.life.Burden(ent)`.
 It returns nil or a cached record belonging to this ragdoll. Read it before the next call.
-Each query is valid for 90 ms of simulation time. A recovery check passes true as the second argument to sample again if the result came from a previous tick. The module registers no timer, runs no
-motors and writes no files. It is available when the Life switch is off.
+Ordinary queries share one sample for 90 ms of simulation time. A recovery check passes
+true as the second argument. The first such check in a tick takes a fresh sample, even
+if ordinary maintenance ran earlier in that tick. The module registers no timer, runs
+no motors and writes no files. It is available when the Life switch is off.
 
 | Field | Meaning |
 |---|---|
@@ -21,13 +23,22 @@ several bones share a single estimate for that counterpart. Normal forces projec
 include indirect weight on the bottom object. Where no positive force is available, one additional
 level of upper contacts supplies a bounded estimate, shared across supports. A sleeping or newly frozen contact
 survives while its two anchors still coincide. The sampler rechecks motion on the cached
-contact bodies, so a freeze or thaw can change the restriction without waking the island. A supporting surface underneath is excluded.
+contact bodies, so a freeze or thaw can change the restriction without waking the island. It looks
+for a weld at most once every 0.4 seconds per source, asleep or not. A supporting surface underneath is excluded.
 Opposed fixed surfaces can pin a limb sideways.
 
 The sampler inspects at most 18 bodies, 16 snapshot entries per body and 12 load sources.
-It checks up to 32 local candidates for grounded NPCs or the fallback on carriers without
-body snapshots. Overflow blocks recovery conservatively. Weight estimates are smoothed.
-Changing the main contact leaves the original effort clock intact.
+It checks up to 32 local candidates for grounded NPCs or the fallback for bones whose own
+snapshot is not read (asleep, frozen or an older carrier), which reads the awake counterpart's.
+The snapshot of a sleeping bone is read only while no load is known, for one that came to rest
+before the first look.
+When all 12 slots are occupied, the sampler first reclaims absent contacts.
+A source observed later in the same scan keeps its smoothing history. A sleeping or frozen
+support with matching anchors keeps its slot. A direct player can take the lightest movable
+support's place in the total while standing there. All anchors and fixed restrictions stay intact
+even if every support is frozen.
+A genuine overflow blocks recovery. Changing the main contact leaves the original effort clock
+intact. See [decision 0782](../../../../../docs/decisions/0782-current-contacts-at-the-load-limit.md).
 
 The hook `MMDHLBurden(ent, load)` reports onset, a change of representative or new torso pressure.
 The second argument is nil on release. The Life listener uses `fresh` to suppress duplicate
@@ -37,3 +48,7 @@ read cached restrictions and normalized local pressure without sampling again.
 
 [Decision 0754](../../../../../docs/decisions/0754-loads-and-brief-support.md)
 and [generated fixtures](../../../../../tools/tests/character_loads.lua.md).
+
+A retired object in a lateral contact sample cannot oppose a live support.
+
+If a prop disappears in the same tick as a sample, the fresh scan keeps valid sleeping supports and discards contact data from the earlier scan.

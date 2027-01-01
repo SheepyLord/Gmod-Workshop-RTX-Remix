@@ -523,6 +523,7 @@ private:
 
     // The face as it is drawn: the wants a little behind (flesh), then the weights this model needs for them.
     Wants worn_;
+    Wants hitWorn_;                                          // what she wore when one hit broke into another: the new look comes in from there
     std::array<float, KeyCount> shown_{};
     std::array<float, 3> busy_{}, taken_{};                  // lids, brows, mouth: whether somebody else moves them, and how far the layer has made way
     uint64_t faceVersion_;                                   // counted over all lives: no two faces have the same

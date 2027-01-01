@@ -1,5 +1,9 @@
 # hotloader_depth_harness.lua
 
+The extracted source also registers shadow cleanup callbacks. The harness
+captures both expected events and invokes them with no registered shadows.
+The [refresh fixture](hotloader_refresh.lua.md) covers live registrations.
+
 Runs actual material registration and DrawCarrier code extracted by test_hotloader_depth.py. Engine
 stubs reject DepthWrite on Remix, simulate renderer initialization and delayed Source textures, and
 record draw/material calls. Checks cache invalidation, both Source depth-view flags, public material

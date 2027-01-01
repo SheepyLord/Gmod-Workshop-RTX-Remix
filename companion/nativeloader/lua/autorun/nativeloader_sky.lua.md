@@ -1,5 +1,11 @@
 # nativeloader_sky.lua
 
+The guest's verified scripts leave a complete normal sky in charge of both
+the visible weather and the clock and rain values that RTX Water reads.
+On `modern_house`, the guest can still answer the sky ownership question
+for an add-on present only on that computer. The local settings wrapper
+survives a reload of that add-on. See [ADR 0785](../../../../docs/decisions/0785-share-the-guests-weather-clock.md).
+
 `NATIVELOADER_SKY.ownsSkyDraws()` reports whether the controller has applied its physical sky and still owns sky drawing. The guard reads this snapshot at sky callback entry. Map sky selection, an add-on taking ownership, and shutdown release it. This avoids re-running sky-owner hooks from inside a draw. [Issue 18](../../../../docs/decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md)
 
 **Enhanced sky.** Under RTX Remix → Sky and weather, **Sky quality** selects Enhanced (the default since the
@@ -469,6 +475,9 @@ it back 3, 23, 43 and 63 s after the map starts.
 - Once the companion is in charge, its sky is put back every 10 s, and at once whenever the add-on sets
   its own again (below). The add-on's `ApplySettings` is wrapped from the sky's first tick after the
   add-on loaded (Modern House RTX loads after InitPostEntity), not only by the 10 s timer.
+- **An add-on that takes the sky after the map started** (on a guest's own computer, say) ends the
+  companion's rain and snow at once, in the Standard sky as in the Enhanced one. Clouds and fog stay as
+  they are: the add-on may have set its own before the companion notices.
 - **How the companion knows.** An add-on says so by answering the hook `NativeLoaderSkyOwner` with
   its name. Modern House RTX is recognised by its `MHRTX_Config` on `modern_house`.
 - **When the add-on sets its sky again**, it runs the hook `NativeLoaderSkySet`, and a sky the player

@@ -19,3 +19,7 @@ including reversed and translated labels. A missing panel or an unrelated catego
 
 The post scenario verifies all post-processing switches and slider limits, no writes
 on open, reuse of the master controls and reset without clearing unrelated preferences.
+
+Three guest startup cases check registration, rebuild and opt-in settings
+replay with a matching normal menu, with an older host's and without one. A
+fourth checks that a host's menu in the server view does not count.

@@ -15,9 +15,11 @@ JIT = shutil.which('luajit') or next((str(p) for p in [
 
 @unittest.skipUnless(JIT, 'LuaJIT is not installed')
 class CharacterStateTests(unittest.TestCase):
-    def play(self, name, actor='life'):
+    def play(self, name, actor='life', *, landing=False):
         harness = (TESTS / f'hotloader_{actor}_harness.lua').read_text(encoding='utf-8')
         extra = (TESTS / f'character_state_{actor}.lua').read_text(encoding='utf-8')
+        if landing:
+            extra = (TESTS / 'character_impact.lua').read_text(encoding='utf-8') + '\n' + extra
         dispatch = 'STUB=arg[3]' if actor == 'life' else 'local run=scenarios[scenario]'
         self.assertEqual(harness.count(dispatch), 1)
         program = harness.replace(dispatch, extra + '\n' + dispatch)
@@ -30,6 +32,30 @@ class CharacterStateTests(unittest.TestCase):
 
     def test_menu_stale_click_role_and_authority(self):
         self.play('bound_actions')
+
+    def test_pending_damage_cannot_carry_an_old_permission_into_a_state_change(self):
+        self.play('settlement_authority')
+
+    def test_a_state_change_cannot_cancel_an_accepted_injury_cue(self):
+        self.play('settlement_cue')
+
+    def test_a_loose_grip_or_rest_choice_preserves_the_head_decision(self):
+        self.play('settlement_head', landing=True)
+
+    def test_a_damage_callback_can_replace_a_grip_or_its_actor(self):
+        self.play('settlement_grip', landing=True)
+
+    def test_a_nested_snapshot_cannot_consume_pending_fall_feedback(self):
+        self.play('settlement_snapshot', landing=True)
+
+    def test_increasing_reports_share_one_landing_and_witness_response(self):
+        self.play('settlement_reports', landing=True)
+
+    def test_angular_contact_reaches_life_without_body_audio(self):
+        self.play('settlement_spin', landing=True)
+
+    def test_controller_rechecks_player_and_actor_after_damage_callbacks(self):
+        self.play('takeover_authority', 'active')
 
     def test_sleep_and_passive_are_reversible_without_a_heal(self):
         self.play('explicit_rest')
@@ -46,8 +72,11 @@ class CharacterStateTests(unittest.TestCase):
     def test_save_copy_switch_and_new_binding(self):
         self.play('rest_copy')
 
+    def test_a_drowned_character_is_restored_unconscious_with_her_carrier(self):
+        self.play('drowned_copy')
+
     def test_accepted_head_decisions_have_their_own_stream(self):
-        print(self.play('head_decision').strip())
+        self.play('head_decision')
 
     def test_hit_groups_and_minimum_damage_belong_to_one_offer(self):
         self.play('head_ownership')
@@ -73,6 +102,21 @@ class CharacterStateTests(unittest.TestCase):
 
     def test_parked_wake_respects_a_pin_and_absent_support(self):
         self.play('parked_recovery', 'active')
+
+    def test_a_hit_on_the_way_up_counts_while_the_engine_is_off(self):
+        self.play('parked_hit', 'active')
+
+    def test_switching_on_again_keeps_one_owner_and_the_waiting_hooks(self):
+        self.play('parked_switch', 'active')
+
+    def test_wake_refuses_the_passive_the_spent_and_the_removed(self):
+        self.play('wake_refusals', 'active')
+
+    def test_a_retired_physics_handle_does_not_stop_a_hit(self):
+        self.play('retired_handle', 'active')
+
+    def test_saved_health_waits_for_the_character(self):
+        self.play('controller_order', 'active')
 
     def test_put_down_after_ending_a_held_body_releases_the_carrier(self):
         self.play('held_end', 'active')

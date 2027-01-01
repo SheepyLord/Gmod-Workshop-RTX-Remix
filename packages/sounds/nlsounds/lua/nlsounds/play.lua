@@ -259,8 +259,15 @@ local function startLoop(g, ent, path, replace, choose)
         if same then pcall(old.patch.Stop, old.patch) end
         if same or now >= old.till or not IsValid(old.ent) then fading[i] = fading[#fading] fading[#fading] = nil end
     end
-    local victim = n >= S.LOOPS and choose and choose(loops, ent)
-    if n >= S.LOOPS and not (victim and loops[victim] and victim.original == g.original) or g.crowd and crowded(g) then return nil, "busy" end
+    -- What is replaced ends anyway, so others make room: one, or as many as a lowered limit asks.
+    local pool, victims = {}, {}
+    for loop in pairs(loops) do if loop ~= replace then pool[loop] = true end end
+    while n >= S.LOOPS do
+        local victim = choose and choose(pool, ent)
+        if not (victim and pool[victim] and victim.original == g.original) then return nil, "busy" end
+        pool[victim], victims[#victims + 1], n = nil, victim, n - 1
+    end
+    if g.crowd and crowded(g) then return nil, "busy" end
     local made, patch = pcall(CreateSound, ent, path)
     if not made or not patch then return nil, "none" end
     local ok, playing = pcall(begin, patch, g.level)
@@ -269,7 +276,7 @@ local function startLoop(g, ent, path, replace, choose)
         return nil, "failed"
     end
     -- Start first. A missing or denied replacement cannot evict a live channel.
-    if victim then victim:Stop(.08) end
+    for _, victim in ipairs(victims) do victim:Stop(.08) end
     if replace and loops[replace] then replace:Stop(.13) end
     local loop = setmetatable({ent = ent, file = path, group = g, original = g.original, patch = patch, volume = 0, pitch = 100, at = now}, LOOP)
     loops[loop] = true

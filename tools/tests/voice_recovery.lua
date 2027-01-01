@@ -817,6 +817,13 @@ elseif scenario=='audible_breath' then
     farEnt.pos=vec(100)
     which,n=breath(200,200)
     check(not which and n==0,'the two hard distance limits stay unchanged')
+    closeEnt.pos,farEnt.pos=vec(19.3),vec(34)
+    idle.state,idle.manualSleep,idle.restriction='asleep',true,2/3
+    cl.mmdhl.native.LifeBreath=function(i) requested=i return 12,.74,0,1,1.3,1.8 end
+    which,n=breath(20,100)
+    check(which==12 and n==1,'a quiet sleeping stroke must not displace audible effort')
+    which,n=breath(100,100)
+    check(which==11 and n==1,'a nearby sleeper remains audible at ordinary levels')
 
 elseif scenario=='aliases' then
     -- A physical recording can serve several moments. Exercise the actual delayed
@@ -1128,9 +1135,29 @@ elseif scenario=='airway' then
     r.restriction=0 r.manualSleep=true r.state='asleep' V.State(r)
     local asleep=nextStroke()
     check(asleep and asleep.wind==0 and asleep.gain<awake.gain,'quiet sleep never sounds like swimming')
+    check(math.abs(asleep.gain-.68)<.00001,'ordinary sleep keeps its quiet level')
+    local last=asleep.gain
+    for _,load in ipairs({1/3,2/3,.8,1}) do
+        r.restriction=load
+        local gain=nextStroke().gain
+        check(gain>0 and gain<last,'sleeping breaths soften as chest restriction increases')
+        if load==2/3 then
+            -- Measured forward playback at 19.3 units, quietest variation,
+            -- 0.74 stroke depth and the existing default listener settings.
+            local level=.04*(31-19.3)/(31*.4)*(.6+.4*.74)*.86*gain
+            check(level>=.016,'ordinary loaded breaths should survive mixer quantization')
+        end
+        last=gain
+    end
+    check(math.abs(last-.17)<.00001,'full restriction still fades a moving chest')
+    r.restriction=0
+    check(nextStroke().gain==asleep.gain,'a released load has no residual attenuation')
+    local count=#measurements
+    r.stillChest=true V.State(r) nextStroke()
+    r.stillChest=false
     r.covered=true V.State(r) nextStroke()
     r.covered=false r.terminal=true V.State(r) nextStroke()
-    check(#measurements==3,'no active breath under water or after terminal state')
+    check(#measurements==count,'no active breath on a stopped chest, under water or after terminal state')
 elseif scenario=='breach' then
     local e,_,r=make(3)
     local wet=false
@@ -1203,6 +1230,128 @@ elseif scenario=='reclaim' then
     check(V.Play(r,'hurt1',1,3) and r.patch and created==count,'the same take uses its checked channel again')
     V.Rest()
     check(not r.patch and not r.clip and V.Budget()==0,'shutdown clears all cues')
+elseif scenario=='handover' then
+    -- An NPC goes on in a body while it speaks. The sound stays with the NPC that began it, the body's record has the clip and
+    -- the lips with the life (the fields life_client.lua carries over).
+    local source=assert(io.open(folder..'/life_client.lua','rb')) local text=source:read('*a') source:close()
+    local carried=loadstring('return '..assert(text:match('for _,k in ipairs%((%b{})%) do r%[k%]=old%[k%] end'),'the hand-over has moved'))()
+    local mouth={}
+    cl.mmdhl.native.LifeSpeak=function(instance,env) mouth[instance]=env or false return true end
+    local breathes
+    cl.mmdhl.native.LifeBreath=function(instance) breathes=instance return 12,1,0,1,1.3,1.8 end
+    local index=100
+    local function speaks(x)
+        index=index+10
+        local npc,_,r=make(index,'npc_citizen',x)
+        check(V.Play(r,'hurt3',1,4) and r.patch and r.patch:IsPlaying() and r.lipTill>clock,'fixture: an NPC speaks')
+        local body=actor(index+1,'prop_ragdoll',x)
+        local b={ent=body,kind='driven',state='awake',instance=r.instance,moods={}}
+        for _,k in ipairs(carried) do b[k]=r[k] end
+        C.here[npc],C.here[body]=nil,b
+        return npc,r,b,r.patch
+    end
+    local function others(n)
+        local list={}
+        for i=1,n do index=index+1 local _,_,r=make(index,'npc_citizen',200+i) V.Play(r,'hurt3',1,4) list[i]=r end
+        return list
+    end
+    local function goesOn(b,patch,why) check(patch:IsPlaying() and b.clip and b.clipTill>clock and b.lipTill and mouth[b.instance],why) end
+    local function ended(b,patch,why)
+        check(not patch:IsPlaying(),why..': it is still heard')
+        check(not b.clip and not b.clipTill,why..': the body waits for a clip that is over')
+        check(not b.lipMoment and not b.lipTill and mouth[b.instance]==false,why..': its mouth goes on')
+        for ent in pairs(C.here) do if C.here[ent]~=b then C.here[ent]=nil end end
+        clock=clock+.3 breathes=nil V.Breaths()
+        check(breathes==b.instance,why..': it does not breathe')
+    end
+    local function rest() V.Rest() for ent in pairs(C.here) do C.here[ent]=nil end clock=clock+20 end
+    -- While it is heard it goes on, whoever else speaks and whatever the budget is set to beyond it.
+    local npc,r,b,patch=speaks(10)
+    others(2) V.Check(b) cl.set('voice_count',4)
+    goesOn(b,patch,'a voice that goes on was cut')
+    -- The NPC is removed. Another character speaks before the body's record is looked at again.
+    npc.valid=false
+    others(1)
+    ended(b,patch,'the NPC is gone')
+    rest() cl.set('voice_count',5)
+    -- Fewer voices at once: the one of the body goes, whether the NPC's old record still counts as on or not.
+    for _,on in ipairs({true,false}) do
+        npc,r,b,patch=speaks(20)
+        r.on=on or nil
+        me.target=others(3)[1].ent
+        cl.set('voice_count',1)
+        ended(b,patch,'trimmed')
+        me.target=nil rest() cl.set('voice_count',5)
+    end
+    -- A more urgent cry takes its channel.
+    cl.set('voice_count',1)
+    npc,r,b,patch=speaks(20)
+    index=index+1 local target,_,urgent=make(index,'npc_citizen',30) me.target=target
+    check(V.Play(urgent,'hurt3',1,0),'fixture: the cry of the one looked at')
+    ended(b,patch,'preempted')
+    me.target=nil rest() cl.set('voice_count',5)
+elseif scenario=='solo_sleeper' then
+    -- Alone with a half closed chest, a sleeper is chosen whenever the stroke it would play is over the mixer's floor.
+    local _,_,r=make(11,'npc_citizen',12)
+    r.state,r.manualSleep,r.restriction='asleep',true,.5
+    local asked
+    cl.mmdhl.native.LifeBreath=function(i) asked=i return 12,1,0,1,1.3,1.8 end
+    local A=cl.mmdhl.lifeVoices.AIR
+    local heard,silent=0,0
+    for _,case in ipairs({{100,45},{44,45},{30,45},{24,45},{22,45},{18,45},{16,45},{15,45},{10,45},{100,19},{100,12},{100,10},{100,7},{100,6},{100,2},{0,45}}) do
+        local idle,master=unpack(case)
+        cl.options.breath_idle,cl.options.breath_sound=idle,master
+        clock=clock+10 asked=nil
+        local n=#clips
+        V.Breaths()
+        local loud=A.Loud(0,0,12,idle/100,1)*.68*(1-.75*.5^4)*master/A.DELIVERED
+        local expected=loud>.004
+        check((asked==11)==expected and #clips==n+(expected and 1 or 0),
+              ('idle %d, breath %d: %.4f at the ear, %s'):format(idle,master,loud,asked and 'chosen' or 'passed over'))
+        if expected then heard=heard+1 else silent=silent+1 end
+    end
+    check(heard>=8 and silent>=4,'the cases do not reach both sides of the floor')
+elseif scenario=='visible_body' then
+    -- An NPC that waits hidden behind its body says a line. The client may not have that NPC any more, or another entity under
+    -- its number: the body speaks with its own voice all the same. Only the game's line, where it is needed, asks for the NPC.
+    local B=sv.mmdhl.bodySound
+    local line='vo/npc/female01/pain05.wav'
+    local index=40
+    local function offered(change)
+        index=index+2 clock=clock+10
+        local npc,body=actor(index,'npc_citizen',40),actor(index+1,'prop_ragdoll',40)
+        local r={ent=body,voice='sakura',on=true,state='awake',kind='driven',instance=index,moods={}}
+        C.here[body]=r
+        local d={Entity=npc,SoundName=line,SoundLevel=72,Pitch=103,Volume=.88}
+        local row,prefix,width,value=B.MatchStock(d)
+        check(B.Offer(d,body,row,prefix,width,value,'hurt2',7,.8,false),'fixture: no offer')
+        change(npc,body)
+        cl.lips=nil
+        cl.receive(table.remove(wire,1))
+        return r,clips[#clips],npc,body
+    end
+    local away={
+        known=function() end,
+        gone=function(npc) nodes[npc.index]=nil end,
+        removed=function(npc) npc.valid=false end,
+        replaced=function(npc) npc.born=991 end,
+    }
+    for _,how in ipairs({'known','gone','removed','replaced'}) do
+        local before=#clips
+        local r,clip,_,body=offered(away[how])
+        check(#clips==before+1 and clip.ent==body and clip.path:find('/hurt2_',1,true),'the NPC is '..how..': the body lost its own voice')
+        check(r.patch and r.patch:IsPlaying() and r.lipTill and r.lipTill>clock and cl.lips and cl.lips.env,'the NPC is '..how..': no lips')
+        -- Where its voice cannot start, the game's line is replayed: from the NPC if that is still the same one.
+        before=#clips
+        cl.audioFailure=true
+        local npc
+        r,clip,npc=offered(away[how])
+        cl.audioFailure=false
+        check(#clips==before+1 and clip.path==line and clip.index==(how=='known' and npc.index or 0),'the NPC is '..how..': the wrong source for the line of the game')
+    end
+    -- Another entity has the body's own number: it does not get the voice.
+    local r,clip,npc=offered(function(_,body) body.born=77 end)
+    check(not r.clip and not r.lipTill and clip.path==line and clip.index==npc.index,'an entity under the number of the body spoke for it')
 elseif scenario=='interruption' then
     local original,_,a=make(1)
     local contender,_,b=make(2)

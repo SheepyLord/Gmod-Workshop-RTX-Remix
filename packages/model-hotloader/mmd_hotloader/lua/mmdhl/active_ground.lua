@@ -225,10 +225,12 @@ function N.CanRise(st,now,active)
  if active and not st.host then
   if not N.ClearStance(st,Vector(here.x,here.y,z)) then return false,'overhead' end
  elseif active and abs(landing.z-floor)>2 then return false,'moved' end
- landing.z=floor
+ -- A driven clip keeps the height its attempt began at. Following the floor
+ -- from check to check would never add up the travel of a slow lift.
+ if not (active and st.host) then landing.z=floor end
  if not clearAbove(head:GetPos(),z+h*.74,h*.095,filter) or
     not clearAbove(here,z+h*.76,h*.16,filter) then return false,'overhead' end
- if not N.ClearStance(st,landing) then return false,'landing' end
+ if not N.ClearStance(st,Vector(landing.x,landing.y,floor)) then return false,'landing' end
  if active and st.riseBrace and now-st.phaseAt<.6 and not M.Support.Free(st,st.riseBrace) then return false,'restrained' end
  if not active then
   -- Check room for each supporting foot, on either side of the approach.

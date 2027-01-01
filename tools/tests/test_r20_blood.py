@@ -153,7 +153,8 @@ class BloodInputsTests(unittest.TestCase):
 class BloodLuaTests(unittest.TestCase):
     def test_controllers(self):
         for scenario in ('budget', 'server_delivery', 'dts_bootstrap', 'coexist', 'preloaded', 'absent', 'menu', 'menu_fallback', 'impacts', 'patterns_ahead', 'saturation',
-                         'blood_menu', 'ragdolls', 'previous_impact', 'world_landing', 'stock_materials', 'renderer'):
+                         'blood_menu', 'ragdolls', 'previous_impact', 'world_landing', 'stock_materials', 'renderer',
+                         'owners', 'callbacks', 'opt_out', 'foreign', 'multi_hit', 'model_mark', 'reported', 'donor', 'emitter', 'window'):
             with self.subTest(scenario=scenario):
                 run = subprocess.run([LUA, str(REPO / 'tools/tests/r20_blood_harness.lua'), str(REPO), scenario],
                                      cwd=REPO, capture_output=True, text=True, encoding='utf-8', timeout=20)

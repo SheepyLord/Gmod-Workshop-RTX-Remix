@@ -42,6 +42,7 @@ local function advance(site,r,now,dt,load,lasts,motion,window)
  else site.d=toward(site.d,0,dt,1.7*lasts) end
  if painUp>0 then site.p=toward(site.p,.06+.77*severe,min(dt,painUp),.84-.59*severe)
  else site.p=toward(site.p,0,dt,1.05*lasts) end
+ site.painOn=painUp>0
  site.duration,site.load,site.score=min(age,60),load,raw
  return max(site.p,site.d)
 end
@@ -132,9 +133,13 @@ local function collect(ctx,pose,now,lasts,st)
   pose.moment,pose.slope=r.moment,r.slope
   pose.flex,pose.flexLo,pose.flexHi=r.flex,r.flexLo,r.flexHi
  end
+ -- The label describes this joint. The combined pain and recovery
+ -- signals above still govern the response. Both display to two decimals.
  local observed=r and sites[r.child]
- pose.reason=not best and (observed and observed.skipped or 'comfortable') or pose.recovering and 'recovering' or
-  peak==0 and 'onset' or pose.pain>0 and 'overstrain' or 'awkward'
+ if not best then pose.reason=observed and observed.skipped or 'comfortable'
+ elseif not best.start or not best.hard and best.p>.03 then pose.reason='recovering'
+ elseif best.hard then pose.reason=best.painOn and best.p>=.005 and 'overstrain' or 'onset'
+ else pose.reason=best.d>=.005 and 'awkward' or 'onset' end
 end
 
 local function unavailable(p)

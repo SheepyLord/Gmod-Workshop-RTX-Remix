@@ -21,7 +21,8 @@ pitch, including the additional takes that complete a small rotation.
 
 The loops scenario rejects individual missing files and failed playback,
 checks very low and high listener gain, and verifies that a crossfade or a
-lost channel releases the correct handle.
+lost channel releases the correct handle. With the limit lowered while loops
+play, a replaced loop makes as many others give way as the limit asks.
 Every scenario also verifies that the next seeded gameplay draw stays unchanged.
 
 Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no file.

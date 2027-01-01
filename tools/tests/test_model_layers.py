@@ -11,7 +11,8 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 ] if p.is_file()), None)
 SCENARIOS = ('normal', 'no_api', 'late_hash', 'toggle', 'shells', 'collision', 'ordinary_hei', 'submaterial',
              'proxy', 'shared', 'world', 'client_entity', 'helper', 'skin_change', 'retry', 'bounded', 'nil_revision', 'revision',
-             'prune', 'revisit')
+             'prune', 'revisit', 'guest_outline', 'guest_alpha', 'verified_outline', 'verified_alpha',
+             'older_outline', 'older_alpha', 'viewed_outline', 'viewed_alpha')
 # The default revisits followed entities within 0.25 s (performance round 2); "legacy" is
 # nativeloader_model_layers_revisit 0, the rule before it: up to 256 material slots every frame.
 MODES = ('default', 'legacy')
@@ -25,7 +26,8 @@ class ModelLayersTests(unittest.TestCase):
         for mode in MODES:
             for scenario in SCENARIOS:
                 with self.subTest(mode=mode, scenario=scenario):
-                    result = subprocess.run([LUAJIT, str(harness), str(source), scenario, mode],
+                    controller = source.with_name('nativeloader_mmd_alpha.lua') if scenario.endswith('_alpha') else source
+                    result = subprocess.run([LUAJIT, str(harness), str(controller), scenario, mode],
                                             capture_output=True, text=True, timeout=60)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn('PASS ' + scenario, result.stdout)

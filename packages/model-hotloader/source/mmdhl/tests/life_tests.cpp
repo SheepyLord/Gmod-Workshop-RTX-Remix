@@ -28,6 +28,15 @@ bool finite(const btTransform& t) { bool ok = std::isfinite(t.getOrigin().length
 float degrees(const btMatrix3x3& a, const btMatrix3x3& b) { btQuaternion p, q; a.getRotation(p); b.getRotation(q); return 2 * std::acos(std::min(1.f, std::fabs(p.normalized().dot(q.normalized())))) * SIMD_DEGS_PER_RAD; }
 bool same(const std::vector<btTransform>& a, const std::vector<btTransform>& b) { return a.size() == b.size() && !std::memcmp(a.data(), b.data(), a.size() * sizeof(btTransform)); }
 
+// What no call tells: the wants she wears, and the lids one hit hands to the next. An explicit instantiation may name them.
+const Wants& worn(const InstanceLife&);
+float heldLids(const InstanceLife&);
+template <Wants InstanceLife::*Worn, float InstanceLife::*Lids> struct Inside {
+    friend const Wants& worn(const InstanceLife& l) { return l.*Worn; }
+    friend float heldLids(const InstanceLife& l) { return l.*Lids; }
+};
+template struct Inside<&InstanceLife::worn_, &InstanceLife::actBlink_>;
+
 // A character that stands (or lies) where it is put, shown at `rate` pictures a second.
 float chance_(int k) { return float((unsigned(k) * 2654435761u >> 16) & 1023) / 511.5f - 1; }
 struct Stage {
@@ -240,6 +249,52 @@ int wmain(int argc, wchar_t** argv) { try {
         check(l.info(true).at("acts").at(0).at("age") > 1.62f, "a short absence discarded a live expression");
         s.show(12);
         check(l.info().at("acts").empty(), "expired expression waited for a viewer");
+    }
+    // One hit breaks into another: the look goes over in the same 0.14 s at every frame rate, the lids keep what they have at
+    // any strength of expression, and a second hit in the same frame takes nothing away.
+    {
+        const auto model = parse(FaceFixture{}.bytes());
+        const auto strike = [](InstanceLife& l, int style, float strength = 1) { l.setProfile(style, strength, 1); l.happen(Event::Hit, .9f, nullptr, 3, 8); };
+        const auto lids = [](const InstanceLife& l) { return l.info().at("lids").get<float>(); };
+        using Look = std::array<float, 7>;                       // how a cry is shaped, and what the lids hold
+        constexpr const char* names[] = {"wince", "clench", "round mouth", "left squint", "right squint", "left smile", "right smile"};
+        const auto look = [](const Wants& w) { return Look{w.wince, w.grit, w.rounded, w.l[WantShut], w.r[WantShut], w.l[WantSmile], w.r[WantSmile]}; };
+        for (auto [first, next] : {std::pair{1, 3}, {2, 3}, {3, 2}, {4, 3}}) {
+            std::array<std::array<Look, 5>, 2> seen{};
+            for (int fast = 0; fast < 2; ++fast) {
+                const int rate = fast ? 240 : 30;
+                Stage s(model, 31); auto& l = s.life(); s.run(.25);
+                strike(l, first); s.run(.5); seen[fast][0] = look(worn(l)); strike(l, next);
+                for (int k = 1; k <= rate * 4 / 30; ++k) { s.show(1. / rate); if (k * 30 % rate == 0) seen[fast][k * 30 / rate] = look(worn(l)); }
+            }
+            for (size_t k = 0; k < 5; ++k) for (size_t c = 0; c < 7; ++c)
+                check(std::fabs(seen[0][k][c] - seen[1][k][c]) < .002f, std::string(names[c]) + " from hit style " + std::to_string(first) + " to " + std::to_string(next) + " after " +
+                      std::to_string(k) + "/30 s: " + std::to_string(seen[0][k][c]) + " at 30 pictures a second, " + std::to_string(seen[1][k][c]) + " at 240");
+            // 0.067 s of 0.14: smooth(.476) = .464 of the way.
+            if (first < 4) check(std::fabs(seen[1][2][first - 1] - .536f * seen[1][0][first - 1]) < .01f, "the last articulation went before the new one came");
+        }
+        {
+            Stage s(model, 31); auto& l = s.life(); s.run(.25);
+            strike(l, 4, .5f); s.run(.22); const float was = lids(l), held = heldLids(l);
+            strike(l, 2, .5f); s.show(1. / 240);
+            check(was > .5f && lids(l) > .95f * was, "at half strength the next hit opened the lids from " + std::to_string(was) + " to " + std::to_string(lids(l)));
+            check(held > .99f && heldLids(l) > .99f * held, "the strength of her expressions is already in the lids a hit hands on");
+        }
+        {
+            Stage s(model, 31); auto& l = s.life(); shared().settings.set("hit_refresh", 0); s.run(.25);
+            strike(l, 4); s.run(.22); const float was = lids(l);
+            strike(l, 2); strike(l, 2); s.show(1. / 240);
+            check(was > .8f && lids(l) > .95f * was, "the second hit of a frame opened the lids from " + std::to_string(was) + " to " + std::to_string(lids(l)));
+        }
+        // On a calm face there is nothing to go over from: two hits in one frame strike as fast as one.
+        const auto struck = [&](int hits) {
+            Stage s(model, 31); auto& l = s.life(); shared().settings.set("hit_refresh", 0); shared().settings.set("breath", 0); s.run(.25);
+            while (hits--) strike(l, 2);
+            s.run(.05); return worn(l);
+        };
+        const Wants one = struck(1), two = struck(2);
+        check(one.l[WantSmile] > .15f && std::fabs(one.grit - two.grit) < .001f, "two hits in one frame clench slower than one");
+        for (size_t k = 0; k < WantCount; ++k) check(std::fabs(one.l[k] - two.l[k]) < .001f && std::fabs(one.r[k] - two.r[k]) < .001f, "two hits in one frame strike slower than one");
     }
     // A model with a single open vowel, as distinct from a mapped slot
     // which the viewer deliberately disabled. Check the displaced lip vertices

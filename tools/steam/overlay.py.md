@@ -27,8 +27,10 @@ every packaged file comes back by itself, and nothing is saved as somebody's edi
 the branch are deployed; a new one beside the deployed files of its folder. Files that `packages\` stores compressed are unpacked, and the
 interface's translations are built with `companion_i18n.py`. What has no place is named: give it as `<file or folder>=<deployed path>`.
 
-Branch discovery includes the fluid add-on. The Hotloader's native source and patch history
-are build inputs only. For a native change build and import the binaries and policy first,
+Branch discovery includes the fluid add-on. The native source and patch history in a part's
+`packages\<part>\source\` are build inputs only. The fixes' debug add-on
+(`packages\fixes\source\debug\addon`) is the exception: the package ships it as it is.
+For a native change build and import the binaries and policy first,
 or give the tool explicit tested payloads. Source files are never inferred from a DLL's folder.
 
 **`--undo`** moves the originals back and restores their journal entries and the former hold. They wait in `native-loader\overlay`. A placed file that somebody has

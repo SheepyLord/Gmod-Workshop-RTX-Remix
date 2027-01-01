@@ -8,7 +8,8 @@ during warm-up and leave time at the end to cover the last frame.
 python tools/lib/hidden_desktop.py --require -- python -B tools/qa/character_perf.py <pid> --seconds 22 --interval 0.5 --engines
 ```
 
-The default duration is 20 seconds and the default sample spacing is half a second.
+The default duration is 20 seconds and the default sample spacing is half a second. The last
+sample falls on the end of the duration, also when it is no multiple of the spacing.
 Duration accepts 0.5 to 600 seconds and spacing accepts 0.25 to 5 seconds. Standard output
 is one JSON object with a PID, raw rows and a summary. Save it in the run's ignored evidence
 directory. A complete sample contains the following fields.
@@ -19,7 +20,7 @@ directory. A complete sample contains the following fields.
 | `cpu` | Cumulative process user plus kernel seconds |
 | `private`, `workingSet` | Private commit and resident working set in bytes |
 | `dedicated` | Windows GPU Process Memory Dedicated Usage in bytes, summed over this PID's valid adapter instances |
-| `gpuError` | Reason the dedicated reading is absent, if any. Missing values remain null |
+| `gpuError` | Reason this sample has no dedicated reading, if any. Missing values remain null |
 
 Optional `--engines` adds `busyPercent` and `engine`. The first row primes the rate counter.
 Subsequent rows use the busiest GPU engine for this PID across adapters, following

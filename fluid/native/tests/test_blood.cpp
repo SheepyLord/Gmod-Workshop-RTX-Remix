@@ -451,6 +451,46 @@ TEST_CASE("blood that nobody answers for does not fall for ever") {
   CHECK(b->count() == 0);
 }
 
+TEST_CASE("all referenced colours stay reserved until the last drop, stream and pool leave") {
+  Pair b;
+  CHECK(b->colours() == 0);
+  REQUIRE(b->fling({0, 0, 80}, {0, 0, -15}, .2f, 31));
+  Stream s;
+  s.at = {0, 5, 50};
+  s.colour = 3;
+  REQUIRE(b->stream(9, s));
+  CHECK(b->colours() == (0x80000000u | 8u));
+  b->end(9);
+  CHECK(b->colours() == 0x80000000u);
+  b->clear();
+  CHECK(b->colours() == 0);
+  for (unsigned i = 0; i < kMostColours; ++i)
+    REQUIRE(b->fling({static_cast<float>(i), 0, 60}, {}, .15f, static_cast<std::uint8_t>(i)));
+  CHECK(b->colours() == 0xffffffffu);
+  b->retire(0x80000001u);
+  CHECK(b->colours() == 0x7ffffffeu && b->count() == 30);
+  b->clear();
+  CHECK(b->colours() == 0);
+}
+
+TEST_CASE("retiring a palette stops its stream and drops without dropping other palettes") {
+  Flow flow;
+  Stream stream;
+  stream.at = {0, 0, 50};
+  stream.seconds = 45;
+  stream.colour = 31;
+  REQUIRE(flow.stream(3, stream));
+  REQUIRE(flow.fling({0, 0, 5}, {}, .2f, 0));
+  flow.go(kFrame, {}, 40);
+  flow.retire(0x80000000u);
+  CHECK(flow.report().colours == 0x80000001u);
+  flow.go(kFrame, {}, 40);
+  CHECK(flow.report().colours == 1u && flow.report().drops == 1);
+  flow.retire(1);
+  flow.go(kFrame, {}, 40);
+  CHECK(flow.report().colours == 0 && !flow.report().busy);
+}
+
 TEST_CASE("blood beside the game answers for each picture and is the same each time") {
   const auto play = [](std::vector<float>& told) {
     Room room = yard();
@@ -494,6 +534,42 @@ TEST_CASE("blood beside the game answers for each picture and is the same each t
   CHECK(play(two) == pictures);
   CHECK(one.size() > 40 && one == two);
   std::printf("blood beside the game: %u pictures, %zu landings\n", pictures, one.size() / 4);
+}
+
+TEST_CASE("worker room freed by retirement cannot enlarge an already admitted hit") {
+  Flow flow;
+  Hit h = pistol(41);
+  h.drops = 238;
+  for (int i = 0; i < 7; ++i) REQUIRE(flow.hit(h) > 0);
+  h.colour = 1;
+  REQUIRE(flow.hit(h) == 39);
+  flow.go(0, {}, 40);
+  REQUIRE(flow.report().drops == 1461);
+  flow.retire(1);  // only the other colour's 39 drops will remain
+  flow.go(0, {}, 40);
+  // Deliberately do not call report(): the producer's last known occupancy is still 1461.
+  const unsigned admitted = flow.hit(h);
+  REQUIRE(admitted == 19);
+  flow.go(0, {}, 40);
+  const unsigned drawn = flow.report().drops;
+  std::printf("blood admission after retirement: 39 kept, %u admitted, %u total\n", admitted, drawn);
+  CHECK(drawn == 39 + admitted);
+}
+
+TEST_CASE("single drops reserve capacity for each other and for a following hit") {
+  Flow flow;
+  Hit h = pistol(87);
+  h.drops = 238;
+  for (int i = 0; i < 8; ++i) REQUIRE(flow.hit(h) > 0);
+  flow.go(0, {}, 40);
+  REQUIRE(flow.report().drops == 1461);
+  const auto one = [&] { return flow.fling({0, 0, 40}, {0, 0, 1}, .2f, 0); };
+  for (int i = 0; i < 16; ++i) REQUIRE(one());
+  CHECK(flow.hit(h) == 0);  // only 23 left, less than two minimum hits
+  for (int i = 0; i < 23; ++i) REQUIRE(one());
+  CHECK(!one());
+  flow.go(0, {}, 40);
+  CHECK(flow.report().drops == kMostDrops);
 }
 
 TEST_CASE("what was just handed to the thread is counted, however far it is") {
@@ -571,7 +647,8 @@ TEST_CASE("blood's Lua functions check every number and leave the stack as it wa
   bool busy = true;
   for (int k = 0; k < 60 * 3 && busy; ++k) {
     const auto step = m.call("BloodStep");
-    REQUIRE(step.size() == 4);
+    REQUIRE(step.size() == 5);
+    CHECK(step[4].n == (k == 0 ? 0 : 1));  // slot zero still colours the wet patches at rest
     busy = step[0].b;
     for (int i = 1; i <= step[1].n; ++i) {
       const auto l = m.call("BloodLanding", nums({static_cast<double>(i)}));
@@ -598,7 +675,10 @@ TEST_CASE("blood's Lua functions check every number and leave the stack as it wa
   CHECK(refused(m.call("BloodDrop", nums({0, 0, 40, 0, 0, 0, 0, 0}))));
   CHECK(m.call("BloodStream", nums({3, 0, 0, 40, 1, 0, 0, 1, 1, 1.5, 0, 5}))[0].b);
   CHECK(m.call("BloodEnd", nums({3}))[0].b);
+  CHECK(refused(m.call("BloodRetire", nums({-1}))));
+  CHECK(m.call("BloodRetire", nums({2147483648.0}))[0].b);
   CHECK(m.call("BloodClear")[0].b);
+  CHECK(m.call("BloodStep")[4].n == 0);
   // Another realm's Lua gets nothing.
   Lua foreign;
   lua_State f{};
@@ -623,4 +703,45 @@ TEST_CASE("blood is not promised before the renderer can draw it") {
   CHECK(view.open(why));
   CHECK(view.opened());
   CHECK(view.stats().materials == 1);
+
+  // A colour change wakes a resting pool without another hit. Its geometry is unchanged and
+  // the fresh material must reach the persistent mesh. A second identical setting needs no mesh.
+  Flow flow;
+  REQUIRE(flow.open(why));
+  Room room = yard();
+  const Look look{{-60, -90, 60}, 960};
+  REQUIRE(flow.colour(31, {.3f, .005f, .004f}));
+  REQUIRE(flow.fling({0, 0, 2}, {0, 0, -5}, .24f, 31));
+  bool saw_contact = false;
+  for (unsigned k = 0; k < 240; ++k) {
+    const auto& r = flow.report();
+    if (!r.busy) break;
+    for (unsigned i = 0; i < r.landings.size(); ++i) {
+      const auto& landing = r.landings[i];
+      REQUIRE(landing.colour == 31);
+      CHECK(r.colours == 0x80000000u);
+      saw_contact = true;
+      flow.landed(i, landing.at, {0, 0, 1}, 0, true);
+    }
+    for (unsigned i = 0; i < r.asks.size(); ++i) {
+      const auto t = room.trace(r.asks[i].from, r.asks[i].to);
+      flow.answer(i, t.solid ? -1 : t.share, t.normal);
+    }
+    flow.go(kFrame, look, 40);
+  }
+  REQUIRE(saw_contact);
+  REQUIRE(!flow.report().busy && flow.report().lying > 0);
+  CHECK(flow.report().colours == 0x80000000u);
+  const auto before = flow.view_stats().meshes;
+  for (unsigned i = 0; i < 1100; ++i) REQUIRE(flow.colour(31, {.02f, .107f, .807f}));
+  flow.go(kFrame, look, 40);
+  CHECK(flow.view_stats().meshes == before + 1);
+  CHECK(flow.colour(31, {.02f, .107f, .807f}));
+  flow.go(kFrame, look, 40);
+  CHECK(flow.view_stats().meshes == before + 1);
+  flow.retire(0x80000000u);
+  flow.go(kFrame, look, 40);
+  CHECK(flow.report().colours == 0 && flow.report().lying == 0);
+  flow.clear();
+  CHECK(flow.report().colours == 0 && flow.report().lying == 0);
 }

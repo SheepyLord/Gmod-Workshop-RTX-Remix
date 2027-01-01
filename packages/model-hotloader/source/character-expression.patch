@@ -1,5 +1,5 @@
 diff --git a/mmdhl/native/life.cpp b/mmdhl/native/life.cpp
-index 8c4345eaf..5782090b7 100644
+index 8c4345eaf..7aa63c69a 100644
 --- a/mmdhl/native/life.cpp
 +++ b/mmdhl/native/life.cpp
 @@ -202,6 +202,7 @@ InstanceLife::InstanceLife(const Instance& instance, uint32_t seed) : faceVersio
@@ -18,6 +18,15 @@ index 8c4345eaf..5782090b7 100644
              // A recovery can arrive one packet after the wake gesture. Keep that new inhale
              // while clearing the previous body's pressure, nerve and impact targets.
              const bool waking = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Wake; });
+@@ -288,7 +290,7 @@ void InstanceLife::speak(std::string track, float rate, uint32_t seed, Voice v,
+ void InstanceLife::clear() {
+     std::fill(turned_.begin(), turned_.end(), uint8_t(0));
+     anyTurn_ = plant_ = hold_[0] = hold_[1] = false; eyeShare_ = 0; swellShown_ = Swell{}; shift_ = lift_ = {0, 0, 0};
+-    shown_.fill(0); worn_ = Wants{}; reach_[0] = reach_[1] = Reaching{}; faceVersion_ = nextFace();
++    shown_.fill(0); worn_ = hitWorn_ = Wants{}; reach_[0] = reach_[1] = Reaching{}; faceVersion_ = nextFace();
+ }
+
+ // ---------------------------------------------------------------------------------------------------------------------------
 @@ -1008,6 +1010,39 @@ void InstanceLife::carry(float dt, const btMatrix3x3& body) {
  // ---------------------------------------------------------------------------------------------------------------------------
  // What happens to her
@@ -58,7 +67,7 @@ index 8c4345eaf..5782090b7 100644
  InstanceLife::Act& InstanceLife::begin(Event kind, float strength, float length) {
      // The one of its kind that still runs, a free one, else the one nearest its end.
      Act* best = nullptr; float left = 1e9f;
-@@ -1068,20 +1103,28 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
+@@ -1068,20 +1103,34 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
              shock_ = unit(shock_ + .15f * s); flinch(s * .6f, way, bone);
              return;
          }
@@ -78,12 +87,18 @@ index 8c4345eaf..5782090b7 100644
 +        const uint8_t style = requested ? uint8_t(requested - 1) :
 +            hitFace(facial(), s, temper_[Timid], want_[Strain], want_[Fear], lastFace_, priorFace_, roll);
 +        priorFace_ = lastFace_; lastFace_ = style;
-+        const bool interrupted = std::any_of(acts_.begin(), acts_.end(), [](const Act& a) { return a.kind == Event::Hit && a.age > 0; });
++        // What an earlier hit has on the face goes over into this one. A hit that came in the same frame was
++        // never seen: it hands on what it took over itself, and on a calm face that is nothing.
++        float previousLid = -1;
++        for (const auto& a : acts_) if (a.kind == Event::Hit) {
++            previousLid = a.age > 0 ? actBlink_ : a.previousLid;
++            if (a.age > 0) hitWorn_ = worn_;
++        }
          const float length = living ? .95f + 1.1f * s : 1.9f + 1.5f * s + chance(.12f, .58f);
          auto& a = begin(kind, s, length + (style == 3 ? .25f : 0.f) + pref.hitHold);
          a.style = style; a.requested = requested; a.initial = a.length; a.base = a.initial - pref.hitHold;
 -        blinkAt_ = -1; shock_ = unit(shock_ + .3f + .5f * s); exertion_ = unit(exertion_ + .16f + .2f * s);
-+        if (interrupted) a.previousLid = actBlink_;
++        a.previousLid = previousLid;
 +        // Favour the struck side, then the incoming direction across her face.
 +        // A centred impact keeps the seeded asymmetry from begin().
 +        if (way.length2() > 1e-6f) {
@@ -98,7 +113,7 @@ index 8c4345eaf..5782090b7 100644
          // The breath stops, then comes in.
          draw({{std::max(.25f, volume_), .06f, 0, false}, {std::max(.2f, volume_), .22f + .35f * s, 0, false}, {.75f + .35f * s, .3f, 0, true}, {.05f, .7f, 1, false}});
          flinch(s, way, bone);
-@@ -1091,7 +1134,7 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
+@@ -1091,7 +1140,7 @@ void InstanceLife::happen(Event kind, float s, const btVector3* direction, int b
      case Event::Startle: case Event::Miss: {
          begin(kind, s, .75f + .6f * s);
          mood_[Surprise] = std::max(mood_[Surprise], s);
@@ -107,7 +122,7 @@ index 8c4345eaf..5782090b7 100644
          draw({{.85f, .2f, 0, true}, {.85f, .25f + .35f * s, 0, false}, {.05f, .9f, 1, false}});
          if (animated_.empty()) break;
          const btMatrix3x3 in = frame().transpose(); btVector3 d = in * way;
-@@ -1524,6 +1567,7 @@ void InstanceLife::subtle(Wants& f, float dt) {
+@@ -1524,6 +1573,7 @@ void InstanceLife::subtle(Wants& f, float dt) {
  // What the things that happened do to the face and the head, each by its own clock.
  void InstanceLife::acting(Wants& f, float dt) {
      actBlink_ = actWink_[0] = actWink_[1] = actYaw_ = actPitch_ = actRoll_ = actSpread_ = 0;
@@ -115,7 +130,7 @@ index 8c4345eaf..5782090b7 100644
      const auto& pref = shared().settings;
      const float k = std::min(1.25f, pref.feeling);
      float held = 0, wide = 0, low = 0, pupil = 0, pushed = 0;    // held: how much of the mood's own face a stronger one replaces; pushed: a mouth that is made to open
-@@ -1542,6 +1586,12 @@ void InstanceLife::acting(Wants& f, float dt) {
+@@ -1542,6 +1592,12 @@ void InstanceLife::acting(Wants& f, float dt) {
          auto over = [&](float in, float outFrom, float out) { return smooth(t / in) * (1 - smooth((t - outFrom) / out)); };
          switch (a.kind) {
          case Event::Hit: {
@@ -128,19 +143,19 @@ index 8c4345eaf..5782090b7 100644
              // Lids and brows lead by 40 to 80 ms; a clear pose, held, and left softly. The eyes open again first, and look.
              const float out = std::clamp(.38f * a.base, .55f, 1.5f), from = a.length - out;
              const float lid = over(.055f, from * .70f, out), brow = over(.07f, from, out);
-@@ -1690,6 +1740,11 @@ void InstanceLife::acting(Wants& f, float dt) {
+@@ -1690,6 +1746,11 @@ void InstanceLife::acting(Wants& f, float dt) {
          default: break;
          }
      }
 +    // Keep the last jaw articulation until the new one arrives. Only the
 +    // nonverbal cry consumes these three values. It keeps its own sound clock.
-+    worn_.grit = f.grit = mix(worn_.grit, f.grit, hitBlend_);
-+    worn_.wince = f.wince = mix(worn_.wince, f.wince, hitBlend_);
-+    worn_.rounded = f.rounded = mix(worn_.rounded, f.rounded, hitBlend_);
++    worn_.grit = f.grit = mix(hitWorn_.grit, f.grit, hitBlend_);
++    worn_.wince = f.wince = mix(hitWorn_.wince, f.wince, hitBlend_);
++    worn_.rounded = f.rounded = mix(hitWorn_.rounded, f.rounded, hitBlend_);
      // Nobody makes a face who is not there.
      const float awake = smooth(mood_[Awake]), gain = expression();
      const float left = 1 - .75f * unit(held) * awake * std::min(gain, 1.f);
-@@ -2036,9 +2091,12 @@ void InstanceLife::lips(Wants& f, float dt) {
+@@ -2036,9 +2097,12 @@ void InstanceLife::lips(Wants& f, float dt) {
              // breath. Actual dialogue, chat and explicit lip tracks stay independent.
              const auto& a = facial();
              const float scale = expression() * smooth(mood_[Awake]) * share_[0];
@@ -155,25 +170,25 @@ index 8c4345eaf..5782090b7 100644
              const float round = a.has(KeyO) ? .82f * smooth(f.rounded * scale) : 0.f;
              const float aperture = open * mix(1.f, .06f + .23f * smooth((o - .55f) / .45f), brace)
                                          * mix(1.f, .49f + .14f * o, drawn);
-@@ -2102,7 +2160,16 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
+@@ -2102,7 +2166,16 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
      region(0, lidKeys); region(1, browKeys); region(2, mouthKeys);
      const float lids = (1 - taken_[0]) * presence_, brows = (1 - taken_[1]) * presence_, lips = (1 - taken_[2]) * presence_, lidsOn = lids * share_[1];
      // Brows and lips are flesh and lag a little behind what moves them; lids have a curve of their own.
 -    for (int s = 0; s < 2; ++s) { auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l; for (size_t k = 0; k < WantCount; ++k) w[k] = fresh_ || k == WantShut || k == WantSmile ? v[k] : approach(w[k], v[k], k < WantShut ? 32.f : k == WantPupil ? 9.f : 38.f, dt); }
 +    for (int s = 0; s < 2; ++s) {
-+        auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l;
++        auto& w = s ? worn_.r : worn_.l; const auto& v = s ? f.r : f.l; const auto& from = s ? hitWorn_.r : hitWorn_.l;
 +        for (size_t k = 0; k < WantCount; ++k) {
 +            const float rate = k < WantShut ? 32.f : k == WantPupil ? 9.f : 38.f;
 +            const bool speech = k >= WantA && !track_.empty() && voice_ != Voice::Cry;
 +            if (fresh_) w[k] = v[k];
-+            else if (k == WantShut || k == WantSmile) w[k] = mix(w[k], v[k], hitBlend_);
++            else if (k == WantShut || k == WantSmile) w[k] = mix(from[k], v[k], hitBlend_);
 +            else w[k] = approach(w[k], v[k], rate * (speech ? 1.f : hitBlend_), dt);
 +        }
 +    }
      std::array<float, KeyCount> w{};
      auto way = [&](Key k) { return std::max(a.travel[k], k >= KeyA && k <= KeyO ? .05f : .04f); };
      auto sided = [&](Want v, Key both, Key l, Key r, float share) {
-@@ -2121,7 +2188,18 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
+@@ -2121,7 +2194,18 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
          // An intentionally disabled channel stays disabled. Missing vowels may
          // borrow another, always inside the same combined opening budget.
          if (a.has(k)) one(v, k, lips);
@@ -193,7 +208,7 @@ index 8c4345eaf..5782090b7 100644
      };
      vowel(WantA, KeyA, KeyO); vowel(WantI, KeyI, KeyE); vowel(WantU, KeyU, KeyO);
      vowel(WantE, KeyE, KeyA); vowel(WantO, KeyO, KeyA); one(WantN, KeyN, lips);
-@@ -2139,7 +2217,15 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
+@@ -2139,7 +2223,15 @@ bool InstanceLife::draw(const Instance& instance, const Wants& f, float blink, f
      }
      float open = 0;
      for (Key k : opening) if (a.has(k)) open += w[k];
@@ -210,7 +225,7 @@ index 8c4345eaf..5782090b7 100644
      if (open > limit) for (Key k : opening) w[k] *= limit / open;
      const float corner = mix(.19f, .73f, alert) * (1 - .56f * unit(open));
      for (const auto& pair : {std::pair{KeyCornerUp, KeyCornerDown}, std::pair{KeyCornerUpL, KeyCornerDownL}, std::pair{KeyCornerUpR, KeyCornerDownR}}) {
-@@ -2405,7 +2491,10 @@ void InstanceLife::ease(float dt) {
+@@ -2405,7 +2497,10 @@ void InstanceLife::ease(float dt) {
  }
  void InstanceLife::missed(float seconds) {
      mood_ = want_;
@@ -222,7 +237,7 @@ index 8c4345eaf..5782090b7 100644
      for (auto& b : bends_) b = Bend{};
      sink_ = Bend{}; bent_ = false; shock_ = 0; cold_ = std::max(0.f, cold_ - seconds); exertion_ *= std::exp(-seconds / 26);
      if (injuryAge_ >= 0) injuryAge_ += seconds;
-@@ -2503,7 +2592,10 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
+@@ -2503,10 +2598,12 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
      const btMatrix3x3 body = frame();
      breathe(dt); slacken(dt);
      Wants f;
@@ -233,8 +248,20 @@ index 8c4345eaf..5782090b7 100644
 +    feel(f, dt); hurtFace(f, dt); acting(f, elapsed); subtle(f, dt);
      const float emotion = expression();
      for (auto* s : {&f.l, &f.r}) for (auto& v : *s) v *= share_[0];
-     actBlink_ *= std::min(1.f, emotion);
-@@ -2563,7 +2655,7 @@ Json InstanceLife::info(bool details) const {
+-    actBlink_ *= std::min(1.f, emotion);
+     for (auto& side : actWink_) side *= std::min(1.f, emotion);
+     if (close && !holds) {
+         bends(dt, body);
+@@ -2544,7 +2641,7 @@ bool InstanceLife::step(const Instance& instance, const Frame& all) {
+     const float gap = std::max({std::fabs(to.ribs - before.ribs), std::fabs(to.belly - before.belly), std::fabs(to.rise - before.rise)});
+     sinceShown_ += dt; drapes_ = !resting() || body_ == Body::Living || distance_ < (drapes_ ? 220.f : 180.f);
+     if (!resting() || air <= 0 || gap > .16f || (sinceShown_ >= every && gap > std::clamp(.46f / pixels, .006f, .058f))) { swellShown_ = to; sinceShown_ = 0; grain_ = resting() && body_ != Body::Living ? std::clamp(.35f / pixels, .003f, .04f) : 0.f; }
+-    const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_)), dt) || !(swellShown_ == before);
++    const bool changed = draw(instance, f, 1 - (1 - blinks) * (1 - unit(actBlink_ * std::min(1.f, emotion))), dt) || !(swellShown_ == before);
+     if (endOfGaze() && close && !holds) endpointUntil_ = -1;
+     fresh_ = false;
+     bool idle = !changed && track_.empty() && !bent_ && !stirs() && release_.age < 0; for (const auto& one : acts_) idle = idle && one.kind == Event::Count; for (const auto& r : reach_) idle = idle && r.bone < 0;
+@@ -2563,7 +2660,7 @@ Json InstanceLife::info(bool details) const {
              static constexpr const char* styles[] = {"wince", "grit", "gasp", "shout"};
              auto& event = acts.back();
              event["selected"] = styles[a.style]; event["requested"] = a.requested;
@@ -243,7 +270,7 @@ index 8c4345eaf..5782090b7 100644
          }
      }
      const auto& a = facial();
-@@ -2584,7 +2676,7 @@ Json InstanceLife::info(bool details) const {
+@@ -2584,7 +2681,7 @@ Json InstanceLife::info(bool details) const {
                                  {"sweat", effectMode(KeySweat)}, {"blush", effectMode(KeyBlush)}}}};
          result["regions"] = {{"lids", taken_[0]}, {"brows", taken_[1]}, {"mouth", taken_[2]}, {"posedEyes", eyesPosed_}};
          result["track"] = {{"age", trackAt_}, {"bytes", track_.size()}, {"rate", trackRate_}};
@@ -253,7 +280,7 @@ index 8c4345eaf..5782090b7 100644
          if (a.jawBase != KeyCount) {
              auto& jaw = result["jawSupport"];
 diff --git a/mmdhl/native/life.hpp b/mmdhl/native/life.hpp
-index d6f37068d..61798f5e2 100644
+index d6f37068d..fc2685442 100644
 --- a/mmdhl/native/life.hpp
 +++ b/mmdhl/native/life.hpp
 @@ -453,9 +453,11 @@ private:
@@ -269,11 +296,35 @@ index d6f37068d..61798f5e2 100644
      float shock_ = 0, cold_ = 0;                             // shakes after a hit or a start, and after cold water
      float actBlink_ = 0, actWink_[2] = {0, 0}, actYaw_ = 0, actPitch_ = 0, actRoll_ = 0, actSpread_ = 0;
      bool dying_ = false;
+@@ -521,6 +523,7 @@ private:
+
+     // The face as it is drawn: the wants a little behind (flesh), then the weights this model needs for them.
+     Wants worn_;
++    Wants hitWorn_;                                          // what she wore when one hit broke into another: the new look comes in from there
+     std::array<float, KeyCount> shown_{};
+     std::array<float, 3> busy_{}, taken_{};                  // lids, brows, mouth: whether somebody else moves them, and how far the layer has made way
+     uint64_t faceVersion_;                                   // counted over all lives: no two faces have the same
 diff --git a/mmdhl/tests/life_tests.cpp b/mmdhl/tests/life_tests.cpp
-index 752d430eb..ab2648688 100644
+index 752d430eb..026819371 100644
 --- a/mmdhl/tests/life_tests.cpp
 +++ b/mmdhl/tests/life_tests.cpp
-@@ -110,11 +110,17 @@ int wmain(int argc, wchar_t** argv) { try {
+@@ -28,6 +28,15 @@ bool finite(const btTransform& t) { bool ok = std::isfinite(t.getOrigin().length
+ float degrees(const btMatrix3x3& a, const btMatrix3x3& b) { btQuaternion p, q; a.getRotation(p); b.getRotation(q); return 2 * std::acos(std::min(1.f, std::fabs(p.normalized().dot(q.normalized())))) * SIMD_DEGS_PER_RAD; }
+ bool same(const std::vector<btTransform>& a, const std::vector<btTransform>& b) { return a.size() == b.size() && !std::memcmp(a.data(), b.data(), a.size() * sizeof(btTransform)); }
+
++// What no call tells: the wants she wears, and the lids one hit hands to the next. An explicit instantiation may name them.
++const Wants& worn(const InstanceLife&);
++float heldLids(const InstanceLife&);
++template <Wants InstanceLife::*Worn, float InstanceLife::*Lids> struct Inside {
++    friend const Wants& worn(const InstanceLife& l) { return l.*Worn; }
++    friend float heldLids(const InstanceLife& l) { return l.*Lids; }
++};
++template struct Inside<&InstanceLife::worn_, &InstanceLife::actBlink_>;
++
+ // A character that stands (or lies) where it is put, shown at `rate` pictures a second.
+ float chance_(int k) { return float((unsigned(k) * 2654435761u >> 16) & 1023) / 511.5f - 1; }
+ struct Stage {
+@@ -110,11 +119,17 @@ int wmain(int argc, wchar_t** argv) { try {
              l.happen(Event::Hit, .7f, nullptr, 3, 4);
              const auto fresh = l.info(true).at("acts").at(0);
              check(fresh.at("merged") == 0 && fresh.at("length").get<float>() > duration + 1.99f, "hold and refresh coupled");
@@ -291,7 +342,7 @@ index 752d430eb..ab2648688 100644
          }
          auto effect = [&](const char* name, Mood mood, int stage, float amount) {
              Stage s(model, 223); auto& l = s.life(); l.setProfile(-1, 1, stage);
-@@ -212,6 +218,82 @@ int wmain(int argc, wchar_t** argv) { try {
+@@ -212,6 +227,128 @@ int wmain(int argc, wchar_t** argv) { try {
              check(l.info().at("lids") > .96f, "a changed lid target did not wake a sleeping face");
          }
      }
@@ -317,6 +368,52 @@ index 752d430eb..ab2648688 100644
 +        check(l.info(true).at("acts").at(0).at("age") > 1.62f, "a short absence discarded a live expression");
 +        s.show(12);
 +        check(l.info().at("acts").empty(), "expired expression waited for a viewer");
++    }
++    // One hit breaks into another: the look goes over in the same 0.14 s at every frame rate, the lids keep what they have at
++    // any strength of expression, and a second hit in the same frame takes nothing away.
++    {
++        const auto model = parse(FaceFixture{}.bytes());
++        const auto strike = [](InstanceLife& l, int style, float strength = 1) { l.setProfile(style, strength, 1); l.happen(Event::Hit, .9f, nullptr, 3, 8); };
++        const auto lids = [](const InstanceLife& l) { return l.info().at("lids").get<float>(); };
++        using Look = std::array<float, 7>;                       // how a cry is shaped, and what the lids hold
++        constexpr const char* names[] = {"wince", "clench", "round mouth", "left squint", "right squint", "left smile", "right smile"};
++        const auto look = [](const Wants& w) { return Look{w.wince, w.grit, w.rounded, w.l[WantShut], w.r[WantShut], w.l[WantSmile], w.r[WantSmile]}; };
++        for (auto [first, next] : {std::pair{1, 3}, {2, 3}, {3, 2}, {4, 3}}) {
++            std::array<std::array<Look, 5>, 2> seen{};
++            for (int fast = 0; fast < 2; ++fast) {
++                const int rate = fast ? 240 : 30;
++                Stage s(model, 31); auto& l = s.life(); s.run(.25);
++                strike(l, first); s.run(.5); seen[fast][0] = look(worn(l)); strike(l, next);
++                for (int k = 1; k <= rate * 4 / 30; ++k) { s.show(1. / rate); if (k * 30 % rate == 0) seen[fast][k * 30 / rate] = look(worn(l)); }
++            }
++            for (size_t k = 0; k < 5; ++k) for (size_t c = 0; c < 7; ++c)
++                check(std::fabs(seen[0][k][c] - seen[1][k][c]) < .002f, std::string(names[c]) + " from hit style " + std::to_string(first) + " to " + std::to_string(next) + " after " +
++                      std::to_string(k) + "/30 s: " + std::to_string(seen[0][k][c]) + " at 30 pictures a second, " + std::to_string(seen[1][k][c]) + " at 240");
++            // 0.067 s of 0.14: smooth(.476) = .464 of the way.
++            if (first < 4) check(std::fabs(seen[1][2][first - 1] - .536f * seen[1][0][first - 1]) < .01f, "the last articulation went before the new one came");
++        }
++        {
++            Stage s(model, 31); auto& l = s.life(); s.run(.25);
++            strike(l, 4, .5f); s.run(.22); const float was = lids(l), held = heldLids(l);
++            strike(l, 2, .5f); s.show(1. / 240);
++            check(was > .5f && lids(l) > .95f * was, "at half strength the next hit opened the lids from " + std::to_string(was) + " to " + std::to_string(lids(l)));
++            check(held > .99f && heldLids(l) > .99f * held, "the strength of her expressions is already in the lids a hit hands on");
++        }
++        {
++            Stage s(model, 31); auto& l = s.life(); shared().settings.set("hit_refresh", 0); s.run(.25);
++            strike(l, 4); s.run(.22); const float was = lids(l);
++            strike(l, 2); strike(l, 2); s.show(1. / 240);
++            check(was > .8f && lids(l) > .95f * was, "the second hit of a frame opened the lids from " + std::to_string(was) + " to " + std::to_string(lids(l)));
++        }
++        // On a calm face there is nothing to go over from: two hits in one frame strike as fast as one.
++        const auto struck = [&](int hits) {
++            Stage s(model, 31); auto& l = s.life(); shared().settings.set("hit_refresh", 0); shared().settings.set("breath", 0); s.run(.25);
++            while (hits--) strike(l, 2);
++            s.run(.05); return worn(l);
++        };
++        const Wants one = struck(1), two = struck(2);
++        check(one.l[WantSmile] > .15f && std::fabs(one.grit - two.grit) < .001f, "two hits in one frame clench slower than one");
++        for (size_t k = 0; k < WantCount; ++k) check(std::fabs(one.l[k] - two.l[k]) < .001f && std::fabs(one.r[k] - two.r[k]) < .001f, "two hits in one frame strike slower than one");
 +    }
 +    // A model with a single open vowel, as distinct from a mapped slot
 +    // which the viewer deliberately disabled. Check the displaced lip vertices

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 QA = TOOLS / 'qa'
@@ -48,6 +49,53 @@ class ProcessTests(unittest.TestCase):
         self.assertGreater(rows[0]['workingSet'], 0)
         self.assertGreater(rows[0]['private'], 0)
         self.assertGreaterEqual(rows[-1]['cpu'], rows[0]['cpu'])
+
+
+    def sample(self, seconds, interval, gpu=(), exits_after=99):
+        """process_rows with a clock that only sleep moves. gpu: what each query of the GPU counter gives, or raises."""
+        clock, asked, answers = [100.], [0], iter(gpu)
+
+        def times(_, creation, exit_time, kernel, user):
+            # Windows leaves the exit time of a running process undefined.
+            creation._obj.value, exit_time._obj.value = 1, 0xCCCCCCCC
+            kernel._obj.value, user._obj.value = 10**7, 2 * 10**7
+            return 1
+
+        def exit_code(_, code):
+            asked[0] += 1
+            code._obj.value = 259 if asked[0] <= exits_after else 0
+            return 1
+        calls = {'OpenProcess': lambda *_: 1, 'CloseHandle': lambda _: 1, 'K32GetProcessMemoryInfo': lambda *_: 1,
+                 'GetProcessTimes': times, 'GetExitCodeProcess': exit_code}
+
+        class Counters:
+            def rows(self):
+                answer = next(answers)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+            def close(self):
+                pass
+        moving = mock.Mock(time=lambda: 0., perf_counter=lambda: clock[0],
+                           sleep=lambda wait: clock.__setitem__(0, clock[0] + wait))
+        with mock.patch.object(perf.C, 'WinDLL', create=True), mock.patch.object(perf, 'time', moving), \
+                mock.patch.object(perf, 'bind', lambda dll, name, *_: calls[name]), mock.patch.object(perf, 'GpuCounters', Counters):
+            return list(perf.process_rows(21, seconds, interval))
+
+    def test_the_window_ends_on_time_and_a_running_process_has_no_exit_time(self):
+        rows = self.sample(.5, .3, gpu=[[]] * 4)
+        self.assertEqual([round(r['elapsed'], 6) for r in rows], [0, .3, .5])
+        self.assertEqual([r['cpu'] for r in rows], [3.] * 3)
+
+    def test_an_exited_process_ends_the_sample(self):
+        with self.assertRaisesRegex(OSError, 'exited'):
+            self.sample(.5, .25, gpu=[[]] * 4, exits_after=1)
+
+    def test_a_gpu_error_belongs_to_its_own_sample(self):
+        rows = self.sample(.75, .25, gpu=[OSError('PDH 0x800007d5'), [('pid_21_luid_a', 7, 0)], [], [('pid_21_luid_a', 9, 0)]])
+        self.assertEqual([(r['dedicated'], r.get('gpuError')) for r in rows],
+                         [(None, 'PDH 0x800007d5'), (7, None), (None, 'no valid process instance'), (9, None)])
 
 
 @unittest.skipUnless(Path(LUAJIT).is_file(), 'LuaJIT is not installed')

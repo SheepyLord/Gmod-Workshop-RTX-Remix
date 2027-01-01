@@ -50,7 +50,10 @@ surface. Triangles are clockwise seen from outside, the renderer's front.
 
 `rtxwater_CreateMovingMesh`, `rtxwater_DestroyMeshLater` and `rtxwater_CreateMaterialLater` of the package's `d3d9.dll`, and persistent instances of the
 Remix API, all looked for when the first blood flies. One moving mesh a picture, one still mesh for what lies, a surface in them for each colour. A colour's
-material: opaque, roughness 0.08, the colour of thin blood raised to a power (blood is darker the thicker it is), light through thin parts. The API is named as
+material: opaque, roughness 0.08, the colour of thin blood raised to a power (blood is darker the thicker it is), light through thin parts.
+Subsurface scattering follows the strongest channels of the selected linear RGB, including blue,
+green and neutral colours. A changed palette rebinds the affected still mesh on the next worker
+step. An unchanged colour does not recreate it. The API is named as
 version 0.1000.1, as every client of the package must ([ADR 0445](../../docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
 
 ## Beside the game (`blood_flow.cpp`)
@@ -58,7 +61,14 @@ version 0.1000.1, as every client of the package must ([ADR 0445](../../docs/dec
 A picture is made on a thread of its own, which is there from the first blood on: what was said since the last one is done, then come the steps, the surface, the
 hand-over and the next questions. The game's thread waits for the picture before, which is long done, takes back what it left, answers and starts the
 next. So a hit is in the picture of its own frame, and an answer counts from the next. At rest the thread sleeps.
-Between two pictures the game's thread reads nothing of the other's: how much room there is for a hit it knows from a count of its own.
+Between two pictures the game thread reserves space for each hit and each single drop using its own count.
+The worker can reduce a hit if secondary drops took the space. Even if a pool emptied while
+the hit was queued, the worker cannot exceed the count for which Lua reserved its budget.
+
+The worker reports a bit for every colour still in use by a drop, pending landing, stream, pool or
+surface awaiting replacement. Lua also reserves the colours of orders still in the queue.
+Only the game thread edits that queue. Multiple edits of the same colour before a step take
+one order. No readback from the graphics card is needed.
 
 ## Functions for Lua (`blood_lua.cpp`)
 
@@ -70,19 +80,21 @@ while a string or table is pushed ([ADR 0454](../../docs/decisions/0454-nothing-
 | `BloodOpen` | `()` -> true, or false and why the renderer cannot show it |
 | `BloodColour` | `(number, r, g, b)`: thin blood of that number (0 to 31), linear light |
 | `BloodStyle` | `(rough, deep, through)`: for tuning. 0.08, 0.9 and 1 as made |
-| `BloodHit` | `(at, way, gain, drops, colour, seed)` -> how many drops it made; 0: no room |
+| `BloodHit` | `(at, way, gain, drops, colour, seed)` -> number of drops admitted for this throw. Zero means no room. |
 | `BloodDrop` | `(at, velocity, radius, colour)` -> boolean |
 | `BloodStream`, `BloodEnd` | `(id, at, way, strength, seconds, beat, colour, seed)` -> boolean / `(id)`. At most 8 |
-| `BloodStep` | `()` -> what the picture before left: whether another is wanted, how many landings, how many questions, seconds until something stirs |
+| `BloodStep` | `()` -> whether another picture is wanted, count of landings, count of questions, seconds until something stirs, live colour mask as an unsigned 32-bit value. The first four results retain their meanings for older Lua. |
 | `BloodGo` | `(seconds, eye, pixels, asks)`: the next picture. All the time that passed, after a rest too |
 | `BloodAsk`, `BloodAnswer` | `(i)` -> from, to / `(i, share, normal)`; share: how much of the way is free, 1 all, less than 0 it lies in something solid. Unanswered ones are asked again |
 | `BloodLanding` | `(i)` -> kind (1 a drop, 2 a run that ended), colour, radius, place, normal, velocity (of a run its way), thing, seconds it was surely in the air before |
 | `BloodLanded`, `BloodMissed` | `(i, at, normal, thing, stays)` / `(i)`: there is a surface, or not |
 | `BloodLetGo` | `(thing, velocity)`: it moved or is gone, its blood comes off |
+| `BloodRetire` | `(unsigned colour mask)` drops only the chosen streams, drops, pending contacts and wet pools after the current replies reach the worker. The still mesh updates in that step. |
 | `BloodClear`, `BloodStats` | all of it goes / a table of counters |
 
 ## Tests
 
 `nl_fluid_blood_tests`: volume, tearing, the same seed, a closed skin with normals outwards at five distances, motion, limits and time in a storm of hits, a hit in a corner (every
 large drop comes down, none behind a wall), splashes at 90 and 20 degrees, a run, drips, things that go, drops that nobody answers for, the thread beside the game, and the
-Lua functions.
+Lua functions. The palette tests also cover wet surfaces at rest, rapid palette edits, the highest
+colour slot and release after clearing.

@@ -340,8 +340,8 @@
       ]
     },
     "packaged": {
-      "sha256": "9a93a12393355ee988d9ad9bebbca697edc0dfe1096f739aff806417a93c9770",
-      "built_from": "242f501a812db7eec2f0338540d1d89cfdc959adabe15c3a641a081d17036248"
+      "sha256": "3fc3dc2d8ec4a705bf61decb3a65bbef33c18ecf80af677561935c28e2c884fd",
+      "built_from": "a17389a33876d749f20fe15298239c12e8b9c8d5e315d3f8d9126b9b0ff543f7"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },
@@ -379,12 +379,12 @@
         "loader/client/tests"
       ],
       "packaged": {
-        "sha256": "4ec3f1dcc7248de223e659593c45adf62e6d937b964a11efee79e7cbbae13623",
+        "sha256": "079c93933ba8880784c9a423e0a424a9cf5e9e1d90874631f39138c5e1a431e3",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "loader/CMakeLists.txt": "3effb64605e65ba8a06cc421a85ce5013d5dba6d51d0810980494fd017004ccc",
-          "loader/client": "56eb285f54013897f2fcef2c004d7a5acec99241360bb75bf7b5d158ee5df70d",
+          "loader/client": "02f01045486e42ad09aa8831e55e113f12b4bfee7e9803c04bc3ddc4b8a81203",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "loader/proxy/CMakeLists.txt": "154a5c3c3506e56ceb6e4fcc42267198a1df821cc310c3eb48e9ad59f70ea4f1",
           "loader/proxy/activation.cpp": "284ea933f955a6881c057c00cfa6e58ef03a8b6e69620f3f171a1dfed33c1d07",
@@ -404,7 +404,7 @@
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "7ab9672912ac5f66ec56281f669619422c5d956b",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -458,15 +458,15 @@
         "fluid/native/tests"
       ],
       "packaged": {
-        "sha256": "b713e178fd9da04d63eed0457dfb29c64153857b8ccdf284e87aad4c6db58f29",
+        "sha256": "10f3a1e378e29ff479f10b82d5b6870c1d4d3f82e1f1afeeab0c9f58b4bbf395",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fluid/native": "73c52e6965a0ac7a157c79f57c0235a9f3ec26b2630c7f68b19e427d0a99665b",
+          "fluid/native": "4dd9305bde812caddbc3f0038ca83a1ded911b7b57b86e99722923d11404e3a8",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "fbde523658d8bc4f502ff191b27e912fe146e287",
+        "commit": "2c5d57a019ee06e282c05be1f114051df1780eed",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -488,16 +488,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "078b4da912144cb4c0befe3b05409c2dcb35dc17cffb0fe62a5d260c0a43c968",
+        "sha256": "5227562c9c773288f5cb615a2c9c4767385fcd1e525eb7ff6821ab6860a692a3",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "9b3069aa7063003826dd68845148828c4b898d423b2877a8a0998f4f3d331ddc",
+          "engine_guard": "2b1e9d2665dcee367c92f7665c53bb5a1b927099ffd98e10b0d4acdab2e9de52",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "7a2747845e7f0a30d91f3e93565a4fb826b1f14e",
+        "commit": "8b31893e8e8002fdcf2860bf25bdda2bc1fb01a8",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -523,12 +523,12 @@
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "9b3069aa7063003826dd68845148828c4b898d423b2877a8a0998f4f3d331ddc",
+          "engine_guard": "2b1e9d2665dcee367c92f7665c53bb5a1b927099ffd98e10b0d4acdab2e9de52",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "7a2747845e7f0a30d91f3e93565a4fb826b1f14e",
+        "commit": "8b31893e8e8002fdcf2860bf25bdda2bc1fb01a8",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }

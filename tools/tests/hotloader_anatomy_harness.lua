@@ -1893,6 +1893,50 @@ function scenarios.driver()
  w.set('0')
 end
 
+-- A support that swaps a part can retire one body between two calls of the
+-- same physics step. The game raises an error on any comparison with it.
+function scenarios.driver_retired()
+ local w=game('server') driverGame(w)
+ local errors={} ErrorNoHalt=function(t) errors[#errors+1]=t end
+ local ent=ragdoll(w,makeRig()) w.entities={ent}
+ local mt={__eq=function(a,b)
+  if not (IsValid(a) and IsValid(b)) then error('Tried to use a NULL physics object!') end
+  return rawequal(a,b)
+ end}
+ for i=0,17 do setmetatable(ent:GetPhysicsObjectNum(i),mt) end
+ w.set('1')
+ local st=w.A.Tracked()[ent] local d=st.driver
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local function push(i) local a,_,kind=d:PhysicsSimulate(ent:GetPhysicsObjectNum(i),1/66) return kind==SIM_LOCAL_ACCELERATION and a or nil end
+ tick()
+ local whole,pushed={},0
+ for i=0,17 do whole[i]=push(i) if whole[i] then pushed=pushed+1 end end
+ check(pushed>2,'an intact step pushes')
+ -- The first call of a step works it out. Body 3 goes before the others ask.
+ whole[0]=push(0)
+ local old,original=ent:GetPhysicsObjectNum(3),ent.GetPhysicsObjectNum
+ old.valid=false
+ for i=17,1,-1 do
+  if i~=3 then
+   local a=push(i)
+   check((a==nil)==(whole[i]==nil),'body '..i..' keeps its part of the step '..tostring(st.failed))
+   if a then for _,c in ipairs({'x','y','z'}) do near(a[c],whole[i][c],1e-9*(1+math.abs(a[c])),'body '..i..' '..c) end end
+  end
+ end
+ check(push(3)==nil and push(9)==nil and not st.failed,'the next step waits for a whole body '..tostring(st.failed))
+ tick()
+ check(#errors==0 and not ent.MMDHLAnatomyFailed and w.A.Tracked()[ent]==nil and not d.valid,'let go without a fault')
+ -- A new part in that slot, and the sweep takes her again.
+ local fresh=setmetatable({},{__index=old,__eq=mt.__eq}) fresh.valid=true
+ ent.GetPhysicsObjectNum=function(e,i) if i==3 then return fresh end return original(e,i) end
+ w.timers['MMDHL.AnatomySweep']() w.later()
+ st=w.A.Tracked()[ent] d=st and st.driver
+ check(d and d.valid,'taken again')
+ tick()
+ local again=0 for i=0,17 do if push(i) then again=again+1 end end
+ check(again==pushed and not st.failed,'and pushed as before ('..again..' of '..pushed..')')
+end
+
 -- The measured pose belongs to the actor, even when two actors share a
 -- plan. No mock score here: turn a complete limb in its anatomical frame.
 local function neutral(p)
@@ -1966,6 +2010,80 @@ function scenarios.strain_pose()
  check(s.recovering and s.pain>0 and s.pain<pain and not m.look,'relief and gaze release '..Life.StrainReport(ent))
  clear(16,'back at ease')
  check(m.sore==.14 and m.acute==.23 and m.effort==.26 and m.wound==.31 and m.strain==.3 and m.harm==8,'other feelings and health survive')
+end
+
+-- The pose's pain is a blend. Its reason describes the displayed joint.
+function scenarios.strain_readout()
+ local w,p,st,Life=actor()
+ local j=st.plan.jointOf[10]
+ local a,b=j.byId.flex.axis,j.byId.side.axis
+ local function elbow(flex,side)
+  -- Project a single swing onto both of this rig's anatomical axes.
+  local c=dot(a,b)
+  local v=add(mul(a,(flex-c*side)/(1-c*c)),mul(b,(side-c*flex)/(1-c*c)))
+  local q=neutral(st.plan)
+  poseBodies(p.ent,turn(q,10,rotate(q[j.parent],v),math.sqrt(dot(v,v))))
+ end
+ elbow(140,0)
+ local s=w.pass(3.2)
+ check(s.reason=='overstrain' and s.pain>.7,'sustained painful flexion')
+ local before=s.pain
+ elbow(35.15,-10.34)
+ s=w.pass(.5)
+ check(s.reason=='recovering','substantial local pain is fading')
+ s=w.pass(5.5)
+ near(s.pain,before*math.exp(-6/1.05),1e-8,'release keeps the full precision of the pain signal')
+ local text=Life.StrainReport(p.ent)
+ check(s.child==10 and s.axis=='side' and s.discomfort>.2 and s.pain>0 and
+  text:find('pain=0.00 reason=awkward',1,true),'mild lateral resistance after release: '..text)
+
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,66)) w.pass(4)
+ poseBodies(p.ent,turn(leg(st.plan,66),15,LEFT,-90))
+ s=w.pass(.3)
+ local sites=p.jointRead.sites
+ check(s.child==12 and sites[12].p==0 and sites[15].p>.1,'the second hip contributes pain')
+ near(s.pain,.15*sites[15].p,1e-9,'the contribution survives unchanged')
+ check(s.reason=='awkward','only the second hip is overstrained')
+ s=w.sample(w.now+.05)
+ check(s.child==12 and s.recovering and s.reason=='awkward','the aggregate recovery flag still follows both sites')
+
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,90)) w.pass(.1)
+ s=w.sample(w.now+.161)
+ check(s.pain>0 and s.pain<.005 and s.reason=='onset','sub-resolution pain at onset')
+ s=w.sample(w.now+.01)
+ check(s.pain>.005 and s.reason=='overstrain','first visible local pain')
+ w.pass(1)
+ poseBodies(p.ent,neutral(st.plan)) w.pass(.1)
+ poseBodies(p.ent,leg(st.plan,90)) s=w.pass(.1)
+ check(s.pain>.4 and s.reason=='onset','the earlier ache cannot confirm a new excursion')
+
+ -- A sharp fold of a moment leaves a trace of pain. The milder hold after it
+ -- is no awkward one before its own discomfort can be read.
+ local function until_read(why)
+  local site=p.jointRead.sites[12]
+  for _=1,200 do
+   local zero=Life.StrainReport(p.ent):find(' discomfort=0.00 ',1,true)
+   check(s.reason==(zero and 'onset' or 'awkward') and (site.d>=.005)==not zero,why..' '..Life.StrainReport(p.ent))
+   if not zero then return end
+   s=w.sample(w.now+.01)
+  end
+  check(false,why..' never begins')
+ end
+ w,p,st,Life=actor()
+ poseBodies(p.ent,leg(st.plan,90)) w.pass(.1) w.sample(w.now+.165)
+ poseBodies(p.ent,leg(st.plan,66)) s=w.sample(w.now+.05)
+ local site=p.jointRead.sites[12]
+ check(site.start and not site.hard and site.p>0 and site.p<=.03 and site.d==0,'a mild hold with a trace of pain')
+ until_read('after a sharp fold')
+ -- The rest of an old discomfort does not name a hold the other way either.
+ w.pass(1) poseBodies(p.ent,neutral(st.plan))
+ repeat s=w.sample(w.now+.1) until site.d<.005
+ check(site.d>0,'the last of it')
+ poseBodies(p.ent,leg(st.plan,-16)) s=w.sample(w.now+.01)
+ check(s.child==12 and s.angle<0 and site.start and not site.hard and site.d>0,'held the other way')
+ until_read('in the other direction')
 end
 
 function scenarios.strain_coupling()
@@ -2229,6 +2347,58 @@ function scenarios.strain_freeze()
  for i=0,17 do ent.frozen[i]=nil end
  w.pass(17)
  check(s.discomfort==0 and s.pain==0 and not p.m.look and #p.m.queue==0 and #w.torques==0 and not ent.pushed,'no deferred impulse on release')
+end
+
+-- A sleeping pelvis can outlive a retired limb. The body count and pose
+-- metadata can remain unchanged even if that slot has a different object.
+function scenarios.strain_sleep_mapping()
+ for _,case in ipairs({{12,'child'},{13,'coupled'},{5,'parent'},{12,'replaced'},{12,'retired'}}) do
+  local w,p,st,Life=actor()
+  local ent,index,why=p.ent,case[1],case[2]
+  local reads,solves=0,0
+  local passive=w.A.Passive
+  w.A.Passive=function(...) solves=solves+1 return passive(...) end
+  for i=0,17 do
+   local ph=ent:GetPhysicsObjectNum(i)
+   local read=ph.GetAngles
+   ph.GetAngles=function(...) reads=reads+1 return read(...) end
+   ph.Wake=function() error('validation woke the sleeping island') end
+   ent.asleep[i]=true
+  end
+  poseBodies(ent,why=='parent' and turn(neutral(st.plan),6,FWD,20) or leg(st.plan,90))
+  local tick=w.hooks.Tick['MMDHL.Anatomy']
+  tick()
+  local s=w.pass(4)
+  check(st.asleep and s.child==(why=='parent' and 6 or 12) and s.pain>.7,why..' first establishes real pressure')
+  local ph=st.bodies[index]
+  local original=ent.GetPhysicsObjectNum
+  local mt={__eq=function(a,b)
+   check(IsValid(a) and IsValid(b),'never compare a retired physics object')
+   return rawequal(a,b)
+  end}
+  setmetatable(ph,mt)
+  local replacement=setmetatable({valid=true},mt)
+  ent.GetPhysicsObjectNum=function(e,i)
+   if i==index and (why=='replaced' or why=='retired') then return replacement end
+   return original(e,i)
+  end
+  if why~='replaced' then ph.valid=false end
+  p.m.pain,p.m.injuryPain=s.pain,.19
+  tick()
+  check(ent:GetPhysicsObjectCount()==18 and ent.asleep[0],'same body count and sleeping root')
+  check(not w.pass(.1) and Life.StrainReport(ent)=='reason=missing_body',why..' rejected before reusing exposure')
+  check(not w.pass(5) and not p.jointRead and not p.m.look and not st.sleepPose,why..' leaves no stale exposure')
+  check(p.m.pain==.19 and #w.torques==0 and reads==18 and solves==1,why..' preserves other pain without waking or solving')
+  ph.valid=true ent.GetPhysicsObjectNum=original
+  s=w.pass(.1)
+  check(s and s.duration==0 and s.pain==0,'returning mapping earns a fresh onset')
+  poseBodies(ent,neutral(st.plan))
+  p.touchedAt=w.now
+  w.pass(.1)
+  ent.GetPhysicsObjectNum=function() error('a neutral sleeping pose needs no slot scan') end
+  w.pass(1)
+  ent.GetPhysicsObjectNum=original
+ end
 end
 
 function scenarios.strain_awareness()

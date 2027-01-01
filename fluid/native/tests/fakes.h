@@ -8,7 +8,12 @@
 namespace fake {
 
 // The temporary entities as the server sends them; which: the class's place in the client's list.
-enum { kExplosion, kConcussion, kSmoke, kDust, kEvents };
+enum { kExplosion, kConcussion, kSmoke, kDust, kEvents, kWorldDecal = 6 };
+struct WorldDecal {
+  std::uint8_t before[0x20];
+  float origin[3];
+  int index;
+};
 struct Explosion {
   std::uint8_t before[0x20];
   float origin[3];

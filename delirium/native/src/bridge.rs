@@ -204,6 +204,8 @@ struct Actor {
     /// Translation of the foot support in m/s. The second sample is for the next step only.
     surface: V3,
     next_surface: Option<V3>,
+    /// What the body has been given of the support's velocity beyond the last sample (`carried`).
+    ahead: V3,
     /// What the last hosted step began with, as `sync` gave it: each body's spin and the hips' centre of mass's
     /// velocity (world). None when the step began from the engine's own state.
     into: Option<Box<([V3; BODIES], V3)>>,
@@ -218,6 +220,8 @@ struct Actor {
     seat: f32,
     seat_hold: [f32; 2],
     seat_off: u8,
+    /// Whether the last of those steps had both soles off the floor.
+    seat_air: bool,
 }
 
 /// What `lead` asked of one of the game's bodies: the velocity of its centre of mass and its spin (world), the
@@ -917,12 +921,14 @@ impl Engine {
                 span: 0.0,
                 surface: [0.0; 3],
                 next_surface: None,
+                ahead: [0.0; 3],
                 into: None,
                 led: [None; BODIES],
                 held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
                 seat: 0.0,
                 seat_hold: [0.0; 2],
                 seat_off: 0,
+                seat_air: false,
             };
             Self::ease_to(body, &mut actor, now);
             actor.cur = Self::read(body, &actor);
@@ -986,12 +992,14 @@ impl Engine {
             span: actor.span,
             surface: [0.0; 3],
             next_surface: None,
+            ahead: [0.0; 3],
             into: None,
             led: [None; BODIES],
             held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
             seat: 0.0,
             seat_hold: [0.0; 2],
             seat_off: 0,
+            seat_air: false,
         };
         let mut fresh = fresh;
         if !fresh.leg_self_collision {
@@ -1254,6 +1262,7 @@ impl Engine {
             actor.feet = None;
             actor.surface = [0.0; 3];
             actor.next_surface = None;
+            actor.ahead = [0.0; 3];
         }
         Ok(std::mem::replace(&mut actor.paused, on))
     }
@@ -1282,6 +1291,7 @@ impl Engine {
 
     /// After sync the caller can report a moving support for this step. Its acceleration
     /// is bounded by available friction in the host. A missing sample releases the feet.
+    /// Each change of it reaches the body once (`carried`).
     pub fn support_velocity(&mut self, id: u32, velocity: V3) -> Result<(), String> {
         let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
         if !actor.synced || !actor.hosted || actor.paused || !finite(&velocity) || length(velocity) > 10.0 {
@@ -1303,6 +1313,36 @@ impl Engine {
         finite(&states) && unsafe { nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32) } >= 0
     }
 
+    /// How much of its support's velocity the body has already, on the way from the last sample to this one, and what
+    /// it was given beyond that: the game's contact friction may have done all of a change by now, some or none.
+    fn carried(body: &Body, actor: &Actor, last: V3, to: V3) -> (V3, V3) {
+        let change = sub(to, last);
+        let far = length(change);
+        if far < 1e-6 {
+            return (last, [0.0; 3]);
+        }
+        let mass: f32 = body.body_mass.iter().sum();
+        let (mut given, mut moving) = (actor.ahead, [0.0; 3]);
+        for (i, s) in actor.seen.iter().enumerate() {
+            let share = body.body_mass[i] / mass;
+            moving = add(moving, scale(s.vel, share));
+            if let Some(l) = actor.led[i] {
+                given = add(given, scale(sub(s.vel, add(l.v, l.dv)), share));
+            }
+        }
+        let way = scale(change, 1.0 / far);
+        let along = dot(given, way);
+        // What the game gave it tells, so a body's own pace on the support stays its own. What goes beyond the change,
+        // or a little against it, counts with the next one: a contact that pushes to and fro carries nothing.
+        let mut has = along.clamp(0.0, far);
+        let ahead = scale(way, (along - has).max(-far));
+        if last == [0.0; 3] {
+            // At the first sample it may ride along already: then all of its velocity counts.
+            has = has.max(dot(moving, way).min(far));
+        }
+        (add(last, scale(way, has)), ahead)
+    }
+
     /// One step of a hosted actor: the game's tick, from the state the game's bodies gave it (`sync`; with none
     /// since the last step, from where the engine itself left it).
     fn advance_hosted(body: &Body, actor: &mut Actor) -> u32 {
@@ -1317,11 +1357,14 @@ impl Engine {
         }
         actor.synced = false;
         // Sync, the collision feedback and Lead retain world velocities. Only the
-        // balance step sees the previous support frame. Using the new velocity at
-        // both ends makes every acceleration of the support look like a new shove.
+        // balance step sees the support frame the body has so far. Using the new
+        // velocity at both ends makes every acceleration of the support look like a
+        // new shove. Using the last sample adds what the game did of it once more.
         let surface = actor.next_surface.take();
         let previous = std::mem::replace(&mut actor.surface, surface.unwrap_or([0.0; 3]));
-        if surface.is_some() && previous != [0.0; 3] && !Self::transport(actor, [0.0; 3], scale(previous, -1.0)) {
+        let (entered, ahead) = surface.map_or(([0.0; 3], [0.0; 3]), |to| Self::carried(body, actor, previous, to));
+        actor.ahead = ahead;
+        if entered != [0.0; 3] && !Self::transport(actor, [0.0; 3], scale(entered, -1.0)) {
             actor.broken = Some(format!("entering the support frame: {}", last_error()));
             return 0;
         }
@@ -1343,7 +1386,7 @@ impl Engine {
                 for p in feet { *p = add(*p, delta); }
             }
             if let Some(into) = actor.into.as_mut() {
-                into.1 = add(into.1, sub(surface, previous));
+                into.1 = add(into.1, sub(surface, entered));
             }
         }
         actor.ease = None;
@@ -1875,6 +1918,7 @@ impl Engine {
         actor.synced = false;
         actor.surface = [0.0; 3];
         actor.next_surface = None;
+        actor.ahead = [0.0; 3];
         actor.bank = 0.0;
         actor.sent = [None; BODIES];
         actor.led = [None; BODIES];
@@ -1946,6 +1990,7 @@ impl Engine {
         actor.synced = true;
         actor.surface = [0.0; 3];
         actor.next_surface = None;
+        actor.ahead = [0.0; 3];
         actor.led = [None; BODIES];
         actor.held = [([0.0; 3], 0, [0.0; 3], 0); BODIES];
         actor.feet = None;
@@ -2016,6 +2061,13 @@ impl Engine {
     /// An angular-only host motor, such as the neck, still transmits a real
     /// bullet or kinematic pull on that body's centre of mass.
     pub fn sync_motors(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32, angular: u32) -> Result<(f32, i32, f32), String> {
+        self.sync_foot_contact(id, seen, weight, gate_v, gate_w, same_place, same_turn, observed, angular, None)
+    }
+
+    /// A verified absence of floor contact disqualifies the vertical
+    /// seating estimate. The physics feedback still uses all 18 bodies.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync_foot_contact(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32, angular: u32, sole_contact: Option<bool>) -> Result<(f32, i32, f32), String> {
         if (observed | angular) >> BODIES != 0 {
             return Err("unknown body in the observation mask".into());
         }
@@ -2111,6 +2163,11 @@ impl Engine {
             // over the floor, steady, as the character they were taken from stood.
             let standing = unsafe { nm::nm_agent_is_balancing(actor.agent) > 0 && nm::nm_agent_has_fallen(actor.agent) <= 0 };
             let mut up = 0.0f32;
+            // What was taken from a foot in the air says nothing of the floor it comes down on.
+            let air = sole_contact == Some(false);
+            if std::mem::replace(&mut actor.seat_air, air) && !air {
+                (actor.seat_hold, actor.seat_off) = ([0.0; 2], 0);
+            }
             for (f, &foot) in FEET.iter().enumerate() {
                 let i = body.part_body[foot as usize];
                 let took = actor.led[i].filter(|l| l.own).map_or(0.0, |l| seen[i].vel[2] - (l.v[2] + l.dv[2]));
@@ -2119,7 +2176,9 @@ impl Engine {
             }
             actor.seat_off = if standing && up >= SEAT_HELD { actor.seat_off.saturating_add(1) } else { 0 };
             let was = actor.seat;
-            if actor.seat_off >= SEAT_AFTER {
+            // Joint forces can accelerate a swinging foot in midair. A
+            // confirmed gap under both soles cannot justify a higher seat.
+            if actor.seat_off >= SEAT_AFTER && sole_contact != Some(false) {
                 let span = if actor.span > 0.0 { actor.span } else { STEP };
                 actor.seat = (actor.seat + (up * span * SEAT_SHARE).min(SEAT_STEP)).min(SEAT_MOST);
             } else if standing && up < 0.5 * SEAT_HELD {

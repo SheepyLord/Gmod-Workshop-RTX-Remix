@@ -347,19 +347,27 @@ local function ownFile() return FOLDER .. "/" .. string.lower(game.GetMap()) .. 
 -- What a body is: the player's word, then the map's, then what it looks like.
 function K.Of(b) return b.chosen or b.named or b.kind end
 
+-- A roof prevents wind, but only a protected pool ignores the chosen wave pattern.
+function K.Still(b)
+	return K.Of(b) == "pool" and (not W.cv.poolsCalm or W.cv.poolsCalm:GetBool())
+end
+
 -- Tells the renderer which bodies lie still, and which have a roof.
 function K.Tell()
 	-- (what cannot be told now waits: W.Refresh tells it when RTX draws the picture again)
 	if not K.bodies or not W.running or W.source then K.told = nil return end
-	local calm, places = not W.cv.poolsCalm or W.cv.poolsCalm:GetBool(), {}
+	local changed, places = false, {}
 	for _, b in ipairs(K.bodies) do
-		local flags = ((calm and K.Of(b) == "pool") and CALM or 0) + (b.roof and ROOF or 0)
+		local still = K.Still(b)
+		if b.still ~= still then b.still, changed = still, true end
+		local flags = (still and CALM or 0) + (b.roof and ROOF or 0)
 		if flags > 0 and #places < 500 then
 			local q = b.bounds
 			places[#places + 1] = string.format("%d %.0f %.0f %.2f %.0f %.0f %.0f %.0f", flags, b.x, b.y, b.z, floor(q[1]), floor(q[2]), ceil(q[3]), ceil(q[4]))
 		end
 	end
 	K.told = W.SetOption(K.OPTION, #places > 0 and table.concat(places, ";") or "none")
+	if changed then hook.Run("RTXWater_PoolRulesChanged", K.bodies) end
 end
 
 -- The player's word for a body: one of K.ORDER, or nil for what it looks like.

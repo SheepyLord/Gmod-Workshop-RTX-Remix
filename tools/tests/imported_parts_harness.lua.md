@@ -1,5 +1,11 @@
 # imported_parts_harness.lua
 
+The `matching_guest` and `verified_only` cases give the local replay its own
+hook set. Both exercise material sampling, toggle, reload and restoration.
+So do `older_host` (a host's copy that does not say it is ready keeps the work),
+`viewed_host` (one with globals of its own, as in the server view, does not) and
+`no_rules` (one without the rule files does not).
+
 LuaJIT fixture (R15) executing the companion's real painted-shadow rules, solid-hair rules, their client
 controller and the Model Hotloader's shipped `materials.lua` visibility hook. Invoked by
 [test_imported_parts.py](test_imported_parts.py.md), or `luajit imported_parts_harness.lua <repo> <scenario>`.

@@ -22,6 +22,19 @@ with these exact blood/yblood material names to the new owned droplet and curren
 particle materials and disabled settings pass through. External add-ons keep their own budgets.
 Recolouring uses the returned particle's standard SetMaterial method, so generic observers see the
 actual replacement even when their Add wrapper surrounds the mixer.
+When the player selects Source or its shaders still draw, both the external particle and decal
+wrappers forward calls unchanged. The separate palette and restoration controls for installed
+stock materials continue to work across the switch.
+
+`BO.ImpactSample(code)` returns the family code, one variation index and the drop's byte RGB.
+The water query, liquid and sprites use this sample. Rainbow chooses once per impact when variety
+is enabled and uses the first pattern otherwise. A flat colour still allows separate stain shapes.
+`BO.DropColour(code, index)` honours the droplet recolour setting again on palette changes.
+`BO.ModelPattern` returns a ready world decal only if the corresponding model material
+also accepted this palette. A missing or incompatible pair keeps the engine's own model mark.
+`BO.StockWorld(code, index)` identifies a painted map subrect that still uses the expected
+neutral texture and LightmappedGeneric shader, including the DX6 variant. A foreign shader,
+shared Subrect or later texture change keeps the game's mark.
 
 Reads client settings and included shape/scheme tables; writes only in-memory material variables.
 No networking, game files, native options or exit code. Errors are ordinary GMod Lua errors.
@@ -44,6 +57,8 @@ Review follow-up keeps enabled palette changes on R20's paint-only path. Origina
 captured until master off; only that transition restores them by name. This avoids intermediate
 natural-texture restores while switching between tinted schemes. Re-enabling after off still
 captures another add-on's edits made while disabled. The alias regression also checks this path.
+The world mark handler checks shader, texture and current tint. If another
+add-on took over just the tint after application, leave its mark alone.
 When RTX Remix and Source change places, the game makes every material anew from its file and the painted
 values are gone. Nothing here listens for that: the companion writes again what Lua had set
 ([`_nativeloader_material_writes.lua`](../autorun/_nativeloader_material_writes.lua.md)), the patterns that count

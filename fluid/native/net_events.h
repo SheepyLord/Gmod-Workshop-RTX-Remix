@@ -10,7 +10,7 @@
 
 namespace nl::fluid::net_events {
 
-enum class Kind : std::uint8_t { Explosion, Concussion, Smoke, Dust };
+enum class Kind : std::uint8_t { Explosion, Concussion, Smoke, Dust, WorldDecal };
 struct Event {
   Kind kind = Kind::Explosion;
   Vec origin;
@@ -28,6 +28,10 @@ bool open(HMODULE client, const char*& why) noexcept;
 // Every pointer goes back that is still ours. If somebody else took one over after us, this module has to stay in memory and only hands on.
 void close() noexcept;
 bool is_open() noexcept;
+
+// Independently requested, on the game thread only. True means a matching blood decal was already placed.
+using WorldBlood = bool (*)(Vec position, int index) noexcept;
+bool on_world_blood(HMODULE client, WorldBlood callback, const char*& why) noexcept;
 
 // Called after an event has come in, on the game's main thread, from within the engine's own handling of it.
 using Arrived = void (*)() noexcept;

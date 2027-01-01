@@ -182,6 +182,10 @@ The top of **Start here** and **Common Remix settings** share one client switch 
 frame. Input and display sizes can differ. The frame generation label appears only after the
 presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.
 
+With the current controller, **Raytracing Enabled** in Alt+X and both spawn-menu checkboxes share
+the same request. A switch stays pending until the controller confirms it. A failure sends the
+player to the console for the cause and both checkboxes show the last confirmed choice again.
+
 The status line waits for both the game view and the material family. It shows `DX9`
 with the game shaders and `SM 3.0` once the runtime has observed a paired version 3.0
 world draw on this visit. When the choice cannot follow at once the line says why: the 20
@@ -204,5 +208,12 @@ Opening the page writes nothing. The command nativeloader_remix_reset_post clear
 this page's saved choices for the next map start and leaves the global replay switch alone.
 
 ## Renderer profiles
+
+A completed start sets `NativeLoaderRemixMenuReady`. On a server with a
+matching menu, the private client replay leaves that menu, its option
+wrapper and its saved-value callbacks intact. A host from before this mark
+is told by its `PopulateToolMenu` hook, unless that menu runs in the server
+view, where it cannot reach Remix. A guest without the host
+menu still creates its local tab. See [ADR 0784](../../../../../docs/decisions/0784-one-audio-controller-per-listener.md).
 
 Common Remix settings separates the persistent Vanilla (Source) controls from the existing RTX overrides. The Source selector, quality and frame generation lists and their reset use the [renderer controller](nativeloader_renderer.lua.md). The RTX list also exposes the five standard FSR quality levels. Clearing one set leaves the other intact. The help under the Source lists says what Follow RTX does: DLSS or FSR when RTX uses it, and no upscaler or anti-aliasing with any other choice there.

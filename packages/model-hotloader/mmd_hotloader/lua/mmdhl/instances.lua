@@ -3,6 +3,7 @@ local native=mmdhl.native
 local L=mmdhl.L
 local rigKey=mmdhl.CarrierRigKey or function(ent) return ent:GetNW2String('MMDHLRig','') end
 local mounted,attached={},setmetatable({},{__mode='k'})
+local refreshing
 function mmdhl.ShadowKey(ent,instance) return ent:EntIndex()>=0 and ent:EntIndex() or 1048576+instance end
 local function removeFallback(ent) if IsValid(ent.MMDHLFallback) then ent.MMDHLFallback:Remove() end ent.MMDHLFallback=nil end
 local function fallback(ent)
@@ -32,26 +33,125 @@ local function cameOrWent(ent)
  coming[ent]=nil
  if IsValid(ent) then ent.MMDHLComing=nil if ent.RenderOverride==nothing then ent.RenderOverride=nil end end
 end
+local retireProxy
+local function own(ent,handle,id,rig)
+ -- The new record knows the proxy in use. A refresh can take the Lua field later, and a second one would be made beside it.
+ local was,proxy=attached[ent],ent.MMDHLVisual
+ if not IsValid(proxy) or proxy.MMDOwner~=ent then proxy=was and was.proxy end
+ if was and was.proxy~=proxy then retireProxy(ent,was.proxy) end
+ attached[ent]={handle=handle,asset=id,rig=rig.key,model=rig.model,index=ent:EntIndex(),shadow=ent.MMDHLShadowIndex,
+  created=ent.GetCreationID and ent:GetCreationID(),generation=ent:GetNW2Int('MMDHLGeneration',0),
+  fields=ent.GetTable and ent:GetTable(),proxy=proxy}
+end
+retireProxy=function(ent,proxy)
+ if not IsValid(proxy) or proxy.MMDOwner~=ent then return end
+ proxy:SetNoDraw(true)
+ timer.Simple(0,function()
+  local current=attached[ent]
+  if IsValid(proxy) and proxy.MMDOwner==ent and not (current and current.proxy==proxy) then proxy:Remove() end
+ end)
+end
+local function forgetShadow(index,handle)
+ if mmdhl.RemovePresentationShadow then mmdhl.RemovePresentationShadow(index,handle)
+ else native.RemoveSourceShadow(index) end
+end
+-- Keep the two resources on the same lifetime even if a disappearing
+-- entity no longer exposes its Lua fields at the next render boundary.
+function mmdhl.OwnPresentationProxy(ent,proxy)
+ local owner=attached[ent]
+ if not owner or owner.handle~=ent.MMDHLClientInstance then return false end
+ if proxy then
+  if owner.proxy~=proxy then retireProxy(ent,owner.proxy) owner.proxy=proxy end
+ elseif IsValid(owner.proxy) and owner.proxy.MMDOwner==ent then
+  ent.MMDHLVisual=owner.proxy
+ else return false end
+ return true
+end
+local presentationFields={
+ 'MMDHLClientInstance','MMDHLAttachmentKey','MMDShadowAlpha','MMDVisibilitySent','MMDHLManualApplied','MMDHLManualRaw',
+ 'MMDRenderPose','MMDPresentationFrame','MMDPresentationStopped','MMDPhysicsLOD','MMDHLClientCollisionFlags',
+ 'MMDNamesSent','MMDOverrideFrame','MMDOverrideNext','MMDOverrideJson','MMDShadowSequence','MMDHLClientMorphs','MMDHLMorphBuffer',
+ 'MMDColorNamesSent','MMDNamesVersion','MMDNamesRetry','MMDShadowVersion','MMDShadowRetry',
+ 'MMDVisibilityNext','MMDHLBoundsSequence','MMDHLBatchEntry','MMDHLCaptureMatrices','MMDHLVisibilityCache',
+ 'MMDHLLightFrame','MMDHLLightOrigin','MMDHLLightBone','MMDHLVisual',
+}
 local function release(ent)
- local handle=ent.MMDHLClientInstance
- if handle then native.RemoveSourceShadow(ent.MMDHLShadowIndex or math.max(0,ent:EntIndex())) native.DestroyInstance(handle) end
- ent.MMDHLClientInstance=nil ent.MMDHLAttachmentKey=nil ent.MMDShadowAlpha=nil ent.MMDVisibilitySent=nil ent.MMDHLManualApplied=nil ent.MMDHLManualRaw=nil
- ent.MMDRenderPose=nil ent.MMDPresentationFrame=nil ent.MMDPresentationStopped=nil ent.MMDPhysicsLOD=nil ent.MMDHLClientCollisionFlags=nil
- ent.MMDNamesSent=nil ent.MMDOverrideFrame=nil ent.MMDOverrideNext=nil ent.MMDOverrideJson=nil ent.MMDShadowSequence=nil ent.MMDHLClientMorphs=nil ent.MMDHLMorphBuffer=nil
- ent.MMDColorNamesSent=nil ent.MMDNamesVersion=nil ent.MMDNamesRetry=nil ent.MMDShadowVersion=nil ent.MMDShadowRetry=nil
- ent.MMDVisibilityNext=nil ent.MMDHLBoundsSequence=nil ent.MMDHLBatchEntry=nil
- ent.MMDHLCaptureMatrices=nil ent.MMDHLVisibilityCache=nil
- ent.MMDHLLightFrame=nil ent.MMDHLLightOrigin=nil ent.MMDHLLightBone=nil
- if IsValid(ent.MMDHLVisual) then
-  local proxy=ent.MMDHLVisual ent.MMDHLVisual=nil
-  proxy:SetNoDraw(true)
-  timer.Simple(0,function() if IsValid(proxy) then proxy:Remove() end end)
- end
- removeFallback(ent)
+ if refreshing then refreshing[ent]=nil end
+ local owner=attached[ent]
+ local handle=owner and owner.handle
+ local fields=owner and owner.fields
+ if owner then owner.fields=nil end
  attached[ent]=nil
+ if not IsValid(ent) then
+  -- A temporarily invalid owner can return with the original Lua table.
+  -- Invalidate only this handle's fields before any native consumer runs.
+  -- Never dereference the invalid entity or invoke a table's metamethods.
+  if istable(fields) and rawget(fields,'MMDHLClientInstance')==handle then
+   for i=1,#presentationFields do rawset(fields,presentationFields[i],nil) end
+   rawset(fields,'MMDHLAttachAfter',nil)
+  end
+  if owner and owner.shadow then forgetShadow(owner.shadow,handle) end
+  if handle then native.DestroyInstance(handle) end
+  if owner then retireProxy(ent,owner.proxy) end
+  mmdhl.NoteCharacter(ent)
+  return
+ end
+ handle=handle or ent.MMDHLClientInstance
+ if handle then forgetShadow(ent.MMDHLShadowIndex or math.max(0,ent:EntIndex()),handle) native.DestroyInstance(handle) end
+ retireProxy(ent,ent.MMDHLVisual)
+ if owner and owner.proxy~=ent.MMDHLVisual then retireProxy(ent,owner.proxy) end
+ for i=1,#presentationFields do ent[presentationFields[i]]=nil end
+ removeFallback(ent)
  mmdhl.NoteCharacter(ent) -- (carrier.lua: who is here)
 end
 mmdhl.ReleasePresentation=release
+-- CallOnRemove discards the engine's full-update flag. A full client
+-- update can remove and return the same carrier within a single frame.
+-- Check only affected attachments before handoff or the next draw.
+local function checkRefresh(ent)
+ local r=refreshing and refreshing[ent]
+ if not r or attached[ent]~=r then return end
+ if not IsValid(ent) then release(ent) return end
+ -- A full update can replace the network fields inside the frame that
+ -- cached the previous rig and asset. Read this carrier's live pair.
+ ent.MMDHLAssetFrame,ent.MMDHLRigFrame=nil,nil
+ if ent:GetCreationID()~=r.created or ent:EntIndex()~=r.index
+    or ent:GetNW2Int('MMDHLGeneration',0)~=r.generation or ent:GetModel()~=r.model
+    or mmdhl.GetAsset(ent)~=r.asset or ent.MMDHLClientInstance~=r.handle then
+  release(ent) return
+ end
+ local rig=mmdhl.GetRig(ent)
+ if not rig or rig.asset~=r.asset or rig.key~=r.rig or ent.MMDHLAttachmentKey~=r.rig..':'..r.generation then release(ent) return end
+ if not IsValid(ent.MMDHLVisual) then mmdhl.OwnPresentationProxy(ent) end
+ refreshing[ent]=nil
+end
+-- Think and a draw can come before the next render boundary (native_render.lua).
+mmdhl.CheckPresentationRefresh=checkRefresh
+local function drainRefresh()
+ local batch=refreshing
+ for ent in pairs(batch) do checkRefresh(ent) end
+ refreshing=nil
+end
+hook.Add('EntityRemoved','MMDHL.ClientInstances',function(ent,fullUpdate)
+ local owner=attached[ent]
+ if not owner then return end
+ if not fullUpdate then release(ent) return end
+ if not refreshing then
+  local batch={} refreshing=batch
+  -- A hidden client might not render another frame. Do not keep a lost
+  -- world alive or let an old timer retire a later attachment.
+  timer.Simple(.15,function()
+   if refreshing==batch then drainRefresh() mmdhl.SettleCharacters() end
+  end)
+ end
+ if not IsValid(ent) or owner.index<=0 or owner.generation<=0
+    or not owner.created or owner.created<0 then release(ent) return end
+ refreshing[ent]=owner
+ -- Source drops its own shadow during the refresh. Reinstall it and
+ -- publish bounds again even if the pose and shader family did not change.
+ forgetShadow(owner.shadow,owner.handle)
+ ent.MMDShadowAlpha,ent.MMDShadowSequence,ent.MMDHLBoundsSequence=nil,nil,nil
+end)
 -- Whether this client holds the world of any model (native_render.lua's idle check, ADR 0273).
 function mmdhl.HasClientInstances() return next(attached)~=nil end
 local function mount(path)
@@ -111,6 +211,7 @@ local function givenAway(ent)
  return RealTime()-ent.MMDHLUnshownSince<.2
 end
 function mmdhl.AttachPresentation(ent)
+ if refreshing then checkRefresh(ent) end
  if mmdhl.PresentationReleased(ent) then
   -- (The body of a living NPC keeps it a moment for that one: UpdateClientInstances lets it go.)
   if ent.MMDHLStandsIn and ent.MMDHLClientInstance then return true end
@@ -124,6 +225,10 @@ function mmdhl.AttachPresentation(ent)
  if not available then return false,renderError end
  local id=mmdhl.GetAsset(ent) local rig=mmdhl.GetRig(ent)
  if not rig then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rigKey(ent),nil,ent) end return false,L'instances.waiting_metadata',mmdhl.HostsServer() or 'files' end
+ if rig.asset and rig.asset~=id then
+  if ent.MMDHLClientInstance then release(ent) end
+  return false,L'instances.waiting_selection',true
+ end
  if rig.role=='arms' or ent:GetClass()=='gmod_hands' or ent:GetClass()=='viewmodel' then
   ent.MMDHLHands=true if ent.MMDHLClientInstance then release(ent) end
   return true
@@ -133,7 +238,10 @@ function mmdhl.AttachPresentation(ent)
   if ent:IsPlayer() then if not mmdhl.PlayerLives(ent) then return true end elseif givenAway(ent) then return true end
   ent.MMDHLTransferredGeneration=nil ent.MMDHLTransferredTo=nil ent.MMDHLLent=nil ent.MMDHLUnshownSince=nil
  end
- if ent.MMDHLClientInstance and ent.MMDHLAttachmentKey==key then attached[ent]=true return true end
+ if ent.MMDHLClientInstance and ent.MMDHLAttachmentKey==key then
+  if not attached[ent] then own(ent,ent.MMDHLClientInstance,id,rig) end
+  return true
+ end
  if ent.MMDHLClientInstance then release(ent) end
  if not mount(rig.materialGma) or not mount('data/mmd_hotloader/rigs/'..rig.key..'/carrier.gma') then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key,nil,ent) end return false,L'instances.waiting_files',mmdhl.HostsServer() or 'files' end
  native.RequestAsset(id)
@@ -149,7 +257,7 @@ function mmdhl.AttachPresentation(ent)
  if not handle then return false,createError end
  ent.MMDHLClientInstance=handle ent.MMDHLAttachmentKey=key ent.MMDHLClientMorphs={} ent.MMDHLShadowIndex=mmdhl.ShadowKey(ent,handle)
  ent.MMDHLClientCollisionFlags=settings.collisionFlags
- mmdhl.assets[id]=info attached[ent]=true mmdhl.NoteCharacter(ent) if mmdhl.seen then mmdhl.seen.OffTheList(true) end
+ mmdhl.assets[id]=info own(ent,handle,id,rig) mmdhl.NoteCharacter(ent) if mmdhl.seen then mmdhl.seen.OffTheList(true) end
  if ent:GetModel()~=rig.model then
   -- Only repair the missing-asset placeholder. Another addon/gamemode may
   -- deliberately select a different player model; never fight that choice.
@@ -164,7 +272,6 @@ function mmdhl.AttachPresentation(ent)
  end
  ent:InvalidateBoneCache()
  removeFallback(ent)
- ent:CallOnRemove('MMDHL.ClientInstance',release)
  return true
 end
 -- A body the server has just made is not in its own pose here yet (active.lua says so for a tick or two): whoever it comes from is
@@ -175,11 +282,15 @@ local function unposed(ent)
  return RealTime()-ent.MMDHLUnposedSince<.15
 end
 function mmdhl.TransferPresentation(source,corpse)
+ if refreshing then checkRefresh(source) checkRefresh(corpse) end
  -- A retained corpse may first enter a client's PVS after its player has
  -- respawned. Never take the new life's world for that old corpse.
  -- (One who has just died still counts as Alive() when the corpse comes: with
  -- a world of its own beside the player's, the character was drawn twice.)
  if source:IsPlayer() and mmdhl.PlayerLives(source) then return false end
+ -- An NPC has its world back from the body that stood in for it. Another NPC it seems to come from was named by whoever had
+ -- its entity number before, and a new one can be here a packet before the server says that it comes from nobody.
+ if corpse:IsNPC() and source:IsNPC() then return false end
  -- A body that stands in for a living NPC (active.lua) has its world only while the NPC says so: one that is hidden already and
  -- has not heard of it would take back what it has just returned. A corpse has its dead one's at once: that one is still shown
  -- when the game says that this is its corpse. And nobody who is not shown is given one.
@@ -194,21 +305,24 @@ function mmdhl.TransferPresentation(source,corpse)
  if generation>0 and generation~=source:GetNW2Int('MMDHLGeneration',0) then return false end
  local handle=source.MMDHLClientInstance if not handle then return false end
  local sourceRig,corpseRig=mmdhl.GetRig(source),mmdhl.GetRig(corpse)
- if not sourceRig or not corpseRig or not sourceRig.key or not sourceRig.asset or sourceRig.asset~=corpseRig.asset or not sameBones(sourceRig,corpseRig) then return false end
- if corpse.MMDHLClientInstance then release(corpse) end
+ if not sourceRig or not corpseRig or not sourceRig.key or not sourceRig.asset or sourceRig.asset~=corpseRig.asset
+    or sourceRig.asset~=mmdhl.GetAsset(source) or corpseRig.asset~=mmdhl.GetAsset(corpse) or not sameBones(sourceRig,corpseRig) then return false end
+ if corpse.MMDHLClientInstance or IsValid(corpse.MMDHLVisual) then release(corpse) end
  local ok=native.RebindSourceEntity(handle,math.max(0,corpse:EntIndex())) if not ok then return false end
- native.RemoveSourceShadow(source.MMDHLShadowIndex or math.max(0,source:EntIndex()))
+ forgetShadow(source.MMDHLShadowIndex or math.max(0,source:EntIndex()),handle)
  local collisionFlags=source.MMDHLClientCollisionFlags
+ if not IsValid(source.MMDHLVisual) then mmdhl.OwnPresentationProxy(source) end -- (its field was lost: the record knows it)
  local proxy=source.MMDHLVisual source.MMDHLVisual=nil
  local away=source.MMDHLAwaySince~=nil
- source.MMDHLTransferredGeneration=source.MMDHLAttachmentKey source.MMDHLClientInstance=nil
+ source.MMDHLTransferredGeneration=source.MMDHLAttachmentKey source.MMDHLClientInstance=nil attached[source]=nil
  -- (Lent to the body that stands in for a living NPC. The body says so too: an NPC taken out of sight is told of late.)
  local lent=taken or standsIn
  source.MMDHLTransferredTo=corpse source.MMDHLLent=lent or nil source.MMDHLUnshownSince=nil
  release(source) -- Clear per-instance render caches without destroying the transferred world.
  local rig=mmdhl.GetRig(corpse)
  corpse.MMDHLClientInstance=handle corpse.MMDHLAttachmentKey=rig.key..':'..corpse:GetNW2Int('MMDHLGeneration',0)
- corpse.MMDHLClientMorphs={} corpse.MMDHLShadowIndex=mmdhl.ShadowKey(corpse,handle) attached[corpse]=true
+ corpse.MMDHLClientMorphs={} corpse.MMDHLShadowIndex=mmdhl.ShadowKey(corpse,handle)
+ own(corpse,handle,rig.asset,rig)
  corpse.MMDHLClientCollisionFlags=collisionFlags
  -- An entity that gave its world away and gets one back (a living NPC whose body stood in for it, active.lua) is
  -- no longer one that gave it away: should it lose this one, it may make its own again.
@@ -216,9 +330,8 @@ function mmdhl.TransferPresentation(source,corpse)
  corpse.MMDHLStandsIn=lent or nil corpse.MMDHLGoesSince=nil
  if IsValid(proxy) then
   corpse.MMDHLVisual=proxy proxy.MMDOwner=corpse corpse.MMDHLBoundsSequence=nil
-  corpse:CallOnRemove('MMDHL.NativeVisualRemove',function(owner) if IsValid(proxy) and proxy.MMDOwner==owner then proxy:Remove() end end)
+  mmdhl.OwnPresentationProxy(corpse,proxy)
  end
- corpse:CallOnRemove('MMDHL.ClientInstance',release)
  -- He did not see it fall: the body lies where the world has never been.
  if away then mmdhl.MarkTeleport(corpse) end
  mmdhl.NoteCharacter(corpse,source)
@@ -273,6 +386,7 @@ local function waitsFor(ent,former)
  return RealTime()-ent.MMDHLWaitsSince<.25
 end
 function mmdhl.UpdateClientInstances()
+ if refreshing then drainRefresh() end
  -- Network creation/no-draw can arrive after the last Think hook. Refresh the
  -- entity list at the render boundary, and hand off before destroying the
  -- former actor's world. Otherwise a death produces several empty frames.

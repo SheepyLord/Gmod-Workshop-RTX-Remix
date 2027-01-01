@@ -11,6 +11,10 @@ loading, sensitivity, time, controller changes, suppression and relief. A mass h
 that current buoyancy survives weighing and grip changes. The controlled-motion cases check an
 ordinary wrist gesture, its lowering, an idle turn and the get-up clip against matched loaded,
 held, pinned and blocked positions. The tests exercise the actual passive solver at those angles.
+The sleeping-pose regression also changes a physics object without changing the entity's body count
+and checks that the next Life turn drops the cached exposure without a new pose solve.
+The readout case checks the selected joint's diagnostic during release, a second site's
+contribution and the onset of local pain at two-decimal display precision.
 
 ```powershell
 python tools\tests\test_hotloader_anatomy.py

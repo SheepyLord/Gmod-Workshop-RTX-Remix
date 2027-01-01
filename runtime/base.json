@@ -38,8 +38,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "25928b241266eee951cec1704b7f66481f41f5f35221637d7623637512349fde",
-  "built_from": "HEAD -> claude/rt-pack 4417b49a0 (with what the rest of this record names)",
+  "d3d9.dll": "c8b27c95597d0309247371d010268a4314c0fb32b42caf18b82e36d9c753e9a8",
+  "built_from": "HEAD -> claude/rt-fix103 423904747 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -334,6 +334,11 @@
    "patches/0263-Keep-the-radiance-cache-s-buffers-while-frames-under.patch": "5d37ba07e6fa04c164d0befdfb32cc519228cc07a0a83101ab06f3e7f7e28313",
    "patches/0264-Keep-the-shaders-packed-in-d3d9.dll.patch": "8f391aaabdd56147901161b522995ce8ebebdc03ae33967cd42d5535a0c49cd9",
    "patches/0265-Read-packed-textures-from-a-mod-s-archives-and-the-s.patch": "adb1569f07e3722d7601373cbf6aa012d4e68313ef43e9b0f6e931086e16b125",
+   "patches/0266-Blend-open-water-into-the-actual-bank.patch": "2e9a222edfd56a0bd2f8135cec578950bbbf4d51b114c76e781bd2f1f6f7b8f8",
+   "patches/0267-Give-the-GMod-client-the-choice-made-in-the-Remix-me.patch": "b0ff68280e5b901b31aa495fc10a309931190ef795fa23f02974f87164bcee14",
+   "patches/0268-Confirm-Source-only-on-a-programmable-world-draw-wit.patch": "8af9709fe500e508bb11ae37688846076e5daefac7bf18f3dbe26442ee31acfd",
+   "patches/0269-Keep-fine-detail-on-broad-water-faces.patch": "991820d918f8e5a83a38a95a8d1f07af2dbe35fe0f0c6ddd0d3107db6f77f70d",
+   "patches/0270-Measure-the-bank-where-the-water-of-a-map-ends.patch": "e7278a63085f51eeb3a62bf0b05dbcdfe5cf4571ab9d94a0233520b13bae7ccc",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

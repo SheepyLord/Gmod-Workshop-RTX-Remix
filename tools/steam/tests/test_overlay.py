@@ -198,5 +198,47 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual(self.loader()['outcome'], 'held')
 
 
+class BranchTests(unittest.TestCase):
+    def test_what_a_parts_binaries_are_built_from_stays_out(self):
+        """Every packages/<part>/source/ there is. The fixes' debug add-on lies in one and is shipped as it is
+        (package_fixes.py --with-debug-module)."""
+        trees = sorted(p for p in (REPO / 'packages').glob('*/source') if p.is_dir())
+        self.assertGreaterEqual(len(trees), 3)
+        debug = 'source/debug/addon/lua/autorun/client/rtx_debug.lua'
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        folder = tempfile.TemporaryDirectory(prefix='ov-', dir=SCRATCH, ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        root, deployed = Path(folder.name), []
+
+        def git(*args):
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',
+                            '-c', 'core.autocrlf=false', *args], cwd=root, check=True, capture_output=True)
+
+        def write(name, data):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(data)
+        for tree in trees:                             # each part with an add-on of its name in the copy
+            part, index = tree.parent.name, {}
+            shipped = {f'{part}/lua/a.lua': part + '/lua/a.lua', **({debug: 'rtx_debug/lua/autorun/client/rtx_debug.lua'} if part == 'fixes' else {})}
+            for name, place in shipped.items():
+                data = name.encode()
+                write(f'packages/{part}/{name}', data)
+                index[name] = {'sha256': hashlib.sha256(data).hexdigest()}
+                deployed.append({'path': 'garrysmod/addons/' + place, **index[name]})
+            write(f'packages/{part}/files.json', json.dumps({'files': index}).encode())
+        git('init', '-q', '-b', 'main')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'c')
+        for tree in trees:
+            names = sorted(p.relative_to(tree).as_posix() for p in tree.rglob('*') if p.is_file())
+            for name in names[:8] + ['bridge/new.cpp']:
+                write(f'packages/{tree.parent.name}/source/{name}', b'changed')
+        copy, said = overlay.Copy.__new__(overlay.Copy), []      # its journal alone: no game folder and no loader
+        copy.current, copy.record, copy.scratch, copy.translations = {'files': deployed}, None, None, lambda _: []
+        placed = {p.relative_to(root).as_posix(): place for p, place in copy.branch(root, 'main', said.append)}
+        self.assertEqual(placed, {'packages/fixes/' + debug: 'garrysmod/addons/rtx_debug/lua/autorun/client/rtx_debug.lua'})
+        self.assertEqual(said, [])
+
+
 if __name__ == '__main__':
     unittest.main()

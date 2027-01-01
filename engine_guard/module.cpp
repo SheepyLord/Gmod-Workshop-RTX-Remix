@@ -81,6 +81,7 @@
 #include <windows.h>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #ifndef NL_ENGINE_GUARD_MENU
 #define NL_ENGINE_GUARD_MENU 0
@@ -493,6 +494,41 @@ LUA_FUNCTION_STATIC(SourceProfileV1) {
   return 1;
 }
 
+// The menu and any other Lua may change the local cvar. Only known operations on an absolute
+// selection or a particular request id cross this optional client-to-runtime interface.
+LUA_FUNCTION_STATIC(RendererIntentV1) {
+  namespace mode = nl::engine_guard::raster;
+  using namespace GarrysMod::Lua;
+  const auto control = mode::control();
+  if (!control) return 0;
+  auto action = mode::intent::inspect;
+  const int count = LUA->Top();
+  if (count) {
+    if (count < 2 || count > 3 || !LUA->IsType(1, Type::String)) return 0;
+    unsigned length = 0;
+    const char* name = LUA->GetString(1, &length);
+    if (!name || length > 7) return 0;
+    const std::string_view op{name, length};
+    if (count == 2 && LUA->IsType(2, Type::Bool)) {
+      action = mode::intent::choice(op, LUA->GetBool(2));
+    } else {
+      if (!LUA->IsType(2, Type::Number) || (op == "confirm") != (count == 3) ||
+          (count == 3 && !LUA->IsType(3, Type::Bool))) return 0;
+      action = mode::intent::reply(op, LUA->GetNumber(2), count == 3 && LUA->GetBool(3));
+    }
+    if (!action) return 0;
+  }
+  const mode::intent::Snapshot view{control(action)};
+  const char* state = view.state();
+  if (!state) return 0;
+  LUA->PushNumber(view.ticket());
+  LUA->PushBool(view.source());
+  LUA->PushString(state);
+  LUA->PushBool(view.effective());
+  LUA->PushBool(view.submitted());
+  return 5;
+}
+
 // A local, process-only choice. No names, addresses or configuration strings cross Lua.
 LUA_FUNCTION_STATIC(RasterV1) {
   namespace mode = nl::engine_guard::raster;
@@ -698,6 +734,13 @@ GMOD_MODULE_OPEN() {
     if (menu && nl::engine_guard::raster::control() && nl::engine_guard::raster::profile()) {
       LUA->PushCFunction(LaunchRTXV1);
       LUA->SetField(-2, "LaunchRTXV1");
+    }
+#else
+    namespace raster = nl::engine_guard::raster;
+    if (const auto control = raster::control();
+        control && raster::intent::Snapshot{control(raster::intent::inspect)}.state()) {
+      LUA->PushCFunction(RendererIntentV1);
+      LUA->SetField(-2, "RendererIntentV1");
     }
 #endif
   }

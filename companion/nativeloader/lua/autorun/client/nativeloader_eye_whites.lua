@@ -3,8 +3,14 @@
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- Keep the aliases of the controller that installed the eye textures. A
+-- second scanner sees the proxies in place of the original source textures.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and istable(NATIVELOADER_EYE_WHITES) and
+    isfunction(NATIVELOADER_EYE_WHITES.SetChoice) and isfunction(NATIVELOADER_EYE_WHITES.Materials) and
+    isfunction(NATIVELOADER_EYE_WHITES.Open) then return end
 local matcher = include("nativeloader/eye_white_names.lua")
 local vtf = include("nativeloader/eye_white_vtf.lua")
+if not (matcher and vtf) then return end  -- A server may send this file without its rules. The verified copy has them.
 local enabled = CreateClientConVar("nativeloader_eye_whites", "1", true, false,
     "Steady eye whites for imported characters without a PBR replacement")
 local brightness = CreateClientConVar("nativeloader_eye_white_brightness", "100", true, false,

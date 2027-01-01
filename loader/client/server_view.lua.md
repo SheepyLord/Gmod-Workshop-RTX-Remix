@@ -8,7 +8,8 @@ environment.
 
 **A live window, not a copy.** The environment is a proxy on GMod's real `_G`: a read is the real value now, a write
 lands in the real table. A name of the package's words (`rtx`, `remix`, `nativeloader`, `mmdhl`, `advmat`,
-`nlglass`, the carrier ids) reads as not there; a server's own global of such a name, or a server's own replacement of
+`nlglass`, the carrier ids, the modules `nlengineguard`, `nlfsaccel` and `nlaudio`) reads as not there; a server's
+own global of such a name, or a server's own replacement of
 a function the view answers, stays in the view for the server's Lua. `pairs`, `next`, `rawget` and `rawset` on `_G` see
 the real table without the package; a metatable the server sets on its `_G` answers its undefined globals and stays in
 the view. Lua's own functions are locals taken when the view is built, before any server script runs in it.

@@ -205,6 +205,32 @@ local function requested(st)
  return sample
 end
 
+-- Count and rig key can both survive a retired physics object. Check each
+-- handle before comparing it, since a retired PhysObj cannot be compared.
+local function poseBody(ent,st,i)
+ local live=ent:GetPhysicsObjectNum(i)
+ if not IsValid(live) then return end
+ if st then
+  local saved=st.bodies[i]
+  if not IsValid(saved) or saved~=live then return end
+ end
+ return live
+end
+-- Remember only the chains contributing resistance. The chest is part of
+-- arm elevation, and hip, knee and ankle flexion depend on each other.
+local function sleepInputs(sample)
+ local parts
+ for _,r in ipairs(sample) do
+  if r.score>0 then
+   parts=parts or {}
+   local i=r.child
+   if A.REGION[i]=='legs' then i=A.SIDE[i]>0 and 14 or 17 end
+   while i>=0 and not parts[i] do parts[i]=true i=A.PARENT[i] end
+  end
+ end
+ return parts
+end
+
 local poseQ,poseOpts={},{} for i=0,17 do poseQ[i]={0,0,0,1} end
 function A.PoseSample(ent,now,sample,editing,touched)
  if not A.active then return nil,'off' end
@@ -228,6 +254,13 @@ function A.PoseSample(ent,now,sample,editing,touched)
  local opts=A.Options(poseOpts)
  local scale=plan.scale*gravityScale()
  if opts.stiffness<=0 or not (scale>0 and scale<math.huge) then return nil,'no_stiffness' end
+ -- Validate on the existing Life turn. Keep the affected slots after
+ -- refusal so a retry cannot start reading an incomplete skeleton.
+ if st and st.sleepInputs then
+  for i in pairs(st.sleepInputs) do
+   if not poseBody(ent,st,i) then st.sleepPose=nil return nil,'missing_body' end
+  end
+ end
  local stable=st and st.asleep and not editing
  local same=sample.plan==plan and sample.scale==scale and sample.stiffness==opts.stiffness and
   sample.limpness==opts.limpness and sample.coupling==opts.coupling and
@@ -240,8 +273,8 @@ function A.PoseSample(ent,now,sample,editing,touched)
   end
  end
  for i=0,17 do
-  local ph=st and st.bodies[i] or ent:GetPhysicsObjectNum(i)
-  if not IsValid(ph) then return nil,'missing_body' end
+  local ph=poseBody(ent,st,i)
+  if not ph then return nil,'missing_body' end
   local a=ph:GetAngles()
   if not a or not (math.abs(a.p)<math.huge and math.abs(a.y)<math.huge and math.abs(a.r)<math.huge) then return nil,'invalid_pose' end
   local t=poseQ[i] t[1],t[2],t[3],t[4]=A.AngleQuat(a.p,a.y,a.r)
@@ -249,7 +282,10 @@ function A.PoseSample(ent,now,sample,editing,touched)
  A.Passive(plan,poseQ,opts,scale,sample)
  sample.rig,sample.plan,sample.at,sample.touched=rig,plan,now,touched
  sample.source=ent.MMDHLActive and 'active' or stable and 'asleep' or editing and 'pinned' or 'read'
- if st then st.sleepPose=stable and sample or nil end
+ if st then
+  st.sleepPose=stable and sample or nil
+  st.sleepInputs=stable and sleepInputs(sample) or nil
+ end
  return sample
 end
 -- Watches how far the bodies go (q as readBodies left it): the largest turn of a heavy and of a light body (degrees)
@@ -355,7 +391,9 @@ end
 function A.Drive(st,phys,dt)
  if not (dt and dt>0) then return nil end
  local bodies=st.bodies local i
- for k=0,17 do if bodies[k]==phys then i=k break end end
+ -- (A retired PhysObj cannot be compared, and an error here would end her joints for good.)
+ if not IsValid(phys) then return nil end
+ for k=0,17 do if IsValid(bodies[k]) and bodies[k]==phys then i=k break end end
  if not i then return nil end
  local accel=st.accel
  if not accel or st.served[i]==st.batch then
@@ -465,7 +503,7 @@ function A.Simulate(ent,st,dt,scale,options)
   if not woke then st.asleep=true return true end
  end
  -- Woken (touched, shot, picked up): simulated again, and watched for rest anew.
- if st.asleep then st.asleep=false st.settled=false st.mark=nil st.sleepPose=nil end
+ if st.asleep then st.asleep=false st.settled=false st.mark=nil st.sleepPose,st.sleepInputs=nil,nil end
  if not readBodies(ent,bodies) then return false end
  if st.weights then A.Bear(ent,st) end
  if st.calm then calm(st,dt) end

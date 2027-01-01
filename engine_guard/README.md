@@ -427,6 +427,26 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   rules, limits and form ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). Either of the two
   is enough, so an older loader has the function too.
 
+### Renderer intent
+
+The client exposes `nlengineguard.RendererIntentV1` only when the material switch works and
+the loaded renderer recognises the extension. An older runtime answers with ordinary frame
+flags. The guard checks the signature before registering the function and on every reply.
+The menu and server realms receive no binding.
+
+The function returns a request number, desired Source mode, state, last confirmed Source
+mode and whether a matching scene was submitted. No arguments reads that snapshot.
+`"open", source` attaches the controller and `"choose", source` reflects a local checkbox
+change. `"confirm", number, source` reports a completed handoff. Failures use `"frame"`,
+`"shaders"` or `"replay"` and the number. The two modes are booleans. The guard rejects
+other types and non-integer or out-of-range numbers. No Lua callbacks cross threads.
+
+The high byte of the `NativeLoaderRasterV1` action is 0xc0–0xc9 for these operations.
+The low 24 bits hold the number. The reply's high 16 bits are 0x5256. Bits 0–23 hold
+the number, 24–31 the state, 32 the choice, 33 the confirmed mode and 34 the scene flag.
+`tests/test_material_mode.cpp` exercises the wire values and malformed replies. The normal
+frame and preference operations are unchanged.
+
 | File | Purpose |
 |---|---|
 | `packed_reader.h`, `packed_reader.cpp` | Resolve the already loaded game bootstrap and the renderer's reader of packed textures, validate the packet digest, DDS key and numeric ranges, and bound each result before `module.cpp` passes it to Lua. |

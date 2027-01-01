@@ -8,6 +8,18 @@ Programmable Source retains the original depth material, alpha cutout, cull and 
 Cache version 11 refreshes existing material mappings. Model assets, carrier identities and saved
 data are unchanged. Existing archived render convars remain. MIT, same license as Model Hotloader.
 
+Each attached [instance](instances.lua.md) owns one visual proxy. An update
+can restore its reference before the next draw without creating a duplicate.
+Legacy entities without an attachment retain their own removal callback.
+
+Source shadows have a shorter lifetime. Each registered shadow index holds
+one registration with its native instance number and no entity reference.
+A new registration retires the previous renderable first. A late removal
+callback can only clear its original registration, even if the same actor
+has received a fresh shadow. A full client update invalidates the shadow
+and bounds caches. The next eligible draw keeps the player's shadow choice.
+Map cleanup and shutdown release remaining registrations.
+
 `mmdhl.NativeIdle()` (ADR 0273, this repository's change) tells the render boundary in `client.lua`
 whether the frame has nothing for the natives: no model in `mmdhl.Entities()`, no client instance
 (`mmdhl.HasClientInstances`), no editor or library preview, no legacy `mmdhl_ragdoll`

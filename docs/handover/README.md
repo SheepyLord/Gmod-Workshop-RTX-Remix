@@ -7,6 +7,171 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Claude · Repairs after the review of pull requests 96 to 103** on
+  `claude/character-review-fixes`. All 45 findings are repaired, each with a test that fails on the code before. The
+  pull request lists them with their lines. `main` had received only pull request 96, because the others were merged
+  into each other's branches. The branch therefore begins with the seven commits of 97 to 103, unchanged. Rebuilt and
+  stored: the Hotloader natives, the Delirium module, the RTX client module and the renderer's `d3d9.dll` (runtime patch
+  0270). Checked in the game on gm_construct, before and after: a fatal injury under Passive and Wake, a pair of which
+  one half is removed during a takeover, moving decks with a forced dropout, a load asleep at the first look, and
+  reused entity slots on a listen server ([numbers](../RESEARCH.md#bodies-floors-and-slots-that-go-1-january-2027)).
+  Next: two real clients for the reused slots and an older host. Three neighbouring points are left as they are: a prop
+  counts its weight once per contact point (`life_burden.lua`, `s.bodies` uses handles as keys), the outermost four
+  units of a shore off the grid can stay sharp (`waterEvalBank`), and the brow eases by frame. A second, independent
+  reading of the repairs found four gaps and a side effect, all closed here.
+
+- **2027-01-01 UTC · Codex · Multiplayer identity** on
+  `codex/character-identity-on-reuse`, after `fd42e39c7`. The listen host
+  missed a repeated citizen and the guest kept a prior NPC role on a new
+  ragdoll. The [identity change](../decisions/0794-send-the-current-character-on-slot-reuse.md)
+  covers omitted identity fields and neutral control values. Check both
+  actors before a renderer refresh can conceal the problem.
+
+- **2027-01-01 UTC · Codex · Overlapping contacts** on
+  `codex/character-contact-series`, after `d16c024f7`. Two-contact
+  tests passed, but the game exposed a [third report](../decisions/0792-keep-one-response-per-landing.md)
+  that changed the amount twice. A [nested Wake](../decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md)
+  could also clear a fatal injury. The character suites cover response
+  counts, timing, authority and removal. Repeat the contact orderings
+  on a test copy before trying the full motion and renderer sequence.
+
+- **2027-01-01 UTC · Codex · Quiet breathing** on
+  `codex/character-refresh-continuity`. A close listener missed every
+  sleeping stroke during compression. A [pressure fade for sleep](../decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+  kept both original endpoints. The new airway check failed before the
+  change and passed after it. Verify actual mixer admission and relief
+  on the combined build.
+
+- **2027-01-01 UTC · Codex · Renderer and character lifetime** on
+  `codex/character-refresh-continuity`, based on `codex/character-listen-audio`.
+  A two-client run exposed an [instance replacement](../decisions/0787-keep-a-character-through-a-client-refresh.md)
+  after a shader switch. The controller now checks the previous owner
+  before release. The first replay failed three of four cases and the
+  expanded replay passed all twelve, including a temporarily invalid
+  actor returning with old Lua fields. Recheck both renderers, the visual proxy,
+  sounds and cleanup on the next assembled build.
+
+- **2027-01-01 UTC · Codex · Guest character materials** on
+  `codex/character-listen-audio`. Verified startup now keeps completed
+  [material controllers](../decisions/0786-keep-the-guests-material-registries.md).
+  Early and late eye starts, both outline revisit rates and guest hair
+  budgets passed. Check the rendered faces and renderer round trip with
+  two clients.
+
+- **2027-01-01 UTC · Codex · Guest rain** on `codex/character-listen-audio`.
+  The [normal clock](../decisions/0785-share-the-guests-weather-clock.md)
+  keeps the visible sky and character wetness together. The Standard and
+  Enhanced fixtures now agree, with one refresh when a guest-only map
+  add-on reapplies its settings. Recheck the two-client transition on
+  the assembled package.
+
+- **2027-01-01 UTC · Codex · Listen-server sound** on
+  `codex/character-listen-audio`, based on `codex/character-contact-refinement`.
+  A real two-player join exposed a missing [audio controller](../decisions/0784-one-audio-controller-per-listener.md)
+  even though voices and lips worked. Four startup cases failed before the
+  change. All ten sound harness scenarios now pass. One main menu per
+  guest also avoids a second preset replay. Recheck both clients' audio
+  state, map processing and menus on the assembled package.
+
+
+- **2027-01-01 UTC · Codex · Feet and diagnostic labels** on
+  `codex/character-contact-refinement`, based on
+  `codex/character-support-timing`. The [contact check](../decisions/0783-require-sole-contact-before-adding-height.md)
+  uses the existing two foot samples. The hosted regression verifies that
+  a rising foot keeps its impulse when the estimate stays unchanged.
+  A lift test moved the floor without reporting any velocity. The
+  calibration now ends on that move and on a stock Physics Gun pickup.
+  On a stationary prop, a final contact can move with the foot.
+  The [follow-up measurements](../RESEARCH.md#a-rising-foot-and-the-height-of-the-floor-1-january-2027)
+  separate this movement from a change of floor height.
+  The joint harness also reproduced a mild elbow angle labelled as
+  overstrain after release. Check both using the combined package.
+
+- **2027-01-01 UTC · Codex · Actions during contact callbacks** on
+  `codex/character-support-timing`, after `e9284ea26`. A pending NPC
+  [removal](../decisions/0790-stop-a-takeover-on-pending-removal.md)
+  could outlive its permission check. A nested copy or grip could consume
+  a [landing](../decisions/0789-settle-each-approved-landing-once.md).
+  A [rotating limb](../decisions/0791-include-rotation-in-quiet-contact-checks.md)
+  could skip contact measurement. The focused character tests cover the
+  callback order, delayed removal, response and ownership. Repeat the
+  public-game pickup, setup and handback cases on the combined build.
+
+- **2027-01-01 UTC · Codex · Late contact in a landing** on
+  `codex/character-support-timing`. The [original deadline](../decisions/0779-keep-the-landing-window-open.md)
+  now survives an early copy. The fixtures include a stronger new part,
+  another contact at the same foot and a second flight at 100 Hz. The
+  NPC checks also cover removal during the permission callback. Compare
+  the real landing groups on both sides of a change to Active control.
+
+- **2027-01-01 UTC · Codex · Full load cache and interrupted takeover**
+  on `codex/character-support-timing`. New loads displaced old contact
+  data on the first scan in all four [replacement cases](../decisions/0782-current-contacts-at-the-load-limit.md).
+  The controller fixture stopped a handoff if the NPC acquired a parent,
+  started dancing, died or lost control eligibility during a callback.
+  Recheck physical contacts, load release and character actions in game.
+
+- **2027-01-01 UTC · Codex · Character permissions** on
+  `codex/character-support-timing`. [Recheck after damage](../decisions/0781-recheck-permissions-after-damage.md)
+  covers a change of owner during a request. The server fixtures refused
+  both Sleep and Fully kill after access changed. They also refused Stand
+  after a change of actor, generation, selection or controller status.
+  Verify the same ownership rules through both ends of a listen session.
+
+- **2026-12-31 UTC · Codex · Prop protection during takeover** on
+  `codex/character-support-timing`. A regression test reset the engine owner
+  and another mirrored a different player into it. Both now preserve
+  [the NPC link](../decisions/0780-keep-the-npc-link-through-spawn-hooks.md).
+  Verify a real guest's state actions against the separate creator record.
+
+- **2026-12-31 UTC · Codex · Landing during a control change** on
+  `codex/character-support-timing`. A physical drop and its replay
+  exposed [a second charge](../decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+  The impact harness covers the measured reversal and a later approach.
+  Recheck the physical drops alongside the combined NPC and tool scenes.
+
+- **2026-12-31 UTC · Codex · NPC transfer** on `codex/character-support-timing`.
+  [One earlier owner assignment](../decisions/0777-set-the-npc-owner-before-spawning-its-body.md)
+  keeps an NPC and its own new ragdoll out of Source's separation solver.
+  The game comparison includes a placement with the same initial pose
+  and an independent animated NPC. Recheck the creator, physics tool
+  and state controls on a listen host and a guest.
+
+- **2026-12-31 UTC · Codex · Contacts across control changes** on
+  `codex/character-support-timing`. The public copy passed the travelling
+  support comparison at [both tick rates](../RESEARCH.md#physical-contacts-and-controller-transfers-31-december-2026).
+  Check [landing ownership](../decisions/0774-preserve-accepted-landing-injuries.md),
+  [sleeping joints](../decisions/0775-validate-sleeping-joint-inputs.md) and
+  [contact reports](../decisions/0776-contact-samples-survive-a-part-change.md)
+  together when changing a character's state. Recheck a stationary NPC
+  separately from the generated stand.
+
+- **2026-12-31 UTC · Codex · Timing on moving supports** on
+  `codex/character-support-timing` above `codex/character-visuals`.
+  The [three-tick comparison](../decisions/0772-translation-over-game-ticks.md)
+  fixed the lead on the public build's 50 Hz test course. The motion harness
+  includes a retired physics object that rejects comparison. Recheck the
+  same tracks at the standard tick rate as well as at 50 Hz.
+  The generated stand also needs [forearm clearance](../decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+  The physical probe compares a narrow placement with an untouched rig and
+  normal controller startup. Check both collision pairs and the shoulder limits.
+
+- **2026-12-31 UTC · Codex · Character visuals for review** on
+  `codex/character-visuals`, based on `codex/character-sandbox`.
+  The [measured changes](../RESEARCH.md#character-effects-and-water-31-december-2026)
+  include the stock world decal and the renderer round trip. The runtime
+  build checked 747 shader declarations. All 92 changed shaders passed
+  Vulkan validation. Review the combined package with a second client.
+
+- **2026-12-31 UTC · Codex · Water, blood and renderer integration** on
+  `codex/character-rendering` above `codex/character-sandbox`. The public copy
+  confirmed the [shared renderer choice](../decisions/0762-one-renderer-choice.md)
+  and [the map's separate blood marks](../decisions/0769-match-the-world-blood-decal.md).
+  [Pool floors](../decisions/0768-pool-floor-caustics-follow-the-water-above.md)
+  and [the coast](../decisions/0770-close-views-of-broad-water-faces.md)
+  exposed two other effects in close views. Verify those same views on the
+  indexed runtime. Keep all captures and test archives local.
+
 - **2026-12-31 UTC · Codex · Active gesture and posture** on `codex/character-sandbox`.
   [0771](../decisions/0771-brief-active-joint-motion.md) covers a wrist excursion
   found on the standing controller. The angle and passive moment remain visible.

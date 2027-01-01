@@ -1,5 +1,397 @@
 # Research notes
 
+## Bodies, floors and slots that go, 1 January 2027
+
+Measured in the game (single-player, public build, 66 ticks) for the
+repairs of pull requests 96 to 103. "Before" is the code of 103.
+
+- **Handles.** `GetPhysicsObjectNum` and a friction snapshot hand out a new
+  userdata of the same body each time. The two are equal by `==`, but one
+  never finds the other as a table key.
+- **Removal.** After `Entity:Remove()` an entity stays valid until the end
+  of the tick and `IsMarkedForDeletion()` is true. `EntityRemoved` comes
+  later. `EntityNetworkedVarChanged` runs inside `SetNW2Bool`, so a hook can
+  remove one half of a pair in the middle of a takeover. Before, the
+  takeover then reported success, and a healthy NPC was lost with its body.
+- **Sleep.** A landing prop wakes all 18 parts of a body that is frozen and
+  asleep, so its weight was read before too. A plate and a body that have
+  fallen asleep by themselves keep their contact lists (the same four for a
+  whole minute). `PhysObj:Sleep()` from Lua empties them. A 45 kg plate that
+  slept before the first look weighed 0 kg before. It weighs 42.2 kg now on a
+  frozen body and 37.6 kg on a loose one. Reading her own 18 lists adds
+  22 µs to a look (26 µs before), and only while no load is known.
+- **Moving floor.** A standing character on a `MOVETYPE_PUSH` deck, 212 ticks:
+
+  | Deck | | Ticks carried | Largest error | Body's top speed |
+  |---|---|---|---|---|
+  | 40 in/s, undisturbed | before | 210 | 0.011 m | 1.05 m/s |
+  | | now | 210 | 0.015 m | 1.06 m/s |
+  | 40 in/s, back again | before | 178 | 0.037 m | 1.05 m/s |
+  | | now | 178 | 0.036 m | 1.05 m/s |
+  | 16 in/s, support dropped for a tick | before | 208 | 0.039 m | 0.59 m/s |
+  | | now | 209 | 0.025 m | 0.45 m/s |
+  | 40 in/s, support dropped for a tick | before | 159 | 0.327 m | 1.26 m/s |
+  | | now | 209 | 0.015 m | 1.06 m/s |
+
+  Undisturbed rides were sound before. The module's double count of a
+  platform's change did not show on these decks. In the module's own test
+  it was 0.11 m/s with full friction.
+- **Reused slots.** A new NPC and a new ragdoll took the slot of a hidden
+  former body at once after 1.4 s. The server writes the five neutral values
+  on them only where a second player can join, never in single-player.
+- **The bank of water.** Where a map's water ends at the waterline, the first
+  dry cell reported deep water and the bank at the edge came out at about
+  0.5. With patch 0270 it is 0.93 in `d1_canals_03`, 0.81 in `d1_canals_10`.
+  On 900 random slopes the number of wrong cells fell from 778 to 0, and
+  from 75 to 0 where the water runs on under the ground.
+
+## A repeated citizen and a stale ragdoll role, 1 January 2027
+
+On a public listen host and a dev client, a newly spawned citizen at
+index 90 had creation ID 2924 and generation 10 on both sides. On the
+host, the asset, rig, body count and role were all absent. The guest
+rendered the NPC. The host had no native instance or character menu
+until the next full client update.
+
+Index 170 had carried a temporary body for that NPC. Its next occupant,
+creation ID 2940 and generation 15, had 18 bodies and a valid identity.
+The guest still read `MMDHLActiveDriven=true`, `MMDHLActiveKind=npc`
+and `MMDHLFormerGeneration=10` while the server and host reported a
+loose ragdoll. Publishing the five neutral control and origin fields on
+that one entity corrected its menu eligibility. The instance stayed at
+9 throughout. See [the repeated identity decision](decisions/0794-send-the-current-character-on-slot-reuse.md).
+
+## Three contacts and a nested choice, 1 January 2027
+
+On a real server with controlled collision samples, a foot at 500
+units/s, chest at 690 and other foot at 480 arrived on consecutive
+15 ms ticks. The explicit verdicts were 12, 23 and 9. An immediate
+copy after the first contact preserved 12. In `d16c024f7`, the
+original also ended up at 12 in both orders of the final report and
+contact. With a final 35-point verdict and a 730-unit/s contact,
+the original kept 35 but told listeners twice. The
+[repeated-contact tests](decisions/0792-keep-one-response-per-landing.md)
+check the amount, the response, the witness callback and the event
+sent to listeners separately.
+
+On a separate body, a 20-point hit with the mortality threshold set
+to five produced a fatal plan. Calling Wake from inside the pain
+notification could instead leave the actor awake with zero harm
+after the next registration. Choosing Lifeless from the same callback
+left 20 harm with no plan. See the [decision on nested requests](decisions/0793-keep-an-accepted-injury-through-a-pain-listener.md).
+
+## Sleeping breaths and the Source mixer, 1 January 2027
+
+Under a real 72 kg load, the client in `mmdhl/life_voice.lua:675` on
+`8634f5a65` reported two-thirds restriction. Four quiet sleeping strokes
+were requested at half the resting gain. No matching channels appeared.
+Resting and recovery breaths were present. The same actor, 15 ms step
+and fixed 19-unit listener were used with the 5.1 and headphone outputs.
+
+With headphones, a fixed 1.344 s take at level 54 and pitch 100 first
+appeared in the sampled mixer at 0.016 directly ahead and 0.020 to
+the side at 19 units. Requests at 0.014 and 0.018 respectively did
+not appear. At six units 0.012 reached the mixer. These are observed
+sampled levels, not a guarantee across devices or positions.
+
+An isolated actor comparison under load admitted two of three requests
+with a cubic pressure curve. With the [fourth power](decisions/0788-keep-quiet-breaths-under-a-partial-load.md)
+the mixer reported all four. Its measured peaks ranged from 0.0101 to
+0.0127, overlapping the resting mix. All five deliberately muted
+strokes stayed silent. The peak chest restriction was unchanged.
+
+## A native character instance lost on a renderer switch, 1 January 2027
+
+In a two-player game on `8634f5a65`, changing the host's graphics through
+the spawn menu or console kept the same server actor. On two successive
+changes from the console, the host received `EntityRemoved` with
+`fullUpdate=true` one frame after the shader notification. In each case
+the same entity was transmitted in that frame. Its creation ID, generation,
+Sleep selection and Life table remained the same. Its native instance
+changed from 8 to 9 and then 10. The guest's instance stayed at 10.
+
+The game's `lua/includes/extensions/entity.lua:149` passes only the
+entity and saved arguments to removal callbacks. At the observed
+revision `mmdhl/instances.lua:167` registered unconditional release,
+and `mmdhl/native_render.lua:457` did the same for the visual proxy.
+Retaining the instance only during a full update kept handle 10 through
+both directions but lost the original proxy. Retaining both kept the
+same instance, its binding and its original valid proxy. Normal cleanup
+left no live character, proxy, loop or voice on either client.
+
+The [new ownership check](decisions/0787-keep-a-character-through-a-client-refresh.md)
+uses the update flag and validates the actual attachment.
+
+## A guest's second material scan, 1 January 2027
+
+With normal and verified hooks active, the eye processor on `c33c1fbaf`
+could upload two textures in a frame during startup. Starting later,
+after the eye texture had changed, left the replacement in place but
+cleared the alias list at `nativeloader_eye_whites.lua:417`.
+The existing eye fixture reproduced both outcomes with a second hook set.
+
+In a client bootstrap fixture, the list for one client-only model fell
+from one outline texture to zero. The second scanner missed the creation
+event. A 64-material alpha list fell to 16 before returning to 64. Hair
+sampling took 260 reads instead of 130, with a peak of 66 instead of 33
+in one frame. See the [guest material decision](decisions/0786-keep-the-guests-material-registries.md)
+and the guest cases in `tools/tests/model_layers_harness.lua` and
+`tools/tests/imported_parts_harness.lua`.
+
+## Visible rain and a dry character on a guest, 1 January 2027
+
+On `41f48ecf7`, the second run of
+`companion/nativeloader/lua/autorun/nativeloader_sky.lua:1164` replaced
+the named timer. Its new sky table at line 1534 belonged to the private
+environment. The regular RTX Water reader in `rtx_water/cl_reach.lua:108`
+still asked the first sky for rain. A LuaJIT replay using the loader's
+client bootstrap and the normal water reader measured 0 outdoors against
+0.8 visible precipitation after 34 s of simulated rainstorm. This happened
+with both Standard and Enhanced skies. Keeping the first clock gave 0.8
+outdoors, 0 under cover and 0 again when the rain cleared.
+
+In the same fixture a guest-only Modern House add-on lost ownership when
+the whole second script simply returned. Answering the existing owner
+hook from the guest restored the name and one refresh per settings
+change, including after a reload. See [ADR 0785](decisions/0785-share-the-guests-weather-clock.md).
+
+## A sound page without a listener, 1 January 2027
+
+In a public listen host and dev guest session on `gm_construct`, both
+clients reported a missing include at
+`companion/nativeloader/lua/autorun/client/nativeloader_audio.lua:5`
+on revision `110cdea42`. The host lacked the `rtx_audio` variable.
+The guest had it. Both received all three voice patches. At local voice
+levels 80 and 32, the first gains were 0.61442 and 0.24577 and both lip
+deadlines matched the corresponding clips. These observations establish
+voice playback on the normal sound path. They cannot establish that the
+3D mixer ran.
+
+The list in `companion/nativeloader/lua/autorun/nativeloader_i18n.lua:17`
+omitted the file. A verified replay runs in the private environment set
+up in `loader/client/bootstrap.lua:161`. In a LuaJIT fixture with distinct
+hook tables, adding the file alone opened the same map job twice. With
+[one controller](decisions/0784-one-audio-controller-per-listener.md),
+normal plus verified startup and verified-only startup each open one job.
+With both hook sets, the main tab also registered Start here twice on
+each rebuild. The startup timer at `autorun/client/nativeloader_menu.lua:197`
+on the same revision replayed selected settings twice. The matching guest
+fixture now checks a single registration and a single write per option.
+
+## A rising foot and the height of the floor, 1 January 2027
+
+In `delirium/native/src/bridge.rs`, the vertical seating estimate can
+rise when a foot moves upward faster than requested. Six pushes with
+the prior estimate and six with [the contact check](decisions/0783-require-sole-contact-before-adding-height.md)
+used one rig, a stationary plate, a 19 N s lateral impulse and 20 ms
+game ticks. Median new height with the feet clear fell from 10.12 mm
+to zero. The late mean gap across the two feet fell from a median
+21.40 mm to 10.69 mm. Peak horizontal hip excursion changed from
+0.329 to 0.328 m. The 20 mm stance test alone overstated the difference.
+Only one of the six corrected trials had a late friction contact.
+The push in the other direction and the 15 ms control trials
+had no unsupported increase to remove.
+
+The server's `active_support.lua` also checks the height under the
+feet. A lift can report zero velocity while moving 0.5 inches per tick.
+The support fixture checks its position, rotation and physical identity
+before permitting a correction. Sixty observations of the stationary
+plate used the same 120 contact snapshots and 120 line traces as the
+original. The check added one angle read per eligible turn on the plate.
+
+A separating shoe's last contact moved 1.08 inches above a stationary
+plate. A stricter first implementation treated that motion as a step
+in the floor. The revised check follows a calibrated prop's transform
+and the traced surface. In six further 20 ms trials the median
+unsupported increase fell from 11.93 mm to zero. One later step still
+had a 12.33 mm increase. Across six pushes on another rig the median
+pelvis excursion was 0.159 m before and 0.228 m after. Neither group
+fell. A clearance measurement alone cannot establish a weight-bearing
+contact.
+
+In `life_strain.lua`, pain can linger after a player releases a strained
+joint. A held elbow at 140 degrees reached 0.74 pain. After release it
+reached 35.15 degrees. The displayed pain rounded to 0.00, but a small
+residual caused an overstrain label. Choosing the label from the local
+site left all numeric responses unchanged across 600 replay samples.
+
+## One landing in two stages, 1 January 2027
+
+In `tools/tests/character_impact.lua` a foot arrived at 500 units per
+second, followed by a torso at 690 units per second after 15 ms. A copy
+between them used to limit the original injury to 3.70 points. The
+[revised settlement](decisions/0779-keep-the-landing-window-open.md) keeps
+3.70 on the copy and 51.76 on the original. A new controller with 100
+health can receive one request for the remaining 48.06 points. A veto
+leaves only the original accepted amount.
+
+## A late change of control, 1 January 2027
+
+In a single-player server at a 15 ms tick, a temporary body could still
+pass `IsValid` after `Remove()`. `IsMarkedForDeletion()` was true at
+the same point. Eleven controlled removals and two during drive setup
+all reached the old takeover notification. In the five first-series
+cases that removed only the temporary body, the NPC had also disappeared
+at the next check. An ordinary handback with AI running returned a
+visible, solid NPC with 40 health. See the
+[deferred-removal cases](../tools/tests/character_control.lua.md).
+
+On the same server, an accepted 12-point head landing followed on the
+same tick by Life's pickup callback kept the injury but lost the roll
+even at 100 percent. A 20-point hit followed by Sleep or Passive kept
+the injury but sent no hit event. A copy requested inside the permission
+callback reached the same decision twice before a test limit intervened.
+The [state cases](../tools/tests/character_state_life.lua.md) exercise
+these timing boundaries with the game clock under test control.
+
+With a downward body speed of 640 units/s, both linear and rotating
+contact probes measured a 660 units/s closing speed. Only the rotating
+case with a low reported centre speed missed its 37.826-point request.
+These were controlled collision inputs on real physics objects.
+See the [point-speed checks](decisions/0791-include-rotation-in-quiet-contact-checks.md).
+
+## Replacing a full contact set, 1 January 2027
+
+In the server fixture, twelve 0.5 kg supports occupied every entry of
+`life_burden.lua`'s short-lived source list. After a swap the chest
+sample still reported 6 kg, even with a single 80 kg object present.
+The first recovery check now measures the replacement immediately.
+In a second case, keeping the anchored contacts and reserving a share
+for the standing player gave 90.5 kg and full chest compression. The
+fixed arm kept its restriction. See [0782](decisions/0782-current-contacts-at-the-load-limit.md).
+
+## Landing during a switch to Active, 31 December 2026
+
+The server received four foot and shin contacts in one tick of a free
+drop. The controller took over 15 ms later. In `life_landing.lua`,
+`Travel` let the outward part of a rebound authorize `Surface` to
+report the preceding inward velocity. The replay changed controller
+health from 100 to 75.81 in addition to 25.57 points of Life harm.
+Checking the time of the approach left controller health at 100 with
+the same 25.57 Life harm on the original and the copy. See
+[0778](decisions/0778-only-a-new-approach-can-cause-a-second-landing.md).
+
+## An NPC and its own body, 31 December 2026
+
+At the `takeNPC` call in `sv_active.lua`, the temporary ragdoll and
+the animated citizen initially occupy the same place. A control copied
+the NPC's 18 physical transforms to a free ragdoll. The largest angular
+difference was 0.000031 degrees. The copy stayed within 1.69 inches of
+its starting position over eight seconds. The NPC moved 4.16 metres
+before losing its footing in one unforced trial.
+
+The game created a `physics_npc_solver` on the same tick as the carrier.
+Its two handles identified that NPC and that ragdoll. Changing the
+NPC's shadow collision flag after the switch left the separation force
+in place. Setting the existing owner before spawning the new body
+prevented that solver in [the matched trial](decisions/0777-set-the-npc-owner-before-spawning-its-body.md).
+The normal foot control, stagger limit and collision flags were retained.
+
+## Physical contacts and controller transfers, 31 December 2026
+
+In the public game the three rigs ran on the same platform in both
+directions. With 20 ms ticks and a 60 fps cap the median stance speed
+relative to the platform across six paired runs fell from 0.3082 to
+0.0862 m/s. With 15 ms ticks and a 300 fps cap it fell from 0.3092 to
+0.0121 m/s. Measured stance time across both feet changed from 37.92
+to 37.78 s and from 37.98 to 37.98 s respectively. Neither set had
+an unforced fall on the travelling platform. The separate no-hit NPC
+handover exposed a stagger after 3.87 s in one stationary trial.
+
+In the generated contact case, `life_sound.lua` skipped the turning
+body when sounds were off. At a ten-unit offset a 20 rad/s turn added
+200 units/s along the normal to a 60 units/s linear approach. All three
+reports now give 260 units/s across an on, off, on sequence. See
+[0776](decisions/0776-contact-samples-survive-a-part-change.md).
+
+## Moving platforms with 20 ms game ticks, 31 December 2026
+
+The same three bodies that followed a moving support at 15 ms led it by
+0.495–0.513 m at 20 ms. `active_support.lua` admitted 157 of 159 ticks.
+One cycle of the physical plate's motion measured 18.73, 9.87 and 19.40
+inches per second over successive ticks. The last physics substep reported
+7.49, 19.75 and 25.87. Repeated acceleration limiting biased that second
+sequence up to a mean 21.63 on a 16 inch per second course. A different
+scripted path measured 1.195 m of travel while reporting zero speed.
+See [0772](decisions/0772-translation-over-game-ticks.md) for the trials.
+
+The paired unmodified 50 Hz runs kept both feet supported for 99.37 percent
+of the travel sample. The three final position errors were 1.160, 1.167
+and 1.173 m. A synthetic path which stopped moving but kept reporting
+16 inches per second also exposed the need to sample the stationary ticks
+at the end of a trip.
+
+The same standing trials exposed a separate discrepancy at the first
+physics step. The observed hand speed reached 12.96 m/s even though the
+controller had requested 0.124 m/s. An unpowered placement still reached
+4.99 m/s within 45 ms. Opening the generated arm span from 0.332 m to
+0.388 m with the existing NPC clearance check reduced the largest early
+rendered hand step from 0.170 m to 0.003 m at a 60 fps limit. A normal
+unposed spawn was already much quieter than the narrow test pose.
+See [0773](decisions/0773-leave-room-for-the-forearms-in-the-generated-standing-pose.md).
+
+## Character effects and water, 31 December 2026
+
+The public copy ran at 1920 × 1080. Under a clear, stationary noon sky
+with automatic exposure off and zero bias, a downward view on
+`gm_construct` showed the following mean display RGB. The camera was at
+(-512, 4096, 5) looking down 83 degrees at yaw 90, field of view 72.
+The central sample covered x 300–1619 and y 200–719.
+
+| Lake setting | Red | Green | Blue |
+|---|---:|---:|---:|
+| Earlier preset | 97.5 | 167.8 | 129.2 |
+| Revised preset | 91.41 | 120.13 | 102.84 |
+| Different saved values, custom off | 91.41 | 120.13 | 102.84 |
+| Custom 0.984, 0.988, 1.0 at 2000 units | 228.10 | 205.14 | 177.19 |
+| Same colour at 150 units | 215.70 | 198.88 | 183.35 |
+| Neutral 0.988 at 150 units | 222.41 | 197.76 | 168.41 |
+| Custom switched off again | 91.41 | 120.14 | 102.83 |
+
+`cl_core.lua` chose the lake profile. `cl_native.lua` sent the lake
+material unless custom appearance was enabled. The former cast was
+strongest in green. Both transmission over one hundred units and the
+scattering request changed. Reflection and lighting still contribute to
+the displayed colour. See [0761](decisions/0761-wet-marks-belong-to-the-receiving-surface.md).
+
+On the high bank the red-channel ridge fell from 24.20 to 3.53 levels
+against paired rows six pixels away. The maximum within ten rows of the
+former line was 3.74. The rectangular reflections near eye level matched
+the two towers, with three straight edges within a pixel of their projected
+positions. The water in `d2_coast_03` uses the murky material and the sea
+classification. In `gm_poolrooms`, all 17 pools had roofs. Turning off the
+remaster's 11,093 floor triangles removed the clipped moving highlight.
+Turning them back on restored it. See [0768](decisions/0768-pool-floor-caustics-follow-the-water-above.md).
+
+When two actors wet a spot for 62 seconds, a partially transparent sole
+cut a rectangle from the puddle. Measuring the same boundary after the
+coverage change gave 1.07 instead of 27.6 display levels in RTX and 8.04
+instead of 65.7 in Source. The patch on the tilted plate stayed with it
+and the floor beneath kept a separate mark. Both dried away. On the bank,
+two soaked imports produced 11 and 10 visible runoff streams at one sample.
+Removing both actors left six marks and the floor dried without them.
+
+The public build sent two independent world marks per citizen hit in six
+matched trials. Their material choice explained why mist, liquid and the
+model could agree and the wall still looked wrong.
+[0769](decisions/0769-match-the-world-blood-decal.md) describes the
+matching test and when ordinary Source rendering takes over.
+In a repeat with the explosion listener active, four rainbow shots changed
+eight mismatched world marks. One used fallback particles. The blue and
+regular red controls kept all four native marks. A refused projection
+still uses its rate allowance and returns its permanent slot.
+
+On the original renderer the developer checkbox could leave the game on
+fixed-function materials with the traced view disabled. With the shared
+controller, ten changes alternated five times each way. Opening the panel
+and choosing the same mode again produced no extra transition. All
+confirmed selections had a submitted scene and the correct shader family.
+The separate switch recording sampled 328 images over 42 seconds with no
+black sample. It cannot rule out a defect lasting less than one sample.
+Both the renderer and the print code initialize captured tables without
+replacing them in a callback during file load. The two LuaJIT lifetime
+checks caught both patterns before the combined package was built.
+
 ## Character motion, contact and sound, 31 December 2026
 
 In the public test copy, a 14-point chest hit took a driven ragdoll from

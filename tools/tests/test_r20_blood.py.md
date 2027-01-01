@@ -1,6 +1,9 @@
 # test_r20_blood.py
 
-The controller matrix executes seventeen Lua scenarios, including explicit server delivery of the
+The controller matrix executes twenty-seven Lua scenarios, including partial emitter failures,
+full correlation windows, anonymous reports, donor
+eligibility, model decals, visual ownership, re-entry,
+rapid hits, opt-outs and late callbacks as well as explicit server delivery of the
 screen marker/panel adapter, independent-part panel relocation, and a change of renderer with the
 companion's real `_nativeloader_material_writes.lua` beside the blood files.
 

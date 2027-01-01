@@ -887,6 +887,116 @@ class SkyTests(unittest.TestCase):
     def numbers(text):
         return [float(v) for v in text.split()]
 
+    def test_a_guest_keeps_one_weather_clock_for_rain_and_wet_characters(self):
+        body = SESSION_SETUP + r'''
+for _, fn in pairs(hooks.InitPostEntity or {}) do fn() end
+for _, fn in ipairs(simple) do fn() end
+local normal, previous = NATIVELOADER_SKY, timers.nativeloader_sky
+-- The local replay can see public globals, but writes its own. Timer names are shared.
+local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER=true}, {__index=_G})
+local create = CreateClientConVar
+function guest.CreateClientConVar(name, ...) return convars[name] or create(name, ...) end
+local ready, first = nil, #simple + 1
+guest.hook = {Run=hook.Run, Add=function(name, key, fn)
+  if name == "InitPostEntity" then ready = fn end
+  hook.Add(name, "verified." .. key, fn)
+end}
+setfenv(assert(loadfile(LUA .. "/autorun/nativeloader_sky.lua")), guest)()
+if ready then ready() end
+for i=first,#simple do simple[i]() end
+local function advance()
+  for i=1,340 do now=now+.1 timers.nativeloader_sky() end
+end
+now=now+.1 timers.nativeloader_sky()
+local before = normal.clock()
+cmd("nativeloader_weather", "rainstorm")
+advance()
+print("wet " .. normal.rain() .. " " .. value("rtx.weather.precipitation.intensity"))
+print("advanced " .. tostring(normal.clock() ~= before))
+cmd("nativeloader_weather", "partlyCloudy")
+advance()
+print("dry " .. normal.rain())
+print("same " .. tostring(guest.NATIVELOADER_SKY == normal and timers.nativeloader_sky == previous))
+'''
+        for enhanced in (False, True):
+            with self.subTest(enhanced=enhanced):
+                out = self.run_lua(body, BSP=bsp(CONSTRUCT), MAP="gm_construct", SINGLE=False,
+                                   RUNNING_DEFAULTS=True, LINE_DEFAULT=True, SKY_DEFAULT=enhanced)
+                rain, rendered = self.numbers(out['wet'])
+                self.assertGreater(rendered, .5)
+                self.assertAlmostEqual(rain, rendered, delta=.001)
+                self.assertEqual(float(out['dry']), 0)
+                self.assertEqual((out['same'], out['advanced']), ('true', 'true'))
+
+    def test_a_guest_can_still_follow_a_local_modern_house_sky(self):
+        body = SESSION_SETUP + r'''
+for _, fn in pairs(hooks.InitPostEntity or {}) do fn() end
+local normal, previous = NATIVELOADER_SKY, timers.nativeloader_sky
+local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER=true}, {__index=_G})
+local applied, refreshed = 0, 0
+hook.Add("NativeLoaderSkySet", "counter", function() refreshed = refreshed + 1 end)
+local function install()
+  guest.MHRTX_Config = {}
+  guest.MHRTX = {ApplySettings=function() applied = applied + 1 end}
+end
+if not LATE then install() end
+setfenv(assert(loadfile(LUA .. "/autorun/nativeloader_sky.lua")), guest)()
+if LATE then install() end
+for i=1,2 do now=now+.1 timers.nativeloader_sky() end
+assert(guest.MHRTX.ApplySettings == guest.MHRTX.nativeLoaderApply)
+guest.MHRTX.ApplySettings()
+install()
+for i=1,2 do now=now+.1 timers.nativeloader_sky() end
+guest.MHRTX.ApplySettings()
+assert(timers.nativeloader_sky == previous and guest.NATIVELOADER_SKY == normal)
+print("owner " .. tostring(normal.owner()))
+print("calls " .. applied .. " " .. refreshed)
+'''
+        for late in (False, True):
+            with self.subTest(late=late):
+                out = self.run_lua(body, BSP=bsp(CONSTRUCT), MAP='modern_house', SINGLE=False, LATE=late)
+                self.assertEqual(out['owner'], 'Modern House RTX')
+                self.assertEqual(out['calls'], '2 2')
+
+    def test_a_guests_own_map_sky_ends_the_standard_skys_rain(self):
+        # Modern House RTX on the guest's computer alone claims the sky after the map started: the rain the Standard
+        # sky had set ends, whichever way the normal sky notices first. Haze and clouds are the add-on's from then on,
+        # also where it set them before the normal sky noticed.
+        body = 'PRESET = { nativeloader_weather = "rainstorm" }\n' + SESSION_SETUP + r'''
+for _, fn in pairs(hooks.InitPostEntity or {}) do fn() end
+for i=1,3 do now=now+.1 timers.nativeloader_sky() end
+local normal, presets = NATIVELOADER_SKY, include("nativeloader/weather_presets.lua")
+local rain = "rtx.weather.precipitation.intensity"
+assert(normal.ownsSkyDraws() and normal.rain() > .5 and tonumber(value(rain)) > .5, "no rain to end")
+local guest = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER=true}, {__index=_G})
+setfenv(assert(loadfile(LUA .. "/autorun/nativeloader_sky.lua")), guest)()
+guest.MHRTX_Config = {}
+local mode = value("rtx.skyMode")
+local own = { ["rtx.volumetrics.transmittanceMeasurementDistanceMeters"] = "77", ["rtx.atmosphere.cloudDensity"] = "0.123" }
+for option, text in pairs(own) do RemixConfig.SetConfigVariable(option, text) end
+if WAY == "tick" then now=now+.1 timers.nativeloader_sky()
+elseif WAY == "set" then hook.Run("NativeLoaderSkySet")
+else hook.Run("NativeLoaderRendererChanged", true) end
+assert(normal.owner() == "Modern House RTX" and not normal.ownsSkyDraws() and normal.rain() == 0)
+assert(value(rain) == presets.defaults[rain], "it rains on under the add-on's sky: " .. value(rain))
+for _, field in ipairs(presets.fields) do if field.option:find("rtx.weather.", 1, true) then
+  assert(value(field.option) == presets.defaults[field.option], "still the weather's: " .. field.option .. " " .. tostring(value(field.option)))
+end end
+for option, text in pairs(own) do assert(value(option) == text, "the add-on's own " .. option .. " became " .. value(option)) end
+assert(value("rtx.skyMode") == mode, "the add-on's sky mode")
+local sent = #calls
+for i=1,20 do now=now+.1 timers.nativeloader_sky() end
+hook.Run("NativeLoaderSkySet")
+assert(#calls == sent, "writes under another sky")
+-- A setting the player changes takes the sky over, rain and all.
+cmd("nativeloader_sky_season", "winter") now=now+.1 timers.nativeloader_sky()
+assert(normal.rain() > .5 and tonumber(value(rain)) > .5, "the player's own weather came back")
+print("ok")
+'''
+        for way in ('tick', 'set', 'renderer'):
+            with self.subTest(way=way):
+                self.assertIn('ok', self.run_lua(body, BSP=bsp(CONSTRUCT), MAP='modern_house', SINGLE=False, WAY=way))
+
     def test_standard_remix_writes_match_the_pre_enhanced_companion(self):
         # Lua pairs() has no traversal order. Keep the sequence for EACH key in each action,
         # including repeated writes, and fingerprint the complete key/value strings.

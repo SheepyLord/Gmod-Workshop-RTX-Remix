@@ -25,6 +25,9 @@ class AnatomyTests(unittest.TestCase):
     def test_sustained_passive_resistance_localizes_and_releases(self):
         self.run_lua('strain_pose')
 
+    def test_strain_reason_tracks_the_selected_joint_at_display_precision(self):
+        self.run_lua('strain_readout')
+
     def test_coupled_strain_is_body_relative_and_mirrors_with_the_limb(self):
         self.run_lua('strain_coupling')
 
@@ -45,6 +48,9 @@ class AnatomyTests(unittest.TestCase):
 
     def test_a_pinned_or_sleeping_body_feels_the_pose_without_a_wake(self):
         self.run_lua('strain_freeze')
+
+    def test_a_sleeping_pose_requires_its_original_joint_inputs(self):
+        self.run_lua('strain_sleep_mapping')
 
     def test_stage_switches_missing_joints_and_disabled_features(self):
         self.run_lua('strain_awareness')
@@ -204,6 +210,9 @@ class AnatomyTests(unittest.TestCase):
 
     def test_the_joints_act_inside_the_physics_step(self):
         self.run_lua('driver')
+
+    def test_a_body_retired_within_a_physics_step_does_not_end_the_joints(self):
+        self.run_lua('driver_retired')
 
 
 if __name__ == '__main__':

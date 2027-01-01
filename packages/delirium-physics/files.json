@@ -3,14 +3,9 @@
  "part": "delirium-physics",
  "origins": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "source": "<repo>\\out\\worktrees\\cp\\out\\ci\\built\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
-   "git": {
-    "repository": "<repo>/out/worktrees/cp",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "75694811b365358ce2990322e6b66dc08fd87976",
-    "dirty": false
-   },
-   "imported": "2027-01-01T02:07:39+00:00"
+   "source": "<local>\\gmsv_nldelirium_win64.dll",
+   "git": null,
+   "imported": "2027-01-01T13:23:06+00:00"
   },
   "bin/nldelirium-LICENSE.txt": {
    "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
@@ -35,12 +30,12 @@
  },
  "files": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "size": 4435456,
-   "sha256": "09daaa3c8514c4884e49b5e5ece2c0ec756742c49a8ed0aef450b80a847a2429",
-   "mtime_ns": 1798769216074758300,
+   "size": 4436992,
+   "sha256": "3fc3dc2d8ec4a705bf61decb3a65bbef33c18ecf80af677561935c28e2c884fd",
+   "mtime_ns": 1798809750525473900,
    "stored": "xz",
-   "stored_size": 1460308,
-   "stored_sha256": "6785155ef102292a47a1b23c3e71fba32850dac79c0e8662919ab1a2789f9fae"
+   "stored_size": 1460060,
+   "stored_sha256": "e866f219cf0f7ee60f3096822173f96ce9bded9d80d7f1396d8fb8b11f6f2526"
   },
   "bin/nldelirium-LICENSE.txt": {
    "size": 36233,

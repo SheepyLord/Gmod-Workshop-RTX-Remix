@@ -26,7 +26,13 @@ The functions return observations and decisions to the caller. There is no proce
   Travel, a change of floor level or rotation invalidates it even when reported
   speed is zero. Measured contact points were 0.43 to 0.67 inches above the traced
   plate. The first ray can read up to 0.8 inches below the contact level. Later
-  rays must stay within 0.1 inches of the traced floor. A snapshot whose owner
+  rays must stay within 0.1 inches of the traced floor.
+  On a calibrated rigid prop a lifting foot can retain a contact point
+  more than an inch above the surface. The prop's measured position and
+  orientation and the sole rays establish the floor level during that step.
+  Preserved contact still counts for seating. The two contact heights must
+  agree within 0.25 inches during calibration and on the world, where
+  separate stairs can have the same owner. A snapshot whose owner
   disappeared is incomplete even if the physics object is still valid.
   Missing or incomplete samples, moving supports and other controllers return nil.
   This check uses no additional trace. [ADR 0783](../../../../../docs/decisions/0783-require-sole-contact-before-adding-height.md)

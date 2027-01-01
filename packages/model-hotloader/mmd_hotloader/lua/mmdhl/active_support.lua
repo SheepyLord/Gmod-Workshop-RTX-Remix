@@ -278,7 +278,9 @@ end
 -- the traced surface. Allow that difference on the first ray only.
 local function sameLevel(q,f)
  local z=f.point.z
- if f.kind=='contact' then return abs(z-q.contactZ)<=.5 end
+ -- Contact points can rise with a separating foot. Once calibrated on
+ -- the same rigid prop, use its transform and the ray for floor height.
+ if f.kind=='contact' then return (q.ready and q.phys~=nil) or abs(z-q.contactZ)<=.5 end
  if q.rayZ then return abs(z-q.rayZ)<=.1 end
  if z>q.contactZ+.1 or z<q.contactZ-.8 then return false end
  q.rayZ=z
@@ -298,7 +300,6 @@ function S.SeatContact(st,s,now,dt,frame)
   or (st.externalMotors or 0)~=0 or (st.angularMotors or 0)~=0 or st.steadyUntil or st.shotMotion
   or frame or s.discontinuous or not a.checked or not b.checked or not a.kind or not b.kind
   or a.dynamic or b.dynamic or a.normal.z<.999 or b.normal.z<.999 or a.v:LengthSqr()>.01 or b.v:LengthSqr()>.01
-  or (a.kind==b.kind and abs(a.point.z-b.point.z)>.25)
   or (a.kind=='sole' and b.kind=='sole' and min(a.gap,b.gap)<=0) then
   s.seat=nil return
  end
@@ -316,7 +317,11 @@ function S.SeatContact(st,s,now,dt,frame)
     or q.dt~=dt or now<q.last or now-q.last>dt*1.5) then
   s.seat=nil q=nil
  end
- local both=a.kind=='contact' and b.kind=='contact' and abs(a.vertical)<.38/inch and abs(b.vertical)<.38/inch
+ local pair=a.kind=='contact' and b.kind=='contact'
+ if a.kind==b.kind and not (pair and p and q and q.ready) and abs(a.point.z-b.point.z)>.25 then
+  s.seat=nil return
+ end
+ local both=pair and abs(a.vertical)<.38/inch and abs(b.vertical)<.38/inch
  if not q then
   if not both then return end
   q={entity=e,phys=p,dt=dt,since=now,contactZ=(a.point.z+b.point.z)*.5} s.seat=q

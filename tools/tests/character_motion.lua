@@ -54,12 +54,12 @@ local function seating(dt)
  local deck=platform()
  w.groundEntity=deck
  st.quietAt=w.now
- local function contact(e,y)
+ local function contact(e,y,z)
   if not e then return {} end
-  return {{Other=e.phys,ContactPoint=Vector(0,y,0),Normal=Vector(0,0,1),NormalForce=0,FrictionCoefficient=.8}}
+  return {{Other=e.phys,ContactPoint=Vector(0,y,z or 0),Normal=Vector(0,0,1),NormalForce=0,FrictionCoefficient=.8}}
  end
- local function sample(l,r)
-  left.contacts,right.contacts=contact(l,-3),contact(r,3)
+ local function sample(l,r,lz,rz)
+  left.contacts,right.contacts=contact(l,-3,lz),contact(r,3,rz)
   w.advance(dt)
   assert(A.Drive.Before(st,w.now))
   return w.last('Sync')[14]
@@ -74,6 +74,16 @@ local function seating(dt)
  assert(sample(nil,nil)==nil,'omit during initial calibration')
  st.quietAt=w.now-2
  assert(sample(deck,deck)==nil,'one new sample cannot calibrate')
+ settle(true)
+ -- A separating foot can retain a contact point over an inch above
+ -- the traced plate. An unmoved plate still has the same top.
+ assert(sample(deck,deck,.07,.45)==true,'diverging contact points after calibration')
+ assert(sample(deck,nil,.68)==true,'the last contact can move with the boot')
+ assert(sample(nil,nil)==false,'both rays still locate the calibrated top')
+ w.ground=-4
+ assert(sample(nil,nil)==nil,'a lower surface on the same prop')
+ w.ground=-.4
+ assert(sample(deck,deck,.07,.45)==nil,'uneven contacts cannot start calibration')
  settle()
  st.quietAt=nil
  assert(sample(deck,nil)==true and sample(nil,deck)==true,'either contact counts, even at zero normal force')
@@ -206,6 +216,8 @@ local function seating(dt)
  deck=platform()
  deck.world=true
  w.groundEntity=deck
+ settle()
+ assert(sample(deck,deck,.07,.45)==nil,'the world can include a stair between two contacts')
  settle()
  w.ground=-.65
  assert(sample(nil,nil)==nil,'a later ray differs from the first measured floor')
@@ -419,7 +431,7 @@ local function moment()
  assert(st.legEnabled and A.Drive.After(st,.015))
  near(p.vel.x+q.vel.x,0)
  near(p.spin.z+q.spin.z,0)
- -- Impulse in kg in/s, 2 inch arm and the principal inertia in kg m².
+ -- Impulse in kg in/s, 2 inch arm and the principal inertia in kg m?.
  local impulse=2*(10-p.vel.x)
  near(.004*math.rad(p.spin.z),2*impulse*.0254^2)
  near(p.vel.x-q.vel.x-2*math.rad(p.spin.z-q.spin.z),1)

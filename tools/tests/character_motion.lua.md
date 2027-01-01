@@ -26,6 +26,11 @@ leg policy change or lost observation. Movement cases include a silent
 vertical shadow, a frozen prop moved by hand, rotation, a moving plate
 during a step and a lower stair on the same world. They distinguish
 the first ray's contact offset from changes in the measured floor.
+The recovery-step fixture lifts a lingering contact point above a static
+plate. It checks that calibration survives until both sole rays agree,
+and that the same discrepancy still prevents first calibration or a
+step across levels on the world. A lower ray on the same prop must
+invalidate the earlier level.
 A stock pickup and drop between two samples must also reset the stance.
 An unavailable snapshot or a retired owner retains the earlier behavior. See [ADR 0783](../../docs/decisions/0783-require-sole-contact-before-adding-height.md).
 

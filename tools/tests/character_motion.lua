@@ -431,7 +431,7 @@ local function moment()
  assert(st.legEnabled and A.Drive.After(st,.015))
  near(p.vel.x+q.vel.x,0)
  near(p.spin.z+q.spin.z,0)
- -- Impulse in kg in/s, 2 inch arm and the principal inertia in kg m?.
+ -- Impulse in kg in/s, 2 inch arm and the principal inertia in kg m².
  local impulse=2*(10-p.vel.x)
  near(.004*math.rad(p.spin.z),2*impulse*.0254^2)
  near(p.vel.x-q.vel.x-2*math.rad(p.spin.z-q.spin.z),1)

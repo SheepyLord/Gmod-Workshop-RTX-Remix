@@ -73,7 +73,18 @@ local function clean(e)
  e.valid=false
  passTime() picture()
 end
-local e=actor(170,2914,7,scenario=='handoff' and 'npc_citizen' or 'prop_ragdoll')
+-- The entities that draw, in the order they were made. An orphan is one that lives on without being anybody's.
+local proxies,createClientside={},ents.CreateClientside
+function ents.CreateClientside(class) local p=createClientside(class) proxies[#proxies+1]=p return p end
+local function orphans()
+ local left=0
+ for _,p in ipairs(proxies) do
+  local owner=p.MMDOwner
+  if IsValid(p) and not (IsValid(owner) and owner.MMDHLVisual==p and live[owner.MMDHLClientInstance or 0]) then left=left+1 end
+ end
+ return left
+end
+local e=actor(170,2914,7,(scenario=='handoff' or scenario=='transferred_proxy') and 'npc_citizen' or 'prop_ragdoll')
 picture()
 local h,proxy,who=e.MMDHLClientInstance,e.MMDHLVisual,mmdhl.Characters()[e]
 check(h and IsValid(proxy) and who and who.instance==h and shadow[170]==h,'initial presentation')
@@ -237,5 +248,110 @@ elseif scenario=='handoff' then
  check(e.MMDHLClientInstance==h and live[h] and IsValid(proxy) and proxy.MMDOwner==e,'handback lost its proxy')
  clean(e)
  check(freed==1 and not next(live) and not IsValid(proxy),'final owner did not release')
+elseif scenario=='think_first' or scenario=='draw_first' then
+ -- The game runs Think before PreRender, and a view can be drawn outside that order. Somebody else may be in the slot by
+ -- then: the old world and its proxy go first, with and without the Lua field of the proxy, which a refresh can take too.
+ local thinks=scenario=='think_first'
+ mmdhl.rigs.id3={key='id3',asset='other',model=model,materialGma='asset.gma',bones=rig.bones}
+ mmdhl.sourceBlendMaterials.other={} mmdhl.shadowMaterials.other={}
+ for _,cache in ipairs({mmdhl.sourceMaterials,mmdhl.depthMaterials}) do cache.actor={} cache.other={} end
+ render={SuppressEngineLighting=noop,SetLightingOrigin=noop,ResetModelLighting=noop,SetLocalModelLights=noop,RenderFlashlights=noop,
+  GetColorModulation=function() return 1,1,1 end,GetBlend=function() return 1 end,SetColorModulation=noop,SetBlend=noop}
+ function E:GetColor() return {r=255,g=255,b=255,a=255} end
+ function E:GetMaterial() return '' end
+ mmdhl.LightingOrigin=Vector
+ local assetOf,wrong,draws,old={[h]='actor'},{},0
+ local create,bounds,register=n.CreateInstance,n.GetBoundsValues,n.RegisterSourceShadow
+ n.CreateInstance=function(id) local world=create(id) assetOf[world]=id return world end
+ local function asked(world,what) if world==old then wrong[#wrong+1]=what..' the old world of '..assetOf[world]..' for '..mmdhl.GetAsset(e) end end
+ n.GetBoundsValues=function(world) asked(world,'measured') return bounds(world) end
+ n.RegisterSourceShadow=function(i,world,...) asked(world,'registered') return register(i,world,...) end
+ n.SetupSourceLighting=function() return true end
+ n.SetInstanceMaterials=function(world) asked(world,'dressed') return true end
+ n.DrawInstance=function(world) asked(world,'drew') draws=draws+1 end
+ local function first() if thinks then mmdhl.UpdateNativeVisuals(true) else mmdhl.DrawCarrier(e,false,0) end end
+ -- The same character goes on with all it had, whichever comes first.
+ event(e,true,true) e.MMDHLVisual=nil returnToView(e) step() first()
+ check(e.MMDHLClientInstance==h and live[h] and not proxy.invisible and draws==(thinks and 0 or 1),'an unchanged character lost its world')
+ picture() passTime()
+ check(e.MMDHLClientInstance==h and made==1 and e.MMDHLVisual==proxy and IsValid(proxy) and shadow[170]==h and orphans()==0,'an unchanged character was made anew')
+ for round,kind in ipairs({'asset','rig','generation','creation','model'}) do
+  local stale=e.MMDHLVisual old=e.MMDHLClientInstance
+  check(live[old] and IsValid(stale),kind..': nobody to replace')
+  event(e,true,round%2==0)
+  if round%2==0 then e.MMDHLVisual=nil end
+  if kind=='asset' then networked(e,'MMDHLAsset','other') networked(e,'MMDHLRig','id3')
+  elseif kind=='rig' then networked(e,'MMDHLAsset','actor') networked(e,'MMDHLRig','id2')
+  elseif kind=='generation' then networked(e,'MMDHLGeneration',8)
+  elseif kind=='creation' then e.created=2915
+  else e.model='models/changed.mdl' end
+  returnToView(e) step() draws=0 first()
+  check(#wrong==0,kind..': '..table.concat(wrong,', '))
+  check(not live[old] and stale.invisible and not e.MMDHLVisual and not e.MMDHLClientInstance and draws==0,kind..': the old world or its proxy is still there')
+  passTime() check(not IsValid(stale),kind..': the old proxy stays')
+  picture() passTime()
+  if kind~='model' then
+   local world=e.MMDHLClientInstance
+   check(world and world~=old and live[world] and shadow[170]==world and IsValid(e.MMDHLVisual),kind..': the new occupant has no world')
+  end
+  check(#wrong==0 and orphans()==0,kind..': afterwards '..table.concat(wrong,', ')..' '..orphans()..' orphans')
+ end
+elseif scenario=='readopted_proxy' then
+ -- Read again while the game runs, the add-on has no record of the worlds there are. They go on, each with its one proxy.
+ run(folder..'/instances.lua')
+ picture() passTime()
+ check(e.MMDHLClientInstance==h and made==1 and e.MMDHLVisual==proxy and orphans()==0,'a world or its proxy did not go on')
+ event(e,true,true) e.MMDHLVisual=nil returnToView(e) picture() passTime()
+ check(orphans()==0,orphans()..' orphans after a record was made anew')
+ check(IsValid(proxy) and e.MMDHLVisual==proxy and proxy.MMDOwner==e and not proxy.invisible and #proxies==1,'the proxy in use did not survive')
+ -- Another one takes its place, told of or found at the entity when its record is made anew: the one before goes.
+ local function second() local p=ents.CreateClientside('mmdhl_native_visual') p.MMDOwner=e e.MMDHLVisual=p return p end
+ run(folder..'/instances.lua')
+ picture()
+ local other=second()
+ check(mmdhl.OwnPresentationProxy(e,other),'a new proxy was refused')
+ passTime()
+ check(orphans()==0,orphans()..' orphans after another proxy was adopted')
+ check(IsValid(other) and e.MMDHLVisual==other and not IsValid(proxy),'the wrong proxy went')
+ local own
+ for i=1,60 do local name,value=debug.getupvalue(mmdhl.AttachPresentation,i) if name=='own' then own=value end end
+ local third=second()
+ own(e,h,'actor',rig)
+ passTime()
+ check(orphans()==0,orphans()..' orphans after a record was made with another proxy')
+ check(IsValid(third) and e.MMDHLVisual==third and not IsValid(other),'the wrong proxy went with the record')
+ clean(e)
+ check(orphans()==0 and not IsValid(third) and not next(live),'something is left')
+elseif scenario=='transferred_proxy' then
+ -- An NPC gives its world to a body. Of the proxies the two have the world keeps one: the NPC's, wherever it is known, else
+ -- the next Think makes it. Nobody's are left.
+ for round,case in ipairs({
+  {'both have a world and a proxy',world=true},
+  {'the field of the NPC is lost',world=true,lost=true},
+  {'a leftover at the body',leftover=true},
+  {'a leftover at the body, the field of the NPC is lost',leftover=true,lost=true},
+  {'a leftover at the body, the NPC has none yet',leftover=true,none=true}}) do
+  local why=case[1]
+  local npc=round==1 and e or actor(170+10*round,2914+round,100+round,'npc_citizen')
+  if case.none then step() mmdhl.UpdateClientInstances() else picture() end
+  local world,drawing=npc.MMDHLClientInstance,npc.MMDHLVisual
+  check(live[world] and IsValid(drawing)==not case.none,why..': fixture')
+  local body=actor(171+10*round,3000+round,200+round)
+  if case.world then picture() check(live[body.MMDHLClientInstance] and IsValid(body.MMDHLVisual),why..': fixture') end
+  if case.leftover then local p=ents.CreateClientside('mmdhl_native_visual') p.MMDOwner=body body.MMDHLVisual=p end
+  local before=body.MMDHLVisual
+  npc.nw2.MMDHLActiveTaken=true
+  body.nw2.MMDHLActiveKind='npc' body.nw2.MMDHLFormerActor=npc body.nw2.MMDHLFormerGeneration=npc.nw2.MMDHLGeneration
+  if case.lost then npc.MMDHLVisual=nil end
+  check(mmdhl.TransferPresentation(npc,body),why..': no transfer')
+  passTime()
+  check(orphans()==0,why..': '..orphans()..' orphans')
+  check(body.MMDHLClientInstance==world and live[world] and not npc.MMDHLClientInstance and not IsValid(before),why..': the wrong world or proxy')
+  if drawing then check(IsValid(drawing) and body.MMDHLVisual==drawing and drawing.MMDOwner==body and not drawing.invisible,why..': the proxy in use did not survive') end
+  picture() passTime()
+  check(orphans()==0 and IsValid(body.MMDHLVisual) and body.MMDHLVisual.MMDOwner==body,why..': no proxy afterwards')
+  clean(body) npc.nw2.MMDHLNoDraw=true clean(npc)
+  check(orphans()==0 and not next(live),why..': something is left')
+ end
 end
 print('PASS '..scenario)

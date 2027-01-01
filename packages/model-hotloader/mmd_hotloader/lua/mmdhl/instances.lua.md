@@ -45,7 +45,13 @@ Read the current network fields even when a previous lookup occurred in
 this frame. A missing, mismatched or replaced binding releases its old
 resources. A single 150 ms fallback per pending batch also drains character
 notifications when the client has stopped drawing. Ordinary dormancy and
-temporary NPC handoffs retain their own clocks.
+temporary NPC handoffs retain their own clocks. `Think` and some draws come
+before that picture: [native_render.lua](native_render.lua.md) asks
+`mmdhl.CheckPresentationRefresh(ent)` before it uses anything of an entity.
+
+One drawing proxy belongs to one world. A record that is made anew takes the
+live one along, and a transfer finds the giver's by its record and releases
+what the receiver still had.
 
 An invalid entity can no longer be queried. The attachment retains its
 original Lua storage until release. If that storage still names the retired

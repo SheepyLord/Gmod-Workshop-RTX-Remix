@@ -65,6 +65,18 @@ class RefreshTests(unittest.TestCase):
     def test_same_frame_asset_and_rig_changes_precede_transfer(self):
         self.play('same_frame')
 
+    def test_think_before_the_render_boundary_drops_a_replaced_world(self):
+        self.play('think_first')
+
+    def test_a_draw_before_the_render_boundary_drops_a_replaced_world(self):
+        self.play('draw_first')
+
+    def test_a_record_made_anew_keeps_the_proxy_in_use(self):
+        self.play('readopted_proxy')
+
+    def test_a_transfer_leaves_no_proxy_behind(self):
+        self.play('transferred_proxy')
+
 
 if __name__ == '__main__':
     unittest.main()

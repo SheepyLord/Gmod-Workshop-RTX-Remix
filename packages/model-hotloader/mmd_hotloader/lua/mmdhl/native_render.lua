@@ -431,6 +431,8 @@ local function draw(ent,translucent,depth)
  if depth then mmdhl.depthPasses=(mmdhl.depthPasses or 0)+1 end
 end
 function mmdhl.DrawCarrier(ent,translucent,flags)
+ -- After a full update somebody else can be in this slot: the old world goes first (instances.lua).
+ if mmdhl.CheckPresentationRefresh then mmdhl.CheckPresentationRefresh(ent) end
  if not mmdhl.IsMMD(ent) or mmdhl.GetInstance(ent)<1 then return end
  local depth=bit.band(flags or 0,STUDIO_SHADOWDEPTHTEXTURE or 1073741824)~=0 or bit.band(flags or 0,STUDIO_SSAODEPTHTEXTURE or 536870912)~=0
  if depth and mmdhl.UsesRemixPreview() then return end
@@ -465,6 +467,8 @@ local sourceShadows
 function mmdhl.UpdateNativeVisuals(create)
  mmdhl.renderError=nil local count=0
  for _,ent in ipairs(mmdhl.Entities()) do
+  -- (Think comes before PreRender: a full update's entities are checked before anything of theirs is used.)
+  if mmdhl.CheckPresentationRefresh then mmdhl.CheckPresentationRefresh(ent) end
   -- Another addon's copy has no proxy, bounds or shadow of ours: that addon draws it.
   if not mmdhl.IsMMD(ent) or mmdhl.GetInstance(ent)<1 or mmdhl.PresentationSuppressed(ent) or ent.MMDHLCopyOf then continue end count=count+1
   if not IsValid(ent.MMDHLVisual) and not (mmdhl.OwnPresentationProxy and mmdhl.OwnPresentationProxy(ent)) then

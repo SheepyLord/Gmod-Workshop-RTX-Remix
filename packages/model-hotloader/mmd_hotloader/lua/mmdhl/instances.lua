@@ -33,12 +33,17 @@ local function cameOrWent(ent)
  coming[ent]=nil
  if IsValid(ent) then ent.MMDHLComing=nil if ent.RenderOverride==nothing then ent.RenderOverride=nil end end
 end
+local retireProxy
 local function own(ent,handle,id,rig)
+ -- The new record knows the proxy in use. A refresh can take the Lua field later, and a second one would be made beside it.
+ local was,proxy=attached[ent],ent.MMDHLVisual
+ if not IsValid(proxy) or proxy.MMDOwner~=ent then proxy=was and was.proxy end
+ if was and was.proxy~=proxy then retireProxy(ent,was.proxy) end
  attached[ent]={handle=handle,asset=id,rig=rig.key,model=rig.model,index=ent:EntIndex(),shadow=ent.MMDHLShadowIndex,
   created=ent.GetCreationID and ent:GetCreationID(),generation=ent:GetNW2Int('MMDHLGeneration',0),
-  fields=ent.GetTable and ent:GetTable()}
+  fields=ent.GetTable and ent:GetTable(),proxy=proxy}
 end
-local function retireProxy(ent,proxy)
+retireProxy=function(ent,proxy)
  if not IsValid(proxy) or proxy.MMDOwner~=ent then return end
  proxy:SetNoDraw(true)
  timer.Simple(0,function()
@@ -120,6 +125,8 @@ local function checkRefresh(ent)
  if not IsValid(ent.MMDHLVisual) then mmdhl.OwnPresentationProxy(ent) end
  refreshing[ent]=nil
 end
+-- Think and a draw can come before the next render boundary (native_render.lua).
+mmdhl.CheckPresentationRefresh=checkRefresh
 local function drainRefresh()
  local batch=refreshing
  for ent in pairs(batch) do checkRefresh(ent) end
@@ -297,10 +304,11 @@ function mmdhl.TransferPresentation(source,corpse)
  local sourceRig,corpseRig=mmdhl.GetRig(source),mmdhl.GetRig(corpse)
  if not sourceRig or not corpseRig or not sourceRig.key or not sourceRig.asset or sourceRig.asset~=corpseRig.asset
     or sourceRig.asset~=mmdhl.GetAsset(source) or corpseRig.asset~=mmdhl.GetAsset(corpse) or not sameBones(sourceRig,corpseRig) then return false end
- if corpse.MMDHLClientInstance then release(corpse) end
+ if corpse.MMDHLClientInstance or IsValid(corpse.MMDHLVisual) then release(corpse) end
  local ok=native.RebindSourceEntity(handle,math.max(0,corpse:EntIndex())) if not ok then return false end
  forgetShadow(source.MMDHLShadowIndex or math.max(0,source:EntIndex()),handle)
  local collisionFlags=source.MMDHLClientCollisionFlags
+ if not IsValid(source.MMDHLVisual) then mmdhl.OwnPresentationProxy(source) end -- (its field was lost: the record knows it)
  local proxy=source.MMDHLVisual source.MMDHLVisual=nil
  local away=source.MMDHLAwaySince~=nil
  source.MMDHLTransferredGeneration=source.MMDHLAttachmentKey source.MMDHLClientInstance=nil attached[source]=nil

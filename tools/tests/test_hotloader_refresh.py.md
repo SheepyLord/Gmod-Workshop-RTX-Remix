@@ -5,7 +5,8 @@ extends the simulated client from the [idle frame harness](hotloader_idle_frames
 in memory. LuaJIT loads the actual carrier, presentation and renderer hooks
 and runs [the event sequences](hotloader_refresh.lua.md).
 The re-entry cases cover invalidation during removal or at timeout and
-protect an already reassigned storage table.
+protect an already reassigned storage table. Further cases run Think or a
+draw before the render boundary and count the drawing entities left behind.
 
 Each case must print a pass marker and exit successfully. A failed assertion
 exits nonzero. The runner skips these tests if LuaJIT is missing. It writes

@@ -6,8 +6,10 @@ fresh measurement. A brush with no physics shadow keeps its velocity path.
 The two soles and the origin use the same motion source. A stationary
 pivot on a rotating surface really has zero speed. After measured travel
 starts, a stationary sample still counts toward the mean. A stale speed
-cannot keep carrying someone after the floor stops. A friction snapshot
-whose mover disappeared no longer supports a foot.
+cannot keep carrying someone after the floor stops. Nor can it start to:
+a mover with the same place, turn and reported speed in the first two
+samples stands still. A friction snapshot whose mover disappeared no
+longer supports a foot.
 
 The server includes this file through [active_drive.lua](active_drive.lua.md).
 It registers `mmdhl.active.Support` with no hook, timer or client download.
@@ -52,6 +54,7 @@ The functions return observations and decisions to the caller. There is no proce
   The host leaves loose props, held bodies
   and static stance to their existing physics. `Blocked` checks reachable foot space during a stagger.
   `Lost` calls for a fall after verified loss of both supports, including with the step limit disabled.
+  Before that the loss marks the terrain patch. The next tick samples it again, however new it is.
 - `Free(st,k)` checks whether limb 1 to 4 is available for a voluntary target.
   `Borne` estimates how much of the weight is already supported by feet and hands during a hold.
   Neither function applies forces.

@@ -463,6 +463,74 @@ local function missed(dt)
  finish(w)
 end
 
+-- A lift can keep the speed of its last trip after it has stopped. From the second sample on
+-- its place and its turn say that it stands still, also to someone who meets it only now.
+local function stale(dt)
+ -- Its entity alone reports it, or its physics shadow too.
+ for _,both in ipairs({false,true}) do
+  local w,A,st,rag=scene(dt)
+  local lift=w.prop(500)
+  function lift:GetMoveType() return MOVETYPE_PUSH end
+  function lift.phys:GetEntity() return lift end
+  lift.velocity=Vector(40,0,0)
+  function lift.phys:GetVelocityAtPoint() return both and lift.velocity or Vector() end
+  local function read(lost,travel,turn)
+   lift.phys.pos.x=lift.phys.pos.x+(travel or 0)*dt
+   lift.phys.ang.y=lift.phys.ang.y+(turn or 0)
+   for _,i in ipairs({14,17}) do
+    rag.bodies[i].contacts=not lost and {{Other=lift.phys,NormalForce=200,ContactPoint=Vector(),Normal=Vector(0,0,1),FrictionCoefficient=.8}} or nil
+   end
+   w.gone=lost
+   w.advance(dt)
+   assert(A.Drive.Before(st,w.now))
+   return w.last('Sync')[11]
+  end
+  for _=1,2 do
+   read()
+   for n=1,6 do
+    near(read() or 0,0)
+    near(st.support.left.v.x,0) near(st.support.right.v.x,0) near(st.support.v.x,0)
+   end
+   read(true)
+  end
+  -- It turns, or sets off again: then the report counts as before.
+  read() read(false,0,2)
+  near(st.support.v.x,40)
+  read(true) read() near(read() or 0,0)
+  lift.velocity=Vector(16,0,0)
+  for n=1,8 do read(false,16) end
+  near(st.support.v.x,16)
+  finish(w)
+ end
+end
+
+-- The floor disappears right after the ground was sampled. That sample shows the old floor,
+-- however new it is.
+local function vanished(dt)
+ local w,A,st,rag=scene(dt)
+ local floor=w.prop(100)
+ floor.phys.motion=false
+ function floor.phys:GetEntity() return floor end
+ for _,i in ipairs({14,17}) do
+  rag.bodies[i].contacts={{Other=floor.phys,NormalForce=200,ContactPoint=Vector(),Normal=Vector(0,0,1),FrictionCoefficient=.8}}
+ end
+ for n=1,4 do w.advance(dt) w.tick() end
+ assert(st.support.grounded)
+ local hips=st.hips
+ A.World.Sample(st,hips.x,hips.y,hips.z,w.now)
+ local taken,at=w.called('World'),w.now
+ for _,i in ipairs({14,17}) do rag.bodies[i].contacts=nil end
+ w.gone=true floor.valid=false
+ repeat w.advance(dt) w.tick() until st.releaseTerrain or w.now-at>1
+ assert(st.releaseTerrain and st.patch.broke and w.called('World')==taken and w.now-at<A.PATCH_EVERY-dt)
+ -- (The end of a muscle hold can ask for its age before that.)
+ local old=A.PatchStale(st.patch,hips.x,hips.y,hips.z,w.now)
+ w.advance(dt) w.tick()
+ assert(w.called('World')>taken and w.last('World')[13]==true and not st.releaseTerrain,'the next tick takes the ground again')
+ assert(old,'its age is that of no sample')
+ finish(w)
+end
+
 local function moment()
  local w,A,st,rag=scene(.015)
  w.set('mmdhl_active_ragdoll_leg_self_collision',1)
@@ -809,6 +877,10 @@ shadow(.015)
 shadow(.020)
 missed(.015)
 missed(.020)
+stale(.015)
+stale(.020)
+vanished(.015)
+vanished(.020)
 seating(.015)
 seating(.020)
 moment()

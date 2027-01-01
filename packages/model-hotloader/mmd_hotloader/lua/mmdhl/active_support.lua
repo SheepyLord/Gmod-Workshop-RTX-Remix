@@ -105,19 +105,24 @@ local function translation(s,dt)
  local speed2=dx*dx+dy*dy
  if not reset and not (speed2+dz*dz<maxSpeed2) then jump=true end
  h.jump,s.discontinuous=jump,jump
- if reset or jump then
-  h.prevX,h.prevY,h.olderX,h.olderY,h.untilTick,h.moved=nil,nil,nil,nil,nil,nil
-  return
- end
  -- Only a silent shadow needs the entity fallback. With any rotation,
  -- preserve even a zero at the origin or a stationary contact point.
  local v=p.GetVelocityAtPoint and p:GetVelocityAtPoint(pos)
  if not usable(v) or l.zero and r.zero and v:LengthSqr()<=.0001 then v=l.v end
+ local a=p:GetAngles()
+ if reset or jump then
+  h.prevX,h.prevY,h.olderX,h.olderY,h.untilTick,h.moved=nil,nil,nil,nil,nil,nil
+  h.firstX,h.firstY,h.pitch,h.yaw,h.roll=v.x,v.y,a.p,a.y,a.r
+  return
+ end
  local ex,ey=dx-v.x,dy-v.y
  -- Leave coherent velocities and stationary receivers alone. A mismatch
  -- above one cm/s admits three intervals, including the current one.
  if speed2>.0001 then h.moved=true end
- if h.moved and ex*ex+ey*ey>(.01/inch)^2 then h.untilTick=tick+2 end
+ -- A receiver that has neither travelled nor turned since the first sample
+ -- and reports the same speed as then still has it from an earlier trip.
+ if h.firstX and (speed2+dz*dz>.0001 or v.x~=h.firstX or v.y~=h.firstY or a.p~=h.pitch or a.y~=h.yaw or a.r~=h.roll) then h.firstX=nil end
+ if (h.moved or h.firstX) and ex*ex+ey*ey>(.01/inch)^2 then h.untilTick=tick+2 end
  if h.untilTick and tick<=h.untilTick and s.v:LengthSqr()<maxSpeed2 then
   local n=h.olderX and 3 or h.prevX and 2 or 1
   h.shiftX=(dx+(h.prevX or 0)+(h.olderX or 0))/n-v.x
@@ -430,7 +435,8 @@ function S.Update(st,now,seen)
  end
  if s.air and not s.stale and now-s.air>.08 and not st.held and not s.left.kind and not s.right.kind and st.patch then
   -- A frozen platform can have moved out from under an otherwise current terrain patch.
-  st.patch.broke=true s.stale=true st.releaseTerrain=true
+  -- The next tick samples it again, however new it is.
+  st.sampling,st.patch.at,st.patch.broke=nil,-math.huge,true s.stale=true st.releaseTerrain=true
  elseif s.grounded then s.stale=nil end
  return s
 end

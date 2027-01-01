@@ -23,6 +23,9 @@ one tick at rest from the end of a trip, and a contact that outlived its
 platform from a fresh trace of the world. A ride at 16 or 40 inches per
 second goes on after one missed sample and after a later one, for a body
 with all, half or none of the speed or a pace of its own on the deck.
+Someone who steps onto a stopped lift that still reports 40 stands from
+the second sample on. A floor that disappears right after the ground was
+sampled is sampled again in the next whole server tick.
 
 The seating cases compare the optional observation at 15 and 20 ms.
 They distinguish a nearby floor from an actual sole contact and require

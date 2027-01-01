@@ -39,6 +39,13 @@ Preserve the [original contact window](decisions/0779-keep-the-landing-window-op
 when a copy or change of controller settles an early injury. Check
 repeated contacts on a single support and independent second falls.
 
+**2027-01-01 UTC · Actions during a callback on `codex/character-support-timing`.**
+Recheck [queued removals](decisions/0790-stop-a-takeover-on-pending-removal.md)
+at each transfer. Keep an [accepted hit](decisions/0789-settle-each-approved-landing-once.md)
+through a grip or state choice and account for [rotation](decisions/0791-include-rotation-in-quiet-contact-checks.md)
+when measuring a landing. Repeat the affected in-game scenes on the
+assembled package.
+
 **2027-01-01 UTC · Crowded supports on `codex/character-support-timing`.**
 Check [new loads at the contact limit](decisions/0782-current-contacts-at-the-load-limit.md)
 before a faint ends. The sampler keeps the same limit of twelve sources.

@@ -3,7 +3,10 @@
 local L={}
 mmdhl.Landing=L
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
-local function finite(x) return type(x)=='number' and abs(x)<math.huge end
+local MIN_SPIN_SQR=.01
+-- Explicitly reject NaN before the range check. In a hot LuaJIT trace
+-- an unordered comparison can otherwise hide the next valid spin.
+local function finite(x) return type(x)=='number' and x==x and abs(x)<math.huge end
 local function good(v) return isvector(v) and finite(v.x) and finite(v.y) and finite(v.z) end
 local function centre(phys)
  if not IsValid(phys) then return end
@@ -14,7 +17,7 @@ end
 -- for the body's velocity afterwards would include the solver's own rebound.
 local function point(phys,v,w,pos,origin)
  if not good(v) or w and not good(w) then return end
- if not w or w:LengthSqr()<.01 then return v end
+ if not w or w:LengthSqr()<MIN_SPIN_SQR then return v end
  origin=origin or centre(phys)
  if not good(origin) or not phys.LocalToWorldVector then return end
  return v+phys:LocalToWorldVector(w):Cross(pos-origin)*(math.pi/180)
@@ -66,12 +69,29 @@ L.GROUP=.045
 -- Late callbacks can still belong to the same landing for this long.
 local TAIL,LIMB_ALLOWANCE=.24,1.12
 
+-- A low centre speed alone says little about the point of contact.
+-- Skip geometry only when rotation and support motion cannot contribute.
+local function spinning(w)
+ return good(w) and w:LengthSqr()>=MIN_SPIN_SQR
+end
+function L.Quiet(data)
+ if (data.Speed or 0)>=80 then return false end
+ local v,t=data.OurOldVelocity,data.TheirOldVelocity
+ return (not v or good(v) and v:LengthSqr()<80^2)
+    and (not t or good(t) and t:LengthSqr()==0)
+    and not spinning(data.OurOldAngularVelocity) and not spinning(data.TheirOldAngularVelocity)
+end
+
 local function person(ent)
  local life=mmdhl.life
  return life and life.cast and life.cast[ent]
 end
 local function actor(ent)
  return M and M.Driven and M.Driven()[ent]
+end
+-- A callback can queue removal while IsValid still succeeds this tick.
+local function available(ent)
+ return IsValid(ent) and not (ent.IsMarkedForDeletion and ent:IsMarkedForDeletion())
 end
 -- A person follows the rig across control changes. When Life is off, the
 -- active controller alone keeps the episode. Neither an entity index nor a
@@ -103,13 +123,25 @@ end
 local weakValues={__mode='v'}
 local throwers=setmetatable({},{__mode='kv'})
 function L.Release(st,p,ply)
- if not IsValid(ply) then return end
+ if not available(ply) or not available(st and st.ent or p and p.ent) then return false end
  p=p or person(st.ent)
- if p and p.landing then L.SettleAccepted(p) end
+ if p and p.landing and p.landing.settling or st and st.landing and st.landing.settling then return false end
+ if p and not p.driven and p.landing and p.landing.pending then
+  local ent,mind,gen,serial,f=p.ent,p.m,p.generation,p.gripSerial,p.landing
+  local active=actor(ent)
+  local rest=mmdhl.life and mmdhl.life.rest
+  if rest and rest.ResolveDamage then rest.ResolveDamage(p,CurTime()) else L.SettleAccepted(p) end
+  -- Resolving damage can faint the same actor or replace the binding.
+  -- Only the original body and grip may carry this release forward.
+  if not available(ply) or not available(ent) or person(ent)~=p or p.ent~=ent or p.m~=mind or p.generation~=gen
+     or p.driven or actor(ent)~=active or p.gripSerial~=serial or p.landing~=f
+     or rest and rest.Bound and not rest.Bound(p) then return false end
+ end
  local f=flight(st,p)
  f.released=CurTime() throwers[f]=ply
  f.v,f.air,f.pending,f.report,f.left=nil,nil,nil,nil,true
  f.departedAt=nil
+ return true
 end
 
 -- A recoil can briefly lift the pelvis while the limbs finish landing.
@@ -240,7 +272,10 @@ function L.Observed(ent,dmg,took,st,p)
   return automatic and (not by or matches)
  end
  if not recent or kind=='fall' or report.automatic and (not automatic or matches or report.by==by) then
-  if not recent then report=setmetatable({},weakValues) end
+  -- Life can still hold the first report for its zero-timer response.
+  -- Keep that decision quiet and give a larger fall its own receipt.
+  local upgrade=hit and not separated and not st and kind=='fall' and accepted and amount>(hit.paid or 0)
+  if not recent or upgrade and report.settled then report=setmetatable({},weakValues) end
   report.at,report.by=now,by
   report.actual,report.attacker=accepted and amount or 0,dmg:GetAttacker()
   report.automatic,report.fall,report.receiver=automatic,kind=='fall',st
@@ -251,7 +286,7 @@ function L.Observed(ent,dmg,took,st,p)
    -- A second report can precede another limb in the same physics step.
    hit.ahead=not hit.waiting and now or nil
    hit.waiting,hit.confirmed,hit.awaitingWinner=nil,nil,nil
-   if not st and report.fall and report.actual>(hit.paid or 0) then hit.settled=nil end
+   if upgrade then hit.settled=nil end
   end
  end
  if automatic and (not by or matches) then return true end
@@ -288,7 +323,7 @@ local function harm(life,p,hit,index,amount,now)
  if life.model.Harm(m,now,max(0,amount-prior))>=mortal then life.Kill(p) end
 end
 local function permitted(attacker,ent)
- return not (IsValid(attacker) and attacker:IsPlayer() and isfunction(ent.CPPICanDamage)) or ent:CPPICanDamage(attacker)~=false
+ return not isfunction(ent.CPPICanDamage) or ent:CPPICanDamage(attacker)~=false
 end
 local function matches(hit,p,ent)
  if hit.p and (p~=hit.p or not sameOwner(hit,p)) then return false end
@@ -330,7 +365,7 @@ local function finish(f,hit,settling)
  local st,p=hit.st,hit.p
  local ent=hit.body
  if p and person(p.ent)==p then ent=p.ent end
- if not IsValid(ent) or not matches(hit,p,ent) then return end
+ if not available(ent) or not matches(hit,p,ent) then return end
  if p and person(ent)~=p then
   if person(ent) or person(p.ent) then return end
   p=nil -- Life was disabled. Only the same active owner may still commit.
@@ -344,6 +379,7 @@ local function finish(f,hit,settling)
  if hit.early and (st~=hit.receiver or st and (not p or not p.driven or st.npc)) then return end
  if (not settling and blocked(st,p,ent)) or pinned(active,ent) then return end
  local owner=st and IsValid(st.npc) and st.npc or ent
+ if owner~=ent and not available(owner) then return end
  local full=owner~=ent and owner:GetMaxHealth() or st and st.full or 100
  local scale=min(hit.scale,M.Setting('impact',100)/100)
  local amount=M.FallDamage(sample.speed,full,scale)*sample.factor
@@ -356,7 +392,27 @@ local function finish(f,hit,settling)
  local health=owner~=ent and owner:Health() or st and st.health or p and (p.m.harm or 0)
  if amount>=1 then
   if source and IsValid(report.attacker) and report.attacker~=ent and not report.attacker:IsWorld() then hit.attacker=report.attacker end
-  if not permitted(hit.attacker,ent) or owner~=ent and not permitted(hit.attacker,owner) then outcome='veto'
+  local allowed=true
+  if IsValid(hit.attacker) and hit.attacker:IsPlayer() then
+   local driven,count,approved=p and p.driven,hit.count,report and report.actual
+   allowed=permitted(hit.attacker,ent) and (owner==ent or available(ent) and actor(ent)==active
+      and active.npc==owner and available(owner) and permitted(hit.attacker,owner))
+   -- The provider can change who owns this body while deciding. Neither
+   -- the request nor its head response belongs to the replacement.
+   local currentOwner=active and IsValid(active.npc) and active.npc or ent
+   if not available(ent) or actor(ent)~=active or currentOwner~=owner or owner~=ent and not available(owner)
+      or not matches(hit,hit.p,ent)
+      or p and (person(ent)~=p or p.ent~=ent or p.driven~=driven or p.landing~=f) then
+    if settling then
+     hit.early,hit.settled,report.settled=true,true,true
+     sample.settled=true
+    end
+    return
+   end
+   -- New evidence is still pending for the original group timer.
+   if settling and (hit.count~=count or verdict(f,hit,true)~=report or report.actual~=approved) then return end
+  end
+  if not allowed then outcome='veto'
   elseif source and report.actual<=0 then outcome='veto'
   elseif source and not (hit.early and st and report.automatic) then
    -- An explicit Source fall already governs this landing. A later
@@ -387,11 +443,11 @@ local function finish(f,hit,settling)
  end
  -- Keep the public Active hook, but only at a real touchdown. Dispatch
  -- the Life contact through its usual region-aware path below, once.
- if st and (not hit.early or actual>0) and M.server and M.server.ask and IsValid(ent) and actor(ent)==st then
+ if st and (not hit.early or actual>0) and M.server and M.server.ask and available(ent) and actor(ent)==st then
   M.server.ask('MMDHLActiveFeeling',ent,IsValid(st.npc) and st.npc or NULL,'land',min(1,.25+.75*hit.speed/420))
  end
  local life=mmdhl.life
- if p and IsValid(ent) and person(ent)==p and matches(hit,p,ent) then
+ if p and available(ent) and person(ent)==p and matches(hit,p,ent) then
   if actual>0 and not st then harm(life,p,hit,sample.index,prior+actual,now) end
   if not settling and head and p.m.state=='awake' and not (st and (st.dead or st.corpse))
      and life.HeadFaint then life.HeadFaint(p,now,accepted) end
@@ -430,8 +486,14 @@ local function settleAccepted(f,hit,p)
 end
 function L.SettleAccepted(p)
  local f=p.landing
- if f and f.pending and p.kind=='ragdoll' and not p.driven and person(p.ent)==p then
-  return settleAccepted(f,f.pending,p)
+ if f and f.pending and not f.settling and p.kind=='ragdoll' and not p.driven and person(p.ent)==p then
+  -- A permission callback may ask the duplicator to snapshot this actor
+  -- before the first decision is complete. Leave other actors independent.
+  f.settling=true
+  local ok,paid,heads=pcall(settleAccepted,f,f.pending,p)
+  f.settling=nil
+  if not ok then error(paid,0) end
+  return paid,heads
  end
 end
 
@@ -513,7 +575,7 @@ local function contact(st,p,ent,data,index)
  local object=data.HitObject
  local still=world or IsValid(object) and not object:IsMotionEnabled()
  local v=data.OurOldVelocity
- if still and good(v) and v:LengthSqr()<80^2 and (data.Speed or 0)<80 then return true end
+ if still and L.Quiet(data) then return true end
  local speed,tangent,n,ours,theirs=L.Speed(data)
  if not n then
   if data.HitNormal or not good(data.TheirOldVelocity) then return true,0 end

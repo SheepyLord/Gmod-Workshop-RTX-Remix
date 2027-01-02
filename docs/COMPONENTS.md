@@ -1,5 +1,15 @@
 # Components
 
+Surface Material (PBR) v2 (2027-01-02, [ADR 0796](decisions/0796-surface-pbr-v2-source-fidelity-and-full-channels.md),
+[ADR 0797](decisions/0797-uv-island-segmentation-and-sub-region-rules.md),
+[ADR 0798](decisions/0798-cross-gpu-directml-dinov2-surface-pbr-engine.md)) adds the fixes' patch #35
+[`packages/fixes/licenses/oversized-skinning/surface-pbr-v2`](../packages/fixes/licenses/oversized-skinning/surface-pbr-v2/README.md)
+(`surface_uv.h`, `surface_regions.h`, `surface_gpu.h`, `tests/surface_pbr_v2_test.cpp`), the MIT cross-GPU DirectML
+inference bridge [`gpu_pbr/`](../gpu_pbr/README.md) (`rtx_surface_gpu.dll`, headers vendored in
+`third_party/onnxruntime/`), the DINOv2-ViT-B/14-reg multi-head training and FP16 ONNX export pipeline in
+[`tools/surface_net_v2`](../tools/surface_net_v2/README.md), and its C++ regression gate
+[`test_surface_pbr_v2.py`](../tools/tests/test_surface_pbr_v2.py.md).
+
 The [renderer controller](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md)
 connects the two spawn-menu panels to the [engine guard](../engine_guard/README.md). The runtime
 owns the frame boundary, depth and motion inputs, and the session preference. The

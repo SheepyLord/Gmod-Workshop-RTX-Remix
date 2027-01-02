@@ -1,5 +1,71 @@
 # Research notes
 
+## Surface Material (PBR) v2 and DirectML DINOv2, 2 January 2027
+
+Measured on `<PoC install>` (`gm_construct`, 1280x720, single-player) comparing the shipped `origin/main` Workshop
+package (`3829070317`, v1) against `feat/surface-pbr-v2` with the DirectML DINOv2 engine (`rtx_surface_gpu.dll` +
+`rtx_surface_gpu.onnx`), spawning three reference props together: Silver Palace Alf (`3704303175`), ARC9 CS:GO M4A1-S
+(`2910537020`), and HL2 Citizen (`male_07`).
+
+| Metric / Material | Shipped v1 | Surface PBR v2 + DirectML |
+|---|---|---|
+| `~gmod_topbr/textures` disk footprint | 284 files, 355.13 MiB | 232 files, 93.06 MiB (3.82x smaller) |
+| Remix channels (`displace_in` / `anisotropy` / `enable_emission`) | 0 / 0 / 0 | 35 / 14 / 1 |
+| `alf/clothes` (`*_e` + `$alphatest`) | BFT false match (`metallic_texture`, liquid chrome) | `fabric`, `metal = 0` |
+| `alf/socks` (`*_e` + `$alphatest`) | BFT false match (`metallic_texture`, mirror streaks) | `stockings`, `metal = 0`, `anisotropy = 0.25` |
+| `alf/glass` (translucent glass) | `metallic_constant = 0.9` | Glass handler, `metallic_constant = 0` |
+| `alf/metal` (`$phongfresnelranges [0.75 1.5 2]`) | BFT false match | `metal`, `metal = 0.929` |
+| `alf/body`, `alf/face`, `mike_facemap` | `face` converted with bump; `body` misclassified | `skin`, `state = left` (untouched) |
+| `alf/fronthair` | Demoted to `clothing` | `hair`, `metal = 0`, `anisotropy = -0.50` |
+| `rif_m4a1_s` (`Arc9EnvMapTint` + `*_exponent`) | MWB false match (plastic) | `gear`, `metal = 0.579` (steel receiver, matte grip) |
+| `citizen_sheet` (`$phongexponent 6`, `$phongboost 0.4`) | `clothing`, `metal = 0` | `clothing`, `metal = 0` |
+
+- **Live PoC checks caught five subtle interactions before merge:** (1) unused solid-white DXT5 normal-map alpha channels
+  (`hi - lo <= 0.04`) on `$phong 1` materials turned flat bump alphas into solid specular masks (`alf/body` and
+  `alf/kamikazari` hit `metal = 0.94`, `rough = 0.24`); (2) clamping low `$phongexponent` roughness to `<= 0.45` made
+  HL2 Citizen's `$phongexponent 6, $phongboost 0.4` denim look wet; (3) character materials named `=body` on `flesh`
+  models needed explicit `Class::Skin` protection without affecting vehicle/weapon `body` parts; (4) `Decide()` demoted
+  `@hair` to `Generic` when photo probabilities disagreed; (5) `allowNeuralMetal` needed explicit dielectric exclusions
+  for `Hair`, `Stocking`, `Fabric`, and `Leather` so pink anime hair stayed `metal = 0`. All five are now guarded in
+  `surface_maps.h`, `surface_class.h`, `surface_net.cpp`, and `tests/surface_pbr_v2_test.cpp`.
+- **UV-island & sub-region rules:** `InspectTextureUV` on `alf.mdl` (`alf/clothes`) extracted 77 deterministic UV
+  islands with bone-group hints (`hands`, `torso`, etc.). Setting island #2 (UV area 0.11899) to `metallic = 0.98,
+  roughness = 0.12` via `SetRegionRules` persisted a 269-byte `surface_regions.json` and hot-reloaded in-game in under
+  1 s to `metal = 0.11667` (exact match to `0.11899 * 0.98`).
+- **DirectML DINOv2 engine (`gpu_pbr/rtx_surface_gpu.dll` + `rtx_surface_gpu.onnx`):**
+  - Unpacked size: 213.0 MiB total (`rtx_surface_gpu.dll` 145 KiB, `onnxruntime.dll` 16.5 MiB, `DirectML.dll` 17.7 MiB,
+    FP16 native 448x448 `rtx_surface_gpu.onnx` 178.56 MiB). Pre-baking DINOv2 `pos_embed` for 448x448 removes
+    `aten::_upsample_bicubic2d_aa` for clean opset 17 export.
+  - Native 448x448 DirectML benchmark (512x512 input, `rtx_surface_gpu.dll` `RTX_GPU_PBR_SIDE = 448`, transparent
+    224->448 back-compat verified):
+    - **Model A (`dinov2_vitb14_reg` distilled, 178.56 MiB, shipped):** init `311.1 ms` (`0 MiB` idle VRAM), cold first
+      inference + graph compile `1022.9 ms`, warm median **`10.26 ms/texture`** (min `9.99 ms`, max `11.30 ms`),
+      `RtxGpuPbr_ReleaseSession` `199.5 ms` returning idle VRAM to `0 MiB`.
+    - **Model B (`dinov2_vitl14_reg` teacher, 595.38 MiB):** init `282.8 ms`, cold `1698.9 ms`, warm median
+      `16.67 ms/texture` (min `15.81 ms`, max `19.64 ms`), release `307.0 ms`.
+  - **2x H100 DDP training & vivid-normal fine-tune (`tools/surface_net_v2/colab_a100_train.py`):** 21,542 multi-source
+    paired 448x448 PBR samples (18,673 train / 2,869 held-out across `rpai` characters, Workshop RTX character/map
+    packs, `wspbr`, ambientCG + Poly Haven CC0, MatSynth, and Objaverse 1.0 weapons/props) + ViT-L teacher distillation
+    over real unlabeled GMod textures. Initial SmoothL1 normal supervision suffered 15x Bayesian zero-mean shrinkage
+    (`PR/GT RMS = 0.03–0.07` despite `+0.50..+0.69` slope correlation). Adding high-slope-weighted normal L1 + 3D cosine
+    + explicit magnitude L1 + per-image log-RMS energy matching + dense `-∇H <-> GT normal` integrability supervision
+    and overhead-biased relighting raised normal amplitude 15x–30x while improving overall accuracy:
+    - **Model A (shipped):** `val_acc = 82.97%` (up from `79.18%`), `r_mae = 0.1572` (`chars = 0.1337`), `m_mae = 0.1127`,
+      `n_rms_ratio = 0.771` (`chars = 1.072`, `maps = 0.791`, `scans = 0.625`, `weapons_props = 0.625`), `skin_mae = 0.0107`
+      (`chars = 0.0422`).
+    - **Model B (teacher):** `val_acc = 83.91%`, `r_mae = 0.1548` (`chars = 0.1352`), `m_mae = 0.1112`,
+      `n_rms_ratio = 0.770` (`chars = 1.099`, `maps = 0.729`, `scans = 0.614`, `weapons_props = 0.672`), `skin_mae = 0.0139`.
+  - **Locked clear-sky live `<PoC install>` A vs B + 5-stage UV/bone refinement (`RefineMapsWithUV`):** pinning
+    `nativeloader_weather clear`, `nativeloader_sky_time_passes 0`, `nativeloader_sky_hour 14.0` across identical camera
+    framings (`Alf`, `Citizen`, `M4A1-S`, `Stove`, `Oil Drum`, `Steel Pot`, `SMG1`, `brickwall003a_construct`) verified
+    `gpuBackend = DirectML`, `failed = 0`, `98` converted (`102.2 MiB` disk), Model A `4.50 s` map / `24.46 s` total vs
+    Model B `6.00 s` map / `31.10 s` total, visually matching Model B while `alf/metal = 0.960`, `rif_m4a1_s = 0.771`
+    (mapped-texel-only stats + UV-island refinement), and `alf/body`/`alf/face` untouched (`state = left`).
+
+See [ADR 0796](decisions/0796-surface-pbr-v2-source-fidelity-and-full-channels.md),
+[ADR 0797](decisions/0797-uv-island-segmentation-and-sub-region-rules.md), and
+[ADR 0798](decisions/0798-cross-gpu-directml-dinov2-surface-pbr-engine.md).
+
 ## A load's own weight, 1 January 2027
 
 A friction snapshot names the touching body by a new handle at every contact

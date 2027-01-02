@@ -124,7 +124,8 @@
       "packages/fixes/licenses/oversized-skinning/renderer-change/renderer-change.patch",
       "packages/fixes/licenses/oversized-skinning/surface-pbr/surface-pbr.patch",
       "packages/fixes/licenses/oversized-skinning/water-kinds/water-kinds.patch",
-      "packages/fixes/licenses/oversized-skinning/leftover-edges/leftover-edges.patch"
+      "packages/fixes/licenses/oversized-skinning/leftover-edges/leftover-edges.patch",
+      "packages/fixes/licenses/oversized-skinning/surface-pbr-v2/surface-pbr-v2.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -132,7 +133,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "13f76532385a43506f21fb3158ed2a621d4f2600",
+      "source": "d91a747149d80c438018624da6c62c5659e4eed2",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
@@ -381,7 +382,7 @@
       "packaged": {
         "sha256": "079c93933ba8880784c9a423e0a424a9cf5e9e1d90874631f39138c5e1a431e3",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "loader/CMakeLists.txt": "3effb64605e65ba8a06cc421a85ce5013d5dba6d51d0810980494fd017004ccc",
           "loader/client": "02f01045486e42ad09aa8831e55e113f12b4bfee7e9803c04bc3ddc4b8a81203",
@@ -404,9 +405,9 @@
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "7ab9672912ac5f66ec56281f669619422c5d956b",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {
@@ -429,7 +430,7 @@
       "packaged": {
         "sha256": "d2b350e56e6dbcfe3d6045f4135b3d2bbf253d48865a9e1f823805e6194e4d5c",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "glass/native": "bd3a4aca55523b326aaba9e5561cedf48649bac8d2a65d31e5d7e9488077e2a7",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
@@ -437,9 +438,9 @@
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693",
           "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "b828cbb968ea139aa112514ffff9a7eb2b42085d",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {
@@ -460,15 +461,15 @@
       "packaged": {
         "sha256": "10f3a1e378e29ff479f10b82d5b6870c1d4d3f82e1f1afeeab0c9f58b4bbf395",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "fluid/native": "4dd9305bde812caddbc3f0038ca83a1ded911b7b57b86e99722923d11404e3a8",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "2c5d57a019ee06e282c05be1f114051df1780eed",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {
@@ -490,16 +491,16 @@
       "packaged": {
         "sha256": "5227562c9c773288f5cb615a2c9c4767385fcd1e525eb7ff6821ab6860a692a3",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "engine_guard": "2b1e9d2665dcee367c92f7665c53bb5a1b927099ffd98e10b0d4acdab2e9de52",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "8b31893e8e8002fdcf2860bf25bdda2bc1fb01a8",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {
@@ -521,14 +522,14 @@
       "packaged": {
         "sha256": "dd323696348836525fa38d781d318c76cba0e7e163b4db0a5aeb19c9bcf5090a",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "engine_guard": "2b1e9d2665dcee367c92f7665c53bb5a1b927099ffd98e10b0d4acdab2e9de52",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "8b31893e8e8002fdcf2860bf25bdda2bc1fb01a8",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }
@@ -549,14 +550,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "a1b43f2439285e93a0921960b10cadf7625079ccebee63f9f80d2b70d936c99f",
+        "sha256": "cb97a11ba8622fcdd6b0ca47695bb9b8d212a97c32e071f14d6b9503769d92fa",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "fs_accel": "80278dc6e863c0037362e69d7289677ed1c1985b93ec251db927165d19165aef",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -577,14 +578,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "e3ff78c6c5e08b990a034ded4216b3053b7d9aad1469c72b81ee8cee44c04c75",
+        "sha256": "f0fc00724bc72f323d83b4477e11c031e4facbdd283ac649b01ac2c283dfa20b",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "fs_accel": "80278dc6e863c0037362e69d7289677ed1c1985b93ec251db927165d19165aef",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -629,7 +630,7 @@
       "packaged": {
         "sha256": "3243428916ab8eeb721a282596c511bb7f372fe2a3bc4e54379af98d0947d476",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "vr/native/CMakeLists.txt": "defcb058ea6503145b7ed0ef86a64efd227ffecc5085afb0933e133a68b2265d",
           "vr/native/module.cpp": "168823818ffc4b0ff90e786f66ab939c14b7b49b7ac6ff4cbd98997989fd07dd",
@@ -660,7 +661,7 @@
           "vr/native/single_player.cpp": "a97859347f850b169fc080eaaa0e72c18790ad87e88db8a258e3ead963581069",
           "vr/native/single_player.h": "b1aeab6edebe219915bef36f22a5ee32b5f9fdefb3f06a9407809657628e9a56"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }
@@ -683,15 +684,42 @@
       "packaged": {
         "sha256": "3e776283de82b030a6562a996c58ccc448827cebf8cac3c05f4f3d401ad6b23a",
         "sources": {
-          "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "audio/native": "2b1057bdba422178052d615664d5305496b9737ae987e4fb63bbf82163dd57e1",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
+      }
+    },
+    {
+      "part": "gpu-pbr",
+      "path": "bin/rtx_surface_gpu.dll",
+      "from": "out/build/win64-release/gpu_pbr/rtx_surface_gpu.dll",
+      "target": "rtx_surface_gpu",
+      "sources": [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "gpu_pbr",
+        "third_party/onnxruntime"
+      ],
+      "not_sources": [
+        "gpu_pbr/gpu_pbr_test.cpp"
+      ],
+      "packaged": {
+        "sha256": "c1dddc4dbc82be73af7bf704c261c051518ba461dd23d21bf2a49d280f49763d",
+        "sources": {
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
+          "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
+          "gpu_pbr": "96fa73ac716633adc9e6754e81830405245ddd8d2d4a50ba7e9986710ff27b34",
+          "third_party/onnxruntime": "555537aa0601bfd8c8d84e855e1782fc8e3215fa8002a78654b84cd37f8f6f56"
+        },
+        "commit": "5eb737994ece063eeaf3c3a4a4c9a56106e8b287 (with uncommitted changes)",
+        "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
+        "how": "imported: built from these sources"
       }
     }
   ],
@@ -745,6 +773,34 @@
       "repository": "https://github.com/SarahWeiii/CoACD",
       "commit": "1401ce2a7ae1ed89c65ab958b48d489350c233c7",
       "why": "CoACD 1.0.14 as its own CI built it, from its PyPI wheel (MIT): the file the Model Hotloader's scripts/bootstrap.py takes, whose hash its native_policy.lua pins"
+    },
+    {
+      "name": "onnxruntime",
+      "part": "gpu-pbr",
+      "path": "bin/onnxruntime.dll",
+      "version": "1.24.4",
+      "url": "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/1.24.4",
+      "archive_sha256": "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681",
+      "member": "runtimes/win-x64/native/onnxruntime.dll",
+      "size": 17328152,
+      "sha256": "e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40",
+      "repository": "https://github.com/microsoft/onnxruntime",
+      "commit": "v1.24.4",
+      "why": "Official Microsoft.ML.OnnxRuntime.DirectML 1.24.4 NuGet win-x64 native DLL (MIT) for cross-GPU DirectML Surface PBR v2 inference"
+    },
+    {
+      "name": "directml",
+      "part": "gpu-pbr",
+      "path": "bin/DirectML.dll",
+      "version": "1.15.4",
+      "url": "https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/1.15.4",
+      "archive_sha256": "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9",
+      "member": "bin/x64-win/DirectML.dll",
+      "size": 18527776,
+      "sha256": "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1",
+      "repository": "https://github.com/microsoft/DirectML",
+      "commit": "v1.15.4",
+      "why": "Official Microsoft.AI.DirectML 1.15.4 NuGet x64-win redistributable DLL paired with ONNX Runtime DirectML for NVIDIA/AMD/Intel DX12 GPUs"
     }
   ]
 }

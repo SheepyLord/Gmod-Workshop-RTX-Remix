@@ -6,6 +6,43 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Surface Material (PBR) v2 (2027-01-02)
+
+- **Weapons and Source PBR characters look like their real materials instead of plastic or chrome.** Standard Source
+  Phong models with `*_e` exponent maps and `$alphatest` (such as Silver Palace characters) are no longer hijacked by
+  the BlueFlyTrap PseudoPBR handler as solid metal, translucent glass on those models goes to the glass shader instead
+  of becoming opaque metal, and standard CS:GO / ARC9 Phong weapons using `Arc9EnvMapTint` are no longer crushed to
+  glossy toy plastic. The converter now reads `$phongexponenttexture`, `$phongboost`, `$phongalbedotint`,
+  `$phongfresnelranges`, `$phongwarptexture`, `$envmaptint`, `$parallaxmap`, `$selfillummask`, and `$envmapsphere`,
+  preserves author normal/exponent detail up to 2048 px, and renders dark gunmetal steel with realistic metallic
+  response alongside matte grips (ADR 0796).
+- **Clearer PBR on walls, props, and non-PBR character outfits, with skin protected.** Surfaces are judged per texel
+  rather than collapsed to a single global class, bump-less character clothing is converted while anime/character faces,
+  eyes, and skin stay untouched, and `Stockings` and `Gem` surface classes are added. Remix `AperturePBR_Opacity`
+  channels now include calibrated parallax height (`displace_in`, tiling world masonry/floors or explicit
+  `$parallaxmap`), `$selfillum` emission (`enable_emission = 1`), brushed/fabric/hair anisotropy, and thin-film
+  iridescence, with new `Style` (`Subtle` / `Vivid` / `Aggressive`, `rtx_pbr_style`) and `Height / POM`
+  (`rtx_pbr_height`) settings (ADR 0796).
+- **UV-island segmentation, model-aware refinement, and in-game Sub-Region PBR Editor.** Model textures are segmented
+  by their `.mdl/.vvd/.vtx` UV islands and bone weights (`head`, `hands`, `feet`, `legs`, `torso`) to automatically
+  refine neural outputs: small metallic accessories (buckles, zippers, rivets, rails) snap coherently without blurry
+  edges, large cloth islands despeckle cleanly, head-bone skin stays smooth while hair avoids false metal, same-island
+  RGB-guided edge snapping aligns roughness and metallic onto native 1K/2K painted edges without cross-island bleed,
+  and 6-pass output PBR gutter dilation prevents BC4/BC5 and mipmap seam halos. Aim at any surface and click **Edit
+  sub-regions (UV / color)...** (or run `rtx_pbr_regions` / `rtx_pbr_uv`) to mark individual UV islands, HSV color
+  ranges (magic wand), or UV rectangles as chrome, gold, gunmetal, leather, stockings, cloth, gem, emissive, or
+  untouched original skin; rules save in a few kilobytes (`~gmod_topbr/surface_regions.json`) and reload live
+  (ADR 0797).
+- **4 GiB / Auto BC4+BC5 disk cache.** Legacy ToPBR normals and roughness/metallic/height maps now compress to BC5/BC4
+  instead of uncompressed RGBA8, uniform roughness textures are omitted cleanly as constants, and the default cache
+  limit rises from 512 MB to 4096 MB (with `0` selecting automatic 5% of free disk space, 2–16 GB) (ADR 0796).
+- **Cross-GPU DINOv2 DirectML AI engine (`rtx_pbr_gpu`).** Adds an optional MIT native inference bridge
+  (`gpu_pbr/rtx_surface_gpu.dll`) powered by ONNX Runtime + DirectML (NVIDIA, AMD, and Intel DX12 GPUs, zero PyTorch
+  dependency) running a ViT-L-distilled DINOv2-ViT-B/14-reg multi-head semantic + native 448x448 vivid-normal /
+  roughness / metallic / height / skin model (fusing native 448x448 neural normals, resolution-invariant `-∇height`
+  bevels, and native-resolution high-pass micro-detail). The DirectML session releases automatically when idle (0 MB
+  idle VRAM) and falls back seamlessly to the CPU network when absent or disabled (ADR 0798).
+
 ### GMod MCP field game and attach support (2027-01-01)
 
 - **For developers.** `tools/gmod_mcp` (ADR 0795) now supports driving the user's own field install when explicitly

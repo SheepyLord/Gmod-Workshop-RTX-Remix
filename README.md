@@ -250,8 +250,9 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
     `gmcl_nlvr_win64.dll`, `gmcl_rtxdebug_win64.dll`, `gmcl_rtxdebugMain_win64.dll`, `gmcl_RTXFixesBinary_win64.dll`,
     `gmcl_RTXFixesBinaryMain_win64.dll`, `gmcl_rtxwater_win64.dll`, `gmcl_rtxwaterMain_win64.dll`,
     `gmsv_mmdhl_win64.dll`, `gmsv_nlengineguard_win64.dll`, `gmsv_nlfsaccel_win64.dll`, `gmsv_nlrtxclient_win64.dll`,
-    `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`, `openvr_api.dll`, and
-    any other file that window lists;
+    `DirectML.dll`, `lib_coacd.dll`, `mmdhl_runtime_win64.dll`, `mmdhl_worker.exe`, `mmdhl-native-release.json`,
+    `onnxruntime.dll`, `openvr_api.dll`, `rtx_surface_gpu.dll`, `rtx_surface_gpu.onnx`, `rtx-surface-gpu-LICENSE.txt`,
+    `rtx-surface-gpu-NOTICE.txt`, and any other file that window lists;
   - from `GarrysMod\rtx-remix\mods`: `!hl2_pbr_rtx_shipped_2k` (0.7 GB), `~gmod_topbr`, `base_mod`, `Emissives`,
     `gm_poolrooms_rtx`, `mmdhl_pbr_linlong`, `nativeloader_ui`, `nl_blood_overhaul_rtx`, `nlglass_rtx`, `rtx_water`;
     `GarrysMod\garrysmod\data\remix_map_configs`, `GarrysMod\garrysmod\addons\nlfluid` and

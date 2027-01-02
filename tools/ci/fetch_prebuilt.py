@@ -38,9 +38,12 @@ def download(url: str, attempts: int = 3) -> bytes:
 
 
 def member(archive: bytes, name: str) -> bytes:
-    """The one file called `name` (any folder) in a zip archive, such as a wheel."""
+    """The one file called `name` in a zip archive (exact path when `name` contains '/', else basename)."""
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
-        found = [n for n in z.namelist() if n.rsplit('/', 1)[-1] == name]
+        if '/' in name:
+            found = [n for n in z.namelist() if n == name]
+        else:
+            found = [n for n in z.namelist() if n.rsplit('/', 1)[-1] == name]
         if len(found) != 1:
             raise ValueError(f'{len(found)} files called {name} in the archive')
         return z.read(found[0])

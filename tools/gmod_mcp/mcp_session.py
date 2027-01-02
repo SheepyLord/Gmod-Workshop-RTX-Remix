@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field as dc_field, asdict
 from pathlib import Path
 
 import mcp_copies
@@ -196,14 +196,16 @@ class Options:
     height: int = 720
     idle_minutes: float = 30.0
     hang_grace: float = 120.0
-    extra: list[str] = field(default_factory=list)
+    field: bool = False
+    keep_display: bool = False
+    extra: list[str] = dc_field(default_factory=list)
 
     def resolved(self) -> "Options":
         value = Options(**asdict(self))
         if value.insecure is None:
-            value.insecure = value.connect is None   # -insecure cannot join a secure server
+            value.insecure = False if value.field else (value.connect is None)
         if value.cheats is None:
-            value.cheats = value.players == 1 and value.connect is None
+            value.cheats = False if value.field else (value.players == 1 and value.connect is None)
         return value
 
 
@@ -213,7 +215,9 @@ EXTRA_RE = re.compile(r"^[+-][A-Za-z0-9_.]+$|^[A-Za-z0-9_.:/\\-]+$")
 def arguments(options: Options) -> list[str]:
     """The game's command line for a session (the map comes later with Workshop add-ons or a server to join)."""
     o = options.resolved()
-    args = ["-game", "garrysmod", "-multirun", "-console", "-condebug", "-windowed", "-w", str(o.width), "-h", str(o.height)]
+    args = ["-game", "garrysmod", "-multirun", "-console", "-condebug"]
+    if not o.keep_display:
+        args += ["-windowed", "-w", str(o.width), "-h", str(o.height)]
     if not o.workshop:
         args.append("-noworkshop")
     if not o.addons:
@@ -228,11 +232,13 @@ def arguments(options: Options) -> list[str]:
         if not EXTRA_RE.match(part):
             raise ValueError(f"extra launch argument {part!r}: plain words and +/- options only")
         args.append(part)
-    args += ["+maxplayers", str(int(o.players))]
+    if not o.field or o.players > 1 or o.map is not None:
+        args += ["+maxplayers", str(int(o.players))]
     if o.players > 1:
         args += ["+sv_lan", "1" if o.lan else "0"]
     if o.connect is None:
-        args += ["+sv_cheats", "1" if o.cheats else "0"]
+        if not o.field or options.cheats is not None:
+            args += ["+sv_cheats", "1" if o.cheats else "0"]
         if o.map and not o.workshop:
             args += ["+map", o.map]
     return args
@@ -242,13 +248,22 @@ class Session:
     def __init__(self, manager: "Manager", sid: str, copy: str, root: Path, options: Options):
         self.manager, self.id, self.copy, self.root = manager, sid, copy, root
         self.options = options.resolved()
+        self.is_field = bool(options.field or mcp_copies.is_field(root))
+        self.attached = False
         stamp = now().replace(":", "").replace("-", "")
         self.evidence = manager.folder / "sessions" / f"{stamp}-{sid}-{copy}"
         self.token = uuid.uuid4().hex[:16]
         self.ledger = mcp_copies.Ledger(manager.folder, copy, root)
         self.console_log = root / "garrysmod" / "console.log"
+        self.log_origin = 0
+        self.condebug = True
         self.data = root / "garrysmod" / "data" / "gmod_mcp"
         self.live = root / "garrysmod" / "addons" / "gmod_mcp_live"
+        self.live_mounted = False
+        self.live_created = False
+        self.bridge_loaded = False
+        self.bridge_map: str | None = None
+        self.bridge_boot: float | None = None
         self.mode = "starting"
         self.pid: int | None = None
         self.link: HostLink | None = None
@@ -260,7 +275,7 @@ class Session:
         self.started = time.time()
         self.gate_cache: dict | None = None
 
-    # ------------------------------------------------------------ start
+    # ------------------------------------------------------------ start and attach
 
     def start(self) -> dict:
         if ps.game_processes(self.root):
@@ -269,11 +284,15 @@ class Session:
         leftovers = None
         if self.ledger.entries():
             leftovers = self.ledger.clean(keep_into=self.evidence / "leftovers")
+        if self.is_field:
+            self.log_origin = self.raw_log_size()
         self.write_bridge()
         self.make_live_addon()
+        visible_field = self.is_field and self.options.visible
         config = {"root": str(self.root), "evidence": str(self.evidence), "arguments": arguments(self.options),
                   "idle_seconds": self.options.idle_minutes * 60, "hang_grace": self.options.hang_grace,
-                  "quit_timeout": 90, "settings_back": True}
+                  "quit_timeout": 90, "field": self.is_field, "settings_back": not self.is_field,
+                  "detach_on_eof": visible_field, "watch_health": not visible_field}
         (self.evidence / "host-config.json").write_text(json.dumps(config, indent=1), encoding="utf-8")
         command = [sys.executable, "-I", "-B", str(HERE / "mcp_host.py"), "--config", str(self.evidence / "host-config.json")]
         if not self.options.visible:
@@ -290,7 +309,72 @@ class Session:
         self.pid = int(event["pid"])
         self.mode = "loading"
         return {"pid": self.pid, "desktop": event.get("desktop"), "arguments": config["arguments"],
+                "evidence": str(self.evidence), "leftovers_cleaned": leftovers, "field": self.is_field}
+
+    def attach(self, pid: int, mode_hint: str | None = None) -> dict:
+        """Attach to an already-running Garry's Mod process without restarting it."""
+        self.attached = True
+        self.evidence.mkdir(parents=True, exist_ok=True)
+        self.log_origin = self.raw_log_size()
+        cmdline = mcp_copies.process_command_line(pid)
+        self.condebug = bool(cmdline and "-condebug" in cmdline.lower())
+        leftovers = None
+        if self.ledger.entries():
+            leftovers = self.ledger.clean(keep_into=self.evidence / "leftovers",
+                                          skip_prefixes=("garrysmod/lua/bin/", "garrysmod/addons/gmod_mcp_live"))
+        self.write_bridge()
+        self.live_mounted = (self.live / "lua").is_dir()
+        self.live_created = False
+        config = {"root": str(self.root), "evidence": str(self.evidence), "attach_pid": int(pid),
+                  "field": self.is_field, "settings_back": False, "detach_on_eof": True,
+                  "watch_health": False, "idle_seconds": 0}
+        (self.evidence / "host-config.json").write_text(json.dumps(config, indent=1), encoding="utf-8")
+        command = [sys.executable, "-I", "-B", str(HERE / "mcp_host.py"), "--config", str(self.evidence / "host-config.json")]
+        self.link = HostLink(command, self.evidence / "host.log", mcp_copies.REPO)
+        event = self.link.wait_event(("launched", "launch_failed"), 30)
+        if event is None or event.get("event") != "launched":
+            self.link.close_input()
+            reason = (event or {}).get("error") or "the host could not attach (see host.log)"
+            raise RuntimeError(f"could not attach to pid {pid}: {reason}")
+        self.pid = int(event["pid"])
+        probe = self.probe_mode(mode_hint)
+        return {"pid": self.pid, "desktop": event.get("desktop"), "attached": True, "field": self.is_field,
+                "condebug": self.condebug, "live_addon_mounted": self.live_mounted, "probe": probe,
                 "evidence": str(self.evidence), "leftovers_cleaned": leftovers}
+
+    def probe_mode(self, mode_hint: str | None = None, timeout: float = 5.0) -> dict:
+        """Detect whether an attached/visible game currently hosts a map, is on another server, or is at the menu."""
+        if mode_hint in ("client", "menu"):
+            self.mode = mode_hint
+            return {"mode": self.mode, "hint": True}
+        previous = self.mode
+        offset = self.log_size()
+        self.mode = "singleplayer"
+        hello = self.call("server", "Hello", timeout=timeout)
+        if self.log_size() > 0:
+            self.condebug = True
+        if hello.get("ok") and isinstance(hello.get("value"), dict):
+            info = hello["value"]
+            self.bridge_loaded = True
+            self.mode = "singleplayer" if info.get("singleplayer") else "listen_host"
+            self.bridge_map = info.get("map") or self.bridge_map
+            self.bridge_boot = info.get("boot")
+            client = self.call("client", "Hello", timeout=timeout)
+            return {"mode": self.mode, "server": info,
+                    "client": client.get("value") if client.get("ok") else {"error": client.get("error")}}
+        if mode_hint in mcp_lua.HOST_MODES:
+            self.mode = mode_hint
+            return {"mode": self.mode, "bridge_error": hello.get("error") or hello.get("refused")}
+        refusals = refusals_in(self.log_text(offset))
+        if any(item["refusal"] in ("needs_sv_cheats", "server_operator", "blocked") for item in refusals):
+            self.mode = "client"
+        elif previous == "client":
+            self.mode = "client"
+        else:
+            self.mode = "menu"
+        return {"mode": self.mode,
+                "note": "no host server answered (main menu, loading, or connected to another server); pass "
+                        "mode='client' if you are on another server, or call gmod_status after loading a map"}
 
     def write_bridge(self) -> None:
         for folder in (self.data, self.data / "in", self.data / "out"):
@@ -307,6 +391,8 @@ class Session:
         for folder in ("lua/autorun/server", "lua/autorun/client", "lua/gmod_mcp_live"):
             (self.live / folder).mkdir(parents=True, exist_ok=True)
         marker.write_text(self.token, encoding="utf-8")
+        self.live_mounted = True
+        self.live_created = True
         self.ledger.add("garrysmod/addons/gmod_mcp_live")
 
     # ------------------------------------------------------------ state
@@ -337,14 +423,29 @@ class Session:
         except HostError:
             return [False] * len(commands)
 
-    def log_size(self) -> int:
+    def raw_log_size(self) -> int:
         try:
             return self.console_log.stat().st_size
         except OSError:
             return 0
 
+    def log_size(self) -> int:
+        raw = self.raw_log_size()
+        if raw < self.log_origin:
+            self.log_origin = 0
+        size = raw - self.log_origin
+        if size > 0:
+            self.condebug = True
+        return size
+
     def log_text(self, offset: int = 0) -> str:
-        return ps.read_shared(self.console_log, offset)
+        raw = self.raw_log_size()
+        if raw < self.log_origin:
+            self.log_origin = 0
+        text = ps.read_shared(self.console_log, self.log_origin + max(0, offset))
+        if text:
+            self.condebug = True
+        return text
 
     def saw_unknown_command(self, name: str, offset: int) -> bool:
         return any(item["refusal"] == "unknown_command" and item["name"] == name
@@ -369,6 +470,25 @@ class Session:
             elif time.monotonic() - since >= seconds:
                 return True
             time.sleep(0.5)
+        return False
+
+    def wait_map_bridge(self, previous_boot: float | None, timeout: float) -> bool:
+        """Wait for a hosted map load through the server bridge when -condebug is unavailable."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and self.running():
+            prev_mode = self.mode
+            self.mode = "singleplayer"
+            hello = self.call("server", "Hello", timeout=min(4.0, max(1.0, deadline - time.monotonic())))
+            self.mode = prev_mode
+            if hello.get("ok") and isinstance(hello.get("value"), dict):
+                info = hello["value"]
+                boot = info.get("boot")
+                if previous_boot is None or boot != previous_boot:
+                    self.bridge_loaded = True
+                    self.bridge_map = info.get("map") or self.bridge_map
+                    self.bridge_boot = boot
+                    return True
+            time.sleep(1.2)
         return False
 
     def maps_loaded(self) -> int:
@@ -458,7 +578,16 @@ class Session:
             raise ValueError("bridge functions are capitalised names")
         literal = "util.JSONToTable(" + mcp_lua.long_string(json.dumps({"a": argument})) + ").a" \
             if argument is not None else "nil"
-        return self.lua(realm, f"return GMODMCP.{function}({literal})", timeout=timeout, bridge=True)
+        answer = self.lua(realm, f"return GMODMCP.{function}({literal})", timeout=timeout, bridge=True)
+        if answer.get("ok") and function != "Unload":
+            self.bridge_loaded = True
+            if realm == "server" and function == "Hello" and isinstance(answer.get("value"), dict):
+                info = answer["value"]
+                if info.get("map"):
+                    self.bridge_map = info["map"]
+                if "boot" in info:
+                    self.bridge_boot = info["boot"]
+        return answer
 
     # ------------------------------------------------------------ gates
 
@@ -510,9 +639,44 @@ class Session:
             gates["sv_cheats"] = "the server decides; only its operator can change it"
         return gates
 
-    # ------------------------------------------------------------ quit
+    # ------------------------------------------------------------ detach and quit
+
+    def detach(self, restore: bool = True, reason: str = "gmod_detach") -> dict:
+        """Disconnect without closing the game: unload bridges, restore convars, clean non-locked files."""
+        with self.lock:
+            if self.running() and self.mode in mcp_lua.HOST_MODES and self.bridge_loaded:
+                for realm in ("client", "server"):
+                    try:
+                        self.call(realm, "Unload", timeout=5)
+                    except Exception:  # noqa: BLE001 (best-effort cleanup before detach)
+                        pass
+                self.bridge_loaded = False
+            commands = []
+            if restore:
+                commands += [f"{name} {_quote(value)}" for name, value in reversed(list(self.convars.items()))]
+            record = None
+            if self.running():
+                try:
+                    record = self.host("detach", {"reason": reason, "commands_before": commands}, timeout=30)
+                except HostError as error:
+                    record = {"detach_error": str(error)}
+            ended = self.link.wait_event(("ended",), 15) if self.link else None
+            record = (ended or {}).get("record") or record or {}
+            if self.link:
+                self.link.close_input()
+                try:
+                    self.link.process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    pass
+            self.mode = "ended"
+            self.record = record
+            cleanup = self.cleanup(allow_while_running=True)
+            return {"record": record, "cleanup": cleanup,
+                    "game_left_running": bool(record.get("game_left_running", True))}
 
     def quit(self, restore: bool = True, reason: str = "requested") -> dict:
+        if self.attached:
+            return self.detach(restore=restore, reason=reason)
         with self.lock:
             commands = []
             if restore:
@@ -520,8 +684,8 @@ class Session:
             record = None
             if self.running():
                 try:
-                    record = self.host("quit", {"reason": reason, "commands_before": commands, "settings_back": True},
-                                       timeout=300)
+                    record = self.host("quit", {"reason": reason, "commands_before": commands,
+                                                "settings_back": not self.is_field}, timeout=300)
                 except HostError as error:
                     record = {"quit_error": str(error)}
             ended = self.link.wait_event(("ended",), 30) if self.link else None
@@ -537,21 +701,27 @@ class Session:
             cleanup = self.cleanup()
             return {"record": record, "cleanup": cleanup}
 
-    def cleanup(self) -> dict:
+    def cleanup(self, allow_while_running: bool = False) -> dict:
         """Removes what this session put in the copy (kept in the evidence first: the live add-on, screenshots).
-        Modules still loaded by a game that has not exited stay listed in the ledger for the next start."""
+        When `allow_while_running` is true (detach), removes temporary data/screenshot files while leaving loaded
+        modules and mounted live add-ons in the ledger for cleanup once the game exits."""
         if ps.game_processes(self.root):
-            return {"removed": [], "failed": [{"path": "*", "error": "a game of this copy still runs"}]}
+            if not allow_while_running:
+                return {"removed": [], "failed": [{"path": "*", "error": "a game of this copy still runs"}]}
+            return self.ledger.clean(keep_into=self.evidence / "kept",
+                                     skip_prefixes=("garrysmod/lua/bin/", "garrysmod/addons/gmod_mcp_live"))
         return self.ledger.clean(keep_into=self.evidence / "kept")
 
     def summary(self) -> dict:
         return {"session": self.id, "copy": self.copy, "root": str(self.root), "pid": self.pid, "mode": self.mode,
-                "running": self.running(), "map": self.current_map(), "evidence": str(self.evidence),
-                "uptime_seconds": round(time.time() - self.started), "options": asdict(self.options)}
+                "running": self.running(), "attached": self.attached, "field": self.is_field,
+                "condebug": self.condebug, "live_addon_mounted": self.live_mounted, "map": self.current_map(),
+                "evidence": str(self.evidence), "uptime_seconds": round(time.time() - self.started),
+                "options": asdict(self.options)}
 
     def current_map(self) -> str | None:
         found = re.findall(r"(?m)^Map: ([A-Za-z0-9_\-]+)\s*$", self.log_text())
-        return found[-1] if found else None
+        return found[-1] if found else self.bridge_map
 
 
 def _quote(value: str) -> str:
@@ -604,7 +774,7 @@ class Manager:
 
     def games_running(self) -> bool:
         return any(ps.game_processes(root) for root in mcp_copies.known_copies(self.main).values()
-                   if (root / "garrysmod").is_dir())
+                   if not mcp_copies.is_field(root) and (root / "garrysmod").is_dir())
 
     def create(self, copy: str, root: Path, options: Options, lock_wait: float, cancelled=lambda: False) -> Session:
         """A new session with the PoC lock taken. The wait for the lock ends when the server is ending or the call is
@@ -674,7 +844,8 @@ class Manager:
                     session.link.process.wait(timeout=max(1, deadline - time.monotonic()))
                 except subprocess.TimeoutExpired:
                     pass
-            if not ps.game_processes(session.root):
-                session.cleanup()
+            allow_running = session.attached or (session.is_field and session.options.visible)
+            if allow_running or not ps.game_processes(session.root):
+                session.cleanup(allow_while_running=allow_running)
                 session.mode = "ended"
         self.release_if_idle()

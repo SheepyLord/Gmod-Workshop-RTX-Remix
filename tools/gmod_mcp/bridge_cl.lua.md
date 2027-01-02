@@ -11,6 +11,7 @@ request wrapper loads it with `RunString`. It registers no console command and n
 | `HideHUD(on)` | the HUD (`HUDShouldDraw`) and the view model (`PreDrawViewModel`) hidden for a clean picture, or shown again |
 | `View{pos, ang or at, fov, hide_hud}`, `ViewOff()` | a held camera (`CalcView`, the player drawn), the HUD hidden unless `hide_hud` is false; released with the HUD back |
 | `ConVars(names)` | value, default, help, cheat, replicated, archive, userinfo, minimum and maximum of client convars |
+| `Unload()` | releases held camera and HUD overrides (`ViewOff`), clears speech bubbles, removes `gmod_mcp_bubbles`, and clears `GMODMCP` (called on `gmod_detach`) |
 
 `gmod_screenshot` hides the HUD (or holds its camera) before the game's `jpeg` and shows it again after.
 

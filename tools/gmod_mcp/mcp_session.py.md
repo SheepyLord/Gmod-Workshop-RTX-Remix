@@ -8,12 +8,19 @@ One game of the GMod MCP server, seen from the server, and the manager of all of
   `garrysmod/data/gmod_mcp/bridge_sv.txt` and `bridge_cl.txt`, makes the live add-on `garrysmod/addons/gmod_mcp_live`
   (before the launch, so the game mounts it; refused when a folder of that name is not this tool's), writes
   `host-config.json` into the session's evidence folder and starts [`mcp_host.py`](mcp_host.py.md): through
-  `tools/lib/hidden_desktop.py --require --desktop gmod-mcp` unless `visible`. Waits up to 60 s for its `launched`.
-- `arguments(options)`: the game's command line. Always `-game garrysmod -multirun -console -condebug -windowed`;
-  `-noworkshop` unless `workshop`; add-ons on unless `addons` is false (the RTX package needs them);
-  `-nonativeloader` for `rtx: false`; `-insecure` by default except when joining a server (an insecure client cannot
-  join a secure one); `+maxplayers`, `+sv_lan` for a listen server, `+sv_cheats` (1 in single-player by default, 0 for
-  a listen server), `+map` unless the map waits for the Workshop mount or a server is joined. `extra` takes plain
+  `tools/lib/hidden_desktop.py --require --desktop gmod-mcp` unless `visible`. For the field install (`is_field`),
+  anchors `log_origin` at the current end of `console.log`, sets `settings_back=false`, sets `detach_on_eof=true` and
+  `watch_health=false` for visible runs, and disables idle auto-quit when `idle_minutes` is 0.
+- `attach(pid, mode_hint=None)`: attaches to an already-running `Valve001` process without restarting it, anchors
+  `log_origin` at the current end of `console.log`, detects `-condebug` from the process command line (and flips
+  `condebug=true` if `console.log` grows), writes only `data/gmod_mcp` bridges (never creates
+  `addons/gmod_mcp_live`), launches `mcp_host.py` on the visible desktop with `attach_pid`, and probes live mode and map
+  via `probe_mode()`.
+- `arguments(options)`: the game's command line. Always `-game garrysmod -multirun -console -condebug`; adds
+  `-windowed -w <w> -h <h>` unless `keep_display` (default for visible field starts without explicit dimensions);
+  `-noworkshop` unless `workshop`; `-nonativeloader` for `rtx: false`; `-insecure` by default for test copies unless
+  joining a server (false by default for field); `+maxplayers`, `+sv_lan` for a listen server, `+sv_cheats` (unset by
+  default for field unless `cheats` is specified), `+map` unless Workshop mount or server join. `extra` takes plain
   words and `+`/`-` options only.
 - `lua(realm, code)`: the route [`mcp_lua.route_for`](mcp_lua.py.md) allows for the mode; the request file
   `data/gmod_mcp/in/<id>.txt`, the console line through the host, the result `data/gmod_mcp/out/<id>.json` checked
@@ -23,19 +30,23 @@ One game of the GMod MCP server, seen from the server, and the manager of all of
   the bridge loaded first when missing (a map change resets every realm).
 - `gates()`: what the session can do and why (host console, server, client and menu Lua, RTXDebug's developer gate
   from `Status`, `sv_cheats`, `sv_allowcslua`, whether the player can enable cheats).
-- `wait_for`, `wait_quiet`, `wait_menu` (poc_session's Workshop-mount rule), `maps_loaded`, `current_map`.
-- `quit()`: the convars this session changed go back, then the host's quit (settings back for Steam Cloud, console
-  `quit`, helpers ended, logs kept), then `cleanup()` removes what the session put in the copy (the live add-on and
-  screenshots kept in `<evidence>\kept`).
+- `wait_for`, `wait_quiet`, `wait_menu` (poc_session's Workshop-mount rule), `wait_map_bridge` (bridge `boot` polling
+  when `-condebug` is absent), `maps_loaded`, `current_map` (console log with bridge fallback).
+- `detach()`: calls `GMODMCP.Unload()` in client and server bridges (removing hooks, timers, held camera and HUD
+  overrides), restores session-changed convars, tells the host to `detach` without closing the game, and cleans
+  non-locked ledger entries while leaving loaded DLLs/mounted live add-ons listed until the game exits.
+- `quit()`: on an attached session delegates to `detach()`; on a launched session restores convars, tells the host to
+  quit (`settings_back=false` for field), and cleans up the ledger.
 
 ## Console reading and privacy
 
-The game's `console.log` is moved into the evidence by the host before the launch, so the session's log starts
-empty. `filter_lines(text, strict)`: in single-player every line, SteamIDs masked (`STEAM_x:y:z`, `[U:1:n]`, 17-digit
-ids); in any other mode only lines of fixed shapes (`STRICT_SHAPES`: the engine's refusals, `"name" = "value"`,
-`Map:`, `Clientside Lua startup!`, the Workshop mount line, `Connected to`, RTXDebug's and rtx_agent's markers,
-`[ERROR] gmod_mcp...`), the rest counted as withheld. `refusals_in(text)` finds unknown commands, cheat commands,
-replicated variables and blocked commands.
+On test copies the host moves old `console.log` into evidence before launch (`log_origin = 0`). On field starts and
+attached games `console.log` is left untouched and `log_origin` is anchored at its byte size before the session starts,
+so `log_size()` and `log_text()` never read lines from before this session. `filter_lines(text, strict)`: in
+single-player every line, SteamIDs masked (`STEAM_x:y:z`, `[U:1:n]`, 17-digit ids); in any other mode only lines of
+fixed shapes (`STRICT_SHAPES`: the engine's refusals, `"name" = "value"`, `Map:`, `Clientside Lua startup!`, the
+Workshop mount line, `Connected to`, RTXDebug's and rtx_agent's markers, `[ERROR] gmod_mcp...`), the rest counted as
+withheld. `refusals_in(text)` finds unknown commands, cheat commands, replicated variables and blocked commands.
 
 ## Manager
 

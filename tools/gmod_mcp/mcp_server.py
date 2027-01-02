@@ -23,20 +23,21 @@ if str(HERE) not in sys.path:
 
 import mcp_protocol as proto  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 NAME = "gmod-mcp"
-INSTRUCTIONS = """Drive Garry's Mod test copies (the PoC and the branch copies; the user's own game is refused).
-Start with gmod_copies, then gmod_start: it takes the shared PoC lock and returns a session id. A single-player start
-has -insecure and sv_cheats 1, so RTXDebug's developer gate is open.
+INSTRUCTIONS = """Drive Garry's Mod test copies by default, or the user's own field game when they explicitly ask (allow_field=true).
+Start with gmod_copies, then gmod_start (test copy on a hidden desktop, or copy='field' with allow_field=true to launch
+the user's game visibly with Workshop and their settings preserved) or gmod_attach (attach to an already-running game,
+such as a Steam-launched field game, without restarting it). Each session takes the shared PoC lock and returns a session id.
 Look: gmod_screenshot (an image of the path-traced frame), gmod_world (player and nearby entities), gmod_events (poll
-with since=next), gmod_console_read, gmod_status (gates), gmod_rtxdebug, gmod_probe.
+with since=next), gmod_console_read (needs -condebug), gmod_status (gates), gmod_rtxdebug, gmod_probe.
 Act: gmod_player (teleport, look, move, goto, press, give...), gmod_npc (spawn, command, react rules that run in the
 game), gmod_spawn, gmod_entity, gmod_camera, gmod_console, gmod_convar, gmod_remix, gmod_lua (server, client, menu).
-Build: gmod_addon (Lua files the game reloads), gmod_module (C++ compiled and loaded under a fresh name).
+Build: gmod_addon (Lua files the game reloads; needs gmod_start), gmod_module (C++ compiled and loaded under a fresh name).
 Every answer says which route and gate it used; a refusal names the gate and whether the player could open it. In
 multiplayer only engine lines about this session's own commands are read from the console.
-Quit with gmod_quit when done: it restores settings and removes what the session put in the copy. An idle game quits
-by itself after 30 minutes."""
+Disconnect without closing the game with gmod_detach (unloads bridges, restores convars, cleans temporary files); quit
+a launched game with gmod_quit. Idle test copies quit after 30 minutes; attached and visible field games do not."""
 
 
 class Context:
@@ -137,7 +138,7 @@ class Server:
     def initialize(self, params: dict) -> dict:
         return {"protocolVersion": proto.negotiate(params.get("protocolVersion")),
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": NAME, "title": "Garry's Mod (test copies)", "version": VERSION},
+                "serverInfo": {"name": NAME, "title": "Garry's Mod (test copies and field game)", "version": VERSION},
                 "instructions": INSTRUCTIONS}
 
     def call(self, request_id, params: dict) -> None:

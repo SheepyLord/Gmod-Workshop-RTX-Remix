@@ -1,5 +1,11 @@
 # Roadmap
 
+**2027-01-01 UTC · GMod MCP field game and attach support on `feat/gmod-mcp-field`.**
+Adds explicit opt-in (`allow_field=true`) field-game launching to `gmod_start` and live attach/detach (`gmod_attach`,
+`gmod_detach`) for already-running games, including Steam-launched field games without `-condebug`, with v2 bridge
+`Unload()` cleanup and zero writes to Steam depot files or `config.cfg`
+([ADR 0795](decisions/0795-gmod-mcp-field-game-and-attach.md)). Developer tool only; no package change.
+
 **2027-01-01 UTC · Repeated NPCs on `codex/character-identity-on-reuse`.**
 Use the [current character record](decisions/0794-send-the-current-character-on-slot-reuse.md)
 for a new citizen or Combine. Check the host and guest after the same

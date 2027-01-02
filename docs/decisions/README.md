@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0795](0795-gmod-mcp-field-game-and-attach.md) | Let GMod MCP start the user's field game on explicit request (`allow_field=true`) and attach/detach on an already-running game without closing it or overwriting settings | Proposed 2027-01-01 |
 | [0788](0788-keep-quiet-breaths-under-a-partial-load.md) | Keep a sleeping breath audible at close range under a partial load | Proposed 2027-01-01 |
 | [0787](0787-keep-a-character-through-a-client-refresh.md) | Distinguish a full client refresh from a removed character | Proposed 2027-01-01 |
 | [0786](0786-keep-the-guests-material-registries.md) | Give each character material registry a single writer on a guest | Proposed 2027-01-01 |

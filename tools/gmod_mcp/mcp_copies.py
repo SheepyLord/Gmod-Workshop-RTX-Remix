@@ -1,10 +1,9 @@
-"""The test copies the GMod MCP server may drive, the shared PoC lock, and what the server left in a copy.
+"""The Garry's Mod folders the GMod MCP server may drive, the shared PoC lock, and what the server left in a copy.
 
-Milestone 1 drives test copies only (the user, 2026-12-16): the PoC and the branch copies a person lists in the
-main checkout's git-ignored out/gmod_mcp/copies.json. A folder Steam's own appmanifest_4000.acf names is the
-user's game and is refused, as is poc_session's field root. Every game takes the shared GPU lock
-out/r10/poc.lock of the main checkout, with the protocol the other drivers use (the file's existence is the lock,
-its text names the owner). See mcp_copies.py.md.
+Test copies (the PoC and branch copies in out/gmod_mcp/copies.json) may be driven freely. The user's own Steam-managed
+install (the field install, named 'field') is refused by default and allowed only when the caller explicitly passes
+allow_field=True (ADR 0795). Every session takes the shared GPU lock out/r10/poc.lock of the main checkout, with the
+protocol the other drivers use (the file's existence is the lock, its text names the owner). See mcp_copies.py.md.
 """
 from __future__ import annotations
 
@@ -59,12 +58,23 @@ def lock_path(main: Path | None = None) -> Path:
 
 # ---------------------------------------------------------------- the copies
 
+def is_field(root: Path) -> bool:
+    """Whether `root` is the user's own Steam-managed Garry's Mod install (the field install)."""
+    if poc_session.steam_managed(root):
+        return True
+    try:
+        return _same(root, Path(poc_session.FIELD_ROOT))
+    except OSError:
+        return False
+
+
 def known_copies(main: Path | None = None, environ: dict | None = None) -> dict[str, Path]:
-    """Name -> game root. 'poc' is poc_session's default PoC; out/gmod_mcp/copies.json in the main checkout
-    ({"copies": {"main": "<root>", ...}}) and the environment variable GMOD_MCP_COPIES (the same JSON, or a path
-    to such a file) add or replace entries. Paths are kept out of tracked files (AGENTS.md rule 10)."""
+    """Name -> game root. 'poc' is poc_session's default PoC and 'field' is poc_session's field install;
+    out/gmod_mcp/copies.json in the main checkout ({"copies": {"main": "<root>", ...}}) and the environment variable
+    GMOD_MCP_COPIES (the same JSON, or a path to such a file) add or replace entries. Paths are kept out of tracked
+    files (AGENTS.md rule 10)."""
     environ = os.environ if environ is None else environ
-    copies: dict[str, Path] = {"poc": Path(poc_session.DEFAULT_ROOT)}
+    copies: dict[str, Path] = {"poc": Path(poc_session.DEFAULT_ROOT), "field": Path(poc_session.FIELD_ROOT)}
     sources = [state_folder(main) / "copies.json"]
     extra = environ.get("GMOD_MCP_COPIES", "").strip()
     for source in sources + ([extra] if extra else []):
@@ -81,29 +91,21 @@ def known_copies(main: Path | None = None, environ: dict | None = None) -> dict[
     return copies
 
 
-def refusal(root: Path) -> str | None:
-    """Why the server may not drive this folder, or None. Milestone 1: test copies only."""
-    try:
-        resolved = root.resolve()
-    except OSError:
-        resolved = root
+def refusal(root: Path, allow_field: bool = False) -> str | None:
+    """Why the server may not drive this folder, or None. The user's field install requires allow_field=True."""
     if not (root / "garrysmod").is_dir():
         return f"{root} is not a Garry's Mod folder (no garrysmod folder)"
     executable = poc_session.game_executable(root)
     if not executable.is_file():
         return f"{root} has no 64-bit game ({executable.name} is missing)"
-    if poc_session.steam_managed(root):
-        return ("this folder is the install Steam manages (your own game): milestone 1 drives test copies only "
-                "(the PoC and the branch copies)")
-    try:
-        if resolved == Path(poc_session.FIELD_ROOT).resolve():
-            return "this is the field install (your own game): milestone 1 drives test copies only"
-    except OSError:
-        pass
+    if not allow_field and is_field(root):
+        return ("this folder is the field install (your own game): pass allow_field=true only when the person "
+                "explicitly asked to drive their own game in this conversation")
     return None
 
 
-def resolve(copy: str | None = None, root: str | None = None, main: Path | None = None) -> tuple[str, Path]:
+def resolve(copy: str | None = None, root: str | None = None, main: Path | None = None,
+            allow_field: bool = False) -> tuple[str, Path]:
     """The copy's name and root for a tool's `copy` or `root` argument; raises ValueError with the reason."""
     copies = known_copies(main)
     if root:
@@ -117,10 +119,56 @@ def resolve(copy: str | None = None, root: str | None = None, main: Path | None 
             raise ValueError(f"unknown copy '{name}': known are {', '.join(sorted(copies))} "
                              "(add others in the main checkout's out/gmod_mcp/copies.json)")
         path = copies[name]
-    reason = refusal(path)
+    reason = refusal(path, allow_field=allow_field)
     if reason:
         raise ValueError(reason)
     return name, path
+
+
+def main_game_pids(root: Path) -> list[int]:
+    """PIDs of this folder's running game processes that own a Valve001 window (excluding Chromium helpers)."""
+    pids = poc_session.game_processes(root)
+    return [pid for pid in pids if poc_session.console_window(pid) is not None]
+
+
+def find_main_pid(root: Path, pid: int | None = None) -> int:
+    """The running main game PID (owning Valve001) for `root`, or ValueError explaining why none was chosen."""
+    pids = poc_session.game_processes(root)
+    mains = [p for p in pids if poc_session.console_window(p) is not None]
+    if pid is not None:
+        if not pid_alive(pid):
+            raise ValueError(f"process {pid} is not running")
+        if pid not in pids:
+            raise ValueError(f"process {pid} does not belong to {root}")
+        if poc_session.console_window(pid) is None:
+            hint = f" (main game pid(s): {mains})" if mains else ""
+            raise ValueError(f"process {pid} has no Valve001 window (it may be a Chromium helper){hint}")
+        return pid
+    if len(mains) == 1:
+        return mains[0]
+    if len(mains) > 1:
+        raise ValueError(f"several games of {root} run (pids {mains}): pass pid")
+    if pids:
+        raise ValueError(f"game process(es) {pids} found in {root} without a Valve001 window yet (still starting up?)")
+    raise ValueError(f"no running game found in {root}: launch it from Steam or start one with gmod_start")
+
+
+def process_command_line(pid: int) -> str | None:
+    """Best-effort command line of a running Windows process (read-only), or None."""
+    if os.name != "nt" or not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if done.returncode == 0:
+            line = done.stdout.strip()
+            return line or None
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -141,7 +189,9 @@ def describe(root: Path) -> dict:
     """What a copy holds and runs, read only: its game, the loader's bootstrap, config and deployment, the last
     start's activation, and games of this folder that run now."""
     executable = poc_session.game_executable(root)
-    info: dict = {"root": str(root), "refused": refusal(root), "executable": executable.name if executable.is_file() else None,
+    field = is_field(root)
+    info: dict = {"root": str(root), "field": field, "refused": refusal(root),
+                  "executable": executable.name if executable.is_file() else None,
                   "layout": "main" if executable.name.lower() == "gmod_win64.exe" else "x86-64"}
     bootstrap = [name for name in ("winmm.dll", "wsock32.dll") if (root / "bin" / "win64" / name).is_file()]
     info["loader_bootstrap"] = bootstrap
@@ -167,7 +217,9 @@ def describe(root: Path) -> dict:
                               "runtime_version": runtime.get("version"), "loader_version": status.get("loader_version")}
     info["rtx_ready"] = bool(bootstrap) and bool(info.get("deployed", {}).get("packages")) and \
         (info.get("loader_config") or {}).get("remix") is not False
-    info["running_games"] = poc_session.game_processes(root) if executable.is_file() else []
+    running = poc_session.game_processes(root) if executable.is_file() else []
+    info["running_games"] = running
+    info["main_pids"] = [pid for pid in running if poc_session.console_window(pid) is not None]
     return info
 
 
@@ -321,16 +373,21 @@ class Ledger:
         temporary.write_text(json.dumps({"root": str(self.root), "paths": paths}, indent=1), encoding="utf-8")
         os.replace(temporary, self.file)
 
-    def clean(self, keep_into: Path | None = None) -> dict:
+    def clean(self, keep_into: Path | None = None, skip_prefixes: tuple[str, ...] = ()) -> dict:
         """Removes every listed path (a folder with what is in it); `keep_into` first gets a copy of the live
-        add-on and of screenshots. Returns what was removed and what could not be (a module still loaded)."""
+        add-on and of screenshots. Entries starting with any prefix in `skip_prefixes` stay listed (for a still-running
+        game's loaded modules or mounted live add-on). Returns what was removed, skipped and what could not be."""
         import shutil
-        removed, failed = [], []
+        removed, failed, skipped = [], [], []
         remaining = []
         for relative in self.entries():
             path = self.root / relative
             if not self.allowed(relative):
                 failed.append({"path": relative, "error": "not an allowed path"})
+                continue
+            if any(relative.startswith(prefix) for prefix in skip_prefixes):
+                skipped.append(relative)
+                remaining.append(relative)
                 continue
             try:
                 if keep_into is not None and path.exists() and (relative.startswith("garrysmod/addons/gmod_mcp_live")
@@ -350,4 +407,7 @@ class Ledger:
                 failed.append({"path": relative, "error": str(error)})
                 remaining.append(relative)
         self._write(remaining) if remaining else self.file.unlink(missing_ok=True)
-        return {"removed": removed, "failed": failed}
+        out = {"removed": removed, "failed": failed}
+        if skipped:
+            out["skipped"] = skipped
+        return out

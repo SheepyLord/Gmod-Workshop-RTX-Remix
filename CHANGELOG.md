@@ -6,6 +6,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### GMod MCP field game and attach support (2027-01-01)
+
+- **For developers.** `tools/gmod_mcp` (ADR 0795) now supports driving the user's own field install when explicitly
+  requested (`allow_field: true`), both by attaching to an already-running game (`gmod_attach` / `gmod_detach`,
+  leaving the game open on disconnect and unloading v2 Lua bridge hooks cleanly, even without `-condebug`) and by
+  starting the field game visibly through `gmod_start` (`copy: "field"`, Workshop on, user display settings and
+  `config.cfg` preserved, `SteamAppId=4000` passed via environment instead of writing `steam_appid.txt`).
+
 ### Repairs after the review of the character round (2027-01-01)
 
 - **A fatal injury stays fatal.** Choosing Passive for a dying character

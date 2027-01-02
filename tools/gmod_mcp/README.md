@@ -1,10 +1,12 @@
 # GMod MCP server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent such as Claude Code drive a
-running Garry's Mod: start a test copy, see it, play as the player, direct NPCs that react to the player, change
-settings, debug with RTXDebug, and write Lua and binary add-ons while the game runs
-([ADR 0402](../../docs/decisions/0402-a-gmod-mcp-server-for-agents.md), milestone 1, the user's choices of
-2026-12-16). A developer tool: it is not in the RTX package; shipping it to players is a later decision.
+A [Model Context Protocol](https://modelcontextprotocol.io) server that lets an agent drive a running Garry's Mod:
+start a test copy, start the user's own field game on explicit request (`allow_field=true`), or attach to an
+already-running game (`gmod_attach` / `gmod_detach`), see it, play as the player, direct NPCs that react to the player,
+change settings, debug with RTXDebug, and write Lua and binary add-ons while the game runs
+([ADR 0402](../../docs/decisions/0402-a-gmod-mcp-server-for-agents.md),
+[ADR 0795](../../docs/decisions/0795-gmod-mcp-field-game-and-attach.md)). A developer tool: it is not in the RTX
+package; shipping it to players is a later decision.
 
 ## Trying it
 
@@ -42,9 +44,18 @@ Claude Code --stdio, JSON-RPC--> mcp_server.py --pipes, JSON lines--> mcp_host.p
 
 ## Games
 
-Milestone 1 drives **test copies only**: `poc` (the PoC) and the copies listed in the main checkout's git-ignored
-`out\gmod_mcp\copies.json`, `{"copies": {"main": "<root>", "dev": "<root>"}}` (or the `GMOD_MCP_COPIES` variable,
-the same JSON). A folder Steam's `appmanifest_4000.acf` names, the user's own game, is refused.
+- **Test copies** run directly: `poc` (the PoC) and any copies listed in the main checkout's git-ignored
+  `out\gmod_mcp\copies.json`, `{"copies": {"main": "<root>", "dev": "<root>"}}` (or `GMOD_MCP_COPIES`).
+- **The user's own field game** (`field`, named by Steam's `appmanifest_4000.acf` or `FIELD_ROOT`) is refused by
+  default and requires explicit `allow_field: true` on `gmod_start` or `gmod_attach` (only when the user asks in the
+  current conversation, [ADR 0795](../../docs/decisions/0795-gmod-mcp-field-game-and-attach.md)):
+  - **Attach (`gmod_attach`)**: connects to a running `Valve001` window (e.g. started from Steam) without restarting
+    it. Add `-condebug` to Steam launch options if console reading is desired; screenshots, Lua, world, player, NPC
+    and RTXDebug tools work even without `-condebug`. Disconnect with `gmod_detach` (unloads bridge hooks, restores
+    convars, cleans temporary files, leaves the game open).
+  - **Launch (`gmod_start` with `copy: "field", allow_field: true`)**: starts the field game visibly with Workshop
+    mounted, user display settings preserved, `config.cfg` backed up and untouched (no `settings_back`), `SteamAppId=4000`
+    in the environment (no `steam_appid.txt` written), and no idle auto-quit.
 
 ## Routes and gates
 
@@ -76,9 +87,10 @@ refused and whether the player could open it.
 
 | Tool | Does |
 |---|---|
-| `gmod_copies` | test copies, what each holds, the lock's holder |
-| `gmod_start` | start a copy (map, players, connect, rtx, workshop, visible, idle_minutes) and wait for the map |
-| `gmod_wait`, `gmod_status`, `gmod_quit`, `gmod_map` | wait for a map, menu or console line; state and gates; quit and restore; change map, join, leave |
+| `gmod_copies` | known installs (`poc`, `field`, configured copies), loader/RTX state, running PIDs, PoC lock holder |
+| `gmod_start` | start a test copy (or `field` with `allow_field: true`) and wait for the map or menu |
+| `gmod_attach`, `gmod_detach` | attach to an already-running game (`allow_field: true` for `field`); disconnect without closing the game (unloads bridges, restores convars, cleans temp files) |
+| `gmod_wait`, `gmod_status`, `gmod_quit`, `gmod_map` | wait for a map, menu or console line; state and gates; quit (or detach if attached); change map, join, leave |
 | `gmod_screenshot` | the game's own `jpeg` of the presented (path-traced) frame as an image; HUD hidden; an optional camera |
 | `gmod_console_read`, `gmod_console` | this session's console (filtered in multiplayer); commands with refusals explained |
 | `gmod_world`, `gmod_events` | the player and the nearest entities with NPC state; damage, deaths, use, arrivals, reaction rules |
@@ -99,7 +111,7 @@ delays), so an NPC answers the player at once; the agent sees each firing in `gm
 |---|---|
 | [`mcp_server.py`](mcp_server.py.md) | the stdio server: handshake, tool list, calls in worker threads, progress, cancellation |
 | [`mcp_protocol.py`](mcp_protocol.py.md) | JSON-RPC framing, version negotiation, the schema validator, result shapes |
-| [`mcp_tools.py`](mcp_tools.py.md) | the 23 tools: schemas, descriptions, handlers, refusals |
+| [`mcp_tools.py`](mcp_tools.py.md) | the 25 tools: schemas, descriptions, handlers, refusals |
 | [`mcp_session.py`](mcp_session.py.md) | one game seen from the server: host link, console reading and its filter, Lua routes, gates, quit; the manager and the lock |
 | [`mcp_host.py`](mcp_host.py.md) | the per-game host on the hidden desktop |
 | [`mcp_copies.py`](mcp_copies.py.md) | test copies, the refusal of the user's game, the lock, the ledger |

@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-01 UTC · Antigravity (Gemini) · [GMod MCP field game and attach support](../decisions/0795-gmod-mcp-field-game-and-attach.md)**
+  on `feat/gmod-mcp-field`, after `fc20c1e97`. Implements both field-game paths requested by the user:
+  `gmod_attach` / `gmod_detach` for already-running games (including Steam-launched field games with or without
+  `-condebug`) and `gmod_start(copy="field", allow_field=True)` for launching the field game visibly while preserving
+  display settings, `config.cfg`, `console.log` and Steam depot immutability (`SteamAppId=4000` in env). Bridges bumped
+  to v2 with `M.Unload()` to remove hooks/timers/HUD overrides on detach. Unit tests and repo checks pass; leave merge
+  to the owner.
+
 - **2027-01-01 UTC · Claude · The weight of a load counts once** on `claude/load-mass-once`, after `bcaf34d27`. The
   load sampler added a prop's own mass once per contact point, the first of the three points that the entry below left
   open. It now compares the touching bodies and adds each of them once. The fixture had hidden this, because it gave

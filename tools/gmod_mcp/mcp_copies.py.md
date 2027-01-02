@@ -5,17 +5,18 @@ a copy.
 
 ## Copies
 
-- `known_copies()`: `poc` is [`poc_session.py`](../poc_session.py.md)'s default PoC; the main checkout's git-ignored
-  `out\gmod_mcp\copies.json` (`{"copies": {"<name>": "<root>"}}`) and the `GMOD_MCP_COPIES` variable (the same JSON,
-  or a path to such a file) add or replace entries. Names are `a-z`, digits, `_` and `-`. Roots stay out of tracked
-  files (AGENTS.md rule 10).
-- `refusal(root)`: why a folder may not be driven: not a Garry's Mod folder, no 64-bit game, or **the install Steam
-  manages** (`appmanifest_4000.acf` in its library names it) or poc_session's field root: milestone 1 drives test
-  copies only (the user, 2026-12-16).
-- `resolve(copy, root)`: a tool's `copy` or absolute `root`, checked.
-- `describe(root)`: read only: the layout (`x86-64` with `bin\win64\gmod.exe`, `main` with `gmod_win64.exe`), the
-  bootstrap DLLs, the loader's `config.json` (enabled, Remix on, package sources), the deployed generation and
-  packages from `state.json`'s `current`, the last start's activation from `status.json`, and running games.
+- `is_field(root)`: true when Steam's `appmanifest_4000.acf` names `root` or `root` matches `poc_session.FIELD_ROOT`.
+- `known_copies()`: `poc` (`poc_session.DEFAULT_ROOT`), `field` (`poc_session.FIELD_ROOT`), plus entries from the main
+  checkout's git-ignored `out\gmod_mcp\copies.json` (`{"copies": {"<name>": "<root>"}}`) and `GMOD_MCP_COPIES`. Names
+  are `a-z`, digits, `_` and `-`. Roots stay out of tracked files (AGENTS.md rule 10).
+- `refusal(root, allow_field=False)`: why a folder may not be driven: not a Garry's Mod folder, no 64-bit game, or
+  the user's own field install unless `allow_field=True` (explicit user request, [ADR 0795](../../docs/decisions/0795-gmod-mcp-field-game-and-attach.md)).
+- `resolve(copy, root, main, allow_field=False)`: a tool's `copy` or absolute `root`, checked.
+- `main_game_pids(root)` and `find_main_pid(root, pid=None)`: locates the running main game PID owning a `Valve001`
+  window (excluding Chromium helpers), validating an explicit `pid` when several games run under `-multirun`.
+- `process_command_line(pid)`: best-effort read-only command-line lookup used on attach to detect `-condebug`.
+- `describe(root)`: read only: `field`, `refused`, layout (`x86-64` or `main`), bootstrap DLLs, loader `config.json`,
+  deployed packages (`state.json`), last activation (`status.json`), `running_games` and `main_pids`.
 - `main_checkout()`: `git rev-parse --git-common-dir`'s parent, so worktrees share the lock and the copies list.
 
 ## The lock
@@ -34,8 +35,9 @@ put in the copy, for its own quit or the copy's next start after a killed server
 (`allowed`): `garrysmod/data/gmod_mcp[/...]`, `garrysmod/addons/gmod_mcp_live[/...]`,
 `garrysmod/lua/bin/gm{cl,sv}_<name>_b<n>_win64.dll`, `garrysmod/screenshots/gmod_mcp_*.jpg`,
 `garrysmod/data/rtx_debug/{requests,results}/m<16 hex>.json`, `garrysmod/data/rtx_agent/mcp_*.json`; no `..`, no
-drive. `clean(keep_into)` copies the live add-on and screenshots into `keep_into`, removes every listed path and
-keeps listed what could not be removed (a module still loaded).
+drive. `clean(keep_into, skip_prefixes=())` copies the live add-on and screenshots into `keep_into`, removes every listed
+path not matching `skip_prefixes` and keeps skipped or locked paths listed (used during `detach` while the game still
+runs).
 
 Usage: imported only. Side effects: the lock file, the ledger and stale locks of this tool moved aside.
 Tests: [`tests/test_mcp_copies.py`](tests/test_mcp_copies.py.md).

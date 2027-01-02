@@ -24,7 +24,7 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BRIDGE_VERSION = 1
+BRIDGE_VERSION = 2
 HOST_MODES = ("singleplayer", "listen_host")
 ID_RE = re.compile(r"^[0-9a-f]{16}$")
 

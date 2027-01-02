@@ -1,6 +1,6 @@
 # mcp_tools.py
 
-The GMod MCP server's 23 tools: input schemas, descriptions and handlers. `tools()` lists them; `run(tool, context,
+The GMod MCP server's 25 tools: input schemas, descriptions and handlers. `tools()` lists them; `run(tool, context,
 arguments)` validates the arguments, calls the handler and turns its answer (a value, as JSON text) or its
 `ToolError` (`isError` with the reason and the data, such as the gate) into a tool result. Text answers are cut at
 60,000 characters. What each tool does: [README.md](README.md#tools).
@@ -9,9 +9,17 @@ arguments)` validates the arguments, calls the handler and turns its answer (a v
 
 - **A session**: `session` names it; while one game runs it may be left out. A game that ended answers with its
   record (normal quit, exit, crash reports).
+- **Field game & attach** ([ADR 0795](../../docs/decisions/0795-gmod-mcp-field-game-and-attach.md)): `gmod_copies`
+  lists `field` alongside test copies; `gmod_start` and `gmod_attach` both refuse the field install unless
+  `allow_field: true` is passed on explicit user request. `gmod_start` on `field` defaults to `visible: true`,
+  `workshop: true`, `map: null` (menu), `idle_minutes: 0`, `insecure: false`, user display settings preserved and no
+  `settings_back`. `gmod_attach` attaches to an already-running `Valve001` window (with or without `-condebug`) and
+  `gmod_detach` (as well as `gmod_quit` on an attached session) unloads Lua bridges, restores convars, cleans temporary
+  files and leaves the game running.
 - **Mode** (`mcp_session.Session.mode`): `singleplayer` and `listen_host` are games this copy hosts; `client` is a
-  game on another server; `menu`; `loading` while a map loads. `gmod_start`, `gmod_map` and `gmod_console` (for
-  `map`, `connect`, `disconnect`) set it, and after a map load the server bridge's `Hello` confirms which kind.
+  game on another server; `menu`; `loading` while a map loads. `gmod_start`, `gmod_attach`, `gmod_map` and
+  `gmod_console` (for `map`, `connect`, `disconnect`) set it; `gmod_status` also re-probes attached/field sessions if a
+  map was loaded manually in the UI.
 - **Host-only tools** (`gmod_world`, `gmod_events`, `gmod_npc`, `gmod_spawn`, `gmod_entity`, `gmod_camera`, most of
   `gmod_player`) refuse other modes and say why. On another server `gmod_player` presses the player's own keys
   (`+forward`...`-forward`, `+jump`...) and chats (`say "<text>"`), and `gmod_module` builds a client module
@@ -30,6 +38,7 @@ arguments)` validates the arguments, calls the handler and turns its answer (a v
   with the HUD and view model hidden by the client bridge in a hosted game; `method: window` uses PrintWindow
   (RTX games only: without RTX the hidden desktop's window is black, and the tool never falls back to a screen grab,
   which would show the person's screen). Pictures wider than `max_width` (1280) are scaled down as JPEG.
-- **Live add-on paths**: relative to `garrysmod/addons/gmod_mcp_live/lua`, `.lua` files only, no `..`.
+- **Live add-on paths**: relative to `garrysmod/addons/gmod_mcp_live/lua`, `.lua` files only, no `..`. Refused on
+  attached games unless `addons/gmod_mcp_live/lua` was already mounted before launch.
 
 Tests: [`tests/test_mcp_tools.py`](tests/test_mcp_tools.py.md).

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import mcp_host
 
@@ -62,6 +63,31 @@ class Dispatch(unittest.TestCase):
         with self.assertRaises(Exception):
             self.host.launch()  # no game executable in the folder: nothing is started
         self.assertIsNone(self.host.process)
+
+    def test_attach_and_field_defaults_and_detach(self):
+        game = Path(self.folder.name) / "field_game"
+        cfg = game / "garrysmod" / "cfg" / "config.cfg"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text('bind "w" "+forward"\n', encoding="utf-8")
+        evidence = Path(self.folder.name) / "attach_ev"
+        host = mcp_host.Host({"root": str(game), "evidence": str(evidence), "attach_pid": 4321, "field": True})
+        self.assertTrue(host.attached)
+        self.assertTrue(host.detach_on_eof)
+        self.assertFalse(host.watch_health)
+        self.assertFalse(host.settings_back_enabled)
+        self.assertEqual(host.idle_seconds, 0)
+        sent = []
+        with mock.patch.object(mcp_host.mcp_copies, "pid_alive", return_value=True), \
+             mock.patch.object(mcp_host.ps, "console_window", return_value=777), \
+             mock.patch.object(host, "send_one", side_effect=lambda hwnd, cmd: sent.append(cmd) or True):
+            host._backup_config()
+            self.assertTrue((evidence / "config-before.cfg").is_file())
+            record = host.quit({"reason": "test_quit", "commands_before": ['r_novis "0"']})
+        self.assertTrue(record["detached"])
+        self.assertTrue(record["game_left_running"])
+        self.assertEqual(sent, ['r_novis "0"'])
+        self.assertNotIn("quit", sent)
+        self.assertTrue(any(line.get("event") == "ended" for line in self.channel.lines()))
 
 
 class Usage(unittest.TestCase):

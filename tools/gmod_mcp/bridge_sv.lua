@@ -9,8 +9,9 @@
 
 GMODMCP = GMODMCP or {}
 local M = GMODMCP
-M.VERSION = 1
+M.VERSION = 2
 M.REALM = "server"
+M.boot = M.boot or SysTime()
 
 local EVENT_LIMIT = 400
 M.events = M.events or {}
@@ -221,7 +222,7 @@ function M.Hello()
              maxplayers = game.MaxPlayers(), dedicated = game.IsDedicated(), humans = #player.GetHumans(),
              listen_host = IsValid(p) and p:IsListenServerHost() or false, gamemode = engine.ActiveGamemode(),
              sv_cheats = cheats and cheats:GetBool() or false, sv_allowcslua = cslua and cslua:GetBool() or false,
-             player = IsValid(p) and p:EntIndex() or nil }
+             player = IsValid(p) and p:EntIndex() or nil, boot = M.boot }
 end
 
 function M.World(o)
@@ -927,6 +928,23 @@ function M.ConVars(names)
         end
     end
     return { realm = "server", convars = out }
+end
+
+function M.Unload()
+    M.drive = nil
+    M.rules = {}
+    M.npcs = {}
+    M.events = {}
+    timer.Remove("gmod_mcp_tick")
+    for _, h in ipairs({ "StartCommand", "SetupMove", "Think" }) do
+        hook.Remove(h, "gmod_mcp_drive")
+    end
+    for _, h in ipairs({ "PostEntityTakeDamage", "OnNPCKilled", "PlayerDeath", "PlayerSpawn",
+                         "PlayerUse", "PlayerSay", "OnEntityCreated", "EntityRemoved" }) do
+        hook.Remove(h, "gmod_mcp")
+    end
+    GMODMCP = nil
+    return { unloaded = true }
 end
 
 M.event("bridge_loaded", { realm = "server", map = game.GetMap() })

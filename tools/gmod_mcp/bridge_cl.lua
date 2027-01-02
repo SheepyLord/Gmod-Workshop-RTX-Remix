@@ -7,7 +7,7 @@
 
 GMODMCP = GMODMCP or {}
 local M = GMODMCP
-M.VERSION = 1
+M.VERSION = 2
 M.REALM = "client"
 M.bubbles = M.bubbles or {}
 
@@ -109,4 +109,12 @@ function M.ConVars(names)
         end
     end
     return { realm = "client", convars = out }
+end
+
+function M.Unload()
+    M.ViewOff()
+    M.bubbles = {}
+    hook.Remove("HUDPaint", "gmod_mcp_bubbles")
+    GMODMCP = nil
+    return { unloaded = true }
 end

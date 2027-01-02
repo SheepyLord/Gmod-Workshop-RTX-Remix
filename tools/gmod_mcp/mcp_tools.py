@@ -1,8 +1,9 @@
 """The GMod MCP server's tools: their schemas, descriptions and handlers.
 
 Every handler takes (context, arguments) and returns a plain value (sent as JSON text) or a tool_result. Refusals
-are answers, not exceptions: they say which gate refused and whether the player could open it. Games: test copies
-only (milestone 1). See mcp_tools.py.md for the list and README.md for how an agent uses them.
+are answers, not exceptions: they say which gate refused and whether the player could open it. Drives test copies by
+default, and the user's own field game (start or attach) when allow_field=true is passed on request (ADR 0795). See
+mcp_tools.py.md for the list and README.md for how an agent uses them.
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ import mcp_session
 S = proto.schema
 HOST_MODES = mcp_lua.HOST_MODES
 VEC = {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
-SESSION = {"type": "string", "description": "The session id gmod_start returned; optional while one game runs."}
+SESSION = {"type": "string", "description": "The session id gmod_start or gmod_attach returned; optional while one game runs."}
 TEXT_LIMIT = 60000
 
 
@@ -64,7 +65,8 @@ def bridge(session, realm: str, function: str, argument=None, timeout: float = 2
 def _record_summary(record) -> dict | None:
     if not isinstance(record, dict):
         return None
-    keys = ("normal_quit", "quit", "quit_reason", "exit", "exit_hex", "exit_name", "failed", "settings_back",
+    keys = ("normal_quit", "attached", "field", "detached", "game_left_running", "config_backup",
+            "quit", "quit_reason", "exit", "exit_hex", "exit_name", "failed", "settings_back",
             "crash_reports", "declined_crash_prompts", "error_window", "device_lost", "terminated_processes",
             "terminated_helpers", "not_ours", "finished")
     return {key: record[key] for key in keys if key in record}
@@ -112,7 +114,12 @@ def bring_up(session, seconds: float, ctx=None) -> dict:
         kind = "map"
     if kind == "map":
         ctx and ctx.progress("waiting for the map")
-        if not session.wait_for(mcp_session.MAP_MARKER, pending["count"], max(1.0, deadline - time.monotonic())):
+        remaining = max(1.0, deadline - time.monotonic())
+        if not session.condebug and not pending.get("client"):
+            loaded = session.wait_map_bridge(pending.get("previous_boot"), remaining)
+        else:
+            loaded = session.wait_for(mcp_session.MAP_MARKER, pending["count"], remaining)
+        if not loaded:
             return {"ready": False, "waiting_for": "the map"}
         session.mode = "client" if pending.get("client") else "loading"
         session.pending = None
@@ -135,24 +142,33 @@ def t_copies(ctx, args):
         copies[name] = mcp_copies.describe(root) if (root / "garrysmod").is_dir() else {"root": str(root), "missing": True}
     return {"copies": copies, "lock": {"path": str(lock.path), "held_by_this_server": lock.held,
                                        "holder": None if lock.held else lock.holder()},
-            "note": "milestone 1 drives test copies only; add a copy in the main checkout's out/gmod_mcp/copies.json"}
+            "note": "test copies run directly; 'field' (your own game) requires allow_field=true on gmod_start or "
+                    "gmod_attach when the user asked in this conversation. Add more copies in out/gmod_mcp/copies.json."}
 
 
 def t_start(ctx, args):
+    allow_field = bool(args.get("allow_field", False))
     try:
-        name, root = mcp_copies.resolve(args.get("copy"), args.get("root"), ctx.manager.main)
+        name, root = mcp_copies.resolve(args.get("copy"), args.get("root"), ctx.manager.main, allow_field=allow_field)
     except ValueError as error:
         raise ToolError(str(error)) from None
+    is_field = mcp_copies.is_field(root)
     connect = args.get("connect")
     if connect is not None and not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", connect):
         raise ToolError("connect is host[:port]")
+    visible = bool(args["visible"]) if "visible" in args else is_field
+    workshop = bool(args["workshop"]) if "workshop" in args else is_field
+    map_name = args["map"] if "map" in args else (None if is_field else "gm_construct")
+    keep_display = is_field and visible and "width" not in args and "height" not in args
+    idle_minutes = clamp(args.get("idle_minutes", 0.0 if is_field else 30.0),
+                         0.0 if is_field else 2.0, 240.0, 0.0 if is_field else 30.0)
     options = mcp_session.Options(
-        map=args.get("map", "gm_construct"), players=clamp(args.get("players", 1), 1, 128, 1), connect=connect,
-        rtx=args.get("rtx", True), workshop=args.get("workshop", False), insecure=args.get("insecure"),
+        map=map_name, players=clamp(args.get("players", 1), 1, 128, 1), connect=connect,
+        rtx=args.get("rtx", True), workshop=workshop, insecure=args.get("insecure"),
         cheats=args.get("cheats"), lan=args.get("lan", True), port=args.get("port"),
-        visible=args.get("visible", False), width=clamp(args.get("width", 1280), 640, 3840, 1280),
-        height=clamp(args.get("height", 720), 480, 2160, 720), idle_minutes=clamp(args.get("idle_minutes", 30), 2, 240, 30.0),
-        extra=list(args.get("extra") or []))
+        visible=visible, width=clamp(args.get("width", 1280), 640, 3840, 1280),
+        height=clamp(args.get("height", 720), 480, 2160, 720), idle_minutes=idle_minutes,
+        field=is_field, keep_display=keep_display, extra=list(args.get("extra") or []))
     if options.map is not None and not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", options.map):
         raise ToolError("map is a map's file name without .bsp")
     try:
@@ -191,11 +207,103 @@ def t_start(ctx, args):
     else:
         session.pending = {"kind": "menu"}
     state = bring_up(session, clamp(args.get("wait_seconds", 300), 5, 900, 300.0), ctx)
-    return {"session": session.id, "copy": name, "pid": started["pid"], "desktop": started["desktop"],
+    next_hint = "gmod_wait until the map loads" if not state.get("ready") else (
+        "gmod_map to load a map, gmod_screenshot to look, or gmod_detach to leave your game running"
+        if is_field and state.get("mode") == "menu" else
+        "gmod_screenshot to look, gmod_world for the player and what is around")
+    return {"session": session.id, "copy": name, "field": is_field, "pid": started["pid"], "desktop": started["desktop"],
             "state": state, "evidence": started["evidence"], "arguments": started["arguments"],
-            "leftovers_cleaned": started.get("leftovers_cleaned"),
-            "next": "gmod_wait until the map loads" if not state.get("ready") else
-                    "gmod_screenshot to look, gmod_world for the player and what is around"}
+            "leftovers_cleaned": started.get("leftovers_cleaned"), "next": next_hint}
+
+
+def _resolve_attach_target(ctx, args) -> tuple[str, Path]:
+    allow_field = bool(args.get("allow_field", False))
+    if args.get("copy") or args.get("root"):
+        try:
+            return mcp_copies.resolve(args.get("copy"), args.get("root"), ctx.manager.main, allow_field=allow_field)
+        except ValueError as error:
+            raise ToolError(str(error)) from None
+    copies = mcp_copies.known_copies(ctx.manager.main)
+    running_allowed: list[tuple[str, Path, list[int]]] = []
+    running_field: list[tuple[str, Path, list[int]]] = []
+    for name, root in copies.items():
+        if not (root / "garrysmod").is_dir():
+            continue
+        mains = mcp_copies.main_game_pids(root)
+        if not mains:
+            continue
+        if mcp_copies.is_field(root):
+            running_field.append((name, root, mains))
+            if allow_field:
+                running_allowed.append((name, root, mains))
+        else:
+            running_allowed.append((name, root, mains))
+    if len(running_allowed) == 1:
+        return running_allowed[0][0], running_allowed[0][1]
+    if len(running_allowed) > 1:
+        names = [f"{name} (pids {pids})" for name, _, pids in running_allowed]
+        raise ToolError("several running games found: pass copy (" + ", ".join(names) + ")")
+    if running_field and not allow_field:
+        name, _, pids = running_field[0]
+        raise ToolError(f"only the field install ('{name}', pids {pids}) is running: pass copy='field' and "
+                        "allow_field=true if the user explicitly asked to attach to their own game")
+    raise ToolError("no running Garry's Mod window found: launch one from Steam or start a copy with gmod_start")
+
+
+def t_attach(ctx, args):
+    name, root = _resolve_attach_target(ctx, args)
+    is_field = mcp_copies.is_field(root)
+    try:
+        pid = mcp_copies.find_main_pid(root, args.get("pid"))
+    except ValueError as error:
+        raise ToolError(str(error)) from None
+    mode = args.get("mode", "auto")
+    mode_hint = None if mode == "auto" else mode
+    holder = None if ctx.manager.poc_lock.held else ctx.manager.poc_lock.holder()
+    if holder:
+        ctx.progress(f"waiting for the PoC lock, held by {holder.get('task', 'another task')}")
+    cancelled = getattr(ctx, "cancelled", None)
+    options = mcp_session.Options(map=None, visible=True, workshop=True, idle_minutes=0.0, field=is_field, keep_display=True)
+    try:
+        session = ctx.manager.create(name, root, options, clamp(args.get("lock_wait_seconds", 60), 0, 3600, 60.0),
+                                     cancelled=(cancelled.is_set if cancelled is not None else (lambda: False)))
+    except mcp_copies.LockBusy as busy:
+        raise ToolError("the shared PoC lock (out/r10/poc.lock) is held by another task: wait for it or ask its "
+                        "owner; it is never taken from another task", {"holder": busy.holder}) from None
+    except RuntimeError as error:
+        raise ToolError(str(error)) from None
+    ctx.progress(f"attaching to {name} (pid {pid})")
+    try:
+        if ctx.manager.stopping.is_set() or (cancelled is not None and cancelled.is_set()):
+            raise RuntimeError("the server is ending or the call was cancelled")
+        attached = session.attach(pid, mode_hint=mode_hint)
+    except Exception as error:  # noqa: BLE001
+        session.cleanup(allow_while_running=True)
+        ctx.manager.discard(session)
+        raise ToolError(f"could not attach: {error}") from None
+    answer = {"session": session.id, "copy": name, "field": is_field, "attached": True, "pid": attached["pid"],
+              "mode": session.mode, "map": session.current_map(), "condebug": session.condebug,
+              "live_addon_mounted": session.live_mounted, "probe": attached["probe"],
+              "evidence": attached["evidence"], "leftovers_cleaned": attached.get("leftovers_cleaned"),
+              "next": "gmod_screenshot to look, gmod_world/gmod_lua to interact, gmod_detach to disconnect without closing the game"}
+    if not session.condebug:
+        answer["condebug_note"] = ("game started without -condebug: console.log is unavailable, so gmod_console_read "
+                                   "will be empty. Add -condebug to Steam launch options for console reading; "
+                                   "screenshots, Lua, world, player and NPC tools work without it.")
+    return answer
+
+
+def t_detach(ctx, args):
+    try:
+        session = ctx.manager.get(args.get("session"))
+    except KeyError as error:
+        raise ToolError(str(error.args[0])) from None
+    ctx.progress("detaching from the game")
+    result = session.detach(restore=args.get("restore", True), reason="gmod_detach")
+    ctx.manager.release_if_idle()
+    return {"session": session.id, "detached": True, "game_left_running": result["game_left_running"],
+            "record": _record_summary(result["record"]), "cleanup": result["cleanup"],
+            "evidence": str(session.evidence), "lock_released": not ctx.manager.poc_lock.held}
 
 
 def t_wait(ctx, args):
@@ -237,6 +345,9 @@ def t_wait(ctx, args):
 
 def t_status(ctx, args):
     session = session_of(ctx, args)
+    if args.get("gates", True) and (getattr(session, "attached", False) or getattr(session, "is_field", False)):
+        if session.mode in ("menu", "client"):
+            session.probe_mode(timeout=2.5)
     state = session.summary()
     try:
         state["host"] = session.host("state", timeout=20)
@@ -254,11 +365,16 @@ def t_quit(ctx, args):
         session = ctx.manager.get(args.get("session"))
     except KeyError as error:
         raise ToolError(str(error.args[0])) from None
-    ctx.progress("quitting the game")
+    attached = getattr(session, "attached", False)
+    ctx.progress("detaching from the game" if attached else "quitting the game")
     result = session.quit(restore=args.get("restore", True), reason="gmod_quit")
     ctx.manager.release_if_idle()
-    return {"session": session.id, "record": _record_summary(result["record"]), "cleanup": result["cleanup"],
-            "evidence": str(session.evidence), "lock_released": not ctx.manager.poc_lock.held}
+    answer = {"session": session.id, "record": _record_summary(result["record"]), "cleanup": result["cleanup"],
+              "evidence": str(session.evidence), "lock_released": not ctx.manager.poc_lock.held}
+    if attached:
+        answer["detached"] = True
+        answer["game_left_running"] = result.get("game_left_running", True)
+    return answer
 
 
 def t_map(ctx, args):
@@ -281,9 +397,10 @@ def t_map(ctx, args):
             if not name or not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", name):
                 raise ToolError("give map, connect or disconnect")
             count = session.maps_loaded() + 1
+            previous_boot = getattr(session, "bridge_boot", None)
             if not session.send([f"map {name}"])[0]:
                 raise ToolError("the game did not take the map command")
-            session.mode, session.pending = "loading", {"kind": "map", "count": count}
+            session.mode, session.pending = "loading", {"kind": "map", "count": count, "previous_boot": previous_boot}
         return bring_up(session, clamp(args.get("wait_seconds", 240), 5, 900, 240.0), ctx)
 
 
@@ -410,6 +527,10 @@ def t_console_read(ctx, args):
     limit = clamp(args.get("max_lines", 200), 1, 2000, 200)
     session.read_cursor = offset + len(text.encode("utf-8"))
     answer = {"lines": lines[-limit:], "total_lines": len(lines), "next": session.read_cursor}
+    if not getattr(session, "condebug", True) and size == 0:
+        answer["condebug"] = False
+        answer["note"] = ("this game was started without -condebug, so console.log has no output; add -condebug to "
+                          "Steam launch options for console reading")
     if withheld:
         answer["withheld"] = (f"{withheld} line(s) withheld: in multiplayer the console holds other players' chat and "
                               "ids, so only engine lines about this session's commands and tool markers are read")
@@ -466,7 +587,8 @@ def t_probe(ctx, args):
     marker = re.compile(r"(?m)^\[RTXAgent\] DONE " + re.escape(name) + r"\s*$")
     deadline = time.monotonic() + (seconds if probe != "exercise" else rounds * 8) + 40
     while time.monotonic() < deadline and session.running():
-        if marker.search(session.log_text(offset)) and path.exists():
+        ready = path.exists() and (not getattr(session, "condebug", True) or marker.search(session.log_text(offset)))
+        if ready:
             try:
                 value = json.loads(path.read_text(encoding="utf-8"))
             except ValueError:
@@ -778,6 +900,9 @@ def _live_path(session, path: str) -> Path:
 
 def t_addon(ctx, args):
     session = session_of(ctx, args)
+    if not getattr(session, "live_mounted", True):
+        raise ToolError("live add-ons (addons/gmod_mcp_live) were not mounted before this game launched: use gmod_lua "
+                        "for live scripts, or start the game with gmod_start")
     action = args.get("action", "list")
     lua_root = session.live / "lua"
     if action == "list":
@@ -855,31 +980,48 @@ def t_module(ctx, args):
 
 def tools() -> list[proto.Tool]:
     return [
-        proto.Tool("gmod_copies", "List the Garry's Mod test copies this server may drive (the PoC and the branch "
-                   "copies; the user's own game is refused in milestone 1), what each holds (loader, RTX package, "
-                   "running games) and who holds the shared PoC lock.", S({}), t_copies, "Test copies", read_only=True),
-        proto.Tool("gmod_start", "Start a test copy's game on a hidden desktop and wait until the map (or menu, or a "
-                   "joined server) is up. Single-player by default, with -insecure and sv_cheats 1 so RTXDebug's "
-                   "developer gate is open. Takes the shared PoC lock. Returns the session id the other tools take. "
-                   "Quit with gmod_quit (an idle game quits by itself).",
-                   S({"copy": {"type": "string", "description": "A copy from gmod_copies (default poc)."},
-                      "root": {"type": "string", "description": "Or a test copy's absolute folder."},
-                      "map": {"type": ["string", "null"], "description": "Map to load (default gm_construct); null for the main menu."},
+        proto.Tool("gmod_copies", "List Garry's Mod installs this server knows (test copies plus 'field', the user's "
+                   "own game which requires allow_field=true), what each holds (loader, RTX package, running PIDs) and "
+                   "who holds the shared PoC lock.", S({}), t_copies, "Copies", read_only=True),
+        proto.Tool("gmod_start", "Start a Garry's Mod install and wait until the map (or menu, or a joined server) is "
+                   "up. Test copies start on a hidden desktop in single-player with -insecure and sv_cheats 1. Pass "
+                   "copy='field' with allow_field=true (only when asked) to start the user's own game visibly with "
+                   "Workshop, keeping their display settings and config.cfg. Takes the PoC lock.",
+                   S({"copy": {"type": "string", "description": "A copy from gmod_copies (default poc; 'field' needs allow_field=true)."},
+                      "root": {"type": "string", "description": "Or a Garry's Mod folder's absolute path."},
+                      "allow_field": {"type": "boolean", "description": "Allow starting the user's own field game (only when asked in this conversation)."},
+                      "map": {"type": ["string", "null"], "description": "Map to load (default gm_construct for test copies, null/menu for field)."},
                       "players": {"type": "integer", "minimum": 1, "maximum": 128, "description": "1 = single-player; more = a listen server this copy hosts."},
                       "connect": {"type": "string", "description": "host[:port] of a server to join instead of a map."},
                       "rtx": {"type": "boolean", "description": "RTX on through the loader (default); false starts vanilla (-nonativeloader)."},
-                      "workshop": {"type": "boolean", "description": "Mount Workshop subscriptions (slow; default false)."},
-                      "insecure": {"type": "boolean", "description": "-insecure (default true unless connecting)."},
-                      "cheats": {"type": "boolean", "description": "sv_cheats at start (default 1 in single-player)."},
+                      "workshop": {"type": "boolean", "description": "Mount Workshop subscriptions (default false for test copies, true for field)."},
+                      "insecure": {"type": "boolean", "description": "-insecure (default true for test copies unless connecting; false for field)."},
+                      "cheats": {"type": "boolean", "description": "sv_cheats at start (default 1 in test single-player; unset for field)."},
                       "lan": {"type": "boolean", "description": "sv_lan 1 for a listen server (default)."},
                       "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
-                      "visible": {"type": "boolean", "description": "Show the window on the person's screen (only when they want to watch or play)."},
+                      "visible": {"type": "boolean", "description": "Show the window on the screen (default false for test copies, true for field)."},
                       "width": {"type": "integer"}, "height": {"type": "integer"},
-                      "idle_minutes": {"type": "number", "description": "Quit after this long without a request (default 30)."},
+                      "idle_minutes": {"type": "number", "description": "Quit after this long idle (default 30 for test copies, 0/disabled for field)."},
                       "extra": {"type": "array", "items": {"type": "string"}, "description": "More launch arguments."},
                       "wait_seconds": {"type": "number", "description": "How long this call waits for the map (default 300)."},
                       "lock_wait_seconds": {"type": "number", "description": "How long to wait for the PoC lock (default 60)."}}),
                    t_start, "Start a game", open_world=False),
+        proto.Tool("gmod_attach", "Attach to an already-running Garry's Mod game (a Steam-launched field game with "
+                   "allow_field=true, or a running test copy) without restarting it. Reads console.log only from attach "
+                   "time (add -condebug in Steam for console reading; screenshots, Lua, world, player and NPC tools work "
+                   "even without it). Use gmod_detach when done so the game stays open.",
+                   S({"copy": {"type": "string", "description": "A copy from gmod_copies (e.g. 'field'); omitted auto-picks a single running copy."},
+                      "root": {"type": "string", "description": "Or a Garry's Mod folder's absolute path."},
+                      "allow_field": {"type": "boolean", "description": "Allow attaching to the user's own field game (only when asked in this conversation)."},
+                      "pid": {"type": "integer", "description": "Main game PID when several games of the same folder run (-multirun)."},
+                      "mode": {"type": "string", "enum": ["auto", "singleplayer", "listen_host", "client", "menu"], "description": "Game mode (default auto-detected via bridge)."},
+                      "lock_wait_seconds": {"type": "number", "description": "How long to wait for the PoC lock (default 60)."}}),
+                   t_attach, "Attach to running game", open_world=False),
+        proto.Tool("gmod_detach", "Disconnect from a session without closing the game: unloads the Lua bridges "
+                   "(restoring HUD/camera/hooks), restores convars changed by this session, removes temporary MCP files "
+                   "and releases the PoC lock when idle.",
+                   S({"session": SESSION, "restore": {"type": "boolean", "description": "Restore convars changed by this session (default true)."}}),
+                   t_detach, "Detach"),
         proto.Tool("gmod_wait", "Wait for a session's map to load (after gmod_start or gmod_map timed out), the menu, a "
                    "quiet console, a console line (regular expression) or the game's exit.",
                    S({"session": SESSION, "until": {"type": "string", "enum": ["map", "menu", "quiet", "console", "exit"]},
@@ -889,9 +1031,9 @@ def tools() -> list[proto.Tool]:
                    "host's view of the game, and the gates: which routes (server Lua, client Lua, menu Lua, RTXDebug's "
                    "developer gate, sv_cheats) are open and why.",
                    S({"session": SESSION, "gates": {"type": "boolean"}}), t_status, "Status", read_only=True),
-        proto.Tool("gmod_quit", "Quit a session's game the way the test drivers do: undo the convars it changed, put "
-                   "the field game's settings back for Steam Cloud, console quit, then remove what it put in the copy "
-                   "(kept in the evidence folder) and release the PoC lock when no game is left.",
+        proto.Tool("gmod_quit", "Quit a launched game: undo changed convars, restore Steam Cloud settings (test copies "
+                   "only; field config.cfg is kept), send console quit, clean temporary files and release the PoC lock. "
+                   "On an attached session, detaches without closing the externally started game.",
                    S({"session": SESSION, "restore": {"type": "boolean"}}), t_quit, "Quit", destructive=True),
         proto.Tool("gmod_map", "Change the map (a game this copy hosts), join a server (connect host:port) or "
                    "disconnect to the menu, and wait for it.",

@@ -46,7 +46,7 @@ class List(unittest.TestCase):
 
     def test_every_session_tool_takes_a_session(self):
         for tool in mcp_tools.tools():
-            if tool.name not in ("gmod_copies", "gmod_start"):
+            if tool.name not in ("gmod_copies", "gmod_start", "gmod_attach"):
                 self.assertIn("session", tool.schema["properties"], tool.name)
 
 
@@ -229,6 +229,67 @@ class Results(unittest.TestCase):
         result = call("gmod_lua", FakeSession(), {"realm": "shared", "code": "x"})
         self.assertTrue(result["isError"])
         self.assertIn("is not one of", result["content"][0]["text"])
+
+
+class FieldAndAttachTools(unittest.TestCase):
+    def test_field_start_and_attach_refuse_without_allow_field(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library = Path(folder) / "steamapps"
+            root = library / "common" / "GarrysMod"
+            (root / "garrysmod").mkdir(parents=True)
+            (root / "gmod_win64.exe").write_bytes(b"MZ")
+            (library / "appmanifest_4000.acf").write_text('"AppState"\n{\n\t"installdir"\t\t"GarrysMod"\n}\n',
+                                                         encoding="utf-8")
+            manager = mock.Mock()
+            manager.main = Path(folder)
+            ctx = mock.Mock(manager=manager)
+            start_tool = next(t for t in mcp_tools.tools() if t.name == "gmod_start")
+            attach_tool = next(t for t in mcp_tools.tools() if t.name == "gmod_attach")
+            r1 = mcp_tools.run(start_tool, ctx, {"root": str(root)})
+            r2 = mcp_tools.run(attach_tool, ctx, {"root": str(root)})
+            self.assertTrue(r1["isError"])
+            self.assertTrue(r2["isError"])
+            self.assertIn("allow_field", body(r1)["error"])
+            self.assertIn("allow_field", body(r2)["error"])
+
+    def test_console_read_notes_missing_condebug(self):
+        session = FakeSession("singleplayer")
+        session.condebug = False
+        session.log_text = lambda offset=0: ""
+        answer = body(call("gmod_console_read", session, {}))
+        self.assertFalse(answer["condebug"])
+        self.assertIn("-condebug", answer["note"])
+
+    def test_addon_refused_when_live_not_mounted(self):
+        session = FakeSession("singleplayer")
+        session.live_mounted = False
+        result = call("gmod_addon", session, {"action": "list"})
+        self.assertTrue(result["isError"])
+        self.assertIn("gmod_start", body(result)["error"])
+
+    def test_detach_tool_leaves_game_running(self):
+        session = FakeSession("singleplayer")
+        session.evidence = Path("out/ev")
+        session.detach = lambda restore=True, reason="": {
+            "record": {"detached": True, "game_left_running": True},
+            "cleanup": {"removed": ["garrysmod/data/gmod_mcp"], "failed": []},
+            "game_left_running": True}
+        manager = Manager(session)
+        manager.poc_lock = mock.Mock(held=False)
+        manager.release_if_idle = mock.Mock()
+        ctx = mock.Mock(manager=manager)
+        tool = next(t for t in mcp_tools.tools() if t.name == "gmod_detach")
+        answer = body(mcp_tools.run(tool, ctx, {}))
+        self.assertTrue(answer["detached"])
+        self.assertTrue(answer["game_left_running"])
+        self.assertTrue(answer["lock_released"])
+
+    def test_bridge_unload_and_luajit_keywords(self):
+        import re
+        for name in ("bridge_sv.lua", "bridge_cl.lua"):
+            source = (HERE / name).read_text(encoding="utf-8")
+            self.assertIn("function M.Unload()", source, name)
+            self.assertIsNone(re.search(r"\.goto\b|\bgoto\s*=|\bcontinue\b", source), name)
 
 
 @unittest.skipIf(lua_module is None, "lupa is not installed")

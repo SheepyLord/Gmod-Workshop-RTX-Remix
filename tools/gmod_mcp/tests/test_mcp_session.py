@@ -61,6 +61,22 @@ class Arguments(unittest.TestCase):
         self.assertFalse(mcp_session.Options(connect="x").resolved().insecure)
         self.assertTrue(mcp_session.Options(connect="x", insecure=True).resolved().insecure)
 
+    def test_field_defaults_and_arguments(self):
+        menu_field = mcp_session.Options(field=True, keep_display=True, workshop=True, visible=True, map=None)
+        self.assertFalse(menu_field.resolved().insecure)
+        self.assertFalse(menu_field.resolved().cheats)
+        args = mcp_session.arguments(menu_field)
+        self.assertEqual(args[:5], ["-game", "garrysmod", "-multirun", "-console", "-condebug"])
+        for absent in ("-windowed", "-w", "-h", "-noworkshop", "-insecure", "+sv_cheats", "+maxplayers", "+map"):
+            self.assertNotIn(absent, args)
+        explicit = mcp_session.Options(field=True, keep_display=True, workshop=True, visible=True,
+                                       map="gm_construct", insecure=True, cheats=True)
+        joined = " ".join(mcp_session.arguments(explicit))
+        self.assertIn("-insecure", joined)
+        self.assertIn("+sv_cheats 1", joined)
+        self.assertIn("+maxplayers 1", joined)
+        self.assertNotIn("+map", joined)   # Workshop mount sends the map after the menu comes up
+
 
 LOG = textwrap.dedent('''\
     Map: gm_construct
@@ -259,6 +275,75 @@ class Channel(unittest.TestCase):
             self.assertIn('file.Read("gmod_mcp/bridge_" .. (CLIENT and "cl" or "sv") .. ".txt", "DATA")', source)
             with self.assertRaises(ValueError):
                 session.call("server", "os.execute")
+
+
+class FieldAndAttach(unittest.TestCase):
+    def test_log_origin_isolates_preexisting_console_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "game"
+            log = root / "garrysmod" / "console.log"
+            log.parent.mkdir(parents=True)
+            log.write_text("OLD LINE FROM PREVIOUS PLAY\n", encoding="utf-8")
+            session = mcp_session.Session(FakeManager(Path(folder) / "state"), "s2", "field", root,
+                                          mcp_session.Options(field=True))
+            session.condebug = False
+            session.log_origin = session.raw_log_size()
+            self.assertEqual(session.log_size(), 0)
+            self.assertEqual(session.log_text(), "")
+            self.assertFalse(session.condebug)
+            with log.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write("Map: gm_flatgrass\n")
+            self.assertGreater(session.log_size(), 0)
+            self.assertTrue(session.condebug)
+            self.assertEqual(session.log_text(), "Map: gm_flatgrass\n")
+            self.assertEqual(session.current_map(), "gm_flatgrass")
+            # File truncated smaller than log_origin resets cleanly.
+            log.write_text("Fresh\n", encoding="utf-8", newline="\n")
+            self.assertEqual(session.log_text(), "Fresh\n")
+
+    def test_probe_mode_wait_map_bridge_and_detach_unload(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "game"
+            (root / "garrysmod" / "data").mkdir(parents=True)
+            session = mcp_session.Session(FakeManager(Path(folder) / "state"), "s3", "field", root,
+                                          mcp_session.Options(field=True))
+            session.attached = True
+            session.condebug = False
+            session.write_bridge()
+            calls = []
+            boots = iter([10.0, 10.0, 25.0])
+
+            def fake_call(realm, fn, argument=None, timeout=20.0):
+                calls.append((realm, fn))
+                if fn == "Hello" and realm == "server":
+                    session.bridge_loaded = True
+                    b = next(boots, 25.0)
+                    session.bridge_map, session.bridge_boot = "gm_construct", b
+                    return {"ok": True, "value": {"singleplayer": True, "map": "gm_construct", "boot": b}}
+                if fn == "Hello" and realm == "client":
+                    return {"ok": True, "value": {"map": "gm_construct", "width": 3840, "height": 2160}}
+                if fn == "Unload":
+                    return {"ok": True, "value": {"unloaded": True}}
+                return {"ok": True, "value": {}}
+
+            session.call = fake_call
+            session.running = lambda: True
+            probe = session.probe_mode()
+            self.assertEqual(probe["mode"], "singleplayer")
+            self.assertEqual(session.current_map(), "gm_construct")
+            self.assertTrue(session.wait_map_bridge(10.0, timeout=5.0))
+            self.assertEqual(session.bridge_boot, 25.0)
+            host_ops = []
+            session.convars["r_novis"] = "0"
+            session.host = lambda op, args=None, timeout=30: host_ops.append((op, args)) or {
+                "detached": True, "game_left_running": True}
+            result = session.detach(restore=True, reason="unit")
+            self.assertTrue(result["game_left_running"])
+            self.assertIn(("client", "Unload"), calls)
+            self.assertIn(("server", "Unload"), calls)
+            self.assertEqual(host_ops[0][0], "detach")
+            self.assertEqual(host_ops[0][1]["commands_before"], ['r_novis "0"'])
+            self.assertFalse(session.data.exists())
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import mcp_copies
 
@@ -31,9 +32,35 @@ class Copies(unittest.TestCase):
             root = fake_game(library / "common" / "GarrysMod")
             (library / "appmanifest_4000.acf").write_text('"AppState"\n{\n\t"installdir"\t\t"GarrysMod"\n}\n',
                                                          encoding="utf-8")
+            self.assertTrue(mcp_copies.is_field(root))
             self.assertIn("your own game", mcp_copies.refusal(root))
+            self.assertIsNone(mcp_copies.refusal(root, allow_field=True))
+            with self.assertRaises(ValueError):
+                mcp_copies.resolve(root=str(root), main=Path(folder))
+            self.assertEqual(mcp_copies.resolve(root=str(root), main=Path(folder), allow_field=True)[1], root)
             sibling = fake_game(library / "common" / "GarrysMod_PoC")
+            self.assertFalse(mcp_copies.is_field(sibling))
             self.assertIsNone(mcp_copies.refusal(sibling))
+
+    def test_find_main_pid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = fake_game(Path(folder) / "game")
+            with mock.patch.object(mcp_copies.poc_session, "game_processes", return_value=[101, 102, 103]), \
+                 mock.patch.object(mcp_copies.poc_session, "console_window", side_effect=lambda p: 999 if p == 101 else None), \
+                 mock.patch.object(mcp_copies, "pid_alive", return_value=True):
+                self.assertEqual(mcp_copies.find_main_pid(root), 101)
+                self.assertEqual(mcp_copies.find_main_pid(root, pid=101), 101)
+                with self.assertRaises(ValueError):
+                    mcp_copies.find_main_pid(root, pid=102)
+            with mock.patch.object(mcp_copies.poc_session, "game_processes", return_value=[201, 202]), \
+                 mock.patch.object(mcp_copies.poc_session, "console_window", return_value=555), \
+                 mock.patch.object(mcp_copies, "pid_alive", return_value=True):
+                with self.assertRaises(ValueError):
+                    mcp_copies.find_main_pid(root)
+                self.assertEqual(mcp_copies.find_main_pid(root, pid=202), 202)
+            with mock.patch.object(mcp_copies.poc_session, "game_processes", return_value=[]):
+                with self.assertRaises(ValueError):
+                    mcp_copies.find_main_pid(root)
 
     def test_not_a_game(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -46,6 +73,7 @@ class Copies(unittest.TestCase):
             copies = mcp_copies.known_copies(Path(folder), {"GMOD_MCP_COPIES": json.dumps(
                 {"copies": {"dev": "K:/x/GarrysMod_Dev", "BAD NAME": "y", "empty": ""}})})
             self.assertIn("poc", copies)
+            self.assertIn("field", copies)
             self.assertEqual(copies["dev"], Path("K:/x/GarrysMod_Dev"))
             self.assertNotIn("BAD NAME", copies)
             self.assertNotIn("empty", copies)
@@ -170,6 +198,25 @@ class Ledger(unittest.TestCase):
             self.assertTrue((kept / "gmod_mcp_live" / "lua" / "a.lua").exists())
             self.assertTrue((kept / "gmod_mcp_s1_1.jpg").exists())
             self.assertEqual(ledger.entries(), [])
+
+    def test_clean_with_skip_prefixes_keeps_loaded_files_listed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "game"
+            data = root / "garrysmod" / "data" / "gmod_mcp"
+            data.mkdir(parents=True)
+            (data / "bridge_sv.txt").write_text("--", encoding="utf-8")
+            dll = root / "garrysmod" / "lua" / "bin" / "gmsv_demo_b1_win64.dll"
+            dll.parent.mkdir(parents=True)
+            dll.write_bytes(b"MZ")
+            ledger = mcp_copies.Ledger(Path(folder) / "state", "field", root)
+            ledger.add("garrysmod/data/gmod_mcp")
+            ledger.add("garrysmod/lua/bin/gmsv_demo_b1_win64.dll")
+            result = ledger.clean(skip_prefixes=("garrysmod/lua/bin/",))
+            self.assertEqual(result["removed"], ["garrysmod/data/gmod_mcp"])
+            self.assertEqual(result["skipped"], ["garrysmod/lua/bin/gmsv_demo_b1_win64.dll"])
+            self.assertFalse(data.exists())
+            self.assertTrue(dll.exists())
+            self.assertEqual(ledger.entries(), ["garrysmod/lua/bin/gmsv_demo_b1_win64.dll"])
 
 
 if __name__ == "__main__":

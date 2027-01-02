@@ -592,10 +592,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/surface-pbr-v2",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "56c36d2d57fa2a063b9778dd3ebff3fdffa02e2e",
+    "commit": "14d091e75c4deae067aa684b4a6de6a3ccf38516",
     "dirty": false
    },
-   "imported": "2027-01-02T10:41:26+00:00"
+   "imported": "2027-01-02T11:54:40+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/server/glass_debris.lua": {
    "source": "<repo>\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\lua\\autorun\\server\\glass_debris.lua",
@@ -652,10 +652,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/surface-pbr-v2",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c44caedb8a0e4a6f1efdeaf4725f9f844aa1490e",
+    "commit": "14d091e75c4deae067aa684b4a6de6a3ccf38516",
     "dirty": true
    },
-   "imported": "2027-01-02T03:21:14+00:00"
+   "imported": "2027-01-02T11:54:40+00:00"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "source": "<local>\\gmcl_rtxwater_win64.dll",
@@ -897,10 +897,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/surface-pbr-v2",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "56c36d2d57fa2a063b9778dd3ebff3fdffa02e2e",
+    "commit": "14d091e75c4deae067aa684b4a6de6a3ccf38516",
     "dirty": false
    },
-   "imported": "2027-01-02T10:41:26+00:00"
+   "imported": "2027-01-02T11:54:40+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_native.lua": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_native.lua",
@@ -3175,9 +3175,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_topbr_conversion.lua": {
-   "size": 80862,
-   "sha256": "5dde46d96e638abcda4711046d6588d5f1834fd0bfc9c27e5e5f9b3490176b5e",
-   "mtime_ns": 1798857014898361700,
+   "size": 82629,
+   "sha256": "ec801f59b40634f89b124d39da24324eba4a8bfacfccd55939417ff02fd32b9e",
+   "mtime_ns": 1798890611708280600,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_viewmodel_materials.lua": {
@@ -5855,20 +5855,20 @@
    "stored_sha256": "9e9b88dc704e07b882e73e13bc55d6f5e1d049e361513d603c8b1e9224a7428b"
   },
   "modules/gmcl_RTXFixesBinary_win64.dll": {
-   "size": 2462208,
-   "sha256": "5b8e51f343e9514e5d0aa9cbf83ff5313516fdc4d7ab53d44018ece2c8655f4d",
-   "mtime_ns": 1798886429465534200,
+   "size": 2464768,
+   "sha256": "f7a8036a35bbf0d0a16cc6835343240c5e0ff0e307a00ced419ca5b34b025fdd",
+   "mtime_ns": 1798890831630496000,
    "stored": "xz",
-   "stored_size": 825576,
-   "stored_sha256": "24581c7caccf1df66ab8204854ab7eb6b250dbcf1fd179248d047f744e93e628"
+   "stored_size": 826448,
+   "stored_sha256": "ddcce75ee979682c7f45cecd1c69da8e5a6c6ebfebd554c61a3d8169379ed19f"
   },
   "modules/gmcl_RTXFixesBinaryMain_win64.dll": {
-   "size": 2454528,
-   "sha256": "c97f288f88b2cded0a9d833256c2b21554b6c010f9edc834e423ef33ca6a5e9b",
-   "mtime_ns": 1798886486024668400,
+   "size": 2456576,
+   "sha256": "9cb21be16b9d8890a999e954f9e555a939c256cfac39c4980059380bc9f952a9",
+   "mtime_ns": 1798890879312110200,
    "stored": "xz",
-   "stored_size": 819644,
-   "stored_sha256": "1f09d18af6800d010f66d6a2d78ab8c43f2bca0e08c86b256d4aad15ed69574d"
+   "stored_size": 820460,
+   "stored_sha256": "a55ce4b94bcb1b76e903ecc501aa9cfc0a803d7a6c1ea671ec9317c50a04b813"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "size": 663552,

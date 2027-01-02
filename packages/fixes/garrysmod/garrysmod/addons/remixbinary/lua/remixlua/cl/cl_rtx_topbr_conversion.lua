@@ -1080,13 +1080,13 @@ end
 -- =============================================================================
 -- Surface PBR v2: 3D crosshair UV picker & interactive Sub-Region PBR Editor
 -- =============================================================================
-local function RayTriUV(ro, rd, v0, v1, v2)
-    local e1, e2 = v1.pos - v0.pos, v2.pos - v0.pos
+local function RayTriUV(ro, rd, p0, p1, p2, u0, v0, u1, v1, u2, v2)
+    local e1, e2 = p1 - p0, p2 - p0
     local h = rd:Cross(e2)
     local a = e1:Dot(h)
     if a > -1e-6 and a < 1e-6 then return nil end
     local f = 1 / a
-    local s = ro - v0.pos
+    local s = ro - p0
     local u = f * s:Dot(h)
     if u < 0 or u > 1 then return nil end
     local q = s:Cross(e1)
@@ -1095,10 +1095,35 @@ local function RayTriUV(ro, rd, v0, v1, v2)
     local t = f * e2:Dot(q)
     if t <= 0 then return nil end
     local w = 1 - u - v
-    return t, w * (v0.u or 0) + u * (v1.u or 0) + v * (v2.u or 0), w * (v0.v or 0) + u * (v1.v or 0) + v * (v2.v or 0)
+    return t, w * u0 + u * u1 + v * u2, w * v0 + u * v1 + v * v2
 end
 
--- Traces the player's crosshair against the aimed entity's model mesh to obtain exact (material, model, u, v).
+-- Skins a bind-pose MeshVertex into world space using live * pose-to-bone matrices
+-- (same convention as cl_58_meshuv.lua::WorldPositions), falling back to ent:LocalToWorld.
+local function SkinVertWorld(ent, skinMats, cache, v)
+    local hit = cache[v]
+    if hit then return hit end
+    local p = v.pos
+    local out
+    if skinMats and istable(v.weights) then
+        local acc, total = Vector(0, 0, 0), 0
+        for _, bw in ipairs(v.weights) do
+            local m = skinMats[bw.bone]
+            if m then
+                acc = acc + (m * p) * bw.weight
+                total = total + bw.weight
+            end
+        end
+        if total > 0.001 then
+            out = acc / total
+        end
+    end
+    if not out then out = ent:LocalToWorld(p) end
+    cache[v] = out
+    return out
+end
+
+-- Traces the player's crosshair against the aimed entity's skinned model mesh to obtain exact (material, model, u, v).
 function RTXToPBR.PickUV()
     local ply = LocalPlayer()
     if not IsValid(ply) then return nil end
@@ -1106,18 +1131,38 @@ function RTXToPBR.PickUV()
     if not trace or not trace.Hit then return nil end
     local ent = trace.Entity
     local model = IsValid(ent) and not ent:IsWorld() and ent:GetModel() or nil
-    if model and string.find(model, "%.[mM][dD][lL]$") and util and util.GetModelMeshes and ent.WorldToLocal then
-        local meshes = util.GetModelMeshes(model, 0, 0)
+    if model and string.find(model, "%.[mM][dD][lL]$") and util and util.GetModelMeshes and ent.LocalToWorld then
+        local meshes, binds = util.GetModelMeshes(model, 0, 0)
         if istable(meshes) then
-            local ro = ent:WorldToLocal(ply:EyePos())
-            local rEnd = ent:WorldToLocal(ply:EyePos() + ply:EyeAngles():Forward() * 4096)
-            local rd = (rEnd - ro):GetNormalized()
+            if ent.SetupBones then ent:SetupBones() end
+            local skinMats = nil
+            local bones = ent.GetBoneCount and ent:GetBoneCount() or 0
+            if bones > 1 and istable(binds) and ent.GetBoneMatrix then
+                local built, found = {}, 0
+                for b = 0, bones - 1 do
+                    local bp = binds[b] or binds[tostring(b)]
+                    local live = ent:GetBoneMatrix(b)
+                    if istable(bp) and bp.matrix and live then
+                        built[b] = live * bp.matrix
+                        found = found + 1
+                    end
+                end
+                if found > 0 then skinMats = built end
+            end
+            local ro = ply:EyePos()
+            local rd = ply:EyeAngles():Forward()
+            local skinned = {}
             local bestT, bestMat, bestU, bestV = math.huge, nil, 0.5, 0.5
             for _, m in ipairs(meshes) do
                 local tris = m.triangles
                 if istable(tris) then
                     for i = 1, #tris - 2, 3 do
-                        local t, u, v = RayTriUV(ro, rd, tris[i], tris[i + 1], tris[i + 2])
+                        local v0, v1, v2 = tris[i], tris[i + 1], tris[i + 2]
+                        local p0 = SkinVertWorld(ent, skinMats, skinned, v0)
+                        local p1 = SkinVertWorld(ent, skinMats, skinned, v1)
+                        local p2 = SkinVertWorld(ent, skinMats, skinned, v2)
+                        local t, u, v = RayTriUV(ro, rd, p0, p1, p2,
+                            v0.u or 0, v0.v or 0, v1.u or 0, v1.v or 0, v2.u or 0, v2.v or 0)
                         if t and t < bestT then
                             bestT, bestMat, bestU, bestV = t, m.material, u, v
                         end

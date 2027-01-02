@@ -335,7 +335,7 @@ index 5ce8e4a..50c94a9 100644
      return {};
  }
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
-index 003978a..cce901f 100644
+index 003978a..7db2657 100644
 --- a/source/material_pipeline/to_pbr/surface_converter.cpp
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
 @@ -11,6 +11,7 @@
@@ -895,7 +895,7 @@ index 003978a..cce901f 100644
 +    label.thinFilmThickness = maps.thinFilmThickness;
 +    label.surface = uint32_t(decision.c);
 +    label.from = uint32_t(decision.from);
-+    label.flags = (maps.metalVaries ? 1u : 0u) | (maps.roughVaries ? 2u : 0u) |
++    label.flags = (!packed.metal.empty() ? 1u : 0u) | (!packed.rough.empty() ? 2u : 0u) |
 +                  (!packed.height.empty() ? 4u : 0u) | (!packed.emissive.empty() ? 8u : 0u) | (maps.thinFilm ? 16u : 0u);
      Stamp(packed.normal, label);
      Stamp(packed.rough, label);
@@ -1210,10 +1210,10 @@ index d5733ff..cb922cc 100644
      std::atomic<bool> m_on{false};      // Whether any kind is wanted.
  };
 diff --git a/source/material_pipeline/to_pbr/surface_dds.h b/source/material_pipeline/to_pbr/surface_dds.h
-index fb54ab0..8fe3418 100644
+index fb54ab0..f9d6028 100644
 --- a/source/material_pipeline/to_pbr/surface_dds.h
 +++ b/source/material_pipeline/to_pbr/surface_dds.h
-@@ -60,7 +60,7 @@ inline void AppendBlocks(const std::vector<uint8_t>* planes, int channels, uint3
+@@ -60,24 +60,50 @@ inline void AppendBlocks(const std::vector<uint8_t>* planes, int channels, uint3
  inline uint8_t Byte(float x) { return uint8_t((std::min)((std::max)(x, 0.f), 1.f) * 255.f + .5f); }
  
  struct Files {
@@ -1221,8 +1221,26 @@ index fb54ab0..8fe3418 100644
 +    std::vector<uint8_t> normal, rough, metal, height, emissive; // Empty when constant or absent.
  };
  
++inline bool NeedsRoughnessMips(const Maps& maps) {
++    if (maps.roughVaries) return true;
++    const std::size_t n = maps.sx.v.size();
++    if (n <= 16 || maps.sy.v.size() != n || maps.rough.v.size() != n) return false;
++    double sumX = 0, sumY = 0, sumSq = 0;
++    for (std::size_t i = 0; i < n; ++i) {
++        const double x = maps.sx.v[i], y = maps.sy.v[i];
++        sumX += x; sumY += y; sumSq += x * x + y * y;
++    }
++    const double inv = 1.0 / double(n);
++    const double meanX = sumX * inv, meanY = sumY * inv;
++    const double slopeVar = (std::max)(sumSq * inv - meanX * meanX - meanY * meanY, 0.0);
++    const double r0 = (std::min)((std::max)(double(maps.roughMean), 0.0), 1.0);
++    const double r4 = r0 * r0 * r0 * r0;
++    const double rCoarse = std::sqrt(std::sqrt((std::min)(r4 + slopeVar * 0.5, 1.0)));
++    return (rCoarse - r0) > 0.02;
++}
++
  inline Files Pack(const Maps& maps) {
-@@ -68,16 +68,24 @@ inline Files Pack(const Maps& maps) {
+     Files out;
      uint32_t w = maps.sx.w, h = maps.sx.h;
      const uint32_t levels = DDS::LevelCount(w, h);
      out.normal = DDS::Header(w, h, levels, DDS::Format::BC5);
@@ -1236,7 +1254,7 @@ index fb54ab0..8fe3418 100644
 -        const float r = maps.rough.v[i];
 -        alpha2.v[i] = r * r * r * r;
 -        steep.v[i] = sx.v[i] * sx.v[i] + sy.v[i] * sy.v[i];
-+    if (maps.roughVaries) {
++    if (NeedsRoughnessMips(maps)) {
 +        out.rough = DDS::Header(w, h, levels, DDS::Format::BC4);
 +        out.rough.reserve(std::size_t(DDS::FileBytes(w, h, DDS::Format::BC4)));
 +    }
@@ -1256,7 +1274,7 @@ index fb54ab0..8fe3418 100644
      }
      std::vector<uint8_t> planes[2];
      for (uint32_t level = 0;; ++level) {
-@@ -89,20 +97,31 @@ inline Files Pack(const Maps& maps) {
+@@ -89,20 +115,31 @@ inline Files Pack(const Maps& maps) {
              planes[1][i] = Byte((x - y) * k + .5f);
          }
          AppendBlocks(planes, 2, w, h, out.normal);
@@ -2226,10 +2244,10 @@ index 8d2a2be..dac926e 100644
      std::size_t best = 0;
 diff --git a/source/material_pipeline/to_pbr/surface_regions.h b/source/material_pipeline/to_pbr/surface_regions.h
 new file mode 100644
-index 0000000..7a86856
+index 0000000..defc2a9
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_regions.h
-@@ -0,0 +1,755 @@
+@@ -0,0 +1,782 @@
 +#pragma once
 +
 +// GPL-2.0. Declarative per-texture sub-region PBR override rules (UV island, HSV color range,
@@ -2620,10 +2638,19 @@ index 0000000..7a86856
 +        }
 +    }
 +
-+    // Track per-rule optional emissive (accumulated in linear HDR so disjoint rules normalize identically
-+    // regardless of order) & height generation.
++    // Track per-rule optional emissive (linear HDR) & displacement height (signed physical offset around 0.5)
++    // so disjoint rules requesting different intensities or depths normalize identically regardless of order.
 +    float maxHeightScale = maps.hasHeight ? maps.heightScale : 0.f;
 +    float maxEmitIntensity = maps.hasEmissive ? maps.emissiveIntensity : 0.f;
++    std::vector<float> heightDelta;
++    const auto ensureHeightDelta = [&]() {
++        if (!heightDelta.empty()) return;
++        heightDelta.assign(n, 0.f);
++        if (maps.hasHeight && maps.height.v.size() == n && maps.heightScale > 1e-6f) {
++            for (std::size_t i = 0; i < n; ++i)
++                heightDelta[i] = (maps.height.v[i] - .5f) * maps.heightScale;
++        }
++    };
 +    std::vector<float> emitLinear;
 +    const auto ensureEmitLinear = [&]() {
 +        if (!emitLinear.empty()) return;
@@ -2643,9 +2670,7 @@ index 0000000..7a86856
 +        const bool wantEmit = !r.original && r.emissive > .01f;
 +        const bool wantHeight = !r.original && r.height > .0006f;
 +        if (wantEmit) ensureEmitLinear();
-+        if (wantHeight && maps.height.v.size() != n) {
-+            maps.height = Plane(w, h, .5f);
-+        }
++        if (wantHeight) ensureHeightDelta();
 +
 +        double matchedWeight = 0;
 +        for (uint32_t y = 0; y < h; ++y) {
@@ -2682,7 +2707,10 @@ index 0000000..7a86856
 +                    maps.sy.v[i] *= (1.f - weight);
 +                    maps.rough.v[i] = maps.rough.v[i] * (1.f - weight) + NeutralRoughness * weight;
 +                    maps.metal.v[i] *= (1.f - weight);
-+                    if (maps.height.v.size() == n) maps.height.v[i] = maps.height.v[i] * (1.f - weight) + .5f * weight;
++                    if (!heightDelta.empty() || maps.hasHeight) {
++                        ensureHeightDelta();
++                        heightDelta[i] *= (1.f - weight);
++                    }
 +                    if (!emitLinear.empty() || maps.hasEmissive) {
 +                        ensureEmitLinear();
 +                        for (int ch = 0; ch < 3; ++ch) emitLinear[i * 3 + ch] *= (1.f - weight);
@@ -2715,7 +2743,8 @@ index 0000000..7a86856
 +                }
 +                if (wantHeight) {
 +                    const float lum = (colour.rgba[i * 4] * .299f + colour.rgba[i * 4 + 1] * .587f + colour.rgba[i * 4 + 2] * .114f) / 255.f;
-+                    maps.height.v[i] = maps.height.v[i] * (1.f - weight) + lum * weight;
++                    const float delta = (lum - .5f) * r.height;
++                    heightDelta[i] = heightDelta[i] * (1.f - weight) + delta * weight;
 +                }
 +                if (wantEmit) {
 +                    const uint8_t* c = colour.rgba.data() + i * 4;
@@ -2728,7 +2757,7 @@ index 0000000..7a86856
 +        }
 +
 +        if (matchedWeight > 0) {
-+            if (wantHeight) { maxHeightScale = (std::max)(maxHeightScale, r.height); maps.hasHeight = true; }
++            if (wantHeight) { maxHeightScale = (std::max)(maxHeightScale, r.height); }
 +            if (wantEmit) { maxEmitIntensity = (std::max)(maxEmitIntensity, r.emissive); }
 +            if (r.anisotropy >= -1.5f) maps.anisotropy = r.anisotropy;
 +            else if (r.preset != Class::Count && std::fabs(RecipeOf(r.preset).anisotropy) > .01f) maps.anisotropy = RecipeOf(r.preset).anisotropy;
@@ -2736,7 +2765,23 @@ index 0000000..7a86856
 +        }
 +    }
 +
-+    if (maps.hasHeight) maps.heightScale = maxHeightScale;
++    if (!heightDelta.empty()) {
++        float maxAbs = 0.f;
++        for (float d : heightDelta) { const float a = std::fabs(d); if (a > maxAbs) maxAbs = a; }
++        const float finalScale = (std::max)(maxHeightScale, maxAbs * 2.f);
++        if (finalScale > 1e-5f && maxAbs > 1e-6f) {
++            if (maps.height.v.size() != n) maps.height = Plane(w, h, .5f);
++            const float invScale = 1.f / finalScale;
++            for (std::size_t i = 0; i < n; ++i)
++                maps.height.v[i] = (std::min)((std::max)(.5f + heightDelta[i] * invScale, 0.f), 1.f);
++            maps.hasHeight = true;
++            maps.heightScale = finalScale;
++        } else {
++            maps.hasHeight = false;
++            maps.heightScale = 0.f;
++            maps.height = Plane();
++        }
++    }
 +    if (!emitLinear.empty()) {
 +        float peak = 0.f;
 +        for (float v : emitLinear) if (v > peak) peak = v;
@@ -2987,10 +3032,10 @@ index 0000000..7a86856
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_uv.h b/source/material_pipeline/to_pbr/surface_uv.h
 new file mode 100644
-index 0000000..605a6b1
+index 0000000..adbba75
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_uv.h
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,556 @@
 +#pragma once
 +
 +// GPL-2.0. UV-island topology segmentation and gutter padding for Surface PBR v2.
@@ -3432,29 +3477,41 @@ index 0000000..605a6b1
 +        if (it == rootToId.end()) continue;
 +        const uint16_t id = it->second;
 +        const UvTri& t = tris[ti];
-+        // Shift triangle into primary [0, 1] tile using its centroid floor so tiling triangles don't wrap across the sheet.
-+        const float cu = (t.u[0] + t.u[1] + t.u[2]) / 3.f;
-+        const float cv = (t.v[0] + t.v[1] + t.v[2]) / 3.f;
-+        const float su = std::floor(cu), sv = std::floor(cv);
-+        const float x0 = (t.u[0] - su) * w, y0 = (t.v[0] - sv) * h;
-+        const float x1 = (t.u[1] - su) * w, y1 = (t.v[1] - sv) * h;
-+        const float x2 = (t.u[2] - su) * w, y2 = (t.v[2] - sv) * h;
-+        const float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-+        if (std::fabs(area) < 1e-5f) continue;
-+        const int minX = (std::max)(0, int(std::floor((std::min)({x0, x1, x2}))));
-+        const int maxX = (std::min)(int(w) - 1, int(std::ceil((std::max)({x0, x1, x2}))));
-+        const int minY = (std::max)(0, int(std::floor((std::min)({y0, y1, y2}))));
-+        const int maxY = (std::min)(int(h) - 1, int(std::ceil((std::max)({y0, y1, y2}))));
-+        const float sign = area > 0 ? 1.f : -1.f;
-+        for (int y = minY; y <= maxY; ++y) {
-+            const float py = y + .5f;
-+            uint16_t* row = out.id.data() + std::size_t(y) * w;
-+            for (int x = minX; x <= maxX; ++x) {
-+                const float px = x + .5f;
-+                const float e0 = ((x1 - x0) * (py - y0) - (y1 - y0) * (px - x0)) * sign;
-+                const float e1 = ((x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)) * sign;
-+                const float e2 = ((x0 - x2) * (py - y2) - (y0 - y2) * (px - x2)) * sign;
-+                if (e0 >= -1e-4f && e1 >= -1e-4f && e2 >= -1e-4f) row[x] = id;
++        // Rasterize every integer UV tile copy intersecting [0, 1] x [0, 1] so triangles crossing a tile
++        // boundary (e.g. U in [0.8, 1.2]) mark both sides rather than dropping the wrapped portion as gutter.
++        const float uMin = (std::min)({t.u[0], t.u[1], t.u[2]});
++        const float uMax = (std::max)({t.u[0], t.u[1], t.u[2]});
++        const float vMin = (std::min)({t.v[0], t.v[1], t.v[2]});
++        const float vMax = (std::max)({t.v[0], t.v[1], t.v[2]});
++        const int tu0 = int(std::floor(uMin));
++        const int tu1 = (std::min)(tu0 + 7, (std::max)(tu0, int(std::ceil(uMax)) - 1));
++        const int tv0 = int(std::floor(vMin));
++        const int tv1 = (std::min)(tv0 + 7, (std::max)(tv0, int(std::ceil(vMax)) - 1));
++        for (int tv = tv0; tv <= tv1; ++tv) {
++            for (int tu = tu0; tu <= tu1; ++tu) {
++                const float su = float(tu), sv = float(tv);
++                const float x0 = (t.u[0] - su) * w, y0 = (t.v[0] - sv) * h;
++                const float x1 = (t.u[1] - su) * w, y1 = (t.v[1] - sv) * h;
++                const float x2 = (t.u[2] - su) * w, y2 = (t.v[2] - sv) * h;
++                const float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
++                if (std::fabs(area) < 1e-5f) continue;
++                const int minX = (std::max)(0, int(std::floor((std::min)({x0, x1, x2}))));
++                const int maxX = (std::min)(int(w) - 1, int(std::ceil((std::max)({x0, x1, x2}))));
++                const int minY = (std::max)(0, int(std::floor((std::min)({y0, y1, y2}))));
++                const int maxY = (std::min)(int(h) - 1, int(std::ceil((std::max)({y0, y1, y2}))));
++                if (minX > maxX || minY > maxY) continue;
++                const float sign = area > 0 ? 1.f : -1.f;
++                for (int y = minY; y <= maxY; ++y) {
++                    const float py = y + .5f;
++                    uint16_t* row = out.id.data() + std::size_t(y) * w;
++                    for (int x = minX; x <= maxX; ++x) {
++                        const float px = x + .5f;
++                        const float e0 = ((x1 - x0) * (py - y0) - (y1 - y0) * (px - x0)) * sign;
++                        const float e1 = ((x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)) * sign;
++                        const float e2 = ((x0 - x2) * (py - y2) - (y0 - y2) * (px - x2)) * sign;
++                        if (e0 >= -1e-4f && e1 >= -1e-4f && e2 >= -1e-4f) row[x] = id;
++                    }
++                }
 +            }
 +        }
 +    }
@@ -4057,10 +4114,10 @@ index d467a3e..d0fd73f 100644
      stream << "            }\n";  // Close Shader
 diff --git a/tests/surface_pbr_v2_test.cpp b/tests/surface_pbr_v2_test.cpp
 new file mode 100644
-index 0000000..16ab5e7
+index 0000000..9ecbf02
 --- /dev/null
 +++ b/tests/surface_pbr_v2_test.cpp
-@@ -0,0 +1,892 @@
+@@ -0,0 +1,953 @@
 +// GPL-2.0. Surface PBR v2 regression suite: verifies Source PBR fidelity (Silver Palace Alf, ARC9/CS:GO weapons,
 +// true BFT/MWB preservation), per-texel spatial multi-material inference, skin protection, calibrated POM height,
 +// emissive, anisotropy, uniform-map omission, style presets, and 4 GiB / Auto disk cache behavior.
@@ -4939,6 +4996,67 @@ index 0000000..16ab5e7
 +        Wait(conv);
 +        const float metalAfter = conv.Look("custom/outfit").metal;
 +        CHECK(metalAfter > metalBefore + .12f);
++    }
++
++    // 6) ApplyRegionRules normalizes disjoint POM heights against the shared displacement scale
++    //    (order-independent, and lowering below an existing automatic height scale takes effect).
++    {
++        const Image white = MakeImageRGBA(64, 64, [](uint32_t, uint32_t) { return 0xFFFFFFFFu; });
++        RegionRule hLo; hLo.name = "shallow"; hLo.mode = RegionRule::Mode::Rect;
++        hLo.u0 = 0.f; hLo.v0 = 0.f; hLo.u1 = 0.4f; hLo.v1 = 1.f; hLo.height = .001f;
++        RegionRule hHi; hHi.name = "deep"; hHi.mode = RegionRule::Mode::Rect;
++        hHi.u0 = 0.6f; hHi.v0 = 0.f; hHi.u1 = 1.f; hHi.v1 = 1.f; hHi.height = .008f;
++
++        Options opt;
++        Maps mAB = Make(white, Class::Character, .9f, {}, {}, opt, false);
++        Maps mBA = Make(white, Class::Character, .9f, {}, {}, opt, false);
++        ApplyRegionRules(white, nullptr, {hLo, hHi}, mAB);
++        ApplyRegionRules(white, nullptr, {hHi, hLo}, mBA);
++        CHECK(mAB.hasHeight && mBA.hasHeight);
++        CHECK(std::fabs(mAB.heightScale - .008f) < 1e-5f && std::fabs(mBA.heightScale - .008f) < 1e-5f);
++        const std::size_t pxLo = 32u * 64u + 10u;
++        const std::size_t pxHi = 32u * 64u + 52u;
++        CHECK(std::fabs(mAB.height.v[pxLo] - mBA.height.v[pxLo]) < 1e-5f);
++        CHECK(std::fabs(mAB.height.v[pxHi] - mBA.height.v[pxHi]) < 1e-5f);
++        // Region A (0.001) encodes 0.5 + 0.5 * (1/8) = 0.5625; region B (0.008) encodes 1.0.
++        CHECK(std::fabs(mAB.height.v[pxLo] - .5625f) < .002f);
++        CHECK(std::fabs(mAB.height.v[pxHi] - 1.f) < .002f);
++
++        // Lowering a region below an existing automatic height scale (0.008 -> 0.002) scales its offset to 1/4.
++        Maps mAuto = Make(white, Class::Character, .9f, {}, {}, opt, false);
++        mAuto.hasHeight = true; mAuto.heightScale = .008f; mAuto.height = Plane(64, 64, 1.f);
++        RegionRule hDrop; hDrop.name = "drop"; hDrop.mode = RegionRule::Mode::Rect;
++        hDrop.u0 = 0.f; hDrop.v0 = 0.f; hDrop.u1 = 0.4f; hDrop.v1 = 1.f; hDrop.height = .002f;
++        ApplyRegionRules(white, nullptr, {hDrop}, mAuto);
++        CHECK(std::fabs(mAuto.heightScale - .008f) < 1e-5f);
++        CHECK(std::fabs(mAuto.height.v[pxLo] - .625f) < .002f); // 0.5 + 0.5 * (0.002/0.008)
++        CHECK(std::fabs(mAuto.height.v[pxHi] - 1.f) < .002f);   // Outside region keeps 0.008!
++    }
++
++    // 7) BuildUvMap rasterizes every wrapped portion of triangles crossing integer UV tile boundaries.
++    {
++        UvTri wrapTri{{.8f, 1.2f, .8f}, {.2f, .2f, .8f}, {0, 1, 2}, BoneHint::Torso};
++        const UvMap uv = BuildUvMap({wrapTri}, 64, 64);
++        CHECK(!uv.empty() && uv.islands.size() == 1);
++        const uint32_t xPrimary = uint32_t(.90f * 64u), yTest = uint32_t(.30f * 64u);
++        const uint32_t xWrapped = uint32_t(.05f * 64u);
++        CHECK(uv.id[std::size_t(yTest) * 64u + xPrimary] == 1);
++        CHECK(uv.id[std::size_t(yTest) * 64u + xWrapped] == 1); // Wrapped side must NOT be 0 gutter!
++    }
++
++    // 8) Pack retains roughness mipmaps when normal slope variance needs Toksvig compensation despite constant base roughness.
++    {
++        Maps tok;
++        tok.sx = Plane(64, 64, 0.f); tok.sy = Plane(64, 64, 0.f);
++        tok.rough = Plane(64, 64, .20f); tok.metal = Plane(64, 64, 0.f);
++        tok.roughMean = .20f; tok.roughVaries = false;
++        tok.metalMean = 0.f; tok.metalVaries = false;
++        for (uint32_t y = 0; y < 64; ++y)
++            for (uint32_t x = 0; x < 64; ++x)
++                tok.sx.v[std::size_t(y) * 64u + x] = ((x + y) & 1u) ? 1.f : -1.f;
++        CHECK(NeedsRoughnessMips(tok));
++        const Files pf = Pack(tok);
++        CHECK(!pf.rough.empty()); // Must retain BC4 roughness DDS for Toksvig mip chain!
 +    }
 +}
 +

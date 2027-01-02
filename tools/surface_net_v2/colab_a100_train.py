@@ -111,10 +111,18 @@ def _fetch_cloud_cc0(out_dir: pathlib.Path, max_per_family: int = 220, workers: 
     idx_p = out_dir / 'manifest.json'
     if idx_p.is_file():
         recs = json.loads(idx_p.read_text('utf-8'))
-        if len(recs) >= 400:
+        if recs and (out_dir / f"{recs[0]['id']}_a.jpg").is_file():
             print(f'[cloud:cc0] Reusing {len(recs)} CC0 scans', flush=True)
             return recs
     raw_dir = out_dir / '_npy'
+    raw_idx = raw_dir / 'index.json'
+    if raw_idx.is_file():
+        try:
+            prev_raw = json.loads(raw_idx.read_text('utf-8'))
+            if not prev_raw or not any((raw_dir / f"{r['name']}.npy").is_file() for r in prev_raw[:16]):
+                raw_idx.unlink(missing_ok=True)
+        except Exception:
+            raw_idx.unlink(missing_ok=True)
     raw_recs = ds_v2.fetch_cc0_scans(raw_dir, max_per_family=max_per_family, workers=workers)
     recs = []
     for i, r in enumerate(raw_recs):
@@ -947,7 +955,9 @@ def compute_distill_loss(s_whole, s_fam, s_pbr, t_whole, t_fam56, t_pbr224):
     T = 2.0
     loss_w = F.kl_div(F.log_softmax(s_whole / T, dim=1), F.softmax(t_whole / T, dim=1), reduction='batchmean') * (T * T)
     s_fam56 = F.interpolate(s_fam, size=(56, 56), mode='area')
-    loss_f = F.kl_div(F.log_softmax(s_fam56 / T, dim=1), F.softmax(t_fam56 / T, dim=1), reduction='batchmean') * (T * T)
+    loss_f = F.kl_div(
+        F.log_softmax(s_fam56 / T, dim=1), F.softmax(t_fam56 / T, dim=1), reduction='none'
+    ).sum(dim=1).mean() * (T * T)
     s_pbr224 = F.interpolate(s_pbr, size=(224, 224), mode='area') if s_pbr.shape[-1] != 224 else s_pbr
     loss_r = F.l1_loss(s_pbr224[:, 0:1], t_pbr224[:, 0:1])
     loss_m = F.l1_loss(s_pbr224[:, 1:2], t_pbr224[:, 1:2])
@@ -1100,8 +1110,10 @@ def evaluate_by_domain(net: SurfaceDinov2Net, val_records: list[dict], device: t
             r_gt, m_gt = _res(batch['rough']), _res(batch['metal'])
             sx_gt, sy_gt = _res(batch['sx']), _res(batch['sy'])
             sk_gt = _res(batch['skin'])
+            hr = _res(batch['has_rgh'], 'nearest')
             hn, hm, hs = _res(batch['has_nor'], 'nearest'), _res(batch['has_met'], 'nearest'), _res(batch['has_skn'], 'nearest')
-            br.append((pbr[:, 0:1] - r_gt).abs().mean().item())
+            if hr.sum() > 0:
+                br.append((((pbr[:, 0:1] - r_gt).abs() * hr).sum() / hr.sum()).item())
             if hm.sum() > 0:
                 bm.append((((pbr[:, 1:2] - m_gt).abs() * hm).sum() / hm.sum()).item())
             if hn.sum() > 0:
@@ -1122,7 +1134,7 @@ def evaluate_by_domain(net: SurfaceDinov2Net, val_records: list[dict], device: t
                 fam_tot += int(valid.sum())
         report[bname] = dict(
             n=len(sub),
-            r_mae=round(float(np.mean(br)), 4),
+            r_mae=round(float(np.mean(br)) if br else 0.0, 4),
             m_mae=round(float(np.mean(bm)) if bm else 0.0, 4),
             n_mae=round(float(np.mean(bn)) if bn else 0.0, 4),
             n_cos=round(float(np.mean(bcos)) if bcos else 0.0, 4),

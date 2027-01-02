@@ -101,7 +101,8 @@ for _, setting in ipairs(RTXToPBR.Settings) do
     local name = setting[1]
     assert(vars[name] and vars[name].value == (saved[name] or setting[2]), "default of " .. name)
 end
-assert(#RTXToPBR.Settings == 13 and vars.rtx_pbr.value == "1" and vars.rtx_pbr_disk.value == "512")
+assert(#RTXToPBR.Settings == 16 and vars.rtx_pbr.value == "1" and vars.rtx_pbr_disk.value == "4096"
+    and vars.rtx_pbr_style.value == "1" and vars.rtx_pbr_height.value == "1" and vars.rtx_pbr_gpu.value == "1")
 
 local function Run(seconds)
     for _ = 1, seconds * 10 do now = now + .1 hooks.RTXToPBR_Offer() end
@@ -250,7 +251,14 @@ local function Refresh() now = now + 1 panel:Think() end
 assert(Find("check", "Surface materials (PBR)").convar == "rtx_pbr")
 assert(Find("check", "Map").text == "Map (4)" and Find("check", "Props").text == "Props (1)")
 assert(Text("Improved surfaces on this map: 3. Their maps use 5 MB. Still working on 7.")) -- "reused" are among the converted
-assert(Text("In use: 9 of 512 MB."))
+assert(Text("In use: 9 of 4096 MB."))
+assert(Find("combo", "Style").chosen == 2, "Vivid default style")
+assert(Find("slider", "Height / POM").value == 100, "Height default 100%")
+assert(Find("button", "Edit sub-regions"), "Sub-region editor button present")
+RunConsoleCommand("rtx_pbr_disk", "0")
+Refresh()
+assert(Text("In use: 9 MB (Auto limit)."))
+RunConsoleCommand("rtx_pbr_disk", "4096")
 stats.waiting, stats.mapSeconds, stats.kinds[2] = 0, 12.3, 8
 Refresh()
 assert(Find("check", "Props").text == "Props (8)", "the numbers update")

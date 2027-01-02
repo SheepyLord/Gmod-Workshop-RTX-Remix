@@ -24,18 +24,19 @@
     "RTX Water"
   ],
   "fr": [
-    "Glass: Rewrite Remixed",
-    "Glass Rewrite",
-    "Mars",
-    "Air",
-    "Ozone",
-    "Rayleigh",
-    "Mie",
     "Absorption",
-    "ToPBR",
     "Actions",
-    "Rectangle",
+    "Air",
+    "Glass Rewrite",
+    "Glass: Rewrite Remixed",
+    "Mars",
+    "Mie",
+    "Ozone",
     "RTX Water",
+    "Rayleigh",
+    "Rectangle",
+    "Style",
+    "ToPBR",
     "Ultra"
   ],
   "ru": [

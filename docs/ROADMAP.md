@@ -1,5 +1,15 @@
 # Roadmap
 
+**2027-01-02 UTC · Surface Material (PBR) v2 on `feat/surface-pbr-v2`.**
+Rebuilds automatic Surface PBR end-to-end: strict Source PBR / BFT / MWB detection fixing Silver Palace Alf and ARC9
+weapons, full Source Phong/parallax/selfillum extraction, per-texel spatial multi-material PBR with skin protection,
+calibrated POM height/emissive/anisotropy/thin-film, 4 GiB / Auto BC4+BC5 cache, `.mdl/.vvd/.vtx` UV-island
+segmentation + in-game Sub-Region PBR Editor (`surface_regions.json`), and a cross-GPU ONNX Runtime DirectML
+DINOv2-ViT-B/14-reg inference engine (`gpu_pbr/rtx_surface_gpu.dll`, `tools/surface_net_v2/`) with zero idle VRAM
+([ADR 0796](decisions/0796-surface-pbr-v2-source-fidelity-and-full-channels.md),
+[ADR 0797](decisions/0797-uv-island-segmentation-and-sub-region-rules.md),
+[ADR 0798](decisions/0798-cross-gpu-directml-dinov2-surface-pbr-engine.md)).
+
 **2027-01-01 UTC · GMod MCP field game and attach support on `feat/gmod-mcp-field`.**
 Adds explicit opt-in (`allow_field=true`) field-game launching to `gmod_start` and live attach/detach (`gmod_attach`,
 `gmod_detach`) for already-running games, including Steam-launched field games without `-condebug`, with v2 bridge

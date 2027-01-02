@@ -7,6 +7,24 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2027-01-02 UTC · Antigravity (Gemini) · Surface Material (PBR) v2 + DirectML DINOv2**
+  ([ADR 0796](../decisions/0796-surface-pbr-v2-source-fidelity-and-full-channels.md),
+  [ADR 0797](../decisions/0797-uv-island-segmentation-and-sub-region-rules.md),
+  [ADR 0798](../decisions/0798-cross-gpu-directml-dinov2-surface-pbr-engine.md))
+  on `feat/surface-pbr-v2`, after `c44caedb8`. Rebuilds automatic Surface PBR end-to-end: fixes false BFT/MWB detection
+  on Silver Palace characters and ARC9/CS:GO weapons, extracts full Source Phong/parallax/selfillum parameters, enables
+  per-texel multi-material PBR with skin/hair/stocking protection, adds calibrated POM `displace_in` (tiling world
+  masonry/floors only), emissive, anisotropy, thin-film, `Style` (`rtx_pbr_style`), `Height / POM` (`rtx_pbr_height`),
+  and a 4096 MiB / Auto BC4+BC5 disk cache (`packages/fixes/licenses/oversized-skinning/surface-pbr-v2/`). Adds native
+  `.mdl/.vvd/.vtx` UV-island segmentation, gutter padding, declarative `surface_regions.json` rules, and the in-game
+  Sub-Region PBR Editor (`rtx_pbr_regions`, `rtx_pbr_uv`, all 6 addon i18n catalogs updated). Adds the MIT cross-GPU
+  ONNX Runtime + DirectML bridge (`gpu_pbr/rtx_surface_gpu.dll`, vendored MIT headers in `third_party/onnxruntime/`)
+  and DINOv2-ViT-B/14-reg training/export pipeline (`tools/surface_net_v2/`). Verified live before/after on `<PoC install>`
+  with DirectML active ([numbers](../RESEARCH.md#surface-material-pbr-v2-and-directml-dinov2-2-january-2027)): disk
+  footprint dropped 3.82x (355.13 -> 93.06 MiB), warm DirectML latency 16.8 ms/texture, 0 MiB idle VRAM, and full
+  `tools\test.ps1` + 70 CTest targets pass. Next: owner decision on bundling the ~210 MiB unpacked (~165 MiB xz)
+  DirectML runtime + `rtx_surface_gpu.onnx` into `packages/` (Git LFS) and merging PR.
+
 - **2027-01-01 UTC · Antigravity (Gemini) · [GMod MCP field game and attach support](../decisions/0795-gmod-mcp-field-game-and-attach.md)**
   on `feat/gmod-mcp-field`, after `fc20c1e97`. Implements both field-game paths requested by the user:
   `gmod_attach` / `gmod_detach` for already-running games (including Steam-launched field games with or without

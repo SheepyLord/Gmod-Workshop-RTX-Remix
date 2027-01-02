@@ -27,8 +27,11 @@ RTXToPBR.Settings = {
     {"rtx_pbr_relief", "1", 0, 2, "Strength of the relief (0 to 2)"},
     {"rtx_pbr_shine", "0", -1, 1, "Duller (-1) or glossier (1)"},
     {"rtx_pbr_metal", "1", 0, 1, "How metallic metal is (0 to 1)"},
+    {"rtx_pbr_height", "1", 0, 2, "Parallax height depth for tiling world surfaces (0 to 2)"},
+    {"rtx_pbr_style", "1", 0, 2, "PBR style: 0 subtle, 1 vivid, 2 aggressive"},
     {"rtx_pbr_detail", "1", 0, 2, "Map size: 0 low, 1 standard, 2 high"},
-    {"rtx_pbr_disk", "512", 64, 8192, "Disk limit for the maps in MiB"},
+    {"rtx_pbr_gpu", "1", 0, 1, "Use cross-GPU DINOv2 DirectML engine when installed (0 = CPU only)"},
+    {"rtx_pbr_disk", "4096", 0, 32768, "Disk limit for the maps in MiB (0 = auto 5% of free space)"},
 }
 for _, setting in ipairs(RTXToPBR.Settings) do
     CreateClientConVar(setting[1], setting[2], true, false, setting[5], setting[3], setting[4])
@@ -1073,5 +1076,437 @@ end)
 
 end
 -- END R12 IMPORTED GAME PBR PANEL
+
+-- =============================================================================
+-- Surface PBR v2: 3D crosshair UV picker & interactive Sub-Region PBR Editor
+-- =============================================================================
+local function RayTriUV(ro, rd, v0, v1, v2)
+    local e1, e2 = v1.pos - v0.pos, v2.pos - v0.pos
+    local h = rd:Cross(e2)
+    local a = e1:Dot(h)
+    if a > -1e-6 and a < 1e-6 then return nil end
+    local f = 1 / a
+    local s = ro - v0.pos
+    local u = f * s:Dot(h)
+    if u < 0 or u > 1 then return nil end
+    local q = s:Cross(e1)
+    local v = f * rd:Dot(q)
+    if v < 0 or u + v > 1 then return nil end
+    local t = f * e2:Dot(q)
+    if t <= 0 then return nil end
+    local w = 1 - u - v
+    return t, w * (v0.u or 0) + u * (v1.u or 0) + v * (v2.u or 0), w * (v0.v or 0) + u * (v1.v or 0) + v * (v2.v or 0)
+end
+
+-- Traces the player's crosshair against the aimed entity's model mesh to obtain exact (material, model, u, v).
+function RTXToPBR.PickUV()
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return nil end
+    local trace = ply.GetEyeTraceNoCursor and ply:GetEyeTraceNoCursor() or ply:GetEyeTrace()
+    if not trace or not trace.Hit then return nil end
+    local ent = trace.Entity
+    local model = IsValid(ent) and not ent:IsWorld() and ent:GetModel() or nil
+    if model and string.find(model, "%.[mM][dD][lL]$") and util and util.GetModelMeshes and ent.WorldToLocal then
+        local meshes = util.GetModelMeshes(model, 0, 0)
+        if istable(meshes) then
+            local ro = ent:WorldToLocal(ply:EyePos())
+            local rEnd = ent:WorldToLocal(ply:EyePos() + ply:EyeAngles():Forward() * 4096)
+            local rd = (rEnd - ro):GetNormalized()
+            local bestT, bestMat, bestU, bestV = math.huge, nil, 0.5, 0.5
+            for _, m in ipairs(meshes) do
+                local tris = m.triangles
+                if istable(tris) then
+                    for i = 1, #tris - 2, 3 do
+                        local t, u, v = RayTriUV(ro, rd, tris[i], tris[i + 1], tris[i + 2])
+                        if t and t < bestT then
+                            bestT, bestMat, bestU, bestV = t, m.material, u, v
+                        end
+                    end
+                end
+            end
+            if bestMat then
+                return {material = bestMat, model = model, u = bestU % 1, v = bestV % 1}
+            end
+        end
+    end
+    local names = RTXToPBR.LookedAt()
+    if #names > 0 then
+        return {material = names[1], model = model or "", u = 0.5, v = 0.5}
+    end
+    return nil
+end
+
+local REGION_PRESETS = {
+    {"Auto / Keep", "", nil},
+    {"Chrome", "chrome", {roughness = 0.06, metallic = 1.0, normal = 0.4}},
+    {"Gold / Bare Metal", "metal", {roughness = 0.22, metallic = 0.95, normal = 1.0, anisotropy = 0.25}},
+    {"Gunmetal", "gear", {roughness = 0.34, metallic = 0.85, normal = 1.0, anisotropy = 0.15}},
+    {"Leather", "leather", {roughness = 0.32, metallic = 0.0, normal = 1.1}},
+    {"Stockings / Silk", "stockings", {roughness = 0.36, metallic = 0.0, normal = 0.7, anisotropy = 0.25}},
+    {"Matte Cloth", "fabric", {roughness = 0.82, metallic = 0.0, normal = 1.1}},
+    {"Plastic", "plastic", {roughness = 0.38, metallic = 0.0, normal = 0.6}},
+    {"Gem / Iridescent", "gem", {roughness = 0.06, metallic = 0.0, normal = 0.4, thinFilm = true, thinFilmThickness = 340}},
+    {"Emissive Glow", "lamp", {roughness = 0.25, metallic = 0.0, emissive = 2.0}},
+    {"Leave Original (Skin/Face)", "", {original = true}},
+}
+
+local function FormatRuleSummary(r)
+    local mode = r.mode or "island"
+    local sel = mode == "all" and "All"
+        or mode == "island" and ("Island #" .. tostring(r.island or 0))
+        or mode == "hsv" and string.format("HSV H=%.0f..%.0f", r.hMin or 0, r.hMax or 360)
+        or mode == "island_hsv" and string.format("Isl#%d + HSV", r.island or 0)
+        or string.format("Rect %.2f,%.2f", r.u0 or 0, r.v0 or 0)
+    local eff = r.original and "Original"
+        or (isstring(r.preset) and r.preset ~= "" and r.preset or "Custom")
+    return (isstring(r.name) and r.name ~= "" and (r.name .. " | ") or "") .. sel .. " -> " .. eff
+end
+
+-- Interactive 2D texture + UV-island + HSV magic-wand Sub-Region PBR Editor.
+-- All mutable window state lives inside the `ui` table to avoid LuaJIT open-local GC hazards.
+function RTXToPBR.OpenRegionEditor(materialName, modelPath, hitU, hitV)
+    local p = GetProcessor()
+    if not (p and p.LookSurface and p.GetRegionRules and p.SetRegionRules) then
+        Say("Surface PBR v2 native module is not loaded.")
+        return
+    end
+    local picked = (not materialName or materialName == "") and RTXToPBR.PickUV() or nil
+    local mat = (materialName and materialName ~= "") and materialName or (picked and picked.material) or ""
+    if mat == "" then
+        Say("Aim at a surface or pass a material: rtx_pbr_regions <material>")
+        return
+    end
+    local view = p.LookSurface(mat) or {}
+    local tex = (isstring(view.texture) and view.texture ~= "") and view.texture or mat
+    local mdl = (isstring(modelPath) and modelPath ~= "") and modelPath
+        or (picked and picked.model) or (isstring(view.model) and view.model) or ""
+    local u0 = isnumber(hitU) and hitU or (picked and picked.u) or 0.5
+    local v0 = isnumber(hitV) and hitV or (picked and picked.v) or 0.5
+
+    local ui = {
+        material = mat,
+        texture = tex,
+        model = mdl,
+        rules = {},
+        selectedIdx = 0,
+        uv = p.InspectTextureUV and p.InspectTextureUV(mdl, mat, u0, v0) or {ok = false, islands = {}, hitIsland = 0},
+        pickedH = 45, pickedS = 0.6, pickedV = 0.7, pickedR = 220, pickedG = 180, pickedB = 60,
+        hueTol = 22, satTol = 0.28, valTol = 0.30,
+        dragStart = nil,
+        filling = false,
+    }
+    if ui.uv.texture and ui.uv.texture ~= "" then ui.texture = ui.uv.texture end
+    local rawJson = p.GetRegionRules(ui.texture)
+    if isstring(rawJson) and rawJson ~= "" and util and util.JSONToTable then
+        local decoded = util.JSONToTable(rawJson)
+        if istable(decoded) then ui.rules = decoded end
+    end
+
+    if IsValid(RTXToPBR.RegionFrame) then RTXToPBR.RegionFrame:Remove() end
+    local frame = vgui.Create("DFrame")
+    RTXToPBR.RegionFrame = frame
+    frame:SetSize(math.min(920, ScrW() - 40), math.min(680, ScrH() - 40))
+    frame:Center()
+    frame:SetTitle("Surface PBR Sub-Region Editor — " .. ui.texture)
+    frame:MakePopup()
+
+    local left = vgui.Create("DPanel", frame)
+    left:Dock(LEFT)
+    left:SetWide(420)
+    left:DockMargin(4, 4, 4, 4)
+
+    local infoLabel = vgui.Create("DLabel", left)
+    infoLabel:Dock(TOP)
+    infoLabel:SetTall(44)
+    infoLabel:DockMargin(6, 4, 6, 4)
+    infoLabel:SetWrap(true)
+    infoLabel:SetText(string.format("Texture: %s\nUV Islands: %d (Hit #%d)  |  Click texture to pick island / color; drag for UV rect.",
+        ui.texture, #(ui.uv.islands or {}), ui.uv.hitIsland or 0))
+
+    local canvas = vgui.Create("DButton", left)
+    canvas:Dock(TOP)
+    canvas:SetSize(400, 400)
+    canvas:DockMargin(8, 4, 8, 4)
+    canvas:SetText("")
+    ui.previewMat = CreateMaterial("rtx_pbr_region_prev_" .. util.CRC(ui.texture), "UnlitGeneric", {["$basetexture"] = ui.texture})
+
+    local swatch = vgui.Create("DPanel", left)
+    swatch:Dock(TOP)
+    swatch:SetTall(36)
+    swatch:DockMargin(8, 6, 8, 4)
+    swatch.Paint = function(_, w, h)
+        surface.SetDrawColor(32, 32, 36, 255)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(ui.pickedR, ui.pickedG, ui.pickedB, 255)
+        surface.DrawRect(4, 4, 48, h - 8)
+        draw.SimpleText(string.format("Picked HSV: H=%.0f°  S=%.2f  V=%.2f  (Click canvas to sample)",
+            ui.pickedH, ui.pickedS, ui.pickedV), "DermaDefault", 60, h * 0.5, Color(235, 235, 235), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    end
+
+    local right = vgui.Create("DScrollPanel", frame)
+    right:Dock(FILL)
+    right:DockMargin(4, 4, 4, 4)
+
+    local listBox = vgui.Create("DListView", right)
+    listBox:Dock(TOP)
+    listBox:SetTall(110)
+    listBox:SetMultiSelect(false)
+    listBox:AddColumn("Active sub-region rules (applied top to bottom)")
+
+    local btnRow = vgui.Create("DPanel", right)
+    btnRow:Dock(TOP)
+    btnRow:SetTall(28)
+    btnRow:DockMargin(0, 4, 0, 6)
+    btnRow.Paint = function() end
+    local addBtn = vgui.Create("DButton", btnRow)
+    addBtn:Dock(LEFT) addBtn:SetWide(110) addBtn:SetText("+ Add Rule")
+    local delBtn = vgui.Create("DButton", btnRow)
+    delBtn:Dock(LEFT) delBtn:SetWide(90) delBtn:DockMargin(6, 0, 0, 0) delBtn:SetText("Remove")
+    local clearBtn = vgui.Create("DButton", btnRow)
+    clearBtn:Dock(LEFT) clearBtn:SetWide(90) clearBtn:DockMargin(6, 0, 0, 0) clearBtn:SetText("Clear All")
+    local applyBtn = vgui.Create("DButton", btnRow)
+    applyBtn:Dock(RIGHT) applyBtn:SetWide(135) applyBtn:SetText("Apply & Reload")
+
+    local form = vgui.Create("DForm", right)
+    form:Dock(TOP)
+    form:SetName("Selected Rule Properties")
+
+    local nameEntry = form:TextEntry("Rule Name")
+    local modeCombo = form:ComboBox("Selection Mode")
+    if modeCombo.SetSortItems then modeCombo:SetSortItems(false) end
+    local MODES = {
+        {"UV Island", "island"},
+        {"UV Island + Color (Magic Wand)", "island_hsv"},
+        {"Color Range (HSV)", "hsv"},
+        {"UV Rectangle (Drag)", "rect"},
+        {"Whole Texture", "all"},
+    }
+    for _, m in ipairs(MODES) do modeCombo:AddChoice(m[1], m[2]) end
+
+    local islandSlider = form:NumSlider("UV Island #", nil, 0, math.max(1, #(ui.uv.islands or {})), 0)
+    local hueTolSlider = form:NumSlider("Color Hue Tol (°)", nil, 4, 90, 0)
+    local satTolSlider = form:NumSlider("Color Sat Tol", nil, 0.05, 0.80, 2)
+    local valTolSlider = form:NumSlider("Color Val Tol", nil, 0.05, 0.80, 2)
+
+    local presetCombo = form:ComboBox("Material Preset")
+    if presetCombo.SetSortItems then presetCombo:SetSortItems(false) end
+    for i, pr in ipairs(REGION_PRESETS) do presetCombo:AddChoice(pr[1], i) end
+
+    local origCheck = form:CheckBox("Leave Original (Protect Skin / Face)")
+    local roughSlider = form:NumSlider("Roughness", nil, 0.04, 1.0, 2)
+    local metalSlider = form:NumSlider("Metallic", nil, 0.0, 1.0, 2)
+    local normalSlider = form:NumSlider("Normal Strength", nil, 0.0, 2.5, 2)
+    local heightSlider = form:NumSlider("Height / POM", nil, 0.0, 0.015, 4)
+    local anisoSlider = form:NumSlider("Anisotropy", nil, -1.0, 1.0, 2)
+    local thinCheck = form:CheckBox("Enable Thin Film (Iridescence)")
+    local thinSlider = form:NumSlider("Thin Film (nm)", nil, 150, 600, 0)
+    local emitSlider = form:NumSlider("Emissive Glow", nil, 0.0, 5.0, 2)
+
+    local function CurRule()
+        return ui.selectedIdx >= 1 and ui.rules[ui.selectedIdx] or nil
+    end
+
+    local function RefreshList()
+        listBox:Clear()
+        for i, r in ipairs(ui.rules) do
+            local line = listBox:AddLine(FormatRuleSummary(r))
+            line.ruleIdx = i
+        end
+        if ui.selectedIdx >= 1 and ui.selectedIdx <= #ui.rules then
+            listBox:SelectItem(listBox:GetLine(ui.selectedIdx))
+        end
+    end
+
+    local function SyncForm()
+        local r = CurRule()
+        ui.filling = true
+        if r then
+            nameEntry:SetValue(r.name or "")
+            for i, m in ipairs(MODES) do if m[2] == (r.mode or "island") then modeCombo:ChooseOptionID(i) break end end
+            islandSlider:SetValue(r.island or 0)
+            hueTolSlider:SetValue(ui.hueTol)
+            satTolSlider:SetValue(ui.satTol)
+            valTolSlider:SetValue(ui.valTol)
+            origCheck:SetChecked(r.original == true)
+            roughSlider:SetValue((r.roughness and r.roughness >= 0) and r.roughness or 0.35)
+            metalSlider:SetValue((r.metallic and r.metallic >= 0) and r.metallic or 0.0)
+            normalSlider:SetValue((r.normal and r.normal >= 0) and r.normal or 1.0)
+            heightSlider:SetValue((r.height and r.height >= 0) and r.height or 0.0)
+            anisoSlider:SetValue((r.anisotropy and r.anisotropy >= -1.5) and r.anisotropy or 0.0)
+            thinCheck:SetChecked(r.thinFilm == true)
+            thinSlider:SetValue(r.thinFilmThickness or 300)
+            emitSlider:SetValue((r.emissive and r.emissive >= 0) and r.emissive or 0.0)
+        end
+        ui.filling = false
+    end
+
+    local function UpdateHsvWindow(r)
+        r.hMin = (ui.pickedH - ui.hueTol) % 360
+        r.hMax = (ui.pickedH + ui.hueTol) % 360
+        r.sMin = math.max(0, ui.pickedS - ui.satTol)
+        r.sMax = math.min(1, ui.pickedS + ui.satTol)
+        r.vMin = math.max(0, ui.pickedV - ui.valTol)
+        r.vMax = math.min(1, ui.pickedV + ui.valTol)
+    end
+
+    local function PushRule(mode)
+        local r = {
+            name = "Region " .. tostring(#ui.rules + 1),
+            mode = mode or ((#(ui.uv.islands or {}) > 0) and "island" or "hsv"),
+            island = ui.uv.hitIsland or ((#(ui.uv.islands or {}) > 0) and 1 or 0),
+            hMin = 0, hMax = 360, sMin = 0, sMax = 1, vMin = 0, vMax = 1, feather = 0.08,
+            u0 = 0.1, v0 = 0.1, u1 = 0.4, v1 = 0.4,
+            roughness = 0.28, metallic = 0.0, normal = 1.0,
+        }
+        UpdateHsvWindow(r)
+        ui.rules[#ui.rules + 1] = r
+        ui.selectedIdx = #ui.rules
+        RefreshList()
+        SyncForm()
+    end
+
+    canvas.Paint = function(_, w, h)
+        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetMaterial(ui.previewMat)
+        surface.DrawTexturedRect(0, 0, w, h)
+        local r = CurRule()
+        local selIsl = r and (r.mode == "island" or r.mode == "island_hsv") and (r.island or 0) or 0
+        for _, isl in ipairs(ui.uv.islands or {}) do
+            local x0, y0 = math.floor(isl.u0 * w), math.floor(isl.v0 * h)
+            local x1, y1 = math.ceil(isl.u1 * w), math.ceil(isl.v1 * h)
+            if isl.id == selIsl then
+                surface.SetDrawColor(40, 235, 255, 55)
+                surface.DrawRect(x0, y0, math.max(2, x1 - x0), math.max(2, y1 - y0))
+                surface.SetDrawColor(40, 235, 255, 255)
+                surface.DrawOutlinedRect(x0, y0, math.max(2, x1 - x0), math.max(2, y1 - y0), 2)
+            else
+                surface.SetDrawColor(255, 255, 255, 80)
+                surface.DrawOutlinedRect(x0, y0, math.max(2, x1 - x0), math.max(2, y1 - y0), 1)
+            end
+        end
+        if r and r.mode == "rect" then
+            local rx0, ry0 = math.floor(math.min(r.u0, r.u1) * w), math.floor(math.min(r.v0, r.v1) * h)
+            local rx1, ry1 = math.ceil(math.max(r.u0, r.u1) * w), math.ceil(math.max(r.v0, r.v1) * h)
+            surface.SetDrawColor(80, 255, 120, 60)
+            surface.DrawRect(rx0, ry0, math.max(2, rx1 - rx0), math.max(2, ry1 - ry0))
+            surface.SetDrawColor(80, 255, 120, 255)
+            surface.DrawOutlinedRect(rx0, ry0, math.max(2, rx1 - rx0), math.max(2, ry1 - ry0), 2)
+        end
+    end
+
+    canvas.OnMousePressed = function(self, code)
+        if code ~= MOUSE_LEFT then return end
+        local cx, cy = self:CursorPos()
+        local cu, cv = math.Clamp(cx / math.max(1, self:GetWide()), 0, 1), math.Clamp(cy / math.max(1, self:GetTall()), 0, 1)
+        if #ui.rules == 0 then PushRule() end
+        local r = CurRule()
+        if not r then return end
+        if r.mode == "rect" then
+            ui.dragStart = {u = cu, v = cv}
+            r.u0, r.v0, r.u1, r.v1 = cu, cv, cu, cv
+        else
+            if p.InspectTextureUV and ui.model ~= "" then
+                local hit = p.InspectTextureUV(ui.model, ui.material, cu, cv)
+                if hit and hit.ok and (hit.hitIsland or 0) > 0 then
+                    r.island = hit.hitIsland
+                    ui.uv.hitIsland = hit.hitIsland
+                end
+            end
+            if p.SampleTextureHSV then
+                local c = p.SampleTextureHSV(ui.texture, cu, cv)
+                if c and c.ok then
+                    ui.pickedR, ui.pickedG, ui.pickedB = c.r or 0, c.g or 0, c.b or 0
+                    ui.pickedH, ui.pickedS, ui.pickedV = c.h or 0, c.s or 0, c.v or 0
+                    UpdateHsvWindow(r)
+                end
+            end
+            RefreshList()
+            SyncForm()
+        end
+    end
+
+    canvas.OnCursorMoved = function(self, cx, cy)
+        if not ui.dragStart then return end
+        local r = CurRule()
+        if not r or r.mode ~= "rect" then ui.dragStart = nil return end
+        r.u1 = math.Clamp(cx / math.max(1, self:GetWide()), 0, 1)
+        r.v1 = math.Clamp(cy / math.max(1, self:GetTall()), 0, 1)
+    end
+    canvas.OnMouseReleased = function() ui.dragStart = nil RefreshList() end
+
+    listBox.OnRowSelected = function(_, _, row)
+        if row and row.ruleIdx then ui.selectedIdx = row.ruleIdx SyncForm() end
+    end
+    addBtn.DoClick = function() PushRule() end
+    delBtn.DoClick = function()
+        if ui.selectedIdx >= 1 and ui.selectedIdx <= #ui.rules then
+            table.remove(ui.rules, ui.selectedIdx)
+            ui.selectedIdx = math.min(ui.selectedIdx, #ui.rules)
+            RefreshList()
+            SyncForm()
+        end
+    end
+    clearBtn.DoClick = function()
+        ui.rules = {} ui.selectedIdx = 0 RefreshList()
+        if p.ClearRegionRules then p.ClearRegionRules(ui.texture) end
+        Say("Cleared sub-region rules for " .. ui.texture)
+    end
+    applyBtn.DoClick = function()
+        if not (util and util.TableToJSON) then return end
+        local ok = p.SetRegionRules(ui.texture, util.TableToJSON(ui.rules, false))
+        Say((ok and "Applied " or "Failed to apply ") .. tostring(#ui.rules) .. " sub-region rule(s) to " .. ui.texture)
+    end
+
+    nameEntry.OnChange = function(self) local r = CurRule() if not ui.filling and r then r.name = self:GetValue() RefreshList() end end
+    modeCombo.OnSelect = function(_, _, _, val) local r = CurRule() if not ui.filling and r then r.mode = val RefreshList() end end
+    islandSlider.OnValueChanged = function(_, val) local r = CurRule() if not ui.filling and r then r.island = math.floor(val + 0.5) RefreshList() end end
+    hueTolSlider.OnValueChanged = function(_, val) ui.hueTol = val local r = CurRule() if not ui.filling and r then UpdateHsvWindow(r) RefreshList() end end
+    satTolSlider.OnValueChanged = function(_, val) ui.satTol = val local r = CurRule() if not ui.filling and r then UpdateHsvWindow(r) end end
+    valTolSlider.OnValueChanged = function(_, val) ui.valTol = val local r = CurRule() if not ui.filling and r then UpdateHsvWindow(r) end end
+    presetCombo.OnSelect = function(_, _, _, idx)
+        local r = CurRule()
+        local pr = REGION_PRESETS[idx]
+        if ui.filling or not r or not pr then return end
+        r.preset = pr[2]
+        r.original = false
+        r.thinFilm = nil
+        r.emissive = nil
+        if pr[3] then
+            for k, v in pairs(pr[3]) do r[k] = v end
+        end
+        RefreshList()
+        SyncForm()
+    end
+    origCheck.OnChange = function(_, v) local r = CurRule() if not ui.filling and r then r.original = v RefreshList() end end
+    roughSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.roughness = math.Round(v, 3) end end
+    metalSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.metallic = math.Round(v, 3) end end
+    normalSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.normal = math.Round(v, 3) end end
+    heightSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.height = v > 0.0005 and math.Round(v, 4) or nil end end
+    anisoSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.anisotropy = math.abs(v) > 0.02 and math.Round(v, 2) or nil end end
+    thinCheck.OnChange = function(_, v) local r = CurRule() if not ui.filling and r then r.thinFilm = v and true or nil end end
+    thinSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.thinFilmThickness = math.floor(v + 0.5) end end
+    emitSlider.OnValueChanged = function(_, v) local r = CurRule() if not ui.filling and r then r.emissive = v > 0.02 and math.Round(v, 2) or nil end end
+
+    if #ui.rules > 0 then ui.selectedIdx = 1 end
+    RefreshList()
+    SyncForm()
+end
+
+concommand.Add("rtx_pbr_regions", function(_, _, args)
+    RTXToPBR.OpenRegionEditor(args[1], args[2])
+end, nil, "Open the interactive Surface PBR sub-region editor for the looked-at or named material")
+
+concommand.Add("rtx_pbr_uv", function()
+    local p = GetProcessor()
+    local picked = RTXToPBR.PickUV()
+    if not picked then Say("Aim at a model surface first.") return end
+    local res = p and p.InspectTextureUV and p.InspectTextureUV(picked.model, picked.material, picked.u, picked.v)
+    if res and res.ok then
+        Say(string.format("%s (%s): UV=(%.3f, %.3f) -> Island #%d of %d",
+            picked.material, picked.model, picked.u, picked.v, res.hitIsland or 0, res.islandCount or 0))
+    else
+        Say(string.format("%s (%s): UV=(%.3f, %.3f) (no UV island map)", picked.material, picked.model, picked.u, picked.v))
+    end
+end, nil, "Inspect UV coordinates and UV island ID under the crosshair")
 
 return RTXToPBR

@@ -6,6 +6,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0798](0798-cross-gpu-directml-dinov2-surface-pbr-engine.md) | Run a cross-GPU ONNX Runtime + DirectML DINOv2-ViT-B/14-reg multi-head Surface PBR engine (`gpu_pbr/rtx_surface_gpu.dll`) with zero PyTorch dependency, zero idle VRAM, and automatic CPU fallback | Proposed 2027-01-02 |
+| [0797](0797-uv-island-segmentation-and-sub-region-rules.md) | Segment model textures by `.mdl/.vvd/.vtx` UV islands with UV gutter padding and support declarative in-game sub-region PBR rules (`surface_regions.json` + interactive editor) | Proposed 2027-01-02 |
+| [0796](0796-surface-pbr-v2-source-fidelity-and-full-channels.md) | Surface PBR v2: fix BFT/MWB misdetection on Source Phong models and CS:GO/ARC9 weapons, honor all Source PBR maps/params, unlock vivid per-texel multi-material PBR + calibrated POM/emissive/anisotropy/thin-film, and raise BC4/BC5 disk cache to 4 GiB / Auto | Proposed 2027-01-02 |
 | [0795](0795-gmod-mcp-field-game-and-attach.md) | Let GMod MCP start the user's field game on explicit request (`allow_field=true`) and attach/detach on an already-running game without closing it or overwriting settings | Proposed 2027-01-01 |
 | [0788](0788-keep-quiet-breaths-under-a-partial-load.md) | Keep a sleeping breath audible at close range under a partial load | Proposed 2027-01-01 |
 | [0787](0787-keep-a-character-through-a-client-refresh.md) | Distinguish a full client refresh from a removed character | Proposed 2027-01-01 |

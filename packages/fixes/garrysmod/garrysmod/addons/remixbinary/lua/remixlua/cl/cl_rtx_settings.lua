@@ -376,7 +376,7 @@ if jit.arch == "x64" then
         ["bark"] = NN("Tree bark"), ["snow"] = NN("Snow"), ["ice"] = NN("Ice"), ["skin"] = NN("Skin"), ["hair"] = NN("Hair"),
         ["clothing"] = NN("Clothing"), ["gear"] = NN("Weapons and gear"), ["vehicle"] = NN("Vehicle"),
         ["painted glass"] = NN("Painted glass"), ["lamp"] = NN("Lamp"), ["picture"] = NN("Picture or screen"),
-        ["none"] = NN("Leave it as it is"),
+        ["stockings"] = NN("Stockings"), ["gem"] = NN("Gem"), ["none"] = NN("Leave it as it is"),
     }
     local BECAUSE = {
         nothing = NN("nothing says what it is"), place = NN("the folder it is in"), substance = NN("its name"),
@@ -405,6 +405,7 @@ if jit.arch == "x64" then
         {"rtx_pbr_relief", NN("Relief (%)"), NN("How deep grooves and bumps look."), 0, 200},
         {"rtx_pbr_shine", NN("Shine"), NN("Left is duller, right is glossier."), -100, 100},
         {"rtx_pbr_metal", NN("Metal (%)"), NN("How much metal things look like metal."), 0, 100},
+        {"rtx_pbr_height", NN("Height / POM (%)"), NN("Parallax depth on tiling masonry and floors."), 0, 200},
     }
 
     local function Module() return MaterialPipeline and MaterialPipeline.ToPBR end
@@ -472,6 +473,15 @@ if jit.arch == "x64" then
             end
             panel:ControlHelp(NL(look[3]))
         end
+        local style = Control(panel:ComboBox(NL("Style")))
+        if style.SetSortItems then style:SetSortItems(false) end
+        style:AddChoice(NL("Subtle"), 0)
+        style:AddChoice(NL("Vivid"), 1)
+        style:AddChoice(NL("Aggressive"), 2)
+        shows.rtx_pbr_style = function(value) style:ChooseOptionID(math.floor(value) + 1) end
+        shows.rtx_pbr_style(Value("rtx_pbr_style", 1))
+        style.OnSelect = function(_, _, _, value) RunConsoleCommand("rtx_pbr_style", tostring(value)) end
+        panel:ControlHelp(NL("Vivid gives clear path-traced separation on weapons, clothes and walls."))
         local detail = Control(panel:ComboBox(NL("Detail")))
         if detail.SetSortItems then detail:SetSortItems(false) end
         detail:AddChoice(NL("Low"), 0)
@@ -481,9 +491,12 @@ if jit.arch == "x64" then
         shows.rtx_pbr_detail(Value("rtx_pbr_detail", 1))
         detail.OnSelect = function(_, _, _, value) RunConsoleCommand("rtx_pbr_detail", tostring(value)) end
         panel:ControlHelp(NL("Higher is sharper and uses more video memory."))
+        local gpuBox = Control(panel:CheckBox(NL("GPU AI engine (DINOv2 DirectML)"), "rtx_pbr_gpu"))
+        shows.rtx_pbr_gpu = function(value) gpuBox:SetChecked(value ~= 0) end
+        panel:ControlHelp(NL("Uses the cross-GPU DirectML DINOv2 engine for higher-accuracy materials and fine normals; releases VRAM when idle."))
 
         Heading(NL("Disk"))
-        local limit = Control(panel:NumSlider(NL("Limit (MB)"), "rtx_pbr_disk", 64, 8192, 0))
+        local limit = Control(panel:NumSlider(NL("Limit (MB, 0 = Auto)"), "rtx_pbr_disk", 0, 32768, 0))
         shows.rtx_pbr_disk = function(value) limit:SetValue(value) end
         local used = panel:Help("")
         local free = Control(panel:Button(NL("Delete what other maps left")))
@@ -506,15 +519,19 @@ if jit.arch == "x64" then
         local really = Control(panel:ComboBox(NL("It is really")))
         if really.SetSortItems then really:SetSortItems(false) end
         panel:ControlHelp(NL("Correct it here if it was taken for the wrong thing."))
+        local editRegions = Control(panel:Button(NL("Edit sub-regions (UV / color)...")))
+        panel:ControlHelp(NL("Mark individual UV islands or colors on this texture as chrome, gold, leather, emissive, or keep skin untouched."))
 
-        local material, texture, filling = nil, nil, false
+        local lookState = {material = nil, texture = nil, model = nil, filling = false}
         local image = {} -- which texture the picture shows
         local function Describe()
             local p = Module()
-            if not material or not p or not p.LookSurface then return end
-            local view = p.LookSurface(material) or {}
-            texture = isstring(view.texture) and view.texture ~= "" and view.texture or nil
-            local lines = {texture or material, NL(STATES[view.state] or STATES.unknown)}
+            if not lookState.material or not p or not p.LookSurface then return end
+            local view = p.LookSurface(lookState.material) or {}
+            lookState.texture = isstring(view.texture) and view.texture ~= "" and view.texture or nil
+            lookState.model = isstring(view.model) and view.model ~= "" and view.model or nil
+            local texture = lookState.texture
+            local lines = {texture or lookState.material, NL(STATES[view.state] or STATES.unknown)}
             if texture and isstring(view.surface) and view.surface ~= "" then
                 lines[#lines + 1] = string.format(NL("Taken for: %s"), NL(SURFACES[view.surface] or view.surface))
                 if view.chosen then
@@ -524,6 +541,9 @@ if jit.arch == "x64" then
                     if isstring(view.word) and view.word ~= "" then because = because .. " (" .. view.word .. ")" end
                     lines[#lines + 1] = string.format(NL("Why: %s"), because)
                     lines[#lines + 1] = string.format(NL("How sure: %s%%"), math.floor((view.sure or 0) * 100 + .5))
+                end
+                if (view.regionRules or 0) > 0 then
+                    lines[#lines + 1] = string.format(NL("Sub-region rules: %s"), view.regionRules)
                 end
             end
             about:SetText(table.concat(lines, "\n"))
@@ -539,7 +559,7 @@ if jit.arch == "x64" then
             local key = (texture or "") .. "|" .. (view.chosen and view.surface or "")
             if really.rtxKey == key then return end
             really.rtxKey = key
-            filling = true
+            lookState.filling = true
             really:Clear()
             if texture then
                 really:AddChoice(NL("Automatic"), "")
@@ -550,28 +570,33 @@ if jit.arch == "x64" then
                 end
                 really:ChooseOptionID(chosen)
             end
-            filling = false
+            lookState.filling = false
         end
         materials.OnSelect = function(_, _, _, name)
-            material = name
+            lookState.material = name
             Describe()
         end
         really.OnSelect = function(_, _, _, surface)
             local p = Module()
-            if filling or not texture or not p or not p.ChooseSurface then return end
-            p.ChooseSurface(texture, surface)
+            if lookState.filling or not lookState.texture or not p or not p.ChooseSurface then return end
+            p.ChooseSurface(lookState.texture, surface)
+        end
+        editRegions.DoClick = function()
+            if RTXToPBR and RTXToPBR.OpenRegionEditor then
+                RTXToPBR.OpenRegionEditor(lookState.material, lookState.model)
+            end
         end
         take.DoClick = function()
             local names = RTXToPBR and RTXToPBR.LookedAt() or {}
             materials:Clear()
-            material = nil
+            lookState.material = nil
             for _, name in ipairs(names) do materials:AddChoice(name, name) end
             if #names > 0 then
                 materials:ChooseOptionID(1)
             else
                 picture:SetVisible(false)
                 really:Clear()
-                image.shown, texture, really.rtxKey = nil, nil, nil
+                image.shown, lookState.texture, lookState.model, really.rtxKey = nil, nil, nil, nil
                 about:SetText(NL("Nothing there to read. Aim at a wall or an object."))
             end
         end
@@ -606,8 +631,12 @@ if jit.arch == "x64" then
                     if entry.box.SizeToContents then entry.box:SizeToContents() end
                 end
             end
-            used:SetText(string.format(NL("In use: %s of %s MB."), Megabytes(stats and stats.diskBytes),
-                math.floor(Value("rtx_pbr_disk", 512))))
+            local limitMb = math.floor(Value("rtx_pbr_disk", 4096))
+            if limitMb <= 0 then
+                used:SetText(string.format(NL("In use: %s MB (Auto limit)."), Megabytes(stats and stats.diskBytes)))
+            else
+                used:SetText(string.format(NL("In use: %s of %s MB."), Megabytes(stats and stats.diskBytes), limitMb))
+            end
             Describe()
         end
         master.OnChange = function() timer.Simple(0, Refresh) end

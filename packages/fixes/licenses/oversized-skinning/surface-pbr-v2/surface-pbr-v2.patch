@@ -335,7 +335,7 @@ index 5ce8e4a..50c94a9 100644
      return {};
  }
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
-index 003978a..f211fc9 100644
+index 003978a..cce901f 100644
 --- a/source/material_pipeline/to_pbr/surface_converter.cpp
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
 @@ -11,6 +11,7 @@
@@ -694,7 +694,7 @@ index 003978a..f211fc9 100644
      enum class From2 : uint8_t { None, Mask, BumpAlpha, BaseAlpha, BaseAlphaInverted } maskFrom = From2::None;
      if (material.envMap || material.phong || !material.mask.empty()) {
          if (!material.mask.empty()) { if (m_hooks.read("materials/" + material.mask + ".vtf", maskFile) && maskVtf.Parse(maskFile)) maskFrom = From2::Mask; }
-@@ -559,56 +618,144 @@ void Converter::DoConvert(const Task& task) {
+@@ -559,56 +618,146 @@ void Converter::DoConvert(const Task& task) {
          else if (material.baseAlphaPhong && vtf.alpha()) maskFrom = From2::BaseAlpha;
      }
      const bool repeats = !Starts(material.name, "models/") && !Starts(material.base, "models/");
@@ -703,7 +703,7 @@ index 003978a..f211fc9 100644
 +    const float envTintMean = material.hasEnvMapTint ? (material.envMapTint[0] + material.envMapTint[1] + material.envMapTint[2]) / 3.f : 0.f;
 +    const bool useGpu = settings.gpu && Gpu::Available();
 +    const uint64_t regionHash = HashRegionRules(regionRules);
-+    const uint64_t uvModelHash = (!repeats && !modelPath.empty()) ? XXH64(reinterpret_cast<const uint8_t*>(modelPath.data()), modelPath.size()) : 0;
++    const uint64_t uvModelHash = !modelPath.empty() ? XXH64(reinterpret_cast<const uint8_t*>(modelPath.data()), modelPath.size()) : 0;
      std::ostringstream key;
 -    key << Recipe_ << '|' << Net::Version() << '|' << hashes[0] << '|' << (bump ? XXH64(bumpFile.data(), bumpFile.size()) : 0) << '|'
 +    key << Recipe_ << '|' << Net::Version() << '|' << (useGpu ? "gpu1" : "cpu") << '|' << hashes[0] << '|' << (bump ? XXH64(bumpFile.data(), bumpFile.size()) : 0) << '|'
@@ -717,6 +717,8 @@ index 003978a..f211fc9 100644
 +        << material.exponentValue << '|' << material.phongBoost << '|' << int(material.phongAlbedoTint) << '|'
 +        << (material.hasFresnel ? material.fresnel[0] : -1.f) << '|' << (material.hasEnvMapTint ? envTintMean : -1.f) << '|'
 +        << int(steelWarp) << '|' << int(material.envMapSphereChrome) << '|' << int(material.selfIllum) << '|'
++        << material.selfIllumTint[0] << ',' << material.selfIllumTint[1] << ',' << material.selfIllumTint[2] << '|'
++        << material.parallaxScale << '|'
 +        << settings.side << '|' << settings.options.relief << '|' << settings.options.shine << '|' << settings.options.metal << '|'
 +        << settings.options.height << '|' << settings.options.style << '|' << vtf.width << 'x' << vtf.height;
      const std::string keyText = key.str(), id = "s_" + Hex(XXH64(reinterpret_cast<const uint8_t*>(keyText.data()), keyText.size()));
@@ -793,10 +795,10 @@ index 003978a..f211fc9 100644
 +    Image colour = Resize(vtf.Decode(vtf.MipFor(want)), w, h);
      if (colour.empty()) { done(Texture::State::Failed, nullptr, &hashes, found, 0, 0, false); return; }
  
-+    // Extract UV islands from owning .mdl/.vvd/.vtx for non-tiling model textures (gutter padding + UV-island
-+    // stabilization + declarative sub-region rules).
++    // Extract UV islands from owning .mdl/.vvd/.vtx whenever model ownership is known (even if the material
++    // sits outside materials/models/) for gutter padding, UV-island refinement, and sub-region rules.
 +    UvMap uvMap;
-+    if (!repeats && !modelPath.empty()) {
++    if (!modelPath.empty()) {
 +        std::vector<uint8_t> mdlBytes, vvdBytes, vtxBytes;
 +        std::vector<UvTri> tris;
 +        if (LoadModelUvPair(modelPath, m_hooks.read, mdlBytes, vvdBytes, vtxBytes) &&
@@ -864,7 +866,7 @@ index 003978a..f211fc9 100644
      Plane mask;
      if (maskFrom != From2::None) {
          Image other;
-@@ -621,25 +768,61 @@ void Converter::DoConvert(const Task& task) {
+@@ -621,25 +770,61 @@ void Converter::DoConvert(const Task& task) {
                  mask.v[i] = maskFrom == From2::Mask ? (p[0] + p[1] + p[2]) / 765.f : maskFrom == From2::BaseAlphaInverted ? 1 - p[3] / 255.f : p[3] / 255.f;
              }
              extras.mask = &mask;
@@ -932,7 +934,7 @@ index 003978a..f211fc9 100644
      { std::lock_guard<std::mutex> lock(m_mutex); m_diskBytes += bytes; m_written += bytes; }
      done(Texture::State::Converted, &files, &hashes, found, decision.sure, bytes, false);
  }
-@@ -660,7 +843,9 @@ void Converter::Prune(uint64_t limit) {
+@@ -660,7 +845,9 @@ void Converter::Prune(uint64_t limit) {
          // Asked after the folder was read: a file that another thread has written meanwhile is in one of the two by now.
          std::lock_guard<std::mutex> lock(m_mutex);
          std::unordered_set<std::string> used = m_writing;
@@ -943,7 +945,7 @@ index 003978a..f211fc9 100644
          files.erase(std::remove_if(files.begin(), files.end(), [&](const auto& f) { return used.count(f.first) != 0; }), files.end());
      }
      std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.second.time < b.second.time; });
-@@ -745,9 +930,13 @@ View Converter::Look(const std::string& material) const {
+@@ -745,9 +932,13 @@ View Converter::Look(const std::string& material) const {
      case Name::State::Read: break;
      }
      v.texture = n->second.textures[0];
@@ -957,7 +959,7 @@ index 003978a..f211fc9 100644
      v.state = x.state == Texture::State::Converted ? "converted" : x.state == Texture::State::Left ? "left" : x.state == Texture::State::Failed ? "missing" : "waiting";
      v.surface = Surface::Name(x.found.c);
      constexpr const char* Because[] = {"nothing", "place", "substance", "folder", "surfaceprop", "modelprop", "object", "shader", "picture"};
-@@ -821,6 +1010,116 @@ void Converter::Choose(const std::string& texture, const std::string& surface) {
+@@ -821,6 +1012,116 @@ void Converter::Choose(const std::string& texture, const std::string& surface) {
      Write(fs::u8path(m_folder).parent_path() / "surface_choices.txt", std::vector<uint8_t>(text.begin(), text.end()));
  }
  
@@ -2224,10 +2226,10 @@ index 8d2a2be..dac926e 100644
      std::size_t best = 0;
 diff --git a/source/material_pipeline/to_pbr/surface_regions.h b/source/material_pipeline/to_pbr/surface_regions.h
 new file mode 100644
-index 0000000..93a224d
+index 0000000..7a86856
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_regions.h
-@@ -0,0 +1,721 @@
+@@ -0,0 +1,755 @@
 +#pragma once
 +
 +// GPL-2.0. Declarative per-texture sub-region PBR override rules (UV island, HSV color range,
@@ -2618,18 +2620,29 @@ index 0000000..93a224d
 +        }
 +    }
 +
-+    // Track per-rule optional emissive & height generation.
++    // Track per-rule optional emissive (accumulated in linear HDR so disjoint rules normalize identically
++    // regardless of order) & height generation.
 +    float maxHeightScale = maps.hasHeight ? maps.heightScale : 0.f;
 +    float maxEmitIntensity = maps.hasEmissive ? maps.emissiveIntensity : 0.f;
++    std::vector<float> emitLinear;
++    const auto ensureEmitLinear = [&]() {
++        if (!emitLinear.empty()) return;
++        emitLinear.assign(n * 3, 0.f);
++        if (maps.hasEmissive && !maps.emissive.empty() && maps.emissive.rgba.size() == n * 4) {
++            const float scale = (std::max)(maps.emissiveIntensity, 0.f) / 255.f;
++            for (std::size_t i = 0; i < n; ++i) {
++                const uint8_t* e = maps.emissive.rgba.data() + i * 4;
++                emitLinear[i * 3 + 0] = e[0] * scale;
++                emitLinear[i * 3 + 1] = e[1] * scale;
++                emitLinear[i * 3 + 2] = e[2] * scale;
++            }
++        }
++    };
 +
 +    for (const RegionRule& r : rules) {
-+        const bool wantEmit = r.emissive > .01f;
-+        const bool wantHeight = r.height > .0006f;
-+        if (wantEmit && maps.emissive.empty()) {
-+            maps.emissive.width = w; maps.emissive.height = h;
-+            maps.emissive.rgba.assign(n * 4, 0);
-+            for (std::size_t i = 0; i < n; ++i) maps.emissive.rgba[i * 4 + 3] = 255;
-+        }
++        const bool wantEmit = !r.original && r.emissive > .01f;
++        const bool wantHeight = !r.original && r.height > .0006f;
++        if (wantEmit) ensureEmitLinear();
 +        if (wantHeight && maps.height.v.size() != n) {
 +            maps.height = Plane(w, h, .5f);
 +        }
@@ -2670,9 +2683,9 @@ index 0000000..93a224d
 +                    maps.rough.v[i] = maps.rough.v[i] * (1.f - weight) + NeutralRoughness * weight;
 +                    maps.metal.v[i] *= (1.f - weight);
 +                    if (maps.height.v.size() == n) maps.height.v[i] = maps.height.v[i] * (1.f - weight) + .5f * weight;
-+                    if (!maps.emissive.empty()) {
-+                        uint8_t* e = maps.emissive.rgba.data() + i * 4;
-+                        for (int ch = 0; ch < 3; ++ch) e[ch] = uint8_t(e[ch] * (1.f - weight));
++                    if (!emitLinear.empty() || maps.hasEmissive) {
++                        ensureEmitLinear();
++                        for (int ch = 0; ch < 3; ++ch) emitLinear[i * 3 + ch] *= (1.f - weight);
 +                    }
 +                    continue;
 +                }
@@ -2706,11 +2719,9 @@ index 0000000..93a224d
 +                }
 +                if (wantEmit) {
 +                    const uint8_t* c = colour.rgba.data() + i * 4;
-+                    uint8_t* e = maps.emissive.rgba.data() + i * 4;
-+                    const float rel = (std::min)(r.emissive / (std::max)(maxEmitIntensity, r.emissive), 1.f);
 +                    for (int ch = 0; ch < 3; ++ch) {
-+                        const float v = c[ch] * rel * weight;
-+                        e[ch] = uint8_t((std::min)((std::max)(e[ch] * (1.f - weight) + v, 0.f), 255.f));
++                        const float v = (c[ch] / 255.f) * r.emissive;
++                        emitLinear[i * 3 + ch] = emitLinear[i * 3 + ch] * (1.f - weight) + v * weight;
 +                    }
 +                }
 +            }
@@ -2718,7 +2729,7 @@ index 0000000..93a224d
 +
 +        if (matchedWeight > 0) {
 +            if (wantHeight) { maxHeightScale = (std::max)(maxHeightScale, r.height); maps.hasHeight = true; }
-+            if (wantEmit) { maxEmitIntensity = (std::max)(maxEmitIntensity, r.emissive); maps.hasEmissive = true; }
++            if (wantEmit) { maxEmitIntensity = (std::max)(maxEmitIntensity, r.emissive); }
 +            if (r.anisotropy >= -1.5f) maps.anisotropy = r.anisotropy;
 +            else if (r.preset != Class::Count && std::fabs(RecipeOf(r.preset).anisotropy) > .01f) maps.anisotropy = RecipeOf(r.preset).anisotropy;
 +            if (r.thinFilm >= 0) { maps.thinFilm = (r.thinFilm != 0); maps.thinFilmThickness = r.thinFilmThickness; }
@@ -2726,7 +2737,32 @@ index 0000000..93a224d
 +    }
 +
 +    if (maps.hasHeight) maps.heightScale = maxHeightScale;
-+    if (maps.hasEmissive) maps.emissiveIntensity = maxEmitIntensity;
++    if (!emitLinear.empty()) {
++        float peak = 0.f;
++        for (float v : emitLinear) if (v > peak) peak = v;
++        const float finalEmit = (std::max)(maxEmitIntensity, peak);
++        if (finalEmit > 1e-4f && peak > 1e-4f) {
++            if (maps.emissive.empty() || maps.emissive.rgba.size() != n * 4) {
++                maps.emissive.width = w; maps.emissive.height = h;
++                maps.emissive.rgba.assign(n * 4, 0);
++            }
++            const float invMax = 255.f / finalEmit;
++            for (std::size_t i = 0; i < n; ++i) {
++                uint8_t* e = maps.emissive.rgba.data() + i * 4;
++                for (int ch = 0; ch < 3; ++ch) {
++                    const float q = (std::min)((std::max)(emitLinear[i * 3 + ch] * invMax, 0.f), 255.f);
++                    e[ch] = uint8_t(std::lround(q));
++                }
++                e[3] = 255;
++            }
++            maps.hasEmissive = true;
++            maps.emissiveIntensity = finalEmit;
++        } else {
++            maps.hasEmissive = false;
++            maps.emissiveIntensity = 0.f;
++            maps.emissive = {};
++        }
++    }
 +
 +    // Recompute rough/metal statistics & variance flags after region edits.
 +    double rSum = 0, mSum = 0;
@@ -2951,7 +2987,7 @@ index 0000000..93a224d
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_uv.h b/source/material_pipeline/to_pbr/surface_uv.h
 new file mode 100644
-index 0000000..8d21d7b
+index 0000000..605a6b1
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_uv.h
 @@ -0,0 +1,544 @@
@@ -3270,7 +3306,7 @@ index 0000000..8d21d7b
 +                                    int32_t sNi = 0, sIOff = 0;
 +                                    uint8_t sFlags = 0;
 +                                    if (!Detail::ReadAt(vtx, so, sNi) || !Detail::ReadAt(vtx, so + 4, sIOff) ||
-+                                        !Detail::ReadAt(vtx, so + 16, sFlags)) continue;
++                                        !Detail::ReadAt(vtx, so + 18, sFlags)) continue;
 +                                    if (sNi < 3 || sIOff < 0 || sIOff + sNi > sgNi) continue;
 +                                    usedStrips = true;
 +                                    if ((sFlags & 2u) != 0 && (sFlags & 1u) == 0) {
@@ -3500,7 +3536,7 @@ index 0000000..8d21d7b
 +} // namespace ToPBR
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_vmt.h b/source/material_pipeline/to_pbr/surface_vmt.h
-index 3dff1b1..20c1576 100644
+index 3dff1b1..c807fa1 100644
 --- a/source/material_pipeline/to_pbr/surface_vmt.h
 +++ b/source/material_pipeline/to_pbr/surface_vmt.h
 @@ -12,6 +12,7 @@
@@ -3511,7 +3547,7 @@ index 3dff1b1..20c1576 100644
  #include <cstdint>
  #include <cstdlib>
  #include <cstring>
-@@ -153,14 +154,33 @@ struct Material {
+@@ -153,14 +154,35 @@ struct Material {
      std::string name;       // As asked for.
      std::string shader;     // Lower case.
      std::string base, base2, bump, bump2, mask, exponent, surfaceProp; // Texture paths as Tidy() writes them.
@@ -3534,19 +3570,21 @@ index 3dff1b1..20c1576 100644
 +inline bool ParseVec3(std::string raw, float out[3]) {
 +    for (char& ch : raw) if (ch == '[' || ch == ']' || ch == '{' || ch == '}' || ch == ',') ch = ' ';
 +    const char* at = raw.c_str();
++    float parsed[3] = {0, 0, 0};
 +    for (int got = 0; got < 3; ++got) {
 +        char* end = nullptr;
-+        out[got] = std::strtof(at, &end);
++        parsed[got] = std::strtof(at, &end);
 +        if (end == at) return false;
 +        at = end;
 +    }
++    for (int i = 0; i < 3; ++i) out[i] = parsed[i];
 +    return true;
 +}
 +
  // The values of a material, its includes resolved. False when there is no such file, or it is not a material.
  inline bool ReadBlock(const std::string& name, const ReadFile& read, Block& out, int depth = 0) {
      std::vector<uint8_t> bytes;
-@@ -186,24 +206,40 @@ inline bool ReadBlock(const std::string& name, const ReadFile& read, Block& out,
+@@ -186,24 +208,40 @@ inline bool ReadBlock(const std::string& name, const ReadFile& read, Block& out,
      return true;
  }
  
@@ -3602,7 +3640,7 @@ index 3dff1b1..20c1576 100644
  }
  
  inline bool ReadMaterial(const std::string& name, const ReadFile& read, Material& out) {
-@@ -236,6 +272,9 @@ inline bool ReadMaterial(const std::string& name, const ReadFile& read, Material
+@@ -236,6 +274,9 @@ inline bool ReadMaterial(const std::string& name, const ReadFile& read, Material
      out.bump2 = texture("$bumpmap2");
      out.mask = texture("$envmapmask");
      out.exponent = texture("$phongexponenttexture");
@@ -3612,7 +3650,7 @@ index 3dff1b1..20c1576 100644
      out.surfaceProp = text("$surfaceprop");
      out.ssbump = flag("$ssbump");
      out.translucent = flag("$translucent");
-@@ -250,7 +289,17 @@ inline bool ReadMaterial(const std::string& name, const ReadFile& read, Material
+@@ -250,7 +291,17 @@ inline bool ReadMaterial(const std::string& name, const ReadFile& read, Material
      out.baseAlphaMask = flag("$basealphaenvmapmask");
      out.baseAlphaPhong = flag("$basemapalphaphongmask");
      out.seamless = !text("$seamless_scale").empty();
@@ -4019,10 +4057,10 @@ index d467a3e..d0fd73f 100644
      stream << "            }\n";  // Close Shader
 diff --git a/tests/surface_pbr_v2_test.cpp b/tests/surface_pbr_v2_test.cpp
 new file mode 100644
-index 0000000..7804585
+index 0000000..16ab5e7
 --- /dev/null
 +++ b/tests/surface_pbr_v2_test.cpp
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,892 @@
 +// GPL-2.0. Surface PBR v2 regression suite: verifies Source PBR fidelity (Silver Palace Alf, ARC9/CS:GO weapons,
 +// true BFT/MWB preservation), per-texel spatial multi-material inference, skin protection, calibrated POM height,
 +// emissive, anisotropy, uniform-map omission, style presets, and 4 GiB / Auto disk cache behavior.
@@ -4667,6 +4705,243 @@ index 0000000..7804585
 +    CHECK(rm.metal.v[12 * 64 + 6] > .65f && rm.rough.v[12 * 64 + 6] < .45f && rm.sx.v[12 * 64 + 6] > .30f);
 +}
 +
++static void TestCodexReviewRegressions(const fs::path& folder) {
++    // 1) ParseVec3 preserves vector defaults when parameter is absent or malformed (default $selfillumtint [1, 1, 1]).
++    {
++        std::map<std::string, std::vector<uint8_t>> vfs;
++        const std::string vmt = "VertexLitGeneric { $basetexture models/test/lamp $selfillum 1 }";
++        vfs["materials/models/test/lamp.vmt"].assign(vmt.begin(), vmt.end());
++        Material m;
++        CHECK(ReadMaterial("models/test/lamp", [&](const std::string& p, std::vector<uint8_t>& b) {
++            const auto it = vfs.find(p); if (it == vfs.end()) return false; b = it->second; return true;
++        }, m));
++        CHECK(m.selfIllum && !m.hasSelfIllumTint);
++        CHECK(std::fabs(m.selfIllumTint[0] - 1.f) < 1e-4f &&
++              std::fabs(m.selfIllumTint[1] - 1.f) < 1e-4f &&
++              std::fabs(m.selfIllumTint[2] - 1.f) < 1e-4f);
++        float keep[3] = {1.f, 0.5f, 0.25f};
++        CHECK(!ParseVec3("[0.2 bad", keep));
++        CHECK(std::fabs(keep[0] - 1.f) < 1e-4f && std::fabs(keep[1] - 0.5f) < 1e-4f && std::fabs(keep[2] - 0.25f) < 1e-4f);
++    }
++
++    // 2) ApplyRegionRules normalizes disjoint emissive regions against the final shared intensity (order-independent).
++    {
++        const Image white = MakeImageRGBA(64, 64, [](uint32_t, uint32_t) { return 0xFFFFFFFFu; });
++        RegionRule rLo; rLo.name = "dim"; rLo.mode = RegionRule::Mode::Rect;
++        rLo.u0 = 0.f; rLo.v0 = 0.f; rLo.u1 = 0.4f; rLo.v1 = 1.f; rLo.emissive = 1.f;
++        RegionRule rHi; rHi.name = "bright"; rHi.mode = RegionRule::Mode::Rect;
++        rHi.u0 = 0.6f; rHi.v0 = 0.f; rHi.u1 = 1.f; rHi.v1 = 1.f; rHi.emissive = 5.f;
++
++        Options opt;
++        Maps mAB = Make(white, Class::Character, .9f, {}, {}, opt, false);
++        Maps mBA = Make(white, Class::Character, .9f, {}, {}, opt, false);
++        ApplyRegionRules(white, nullptr, {rLo, rHi}, mAB);
++        ApplyRegionRules(white, nullptr, {rHi, rLo}, mBA);
++        CHECK(mAB.hasEmissive && mBA.hasEmissive);
++        CHECK(std::fabs(mAB.emissiveIntensity - 5.f) < .01f && std::fabs(mBA.emissiveIntensity - 5.f) < .01f);
++        CHECK(mAB.emissive.rgba == mBA.emissive.rgba);
++        const std::size_t pxLo = 32u * 64u + 10u;
++        const std::size_t pxHi = 32u * 64u + 52u;
++        CHECK(mAB.emissive.rgba[pxLo * 4] >= 49 && mAB.emissive.rgba[pxLo * 4] <= 53);
++        CHECK(mAB.emissive.rgba[pxHi * 4] == 255);
++    }
++
++    // 3) Cache key includes $selfillumtint (all 3 components) and $parallaxmapscale.
++    {
++        const fs::path cacheDir = folder / "cache_key_tex";
++        std::error_code ec; fs::remove_all(cacheDir, ec); fs::create_directories(cacheDir, ec);
++        std::map<std::string, std::vector<uint8_t>> vfs;
++        auto putText = [&](const std::string& p, const std::string& s) { vfs[p].assign(s.begin(), s.end()); };
++        const auto baseVtf = MakeVtfRGBA(64, 64, [](uint32_t x, uint32_t y) {
++            const uint32_t v = 160u + ((x * 5u + y * 3u) & 63u);
++            return 0xFF000000u | (v << 16) | (v << 8) | v;
++        });
++        const auto maskVtf = MakeVtfRGBA(64, 64, [](uint32_t x, uint32_t) {
++            return x < 32 ? 0xFFFFFFFFu : 0xFF404040u;
++        });
++        vfs["materials/models/test/em.vtf"] = baseVtf;
++        vfs["materials/models/test/em_mask.vtf"] = maskVtf;
++        vfs["materials/models/test/pm.vtf"] = MakeVtfRGBA(64, 64, [](uint32_t x, uint32_t y) {
++            const uint32_t v = 120u + ((x * 7u + y * 5u) & 63u);
++            return 0xFF000000u | (v << 16) | (v << 8) | v;
++        });
++        vfs["materials/models/test/pm_h.vtf"] = maskVtf;
++        putText("materials/models/test/em.vmt",
++                "VertexLitGeneric { $basetexture models/test/em $selfillum 1 $selfillummask models/test/em_mask $selfillumtint \"[1 0 0]\" }");
++        putText("materials/models/test/pm.vmt",
++                "VertexLitGeneric { $basetexture models/test/pm $parallaxmap models/test/pm_h $parallaxmapscale 0.01 }");
++
++        Converter::Hooks h;
++        h.read = [&](const std::string& p, std::vector<uint8_t>& b) {
++            const auto it = vfs.find(p); if (it == vfs.end()) return false; b = it->second; return true;
++        };
++        Settings s; s.kinds = EveryKind; s.side = 256;
++        std::string emFile1, pmFile1;
++        float pmScale1 = 0.f;
++        {
++            Converter c1(cacheDir.u8string(), h);
++            c1.Set(s);
++            c1.Offer({{"models/test/em", Props}, {"models/test/pm", Props}});
++            Wait(c1);
++            const auto snap = c1.Snapshot();
++            CHECK(snap.size() == 2);
++            for (const auto& kv : snap) {
++                if (!kv.second.emissive.empty()) emFile1 = kv.second.emissive;
++                if (!kv.second.height.empty()) { pmFile1 = kv.second.height; pmScale1 = kv.second.heightScale; }
++            }
++            CHECK(!emFile1.empty() && !pmFile1.empty() && std::fabs(pmScale1 - .01f) < .002f);
++        }
++        // Mutate ONLY $selfillumtint and $parallaxmapscale; hashes of VTF files are unchanged.
++        putText("materials/models/test/em.vmt",
++                "VertexLitGeneric { $basetexture models/test/em $selfillum 1 $selfillummask models/test/em_mask $selfillumtint \"[0 0 1]\" }");
++        putText("materials/models/test/pm.vmt",
++                "VertexLitGeneric { $basetexture models/test/pm $parallaxmap models/test/pm_h $parallaxmapscale 0.04 }");
++        {
++            Converter c2(cacheDir.u8string(), h);
++            c2.Set(s);
++            c2.Offer({{"models/test/em", Props}, {"models/test/pm", Props}});
++            Wait(c2);
++            CHECK(c2.Count().reused == 0);
++            const auto snap = c2.Snapshot();
++            std::string emFile2, pmFile2;
++            float pmScale2 = 0.f;
++            for (const auto& kv : snap) {
++                if (!kv.second.emissive.empty()) emFile2 = kv.second.emissive;
++                if (!kv.second.height.empty()) { pmFile2 = kv.second.height; pmScale2 = kv.second.heightScale; }
++            }
++            CHECK(!emFile2.empty() && emFile2 != emFile1);
++            CHECK(!pmFile2.empty() && pmFile2 != pmFile1 && std::fabs(pmScale2 - .04f) < .004f);
++        }
++    }
++
++    // 4 & 5) VTX strip flags offset (so + 18, NOT so + 16 where numBones=2 sits) AND model UV extraction for
++    //        materials outside the "models/" directory prefix (e.g. "custom/outfit").
++    {
++        auto put32 = [](std::vector<uint8_t>& b, std::size_t off, int32_t v) { std::memcpy(b.data() + off, &v, 4); };
++        auto put16 = [](std::vector<uint8_t>& b, std::size_t off, uint16_t v) { std::memcpy(b.data() + off, &v, 2); };
++        auto putF = [](std::vector<uint8_t>& b, std::size_t off, float v) { std::memcpy(b.data() + off, &v, 4); };
++
++        // Synthetic MDL (v48): 1 texture "outfit" in cdmaterial "custom/", 1 bodypart -> 1 model -> 1 mesh (matId=0).
++        std::vector<uint8_t> mdl(1024, 0);
++        std::memcpy(mdl.data(), "IDST", 4);
++        put32(mdl, 4, 48);      // version
++        put32(mdl, 156, 0);     // numBones
++        put32(mdl, 160, 0);     // boneIdx
++        put32(mdl, 204, 1);     // numTex
++        put32(mdl, 208, 416);   // texIdx (64-byte mstudiotexture_t at 416)
++        put32(mdl, 212, 1);     // numCd
++        put32(mdl, 216, 480);   // cdIdx (4-byte offset at 480)
++        put32(mdl, 232, 1);     // numBp
++        put32(mdl, 236, 512);   // bpIdx (16-byte bodypart at 512)
++        // mstudiotexture_t at 416: sznameindex relative to 416 -> string at 496 ("outfit")
++        put32(mdl, 416, 496 - 416);
++        std::memcpy(mdl.data() + 496, "outfit", 7);
++        // cdmaterials table at 480: absolute offset to "custom/" at 504
++        put32(mdl, 480, 504);
++        std::memcpy(mdl.data() + 504, "custom/", 8);
++        // bodypart at 512 (16 bytes): numModels=1 (+4), modelIdx=16 (+12 -> model at 528)
++        put32(mdl, 512 + 4, 1);
++        put32(mdl, 512 + 12, 16);
++        // mstudiomodel_t at 528 (148 bytes): numMeshes=1 (+72), meshIdx=148 (+76 -> mesh at 676), numVerts=6 (+80)
++        put32(mdl, 528 + 72, 1);
++        put32(mdl, 528 + 76, 148);
++        put32(mdl, 528 + 80, 6);
++        // mstudiomesh_t at 676 (116 bytes): material=0 (+0), vertexOffset=0 (+12)
++        put32(mdl, 676 + 0, 0);
++        put32(mdl, 676 + 12, 0);
++
++        // Synthetic VVD (v4): 6 vertices forming 2 disjoint UV triangles (left island [0.05..0.45], right island [0.55..0.95]).
++        std::vector<uint8_t> vvd(64 + 6 * 48, 0);
++        std::memcpy(vvd.data(), "IDSV", 4);
++        put32(vvd, 4, 4);    // version
++        put32(vvd, 16, 6);   // lod0Verts
++        put32(vvd, 48, 0);   // numFixups
++        put32(vvd, 52, 64);  // fixupStart
++        put32(vvd, 56, 64);  // vertStart
++        const float uvs[6][2] = {
++            {.05f, .05f}, {.45f, .05f}, {.45f, .95f}, // Tri 0 (island 1)
++            {.55f, .05f}, {.95f, .05f}, {.95f, .95f}, // Tri 1 (island 2)
++        };
++        for (int i = 0; i < 6; ++i) {
++            const std::size_t vo = 64 + std::size_t(i) * 48;
++            putF(vvd, vo + 40, uvs[i][0]);
++            putF(vvd, vo + 44, uvs[i][1]);
++        }
++
++        // Synthetic VTX (v7, MDL v48 strides: sg=25, strip=27):
++        // 1 strip with numIndices=6, numBones=2 at so+16..17, flags=1 (STRIP_IS_TRILIST) at so+18!
++        std::vector<uint8_t> vtx(256, 0);
++        put32(vtx, 0, 7);    // version
++        put32(vtx, 28, 1);   // numBodyParts
++        put32(vtx, 32, 36);  // bodyPartOffset -> 36
++        // bodyPart at 36 (8 bytes): numModels=1, modelOffset=8 -> 44
++        put32(vtx, 36, 1); put32(vtx, 40, 8);
++        // model at 44 (8 bytes): numLODs=1, lodOffset=8 -> 52
++        put32(vtx, 44, 1); put32(vtx, 48, 8);
++        // lod at 52 (12 bytes): numMeshes=1, meshOffset=12 -> 64
++        put32(vtx, 52, 1); put32(vtx, 56, 12);
++        // mesh at 64 (9 bytes): numStripGroups=1, sgOffset=9 -> 73
++        put32(vtx, 64, 1); put32(vtx, 68, 9);
++        // stripGroup at 73 (25 bytes): verts at 73+25=98 (6*9=54 -> 152), indices at 152 (6*2=12 -> 164), strip at 164 (27 -> 191)
++        put32(vtx, 73 + 0, 6);        // numVerts
++        put32(vtx, 73 + 4, 25);       // vertOffset -> 98
++        put32(vtx, 73 + 8, 6);        // numIndices
++        put32(vtx, 73 + 12, 152 - 73);// indexOffset -> 152
++        put32(vtx, 73 + 16, 1);       // numStrips
++        put32(vtx, 73 + 20, 164 - 73);// stripOffset -> 164
++        for (uint16_t i = 0; i < 6; ++i) {
++            put16(vtx, 98 + std::size_t(i) * 9 + 4, i);  // origMeshVertID
++            put16(vtx, 152 + std::size_t(i) * 2, i);     // index
++        }
++        // strip at 164 (27 bytes): <iiiihBii
++        put32(vtx, 164 + 0, 6); // numIndices
++        put32(vtx, 164 + 4, 0); // indexOffset
++        put32(vtx, 164 + 8, 6); // numVerts
++        put32(vtx, 164 + 12, 0);// vertOffset
++        put16(vtx, 164 + 16, 2);// numBones = 2 (low byte has bit 0x02 set! Old code misread this as TRISTRIP!)
++        vtx[164 + 18] = 1;      // flags = STRIP_IS_TRILIST (0x01) at byte 18!
++
++        std::vector<UvTri> extracted;
++        CHECK(ExtractModelUVs(mdl, vvd, vtx, "custom/outfit", extracted));
++        CHECK(extracted.size() == 2); // Must be 2 triangles (TRILIST), NOT 4 (corrupted TRISTRIP)!
++        const UvMap uvCheck = BuildUvMap(extracted, 64, 64);
++        CHECK(uvCheck.islands.size() == 2);
++
++        // End-to-end Converter test: model "models/custom/hero.mdl" uses material "custom/outfit" (NO "models/" prefix).
++        // An island rule on island 1 MUST apply because UV extraction is driven by model ownership, not path prefix!
++        const fs::path nonModelDir = folder / "non_models_uv_tex";
++        std::error_code ec; fs::remove_all(nonModelDir, ec); fs::create_directories(nonModelDir, ec);
++        std::map<std::string, std::vector<uint8_t>> vfs;
++        const std::string outfitVmt = "VertexLitGeneric { $basetexture custom/outfit }";
++        vfs["materials/custom/outfit.vmt"].assign(outfitVmt.begin(), outfitVmt.end());
++        vfs["materials/custom/outfit.vtf"] = MakeVtfRGBA(64, 64, [](uint32_t x, uint32_t y) {
++            const uint32_t v = 95u + ((x ^ y) & 15u);
++            return 0xFF000000u | (v << 16) | (v << 8) | (v + 10u);
++        });
++        vfs["models/custom/hero.mdl"] = mdl;
++        vfs["models/custom/hero.vvd"] = vvd;
++        vfs["models/custom/hero.dx90.vtx"] = vtx;
++
++        Converter::Hooks h;
++        h.read = [&](const std::string& p, std::vector<uint8_t>& b) {
++            const auto it = vfs.find(p); if (it == vfs.end()) return false; b = it->second; return true;
++        };
++        Converter conv(nonModelDir.u8string(), h);
++        Settings s; s.kinds = EveryKind; s.side = 256;
++        conv.Set(s);
++        conv.OfferModel("models/custom/hero.mdl", Characters);
++        Wait(conv);
++        CHECK(conv.Look("custom/outfit").state == "converted");
++        CHECK(conv.Look("custom/outfit").model == "models/custom/hero.mdl");
++        const float metalBefore = conv.Look("custom/outfit").metal;
++        const std::string islRule = "[{\"name\":\"left_metal\",\"mode\":\"island\",\"island\":1,\"roughness\":0.12,\"metallic\":0.98}]";
++        CHECK(conv.SetRegionRulesJson("custom/outfit", islRule));
++        Wait(conv);
++        const float metalAfter = conv.Look("custom/outfit").metal;
++        CHECK(metalAfter > metalBefore + .12f);
++    }
++}
++
 +int main(int argc, char** argv) {
 +    const fs::path folder = fs::path(argc > 1 ? argv[1] : "surface_pbr_v2_test_files") / "textures";
 +    TestCommunityAndSourceVmtDetection();
@@ -4674,6 +4949,7 @@ index 0000000..7804585
 +    TestChannelsAndStyles();
 +    TestEndToEndConverterAndSpatialNet(folder, argc > 2 ? argv[2] : nullptr);
 +    TestUvIslandsAndSubRegionRules(folder.parent_path() / "uv_regions");
++    TestCodexReviewRegressions(folder.parent_path() / "codex_regressions");
 +    std::printf(failed ? "surface PBR v2: %d checks failed\n" : "surface PBR v2: all checks passed\n", failed);
 +    return failed ? 1 : 0;
 +}

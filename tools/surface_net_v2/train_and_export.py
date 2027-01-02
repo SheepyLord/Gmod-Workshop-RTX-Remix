@@ -6,7 +6,7 @@ Usage:
       --work-dir out/tmp/gpu_train \
       --out-onnx out/tmp/gpu_train/rtx_surface_gpu.onnx \
       --minutes 10 \
-      --mods-root "H:/SteamLibrary/steamapps/common/GarrysMod/rtx-remix/mods"
+      --mods-root "<field install>/rtx-remix/mods"
 """
 import argparse
 import os

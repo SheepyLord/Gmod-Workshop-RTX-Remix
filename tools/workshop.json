@@ -503,6 +503,29 @@
         "--lua-bin",
         "out/inputs/audio/bin/gmcl_nlaudio_win64.dll"
       ]
+    },
+    {
+      "name": "gpu-pbr",
+      "build": "package_content",
+      "args": [
+        "--id",
+        "rtx-gpu-pbr",
+        "--name",
+        "Surface Material (PBR) v2 GPU Engine",
+        "--requires-remix",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/rtx_surface_gpu.dll",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/onnxruntime.dll",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/DirectML.dll",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/rtx_surface_gpu.onnx",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/rtx-surface-gpu-LICENSE.txt",
+        "--lua-bin",
+        "out/inputs/gpu-pbr/bin/rtx-surface-gpu-NOTICE.txt"
+      ]
     }
   ],
   "gmpublish": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod_PoC\\bin\\win64\\gmpublish.exe"

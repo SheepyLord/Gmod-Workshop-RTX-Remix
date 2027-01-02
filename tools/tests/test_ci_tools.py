@@ -104,7 +104,12 @@ class CiToolTests(unittest.TestCase):
         with zipfile.ZipFile(buffer, 'w') as z:
             z.writestr('coacd/lib_coacd.dll', b'MZ coacd')
             z.writestr('coacd/__init__.py', b'')
+            z.writestr('runtimes/win-x64/native/ort.dll', b'MZ ort64')
+            z.writestr('runtimes/win-arm64/native/ort.dll', b'MZ ortarm')
         self.assertEqual(fetch_prebuilt.member(buffer.getvalue(), 'lib_coacd.dll'), b'MZ coacd')
+        self.assertEqual(fetch_prebuilt.member(buffer.getvalue(), 'runtimes/win-x64/native/ort.dll'), b'MZ ort64')
+        with self.assertRaisesRegex(ValueError, '2 files called ort.dll'):
+            fetch_prebuilt.member(buffer.getvalue(), 'ort.dll')
         with self.assertRaisesRegex(ValueError, '0 files called x.dll'):
             fetch_prebuilt.member(buffer.getvalue(), 'x.dll')
         archive = buffer.getvalue()

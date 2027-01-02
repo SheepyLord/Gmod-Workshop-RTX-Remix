@@ -14,6 +14,11 @@ Downloads the RTX package's binaries that the workflow does not compile and chec
 | `stdshader_dx6` | `fixes/garrysmod/bin/win64/stdshader_dx6.dll` | the public fixes repository at `d958da61` | the fixes' Obsoletium shader DLL; its author never published the source of this build |
 | `coacd` | `model-hotloader/bin/lib_coacd.dll` | CoACD 1.0.14's PyPI wheel | CoACD's own CI build (MIT); the archive's SHA-256 is checked, then the member's |
 | `openvr` (staged) | `vr/bin/openvr_api.dll` | Valve's OpenVR v2.15.6, commit `0924064316de3effbcd1acf1e309182a2deb1c05` | The BSD-3-Clause SDK client, explicitly fetched for VR development; no package part yet |
+| `onnxruntime` | `gpu-pbr/bin/onnxruntime.dll` | NuGet `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 | MIT ONNX Runtime x64 native DLL (`runtimes/win-x64/native/onnxruntime.dll`) for cross-GPU DirectML Surface PBR v2 |
+| `directml` | `gpu-pbr/bin/DirectML.dll` | NuGet `Microsoft.AI.DirectML` 1.15.4 | Microsoft DirectML x64 redistributable DLL (`bin/x64-win/DirectML.dll`) paired with ONNX Runtime DirectML |
+
+Archive `member` matching accepts either a unique basename (such as `lib_coacd.dll`) or an exact archive path
+containing `/` (such as `runtimes/win-x64/native/onnxruntime.dll`) for multi-architecture NuGet packages.
 
 ```powershell
 python tools\ci\fetch_prebuilt.py [--out out\ci\built] [--run-url URL] [--only NAME ...]

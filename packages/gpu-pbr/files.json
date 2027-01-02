@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "part": "gpu-pbr",
+ "origins": {
+  "bin/onnxruntime.dll": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\tmp\\ort-bin\\onnxruntime.dll",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:23+00:00"
+  },
+  "bin/DirectML.dll": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\tmp\\ort-bin\\DirectML.dll",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:23+00:00"
+  },
+  "bin/rtx_surface_gpu.onnx": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\tmp\\gpu_train\\rtx_surface_gpu.onnx",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:23+00:00"
+  },
+  "bin/rtx-surface-gpu-LICENSE.txt": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\tmp\\gpu-pbr-stage\\rtx-surface-gpu-LICENSE.txt",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:23+00:00"
+  },
+  "bin/rtx-surface-gpu-NOTICE.txt": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\tmp\\gpu-pbr-stage\\rtx-surface-gpu-NOTICE.txt",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:23+00:00"
+  },
+  "bin/rtx_surface_gpu.dll": {
+   "source": "<repo>\\out\\worktrees\\surface-pbr-v2\\out\\build\\win64-release\\gpu_pbr\\rtx_surface_gpu.dll",
+   "git": {
+    "repository": "<repo>/out/worktrees/surface-pbr-v2",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+    "dirty": false
+   },
+   "imported": "2027-01-02T03:29:24+00:00"
+  }
+ },
+ "files": {
+  "bin/DirectML.dll": {
+   "size": 18527776,
+   "sha256": "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1",
+   "mtime_ns": 1798856669508944800,
+   "stored": "xz",
+   "stored_size": 8794884,
+   "stored_sha256": "03f92002ef4fba0cfa467bd46b86df2cee2db59f981e868e41b4ac3064207af3"
+  },
+  "bin/onnxruntime.dll": {
+   "size": 17328152,
+   "sha256": "e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40",
+   "mtime_ns": 1798856658185560400,
+   "stored": "xz",
+   "stored_size": 4311688,
+   "stored_sha256": "7f03027dd9eb169c37f674c9770d08e595bd217fbc9125caa750821a7e11c1ea"
+  },
+  "bin/rtx-surface-gpu-LICENSE.txt": {
+   "size": 13206,
+   "sha256": "0bd11d3b988d794e71bf71936d7c03f7e16504ca2b4e29d1ad4d42c005c778c9",
+   "mtime_ns": 1798860529981776300,
+   "stored": "plain"
+  },
+  "bin/rtx-surface-gpu-NOTICE.txt": {
+   "size": 5411,
+   "sha256": "ef75688db2ab85020e779da3bb15fedc0cfae3c28c18f4f4e27b1fb5838f97a6",
+   "mtime_ns": 1798860529982275400,
+   "stored": "plain"
+  },
+  "bin/rtx_surface_gpu.dll": {
+   "size": 148480,
+   "sha256": "0d85e4eddf16447e70bc3f95affbb0419b445a431fd3805c3fbd65a89be23de6",
+   "mtime_ns": 1798858080793420100,
+   "stored": "xz",
+   "stored_size": 62616,
+   "stored_sha256": "b5f54ac2e0ca454f371369518f9a63dc435413349b1fd65b3ecf3d394a6eb8ce"
+  },
+  "bin/rtx_surface_gpu.onnx": {
+   "size": 184065570,
+   "sha256": "27e9569861508501ededb7bedc78ce859d0d5915591ee6a09ba858dc1e647301",
+   "mtime_ns": 1798857999186159700,
+   "stored": "xz",
+   "stored_size": 166213908,
+   "stored_sha256": "0683348394546b20d4318285bb97ccb657e58b2dcf1eb54b030ef1863623d0ce"
+  }
+ }
+}

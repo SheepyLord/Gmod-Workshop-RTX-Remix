@@ -694,6 +694,33 @@
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }
+    },
+    {
+      "part": "gpu-pbr",
+      "path": "bin/rtx_surface_gpu.dll",
+      "from": "out/build/win64-release/gpu_pbr/rtx_surface_gpu.dll",
+      "target": "rtx_surface_gpu",
+      "sources": [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "gpu_pbr",
+        "third_party/onnxruntime"
+      ],
+      "not_sources": [
+        "gpu_pbr/gpu_pbr_test.cpp"
+      ],
+      "packaged": {
+        "sha256": "0d85e4eddf16447e70bc3f95affbb0419b445a431fd3805c3fbd65a89be23de6",
+        "sources": {
+          "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
+          "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
+          "gpu_pbr": "25c3dc50da080c995f12e4d0e3464cbe0b6e79ee81d63e5e578f9391208cbd54",
+          "third_party/onnxruntime": "555537aa0601bfd8c8d84e855e1782fc8e3215fa8002a78654b84cd37f8f6f56"
+        },
+        "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+        "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
+        "how": "imported: built from these sources"
+      }
     }
   ],
   "fetched": [
@@ -746,6 +773,34 @@
       "repository": "https://github.com/SarahWeiii/CoACD",
       "commit": "1401ce2a7ae1ed89c65ab958b48d489350c233c7",
       "why": "CoACD 1.0.14 as its own CI built it, from its PyPI wheel (MIT): the file the Model Hotloader's scripts/bootstrap.py takes, whose hash its native_policy.lua pins"
+    },
+    {
+      "name": "onnxruntime",
+      "part": "gpu-pbr",
+      "path": "bin/onnxruntime.dll",
+      "version": "1.24.4",
+      "url": "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/1.24.4",
+      "archive_sha256": "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681",
+      "member": "runtimes/win-x64/native/onnxruntime.dll",
+      "size": 17328152,
+      "sha256": "e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40",
+      "repository": "https://github.com/microsoft/onnxruntime",
+      "commit": "v1.24.4",
+      "why": "Official Microsoft.ML.OnnxRuntime.DirectML 1.24.4 NuGet win-x64 native DLL (MIT) for cross-GPU DirectML Surface PBR v2 inference"
+    },
+    {
+      "name": "directml",
+      "part": "gpu-pbr",
+      "path": "bin/DirectML.dll",
+      "version": "1.15.4",
+      "url": "https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/1.15.4",
+      "archive_sha256": "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9",
+      "member": "bin/x64-win/DirectML.dll",
+      "size": 18527776,
+      "sha256": "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1",
+      "repository": "https://github.com/microsoft/DirectML",
+      "commit": "v1.15.4",
+      "why": "Official Microsoft.AI.DirectML 1.15.4 NuGet x64-win redistributable DLL paired with ONNX Runtime DirectML for NVIDIA/AMD/Intel DX12 GPUs"
     }
   ]
 }

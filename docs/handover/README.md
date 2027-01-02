@@ -22,8 +22,9 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   and DINOv2-ViT-B/14-reg training/export pipeline (`tools/surface_net_v2/`). Verified live before/after on `<PoC install>`
   with DirectML active ([numbers](../RESEARCH.md#surface-material-pbr-v2-and-directml-dinov2-2-january-2027)): disk
   footprint dropped 3.82x (355.13 -> 93.06 MiB), warm DirectML latency 16.8 ms/texture, 0 MiB idle VRAM, and full
-  `tools\test.ps1` + 70 CTest targets pass. Next: owner decision on bundling the ~210 MiB unpacked (~165 MiB xz)
-  DirectML runtime + `rtx_surface_gpu.onnx` into `packages/` (Git LFS) and merging PR.
+  Release CTest (70/70) + packaging/repo checks pass. Bundled the DirectML runtime (`rtx_surface_gpu.dll`,
+  `onnxruntime.dll`, `DirectML.dll`) and FP16 `rtx_surface_gpu.onnx` (171.09 MiB stored xz) as the `gpu-pbr` part
+  (`packages/gpu-pbr/`, `tools/workshop.json`, `tools/ci/pins.json`). Ready for owner review and PR merge.
 
 - **2027-01-01 UTC · Antigravity (Gemini) · [GMod MCP field game and attach support](../decisions/0795-gmod-mcp-field-game-and-attach.md)**
   on `feat/gmod-mcp-field`, after `fc20c1e97`. Implements both field-game paths requested by the user:

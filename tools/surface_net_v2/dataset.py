@@ -243,21 +243,29 @@ def fetch_cc0_scans(out_dir: pathlib.Path, max_per_family: int = 80, workers: in
     return results
 
 
+def decode_remix_octahedral_rgb(arr_01: np.ndarray, min_z: float = 0.14):
+    """Decodes Remix's 45-degree rotated hemispherical octahedral encoding (RG in [0, 1])
+    into DirectX tangent-space slopes (sx, sy).
+
+    Matches Remix's OctahedralConverter / surface_dds.h / rpai/compose.py:
+      encode: k = 0.5 / (1 + |sx| + |sy|); u = (sx + sy)*k + 0.5; v = (sx - sy)*k + 0.5
+      decode: du = 2*u - 1 = ox + oy; dv = 2*v - 1 = ox - oy
+              ox = 0.5*(du + dv); oy = 0.5*(du - dv); oz = max(1 - |ox| - |oy|, min_z)
+              sx = ox / oz; sy = oy / oz
+    """
+    du = arr_01[..., 0] * 2.0 - 1.0
+    dv = arr_01[..., 1] * 2.0 - 1.0
+    ox = 0.5 * (du + dv)
+    oy = 0.5 * (du - dv)
+    oz = np.maximum(1.0 - np.abs(ox) - np.abs(oy), min_z)
+    return np.clip(ox / oz, -2.5, 2.5), np.clip(oy / oz, -2.5, 2.5)
+
+
 def _decode_octahedral_dds(path: pathlib.Path):
     """Decodes Remix octahedral BC5 normal DDS into DirectX tangent-space slopes (sx, sy)."""
     im = Image.open(path).convert('RGB').resize((S, S), Image.BOX)
     arr = np.asarray(im, np.float32) / 255.0
-    # Remix octahedral encoding: u = R*2-1, v = G*2-1 -> decode to unit vector (nx, ny, nz)
-    ox = arr[..., 0] * 2.0 - 1.0
-    oy = arr[..., 1] * 2.0 - 1.0
-    oz = 1.0 - np.abs(ox) - np.abs(oy)
-    # Unfold lower hemisphere if any
-    mask = oz < 0.0
-    sx_u = np.where(mask, (1.0 - np.abs(oy)) * np.where(ox >= 0, 1.0, -1.0), ox)
-    sy_u = np.where(mask, (1.0 - np.abs(ox)) * np.where(oy >= 0, 1.0, -1.0), oy)
-    nlen = np.sqrt(sx_u * sx_u + sy_u * sy_u + oz * oz).clip(1e-5)
-    nx, ny, nz = sx_u / nlen, sy_u / nlen, np.maximum(oz / nlen, 0.18)
-    return nx / nz, ny / nz
+    return decode_remix_octahedral_rgb(arr)
 
 
 def _guess_mod_family(name: str):
@@ -350,7 +358,8 @@ def collect_local_remix_pairs(mods_root: pathlib.Path, out_dir: pathlib.Path, ma
                     o[..., 6] = np.clip(metal + 0.5, 0, 255) if metal is not None else 0
                     o[..., 7] = np.clip(height + 0.5, 0, 255) if height is not None else 128
 
-                    safe = f'mod_{len(records):05d}_{re.sub(r"\\W", "_", alb_p.stem[:32])}'
+                    stem_clean = re.sub(r'\W', '_', alb_p.stem[:32])
+                    safe = f'mod_{len(records):05d}_{stem_clean}'
                     np.save(out_dir / f'{safe}.npy', o)
                     fam_id = _guess_mod_family(mod_dir.name + '_' + alb_p.stem)
                     records.append(dict(

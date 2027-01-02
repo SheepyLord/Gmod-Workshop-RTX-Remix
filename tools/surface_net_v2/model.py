@@ -38,25 +38,39 @@ class ConvBlock(nn.Module):
 
 class HighResStem(nn.Module):
     """Preserves crisp fine texture details (fabric weave, brick mortar, rivets, UV boundaries)
-    at 224x224 and 112x112 so ViT 14x14 patch tokens never blur micro-normals or edges."""
+    at 448x448, 224x224, 112x112, and 56x56 so ViT 14x14 patch tokens never blur micro-normals or edges."""
 
-    def __init__(self):
+    def __init__(self, with_full_res: bool = False):
         super().__init__()
-        self.s1 = ConvBlock(3, 48, stride=2)    # 448 -> 224
-        self.s2 = ConvBlock(48, 96, stride=2)   # 224 -> 112
-        self.s3 = ConvBlock(96, 128, stride=2)  # 112 -> 56
+        self.with_full_res = with_full_res
+        if with_full_res:
+            self.s0 = ConvBlock(3, 32, stride=1)   # 448 -> 448
+            self.s1 = ConvBlock(32, 48, stride=2)  # 448 -> 224
+        else:
+            self.s0 = None
+            self.s1 = ConvBlock(3, 48, stride=2)   # 448 -> 224
+        self.s2 = ConvBlock(48, 96, stride=2)      # 224 -> 112
+        self.s3 = ConvBlock(96, 128, stride=2)     # 112 -> 56
 
     def forward(self, x):
-        f224 = self.s1(x)
+        if self.s0 is not None:
+            f448 = self.s0(x)
+            f224 = self.s1(f448)
+        else:
+            f448 = None
+            f224 = self.s1(x)
         f112 = self.s2(f224)
         f56 = self.s3(f112)
-        return f224, f112, f56
+        return f448, f224, f112, f56
 
 
 class SurfaceDinov2Net(nn.Module):
-    def __init__(self, backbone_name='dinov2_vitb14_reg', pretrained=True):
+    def __init__(self, backbone_name='dinov2_vitb14_reg', pretrained=True, proj_ch: int = 192, pbr_side: int = PBR_SIDE):
         super().__init__()
+        assert pbr_side in (224, 448), f'Unsupported pbr_side: {pbr_side}'
         self.backbone_name = backbone_name
+        self.proj_ch = proj_ch
+        self.pbr_side = pbr_side
         self.v = torch.hub.load('facebookresearch/dinov2', backbone_name, pretrained=pretrained)
         d = self.v.embed_dim
         n_blocks = len(self.v.blocks)
@@ -66,20 +80,23 @@ class SurfaceDinov2Net(nn.Module):
         self.register_buffer('mu', torch.tensor([0.485, 0.456, 0.406])[None, :, None, None])
         self.register_buffer('sd', torch.tensor([0.229, 0.224, 0.225])[None, :, None, None])
 
-        # Project each tapped ViT layer into a unified 192-channel feature pyramid
-        self.proj = nn.ModuleList([nn.Sequential(nn.Conv2d(d, 192, 1, bias=False), nn.GroupNorm(8, 192), nn.GELU()) for _ in range(4)])
-        self.fuse32 = ConvBlock(192 * 4, 256)
+        # Project each tapped ViT layer into a unified multi-scale feature pyramid
+        self.proj = nn.ModuleList([nn.Sequential(nn.Conv2d(d, proj_ch, 1, bias=False), nn.GroupNorm(8, proj_ch), nn.GELU()) for _ in range(4)])
+        fuse_ch = 256 if proj_ch <= 192 else 320
+        self.fuse32 = ConvBlock(proj_ch * 4, fuse_ch)
 
-        self.stem = HighResStem()
-        self.up56 = ConvBlock(256 + 128, 192)
+        self.stem = HighResStem(with_full_res=(pbr_side == 448))
+        self.up56 = ConvBlock(fuse_ch + 128, 192)
         self.up112 = ConvBlock(192 + 96, 128)
         self.up224 = ConvBlock(128 + 48, 96)
+        self.up448 = ConvBlock(96 + 32, 64) if pbr_side == 448 else None
 
         # Output heads
         self.whole_head = nn.Sequential(nn.LayerNorm(d * 2), nn.Dropout(0.15), nn.Linear(d * 2, NUM_FAMILIES))
         self.fam_head = nn.Sequential(nn.Conv2d(128, 96, 3, padding=1), nn.GELU(), nn.Conv2d(96, NUM_FAMILIES, 1))
+        pbr_in = 64 if pbr_side == 448 else 96
         self.pbr_head = nn.Sequential(
-            nn.Conv2d(96, 64, 3, padding=1), nn.GELU(),
+            nn.Conv2d(pbr_in, 64, 3, padding=1), nn.GELU(),
             nn.Conv2d(64, 32, 3, padding=1), nn.GELU(),
             nn.Conv2d(32, 6, 1),
         )
@@ -95,19 +112,23 @@ class SurfaceDinov2Net(nn.Module):
         # image: [B, 3, 448, 448] float32 in [0, 1]
         x_norm = (image - self.mu) / self.sd
         maps, last_patch, last_cls = self._extract_vit(x_norm)
-        f224, f112, f56 = self.stem(image)
+        f448, f224, f112, f56 = self.stem(image)
 
         # Global 18-family material classification
         whole = self.whole_head(torch.cat([last_cls, last_patch.mean(dim=(2, 3))], dim=1))
 
-        # DPT multi-scale feature pyramid fusion: 32 -> 56 -> 112 -> 224
+        # DPT multi-scale feature pyramid fusion: 32 -> 56 -> 112 -> 224 (-> 448)
         y32 = self.fuse32(torch.cat(maps, dim=1))
         y56 = self.up56(torch.cat([F.interpolate(y32, size=(56, 56), mode='bilinear', align_corners=False), f56], dim=1))
         y112 = self.up112(torch.cat([F.interpolate(y56, size=(112, 112), mode='bilinear', align_corners=False), f112], dim=1))
         families = self.fam_head(y112)
 
         y224 = self.up224(torch.cat([F.interpolate(y112, size=(224, 224), mode='bilinear', align_corners=False), f224], dim=1))
-        raw = self.pbr_head(y224)
+        if self.up448 is not None and f448 is not None:
+            feat_pbr = self.up448(torch.cat([F.interpolate(y224, size=(448, 448), mode='bilinear', align_corners=False), f448], dim=1))
+        else:
+            feat_pbr = y224
+        raw = self.pbr_head(feat_pbr)
         rough = torch.sigmoid(raw[:, 0:1]) * 0.962 + 0.038  # [0.038, 1.0]
         metal = torch.sigmoid(raw[:, 1:2])                  # [0.0, 1.0]
         normals = torch.tanh(raw[:, 2:4]) * 2.4             # DirectX tangent slopes [-2.4, 2.4]

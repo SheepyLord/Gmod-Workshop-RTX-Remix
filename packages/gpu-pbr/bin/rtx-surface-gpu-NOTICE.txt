@@ -7,10 +7,11 @@ Shipped files (deployed to garrysmod/lua/bin):
   Source: https://github.com/microsoft/onnxruntime (tag v1.24.4)
 - DirectML.dll: Official Microsoft.AI.DirectML 1.15.4 x64-win redistributable.
   Source: https://github.com/microsoft/DirectML (v1.15.4)
-- rtx_surface_gpu.onnx: FP16 DINOv2-ViT-B/14-reg + multi-scale DPT + 224x224 PBR decoder
-  exported via tools/surface_net_v2/train_and_export.py.
+- rtx_surface_gpu.onnx: FP16 DINOv2-ViT-B/14-reg + multi-scale DPT + native 448x448 PBR decoder
+  (Model A distilled from ViT-L/14-reg) exported via tools/surface_net_v2/colab_a100_train.py.
   Backbone: facebookresearch/dinov2 (Apache-2.0).
-  Training scans: ambientCG & Poly Haven (CC0).
+  Training corpora: ambientCG & Poly Haven (CC0), MatSynth (CC0/CC-BY), Objaverse 1.0 (CC0/CC-BY),
+  and authored GMod RTX Remix PBR reference pairs.
 
 === DirectML Third-Party Notices ===
 

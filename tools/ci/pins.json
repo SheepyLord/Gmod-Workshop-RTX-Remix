@@ -133,7 +133,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "0792e2ebe90e9abfa04dae710932563685e5c653",
+      "source": "548ede7444db54dff752527e7dcd707487137a65",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
@@ -710,14 +710,14 @@
         "gpu_pbr/gpu_pbr_test.cpp"
       ],
       "packaged": {
-        "sha256": "0d85e4eddf16447e70bc3f95affbb0419b445a431fd3805c3fbd65a89be23de6",
+        "sha256": "c1dddc4dbc82be73af7bf704c261c051518ba461dd23d21bf2a49d280f49763d",
         "sources": {
           "CMakeLists.txt": "18f3c0f2954acbf52b64aa53ec1b731f19b11c212374025d6cb6cd651eb49f77",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "gpu_pbr": "25c3dc50da080c995f12e4d0e3464cbe0b6e79ee81d63e5e578f9391208cbd54",
+          "gpu_pbr": "96fa73ac716633adc9e6754e81830405245ddd8d2d4a50ba7e9986710ff27b34",
           "third_party/onnxruntime": "555537aa0601bfd8c8d84e855e1782fc8e3215fa8002a78654b84cd37f8f6f56"
         },
-        "commit": "7114ec0e47fde2d329d0f77d02e32ab2db9740a4",
+        "commit": "5eb737994ece063eeaf3c3a4a4c9a56106e8b287 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }

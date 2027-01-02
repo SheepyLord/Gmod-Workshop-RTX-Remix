@@ -255,6 +255,10 @@ void ResizeToPlanarRGB(const uint8_t* rgba, int w, int h, int side, std::vector<
 
 extern "C" {
 
+RTX_GPU_API int RtxGpuPbr_GetPbrSide() {
+    return RTX_GPU_PBR_SIDE;
+}
+
 RTX_GPU_API int RtxGpuPbr_Init(const wchar_t* modelPath,
                                const wchar_t* runtimeDir,
                                char* backendOut,
@@ -298,10 +302,10 @@ RTX_GPU_API int RtxGpuPbr_Infer(const uint8_t* rgba,
                                 int height,
                                 float* outWhole18,
                                 float* outFam18x112x112,
-                                float* outPbr6x224x224,
+                                float* outPbr6x448x448,
                                 char* errorOut,
                                 int errorCap) {
-    if (!rgba || width <= 0 || height <= 0 || !outWhole18 || !outFam18x112x112 || !outPbr6x224x224) {
+    if (!rgba || width <= 0 || height <= 0 || !outWhole18 || !outFam18x112x112 || !outPbr6x448x448) {
         CopyStr(errorOut, errorCap, "invalid arguments");
         return 0;
     }
@@ -354,10 +358,63 @@ RTX_GPU_API int RtxGpuPbr_Infer(const uint8_t* rgba,
         return true;
     };
 
+    const auto copyPbrTensor = [&](OrtValue* val, float* dst) -> bool {
+        if (!val) return false;
+        OrtTensorTypeAndShapeInfo* info = nullptr;
+        if (!e.Check(e.api->GetTensorTypeAndShape(val, &info), err)) return false;
+        size_t elemCount = 0;
+        const bool okCount = e.Check(e.api->GetTensorShapeElementCount(info, &elemCount), err);
+        e.api->ReleaseTensorTypeAndShapeInfo(info);
+        if (!okCount) return false;
+
+        constexpr std::size_t dstPlane = std::size_t(RTX_GPU_PBR_SIDE) * RTX_GPU_PBR_SIDE;
+        constexpr std::size_t fullCount = std::size_t(RTX_GPU_PBR_CHANNELS) * dstPlane;
+        constexpr std::size_t halfSide = 224;
+        constexpr std::size_t halfPlane = halfSide * halfSide;
+        constexpr std::size_t halfCount = std::size_t(RTX_GPU_PBR_CHANNELS) * halfPlane;
+
+        float* ptr = nullptr;
+        if (!e.Check(e.api->GetTensorMutableData(val, reinterpret_cast<void**>(&ptr)), err) || !ptr) return false;
+
+        if (elemCount == fullCount) {
+            std::memcpy(dst, ptr, fullCount * sizeof(float));
+            return true;
+        }
+        if (elemCount == halfCount) {
+            // Transparently bilinear-upsample legacy 224x224 ONNX models to 448x448.
+            const float scale = float(halfSide) / float(RTX_GPU_PBR_SIDE);
+            for (int c = 0; c < RTX_GPU_PBR_CHANNELS; ++c) {
+                const float* sp = ptr + std::size_t(c) * halfPlane;
+                float* dp = dst + std::size_t(c) * dstPlane;
+                for (int y = 0; y < RTX_GPU_PBR_SIDE; ++y) {
+                    const float fy = (y + 0.5f) * scale - 0.5f;
+                    const int y0 = (std::max)(0, (std::min)(int(halfSide) - 1, int(std::floor(fy))));
+                    const int y1 = (std::min)(int(halfSide) - 1, y0 + 1);
+                    const float wy = (std::max)(0.f, (std::min)(1.f, fy - y0));
+                    const float* r0 = sp + std::size_t(y0) * halfSide;
+                    const float* r1 = sp + std::size_t(y1) * halfSide;
+                    float* drow = dp + std::size_t(y) * RTX_GPU_PBR_SIDE;
+                    for (int x = 0; x < RTX_GPU_PBR_SIDE; ++x) {
+                        const float fx = (x + 0.5f) * scale - 0.5f;
+                        const int x0 = (std::max)(0, (std::min)(int(halfSide) - 1, int(std::floor(fx))));
+                        const int x1 = (std::min)(int(halfSide) - 1, x0 + 1);
+                        const float wx = (std::max)(0.f, (std::min)(1.f, fx - x0));
+                        const float v0 = r0[x0] * (1.f - wx) + r0[x1] * wx;
+                        const float v1 = r1[x0] * (1.f - wx) + r1[x1] * wx;
+                        drow[x] = v0 * (1.f - wy) + v1 * wy;
+                    }
+                }
+            }
+            return true;
+        }
+        err = "unexpected PBR output tensor element count";
+        return false;
+    };
+
     const bool okCopy =
         copyTensor(outTensors[0], outWhole18, std::size_t(RTX_GPU_FAMILIES)) &&
         copyTensor(outTensors[1], outFam18x112x112, std::size_t(RTX_GPU_FAMILIES) * RTX_GPU_FAM_SIDE * RTX_GPU_FAM_SIDE) &&
-        copyTensor(outTensors[2], outPbr6x224x224, std::size_t(RTX_GPU_PBR_CHANNELS) * RTX_GPU_PBR_SIDE * RTX_GPU_PBR_SIDE);
+        copyPbrTensor(outTensors[2], outPbr6x448x448);
 
     for (OrtValue* v : outTensors) if (v) e.api->ReleaseValue(v);
     if (!okCopy) {

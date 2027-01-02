@@ -33,15 +33,34 @@ package (`3829070317`, v1) against `feat/surface-pbr-v2` with the DirectML DINOv
   roughness = 0.12` via `SetRegionRules` persisted a 269-byte `surface_regions.json` and hot-reloaded in-game in under
   1 s to `metal = 0.11667` (exact match to `0.11899 * 0.98`).
 - **DirectML DINOv2 engine (`gpu_pbr/rtx_surface_gpu.dll` + `rtx_surface_gpu.onnx`):**
-  - Unpacked size: 209.9 MiB total (`rtx_surface_gpu.dll` 145 KiB, `onnxruntime.dll` 16.5 MiB, `DirectML.dll` 17.7 MiB,
-    FP16 `rtx_surface_gpu.onnx` 175.5 MiB). Pre-baking DINOv2 `pos_embed` for 448x448 removes `aten::_upsample_bicubic2d_aa`
-    for clean opset 17 export.
-  - DirectML benchmark (512x512 input, 448x448 ViT-B/14-reg + 224x224 PBR decoder): init 506.1 ms (0 MiB idle VRAM),
-    cold first inference + graph compile 1850.5 ms, warm median **16.8 ms/texture** (15.5–18.9 ms across 7 runs),
-    `RtxGpuPbr_ReleaseSession` 222.1 ms returning idle VRAM to 0 MiB.
-  - Training (`tools/surface_net_v2/train_and_export.py`): 1,135 BF16 steps on 756 balanced CC0 ambientCG/Poly Haven
-    scans with height/displacement + local Remix authored pairs + synthetic UV atlases and skin protection; held-out
-    validation `val_acc = 0.65` (peak `0.68`), `rough MAE = 0.147–0.153`, `metal MAE = 0.048`, `normal MAE = 0.098`.
+  - Unpacked size: 213.0 MiB total (`rtx_surface_gpu.dll` 145 KiB, `onnxruntime.dll` 16.5 MiB, `DirectML.dll` 17.7 MiB,
+    FP16 native 448x448 `rtx_surface_gpu.onnx` 178.56 MiB). Pre-baking DINOv2 `pos_embed` for 448x448 removes
+    `aten::_upsample_bicubic2d_aa` for clean opset 17 export.
+  - Native 448x448 DirectML benchmark (512x512 input, `rtx_surface_gpu.dll` `RTX_GPU_PBR_SIDE = 448`, transparent
+    224->448 back-compat verified):
+    - **Model A (`dinov2_vitb14_reg` distilled, 178.56 MiB, shipped):** init `311.1 ms` (`0 MiB` idle VRAM), cold first
+      inference + graph compile `1022.9 ms`, warm median **`10.26 ms/texture`** (min `9.99 ms`, max `11.30 ms`),
+      `RtxGpuPbr_ReleaseSession` `199.5 ms` returning idle VRAM to `0 MiB`.
+    - **Model B (`dinov2_vitl14_reg` teacher, 595.38 MiB):** init `282.8 ms`, cold `1698.9 ms`, warm median
+      `16.67 ms/texture` (min `15.81 ms`, max `19.64 ms`), release `307.0 ms`.
+  - **2x H100 DDP training & vivid-normal fine-tune (`tools/surface_net_v2/colab_a100_train.py`):** 21,542 multi-source
+    paired 448x448 PBR samples (18,673 train / 2,869 held-out across `rpai` characters, Workshop RTX character/map
+    packs, `wspbr`, ambientCG + Poly Haven CC0, MatSynth, and Objaverse 1.0 weapons/props) + ViT-L teacher distillation
+    over real unlabeled GMod textures. Initial SmoothL1 normal supervision suffered 15x Bayesian zero-mean shrinkage
+    (`PR/GT RMS = 0.03–0.07` despite `+0.50..+0.69` slope correlation). Adding high-slope-weighted normal L1 + 3D cosine
+    + explicit magnitude L1 + per-image log-RMS energy matching + dense `-∇H <-> GT normal` integrability supervision
+    and overhead-biased relighting raised normal amplitude 15x–30x while improving overall accuracy:
+    - **Model A (shipped):** `val_acc = 82.97%` (up from `79.18%`), `r_mae = 0.1572` (`chars = 0.1337`), `m_mae = 0.1127`,
+      `n_rms_ratio = 0.771` (`chars = 1.072`, `maps = 0.791`, `scans = 0.625`, `weapons_props = 0.625`), `skin_mae = 0.0107`
+      (`chars = 0.0422`).
+    - **Model B (teacher):** `val_acc = 83.91%`, `r_mae = 0.1548` (`chars = 0.1352`), `m_mae = 0.1112`,
+      `n_rms_ratio = 0.770` (`chars = 1.099`, `maps = 0.729`, `scans = 0.614`, `weapons_props = 0.672`), `skin_mae = 0.0139`.
+  - **Locked clear-sky live `<PoC install>` A vs B + 5-stage UV/bone refinement (`RefineMapsWithUV`):** pinning
+    `nativeloader_weather clear`, `nativeloader_sky_time_passes 0`, `nativeloader_sky_hour 14.0` across identical camera
+    framings (`Alf`, `Citizen`, `M4A1-S`, `Stove`, `Oil Drum`, `Steel Pot`, `SMG1`, `brickwall003a_construct`) verified
+    `gpuBackend = DirectML`, `failed = 0`, `98` converted (`102.2 MiB` disk), Model A `4.50 s` map / `24.46 s` total vs
+    Model B `6.00 s` map / `31.10 s` total, visually matching Model B while `alf/metal = 0.960`, `rif_m4a1_s = 0.771`
+    (mapped-texel-only stats + UV-island refinement), and `alf/body`/`alf/face` untouched (`state = left`).
 
 See [ADR 0796](decisions/0796-surface-pbr-v2-source-fidelity-and-full-channels.md),
 [ADR 0797](decisions/0797-uv-island-segmentation-and-sub-region-rules.md), and

@@ -18,7 +18,10 @@ constexpr int RTX_GPU_INPUT_SIDE = 448;
 constexpr int RTX_GPU_FAMILIES = 18;
 constexpr int RTX_GPU_FAM_SIDE = 112;
 constexpr int RTX_GPU_PBR_CHANNELS = 6; // [roughness, metallic, sx, sy, height, skin_mask]
-constexpr int RTX_GPU_PBR_SIDE = 224;
+constexpr int RTX_GPU_PBR_SIDE = 448;
+
+// Returns the spatial side length (448) written into outPbr6x448x448 by RtxGpuPbr_Infer.
+RTX_GPU_API int RtxGpuPbr_GetPbrSide();
 
 // Configures model & runtime directory and probes DirectML availability without permanently holding VRAM.
 // Returns 1 on success, 0 on failure (outError optionally receives a diagnostic message).
@@ -33,14 +36,15 @@ RTX_GPU_API int RtxGpuPbr_Init(const wchar_t* modelPath,
 // Outputs:
 //   outWhole18:       float[18]                 global 18-family logits
 //   outFam18x112x112: float[18 * 112 * 112]     spatial 18-family logits (NCHW)
-//   outPbr6x224x224:  float[6 * 224 * 224]      [roughness, metallic, sx, sy, height, skin] (NCHW)
+//   outPbr6x448x448:  float[6 * 448 * 448]      [roughness, metallic, sx, sy, height, skin] (NCHW)
+//   (Accepts both native 448x448 and legacy 224x224 ONNX PBR heads, upsampling 224->448 transparently.)
 // Lazily creates the DirectML OrtSession on demand. Returns 1 on success, 0 on failure.
 RTX_GPU_API int RtxGpuPbr_Infer(const uint8_t* rgba,
                                 int width,
                                 int height,
                                 float* outWhole18,
                                 float* outFam18x112x112,
-                                float* outPbr6x224x224,
+                                float* outPbr6x448x448,
                                 char* errorOut,
                                 int errorCap);
 

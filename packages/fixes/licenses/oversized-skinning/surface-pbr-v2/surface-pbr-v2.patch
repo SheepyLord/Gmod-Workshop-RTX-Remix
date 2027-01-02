@@ -864,7 +864,7 @@ index 003978a..f211fc9 100644
      Plane mask;
      if (maskFrom != From2::None) {
          Image other;
-@@ -621,25 +768,57 @@ void Converter::DoConvert(const Task& task) {
+@@ -621,25 +768,61 @@ void Converter::DoConvert(const Task& task) {
                  mask.v[i] = maskFrom == From2::Mask ? (p[0] + p[1] + p[2]) / 765.f : maskFrom == From2::BaseAlphaInverted ? 1 - p[3] / 255.f : p[3] / 255.f;
              }
              extras.mask = &mask;
@@ -876,6 +876,10 @@ index 003978a..f211fc9 100644
 +        extras.uvIslandCount = uint32_t(uvMap.islands.size());
 +    }
      Maps maps = Make(colour, decision.c, decision.sure, extras, seen, settings.options, repeats);
++    if (!uvMap.empty()) {
++        const bool hasAuthorPbr = (extras.exponent != nullptr || extras.mask != nullptr || extras.envMapSphereChrome);
++        RefineMapsWithUV(colour, uvMap, decision.c, hasAuthorPbr, extras.bump != nullptr, maps);
++    }
 +    if (hasRegionRules) ApplyRegionRules(colour, uvMap.empty() ? nullptr : &uvMap, regionRules, maps);
      if (Even(maps)) maps = Shrink(maps); // A plain colour: one block says it all.
      Files packed = Pack(maps);
@@ -928,7 +932,7 @@ index 003978a..f211fc9 100644
      { std::lock_guard<std::mutex> lock(m_mutex); m_diskBytes += bytes; m_written += bytes; }
      done(Texture::State::Converted, &files, &hashes, found, decision.sure, bytes, false);
  }
-@@ -660,7 +839,9 @@ void Converter::Prune(uint64_t limit) {
+@@ -660,7 +843,9 @@ void Converter::Prune(uint64_t limit) {
          // Asked after the folder was read: a file that another thread has written meanwhile is in one of the two by now.
          std::lock_guard<std::mutex> lock(m_mutex);
          std::unordered_set<std::string> used = m_writing;
@@ -939,7 +943,7 @@ index 003978a..f211fc9 100644
          files.erase(std::remove_if(files.begin(), files.end(), [&](const auto& f) { return used.count(f.first) != 0; }), files.end());
      }
      std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.second.time < b.second.time; });
-@@ -745,9 +926,13 @@ View Converter::Look(const std::string& material) const {
+@@ -745,9 +930,13 @@ View Converter::Look(const std::string& material) const {
      case Name::State::Read: break;
      }
      v.texture = n->second.textures[0];
@@ -953,7 +957,7 @@ index 003978a..f211fc9 100644
      v.state = x.state == Texture::State::Converted ? "converted" : x.state == Texture::State::Left ? "left" : x.state == Texture::State::Failed ? "missing" : "waiting";
      v.surface = Surface::Name(x.found.c);
      constexpr const char* Because[] = {"nothing", "place", "substance", "folder", "surfaceprop", "modelprop", "object", "shader", "picture"};
-@@ -821,6 +1006,116 @@ void Converter::Choose(const std::string& texture, const std::string& surface) {
+@@ -821,6 +1010,116 @@ void Converter::Choose(const std::string& texture, const std::string& surface) {
      Write(fs::u8path(m_folder).parent_path() / "surface_choices.txt", std::vector<uint8_t>(text.begin(), text.end()));
  }
  
@@ -1326,7 +1330,7 @@ index 0000000..bc7b4a0
 +
 +inline constexpr int InputSide = 448;
 +inline constexpr int FamSide = 112;
-+inline constexpr int PbrSide = 224;
++inline constexpr int PbrSide = 448;
 +
 +using FnInit = int (*)(const wchar_t*, const wchar_t*, char*, int, char*, int);
 +using FnInfer = int (*)(const uint8_t*, int, int, float*, float*, float*, char*, int);
@@ -1507,7 +1511,7 @@ index 0000000..bc7b4a0
 +        fSkn.v[i] = pr[std::size_t(Family::Skin)] * inv;
 +    }
 +
-+    // Unpack 224x224 direct PBR head: [rough, metal, sx, sy, height, skin].
++    // Unpack 448x448 direct PBR head: [rough, metal, sx, sy, height, skin].
 +    const std::size_t pbrPlane = std::size_t(PbrSide) * PbrSide;
 +    Plane rough(PbrSide, PbrSide), metal(PbrSide, PbrSide), sx(PbrSide, PbrSide), sy(PbrSide, PbrSide), hgt(PbrSide, PbrSide), skin(PbrSide, PbrSide);
 +    for (std::size_t i = 0; i < pbrPlane; ++i) {
@@ -1658,7 +1662,7 @@ index dca36d2..9a5bcc0 100644
      // The blurs: the first two at full size, each further one at half the size of the one before.
      const Plane g07 = Blur(light, .7f, repeats), g14 = Blur(light, 1.4f, repeats);
      std::array<Plane, 4> coarse; // Blurs of 2.8, 5.6, 11.2 and 22.4 texels.
-@@ -256,52 +298,232 @@ inline Maps Make(const Image& colour, Class cls, float sure, const Extras& extra
+@@ -256,52 +298,255 @@ inline Maps Make(const Image& colour, Class cls, float sure, const Extras& extra
      const float swing = float(std::sqrt(squares / n)) + .012f;
      if (w >= 16 && h >= 16) busy = Enlarge(Blur(Half(Half(busy)), 1.4f, repeats), w, h, repeats);
  
@@ -1715,14 +1719,31 @@ index dca36d2..9a5bcc0 100644
      const Finish finish = FinishOf(cls);
 -    const float faint = finish == Finish::Polished ? .06f : finish == Finish::Bare ? .03f : 0.f, clear = faint * 4.f;
 +    const float faint = finish == Finish::Polished ? .05f : finish == Finish::Bare ? .025f : 0.f, clear = faint * 4.f;
++    const bool hasGpuHeight = seen.fromGpu && seen.gpuHeight.v.size() == n;
++    const uint16_t* uvIds = (extras.uvIslands && extras.uvIslands->size() == n) ? extras.uvIslands->data() : nullptr;
++    const float gpuHScaleX = hasGpuHeight ? (.5f * 5.0f * (float(w) / 448.f)) : 0.f;
++    const float gpuHScaleY = hasGpuHeight ? (.5f * 5.0f * (float(h) / 448.f)) : 0.f;
      for (uint32_t y = 0; y < h; ++y) {
-         const float *up = height.row(y ? y - 1 : repeats ? h - 1 : 0), *down = height.row(y + 1 < h ? y + 1 : repeats ? 0 : h - 1), *here = height.row(y);
+-        const float *up = height.row(y ? y - 1 : repeats ? h - 1 : 0), *down = height.row(y + 1 < h ? y + 1 : repeats ? 0 : h - 1), *here = height.row(y);
++        const uint32_t yU = y ? y - 1 : repeats ? h - 1 : 0;
++        const uint32_t yD = y + 1 < h ? y + 1 : repeats ? 0 : h - 1;
++        const float *here = height.row(y);
++        const float *ghHere = hasGpuHeight ? seen.gpuHeight.row(y) : nullptr;
++        const float *lHere = light.row(y), *g14Here = g14.row(y);
          float *sx = out.sx.row(y), *sy = out.sy.row(y);
          for (uint32_t x = 0; x < w; ++x) {
 -            const float left = here[x ? x - 1 : repeats ? w - 1 : 0], right = here[x + 1 < w ? x + 1 : repeats ? 0 : w - 1];
 -            float a = (left - right) * .5f * fromColour, b = (up[x] - down[x]) * .5f * fromColour;
 -            if (faint > 0) { const float edge = Smooth(std::sqrt(a * a + b * b), faint, clear); a *= edge; b *= edge; }
 +            const std::size_t idx = std::size_t(y) * w + x;
++            const uint32_t xL = x ? x - 1 : repeats ? w - 1 : 0;
++            const uint32_t xR = x + 1 < w ? x + 1 : repeats ? 0 : w - 1;
++            const uint16_t myIsl = uvIds ? uvIds[idx] : 0;
++            // Clamp finite-difference neighbors to the same UV island so UV seams never create fake ridge spikes.
++            const uint32_t sxL = (uvIds && myIsl && uvIds[std::size_t(y) * w + xL] != myIsl) ? x : xL;
++            const uint32_t sxR = (uvIds && myIsl && uvIds[std::size_t(y) * w + xR] != myIsl) ? x : xR;
++            const uint32_t syU = (uvIds && myIsl && uvIds[std::size_t(yU) * w + x] != myIsl) ? y : yU;
++            const uint32_t syD = (uvIds && myIsl && uvIds[std::size_t(yD) * w + x] != myIsl) ? y : yD;
 +            float a = 0, b = 0;
              if (extras.bump) {
 -                const uint8_t* p = extras.bump->rgba.data() + (std::size_t(y) * w + x) * 4;
@@ -1744,17 +1765,24 @@ index dca36d2..9a5bcc0 100644
 -                a += nx / nz * fromBump; b += ny / nz * fromBump;
 +            } else if (seen.fromGpu && seen.gpuSx.v.size() == n && cls != Class::Skin) {
 +                const float skinMask = hasFam ? Smooth(activeSeen.famSkin.v[idx], .45f, .70f) : 0.f;
-+                const float gpuGain = (style == 0 ? .85f : style == 1 ? 1.15f : 1.45f) * options.relief * (1.f - skinMask);
-+                const float left = here[x ? x - 1 : repeats ? w - 1 : 0], right = here[x + 1 < w ? x + 1 : repeats ? 0 : w - 1];
-+                const float microA = (left - right) * .5f * baseFromColour * .22f * (1.f - skinMask);
-+                const float microB = (up[x] - down[x]) * .5f * baseFromColour * .22f * (1.f - skinMask);
-+                a = seen.gpuSx.v[idx] * gpuGain + microA;
-+                b = seen.gpuSy.v[idx] * gpuGain + microB;
++                const float gpuGain = (style == 0 ? .95f : style == 1 ? 1.25f : 1.55f) * options.relief * (1.f - skinMask);
++                const float microA = (here[sxL] - here[sxR]) * .5f * baseFromColour * .12f * (1.f - skinMask);
++                const float microB = (height.row(syU)[x] - height.row(syD)[x]) * .5f * baseFromColour * .12f * (1.f - skinMask);
++                // Native-resolution high-pass micro-detail (weave / brushed grain above 448px, zero low-freq shading).
++                const float hpGain = .5f * (style == 0 ? .9f : style == 1 ? 1.3f : 1.7f) * options.relief * (1.f - skinMask);
++                const float hpA = ((lHere[sxL] - g14Here[sxL]) - (lHere[sxR] - g14Here[sxR])) * hpGain;
++                const float hpB = ((light.row(syU)[x] - g14.row(syU)[x]) - (light.row(syD)[x] - g14.row(syD)[x])) * hpGain;
++                float hA = 0.f, hB = 0.f;
++                if (hasGpuHeight) {
++                    hA = (ghHere[sxL] - ghHere[sxR]) * gpuHScaleX;
++                    hB = (seen.gpuHeight.row(syU)[x] - seen.gpuHeight.row(syD)[x]) * gpuHScaleY;
++                }
++                a = (seen.gpuSx.v[idx] + hA) * gpuGain + hpA + microA;
++                b = (seen.gpuSy.v[idx] + hB) * gpuGain + hpB + microB;
 +            } else if (baseFromColour > 0 || useSpatial) {
 +                const float skinMask = hasFam ? Smooth(activeSeen.famSkin.v[idx], .45f, .70f) : 0.f;
 +                const float effColour = (useSpatial ? (baseFromColour * .45f + activeSeen.famRelief.v[idx] * colourReliefGain * options.relief * sureRelief * .55f) : baseFromColour) * (1.f - skinMask);
-+                const float left = here[x ? x - 1 : repeats ? w - 1 : 0], right = here[x + 1 < w ? x + 1 : repeats ? 0 : w - 1];
-+                a = (left - right) * .5f * effColour; b = (up[x] - down[x]) * .5f * effColour;
++                a = (here[sxL] - here[sxR]) * .5f * effColour; b = (height.row(syU)[x] - height.row(syD)[x]) * .5f * effColour;
 +                if (faint > 0) { const float edge = Smooth(std::sqrt(a * a + b * b), faint, clear); a *= edge; b *= edge; }
              }
              const float steep = std::sqrt(a * a + b * b), k = steep > .05f ? Steepest * std::tanh(steep / Steepest) / steep : 1.f;
@@ -1918,7 +1946,7 @@ index dca36d2..9a5bcc0 100644
          const float l = light.v[i], groove = (std::min)((std::max)(-middle.v[i] / (2.2f * swing), 0.f), 1.f),
                      noise = (std::min)(busy.v[i] / (3 * swing), 1.f), bright = tone(l);
          float pattern;
-@@ -309,48 +531,152 @@ inline Maps Make(const Image& colour, Class cls, float sure, const Extras& extra
+@@ -309,48 +554,152 @@ inline Maps Make(const Image& colour, Class cls, float sure, const Extras& extra
          else if (finish == Finish::Bare) pattern = .52f - .42f * (bright - .5f) + .30f * groove + .18f * noise;
          else pattern = .12f + .72f * bright + .22f * noise;
          pattern = std::pow((std::min)((std::max)(pattern, 0.f), 1.f), recipe.roughGamma);
@@ -2097,7 +2125,7 @@ index dca36d2..9a5bcc0 100644
      float steep = 0, low = 1, high = 0;
      for (std::size_t i = 0; i < m.rough.v.size(); ++i) {
          steep = (std::max)({steep, std::fabs(m.sx.v[i]), std::fabs(m.sy.v[i])});
-@@ -360,11 +686,11 @@ inline bool Even(const Maps& m) {
+@@ -360,11 +709,11 @@ inline bool Even(const Maps& m) {
  }
  
  inline Maps Shrink(const Maps& m) {
@@ -2199,7 +2227,7 @@ new file mode 100644
 index 0000000..93a224d
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_regions.h
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,721 @@
 +#pragma once
 +
 +// GPL-2.0. Declarative per-texture sub-region PBR override rules (UV island, HSV color range,
@@ -2715,6 +2743,207 @@ index 0000000..93a224d
 +    double spread = 0;
 +    if (mHi - mLo > .08f) for (float m : maps.metal.v) spread += (m - maps.metalMean) * (m - maps.metalMean);
 +    maps.metalVaries = std::sqrt(spread / n) > .04;
++}
++
++// Model-aware UV-island & bone-weight refinement of neural PBR maps:
++//   1. Bone-weight semantic priors (Head skin protection / hair metal suppression; Feet leather clarity).
++//   2. Small-island material coherence (buckles/zippers/rivets/weapon rails snap cleanly to solid metal or
++//      clean dielectric without blurry ViT-patch edges) + large-island metallic despeckling.
++//   3. Same-island color-guided joint bilateral edge snapping (snaps 448px roughness/metallic onto native
++//      1K/2K painted albedo edges strictly within each UV shell, zero cross-island bleed).
++//   4. Polished-metal micro-grain suppression (keeps chrome/steel silky instead of orange-peel noisy).
++//   5. 6-pass output PBR gutter dilation into unmapped UV space (eliminates BC4/BC5 & mipmap seam bleed)
++//      plus mapped-texel-only roughMean/metalMean statistics.
++inline void RefineMapsWithUV(const Image& colour, const UvMap& uv, Class cls, bool hasAuthorPbr, bool hasBump, Maps& maps) {
++    if (colour.empty() || uv.empty() || uv.w != colour.width || uv.h != colour.height) return;
++    const uint32_t w = colour.width, h = colour.height;
++    const std::size_t n = std::size_t(w) * h;
++    if (maps.rough.v.size() != n || maps.metal.v.size() != n || maps.sx.v.size() != n || maps.sy.v.size() != n) return;
++    const std::size_t cnt = uv.islands.size() + 1;
++
++    if (!hasAuthorPbr && cnt > 1 && cnt <= 65535) {
++        // Stage 1: Per-island summary statistics (metallic coherence, roughness, warm skin hue).
++        std::vector<uint32_t> pix(cnt, 0), highM(cnt, 0), skinRgb(cnt, 0);
++        std::vector<double> sumM(cnt, 0), sumR(cnt, 0);
++        for (std::size_t i = 0; i < n; ++i) {
++            const uint16_t id = uv.id[i];
++            if (id == 0 || id >= cnt) continue;
++            ++pix[id];
++            const float m = maps.metal.v[i], r = maps.rough.v[i];
++            sumM[id] += m; sumR[id] += r;
++            if (m > .45f) ++highM[id];
++            const uint8_t* p = colour.rgba.data() + i * 4;
++            const float rf = p[0] / 255.f, gf = p[1] / 255.f, bf = p[2] / 255.f;
++            const float hi = (std::max)({rf, gf, bf}), lo = (std::min)({rf, gf, bf});
++            const float sat = hi > .01f ? (hi - lo) / hi : 0.f;
++            if (rf > gf && gf >= bf && hi > .38f && sat >= .06f && sat <= .52f) ++skinRgb[id];
++        }
++
++        for (std::size_t i = 0; i < n; ++i) {
++            const uint16_t id = uv.id[i];
++            if (id == 0 || id >= cnt || pix[id] < 8) continue;
++            const UvIsland& isl = uv.islands[id - 1];
++            const float inv = 1.f / float(pix[id]);
++            const float meanM = float(sumM[id] * inv);
++            const float meanR = float(sumR[id] * inv);
++            const float highMFrac = float(highM[id]) * inv;
++            const float skinFrac = float(skinRgb[id]) * inv;
++            float m = maps.metal.v[i];
++            float r = maps.rough.v[i];
++
++            // Bone-weight priors on characters (zero-cost signal from .mdl/.vvd skinning).
++            if (cls == Class::Character) {
++                if (isl.bone == BoneHint::Head) {
++                    if (skinFrac > .55f && meanM < .15f && meanR > .42f) {
++                        m = 0.f;
++                        r = (std::max)(r, NeutralRoughness * .92f);
++                        if (!hasBump) { maps.sx.v[i] *= .20f; maps.sy.v[i] *= .20f; }
++                    } else if (m < .65f) {
++                        m *= .35f; // Suppress metallic bleed on hair while keeping gold/silver hairpins.
++                    }
++                } else if (isl.bone == BoneHint::Feet && skinFrac < .35f && r > .72f) {
++                    r = r * .70f + .60f * .30f; // Keep boots/shoes crisp leather/rubber instead of chalky matte.
++                }
++            }
++
++            // Small accessory UV islands (< 2.5% UV area: buckles, rivets, buttons, zippers, weapon rails).
++            if (isl.area < .025f) {
++                if (highMFrac >= .55f) {
++                    m = (std::max)(m, meanM * .92f);
++                    r = (std::min)(r, .38f);
++                } else if (meanM < .12f && highMFrac < .10f && m < .35f) {
++                    m = 0.f;
++                }
++            } else if (isl.area >= .05f && meanM < .08f && m < .25f) {
++                m = 0.f; // Despeckle faint isolated metallic noise on large cloth/fabric shells.
++            }
++            maps.metal.v[i] = (std::min)((std::max)(m, 0.f), 1.f);
++            maps.rough.v[i] = (std::min)((std::max)(r, .038f), 1.f);
++        }
++
++        // Stage 2: Same-island color-guided joint bilateral edge snap (snaps 448px edges to native RGB edges).
++        const int step = (w >= 1024 || h >= 1024) ? 2 : 1;
++        const float invTwoSig2 = 1.f / (2.f * (28.f / 255.f) * (28.f / 255.f));
++        Plane refR = maps.rough, refM = maps.metal;
++        static constexpr int ox[8] = {-1, 1, 0, 0, -1, 1, -1, 1};
++        static constexpr int oy[8] = {0, 0, -1, 1, -1, -1, 1, 1};
++        for (uint32_t y = 0; y < h; ++y) {
++            for (uint32_t x = 0; x < w; ++x) {
++                const std::size_t idx = std::size_t(y) * w + x;
++                const uint16_t myId = uv.id[idx];
++                if (myId == 0) continue;
++                const uint8_t* pc = colour.rgba.data() + idx * 4;
++                float wSum = 1.25f;
++                float rAcc = maps.rough.v[idx] * wSum;
++                float mAcc = maps.metal.v[idx] * wSum;
++                for (int k = 0; k < 8; ++k) {
++                    const int nx = int(x) + ox[k] * step;
++                    const int ny = int(y) + oy[k] * step;
++                    if (nx < 0 || ny < 0 || nx >= int(w) || ny >= int(h)) continue;
++                    const std::size_t nIdx = std::size_t(ny) * w + std::size_t(nx);
++                    if (uv.id[nIdx] != myId) continue; // Strictly stay inside the same UV island!
++                    const uint8_t* qc = colour.rgba.data() + nIdx * 4;
++                    const float dr = (int(pc[0]) - int(qc[0])) / 255.f;
++                    const float dg = (int(pc[1]) - int(qc[1])) / 255.f;
++                    const float db = (int(pc[2]) - int(qc[2])) / 255.f;
++                    const float d2 = dr * dr + dg * dg + db * db;
++                    const float wt = (k < 4 ? 1.f : .7f) * std::exp(-d2 * invTwoSig2);
++                    wSum += wt;
++                    rAcc += maps.rough.v[nIdx] * wt;
++                    mAcc += maps.metal.v[nIdx] * wt;
++                }
++                refR.v[idx] = rAcc / wSum;
++                refM.v[idx] = mAcc / wSum;
++            }
++        }
++        maps.rough.v.swap(refR.v);
++        maps.metal.v.swap(refM.v);
++    }
++
++    // Stage 3: Suppress faint normal grain on smooth polished metal (prevents orange-peel chrome).
++    if (!hasBump) {
++        for (std::size_t i = 0; i < n; ++i) {
++            if (uv.id[i] == 0) continue;
++            if (maps.metal.v[i] > .65f && maps.rough.v[i] < .25f) {
++                const float steep = std::sqrt(maps.sx.v[i] * maps.sx.v[i] + maps.sy.v[i] * maps.sy.v[i]);
++                const float keep = Smooth(steep, .04f, .12f);
++                maps.sx.v[i] *= keep;
++                maps.sy.v[i] *= keep;
++            }
++        }
++    }
++
++    // Stage 4: 6-pass output PBR gutter dilation into unmapped UV space (eliminates BC4/BC5 & mip seam bleed).
++    std::vector<uint8_t> valid(n, 0);
++    bool anyGutter = false, anyValid = false;
++    for (std::size_t i = 0; i < n; ++i) {
++        if (uv.id[i] != 0) { valid[i] = 1; anyValid = true; } else anyGutter = true;
++    }
++    if (anyGutter && anyValid) {
++        std::vector<uint8_t> nextValid = valid;
++        Plane nSx = maps.sx, nSy = maps.sy, nR = maps.rough, nM = maps.metal;
++        static constexpr int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1};
++        static constexpr int dy[8] = {0, 0, -1, 1, -1, -1, 1, 1};
++        for (int pass = 0; pass < 6; ++pass) {
++            bool changed = false;
++            for (uint32_t y = 0; y < h; ++y) {
++                for (uint32_t x = 0; x < w; ++x) {
++                    const std::size_t idx = std::size_t(y) * w + x;
++                    if (valid[idx]) continue;
++                    float sSx = 0, sSy = 0, sR = 0, sM = 0;
++                    int c = 0;
++                    for (int k = 0; k < 8; ++k) {
++                        const int nx = int(x) + dx[k], ny = int(y) + dy[k];
++                        if (nx < 0 || ny < 0 || nx >= int(w) || ny >= int(h)) continue;
++                        const std::size_t nIdx = std::size_t(ny) * w + std::size_t(nx);
++                        if (!valid[nIdx]) continue;
++                        sSx += maps.sx.v[nIdx]; sSy += maps.sy.v[nIdx];
++                        sR += maps.rough.v[nIdx]; sM += maps.metal.v[nIdx];
++                        ++c;
++                    }
++                    if (c > 0) {
++                        const float inv = 1.f / float(c);
++                        nSx.v[idx] = sSx * inv; nSy.v[idx] = sSy * inv;
++                        nR.v[idx] = sR * inv; nM.v[idx] = sM * inv;
++                        nextValid[idx] = 1;
++                        changed = true;
++                    }
++                }
++            }
++            maps.sx.v.swap(nSx.v); maps.sy.v.swap(nSy.v);
++            maps.rough.v.swap(nR.v); maps.metal.v.swap(nM.v);
++            valid.swap(nextValid);
++            if (!changed) break;
++            nSx.v = maps.sx.v; nSy.v = maps.sy.v; nR.v = maps.rough.v; nM.v = maps.metal.v;
++            nextValid = valid;
++        }
++    }
++
++    // Stage 5: Recompute rough/metal statistics strictly over mapped UV texels (gutter never biases averages).
++    double rSum = 0, mSum = 0;
++    float rLo = 1, rHi = 0, mLo = 1, mHi = 0;
++    std::size_t mapped = 0;
++    for (std::size_t i = 0; i < n; ++i) {
++        if (uv.id[i] == 0) continue;
++        const float r = maps.rough.v[i], m = maps.metal.v[i];
++        rSum += r; mSum += m; ++mapped;
++        rLo = (std::min)(rLo, r); rHi = (std::max)(rHi, r);
++        mLo = (std::min)(mLo, m); mHi = (std::max)(mHi, m);
++    }
++    if (mapped > 0) {
++        maps.roughMean = float(rSum / mapped);
++        maps.roughVaries = (rHi - rLo) > .025f;
++        maps.metalMean = float(mSum / mapped);
++        double spread = 0;
++        if (mHi - mLo > .08f) {
++            for (std::size_t i = 0; i < n; ++i) {
++                if (uv.id[i] == 0) continue;
++                const double d = maps.metal.v[i] - maps.metalMean;
++                spread += d * d;
++            }
++        }
++        maps.metalVaries = std::sqrt(spread / mapped) > .04;
++    }
 +}
 +
 +} // namespace Surface
@@ -3793,7 +4022,7 @@ new file mode 100644
 index 0000000..7804585
 --- /dev/null
 +++ b/tests/surface_pbr_v2_test.cpp
-@@ -0,0 +1,608 @@
+@@ -0,0 +1,654 @@
 +// GPL-2.0. Surface PBR v2 regression suite: verifies Source PBR fidelity (Silver Palace Alf, ARC9/CS:GO weapons,
 +// true BFT/MWB preservation), per-texel spatial multi-material inference, skin protection, calibrated POM height,
 +// emissive, anisotropy, uniform-map omission, style presets, and 4 GiB / Auto disk cache behavior.
@@ -4390,6 +4619,52 @@ index 0000000..7804585
 +    CHECK(conv.ClearRegionRules("models/anime/outfit"));
 +    Wait(conv);
 +    CHECK(conv.Look("models/anime/outfit").regionRules == 0);
++
++    // 3) Automatic UV-aware & bone-aware refinement (RefineMapsWithUV):
++    //    - Small metallic buckle island (area < 2.5%) snaps weak border pixels cleanly to gleaming metal.
++    //    - Head-bone warm skin island gets face protection (metal = 0, normal damped).
++    //    - 6-pass output PBR gutter dilation fills unmapped gutter texels beside island 1 (no black seam bleed).
++    UvMap uv2;
++    uv2.w = 64; uv2.h = 64;
++    uv2.id.assign(64 * 64, 0);
++    UvIsland buckle; buckle.id = 1; buckle.area = 0.015f; buckle.bone = BoneHint::Torso;
++    UvIsland faceIsl; faceIsl.id = 2; faceIsl.area = 0.25f; faceIsl.bone = BoneHint::Head;
++    uv2.islands = {buckle, faceIsl};
++    for (uint32_t y = 8; y < 16; ++y)
++        for (uint32_t x = 8; x < 16; ++x)
++            uv2.id[y * 64 + x] = 1;
++    for (uint32_t y = 12; y < 44; ++y)
++        for (uint32_t x = 28; x < 60; ++x)
++            uv2.id[y * 64 + x] = 2;
++    const Image sheet2 = MakeImageRGBA(64, 64, [&](uint32_t x, uint32_t y) {
++        const uint16_t id = uv2.id[y * 64 + x];
++        if (id == 1) return 0xFFE6C850u; // Gold buckle
++        if (id == 2) return 0xFFF2D4C0u; // Warm anime face skin
++        return 0xFF000000u;
++    });
++    Maps rm;
++    rm.sx = Plane(64, 64, 0.f); rm.sy = Plane(64, 64, 0.f);
++    rm.rough = Plane(64, 64, 0.80f); rm.metal = Plane(64, 64, 0.f);
++    for (uint32_t y = 8; y < 16; ++y) {
++        for (uint32_t x = 8; x < 16; ++x) {
++            const std::size_t idx = y * 64 + x;
++            rm.metal.v[idx] = (x == 8) ? .20f : .90f;
++            rm.rough.v[idx] = (x == 8) ? .55f : .22f;
++            rm.sx.v[idx] = .40f;
++        }
++    }
++    for (uint32_t y = 12; y < 44; ++y) {
++        for (uint32_t x = 28; x < 60; ++x) {
++            const std::size_t idx = y * 64 + x;
++            rm.metal.v[idx] = .10f;
++            rm.rough.v[idx] = .50f;
++            rm.sx.v[idx] = .60f;
++        }
++    }
++    RefineMapsWithUV(sheet2, uv2, Class::Character, false, false, rm);
++    CHECK(rm.metal.v[12 * 64 + 8] > .70f && rm.rough.v[12 * 64 + 8] < .40f);
++    CHECK(rm.metal.v[24 * 64 + 40] < .01f && std::fabs(rm.sx.v[24 * 64 + 40]) < .15f);
++    CHECK(rm.metal.v[12 * 64 + 6] > .65f && rm.rough.v[12 * 64 + 6] < .45f && rm.sx.v[12 * 64 + 6] > .30f);
 +}
 +
 +int main(int argc, char** argv) {

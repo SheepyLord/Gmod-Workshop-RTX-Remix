@@ -16,15 +16,20 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   per-texel multi-material PBR with skin/hair/stocking protection, adds calibrated POM `displace_in` (tiling world
   masonry/floors only), emissive, anisotropy, thin-film, `Style` (`rtx_pbr_style`), `Height / POM` (`rtx_pbr_height`),
   and a 4096 MiB / Auto BC4+BC5 disk cache (`packages/fixes/licenses/oversized-skinning/surface-pbr-v2/`). Adds native
-  `.mdl/.vvd/.vtx` UV-island segmentation, gutter padding, declarative `surface_regions.json` rules, and the in-game
-  Sub-Region PBR Editor (`rtx_pbr_regions`, `rtx_pbr_uv`, all 6 addon i18n catalogs updated). Adds the MIT cross-GPU
-  ONNX Runtime + DirectML bridge (`gpu_pbr/rtx_surface_gpu.dll`, vendored MIT headers in `third_party/onnxruntime/`)
-  and DINOv2-ViT-B/14-reg training/export pipeline (`tools/surface_net_v2/`). Verified live before/after on `<PoC install>`
-  with DirectML active ([numbers](../RESEARCH.md#surface-material-pbr-v2-and-directml-dinov2-2-january-2027)): disk
-  footprint dropped 3.82x (355.13 -> 93.06 MiB), warm DirectML latency 16.8 ms/texture, 0 MiB idle VRAM, and full
-  Release CTest (70/70) + packaging/repo checks pass. Bundled the DirectML runtime (`rtx_surface_gpu.dll`,
-  `onnxruntime.dll`, `DirectML.dll`) and FP16 `rtx_surface_gpu.onnx` (171.09 MiB stored xz) as the `gpu-pbr` part
-  (`packages/gpu-pbr/`, `tools/workshop.json`, `tools/ci/pins.json`). Ready for owner review and PR merge.
+  `.mdl/.vvd/.vtx` UV-island segmentation, automatic 5-stage model-aware UV & bone-weight refinement (`RefineMapsWithUV`:
+  bone priors, small-island metal coherence, large-cloth despeckling, same-island RGB-guided edge snapping, polished-metal
+  grain suppression, 6-pass output PBR gutter dilation, and UV-seam-safe normal gradients), declarative
+  `surface_regions.json` rules, and the in-game Sub-Region PBR Editor (`rtx_pbr_regions`, `rtx_pbr_uv`, all 6 addon i18n
+  catalogs updated). Adds the MIT cross-GPU ONNX Runtime + DirectML bridge (`gpu_pbr/rtx_surface_gpu.dll`, native
+  `448x448` PBR head with transparent `224->448` fallback, vendored MIT headers in `third_party/onnxruntime/`) and
+  2x H100 DDP DINOv2-ViT-B/L training + distillation pipeline (`tools/surface_net_v2/`). Verified live before/after and
+  locked clear-sky Model A vs Model B on `<PoC install>` with DirectML active
+  ([numbers](../RESEARCH.md#surface-material-pbr-v2-and-directml-dinov2-2-january-2027)): disk footprint dropped 3.5x–3.8x
+  (355.13 -> 93–102 MiB), vivid-normal Model A (`178.56 MiB` FP16, `val_acc 82.97%`, `n_rms_ratio 0.771`, `chars 1.072`)
+  runs at **10.26 ms/texture** warm DirectML median (`4.50 s` map convert, `0 MiB` idle VRAM), and full Release CTest
+  (70/70) + `test_surface_pbr_v2.py` + packaging/repo checks pass. Bundled the DirectML runtime (`rtx_surface_gpu.dll`,
+  `onnxruntime.dll`, `DirectML.dll`) and vivid-normal native 448x448 FP16 `rtx_surface_gpu.onnx` as the `gpu-pbr` part
+  (`packages/gpu-pbr/`, `tools/workshop.json`, `tools/ci/pins.json`). Ready for owner review and PR #109 merge.
 
 - **2027-01-01 UTC · Antigravity (Gemini) · [GMod MCP field game and attach support](../decisions/0795-gmod-mcp-field-game-and-attach.md)**
   on `feat/gmod-mcp-field`, after `fc20c1e97`. Implements both field-game paths requested by the user:

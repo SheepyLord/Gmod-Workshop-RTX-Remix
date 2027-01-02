@@ -15,6 +15,8 @@ static int failed = 0;
 #define CHECK(x) do { if (!(x)) { ++failed; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (false)
 
 int main(int argc, char** argv) {
+    static_assert(RTX_GPU_PBR_SIDE == 448);
+    CHECK(RtxGpuPbr_GetPbrSide() == RTX_GPU_PBR_SIDE);
     char backend[64]{}, err[256]{};
     // 1) Missing model file returns 0 cleanly without crashing.
     CHECK(RtxGpuPbr_Init(L"nonexistent_model_file.onnx", L"", backend, sizeof(backend), err, sizeof(err)) == 0);

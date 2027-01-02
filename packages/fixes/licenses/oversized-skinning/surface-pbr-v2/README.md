@@ -17,9 +17,14 @@ GPL-2.0 patch #35 on top of `garrys-mod-rtx-remixed` implementing **Surface Mate
   and `Subtle` / `Vivid` / `Aggressive` style presets.
 - **4 GiB / Auto BC4+BC5 cache**: compresses legacy ToPBR normals/roughness/metallic/height to DX10 BC5/BC4, omits
   uniform roughness DDS maps, raises default disk limit to 4096 MiB (`0` = auto 5% of free space clamped 2–16 GiB).
-- **UV-island segmentation & declarative sub-region rules** (`surface_uv.h`, `surface_regions.h`): parses `.mdl`/`.vvd`/`.vtx`
-  for deterministic UV island IDs, UV gutter padding, per-island stabilization, `~gmod_topbr/surface_regions.json` rules
-  (UV island, HSV color, UV island + HSV magic wand, UV rect, leave-original protection), and Lua bindings
-  (`InspectTextureUV`, `SampleTextureHSV`, `GetRegionRules`, `SetRegionRules`, `ClearRegionRules`).
-- **Cross-GPU DINOv2 DirectML bridge** (`surface_gpu.h`): dynamically loads `rtx_surface_gpu.dll` when installed and
-  enabled (`rtx_pbr_gpu`), releasing VRAM on idle (`0 MiB`) and falling back transparently to CPU `rtx_surface_net.dat`.
+- **UV-island segmentation, model-aware refinement & declarative sub-region rules** (`surface_uv.h`, `surface_regions.h`):
+  parses `.mdl`/`.vvd`/`.vtx` for deterministic UV island IDs and bone-weight hints (`head`, `hands`, `feet`, `legs`,
+  `torso`), runs automatic 5-stage UV-aware refinement (`RefineMapsWithUV`: bone-weight skin/hair/boot priors, small
+  accessory island metal coherence + large cloth despeckling, same-island RGB-guided joint bilateral edge snapping,
+  polished-metal grain suppression, 6-pass output PBR gutter dilation, and UV-seam-safe normal gradients), persists
+  `~gmod_topbr/surface_regions.json` rules (UV island, HSV color, UV island + HSV magic wand, UV rect, leave-original
+  protection), and exposes Lua bindings (`InspectTextureUV`, `SampleTextureHSV`, `GetRegionRules`, `SetRegionRules`,
+  `ClearRegionRules`).
+- **Cross-GPU DINOv2 DirectML bridge** (`surface_gpu.h`): dynamically loads native `448×448` `rtx_surface_gpu.dll` when
+  installed and enabled (`rtx_pbr_gpu`), fusing full-res neural normals + resolution-invariant `-∇gpuHeight` bevels +
+  native high-pass micro-detail, releasing VRAM on idle (`0 MiB`), and falling back transparently to CPU `rtx_surface_net.dat`.

@@ -11,7 +11,7 @@ idle (0 MiB idle VRAM), and falls back transparently to the CPU network (`rtx_su
 | `bin/rtx_surface_gpu.dll` | 145 KiB | Native C++20 inference bridge compiled from [`gpu_pbr/`](../../gpu_pbr/README.md) | MIT |
 | `bin/onnxruntime.dll` | 16.5 MiB | Official `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 win-x64 runtime | MIT |
 | `bin/DirectML.dll` | 17.7 MiB | Official `Microsoft.AI.DirectML` 1.15.4 x64-win redistributable | Microsoft DirectML Software License Terms |
-| `bin/rtx_surface_gpu.onnx` | 175.5 MiB | FP16 `dinov2_vitb14_reg` + 4-level DPT + 224x224 high-res PBR decoder exported by [`tools/surface_net_v2/`](../../tools/surface_net_v2/README.md) | Apache-2.0 (DINOv2 backbone) + CC0 scans |
+| `bin/rtx_surface_gpu.onnx` | 178.6 MiB | FP16 `dinov2_vitb14_reg` + 4-level DPT + native 448x448 vivid-normal PBR skip decoder (Model A, trained on 21.5k multi-source PBR samples + ViT-L teacher distillation + normal-magnitude/RMS & height-normal fine-tune via [`tools/surface_net_v2/`](../../tools/surface_net_v2/README.md)) | Apache-2.0 (DINOv2 backbone) + CC0 / CC-BY training corpora |
 | `bin/rtx-surface-gpu-LICENSE.txt` | — | Combined license texts deployed beside the binaries | MIT / Apache-2.0 / Microsoft DirectML |
 | `bin/rtx-surface-gpu-NOTICE.txt` | — | Third-party attributions and provenance notices deployed beside the binaries | — |
 
